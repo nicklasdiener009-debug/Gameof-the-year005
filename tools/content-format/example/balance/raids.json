@@ -1,0 +1,3 @@
+[
+  {"id": "raid_duration", "value": 900000, "unit": "ms", "min": 300000, "max": 1800000, "note": "Starting value, not confirmed"}
+]

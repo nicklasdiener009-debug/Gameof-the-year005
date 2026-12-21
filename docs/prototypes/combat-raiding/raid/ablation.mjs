@@ -1,0 +1,5 @@
+// Which change to the suggested rules does what. node ablation.mjs
+import { measure } from './sim.mjs';
+const c={exitDistanceMetres:[450,650]};
+const V={sug:{},camp:{raid:c},min1:{limits:{minOnline:1,minOnlineShare:.4}},smartslots:{schedule:{slotPolicy:'bothOnline'}},emergency:{core:{emergencyOutput:.5}},discount:{core:{rebuildDiscount:.4,thiefUseShare:.6}},pair:{limits:{pairCooldownSeconds:1814400}},'camp+min1+slots':{raid:c,limits:{minOnline:1,minOnlineShare:.4},schedule:{slotPolicy:'bothOnline'}}};
+for(const [k,p] of Object.entries(V)){const m=measure(150,5,{ruleset:'suggested',patch:p,firstSeed:10000});const t=m.stats.fought+m.stats.noShows+m.stats.cancelled;console.log(k.padEnd(16),'raids/wk',m.raidsPerTeamWeek.p50.toFixed(2),m.raidsPerTeamWeek.p95.toFixed(2),'max',m.raidsPerTeamWeek.max.toFixed(2),'success',m.raiderSuccessShare.toFixed(2),'lost p95',m.progressLost.p95.toFixed(3),'rec',m.recoveryHours.p50.toFixed(0),m.recoveryHours.p95.toFixed(0),'max',m.recoveryHours.max.toFixed(0),'profit',m.raidProfitVsBuilding.toFixed(2),'declared raids that never happen',((t-m.stats.fought)/t).toFixed(2),'timeouts',(m.stats.timeouts/m.stats.fought).toFixed(2))}

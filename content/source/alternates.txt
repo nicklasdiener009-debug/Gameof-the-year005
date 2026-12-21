@@ -1,0 +1,122 @@
+# Alternative recipes, found by exploring. Format: Name | machine seconds | inputs | outputs
+# machine@20 means this recipe takes 20 kW instead of the machine's own power. finds.py checks that each find has a price.
+## stage 1
+Washed Iron | boiling_vat 8 | 5 iron_ore, 4 ~water | 5 iron_bar, 2 ~dirty_water
+Slag-Fed Iron | crucible 8 | 6 iron_ore, 3 slag | 5 iron_bar
+Smothered Copper | kiln 8 | 5 copper_ore, 1 charcoal | 5 copper_bar
+Gang-Sawn Plank | mill 6 | 5 oak_log | 9 plank, 2 sawdust
+Riven Beam | joiner_bench 10 | 6 oak_log, 1 iron_strap | 6 timber_beam
+Split Pegs | mill@10 8 | 2 oak_log | 16 peg, 1 sawdust
+Banked Charcoal | kiln 30 | 8 oak_log, 1 clay | 15 charcoal
+Straw Brick | joiner_bench 6 | 5 clay, 2 chaff | 9 wet_brick
+Coal-Fired Brick | kiln 8 | 16 wet_brick, 1 coal | 12 brick
+Cast Stone | joiner_bench 8 | 2 mortar, 4 slag | 5 cut_stone
+Reclaimed Mortar | joiner_bench 9 | 4 sludge, 4 sand | 6 mortar
+Slag Mortar | joiner_bench 10 | 3 quicklime, 4 slag | 6 mortar
+Steel Nail | shaping_bench 6 | 1 steel_bar | 14 nail
+Sleeved Axle | joiner_bench 12 | 2 timber_beam, 2 iron_strap | 3 iron_axle
+Water-Retted Flax | boiling_vat 8 | 6 flax, 3 ~water | 8 flax_fibre, 2 ~dirty_water
+Wool-Blend Thread | joiner_bench 6 | 3 flax_fibre, 2 wool | 9 linen_thread
+Broadloom Linen | weaving_shed@41 12 | 14 linen_thread, 1 iron_axle | 8 linen_cloth
+Tarred Belting | weaving_shed@81 8 | 4 rope, 1 pitch | 5 woven_belting
+Iron-Toothed Cog | joiner_bench 8 | 6 plank, 4 iron_strap | 3 cog_wheel
+Chain Pulley | joiner_bench 22 | 4 plank, 2 iron_chain | 3 pulley
+Nailed Frame | joiner_bench@35 12 | 4 timber_beam, 10 nail | 3 timber_frame
+Riveted Fitting | joiner_bench@27 14 | 5 iron_strap, 3 copper_foil | 5 iron_fitting
+Steel Bracing | joiner_bench@48 20 | 3 timber_frame, 1 steel_plate | 3 braced_frame
+Slag Panel | joiner_bench 20 | 9 slag_block, 5 mortar | 3 brick_panel
+Cast Cog Axle | joiner_bench 27 | 2 cut_gear, 1 iron_axle | 3 gear_shaft
+## stage 2
+Oven Coke | kiln 27 | 10 coal, 1 brick | 9 coke, 2 ~coal_tar
+Charcoal Pig | crucible@43 8 | 6 iron_ore, 4 charcoal, 1 quicklime | 6 pig_iron, 2 slag
+Bar Steel | crucible 10 | 6 iron_bar, 3 coke | 5 steel_bar, 3 slag
+Lime-Blown Steel | crucible 8 | 6 pig_iron, 1 quicklime | 5 steel_bar, 1 slag
+Rolled Plate | mill@51 8 | 4 steel_bar | 4 steel_plate, 1 nail
+Welded Shaft | joiner_bench 6 | 2 steel_bar, 3 iron_bar | 3 steel_shaft
+Cast Gear | crucible 7 | 5 pig_iron, 1 sand | 4 cut_gear
+Fluxed Tin | kiln 8 | 5 tin_ore, 1 charcoal | 5 tin_bar
+Fluxed Lead | crucible 6 | 5 lead_ore, 1 charcoal | 5 lead_bar
+Ore-Smelted Bronze | crucible 10 | 10 copper_ore, 2 tin_ore | 9 bronze_bar, 4 slag
+Lead-Lined Bearing | joiner_bench@22 10 | 2 bronze_bar, 1 lead_bar | 3 bronze_bearing
+Bronze Gear Pair | joiner_bench 20 | 4 bronze_bar, 1 steel_shaft | 3 gear_pair
+Steamed Stave | boiling_vat 6 | 5 plank, 1 ~water | 8 barrel_stave
+Pitched Barrel | grand_workshop 10 | 8 barrel_stave, 2 iron_strap, 1 pitch | 3 barrel
+Double-Steeped Tannin | boiling_vat 18 | 5 oak_bark, 8 ~water | 8 ~tannin
+Alum-Tawed Leather | boiling_vat 16 | 5 hide, 1 alum, 3 ~water | 7 leather, 1 ~dirty_water
+Straw Ash | kiln 12 | 6 chaff | 4 wood_ash
+Lye Potash | boiling_vat 16 | 3 wood_ash, 1 quicklime, 3 ~water | 4 potash, 1 ~dirty_water
+Lead Glass Batch | crucible 8 | 7 sand, 2 lead_bar | 8 glass_batch, 2 slag
+Crown Glass | crucible@48 10 | 6 glass_batch, 1 quicklime | 8 glass_pane
+Flax Pulp | boiling_vat 8 | 6 flax_fibre, 6 ~water | 8 ~paper_pulp
+Sized Paper | still@123 10 | 1 glue, 8 ~paper_pulp | 15 paper, 2 ~dirty_water
+Steel-Rimmed Wheel | joiner_bench 10 | 9 plank, 2 steel_bar | 3 cart_wheel
+Glued Belting | joiner_bench 34 | 5 leather, 1 glue | 7 leather_belting
+Steel Chain | shaping_bench 6 | 2 steel_bar | 6 iron_chain
+Salt-Glazed Tile | kiln 10 | 8 clay, 1 rock_salt | 12 roof_tile
+Pressed Bellows | grand_workshop 20 | 4 leather, 3 plank, 2 steel_spring | 5 bellows
+Chain-Driven Gear Case | grand_workshop 66 | 5 cut_gear, 2 bronze_bearing, 3 iron_chain, 3 steel_plate | 3 gearbox
+Slag-Filled Frame | grand_workshop 70 | 2 braced_frame, 3 steel_plate, 8 slag_block | 2 steel_frame
+Poured Rib | grand_workshop 30 | 5 brick, 3 mortar, 3 iron_strap | 3 vault_rib
+## stage 3
+Heavy Oil Splitting | boiling_vat 12 | 1 quicklime, 6 ~heavy_oil | 5 ~lamp_oil
+Coal-Tar Lamp Oil | boiling_vat 8 | 6 ~coal_tar | 3 ~lamp_oil, 2 pitch
+Pressed Wax | still 8 | 1 alum, 5 ~rock_oil | 6 rock_wax
+Tar-Dipped Rope | boiling_vat 8 | 6 rope, 3 ~coal_tar | 7 tarred_rope
+Pitch Canvas | joiner_bench@85 10 | 5 linen_cloth, 2 pitch | 6 sealed_canvas
+Roasted Vitriol | still 10 | 4 brimstone, 1 iron_ore, 5 ~water | 7 ~vitriol, 3 slag
+Lead-Chamber Vitriol | still 12 | 5 brimstone, 1 lead_sheet, 6 ~water | 10 ~vitriol, 2 sludge
+Slate Alum | kiln 10 | 8 clay, 4 brimstone | 6 alum
+Mordant Madder | boiling_vat 8 | 5 madder, 1 alum, 5 ~water | 7 ~madder_dye
+Fermented Woad | boiling_vat 27 | 7 woad, 1 potash, 6 ~water | 9 ~woad_dye
+Carded Yarn | joiner_bench 6 | 5 wool, 1 linen_thread | 9 wool_yarn
+Vitriol Silver | still 12 | 10 lead_ore, 3 ~vitriol | 3 silver_bar, 2 ~dirty_water
+Gold Ruby Glass | crucible 10 | 9 glass_batch, 1 gold_leaf | 10 red_glass
+Drawn Came | joiner_bench 8 | 2 lead_bar, 1 tin_bar | 12 lead_came
+Large-Pane Panel | grand_workshop 60 | 4 red_glass, 4 blue_glass, 8 lead_came | 2 stained_panel
+Tar Soot | boiling_vat 6 | 1 pitch, 3 ~coal_tar | 6 soot
+Vitriol Ink | still 8 | 2 oak_bark, 1 iron_bar, 3 ~vitriol | 6 ~ink
+Ash-Cured Glue | kiln 10 | 5 hide, 2 wood_ash | 7 glue
+Cast Type | crucible 10 | 3 type_metal, 1 sand | 22 movable_type
+Oil-Quenched Spring | boiling_vat 8 | 3 steel_bar, 1 ~lamp_oil | 9 steel_spring
+Double-Sided Sheet | still 15 | 6 paper, 1 movable_type, 2 ~ink | 10 printed_sheet
+Glued Block | joiner_bench 44 | 14 printed_sheet, 2 glue | 3 book_block
+Clothbound Book | grand_workshop 70 | 3 book_block, 1 red_cloth, 2 glue | 4 printed_book
+Leather Valve | joiner_bench 31 | 3 bronze_bar, 2 leather | 3 bronze_valve
+Chain Pump | grand_workshop 66 | 6 iron_chain, 2 leather, 1 gearbox, 4 plank | 3 piston_pump
+## stage 4
+Salt-Parted Gold | still 10 | 6 gold_ore, 2 rock_salt, 2 ~vitriol | 4 gold_bar, 2 ~dirty_water
+Glued Leaf | boiling_vat 8 | 1 gold_bar, 1 glue, 1 ~water | 9 gold_leaf
+Soft Silver Wire | joiner_bench@64 8 | 2 silver_bar, 1 copper_bar | 15 silver_wire
+Blackfire Steel | blast_works 16 | 8 pig_iron, 1 blackfire_cake | 6 crucible_steel, 3 slag
+Lead Bell Metal | blast_works@612 10 | 8 copper_bar, 1 tin_bar, 2 lead_bar | 12 bell_metal, 1 slag
+Sand Mould | joiner_bench 35 | 8 sand, 2 pitch | 2 bell_mould
+Thin-Wall Bell | blast_works 24 | 18 bell_metal, 1 bell_mould, 1 potash | 2 bronze_bell, 1 slag
+Wax Varnish | still 10 | 3 rock_wax, 4 ~lamp_oil | 5 ~varnish
+Glued Carving | joiner_bench 10 | 5 plank, 1 glue | 3 carved_oak
+Double-Gilt Panel | grand_workshop 24 | 3 carved_oak, 2 fine_gold, 2 rock_wax | 5 gilded_panel
+Rich Organ Metal | crucible@49 8 | 5 tin_bar, 1 silver_bar | 9 organ_metal
+Wooden Pipe | joiner_bench 10 | 3 plank, 1 glue | 2 organ_pipe
+Cast Clock Gear | crucible 10 | 2 bronze_bar, 1 sand | 11 clock_gear
+Steel Pinion | boiling_vat 8 | 2 steel_bar, 1 ~vitriol | 6 pinion
+Spring-Driven Train | grand_workshop 24 | 8 clock_gear, 6 pinion, 1 mainspring | 4 gear_train
+Damask Mainspring | shaping_bench 10 | 1 damask_steel | 5 mainspring
+Silvered Escapement | joiner_bench 53 | 5 pinion, 3 silver_wire | 3 escapement
+Copper Enamel | boiling_vat 10 | 4 glass_batch, 1 copper_foil, 1 ~vitriol | 5 enamel
+Painted Dial | still 40 | 4 copper_foil, 3 gold_leaf, 3 ~varnish | 2 clock_dial
+Coal-Pressed Blackfire | blast_works 14 | 12 coal, 5 brimstone, 1 pitch, 2 ~heavy_oil | 9 blackfire_cake
+## stage 5
+Folded Damask | blast_works 16 | 5 crucible_steel, 4 iron_bar, 1 charcoal, 2 ~lamp_oil | 7 damask_steel, 1 slag
+Brimstone King's Water | still 10 | 4 rock_salt, 3 brimstone, 5 ~water | 5 ~kings_water, 3 sludge
+Copper Electrum | blast_works 22 | 2 fine_gold, 1 silver_bar, 1 copper_bar | 5 electrum
+Dust-Fed Optical Glass | blast_works 31 | 6 glass_dust, 4 glass_batch, 1 potash | 7 optical_glass, 1 slag
+Oil-Ground Lens | still 12 | 4 optical_glass, 1 ~lamp_oil | 4 ground_lens
+Steel Jewel Setting | joiner_bench 22 | 1 ground_lens, 1 crucible_steel | 5 jewel_bearing
+Lead-Cored Sphere | blast_works 20 | 2 lead_bar, 2 enamel, 3 gold_leaf | 2 planet_sphere
+Carved Joint | grand_workshop 36 | 2 carved_oak, 1 damask_pinion, 2 brass_screw, 1 sky_wire | 2 automaton_joint
+Tin Mirror | blast_works 20 | 3 glass_pane, 2 tin_bar, 1 silver_wire | 3 mirror_glass
+Sky Steel Pinion | joiner_bench 14 | 1 sky_steel, 1 brass_bar | 7 damask_pinion
+Brass Ring | joiner_bench 18 | 3 brass_bar, 1 fine_gold | 2 orbit_ring
+Printed Sky Map | grand_workshop 45 | 6 illustrated_sheet, 2 gold_leaf, 1 glue | 3 star_chart
+Garnet-Set Tile | blast_works 26 | 4 glass_batch, 2 garnet_stone, 1 gold_leaf | 4 zodiac_tile
+Cast Epicycle Gear | blast_works 30 | 3 brass_bar, 1 sky_steel, 1 garnet_stone | 4 epicycle_gear
+Wax-Lost Cam | blast_works 24 | 1 rock_wax, 2 brass_bar, 1 crucible_steel | 2 leap_cam

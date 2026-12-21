@@ -1,0 +1,79 @@
+# Content data format, version 1
+
+Everything in the game that is a thing or a number lives here, not in code.
+`example/` is a small correct set. Copy it, then replace its contents.
+
+    python3 check_content.py <folder>             lists every mistake, exit code 0 when correct
+    python3 -m unittest test_check_content        tests the checker itself
+
+`check_content.py` is the exact definition. If this page and the checker differ, the checker wins.
+
+## Files
+
+    <folder>/format.json          {"format": 1}
+    <folder>/<kind>/<any>.json    a list of entries
+
+Kinds: `items recipes machines transports structures resources regions stages unlocks rarities balance`.
+Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
+
+## Rules for every entry
+
+- **id**: `snake_case`, unique within its kind, at most 48 characters. Never rename an id after the first playable build, because saves refer to it. Change `name` instead.
+- **Whole numbers only**, so that every computer gets the same result.
+- **Units are in the field name**: `_ms` milliseconds, `_cm` centimetres, `_w` watts, `_l` litres, `per_min` items or litres a minute at 100% speed. A solid `amount` counts pieces, a liquid or gas `amount` counts litres.
+- **Times are multiples of 50 ms**, one simulation step.
+- Unknown fields are errors, so typing mistakes show up. Free remarks go in `note`.
+- Our own names and text only, never those of another game.
+
+## Kinds
+
+Fields marked * are required.
+
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+
+**recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
+
+**machines**: `id* name* stage* kind* size_cm* ports* build_cost*`
+
+| kind | also needs |
+|---|---|
+| extractor | `extracts` (resource ids), `extract_per_min` at 100% purity and speed |
+| crafter | `power_w` |
+| generator | `generates_w`, `source` (fuel, water, wind, animal); with fuel also `fuels: [{"item", "duration_ms"}]` for one piece or litre. `generates_w` is the average |
+| power_storage | `stores_kj` (kilojoules: 1 kJ gives 1000 W for 1 second), `max_in_w`, `max_out_w` |
+| storage | `slots` or `tank_l` |
+| special | nothing (core, market, bell, portal) |
+
+- A port is `{"id", "kind": belt/pipe/shaft, "flow": in/out, "pos_cm": [x,y,z], "facing"}`. x is east, y is up, z is north, measured from the middle of the machine's floor. A recipe needs one belt port per solid and one pipe port per liquid or gas, on each side. A shaft port carries power.
+- Generators may also have: in a fuel, `leaves: [{"item", "amount", "per_fuel"}]` (so many pieces after burning so many of that fuel); `needs: [{"item", "per_min"}]` for a second supply such as water; `min_w` and `max_w` for output that swings with the wind.
+- `tiers`: `[{"name", "stage", "speed_pct", "power_pct", "build_cost", "key_part"}]`, better versions of the same machine in rising order, compared with the plain machine at 100. `key_part` is optional: the item that sits in the machine, and without it the machine works one tier lower. Raiders can steal it.
+- `speed_curve`: `[[speed %, power %], ...]`, must contain `[100, 100]`. Values between points lie on a straight line. Without it the machine has one speed.
+
+**transports**: `id* name* stage* kind* build_cost*`
+
+| kind | also needs |
+|---|---|
+| belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
+| pipe, pump | `litres_per_min` |
+| shaft, gearbox | `max_power_w` |
+| cart, rail, boat | `speed_cm_per_s` |
+
+Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
+
+**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+
+**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur). Every region must have every basic resource.
+
+**regions**: `id* name* resources*` as `[{"resource", "share_pct"}]` (its share of the whole world's supply), `special*` (its rich one).
+
+**stages**: `id* name* order* planned_hours* delivery*` (the big delivery that ends the stage).
+
+**unlocks**: `id* name* stage* how* gives*`. `how` is start, milestone, research or found. `gives` lists `recipes`, `machines`, `transports` and `structures`. Milestones need `order` within their stage. Optional `cost` and `needs` (other unlocks). Every recipe, machine, transport and structure must be given by some unlock.
+
+**rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
+
+**balance**: `id* value* unit* min* max*`. Every other tunable number, such as raid times and limits. `min` and `max` bound what playtests may try.
+
+## Changing the format
+
+The project structure thread owns it. An optional field keeps version 1. A change that breaks existing files makes it version 2 and comes with a script that converts them.

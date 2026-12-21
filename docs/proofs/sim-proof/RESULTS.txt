@@ -1,0 +1,32 @@
+== 1. exact match, item by item, against the slow reference
+seed 1: 30000 ticks equal, 108 machines, linked true, busy false, stores endless
+seed 2: 30000 ticks equal, 108 machines, linked false, busy false, stores endless
+seed 3: 30000 ticks equal, 108 machines, linked true, busy false, stores full at 40
+seed 4: 30000 ticks equal, 108 machines, linked false, busy false, stores full at 25
+seed 5: 30000 ticks equal, 108 machines, linked true, busy false, stores full at 300
+seed 6: 30000 ticks equal, 108 machines, linked true, busy true, stores endless
+== 2. cost of a full world, with bottlenecks
+40140 machines, 84740 belt runs, 610635 items on belts, after 100 game minutes
+machines work 32% of the time
+every site every tick, 1 thread:   0.305 ms per tick (worst 0.72), 874 events per tick
+site by site, 1 second at a time:  0.214 ms per tick
+site by site in one go, 1 thread:  0.080 ms per tick
+site by site in one go, 4 threads: 0.020 ms per tick
+4 threads and 1 thread in reverse order end in the same state
+slow reference, 1 site x 20:       2.4 ms per tick
+moving state: world 1264 kB, one site 63 kB, before compression
+== 2. cost of a full world, nearly everything running
+40140 machines, 84740 belt runs, 653754 items on belts, after 100 game minutes
+machines work 100% of the time
+every site every tick, 1 thread:   0.707 ms per tick (worst 2.97), 3893 events per tick
+site by site, 1 second at a time:  0.682 ms per tick
+site by site in one go, 1 thread:  0.184 ms per tick
+site by site in one go, 4 threads: 0.127 ms per tick
+4 threads and 1 thread in reverse order end in the same state
+slow reference, 1 site x 20:       2.7 ms per tick
+moving state: world 1055 kB, one site 52 kB, before compression
+== 3. skipping whole cycles, 10 game hours
+one line: same state in 10 of 10; cycle found in 10, 96% of time skipped, 10 ms -> 1 ms
+one line, store fills: same state in 10 of 10; cycle found in 10, 94% of time skipped, 6 ms -> 1 ms
+5 linked lines: same state in 10 of 10; cycle found in 7, 57% of time skipped, 53 ms -> 26 ms
+223 linked lines: same state in 1 of 1; cycle found in 0, 0% of time skipped, 1777 ms -> 2007 ms

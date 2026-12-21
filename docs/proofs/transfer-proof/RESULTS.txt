@@ -1,0 +1,7 @@
+two players: OK: 104584 states, every item has exactly one place in each, and each can finish
+back and forth: OK: 36345 states, every item has exactly one place in each, and each can finish
+without 'write before sending': sword has 2 places ['bag 0', 'ledger open 0'] after: depart, ledger opens, A crashes
+without 'settle once': sword has 2 places ['bag 0', 'bag 0'] after: depart, A flushes, ledger opens, ledger voids, home settles, home settles
+without 'ledger decides': sword has 2 places ['bag 0', 'host'] after: depart, A flushes, ledger opens, admit, die, host flushes, ledger voids, home settles, ledger closes
+without 'ledger knows hands': sword has 2 places ['ledger open 0', 'ledger closed 1'] after: depart, A flushes, ledger opens, admit, drop, depart, ledger opens, admit, ask to pick up, host flushes, picked up, exit, host flushes, ledger closes
+without 'refusal is final': sword has 2 places ['ledger cancelled 0', 'host'] after: depart, A flushes, ledger opens, refuse, host flushes, admit, ledger cancels

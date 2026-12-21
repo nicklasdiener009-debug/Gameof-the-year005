@@ -1,0 +1,6 @@
+[
+  {"id": "charcoal", "name": "Charcoal", "stage": "settlement", "machines": ["smelter"], "inputs": [{"item": "log", "amount": 2}], "outputs": [{"item": "charcoal", "amount": 3}], "duration_ms": 6000},
+  {"id": "iron_bloom", "name": "Iron bloom", "stage": "settlement", "machines": ["smelter"], "inputs": [{"item": "iron_ore", "amount": 3}, {"item": "charcoal", "amount": 1}], "outputs": [{"item": "iron_bloom", "amount": 1}, {"item": "slag", "amount": 1, "by_product": true}], "duration_ms": 4000},
+  {"id": "iron_bar", "name": "Iron bar", "stage": "settlement", "machines": ["water_hammer"], "inputs": [{"item": "iron_bloom", "amount": 1}, {"item": "water", "amount": 5}], "outputs": [{"item": "iron_bar", "amount": 2}], "duration_ms": 3000},
+  {"id": "slag_block", "name": "Slag block", "stage": "settlement", "machines": ["smelter"], "inputs": [{"item": "slag", "amount": 4}], "outputs": [{"item": "slag_block", "amount": 1}], "duration_ms": 8000}
+]

@@ -1,0 +1,96 @@
+# Products, recipes and stages: third draft
+
+2026-12-21. Numbers are starting values. Every step of stages 1 and 2 is in [STAGES-1-2.md](STAGES-1-2.md), the opening in [FIRST-HOURS.md](FIRST-HOURS.md). The data is in `data/`, and is made from the short text tables in `source/`.
+
+## Satisfactory, counted, and our draft
+
+| | Satisfactory 1.0 | Our draft |
+|---|---|---|
+| Items in machine recipes | 152 (15 liquids or gases) | 294 (20 liquids) |
+| Raw resources | 13 | 27 (some grow: oak, flax, wool) |
+| Normal recipes | 165, of which 24 only pack or unpack liquids and 23 are converter recipes | 278, of which 30 fill or empty barrels |
+| Alternative recipes, found by exploring | 111 (its wiki says 106) | 115 |
+| Kinds of production machine | 11 | 13, most with better tiers |
+| Most inputs in one recipe | 4 | 5 |
+| Recipes with a second output | 37 | 73 |
+| Belt speeds | 6: 60 to 1,200 a minute | 6: 60 to 1,200 a minute |
+| Splitting and joining | splitter, smart, programmable, merger, priority merger | the same five functions |
+| Power sources | 5, plus an augmenter | 6: horse mill, water wheel, windmill, coal, oil and blackfire engines |
+| Speed setting | 1% to 250%, costs extra power | 25% to 250%, costs extra power |
+| Unlock steps | 6 at the start + 42 | 66, often two or more to choose from |
+| Big deliveries | 5 | 5 |
+| Longest chain, in recipes | 9 | 11 |
+
+Sources: wiki pages [Milestones](https://satisfactory.wiki.gg/wiki/Milestones), [Project Assembly](https://satisfactory.wiki.gg/wiki/Project_Assembly), [Hard Drive](https://satisfactory.wiki.gg/wiki/Hard_Drive), [Conveyor Belts](https://satisfactory.wiki.gg/wiki/Conveyor_Belts), [Splitter](https://satisfactory.wiki.gg/wiki/Conveyor_Splitter), [Merger](https://satisfactory.wiki.gg/wiki/Conveyor_Merger), [Clock speed](https://satisfactory.wiki.gg/wiki/Clock_speed), [Electricity](https://satisfactory.wiki.gg/wiki/Electricity). Items, recipes, machines, chain length and the 42 milestones are counted from the community's copy of the version 1.0 game data ([SatisfactoryTools](https://github.com/greeny/SatisfactoryTools), `data/data1.0.json`). Later versions may differ slightly.
+
+## The five stages
+
+| Stage | You learn to make | Ends with delivering |
+|---|---|---|
+| 1 Settlement | planks, bricks, iron, rope, cloth, frames | foundation courses, builder's hoists |
+| 2 Walls and Workshops | coke, steel, bronze, barrels, leather, glass, paper, carts, gearboxes | vault ribs, roof trusses, tower cranes |
+| 3 Windows and Books | oil, acid, dyes, tapestries, stained glass, silk, lanterns, printing presses, books, pumps | rose windows, libraries, fountains |
+| 4 Bells and Clocks | gold leaf, brass, quicksilver, marble, bells, organs, clockwork, blackfire | rose windows, church organs, tower clocks, choir screens |
+| 5 The Clock of Heavens | damask steel, sky iron, lenses, astrolabes, planets, automata | four modules of the astronomical clock |
+
+By-products you must deal with: chaff, slag, sawdust, coal tar, foul water, lime sludge, heavy oil, marble dust, glass dust, garnet grit, blackfire clinker.
+
+## Machine tiers
+
+Production machines and most extractors get up to four better tiers: Geared (130%), Pumped (170%), Striking (220%) and Star (300%). Each needs a key part, a "heart" that is itself a long factory product. If the key part is stolen, the machine drops one tier. A found plan still needs the heart, so expeditions help but never replace the factory. Weapons are not in this data.
+
+## Checked
+
+- `structure/content-format/check_content.py`: 0 problems.
+- `verify.py`: 0 problems. Every item can be made without found recipes, every unlock can be paid when it comes up, every by-product has a use from the stage it appears in, and no recipe needs more than 240 pieces a minute of one product.
+- The test tools' content checker, for a team of 4: 0 errors, 4 warnings: it does not count walls and alarms as a use yet.
+- Names shared with Satisfactory: only Charcoal, Coal, Copper Ore, Iron Ore, Iron Wire, Limestone and Water.
+
+## Playtime: about 100 hours for a team of 4
+
+| Stage | Planned | Estimated |
+|---|---|---|
+| 1 | 10 h | 12 h |
+| 2 | 13 h | 15 h |
+| 3 | 18 h | 22 h |
+| 4 | 24 h | 29 h |
+| 5 | 35 h | 36 h |
+| Total | 100 h | 115 h |
+
+The estimate comes from the test tools' content checker. The same checker gives Satisfactory 101 hours for one player, where its director says [80 to 100](https://www.pcgamesn.com/satisfactory/satisfactory-game-length). It may therefore run about a tenth too long, which would put us near 100. A quick team gets 87 hours and a slow one 185. Only playtests can confirm this. Raids, travel and machine tiers are not counted.
+
+## Regions (a suggestion, not confirmed)
+
+Every region has the 13 raw materials that stages 1 and 2 need, some in larger amounts. The other 14 are each found in one region only, so trade starts early in stage 3.
+
+| Region | Rich in | Only here |
+|---|---|---|
+| Greatwood | oak, hides | silk, calamine, amber |
+| Tar Marsh | sand, water | rock oil, rock salt |
+| Iron Hills | iron, coal | brimstone, gold, sky iron |
+| Stonevale | limestone, clay | wool, marble, garnet |
+| Dyers' Meadow | flax, barley | madder, woad, cinnabar |
+
+Three things keep a team from getting stuck: the Market Hall always sells every special material at four times its value, up to 3,000 a day, expeditions can bring back crates of 200, and the world map has veins of each at that region's borders. All numbers are starting values. The switch `trade_needed` in `source/regions.json` turns the requirement off: then 60% lies in one region and 10% in each other one.
+
+## Walls, raids and defence (the details are not confirmed)
+
+- **Walls** come in four strengths: timber, mortared, iron-bound and bastion. Belts or players fill a Wall Store, the walls near it use it up, and an unfed wall crumbles. Each 4 m piece eats a few pieces a day: timber beams, then brick and iron, then brick and steel, then stone and crucible steel. The combat and raiding thread sets the final amounts.
+- **Expedition Gate** at the end of stage 1, about 10 hours in. **Raid Gate** early in stage 3, about 32 hours in, right after the first machines whose key part is worth stealing.
+- **Defence tools come late or are found.** Middle: tripwire with bells, goose pen, gravel path. Late: great alarm bell, mirror watchtower, portcullis, guard kennel. Very late: clockwork guard, homing stone, false key part. Except for the gravel path, an expedition can bring the plan earlier, but the factory still makes the parts.
+- The World Portal at the very end stays in the list, but the Raid Gate now does most of its job. Its role is open.
+
+## After an independent review
+
+- Machine sizes, speeds, power and storage matched Satisfactory's almost one to one. They now have our own numbers, and so do the oil and frame chains.
+- Five filler parts are gone, about 30 confusing names are clearer, and found recipes that were better in every way now cost something, usually time.
+- The final deliveries ask for hundreds of masterworks instead of thousands. Each one is now a much larger job.
+- One blackfire still ran four engines, and a free water wheel beat every early engine. Both are fixed.
+- Not solved: many found recipes are still better than the normal one. The test tools say they must be, or finding them brings nothing.
+
+## Easy to change
+
+- Playtime: `source/scale.json`.
+- Regions and trade: `source/regions.json`.
+- What the player learns at each step: `source/lessons.txt`.
+- After a change, run `source/build.py`, `verify.py` and `guide.py`. Never edit `data/` by hand until it moves to the repository. From then on the data files are the original.

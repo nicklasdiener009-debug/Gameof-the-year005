@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Turns the short text tables in this folder into content data (format version 1) in ../data."""
+import json, os, pathlib, re, shutil
+H = pathlib.Path(__file__).resolve().parent; OUT = pathlib.Path(os.environ.get("CONTENT_OUT", H.parent / "data"))
+def rows(name):
+    sec = None
+    for n, l in enumerate((H / name).read_text().splitlines(), 1):
+        l = l.rstrip()
+        if l.startswith("## "): sec = l[3:]
+        elif l and not l.startswith("#"): yield sec, [c.strip() for c in l.split("|")], n
+def parts(t):
+    out = []
+    for p in filter(None, (x.strip() for x in t.split(","))):
+        a, i = p.split(); liquid = i[0] == "~"
+        out.append({"item": i.lstrip("~"), "amount": int(a) * (10 if liquid else 1)})
+    return out
+def sid(name): return re.sub(r"[^a-z0-9]+", "_", name.lower().replace("'", "")).strip("_")
+# Playtime knobs: per stage, how much bigger the deliveries and the unlock costs are than the base numbers in the tables.
+SCALE = json.loads(os.environ.get("CONTENT_SCALE", (H / "scale.json").read_text()))
+def scaled(ps, f):
+    for p in ps:
+        n = p["amount"]*f; step = 10**max(0, len(str(int(n)))-2); p["amount"] = max(1, int(n/step+0.5)*step)
+    return ps
+STAGES = [r[1] for r in rows("stages.txt")]; SID = [r[0] for r in STAGES]
+
+RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone Limestone,1,ore,vein;clay Clay,1,ore,vein;sand Sand,1,ore,vein;oak_log Oak Log,1,wood,grove;flax Flax,1,crop,field;barley Barley,1,crop,field;coal Coal,2,ore,vein;water Water,2,liquid,spring;tin_ore Tin Ore,2,ore,vein;lead_ore Lead Ore,2,ore,vein;hide Raw Hide,2,crop,pasture;rock_oil Rock Oil,3,liquid,seep;brimstone Brimstone,3,ore,vein;wool Wool,3,crop,pasture;madder Madder Root,3,crop,field;woad Woad Leaf,3,crop,field;silk_cocoon Silk Cocoon,3,crop,pasture;gold_ore Gold Ore,4,ore,vein;calamine Calamine,4,ore,vein;cinnabar Cinnabar,4,ore,vein;marble Marble,4,ore,vein;rough_garnet Rough Garnet,5,ore,vein;amber Raw Amber,5,ore,vein;sky_iron Sky Iron,5,ore,vein;rock_salt Rock Salt,5,ore,vein"""
+items, resources = {}, []
+for r in RAW.split(";"):
+    head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
+    e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
+    if cat == "liquid": del e["value"]
+    else: e["stack"] = 100
+    items[i] = e
+    resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
+GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
+
+# id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
+G = lambda **k: k
+MACH = {
+"hearth": ("Smelting Hearth",1,"crafter",(600,700,500),5000,1,0,1,0,"12 plank, 8 iron_strap, 20 limestone",{}),
+"shaping_bench": ("Shaping Bench",1,"crafter",(500,500,700),3000,1,0,1,0,"15 plank, 5 iron_bar",{}),
+"mill": ("Trip Mill",1,"crafter",(700,800,700),6000,1,0,2,0,"25 plank, 20 nail, 6 iron_strap",{}),
+"kiln": ("Draught Kiln",1,"crafter",(600,900,600),6000,2,0,1,1,"60 cut_stone, 40 wet_brick",{}),
+"joiner_bench": ("Joiner's Bench",1,"crafter",(900,600,1000),12000,2,0,1,0,"30 plank, 12 iron_strap, 6 rope",{}),
+"weaving_shed": ("Weaving Shed",1,"crafter",(900,700,1200),10000,2,0,1,0,"4 timber_frame, 6 pulley, 20 peg",{}),
+"crucible": ("Crucible Furnace",2,"crafter",(1100,1200,1100),24000,3,0,2,0,"10 brick_panel, 6 braced_frame, 20 iron_fitting",{}),
+"boiling_vat": ("Boiling Vat",2,"crafter",(900,1100,1600),26000,2,1,1,1,"10 braced_frame, 30 copper_foil, 8 brick_panel",{}),
+"cooperage": ("Cooper's Filling House",2,"crafter",(700,600,1100),8000,1,1,1,1,"10 steel_plate, 30 copper_foil, 20 plank",{}),
+"grand_workshop": ("Grand Workshop",2,"crafter",(2200,1000,1600),42000,4,1,1,0,"20 gear_pair, 20 braced_frame, 20 steel_plate, 10 woven_belting",{}),
+"still": ("Alchemist's Still",3,"crafter",(1500,1700,1500),60000,2,2,1,2,"20 gearbox, 40 glass_pane, 30 lead_sheet, 10 steel_frame",{}),
+"blast_works": ("Great Blast Works",4,"crafter",(3000,3200,2600),300000,3,1,2,1,"40 steel_frame, 100 brick_panel, 40 bellows, 20 piston_pump",{}),
+"masters_hall": ("Masters' Hall",4,"crafter",(3800,1800,3000),800000,4,1,1,1,"60 steel_frame, 40 gilded_panel, 20 clock_movement, 60 stained_panel",{}),
+"mine_head_1": ("Timber Mine Head",1,"extractor",(700,900,700),4000,0,0,1,0,"20 timber_beam, 6 iron_strap, 4 rope",G(extracts=GROUP["vein"],extract_per_min=50)),
+"mine_head_2": ("Winch Mine Head",2,"extractor",(700,1200,900),11000,0,0,1,0,"10 braced_frame, 10 steel_bar, 6 windlass",G(extracts=GROUP["vein"],extract_per_min=110)),
+"mine_head_3": ("Deep Mine Head",4,"extractor",(900,1800,1200),36000,0,0,1,0,"20 steel_frame, 20 crucible_steel, 10 gearbox",G(extracts=GROUP["vein"],extract_per_min=220)),
+"foresters_lodge": ("Forester's Lodge",1,"extractor",(900,600,900),5000,0,0,1,0,"20 timber_beam, 20 nail, 4 iron_strap",G(extracts=GROUP["grove"],extract_per_min=80)),
+"farmstead": ("Farmstead",1,"extractor",(1200,600,1200),4000,0,0,1,0,"30 plank, 20 nail",G(extracts=GROUP["field"],extract_per_min=60)),
+"pasture": ("Pasture Yard",2,"extractor",(1600,500,1600),4000,0,0,1,0,"20 timber_frame, 20 iron_fitting, 20 fodder",G(extracts=GROUP["pasture"],extract_per_min=60)),
+"water_intake": ("Water Intake",2,"extractor",(1000,800,1000),15000,0,0,0,1,"10 windlass, 20 copper_foil, 8 brick_panel",G(extracts=GROUP["spring"],extract_per_min=1000)),
+"oil_well": ("Rock Oil Well",3,"extractor",(1000,2000,1200),32000,0,0,0,1,"10 steel_frame, 10 gearbox, 20 lead_sheet",G(extracts=GROUP["seep"],extract_per_min=900)),
+"horse_mill": ("Horse Mill",1,"generator",(1000,500,1000),0,1,0,0,0,"30 plank, 20 peg",G(source="fuel",generates_w=20000,fuels=[("barley",6000),("chaff",4000),("fodder",20000)])),
+"water_wheel": ("Water Wheel",1,"generator",(300,900,900),0,0,0,0,0,"10 timber_frame, 8 cog_wheel, 4 iron_axle, 40 brick",G(source="water",generates_w=40000)),
+"windmill": ("Windmill",2,"generator",(1200,2600,1200),0,0,0,0,0,"12 linen_cloth, 6 gear_pair, 20 cut_stone, 10 braced_frame",G(source="wind",generates_w=60000,min_w=20000,max_w=100000)),
+"coal_engine": ("Coal Fire Engine",2,"generator",(1000,1800,2400),0,1,1,0,0,"12 brick_panel, 10 braced_frame, 30 copper_foil",G(source="fuel",generates_w=140000,fuels=[("coal",4000),("coke",5500),("charcoal",3000)],needs=[{"item":"water","per_min":300}])),
+"oil_engine": ("Oil Fire Engine",3,"generator",(1800,2000,1800),0,0,1,0,0,"15 gearbox, 10 steel_frame, 30 bronze_bar, 20 lead_sheet",G(source="fuel",generates_w=320000,fuels=[("lamp_oil",200),("heavy_oil",100)])),
+"great_engine": ("Blackfire Engine",4,"generator",(3000,4000,4200),0,1,1,1,0,"100 steel_frame, 60 piston_pump, 200 crucible_steel, 20 clock_movement",G(source="fuel",generates_w=1800000,fuels=[("blackfire_cake",3000)],needs=[{"item":"water","per_min":1000}])),
+"chest": ("Goods Chest",1,"storage",(300,300,300),0,1,0,1,0,"10 plank, 10 peg",G(slots=20)),
+"storehouse": ("Storehouse",1,"storage",(600,600,1000),0,2,0,2,0,"10 braced_frame, 40 brick",G(slots=60)),
+"cistern": ("Cistern",2,"storage",(600,600,600),0,0,1,0,1,"8 brick_panel, 10 copper_foil",G(tank_l=5000)),
+"great_cistern": ("Great Cistern",3,"storage",(1400,1200,1400),0,0,1,0,1,"20 lead_sheet, 10 steel_frame, 20 brick_panel",G(tank_l=30000)),
+"weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
+"market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
+"cart_stop": ("Cart Yard",2,"special",(1100,600,1700),10000,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_pair",{}),
+"rail_station": ("Rail Yard",3,"special",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",{}),
+"river_dock": ("River Dock",4,"special",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",{}),
+"wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
+"expedition_gate": ("Expedition Gate",1,"special",(600,600,300),0,0,0,0,0,"10 braced_frame, 20 cut_stone, 10 rope",G(note="Suggestion: start of expeditions, at about 10 hours.")),
+"raid_gate": ("Raid Gate",3,"special",(800,900,400),0,0,0,0,0,"4 pumped_heart, 20 steel_frame, 10 vault_rib",G(note="Suggestion: raids start here, at about 30 hours.")),
+"goose_pen": ("Goose Pen",3,"special",(500,200,500),0,1,0,0,0,"20 timber_frame, 20 iron_wire, 20 fodder",G(note="Geese call when a stranger comes near. They eat fodder.")),
+"kennel": ("Guard Kennel",4,"special",(600,300,600),0,1,0,0,0,"20 carved_oak, 10 iron_grate, 20 leather",G(note="Dogs follow whoever carries a key part.")),
+"clockwork_guard": ("Clockwork Guard",5,"special",(120,220,120),0,0,0,0,0,"1 guard_body, 4 gilt_brass",{}),
+"homing_stone": ("Homing Stone",5,"special",(150,200,150),0,0,0,0,0,"1 homing_core, 2 marble_slab",G(note="Brings a defender home from a raid at once.")),
+"false_heart": ("False Key Part",5,"special",(100,100,100),0,0,0,0,0,"1 hollow_heart",G(note="Looks like a key part, is worth nothing.")),
+"portal": ("World Portal",5,"special",(1800,2000,600),2000000,0,0,0,0,"12 portal_keystone, 40 steel_frame",G(shaft="in")),
+}
+CURVE = [[25,20],[50,44],[100,100],[150,165],[200,240],[250,330]]
+def ports(size, si, li, so, lo, shaft):
+    x, y, z = size; out = []
+    def row(n, kind, flow, side, h, tag):
+        for k in range(n):
+            pos = -x//2 + x*(2*k+1)//(2*n) if kind == "belt" else -x//2 + x*(k+1)//(n+1)//1
+            if kind == "pipe": pos = -x//2 + x*(4*k+1)//(4*n)
+            out.append({"id": f"{tag}_{k+1}", "kind": kind, "flow": flow, "pos_cm": [pos, h, side*z//2], "facing": "north" if side > 0 else "south"})
+    row(si,"belt","in",-1,100,"belt_in"); row(li,"pipe","in",-1,250,"pipe_in")
+    row(so,"belt","out",1,100,"belt_out"); row(lo,"pipe","out",1,250,"pipe_out")
+    if shaft == "both": out.append({"id":"feed","kind":"shaft","flow":"in","pos_cm":[x//2,min(150,y//2),0],"facing":"east"}); shaft = "out"
+    if shaft: out.append({"id":"drive","kind":"shaft","flow":shaft,"pos_cm":[-(x//2),min(150,y//2),0],"facing":"west"})
+    return out
+TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 10 steel_plate"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 10 bronze_valve, 10 sealed_canvas"),("Striking",4,220,290,"striking_heart","6 steel_frame, 20 crucible_steel, 4 gear_train"),("Star",5,300,440,"star_heart","8 steel_frame, 20 damask_steel, 10 jewel_bearing")]
+machines = []
+for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
+    x = dict(x); shaft = x.pop("shaft", "out" if kind == "generator" else "in" if w else None)
+    e = {"id":i,"name":name,"stage":SID[st-1],"kind":kind,"size_cm":list(size),"ports":ports(size,si,li,so,lo,shaft),"build_cost":parts(cost)}
+    if w or kind == "crafter": e["power_w"] = w
+    if "fuels" in x: x["fuels"] = [{"item":a,"duration_ms":b, **({"leaves":[{"item":"clinker","amount":1,"per_fuel":4}]} if a == "blackfire_cake" else {})} for a,b in x["fuels"]]
+    e.update(x)
+    if kind in ("crafter","extractor") and w: e["speed_curve"] = CURVE
+    if kind in ("crafter","extractor"):  # better tiers, each run by a key part
+        e["tiers"] = [{"name":f"{t} {name}","stage":SID[n-1],"speed_pct":sp,"power_pct":pw,"build_cost":parts(c),"key_part":k} for t,n,sp,pw,k,c in TIERS if n > st]
+        if not e["tiers"]: del e["tiers"]
+    machines.append(e)
+MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
+
+recipes = []
+def recipe(i, name, st, mach, t, ins, outs, **k):
+    e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
+    e.update(k); recipes.append(e)
+HAND = "iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel".split()
+CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","grand_workshop":"assembly","masters_hall":"masterwork"}
+for sec, c, n in rows("recipes.txt"):
+    st = int(sec.split()[1])
+    if c[0].startswith("="):
+        i = c[0][1:].strip(); liq = i[0]=="~"; i=i.lstrip("~")
+        items[i] = {"id":i,"name":c[1],"form":"liquid" if liq else "solid","stage":SID[st-1],"category":"by_product"}
+        if not liq: items[i]["stack"]=100
+        continue
+    i, name, mt, a, b = c; m, t = mt.split(); liq = name[0]=="~"; name = name.lstrip("~"); outs = parts(b)
+    if outs[0]["item"] == i:
+        items[i] = {"id":i,"name":name,"form":"liquid" if liq else "solid","stage":SID[st-1],"category":"liquid" if liq else CAT[m]}
+        if not liq: items[i]["stack"] = 1 if m=="masters_hall" else 50 if m=="grand_workshop" else 100
+    k = {"by_hand":True} if i in HAND else {}
+    recipe(i,name,st,[m],int(t),parts(a),outs,**k)
+FILL = "water coal_tar tannin rock_oil lamp_oil heavy_oil vitriol madder_dye woad_dye ink varnish kings_water purple_dye quicksilver amber_oil".split()
+for l in FILL:
+    st = max(2, SID.index(items[l]["stage"])+1); nm = items[l]["name"]
+    items["barrel_of_"+l] = {"id":"barrel_of_"+l,"name":"Barrel of "+nm,"form":"solid","stage":SID[st-1],"category":"barrel","stack":50}
+    recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
+    recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
+found = []
+for sec, c, n in rows("alternates.txt"):
+    name, mt, a, b = c; m, t = mt.split(); m, _, kw = m.partition("@"); ins, outs = parts(a), parts(b)
+    st = max([int(sec.split()[1]), MST[m]] + [SID.index(items[p["item"]]["stage"])+1 for p in ins+outs])
+    recipe("alt_"+sid(name),name,st,[m],int(t),ins,outs,alternate=True,**({"power_w": int(kw)*1000} if kw else {})); found.append((sid(name),name,st))
+
+T = [] # id,name,stage,kind,rate field+value,cost,extra
+def tr(i,name,st,kind,cost,**k): T.append({"id":i,"name":name,"stage":SID[st-1],"kind":kind,"build_cost":parts(cost),**k})
+B = [("Rope Belt",1,60,"1 plank, 1 rope"),("Roller Belt",1,120,"1 belt_roller, 1 woven_belting"),("Steel Belt",2,240,"1 steel_plate, 1 belt_roller"),("Chain Belt",3,400,"1 leather_belting, 1 iron_chain, 1 steel_plate"),("Bronze-Link Belt",4,600,"1 crucible_steel, 1 bronze_bearing, 1 leather_belting"),("Master Belt",5,1200,"1 damask_steel, 1 jewel_bearing, 1 leather_belting")]
+for n,(nm,st,r,cost) in enumerate(B,1):
+    tr(f"belt_{n}",nm,st,"belt",cost,per_min=r,max_length_cm=5000,max_slope_pct=65,cost_per_cm=200)
+    tr(f"lift_{n}",nm.replace("Belt","Lift"),st,"lift",cost,per_min=r,max_length_cm=4500,cost_per_cm=200)
+tr("splitter","Goods Splitter",1,"splitter","2 cog_wheel, 4 plank",per_min=1200)
+tr("merger","Goods Merger",1,"merger","2 cog_wheel, 4 plank",per_min=1200)
+tr("sorter","Sorting Gate",2,"sorter","2 gear_pair, 4 steel_plate, 1 bronze_bearing",per_min=1200,rules_per_exit=1,note="One rule per exit: a product, everything else, or only when the others are full.")
+tr("programmable_sorter","Clerk's Sorting Gate",3,"sorter","1 gearbox, 4 movable_type, 4 steel_spring",per_min=1200,rules_per_exit=24)
+tr("priority_merger","Toll Merger",3,"merger","1 gearbox, 4 steel_spring",per_min=1200,priority=True)
+for n,(nm,st,r,cost) in enumerate([("Copper Pipe",2,3000,"2 copper_foil"),("Lead Pipe",3,6000,"2 lead_sheet, 1 bronze_bar")],1): tr(f"pipe_{n}",nm,st,"pipe",cost,litres_per_min=r,max_length_cm=5000,cost_per_cm=200)
+tr("pump_1","Bellows Pump",2,"pump","2 bellows, 4 copper_foil",litres_per_min=3000,power_w=4000,lift_cm=1500)
+tr("pump_2","Piston Lift Pump",3,"pump","2 piston_pump, 4 lead_sheet",litres_per_min=6000,power_w=8000,lift_cm=4000)
+for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg","2 cog_wheel, 1 iron_axle"),("Steel Driveshaft",2,2000000,"1 steel_shaft","4 gear_pair, 2 bronze_bearing"),("Line Driveshaft",4,20000000,"1 crucible_steel, 1 bronze_bearing","4 gearbox, 4 crucible_steel")],1):
+    tr(f"shaft_{n}",nm,st,"shaft",cost,max_power_w=w,cost_per_cm=400); tr(f"gearbox_{n}",nm.replace("Driveshaft","Shaft Coupling"),st,"gearbox",gc,max_power_w=w)
+tr("cargo_rope","Hand Barrow",1,"cart","6 plank, 2 iron_fitting",speed_cm_per_s=300,slots=8,note="Pushed by a player.")
+tr("cart","Horse Cart",2,"cart","1 goods_cart, 10 rope",speed_cm_per_s=800,slots=40)
+tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",speed_cm_per_s=1800,slots=44,tank_l=16000,note="Per wagon.")
+tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_rope, 40 carved_oak",speed_cm_per_s=1000,slots=120,tank_l=60000)
+
+STRUCT = {  # kind, stage, health, pieces a day from the Wall Store
+ "palisade": ("Timber Palisade","wall",1,(400,400,60),2000,"6 timber_beam, 4 iron_strap",{'timber_beam': 1},"One 4 m piece."),
+ "brick_wall": ("Mortared Wall","wall",2,(400,500,100),6000,"2 brick_panel, 2 iron_strap",{'brick': 4, 'iron_strap': 1},"One 4 m piece."),
+ "bound_wall": ("Iron-Bound Wall","wall",3,(400,600,140),12000,"4 brick_panel, 3 steel_plate, 4 cut_stone",{'brick': 6, 'steel_plate': 1},"One 4 m piece."),
+ "bastion_wall": ("Bastion Wall","wall",4,(400,800,200),20000,"6 brick_panel, 1 steel_frame, 2 crucible_steel",{'cut_stone': 6, 'crucible_steel': 1},"One 4 m piece."),
+ "gravel_path": ("Gravel Path","floor",3,(400,10,400),1000,"12 slag, 4 mortar",{},"Steps on it can be heard."),
+ "portcullis": ("Portcullis","gate",4,(400,500,60),15000,"4 iron_grate, 2 gearbox, 6 iron_chain",{'iron_bar': 2},""),
+ "tripwire": ("Tripwire with Bells","alarm",3,(400,50,20),50,"1 tripwire_set",{},""),
+ "alarm_bell": ("Great Alarm Bell","alarm",4,(500,1200,500),4000,"1 alarm_works, 6 steel_frame",{},"Can be heard on the other side of a Raid Gate."),
+ "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
+}
+structures=[]
+for i,(nm,k,st,sz,h,c,u,n) in STRUCT.items():
+    e={"id":i,"name":nm,"stage":SID[st-1],"kind":k,"size_cm":list(sz),"build_cost":parts(c),"health":h}
+    if u: e["upkeep"]=[{"item":a,"per_day":b} for a,b in u.items()]
+    if n: e["note"]=n
+    structures.append(e)
+LESSON={c[0]:c[1] for _,c,_ in rows("lessons.txt")}
+unlocks=[]; order={}; seen=set(); prev=None
+for sec,c,n in rows("charters.txt"):
+    name,cost,rs,ms,ts=(c+[""]*5)[:5]; built=[x.strip() for x in ms.split(",") if x.strip() in STRUCT]; ms=",".join(x for x in ms.split(",") if x.strip() not in STRUCT); sp=lambda t:[x.strip() for x in t.split(",") if x.strip()]
+    st=1 if sec=="start" else int(sec.split()[1]); rl=[]
+    for r in sp(rs): rl += ["fill_"+r[8:],"empty_"+r[8:]] if r.startswith("barrels:") else [r]
+    u={"id":sid(name),"name":name,"stage":SID[st-1],"how":"start" if sec=="start" else "milestone","gives":{k:v for k,v in (("recipes",rl),("machines",sp(ms)),("transports",sp(ts)),("structures",built)) if v}}
+    if sec!="start": order[st]=order.get(st,0)+1; u["order"]=order[st]; u["cost"]=scaled(parts(cost),SCALE["unlocks"][st-1])
+    if name in LESSON: u["note"]=LESSON[name]
+    prev=u["id"]; unlocks.append(u)
+giver = {}
+for u in unlocks:
+    for k in ("recipes", "machines"):
+        for x in u["gives"].get(k, []): giver.setdefault(x, u["id"])
+RB = {r["id"]: r for r in recipes}; MB = {m["id"]: m for m in machines+structures}; TB = {t["id"]: t for t in T}
+makes = {}
+for r in recipes:
+    if not r.get("alternate") and not r["id"].startswith(("fill_", "empty_")):
+        for p in r["outputs"]: makes.setdefault(p["item"], r)
+mines = {rs["item"]: m["id"] for rs in resources for m in reversed(machines) if rs["id"] in m.get("extracts", [])}
+EARLY = {"first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods"}
+def direct(u):
+    """The unlocks whose recipes and machines this one cannot do without."""
+    want = [p["item"] for p in u.get("cost", [])]; own = set(u["gives"].get("recipes", [])); out = set()
+    for r in own: want += [p["item"] for p in RB[r]["inputs"]]; out.add(giver[RB[r]["machines"][0]]) if not RB[r].get("by_hand") else None
+    for m in u["gives"].get("machines", [])+u["gives"].get("structures", []): want += [p["item"] for p in MB[m]["build_cost"]]
+    for t in u["gives"].get("transports", []): want += [p["item"] for p in TB[t]["build_cost"]]
+    for i in want:
+        r = makes.get(i)
+        if r: out.add(giver[r["id"]]) if r["id"] in giver else None
+        elif mines.get(i) in giver and u["id"] not in EARLY: out.add(giver[mines[i]])
+        if r and not r.get("by_hand"): out.add(giver[r["machines"][0]])
+    return {x for x in out if x != u["id"]}
+pos = {u["id"]: n for n, u in enumerate(unlocks)}; closure = {}
+for u in unlocks:
+    if u["how"] == "start": closure[u["id"]] = set(); continue
+    d = {x for x in direct(u) if pos[x] < pos[u["id"]]} or {unlocks[0]["id"]}
+    if u["id"] in EARLY - {"first_camp"}: d = {unlocks[pos[u["id"]]-1]["id"]}   # the first steps are one path
+    closure[u["id"]] = set().union(d, *(closure[x] for x in d))
+    u["needs"] = sorted((x for x in d if not any(x in closure[y] for y in d if y != x)), key=pos.get)
+FINDS = [("tripwire",3),("goose_pen",3),("alarm_bell",4),("mirror_tower",4),("portcullis",4),("kennel",4),("clockwork_guard",5),("homing_stone",5),("false_heart",5)]
+PLAN = {"tripwire":["iron_wire","hand_bell","tripwire_set"],"alarm_bell":["alarm_works"],"mirror_tower":["brass_mirror"],"portcullis":["iron_grate"],"kennel":["iron_grate"],"clockwork_guard":["guard_body"],"homing_stone":["homing_core"],"false_heart":["hollow_heart"]}
+for m, st in FINDS:
+    g = {"structures" if m in STRUCT else "machines": [m]}
+    if m in PLAN: g["recipes"] = PLAN[m]
+    unlocks.append({"id": "plan_"+m, "name": "Plan: "+MB[m]["name"], "stage": SID[st-1], "how": "found", "gives": g, "note": "Found on expeditions, before the milestone that also gives it. The factory still has to make the parts."})
+for i,name,st in found: unlocks.append({"id":"find_"+i,"name":name,"stage":SID[st-1],"how":"found","gives":{"recipes":["alt_"+i]}})
+
+# Regions: a suggestion, not confirmed. regions.json has the switch and the deal.
+REG = json.loads((H / "regions.json").read_text()); regions = []
+TRADE = {"on": True, "off": False}[os.environ.get("CONTENT_TRADE", "on" if REG["trade_needed"] else "off")]
+basic = {r["item"] for r in resources if r["basic"]}; owner = {i: k for k, v in REG["regions"].items() for i in v["only_here"]}
+assert set(owner) == {r["item"] for r in resources} - basic, set(owner) ^ ({r["item"] for r in resources} - basic)
+for i, v in REG["regions"].items():
+    rr = []
+    for r in resources:
+        it = r["item"]; rich = [k for k, w in REG["regions"].items() if it in w["rich_in"]]
+        if it in basic: share = 20 if not rich else 40 if i in rich else 15
+        else: share = (100 if TRADE else 60) if owner[it] == i else 0 if TRADE else 10
+        if share: rr.append({"resource": r["id"], "share_pct": share})
+    regions.append({"id": i, "name": v["name"], "special": next(r["id"] for r in resources if r["item"] == v["special"]), "resources": rr, "note": "Suggestion, not confirmed."})
+stages=[{"id":r[0],"name":r[1],"order":n,"planned_hours":int(r[2]),"delivery":scaled(parts(r[3]),SCALE["delivery"][n-1])} for n,r in enumerate(STAGES,1)]
+
+# Sale value: raw and machine time put into a product, from its standard recipe.
+val={i:1000 if items[i].get("raw") else 200 for i in items if items[i].get("raw") or items[i]["category"]=="by_product"}
+for _ in range(60):
+    for r in recipes:
+        o=r["outputs"][0]
+        if not r.get("alternate") and not r["id"].startswith("empty_") and o["item"] not in val and all(p["item"] in val for p in r["inputs"]):
+            tot=sum(val[p["item"]]*p["amount"]//(10 if items[p["item"]]["form"]=="liquid" else 1) for p in r["inputs"])
+            val[o["item"]]=(tot*115//100+r["duration_ms"]//10)*(10 if items[o["item"]]["form"]=="liquid" else 1)//o["amount"]
+for i,e in items.items():
+    assert i in val, f"no value for {i}"
+    if e["form"]=="solid": e["value"]=max(1,val[i]//1000)
+    elif e["category"]=="by_product": pass
+balance=[]
+balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max":72},
+ {"id":"market_special_price_pct","value":400,"unit":"percent_of_value","min":200,"max":1000,"note":"The market always sells every special raw material, so no team gets stuck."},
+ {"id":"market_special_per_day","value":3000,"unit":"items_per_team","min":500,"max":20000,"note":"For each special raw material."},
+ {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
+ {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
+balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
+
+if OUT.exists(): shutil.rmtree(OUT)
+def put(kind,name,lst):
+    p=OUT/kind/(name+".json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text("[\n"+",\n".join("  "+json.dumps(e,ensure_ascii=False) for e in lst)+"\n]\n")
+OUT.mkdir(parents=True); (OUT/"format.json").write_text('{"format": 1}\n')
+for kind,l in (("items",list(items.values())),("recipes",recipes),("machines",machines),("transports",T),("structures",structures),("unlocks",unlocks)):
+    for n,s in enumerate(SID,1):
+        sub=[e for e in l if e["stage"]==s]
+        if not sub: continue
+        if kind=="recipes": 
+            put(kind,f"stage_{n}",[e for e in sub if not e.get("alternate")]); put(kind,f"stage_{n}_alternates",[e for e in sub if e.get("alternate")])
+        else: put(kind,f"stage_{n}",sub)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

@@ -1,0 +1,6 @@
+# Name | description hours | delivery that ends the stage
+settlement | Settlement | 10 | 60 foundation_course, 40 builders_hoist
+walls | Walls and Workshops | 13 | 500 foundation_course, 400 vault_rib, 200 roof_truss, 60 tower_crane
+windows | Windows and Books | 18 | 400 roof_truss, 24 rose_window, 20 scribes_library, 24 ring_of_pumps
+voices | Bells and Clocks | 24 | 400 printed_book, 8 church_organ, 6 bell_tower_clock, 6 choir_screen
+heavens | The Clock of Heavens | 35 | 4 planetary_train, 4 zodiac_dial, 4 automaton_procession, 3 heavens_movement

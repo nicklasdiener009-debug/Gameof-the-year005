@@ -1,0 +1,23 @@
+[package]
+name = "ff-world"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ff-base = { path = "../base" }
+ff-content = { path = "../content" }
+ff-api = { path = "../api" }
+ff-factory = { path = "../factory" }
+ff-building = { path = "../building" }
+ff-players = { path = "../players" }
+ff-combat = { path = "../combat" }
+ff-raids = { path = "../raids" }
+ff-expeditions = { path = "../expeditions" }
+ff-animals = { path = "../animals" }
+ff-terrain = { path = "../terrain" }
+ff-progress = { path = "../progress" }
+ff-trips = { path = "../trips" }

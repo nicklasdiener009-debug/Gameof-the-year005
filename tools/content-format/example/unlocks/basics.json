@@ -1,0 +1,4 @@
+[
+  {"id": "start", "name": "First tools", "stage": "settlement", "how": "start", "gives": {"recipes": ["charcoal", "iron_bloom"], "machines": ["ore_drill", "water_intake", "smelter", "water_wheel", "chest"], "transports": ["belt_1", "splitter", "pipe_1", "shaft_1"], "structures": ["log_wall"]}},
+  {"id": "smithing", "name": "Smithing", "stage": "settlement", "how": "milestone", "order": 1, "needs": ["start"], "cost": [{"item": "iron_bloom", "amount": 50}], "gives": {"recipes": ["iron_bar", "slag_block"], "machines": ["water_hammer"]}}
+]

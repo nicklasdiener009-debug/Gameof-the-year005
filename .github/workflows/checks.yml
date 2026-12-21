@@ -1,0 +1,30 @@
+# The fast checks, on every pull request and on main. Nothing is merged without them.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fast:
+    name: fast checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+      - run: rustup toolchain install   # reads rust-toolchain.toml
+      - run: python3 tools/ci/check.py --setup
+      - run: python3 tools/ci/check.py

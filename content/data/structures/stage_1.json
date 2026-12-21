@@ -1,0 +1,3 @@
+[
+  {"id": "palisade", "name": "Timber Palisade", "stage": "settlement", "kind": "wall", "size_cm": [400, 400, 60], "build_cost": [{"item": "timber_beam", "amount": 6}, {"item": "iron_strap", "amount": 4}], "health": 2000, "upkeep": [{"item": "timber_beam", "per_day": 1}], "note": "One 4 m piece."}
+]

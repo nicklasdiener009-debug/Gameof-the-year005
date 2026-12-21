@@ -1,0 +1,9 @@
+[
+  {"id": "belt_4", "name": "Chain Belt", "stage": "windows", "kind": "belt", "build_cost": [{"item": "leather_belting", "amount": 1}, {"item": "iron_chain", "amount": 1}, {"item": "steel_plate", "amount": 1}], "per_min": 400, "max_length_cm": 5000, "max_slope_pct": 65, "cost_per_cm": 200},
+  {"id": "lift_4", "name": "Chain Lift", "stage": "windows", "kind": "lift", "build_cost": [{"item": "leather_belting", "amount": 1}, {"item": "iron_chain", "amount": 1}, {"item": "steel_plate", "amount": 1}], "per_min": 400, "max_length_cm": 4500, "cost_per_cm": 200},
+  {"id": "programmable_sorter", "name": "Clerk's Sorting Gate", "stage": "windows", "kind": "sorter", "build_cost": [{"item": "gearbox", "amount": 1}, {"item": "movable_type", "amount": 4}, {"item": "steel_spring", "amount": 4}], "per_min": 1200, "rules_per_exit": 24},
+  {"id": "priority_merger", "name": "Toll Merger", "stage": "windows", "kind": "merger", "build_cost": [{"item": "gearbox", "amount": 1}, {"item": "steel_spring", "amount": 4}], "per_min": 1200, "priority": true},
+  {"id": "pipe_2", "name": "Lead Pipe", "stage": "windows", "kind": "pipe", "build_cost": [{"item": "lead_sheet", "amount": 2}, {"item": "bronze_bar", "amount": 1}], "litres_per_min": 6000, "max_length_cm": 5000, "cost_per_cm": 200},
+  {"id": "pump_2", "name": "Piston Lift Pump", "stage": "windows", "kind": "pump", "build_cost": [{"item": "piston_pump", "amount": 2}, {"item": "lead_sheet", "amount": 4}], "litres_per_min": 6000, "power_w": 8000, "lift_cm": 4000},
+  {"id": "rail_cart", "name": "Rail Cart", "stage": "windows", "kind": "rail", "build_cost": [{"item": "goods_cart", "amount": 2}, {"item": "steel_frame", "amount": 4}, {"item": "gearbox", "amount": 4}], "speed_cm_per_s": 1800, "slots": 44, "tank_l": 16000, "note": "Per wagon."}
+]

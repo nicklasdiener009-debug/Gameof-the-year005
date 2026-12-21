@@ -1,0 +1,266 @@
+# Standard recipes. Format: item_id | Name | machine seconds | inputs | outputs
+# "= Name" lines add an item that only exists as a by-product. ~ before a name marks a liquid.
+## stage 1
+iron_bar | Iron Bar | hearth 4 | 3 iron_ore | 2 iron_bar
+copper_bar | Copper Bar | hearth 4 | 3 copper_ore | 2 copper_bar
+plank | Plank | shaping_bench 4 | 2 oak_log | 3 plank
+timber_beam | Timber Beam | shaping_bench 6 | 3 oak_log | 2 timber_beam
+peg | Oak Peg | shaping_bench 6 | 2 plank | 8 peg
+charcoal | Charcoal | kiln 6 | 3 oak_log | 4 charcoal
+wet_brick | Clay Block | shaping_bench 4 | 3 clay | 4 wet_brick
+brick | Brick | kiln 8 | 8 wet_brick, 1 charcoal | 7 brick
+cut_stone | Dressed Stone | shaping_bench 8 | 4 limestone | 3 cut_stone
+quicklime | Quicklime | kiln 6 | 4 limestone, 1 charcoal | 3 quicklime
+mortar | Lime Mortar | joiner_bench 6 | 2 quicklime, 5 sand | 6 mortar
+nail | Forged Nail | shaping_bench 6 | 1 iron_bar | 6 nail
+iron_strap | Iron Strap | shaping_bench 6 | 3 iron_bar | 4 iron_strap
+iron_axle | Iron Axle | shaping_bench 8 | 4 iron_bar | 2 iron_axle
+flax_fibre | Combed Flax | mill 6 | 5 flax | 4 flax_fibre, 2 chaff
+= chaff | Chaff
+fodder | Fodder Bale | joiner_bench 6 | 2 barley, 4 chaff | 3 fodder
+linen_thread | Linen Thread | shaping_bench 4 | 2 flax_fibre | 3 linen_thread
+rope | Laid Rope | shaping_bench 6 | 6 linen_thread | 2 rope
+linen_cloth | Linen Cloth | weaving_shed 8 | 8 linen_thread, 1 peg | 3 linen_cloth
+woven_belting | Woven Belting | weaving_shed 8 | 2 linen_cloth, 1 rope | 2 woven_belting
+copper_foil | Copper Foil | shaping_bench 6 | 2 copper_bar | 3 copper_foil
+cog_wheel | Wooden Cog | joiner_bench 8 | 4 plank, 8 peg | 2 cog_wheel
+pulley | Rope Pulley | joiner_bench 10 | 3 plank, 2 rope | 2 pulley
+timber_frame | Pegged Frame | joiner_bench 12 | 4 timber_beam, 12 peg | 2 timber_frame
+iron_fitting | Iron Fitting | joiner_bench 10 | 3 iron_strap, 1 iron_axle | 3 iron_fitting
+braced_frame | Braced Frame | joiner_bench 20 | 2 timber_frame, 3 iron_fitting | 2 braced_frame
+brick_panel | Brick Panel | joiner_bench 12 | 12 brick, 6 mortar | 3 brick_panel
+belt_roller | Belt Roller | joiner_bench 10 | 1 iron_axle, 3 plank | 3 belt_roller
+gear_shaft | Cog Axle | joiner_bench 12 | 2 cog_wheel, 1 iron_axle | 2 gear_shaft
+windlass | Windlass | joiner_bench 20 | 2 pulley, 1 gear_shaft | 1 windlass
+foundation_course | Foundation Course | joiner_bench 30 | 2 brick_panel, 4 cut_stone | 2 foundation_course
+builders_hoist | Builder's Hoist | joiner_bench 40 | 1 windlass, 2 braced_frame | 1 builders_hoist
+## stage 2
+coke | Hard Coke | kiln 6 | 4 coal | 3 coke, 1 ~coal_tar
+= ~coal_tar | Coal Tar
+pitch | Black Pitch | boiling_vat 8 | 5 ~coal_tar | 4 pitch
+pig_iron | Pig Iron | crucible 8 | 6 iron_ore, 2 coke, 1 limestone | 5 pig_iron, 2 slag
+= slag | Furnace Slag
+slag_block | Slag Block | crucible 8 | 6 slag, 2 clay | 5 slag_block
+steel_bar | Steel Bar | crucible 8 | 4 pig_iron, 2 charcoal | 3 steel_bar
+steel_plate | Steel Plate | shaping_bench 8 | 4 steel_bar | 3 steel_plate
+steel_shaft | Steel Rod Shaft | shaping_bench 6 | 2 steel_bar | 2 steel_shaft
+cut_gear | Cut Gear | shaping_bench 8 | 2 steel_bar | 3 cut_gear
+tin_bar | Tin Bar | hearth 4 | 3 tin_ore | 2 tin_bar
+lead_bar | Lead Bar | hearth 4 | 3 lead_ore | 2 lead_bar
+bronze_bar | Bronze Bar | crucible 6 | 6 copper_bar, 1 tin_bar | 6 bronze_bar
+bronze_bearing | Bronze Bearing | shaping_bench 8 | 3 bronze_bar | 2 bronze_bearing
+gear_pair | Meshed Gear Pair | joiner_bench 12 | 4 cut_gear, 1 steel_shaft | 2 gear_pair
+barrel_stave | Barrel Stave | shaping_bench 6 | 4 plank | 5 barrel_stave
+barrel | Oak Barrel | joiner_bench 6 | 5 barrel_stave, 1 iron_strap | 1 barrel
+oak_bark | Oak Bark | mill 6 | 6 oak_log | 6 oak_bark, 2 sawdust
+= sawdust | Sawdust
+sawdust_briquette | Sawdust Briquette | joiner_bench 6 | 6 sawdust, 1 pitch | 5 charcoal
+tannin | ~Tannin | boiling_vat 6 | 4 oak_bark, 4 ~water | 4 ~tannin
+leather | Tanned Leather | boiling_vat 12 | 3 hide, 3 ~tannin | 4 leather, 2 ~dirty_water
+= ~dirty_water | Foul Water
+settled_water | Water Settling | boiling_vat 6 | 1 quicklime, 6 ~dirty_water | 5 ~water, 1 sludge
+= sludge | Lime Sludge
+lime_reburning | Lime Reburning | kiln 6 | 5 sludge | 2 quicklime
+wood_ash | Wood Ash | kiln 6 | 4 oak_log | 3 wood_ash
+potash | Potash | boiling_vat 8 | 4 wood_ash, 4 ~water | 3 potash, 2 ~dirty_water
+glass_batch | Glass Batch | joiner_bench 8 | 6 sand, 2 potash | 6 glass_batch
+glass_pane | Clear Glass | kiln 8 | 3 glass_batch, 1 charcoal | 3 glass_pane
+paper_pulp | ~Paper Pulp | boiling_vat 8 | 2 linen_cloth, 6 ~water | 6 ~paper_pulp
+paper | Rag Paper | boiling_vat 6 | 1 potash, 4 ~paper_pulp | 6 paper, 2 ~dirty_water
+cart_wheel | Spoked Wheel | joiner_bench 12 | 6 plank, 2 iron_strap | 2 cart_wheel
+goods_cart | Goods Cart | grand_workshop 30 | 4 cart_wheel, 2 iron_axle, 2 timber_frame, 8 iron_fitting | 1 goods_cart
+leather_belting | Leather Belting | joiner_bench 10 | 3 leather, 6 nail | 3 leather_belting
+iron_chain | Iron Chain | shaping_bench 6 | 3 iron_bar | 3 iron_chain
+roof_tile | Glazed Roof Tile | kiln 10 | 6 clay, 1 lead_bar | 8 roof_tile
+lead_sheet | Lead Sheet | shaping_bench 6 | 3 lead_bar | 3 lead_sheet
+bellows | Forge Bellows | joiner_bench 14 | 3 leather, 6 plank | 2 bellows
+gearbox | Gear Case | grand_workshop 30 | 2 gear_pair, 2 bronze_bearing, 3 steel_plate, 1 leather_belting | 2 gearbox
+steel_frame | Steel-Bound Frame | grand_workshop 40 | 2 braced_frame, 4 steel_plate, 4 cut_stone, 2 iron_chain | 2 steel_frame
+vault_rib | Vault Rib | joiner_bench 30 | 6 cut_stone, 2 steel_plate | 2 vault_rib
+roof_truss | Leaded Roof Truss | grand_workshop 40 | 3 timber_frame, 12 roof_tile, 3 lead_sheet, 2 steel_shaft | 2 roof_truss
+tower_crane | Tower Crane | grand_workshop 60 | 2 builders_hoist, 2 gearbox, 2 steel_frame, 6 iron_chain | 1 tower_crane
+workshop_heart | Geared Heart | grand_workshop 60 | 4 gearbox, 2 steel_frame, 4 glass_pane, 2 bellows | 1 workshop_heart
+## stage 3
+lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2 pitch
+rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
+= ~heavy_oil | Heavy Oil
+heavy_oil_boil | Heavy Oil Boiling | boiling_vat 10 | 5 ~heavy_oil | 4 pitch
+tarred_rope | Tarred Rope | joiner_bench 8 | 4 rope, 1 pitch | 4 tarred_rope
+sealed_canvas | Waxed Canvas | joiner_bench 10 | 4 linen_cloth, 3 rock_wax | 4 sealed_canvas
+vitriol | ~Oil of Vitriol | still 8 | 4 brimstone, 4 ~water | 5 ~vitriol
+alum | Alum Crystal | boiling_vat 8 | 4 clay, 3 ~vitriol | 4 alum, 1 ~dirty_water
+madder_dye | ~Madder Red | boiling_vat 8 | 5 madder, 4 ~water | 4 ~madder_dye
+woad_dye | ~Woad Blue | boiling_vat 8 | 6 woad, 4 ~water | 4 ~woad_dye
+wool_yarn | Wool Yarn | shaping_bench 4 | 3 wool | 4 wool_yarn
+wool_cloth | Fulled Wool | weaving_shed 8 | 6 wool_yarn, 1 alum | 3 wool_cloth
+red_cloth | Scarlet Cloth | boiling_vat 8 | 3 wool_cloth, 3 ~madder_dye | 3 red_cloth, 1 ~dirty_water
+blue_cloth | Azure Cloth | boiling_vat 8 | 3 wool_cloth, 3 ~woad_dye | 3 blue_cloth, 1 ~dirty_water
+tapestry | Hall Tapestry | weaving_shed 24 | 4 red_cloth, 4 blue_cloth | 2 tapestry
+silver_bar | Silver Bar | crucible 12 | 12 lead_ore, 2 charcoal | 2 silver_bar, 6 lead_bar
+red_glass | Red Glass | crucible 10 | 6 glass_batch, 1 copper_bar, 1 charcoal | 5 red_glass
+blue_glass | Blue Glass | crucible 10 | 6 glass_batch, 1 silver_bar, 1 alum | 5 blue_glass
+lead_came | Lead Came | shaping_bench 6 | 2 lead_bar | 6 lead_came
+stained_panel | Stained Panel | grand_workshop 30 | 4 red_glass, 4 blue_glass, 4 glass_pane, 9 lead_came | 2 stained_panel
+soot | Lampblack | kiln 6 | 3 pitch | 4 soot
+ink | ~Printer's Ink | boiling_vat 8 | 4 soot, 3 ~lamp_oil | 5 ~ink
+glue | Hide Glue | boiling_vat 8 | 3 hide, 3 ~water | 4 glue, 1 ~dirty_water
+type_metal | Type Metal | crucible 8 | 5 lead_bar, 2 tin_bar | 6 type_metal
+movable_type | Movable Type | shaping_bench 8 | 2 type_metal | 10 movable_type
+steel_spring | Coiled Spring | shaping_bench 8 | 2 steel_bar | 4 steel_spring
+press_screw | Press Screw | joiner_bench 14 | 2 steel_shaft, 1 bronze_bearing | 2 press_screw
+printing_press | Printing Press | grand_workshop 60 | 2 press_screw, 2 gearbox, 40 movable_type, 2 steel_frame | 1 printing_press
+printed_sheet | Printed Sheet | grand_workshop 6 | 6 paper, 1 movable_type, 1 ~ink | 6 printed_sheet
+book_block | Sewn Book Block | grand_workshop 20 | 10 printed_sheet, 3 illustrated_sheet, 3 linen_thread, 1 glue | 2 book_block
+printed_book | Printed Book | grand_workshop 24 | 2 book_block, 1 leather, 1 silver_bar, 1 blue_cloth | 2 printed_book
+bronze_valve | Bronze Valve | joiner_bench 14 | 3 bronze_bar, 2 steel_spring | 2 bronze_valve
+piston_pump | Piston Pump | grand_workshop 30 | 2 bronze_valve, 2 steel_shaft, 2 leather, 1 gearbox | 2 piston_pump
+reeled_silk | Reeled Silk | boiling_vat 8 | 6 silk_cocoon, 4 ~water | 4 reeled_silk, 2 ~dirty_water
+silk_cloth | Silk Cloth | weaving_shed 12 | 6 reeled_silk, 2 linen_thread | 3 silk_cloth
+purple_dye | ~Royal Purple | still 10 | 1 alum, 2 ~madder_dye, 2 ~woad_dye | 4 ~purple_dye
+purple_cloth | Purple Silk | boiling_vat 10 | 3 silk_cloth, 3 ~purple_dye | 3 purple_cloth, 1 ~dirty_water
+lamp_wick | Waxed Wick | joiner_bench 6 | 3 linen_thread, 1 rock_wax | 4 lamp_wick
+oil_lantern | Hanging Lantern | grand_workshop 20 | 2 bronze_bar, 4 glass_pane, 1 lamp_wick, 2 iron_chain | 2 oil_lantern
+illustrated_sheet | Coloured Woodcut | grand_workshop 12 | 6 printed_sheet, 1 plank, 2 ~madder_dye | 6 illustrated_sheet
+embroidered_banner | Embroidered Banner | grand_workshop 30 | 2 purple_cloth, 1 silver_bar, 6 linen_thread, 1 tapestry | 2 embroidered_banner
+reading_desk | Reading Desk | grand_workshop 24 | 8 plank, 2 leather, 1 oil_lantern, 6 nail | 1 reading_desk
+rose_window | Rose Window | grand_workshop 300 | 30 stained_panel, 10 vault_rib, 20 iron_strap, 20 lead_sheet | 1 rose_window
+scribes_library | Scribes' Library | grand_workshop 300 | 40 printed_book, 5 printing_press, 10 embroidered_banner, 10 reading_desk | 1 scribes_library
+ring_of_pumps | Fountain Works | joiner_bench 200 | 15 piston_pump, 30 lead_sheet | 1 ring_of_pumps
+pumped_heart | Pumped Heart | grand_workshop 80 | 1 workshop_heart, 4 piston_pump, 10 steel_spring, 2 sealed_canvas | 1 pumped_heart
+iron_wire | Iron Wire | shaping_bench 8 | 2 iron_bar | 9 iron_wire
+hand_bell | Hand Bell | crucible 8 | 2 bronze_bar, 1 sand | 3 hand_bell
+tripwire_set | Tripwire Set | grand_workshop 24 | 12 iron_wire, 3 hand_bell, 2 oak_log, 1 steel_spring | 2 tripwire_set
+## stage 4
+gold_bar | Gold Bar | boiling_vat 8 | 5 gold_ore, 2 ~vitriol | 2 gold_bar, 2 ~dirty_water
+gold_leaf | Gold Leaf | shaping_bench 8 | 1 gold_bar | 6 gold_leaf
+silver_wire | Silver Wire | shaping_bench 8 | 2 silver_bar | 9 silver_wire
+crucible_steel | Crucible Steel | blast_works 10 | 6 steel_bar, 2 coke, 2 glass_batch | 5 crucible_steel, 2 slag
+bell_metal | Bell Metal | blast_works 10 | 8 copper_bar, 2 tin_bar, 1 coke | 9 bell_metal, 1 slag
+bell_mould | Bell Mould | joiner_bench 12 | 6 clay, 2 rock_wax | 1 bell_mould
+bronze_bell | Cast Bell | blast_works 24 | 12 bell_metal, 1 bell_mould, 4 ~water | 1 bronze_bell
+varnish | ~Oil Varnish | still 10 | 2 pitch, 4 ~lamp_oil, 1 ~vitriol | 4 ~varnish, 1 ~heavy_oil
+carved_oak | Carved Oak | mill 10 | 3 timber_beam | 2 carved_oak, 2 sawdust
+gilded_panel | Gilded Panel | still 16 | 2 carved_oak, 6 gold_leaf, 2 ~varnish | 2 gilded_panel
+organ_metal | Organ Metal | crucible 8 | 4 tin_bar, 3 lead_bar | 6 organ_metal
+organ_pipe | Organ Pipe | shaping_bench 8 | 3 organ_metal | 2 organ_pipe
+pipe_rank | Pipe Rank | joiner_bench 20 | 8 organ_pipe, 2 trumpet_pipe | 1 pipe_rank
+wind_chest | Wind Chest | grand_workshop 30 | 2 wind_regulator, 4 bronze_valve, 4 carved_oak, 4 glue | 2 wind_chest
+organ_keyboard | Organ Keyboard | grand_workshop 30 | 6 carved_oak, 4 stop_action, 12 silver_wire, 4 leather | 2 organ_keyboard
+church_organ | Church Organ | masters_hall 900 | 40 pipe_rank, 10 wind_chest, 10 organ_keyboard, 40 gilded_panel, 20 ~varnish | 1 church_organ
+clock_gear | Clock Gear | shaping_bench 8 | 1 bronze_bar | 4 clock_gear
+pinion | Hardened Pinion | shaping_bench 8 | 1 crucible_steel | 5 pinion
+gear_train | Clock Gearing | joiner_bench 16 | 6 clock_gear, 6 pinion | 2 gear_train
+mainspring | Mainspring | boiling_vat 10 | 2 crucible_steel, 2 ~lamp_oil | 4 mainspring, 1 ~heavy_oil
+escapement | Verge Escapement | grand_workshop 24 | 2 clock_gear, 2 pinion, 3 silver_wire, 1 steel_spring | 2 escapement
+clock_movement | Clock Movement | grand_workshop 40 | 3 gear_train, 1 escapement, 2 fusee_drive, 2 bronze_bearing | 1 clock_movement
+enamel | Fired Enamel | crucible 8 | 3 blue_glass, 1 silver_bar | 4 enamel
+clock_dial | Enamelled Dial | grand_workshop 24 | 3 enamel, 4 copper_foil, 1 gilt_brass, 2 glass_pane | 2 clock_dial
+mechanical_clock | Mechanical Clock | grand_workshop 60 | 1 clock_movement, 1 clock_dial, 1 clock_case, 1 strike_train | 1 mechanical_clock
+carillon | Carillon | grand_workshop 90 | 5 hung_bell, 2 steel_frame, 1 strike_train, 6 tarred_rope | 1 carillon
+blackfire_cake | Blackfire Cake | still 12 | 6 coke, 4 brimstone, 3 ~heavy_oil, 1 ~coal_tar | 4 blackfire_cake
+= clinker | Blackfire Clinker
+clinker_quenching | Clinker Quenching | still 12 | 4 clinker, 2 quicklime, 6 ~water | 3 slag, 4 ~dirty_water
+bell_tower_clock | Tower Clock | masters_hall 1200 | 20 mechanical_clock, 10 carillon, 40 steel_frame, 80 gold_leaf, 40 ~lamp_oil | 1 bell_tower_clock
+roasted_calamine | Roasted Calamine | kiln 6 | 4 calamine, 1 charcoal | 4 roasted_calamine
+brass_bar | Brass Bar | crucible 8 | 4 copper_bar, 3 roasted_calamine, 1 charcoal | 6 brass_bar
+brass_sheet | Brass Sheet | shaping_bench 6 | 3 brass_bar | 3 brass_sheet
+brass_tube | Brass Tube | shaping_bench 8 | 2 brass_bar | 2 brass_tube
+brass_screw | Brass Screw | shaping_bench 6 | 1 brass_bar | 8 brass_screw
+quicksilver | ~Quicksilver | still 10 | 5 cinnabar, 1 quicklime | 4 ~quicksilver, 1 brimstone
+gilding_amalgam | ~Gilding Amalgam | still 10 | 1 gold_bar, 3 ~quicksilver | 4 ~gilding_amalgam
+gilt_brass | Fire-Gilt Brass | still 14 | 4 brass_sheet, 2 ~gilding_amalgam | 4 gilt_brass, 1 ~quicksilver
+marble_slab | Marble Slab | mill 8 | 4 marble | 3 marble_slab, 2 marble_dust
+= marble_dust | Marble Dust
+dust_burning | Marble Dust Burning | kiln 6 | 6 marble_dust | 3 quicklime
+marble_column | Marble Column | grand_workshop 30 | 6 marble_slab, 2 mortar, 1 steel_shaft, 1 lead_sheet | 1 marble_column
+marble_statue | Marble Statue | mill 30 | 5 marble | 1 marble_statue, 3 marble_dust
+choir_screen | Choir Screen | grand_workshop 600 | 20 marble_column, 10 marble_statue, 40 gilded_panel, 40 oil_lantern | 1 choir_screen
+reed_tongue | Reed Tongue | shaping_bench 6 | 1 brass_sheet | 6 reed_tongue
+trumpet_pipe | Trumpet Pipe | grand_workshop 20 | 2 brass_tube, 2 organ_metal, 2 reed_tongue, 1 lead_bar | 2 trumpet_pipe
+stop_action | Organ Stop Action | grand_workshop 24 | 2 carved_oak, 4 steel_spring, 8 brass_screw, 1 leather | 2 stop_action
+wind_regulator | Wind Regulator | grand_workshop 30 | 2 bellows, 1 bronze_valve, 1 clock_weight, 2 stop_action | 1 wind_regulator
+clock_weight | Cased Clock Weight | joiner_bench 10 | 4 lead_bar, 1 brass_sheet | 2 clock_weight
+fusee_chain | Fusee Chain | joiner_bench 14 | 1 crucible_steel, 4 brass_screw | 2 fusee_chain
+fusee_drive | Fusee Drive | grand_workshop 24 | 1 fusee_chain, 1 mainspring, 2 brass_tube | 1 fusee_drive
+count_wheel | Count Wheel | joiner_bench 14 | 1 brass_sheet, 2 pinion | 1 count_wheel
+strike_hammer | Strike Hammer | joiner_bench 12 | 1 crucible_steel, 1 carved_oak | 3 strike_hammer
+strike_train | Striking Works | grand_workshop 36 | 1 gear_train, 1 count_wheel, 2 strike_hammer, 1 clock_weight | 1 strike_train
+clock_case | Clock Case | still 24 | 3 carved_oak, 2 gilt_brass, 2 ~varnish | 2 clock_case
+bell_clapper | Bell Clapper | joiner_bench 10 | 2 iron_bar, 1 leather | 2 bell_clapper
+bell_headstock | Bell Headstock | grand_workshop 24 | 2 timber_beam, 2 iron_strap, 2 bronze_bearing, 4 brass_screw | 1 bell_headstock
+hung_bell | Hung Bell | grand_workshop 36 | 1 bronze_bell, 1 bell_clapper, 1 bell_headstock, 2 tarred_rope | 1 hung_bell
+striking_heart | Striking Heart | grand_workshop 100 | 1 pumped_heart, 2 clock_movement, 10 crucible_steel, 2 gilded_panel | 1 striking_heart
+iron_grate | Iron Grate | joiner_bench 20 | 6 iron_bar, 2 steel_plate | 1 iron_grate
+brass_mirror | Signal Mirror | boiling_vat 14 | 2 brass_sheet, 1 ~vitriol | 2 brass_mirror
+alarm_works | Alarm Works | grand_workshop 60 | 2 strike_train, 4 iron_wire, 1 hung_bell, 2 clock_weight | 1 alarm_works
+## stage 5
+damask_steel | Damask Steel | blast_works 16 | 6 crucible_steel, 3 pig_iron, 1 silver_bar, 3 ~vitriol | 5 damask_steel, 2 slag
+kings_water | ~King's Water | still 10 | 3 rock_salt, 1 alum, 4 ~vitriol | 4 ~kings_water, 1 ~dirty_water
+fine_gold | Fine Gold | still 10 | 3 gold_bar, 3 ~kings_water | 3 fine_gold, 1 ~dirty_water
+electrum | Electrum | blast_works 12 | 2 fine_gold, 2 silver_bar | 4 electrum
+optical_glass | Optical Glass | blast_works 12 | 5 glass_batch, 2 lead_bar, 1 potash | 4 optical_glass, 1 slag
+ground_lens | Ground Lens | mill 10 | 3 optical_glass | 2 ground_lens, 1 glass_dust
+= glass_dust | Glass Dust
+glass_dust_melt | Glass Dust Melt | kiln 6 | 4 glass_dust | 3 glass_pane
+jewel_bearing | Jewel Bearing | joiner_bench 12 | 1 garnet_stone, 2 electrum | 4 jewel_bearing
+damask_pinion | Damask Pinion | shaping_bench 8 | 1 damask_steel | 4 damask_pinion
+star_chart | Sky Map | grand_workshop 30 | 6 printed_sheet, 2 blue_cloth, 3 gold_leaf, 1 glue | 2 star_chart
+astrolabe | Astrolabe | grand_workshop 40 | 2 electrum, 4 clock_gear, 1 star_chart, 2 polished_lens | 1 astrolabe
+orbit_ring | Orbit Ring | shaping_bench 12 | 2 electrum | 1 orbit_ring
+planet_sphere | Planet Sphere | still 16 | 2 enamel, 1 fine_gold, 1 ~varnish | 2 planet_sphere
+planet_arm | Planet Arm | grand_workshop 36 | 1 orbit_ring, 1 planet_sphere, 4 damask_pinion, 2 jewel_bearing | 1 planet_arm
+moon_dial | Moon Dial | grand_workshop 40 | 1 clock_dial, 2 planet_sphere, 2 jewel_bearing, 1 gear_train | 1 moon_dial
+calendar_wheel | Calendar Wheel | grand_workshop 40 | 1 feast_table, 1 leap_cam, 1 month_ring, 4 clock_gear | 1 calendar_wheel
+chime_drum | Pinned Chime Drum | grand_workshop 40 | 2 bronze_bar, 30 peg, 4 damask_pinion, 4 steel_spring | 1 chime_drum
+automaton_joint | Automaton Joint | grand_workshop 24 | 2 damask_pinion, 1 jewel_bearing, 2 sky_wire, 1 leather | 2 automaton_joint
+automaton_figure | Automaton Figure | masters_hall 60 | 6 automaton_joint, 1 wax_face, 1 silk_robe, 1 cam_stack, 1 ~varnish | 1 automaton_figure
+master_regulator | Master Regulator | masters_hall 60 | 1 clock_movement, 1 even_force_drive, 1 balance_rod, 1 astrolabe, 2 ~lamp_oil | 1 master_regulator
+garnet_stone | Cut Garnet | mill 10 | 4 rough_garnet | 2 garnet_stone, 2 garnet_grit
+= garnet_grit | Garnet Grit
+polishing_paste | ~Polishing Paste | still 8 | 3 garnet_grit, 1 rock_wax, 3 ~lamp_oil | 4 ~polishing_paste
+amber_oil | ~Amber Oil | still 10 | 4 amber, 2 ~lamp_oil | 4 ~amber_oil, 1 pitch
+star_varnish | ~Star Varnish | still 12 | 1 fine_gold, 3 ~amber_oil, 2 ~varnish | 5 ~star_varnish
+sky_steel | Sky Steel | blast_works 14 | 5 sky_iron, 2 coke, 1 crucible_steel, 2 ~vitriol | 4 sky_steel, 1 slag
+sky_wire | Sky Steel Wire | shaping_bench 8 | 1 sky_steel | 6 sky_wire
+lodestone_needle | Lodestone Needle | joiner_bench 10 | 1 sky_steel, 1 silver_wire | 4 lodestone_needle
+mirror_glass | Silvered Mirror | still 14 | 3 optical_glass, 1 tin_bar, 2 ~quicksilver | 3 mirror_glass
+polished_lens | Polished Lens | still 14 | 3 ground_lens, 2 ~polishing_paste | 3 polished_lens, 1 ~dirty_water
+star_tube | Star Tube | grand_workshop 30 | 2 polished_lens, 2 brass_tube, 4 brass_screw, 1 leather | 1 star_tube
+star_compass | Star Compass | grand_workshop 30 | 2 lodestone_needle, 1 star_chart, 1 gilt_brass, 1 glass_pane | 2 star_compass
+observatory_frame | Observatory Frame | grand_workshop 60 | 1 star_tube, 1 star_compass, 2 mirror_glass, 1 marble_column | 1 observatory_frame
+sun_lamp | Sun Lamp | masters_hall 40 | 2 mirror_glass, 2 oil_lantern, 2 polished_lens, 2 gilt_brass, 2 ~amber_oil | 1 sun_lamp
+sun_sphere | Sun Sphere | grand_workshop 36 | 1 planet_sphere, 1 sun_lamp, 2 fine_gold, 2 sky_wire | 1 sun_sphere
+moon_sphere | Moon Sphere | still 20 | 1 planet_sphere, 1 silver_bar, 1 ~star_varnish | 1 moon_sphere
+swift_star | Mercury | still 20 | 1 planet_sphere, 1 garnet_stone, 2 ~quicksilver | 1 swift_star
+evening_star | Venus | still 20 | 1 planet_sphere, 2 copper_foil, 1 ~star_varnish | 1 evening_star
+red_star | Mars | blast_works 24 | 1 planet_sphere, 2 sky_steel, 1 garnet_stone, 1 ~madder_dye | 1 red_star
+great_star | Jupiter | blast_works 24 | 2 planet_sphere, 2 tin_bar, 1 electrum, 1 ~star_varnish | 1 great_star
+slow_star | Saturn | blast_works 24 | 2 planet_sphere, 2 lead_bar, 1 orbit_ring, 1 ~star_varnish | 1 slow_star
+engraved_ring | Engraved Ring | still 18 | 1 orbit_ring, 1 rock_wax, 2 ~kings_water | 1 engraved_ring, 1 ~dirty_water
+epicycle_gear | Epicycle Gear | grand_workshop 30 | 1 brass_sheet, 2 damask_pinion, 1 jewel_bearing, 1 sky_wire | 2 epicycle_gear
+deferent_arm | Deferent Arm | grand_workshop 36 | 2 epicycle_gear, 1 brass_tube, 2 jewel_bearing, 1 damask_steel | 2 deferent_arm
+inner_heavens | Inner Heavens | masters_hall 80 | 1 sun_sphere, 1 moon_sphere, 1 swift_star, 1 evening_star, 1 ~amber_oil | 1 inner_heavens
+outer_heavens | Outer Heavens | masters_hall 80 | 1 red_star, 1 great_star, 1 slow_star, 3 planet_arm, 1 ~amber_oil | 1 outer_heavens
+eclipse_work | Eclipse Work | masters_hall 60 | 1 moon_dial, 2 epicycle_gear, 2 engraved_ring, 1 sun_lamp, 1 ~lamp_oil | 1 eclipse_work
+leap_cam | Leap Year Cam | mill 14 | 1 damask_steel | 1 leap_cam
+month_ring | Month Ring | grand_workshop 36 | 1 engraved_ring, 4 enamel, 2 gold_leaf, 4 brass_screw | 1 month_ring
+feast_table | Table of Feasts | grand_workshop 30 | 4 illustrated_sheet, 1 gilt_brass, 1 mirror_glass, 1 garnet_stone | 1 feast_table
+zodiac_tile | Zodiac Tile | still 18 | 3 enamel, 1 garnet_stone, 1 ~star_varnish | 3 zodiac_tile
+starry_vault | Starry Vault | grand_workshop 60 | 4 stained_panel, 6 blue_glass, 2 vault_rib, 6 gold_leaf | 1 starry_vault
+cam_stack | Cam Stack | grand_workshop 30 | 2 leap_cam, 4 clock_gear, 1 sky_steel, 2 brass_screw | 2 cam_stack
+wax_face | Painted Face | still 16 | 2 rock_wax, 1 enamel, 1 ~star_varnish | 2 wax_face
+silk_robe | Court Robe | grand_workshop 20 | 2 purple_cloth, 1 embroidered_banner, 4 silver_wire, 1 amber | 2 silk_robe
+voice_pipe | Voice Pipe | grand_workshop 24 | 1 trumpet_pipe, 1 bellows, 2 reed_tongue, 1 sky_wire | 2 voice_pipe
+crowing_cock | Crowing Cock | masters_hall 60 | 3 automaton_joint, 1 voice_pipe, 1 cam_stack, 2 gilt_brass, 1 ~amber_oil | 1 crowing_cock
+balance_rod | Even Balance Rod | grand_workshop 30 | 2 sky_steel, 2 brass_tube, 1 clock_weight, 2 jewel_bearing | 1 balance_rod
+even_force_drive | Even Force Drive | grand_workshop 40 | 1 fusee_drive, 2 sky_wire, 2 damask_pinion, 1 cam_stack | 1 even_force_drive
+clock_cabinet | Marble Clock Cabinet | masters_hall 90 | 4 marble_column, 2 clock_case, 2 marble_statue, 4 mirror_glass, 2 ~star_varnish | 1 clock_cabinet
+planetary_train | Planetary Gearing | masters_hall 1200 | 10 inner_heavens, 10 outer_heavens, 40 deferent_arm, 10 eclipse_work, 40 ~lamp_oil | 1 planetary_train
+zodiac_dial | Zodiac Dial | masters_hall 1200 | 20 calendar_wheel, 120 zodiac_tile, 10 starry_vault, 20 engraved_ring, 20 ~varnish | 1 zodiac_dial
+automaton_procession | Automaton Procession | masters_hall 1200 | 40 automaton_figure, 10 chime_drum, 10 crowing_cock, 10 carillon, 20 ~lamp_oil | 1 automaton_procession
+heavens_movement | Heavens Movement | masters_hall 1500 | 10 carillon, 20 master_regulator, 10 clock_cabinet, 10 observatory_frame, 40 ~lamp_oil | 1 heavens_movement
+star_heart | Star Heart | grand_workshop 120 | 1 striking_heart, 1 master_regulator, 6 electrum, 8 damask_steel | 1 star_heart
+portal_keystone | Portal Keystone | masters_hall 150 | 2 astrolabe, 10 electrum, 4 vault_rib, 1 star_heart, 6 ~kings_water | 1 portal_keystone
+guard_body | Guard Body | masters_hall 60 | 8 automaton_joint, 4 damask_steel, 1 cam_stack, 1 workshop_heart, 1 ~amber_oil | 1 guard_body
+homing_core | Homing Core | grand_workshop 60 | 6 lodestone_needle, 2 amber, 2 electrum, 1 jewel_bearing | 1 homing_core
+hollow_heart | Hollow Heart | grand_workshop 40 | 4 brass_sheet, 1 clock_gear, 2 red_glass, 1 brass_screw | 1 hollow_heart

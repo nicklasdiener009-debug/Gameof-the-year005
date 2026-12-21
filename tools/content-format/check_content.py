@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Checks a content folder against data format 1. Standard library only.
+
+    python3 check_content.py <content folder>
+
+Exit code 0 = correct, 1 = problems (all are listed). This file answers "is the
+data well-formed?": fields, types, units, references, ports. Whether every
+product can be made and how many hours it takes is the job of the progress
+check in the test tools.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+FORMAT = 1
+TICK_MS = 50          # one simulation tick
+TICKS_PER_MIN = 1200
+KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
+         "regions", "stages", "unlocks", "rarities", "balance")
+ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
+FORMS = ("solid", "liquid", "gas")
+FACINGS = ("north", "east", "south", "west", "up", "down")
+
+
+class Bad(Exception):
+    pass
+
+
+def integer(low=0, high=2**53 - 1):
+    def check(v):
+        if type(v) is not int or not low <= v <= high:
+            raise Bad(f"must be a whole number from {low} to {high}, got {v!r}")
+    return check
+
+
+def text(v):
+    if not isinstance(v, str) or not v.strip():
+        raise Bad(f"must be non-empty text, got {v!r}")
+
+
+def boolean(v):
+    if not isinstance(v, bool):
+        raise Bad(f"must be true or false, got {v!r}")
+
+
+def duration(v):
+    integer(TICK_MS)(v)
+    if v % TICK_MS:
+        raise Bad(f"must be a multiple of {TICK_MS} ms, got {v}")
+
+
+def one_of(*options):
+    def check(v):
+        if v not in options:
+            raise Bad(f"must be one of {', '.join(map(str, options))}, got {v!r}")
+    return check
+
+
+def color(v):
+    if not isinstance(v, str) or not re.fullmatch(r"#[0-9a-f]{6}", v):
+        raise Bad(f"must be a colour such as #3a7bd5, got {v!r}")
+
+
+def identifier(v):
+    if not isinstance(v, str) or not ID.match(v) or len(v) > 48:
+        raise Bad(f"must be a snake_case id of at most 48 characters, got {v!r}")
+
+
+def list_of(check, low=0, unique=None):
+    def run(v):
+        if not isinstance(v, list) or len(v) < low:
+            raise Bad(f"must be a list with at least {low} entries")
+        for i, entry in enumerate(v):
+            try:
+                check(entry)
+            except Bad as e:
+                raise Bad(f"[{i}] {e}") from None
+        if unique:
+            keys = [unique(e) for e in v]
+            for k in keys:
+                if keys.count(k) > 1:
+                    raise Bad(f"names {k!r} more than once")
+    return run
+
+
+def record(required, optional=None):
+    optional = optional or {}
+
+    def run(v):
+        if not isinstance(v, dict):
+            raise Bad("must be an object")
+        for key in required:
+            if key not in v:
+                raise Bad(f"{key}: is missing")
+        for key, value in v.items():
+            check = required.get(key) or optional.get(key)
+            if check is None:
+                raise Bad(f"{key}: is not a field of format {FORMAT}")
+            try:
+                check(value)
+            except Bad as e:
+                raise Bad(f"{key}: {e}") from None
+    return run
+
+
+def vector(low, high):
+    def run(v):
+        list_of(integer(low, high))(v)
+        if len(v) != 3:
+            raise Bad("must hold exactly 3 whole numbers: x, y, z")
+    return run
+
+
+def curve(v):
+    list_of(list_of(integer(1, 10000), 2), 2)(v)
+    if any(len(p) != 2 for p in v):
+        raise Bad("each point is [speed percent, power percent]")
+    speeds = [p[0] for p in v]
+    if speeds != sorted(set(speeds)):
+        raise Bad("speeds must rise from point to point")
+    if [100, 100] not in v:
+        raise Bad("must contain the point [100, 100]")
+
+
+stack = record({"item": identifier, "amount": integer(1, 1_000_000)})
+stacks = list_of(stack, 1, unique=lambda s: s["item"])
+products = list_of(record({"item": identifier, "amount": integer(1, 1_000_000)},
+                          {"by_product": boolean}), 1, unique=lambda s: s["item"])
+port = record({"id": identifier, "kind": one_of("belt", "pipe", "shaft"),
+               "flow": one_of("in", "out"),
+               "pos_cm": vector(-10000, 10000), "facing": one_of(*FACINGS)})
+ports = list_of(port, unique=lambda p: p["id"])
+leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel": integer(1)}), 1,
+                    unique=lambda x: x["item"])
+COMMON_OPT = {"note": text}
+
+FIELDS = {
+    "items": record(
+        {"id": identifier, "name": text, "form": one_of(*FORMS),
+         "stage": identifier, "category": identifier},
+        {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
+         "tags": list_of(identifier, unique=str), "raw": boolean,
+         "rarity": identifier, "disposable": boolean, "value": integer(1)}),
+    "recipes": record(
+        {"id": identifier, "name": text, "stage": identifier,
+         "machines": list_of(identifier, 1, unique=str),
+         "inputs": stacks, "outputs": products, "duration_ms": duration},
+        {**COMMON_OPT, "by_hand": boolean, "alternate": boolean,
+         "power_w": integer()}),
+    "machines": record(
+        {"id": identifier, "name": text, "stage": identifier,
+         "kind": one_of("extractor", "crafter", "generator", "storage",
+                        "power_storage", "special"),
+         "size_cm": vector(1, 10000), "ports": ports, "build_cost": stacks},
+        {**COMMON_OPT, "description": text, "power_w": integer(1),
+         "speed_curve": curve,
+         "extracts": list_of(identifier, 1, unique=str),
+         "extract_per_min": integer(1, TICKS_PER_MIN),
+         "generates_w": integer(1), "source": one_of("fuel", "water", "wind", "animal"),
+         "fuels": list_of(record({"item": identifier, "duration_ms": duration},
+                                 {"leaves": leftovers}), 1, unique=lambda f: f["item"]),
+         "needs": list_of(record({"item": identifier, "per_min": integer(1)}), 1,
+                          unique=lambda n: n["item"]),
+         "min_w": integer(), "max_w": integer(1),
+         "stores_kj": integer(1), "max_in_w": integer(1), "max_out_w": integer(1),
+         "tiers": list_of(record({"name": text, "stage": identifier,
+                                  "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
+                                  "build_cost": stacks}, {"key_part": identifier}), 1),
+         "slots": integer(1, 1000), "tank_l": integer(1),
+         "upkeep_range_cm": integer(1)}),
+    "structures": record(
+        {"id": identifier, "name": text, "stage": identifier,
+         "kind": one_of("floor", "wall", "gate", "roof", "stairs", "support", "alarm", "decoration"),
+         "size_cm": vector(1, 10000), "build_cost": stacks},
+        {**COMMON_OPT, "description": text, "health": integer(1),
+         "upkeep": list_of(record({"item": identifier, "per_day": integer(1)}), 1,
+                           unique=lambda u: u["item"])}),
+    "transports": record(
+        {"id": identifier, "name": text, "stage": identifier,
+         "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
+                        "pump", "shaft", "gearbox", "cart", "rail", "boat"),
+         "build_cost": stacks},
+        {**COMMON_OPT, "description": text,
+         "cost_per_cm": integer(1), "per_min": integer(1),
+         "litres_per_min": integer(1), "max_power_w": integer(1),
+         "max_length_cm": integer(1), "max_slope_pct": integer(0, 1000),
+         "power_w": integer(1), "ports": ports, "slots": integer(1, 1000),
+         "tank_l": integer(1), "speed_cm_per_s": integer(1),
+         "lift_cm": integer(1), "rules_per_exit": integer(1, 100), "priority": boolean}),
+    "resources": record(
+        {"id": identifier, "name": text, "item": identifier, "basic": boolean,
+         "purity_pct": list_of(integer(1, 1000), 1)}, COMMON_OPT),
+    "regions": record(
+        {"id": identifier, "name": text,
+         "resources": list_of(record({"resource": identifier,
+                                      "share_pct": integer(1, 100)}), 1,
+                              unique=lambda r: r["resource"]),
+         "special": identifier}, COMMON_OPT),
+    "stages": record(
+        {"id": identifier, "name": text, "order": integer(1, 100),
+         "planned_hours": integer(1, 1000), "delivery": stacks},
+        {**COMMON_OPT, "description": text}),
+    "unlocks": record(
+        {"id": identifier, "name": text, "stage": identifier,
+         "how": one_of("start", "milestone", "research", "found"),
+         "gives": record({}, {"recipes": list_of(identifier, 1, unique=str),
+                              "machines": list_of(identifier, 1, unique=str),
+                              "transports": list_of(identifier, 1, unique=str),
+                              "structures": list_of(identifier, 1, unique=str)})},
+        {**COMMON_OPT, "description": text, "cost": stacks, "order": integer(1, 1000),
+         "needs": list_of(identifier, 1, unique=str)}),
+    "rarities": record(
+        {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
+    "balance": record(
+        {"id": identifier, "value": integer(-2**53 + 1), "unit": text,
+         "min": integer(-2**53 + 1), "max": integer(-2**53 + 1)}, COMMON_OPT),
+}
+
+
+def no_duplicate_keys(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError(f"field {key!r} appears twice")
+        seen[key] = value
+    return seen
+
+
+def load(root, problems):
+    root = Path(root)
+    data = {kind: {} for kind in KINDS}
+
+    def read(path):
+        try:
+            return json.loads(path.read_text("utf-8"),
+                              object_pairs_hook=no_duplicate_keys)
+        except (OSError, ValueError) as e:
+            problems.append(f"{path.relative_to(root)}: {e}")
+
+    head = read(root / "format.json")
+    if head is not None and head != {"format": FORMAT}:
+        problems.append(f'format.json: must be exactly {{"format": {FORMAT}}}')
+    for path in sorted(root.rglob("*.json")):
+        rel = path.relative_to(root)
+        if str(rel) == "format.json":
+            continue
+        kind = rel.parts[0]
+        if kind not in KINDS or len(rel.parts) != 2:
+            problems.append(f"{rel}: expected <kind>/<file>.json, kind one of {', '.join(KINDS)}")
+            continue
+        entries = read(path)
+        if entries is None:
+            continue
+        if not isinstance(entries, list):
+            problems.append(f"{rel}: must be a list of entries")
+            continue
+        for i, entry in enumerate(entries):
+            name = entry.get("id", f"[{i}]") if isinstance(entry, dict) else f"[{i}]"
+            try:
+                FIELDS[kind](entry)
+            except Bad as e:
+                problems.append(f"{rel}: {name}: {e}")
+                continue
+            if name in data[kind]:
+                problems.append(f"{rel}: {name}: this id already exists in {kind}")
+                continue
+            data[kind][name] = entry
+    return data
+
+
+def check_links(data, problems):
+    def ref(where, kind, target):
+        if target not in data[kind]:
+            problems.append(f"{where}: {target!r} is not in {kind}")
+            return None
+        return data[kind][target]
+
+    for kind in KINDS:
+        for entry in data[kind].values():
+            where = f"{kind}/{entry['id']}"
+            if "stage" in entry:
+                ref(where, "stages", entry["stage"])
+            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels"):
+                for s in entry.get(field, ()):
+                    item = ref(f"{where}.{field}", "items", s["item"])
+                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery"):
+                        problems.append(f"{where}.{field}: {s['item']} must be solid")
+
+    order_of = {}
+    for x in data["rarities"].values():
+        if x["order"] in order_of:
+            problems.append(f"rarities/{x['id']}: same order as {order_of[x['order']]}")
+        order_of[x["order"]] = x["id"]
+
+    for item in data["items"].values():
+        if "rarity" in item:
+            ref(f"items/{item['id']}", "rarities", item["rarity"])
+        if (item["form"] == "solid") != ("stack" in item):
+            problems.append(f"items/{item['id']}: stack is for solid items, and every solid item needs it")
+
+    for r in data["recipes"].values():
+        where = f"recipes/{r['id']}"
+        for side, flow in (("inputs", "in"), ("outputs", "out")):
+            need = {"belt": 0, "pipe": 0}
+            for s in r[side]:
+                item = data["items"].get(s["item"])
+                if item:
+                    need["belt" if item["form"] == "solid" else "pipe"] += 1
+            for m_id in r["machines"]:
+                m = data["machines"].get(m_id)
+                if not m:
+                    if side == "inputs":
+                        ref(where, "machines", m_id)
+                    continue
+                if m["kind"] not in ("crafter", "special") and side == "inputs":
+                    problems.append(f"{where}: {m_id} is a {m['kind']}, it can't run recipes")
+                for p_kind, count in need.items():
+                    have = sum(p["kind"] == p_kind and p["flow"] == flow for p in m["ports"])
+                    if have < count:
+                        problems.append(f"{where}: {side} need {count} {p_kind} port(s), "
+                                        f"{m_id} has {have}")
+
+        if all(s.get("by_product") for s in r["outputs"]):
+            problems.append(f"{where}: at least one output must be the main product")
+
+    for m in data["machines"].values():
+        where = f"machines/{m['id']}"
+        needed = {"extractor": ("extracts", "extract_per_min"),
+                  "generator": ("generates_w", "source"),
+                  "crafter": ("power_w",), "storage": (), "special": (),
+                  "power_storage": ("stores_kj", "max_in_w", "max_out_w")}[m["kind"]]
+        for field in needed:
+            if field not in m:
+                problems.append(f"{where}: a {m['kind']} needs {field}")
+        if m["kind"] == "storage" and not ("slots" in m or "tank_l" in m):
+            problems.append(f"{where}: a storage needs slots or tank_l")
+        if (m.get("source") == "fuel") != ("fuels" in m):
+            problems.append(f"{where}: fuels goes with source fuel, and the other way round")
+        def ports_for(items, flow, what):
+            for port_kind in ("belt", "pipe"):
+                count = sum((data["items"][i]["form"] == "solid") == (port_kind == "belt")
+                            for i in items if i in data["items"])
+                have = sum(p["kind"] == port_kind and p["flow"] == flow for p in m["ports"])
+                if have < count:
+                    problems.append(f"{where}: {what} need {count} {port_kind} port(s) {flow}, it has {have}")
+
+        left = set()
+        for fuel in m.get("fuels", ()):
+            for x in fuel.get("leaves", ()):
+                ref(f"{where}.leaves", "items", x["item"])
+                left.add(x["item"])
+        for n in m.get("needs", ()):
+            ref(f"{where}.needs", "items", n["item"])
+        ports_for(left, "out", "burnt fuels")
+        ports_for({n["item"] for n in m.get("needs", ())}, "in", "running supplies")
+        if "needs" in m and m["kind"] != "generator":
+            problems.append(f"{where}: needs is for generators; other machines use recipes")
+        if ("min_w" in m) != ("max_w" in m):
+            problems.append(f"{where}: min_w and max_w go together")
+        elif "min_w" in m and not m["min_w"] <= m.get("generates_w", -1) <= m["max_w"]:
+            problems.append(f"{where}: generates_w is the average, so it must lie between min_w and max_w")
+        if m["kind"] == "power_storage":
+            for flow in ("in", "out"):
+                if not any(p["kind"] == "shaft" and p["flow"] == flow for p in m["ports"]):
+                    problems.append(f"{where}: stores power but has no shaft port {flow}")
+        speeds = [100] + [t["speed_pct"] for t in m.get("tiers", ())]
+        if any(a >= b for a, b in zip(speeds, speeds[1:])):
+            problems.append(f"{where}: every tier must be faster than the one before (the plain machine is 100)")
+        for tier in m.get("tiers", ()):
+            ref(f"{where}.tiers", "stages", tier["stage"])
+            for x in tier["build_cost"]:
+                ref(f"{where}.tiers", "items", x["item"])
+            if "key_part" in tier:
+                item = ref(f"{where}.tiers", "items", tier["key_part"])
+                if item and item["form"] != "solid":
+                    problems.append(f"{where}: key part {tier['key_part']} must be solid")
+        for resource in m.get("extracts", ()):
+            ref(f"{where}.extracts", "resources", resource)
+        if "power_w" in m and not any(p["kind"] == "shaft" and p["flow"] == "in" for p in m["ports"]):
+            problems.append(f"{where}: uses power but has no shaft port in")
+        if "generates_w" in m and not any(p["kind"] == "shaft" and p["flow"] == "out" for p in m["ports"]):
+            problems.append(f"{where}: makes power but has no shaft port out")
+
+    need_by_kind = {"belt": "per_min", "lift": "per_min", "splitter": "per_min",
+                    "merger": "per_min", "sorter": "per_min", "pipe": "litres_per_min",
+                    "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w",
+                    "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s"}
+    for t in data["transports"].values():
+        where = f"transports/{t['id']}"
+        if need_by_kind[t["kind"]] not in t:
+            problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
+        if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
+            problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "
+                            "(60, 80, 100, 120, 150, 200, 240, 300, 400, 600, 1200)")
+
+    for w in data["structures"].values():
+        for u in w.get("upkeep", ()):
+            item = ref(f"structures/{w['id']}.upkeep", "items", u["item"])
+            if item and item["form"] != "solid":
+                problems.append(f"structures/{w['id']}.upkeep: {u['item']} must be solid")
+        if "upkeep" in w and "health" not in w:
+            problems.append(f"structures/{w['id']}: upkeep only makes sense with health")
+        if "upkeep" in w and not any("upkeep_range_cm" in m for m in data["machines"].values()):
+            problems.append(f"structures/{w['id']}: needs upkeep, but no storage has upkeep_range_cm")
+    for m in data["machines"].values():
+        if "upkeep_range_cm" in m and m["kind"] != "storage":
+            problems.append(f"machines/{m['id']}: upkeep_range_cm is for storages")
+
+    for r in data["resources"].values():
+        item = ref(f"resources/{r['id']}", "items", r["item"])
+        if item and not item.get("raw"):
+            problems.append(f"resources/{r['id']}: item {r['item']} must have raw: true")
+
+    basics = {r["id"] for r in data["resources"].values() if r["basic"]}
+    for region in data["regions"].values():
+        where = f"regions/{region['id']}"
+        have = {r["resource"] for r in region["resources"]}
+        for resource in sorted(have):
+            ref(where, "resources", resource)
+        if region["special"] not in have:
+            problems.append(f"{where}: special {region['special']!r} is not among its resources")
+        for missing in sorted(basics - have):
+            problems.append(f"{where}: lacks the basic resource {missing}")
+
+    orders = {}
+    for s in data["stages"].values():
+        if s["order"] in orders:
+            problems.append(f"stages/{s['id']}: same order as {orders[s['order']]}")
+        orders[s["order"]] = s["id"]
+
+    places = {}
+    given = {"recipes": set(), "machines": set(), "transports": set(), "structures": set()}
+    for u in data["unlocks"].values():
+        where = f"unlocks/{u['id']}"
+        for kind, ids in u["gives"].items():
+            for target in ids:
+                ref(f"{where}.gives", kind, target)
+                given[kind].add(target)
+        for other in u.get("needs", ()):
+            ref(f"{where}.needs", "unlocks", other)
+        if u["how"] == "start" and ("cost" in u or "needs" in u):
+            problems.append(f"{where}: a start unlock has no cost and needs nothing")
+        if (u["how"] == "milestone") != ("order" in u):
+            problems.append(f"{where}: every milestone needs an order, other unlocks have none")
+        elif u["how"] == "milestone":
+            place = (u["stage"], u["order"])
+            if place in places:
+                problems.append(f"{where}: same stage and order as {places[place]}")
+            places[place] = u["id"]
+    for kind, ids in given.items():
+        for missing in sorted(data[kind].keys() - ids):
+            problems.append(f"{kind}/{missing}: no unlock gives this")
+
+    for b in data["balance"].values():
+        if not b["min"] <= b["value"] <= b["max"]:
+            problems.append(f"balance/{b['id']}: value lies outside min and max")
+
+
+def check(root):
+    problems = []
+    data = load(root, problems)
+    # Links are only meaningful once every entry has the right shape.
+    if not problems:
+        check_links(data, problems)
+    return data, problems
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    found, trouble = check(sys.argv[1])
+    for line in trouble:
+        print(line)
+    counts = ", ".join(f"{len(v)} {k}" for k, v in found.items())
+    print(f"{'FAILED' if trouble else 'OK'}: {counts}; {len(trouble)} problem(s)")
+    sys.exit(bool(trouble))

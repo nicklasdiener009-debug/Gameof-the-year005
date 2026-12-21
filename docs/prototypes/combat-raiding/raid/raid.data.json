@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "units": "Times are whole seconds unless the name says hours or days. Core cost is in hours of output of one site.",
+  "rules": {
+    "schedule": {
+      "mode": "slots", "slotPolicy": "bothOnline", "slotCount": 3, "slotMinLeadHours": 20, "slotMaxLeadHours": 56,
+      "slotSpacingHours": 3, "fixedSlotHours": [20, 24, 44, 48], "chooseWithinSeconds": 43200,
+      "musterSeconds": 600, "raidSeconds": 900, "defenderPostponements": 1
+    },
+    "seals": { "raidCost": 10, "perActiveDay": 1, "cap": 30, "siteHoursPerSeal": 0.8, "refundOnDefenderFault": true },
+    "limits": {
+      "minGapSeconds": 172800, "shieldAfterLossSeconds": 604800, "shieldAfterDefenceSeconds": 345600,
+      "pairCooldownSeconds": 1814400, "attackerNoShowBanSeconds": 1209600, "shieldEndsWhenDeclaring": true,
+      "strengthRatioMax": 2, "strengthUsesPeak": true,
+      "minWorkingSites": 2, "newTeamSeconds": 1209600, "minStageToRaid": 2, "minStageToBeRaided": 2,
+      "minOnline": 1, "minOnlineShare": 0.4, "equalNumbers": true, "maxPerSide": 5, "rosterTenureSeconds": 604800
+    },
+    "revenge": { "enabled": true, "expiresSeconds": 864000, "cost": 0, "ignoresShield": true, "ignoresGap": false, "ignoresStrength": true, "createsRevenge": false },
+    "raid": {
+      "exitMode": "camp", "exitDistanceMetres": [450, 650], "carrierSpeed": 3.2, "runnerSpeed": 5.0,
+      "carrierTwoHanded": false, "carrierCanRide": false, "dropReturnSeconds": 25, "raiderLives": 1, "defenderLives": 2,
+      "reconnectSeconds": 90, "maxCoresPerRaid": 1
+    },
+    "core": {
+      "costSiteHours": 120, "rebuildPlayerHours": 2, "rebuildDiscount": 0.4, "emergencyOutput": 0, "emergencyAfterSeconds": 3600,
+      "thiefUseShare": 0.6, "salvageShare": 0.35, "stolenIsBound": true
+    },
+    "forfeit": { "tributeShare": 0.35, "tributeToRaidersShare": 0.5 },
+    "rest": { "minSeconds": 259200, "cooldownSeconds": 1209600, "outputWhileResting": 0 },
+    "restart": { "resumeIfDownSeconds": 300, "graceSeconds": 120 },
+    "portal": { "minStage": 5, "costMultiplier": 3, "cooldownSeconds": 1209600, "maxStageDifference": 0, "standardWeapons": true, "maxCores": 1, "countsTowardLimits": true, "exitDistanceMetres": [450, 650] }
+  },
+  "rulesets": {
+    "improved": {},
+    "suggested": {
+      "schedule": { "slotPolicy": "fixed", "chooseWithinSeconds": 43200, "defenderPostponements": 0 },
+      "limits": { "shieldAfterLossSeconds": 172800, "shieldAfterDefenceSeconds": 172800, "pairCooldownSeconds": 0, "attackerNoShowBanSeconds": 0,
+        "shieldEndsWhenDeclaring": false, "strengthRatioMax": 2, "strengthUsesPeak": false, "minWorkingSites": 0, "newTeamSeconds": 604800, "minStageToRaid": 0, "minStageToBeRaided": 0,
+        "minOnlineShare": 0.5, "minOnline": 2, "rosterTenureSeconds": 0 },
+      "revenge": { "expiresSeconds": 0, "ignoresGap": true, "createsRevenge": false },
+      "raid": { "exitMode": "ownLand", "exitDistanceMetres": [800, 4000] },
+      "core": { "rebuildDiscount": 0, "emergencyOutput": 0, "thiefUseShare": 1, "salvageShare": 0.6, "stolenIsBound": false },
+      "forfeit": { "tributeShare": 0, "tributeToRaidersShare": 0 }
+    },
+    "none": {
+      "schedule": { "mode": "immediate", "defenderPostponements": 0 },
+      "seals": { "raidCost": 0 },
+      "limits": { "minGapSeconds": 0, "shieldAfterLossSeconds": 0, "shieldAfterDefenceSeconds": 0, "pairCooldownSeconds": 0, "attackerNoShowBanSeconds": 0,
+        "shieldEndsWhenDeclaring": false, "strengthRatioMax": 0, "strengthUsesPeak": false, "minWorkingSites": 0, "newTeamSeconds": 0, "minStageToRaid": 0, "minStageToBeRaided": 0,
+        "minOnlineShare": 0, "minOnline": 0, "equalNumbers": false, "rosterTenureSeconds": 0 },
+      "revenge": { "enabled": false },
+      "core": { "rebuildDiscount": 0, "emergencyOutput": 0, "thiefUseShare": 1, "salvageShare": 0.6, "stolenIsBound": false },
+      "forfeit": { "tributeShare": 0, "tributeToRaidersShare": 0 }
+    }
+  },
+  "simModel": {
+    "note": "Assumptions about players and factories, not game rules.",
+    "duelWinCurve": [ [0, 0.5], [0.5, 0.62], [1, 0.73], [1.5, 0.82], [2, 0.88], [3, 0.95], [4, 0.98] ],
+    "homeAdvantage": 0.15, "chaserShare": 0.5, "chaseCatchChance": 0.75, "duelSeconds": 35, "emptyBaseSuccess": 0.85,
+    "approachSeconds": [90, 240], "weeks": 14, "sameRegionShare": 0.85, "minWeeklyOverlapHours": 3, "weeklyHoursMedian": 9, "weeklyHoursSpread": 0.45,
+    "offlineOutput": 1, "handcraftSiteShare": 0.1, "capacityStart": 1, "capacityPerBuildHour": 0.1, "siteAtTeamHours": [0, 30, 80, 160],
+    "stageAtTeamHours": [0, 25, 80, 180, 320], "tradeGain": 0.2, "tradeAfterRaid": 0.6, "tradeSourSeconds": 259200,
+    "buildValueHorizonHours": 336, "raidHoursPerRaider": 1, "raidHoursPerDefender": 0.5,
+    "attendInWindow": 0.85, "attendNear": 0.4, "attendFar": 0.05,
+    "raidDesirePerWeek": { "trader": 0.1, "balanced": 1, "aggressive": 5, "bully": 5, "alliance": 7 },
+    "temperamentWeights": { "trader": 0.3, "balanced": 0.4, "aggressive": 0.17, "bully": 0.13 },
+    "hopelessBelow": 0.6
+  }
+}

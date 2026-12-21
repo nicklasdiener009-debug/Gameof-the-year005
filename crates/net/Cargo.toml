@@ -1,0 +1,12 @@
+[package]
+name = "ff-net"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ff-base = { path = "../base" }
+ff-protocol = { path = "../protocol" }

@@ -1,0 +1,148 @@
+"""Turns a content folder in data format 1 into the checker's model.
+
+The format belongs to the project structure area; its check_content.py reads the files and
+rejects badly formed ones. This file is the only one here that depends on the format.
+"""
+import importlib.util
+from pathlib import Path
+
+from .model import POWER, Content, Finding, Goal, Item, Part, Process, Stage
+
+FORMAT_CHECKER = Path(__file__).resolve().parents[3] / "tools" / "content-format" / "check_content.py"
+
+
+class LoadError(Exception):
+    pass
+
+
+def read_folder(folder, format_checker=None):
+    """The raw tables of a content folder. Raises LoadError with every mistake found."""
+    path = Path(format_checker or FORMAT_CHECKER)
+    if not path.is_file():
+        raise LoadError(f"{path} not found; give its place with --format-checker")
+    spec = importlib.util.spec_from_file_location("check_content", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if module.FORMAT != 1:
+        raise LoadError(f"content format {module.FORMAT} is newer than this checker, which knows format 1")
+    data, problems = module.check(folder)
+    if problems:
+        raise LoadError("the content is not well-formed:\n  " + "\n  ".join(problems))
+    return data
+
+
+def _amounts(stacks):
+    return {s["item"]: s["amount"] for s in stacks}
+
+
+def _unlock_names(gives):
+    return {f"{kind}/{i}" for kind, ids in gives.items() for i in ids}
+
+
+def _tiers(data):
+    """Better versions of machines: {stage id: {name: Part}}. They open with their stage."""
+    out = {}
+    for m in data["machines"].values():
+        for n, t in enumerate(m.get("tiers", ()), 2):
+            cost = _amounts(t["build_cost"])
+            if "key_part" in t:
+                cost.setdefault(t["key_part"], 1)
+            name = f"machines/{m['id']} tier {n}"
+            out.setdefault(t["stage"], {})[name] = Part(name, cost, True)
+    return out
+
+
+def _goals(data, stages, tiers, findings):
+    """Milestones in order, then research as soon as its needs are met, then the delivery."""
+    goals, done = [], {u["id"] for u in data["unlocks"].values() if u["how"] == "start"}
+
+    def add(u):
+        for n in u.get("needs", ()):
+            if n not in done:
+                findings.append(Finding("error", "NEEDS_ORDER", u["id"], f"needs '{n}', which does not come before it"))
+        done.add(u["id"])
+        goals.append(Goal(u["id"], u["stage"], _amounts(u.get("cost", ())), frozenset(_unlock_names(u["gives"]))))
+
+    for n, s in enumerate(stages):
+        own = [u for u in data["unlocks"].values() if u["stage"] == s["id"]]
+        research = sorted((u for u in own if u["how"] == "research"), key=lambda u: u["id"])
+
+        def add_ready_research():
+            while ready := [u for u in research if all(n in done for n in u.get("needs", ()))]:
+                research.remove(ready[0])
+                add(ready[0])
+
+        add_ready_research()
+        for u in sorted((u for u in own if u["how"] == "milestone"), key=lambda u: u["order"]):
+            add(u)
+            add_ready_research()
+        for u in research:
+            add(u)  # reports what is missing
+        after = stages[n + 1]["id"] if n + 1 < len(stages) else None
+        goals.append(Goal(f"{s['id']}/delivery", s["id"], _amounts(s["delivery"]), frozenset(tiers.get(after, ()))))
+    return goals
+
+
+def convert(data, gather_seconds=2.0):
+    """(Content, findings). `gather_seconds` is how long picking up one basic raw solid by hand takes."""
+    findings = []
+    items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i)
+             for i in data["items"].values()}
+    parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
+             for m in data["machines"].values()}
+    parts |= {f"transports/{t['id']}": Part(t["id"], _amounts(t["build_cost"]), True)
+              for t in data["transports"].values()}
+
+    by = {how: set() for how in ("start", "milestone", "research", "found")}
+    for u in data["unlocks"].values():
+        by[u["how"]] |= _unlock_names(u["gives"])
+    found = by["found"] - by["start"] - by["milestone"] - by["research"]
+
+    processes = {}
+
+    def add(name, machine, seconds, needs=(), optional=False, **kw):
+        needs = frozenset(needs) | ({machine} if machine else set())
+        processes[name] = Process(name, machine, seconds, needs=needs,
+                                  optional=optional or bool(needs & found), **kw)
+
+    for r in data["recipes"].values():
+        kw = dict(needs={f"recipes/{r['id']}"}, optional=r.get("alternate", False),
+                  inputs=_amounts(r["inputs"]), outputs=_amounts(r["outputs"]),
+                  byproducts=frozenset(o["item"] for o in r["outputs"] if o.get("by_product")))
+        for m in r["machines"]:
+            watts = r.get("power_w", data["machines"][m].get("power_w", 0))
+            add(f"{r['id']} in {m}", f"machines/{m}", r["duration_ms"] / 1000, power_kw=watts / 1000, **kw)
+        if r.get("by_hand"):
+            add(f"{r['id']} by hand", None, r["duration_ms"] / 1000, **kw)
+    for m in data["machines"].values():
+        name = f"machines/{m['id']}"
+        for res in m.get("extracts", ()):
+            item = data["resources"][res]["item"]
+            add(f"{res} with {m['id']}", name, 60.0, outputs={item: m["extract_per_min"]},
+                power_kw=m.get("power_w", 0) / 1000, resource=res)
+        if m["kind"] == "generator":
+            kw = m["generates_w"] / 1000
+            supply = {n["item"]: n["per_min"] / 60 for n in m.get("needs", ())}
+            for f in m.get("fuels", ()):
+                s = f["duration_ms"] / 1000
+                left = {x["item"]: x["amount"] / x["per_fuel"] for x in f.get("leaves", ())}
+                add(f"power from {f['item']} in {m['id']}", name, s, byproducts=frozenset(left),
+                    inputs={f["item"]: 1} | {i: a * s for i, a in supply.items()}, outputs={POWER: kw * s} | left)
+            if not m.get("fuels"):
+                add(f"power from {m['id']}", name, 1.0, inputs=supply, outputs={POWER: kw})
+    for res in data["resources"].values():
+        if res["basic"] and items[res["item"]].form == "solid":
+            add(f"{res['id']} by hand", None, gather_seconds, outputs={res["item"]: 1}, resource=res["id"])
+
+    rows = sorted(data["stages"].values(), key=lambda s: s["order"])
+    tiers = _tiers(data)
+    for named in tiers.values():
+        parts |= named
+    order = {s["id"]: n for n, s in enumerate(rows)}
+    finds = sorted(((order[u["stage"]], u["id"], frozenset(_unlock_names(u["gives"])))
+                    for u in data["unlocks"].values() if u["how"] == "found"), key=lambda f: f[:2])
+    return Content(items, parts, processes, [Stage(s["id"], s["planned_hours"]) for s in rows],
+                   _goals(data, rows, tiers, findings),
+                   frozenset(by["start"] | set(tiers.get(rows[0]["id"], ()) if rows else ())), frozenset(found),
+                   [(n, names) for n, _, names in finds],
+                   {r["id"]: {x["resource"] for x in r["resources"]} for r in data["regions"].values()}), findings

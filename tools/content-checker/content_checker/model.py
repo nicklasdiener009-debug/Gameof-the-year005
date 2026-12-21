@@ -1,0 +1,72 @@
+"""The checker's own view of the content. Only load.py knows the files on disk."""
+from dataclasses import dataclass, field
+
+POWER = "$power"  # pseudo item: 1 unit = 1 kW for 1 second
+
+
+@dataclass
+class Item:
+    id: str
+    form: str = "solid"
+    disposable: bool = False     # the player may destroy it
+    sellable: bool = False
+
+
+@dataclass
+class Part:
+    """Something the player builds: a machine or a piece of transport."""
+    id: str
+    build_cost: dict = field(default_factory=dict)
+    always_useful: bool = False  # storage, transport, special buildings and better tiers
+
+
+@dataclass
+class Process:
+    """Anything that turns items into items: a recipe in one machine, an extractor, a
+    power source, or work by hand (machine is None)."""
+    id: str
+    machine: str | None
+    seconds: float
+    inputs: dict = field(default_factory=dict)
+    outputs: dict = field(default_factory=dict)
+    byproducts: frozenset = frozenset()
+    power_kw: float = 0.0
+    needs: frozenset = frozenset()  # unlock names, all required
+    optional: bool = False       # found by exploring; the game must be finishable without it
+    resource: str | None = None  # the raw resource it takes from the world
+
+
+@dataclass
+class Goal:
+    """A milestone, a research or a stage's final delivery. Paying `cost` unlocks `unlocks`."""
+    id: str
+    stage: str
+    cost: dict
+    unlocks: frozenset = frozenset()
+
+
+@dataclass
+class Stage:
+    id: str
+    planned_hours: float
+
+
+@dataclass
+class Content:
+    items: dict
+    parts: dict                  # by unlock name, such as "machines/smelter"
+    processes: dict
+    stages: list                 # in play order
+    goals: list                  # in play order
+    start_unlocks: frozenset = frozenset()
+    found_unlocks: frozenset = frozenset()   # only by exploring
+    finds: list = field(default_factory=list)  # (stage number, unlock names), earliest first
+    regions: dict = field(default_factory=dict)  # region id -> set of resource ids
+
+
+@dataclass(frozen=True)
+class Finding:
+    level: str                   # "error", "warning" or "info"
+    code: str
+    subject: str
+    text: str

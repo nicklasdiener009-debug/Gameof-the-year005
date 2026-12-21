@@ -1,0 +1,346 @@
+{
+ "format": 1,
+ "status": "proposal, starting values",
+ "name": "The Sunken Abbey (working name)",
+ "size_m": 600,
+ "round_min": 25,
+ "modes": {
+  "solo": {
+   "groups": 12,
+   "players_per_group": 1,
+   "entrances": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ]
+  },
+  "duo": {
+   "groups": 6,
+   "players_per_group": 2,
+   "entrances": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10
+   ]
+  },
+  "squad": {
+   "groups": 4,
+   "players_per_group": 4,
+   "entrances": [
+    0,
+    3,
+    6,
+    9
+   ]
+  }
+ },
+ "buildings": [
+  {
+   "name": "Mill",
+   "x": -205,
+   "z": 120,
+   "width_m": 50,
+   "depth_m": 40,
+   "loot_tier": 2,
+   "danger": 1,
+   "doors": "SE"
+  },
+  {
+   "name": "Farm",
+   "x": 200,
+   "z": 130,
+   "width_m": 60,
+   "depth_m": 44,
+   "loot_tier": 2,
+   "danger": 1,
+   "doors": "SW"
+  },
+  {
+   "name": "Charcoal camp",
+   "x": -215,
+   "z": -75,
+   "width_m": 50,
+   "depth_m": 44,
+   "loot_tier": 1,
+   "danger": 1,
+   "doors": "NE"
+  },
+  {
+   "name": "Hunter's lodge",
+   "x": 215,
+   "z": -60,
+   "width_m": 44,
+   "depth_m": 40,
+   "loot_tier": 2,
+   "danger": 1,
+   "doors": "NW"
+  },
+  {
+   "name": "Village",
+   "x": 10,
+   "z": -205,
+   "width_m": 120,
+   "depth_m": 60,
+   "loot_tier": 3,
+   "danger": 2,
+   "doors": "NEW"
+  },
+  {
+   "name": "Graveyard",
+   "x": 0,
+   "z": 200,
+   "width_m": 110,
+   "depth_m": 56,
+   "loot_tier": 3,
+   "danger": 2,
+   "doors": "SEW"
+  },
+  {
+   "name": "Bell tower",
+   "x": -120,
+   "z": 25,
+   "width_m": 30,
+   "depth_m": 30,
+   "loot_tier": 4,
+   "danger": 3,
+   "doors": "EN"
+  },
+  {
+   "name": "Infirmary",
+   "x": 125,
+   "z": 25,
+   "width_m": 54,
+   "depth_m": 40,
+   "loot_tier": 4,
+   "danger": 2,
+   "doors": "WS"
+  },
+  {
+   "name": "Workshop",
+   "x": -115,
+   "z": -110,
+   "width_m": 56,
+   "depth_m": 44,
+   "loot_tier": 3,
+   "danger": 2,
+   "doors": "NE"
+  },
+  {
+   "name": "Brewhouse",
+   "x": 120,
+   "z": -105,
+   "width_m": 56,
+   "depth_m": 44,
+   "loot_tier": 3,
+   "danger": 2,
+   "doors": "NW"
+  },
+  {
+   "name": "Abbey church",
+   "x": 0,
+   "z": 18,
+   "width_m": 70,
+   "depth_m": 110,
+   "loot_tier": 4,
+   "danger": 3,
+   "doors": "SEWN"
+  },
+  {
+   "name": "Cloister",
+   "x": 0,
+   "z": -95,
+   "width_m": 80,
+   "depth_m": 64,
+   "loot_tier": 3,
+   "danger": 3,
+   "doors": "SEW"
+  }
+ ],
+ "crypt": [
+  {
+   "name": "Crypt hall",
+   "x": 0,
+   "z": 18,
+   "width_m": 120,
+   "depth_m": 70,
+   "loot_tier": 5,
+   "danger": 4
+  },
+  {
+   "name": "Flooded tunnel",
+   "x": 0,
+   "z": -90,
+   "width_m": 24,
+   "depth_m": 210,
+   "loot_tier": 4,
+   "danger": 3
+  },
+  {
+   "name": "West vault",
+   "x": -110,
+   "z": 25,
+   "width_m": 120,
+   "depth_m": 26,
+   "loot_tier": 4,
+   "danger": 3
+  },
+  {
+   "name": "East vault",
+   "x": 110,
+   "z": 25,
+   "width_m": 120,
+   "depth_m": 26,
+   "loot_tier": 4,
+   "danger": 3
+  }
+ ],
+ "stairs": [
+  {
+   "name": "Church stairs",
+   "x": 0,
+   "z": 18
+  },
+  {
+   "name": "Bell tower stairs",
+   "x": -120,
+   "z": 25
+  },
+  {
+   "name": "Infirmary cellar",
+   "x": 125,
+   "z": 25
+  },
+  {
+   "name": "Village well",
+   "x": 0,
+   "z": -184
+  }
+ ],
+ "entrances": [
+  {
+   "x": 70,
+   "z": 263
+  },
+  {
+   "x": 192,
+   "z": 192
+  },
+  {
+   "x": 263,
+   "z": 70
+  },
+  {
+   "x": 263,
+   "z": -70
+  },
+  {
+   "x": 192,
+   "z": -192
+  },
+  {
+   "x": 70,
+   "z": -263
+  },
+  {
+   "x": -70,
+   "z": -263
+  },
+  {
+   "x": -192,
+   "z": -192
+  },
+  {
+   "x": -263,
+   "z": -70
+  },
+  {
+   "x": -263,
+   "z": 70
+  },
+  {
+   "x": -192,
+   "z": 192
+  },
+  {
+   "x": -70,
+   "z": 263
+  }
+ ],
+ "exits": [
+  {
+   "name": "North road",
+   "x": 0,
+   "z": 280
+  },
+  {
+   "name": "Mill bridge",
+   "x": -205,
+   "z": 200
+  },
+  {
+   "name": "Farm gate",
+   "x": 205,
+   "z": 205
+  },
+  {
+   "name": "West ford",
+   "x": -286,
+   "z": -20
+  },
+  {
+   "name": "East ford",
+   "x": 282,
+   "z": 10
+  },
+  {
+   "name": "South road",
+   "x": 10,
+   "z": -284
+  },
+  {
+   "name": "Quarry path",
+   "x": -190,
+   "z": -215
+  },
+  {
+   "name": "Forest path",
+   "x": 195,
+   "z": -210
+  }
+ ],
+ "deep_exit": {
+  "name": "Underground river",
+  "x": 0,
+  "z": -146
+ },
+ "exit_times": [
+  {
+   "from_min": 8,
+   "open": 2
+  },
+  {
+   "from_min": 14,
+   "open": 3
+  },
+  {
+   "from_min": 20,
+   "open": 4
+  },
+  {
+   "from_min": 0,
+   "open": "deep exit, always, but needs a key found in the round"
+  }
+ ]
+}

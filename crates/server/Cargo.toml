@@ -1,0 +1,18 @@
+[package]
+name = "ff-server"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ff-base = { path = "../base" }
+ff-content = { path = "../content" }
+ff-api = { path = "../api" }
+ff-world = { path = "../world" }
+ff-terrain = { path = "../terrain" }
+ff-save = { path = "../save" }
+ff-protocol = { path = "../protocol" }
+ff-net = { path = "../net" }

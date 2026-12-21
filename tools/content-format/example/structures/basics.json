@@ -1,0 +1,3 @@
+[
+  {"id": "log_wall", "name": "Log wall", "stage": "settlement", "kind": "wall", "size_cm": [400, 400, 50], "build_cost": [{"item": "log", "amount": 8}], "health": 1000, "upkeep": [{"item": "log", "per_day": 2}]}
+]

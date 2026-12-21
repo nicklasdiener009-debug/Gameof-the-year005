@@ -1,0 +1,10 @@
+ok    every building can be reached from every entrance
+ok    way to the abbey church: slowest start at most 35% behind the fastest (54 to 63 s)
+ok    nobody reaches the best loot in under 45 seconds
+ok    solo: 12 groups of 1, 12 players, nearest other start 140 m away (28 s)
+ok    duo: 6 groups of 2, 12 players, nearest other start 271 m away (54 s)
+ok    squad: 4 groups of 4, 16 players, nearest other start 385 m away (77 s)
+ok    from every spot above ground two possible exits lie within 75 s (61 s at worst)
+ok    from every spot in the crypt two possible exits lie within 120 s (72 s at worst)
+ok    running past every place takes 6.8 of 25 minutes, so there is time to search and fight, not to empty the map
+ALL RULES HOLD

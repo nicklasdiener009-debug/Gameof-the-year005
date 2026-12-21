@@ -1,0 +1,16 @@
+[package]
+name = "ff-client-core"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ff-base = { path = "../base" }
+ff-content = { path = "../content" }
+ff-api = { path = "../api" }
+ff-factory = { path = "../factory" }
+ff-protocol = { path = "../protocol" }
+ff-net = { path = "../net" }

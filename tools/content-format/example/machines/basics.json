@@ -1,0 +1,17 @@
+[
+  {"id": "ore_drill", "name": "Ore drill", "stage": "settlement", "kind": "extractor", "size_cm": [400, 500, 400], "extracts": ["iron_vein", "forest"], "extract_per_min": 60, "power_w": 2000,
+   "ports": [{"id": "out", "kind": "belt", "flow": "out", "pos_cm": [0, 100, 200], "facing": "north"}, {"id": "drive", "kind": "shaft", "flow": "in", "pos_cm": [-200, 150, 0], "facing": "west"}],
+   "speed_curve": [[50, 40], [100, 100], [200, 260]], "build_cost": [{"item": "log", "amount": 10}]},
+  {"id": "water_intake", "name": "Water intake", "stage": "settlement", "kind": "extractor", "size_cm": [300, 300, 300], "extracts": ["river"], "extract_per_min": 1200,
+   "ports": [{"id": "out", "kind": "pipe", "flow": "out", "pos_cm": [0, 50, 150], "facing": "north"}], "build_cost": [{"item": "log", "amount": 6}]},
+  {"id": "smelter", "name": "Smelter", "stage": "settlement", "kind": "crafter", "size_cm": [600, 700, 500], "power_w": 4000,
+   "ports": [{"id": "in_a", "kind": "belt", "flow": "in", "pos_cm": [-150, 100, -250], "facing": "south"}, {"id": "in_b", "kind": "belt", "flow": "in", "pos_cm": [150, 100, -250], "facing": "south"}, {"id": "out_a", "kind": "belt", "flow": "out", "pos_cm": [-150, 100, 250], "facing": "north"}, {"id": "out_b", "kind": "belt", "flow": "out", "pos_cm": [150, 100, 250], "facing": "north"}, {"id": "drive", "kind": "shaft", "flow": "in", "pos_cm": [-300, 150, 0], "facing": "west"}],
+   "speed_curve": [[50, 40], [100, 100], [200, 260]], "build_cost": [{"item": "log", "amount": 12}, {"item": "iron_ore", "amount": 20}]},
+  {"id": "water_hammer", "name": "Water hammer", "stage": "settlement", "kind": "crafter", "size_cm": [500, 400, 500], "power_w": 6000,
+   "ports": [{"id": "in", "kind": "belt", "flow": "in", "pos_cm": [0, 100, -250], "facing": "south"}, {"id": "quench", "kind": "pipe", "flow": "in", "pos_cm": [250, 50, 0], "facing": "east"}, {"id": "out", "kind": "belt", "flow": "out", "pos_cm": [0, 100, 250], "facing": "north"}, {"id": "drive", "kind": "shaft", "flow": "in", "pos_cm": [-250, 150, 0], "facing": "west"}],
+   "build_cost": [{"item": "log", "amount": 20}, {"item": "iron_bloom", "amount": 4}]},
+  {"id": "water_wheel", "name": "Water wheel", "stage": "settlement", "kind": "generator", "size_cm": [200, 600, 600], "source": "water", "generates_w": 12000,
+   "ports": [{"id": "axle", "kind": "shaft", "flow": "out", "pos_cm": [100, 300, 0], "facing": "east"}], "build_cost": [{"item": "log", "amount": 30}]},
+  {"id": "chest", "name": "Chest", "stage": "settlement", "kind": "storage", "size_cm": [200, 200, 200], "slots": 24, "upkeep_range_cm": 5000,
+   "ports": [{"id": "in", "kind": "belt", "flow": "in", "pos_cm": [0, 100, -100], "facing": "south"}, {"id": "out", "kind": "belt", "flow": "out", "pos_cm": [0, 100, 100], "facing": "north"}], "build_cost": [{"item": "log", "amount": 8}]}
+]
