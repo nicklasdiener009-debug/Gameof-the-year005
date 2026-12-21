@@ -113,7 +113,7 @@ fn ada(name: &str) -> (Stage, EntityId) {
 
 /// Everything of the world that Eve must not change: all things built with what is in
 /// them, and Ada herself.
-fn belongings(s: &Stage) -> (Vec<(EntityId, Vec<Stack>)>, Pos, Vec<Option<Stack>>, StateOfPeople) {
+fn belongings(s: &Stage) -> Belongings {
     let game = s.server().game();
     let ada = game.person("Ada").unwrap();
     let body = game.world.players().get(ada.player).unwrap();
@@ -121,7 +121,8 @@ fn belongings(s: &Stage) -> (Vec<(EntityId, Vec<Stack>)>, Pos, Vec<Option<Stack>
     let built = game.world.building().all().map(|(e, _)| (e, inside(e))).collect();
     (built, body.pos, body.bag.slots().to_vec(), (ada.done, ada.token))
 }
-type StateOfPeople = (u32, [u8; 32]);
+/// What is built with its contents; Ada's place, bag, last number and token hash.
+type Belongings = (Vec<(EntityId, Vec<Stack>)>, Pos, Vec<Option<Stack>>, (u32, [u8; 32]));
 
 #[test]
 fn things_of_others_and_far_away() {
