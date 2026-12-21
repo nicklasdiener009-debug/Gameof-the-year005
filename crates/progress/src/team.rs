@@ -1,0 +1,315 @@
+use crate::{Done, Goal, TICKS_PER_DAY};
+use ff_api::Refusal;
+use ff_base::{Bad, Reader, Wire};
+use ff_content::{
+    Amounts, Content, How, ItemId, MachineId, RecipeId, Stage, StageId, StructureId, TransportId, Unlock, UnlockId,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What a delivery percentage may be.
+pub(crate) const PCT: std::ops::RangeInclusive<u16> = 1..=1000;
+
+/// Pieces of each product.
+pub(crate) type Counts = BTreeMap<ItemId, u32>;
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TeamProgress {
+    pub(crate) stage: StageId,
+    /// The last delivery is made; there is no stage after this one.
+    finished: bool,
+    unlocked: BTreeSet<UnlockId>,
+    /// Brought for unlocks that are not complete yet.
+    paid: BTreeMap<UnlockId, Counts>,
+    /// Brought for the big delivery of this stage.
+    delivered: Counts,
+    /// Holds for this stage.
+    pub(crate) delivery_pct: u16,
+    /// Holds from the next stage on.
+    pub(crate) next_pct: u16,
+    pub(crate) coins: u64,
+    /// The market day the counts in `bought` belong to.
+    pub(crate) day: u64,
+    pub(crate) bought: Counts,
+    /// Follows from `unlocked`, so it is not saved.
+    may: May,
+}
+
+/// Everything the unlocks of a team allow.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+struct May {
+    recipes: BTreeSet<RecipeId>,
+    machines: BTreeSet<MachineId>,
+    transports: BTreeSet<TransportId>,
+    structures: BTreeSet<StructureId>,
+}
+
+impl May {
+    fn add(&mut self, u: &Unlock) {
+        self.recipes.extend(&u.recipes);
+        self.machines.extend(&u.machines);
+        self.transports.extend(&u.transports);
+        self.structures.extend(&u.structures);
+    }
+}
+
+/// The stage that follows the one with this order.
+fn next_stage(content: &Content, order: u32) -> Option<StageId> {
+    let later = content.stages.iter().enumerate().filter(|(_, s)| s.order > order);
+    later.min_by_key(|(_, s)| s.order).map(|(i, _)| StageId(i as u16))
+}
+
+fn from_start(content: &Content) -> impl Iterator<Item = UnlockId> + '_ {
+    let all = content.unlocks.iter().enumerate();
+    all.filter(|(_, u)| u.how == How::Start).map(|(i, _)| UnlockId(i as u16))
+}
+
+/// The part of these goods that is still wanted. What is too much goes to `back`.
+fn keep(goods: Counts, wanted: &Counts, back: &mut Counts) -> Counts {
+    let mut kept = Counts::new();
+    for (item, n) in goods {
+        let stays = n.min(wanted.get(&item).copied().unwrap_or(0));
+        for (to, n) in [(&mut kept, stays), (&mut *back, n - stays)] {
+            if n > 0 {
+                let sum = to.entry(item).or_default();
+                *sum = sum.saturating_add(n);
+            }
+        }
+    }
+    kept
+}
+
+fn missing(wanted: impl Iterator<Item = (ItemId, u32)>, have: Option<&Counts>) -> Amounts {
+    let left = wanted.map(|(i, n)| (i, n.saturating_sub(have.and_then(|h| h.get(&i)).copied().unwrap_or(0))));
+    left.filter(|(_, n)| *n > 0).collect()
+}
+
+impl TeamProgress {
+    pub(crate) fn new(content: &Content, delivery_pct: u16) -> Option<Self> {
+        let first = content.stages.iter().enumerate().min_by_key(|(_, s)| s.order)?;
+        let mut team = Self {
+            stage: StageId(first.0 as u16),
+            finished: false,
+            unlocked: BTreeSet::new(),
+            paid: BTreeMap::new(),
+            delivered: Counts::new(),
+            delivery_pct,
+            next_pct: delivery_pct,
+            coins: 0,
+            day: 0,
+            bought: Counts::new(),
+            may: May::default(),
+        };
+        from_start(content).for_each(|u| team.grant(content, u));
+        Some(team)
+    }
+
+    pub fn stage(&self) -> StageId {
+        self.stage
+    }
+    pub fn finished(&self) -> bool {
+        self.finished
+    }
+    pub fn coins(&self) -> u64 {
+        self.coins
+    }
+    pub fn unlocked(&self) -> &BTreeSet<UnlockId> {
+        &self.unlocked
+    }
+    pub fn may_make(&self, recipe: RecipeId) -> bool {
+        self.may.recipes.contains(&recipe)
+    }
+    pub fn may_build_machine(&self, machine: MachineId) -> bool {
+        self.may.machines.contains(&machine)
+    }
+    pub fn may_build_transport(&self, transport: TransportId) -> bool {
+        self.may.transports.contains(&transport)
+    }
+    pub fn may_build_structure(&self, structure: StructureId) -> bool {
+        self.may.structures.contains(&structure)
+    }
+
+    /// How far the content's stage is behind or ahead: true when the team has reached it.
+    fn reached(&self, content: &Content, stage: StageId) -> bool {
+        let order = |s| content.stage(s).map(|s| s.order);
+        order(stage).is_some_and(|o| order(self.stage).is_some_and(|mine| o <= mine))
+    }
+
+    /// Refused when the team has it already, or can't get it yet.
+    pub(crate) fn may_get(&self, content: &Content, unlock: UnlockId) -> Result<(), Refusal> {
+        let u = content.unlock(unlock).ok_or(Refusal::NoSuchThing {})?;
+        if self.unlocked.contains(&unlock) {
+            return Err(Refusal::Invalid {});
+        }
+        if !self.reached(content, u.stage) || u.needs.iter().any(|n| !self.unlocked.contains(n)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        Ok(())
+    }
+
+    pub(crate) fn grant(&mut self, content: &Content, unlock: UnlockId) {
+        self.paid.remove(&unlock);
+        self.unlocked.insert(unlock);
+        if let Some(u) = content.unlock(unlock) {
+            self.may.add(u);
+        }
+    }
+
+    fn enter(&mut self, stage: StageId) {
+        self.stage = stage;
+        self.delivered.clear();
+        self.delivery_pct = self.next_pct;
+    }
+
+    /// This team's part of the big delivery, rounded up.
+    fn share<'a>(&self, stage: &'a Stage) -> impl Iterator<Item = (ItemId, u32)> + 'a {
+        let pct = u64::from(self.delivery_pct);
+        stage.delivery.iter().map(move |&(i, n)| (i, (u64::from(n) * pct).div_ceil(100).min(u32::MAX.into()) as u32))
+    }
+
+    pub(crate) fn wants(&self, content: &Content, goal: Goal) -> Result<Amounts, Refusal> {
+        match goal {
+            Goal::Unlock(unlock) => {
+                self.may_get(content, unlock)?;
+                let u = content.unlock(unlock).ok_or(Refusal::NoSuchThing {})?;
+                if u.how != How::Milestone && u.how != How::Research {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                Ok(missing(u.cost.iter().copied(), self.paid.get(&unlock)))
+            }
+            Goal::Stage if self.finished => Err(Refusal::Invalid {}),
+            Goal::Stage => {
+                let stage = content.stage(self.stage).ok_or(Refusal::NoSuchThing {})?;
+                Ok(missing(self.share(stage), Some(&self.delivered)))
+            }
+        }
+    }
+
+    pub(crate) fn give(&mut self, content: &Content, goal: Goal, items: &Amounts) -> Result<Option<Done>, Refusal> {
+        let mut left: Counts = self.wants(content, goal)?.into_iter().collect();
+        for (item, amount) in items {
+            // An item may be named more than once; together it still has to be wanted.
+            let n = left.get_mut(item).ok_or(Refusal::Invalid {})?;
+            *n = n.checked_sub(*amount).ok_or(Refusal::Invalid {})?;
+        }
+        let into = match goal {
+            Goal::Unlock(u) => self.paid.entry(u).or_default(),
+            Goal::Stage => &mut self.delivered,
+        };
+        for (item, amount) in items.iter().filter(|(_, n)| *n > 0) {
+            *into.entry(*item).or_default() += amount;
+        }
+        if left.values().any(|n| *n > 0) {
+            if let Goal::Unlock(u) = goal {
+                if self.paid.get(&u).is_some_and(Counts::is_empty) {
+                    self.paid.remove(&u);
+                }
+            }
+            return Ok(None);
+        }
+        Ok(Some(match goal {
+            Goal::Unlock(u) => {
+                self.grant(content, u);
+                Done::Unlocked(u)
+            }
+            Goal::Stage => {
+                let order = content.stage(self.stage).map_or(0, |s| s.order);
+                match next_stage(content, order) {
+                    Some(next) => {
+                        self.enter(next);
+                        Done::StageReached(next)
+                    }
+                    None => {
+                        self.delivered.clear();
+                        self.finished = true;
+                        Done::Finished
+                    }
+                }
+            }
+        }))
+    }
+
+    /// Fits what was read to the content as it is now, see `Progress::read`.
+    pub(crate) fn settle(&mut self, content: &Content, now: u64) -> Result<(), Bad> {
+        let order = content.stage(self.stage).ok_or(Bad::Value)?.order;
+        if !PCT.contains(&self.delivery_pct) || !PCT.contains(&self.next_pct) {
+            return Err(Bad::Value);
+        }
+        if self.finished {
+            if let Some(next) = next_stage(content, order) {
+                self.finished = false;
+                self.enter(next);
+            }
+        }
+
+        // Without what is there from the start a team could be stuck for ever.
+        self.unlocked.extend(from_start(content));
+        self.may = May::default();
+        for u in &self.unlocked {
+            self.may.add(content.unlock(*u).ok_or(Bad::Value)?);
+        }
+
+        let mut back = Counts::new();
+        for (u, counts) in std::mem::take(&mut self.paid) {
+            let cost = &content.unlock(u).ok_or(Bad::Value)?.cost;
+            let wanted = if self.unlocked.contains(&u) { Counts::new() } else { cost.iter().copied().collect() };
+            let kept = keep(counts, &wanted, &mut back);
+            if !kept.is_empty() {
+                self.paid.insert(u, kept);
+            }
+        }
+        let stage = content.stage(self.stage).ok_or(Bad::Value)?;
+        let wanted = if self.finished { Counts::new() } else { self.share(stage).collect() };
+        self.delivered = keep(std::mem::take(&mut self.delivered), &wanted, &mut back);
+        for (item, n) in back {
+            let value = content.item(item).ok_or(Bad::Value)?.value;
+            self.coins = self.coins.saturating_add(u64::from(value) * u64::from(n));
+        }
+
+        // A day that is still to come would keep today's counts from starting again.
+        self.day = self.day.min(now / TICKS_PER_DAY);
+        self.bought.retain(|_, n| *n > 0);
+        match self.bought.keys().all(|i| content.item(*i).is_some()) {
+            true => Ok(()),
+            false => Err(Bad::Value),
+        }
+    }
+
+    /// Puts something in that doesn't exist, for tests of damaged saves.
+    #[cfg(test)]
+    pub(crate) fn damage(&mut self, unlock: UnlockId, item: ItemId, which: u8) {
+        match which {
+            0 => drop(self.unlocked.insert(unlock)),
+            1 => drop(self.paid.insert(unlock, [(item, 1)].into())),
+            _ => drop(self.delivered.insert(item, 1)),
+        }
+    }
+
+    // Not `Wire`: what is read is only right after `settle`.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.stage.put(out);
+        self.finished.put(out);
+        self.unlocked.put(out);
+        self.paid.put(out);
+        self.delivered.put(out);
+        self.delivery_pct.put(out);
+        self.next_pct.put(out);
+        self.coins.put(out);
+        self.day.put(out);
+        self.bought.put(out);
+    }
+    pub(crate) fn read(r: &mut Reader) -> Result<Self, Bad> {
+        Ok(Self {
+            stage: Wire::get(r)?,
+            finished: Wire::get(r)?,
+            unlocked: Wire::get(r)?,
+            paid: Wire::get(r)?,
+            delivered: Wire::get(r)?,
+            delivery_pct: Wire::get(r)?,
+            next_pct: Wire::get(r)?,
+            coins: Wire::get(r)?,
+            day: Wire::get(r)?,
+            bought: Wire::get(r)?,
+            may: May::default(),
+        })
+    }
+}
