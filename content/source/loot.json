@@ -1,0 +1,110 @@
+{
+  "note": "Not confirmed. How much a crate is worth, in player-minutes of factory work at the average pace of the stage. A loot tier is the loot_tier of a building on the expedition map. Goods pay about a third of factory time; the world area's survey maps and drawings carry the rest.",
+  "crate_minutes": {
+    "1": 0.6,
+    "2": 1.2,
+    "3": 1.8,
+    "4": 3,
+    "5": 4.2
+  },
+  "recipe_chance_pct": {
+    "1": 0,
+    "2": 2,
+    "3": 6,
+    "4": 15,
+    "5": 35
+  },
+  "bag_crates": 6,
+  "preparation_min": 5,
+  "routes": [
+    {
+      "name": "quick edge run",
+      "minutes": 10,
+      "crates": [
+        1,
+        1,
+        2,
+        2
+      ],
+      "success_pct": 75
+    },
+    {
+      "name": "usual run to the middle",
+      "minutes": 20,
+      "crates": [
+        2,
+        2,
+        3,
+        3,
+        4
+      ],
+      "success_pct": 50
+    },
+    {
+      "name": "down to the crypt",
+      "minutes": 25,
+      "crates": [
+        3,
+        3,
+        4,
+        4,
+        5,
+        5
+      ],
+      "success_pct": 35
+    }
+  ],
+  "skilled_success_pct": [
+    90,
+    70,
+    55
+  ],
+  "target_pct_of_factory_time": [
+    12,
+    25
+  ],
+  "skilled_max_pct": 35,
+  "part_chance_pct": {
+    "1": 0,
+    "2": 2,
+    "3": 5,
+    "4": 10,
+    "5": 20
+  },
+  "plan_chance_pct": {
+    "1": 0,
+    "2": 0,
+    "3": 3,
+    "4": 8,
+    "5": 20
+  },
+  "treatment_chance_pct": {
+    "1": 25,
+    "2": 25,
+    "3": 20,
+    "4": 15,
+    "5": 10
+  },
+  "maps": {
+    "note": "Each expedition map has its own strength. A chance is multiplied by this, in percent; what is not named stays at 100.",
+    "abbey": {
+      "recipe": 200,
+      "treatment": 150,
+      "special_raw": 50,
+      "machine_part": 50
+    },
+    "salt_mine": {
+      "key_part": 250,
+      "special_raw": 150,
+      "machine_part": 150,
+      "recipe": 50
+    },
+    "kings_road": {
+      "special_raw": 250,
+      "plan": 250,
+      "treatment": 100,
+      "key_part": 0,
+      "recipe": 50
+    }
+  }
+}

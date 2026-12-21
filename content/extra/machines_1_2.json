@@ -1,0 +1,2677 @@
+[
+ {
+  "id": "hearth",
+  "name": "Smelting Hearth",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   700,
+   500
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -250
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     250
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -300,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     300,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Smelting Hearth",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Smelting Hearth",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Smelting Hearth",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Smelting Hearth",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "thick_lining",
+     "strong_draught",
+     "hot_mantle",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       300,
+       100,
+       150
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       300,
+       250,
+       150
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shaping_bench",
+  "name": "Shaping Bench",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   500,
+   500,
+   700
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -350
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     250,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Shaping Bench",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Shaping Bench",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Shaping Bench",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Shaping Bench",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       250,
+       100,
+       200
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       250,
+       250,
+       200
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mill",
+  "name": "Trip Mill",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   700,
+   800,
+   700
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -350
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     -200,
+     100,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "belt_out_2",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     200,
+     100,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Trip Mill",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Trip Mill",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Trip Mill",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Trip Mill",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "catch_tray",
+     "lean_tray",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       200
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       350,
+       250,
+       200
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "kiln",
+  "name": "Draught Kiln",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   900,
+   600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     300
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -150,
+     250,
+     300
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -300,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     300,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Draught Kiln",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Draught Kiln",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Draught Kiln",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Draught Kiln",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "thick_lining",
+     "strong_draught",
+     "catch_tray",
+     "lean_tray",
+     "hot_mantle",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       300,
+       100,
+       150
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       300,
+       250,
+       150
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "joiner_bench",
+  "name": "Joiner's Bench",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   900,
+   600,
+   1000
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     100,
+     -500
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     250,
+     100,
+     -500
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     500
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -450,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     450,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Joiner's Bench",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Joiner's Bench",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Joiner's Bench",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Joiner's Bench",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       250
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "weaving_shed",
+  "name": "Weaving Shed",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   900,
+   700,
+   1200
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     100,
+     -600
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     250,
+     100,
+     -600
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     600
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -450,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     450,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Weaving Shed",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Weaving Shed",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Weaving Shed",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Weaving Shed",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       300
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mine_head_1",
+  "name": "Timber Mine Head",
+  "kind": "extractor",
+  "stage": "settlement",
+  "size_cm": [
+   700,
+   900,
+   700
+  ],
+  "ports": [
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Timber Mine Head",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Timber Mine Head",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Timber Mine Head",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Timber Mine Head",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       -200
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       200
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       350,
+       250,
+       200
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "foresters_lodge",
+  "name": "Forester's Lodge",
+  "kind": "extractor",
+  "stage": "settlement",
+  "size_cm": [
+   900,
+   600,
+   900
+  ],
+  "ports": [
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     450
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -450,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     450,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Forester's Lodge",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Forester's Lodge",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Forester's Lodge",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Forester's Lodge",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       -250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       250
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "farmstead",
+  "name": "Farmstead",
+  "kind": "extractor",
+  "stage": "settlement",
+  "size_cm": [
+   1200,
+   600,
+   1200
+  ],
+  "ports": [
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     600
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -600,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     600,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Farmstead",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Farmstead",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Farmstead",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Farmstead",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       600,
+       100,
+       -300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 1,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       600,
+       100,
+       300
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       600,
+       250,
+       300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 2,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "horse_mill",
+  "name": "Horse Mill",
+  "kind": "generator",
+  "stage": "settlement",
+  "size_cm": [
+   1000,
+   500,
+   1000
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -500
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "out",
+    "pos_cm": [
+     -500,
+     150,
+     0
+    ],
+    "facing": "west"
+   }
+  ],
+  "tiers": [],
+  "slots": [
+   {
+    "slot": "works",
+    "from_tier": 0,
+    "parts": [
+     "choke_plate",
+     "forced_draught"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "water_wheel",
+  "name": "Water Wheel",
+  "kind": "generator",
+  "stage": "settlement",
+  "size_cm": [
+   300,
+   900,
+   900
+  ],
+  "ports": [
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "out",
+    "pos_cm": [
+     -150,
+     150,
+     0
+    ],
+    "facing": "west"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "chest",
+  "name": "Goods Chest",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   300,
+   300,
+   300
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -150
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     150
+    ],
+    "facing": "north"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "storehouse",
+  "name": "Storehouse",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   600,
+   1000
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     100,
+     -500
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     150,
+     100,
+     -500
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     -150,
+     100,
+     500
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "belt_out_2",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     150,
+     100,
+     500
+    ],
+    "facing": "north"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "market_hall",
+  "name": "Market Hall",
+  "kind": "special",
+  "stage": "settlement",
+  "size_cm": [
+   1600,
+   1200,
+   1300
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -650
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -800,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     800,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "wall_store",
+  "name": "Wall Store",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   400,
+   400,
+   400
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -100,
+     100,
+     -200
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     100,
+     100,
+     -200
+    ],
+    "facing": "south"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "expedition_gate",
+  "name": "Expedition Gate",
+  "kind": "special",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   600,
+   300
+  ],
+  "ports": [],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "crucible",
+  "name": "Crucible Furnace",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   1100,
+   1200,
+   1100
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     100,
+     -550
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -550
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_3",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     100,
+     -550
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     -300,
+     100,
+     550
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "belt_out_2",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     300,
+     100,
+     550
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -550,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     550,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Crucible Furnace",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Crucible Furnace",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Crucible Furnace",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "thick_lining",
+     "strong_draught",
+     "catch_tray",
+     "lean_tray",
+     "hot_mantle",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       550,
+       100,
+       300
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       550,
+       250,
+       300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "boiling_vat",
+  "name": "Boiling Vat",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   900,
+   1100,
+   1600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     250,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     250,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     800
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -250,
+     250,
+     800
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -450,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     450,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Boiling Vat",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Boiling Vat",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Boiling Vat",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       -400
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "fine_sieve",
+     "quick_paddle",
+     "catch_tray",
+     "lean_tray",
+     "cooling_coil",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       400
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       400
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cooperage",
+  "name": "Cooper's Filling House",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   700,
+   600,
+   1100
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -550
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -200,
+     250,
+     -550
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     550
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -200,
+     250,
+     550
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Cooper's Filling House",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Cooper's Filling House",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Cooper's Filling House",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       300
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       350,
+       250,
+       300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "grand_workshop",
+  "name": "Grand Workshop",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   2200,
+   1000,
+   1600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -850,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -300,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_3",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     300,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_4",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     850,
+     100,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -550,
+     250,
+     -800
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     800
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -1100,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     1100,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Grand Workshop",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Grand Workshop",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Grand Workshop",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       1100,
+       100,
+       400
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       1100,
+       250,
+       400
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mine_head_2",
+  "name": "Winch Mine Head",
+  "kind": "extractor",
+  "stage": "walls",
+  "size_cm": [
+   700,
+   1200,
+   900
+  ],
+  "ports": [
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     450
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Winch Mine Head",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Winch Mine Head",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Winch Mine Head",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       -250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       350,
+       100,
+       250
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       350,
+       250,
+       250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pasture",
+  "name": "Pasture Yard",
+  "kind": "extractor",
+  "stage": "walls",
+  "size_cm": [
+   1600,
+   500,
+   1600
+  ],
+  "ports": [
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     800
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -800,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     800,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Pasture Yard",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Pasture Yard",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Pasture Yard",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       800,
+       100,
+       -400
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       800,
+       100,
+       400
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       800,
+       250,
+       400
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "water_intake",
+  "name": "Water Intake",
+  "kind": "extractor",
+  "stage": "walls",
+  "size_cm": [
+   1000,
+   800,
+   1000
+  ],
+  "ports": [
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -250,
+     250,
+     500
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -500,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     500,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Water Intake",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Water Intake",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Water Intake",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       500,
+       100,
+       -250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "strong_yoke",
+     "light_yoke"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       500,
+       100,
+       250
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       500,
+       250,
+       250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "windmill",
+  "name": "Windmill",
+  "kind": "generator",
+  "stage": "walls",
+  "size_cm": [
+   1200,
+   2600,
+   1200
+  ],
+  "ports": [
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "out",
+    "pos_cm": [
+     -600,
+     150,
+     0
+    ],
+    "facing": "west"
+   }
+  ],
+  "tiers": [],
+  "slots": [
+   {
+    "slot": "works",
+    "from_tier": 0,
+    "parts": [
+     "storm_sails",
+     "reefed_sails"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "coal_engine",
+  "name": "Coal Fire Engine",
+  "kind": "generator",
+  "stage": "walls",
+  "size_cm": [
+   1000,
+   1800,
+   2400
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -1200
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     250,
+     -1200
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "out",
+    "pos_cm": [
+     -500,
+     150,
+     0
+    ],
+    "facing": "west"
+   }
+  ],
+  "tiers": [],
+  "slots": [
+   {
+    "slot": "works",
+    "from_tier": 0,
+    "parts": [
+     "choke_plate",
+     "forced_draught"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cistern",
+  "name": "Cistern",
+  "kind": "storage",
+  "stage": "walls",
+  "size_cm": [
+   600,
+   600,
+   600
+  ],
+  "ports": [
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     250,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -150,
+     250,
+     300
+    ],
+    "facing": "north"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "cart_stop",
+  "name": "Cart Yard",
+  "kind": "special",
+  "stage": "walls",
+  "size_cm": [
+   1100,
+   600,
+   1700
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -850
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     850
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -550,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     550,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ }
+]
