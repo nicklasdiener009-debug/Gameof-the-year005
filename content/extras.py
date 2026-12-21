@@ -29,13 +29,15 @@ for s in S:
             i = max((e for e in I.values() if e.get("value") and not e.get("raw") and i not in final and order[e["stage"]] == n and e["value"]*300 >= 1 and e["category"] in ("part", "metal", "textile")), key=lambda e: e["value"])
             gives = [{"item": i["id"], "amount": max(1, min(3*i["stack"], round(worth/i["value"])))}]
         entry = {"id": f"crate_{s}_{t}", "stage": s, "tier": int(t), "worth": round(worth), "one_of": gives, "recipe_chance_pct": C["recipe_chance_pct"][t]}
-        if n >= 2 and t in "123": entry["or_special_raw"] = {"amount": 100*(int(t)+1), "items": sorted(x for x in special if order[I[x]["stage"]] <= max(3, n))}
+        if n >= 2 and t != "1": entry["special_raw"] = {"chance_pct": C["special_raw_chance_pct"][t], "amount": 100*(int(t)+1), "items": sorted(x for x in special if order[I[x]["stage"]] <= max(3, n))}
         if t == "5" and n in hearts: entry["rare"] = {"item": hearts[n], "amount": 1, "chance_pct": 10}
         upto = lambda cat: sorted((i for i, e in I.items() if e["category"] == cat and order[e["stage"]] <= n), key=lambda i: (-order[I[i]["stage"]], i))
         if (tr := upto("treatment")): entry["treatment"] = {"items": tr[:4], "amount": 2, "chance_pct": C["treatment_chance_pct"][t]}
         if C["part_chance_pct"][t]: entry["machine_part"] = {"items": [i for i in upto("machine_part") if order[I[i]["stage"]] == n], "amount": 1, "chance_pct": C["part_chance_pct"][t]}
         plans_ = sorted(k for k, u in U.items() if k.startswith("plan_") and order[u["stage"]] == n)
         if plans_ and C["plan_chance_pct"][t]: entry["plan"] = {"unlocks": plans_, "chance_pct": C["plan_chance_pct"][t]}
+        entry["paper_chance_pct"] = C["paper_chance_pct"][t]
+        entry["weapon"] = {"chance_pct": C["weapon_chance_pct"][t], "colour_pct": dict(zip(C["weapon_colours"], C["weapon_colour_pct"][t]))}
         if len(gives) < 3: thin.append(entry["id"])
         loot.append(entry)
 rates = []
@@ -45,7 +47,7 @@ for k, r in enumerate(C["routes"]):
     if not C["target_pct_of_factory_time"][0] <= typ <= C["target_pct_of_factory_time"][1]: bad.append(f"{r['name']} pays {typ:.0f}% of factory time")
     if sk > C["skilled_max_pct"]: bad.append(f"{r['name']} pays a skilled group {sk:.0f}%")
     if len(r["crates"]) > C["bag_crates"]: bad.append(f"{r['name']} does not fit the bag")
-put("loot.json", {"note": C["note"], "bag_crates": C["bag_crates"], "maps": C["maps"], "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe is one the team does not have yet."], "crates": loot})
+put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_per_place", "maps", "wagons", "commission", "weapon_kinds_pct")}, "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe is one the team does not have yet. When none is left for its stage, the crate gives a survey map or a drawing.", "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.", "Goods are always in the crate. What does not fit the bag stays behind.", "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."], "crates": loot})
 # --- parts for machine slots -------------------------------------------------------------------------------
 import parts as machine_parts
 PARTS, SLOTS = machine_parts.load(I, M, order); slots = []
@@ -57,15 +59,25 @@ for (m, slot), tier in SLOTS.items():
 put("machine_parts.json", {"note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
     "parts": [{k: v for k, v in p.items() if k != "price"} for p in PARTS.values()], "slots": slots})
 # --- stopped guild clocks in the home world ---------------------------------------------------------------
-G = json.loads((H/"source/guild_clocks.json").read_text())
+G = json.loads((H/"source/guild_clocks.json").read_text()); share = G["local_goods_pct"]/100
 for g in G["grades"]:
     g["goods"] = [{"item": w.split()[1], "amount": int(w.split()[0])} for w in g["goods"].split(", ")]
-    stage = next(s for s in S if order[s] == g["stage"]); g["stage"] = stage; hours = val(g["goods"])/(pace[stage]*240)
-    for p in g["goods"]:
-        if order[I[p["item"]]["stage"]] > order[stage]: bad.append(f"{g['name']} needs {p['item']} from a later stage")
+    stage = next(s for s in S if order[s] == g["stage"]); g["stage"] = stage; hours = val(g["goods"])*(1+share)/(pace[stage]*240)
     if not .1 <= hours <= .6: bad.append(f"mending a {g['name']} costs {hours:.2f} hours of a team's work in its stage, 0.1 to 0.6 is the aim")
-if len(G["per_region"]) != len(G["grades"]): bad.append("guild clocks: per_region needs one number per grade")
-put("guild_clocks.json", G)
+def nice(n):   # two digits, so that amounts read well
+    d = 10**max(0, len(str(round(n)))-2); return max(1, round(n/d)*d)
+clocks = []
+for l in (H/"source/guild_clocks.txt").read_text().splitlines():
+    if not l or l.startswith("#"): continue
+    k, name, region, grade, at, local = l.split(" | "); g = G["grades"][int(grade)-1]; x, z = map(int, at.split())
+    goods = g["goods"]+[{"item": local, "amount": nice(val(g["goods"])*share/I[local]["value"])}]
+    for p in goods:
+        if order[I[p["item"]]["stage"]] > order[g["stage"]]: bad.append(f"{name} needs {p['item']} from a later stage")
+    if len({p["item"] for p in goods}) < len(goods): bad.append(f"{name} needs {local} twice")
+    if goods[-1]["amount"] > 20*I[local]["stack"]: bad.append(f"{name} needs {goods[-1]['amount']} {local}, more than 20 stacks")
+    clocks.append({"id": k, "name": name, "region": region, "grade": int(grade), "stage": g["stage"], "x_m": x, "z_m": z, "reach_m": g["reach_m"], "strength_pct": g["strength_pct"], "goods": goods})
+if len({c["id"] for c in clocks}) < len(clocks): bad.append("two guild clocks have the same id")
+put("guild_clocks.json", {**G, "clocks": clocks})
 # --- the first hour: everything the first playable factory needs, and when a task counts as done ------------
 steps = sorted((u for u in U.values() if order[u["stage"]] == 1 and u["how"] in ("start", "milestone")), key=lambda u: u.get("order", 0)); F = {}
 for l in (H/"source/first_hour.txt").read_text().splitlines():
