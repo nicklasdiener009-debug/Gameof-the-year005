@@ -8212,12 +8212,12 @@
     "count": 6
    },
    {
-    "recipe": "enamel",
+    "recipe": "brass_sheet",
     "count": 2
    },
    {
-    "recipe": "gilding_amalgam",
-    "count": 1
+    "recipe": "enamel",
+    "count": 2
    },
    {
     "recipe": "varnish",
@@ -8225,6 +8225,10 @@
    }
   ],
   "needs": [
+   {
+    "item": "brass_bar",
+    "per_min": 45.0
+   },
    {
     "item": "blue_glass",
     "per_min": 33.75
@@ -8236,14 +8240,6 @@
    {
     "item": "soot",
     "per_min": 11.25
-   },
-   {
-    "item": "gold_bar",
-    "per_min": 5.62
-   },
-   {
-    "item": "quicksilver",
-    "per_min": 168.75
    },
    {
     "item": "pitch",
@@ -8294,12 +8290,12 @@
     "per_min": 20.0
    },
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 6.67
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 33.33
+    "item": "enamel",
+    "per_min": 6.67
    },
    {
     "item": "varnish",
@@ -8366,8 +8362,8 @@
     "per_min": 37.5
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 75.0
+    "item": "brass_sheet",
+    "per_min": 15.0
    },
    {
     "item": "varnish",
@@ -9066,12 +9062,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 8.33
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 41.67
+    "item": "enamel",
+    "per_min": 8.33
    },
    {
     "item": "varnish",
@@ -9138,12 +9134,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 24.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 120.0
+    "item": "enamel",
+    "per_min": 24.0
    },
    {
     "item": "varnish",
@@ -9194,12 +9190,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 21.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 105.0
+    "item": "enamel",
+    "per_min": 21.0
    },
    {
     "item": "varnish",
@@ -9246,12 +9242,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 24.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 120.0
+    "item": "enamel",
+    "per_min": 24.0
    },
    {
     "item": "varnish",
@@ -9302,12 +9298,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 12.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 60.0
+    "item": "enamel",
+    "per_min": 12.0
    },
    {
     "item": "varnish",
@@ -9374,12 +9370,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 24.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 120.0
+    "item": "enamel",
+    "per_min": 24.0
    },
    {
     "item": "varnish",
@@ -9434,12 +9430,12 @@
   ],
   "needs": [
    {
-    "item": "enamel",
+    "item": "brass_sheet",
     "per_min": 21.0
    },
    {
-    "item": "gilding_amalgam",
-    "per_min": 105.0
+    "item": "enamel",
+    "per_min": 21.0
    },
    {
     "item": "varnish",
@@ -10012,7 +10008,7 @@
     "count": 1
    },
    {
-    "recipe": "paper_pulp",
+    "recipe": "paper",
     "count": 1
    },
    {
@@ -10023,7 +10019,7 @@
   "needs": [
    {
     "item": "potash",
-    "per_min": 9.0
+    "per_min": 16.5
    },
    {
     "item": "rock_oil",
@@ -10042,12 +10038,8 @@
     "per_min": 5.62
    },
    {
-    "item": "linen_cloth",
-    "per_min": 15.0
-   },
-   {
-    "item": "water",
-    "per_min": 450.0
+    "item": "paper_pulp",
+    "per_min": 300.0
    },
    {
     "item": "fine_gold",

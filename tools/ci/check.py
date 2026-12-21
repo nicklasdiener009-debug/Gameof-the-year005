@@ -146,14 +146,15 @@ def check_secrets(root=ROOT):
 
 
 def check_assets(root=ROOT):
-    """Every asset has a source and an allowed licence."""
+    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text."""
     allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
     problems = []
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
         for field in ("path", "sha256", "size", "pack", "source", "author", "licence"):
             if not entry.get(field):
                 problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
-        if entry.get("licence") and entry["licence"] not in allowed:
+        font = Path(entry.get("path", "")).suffix in (".ttf", ".otf")
+        if entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
             problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
     return problems
 
@@ -216,6 +217,11 @@ def check_netsim(root=ROOT):
     return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/netsim")
 
 
+def check_budget(root=ROOT):
+    """The comparison of speed with main. It measures time too."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/budget")
+
+
 def check_screens(root=ROOT):
     """The factory planner in the game and the content checker give the same sums."""
     return (run("cargo", "build", "-q", "-p", "ff-screens", folder=root)
@@ -229,8 +235,8 @@ def check_self(root=ROOT):
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
          "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
-         "screens": check_screens}
-ALONE = ("netsim",)
+         "screens": check_screens, "budget": check_budget}
+ALONE = ("netsim", "budget")
 
 
 def setup():

@@ -41,7 +41,7 @@
   {"id": "silk_cloth", "name": "Silk Cloth", "form": "solid", "stage": "windows", "category": "textile", "stack": 100, "value": 8},
   {"id": "purple_dye", "name": "Royal Purple", "form": "liquid", "stage": "windows", "category": "liquid"},
   {"id": "purple_cloth", "name": "Purple Silk", "form": "solid", "stage": "windows", "category": "material", "stack": 100, "value": 15},
-  {"id": "lamp_wick", "name": "Waxed Wick", "form": "solid", "stage": "windows", "category": "part", "stack": 100, "value": 2},
+  {"id": "lamp_wick", "name": "Waxed Wick", "form": "solid", "stage": "windows", "category": "textile", "stack": 100, "value": 2},
   {"id": "oil_lantern", "name": "Hanging Lantern", "form": "solid", "stage": "windows", "category": "assembly", "stack": 50, "value": 16},
   {"id": "illustrated_sheet", "name": "Coloured Woodcut", "form": "solid", "stage": "windows", "category": "material", "stack": 100, "value": 6},
   {"id": "embroidered_banner", "name": "Embroidered Banner", "form": "solid", "stage": "windows", "category": "assembly", "stack": 50, "value": 49},

@@ -11,6 +11,7 @@
 mod answers;
 mod catalogue;
 mod game;
+mod lesson;
 mod line;
 mod plan;
 mod simplex;

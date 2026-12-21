@@ -123,7 +123,7 @@ item.forced_draught.description | Blows air into an engine. Much more force from
 # ---- machines
 machine.hearth.description | Melts ore into bars. One thing in, one thing out, and warm hands all winter.
 machine.shaping_bench.description | Saws, bends and hammers one material into one part. Your first real helper.
-machine.mill.description | A heavy hammer lifted by a turning shaft. Good at breaking things, politely called milling.
+machine.mill.description | A heavy hammer lifted by a turning shaft. It breaks stems and beats metal into sheets.
 machine.kiln.description | Burns bricks, lime and charcoal. Fuel comes in next to the goods, so feed both sides.
 machine.joiner_bench.description | Puts two parts together. If one side runs out, the other side waits.
 machine.weaving_shed.description | Turns thread into cloth and belting, row after row after row.

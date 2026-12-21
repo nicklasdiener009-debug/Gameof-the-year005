@@ -97,6 +97,30 @@ put("first_hour.json", {"note": "Made from source/first_hour.txt and data/. The 
     "steps": hour, "needs": {**{k: sorted(v) for k, v in owned.items()}, "items": used},
     "near_the_camp": sorted(r["id"] for r in RES.values() if r["item"] in seen_raw | {"barley"})})
 print(f"first hour: {len(hour)} steps, {sum(len(h['tasks']) for h in hour)} tasks, {len(used)} items, {len(owned['recipes'])} recipes, {len(owned['machines'])} machines")
+# --- what you see in every machine, for the animations ------------------------------------------------------
+TOOLS = {"hearth": "melt", "shaping_bench": "saw cut hammer roll turn press spin", "kiln": "bake", "mill": "hammer saw cut roll", "joiner_bench": "fit mix press cut hammer turn roll dip melt carve",
+         "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
+         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit"}
+see = {}
+for l in (H/"source/watch.txt").read_text().splitlines():
+    if not l or l.startswith("#"): continue
+    k, motion, line = l.split(" | ")
+    if k in see: bad.append(f"watch.txt: {k} appears twice")
+    if len(line) > 125: bad.append(f"watch.txt: {k} is too long ({len(line)})")
+    see[k] = {"motion": motion, "line": line}
+watch = {}
+for k, r in R.items():
+    e = see.get(k) or see.get(k.split("_")[0]+"_*")
+    if not e: bad.append(f"watch.txt: nothing to see in recipe {k}"); continue
+    for m in r["machines"]:
+        if e["motion"] not in TOOLS.get(m, "").split(): bad.append(f"watch.txt: {M[m]['name']} can't {e['motion']} ({k})")
+    watch[k] = {"machines": r["machines"], **e, "in": [p["item"] for p in r["inputs"]], "out": [p["item"] for p in r["outputs"]]}
+working = {k for k, m in M.items() if m["kind"] in ("extractor", "generator", "power_storage")}
+for k in see:
+    if not k.endswith("_*") and k not in R and k.removeprefix("machine.") not in working: bad.append(f"watch.txt: {k} doesn't exist")
+for k in sorted(working-{k.removeprefix("machine.") for k in see}): bad.append(f"watch.txt: nothing to see in machine {k}")
+put("watch.json", {"note": "Made from source/watch.txt. What you see happen, in order: goods ride in on the belt, go through the machine and ride out. A machine needs one moving tool per motion, not one animation per recipe.",
+    "motions": {k: v.split() for k, v in TOOLS.items()}, "recipes": watch, "machines": {k.removeprefix("machine."): v for k, v in see.items() if k.startswith("machine.")}})
 # --- small teams ------------------------------------------------------------------------------------------
 put("team_sizes.json", json.loads((H/"source/team_sizes.json").read_text()))
 # --- ready-made plans: one product and the machines that make its direct inputs ---------------------------

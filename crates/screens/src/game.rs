@@ -111,6 +111,24 @@ pub struct Treatment {
     pub parts: BTreeSet<String>,
 }
 
+/// What the team has done, for the tasks of the lessons.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Deeds {
+    /// Made by hand, by item.
+    pub by_hand: BTreeMap<String, u32>,
+    /// Made by hand or machine since the lesson of now began, by item.
+    pub made: BTreeMap<String, u32>,
+    /// Finished runs, by machine and recipe.
+    pub runs: BTreeMap<String, BTreeMap<String, u32>>,
+    /// Kinds of machine with a belt or shaft path from the first to the second.
+    pub joined: BTreeSet<(String, String)>,
+    /// Kinds of machine and an item that lies in one of them.
+    pub fed: BTreeSet<(String, String)>,
+    /// Tasks that were done once, as `<unlock>.<number>`. They stay done when the goods are spent.
+    pub ticked: BTreeSet<String>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Game {
@@ -123,6 +141,7 @@ pub struct Game {
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
     pub treatments: Vec<Treatment>,
+    pub deeds: Deeds,
 }
 
 impl Game {

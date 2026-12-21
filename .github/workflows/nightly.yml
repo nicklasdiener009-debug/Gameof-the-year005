@@ -15,5 +15,5 @@ jobs:
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py
-      - run: ../../.venv/bin/python -m pytest -q . --slow   # a bot plays the whole first stage
+      - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
         working-directory: tools/bots

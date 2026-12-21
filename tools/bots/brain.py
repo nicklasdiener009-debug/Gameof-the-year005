@@ -1,11 +1,12 @@
-"""A bot that plays stage 1 the way a player would: by hand first, then with lines of machines.
+"""A bot that plays the first two stages the way a player would: by hand first, then with lines of machines.
 
 It knows only the content data and a client (client.py): what it sees and the commands it may
 send. Every method that takes time is a generator that yields the number of ticks to wait.
 
 A line makes one product from raw goods: one machine for every step, one belt to every
-entrance, and a chest at the end. Long ways get a chest in between. All machines share one
-power network.
+entrance, and a chest at the end. Long ways get posts in between. All machines share one
+power network. Every by-product gets its own way out: solids are sold or burned, coal tar becomes pitch,
+and dirty water is cleaned and used up by a coal engine.
 """
 from collections import Counter
 
@@ -13,8 +14,10 @@ from standin import ASSUMED, TICKS, amounts, distance
 
 HAND_LIMIT_S = 240          # more hand work than this for one product, and a line is worth it
 FIRST_LINES = ["plank", "peg", "nail", "timber_beam", "iron_strap", "rope"]     # needed for every building
-POWER_SHARE = 0.6           # power for this part of all machines, because they rarely all work
+POWER_SHARE = 0.4           # power for this part of all machines, because they rarely all work
 GAP_CM = 200
+AT_ONCE = 6                 # machines whose materials are fetched in one go
+CROWD_CM = 150              # every machine nearby makes a building site this much less attractive
 
 
 class Stuck(Exception):
@@ -27,6 +30,7 @@ class StageBot:
         self.log = log or (lambda *a: None)
         self.lines = {}                      # item -> chests at the end of its lines
         self.reserved = set()                # chests that belong to a line, not for collecting
+        self.booked = set()                  # ore places that a line under construction will use
         self.making = []                     # items whose line is being built right now
         self.time = Counter()                # ticks spent on each kind of work
         self.refusals = Counter()
@@ -79,8 +83,16 @@ class StageBot:
         return f"{kind}/{i}" in self.v["open"]
 
     def recipe(self, item):
-        """The open recipe of which this item is the first product."""
-        return next((r for r in self.d["recipes"].values() if r["outputs"][0]["item"] == item and self.is_open("recipes", r["id"])), None)
+        """The open recipe for this item: its own one, else one that has it as a by-product."""
+        makes = [r for r in self.d["recipes"].values() if self.is_open("recipes", r["id"]) and any(o["item"] == item for o in r["outputs"])]
+        return min(makes, key=lambda r: (r["id"] != item, r["outputs"][0]["item"] != item), default=None)
+
+    @staticmethod
+    def makes(r, item):
+        return next(o["amount"] for o in r["outputs"] if o["item"] == item)
+
+    def liquid(self, item):
+        return self.d["items"][item]["form"] != "solid"
 
     def depth(self, item):
         if item not in self.depths:
@@ -97,7 +109,7 @@ class StageBot:
         r = self.recipe(item)
         if not r or not r.get("by_hand"):
             return None
-        times = n / r["outputs"][0]["amount"]
+        times = n / self.makes(r, item)
         parts = [self.hand_seconds(s["item"], s["amount"] * times) for s in r["inputs"]]
         return None if None in parts else times * r["duration_ms"] / 1000 + sum(parts)
 
@@ -127,19 +139,20 @@ class StageBot:
     @staticmethod
     def nodes(tree):
         for part in tree["parts"]:
-            yield from StageBot.nodes(part)
+            if "comes" not in part:
+                yield from StageBot.nodes(part)
         yield tree
 
     def per_minute(self, tree):
         """What a line with one machine a step makes: the slowest step or belt decides."""
         def most(t):
             if not t["recipe"]:
-                return min(60, t["machine"]["extract_per_min"])
+                return min(3000 if self.liquid(t["item"]) else 60, t["machine"]["extract_per_min"])
             r = t["recipe"]
             cycles = 60000 / r["duration_ms"]
             for s, part in zip(r["inputs"], t["parts"]):
                 cycles = min(cycles, most(part) / s["amount"])
-            return min(60, cycles * r["outputs"][0]["amount"])
+            return min(3000 if self.liquid(t["item"]) else 60, cycles * self.makes(r, t["item"]))
         return most(tree)
 
     # ---- getting things ----
@@ -184,7 +197,7 @@ class StageBot:
             yield from self.gather(item, n)
             return True
         r = self.recipe(item)
-        times = min(-(-n // r["outputs"][0]["amount"]), 50)
+        times = min(-(-n // self.makes(r, item)), 50)
         cost = amounts(r["inputs"], times)
         yield from self.obtain(cost)
         yield from self.do("CraftByHand", recipe=r["id"], times=times)
@@ -200,26 +213,32 @@ class StageBot:
         yield from self.do("Mine", place=spot["id"], amount=min(n, 50))
 
     # ---- building ----
-    def free_spot(self, spec, ends, ok=lambda x, z: True):
-        """The free place nearest to the given points, in steps of 2 m, that `ok` accepts."""
+    def free_spot(self, spec, ends):
+        """The free place nearest to the given points, first close by, then
+        against other machines, then further away."""
+        for far, step, gap in ((6000, 200, GAP_CM), (6000, 100, 20), (20000, 500, GAP_CM)):
+            if spot := self.free_within(spec, ends, far, step, gap):
+                return spot
+        raise Stuck(f"no free place to build a {spec['id']}")
+
+    def free_within(self, spec, ends, far, step, gap):
         w, _, d = spec["size_cm"]
         cx, cz = (sum(e[k] for e in ends) // len(ends) // 100 * 100 for k in (0, 1))
         boxes = [t["box"] for t in self.v["things"].values() if "box" in t]
         boxes += [(p["pos"][0] - 600, p["pos"][0] + 600, p["pos"][1] - 600, p["pos"][1] + 600) for p in self.v["places"].values() if p["taken"] is None]
-        far = 6000
         boxes = [b for b in boxes if b[0] < cx + far + w and b[1] > cx - far - w and b[2] < cz + far + d and b[3] > cz - far - d]
-        steps = [k * 200 for k in range(-far // 200, far // 200 + 1)]
+        steps = range(-far, far + 1, step)
         spots = sorted(((max(distance((cx + a, cz + b), e) for e in ends), cx + a, cz + b) for a in steps for b in steps))
         for _, x, z in spots:
-            x0, x1, z0, z1 = x - w // 2 - GAP_CM, x + w // 2 + GAP_CM, z - d // 2 - GAP_CM, z + d // 2 + GAP_CM
-            if ok(x, z) and all(x1 <= b[0] or b[1] <= x0 or z1 <= b[2] or b[3] <= z0 for b in boxes):
+            x0, x1, z0, z1 = x - w // 2 - gap, x + w // 2 + gap, z - d // 2 - gap, z + d // 2 + gap
+            if all(x1 <= b[0] or b[1] <= x0 or z1 <= b[2] or b[3] <= z0 for b in boxes):
                 return [x, z]
-        raise Stuck("no free place to build")
+        return None
 
-    def build(self, kind, ends=None, pos=None, **more):
+    def build(self, kind, ends=None, pos=None):
         spec = self.d["machines"][kind]
         yield from self.obtain(amounts(spec["build_cost"]))
-        pos = pos or self.free_spot(spec, ends, **more)
+        pos = pos or self.free_spot(spec, ends)
         yield from self.go(pos)
         return (yield from self.must("Place", kind=kind, pos=pos))["id"]
 
@@ -237,22 +256,27 @@ class StageBot:
         long = abs(xa[0] - xb[0]) + abs(xa[1] - xb[1])
         yield from self.obtain(amounts(spec["build_cost"], max(1, -(-long // spec["cost_per_cm"]))))
         yield from self.go(xb)
-        yield from self.must("Place", kind=kind, path=[list(a), list(b)])
+        # Posts where it is longer than one stretch may be: first along x, then along z.
+        posts, stretch = [], spec.get("max_length_cm", 10 ** 9)
+        for far in range(stretch, long, stretch):
+            along = min(far, abs(xa[0] - xb[0]))
+            posts.append([xa[0] + (along if xb[0] > xa[0] else -along), xa[1] + (far - along if xb[1] > xa[1] else along - far)])
+        yield from self.must("Place", kind=kind, path=[list(a), *posts, list(b)])
 
-    def belt(self, a, b):
-        """A belt from exit a to entrance b, with chests in between when it is far."""
-        most = self.d["transports"]["belt_1"]["max_length_cm"]
-        while True:
-            xa, xb = self.port_at(*a), self.port_at(*b)
-            long = abs(xa[0] - xb[0]) + abs(xa[1] - xb[1])
-            if long <= most:
-                break
-            step = [round(xa[k] + (xb[k] - xa[k]) * most * 0.7 / long) for k in (0, 1)]
-            # The entrance of the chest is 1.5 m from its middle, so stay a little below the longest belt.
-            chest = yield from self.build("chest", [step], ok=lambda x, z, xa=xa: abs(x - xa[0]) + abs(z - xa[1]) < most - 200)
-            yield from self.lay("belt_1", a, (chest, "belt_in_1"))
-            a = (chest, "belt_out_1")
-        yield from self.lay("belt_1", a, b)
+    def belt(self, a, b, kind="belt_1"):
+        yield from self.lay(kind, a, b)
+
+    def carry(self, item, a, b):
+        """A belt for a solid, a pipe for a liquid."""
+        yield from self.belt(a, b, "pipe_1" if self.liquid(item) else "belt_1")
+
+    def exit_of(self, node, item=None):
+        """The port at which a machine of a line gives an item."""
+        item = item or node["item"]
+        kind = "pipe" if self.liquid(item) else "belt"
+        made = [o["item"] for o in node["recipe"]["outputs"]] if node["recipe"] else [item]
+        same = [i for i in made if self.liquid(i) == self.liquid(item)]
+        return node["id"], self.ports(node["id"], kind, "out")[same.index(item)]
 
     def on_power(self):
         out = set()
@@ -274,7 +298,7 @@ class StageBot:
         have = use = 0
         for t in self.v["things"].values():
             m = self.d["machines"].get(t["kind"], {})
-            have += m.get("generates_w", 0)
+            have += m.get("generates_w", 0) if t["kind"] != "coal_engine" else 0        # those run only now and then
             use += m.get("power_w", 0)
         return have, use
 
@@ -285,6 +309,10 @@ class StageBot:
                 return
             wheel = self.d["machines"]["water_wheel"]
             easy = all(i in self.lines or self.hand_seconds(i, 1) is not None for i in amounts(wheel["build_cost"]))
+            mill = self.d["machines"]["windmill"]
+            if self.is_open("machines", "windmill") and all(i in self.lines for i in amounts(mill["build_cost"])):
+                yield from self.join_power((yield from self.build("windmill", [self.home])))
+                continue
             rivers = [p for p in self.v["places"].values() if p["resource"] == "river" and p["taken"] is None]
             if self.is_open("machines", "water_wheel") and easy and rivers and have:
                 spot = min(rivers, key=lambda p: (distance(p["pos"], self.home), p["id"]))
@@ -294,7 +322,7 @@ class StageBot:
 
     def horse_power(self):
         """A barley field that feeds one horse mill, which drives the field and more."""
-        fields = [p for p in self.v["places"].values() if p["resource"] == self.raw["barley"] and p["taken"] is None]
+        fields = [p for p in self.v["places"].values() if p["resource"] == self.raw["barley"] and p["taken"] is None and p["id"] not in self.booked]
         if not fields:
             raise Stuck("no barley field left for power")
         spot = min(fields, key=lambda p: (distance(p["pos"], self.home), p["id"]))
@@ -322,10 +350,19 @@ class StageBot:
     def choose_places(self, tree):
         """The nearest free ore place for every extractor, around the best middle."""
         leaves = [n for n in self.nodes(tree) if not n["recipe"]]
-        free = [p for p in self.v["places"].values() if p["taken"] is None]
+        boxes = [t["box"] for t in self.v["things"].values() if "box" in t]
+        free = []
+        for p in self.v["places"].values():
+            m = next((n["machine"] for n in leaves if p["taken"] is None and p["id"] not in self.booked and self.raw[n["item"]] == p["resource"]), None)
+            if m:
+                (x, z), (w, _, d) = p["pos"], m["size_cm"]
+                if all(x + w // 2 <= b[0] or b[1] <= x - w // 2 or z + d // 2 <= b[2] or b[3] <= z - d // 2 for b in boxes):
+                    free.append(p)
         best = None
         for middle in [p["pos"] for p in free if p["resource"] == self.raw[leaves[0]["item"]]]:
-            used, total = {}, distance(middle, self.home) * 0.3
+            # Every line gets room of its own: a crowded place counts as further away.
+            crowd = sum(abs(b[0] - middle[0]) < 5000 and abs(b[2] - middle[1]) < 5000 for b in boxes)
+            used, total = {}, distance(middle, self.home) * 0.3 + crowd * CROWD_CM
             for k, leaf in enumerate(leaves):
                 spots = [p for p in free if p["resource"] == self.raw[leaf["item"]] and p["id"] not in used.values()]
                 if not spots:
@@ -335,6 +372,7 @@ class StageBot:
                 total += distance(spot["pos"], middle)
             if best is None or total < best[0]:
                 best = (total, used)
+        self.booked |= set(best[1].values())
         return [self.v["places"][best[1][k]]["pos"] for k in range(len(leaves))]
 
     def build_line(self, item):
@@ -343,30 +381,85 @@ class StageBot:
         tree = self.tree(item)
         nodes = list(self.nodes(tree))
         yield from self.ensure_power(sum(n["machine"].get("power_w", 0) for n in nodes))
-        cost = Counter()
-        for n in nodes:
-            cost.update(amounts(n["machine"]["build_cost"]))
-        # In rounds, because everything together would not fit in the bag.
-        yield from self.obtain({i: min(n, 300) for i, n in cost.items()})
-        places = iter(self.choose_places(tree))
-        spot_of = {id(n): next(places) for n in nodes if not n["recipe"]}
-        for n in nodes:
-            if n["recipe"]:
-                n["id"] = yield from self.build(n["machine"]["id"], [self.port_at(p["id"], "belt_out_1") for p in n["parts"]])
-                yield from self.must("SetRecipe", machine=n["id"], recipe=n["recipe"]["id"])
-                for part, port in zip(n["parts"], self.ports(n["id"], "belt", "in")):
-                    yield from self.belt((part["id"], "belt_out_1"), (n["id"], port))
-                for extra, port in list(zip(n["recipe"]["outputs"], self.ports(n["id"], "belt", "out")))[1:]:
-                    chest = yield from self.build("chest", [self.port_at(n["id"], port)])
-                    yield from self.belt((n["id"], port), (chest, "belt_in_1"))
-            else:
-                n["id"] = yield from self.build(n["machine"]["id"], pos=spot_of[id(n)])
-            yield from self.join_power(n["id"])
-        chest = yield from self.build("chest", [self.port_at(tree["id"], "belt_out_1")])
-        yield from self.belt((tree["id"], "belt_out_1"), (chest, "belt_in_1"))
+        yield from self.build_tree(tree)
+        chest = yield from self.build("chest", [self.port_at(*self.exit_of(tree))])
+        yield from self.belt(self.exit_of(tree), (chest, "belt_in_1"))
         self.lines.setdefault(item, []).append(chest)
         self.making.remove(item)
         self.log(f"line for {item}: {len(nodes)} machines, {self.per_minute(tree):.0f} a minute, built in {(self.v['tick'] - started) / TICKS / 60:.0f} min", self.v["tick"])
+
+    def build_tree(self, tree):
+        """Builds and joins all machines of a tree, with a way out for every by-product."""
+        nodes = list(self.nodes(tree))
+        places = iter(self.choose_places(tree) if any(not n["recipe"] for n in nodes) else ())
+        spot_of = {id(n): next(places) for n in nodes if not n["recipe"]}
+        extras = []
+        for k, n in enumerate(nodes):
+            if k % AT_ONCE == 0:         # the materials for all of them together would not fit in the bag
+                cost = Counter()
+                for m in nodes[k:k + AT_ONCE]:
+                    cost.update(amounts(m["machine"]["build_cost"]))
+                yield from self.obtain(cost)
+            if n["recipe"]:
+                n["id"] = yield from self.build(n["machine"]["id"], [self.port_at(*self.exit_of(p)) for p in n["parts"] if "id" in p]
+                                             + ([self.port_at(*n["near"])] if "near" in n else []) or [self.home])
+                yield from self.must("SetRecipe", machine=n["id"], recipe=n["recipe"]["id"])
+                entrances = {k: iter(self.ports(n["id"], k, "in")) for k in ("belt", "pipe")}
+                for part in n["parts"]:
+                    port = next(entrances["pipe" if self.liquid(part["item"]) else "belt"])
+                    if "comes" in part:
+                        part["comes"] = (n["id"], port)          # whoever asked for this tree connects it
+                    else:
+                        yield from self.carry(part["item"], self.exit_of(part), (n["id"], port))
+                extras += [(n, o["item"]) for o in n["recipe"]["outputs"] if o["item"] != n["item"]]
+            else:
+                n["id"] = yield from self.build(n["machine"]["id"], pos=spot_of[id(n)])
+            yield from self.join_power(n["id"])
+        for n, item in extras:
+            yield from self.get_rid(n, item)
+
+    def get_rid(self, node, item):
+        """A way out for a by-product, so that it never stops the line."""
+        out = self.exit_of(node, item)
+        for by, more in (("coal_tar", "pitch"), ("dirty_water", "settled_water")):
+            r = self.d["recipes"][more]
+            if item == by and self.is_open("recipes", more):
+                other = [self.tree(s["item"]) for s in r["inputs"] if s["item"] != by]
+                given = {"item": by, "comes": None, "recipe": None, "machine": None, "parts": []}
+                m = self.d["machines"][r["machines"][0]]
+                after = {"item": r["outputs"][0]["item"], "machine": m, "recipe": r, "parts": [*other, given], "near": out}
+                yield from self.ensure_power(m["power_w"])
+                yield from self.build_tree(after)
+                yield from self.carry(by, out, given["comes"])
+                yield from self.use_up(after)
+                return
+        if self.liquid(item):
+            tank = yield from self.build("cistern", [self.port_at(*out)])
+            yield from self.carry(item, out, (tank, "pipe_in_1"))
+        elif self.is_open("machines", "market_hall") and "value" in self.d["items"][item]:
+            hall = yield from self.build("market_hall", [self.port_at(*out)])
+            yield from self.belt(out, (hall, "belt_in_1"))
+        elif burner := next((m for m in self.d["machines"].values() if self.is_open("machines", m["id"]) and not m.get("needs")
+                             and any(f["item"] == item for f in m.get("fuels", ()))), None):
+            mill = yield from self.build(burner["id"], [self.port_at(*out)])      # chaff feeds horses
+            yield from self.belt(out, (mill, "belt_in_1"))
+            yield from self.join_power(mill)
+        else:
+            chest = yield from self.build("chest", [self.port_at(*out)])
+            yield from self.belt(out, (chest, "belt_in_1"))
+
+    def use_up(self, node):
+        """The end of a by-product's way: water drives an engine, the rest is sold."""
+        if node["item"] != "water":
+            yield from self.get_rid(node, node["item"])
+            return
+        coal = self.tree("coal")
+        yield from self.ensure_power(coal["machine"]["power_w"])
+        yield from self.build_tree(coal)
+        engine = yield from self.build("coal_engine", [self.port_at(*self.exit_of(coal)), self.port_at(*self.exit_of(node))])
+        yield from self.belt(self.exit_of(coal), (engine, "belt_in_1"))
+        yield from self.carry("water", self.exit_of(node), (engine, "pipe_in_1"))
+        yield from self.join_power(engine)
 
     # ---- the plan ----
     def run(self):
@@ -384,14 +477,24 @@ class StageBot:
         while self.stage not in self.v["stages_done"]:
             got = self.v["delivered"].get(self.stage, {})
             short = {i: n - got.get(i, 0) for i, n in want.items() if n > got.get(i, 0)}
-            for item in short:
-                if item not in self.lines:
+            for item, n in short.items():
+                # Enough lines side by side to deliver everything in about six hours.
+                while len(self.lines.get(item, ())) < min(3, max(1, n / self.per_minute(self.tree(item)) / 60 / 6)):
                     yield from self.build_line(item)
             yield from self.obtain({i: min(n, 50) for i, n in short.items()} if len(short) == 1 else dict([min(((i, min(n, 50)) for i, n in short.items()), key=lambda x: -self.stock(x[0]))]))
             for item, n in short.items():
                 if have := self.bag.get(item, 0):
                     yield from self.do("Deliver", stage=self.stage, item=item, amount=min(n, have))
         self.log("stage finished", self.v["tick"])
+
+    @classmethod
+    def through(cls, client, data, stages, log=None):
+        """One player who plays these stages one after the other and keeps the lines."""
+        lines = {}
+        for stage in stages:
+            bot = cls(client, data, stage, log)
+            bot.lines = lines
+            yield from bot.run()
 
     def stock(self, item):
         return sum(self.v["things"][c]["store"].get(item, 0) for c in self.lines[item])

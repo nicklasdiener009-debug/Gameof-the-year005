@@ -29,6 +29,8 @@ impl Screens {
             "bag" => Some(self.bag()),
             "chest" => self.chest(entity),
             "stage" => Some(self.stage()),
+            "lesson" => Some(self.lesson()),
+            "notebook" => Some(self.notebook()),
             "body" => Some(self.body()),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),
@@ -82,13 +84,15 @@ impl Screens {
             .values()
             .map(|i| (i.id.clone(), json!({"form": i.form, "category": i.category, "stack": i.stack})))
             .collect();
+        let makes: Map<String, Value> =
+            all.recipes.values().filter_map(|r| Some((r.id.clone(), json!(r.outputs.first()?.item)))).collect();
         let mut stages: Vec<_> = all.stages.values().collect();
         stages.sort_by_key(|s| s.order);
-        json!({"texts": texts, "items": items, "stages": stages.iter().map(|s| &s.id).collect::<Vec<_>>()})
+        json!({"texts": texts, "items": items, "makes": makes, "stages": stages.iter().map(|s| &s.id).collect::<Vec<_>>()})
     }
 
     /// Cost with what the player carries beside it.
-    fn price(&self, cost: &[Amount]) -> (Vec<Value>, bool) {
+    pub(crate) fn price(&self, cost: &[Amount]) -> (Vec<Value>, bool) {
         let rows = cost.iter().map(|a| {
             let have = self.game.carries(&a.item);
             json!({"item": a.item, "need": a.amount, "have": have})
@@ -145,7 +149,7 @@ impl Screens {
             let Transport { per_min, litres_per_min, speed_cm_per_s, max_length_cm, .. } = t;
             let facts = json!({"per_min": per_min, "litres_per_min": litres_per_min, "carries_kw": t.max_power_w / 1000.0,
                 "speed_m_s": speed_cm_per_s / 100.0, "slots": t.slots, "longest_m": max_length_cm / 100.0,
-                "price_per_m": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
+                "metres_per_price": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
             let group = if matches!(t.kind.as_str(), "shaft" | "gearbox") { "force" } else { "move" };
             add(group, kind, "transport", &t.id, open.transports.contains(&t.id), &t.build_cost, facts);
         }
@@ -230,7 +234,7 @@ impl Screens {
         Some(json!({
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
             "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
-            "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
+            "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
             "work": at.work, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
                 .map(|(r, p)| r.duration_ms / 1000.0 / (p.speed_pct / 100.0)),
@@ -271,7 +275,7 @@ impl Screens {
     }
 
     /// What the team stores and carries together.
-    fn stock(&self, item: &str) -> u32 {
+    pub(crate) fn stock(&self, item: &str) -> u32 {
         let chests = self
             .game
             .machines
