@@ -38,7 +38,7 @@ item.red_glass.description | Glass coloured with a little copper. The sun does t
 item.blue_glass.description | Glass coloured with silver and alum. Used in windows, enamel and painted skies.
 item.lead_came.description | A thin lead strip with a groove on each side. It holds pieces of glass together in a window.
 item.stained_panel.description | Red, blue and clear glass held in lead. One piece of a much larger window.
-item.rose_window.description | A great round window in a frame of stone ribs. People walk in and forget what they came for.
+item.rose_window.description | A great round window in a frame of stone ribs. It paints the hours on the floor of the Clock House.
 # ---- printing and books
 item.soot.description | The blackest thing you own, and it gets everywhere. Printers pay for it, so sweep it up.
 item.ink.description | Lampblack stirred into lamp oil. Thick enough to stay on the page, and on the printer.
@@ -50,15 +50,15 @@ item.printing_press.description | It does in an hour what a scribe does in a yea
 item.printed_sheet.description | Paper with something to say. Fold it into books, colour it, or draw the stars on it.
 item.illustrated_sheet.description | A printed page with a red woodcut picture. Everybody turns to these first.
 item.book_block.description | Pages and pictures, sewn and glued. A book without its coat.
-item.printed_book.description | Bound in leather and azure cloth, with silver on the corners. Please don't fold the pages.
+item.printed_book.description | A craft written down for anyone to read, in leather and azure cloth. The guild would have been furious.
 item.reading_desk.description | A sloped oak desk with its own lantern. Made for long evenings and stiff necks.
-item.scribes_library.description | Books, presses, banners and desks, delivered as one library. Silence not included.
+item.scribes_library.description | Books, presses, banners and desks for the Clock House. No locks on the doors. Silence not included.
 # ---- pumps and springs
 item.steel_spring.description | Push it down and it comes back up. Pumps, gates and clocks all make use of this stubbornness.
 item.bronze_valve.description | A small door that opens only one way. Pumps need it, and later organs do too.
 item.piston_pump.description | A leather piston with a valve on each side. It moves water with real conviction.
 item.ring_of_pumps.description | Pumps and lead pipes for a town fountain. All that effort, so that water can fall down again.
-item.pumped_heart.description | The second key part, built around a Geared Heart. Your machine gets stronger, and so does the temptation.
+item.pumped_heart.description | The second key part, built around a Geared Heart. It beats harder, and so do the hearts of those who want it.
 # ---- lanterns and alarms
 item.lamp_wick.description | Linen thread dipped in wax. It burns slowly and lets the oil do the work.
 item.oil_lantern.description | Glass, bronze and a small flame on a chain. Now you can work nights as well, congratulations.
@@ -81,7 +81,7 @@ machine.oil_engine.description | Burns lamp oil or heavy oil and needs no water.
 machine.great_cistern.description | A lead-lined tank with room for a whole district's water, or oil. One liquid at a time.
 machine.weight_tower.description | Lifts a great weight when there is force to spare and lets it sink when there isn't.
 machine.rail_station.description | Rail carts load and unload here. Build one at each end, and leave room for the belts.
-machine.raid_gate.description | Raids begin at this gate. Look after your own walls before you go to look at someone else's.
+machine.raid_gate.description | The halls once used these to visit each other. Raids begin here now. See to your own walls before you look at someone else's.
 machine.goose_pen.description | Geese call when a stranger comes near. They work for fodder and trust nobody.
 # ---- walls and alarms
 structure.bound_wall.description | Brick and stone held with steel. Its Wall Store has to supply brick and steel plate, or it crumbles.
@@ -183,7 +183,7 @@ item.bell_mould.description | Clay around a bell made of wax. The wax runs out, 
 item.bronze_bell.description | Fresh from the mould and still warm. It can't ring yet, but it's thinking about it.
 item.bell_clapper.description | An iron tongue on a leather strap. The bell has a voice, and this gives it something to say.
 item.bell_headstock.description | The strong beam a bell swings from. Skip the bearings and the whole town hears the squeak.
-item.hung_bell.description | Bell, clapper, beam and rope, ready for a tower. Stand back when somebody pulls.
+item.hung_bell.description | Bell, clapper, beam and rope, ready for a tower. The old ones out in the ruins hang dead still.
 item.carillon.description | A row of bells that plays by itself. The neighbours will know the tune by heart.
 # ---- surgery
 item.surgeon_blade.description | Short, thin and very sharp. The oak handle keeps it steady.
@@ -213,8 +213,8 @@ item.strike_train.description | The part of a clock that makes noise. Wheels cou
 item.enamel.description | Blue glass and silver melted into a hard, bright skin. It never fades.
 item.clock_dial.description | A round enamel face behind glass. Finally, the clock can tell you what it knows.
 item.clock_case.description | Carved oak with gilt corners. Keeps dust out and makes the clock look rich.
-item.mechanical_clock.description | It ticks, it strikes and it looks good doing so. From now on, somebody can be late.
-item.bell_tower_clock.description | Clocks and carillons for a whole tower. The town will run by it, or at least complain by it.
+item.mechanical_clock.description | It ticks, it strikes, and it doesn't say seven minutes to twelve. People come from far away just to look at it.
+item.bell_tower_clock.description | Clocks and carillons for a whole tower. The first new guild clock in a lifetime, only without the guild.
 # ---- organs
 item.organ_metal.description | Tin and lead in the right mix. Pipes made of it have a warm, clear tone.
 item.organ_pipe.description | A metal pipe that gives one note for as long as it gets wind.
@@ -233,7 +233,7 @@ item.clinker.description | Hard black lumps from a blackfire engine. Quench it w
 item.iron_grate.description | Crossed iron bars. Hang it in a gateway, or keep the dogs behind it.
 item.brass_mirror.description | Brass polished with vitriol. It throws light from a tower to wherever somebody should look.
 item.alarm_works.description | Striking works, weights and a big bell, all waiting for one bad moment.
-item.striking_heart.description | The third key part. Two clocks tick around a Pumped Heart and keep a machine in perfect step.
+item.striking_heart.description | The third key part. Two clocks tick around a Pumped Heart, and the machine keeps step with its beat.
 # ---- parts for machine slots
 item.master_cutter.description | A Fine Cutter with a master's edge. Runs for free more often, but it's slower still and wants more force.
 item.hot_mantle.description | Wraps a furnace in steel and brick. Very fast, very hungry, and it leaves more slag.
@@ -242,7 +242,7 @@ item.racing_gears.description | The fastest gears for the greediest machines. Ra
 item.hub_bell.description | A bell in the hub that rings when somebody goes for the key part. It costs a little extra force.
 # ---- machines
 machine.blast_works.description | A furnace as big as a barn. It makes the metals no crucible can, and needs force to match.
-machine.masters_hall.description | Your finest craftspeople under one roof. Only the greatest works are made here, and they take their time.
+machine.masters_hall.description | The greatest works are made here, slowly. The old masters met behind closed doors. Yours has big windows.
 machine.mine_head_3.description | Digs deeper and faster than any winch. For the veins you can't get enough from.
 machine.great_engine.description | Burns blackfire, drinks a small river and turns half a town. Keep the clinker moving out.
 machine.river_dock.description | Barges load and unload here. Build one at each end of the water.
@@ -354,7 +354,7 @@ item.star_chart.description | A map of places you can't walk to. Printed, backed
 item.astrolabe.description | A sky small enough to hold. Turn the rings and it tells you the hour, the season and the way home.
 item.star_tube.description | Two lenses in a leather-wrapped tube. Hold still, and the moon has mountains.
 item.star_compass.description | A needle over a map of the stars. It knows north from above and from below.
-item.observatory_frame.description | Tube, compass and mirrors on a marble column. It watches the sky so the clock can agree with it.
+item.observatory_frame.description | Tube, compass and mirrors on a marble column. The sky never stopped, so the new clock is set by it.
 # ---- rings, arms and gears
 item.orbit_ring.description | A wide electrum ring. One planet will travel along it for ever.
 item.engraved_ring.description | An orbit ring with marks bitten into it by king's water. The wax decides where.
@@ -376,9 +376,9 @@ item.outer_heavens.description | Mars, Jupiter and Saturn on their long arms. Th
 item.moon_dial.description | Shows the moon as it stands tonight, clouds or no clouds.
 item.eclipse_work.description | It knows when the sun will go dark. Handy for scholars, and for impressing people.
 item.leap_cam.description | A steel disc with one odd bump. It remembers the extra day, so that you don't have to.
-item.month_ring.description | The months in enamel around a ring. The short one was the hardest to fit.
+item.month_ring.description | The months in enamel around a ring. Soon they'll mean something again.
 item.feast_table.description | Every feast day of the year behind mirror glass. Cooks check it more often than priests.
-item.calendar_wheel.description | Months, feasts and leap years on one wheel. It turns once a year and is never wrong.
+item.calendar_wheel.description | Months, feasts and leap years on one wheel. When it turns, the seasons turn with it.
 item.zodiac_tile.description | A blue enamel tile with a garnet for a star. Many of them make a sky.
 item.starry_vault.description | A ceiling of blue glass and golden stars. You'll want to lie on the floor for this one.
 # ---- automata
@@ -388,28 +388,28 @@ item.wax_face.description | A wax face with enamel eyes. It looks at you kindly 
 item.silk_robe.description | Purple silk, silver thread and an amber clasp. The figure inside is better dressed than you.
 item.automaton_figure.description | Joints, cams, face and robe. It bows at the right moment and never forgets its part.
 item.voice_pipe.description | A small pipe with its own bellows. It does one voice, and does it loudly.
-item.crowing_cock.description | A gilt rooster that flaps and crows at noon. It has never once been late.
+item.crowing_cock.description | A gilt rooster that flaps and crows at noon. It has been waiting for noon for a very long time.
 item.chime_drum.description | A drum full of pegs. As it turns, each peg plucks a note at just the right time.
 # ---- the great movement
 item.balance_rod.description | Steel and brass that answer heat and cold in turn. Summer or winter, it swings the same.
 item.even_force_drive.description | It gives the clock the same small push every time, however the spring feels today.
-item.master_regulator.description | The clock that all other clocks are set by. It doesn't argue, it's just right.
+item.master_regulator.description | The clock that all other clocks follow. When the old one stopped, so did every other. Treat it with respect.
 item.clock_cabinet.description | A house of marble, mirrors and statues for the greatest clock. It needs a strong floor.
 item.planetary_train.description | All seven lights on their arms and gears. Turn one wheel and the whole sky follows.
 item.zodiac_dial.description | Calendar, stars and signs on one great face. People will travel for days to read it.
 item.automaton_procession.description | Figures, bells and a rooster come out and go round. Bring the children, and get there early.
-item.heavens_movement.description | The engine of the Clock of Heavens. Regulators, bells and an observatory, all agreeing on the time.
+item.heavens_movement.description | The engine of the Clock of Heavens. One movement instead of five jealous hearts, and no part of it is a secret.
 # ---- key parts, last defences and the portal
-item.star_heart.description | The last and best key part, with every earlier heart somewhere inside it. Guard it well.
-item.guard_body.description | Damask steel on jewelled joints, with a Geared Heart in its chest. It stands very still until it doesn't.
+item.star_heart.description | The last key part, with every earlier heart somewhere inside it. It glows like a small dawn. Guard it well.
+item.guard_body.description | Damask steel on jewelled joints, with a Geared Heart in its chest. This one has been told when it may stop.
 item.homing_core.description | Needles and amber that remember one place. Set it in marble and that place is home.
 item.hollow_heart.description | Looks like a key part, glows like a key part and does nothing. That's the idea.
-item.portal_keystone.description | A stone rib around a Star Heart. The World Portal needs a full arch of them.
+item.portal_keystone.description | A stone rib around a Star Heart. A full arch of them opens the way to another valley.
 # ---- parts for machine slots
 item.star_grinder.description | A tool with jewelled edges for the costliest work. Free runs come most often, but nothing is slower.
 item.jewelled_drive.description | Turns so easily that the machine needs far less force. Only as long as the amber oil keeps flowing, though.
 # ---- machines
-machine.clockwork_guard.description | A guard of steel and springs. It never sleeps, never eats and never falls for a kind word.
+machine.clockwork_guard.description | A guard of steel and springs, like those in the ruins but on your side. It never sleeps, eats or listens to excuses.
 machine.homing_stone.description | Brings a defender home from a raid at once. Put it where you'd want to arrive.
 machine.false_heart.description | Looks like a key part and is worth nothing. Let the thieves carry it all the way home.
 machine.portal.description | A ring of keystones, taller than your doubts. It drinks more force than anything else you'll build.

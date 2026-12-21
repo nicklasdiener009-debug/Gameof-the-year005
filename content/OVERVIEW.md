@@ -39,6 +39,22 @@ By-products you must deal with: chaff, slag, sawdust, coal tar, foul water, lime
 
 Production machines and most extractors get up to four better tiers: Geared (130%), Pumped (170%), Striking (220%) and Star (300%). Each needs a key part, a "heart" that is itself a long factory product. If the key part is stolen, the machine drops one tier. A found plan still needs the heart, so expeditions help but never replace the factory. Weapons are not in this data.
 
+Each tier is paid in the materials it shows:
+
+| Tier | You see | It costs, besides the key part |
+|---|---|---|
+| Plain | rough timber and rope, or the materials of the stage it opens in | the machine itself |
+| Geared | iron-bound oak and brick | steel-bound frames, iron straps, brick panels |
+| Pumped | carved stone and bronze | steel-bound frames, vault ribs, bronze valves |
+| Striking | gilding and stained glass | crucible steel, clock gearing, gilded and stained panels |
+| Star | dark blue enamel, gold, moving planets | damask steel, jewel bearings, enamel, planet arms |
+
+Bronze and not brass for the third tier, because brass is first made in stage 4.
+
+## The story
+
+The Great Clock of an old guild kept the seasons turning, and it stands still at seven minutes to twelve. Every unlock shows one page from an apprentice's notebook, and every stage has a goal and an ending. Only the last stage tells why the clock stopped. The whole story and its texts are in `source/story_en.txt`; `extras.py` fails when a page is missing or too long.
+
 ## Machine parts you choose (details not confirmed)
 
 Every production machine has up to three slots, and engines and windmills have one of their own.
@@ -130,5 +146,5 @@ Floor, stairs, post, wall and door in timber from the first unlock and in stone 
 
 - Playtime: `source/scale.json`.
 - Regions and trade: `source/regions.json`.
-- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt` and `source/texts_en_3_5.txt`.
-- After a change, run `check_all.sh` (builds and checks everything in about 25 seconds) and `guide.py`. Never edit `data/` by hand until it moves to the repository. From then on the data files are the original.
+- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt`, `source/texts_en_3_5.txt` and `source/story_en.txt`.
+- After a change, run `check_all.sh` (builds and checks everything in about 25 seconds) and `guide.py`. Never edit `data/` by hand; the tables in `source/` are the original.

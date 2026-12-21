@@ -90,19 +90,20 @@ txt = {}
 for kind, t in (("item", I), ("recipe", R), ("machine", M), ("transport", T), ("structure", ST), ("stage", S), ("unlock", U)):
     for k, e in t.items(): txt[f"{kind}.{k}.name"] = e["name"]
 src = {}
-for l in ((H/"source/texts_en.txt").read_text()+(H/"source/texts_en_3_5.txt").read_text()).splitlines():
+for l in "".join((H/"source"/f).read_text() for f in ("texts_en.txt", "texts_en_3_5.txt", "story_en.txt")).splitlines():
     if l and not l.startswith("#"):
         k, v = l.split(" | ", 1)
         if k in src: bad.append(f"text {k} appears twice")
         src[k] = v
 keys = {f"{kind}.{k}.description": e for kind, t in (("item", I), ("machine", M), ("transport", T), ("structure", ST)) for k, e in t.items()}
 want = {k for k in keys if not k.startswith("item.barrel_of_")}
-want |= {f"unlock.{k}.{w}" for k, u in U.items() if u["how"] != "found" for w in ("lesson", "task_1")}
+want |= {f"unlock.{k}.{w}" for k, u in U.items() if u["how"] != "found" for w in ("lesson", "story", "task_1")} | {f"stage.{k}.{w}" for k in S for w in ("goal", "done")}
 for k in sorted(want-set(src)): bad.append(f"text missing: {k}")
 for k, v in src.items():
     if k in keys: 
         if len(v) > 160: bad.append(f"text too long ({len(v)}): {k}")
-    elif not (k.split(".")[0] == "unlock" and k.split(".")[1] in U): bad.append(f"text for something that doesn't exist: {k}")
+    elif k.split(".")[-1] in ("story", "goal", "done") and len(v) > 260: bad.append(f"text too long ({len(v)}): {k}")
+    if k not in keys and k.split(".")[1] not in {"unlock": U, "stage": S}.get(k.split(".")[0], ()): bad.append(f"text for something that doesn't exist: {k}")
 txt.update({f"item.{i}.price": p["price"] for i, p in PARTS.items()}); txt.update(src); put("texts/en.json", dict(sorted(txt.items())))
 print(f"{len(loot)} crate types, {len(plans)} plans, {len(txt)} texts ({len(src)} written)")
 print("  crates with fewer than 3 kinds of goods:", thin or "none"); print("  plans whose suppliers are all at least 90% busy:", sum(p["slowest_supply_busy_pct"] >= 90 for p in plans), "of", len(plans))
