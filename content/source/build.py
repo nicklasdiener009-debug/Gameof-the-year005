@@ -99,7 +99,8 @@ def ports(size, si, li, so, lo, shaft):
     if shaft: out.append({"id":"drive","kind":"shaft","flow":shaft,"pos_cm":[-(x//2),min(150,y//2),0],"facing":"west"})
     if shaft == "in": out.append({"id":"drive_2","kind":"shaft","flow":"in","pos_cm":[x//2,min(150,y//2),0],"facing":"east"})   # force passes through, so one shaft drives a row
     return out
-TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 10 steel_plate"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 10 bronze_valve, 10 sealed_canvas"),("Striking",4,220,290,"striking_heart","6 steel_frame, 20 crucible_steel, 4 gear_train"),("Star",5,300,440,"star_heart","8 steel_frame, 20 damask_steel, 10 jewel_bearing")]
+# Each tier is paid in the materials it shows: iron-bound oak and brick; carved stone and bronze; gilding and stained glass; blue enamel and moving planets.
+TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 20 iron_strap, 10 brick_panel"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 4 vault_rib, 10 bronze_valve"),("Striking",4,220,290,"striking_heart","20 crucible_steel, 4 gear_train, 4 gilded_panel, 2 stained_panel"),("Star",5,300,440,"star_heart","20 damask_steel, 10 jewel_bearing, 10 enamel, 2 planet_arm")]
 machines = []
 for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     x = dict(x); shaft = x.pop("shaft", "out" if kind == "generator" else "in" if w else None)
