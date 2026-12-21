@@ -18,3 +18,7 @@ ff-terrain = { path = "../terrain" }
 ff-save = { path = "../save" }
 ff-protocol = { path = "../protocol" }
 ff-net = { path = "../net" }
+
+[dev-dependencies]
+ff-client-core = { path = "../client-core" }
+ff-net = { path = "../net", features = ["relay"] }

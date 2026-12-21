@@ -22,6 +22,7 @@ pub use ff_factory::{BeltView, View as MachineView};
 pub use view::{Me, Note, Other, State};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
+use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_terrain::Map;
@@ -174,6 +175,16 @@ impl Client {
             confirmed: m.confirmed,
         };
         s.mirrors.iter().map(report).collect()
+    }
+
+    /// The tick that is drawn of a site and the hash of its whole state, to compare it with
+    /// the server's. This takes a while: for tests, not for every frame.
+    pub fn mirror_hash(&self, site: SiteId) -> Option<(u64, StateHash)> {
+        let Source::Online(s) = &self.source else { return None };
+        let (factory, tick) = s.mirrors.get(&site)?.shown()?;
+        let mut bytes = Vec::new();
+        factory.write_site(site, &mut bytes);
+        Some((tick, StateHash::of(&bytes)))
     }
 
     /// How often a copy of a site differed from the server and was sent again. Every one

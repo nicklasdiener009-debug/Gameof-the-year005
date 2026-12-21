@@ -350,6 +350,7 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-building",
+ "ff-client-core",
  "ff-content",
  "ff-net",
  "ff-players",

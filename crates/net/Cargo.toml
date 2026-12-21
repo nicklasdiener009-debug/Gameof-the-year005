@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The bad lines of this crate's tests, for tests of the server and the client core.
+relay = []
+
 [dependencies]
 ff-base = { path = "../base" }
 ff-protocol = { path = "../protocol" }

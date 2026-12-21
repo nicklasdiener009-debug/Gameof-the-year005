@@ -10,6 +10,12 @@
 //! The client knows the server by the [`Fingerprint`] that is given beside the address,
 //! so nobody in between can read or change anything.
 
+#[cfg(feature = "relay")]
+extern crate self as ff_net;
+#[cfg(feature = "relay")]
+#[path = "../tests/common/mod.rs"]
+pub mod relay;
+
 mod client;
 mod identity;
 mod limits;
