@@ -2566,7 +2566,17 @@
     "facing": "west"
    }
   ],
-  "tiers": [],
+  "tiers": [
+   {
+    "name": "Pumped Coal Fire Engine"
+   },
+   {
+    "name": "Striking Coal Fire Engine"
+   },
+   {
+    "name": "Star Coal Fire Engine"
+   }
+  ],
   "slots": [
    {
     "slot": "works",

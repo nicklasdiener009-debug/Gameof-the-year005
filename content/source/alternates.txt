@@ -111,7 +111,7 @@ Copper Electrum | blast_works 22 | 2 fine_gold, 1 silver_bar, 1 copper_bar | 5 e
 Dust-Fed Optical Glass | blast_works 31 | 6 glass_dust, 4 glass_batch, 1 potash | 7 optical_glass, 1 slag
 Oil-Ground Lens | still 12 | 4 optical_glass, 1 ~lamp_oil | 4 ground_lens
 Steel Jewel Setting | joiner_bench 22 | 1 ground_lens, 1 crucible_steel | 5 jewel_bearing
-Lead-Cored Sphere | blast_works 20 | 2 lead_bar, 2 enamel, 3 gold_leaf | 2 planet_sphere
+Lead-Cored Sphere | crucible 24 | 12 lead_bar, 2 enamel, 3 gold_leaf | 3 planet_sphere
 Carved Joint | grand_workshop 36 | 2 carved_oak, 1 damask_pinion, 2 brass_screw, 1 sky_wire | 2 automaton_joint
 Tin Mirror | blast_works 20 | 3 glass_pane, 2 tin_bar, 1 silver_wire | 3 mirror_glass
 Sky Steel Pinion | joiner_bench 14 | 1 sky_steel, 1 brass_bar | 7 damask_pinion

@@ -1,0 +1,73 @@
+{
+ "note": "Working choice, not confirmed. The guild's stopped clocks stand in the home world, among the places to discover. A team that finds one can mend it with factory goods. It then runs again and helps everything within its reach. The mender picks one bonus and may pick another later for a tenth of the goods. One team mends a clock; it stays theirs. Bonuses of two clocks never add up on one building: the larger counts.",
+ "reach_m": 300,
+ "per_region": [
+  2,
+  1,
+  1,
+  1,
+  1
+ ],
+ "grades": [
+  {
+   "stage": 1,
+   "name": "Village Clock",
+   "goods": "120 cog_wheel, 60 rope, 100 iron_strap",
+   "strength_pct": 10
+  },
+  {
+   "stage": 2,
+   "name": "Yard Clock",
+   "goods": "300 gear_pair, 150 bronze_bearing, 200 glass_pane",
+   "strength_pct": 15
+  },
+  {
+   "stage": 3,
+   "name": "Hall Clock",
+   "goods": "1200 steel_spring, 300 bronze_valve, 200 stained_panel, 200 gearbox",
+   "strength_pct": 20
+  },
+  {
+   "stage": 4,
+   "name": "Tower Clock",
+   "goods": "200 clock_movement, 60 hung_bell, 300 gilt_brass, 800 crucible_steel",
+   "strength_pct": 25
+  },
+  {
+   "stage": 5,
+   "name": "Star Clock",
+   "goods": "1000 jewel_bearing, 250 astrolabe, 500 sky_steel, 100 sun_lamp",
+   "strength_pct": 30
+  }
+ ],
+ "bonuses": [
+  {
+   "id": "deep_strike",
+   "name": "Deep Strike",
+   "text": "Mine heads, farms and wells in reach bring up more.",
+   "changes": "extractor_output",
+   "sign": 1
+  },
+  {
+   "id": "light_hour",
+   "name": "Light Hour",
+   "text": "Machines in reach need less force.",
+   "changes": "machine_power",
+   "sign": -1
+  },
+  {
+   "id": "road_hour",
+   "name": "Road Hour",
+   "text": "Carts and barges in reach travel faster.",
+   "changes": "vehicle_speed",
+   "sign": 1
+  },
+  {
+   "id": "long_watch",
+   "name": "Long Watch",
+   "text": "Walls in reach use up less from their Wall Store.",
+   "changes": "wall_upkeep",
+   "sign": -1
+  }
+ ]
+}
