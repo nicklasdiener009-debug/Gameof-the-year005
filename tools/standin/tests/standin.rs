@@ -119,3 +119,17 @@ fn a_door_lets_through_and_a_wall_does_not() {
         assert_eq!(w.body.pos.z > 5000, far, "{id}: {:?}", w.body.pos);
     }
 }
+
+/// A player can walk from the start around the belt into the yard, and not through a wall.
+#[test]
+fn the_yard_stands_on_its_place_on_the_map() {
+    let mut w = Local::on(content().unwrap(), Land::yard());
+    let start = w.body.pos;
+    assert_eq!((start.x, start.y), (1_768_000, 114_000));
+    go(&mut w, 0, 127, 0, false, 240);
+    let far = w.body.pos.z - start.z;
+    assert!((6000..8000).contains(&far), "the belt stops him: {far}");
+    go(&mut w, 127, 0, 0, false, 175);
+    go(&mut w, 0, 127, 0, false, 60);
+    assert!(w.body.pos.z - start.z > far + 3000 && w.body.on_ground, "{:?}", w.body.pos);
+}

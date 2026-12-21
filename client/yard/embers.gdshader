@@ -8,7 +8,7 @@ float noise(vec3 p) {
 	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
 			mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-void vertex() { place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { place = VERTEX; }
 void fragment() {
 	float heat = noise(place * 7.0 + vec3(0.0, -TIME * 0.5, TIME * 0.2)) * 0.65 + noise(place * 17.0 + TIME * 0.35) * 0.35;
 	heat = smoothstep(0.22, 0.8, heat);

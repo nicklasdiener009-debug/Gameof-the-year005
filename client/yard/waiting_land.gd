@@ -7,8 +7,9 @@ uniform sampler2D ga : source_color, filter_linear_mipmap_anisotropic, repeat_en
 uniform sampler2D gn : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D ra : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D rn : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 middle;
 varying vec3 w;
-void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - middle; }
 float h(vec2 p) { return sin(p.x * .7 + sin(p.y * .9)) * .5 + sin(p.y * 1.3 + p.x * .5) * .3 + sin(p.x * 2.9 - p.y * 2.1) * .2; }
 void fragment() {
 	float n = h(w.xz);
@@ -89,6 +90,7 @@ func _ready() -> void:
 	add_child(around)
 
 	var look := _shader(EARTH)
+	look.set_shader_parameter("middle", position)
 	for pair: Array in [["ga", "grass_a"], ["gn", "grass_n"], ["ra", "ground_a"], ["rn", "ground_n"]]:
 		look.set_shader_parameter(pair[0], YardMaterials.picture(pair[1]))
 	# Two halves, with the channel for the wheel between them.
