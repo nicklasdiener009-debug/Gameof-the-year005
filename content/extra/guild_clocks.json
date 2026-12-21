@@ -496,8 +496,8 @@
    "region": "stonevale",
    "grade": 5,
    "stage": "heavens",
-   "x_m": 3639,
-   "z_m": -402,
+   "x_m": 3691,
+   "z_m": -432,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -682,8 +682,8 @@
    "region": "dyers_meadow",
    "grade": 5,
    "stage": "heavens",
-   "x_m": 2310,
-   "z_m": -2915,
+   "x_m": 2290,
+   "z_m": -2880,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -715,8 +715,8 @@
    "region": "tar_marsh",
    "grade": 1,
    "stage": "settlement",
-   "x_m": -1291,
-   "z_m": -2471,
+   "x_m": -1310,
+   "z_m": -2494,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -1021,8 +1021,8 @@
    "region": "greatwood",
    "grade": 4,
    "stage": "voices",
-   "x_m": -2954,
-   "z_m": 2060,
+   "x_m": -2964,
+   "z_m": 2088,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [

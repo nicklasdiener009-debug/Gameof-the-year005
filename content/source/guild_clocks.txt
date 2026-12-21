@@ -11,14 +11,14 @@ spring_clock | Spring Clock | stonevale | 1 | 2826 1152 | brick_panel
 echo_clock | Echo Clock | stonevale | 2 | 1883 187 | vault_rib
 shepherds_clock | Shepherds' Clock | stonevale | 3 | 1339 407 | wool_cloth
 white_cave_clock | White Cave Clock | stonevale | 4 | 2104 2058 | marble_column
-garnet_clock | Garnet Clock | stonevale | 5 | 3639 -402 | red_star
+garnet_clock | Garnet Clock | stonevale | 5 | 3691 -432 | red_star
 flax_clock | Flax Clock | dyers_meadow | 1 | 963 -1239 | linen_cloth
 harvest_clock | Harvest Clock | dyers_meadow | 1 | 1376 -2208 | woven_belting
 bleachers_clock | Bleachers' Clock | dyers_meadow | 2 | 1815 -1808 | paper
 red_vat_clock | Red Vat Clock | dyers_meadow | 3 | 1961 -1284 | red_cloth
 quicksilver_clock | Quicksilver Clock | dyers_meadow | 4 | 2622 -1499 | gilded_panel
-mirror_clock | Mirror Clock | dyers_meadow | 5 | 2310 -2915 | mirror_glass
-lantern_clock | Lantern Clock | tar_marsh | 1 | -1291 -2471 | charcoal
+mirror_clock | Mirror Clock | dyers_meadow | 5 | 2290 -2880 | mirror_glass
+lantern_clock | Lantern Clock | tar_marsh | 1 | -1310 -2494 | charcoal
 drowned_clock | Drowned Clock | tar_marsh | 1 | -2001 -1463 | pulley
 pitch_clock | Pitch Clock | tar_marsh | 2 | -756 -1132 | barrel
 wax_clock | Wax Clock | tar_marsh | 3 | -385 -2306 | oil_lantern
@@ -28,5 +28,5 @@ foresters_clock | Foresters' Clock | greatwood | 1 | -1885 1212 | timber_frame
 sawyers_clock | Sawyers' Clock | greatwood | 1 | -3032 720 | braced_frame
 wheelwrights_clock | Wheelwrights' Clock | greatwood | 2 | -2639 1305 | cart_wheel
 silkworm_clock | Silkworm Clock | greatwood | 3 | -2349 -58 | silk_cloth
-carvers_clock | Carvers' Clock | greatwood | 4 | -2954 2060 | clock_case
+carvers_clock | Carvers' Clock | greatwood | 4 | -2964 2088 | clock_case
 amber_clock | Amber Clock | greatwood | 5 | -3112 -846 | silk_robe
