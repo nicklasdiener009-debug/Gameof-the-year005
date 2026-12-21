@@ -1,6 +1,6 @@
 use crate::{EntityId, PlayerId, SiteId, TeamId};
 use ff_base::{wire_enum, Pos};
-use ff_content::{ItemId, UnlockId};
+use ff_content::{ItemId, StageId, UnlockId};
 
 wire_enum! {
     /// Who may learn about an event.
@@ -23,5 +23,9 @@ wire_enum! {
         5 GotItems { item: ItemId, amount: u32 },
         6 Crafted { item: ItemId, amount: u32 },
         7 Unlocked { unlock: UnlockId },
+        /// The team is now in this stage.
+        8 StageReached { stage: StageId },
+        /// The team has made the last delivery of the last stage.
+        9 Finished {},
     }
 }
