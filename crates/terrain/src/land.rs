@@ -1,0 +1,305 @@
+use ff_api::Box3;
+use ff_base::Pos;
+
+/// One square of the height map.
+pub const CELL_MM: i32 = 2000;
+/// Squares along one side of a tile.
+pub const TILE_CELLS: usize = 64;
+pub const TILE_MM: i32 = CELL_MM * TILE_CELLS as i32;
+/// One square of the water map.
+pub const WATER_MM: i32 = 8000;
+pub const WATER_CELLS: usize = 16;
+/// Squares of 16 m along one side of a tile, for the home lands.
+pub(crate) const HOME_CELLS: usize = 8;
+
+/// What the ground is made of. The numbers are part of the map pack.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(u8)]
+pub enum Kind {
+    Grass,
+    Forest,
+    Heath,
+    Rock,
+    Sand,
+    Road,
+    /// Under water.
+    Bed,
+    Marsh,
+    Flowers,
+    PaleRock,
+    RedRock,
+    Snow,
+}
+
+impl Kind {
+    pub const ALL: [Self; 12] = [
+        Self::Grass,
+        Self::Forest,
+        Self::Heath,
+        Self::Rock,
+        Self::Sand,
+        Self::Road,
+        Self::Bed,
+        Self::Marsh,
+        Self::Flowers,
+        Self::PaleRock,
+        Self::RedRock,
+        Self::Snow,
+    ];
+}
+
+/// A sort of tree or rock.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ThingKind {
+    pub name: String,
+    pub half_mm: u16,
+    pub height_mm: u16,
+}
+
+/// A tree or a rock, inside its tile.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Thing {
+    pub kind: u8,
+    /// From the south-west corner of the tile, in centimetres.
+    pub x_cm: u16,
+    pub z_cm: u16,
+    /// 256 parts of a full turn. Only for the eye.
+    pub turn: u8,
+    pub size_pct: u8,
+}
+
+/// The shape of the land. Rows go from south to north, places in a row from west to east.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Land {
+    /// Tiles along one side.
+    pub(crate) side: usize,
+    pub(crate) base_cm: i32,
+    /// Centimetres above `base_cm`, one every 2 m.
+    pub(crate) heights: Vec<u16>,
+    pub(crate) ground: Vec<u8>,
+    /// 0 is wild land, others are a region's place in the list plus 1. One every 16 m.
+    pub(crate) home: Vec<u8>,
+    /// 0 is dry, others are centimetres above `base_cm` plus 1. One every 8 m.
+    pub(crate) water: Vec<u16>,
+    pub(crate) kinds: Vec<ThingKind>,
+    pub(crate) things: Vec<Vec<Thing>>,
+}
+
+/// Which corners and shares of a square a point lies between.
+struct Spot {
+    /// The two rows and columns, kept inside the map.
+    rows: [usize; 2],
+    cols: [usize; 2],
+    fx: i64,
+    fz: i64,
+}
+
+impl Land {
+    /// A made-up map for tests: `side` tiles along each side, all of it dry grass, with
+    /// the height in centimetres that `height_cm` gives for a place in millimetres.
+    /// Heights must lie within 655 m of each other.
+    pub fn made_up(side: usize, height_cm: impl Fn(i32, i32) -> i32) -> Self {
+        assert!((1..=64).contains(&side), "1 to 64 tiles");
+        let n = side * TILE_CELLS;
+        let at = |i: usize| i as i32 * CELL_MM - side as i32 * TILE_MM / 2;
+        let all: Vec<i32> = (0..n * n).map(|i| height_cm(at(i % n), at(i / n))).collect();
+        let base_cm = all.iter().copied().min().unwrap_or(0);
+        Self {
+            side,
+            base_cm,
+            heights: all.iter().map(|h| u16::try_from(h - base_cm).expect("heights within 655 m")).collect(),
+            ground: vec![0; n * n],
+            home: vec![0; (side * HOME_CELLS).pow(2)],
+            water: vec![0; (side * WATER_CELLS).pow(2)],
+            kinds: vec![],
+            things: vec![vec![]; side * side],
+        }
+    }
+
+    /// For made-up maps: gives every water point (one each 8 m) the level in centimetres
+    /// that `level_cm` says, or none. Levels below the lowest land count as none.
+    pub fn set_water(&mut self, level_cm: impl Fn(i32, i32) -> Option<i32>) {
+        let (n, corner) = (self.side * WATER_CELLS, self.corner_mm());
+        for (i, w) in self.water.iter_mut().enumerate() {
+            let at = |i: usize| corner + i as i32 * WATER_MM;
+            let above = level_cm(at(i % n), at(i / n)).map_or(0, |l| i64::from(l) - i64::from(self.base_cm) + 1);
+            *w = above.clamp(0, i64::from(u16::MAX)) as u16;
+        }
+    }
+
+    /// Tiles along one side.
+    pub fn side(&self) -> usize {
+        self.side
+    }
+
+    /// Heights along one side.
+    pub fn points(&self) -> usize {
+        self.side * TILE_CELLS
+    }
+
+    /// The south-west corner: its x and its z.
+    pub fn corner_mm(&self) -> i32 {
+        -(self.side as i32) * TILE_MM / 2
+    }
+
+    pub fn base_cm(&self) -> i32 {
+        self.base_cm
+    }
+
+    /// Centimetres above `base_cm`, row by row.
+    pub fn heights(&self) -> &[u16] {
+        &self.heights
+    }
+
+    /// The number of a `Kind` for each height.
+    pub fn grounds(&self) -> &[u8] {
+        &self.ground
+    }
+
+    /// One every 8 m: 0 is dry, others are centimetres above `base_cm` plus 1.
+    pub fn water_levels(&self) -> &[u16] {
+        &self.water
+    }
+
+    pub fn thing_kinds(&self) -> &[ThingKind] {
+        &self.kinds
+    }
+
+    /// Trees and rocks of a tile, from south to north.
+    pub fn things(&self, column: usize, row: usize) -> &[Thing] {
+        if column < self.side && row < self.side {
+            &self.things[row * self.side + column]
+        } else {
+            &[]
+        }
+    }
+
+    pub fn inside(&self, x: i32, z: i32) -> bool {
+        let low = self.corner_mm();
+        let high = low + (self.points() as i32 - 1) * CELL_MM;
+        (low..=high).contains(&x) && (low..=high).contains(&z)
+    }
+
+    /// Finds the square of `cell` millimetres around a place, of `n` points along a side.
+    /// Outside the map it is the nearest edge.
+    fn spot(&self, x: i32, z: i32, cell: i32, n: usize) -> Spot {
+        let find = |v: i32| {
+            let last = (n as i64 - 1) * i64::from(cell);
+            let v = (i64::from(v) - i64::from(self.corner_mm())).clamp(0, last);
+            let i = (v / i64::from(cell)) as usize;
+            ([i, (i + 1).min(n - 1)], v % i64::from(cell))
+        };
+        let ((cols, fx), (rows, fz)) = (find(x), find(z));
+        Spot { rows, cols, fx, fz }
+    }
+
+    /// Height of the land in millimetres. Outside the map it goes on as at the edge.
+    pub fn height(&self, x: i32, z: i32) -> i32 {
+        let n = self.points();
+        let s = self.spot(x, z, CELL_MM, n);
+        let at = |r: usize, c: usize| i64::from(self.heights[s.rows[r] * n + s.cols[c]]);
+        triangle(&at, s.fx, s.fz, CELL_MM) + self.base_cm * 10
+    }
+
+    /// Height of the water in millimetres, or `None` where the land is dry.
+    pub fn water(&self, x: i32, z: i32) -> Option<i32> {
+        let n = self.side * WATER_CELLS;
+        let s = self.spot(x, z, WATER_MM, n);
+        let at = |r: usize, c: usize| i64::from(self.water[s.rows[r] * n + s.cols[c]]);
+        if [at(0, 0), at(0, 1), at(1, 0), at(1, 1)].contains(&0) {
+            return None;
+        }
+        let level = triangle(&at, s.fx, s.fz, WATER_MM) - 10 + self.base_cm * 10;
+        (level > self.height(x, z)).then_some(level)
+    }
+
+    /// How far the land rises over one metre around a place, in millimetres: 1000 is 45 degrees.
+    pub fn slope(&self, x: i32, z: i32) -> i32 {
+        let n = self.points();
+        // On the edge line itself the last square counts.
+        let last = self.corner_mm() + (n as i32 - 1) * CELL_MM - 1;
+        let s = self.spot(x.min(last), z.min(last), CELL_MM, n);
+        let at = |r: usize, c: usize| i64::from(self.heights[s.rows[r] * n + s.cols[c]]) * 10;
+        let (dx, dz) = if s.fx >= s.fz {
+            (at(0, 1) - at(0, 0), at(1, 1) - at(0, 1))
+        } else {
+            (at(1, 1) - at(1, 0), at(1, 0) - at(0, 0))
+        };
+        ff_base::isqrt(((dx * dx + dz * dz) * 1_000_000) as u128) as i32 / CELL_MM
+    }
+
+    /// What the ground is made of: the nearest point counts.
+    pub fn ground(&self, x: i32, z: i32) -> Kind {
+        let n = self.points();
+        let s = self.spot(x, z, CELL_MM, n);
+        let half = i64::from(CELL_MM) / 2;
+        let (r, c) = (s.rows[usize::from(s.fz >= half)], s.cols[usize::from(s.fx >= half)]);
+        Kind::ALL[usize::from(self.ground[r * n + c])]
+    }
+
+    /// The region whose home land this is, by its place in the list. `None` in the wild.
+    pub fn home_of(&self, x: i32, z: i32) -> Option<usize> {
+        let n = self.side * HOME_CELLS;
+        let find = |v: i32| {
+            let v = i64::from(v) - i64::from(self.corner_mm());
+            (v / i64::from(TILE_MM / HOME_CELLS as i32)).clamp(0, n as i64 - 1) as usize
+        };
+        usize::from(self.home[find(z) * n + find(x)]).checked_sub(1)
+    }
+
+    pub fn on_ground(&self, x: i32, z: i32) -> Pos {
+        Pos::new(x, self.height(x, z), z)
+    }
+
+    /// The upright box of a tree or rock that stops a body.
+    fn thing_box(&self, column: usize, row: usize, thing: &Thing) -> Box3 {
+        let kind = &self.kinds[usize::from(thing.kind)];
+        let at = |tile: usize, cm: u16| self.corner_mm() + tile as i32 * TILE_MM + i32::from(cm) * 10;
+        let sized = |mm: u16| i32::from(mm) * i32::from(thing.size_pct) / 100;
+        let foot = self.on_ground(at(column, thing.x_cm), at(row, thing.z_cm));
+        let half = sized(kind.half_mm);
+        // On a slope the lower side must not hang in the air.
+        Box3 {
+            low: foot.plus(Pos::new(-half, -half, -half)),
+            high: foot.plus(Pos::new(half, sized(kind.height_mm), half)),
+        }
+    }
+
+    /// Calls `each` for every tree and rock whose box overlaps `area`: tile by tile from
+    /// south to north and west to east, inside a tile in its own order.
+    pub fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let reach = self.kinds.iter().map(|k| i64::from(k.half_mm) * 255 / 100).max().unwrap_or(0);
+        let corner = i64::from(self.corner_mm());
+        let tile = i64::from(TILE_MM);
+        let from = |low: i32| (i64::from(low) - reach - corner).div_euclid(tile).clamp(0, self.side as i64) as usize;
+        let to = |high: i32| ((i64::from(high) + reach - corner).div_euclid(tile) + 1).clamp(0, self.side as i64);
+        for row in from(area.low.z)..to(area.high.z) as usize {
+            let start = corner + row as i64 * tile;
+            let (south, north) = (i64::from(area.low.z) - reach - start, i64::from(area.high.z) + reach - start);
+            for column in from(area.low.x)..to(area.high.x) as usize {
+                let things = &self.things[row * self.side + column];
+                let first = things.partition_point(|t| i64::from(t.z_cm) * 10 < south);
+                for thing in things[first..].iter().take_while(|t| i64::from(t.z_cm) * 10 <= north) {
+                    let solid = self.thing_box(column, row, thing);
+                    if solid.overlaps(area) {
+                        each(&solid);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Height in millimetres on the two flat triangles of a square, from corners in centimetres.
+/// The square is split from its south-west to its north-east corner.
+fn triangle(at: &dyn Fn(usize, usize) -> i64, fx: i64, fz: i64, cell: i32) -> i32 {
+    let (a, d, cell) = (at(0, 0), at(1, 1), i64::from(cell));
+    let sum = if fx >= fz {
+        let b = at(0, 1);
+        a * cell + (b - a) * fx + (d - b) * fz
+    } else {
+        let c = at(1, 0);
+        a * cell + (c - a) * fz + (d - c) * fx
+    };
+    (sum * 10).div_euclid(cell) as i32
+}

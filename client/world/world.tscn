@@ -1,6 +1,60 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://world/world.gd" id="1"]
+[ext_resource type="Shader" path="res://world/sky.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="sky_colours"]
+shader = ExtResource("2")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_colours")
+process_mode = 1
+
+[sub_resource type="Environment" id="air"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 1.0
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.25
+glow_enabled = true
+glow_intensity = 0.7
+glow_bloom = 0.03
+glow_hdr_threshold = 1.6
+ssao_enabled = true
+ssao_radius = 1.1
+ssao_intensity = 2.6
+fog_enabled = true
+fog_light_color = Color(0.86, 0.66, 0.48, 1)
+fog_sun_scatter = 0.35
+fog_density = 0.0009
+fog_aerial_perspective = 0.45
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_contrast = 1.16
+adjustment_saturation = 1.1
 
 [node name="World" type="Node3D"]
 script = ExtResource("1")
+
+[node name="Air" type="WorldEnvironment" parent="."]
+environment = SubResource("air")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-19, -76, 0)
+light_color = Color(1, 0.74, 0.48, 1)
+light_energy = 3.2
+light_angular_distance = 0.5
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.16
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 130.0
+directional_shadow_fade_start = 0.75
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-40, 20, 0)
+light_color = Color(0.6, 0.72, 1, 1)
+light_energy = 0.35
+sky_mode = 1
