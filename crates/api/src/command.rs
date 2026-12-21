@@ -26,7 +26,15 @@ wire_enum! {
         8 Put { entity: EntityId, item: ItemId, amount: u32 },
         9 Mine { deposit: DepositId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
-        11 BuyUnlock { unlock: UnlockId },
+        /// Brings a part of what an unlock costs. It is reached with the last missing piece,
+        /// and more than is missing is refused. `amount` 0 only when nothing is missing any
+        /// more, which can be so after the content has changed.
+        11 GiveForUnlock { unlock: UnlockId, item: ItemId, amount: u32 },
+        /// The same for the big delivery that ends the team's stage.
+        12 GiveForStage { item: ItemId, amount: u32 },
+        /// At a Market Hall of the team, within reach. The team gets the coins.
+        13 Sell { market: EntityId, item: ItemId, amount: u32 },
+        14 Buy { market: EntityId, item: ItemId, amount: u32 },
     }
 }
 
