@@ -30,7 +30,7 @@ A budget check runs on every change with the test world and compares with main o
 
 GitHub's own large-file storage includes 10 GB of storage and [10 GB of downloads a month](https://docs.github.com/en/billing/reference/product-usage-included), and [downloads by automatic checks count too](https://docs.github.com/en/billing/concepts/product-billing/git-lfs). With 1 GB of assets, ten fresh checkouts would use that up, and then it is switched off until the next month.
 
-So: large files are packed and attached to a GitHub release of this repository, which has [no total size or download limit, under 2 GiB a file](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+For now packs stay in the project's shared folder, `packs/<name>-<number>/`, because a release of a public repository is open to everybody. Once the person agrees to that, they are attached to a GitHub release of this repository, which has [no total size or download limit, under 2 GiB a file](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
 
 - `assets/assets.json` lists every file: path, sha256, size, pack, source, author, licence, changes made. The check fails on a missing licence or one that is not on the allowed list.
 - `tools/assets fetch [group]` downloads only the groups you need and checks each sha256. Simulation, server and content threads fetch nothing.
