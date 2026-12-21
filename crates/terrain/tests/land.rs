@@ -1,0 +1,295 @@
+use ff_api::{Box3, Ground, SiteId, Solids, TeamId};
+use ff_base::{Bad, Pos, Rng, Wire};
+use ff_content::Content;
+use ff_terrain::*;
+use std::path::Path;
+
+fn content() -> Content {
+    Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
+}
+
+/// The small pack that `world/make_test_pack.py` wrote: hills, a lake, trees, two sites.
+const GOLDEN: &[u8] = include_bytes!("golden.ffmap");
+
+fn golden() -> Pack {
+    Pack::read(GOLDEN).unwrap()
+}
+
+#[test]
+fn the_tool_and_the_game_write_the_same_bytes() {
+    assert!(golden().write() == GOLDEN);
+}
+
+#[test]
+fn golden_values() {
+    let map = Map::from_pack(&content(), GOLDEN).unwrap();
+    assert_eq!(map.sites(), 2);
+    assert_eq!(map.regions(), ["iron_hills"]);
+    assert_eq!(map.site(SiteId(1)).unwrap().id, "second");
+    let land = map.land();
+    // The tool made these heights with x/40 + z/100 (m) plus a lake bed in the middle.
+    assert_eq!(land.height(-100_000, 50_000), -2000);
+    assert_eq!(land.height(-99_000, 50_000), -1975); // half way between two points
+    assert_eq!(land.height(0, 0), -3000);
+    assert_eq!(land.water(0, 0), Some(500));
+    assert_eq!(land.water(100_000, 100_000), None);
+    assert_eq!(land.ground(0, 0), Kind::Bed);
+    assert_eq!(land.ground(100_000, 0), Kind::Grass);
+    assert_eq!(land.home_of(-100_000, 0), Some(0));
+    assert_eq!(land.home_of(100_000, 0), None);
+    let ore = map.deposits().next().unwrap().1;
+    assert_eq!(content().resource(ore.resource).unwrap().id, "iron_ore_vein");
+    assert_eq!(ore.pos.y, land.height(ore.pos.x, ore.pos.z));
+    assert_eq!(map.start(TeamId(0)), map.start(TeamId(1)));
+}
+
+#[test]
+fn corners_are_exact_and_squares_are_two_flat_triangles() {
+    let mut rng = Rng::new(3, "land test");
+    let rough: Vec<i32> = (0..128 * 128).map(|_| rng.below(3000) as i32 - 1500).collect();
+    let land = Land::made_up(2, |x, z| rough[((z + 128_000) / 2000 * 128 + (x + 128_000) / 2000) as usize]);
+    let at = |c: i32, r: i32| (c * 2000 - 128_000, r * 2000 - 128_000);
+    for _ in 0..20_000 {
+        let (c, r) = (rng.below(127) as i32, rng.below(127) as i32);
+        let corner = |c: i32, r: i32| i64::from(rough[(r * 128 + c) as usize]) * 10;
+        let (x0, z0) = at(c, r);
+        assert_eq!(i64::from(land.height(x0, z0)), corner(c, r));
+        let (fx, fz) = (rng.below(2000) as i32, rng.below(2000) as i32);
+        let (a, b, d) = if fx >= fz {
+            (corner(c, r), corner(c + 1, r), corner(c + 1, r + 1))
+        } else {
+            (corner(c, r), corner(c, r + 1), corner(c + 1, r + 1))
+        };
+        let (near, far) = (i64::from(fx.max(fz)), i64::from(fx.min(fz)));
+        let exact = a * 2000 + (b - a) * near + (d - b) * far;
+        assert_eq!(i64::from(land.height(x0 + fx, z0 + fz)), exact.div_euclid(2000));
+    }
+}
+
+#[test]
+fn never_steps_between_neighbours() {
+    // Walking a millimetre never changes the height by more than the steepest slope allows.
+    let land = golden().land;
+    let mut rng = Rng::new(4, "land test");
+    for _ in 0..50_000 {
+        let (x, z) = (rng.below(250_000) as i32 - 128_000, rng.below(250_000) as i32 - 128_000);
+        let h = land.height(x, z);
+        for (dx, dz) in [(1, 0), (0, 1), (1, 1)] {
+            assert!((land.height(x + dx, z + dz) - h).abs() <= 5, "{x} {z}");
+        }
+    }
+}
+
+#[test]
+fn outside_goes_on_as_at_the_edge() {
+    let map = Map::from_pack(&content(), GOLDEN).unwrap();
+    for (x, z) in [(i32::MIN, i32::MIN), (i32::MAX, 0), (0, i32::MAX), (-128_001, 0), (126_001, 0)] {
+        assert!(!map.inside(x, z));
+        let land = map.land();
+        assert_eq!(map.height(x, z), land.height(x.clamp(-128_000, 126_000), z.clamp(-128_000, 126_000)));
+        land.water(x, z);
+        land.slope(x, z);
+        land.ground(x, z);
+        land.home_of(x, z);
+        map.site_at(x, z);
+    }
+    assert!(map.inside(-128_000, 126_000));
+}
+
+#[test]
+fn slope_in_thousandths() {
+    let land = Land::made_up(1, |x, _| x / 10);
+    assert_eq!(land.slope(1234, 777), 1000);
+    assert_eq!(Land::made_up(1, |_, _| 700).slope(0, 0), 0);
+}
+
+#[test]
+fn slope_ground_and_water_on_uneven_land() {
+    // One square lifted at its south-east corner only: its two triangles differ.
+    let land = Land::made_up(1, |x, z| if (x, z) == (2000, 0) { 100 } else { 0 });
+    assert_eq!((land.slope(1500, 500), land.slope(500, 1500)), (707, 0));
+    assert_eq!(land.height(1500, 500), 500);
+    // The edge line belongs to the last square.
+    let cliff = Land::made_up(1, |x, z| if x == 62_000 { 200 } else { 0 } + if z == 62_000 { 400 } else { 0 });
+    assert_eq!((cliff.slope(62_000, 0), cliff.slope(0, 62_000)), (1000, 2000));
+
+    let land = golden().land;
+    // The lake bed is the square of points from -24 m to 24 m; the nearest point counts.
+    for (x, z, kind) in [
+        (24_999, 0, Kind::Bed),
+        (25_000, 0, Kind::Grass),
+        (0, 24_999, Kind::Bed),
+        (0, 25_000, Kind::Grass),
+        (-25_000, 0, Kind::Bed),
+        (-25_001, 0, Kind::Grass),
+        (0, -25_000, Kind::Bed),
+        (0, -25_001, Kind::Grass),
+    ] {
+        assert_eq!(land.ground(x, z), kind, "{x} {z}");
+    }
+    // Water needs all four corners of its square of 8 m.
+    for (x, z) in [(23_999, 0), (0, 23_999), (-24_000, -24_000)] {
+        assert_eq!(land.water(x, z), Some(500), "{x} {z}");
+    }
+    for (x, z) in [(24_001, 0), (0, 24_001), (-24_001, 0), (0, -24_001), (25_000, 25_000)] {
+        assert_eq!(land.water(x, z), None, "{x} {z}");
+    }
+}
+
+#[test]
+fn sloping_water_uses_the_right_corners() {
+    // A pack made by hand: flat land, water levels that rise to the east only.
+    let map = golden();
+    let mut land = Land::made_up(1, |_, _| 0);
+    land.set_water(|x, _| Some(100 + x / 80));
+    assert_eq!(land.water(6000, 2000), Some(1750));
+    assert_eq!(land.water(2000, 6000), Some(1250));
+    assert_eq!(Pack::read(&Pack { land: land.clone(), ..Pack::bare(map.land) }.write()).unwrap().land, land);
+}
+
+#[test]
+fn the_box_of_a_tree() {
+    let pack = golden();
+    let kinds: Vec<_> = pack.land.thing_kinds().iter().map(|k| (k.name.as_str(), k.half_mm, k.height_mm)).collect();
+    assert_eq!(kinds[0], ("oak", 350, 6000));
+    let (tile, tree) = (0..4)
+        .flat_map(|i| pack.land.things(i % 2, i / 2).iter().map(move |t| (i as i32, t)))
+        .find(|(_, t)| t.kind == 0 && t.size_pct != 100)
+        .unwrap();
+    let x = (tile % 2 - 1) * 128_000 + i32::from(tree.x_cm) * 10;
+    let z = (tile / 2 - 1) * 128_000 + i32::from(tree.z_cm) * 10;
+    let (half, high) = (350 * i32::from(tree.size_pct) / 100, 6000 * i32::from(tree.size_pct) / 100);
+    let foot = pack.land.height(x, z);
+    let expected =
+        Box3 { low: Pos::new(x - half, foot - half, z - half), high: Pos::new(x + half, foot + high, z + half) };
+    let mut found = vec![];
+    pack.land.solids(&Box3::standing(Pos::new(x, foot, z), Pos::new(2, 2, 2), 0), &mut |b| found.push(*b));
+    assert!(found.contains(&expected), "{found:?} lacks {expected:?}");
+}
+
+#[test]
+fn trees_and_rocks_like_a_plain_search() {
+    let pack = golden();
+    let land = &pack.land;
+    let all = {
+        let mut all = vec![];
+        let far = Pos::new(1 << 30, 1 << 30, 1 << 30);
+        let everything = Box3 { low: Pos::new(-far.x, -far.y, -far.z), high: far };
+        land.solids(&everything, &mut |b| all.push(*b));
+        all
+    };
+    let stored: usize = (0..4).map(|i| land.things(i % 2, i / 2).len()).sum();
+    assert_eq!(all.len(), stored);
+    assert!(stored > 300);
+    let mut rng = Rng::new(5, "land test");
+    let mut hits = 0;
+    for _ in 0..5000 {
+        let (x, z) = (rng.below(270_000) as i32 - 135_000, rng.below(270_000) as i32 - 135_000);
+        let size = Pos::new(1 + rng.below(9000) as i32, 1 + rng.below(9000) as i32, 1 + rng.below(9000) as i32);
+        let area = Box3::standing(land.on_ground(x, z), size, 0);
+        let mut found = vec![];
+        land.solids(&area, &mut |b| found.push(*b));
+        let plain: Vec<_> = all.iter().filter(|b| b.overlaps(&area)).copied().collect();
+        assert_eq!(found, plain);
+        hits += found.len();
+    }
+    assert!(hits > 500);
+}
+
+#[test]
+fn solids_of_a_map_are_its_trees() {
+    let map = Map::from_pack(&content(), GOLDEN).unwrap();
+    let mut n = 0;
+    let all = Box3 { low: Pos::new(-200_000, -99_000, -200_000), high: Pos::new(200_000, 99_000, 200_000) };
+    map.solids(&all, &mut |_| n += 1);
+    assert!(n > 300);
+}
+
+#[test]
+fn damaged_packs_are_refused_and_never_panic() {
+    let mut rng = Rng::new(6, "land test");
+    for n in (0..GOLDEN.len()).step_by(397).chain(0..300) {
+        assert!(Pack::read(&GOLDEN[..n]).is_err(), "cut off at {n}");
+    }
+    let mut accepted = 0;
+    for _ in 0..3000 {
+        let mut bytes = GOLDEN.to_vec();
+        // Half of the damage goes into the head, where the lists are.
+        let reach = if rng.below(2) == 0 { 400 } else { bytes.len() as u64 };
+        for _ in 0..=rng.below(3) {
+            bytes[rng.below(reach) as usize] = rng.below(256) as u8;
+        }
+        if let Ok(pack) = Pack::read(&bytes) {
+            accepted += 1;
+            assert!(pack.write() == bytes, "two encodings for one pack");
+            let far = pack.land.height(i32::MAX, i32::MIN);
+            pack.land.solids(&Box3::standing(Pos::new(0, far, 0), Pos::new(9000, 9000, 9000), 0), &mut |_| ());
+        }
+    }
+    assert!(accepted > 100);
+    let mut long = GOLDEN.to_vec();
+    long.push(0);
+    assert_eq!(Pack::read(&long), Err(Bad::Long));
+}
+
+#[test]
+fn a_tiny_forged_file_cannot_reserve_much() {
+    let mut bytes = b"FFMP\x01\x00".to_vec();
+    64u16.put(&mut bytes);
+    for n in [10, 4113] {
+        bytes.resize(8 + n, 0);
+        assert_eq!(Pack::read(&bytes), Err(Bad::Short));
+    }
+}
+
+#[test]
+fn numbers_out_of_range_are_refused() {
+    let bytes = golden().write();
+    // The base stands after magic, version and side.
+    for base in [i32::MIN, -1_000_001, 1_000_001, i32::MAX] {
+        let mut forged = bytes[..7].to_vec();
+        base.put(&mut forged);
+        forged.extend_from_slice(&bytes[7 + golden().land.base_cm().to_bytes().len()..]);
+        assert_eq!(Pack::read(&forged), Err(Bad::Value), "{base}");
+    }
+    let refused = |change: &dyn Fn(&mut Pack)| {
+        let mut pack = golden();
+        change(&mut pack);
+        assert_eq!(Pack::read(&pack.write()), Err(Bad::Value));
+    };
+    refused(&|p| p.deposits = vec![p.deposits[0]; 65_535]);
+    refused(&|p| p.starts = vec![0; 65_535]);
+    refused(&|p| p.starts = vec![2]);
+    refused(&|p| p.sites[0].region = 2);
+    refused(&|p| p.sites[0].x = 126_001);
+    refused(&|p| p.deposits[0].site = 2);
+    refused(&|p| p.roads[0][0].0 = i32::MAX);
+}
+
+#[test]
+fn as_many_ore_places_as_allowed_can_be_counted() {
+    let mut pack = golden();
+    pack.deposits = vec![pack.deposits[0]; 65_534];
+    let map = Map::from_pack(&content(), &pack.write()).unwrap();
+    let mut n = 0;
+    for _ in map.deposits() {
+        n += 1;
+    }
+    assert_eq!(n, 65_534);
+}
+
+#[test]
+fn unknown_resources_are_refused() {
+    let mut pack = golden();
+    pack.resources[0] = "moon_dust".into();
+    assert_eq!(Map::from_pack(&content(), &pack.write()), Err(Bad::Value));
+}
+
+#[test]
+fn a_place_belongs_to_the_nearest_site() {
+    let map = Map::from_pack(&content(), GOLDEN).unwrap();
+    for i in 0..map.sites() {
+        let s = map.site(SiteId(i)).unwrap();
+        assert_eq!(map.site_at(s.x, s.z), SiteId(i));
+    }
+}
