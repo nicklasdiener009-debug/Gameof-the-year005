@@ -1,0 +1,15 @@
+[package]
+name = "ff-factory-node"
+version.workspace = true
+edition.workspace = true
+description = "The factory drawing as a node that scenes and GDScript can use."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { workspace = true }
+ff-factory-view = { path = "../view" }
+
+[lints]
+workspace = true
