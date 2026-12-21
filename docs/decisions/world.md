@@ -25,8 +25,9 @@
 | Reading the pack (18 MB), making the pictures for the graphics card | 0.3 s |
 | Until the land stands | 0.45 to 0.65 s |
 | Memory of the whole client, without drawing | 347 MB at most |
-| Following a rider at 10 m/s over 2 km, per frame | 0.04 ms in the middle, 99% under 0.08, worst 1.6 |
-| The same at 40 m/s | 0.05 ms, 99% under 0.13, worst 0.7 |
+| Following a rider at 10 m/s, with the detailed plants, per frame | 0.19 ms in the middle, 99% under 0.36, worst 1.7 |
+| The same over 2 km with the first simple shapes | 0.04 ms, 99% under 0.08, worst 1.6 |
+| Simple shapes at 40 m/s | 0.05 ms, 99% under 0.13, worst 0.7 |
 | Drawn in the yard of the ore valley, full renderer | 1.3 million triangles in 158 draw calls, and 0.6 million in 53 for the shadows |
 | Pictures on the graphics card in that view | 344 MB, not compressed yet |
 | Height at a place, for the simulation | 0.1 µs |
