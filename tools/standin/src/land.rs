@@ -1,14 +1,41 @@
-use ff_api::Ground;
+use ff_api::{Box3, Ground};
+use ff_base::Pos;
 
-/// A flat place of 80 m, a hill to walk up in the north, a steep one in the east and
-/// rolling land around them.
-pub struct Land;
+/// The test land has a flat place of 80 m, a hill to walk up in the north, a steep one in
+/// the east and rolling land around them. The yard is flat, with buildings to bump into.
+#[derive(Default)]
+pub struct Land {
+    yard: bool,
+    pub solids: Vec<Box3>,
+}
+
+/// Low and high corner of every building in the yard. Written by client/yard/make/yard.py.
+const YARD: &str = include_str!("../yard/solids.txt");
+/// How far from the middle of the yard one can walk.
+const YARD_EDGE: i32 = 46_000;
 
 const SIDE: i32 = 2000;
 const EDGE: i32 = 200_000;
 
 impl Land {
+    pub fn yard() -> Self {
+        let number = |v: &str| v.parse::<i32>().expect("a whole number");
+        let solids = YARD.lines().map(|line| {
+            let v: Vec<i32> = line.split(' ').map(number).collect();
+            Box3 { low: Pos::new(v[0], v[1], v[2]), high: Pos::new(v[3], v[4], v[5]) }
+        });
+        Self { yard: true, solids: solids.collect() }
+    }
+
+    /// Where a player starts, and the way they look.
+    pub fn start(&self) -> (Pos, u16) {
+        if self.yard { (Pos::new(-1600, 0, -13_600), 0) } else { (Pos::default(), 0) }
+    }
+
     pub fn height(&self, x: i32, z: i32) -> i32 {
+        if self.yard {
+            return 0;
+        }
         let (cx, cz) = (x.div_euclid(SIDE), z.div_euclid(SIDE));
         let (u, v) = (x.rem_euclid(SIDE), z.rem_euclid(SIDE));
         let h = |i, k| knot(cx + i, cz + k);
@@ -42,6 +69,7 @@ impl Ground for Land {
         Land::height(self, x, z)
     }
     fn inside(&self, x: i32, z: i32) -> bool {
-        x.abs() < EDGE && z.abs() < EDGE
+        let edge = if self.yard { YARD_EDGE } else { EDGE };
+        x.abs() < edge && z.abs() < edge
     }
 }

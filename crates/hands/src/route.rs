@@ -3,7 +3,14 @@ use ff_api::Box3;
 use ff_base::Pos;
 
 /// A line leaves a port straight for this far before it may bend.
-const STRAIGHT: i32 = 1000;
+const STRAIGHT: i32 = 1500;
+
+/// So much at an opening never bends.
+const MOUTH: i32 = 300;
+/// Corners are this wide if there is room.
+const ROUND: i32 = 2000;
+/// A quarter circle in four pieces: along the old way and beside it, in thousandths.
+const ARC: [(i64, i64); 5] = [(0, 0), (383, 76), (707, 293), (924, 617), (1000, 1000)];
 
 /// One end of a line: a place, and the way it must leave there if it hangs on a port.
 #[derive(Clone, Copy, Debug)]
@@ -91,7 +98,65 @@ pub fn route(scene: &Scene, from: End, clicked: &[Pos], to: End, lift: bool) -> 
         }
     }
     let clean = !folds(&points);
-    Route { points, clean }
+    let level = [&stops[..], &points[..1]].concat();
+    Route { points: rounded(&points, &level), clean }
+}
+
+/// The same line with round corners, as wide as there is room for. It passes the `known`
+/// heights where it did before and climbs evenly in between.
+fn rounded(points: &[Pos], known: &[Pos]) -> Vec<Pos> {
+    // Half a corner needs this much of the piece on either side of it.
+    let long = |a: Pos, b: Pos| flat(a, b) as i32;
+    let corner = |i: usize| {
+        i > 0 && i + 1 < points.len() && {
+            let (a, b) = (heading(points[i - 1], points[i]), heading(points[i], points[i + 1]));
+            a != (0, 0) && b != (0, 0) && a.0 * b.0 + a.1 * b.1 == 0
+        }
+    };
+    // The last bit at an opening stays straight.
+    let room = |i: usize, k: usize| {
+        let whole = long(points[i], points[k]);
+        if corner(k) {
+            whole / 2
+        } else {
+            (whole - MOUTH).max(whole / 2)
+        }
+    };
+    // A place on the line, and its height if that is certain.
+    let mut out: Vec<(Pos, bool)> = vec![];
+    for (i, p) in points.iter().enumerate() {
+        let sure = known.contains(p) || i == 0 || i + 1 == points.len() || long(points[i - 1], *p) == 0;
+        if !corner(i) {
+            out.push((*p, sure || long(*p, points[i + 1]) == 0));
+            continue;
+        }
+        let r = room(i, i - 1).min(room(i, i + 1)).min(ROUND);
+        let (a, b) = (heading(points[i - 1], *p), heading(*p, points[i + 1]));
+        for (n, (along, aside)) in ARC.into_iter().enumerate() {
+            let along = r - (i64::from(r) * along / 1000) as i32;
+            let aside = (i64::from(r) * aside / 1000) as i32;
+            let q = Pos::new(p.x - a.0 * along + b.0 * aside, p.y, p.z - a.1 * along + b.1 * aside);
+            out.push((q, sure && n == 2));
+        }
+    }
+    let mut from = 0;
+    while let Some(to) = (from + 1..out.len()).find(|k| out[*k].1) {
+        let whole: u64 = (from..to).map(|k| level(out[k].0, out[k + 1].0)).sum();
+        let (low, high, mut gone) = (out[from].0.y, out[to].0.y, 0);
+        for k in from + 1..to {
+            gone += level(out[k - 1].0, out[k].0);
+            out[k].0.y = low + (i64::from(high - low) * gone as i64 / whole.max(1) as i64) as i32;
+        }
+        from = to;
+    }
+    let mut out: Vec<Pos> = out.into_iter().map(|p| p.0).collect();
+    out.dedup();
+    out
+}
+
+/// Length seen from above.
+fn level(a: Pos, b: Pos) -> u64 {
+    a.distance(Pos { y: a.y, ..b })
 }
 
 /// Possible corners between two places: none, one, or two with a piece between them that

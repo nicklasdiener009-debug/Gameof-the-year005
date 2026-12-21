@@ -34,6 +34,7 @@ func _play() -> void:
 	Input.action_press("build_place")
 	await _frames(0.1)
 	Input.action_release("build_place")
+	await _frames(0.1)
 	_hands.hold("")
 	await _frames(0.3)
 	_expect(Core.things.size() == 1, "stairs stand")

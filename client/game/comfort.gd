@@ -10,7 +10,7 @@ static var camera_motion := 1.0
 static var mouse_speed := 0.0022
 static var mouse_upside_down := false
 ## Width of the view in degrees, from top to bottom.
-static var view := 78.0
+static var view := 62.0
 
 
 static func fetch() -> void:

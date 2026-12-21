@@ -48,10 +48,10 @@ fn a_block_lands_on_the_grid_and_turns() {
     tool.choose(Some(Choice::Block(kind.clone())));
     for turn in 0..4u8 {
         let p = tool.propose(&c, &Flat, &scene, &look(&scene, [0.0, 1.7, 0.0], [3.3, 0.0, 7.8])).unwrap();
-        let Some(PlayerCommand::Place { pos, turn: t, .. }) = p.command else { panic!("no place") };
+        let Some(PlayerCommand::Place { pos, turn: t, .. }) = p.command() else { panic!("no place") };
         let size = c.machines[0].size;
         let (wide, deep) = if turn % 2 == 0 { (size.x, size.z) } else { (size.z, size.x) };
-        assert_eq!(((pos.x - wide / 2) % 500, (pos.z - deep / 2) % 500, pos.y, t), (0, 0, 0, turn));
+        assert_eq!(((pos.x - wide / 2) % 500, (pos.z - deep / 2) % 500, pos.y, *t), (0, 0, 0, turn));
         tool.rotate(1);
     }
 }
@@ -65,7 +65,7 @@ fn a_block_goes_on_top_of_what_is_there() {
     tool.choose(Some(Choice::Block(kind)));
     let up = f64::from(high) / 1000.0;
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [0.0, up + 4.0, -5.0], [0.0, up, 0.0])).unwrap();
-    assert!(matches!(p.command, Some(PlayerCommand::Place { pos, .. }) if pos.y == high));
+    assert!(matches!(p.command(), Some(PlayerCommand::Place { pos, .. }) if pos.y == high));
 }
 
 /// Clicking an exit and then an entrance gives a belt, and so does the other way round.
@@ -89,17 +89,19 @@ fn a_belt_catches_ports_in_both_orders() {
         let mut tool = Tool::default();
         tool.choose(Some(Choice::Line(belt)));
         let p = tool.propose(&c, &Flat, &scene, &view(&scene, &first)).unwrap();
-        assert_eq!(tool.click(&p), None);
+        assert_eq!(tool.click(&p), vec![]);
         let p = tool.propose(&c, &Flat, &scene, &view(&scene, &second)).unwrap();
-        let Some(PlayerCommand::PlaceLine { from, to, via, .. }) = tool.click(&p) else { panic!("no belt") };
+        let Some(PlayerCommand::PlaceLine { from, to, via, .. }) = tool.click(&p).pop() else { panic!("no belt") };
         assert_eq!((from, to), (out.port, into.port));
         let mut points = vec![out.pos];
         points.extend(&via);
         points.push(into.pos);
-        for w in points.windows(2) {
-            assert!((w[0].x == w[1].x) != (w[0].z == w[1].z), "runs along one axis: {points:?}");
+        // It leaves and arrives straight, and corners are round: no sharper than 23 degrees.
+        for w in points.windows(3) {
+            let (u, v) = ((w[1].x - w[0].x, w[1].z - w[0].z), (w[2].x - w[1].x, w[2].z - w[1].z));
+            let turn = f64::from(u.0 * v.1 - u.1 * v.0).atan2(f64::from(u.0 * v.0 + u.1 * v.1)).to_degrees();
+            assert!(turn.abs() < 24.0, "{turn} in {points:?}");
         }
-        // It leaves and arrives straight.
         assert_eq!((points[1].x - out.pos.x).signum(), out.out.x);
         assert_eq!((points[1].z - out.pos.z).signum(), out.out.z);
         made.push((from, to, via));
@@ -123,7 +125,7 @@ fn removing_marks_what_is_looked_at() {
     let mut tool = Tool::default();
     tool.choose(Some(Choice::Remove));
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [0.0, 1.7, -9.0], [0.0, 1.0, 0.0])).unwrap();
-    assert_eq!(p.command, Some(PlayerCommand::Remove { entity: EntityId(1) }));
+    assert_eq!(p.command(), Some(&PlayerCommand::Remove { entity: EntityId(1) }));
     scene.remove(EntityId(1));
     scene.remove(EntityId(2));
     let far = look(&scene, [0.0, 1.7, -9.0], [0.0, 0.0, 0.0]);
@@ -140,9 +142,9 @@ fn going_back_takes_one_step_at_a_time() {
     let s = scene.sockets(&scene.get(EntityId(1)).unwrap().bounds, ff_content::PortKind::Belt)[0];
     assert_eq!(s.port, PortRef { entity: EntityId(1), port: 0 });
     let from = Ghost::Line { kind: ff_content::TransportId(belt as u16), points: vec![s.pos], from: Some(s), to: None };
-    tool.click(&Proposal { ghost: from, command: None, folded: false });
+    tool.click(&Proposal { ghost: from, commands: vec![], folded: false });
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [-20.0, 1.7, -20.0], [-20.0, 0.0, -15.0])).unwrap();
-    assert_eq!(tool.click(&p), None);
+    assert_eq!(tool.click(&p), vec![]);
     assert!(tool.back() && tool.back() && tool.choice().is_some());
     assert!(tool.back() && tool.choice().is_none() && !tool.back());
 }
@@ -164,7 +166,7 @@ fn floors_join_stairs_walls_and_floors() {
     let place = |what, turn, eye, at| {
         let mut scene = Scene::default();
         scene.add(&c, EntityId(1), What::Block { kind: kind(what), pos: Pos::default(), turn });
-        match tool.propose(&c, &Flat, &scene, &look(&scene, eye, at)).unwrap().command {
+        match tool.propose(&c, &Flat, &scene, &look(&scene, eye, at)).unwrap().command() {
             Some(PlayerCommand::Place { pos, .. }) => (pos.x, pos.y, pos.z),
             _ => panic!("no place"),
         }
@@ -243,7 +245,7 @@ fn belts_never_turn_back() {
                 let p = tool.propose(&c, &Flat, &scene, &second).unwrap();
                 let Ghost::Line { points, .. } = &p.ghost else { panic!() };
                 all += 1;
-                assert_eq!(p.command.is_none(), p.folded);
+                assert_eq!(p.command().is_none(), p.folded);
                 if p.folded {
                     refused += 1;
                 } else {
@@ -332,7 +334,7 @@ fn a_climbing_belt_can_be_pointed_at_from_below_and_not_from_behind() {
     let mut tool = Tool::default();
     tool.choose(Some(Choice::Block(structure(&c, "palisade"))));
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [-4.0, 1.65, 5.0], [0.0, 1.0, 5.0])).unwrap();
-    assert!(matches!(p.command, Some(PlayerCommand::Place { pos, .. }) if pos.y == 0));
+    assert!(matches!(p.command(), Some(PlayerCommand::Place { pos, .. }) if pos.y == 0));
 }
 
 #[test]
@@ -344,7 +346,7 @@ fn pieces_off_the_grid_join_without_gap_or_overlap() {
     let mut scene = Scene::default();
     scene.add(&c, EntityId(1), What::Block { kind: wall, pos: Pos::new(200, 0, 300), turn: 0 });
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [8.0, 1.5, 0.3], [0.0, 1.5, 0.3])).unwrap();
-    assert!(matches!(p.command, Some(PlayerCommand::Place { pos, .. }) if pos == Pos::new(4200, 0, 300)));
+    assert!(matches!(p.command(), Some(PlayerCommand::Place { pos, .. }) if *pos == Pos::new(4200, 0, 300)));
 }
 
 #[test]
@@ -362,6 +364,80 @@ fn thick_walls_carry_floors_too() {
         let top = scene.get(EntityId(1)).unwrap().bounds.high.y;
         let l = look(&scene, [0.7, 1.7, -6.0], [0.7, f64::from(top) / 1000.0 - 0.3, 0.0]);
         let p = tool.propose(&c, &Flat, &scene, &l).unwrap();
-        assert!(matches!(p.command, Some(PlayerCommand::Place { pos, .. }) if pos.y == top), "{wall}");
+        assert!(matches!(p.command(), Some(PlayerCommand::Place { pos, .. }) if pos.y == top), "{wall}");
     }
+}
+
+/// Holding the button makes a row towards the look; letting go at once gives one piece.
+#[test]
+fn a_row_grows_with_the_look_and_a_short_click_gives_one() {
+    let c = real_content();
+    let scene = Scene::default();
+    for (id, step) in [("plank_floor", 4.0), ("timber_wall", 4.0)] {
+        let mut tool = Tool::default();
+        tool.choose(Some(Choice::Block(structure(&c, id))));
+        let eye = [0.0, 1.7, -8.0];
+        let first = look(&scene, eye, [0.0, 0.0, 0.0]);
+        let p = tool.propose(&c, &Flat, &scene, &first).unwrap();
+        assert!(tool.press(&p, &first));
+        assert_eq!(tool.propose(&c, &Flat, &scene, &first).unwrap().commands.len(), 1, "{id}");
+        let p = tool.propose(&c, &Flat, &scene, &look(&scene, eye, [3.0 * step, 0.0, 0.0])).unwrap();
+        assert_eq!(p.commands.len(), 4, "{id}: {:?}", p.ghost);
+        let far = tool.propose(&c, &Flat, &scene, &look(&scene, eye, [90.0, 0.0, 0.0])).unwrap();
+        assert_eq!(far.commands.len(), ROW as usize);
+        assert_eq!(tool.click(&p).len(), 4);
+        assert_eq!(tool.propose(&c, &Flat, &scene, &first).unwrap().commands.len(), 1);
+    }
+}
+
+#[test]
+fn a_locked_ghost_stays_and_moves_by_hand() {
+    let c = real_content();
+    let scene = Scene::default();
+    let mut tool = Tool::default();
+    let id = c.find_machine("hearth").unwrap();
+    tool.choose(Some(Choice::Block(BuildKind::Machine { id })));
+    let place = |tool: &Tool, x: f64| {
+        let p = tool.propose(&c, &Flat, &scene, &look(&scene, [0.0, 1.7, 0.0], [x, 0.0, 9.0])).unwrap();
+        let Ghost::Block { places, .. } = &p.ghost else { panic!() };
+        (places[0], p.clone())
+    };
+    let (before, p) = place(&tool, 0.0);
+    assert!(tool.lock(Some(&p)));
+    // Looking east, "right" is south and "away" is east.
+    assert!(tool.nudge(1, 2, 3, 16_384));
+    assert_eq!(place(&tool, 8.0).0, before.plus(Pos::new(1500, 1000, -500)));
+    assert!(!tool.lock(None) && !tool.nudge(1, 0, 0, 0));
+    assert_ne!(place(&tool, 8.0).0, before);
+}
+
+#[test]
+fn many_go_at_once_lines_first_and_only_the_same_kind_if_asked() {
+    let c = real_content();
+    let mut scene = Scene::default();
+    scene.add(&c, EntityId(1), machine(&c, "hearth", 0, 0, 0));
+    scene.add(&c, EntityId(2), machine(&c, "hearth", 0, 12_000, 0));
+    let floor = structure(&c, "plank_floor");
+    scene.add(&c, EntityId(4), What::Block { kind: floor, pos: Pos::new(12_000, 0, 0), turn: 0 });
+    let (from, to) = (socket(&scene, 1, ff_content::Flow::Out), socket(&scene, 2, ff_content::Flow::In));
+    let kind = c.find_transport("belt_1").unwrap();
+    scene.add(&c, EntityId(3), What::Line { kind, from: from.port, to: to.port, points: vec![from.pos, to.pos] });
+    let mut tool = Tool::default();
+    tool.choose(Some(Choice::Remove));
+    let sees = |e, x, z| {
+        let hit = Hit { point: [x, 0.0, z], side: Pos::new(0, 1, 0), entity: Some(EntityId(e)), distance: 5000.0 };
+        Look { eye: [x, 5000.0, z], way: [0.0, -1.0, 0.0], hit: Some(hit) }
+    };
+    for e in [1, 3, 2, 1] {
+        tool.pick(&scene, &sees(e, 0.0, 0.0));
+    }
+    assert_eq!(tool.picked(), 3);
+    let p = tool.propose(&c, &Flat, &scene, &sees(2, 0.0, 0.0)).unwrap();
+    let gone = |e| PlayerCommand::Remove { entity: EntityId(e) };
+    assert_eq!(p.commands, vec![gone(3), gone(1), gone(2)]);
+    tool.click(&p);
+    assert_eq!(tool.picked(), 0);
+    assert!(tool.only_same(&scene, &sees(4, 0.0, 0.0)));
+    assert_eq!(tool.propose(&c, &Flat, &scene, &sees(1, 0.0, 0.0)), None);
+    assert!(tool.propose(&c, &Flat, &scene, &sees(4, 0.0, 0.0)).is_some());
 }

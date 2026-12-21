@@ -81,6 +81,7 @@ fn boxes(content: &Content, shape: &Shape, each: &mut dyn FnMut(&Box3)) {
 
 impl Solids for Local {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.land.solids.iter().filter(|b| b.overlaps(area)).for_each(&mut *each);
         for shape in self.built.values() {
             if matches!(shape, Shape::Block { .. }) && bounds(&self.content, shape).overlaps(area) {
                 boxes(&self.content, shape, &mut |b| {

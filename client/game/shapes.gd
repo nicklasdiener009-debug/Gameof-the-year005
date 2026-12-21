@@ -7,6 +7,30 @@ const THICK := {"belt": 0.18, "lift": 0.18, "pipe": 0.5, "shaft": 0.25}
 
 ## The outline of something in `CoreFrame.built`, around its own middle, `grow` larger.
 static func of(thing: Dictionary, grow := 0.0) -> ArrayMesh:
+	return of_many([thing], thing, grow)
+
+
+## Several things in one, seen from the place of `first`. A row comes from its `places`.
+static func of_many(things: Array[Dictionary], first: Dictionary, grow := 0.0) -> ArrayMesh:
+	var whole := ArrayMesh.new()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mark: bool = first.kind == "mark"
+	for thing in things:
+		var piece := _piece(thing, grow)
+		if piece.get_surface_count() == 0:
+			continue
+		if thing.kind == "line":
+			tool.append_from(piece, 0, Transform3D.IDENTITY)
+			continue
+		var turned := Basis(Vector3.UP, thing.turn)
+		var home := Transform3D.IDENTITY if mark else Transform3D(turned, thing.pos).affine_inverse()
+		for place: Vector3 in thing.get("places", PackedVector3Array([thing.pos])):
+			tool.append_from(piece, 0, home * Transform3D(turned, place))
+	return tool.commit(whole)
+
+
+static func _piece(thing: Dictionary, grow: float) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if thing.kind == "line":

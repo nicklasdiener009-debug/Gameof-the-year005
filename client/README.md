@@ -20,3 +20,8 @@ Godot 4.8. `client/` is the project root, so paths look like `res://factory/...`
 - **Films without a screen:** `python3 client/tools/film.py res://factory/test.tscn out.mp4 --seconds 6`, or `out.png` for one picture. `--slow` uses the full renderer. Must work in both, because the full one is what players see.
 - **Keys** are actions in `project.godot`. Use the action's name, never a key. Need a new one? Ask.
 - Every variable has a type; untyped ones give a warning.
+
+## The forge yard and its walk
+
+The main scene opens the forge yard. Its models are built by scripts first: see `yard/README.md`,
+which also says how to film the fixed walk (`res://game/walk.tscn`). Tests use the bare test land.

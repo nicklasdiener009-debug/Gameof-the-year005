@@ -45,8 +45,12 @@ pub struct Local {
 
 impl Local {
     pub fn new(content: Content) -> Self {
-        let land = Land;
-        let body = Body::at(Pos::new(0, land.height(0, 0), 0));
+        Self::on(content, Land::default())
+    }
+
+    pub fn on(content: Content, land: Land) -> Self {
+        let (at, _) = land.start();
+        let body = Body::at(Pos { y: land.height(at.x, at.z), ..at });
         let mut bag = BTreeMap::new();
         for cost in content
             .machines
@@ -115,6 +119,25 @@ impl Local {
     /// What happened since the last call.
     pub fn notes(&mut self) -> Vec<Note> {
         std::mem::take(&mut self.notes)
+    }
+
+    /// Would all of these succeed in this order, and what would they cost together?
+    pub fn can_all(&mut self, commands: &[PlayerCommand]) -> Result<Amounts, Refusal> {
+        let (built, bag, next) = (self.built.clone(), self.bag.clone(), self.next);
+        let notes = std::mem::take(&mut self.notes);
+        let mut total = BTreeMap::new();
+        let mut run = || {
+            for command in commands {
+                for (item, n) in self.can(command)? {
+                    *total.entry(item).or_default() += n;
+                }
+                self.run(command.clone())?;
+            }
+            Ok(())
+        };
+        let result = run();
+        (self.built, self.bag, self.next, self.notes) = (built, bag, next, notes);
+        result.map(|()| total.into_iter().collect())
     }
 
     /// Would this succeed right now, and what would it cost?

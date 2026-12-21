@@ -20,6 +20,9 @@ const WHY := {
 	"not_possible_here": "Needs something to stand on", "not_yours": "Belongs to another team",
 }
 
+## Longer than this and letting go of the key ends taking away; a short press keeps it on.
+const SHORT := 0.25
+
 ## What the number keys take in hand, until players can fill the bar themselves.
 const BAR: Array[Array] = [
 	["machine", "hearth"], ["machine", "shaping_bench"], ["line", "belt_1"], ["junction", "splitter"],
@@ -31,9 +34,13 @@ var kind := ""
 var id := ""
 
 var _shown := ""
-# How long the key has been held on `_marked`, the thing that would go.
+# How long the key has been held on `_marked`, the things that would go.
 var _removing := 0.0
-var _marked := 0
+var _marked := PackedInt64Array()
+var _pressed_for := 0.0
+# The button is down on something that may become a row.
+var _row := false
+var _locked := false
 # False after a screen closed, until the button has been let go: the click was for the screen.
 var _armed := false
 var _said_until := 0.0
@@ -68,6 +75,8 @@ func hold(new_kind: String, new_id := "") -> void:
 	kind = new_kind
 	id = new_id
 	_removing = 0.0
+	_row = false
+	_locked = false
 	held_changed.emit(kind, id)
 
 
@@ -79,9 +88,16 @@ func wait_for_release() -> void:
 ## Events, because the mouse wheel can turn several notches in one frame.
 func _unhandled_input(event: InputEvent) -> void:
 	if $Screen.visible and event.is_action_pressed("build_raise", true):
-		Core.raise_held(1)
+		_raise(1)
 	elif $Screen.visible and event.is_action_pressed("build_lower", true):
-		Core.raise_held(-1)
+		_raise(-1)
+
+
+func _raise(steps: int) -> void:
+	if _locked:
+		Core.nudge(0, steps, 0, 0.0)
+	else:
+		Core.raise_held(steps)
 
 
 func follow(camera: Camera3D, in_control: bool) -> void:
@@ -92,7 +108,7 @@ func follow(camera: Camera3D, in_control: bool) -> void:
 	var ghost: Dictionary = seen.get("ghost", {})
 	var entity: int = seen.get("entity", 0)
 	if in_control:
-		_mouse(ghost, entity)
+		_mouse(ghost, entity, camera.global_rotation.y)
 	else:
 		_armed = false
 		_removing = 0.0
@@ -114,38 +130,74 @@ func _keys() -> void:
 	if Input.is_action_just_pressed("build_cancel") and kind != "":
 		if not Core.back():
 			hold("")
+		_row = false
+		_locked = false
+	if Input.is_action_just_pressed("build_lock") and kind not in ["", "line", "remove"]:
+		_locked = Core.lock()
 
 
-func _mouse(ghost: Dictionary, entity: int) -> void:
+func _mouse(ghost: Dictionary, entity: int, looking: float) -> void:
+	var pressed := Input.is_action_just_pressed("build_place")
 	if not Input.is_action_pressed("build_place"):
 		_armed = true
-	elif _armed and kind != "remove" and Input.is_action_just_pressed("build_place") and not ghost.is_empty():
-		if ghost.ok:
-			Core.click()
-		else:
-			say(WHY.get(ghost.get("why", ""), "Not possible here"))
+	if _row and not Input.is_action_pressed("build_place"):
+		_row = false
+		_place(ghost)
+	elif _armed and pressed and kind != "remove" and not ghost.is_empty():
+		_row = Core.press()
+		if not _row:
+			_place(ghost)
 	if Input.is_action_just_pressed("interact") and entity != 0 and kind == "":
 		used.emit(entity)
 	if Input.is_action_just_pressed("build_pick") and entity != 0:
-		var same := Core.thing(entity)
-		hold(same.get("kind", ""), same.get("id", ""))
-	# Holding the key takes things away, one after another.
+		if kind == "remove":
+			say("Only the same kind" if Core.only_same() else "Everything")
+		else:
+			var same := Core.thing(entity)
+			hold(same.get("kind", ""), same.get("id", ""))
+	if _locked:
+		for step: Array in [["nudge_right", 1, 0], ["nudge_left", -1, 0], ["nudge_away", 0, 1], ["nudge_near", 0, -1]]:
+			if Input.is_action_just_pressed(step[0]):
+				Core.nudge(step[1], 0, step[2], looking)
+	_take_away(ghost)
+
+
+func _place(ghost: Dictionary) -> void:
+	if ghost.get("ok", false):
+		Core.click()
+		_locked = false
+	else:
+		say(WHY.get(ghost.get("why", ""), "Not possible here"))
+
+
+## Two ways: hold the key on something, or press it shortly to keep taking away with the
+## mouse button. The other key picks many to go together.
+func _take_away(ghost: Dictionary) -> void:
+	var key := Input.is_action_pressed("build_remove")
 	if Input.is_action_just_pressed("build_remove"):
-		hold("remove")
-	elif kind == "remove":
-		var marked: int = ghost.get("entity", 0)
-		if not Input.is_action_pressed("build_remove"):
+		if kind == "remove":
 			hold("")
-		elif marked == 0 or marked != _marked:
+			return
+		hold("remove")
+		_pressed_for = 0.0
+	elif kind == "remove":
+		if key:
+			_pressed_for += get_process_delta_time()
+		elif Input.is_action_just_released("build_remove") and _pressed_for > SHORT:
+			hold("")
+			_bar.hide()
+			return
+		if Input.is_action_pressed("build_many"):
+			Core.pick()
+		var marked: PackedInt64Array = ghost.get("entities", PackedInt64Array())
+		var going := key or (_armed and Input.is_action_pressed("build_place"))
+		if not going or marked.is_empty() or marked != _marked:
 			_removing = 0.0
 		else:
 			_removing += get_process_delta_time()
 			if _removing >= REMOVE_AFTER:
 				_removing = 0.0
-				if ghost.ok:
-					Core.click()
-				else:
-					say(WHY.get(ghost.why, "Not possible here"))
+				_place(ghost)
 		_marked = marked
 	_bar.visible = _removing > 0.0
 	_bar.value = _removing / REMOVE_AFTER
@@ -158,29 +210,37 @@ func _draw_ghost(ghost: Dictionary) -> void:
 		_shown = ""
 		return
 	var color := GOOD if ghost.ok else BAD
+	var shown: Array[Dictionary] = []
 	if ghost.kind == "mark":
-		var thing: Dictionary = Core.things.get(ghost.entity, {})
-		if thing.is_empty():
-			_ghost.visible = false
-			return
-		ghost = thing.merged({"ok": true})
 		color = GOING
+		for entity: int in ghost.entities:
+			if Core.things.has(entity):
+				shown.append(Core.things[entity])
+	else:
+		shown.append(ghost)
 	(_ghost.material_override as ShaderMaterial).set_shader_parameter("tint", color)
 	# The shape is made again only when it changes, not each time it moves.
-	var shape := str(ghost.id, ghost.get("points", ""), color == GOING)
+	var shape := str(ghost.get("entities", ""), ghost.get("id", ""), ghost.get("points", ""), _row_of(ghost))
 	if shape != _shown:
 		_shown = shape
-		_ghost.mesh = Shapes.of(ghost, 0.02)
+		_ghost.mesh = Shapes.of_many(shown, ghost, 0.02)
 		for old in _ports.get_children():
 			old.queue_free()
-		if color != GOING:
+		if ghost.kind != "mark":
 			_arrows(ghost)
-	if ghost.kind == "line":
+	if ghost.kind in ["line", "mark"]:
 		_ghost.transform = Transform3D.IDENTITY
-		_ports.transform = Transform3D.IDENTITY
 	else:
 		_ghost.transform = Transform3D(Basis(Vector3.UP, ghost.turn), ghost.pos)
-		_ports.transform = _ghost.transform
+	_ports.transform = _ghost.transform
+
+
+## Where the pieces of a row lie from the first one, as text.
+func _row_of(ghost: Dictionary) -> String:
+	var text := ""
+	for place: Vector3 in ghost.get("places", PackedVector3Array()):
+		text += str((place - (ghost.pos as Vector3)).snappedf(0.01), ghost.turn)
+	return text
 
 
 ## An arrow at every port: blue goes in, orange comes out. The direction says the same.
@@ -211,7 +271,8 @@ func _help(ghost: Dictionary) -> void:
 	if kind == "" and Core.things.is_empty():
 		text = "W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  X take away  ·  Esc mouse"
 	elif kind == "remove":
-		text = "Hold X to take away"
+		var many := (ghost.get("entities", PackedInt64Array()) as PackedInt64Array).size()
+		text = "Hold the button to take away" + ("  ·  %d" % many if many > 1 else "") + "  ·  Ctrl picks more  ·  X done"
 	elif kind != "":
 		if not ghost.is_empty() and not ghost.ok:
 			text = WHY.get(ghost.why, "Not possible here")
@@ -222,8 +283,11 @@ func _help(ghost: Dictionary) -> void:
 				text = "Click to connect  ·  %.0f m" % ghost.length
 			else:
 				text = "Click an opening, or the ground for a corner  ·  %.0f m" % ghost.length
+		elif _locked:
+			text = "Arrows and Page up / down move it  ·  C lets go"
 		elif not ghost.is_empty():
-			text = "R turn  ·  Page up / down height  ·  G fine grid"
+			var many := (ghost.places as PackedVector3Array).size()
+			text = "%d in a row" % many if many > 1 else "R turn  ·  C keep in place  ·  Page up / down height  ·  G fine grid"
 	_hint.text = text
 
 
