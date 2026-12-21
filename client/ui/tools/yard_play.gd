@@ -115,6 +115,8 @@ func _picture(title: String) -> void:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_pictures.path_join(title + ".png"))
 	RenderingServer.render_loop_enabled = false
+	# Back to the start of a frame: a key pressed after drawing is not seen as a new press.
+	await get_tree().process_frame
 
 
 func _expect(good: bool, what: String) -> void:
