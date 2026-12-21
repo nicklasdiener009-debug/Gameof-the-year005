@@ -120,7 +120,7 @@ impl Online {
             address,
             hello,
             content: view.content.hash,
-            map: StateHash::of(&view.land.to_pack(&view.content)),
+            map: StateHash::of(&view.land.to_pack()),
             line: None,
             phase: Phase::Opening,
             now_us: 0,

@@ -127,7 +127,7 @@ impl Server {
             clients: BTreeMap::new(),
             news: News::default(),
             opening: Opening::ours(content.hash),
-            map: StateHash::of(&map.to_pack(&content)),
+            map: StateHash::of(&map.to_pack()),
             fingerprint: identity.fingerprint(),
             world,
             options,

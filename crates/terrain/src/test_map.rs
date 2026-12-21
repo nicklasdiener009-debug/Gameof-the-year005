@@ -1,13 +1,13 @@
 //! The made-up map for tests and first play.
 
-use crate::{Map, OrePlace, CELL_MM, STEP_MM};
+use crate::{Land, Map, Pack, PackDeposit, Site, TILE_MM};
 use ff_base::{isqrt, sin, UNIT};
 use ff_content::{Content, MachineKind, ResourceId};
 
 const M: i32 = 1000;
 /// 512 m from edge to edge, with the middle of the world in its middle.
-const HALF: i32 = 256 * M;
-const POINTS: u32 = 257;
+const TILES: i32 = 4;
+const HALF: i32 = TILES * TILE_MM / 2;
 /// The middles of the two sites: the border runs along x = 0.
 const SITES: [(i32, i32); 2] = [(-128 * M, 0), (128 * M, 0)];
 /// Between the ore places. A place is flat up to `FLAT` from its middle, and the hills
@@ -67,12 +67,12 @@ fn hills(x: i32, z: i32) -> i32 {
 pub fn test_map(content: &Content) -> Map {
     let mut pads: Vec<Pad> = SITES.iter().map(|&middle| Pad { middle, flat: 28 * M, end: 40 * M }).collect();
     let mut ore = Vec::new();
-    for site in SITES {
+    for (number, site) in (0u16..).zip(SITES) {
         for (i, resource) in resources(content).into_iter().enumerate() {
             let Some((x, z)) = ore_offset(i) else { break };
             let middle = (site.0 + x, site.1 + z);
             pads.push(Pad { middle, flat: FLAT, end: SPACING / 2 });
-            ore.push((middle, resource));
+            ore.push((number, middle, resource));
         }
     }
 
@@ -85,25 +85,23 @@ pub fn test_map(content: &Content) -> Map {
         let part = i64::from((far - pad.flat).max(0));
         flat + (i64::from(hill - flat) * part / i64::from(pad.end - pad.flat)) as i32
     };
-    let line = || (0..POINTS as i32).map(|i| i * CELL_MM - HALF);
-    let heights = line().flat_map(|z| line().map(move |x| (x, z))).map(|(x, z)| height(x, z) / STEP_MM * STEP_MM);
-
-    // Teams alternate between the sites and never stand in the way of each other.
-    let corners = [(-1, -1), (1, 1), (-1, 1), (1, -1)];
-    let starts = corners.iter().flat_map(|(x, z)| SITES.map(|s| (s.0 + x * 12 * M, s.1 + z * 12 * M)));
-    let mut map = Map {
-        corner: (-HALF, -HALF),
-        points: (POINTS, POINTS),
-        heights: heights.collect(),
-        sites: SITES.to_vec(),
-        deposits: vec![],
-        starts: starts.collect(),
-    };
-    for ((x, z), resource) in ore {
-        let known = content.resource(resource).map(|r| r.purity_pct.as_slice()).unwrap_or_default();
-        let Some(&first) = known.first() else { continue };
-        let purity_pct = if known.contains(&100) { 100 } else { first };
-        map.deposits.push(OrePlace { pos: map.on_ground(x, z), resource, purity_pct });
+    let mut pack = Pack::bare(Land::made_up(TILES as usize, |x, z| height(x, z) / 10));
+    pack.site_kinds = vec!["start".into()];
+    pack.sites = (0..).zip(SITES).map(|(i, (x, z))| site(i, x, z)).collect();
+    pack.starts = vec![0, 1];
+    for (site, (x, z), resource) in ore {
+        let Some(resource) = content.resource(resource) else { continue };
+        let Some(&first) = resource.purity_pct.first() else { continue };
+        let purity_pct = if resource.purity_pct.contains(&100) { 100 } else { first };
+        let number = pack.resources.iter().position(|r| *r == resource.id).unwrap_or_else(|| {
+            pack.resources.push(resource.id.clone());
+            pack.resources.len() - 1
+        });
+        pack.deposits.push(PackDeposit { resource: number as u16, purity_pct, site, x, z });
     }
-    map
+    Map::new(content, pack).expect("the resources are from this content")
+}
+
+fn site(i: u16, x: i32, z: i32) -> Site {
+    Site { id: format!("test_{i}"), kind: 0, region: 0, x, z, radius_m: 128 }
 }
