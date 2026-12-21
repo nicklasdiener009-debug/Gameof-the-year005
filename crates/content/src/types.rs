@@ -185,6 +185,13 @@ pub struct Unlock {
     pub structures: Vec<StructureId>,
 }
 
+impl Unlock {
+    /// Paid for with goods. The others are there from the start or found.
+    pub fn is_bought(&self) -> bool {
+        matches!(self.how, How::Milestone | How::Research)
+    }
+}
+
 /// Everything from the content folder. An id is the place in its list.
 #[derive(Clone, Debug)]
 pub struct Content {

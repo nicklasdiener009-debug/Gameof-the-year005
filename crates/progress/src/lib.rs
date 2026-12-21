@@ -146,17 +146,18 @@ impl Progress {
     /// the reader must translate the numbers (`Reader::renumbered`).
     ///
     /// A team keeps what it reached, also when the content has changed. Goods brought for
-    /// something that asks less now are paid out in coins. Bytes from a damaged file never
+    /// something that asks less now are paid out in coins, at what the market gives for them. Bytes from a damaged file never
     /// cause a panic, but noticing the damage is the work of the save file's checksums.
     pub fn read(content: &Content, now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let mut teams = BTreeMap::new();
         for _ in 0..u32::get(r)? {
             let id = TeamId::get(r)?;
-            let mut team = TeamProgress::read(r)?;
-            team.settle(content, now)?;
-            if teams.insert(id, team).is_some() {
+            if teams.last_key_value().is_some_and(|(last, _)| *last >= id) {
                 return Err(Bad::Value);
             }
+            let mut team = TeamProgress::read(r)?;
+            team.settle(content, now)?;
+            teams.insert(id, team);
         }
         Ok(Self { teams })
     }

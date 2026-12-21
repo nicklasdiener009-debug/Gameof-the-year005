@@ -481,6 +481,63 @@ fn saves_survive_new_content() {
     assert_eq!(reload(&c, &p).team(T).unwrap().coins(), coins(i, 2));
 }
 
+#[test]
+fn everything_asked_for_has_a_value() {
+    // Otherwise a refund would pay nothing for it.
+    let c = content();
+    let asked = c.unlocks.iter().flat_map(|u| &u.cost).chain(c.stages.iter().flat_map(|s| &s.delivery));
+    for (i, _) in asked {
+        assert!(c.item(*i).unwrap().value > 0, "{}", c.item(*i).unwrap().id);
+    }
+}
+
+#[test]
+fn refunds_add_up() {
+    let old = content();
+    let (plank, u) = (item("plank"), unlock("first_tools"));
+    let value = u64::from(old.item(plank).unwrap().value);
+    let mut c = old.clone();
+    let first = usize::from(start().team(T).unwrap().stage().0);
+    c.stages[first].delivery.push((plank, 50));
+    let mut p = start();
+    p.sell(&c, T, &vec![(plank, 100)]).unwrap();
+    p.give(&c, T, Goal::Unlock(u), &vec![(plank, 3)]).unwrap();
+    p.give(&c, T, Goal::Stage, &vec![(plank, 4)]).unwrap();
+    // A plan that is found from now on can't be paid for any more, even if a cost is left in.
+    c.unlocks[usize::from(u.0)].how = How::Found;
+    c.stages[first].delivery.pop();
+    let q = reload(&c, &p);
+    assert_eq!(q.team(T).unwrap().coins(), 107 * value);
+    assert_eq!(q.wants(&c, T, Goal::Unlock(u)), Err(Refusal::NotPossibleHere {}));
+}
+
+#[test]
+fn a_smaller_team_is_saved() {
+    let mut c = content().clone();
+    let mut p = start();
+    p.set_delivery_pct(T, 40).unwrap();
+    assert_eq!(reload(&c, &p), p);
+    while play_stage(&mut p) != Done::Finished {}
+    p.set_delivery_pct(T, 20).unwrap();
+    let mut more = c.stages[0].clone();
+    (more.id, more.order, more.delivery) = ("more".into(), 6, vec![(item("plank"), 10)]);
+    c.stages.push(more);
+    assert_eq!(reload(&c, &p).wants(&c, T, Goal::Stage).unwrap(), [(item("plank"), 2)]);
+}
+
+#[test]
+fn two_items_that_become_one_are_added_up() {
+    let (c, mut p, u) = (content(), start(), unlock("first_tools"));
+    let (plank, bar) = (item("plank"), item("iron_bar"));
+    p.give(c, T, Goal::Unlock(u), &vec![(plank, 3), (bar, 2)]).unwrap();
+    let mut names = c.names();
+    names.values_mut().flatten().filter(|n| *n == "iron_bar").for_each(|n| *n = "plank".into());
+    let table = c.renumber(&names);
+    let q = Progress::read(c, 0, &mut Reader::renumbered(&bytes(&p), &table)).unwrap();
+    let left = |p: &Progress, i| p.wants(c, T, Goal::Unlock(u)).unwrap().iter().find(|w| w.0 == i).unwrap().1;
+    assert_eq!((left(&q, plank), left(&q, bar)), (left(&p, plank) - 2, left(&p, bar) + 2));
+}
+
 /// The numbers in a save are places in sorted lists. New content moves them.
 #[test]
 fn saves_are_renumbered() {
@@ -547,7 +604,7 @@ fn impossible_saves_are_refused() {
         p.teams.get_mut(&T).unwrap().damage(unlock, item, which);
         assert_eq!(Progress::read(c, 0, &mut Reader::new(&bytes(&p))), Err(Bad::Value));
     }
-    // The same team twice.
+    // The same team twice. Teams out of order can't be either.
     let one = bytes(&start());
     let twice = [&[2], &one[1..], &one[1..]].concat();
     assert_eq!(Progress::read(c, 0, &mut Reader::new(&twice)), Err(Bad::Value));

@@ -78,6 +78,29 @@ fn keep(goods: Counts, wanted: &Counts, back: &mut Counts) -> Counts {
     kept
 }
 
+/// Like the map itself, but two items that became one in new content are added up.
+fn read_counts(r: &mut Reader) -> Result<Counts, Bad> {
+    let mut counts = Counts::new();
+    for (item, n) in Vec::<(ItemId, u32)>::get(r)? {
+        let sum = counts.entry(item).or_default();
+        *sum = u32::checked_add(*sum, n).ok_or(Bad::Value)?;
+    }
+    Ok(counts)
+}
+
+/// The same for unlocks that became one.
+fn read_paid(r: &mut Reader) -> Result<BTreeMap<UnlockId, Counts>, Bad> {
+    let mut paid = BTreeMap::<UnlockId, Counts>::new();
+    for _ in 0..u64::get(r)? {
+        let into = paid.entry(UnlockId::get(r)?).or_default();
+        for (item, n) in read_counts(r)? {
+            let sum = into.entry(item).or_default();
+            *sum = sum.checked_add(n).ok_or(Bad::Value)?;
+        }
+    }
+    Ok(paid)
+}
+
 fn missing(wanted: impl Iterator<Item = (ItemId, u32)>, have: Option<&Counts>) -> Amounts {
     let left = wanted.map(|(i, n)| (i, n.saturating_sub(have.and_then(|h| h.get(&i)).copied().unwrap_or(0))));
     left.filter(|(_, n)| *n > 0).collect()
@@ -171,7 +194,7 @@ impl TeamProgress {
             Goal::Unlock(unlock) => {
                 self.may_get(content, unlock)?;
                 let u = content.unlock(unlock).ok_or(Refusal::NoSuchThing {})?;
-                if u.how != How::Milestone && u.how != How::Research {
+                if !u.is_bought() {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 Ok(missing(u.cost.iter().copied(), self.paid.get(&unlock)))
@@ -250,8 +273,9 @@ impl TeamProgress {
 
         let mut back = Counts::new();
         for (u, counts) in std::mem::take(&mut self.paid) {
-            let cost = &content.unlock(u).ok_or(Bad::Value)?.cost;
-            let wanted = if self.unlocked.contains(&u) { Counts::new() } else { cost.iter().copied().collect() };
+            let unlock = content.unlock(u).ok_or(Bad::Value)?;
+            let open = unlock.is_bought() && !self.unlocked.contains(&u);
+            let wanted = if open { unlock.cost.iter().copied().collect() } else { Counts::new() };
             let kept = keep(counts, &wanted, &mut back);
             if !kept.is_empty() {
                 self.paid.insert(u, kept);
@@ -301,14 +325,14 @@ impl TeamProgress {
         Ok(Self {
             stage: Wire::get(r)?,
             finished: Wire::get(r)?,
-            unlocked: Wire::get(r)?,
-            paid: Wire::get(r)?,
-            delivered: Wire::get(r)?,
+            unlocked: Vec::get(r)?.into_iter().collect(),
+            paid: read_paid(r)?,
+            delivered: read_counts(r)?,
             delivery_pct: Wire::get(r)?,
             next_pct: Wire::get(r)?,
             coins: Wire::get(r)?,
             day: Wire::get(r)?,
-            bought: Wire::get(r)?,
+            bought: read_counts(r)?,
             may: May::default(),
         })
     }
