@@ -45,6 +45,9 @@ What changed for it:
 
 Still weaker than there: in stage 5 you rarely need much more of an older product, because most of what it asks is new. Growing the old lines there would add hours, and the estimate is above the plan already, so this waits for playtests.
 
+## What you see in the machines
+`extra/watch.json` says for every recipe what happens between the belt going in and the belt coming out, and with which motion. A machine needs one moving tool per motion. Every stage builds on the one before: in stages 2 to 5, a third to just over half of the recipes take a product of the stage just finished.
+
 ## The first hour
 
 `extra/first_hour.json` has the first nine steps with everything the first playable factory needs: machines, recipes, items, the resources that have to lie near the camp, the lessons, and for each task when it counts as done. `extras.py` checks that every step can really be done with what the player has by then.

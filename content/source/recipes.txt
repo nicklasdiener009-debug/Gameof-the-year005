@@ -22,7 +22,7 @@ linen_thread | Linen Thread | shaping_bench 4 | 2 flax_fibre | 3 linen_thread
 rope | Laid Rope | shaping_bench 6 | 6 linen_thread | 2 rope
 linen_cloth | Linen Cloth | weaving_shed 8 | 8 linen_thread, 1 peg | 3 linen_cloth
 woven_belting | Woven Belting | weaving_shed 8 | 2 linen_cloth, 1 rope | 2 woven_belting
-copper_foil | Copper Foil | shaping_bench 6 | 2 copper_bar | 3 copper_foil
+copper_foil | Copper Foil | mill 6 | 2 copper_bar | 3 copper_foil
 cog_wheel | Wooden Cog | joiner_bench 8 | 4 plank, 8 peg | 2 cog_wheel
 pulley | Rope Pulley | joiner_bench 10 | 3 plank, 2 rope | 2 pulley
 timber_frame | Pegged Frame | joiner_bench 12 | 4 timber_beam, 12 peg | 2 timber_frame
@@ -47,7 +47,7 @@ pig_iron | Pig Iron | crucible 8 | 6 iron_ore, 2 coke, 1 limestone | 5 pig_iron,
 = slag | Furnace Slag
 slag_block | Slag Block | crucible 8 | 6 slag, 2 clay | 5 slag_block
 steel_bar | Steel Bar | crucible 8 | 4 pig_iron, 2 charcoal | 3 steel_bar
-steel_plate | Steel Plate | shaping_bench 8 | 4 steel_bar | 3 steel_plate
+steel_plate | Steel Plate | mill 8 | 4 steel_bar | 3 steel_plate
 steel_shaft | Steel Rod Shaft | shaping_bench 6 | 2 steel_bar | 2 steel_shaft
 cut_gear | Cut Gear | shaping_bench 8 | 2 steel_bar | 3 cut_gear
 tin_bar | Tin Bar | hearth 4 | 3 tin_ore | 2 tin_bar
@@ -77,7 +77,7 @@ goods_cart | Goods Cart | grand_workshop 30 | 4 cart_wheel, 2 iron_axle, 2 timbe
 leather_belting | Leather Belting | joiner_bench 10 | 3 leather, 6 nail | 3 leather_belting
 iron_chain | Iron Chain | shaping_bench 6 | 3 iron_bar | 3 iron_chain
 roof_tile | Glazed Roof Tile | kiln 10 | 6 clay, 1 lead_bar | 8 roof_tile
-lead_sheet | Lead Sheet | shaping_bench 6 | 3 lead_bar | 3 lead_sheet
+lead_sheet | Lead Sheet | mill 6 | 3 lead_bar | 3 lead_sheet
 bellows | Forge Bellows | joiner_bench 14 | 3 leather, 6 plank | 2 bellows
 gearbox | Gear Case | grand_workshop 30 | 2 gear_pair, 2 bronze_bearing, 3 steel_plate, 1 leather_belting | 2 gearbox
 steel_frame | Steel-Bound Frame | grand_workshop 40 | 2 braced_frame, 4 steel_plate, 4 cut_stone, 2 iron_chain | 2 steel_frame
@@ -139,7 +139,7 @@ reeled_silk | Reeled Silk | boiling_vat 8 | 6 silk_cocoon, 4 ~water | 4 reeled_s
 silk_cloth | Silk Cloth | weaving_shed 12 | 6 reeled_silk, 2 linen_thread | 3 silk_cloth
 purple_dye | ~Royal Purple | still 10 | 1 alum, 2 ~madder_dye, 2 ~woad_dye | 4 ~purple_dye
 purple_cloth | Purple Silk | boiling_vat 10 | 3 silk_cloth, 3 ~purple_dye | 3 purple_cloth, 1 ~dirty_water
-lamp_wick | Waxed Wick | joiner_bench 6 | 3 linen_thread, 1 rock_wax | 4 lamp_wick
+lamp_wick | Waxed Wick | weaving_shed 6 | 3 linen_thread, 1 rock_wax | 4 lamp_wick
 oil_lantern | Hanging Lantern | grand_workshop 20 | 2 bronze_bar, 4 glass_pane, 1 lamp_wick, 4 lead_came | 2 oil_lantern
 illustrated_sheet | Coloured Woodcut | printing_house 12 | 6 printed_sheet, 1 plank, 2 ~madder_dye | 6 illustrated_sheet
 embroidered_banner | Embroidered Banner | grand_workshop 30 | 2 purple_cloth, 1 silver_bar, 8 wool_yarn, 1 tapestry | 2 embroidered_banner
@@ -164,7 +164,7 @@ strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 st
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
 ## stage 4
 gold_bar | Gold Bar | boiling_vat 8 | 5 gold_ore, 2 ~vitriol | 2 gold_bar, 2 ~dirty_water
-gold_leaf | Gold Leaf | shaping_bench 8 | 1 gold_bar | 6 gold_leaf
+gold_leaf | Gold Leaf | mill 8 | 1 gold_bar | 6 gold_leaf
 silver_wire | Silver Wire | shaping_bench 8 | 2 silver_bar | 9 silver_wire
 crucible_steel | Crucible Steel | blast_works 10 | 6 steel_bar, 2 coke, 2 glass_batch | 5 crucible_steel, 2 slag
 bell_metal | Bell Metal | blast_works 10 | 8 copper_bar, 2 tin_bar, 1 coke | 9 bell_metal, 1 slag
@@ -172,7 +172,7 @@ bell_mould | Bell Mould | joiner_bench 12 | 6 clay, 2 rock_wax | 1 bell_mould
 bronze_bell | Cast Bell | blast_works 24 | 12 bell_metal, 1 bell_mould, 4 ~water | 1 bronze_bell
 varnish | ~Oil Varnish | still 10 | 2 pitch, 4 ~lamp_oil, 1 ~vitriol | 4 ~varnish, 1 ~heavy_oil
 carved_oak | Carved Oak | carving_shop 10 | 3 timber_beam | 2 carved_oak, 2 sawdust
-gilded_panel | Gilded Panel | still 16 | 2 carved_oak, 6 gold_leaf, 2 ~varnish | 2 gilded_panel
+gilded_panel | Gilded Panel | grand_workshop 16 | 2 carved_oak, 6 gold_leaf, 2 ~varnish | 2 gilded_panel
 organ_metal | Organ Metal | crucible 8 | 4 tin_bar, 3 lead_bar | 6 organ_metal
 organ_pipe | Organ Pipe | shaping_bench 8 | 3 organ_metal | 2 organ_pipe
 pipe_rank | Pipe Rank | joiner_bench 20 | 8 organ_pipe, 2 trumpet_pipe | 1 pipe_rank
@@ -195,7 +195,7 @@ clinker_quenching | Clinker Quenching | still 12 | 4 clinker, 2 quicklime, 6 ~wa
 bell_tower_clock | Tower Clock | masters_hall 1200 | 20 mechanical_clock, 10 carillon, 40 steel_frame, 80 gold_leaf, 40 ~lamp_oil | 1 bell_tower_clock
 roasted_calamine | Roasted Calamine | kiln 6 | 4 calamine, 1 charcoal | 4 roasted_calamine
 brass_bar | Brass Bar | crucible 8 | 4 copper_bar, 3 roasted_calamine, 1 charcoal | 6 brass_bar
-brass_sheet | Brass Sheet | shaping_bench 6 | 3 brass_bar | 3 brass_sheet
+brass_sheet | Brass Sheet | mill 6 | 3 brass_bar | 3 brass_sheet
 brass_tube | Brass Tube | shaping_bench 8 | 2 brass_bar | 2 brass_tube
 brass_screw | Brass Screw | shaping_bench 6 | 1 brass_bar | 8 brass_screw
 quicksilver | ~Quicksilver | still 10 | 5 cinnabar, 1 quicklime | 4 ~quicksilver, 1 brimstone
@@ -249,7 +249,7 @@ damask_pinion | Damask Pinion | shaping_bench 8 | 1 damask_steel | 4 damask_pini
 star_chart | Sky Map | grand_workshop 30 | 6 printed_sheet, 2 blue_cloth, 3 gold_leaf, 1 glue, 1 ~ink | 2 star_chart
 astrolabe | Astrolabe | grand_workshop 40 | 2 electrum, 4 clock_gear, 1 star_chart, 2 polished_lens | 1 astrolabe
 orbit_ring | Orbit Ring | shaping_bench 12 | 2 electrum | 1 orbit_ring
-planet_sphere | Planet Sphere | still 16 | 2 enamel, 1 ~gilding_amalgam, 1 ~varnish | 2 planet_sphere
+planet_sphere | Planet Sphere | grand_workshop 16 | 2 brass_sheet, 2 enamel, 1 ~varnish | 2 planet_sphere
 planet_arm | Planet Arm | grand_workshop 36 | 1 orbit_ring, 1 planet_sphere, 4 damask_pinion, 2 jewel_bearing | 1 planet_arm
 moon_dial | Moon Dial | grand_workshop 40 | 1 clock_dial, 2 planet_sphere, 2 jewel_bearing, 1 gear_train | 1 moon_dial
 calendar_wheel | Calendar Wheel | grand_workshop 40 | 1 feast_table, 1 leap_cam, 1 month_ring, 4 clock_gear | 1 calendar_wheel
@@ -266,15 +266,15 @@ sky_steel | Sky Steel | blast_works 14 | 5 sky_iron, 2 coke, 1 crucible_steel, 2
 sky_wire | Sky Steel Wire | shaping_bench 8 | 1 sky_steel | 6 sky_wire
 lodestone_needle | Lodestone Needle | joiner_bench 10 | 1 sky_steel, 1 silver_wire | 4 lodestone_needle
 mirror_glass | Silvered Mirror | still 14 | 3 optical_glass, 1 tin_bar, 2 ~quicksilver, 1 ~polishing_paste | 3 mirror_glass
-polished_lens | Polished Lens | still 14 | 3 ground_lens, 2 ~polishing_paste | 3 polished_lens, 1 ~dirty_water
+polished_lens | Polished Lens | boiling_vat 14 | 3 ground_lens, 2 ~polishing_paste | 3 polished_lens, 1 ~dirty_water
 star_tube | Star Tube | grand_workshop 30 | 2 polished_lens, 2 brass_tube, 4 brass_screw, 1 leather | 1 star_tube
 star_compass | Star Compass | grand_workshop 30 | 2 lodestone_needle, 1 star_chart, 1 gilt_brass, 1 glass_pane | 2 star_compass
 observatory_frame | Observatory Frame | grand_workshop 60 | 1 star_tube, 1 star_compass, 2 mirror_glass, 1 marble_column | 1 observatory_frame
 sun_lamp | Sun Lamp | masters_hall 40 | 2 brass_mirror, 2 oil_lantern, 2 polished_lens, 2 gilt_brass, 2 ~amber_oil | 1 sun_lamp
 sun_sphere | Sun Sphere | grand_workshop 36 | 1 planet_sphere, 1 sun_lamp, 2 fine_gold, 2 sky_wire | 1 sun_sphere
-moon_sphere | Moon Sphere | still 20 | 1 planet_sphere, 1 silver_bar, 1 ~star_varnish | 1 moon_sphere
-swift_star | Mercury | still 20 | 1 planet_sphere, 1 garnet_stone, 2 ~quicksilver | 1 swift_star
-evening_star | Venus | still 20 | 1 planet_sphere, 2 copper_foil, 1 ~star_varnish | 1 evening_star
+moon_sphere | Moon Sphere | grand_workshop 20 | 1 planet_sphere, 1 silver_bar, 1 ~star_varnish | 1 moon_sphere
+swift_star | Mercury | grand_workshop 20 | 1 planet_sphere, 1 garnet_stone, 2 ~quicksilver | 1 swift_star
+evening_star | Venus | grand_workshop 20 | 1 planet_sphere, 2 copper_foil, 1 ~star_varnish | 1 evening_star
 red_star | Mars | grand_workshop 40 | 1 planet_sphere, 2 sky_steel, 1 garnet_stone, 1 ~madder_dye | 1 red_star
 great_star | Jupiter | grand_workshop 40 | 2 planet_sphere, 2 tin_bar, 1 electrum, 1 ~star_varnish | 1 great_star
 slow_star | Saturn | grand_workshop 40 | 2 planet_sphere, 2 lead_bar, 1 orbit_ring, 1 ~star_varnish | 1 slow_star
@@ -287,10 +287,10 @@ eclipse_work | Eclipse Work | masters_hall 60 | 1 moon_dial, 2 epicycle_gear, 2 
 leap_cam | Leap Year Cam | carving_shop 14 | 1 damask_steel | 1 leap_cam
 month_ring | Month Ring | grand_workshop 36 | 1 engraved_ring, 4 enamel, 2 gold_leaf, 6 movable_type | 1 month_ring
 feast_table | Table of Feasts | grand_workshop 30 | 4 illustrated_sheet, 1 gilt_brass, 1 mirror_glass, 1 garnet_stone | 1 feast_table
-zodiac_tile | Zodiac Tile | still 18 | 3 enamel, 1 garnet_stone, 1 ~star_varnish | 3 zodiac_tile
+zodiac_tile | Zodiac Tile | grand_workshop 18 | 3 enamel, 1 garnet_stone, 1 ~star_varnish | 3 zodiac_tile
 starry_vault | Starry Vault | grand_workshop 60 | 4 stained_panel, 6 blue_glass, 3 marble_slab, 6 gold_leaf | 1 starry_vault
 cam_stack | Cam Stack | grand_workshop 30 | 2 leap_cam, 4 cut_gear, 1 sky_steel, 2 brass_screw | 2 cam_stack
-wax_face | Painted Face | still 16 | 2 rock_wax, 1 enamel, 2 ~paper_pulp, 1 ~star_varnish | 2 wax_face
+wax_face | Painted Face | grand_workshop 16 | 2 rock_wax, 1 enamel, 2 paper, 1 ~star_varnish | 2 wax_face
 silk_robe | Court Robe | grand_workshop 20 | 2 purple_cloth, 1 embroidered_banner, 4 silver_wire, 1 amber | 2 silk_robe
 voice_pipe | Voice Pipe | grand_workshop 24 | 1 trumpet_pipe, 1 bellows, 2 reed_tongue, 1 organ_pipe | 2 voice_pipe
 crowing_cock | Crowing Cock | masters_hall 60 | 3 automaton_joint, 1 voice_pipe, 1 cam_stack, 2 gilt_brass, 1 ~amber_oil | 1 crowing_cock
