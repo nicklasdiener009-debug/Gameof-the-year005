@@ -20,6 +20,8 @@ pub struct Item {
     pub stack: u32,
     pub stage: StageId,
     pub raw: bool,
+    /// What the market pays for one piece; 0 = it doesn't take this.
+    pub value: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -149,6 +151,8 @@ pub struct Structure {
 pub struct Resource {
     pub id: String,
     pub item: ItemId,
+    /// Every region has it. The others lie in some regions only.
+    pub basic: bool,
     pub purity_pct: Vec<u16>,
 }
 
@@ -179,6 +183,13 @@ pub struct Unlock {
     pub machines: Vec<MachineId>,
     pub transports: Vec<TransportId>,
     pub structures: Vec<StructureId>,
+}
+
+impl Unlock {
+    /// Paid for with goods. The others are there from the start or found.
+    pub fn is_bought(&self) -> bool {
+        matches!(self.how, How::Milestone | How::Research)
+    }
 }
 
 /// Everything from the content folder. An id is the place in its list.
