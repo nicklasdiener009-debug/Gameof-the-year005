@@ -389,31 +389,20 @@ func _things(title: String, ids: Array, kind: String) -> void:
 	var flow := HFlowContainer.new()
 	for side: String in ["h_separation", "v_separation"]:
 		flow.add_theme_constant_override(side, 4)
-	# A recipe that is not called after its product has no picture, so its name stands there.
-	var named := Kit.column([], 0)
 	for id: String in ids:
-		if Words.text_of("item", id, "name").is_empty():
-			named.add_child(Kit.text(Words.name_of(kind, id)))
-			continue
-		var s := Slot.make(id, 0.0, 42)
+		var s := Slot.make(Words.product_of(id) if kind == "recipe" else id, 0.0, 42)
 		s.focus_mode = Control.FOCUS_NONE
 		if kind == "recipe":
 			s.tooltip_text = Words.name_of("recipe", id)
 		flow.add_child(s)
-	var all := Kit.column([Kit.label(Words.say(title), Look.BODY, Look.INK, "bold")], 4)
-	for part: Control in [flow, named]:
-		if part.get_child_count() > 0:
-			all.add_child(part)
-		else:
-			part.free()
+	var all := Kit.column([Kit.label(Words.say(title), Look.BODY, Look.INK, "bold"), flow], 4)
 	_detail.add_child(all)
 
 
 func _show_price(entry: Dictionary) -> void:
 	Kit.clear(_foot)
 	var facts: Dictionary = entry["facts"]
-	# The core calls it price_per_m; it is the length that one price pays for.
-	var length := _number(facts, "price_per_m")
+	var length := _number(facts, "metres_per_price")
 	_foot.add_child(Kit.heading(Words.say("build.cost_length", {"n": Words.number(length)}) if length > 0.0 else Words.say("build.cost")))
 	for c: Dictionary in entry["cost"]:
 		_foot.add_child(Kit.price_line(c["item"], c["need"], c["have"]))
