@@ -216,12 +216,20 @@ def check_netsim(root=ROOT):
     return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/netsim")
 
 
+def check_screens(root=ROOT):
+    """The factory planner in the game and the content checker give the same sums."""
+    return (run("cargo", "build", "-q", "-p", "ff-screens", folder=root)
+            or run(python(), str(root / "crates/screens/tests/agrees_with_checker.py"), str(root / "content"),
+                   str(root / "target/debug/ff-screens-standin"), folder=root))
+
+
 def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim}
+         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
+         "screens": check_screens}
 ALONE = ("netsim",)
 
 

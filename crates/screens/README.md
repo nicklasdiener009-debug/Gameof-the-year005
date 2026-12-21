@@ -1,0 +1,37 @@
+# ff-screens
+
+What the screens show, worked out without an engine. A screen asks a question in JSON and gets JSON back; a wish changes something. In the game the client core passes both on (`ff_query`, `ff_send`); until then `ff-screens-standin` plays the core with `sample/game.json`.
+
+Ids are the text ids of the content. Amounts of liquids are in litres. `per_min` is always for the whole group it stands in.
+
+## Questions: `{"ask": ...}`
+
+| ask | with | answer |
+|---|---|---|
+| `catalogue` | | `texts` by key (`item.plank.name`, `machine.kiln.description`, `unlock.joinery.lesson`), `items` (form, category, stack), `stages` in order |
+| `build_menu` | | `groups` [{id: dig, make, force, move, store, special, walls; `entries`}]. Entry: `kind` for the build tool (machine, junction, line, structure, vehicle), `text` (the kind for names: machine, transport, structure), `id`, `cost` [{item, need, have}], `can_pay`, `locked_by` (an unlock, or ""), `facts` |
+| `machine` | `entity` | see below |
+| `bag` | | `slots`, `stacks` [{item, amount, stack}], `by_hand` [{recipe, inputs [{item, need, have}], outputs [{item, amount}], seconds, times}] |
+| `chest` | `entity` | `machine`, `slots`, `tank_l`, `stacks` |
+| `stage` | | `stage`, `order`, `stages` (how many), `delivery` [{item, need, done, carried, stock, per_min}], `steps` [{id, state: done/open/locked, can_pay, cost [{item, need, have, stock}], needs, gives {machine, transport, structure, recipe}}] |
+| `body` | | `parts` [{id: head, chest, stomach, left_arm, right_arm, left_leg, right_leg; health, most, wounds, armour, treatments [{item, have, seconds, cures, leaves, heals}]}] |
+| `products` | `reach` | `products` [{item, stage, goal}], what the stage asks for first |
+| `plan` | `reach`, `wish` | see below |
+| `lines` | | `lines` [{id, name, product}] |
+| `line` | `id`, `per_min` (0 = twice what it makes) | `makes`, `wanted`, `steps` [{process, have, worth, need, add, keeps_up_with, idle, why}], `narrow` [{kind: machines/belt/power, about, keeps_up_with}] tightest first, `raw`, `power_need_kw`, `power_have_kw` |
+
+`reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
+`have` is what the player carries, `stock` adds the team's chests.
+
+**machine**: `machine`, `kind`, `tier` (works at), `built_tier`, `tier_name`, `key_part`, `key_part_gone`, `next_tier` {name, speed_pct, power_pct, cost, can_pay} or null, `work` (recipe, resource or fuel), `on`, `state` (working, waiting, blocked, no_power, off, no_recipe), `about` (the item it waits for or is blocked by), `done_pct`, `seconds` for one run, `speed` (the setting), `speed_pct` (with tier and parts), `speeds` [{speed, power_kw, inputs, outputs}] for every place of the lever, `now` {inputs, outputs [{item, per_min}], power_kw, gives_kw}, `holds`, `choices` [{recipe, inputs, outputs}], `slots` [{slot: tool, drive, mount, works; open, from_tier, part, choices [{part, have, known, effects}]}]. A percentage of 100 means no change; `free_run_every: 10` means every tenth run takes no inputs.
+
+**wish** in `plan`: `product`, `per_min`, `pins` {item: process}, `bring` [items that come from elsewhere], `setups` {process: {speed, tier, parts}}, `power` ("" leaves the making of force out, "any", or a process id), `fewer` (look for fewer buildings). Answer: `steps` [{process, exact, count, load_pct, rank}], `flows` [{item, per_min, from, to [{step, per_min}], carrier, lanes}], `raw`, `brought`, `left_over` [{item, per_min, blocks}], `missing` [{item, unlock}], `power_kw` on average, `peak_kw`, `cost`, `choices` {item: [processes]}, `engines`. A process is `<recipe, resource or fuel>@<machine>`, and its own amounts are for one machine.
+
+## Wishes: `{"do": ...}`
+
+`set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}.
+Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
+
+## Checks
+
+`python3 crates/screens/tests/agrees_with_checker.py content target/debug/ff-screens-standin` compares the planner with the content checker for every product at the end of every stage.
