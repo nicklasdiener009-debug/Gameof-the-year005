@@ -1,0 +1,150 @@
+{
+ "note": "Working choice, not confirmed. The guild's stopped clocks stand in the home world, among the places to discover. A team that finds one can mend it with factory goods. It then runs again and helps everything within its reach. The mender picks one bonus and may pick another later for a tenth of the goods. One team mends a clock; it stays theirs. Bonuses of two clocks never add up on one building: the larger counts.",
+ "reach_m": 300,
+ "per_region": [
+  2,
+  1,
+  1,
+  1,
+  1
+ ],
+ "grades": [
+  {
+   "stage": "settlement",
+   "name": "Village Clock",
+   "goods": [
+    {
+     "item": "cog_wheel",
+     "amount": 120
+    },
+    {
+     "item": "rope",
+     "amount": 60
+    },
+    {
+     "item": "iron_strap",
+     "amount": 100
+    }
+   ],
+   "strength_pct": 10
+  },
+  {
+   "stage": "walls",
+   "name": "Yard Clock",
+   "goods": [
+    {
+     "item": "gear_pair",
+     "amount": 300
+    },
+    {
+     "item": "bronze_bearing",
+     "amount": 150
+    },
+    {
+     "item": "glass_pane",
+     "amount": 200
+    }
+   ],
+   "strength_pct": 15
+  },
+  {
+   "stage": "windows",
+   "name": "Hall Clock",
+   "goods": [
+    {
+     "item": "steel_spring",
+     "amount": 1200
+    },
+    {
+     "item": "bronze_valve",
+     "amount": 300
+    },
+    {
+     "item": "stained_panel",
+     "amount": 200
+    },
+    {
+     "item": "gearbox",
+     "amount": 200
+    }
+   ],
+   "strength_pct": 20
+  },
+  {
+   "stage": "voices",
+   "name": "Tower Clock",
+   "goods": [
+    {
+     "item": "clock_movement",
+     "amount": 200
+    },
+    {
+     "item": "hung_bell",
+     "amount": 60
+    },
+    {
+     "item": "gilt_brass",
+     "amount": 300
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 800
+    }
+   ],
+   "strength_pct": 25
+  },
+  {
+   "stage": "heavens",
+   "name": "Star Clock",
+   "goods": [
+    {
+     "item": "jewel_bearing",
+     "amount": 1000
+    },
+    {
+     "item": "astrolabe",
+     "amount": 250
+    },
+    {
+     "item": "sky_steel",
+     "amount": 500
+    },
+    {
+     "item": "sun_lamp",
+     "amount": 100
+    }
+   ],
+   "strength_pct": 30
+  }
+ ],
+ "bonuses": [
+  {
+   "id": "deep_strike",
+   "name": "Deep Strike",
+   "text": "Mine heads, farms and wells in reach bring up more.",
+   "changes": "extractor_output",
+   "sign": 1
+  },
+  {
+   "id": "light_hour",
+   "name": "Light Hour",
+   "text": "Machines in reach need less force.",
+   "changes": "machine_power",
+   "sign": -1
+  },
+  {
+   "id": "road_hour",
+   "name": "Road Hour",
+   "text": "Carts and barges in reach travel faster.",
+   "changes": "vehicle_speed",
+   "sign": 1
+  },
+  {
+   "id": "long_watch",
+   "name": "Long Watch",
+   "text": "Walls in reach use up less from their Wall Store.",
+   "changes": "wall_upkeep",
+   "sign": -1
+  }
+ ]
+}
