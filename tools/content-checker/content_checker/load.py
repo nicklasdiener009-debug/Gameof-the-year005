@@ -10,6 +10,8 @@ from .model import POWER, Content, Finding, Goal, Item, Part, Process, Stage
 
 FORMAT_CHECKER = Path(__file__).resolve().parents[3] / "tools" / "content-format" / "check_content.py"
 
+USED_BY_PLAYER = ("machine_part", "treatment")     # item categories
+
 
 class LoadError(Exception):
     pass
@@ -86,12 +88,15 @@ def _goals(data, stages, tiers, findings):
 def convert(data, gather_seconds=2.0):
     """(Content, findings). `gather_seconds` is how long picking up one basic raw solid by hand takes."""
     findings = []
-    items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i)
+    items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i,
+                             i.get("category") in USED_BY_PLAYER)
              for i in data["items"].values()}
     parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
              for m in data["machines"].values()}
     parts |= {f"transports/{t['id']}": Part(t["id"], _amounts(t["build_cost"]), True)
               for t in data["transports"].values()}
+    parts |= {f"structures/{s['id']}": Part(s["id"], _amounts(s["build_cost"]), True, frozenset(u["item"] for u in s.get("upkeep", ())))
+              for s in data.get("structures", {}).values()}
 
     by = {how: set() for how in ("start", "milestone", "research", "found")}
     for u in data["unlocks"].values():

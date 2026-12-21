@@ -10,6 +10,7 @@ class Item:
     form: str = "solid"
     disposable: bool = False     # the player may destroy it
     sellable: bool = False
+    used_by_player: bool = False  # goes into a machine slot, or heals: a use in itself
 
 
 @dataclass
@@ -17,7 +18,8 @@ class Part:
     """Something the player builds: a machine or a piece of transport."""
     id: str
     build_cost: dict = field(default_factory=dict)
-    always_useful: bool = False  # storage, transport, special buildings and better tiers
+    always_useful: bool = False  # storage, transport, special buildings, better tiers, walls and alarms
+    upkeep: frozenset = frozenset()  # items it goes on using
 
 
 @dataclass
