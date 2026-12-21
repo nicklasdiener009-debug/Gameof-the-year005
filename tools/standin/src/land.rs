@@ -11,8 +11,14 @@ pub struct Land {
 
 /// Low and high corner of every building in the yard. Written by client/yard/make/yard.py.
 const YARD: &str = include_str!("../yard/solids.txt");
+/// Heights around the middle of the yard on a net of 2 m, row by row from the north-west.
+/// Made by the world area, for the same land as it draws.
+const HEIGHTS: &[u8] = include_bytes!("../yard/heights.i32");
+const ACROSS: i32 = 101;
+/// The middle of the yard on the map.
+pub const MIDDLE: Pos = Pos { x: 1_769_600, y: 114_000, z: 2_040_000 };
 /// How far from the middle of the yard one can walk.
-const YARD_EDGE: i32 = 46_000;
+const YARD_EDGE: i32 = 90_000;
 
 const SIDE: i32 = 2000;
 const EDGE: i32 = 200_000;
@@ -22,23 +28,26 @@ impl Land {
         let number = |v: &str| v.parse::<i32>().expect("a whole number");
         let solids = YARD.lines().map(|line| {
             let v: Vec<i32> = line.split(' ').map(number).collect();
-            Box3 { low: Pos::new(v[0], v[1], v[2]), high: Pos::new(v[3], v[4], v[5]) }
+            Box3 { low: MIDDLE.plus(Pos::new(v[0], v[1], v[2])), high: MIDDLE.plus(Pos::new(v[3], v[4], v[5])) }
         });
         Self { yard: true, solids: solids.collect() }
     }
 
     /// Where a player starts, and the way they look.
     pub fn start(&self) -> (Pos, u16) {
-        if self.yard { (Pos::new(-1600, 0, -13_600), 0) } else { (Pos::default(), 0) }
+        if self.yard {
+            (MIDDLE.plus(Pos::new(-1600, 0, -13_600)), 0)
+        } else {
+            (Pos::default(), 0)
+        }
     }
 
     pub fn height(&self, x: i32, z: i32) -> i32 {
-        if self.yard {
-            return 0;
-        }
+        // The net of the map starts at the middle of the yard, not at a whole 2 m.
+        let (x, z) = if self.yard { (x - MIDDLE.x, z - MIDDLE.z) } else { (x, z) };
         let (cx, cz) = (x.div_euclid(SIDE), z.div_euclid(SIDE));
         let (u, v) = (x.rem_euclid(SIDE), z.rem_euclid(SIDE));
-        let h = |i, k| knot(cx + i, cz + k);
+        let h = |i, k| if self.yard { yard_knot(cx + i, cz + k) } else { knot(cx + i, cz + k) };
         let (a, b, c, d) = (h(0, 0), h(1, 0), h(0, 1), h(1, 1));
         // Two flat triangles, split from the low corner to the high one.
         if u >= v {
@@ -47,6 +56,13 @@ impl Land {
             a + ((c - a) * v + (d - c) * u) / SIDE
         }
     }
+}
+
+fn yard_knot(i: i32, k: i32) -> i32 {
+    let half = ACROSS / 2;
+    let row = (half - k).clamp(0, ACROSS - 1);
+    let at = ((row * ACROSS + (half + i).clamp(0, ACROSS - 1)) * 4) as usize;
+    i32::from_le_bytes([HEIGHTS[at], HEIGHTS[at + 1], HEIGHTS[at + 2], HEIGHTS[at + 3]])
 }
 
 /// Height at a crossing of the 2 m net.
@@ -69,7 +85,7 @@ impl Ground for Land {
         Land::height(self, x, z)
     }
     fn inside(&self, x: i32, z: i32) -> bool {
-        let edge = if self.yard { YARD_EDGE } else { EDGE };
-        x.abs() < edge && z.abs() < edge
+        let (middle, edge) = if self.yard { (MIDDLE, YARD_EDGE) } else { (Pos::default(), EDGE) };
+        (x - middle.x).abs() < edge && (z - middle.z).abs() < edge
     }
 }

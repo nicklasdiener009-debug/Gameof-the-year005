@@ -18,12 +18,14 @@ def save(n,alb,h,rough,metal=0,strength=1.,ao=None):
     gx=(np.roll(h,-1,1)-np.roll(h,1,1))*strength; gy=(np.roll(h,-1,0)-np.roll(h,1,0))*strength; z=np.ones_like(h); l=np.sqrt(gx**2+gy**2+1)
     Image.fromarray((np.stack([-gx/l,gy/l,z/l],-1)*127.5+127.5).astype(np.uint8)).save(f'{O}/{n}_n.png')
     ao=np.ones_like(h) if ao is None else ao; Image.fromarray((np.clip(np.stack([ao,rough*np.ones_like(h),metal*np.ones_like(h)],-1),0,1)*255).astype(np.uint8)).save(f'{O}/{n}_o.png')
+    # Smaller copies for far away: without them every distant wall sparkles.
+    for k in 'ano': open(f'{O}/{n}_{k}.png.import','w').write('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=true\ncompress/normal_map=%d\nmipmaps/generate=true\ndetect_3d/compress_to=0\n'%(1 if k=='n' else 2))
 mix=lambda a,b,t:np.array(a)*(1-t[...,None])+np.array(b)*t[...,None]
-# wood: long fibres along x, knots, cracks
-f=noise(3,400,1.0,14,1); g=noise(2,40,1.2,9,1); w=noise(1,6,1.5); ring=np.sin((np.mgrid[0:N,0:N][0]/N*2*np.pi*9)+w*1.5+g*.8); crack=sm(1.55,2.3,noise(4,120,.7,30,1))
-h=f*.35+ring*.35-crack*2.2; t=sm(-1.6,1.6,f*.6+ring*.5+w*.5); save('wood',mix((.30,.20,.125),(.66,.49,.32),t)*(1-.72*crack[...,None]),h,.78+.1*f*.3-.05*ring,0,1.5,1-.6*crack)
+# wood: fine fibres along x, soft year rings, a few thin cracks
+f=noise(10,480,.75,14,1); g=noise(2,40,1.2,9,1); w=noise(1,6,1.5); broad=noise(1,30,1.1,8,1); ring=np.sin((np.mgrid[0:N,0:N][0]/N*2*np.pi*22)+w*1.8+g*1.1); crack=sm(2.1,2.9,noise(8,160,.7,34,1))
+h=f*.32+ring*.14-crack*1.5; t=sm(-2.4,2.4,f*.55+ring*.35+broad*.7); save('wood',mix((.36,.245,.15),(.62,.46,.30),t)*(1-.6*crack[...,None]),h,.80+.05*f*.3-.03*ring,0,1.1,1-.5*crack)
 # stone: pits, chips, stains
-a=noise(2,500,1.15); b=noise(1,12,1.4); pit=sm(1.3,2.4,noise(20,160,.6)); save('stone',(mix((.47,.44,.39),(.72,.68,.60),sm(-2,2,a*.7+b*.6))*(1-.35*pit[...,None])+.05*sm(.8,2,noise(3,30,1.2))[...,None]*np.array([-.5,.2,-.8])),a*.8-pit*1.6,.88-.08*sm(0,2,b),0,1.4,1-.5*pit)
+a=noise(2,500,1.15); b=noise(1,12,1.4); pit=sm(1.3,2.4,noise(20,160,.6)); save('stone',(mix((.47,.44,.39),(.72,.68,.60),sm(-2,2,a*.7+b*.6))*(1-.35*pit[...,None])+.05*sm(.8,2,noise(3,30,1.2))[...,None]*np.array([-.5,.2,-.8])),gaussian_filter(a,.8,mode='wrap')*.6-gaussian_filter(pit,1.,mode='wrap')*1.2,.88-.08*sm(0,2,b),0,1.2,1-.5*pit)
 # iron: hammered, rust in the hollows
 d1,d2,_=vor(260,3); ham=-np.exp(-(d1/26)**2); s=noise(3,480,1.0); ru=sm(.4,1.7,noise(2,60,1.1)+s*.35); scr=sm(1.7,2.6,noise(6,400,.6,40,1))
 save('iron',mix(mix((.30,.31,.33),(.52,.53,.55),sm(-1.5,2,s))+.18*scr[...,None],(.34,.17,.085),ru*.75),ham*2.6+s*.22+ru*.35,.42+.42*ru-.12*scr,.95-.75*ru,1.)

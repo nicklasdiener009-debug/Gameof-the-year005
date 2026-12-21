@@ -183,11 +183,15 @@ emit("castle", C)
 Y = Mesh(); Pp, Sz, Rr = [], [], []
 for gx_ in np.arange(-13, 15, .56):
     for gz_ in np.arange(-15, 12.5, .50):
-        px, pz = gx_+rng.uniform(-.08, .08)+.28*(round(gz_/.5) % 2), gz_+rng.uniform(-.07, .07); d = math.hypot(px*.62, (pz+1)*.8)
-        if abs(px-wx) < 1.75 and pz < .4 or rng.random() < np.clip((d-6.5)/4.2, .02, 1) and abs(px-1) > 1.9: continue
-        Pp.append((px, -.030+rng.uniform(-.007, .007), pz)); Sz.append((rng.uniform(.47, .57), .14, rng.uniform(.42, .50))); Rr.append(rot(rng.uniform(-.02, .02), rng.uniform(-.09, .09), rng.uniform(-.02, .02)))
+        px, pz = gx_+rng.uniform(-.02, .02)+.28*(round(gz_/.5) % 2), gz_+rng.uniform(-.018, .018); d = math.hypot(px*.62, (pz+1)*.8)
+        if abs(px-wx) < 3.25 and pz < .4 or rng.random() < np.clip((d-6.5)/4.2, .02, 1) and abs(px-1) > 1.9: continue
+        Pp.append((px, -.052+rng.uniform(-.006, .006), pz)); Sz.append((rng.uniform(.46, .52), .14, rng.uniform(.41, .46))); Rr.append(rot(rng.uniform(-.012, .012), rng.uniform(-.035, .035), rng.uniform(-.012, .012)))
 Y.box("paver", Sz, Pp, np.stack(Rr), bevel=.045, jitter=.016, var=.26); emit("paving", Y, dirt=None, tile=7)
-V = Mesh(); [masonry(V, -sz-4.6, -sz+13., -.9, .28, 0, .5, R=sideR, o=(wx+s_*1.55, 0, 0), h=.34, w=.7) for s_ in (-1, 1)]; emit("channel", V, dirt=None)
+V = Mesh(); [masonry(V, -sz-4.6, -sz+13., -.9, .28, 0, .5, R=sideR, o=(wx+s_*1.55, 0, 0), h=.34, w=.7) for s_ in (-1, 1)]
+# The land falls to the bed between 2 and 1 m from the middle of the wall: broad slabs lie over that.
+for s_ in (-1, 1):
+    for z in np.arange(-17.2, .2, 1.1): V.box("stone", (1.5, .22, 1.05), (wx+s_*2.45, -.075+rng.uniform(-.008, .008), z), rot(0, rng.uniform(-.015, .015), 0), bevel=.05, jitter=.02)
+emit("channel", V, dirt=None)
 
 # ---- what the player bumps into: low corner, high corner, in metres
 SOLID = [((X0-.3, 0, Z0-.3), (X1+.3, 4, Z0+.3)), ((X0-.3, 0, Z0), (X0+.3, 4, Z1-1.2)), ((X1-.3, 0, Z0), (X1+.3, 4, Z0+4.7))]
@@ -196,6 +200,7 @@ SOLID += [((-11., 0, -1.9), (-10.2, 1, -1.3)), ((-12.25, 0, -1.65), (-11.35, .7,
 SOLID += [((x-.15, 0, sz-1.2), (x+.15, sy, sz+1.2)) for x in (-2.6, 2.4, 6.4)] + [((x-.15, 0, sz-.25), (x+.15, sy-2, sz+.25)) for x in (3.2, 5.4)]
 SOLID += [((-.4+s_*.95-.2, 0, z-.2), (-.4+s_*.95+.2, 5, z+.2)) for s_ in (-1, 1) for z in (-2.45, -.35)]
 SOLID += [((.75, 0, hz-.6), (1.15, 2.5, hz+.6)), ((hp[0]-.45, 0, hz-.58), (hp[0]+.7, 1.0, hz+.58)), ((wx-2.5, -1, sz-3.3), (wx+2., 5.8, sz+3.3)), ((wx-1.8, -1, sz-13.6), (wx-1.3, .3, .3)), ((wx+1.3, -1, sz-13.6), (wx+1.8, .3, .3))]
+SOLID += [((wx+s_*2.45-.75, -1, -17.7), (wx+s_*2.45+.75, .03, .2)) for s_ in (-1, 1)]
 SOLID += [((-3.7, 0, 4.75), (11.8, 1.12, 6.05)), ((3.1, 0, .05), (6.7, 1.2, 1.4))] + [((6.6+k, max(0, .3+.45*k-.4) if k > 4 else 0, .6+.19*k-.7), (7.6+k, 1.7+.45*k, .8+.19*k+.7)) for k in range(10)]
 SOLID += [((-3.2-k*.5-.65, 0, 4.75-k*.635-.7), (-3.2-k*.5+.15, 1.12, 4.75-k*.635+.1)) for k in range(10)] + [((-11.6+k*.52-.2, 0, 8.6-k*.22-.75), (-11.6+k*.52+.72, 1.1, 8.6-k*.22+.6)) for k in range(10)]
 SOLID += [((-12.9, 0, 1.4), (-10.7, 1.6, 2.8)), ((5.0, 0, 6.7), (7.8, .95, 7.9)), ((3.9, 0, 6.9), (5.1, .7, 7.8)), ((2.2, 0, -8.4), (4.4, 1.7, -7.1)), ((.2, 0, -7.6), (3.0, .7, -5.6)), ((10.7, 0, 1.4), (12.5, .55, 3.0)), ((-18.1, 0, -1.9), (-14.7, 1.3, .8))]

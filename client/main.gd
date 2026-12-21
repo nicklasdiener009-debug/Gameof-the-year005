@@ -2,6 +2,9 @@ extends Node3D
 ## Puts the areas together. Each area works in its own folder and scene; this file only
 ## connects them. An area never reaches into another one: they share `Core.frame`.
 
+## The middle of the yard on the map.
+const YARD := Vector3(1769.6, 114.0, -2040.0)
+
 ## "yard", or "test" for the bare land that tests use.
 @export var place := "yard"
 
@@ -17,9 +20,13 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	if place == "yard":
-		add_child(preload("res://yard/yard.tscn").instantiate())
+		var yard: Node3D = preload("res://yard/yard.tscn").instantiate()
+		yard.position = YARD
+		add_child(yard)
 		if not "draws_land" in world:
-			add_child(preload("res://yard/waiting_land.gd").new())
+			var land: Node3D = preload("res://yard/waiting_land.gd").new()
+			land.position = YARD
+			add_child(land)
 	# The world draws the land around my eyes.
 	if "focus" in world:
 		world.set("focus", player.get("camera"))

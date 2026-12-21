@@ -62,8 +62,8 @@ func _step(delta: float) -> void:
 	var speed := (feet - _feet) / delta if delta > 0.0 else Vector3.ZERO
 	_feet = feet
 	_eyes.follow(feet, speed, true, 0.0, delta)
-	_camera.position = feet + Vector3.UP * (1.66 + _eyes.sway.y)
-	_camera.look_at(_at(_time, 2))
+	_camera.position = $Main.YARD + feet + Vector3.UP * (1.66 + _eyes.sway.y)
+	_camera.look_at($Main.YARD + _at(_time, 2))
 	_camera.position += _camera.basis.x * _eyes.sway.x
 
 
