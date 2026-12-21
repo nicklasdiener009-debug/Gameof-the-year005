@@ -1,1 +1,14 @@
-//! The headless program.
+//! The headless server (docs/plan/INTERFACES.md section 5). `server.rs` holds one world
+//! and its connections, `guest.rs` what one client may send and see, `game.rs` what is
+//! saved, `run.rs` the clock, `program.rs` the command line.
+
+mod files;
+mod game;
+mod guest;
+pub mod program;
+mod run;
+mod server;
+
+pub use game::{Entry, Game};
+pub use run::{run, Speed, Stop};
+pub use server::{Options, Server};

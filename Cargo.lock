@@ -349,8 +349,10 @@ version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
+ "ff-building",
  "ff-content",
  "ff-net",
+ "ff-players",
  "ff-protocol",
  "ff-save",
  "ff-terrain",
