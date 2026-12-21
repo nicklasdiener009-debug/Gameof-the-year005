@@ -22,28 +22,27 @@ TARGET = CLIENT.parent / "target"
 # Folder of the crate, and the name of its library.
 LIBRARIES = {"link": "ff_link", "factory/rust": "ff_draw", "world/native": "ff_land"}
 TARGETS = {
-    "linux": (["x86_64-unknown-linux-gnu"], "lib{}.so"),
-    "windows": (["x86_64-pc-windows-gnu"], "{}.dll"),
-    "mac": (["aarch64-apple-darwin", "x86_64-apple-darwin"], "lib{}.dylib"),
+    "linux": ("x86_64-unknown-linux-gnu", "lib{}.so"),
+    "windows": ("x86_64-pc-windows-gnu", "{}.dll"),
+    # One library for both kinds of Mac; cargo-zigbuild puts the two together.
+    "mac": ("universal2-apple-darwin", "lib{}.dylib"),
 }
 
 
 def build(folder, name, target, debug, here):
-    triples, pattern = TARGETS[target]
+    triple, pattern = TARGETS[target]
     kind = "debug" if debug else "release"
-    for triple in triples:
-        command = ["cargo", "build" if target == here else "zigbuild", "--quiet"]
-        command += [] if debug else ["--release"]
-        # Without a target Cargo reuses what tests and editors already built.
-        command += [] if target == here else ["--target", triple]
-        subprocess.run(command, cwd=CLIENT / folder, check=True)
-        made = Path(os.environ.get("CARGO_TARGET_DIR", TARGET / folder.replace("/", "-")))
-        made = made / ("" if target == here else triple) / kind / pattern.format(name)
-        suffix = f".{triple.split('-')[0]}" if target == "mac" and target != here else ""
-        out = CLIENT / "bin" / (target + suffix)
-        out.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(made, out / pattern.format(name))
-        print(f"{out.relative_to(CLIENT)}/{pattern.format(name)}")
+    command = ["cargo", "build" if target == here else "zigbuild", "--quiet"]
+    command += [] if debug else ["--release"]
+    # Without a target Cargo reuses what tests and editors already built.
+    command += [] if target == here else ["--target", triple]
+    subprocess.run(command, cwd=CLIENT / folder, check=True)
+    made = Path(os.environ.get("CARGO_TARGET_DIR", TARGET / folder.replace("/", "-")))
+    made = made / ("" if target == here else triple) / kind / pattern.format(name)
+    out = CLIENT / "bin" / target
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(made, out / pattern.format(name))
+    print(f"{out.relative_to(CLIENT)}/{pattern.format(name)}")
 
 
 def main():
