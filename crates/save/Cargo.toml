@@ -9,8 +9,5 @@ workspace = true
 
 [dependencies]
 ff-base = { path = "../base" }
-ff-content = { path = "../content" }
-ff-api = { path = "../api" }
-ff-world = { path = "../world" }
 zstd = "0.13"
 crc32fast = "1"
