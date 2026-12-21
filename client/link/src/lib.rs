@@ -101,7 +101,6 @@ struct Running {
     core: Local,
     scene: Scene,
     tool: Tool,
-    look: Option<Look>,
     proposal: Option<Proposal>,
     part: f64,
 }
@@ -122,7 +121,7 @@ impl Link {
             Ok(content) => {
                 let core = Local::new(content);
                 let (scene, tool) = (Scene::default(), Tool::default());
-                self.run = Some(Running { core, scene, tool, look: None, proposal: None, part: 0.0 });
+                self.run = Some(Running { core, scene, tool, proposal: None, part: 0.0 });
                 GString::new()
             }
             Err(e) => GString::from(e.as_str()),
@@ -161,6 +160,7 @@ impl Link {
                 }
                 Note::Gone { entity } => {
                     run.scene.remove(entity);
+                    run.tool.forget(entity);
                     gone.push(i64::from(entity.0));
                     events.push(&vdict! { "what" => "removed", "entity" => i64::from(entity.0) });
                 }
@@ -194,9 +194,10 @@ impl Link {
             "junction" => c.find_transport(&id).map(|id| Choice::Block(BuildKind::Junction { id })),
             "structure" => c.find_structure(&id).map(|id| Choice::Block(BuildKind::Structure { id })),
             "line" => c.find_transport(&id).map(Choice::Line),
-            _ => return false,
+            _ => None,
         };
         let found = choice.is_some() || kind.is_empty();
+        run.proposal = None;
         run.tool.choose(choice);
         found
     }
@@ -238,19 +239,18 @@ impl Link {
     fn look(&mut self, eye: Vector3, direction: Vector3) -> VarDictionary {
         let Some(run) = &mut self.run else { return VarDictionary::new() };
         let (eye, d) = (mm(eye), mm(direction.normalized()).map(|v| v / 1000.0));
-        run.look = run.scene.aim(&run.core.land, eye, d, 30_000.0).map(|hit| Look { eye, way: d, hit });
+        let hit = run.scene.aim(&run.core.land, eye, d, ff_hands::REACH);
+        let look = Look { eye, way: d, hit };
         let mut out = vdict! { "entity" => 0 };
-        let Some(look) = &run.look else {
-            run.proposal = None;
-            return out;
-        };
-        if let Some(entity) = look.hit.entity {
-            out.set("entity", i64::from(entity.0));
+        if let Some(hit) = &look.hit {
+            if let Some(entity) = hit.entity {
+                out.set("entity", i64::from(entity.0));
+            }
+            let p = hit.point;
+            out.set("point", Vector3::new(p[0] as f32, p[1] as f32, -p[2] as f32) * 0.001);
+            out.set("distance", hit.distance / 1000.0);
         }
-        let p = look.hit.point;
-        out.set("point", Vector3::new(p[0] as f32, p[1] as f32, -p[2] as f32) * 0.001);
-        out.set("distance", look.hit.distance / 1000.0);
-        run.proposal = run.tool.propose(&run.core.content, &run.core.land, &run.scene, look);
+        run.proposal = run.tool.propose(&run.core.content, &run.core.land, &run.scene, &look);
         if let Some(p) = &run.proposal {
             out.set("ghost", &run.ghost(p));
         }
@@ -425,7 +425,12 @@ impl Running {
                 out.set("why", word(&why));
             }
             // Only a point on the way: nothing to refuse yet.
-            None => out.set("ok", true),
+            None => {
+                out.set("ok", !p.folded);
+                if p.folded {
+                    out.set("why", "turns_back");
+                }
+            }
         }
         out.set("final", p.command.is_some());
         out

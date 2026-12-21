@@ -31,6 +31,12 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not in_control:
 		return
+	# Without a menu yet, Esc lets the mouse go and a click takes it back.
+	if event.is_action_pressed("menu") and not _filming:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.is_pressed() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not _filming:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		hands.call("wait_for_release")
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		turn_by(-motion.relative.x * LOOK, -motion.relative.y * LOOK)

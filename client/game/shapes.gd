@@ -23,6 +23,13 @@ static func of(thing: Dictionary, grow := 0.0) -> ArrayMesh:
 				var part := Vector3(size.x, size.y / 10.0, size.z / 10.0)
 				_box(tool, Transform3D(Basis.IDENTITY,
 						Vector3(0, part.y * (i + 0.5), size.z / 2.0 - part.z * (i + 0.5))), part + Vector3.ONE * grow)
+		elif (thing.id as String).contains("door"):
+			for x: float in [-1.0, 1.0]:
+				var post := Vector3((size.x - 2.0) / 2.0, size.y, size.z)
+				_box(tool, Transform3D(Basis.IDENTITY, Vector3(x * (size.x - post.x) / 2.0, size.y / 2.0, 0)),
+						post + Vector3.ONE * grow)
+			_box(tool, Transform3D(Basis.IDENTITY, Vector3(0, (size.y + 3.0) / 2.0, 0)),
+					Vector3(2.0, size.y - 3.0, size.z) + Vector3.ONE * grow)
 		else:
 			_box(tool, Transform3D(Basis.IDENTITY, Vector3(0, size.y / 2.0, 0)), size + Vector3.ONE * grow)
 	return tool.commit()

@@ -22,20 +22,9 @@ pub enum Note {
     Refused { why: Refusal },
 }
 
-/// The content of the game, with floors and stairs added as long as it has none.
+/// The content of the game.
 pub fn content() -> Result<Content, String> {
-    let mut files: BTreeMap<String, Vec<u8>> = FILES.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect();
-    let bare = Content::from_files(&files)?;
-    if bare.find_structure("plank_floor").is_some() {
-        return Ok(bare);
-    }
-    let extra = include_str!("../extra.json");
-    // One list per kind: cut out by the names of the two lists.
-    let (structures, unlocks) = extra.split_once("\"unlocks\":").ok_or("extra.json: no unlocks")?;
-    let list = |s: &str| s[s.find('[').unwrap_or(0)..=s.rfind(']').unwrap_or(0)].as_bytes().to_vec();
-    files.insert("structures/standin.json".into(), list(structures));
-    files.insert("unlocks/standin.json".into(), list(unlocks));
-    Content::from_files(&files)
+    Content::from_files(&FILES.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect())
 }
 
 pub struct Local {

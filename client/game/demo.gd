@@ -68,7 +68,7 @@ func _play() -> void:
 
 	# Stairs and an upper floor, then up there and a jump down.
 	await _walk_to(Vector3(12, 0, 2))
-	_hands.hold("structure", _known(["timber_stairs", "plank_stairs"]))
+	_hands.hold("structure", "timber_stairs")
 	await _press("build_rotate", 3)
 	await _look_at(Vector3(12, 0, -4))
 	await _click()
@@ -93,7 +93,7 @@ func _play() -> void:
 	await _look_at(Vector3(0, 0, -9))
 	await _picture("7-from-above")
 	await _wait(1.0)
-	await _walk_to(Vector3(7, 0, -8), true)
+	await _walk_to(Vector3(9.2, 0, -14), true)
 	await _wait(0.6)
 
 	# Up the hill, then back to take a machine away with its belt.
@@ -135,14 +135,6 @@ func _expect(good: bool, what: String) -> void:
 
 func _count(kind: String) -> int:
 	return Core.things.values().filter(func(t: Dictionary) -> bool: return t.kind == kind).size()
-
-
-## The first of these that exists.
-func _known(ids: Array[String]) -> String:
-	for thing in Core.catalogue():
-		if thing.id in ids:
-			return thing.id
-	return ids[0]
 
 
 ## Place of a belt port of something built.
