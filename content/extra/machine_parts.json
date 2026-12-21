@@ -1,0 +1,1603 @@
+{
+ "note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
+ "parts": [
+  {
+   "id": "broad_cutter",
+   "stage": "settlement",
+   "slot": "tool",
+   "fits": [
+    "shaping_bench",
+    "joiner_bench",
+    "mill",
+    "weaving_shed",
+    "grand_workshop",
+    "printing_house",
+    "carving_shop",
+    "masters_hall"
+   ],
+   "effects": {
+    "speed_pct": 135,
+    "power_pct": 150
+   }
+  },
+  {
+   "id": "fine_cutter",
+   "stage": "settlement",
+   "slot": "tool",
+   "fits": [
+    "shaping_bench",
+    "joiner_bench",
+    "mill",
+    "weaving_shed",
+    "grand_workshop",
+    "printing_house",
+    "carving_shop",
+    "masters_hall"
+   ],
+   "effects": {
+    "free_run_every": 10,
+    "speed_pct": 75
+   }
+  },
+  {
+   "id": "thick_lining",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "hearth",
+    "kiln",
+    "crucible",
+    "blast_works"
+   ],
+   "effects": {
+    "free_run_every": 10,
+    "speed_pct": 75
+   }
+  },
+  {
+   "id": "strong_draught",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "hearth",
+    "kiln",
+    "crucible",
+    "blast_works"
+   ],
+   "effects": {
+    "speed_pct": 140,
+    "power_pct": 135,
+    "by_product_pct": 150
+   }
+  },
+  {
+   "id": "fine_sieve",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "free_run_every": 10,
+    "speed_pct": 75
+   }
+  },
+  {
+   "id": "quick_paddle",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "speed_pct": 135,
+    "power_pct": 150
+   }
+  },
+  {
+   "id": "strong_yoke",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "mine_head_1",
+    "mine_head_2",
+    "mine_head_3",
+    "foresters_lodge",
+    "farmstead",
+    "pasture",
+    "water_intake",
+    "oil_well"
+   ],
+   "effects": {
+    "speed_pct": 135,
+    "power_pct": 125,
+    "supply": [
+     {
+      "item": "fodder",
+      "per_min": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "light_yoke",
+   "stage": "walls",
+   "slot": "tool",
+   "fits": [
+    "mine_head_1",
+    "mine_head_2",
+    "mine_head_3",
+    "foresters_lodge",
+    "farmstead",
+    "pasture",
+    "water_intake",
+    "oil_well"
+   ],
+   "effects": {
+    "speed_pct": 75,
+    "power_pct": 60
+   }
+  },
+  {
+   "id": "catch_tray",
+   "stage": "windows",
+   "slot": "tool",
+   "fits": [
+    "mill",
+    "kiln",
+    "crucible",
+    "blast_works",
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "by_product_pct": 200,
+    "speed_pct": 90
+   }
+  },
+  {
+   "id": "lean_tray",
+   "stage": "windows",
+   "slot": "tool",
+   "fits": [
+    "mill",
+    "kiln",
+    "crucible",
+    "blast_works",
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "by_product_pct": 50,
+    "power_pct": 125
+   }
+  },
+  {
+   "id": "master_cutter",
+   "stage": "voices",
+   "slot": "tool",
+   "fits": [
+    "shaping_bench",
+    "joiner_bench",
+    "mill",
+    "weaving_shed",
+    "grand_workshop",
+    "printing_house",
+    "carving_shop",
+    "masters_hall"
+   ],
+   "effects": {
+    "free_run_every": 6,
+    "speed_pct": 60,
+    "power_pct": 120
+   }
+  },
+  {
+   "id": "hot_mantle",
+   "stage": "voices",
+   "slot": "tool",
+   "fits": [
+    "hearth",
+    "kiln",
+    "crucible",
+    "blast_works"
+   ],
+   "effects": {
+    "speed_pct": 190,
+    "power_pct": 230,
+    "by_product_pct": 150
+   }
+  },
+  {
+   "id": "cooling_coil",
+   "stage": "voices",
+   "slot": "tool",
+   "fits": [
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "free_run_every": 6,
+    "speed_pct": 70,
+    "supply": [
+     {
+      "item": "water",
+      "per_min": 200
+     }
+    ]
+   }
+  },
+  {
+   "id": "star_grinder",
+   "stage": "heavens",
+   "slot": "tool",
+   "fits": [
+    "shaping_bench",
+    "joiner_bench",
+    "mill",
+    "weaving_shed",
+    "grand_workshop",
+    "printing_house",
+    "carving_shop",
+    "masters_hall",
+    "hearth",
+    "kiln",
+    "crucible",
+    "blast_works",
+    "boiling_vat",
+    "still"
+   ],
+   "effects": {
+    "free_run_every": 5,
+    "speed_pct": 45,
+    "power_pct": 170
+   }
+  },
+  {
+   "id": "brisk_gears",
+   "stage": "walls",
+   "slot": "drive",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "speed_pct": 145,
+    "power_pct": 165
+   }
+  },
+  {
+   "id": "patient_gears",
+   "stage": "walls",
+   "slot": "drive",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "speed_pct": 75,
+    "power_pct": 55,
+    "max_setting_pct": 150
+   }
+  },
+  {
+   "id": "greased_drive",
+   "stage": "walls",
+   "slot": "drive",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "speed_pct": 150,
+    "power_pct": 120,
+    "supply": [
+     {
+      "item": "axle_grease",
+      "per_min": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "racing_gears",
+   "stage": "voices",
+   "slot": "drive",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "speed_pct": 190,
+    "power_pct": 250,
+    "key_part_pull_pct": 60
+   }
+  },
+  {
+   "id": "jewelled_drive",
+   "stage": "heavens",
+   "slot": "drive",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "power_pct": 65,
+    "supply": [
+     {
+      "item": "amber_oil",
+      "per_min": 10
+     }
+    ]
+   }
+  },
+  {
+   "id": "stone_bed",
+   "stage": "windows",
+   "slot": "mount",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "power_pct": 75,
+    "speed_pct": 90
+   }
+  },
+  {
+   "id": "locked_hub",
+   "stage": "windows",
+   "slot": "mount",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "key_part_pull_pct": 200,
+    "speed_pct": 90
+   }
+  },
+  {
+   "id": "open_hub",
+   "stage": "windows",
+   "slot": "mount",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "speed_pct": 120,
+    "key_part_pull_pct": 50
+   }
+  },
+  {
+   "id": "deep_hopper",
+   "stage": "windows",
+   "slot": "mount",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "buffer_pct": 400,
+    "power_pct": 115
+   }
+  },
+  {
+   "id": "hub_bell",
+   "stage": "voices",
+   "slot": "mount",
+   "fits": [
+    "hearth",
+    "shaping_bench",
+    "mill",
+    "kiln",
+    "joiner_bench",
+    "weaving_shed",
+    "mine_head_1",
+    "foresters_lodge",
+    "farmstead",
+    "crucible",
+    "boiling_vat",
+    "cooperage",
+    "grand_workshop",
+    "mine_head_2",
+    "pasture",
+    "water_intake",
+    "still",
+    "printing_house",
+    "oil_well",
+    "blast_works",
+    "carving_shop",
+    "masters_hall",
+    "mine_head_3"
+   ],
+   "effects": {
+    "bell": true,
+    "power_pct": 120
+   }
+  },
+  {
+   "id": "choke_plate",
+   "stage": "walls",
+   "slot": "works",
+   "fits": [
+    "horse_mill",
+    "coal_engine",
+    "oil_engine",
+    "great_engine"
+   ],
+   "effects": {
+    "output_pct": 70,
+    "fuel_time_pct": 175
+   }
+  },
+  {
+   "id": "forced_draught",
+   "stage": "walls",
+   "slot": "works",
+   "fits": [
+    "horse_mill",
+    "coal_engine",
+    "oil_engine",
+    "great_engine"
+   ],
+   "effects": {
+    "output_pct": 145,
+    "fuel_time_pct": 58
+   }
+  },
+  {
+   "id": "storm_sails",
+   "stage": "windows",
+   "slot": "works",
+   "fits": [
+    "windmill"
+   ],
+   "effects": {
+    "min_w_pct": 20,
+    "max_w_pct": 170
+   }
+  },
+  {
+   "id": "reefed_sails",
+   "stage": "windows",
+   "slot": "works",
+   "fits": [
+    "windmill"
+   ],
+   "effects": {
+    "min_w_pct": 170,
+    "max_w_pct": 80
+   }
+  }
+ ],
+ "slots": [
+  {
+   "machine": "hearth",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "hearth",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      300,
+      100,
+      150
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      300,
+      250,
+      150
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "hearth",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "shaping_bench",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "shaping_bench",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      250,
+      100,
+      200
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      250,
+      250,
+      200
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "shaping_bench",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "mill",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "mill",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      200
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      350,
+      250,
+      200
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mill",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "kiln",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "kiln",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      300,
+      100,
+      150
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      300,
+      250,
+      150
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "kiln",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "joiner_bench",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "joiner_bench",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "joiner_bench",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "weaving_shed",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "weaving_shed",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "weaving_shed",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "mine_head_1",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      -200
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_1",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      200
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      350,
+      250,
+      200
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_1",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "foresters_lodge",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      -250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "foresters_lodge",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "foresters_lodge",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "farmstead",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      600,
+      100,
+      -300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "farmstead",
+   "slot": "drive",
+   "from_tier": 1,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      600,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      600,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "farmstead",
+   "slot": "mount",
+   "from_tier": 2
+  },
+  {
+   "machine": "horse_mill",
+   "slot": "works",
+   "from_tier": 0
+  },
+  {
+   "machine": "crucible",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "crucible",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      550,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      550,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "crucible",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "boiling_vat",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      -400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "boiling_vat",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      400
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "boiling_vat",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "cooperage",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      350,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "cooperage",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "grand_workshop",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "grand_workshop",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      1100,
+      100,
+      400
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      1100,
+      250,
+      400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "grand_workshop",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "mine_head_2",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      -250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_2",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      350,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      350,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_2",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "pasture",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      800,
+      100,
+      -400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "pasture",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      800,
+      100,
+      400
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      800,
+      250,
+      400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "pasture",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "water_intake",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      -250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "water_intake",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      500,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "water_intake",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "windmill",
+   "slot": "works",
+   "from_tier": 0
+  },
+  {
+   "machine": "coal_engine",
+   "slot": "works",
+   "from_tier": 0
+  },
+  {
+   "machine": "still",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      750,
+      250,
+      -400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "still",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      750,
+      100,
+      400
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      750,
+      250,
+      400
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "still",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "printing_house",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "printing_house",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      600,
+      100,
+      350
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      600,
+      250,
+      350
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "printing_house",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "oil_well",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      -300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "oil_well",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      500,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "oil_well",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "oil_engine",
+   "slot": "works",
+   "from_tier": 0
+  },
+  {
+   "machine": "blast_works",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "blast_works",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      1500,
+      100,
+      650
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      1500,
+      250,
+      650
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "blast_works",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "carving_shop",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "carving_shop",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      500,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "carving_shop",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "masters_hall",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "masters_hall",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      1900,
+      100,
+      750
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      1900,
+      250,
+      750
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "masters_hall",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "mine_head_3",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      -300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_3",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "mine_head_3",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "great_engine",
+   "slot": "works",
+   "from_tier": 0
+  }
+ ]
+}

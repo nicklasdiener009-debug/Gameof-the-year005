@@ -1,11 +1,28 @@
-# Look and sound
+# Look
 
-Status: proposal, 2026-12-21, for PC. Picture: [look.png](look/look.jpg), a sketch in simple shapes and not from the game engine. Free assets: [assets.csv](assets.csv), what is missing: [assets-gaps.md](assets-gaps.md).
+Status: working choice, 2026-12-21. More detailed and customizable than the first sketch, which it replaces.
+Pictures: [forge yard](look/style-forge-yard.jpg) and [what players can change](look/customization.jpg), both still images rendered in Godot 4.8 from our own scripts. Related: [customization](CUSTOMIZE.md), [characters](CHARACTERS.md), [machine shapes](shapes/SHAPES.md), [sound](SOUND.md), free assets in [assets.csv](assets.csv) with [what is missing](assets-gaps.md).
 
 ## In one line
-A bright, hand-built medieval toy world: simple shapes, flat colours, warm evening light, and machines whose moving parts you can follow with your eyes.
+A detailed, hand-built medieval world of worn oak, cut stone and wrought iron, where you can follow every gear, shaft and flame with your eyes.
 
-Why: it stays readable with thousands of machines, it is cheap to draw, small teams can make it, and it matches the free assets.
+- **Home world:** readable daylight, warm evenings. You must be able to read your factory at a glance.
+- **Expeditions and raids at night:** darker and grittier. Mist, wet stone, torchlight, few colours besides the loot. Same models and materials, other light and weather.
+
+## Materials
+
+| Material | Looks like | Used for |
+|---|---|---|
+| Oak: worn, pale, dark | strong grain, rounded edges, paler where hands and ropes rub | posts, wheels, belts |
+| Stone: grey, sand, dark | separate blocks with worn edges, a little moss | bases, walls, paving |
+| Brick | smaller blocks, soot near fire | furnaces, chimneys |
+| Wrought iron | dark, hammered, a little rust | straps, bolts, chains, gear rims |
+| Steel and brass | brighter, scratched | blades and armour, bearings and trim |
+| Plaster, leather, cloth, shingle | stained, stitched, layered | walls, bellows, banners, roofs |
+
+- Texture density: about 512 pixels a metre near the player's hands, 256 elsewhere.
+- Wear lies in the shared textures. Tint and dirt come from colours stored in the model, so one material serves many machines.
+- All textures come from our own script, so there is no licence to track.
 
 ## Readable at three distances
 
@@ -15,7 +32,7 @@ Why: it stays readable with thousands of machines, it is cheap to draw, small te
 | Middle, up to 200 m | what kind of machine, is it running | roof colour, signal arm, smoke |
 | Far | whose site, is it in trouble | outline, banners, state of the walls, signal fire once a team has one |
 
-- **Roof colour = kind.** Straw: digs or drives. Slate: fire and metal. Green: wood and cloth. Clay tile: assembles or stores.
+- **Roof colour = kind.** Straw: digs or drives. Slate: fire and metal. Green shingle: wood and cloth. Clay tile: assembles or stores. These four stay the same in every style a player picks.
 - **Signal arm = state.** Up working, level waiting for goods, down blocked, no arm and a lamp when there is no power. The position says it, so colour-blind players can read it too.
 - **Motion = truth.** A gear turns only when the simulation says so, at the real speed.
 - **Machines have their own outline:** tall chimney, big wheel, crane, drum. No two common machines share one.
@@ -52,12 +69,14 @@ Main reference: 1920 by 1080, 60 frames a second, 8 GB of video memory. In the N
 
 | Thing | Limit |
 |---|---|
-| Common machine: near / middle / far | 800 / 200 / 40 triangles |
-| Belt piece, good on a belt | 100, 60 (12 beyond 60 m, painted on beyond 150 m) |
+| Machine: up to 25 m / 70 m / 200 m / further | 12,000 / 2,500 / 400 / 40 triangles |
+| Belt per metre, same distances | 300 / 60 / 12 / 2 triangles |
+| A good on a belt | 60 (12 beyond 60 m, painted on beyond 150 m) |
+| A character: near / far | 25,000 with armour / 3,000 |
 | Triangles in view | 3 million |
 | Draw calls | 1,500 |
 | Materials for all machines together | 4, sharing one colour sheet |
-| Lights that cast shadows | sun only; fires glow without shadows |
+| Lights that cast shadows | the sun and the 4 nearest fires; the others only glow |
 
 Rules that make this work:
 1. **Many copies, one call.** All machines of one kind on one 128 m tile are drawn together. Godot's manual says such a group is [always or never drawn as a whole](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html), so groups must stay per tile.
@@ -65,15 +84,7 @@ Rules that make this work:
 3. **Far sites become one simple shape** each, [swapped by distance](https://docs.godotengine.org/en/stable/tutorials/3d/visibility_ranges.html).
 4. Belts scroll their surface; the goods on them come from the simulation.
 
-The sketch shows why rule 1 matters: about 100,000 triangles, but over 3,000 draw calls for eight buildings, because nothing in it is grouped. First test in the engine: 2,000 machines and 4,000 belts in one view.
-
-## Sound
-
-- **Your factory is the music.** Every machine kind has a short loop, and its rhythm follows its real speed. A healthy line sounds steady. A blocked one falls silent, and you hear the hole.
-- **Never thousands of sounds:** the nearest 24 machines play by themselves, the rest merge into one layer per site made from what is running there. Limit 48 voices.
-- **Fear:** blows on your wall, later in the game an alarm bell, horn for crossing into wild land, footsteps and armour before you see anyone. These are always louder than the factory.
-- **Fight sounds inform:** blocked, hit and out of breath each sound clearly different.
-- **Music is rare:** a new stage, a raid, evening, the ride home. Lute, fiddle, frame drum, low voices.
+**Estimate, not a measurement:** a site of 2,000 machines seen from inside, with about 6 machines within 25 m, 40 within 70 m, 300 within 200 m and the rest beyond, comes to roughly 330,000 triangles for the machines. The first forge yard picture used 1.5 million for one small yard, because nothing in it was simplified by distance. Real frame times have to be measured on a real graphics card; "Draw huge moving factories smoothly" is the work that does so.
 
 ## Assets
 

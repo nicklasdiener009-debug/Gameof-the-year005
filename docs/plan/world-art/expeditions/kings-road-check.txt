@@ -1,0 +1,10 @@
+
+Map 3, the king's road
+ok    every start reaches the toll bridge at least a minute before the wagons (wagons at 7:36, slowest player 164 s)
+ok    the wagons leave the map at 18:10, so there is time to get out
+ok    from every spot two possible exits lie within 90 s (89 s at worst)
+ok    solo: 12 groups of 1, nearest other start 210 m away
+ok    duo: 6 groups of 2, nearest other start 403 m away
+ok    squad: 4 groups of 4, nearest other start 373 m away
+ok    cover for an ambush within 45 m of every point of the road (39 m at worst)
+ALL RULES HOLD

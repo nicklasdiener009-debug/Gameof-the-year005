@@ -1,0 +1,31 @@
+{
+  "note": "Not confirmed. small_team_help false: every team pays the full price and builds at normal speed. From test-tools/team-size/README.md; plan_price_pct is this thread's addition.",
+  "small_team_help": true,
+  "sizes": [
+    {
+      "players": 1,
+      "delivery_pct": 30,
+      "build_time_pct": 50,
+      "plan_price_pct": 25
+    },
+    {
+      "players": 2,
+      "delivery_pct": 55,
+      "build_time_pct": 75,
+      "plan_price_pct": 50
+    },
+    {
+      "players": 3,
+      "delivery_pct": 80,
+      "build_time_pct": 90,
+      "plan_price_pct": 75
+    },
+    {
+      "players": 4,
+      "delivery_pct": 100,
+      "build_time_pct": 100,
+      "plan_price_pct": 100
+    }
+  ],
+  "counts_as_player_after_hours_in_stage": 3
+}
