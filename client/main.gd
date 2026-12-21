@@ -23,7 +23,11 @@ func _ready() -> void:
 		var yard: Node3D = preload("res://yard/yard.tscn").instantiate()
 		yard.position = YARD
 		add_child(yard)
-		if not "draws_land" in world:
+		if world.get("map_path") != null and FileAccess.file_exists(world.get("map_path")):
+			# Nothing grows on the paving, and the grass is short where one builds.
+			world.set("keep_clear", [Rect2(1755.6, -2056, 28.5, 29)] as Array[Rect2])
+			world.set("short_grass", [Rect2(1737, -2064, 64, 58)] as Array[Rect2])
+		else:
 			var land: Node3D = preload("res://yard/waiting_land.gd").new()
 			land.position = YARD
 			add_child(land)

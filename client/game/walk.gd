@@ -41,8 +41,15 @@ func _ready() -> void:
 	_camera.make_current()
 	if "focus" in $Main/World:
 		$Main/World.set("focus", _camera)
+	# When filming every frame counts, so the land comes first.
+	if $Main/World.has_method("is_open") and not $Main/World.map_path.is_empty() and FileAccess.file_exists($Main/World.map_path):
+		while not $Main/World.is_open():
+			OS.delay_msec(20)
+			$Main/World._process(0.0)
 	_feet = _at(0.0, 1)
 	_step(0.0)
+	while $Main/World.has_method("is_open") and $Main/World.is_open() and $Main/World.follow(200) > 0:
+		pass
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("--pictures="):
 			_pictures = word.trim_prefix("--pictures=")

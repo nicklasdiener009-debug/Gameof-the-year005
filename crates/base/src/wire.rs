@@ -47,11 +47,29 @@ pub trait Wire: Sized {
 
 pub struct Reader<'a> {
     rest: &'a [u8],
+    names: Option<&'a Renumber>,
 }
+
+/// For reading a save made with other content: for each kind of content id, what the
+/// save's number is today. `None` for things that no longer exist.
+#[derive(Clone, Default, Debug)]
+pub struct Renumber(pub BTreeMap<u8, Vec<Option<u16>>>);
 
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8]) -> Self {
-        Self { rest: bytes }
+        Self { rest: bytes, names: None }
+    }
+
+    /// Reads content ids as `names` says.
+    pub fn renumbered(bytes: &'a [u8], names: &'a Renumber) -> Self {
+        Self { rest: bytes, names: Some(names) }
+    }
+
+    /// Today's number of a content id.
+    pub fn content_id(&self, kind: u8, number: u16) -> Result<u16, Bad> {
+        let Some(names) = self.names else { return Ok(number) };
+        let today = names.0.get(&kind).and_then(|k| k.get(usize::from(number)));
+        today.copied().flatten().ok_or(Bad::Value)
     }
 
     pub fn left(&self) -> usize {
@@ -228,10 +246,13 @@ impl<K: Wire + Ord, V: Wire> Wire for BTreeMap<K, V> {
         let mut map = BTreeMap::new();
         for _ in 0..n {
             let k = K::get(r)?;
-            if map.last_key_value().is_some_and(|(last, _)| *last >= k) {
+            // Renumbered keys may come in another order, but never twice.
+            if r.names.is_none() && map.last_key_value().is_some_and(|(last, _)| *last >= k) {
                 return Err(Bad::Value);
             }
-            map.insert(k, V::get(r)?);
+            if map.insert(k, V::get(r)?).is_some() {
+                return Err(Bad::Value);
+            }
         }
         Ok(map)
     }
@@ -247,10 +268,9 @@ impl<K: Wire + Ord> Wire for BTreeSet<K> {
         let mut set = BTreeSet::new();
         for _ in 0..n {
             let k = K::get(r)?;
-            if set.last().is_some_and(|last| *last >= k) {
+            if (r.names.is_none() && set.last().is_some_and(|last| *last >= k)) || !set.insert(k) {
                 return Err(Bad::Value);
             }
-            set.insert(k);
         }
         Ok(set)
     }
