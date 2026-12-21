@@ -1,0 +1,360 @@
+//! A client that breaks the rules on purpose. It speaks the protocol by itself and sends
+//! what the real client never would.
+
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_base::{Pos, Wire};
+use ff_net::{Channel, Connection, Event, Limits};
+use ff_protocol::{Answer, Answered, ClientMessage, Move, Opening, Reply, ServerMessage, Token};
+
+struct Cheat {
+    line: Connection,
+    opened: bool,
+    heard: Vec<ServerMessage>,
+    over: bool,
+}
+
+impl Cheat {
+    /// Opens the connection as everybody does.
+    fn new(s: &mut Stage) -> Self {
+        let address = s.server().invitation();
+        let (at, fingerprint) = address.split_once('#').unwrap();
+        let mut line = Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
+        line.send(Channel::Reliable, Opening::ours(s.content.hash).encode()).unwrap();
+        let mut new = Self { line, opened: false, heard: vec![], over: false };
+        new.until(s, "reply", |c| c.opened);
+        new
+    }
+
+    fn join(s: &mut Stage, name: &str, team: u16) -> Self {
+        let mut new = Self::new(s);
+        new.say(&hello(name, team, "a secret that is long enough"));
+        new.until(s, "welcome", |c| c.heard.iter().any(|m| matches!(m, ServerMessage::Bag { .. })));
+        new
+    }
+
+    fn say(&mut self, message: &ClientMessage) {
+        let (channel, bytes) = message.encode().unwrap();
+        let _ = self.line.send(channel, bytes);
+    }
+
+    fn command(&mut self, number: u32, command: PlayerCommand) {
+        self.say(&ClientMessage::Commands { list: vec![(number, command)] });
+    }
+
+    fn poll(&mut self) {
+        for event in self.line.poll() {
+            match event {
+                Event::Message { channel, bytes } if self.opened => {
+                    self.heard.push(ServerMessage::decode(channel, &bytes).unwrap());
+                }
+                Event::Message { bytes, .. } => self.opened = Reply::decode(&bytes).unwrap().refusal.is_none(),
+                Event::Disconnected { .. } => self.over = true,
+                Event::Connected => {}
+            }
+        }
+    }
+
+    #[track_caller]
+    fn until(&mut self, s: &mut Stage, what: &str, so: impl Fn(&Self) -> bool) {
+        for _ in 0..1200 {
+            if so(self) {
+                return;
+            }
+            s.frame();
+            self.poll();
+        }
+        panic!("no {what}: {:?}", self.heard.iter().rev().take(5).collect::<Vec<_>>());
+    }
+
+    fn answers(&self) -> Vec<Answered> {
+        let lists = self.heard.iter().filter_map(|m| match m {
+            ServerMessage::Answers { list } => Some(list.clone()),
+            _ => None,
+        });
+        lists.flatten().collect()
+    }
+
+    fn answer(&self, number: u32) -> Option<Answer> {
+        self.answers().iter().find(|a| a.number == number).map(|a| a.answer.clone())
+    }
+
+    /// The reason that the server gave when it ended the connection.
+    fn end(&mut self, s: &mut Stage) -> String {
+        self.until(s, "end", |c| c.over);
+        let last = self.heard.iter().find_map(|m| match m {
+            ServerMessage::Bye { reason, again } => Some((reason.clone(), *again)),
+            _ => None,
+        });
+        let (reason, again) = last.expect("a reason");
+        assert!(!again);
+        reason
+    }
+}
+
+fn hello(name: &str, team: u16, token: &str) -> ClientMessage {
+    ClientMessage::Hello { name: name.into(), team: TeamId(team), token: Token(token.into()) }
+}
+
+/// Ada with a chest full of nails, and all that belongs to her.
+fn ada(name: &str) -> (Stage, EntityId) {
+    let mut s = Stage::new(name, FAST);
+    let ada = s.join("Ada", 0);
+    s.conjure(ada, &["plank", "peg", "nail", "iron_bar"]);
+    let at = s.players[ada].client.me().pos;
+    let chest = s.players[ada].placing("chest", at.x + 4000, at.z);
+    let chest = s.build(ada, chest);
+    let put = s.players[ada].put(chest, "nail", 50);
+    s.act(ada, put);
+    (s, chest)
+}
+
+/// Everything of the world that Eve must not change: all things built with what is in
+/// them, and Ada herself.
+fn belongings(s: &Stage) -> (Vec<(EntityId, Vec<Stack>)>, Pos, Vec<Option<Stack>>, StateOfPeople) {
+    let game = s.server().game();
+    let ada = game.person("Ada").unwrap();
+    let body = game.world.players().get(ada.player).unwrap();
+    let inside = |e| game.world.factory().contents(&s.content, e);
+    let built = game.world.building().all().map(|(e, _)| (e, inside(e))).collect();
+    (built, body.pos, body.bag.slots().to_vec(), (ada.done, ada.token))
+}
+type StateOfPeople = (u32, [u8; 32]);
+
+#[test]
+fn things_of_others_and_far_away() {
+    let (mut s, chest) = ada("foreign");
+    // Team 2 starts at the same site, near Ada.
+    let mut eve = Cheat::join(&mut s, "Eve", 2);
+    let before = belongings(&s);
+    let (nail, plank) = (s.players[0].item("nail"), s.players[0].item("plank"));
+    let me = before.1;
+    let far = |x: i32| s.players[0].placing("chest", x, me.z);
+    use PlayerCommand::*;
+    let list = vec![
+        Take { entity: chest, item: nail, amount: 1 },
+        Take { entity: chest, item: nail, amount: u32::MAX },
+        Put { entity: chest, item: plank, amount: 1 },
+        Remove { entity: chest },
+        Remove { entity: EntityId(u32::MAX) },
+        SetSwitch { entity: chest, on: false },
+        SetRecipe { entity: chest, recipe: None },
+        s.players[0].belt(chest, chest),
+        far(0),
+        far(i32::MAX - 10_000),
+        far(i32::MIN + 10_000),
+        Place { kind: BuildKind::Machine { id: ff_content::MachineId(u16::MAX) }, pos: me, turn: 255 },
+        Mine { deposit: DepositId(0) },
+        CraftByHand { recipe: ff_content::RecipeId(u16::MAX), times: u16::MAX },
+    ];
+    let count = list.len() as u32;
+    for (number, command) in (1..).zip(list) {
+        eve.command(number, command);
+    }
+    eve.say(&ClientMessage::RequestSite { site: SiteId(0) });
+    eve.say(&ClientMessage::RequestSite { site: SiteId(u16::MAX) });
+    eve.until(&mut s, "answers", |c| c.answer(count).is_some());
+    for a in eve.answers() {
+        assert!(matches!(a.answer, Answer::Refused { .. }), "{a:?}");
+    }
+    assert_eq!(belongings(&s), before);
+
+    // She sees the chest, but never what is in it, nor what Ada has or does.
+    s.run(600);
+    eve.poll();
+    let mut saw = false;
+    for m in &eve.heard {
+        match m {
+            ServerMessage::SiteSnapshot { .. } | ServerMessage::SiteChanges { .. } | ServerMessage::SiteHash { .. } => {
+                panic!("{m:?}")
+            }
+            ServerMessage::Buildings { placed, .. } => saw |= placed.iter().any(|p| p.entity == chest),
+            ServerMessage::Bag { slots } => assert!(slots.iter().all(Option::is_none)),
+            _ => {}
+        }
+    }
+    assert!(saw);
+}
+
+#[test]
+fn forged_numbers() {
+    let (mut s, _) = ada("numbers");
+    let mut eve = Cheat::join(&mut s, "Eve", 1);
+    let nails = |s: &Stage| {
+        let game = s.server().game();
+        let eve = game.person("Eve").unwrap();
+        (game.world.players().get(eve.player).unwrap().bag.count(s.players[0].item("nail")), eve.done)
+    };
+    let more = s.players[0].conjuring("nail");
+    eve.command(1, more.clone());
+    eve.until(&mut s, "answer", |c| c.answer(1).is_some());
+    s.run(10);
+    let one = nails(&s);
+    assert!(one.0 > 0 && one.1 == 1);
+
+    // Again with the same number, and with another wish under it: the old answer.
+    eve.command(1, more.clone());
+    eve.command(1, PlayerCommand::Mine { deposit: DepositId(0) });
+    eve.command(0, more.clone());
+    eve.until(&mut s, "old answers", |c| c.answers().len() == 3);
+    s.run(10);
+    assert_eq!(nails(&s), one);
+    let all = eve.answers();
+    assert!(all.iter().all(|a| *a == all[0]), "{all:?}");
+
+    // A number that is not the next one.
+    eve.command(3, more.clone());
+    assert!(eve.end(&mut s).contains("follow each other"));
+    let mut eve = Cheat::join(&mut s, "Eve", 1);
+    eve.command(u32::MAX, more);
+    eve.end(&mut s);
+    assert_eq!(nails(&s), one);
+}
+
+#[test]
+fn floods() {
+    let (mut s, _) = ada("floods");
+    let before = belongings(&s);
+    // Far more wishes than anybody may have.
+    let mut eve = Cheat::join(&mut s, "Eve", 1);
+    let mine = PlayerCommand::Mine { deposit: DepositId(0) };
+    for n in 0..80 {
+        eve.say(&ClientMessage::Commands { list: (1..=60).map(|i| (n * 60 + i, mine.clone())).collect() });
+    }
+    assert!(eve.end(&mut s).contains("too many"));
+
+    // Old ones again and again: answers cost, too.
+    let mut eve = Cheat::join(&mut s, "Eve", 1);
+    let done = s.server().game().person("Eve").unwrap().done;
+    eve.command(done + 1, mine.clone());
+    eve.until(&mut s, "answer", |c| c.answer(done + 1).is_some());
+    for _ in 0..1000 {
+        eve.command(done + 1, mine.clone());
+    }
+    assert!(eve.end(&mut s).contains("too many"));
+
+    // As many as fit: no more than 40 a second are carried out.
+    let mut eve = Cheat::join(&mut s, "Eve", 1);
+    let first = s.server().game().person("Eve").unwrap().done;
+    for n in 0..2 {
+        let list = (1..=60).map(|i| (first + n * 60 + i, mine.clone())).collect();
+        eve.say(&ClientMessage::Commands { list });
+    }
+    eve.until(&mut s, "first answer", |c| c.answer(first + 1).is_some());
+    s.run(60);
+    let done = s.server().game().person("Eve").unwrap().done - first;
+    assert!((35..=85).contains(&done), "{done}");
+    eve.until(&mut s, "last answer", |c| c.answer(first + 120).is_some());
+
+    // Requests for a site and pings, as fast as they go.
+    for id in 0..5000 {
+        eve.say(&ClientMessage::Ping { id });
+        eve.say(&ClientMessage::RequestSite { site: SiteId(1) });
+    }
+    s.run(120);
+    assert_eq!(belongings(&s), before);
+    // Ada plays on as if nothing had happened.
+    let peg = s.players[0].conjuring("peg");
+    assert_eq!(s.attempt(0, peg), Ok(()));
+}
+
+#[test]
+fn nobody_runs_faster() {
+    let (mut s, _) = ada("faster");
+    let mut eve = Cheat::join(&mut s, "Eve", 2);
+    let pos = |s: &Stage| {
+        let game = s.server().game();
+        game.world.players().get(game.person("Eve").unwrap().player).unwrap().pos
+    };
+    let from = pos(&s);
+    // Ten steps' worth of moves in each step, with numbers that run ahead.
+    let mut number = 0;
+    for _ in 0..120 {
+        for _ in 0..10 {
+            number += 1;
+            let step = Move { number, right: 0, forward: -127, turn: 0, jump: false, sprint: true };
+            eve.say(&ClientMessage::Moves { list: vec![step] });
+        }
+        s.frame();
+        eve.poll();
+    }
+    let way = pos(&s).distance2(from).isqrt();
+    // The honest way of two seconds, and a little for the moves that wait.
+    assert!((5_000..16_000).contains(&way), "{way} mm");
+}
+
+#[test]
+fn who_they_are_not() {
+    let (mut s, chest) = ada("names");
+    let before = belongings(&s);
+    for (name, token) in [("Ada", "a guess that is long enough"), ("Eve", "short"), ("Eve", "")] {
+        let mut eve = Cheat::new(&mut s);
+        eve.say(&hello(name, 0, token));
+        eve.end(&mut s);
+    }
+    for name in ["", "a name that is much too long to be written over a head"] {
+        let mut eve = Cheat::new(&mut s);
+        eve.say(&hello(name, 0, "a secret that is long enough"));
+        eve.end(&mut s);
+    }
+    let mut eve = Cheat::new(&mut s);
+    eve.say(&hello("Eve", 60_000, "a secret that is long enough"));
+    s.run(30);
+    eve.poll();
+
+    // Before saying who one is, and what can't be read.
+    let mut early = Cheat::new(&mut s);
+    early.command(1, PlayerCommand::Remove { entity: chest });
+    early.end(&mut s);
+    let mut twice = Cheat::join(&mut s, "Mallory", 1);
+    twice.say(&hello("Mallory", 0, "a secret that is long enough"));
+    twice.end(&mut s);
+    // A wish to move has a way of its own, and no wish is that fast.
+    for bytes in [
+        ClientMessage::Commands { list: vec![(1, walk(1, 1))] }.to_bytes(),
+        ClientMessage::Commands { list: vec![(1, PlayerCommand::Mine { deposit: DepositId(0) }); 1000] }.to_bytes(),
+        vec![2; 30_000],
+    ] {
+        let mut eve = Cheat::join(&mut s, "Mallory", 1);
+        eve.line.send(Channel::Reliable, bytes).unwrap();
+        eve.end(&mut s);
+    }
+    // Somebody who is known stays in their team.
+    let mut other = Cheat::join(&mut s, "Mallory", 0);
+    let team = other.heard.iter().find_map(|m| match m {
+        ServerMessage::Welcome { team, .. } => Some(*team),
+        _ => None,
+    });
+    assert_eq!(team, Some(TeamId(1)));
+    let peg = s.players[0].conjuring("peg");
+    other.command(1, peg);
+    other.until(&mut s, "answer", |c| c.answer(1) == Some(Answer::Done {}));
+    let mut rng = ff_base::Rng::new(3, "garbage");
+    for _ in 0..20 {
+        let mut noisy = Cheat::join(&mut s, "Mallory", 1);
+        let bytes = (0..1 + rng.below(200)).map(|_| rng.next_u64() as u8).collect();
+        noisy.line.send(Channel::Reliable, bytes).unwrap();
+        s.run(5);
+        noisy.poll();
+    }
+    assert_eq!(belongings(&s), before);
+    assert_eq!(s.players[0].client.state(), &ff_client_core::State::Playing);
+}
+
+/// The same player from a second place: the newer connection stays, with all numbers.
+#[test]
+fn the_newer_connection_wins() {
+    let mut s = Stage::new("takeover", FAST);
+    let old = s.join("Ada", 0);
+    s.conjure(old, &["plank", "peg"]);
+    let new = s.join("Ada", 0);
+    let why = |s: &Stage| s.players[old].client.state().clone();
+    s.until(10, "end", |s| matches!(why(s), ff_client_core::State::Ended(_)));
+    assert_eq!(why(&s), ff_client_core::State::Ended("You are now playing from another place.".into()));
+    assert_eq!(s.server().players(), 1);
+    assert!(s.players[new].has("plank") > 0);
+    s.conjure(new, &["nail"]);
+    assert_eq!(s.server().game().person("Ada").unwrap().done, 3);
+}

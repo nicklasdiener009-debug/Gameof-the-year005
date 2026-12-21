@@ -87,7 +87,9 @@ impl Game {
                 if self.is_somebody_else(name, token) {
                     return Err(Refusal::NotYours {});
                 }
-                let join = ServerCommand::Join { name: name.clone(), team: *team };
+                // Whoever is known stays in their team, whatever they ask for.
+                let known = self.people.get(name).and_then(|p| self.world.players().get(p.player));
+                let join = ServerCommand::Join { name: name.clone(), team: known.map_or(*team, |p| p.team) };
                 let player = self.world.apply(&Command::Server { command: join })?.ok_or(Refusal::Invalid {})?;
                 let new = Person { player, token: *token, done: 0, answers: vec![] };
                 self.people.entry(name.clone()).or_insert(new);
