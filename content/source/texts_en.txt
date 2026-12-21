@@ -36,9 +36,9 @@ item.cut_stone.description | Limestone with flat sides, so that it finally stack
 item.quicklime.description | Burnt limestone. Keep it dry, and keep your fingers out.
 item.mortar.description | Lime and sand. Goes on wet, stays for centuries.
 item.brick_panel.description | A ready piece of wall. Furnaces, vats and engines stand on these.
-item.foundation_course.description | One layer of a foundation nobody will ever see. Everything else rests on it.
+item.foundation_course.description | One layer of the new Clock House, right where the old one stood. Everything else will rest on it.
 item.roof_tile.description | Glazed with lead, so the rain takes the short way down.
-item.vault_rib.description | A curved stone arm that carries a ceiling. It works only when all its friends are there.
+item.vault_rib.description | A curved stone arm that carries a ceiling. Lean enough of them together and you get the guild's pointed arch.
 item.slag.description | What the furnace didn't want. It fills walls and paths, so don't throw it away.
 item.slag_block.description | Slag and clay, melted into a rough block. It costs little and heat doesn't bother it.
 item.sludge.description | Lime mud from the settling tank. Burn it and you have quicklime again.
@@ -67,15 +67,15 @@ item.bellows.description | Lungs for a furnace. Squeeze, and the fire wakes up.
 item.belt_roller.description | Rolls under a belt, one after another. Dull work, done well.
 item.gear_shaft.description | A cog on an axle. It carries force around corners.
 item.windlass.description | A drum, a rope and a crank. Lifts buckets from deep places.
-item.builders_hoist.description | Lifts stone higher than any ladder. The great building site wants many of these.
-item.cut_gear.description | A steel gear with clean teeth. Fits better than wood and lasts far longer.
+item.builders_hoist.description | Lifts stone higher than any ladder. The Clock House wants many of these.
+item.cut_gear.description | A steel gear with clean teeth, twelve or a multiple of it. The guild insisted, and it turns out they had a point.
 item.gear_pair.description | Two gears made for each other. Please don't separate them.
 item.bronze_bearing.description | A smooth ring that lets a shaft spin without wearing itself out.
-item.gearbox.description | Gears, bearings and belting in one closed case. The heart of better machines.
+item.gearbox.description | Gears, bearings and belting in one closed case. Each hall used to build half and blame the other half.
 item.goods_cart.description | Four wheels and a flat floor. Add a horse and a road.
 item.roof_truss.description | A leaded frame that spans a great hall without one pillar in the way.
 item.tower_crane.description | Stands on a tower and builds a taller one. A whole factory's work in one piece.
-item.workshop_heart.description | A key part. Fit it to a machine and the machine runs faster. Raiders know this too.
+item.workshop_heart.description | A key part, warm and faintly glowing, as the guild once made them. A machine runs faster with it. Raiders know this too.
 # ---- steel, bronze, tin and lead
 item.pig_iron.description | Raw iron straight from the crucible. Brittle and full of promise.
 item.steel_bar.description | Iron that learned to be hard and to bend. The next age of your works begins here.
@@ -97,7 +97,7 @@ item.glass_batch.description | Sand and potash, mixed and ready to melt.
 item.glass_pane.description | Clear enough to look through, if you don't mind bubbles.
 item.glass_jar.description | A small jar with a wide mouth. Keeps salve and wine where they belong.
 item.paper_pulp.description | Old linen beaten to porridge. It will be a page one day.
-item.paper.description | Made from rags. It takes ink well and rain badly.
+item.paper.description | Made from rags. The guild kept it under lock and key, because anyone can read it.
 item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
@@ -112,7 +112,7 @@ item.fine_cutter.description | A thin blade that wastes nothing. Every so often 
 item.thick_lining.description | Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
 item.strong_draught.description | More air, more fire, more speed. Also more slag, so have a plan for it.
 item.fine_sieve.description | Catches what the vat would waste. Now and then a batch costs nothing, but it drains slowly.
-item.quick_paddle.description | Stirs a vat faster than any cook. It wants more force in return.
+item.quick_paddle.description | Geared paddles that stir a vat faster than any cook. They want more force in return.
 item.strong_yoke.description | Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
 item.light_yoke.description | For places with little force. The mine gives less, but it hardly needs turning.
 item.brisk_gears.description | Small wheel on big wheel. The whole machine runs faster and eats more force.
@@ -130,7 +130,7 @@ machine.weaving_shed.description | Turns thread into cloth and belting, row afte
 machine.crucible.description | Melts and mixes up to three things at a heat no hearth can reach. Clear the slag, or it stops.
 machine.boiling_vat.description | Cooks solids and liquids together. Often gives back some foul water, which has to go somewhere.
 machine.cooperage.description | Fills barrels and empties them again. Handy when a pipe can't reach.
-machine.grand_workshop.description | A long hall where up to four products become one. Plan its belts before you build it.
+machine.grand_workshop.description | A long hall where up to four products become one, as in the guild's days. Plan its belts before you build it.
 machine.mine_head_1.description | A timber tower over a vein. It digs day and night while you do something else.
 machine.mine_head_2.description | A stronger winch and deeper buckets. Swap it in when the old one can't keep up.
 machine.foresters_lodge.description | Fells oak and plants new ones. The grove never runs out, but it gives only so much a minute.
@@ -146,14 +146,14 @@ machine.storehouse.description | Room for a whole line's goods, with two belts i
 machine.cistern.description | A tank that keeps a pipe calm when supply and demand don't agree.
 machine.market_hall.description | Buys what you have too much of. Useful for surplus, and for left-overs nobody wants.
 machine.wall_store.description | Bricks and iron go in, and the walls near it stay strong. When it's empty, they crumble.
-machine.expedition_gate.description | Leave through here to search old ruins. What you carry back is yours. What you lose out there is gone.
+machine.expedition_gate.description | Leave through here to search the guild's ruins. What you carry back is yours. What you lose out there is gone.
 machine.cart_stop.description | Horse carts load and unload here. Build two, join them with a road, and stop carrying.
 # ---- walls
 structure.palisade.description | Pointed logs in a row. Stops the curious and slows down the determined.
 structure.brick_wall.description | Brick and mortar. It holds as long as its Wall Store is fed.
 # ---- moving goods and force
 transport.belt_1.description | Rope and boards. Slow, but it never gets tired.
-transport.belt_2.description | Runs on rollers and carries twice as much as a rope belt.
+transport.belt_2.description | Runs on rollers and carries a good deal more than a rope belt.
 transport.belt_3.description | Steel plates under a wide band. For lines that outgrew everything else.
 transport.lift_1.description | A belt that goes straight up. Build your next floor on top.
 transport.lift_2.description | A faster lift, to match a roller belt.

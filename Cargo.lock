@@ -220,6 +220,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-screens"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ff-server"
 version = "0.1.0"
 dependencies = [

@@ -596,7 +596,7 @@
    "id": "crate_windows_1",
    "stage": "windows",
    "tier": 1,
-   "worth": 341,
+   "worth": 344,
    "one_of": [
     {
      "item": "purple_cloth",
@@ -650,31 +650,31 @@
    "id": "crate_windows_2",
    "stage": "windows",
    "tier": 2,
-   "worth": 682,
+   "worth": 688,
    "one_of": [
     {
      "item": "tapestry",
-     "amount": 18
+     "amount": 19
     },
     {
      "item": "book_block",
      "amount": 17
     },
     {
-     "item": "reading_desk",
-     "amount": 16
-    },
-    {
      "item": "stained_panel",
      "amount": 16
     },
     {
-     "item": "oil_lantern",
-     "amount": 40
-    },
-    {
      "item": "piston_pump",
      "amount": 15
+    },
+    {
+     "item": "embroidered_banner",
+     "amount": 14
+    },
+    {
+     "item": "reading_desk",
+     "amount": 14
     }
    ],
    "recipe_chance_pct": 2,
@@ -718,7 +718,7 @@
    "id": "crate_windows_3",
    "stage": "windows",
    "tier": 3,
-   "worth": 1023,
+   "worth": 1032,
    "one_of": [
     {
      "item": "book_block",
@@ -726,10 +726,6 @@
     },
     {
      "item": "piston_pump",
-     "amount": 25
-    },
-    {
-     "item": "reading_desk",
      "amount": 25
     },
     {
@@ -742,6 +738,10 @@
     },
     {
      "item": "embroidered_banner",
+     "amount": 20
+    },
+    {
+     "item": "reading_desk",
      "amount": 20
     }
    ],
@@ -796,10 +796,14 @@
    "id": "crate_windows_4",
    "stage": "windows",
    "tier": 4,
-   "worth": 1705,
+   "worth": 1720,
    "one_of": [
     {
      "item": "embroidered_banner",
+     "amount": 35
+    },
+    {
+     "item": "reading_desk",
      "amount": 35
     },
     {
@@ -808,10 +812,6 @@
     },
     {
      "item": "piston_pump",
-     "amount": 40
-    },
-    {
-     "item": "reading_desk",
      "amount": 40
     },
     {
@@ -863,18 +863,18 @@
    "id": "crate_windows_5",
    "stage": "windows",
    "tier": 5,
-   "worth": 2388,
+   "worth": 2409,
    "one_of": [
     {
      "item": "embroidered_banner",
      "amount": 50
     },
     {
-     "item": "piston_pump",
-     "amount": 55
+     "item": "reading_desk",
+     "amount": 50
     },
     {
-     "item": "reading_desk",
+     "item": "piston_pump",
      "amount": 55
     },
     {
@@ -935,7 +935,7 @@
    "id": "crate_voices_1",
    "stage": "voices",
    "tier": 1,
-   "worth": 689,
+   "worth": 690,
    "one_of": [
     {
      "item": "clock_dial",
@@ -946,16 +946,16 @@
      "amount": 25
     },
     {
+     "item": "iron_grate",
+     "amount": 20
+    },
+    {
      "item": "marble_column",
-     "amount": 25
+     "amount": 20
     },
     {
      "item": "bell_headstock",
-     "amount": 30
-    },
-    {
-     "item": "iron_grate",
-     "amount": 20
+     "amount": 35
     },
     {
      "item": "clock_case",
@@ -993,7 +993,7 @@
    "id": "crate_voices_2",
    "stage": "voices",
    "tier": 2,
-   "worth": 1379,
+   "worth": 1380,
    "one_of": [
     {
      "item": "surgeon_tools",
@@ -1062,7 +1062,7 @@
    "id": "crate_voices_3",
    "stage": "voices",
    "tier": 3,
-   "worth": 2068,
+   "worth": 2070,
    "one_of": [
     {
      "item": "organ_keyboard",
@@ -1142,7 +1142,7 @@
    "id": "crate_voices_4",
    "stage": "voices",
    "tier": 4,
-   "worth": 3447,
+   "worth": 3450,
    "one_of": [
     {
      "item": "clock_movement",
@@ -1207,7 +1207,7 @@
    "id": "crate_voices_5",
    "stage": "voices",
    "tier": 5,
-   "worth": 4826,
+   "worth": 4830,
    "one_of": [
     {
      "item": "mechanical_clock",
@@ -1277,10 +1277,14 @@
    "id": "crate_heavens_1",
    "stage": "heavens",
    "tier": 1,
-   "worth": 1220,
+   "worth": 1229,
    "one_of": [
     {
      "item": "balance_rod",
+     "amount": 25
+    },
+    {
+     "item": "chime_drum",
      "amount": 25
     },
     {
@@ -1288,19 +1292,15 @@
      "amount": 25
     },
     {
-     "item": "red_star",
-     "amount": 25
-    },
-    {
      "item": "silk_robe",
      "amount": 25
     },
     {
-     "item": "deferent_arm",
+     "item": "cam_stack",
      "amount": 30
     },
     {
-     "item": "moon_sphere",
+     "item": "deferent_arm",
      "amount": 30
     }
    ],
@@ -1339,7 +1339,7 @@
    "id": "crate_heavens_2",
    "stage": "heavens",
    "tier": 2,
-   "worth": 2441,
+   "worth": 2457,
    "one_of": [
     {
      "item": "even_force_drive",
@@ -1350,19 +1350,19 @@
      "amount": 25
     },
     {
+     "item": "moon_dial",
+     "amount": 25
+    },
+    {
      "item": "planet_arm",
      "amount": 25
     },
     {
      "item": "slow_star",
-     "amount": 25
+     "amount": 30
     },
     {
      "item": "astrolabe",
-     "amount": 20
-    },
-    {
-     "item": "moon_dial",
      "amount": 20
     }
    ],
@@ -1409,19 +1409,15 @@
    "id": "crate_heavens_3",
    "stage": "heavens",
    "tier": 3,
-   "worth": 3661,
+   "worth": 3686,
    "one_of": [
     {
      "item": "observatory_frame",
-     "amount": 25
-    },
-    {
-     "item": "moon_dial",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "sun_sphere",
-     "amount": 18
+     "amount": 20
     },
     {
      "item": "astrolabe",
@@ -1432,8 +1428,12 @@
      "amount": 35
     },
     {
-     "item": "planet_arm",
+     "item": "moon_dial",
      "amount": 35
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 16
     }
    ],
    "recipe_chance_pct": 6,
@@ -1487,30 +1487,30 @@
    "id": "crate_heavens_4",
    "stage": "heavens",
    "tier": 4,
-   "worth": 6102,
+   "worth": 6143,
    "one_of": [
     {
      "item": "calendar_wheel",
-     "amount": 30
-    },
-    {
-     "item": "sun_sphere",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "starry_vault",
-     "amount": 20
+     "amount": 25
     },
     {
      "item": "observatory_frame",
-     "amount": 40
+     "amount": 35
+    },
+    {
+     "item": "sun_sphere",
+     "amount": 35
     },
     {
      "item": "astrolabe",
      "amount": 55
     },
     {
-     "item": "moon_dial",
+     "item": "month_ring",
      "amount": 55
     }
    ],
@@ -1546,7 +1546,7 @@
    "id": "crate_heavens_5",
    "stage": "heavens",
    "tier": 5,
-   "worth": 8543,
+   "worth": 8600,
    "one_of": [
     {
      "item": "starry_vault",
@@ -1558,18 +1558,18 @@
     },
     {
      "item": "sun_sphere",
-     "amount": 40
+     "amount": 45
     },
     {
      "item": "observatory_frame",
-     "amount": 55
-    },
-    {
-     "item": "moon_dial",
-     "amount": 75
+     "amount": 50
     },
     {
      "item": "astrolabe",
+     "amount": 80
+    },
+    {
+     "item": "month_ring",
      "amount": 80
     }
    ],
