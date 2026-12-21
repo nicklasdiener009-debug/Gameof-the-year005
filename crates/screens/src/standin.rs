@@ -69,9 +69,10 @@ impl Screens {
         match text("do").as_str() {
             "set_recipe" => {
                 let recipe = text("recipe");
+                let first = self.all.recipes.get(&recipe).and_then(|r| r.inputs.first()).map(|i| i.item.clone());
                 let m = self.standing(entity).ok_or("no_such_thing")?;
                 m.state = if recipe.is_empty() { "no_recipe" } else { "waiting" }.to_owned();
-                m.about.clear();
+                m.about = first.unwrap_or_default();
                 m.work = recipe;
                 m.done_pct = 0.0;
                 let inside = std::mem::take(&mut m.holds);
@@ -105,8 +106,19 @@ impl Screens {
                     self.put_in_bag(&old, 1);
                 }
             }
+            "place_key_part" => {
+                let m = self.game.machine(entity).filter(|m| m.key_part_gone).ok_or("not_possible_here")?;
+                let tiers = self.all.machines.get(&m.machine).map(|k| &k.tiers);
+                let built = tiers.zip(m.setup.tier.checked_sub(1)).and_then(|(t, n)| t.get(n));
+                let part = built.and_then(|t| t.key_part.clone()).ok_or("not_possible_here")?;
+                self.pay(&[Amount { item: part, amount: 1.0, by_product: false }])?;
+                self.standing(entity).ok_or("no_such_thing")?.key_part_gone = false;
+            }
             "upgrade" => {
                 let m = self.game.machine(entity).ok_or("no_such_thing")?;
+                if m.key_part_gone {
+                    return Err("not_possible_here");
+                }
                 let next = self.all.machines.get(&m.machine).and_then(|k| k.tiers.get(m.setup.tier));
                 let next = next.ok_or("not_possible_here")?;
                 let mut cost = next.build_cost.clone();
@@ -179,5 +191,60 @@ impl Screens {
             _ => return Err("invalid"),
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Catalogue, Screens};
+    use serde_json::{json, Value};
+    use std::path::Path;
+
+    fn sample() -> Screens {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let game = std::fs::read_to_string(here.join("sample/game.json")).unwrap();
+        Screens::new(Catalogue::load(&here.join("../../content"), "en").unwrap(), serde_json::from_str(&game).unwrap())
+    }
+    fn machine(s: &Screens, entity: u64) -> Value {
+        s.ask(&json!({"ask": "machine", "entity": entity}))
+    }
+    fn wish(s: &mut Screens, what: &str, entity: u64) -> Value {
+        s.send(&json!({"do": what, "entity": entity}))
+    }
+
+    #[test]
+    fn a_new_key_part_gives_the_tier_back() {
+        let mut s = sample();
+        let before = machine(&s, 128);
+        assert_eq!((&before["tier"], &before["built_tier"]), (&json!(0), &json!(1)));
+        assert_eq!(wish(&mut s, "upgrade", 128), json!({"refused": "not_possible_here"}));
+        assert_eq!(wish(&mut s, "place_key_part", 128), json!({"ok": true}));
+        let after = machine(&s, 128);
+        assert_eq!((&after["tier"], &after["key_part_gone"]), (&json!(1), &json!(false)));
+        assert_eq!(after["key_part_have"], before["key_part_have"].as_u64().unwrap() - 1);
+        assert_eq!(wish(&mut s, "place_key_part", 128), json!({"refused": "not_possible_here"}));
+    }
+
+    #[test]
+    fn a_higher_tier_is_paid_once_and_works_faster() {
+        let mut s = sample();
+        let before = machine(&s, 101);
+        assert_eq!(wish(&mut s, "upgrade", 101), json!({"ok": true}));
+        let after = machine(&s, 101);
+        assert_eq!(after["tier"], 1);
+        assert!(after["speed_pct"].as_f64() > before["speed_pct"].as_f64());
+        assert_eq!(s.game.carries("steel_frame"), 0);
+        assert_eq!(wish(&mut s, "upgrade", 102), json!({"refused": "not_enough_items"}));
+    }
+
+    #[test]
+    fn a_part_goes_in_and_the_old_one_comes_back() {
+        let mut s = sample();
+        let place = |part: &str| json!({"do": "place_part", "entity": 128, "slot": "tool", "part": part});
+        assert_eq!(s.send(&place("broad_cutter")), json!({"ok": true}));
+        assert_eq!((s.game.carries("broad_cutter"), s.game.carries("fine_cutter")), (1, 2));
+        assert_eq!(s.send(&place("")), json!({"ok": true}));
+        assert_eq!(s.game.carries("broad_cutter"), 2);
+        assert_eq!(s.send(&place("star_grinder")), json!({"refused": "not_enough_items"}));
     }
 }
