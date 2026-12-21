@@ -2,7 +2,7 @@
 #![allow(unused_variables)]
 
 use ff_api::{Command, Event, PlayerId, Refusal, SiteChange, SiteId};
-use ff_base::{Section};
+use ff_base::Section;
 use ff_content::Content;
 use ff_terrain::Map;
 use std::sync::Arc;

@@ -115,7 +115,7 @@ fn the_order_of_building_does_not_show() {
 #[test]
 fn sites_are_independent() {
     let c = content();
-    let (mut whole, _) = world(&c, 77, 60);
+    let (mut whole, _) = world(&c, 78, 60);
     let mut backwards = whole.clone();
     let parts: Vec<Factory> = std::thread::scope(|s| {
         let threads: Vec<_> = (0..SITES)
@@ -347,7 +347,7 @@ fn a_save_from_other_content_goes_on() {
     let (to_new, to_old) = (new.renumber(&old.names()), old.renumber(&new.names()));
     assert_ne!(old.find_item("plank"), new.find_item("plank"));
 
-    let (mut f, _) = world(&old, 3, 50);
+    let (mut f, _) = world(&old, 4, 50);
     (0..700).for_each(|_| f.tick(&old));
     let mut g = Factory::new(&new, 1);
     g.read_site(&new, SiteId(0), &mut Reader::renumbered(&bytes(&f, 0), &to_new)).unwrap();
