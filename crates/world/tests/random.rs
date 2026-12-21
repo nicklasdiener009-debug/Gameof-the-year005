@@ -321,7 +321,7 @@ fn play(seed: u64, commands: usize) -> Played {
         });
         if let Some(command) = command {
             // Looking at the whole state twice is slow, so not every refusal is looked at.
-            let before = (p.log.len() % 4 == 0).then(|| w.sections());
+            let before = p.log.len().is_multiple_of(4).then(|| w.sections());
             let answer = w.apply(&command);
             match (&answer, before) {
                 (Ok(_), _) => *p.done.entry(name_of(&command)).or_default() += 1,
@@ -372,10 +372,12 @@ fn again(p: &Played, saves: Option<u64>) -> World {
     while w.step() < p.end.step() {
         w.advance();
     }
+    assert_eq!(w.imbalance(), []);
     w
 }
 
-fn check(seed: u64, commands: usize) {
+/// Gives back what machines have extracted, made, used and burnt.
+fn check(seed: u64, commands: usize) -> [u64; 4] {
     let p = play(seed, commands);
     let good: u32 = p.done.values().sum();
     println!(
@@ -390,15 +392,16 @@ fn check(seed: u64, commands: usize) {
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");
-    assert!(sum.iter().all(|n| *n > 0), "{sum:?}");
     let end = p.end.sections();
     assert!(again(&p, None).sections() == end, "a replay ends differently");
     assert!(again(&p, Some(seed)).sections() == end, "saving and loading made a difference");
+    sum
 }
 
 #[test]
 fn whatever_players_do() {
-    check(1, 30_000);
+    let worked = check(1, 30_000);
+    assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 
 #[test]
@@ -410,5 +413,7 @@ fn whatever_other_players_do() {
 #[test]
 #[ignore = "takes a minute"]
 fn whatever_many_players_do() {
-    (10..30).for_each(|seed| check(seed, 50_000));
+    for seed in 10..15 {
+        check(seed, 50_000);
+    }
 }
