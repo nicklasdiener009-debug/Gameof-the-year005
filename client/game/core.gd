@@ -135,6 +135,23 @@ func thing(entity: int) -> Dictionary:
 	return {} if _link == null else _link.call("thing", entity)
 
 
+## A question of a menu, such as {ask: "machine", entity: 12}: see crates/screens/README.md.
+func ask(question: Dictionary) -> Dictionary:
+	return _talk("ask", question)
+
+
+## A wish of a menu, such as {do: "set_speed", entity: 12, speed: 150}.
+func wish(what: Dictionary) -> Dictionary:
+	return _talk("wish", what)
+
+
+func _talk(way: String, what: Dictionary) -> Dictionary:
+	if _link == null:
+		return {"error": "no client core", "refused": "not_possible_here"}
+	var answer: Variant = JSON.parse_string(_link.call(way, JSON.stringify(what)))
+	return answer if answer is Dictionary else {"error": "unreadable answer"}
+
+
 func bag() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if _link != null:

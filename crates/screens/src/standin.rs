@@ -1,0 +1,250 @@
+//! Plays the client core until the real one is there: holds one sample game and carries out
+//! wishes in the simplest way. Its rules are only good enough to try the screens.
+
+use crate::{Amount, Screens, Stack};
+use serde_json::{json, Value};
+
+/// The name of a refusal, the same words as `Refusal` in `ff-api`.
+type Refused = &'static str;
+
+fn take(stacks: &mut Vec<Stack>, item: &str, mut amount: u32) {
+    for s in stacks.iter_mut().rev().filter(|s| s.item == item) {
+        let part = s.amount.min(amount);
+        s.amount -= part;
+        amount -= part;
+    }
+    stacks.retain(|s| s.amount > 0);
+}
+
+/// Puts in what fits and says how much that was.
+fn put(stacks: &mut Vec<Stack>, slots: usize, stack: u32, item: &str, amount: u32) -> u32 {
+    let mut left = amount;
+    for s in stacks.iter_mut().filter(|s| s.item == item) {
+        let part = stack.saturating_sub(s.amount).min(left);
+        s.amount += part;
+        left -= part;
+    }
+    while left > 0 && stacks.len() < slots {
+        let part = left.min(stack.max(1));
+        stacks.push(Stack { item: item.to_owned(), amount: part });
+        left -= part;
+    }
+    amount - left
+}
+
+impl Screens {
+    fn stack_of(&self, item: &str) -> u32 {
+        self.all.items.get(item).map_or(1, |i| i.stack)
+    }
+
+    fn pay(&mut self, cost: &[Amount]) -> Result<(), Refused> {
+        if cost.iter().any(|a| f64::from(self.game.carries(&a.item)) < a.amount) {
+            return Err("not_enough_items");
+        }
+        cost.iter().for_each(|a| take(&mut self.game.bag, &a.item, a.amount as u32));
+        Ok(())
+    }
+
+    fn put_in_bag(&mut self, item: &str, amount: u32) -> u32 {
+        let stack = self.stack_of(item);
+        put(&mut self.game.bag, self.game.bag_slots, stack, item, amount)
+    }
+
+    /// Carries out `{"do": "...", ...}`; answers `{"ok": true}` or `{"refused": "..."}`.
+    pub fn send(&mut self, wish: &Value) -> Value {
+        match self.carry_out(wish) {
+            Ok(()) => {
+                self.tick();
+                json!({"ok": true})
+            }
+            Err(why) => json!({"refused": why}),
+        }
+    }
+
+    fn carry_out(&mut self, wish: &Value) -> Result<(), Refused> {
+        let text = |key: &str| wish[key].as_str().unwrap_or_default().to_owned();
+        let entity = wish["entity"].as_u64().unwrap_or(0);
+        let amount = wish["amount"].as_u64().unwrap_or(1) as u32;
+        let item = text("item");
+        match text("do").as_str() {
+            "set_recipe" => {
+                let recipe = text("recipe");
+                let first = self.all.recipes.get(&recipe).and_then(|r| r.inputs.first()).map(|i| i.item.clone());
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                m.state = if recipe.is_empty() { "no_recipe" } else { "waiting" }.to_owned();
+                m.about = first.unwrap_or_default();
+                m.work = recipe;
+                m.done_pct = 0.0;
+                let inside = std::mem::take(&mut m.holds);
+                for s in inside {
+                    self.put_in_bag(&s.item, s.amount);
+                }
+            }
+            "set_speed" => {
+                let speed = wish["speed"].as_f64().unwrap_or(100.0);
+                self.standing(entity).ok_or("no_such_thing")?.setup.speed = speed.round();
+            }
+            "set_switch" => {
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                m.on = wish["on"].as_bool().unwrap_or(true);
+                m.state = if m.on { "working" } else { "off" }.to_owned();
+            }
+            "place_part" => {
+                let (slot, part) = (text("slot"), text("part"));
+                let old = {
+                    let m = self.game.machine(entity).ok_or("no_such_thing")?;
+                    let is_old = |p: &&String| self.all.parts.get(*p).is_some_and(|p| p.slot == slot);
+                    m.setup.parts.iter().find(is_old).cloned()
+                };
+                if !part.is_empty() {
+                    self.pay(&[Amount { item: part.clone(), amount: 1.0, by_product: false }])?;
+                }
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                m.setup.parts.retain(|p| Some(p) != old.as_ref());
+                m.setup.parts.extend((!part.is_empty()).then_some(part));
+                if let Some(old) = old {
+                    self.put_in_bag(&old, 1);
+                }
+            }
+            "place_key_part" => {
+                let m = self.game.machine(entity).filter(|m| m.key_part_gone).ok_or("not_possible_here")?;
+                let tiers = self.all.machines.get(&m.machine).map(|k| &k.tiers);
+                let built = tiers.zip(m.setup.tier.checked_sub(1)).and_then(|(t, n)| t.get(n));
+                let part = built.and_then(|t| t.key_part.clone()).ok_or("not_possible_here")?;
+                self.pay(&[Amount { item: part, amount: 1.0, by_product: false }])?;
+                self.standing(entity).ok_or("no_such_thing")?.key_part_gone = false;
+            }
+            "upgrade" => {
+                let m = self.game.machine(entity).ok_or("no_such_thing")?;
+                if m.key_part_gone {
+                    return Err("not_possible_here");
+                }
+                let next = self.all.machines.get(&m.machine).and_then(|k| k.tiers.get(m.setup.tier));
+                let next = next.ok_or("not_possible_here")?;
+                let mut cost = next.build_cost.clone();
+                cost.extend(next.key_part.iter().map(|k| Amount { item: k.clone(), amount: 1.0, by_product: false }));
+                self.pay(&cost)?;
+                self.standing(entity).ok_or("no_such_thing")?.setup.tier += 1;
+            }
+            "take" => {
+                let have = crate::count(&self.game.machine(entity).ok_or("no_such_thing")?.holds, &item);
+                let moved = self.put_in_bag(&item, amount.min(have));
+                if moved == 0 {
+                    return Err("no_room");
+                }
+                take(&mut self.standing(entity).ok_or("no_such_thing")?.holds, &item, moved);
+            }
+            "put" => {
+                let amount = amount.min(self.game.carries(&item));
+                let stack = self.stack_of(&item);
+                let kind = self.game.machine(entity).ok_or("no_such_thing")?.machine.clone();
+                let slots = self.all.machines.get(&kind).map_or(0, |k| k.slots);
+                let moved = put(&mut self.standing(entity).ok_or("no_such_thing")?.holds, slots, stack, &item, amount);
+                if moved == 0 {
+                    return Err("no_room");
+                }
+                take(&mut self.game.bag, &item, moved);
+            }
+            "craft_by_hand" => {
+                let r = self.all.recipes.get(&text("recipe")).ok_or("invalid")?.clone();
+                let times = wish["times"].as_f64().unwrap_or(1.0);
+                let all = |list: &[Amount]| -> Vec<Amount> {
+                    list.iter().map(|a| Amount { amount: a.amount * times, ..a.clone() }).collect()
+                };
+                self.pay(&all(&r.inputs))?;
+                for o in all(&r.outputs) {
+                    for list in [&mut self.game.deeds.by_hand, &mut self.game.deeds.made] {
+                        *list.entry(o.item.clone()).or_default() += o.amount as u32;
+                    }
+                    self.put_in_bag(&o.item, o.amount as u32);
+                }
+            }
+            "buy_unlock" => {
+                let u = self.all.unlocks.get(&text("unlock")).ok_or("invalid")?.clone();
+                if !u.needs.iter().all(|n| self.game.unlocked.contains(n)) {
+                    return Err("not_unlocked");
+                }
+                self.pay(&u.cost)?;
+                self.game.unlocked.insert(u.id);
+                self.game.deeds.made.clear();
+            }
+            "deliver" => {
+                let stage = self.all.stages.get(&self.game.stage).ok_or("invalid")?;
+                let need = stage.delivery.iter().find(|d| d.item == item).ok_or("invalid")?.amount as u32;
+                let done = self.game.delivered.get(&item).copied().unwrap_or(0);
+                let part = need.saturating_sub(done).min(self.game.carries(&item));
+                if part == 0 {
+                    return Err("not_enough_items");
+                }
+                take(&mut self.game.bag, &item, part);
+                *self.game.delivered.entry(item).or_default() += part;
+            }
+            "treat" => {
+                let t = self.game.treatments.iter().find(|t| t.item == item).ok_or("invalid")?.clone();
+                let on = text("part");
+                self.pay(&[Amount { item, amount: 1.0, by_product: false }])?;
+                let part = self.game.body.iter_mut().find(|p| p.id == on).ok_or("invalid")?;
+                part.wounds.retain(|w| !t.cures.contains(w));
+                part.wounds.extend(t.leaves);
+                part.health = (part.health + t.heals).min(part.most);
+            }
+            _ => return Err("invalid"),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Catalogue, Screens};
+    use serde_json::{json, Value};
+    use std::path::Path;
+
+    fn sample() -> Screens {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let game = std::fs::read_to_string(here.join("sample/game.json")).unwrap();
+        Screens::new(Catalogue::load(&here.join("../../content"), "en").unwrap(), serde_json::from_str(&game).unwrap())
+    }
+    fn machine(s: &Screens, entity: u64) -> Value {
+        s.ask(&json!({"ask": "machine", "entity": entity}))
+    }
+    fn wish(s: &mut Screens, what: &str, entity: u64) -> Value {
+        s.send(&json!({"do": what, "entity": entity}))
+    }
+
+    #[test]
+    fn a_new_key_part_gives_the_tier_back() {
+        let mut s = sample();
+        let before = machine(&s, 128);
+        assert_eq!((&before["tier"], &before["built_tier"]), (&json!(0), &json!(1)));
+        assert_eq!(wish(&mut s, "upgrade", 128), json!({"refused": "not_possible_here"}));
+        assert_eq!(wish(&mut s, "place_key_part", 128), json!({"ok": true}));
+        let after = machine(&s, 128);
+        assert_eq!((&after["tier"], &after["key_part_gone"]), (&json!(1), &json!(false)));
+        assert_eq!(after["key_part_have"], before["key_part_have"].as_u64().unwrap() - 1);
+        assert_eq!(wish(&mut s, "place_key_part", 128), json!({"refused": "not_possible_here"}));
+    }
+
+    #[test]
+    fn a_higher_tier_is_paid_once_and_works_faster() {
+        let mut s = sample();
+        let before = machine(&s, 101);
+        assert_eq!(wish(&mut s, "upgrade", 101), json!({"ok": true}));
+        let after = machine(&s, 101);
+        assert_eq!(after["tier"], 1);
+        assert!(after["speed_pct"].as_f64() > before["speed_pct"].as_f64());
+        assert_eq!(s.game.carries("steel_frame"), 0);
+        assert_eq!(wish(&mut s, "upgrade", 102), json!({"refused": "not_enough_items"}));
+    }
+
+    #[test]
+    fn a_part_goes_in_and_the_old_one_comes_back() {
+        let mut s = sample();
+        let place = |part: &str| json!({"do": "place_part", "entity": 128, "slot": "tool", "part": part});
+        assert_eq!(s.send(&place("broad_cutter")), json!({"ok": true}));
+        assert_eq!((s.game.carries("broad_cutter"), s.game.carries("fine_cutter")), (1, 2));
+        assert_eq!(s.send(&place("")), json!({"ok": true}));
+        assert_eq!(s.game.carries("broad_cutter"), 2);
+        assert_eq!(s.send(&place("star_grinder")), json!({"refused": "not_enough_items"}));
+    }
+}

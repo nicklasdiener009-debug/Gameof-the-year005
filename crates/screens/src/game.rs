@@ -1,0 +1,159 @@
+//! What the player's side knows of the running world, as far as screens need it.
+//! The client core fills this from its mirror. All ids are the text ids of the content.
+
+use crate::{Catalogue, PerMin, Setup};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Stack {
+    pub item: String,
+    pub amount: u32,
+}
+
+/// A machine that stands in the world.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct Standing {
+    pub entity: u64,
+    pub machine: String,
+    /// Its recipe, resource or fuel; empty when none is chosen.
+    pub work: String,
+    pub setup: Setup,
+    /// The key part of its tier has been stolen, so it works one tier lower.
+    pub key_part_gone: bool,
+    /// How rich its vein is; 100 for everything that isn't an extractor.
+    pub richness_pct: f64,
+    pub on: bool,
+    /// `working`, `waiting`, `blocked`, `no_power`, `off` or `no_recipe`.
+    pub state: String,
+    /// The item it waits for or is blocked by.
+    pub about: String,
+    /// How far the current run is.
+    pub done_pct: f64,
+    /// What lies inside. A chest has one entry for each slot in use.
+    pub holds: Vec<Stack>,
+}
+
+impl Default for Standing {
+    fn default() -> Self {
+        Self {
+            entity: 0,
+            machine: String::new(),
+            work: String::new(),
+            setup: Setup::default(),
+            key_part_gone: false,
+            richness_pct: 100.0,
+            on: true,
+            state: "working".to_owned(),
+            about: String::new(),
+            done_pct: 0.0,
+            holds: Vec::new(),
+        }
+    }
+}
+
+impl Standing {
+    /// The tier it works at: one lower while its key part is gone.
+    pub fn tier(&self) -> usize {
+        self.setup.tier.saturating_sub(usize::from(self.key_part_gone))
+    }
+    /// The setting it really works with. Slots that came with a lost tier sleep.
+    pub fn works_as(&self, all: &Catalogue) -> Setup {
+        let tier = self.tier();
+        let awake = |part: &&String| {
+            all.parts.get(*part).is_some_and(|p| {
+                all.slots.iter().any(|s| s.machine == self.machine && s.slot == p.slot && s.from_tier <= tier)
+            })
+        };
+        Setup { speed: self.setup.speed, tier, parts: self.setup.parts.iter().filter(awake).cloned().collect() }
+    }
+}
+
+/// Machines that are joined by belts and make one product together.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Line {
+    pub id: String,
+    pub name: String,
+    pub product: String,
+    pub machines: BTreeSet<u64>,
+    /// What comes in from outside the line.
+    pub brought: Vec<PerMin>,
+    /// The most its belts carry of an item a minute, where belts are the limit.
+    pub belts: BTreeMap<String, f64>,
+    /// Force its shaft gives.
+    pub power_kw: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct BodyPart {
+    pub id: String,
+    pub health: f64,
+    pub most: f64,
+    /// `bleeding`, `heavy_bleeding`, `broken`, `ruined`, `splinted`.
+    pub wounds: BTreeSet<String>,
+    pub armour: String,
+}
+
+/// What a treatment is good for.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Treatment {
+    pub item: String,
+    pub cures: BTreeSet<String>,
+    /// What it leaves behind, such as `splinted`.
+    pub leaves: BTreeSet<String>,
+    pub heals: f64,
+    pub seconds: f64,
+    /// Which parts it works on; empty = all.
+    pub parts: BTreeSet<String>,
+}
+
+/// What the team has done, for the tasks of the lessons.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Deeds {
+    /// Made by hand, by item.
+    pub by_hand: BTreeMap<String, u32>,
+    /// Made by hand or machine since the lesson of now began, by item.
+    pub made: BTreeMap<String, u32>,
+    /// Finished runs, by machine and recipe.
+    pub runs: BTreeMap<String, BTreeMap<String, u32>>,
+    /// Kinds of machine with a belt or shaft path from the first to the second.
+    pub joined: BTreeSet<(String, String)>,
+    /// Kinds of machine and an item that lies in one of them.
+    pub fed: BTreeSet<(String, String)>,
+    /// Tasks that were done once, as `<unlock>.<number>`. They stay done when the goods are spent.
+    pub ticked: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Game {
+    pub stage: String,
+    pub unlocked: BTreeSet<String>,
+    pub delivered: BTreeMap<String, u32>,
+    pub bag_slots: usize,
+    pub bag: Vec<Stack>,
+    pub machines: Vec<Standing>,
+    pub lines: Vec<Line>,
+    pub body: Vec<BodyPart>,
+    pub treatments: Vec<Treatment>,
+    pub deeds: Deeds,
+}
+
+impl Game {
+    pub fn machine(&self, entity: u64) -> Option<&Standing> {
+        self.machines.iter().find(|m| m.entity == entity)
+    }
+    /// How much the player carries of an item.
+    pub fn carries(&self, item: &str) -> u32 {
+        count(&self.bag, item)
+    }
+}
+
+pub fn count(stacks: &[Stack], item: &str) -> u32 {
+    stacks.iter().filter(|s| s.item == item).map(|s| s.amount).sum()
+}

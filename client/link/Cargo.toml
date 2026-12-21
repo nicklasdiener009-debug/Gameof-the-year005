@@ -15,6 +15,9 @@ ff-base = { path = "../../crates/base" }
 ff-content = { path = "../../crates/content" }
 ff-api = { path = "../../crates/api" }
 ff-hands = { path = "../../crates/hands" }
+ff-building = { path = "../../crates/building" }
+ff-screens = { path = "../../crates/screens" }
+serde_json = "1"
 ff-standin = { path = "../../tools/standin" }
 
 [profile.dev]

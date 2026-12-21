@@ -1,24 +1,27 @@
 extends Node3D
-## The building tool on screen: the ghost, the ports, the sight and one line of help.
+## The building tool on screen: the ghost, the ports and the sight. The UI shows the number
+## keys and the line of help.
 ## What fits where is worked out behind `Core.look`; this only shows it.
 
 ## The hands took or dropped something: "" when empty.
 signal held_changed(kind: String, id: String)
 ## The player presses the use key on something.
 signal used(entity: int)
+## One line of help by its key in ui/text, what fills it in, and whether it says no.
+signal hinted(key: String, gaps: Dictionary, bad: bool)
+## How far taking away is, 0 to 1.
+signal progressed(part: float)
 
 const GOOD := Color(0.35, 0.75, 1.0, 0.42)
 const BAD := Color(1.0, 0.3, 0.2, 0.42)
 const GOING := Color(1.0, 0.45, 0.1, 0.35)
 ## How long the key must be held before something goes.
 const REMOVE_AFTER := 0.45
-const WHY := {
-	"too_far": "Too far away", "blocked": "Something is in the way", "port_taken": "Already connected",
-	"wrong_port": "These two don't fit together", "too_long": "Too long for one piece",
-	"too_steep": "Too steep", "not_enough_items": "Not enough materials", "not_unlocked": "Not discovered yet",
-	"turns_back": "It would run back over itself",
-	"not_possible_here": "Needs something to stand on", "not_yours": "Belongs to another team",
-}
+## The reasons with a line of their own in ui/text/en/hands.json.
+const WHY: Array[String] = [
+	"too_far", "blocked", "port_taken", "wrong_port", "too_long", "too_steep", "not_enough_items",
+	"not_unlocked", "turns_back", "not_possible_here", "not_yours",
+]
 
 ## Longer than this and letting go of the key ends taking away; a short press keeps it on.
 const SHORT := 0.25
@@ -47,24 +50,10 @@ var _said_until := 0.0
 
 @onready var _ghost: MeshInstance3D = $Ghost
 @onready var _ports: Node3D = $Ports
-@onready var _hint: Label = $Screen/Hint
-@onready var _slots: HBoxContainer = $Screen/Slots
-@onready var _bar: ProgressBar = $Screen/Bar
 
 
 func _ready() -> void:
 	Core.updated.connect(_on_frame)
-	for i in BAR.size():
-		var slot := Label.new()
-		slot.text = "%d\n%s" % [(i + 1) % 10, (BAR[i][1] as String).trim_suffix("_1").replace("_", " ").capitalize()]
-		slot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		slot.custom_minimum_size.x = 104
-		slot.add_theme_font_size_override("font_size", 14)
-		slot.add_theme_constant_override("outline_size", 5)
-		slot.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		_slots.add_child(slot)
-	held_changed.connect(_light_slot)
-	_light_slot("", "")
 
 
 ## Takes something in hand. Called by the build menu.
@@ -126,7 +115,7 @@ func _keys() -> void:
 	if Input.is_action_just_pressed("build_rotate"):
 		Core.rotate_held(-1 if Input.is_action_pressed("sprint") else 1)
 	if Input.is_action_just_pressed("build_grid"):
-		say("Fine grid" if Core.toggle_fine() else "Normal grid")
+		say("hands.fine_grid" if Core.toggle_fine() else "hands.normal_grid")
 	if Input.is_action_just_pressed("build_cancel") and kind != "":
 		if not Core.back():
 			hold("")
@@ -151,7 +140,7 @@ func _mouse(ghost: Dictionary, entity: int, looking: float) -> void:
 		used.emit(entity)
 	if Input.is_action_just_pressed("build_pick") and entity != 0:
 		if kind == "remove":
-			say("Only the same kind" if Core.only_same() else "Everything")
+			say("hands.only_same" if Core.only_same() else "hands.everything")
 		else:
 			var same := Core.thing(entity)
 			hold(same.get("kind", ""), same.get("id", ""))
@@ -167,7 +156,7 @@ func _place(ghost: Dictionary) -> void:
 		Core.click()
 		_locked = false
 	else:
-		say(WHY.get(ghost.get("why", ""), "Not possible here"))
+		say(_why(ghost.get("why", "")), true)
 
 
 ## Two ways: hold the key on something, or press it shortly to keep taking away with the
@@ -185,7 +174,7 @@ func _take_away(ghost: Dictionary) -> void:
 			_pressed_for += get_process_delta_time()
 		elif Input.is_action_just_released("build_remove") and _pressed_for > SHORT:
 			hold("")
-			_bar.hide()
+			progressed.emit(0.0)
 			return
 		if Input.is_action_pressed("build_many"):
 			Core.pick()
@@ -199,8 +188,7 @@ func _take_away(ghost: Dictionary) -> void:
 				_removing = 0.0
 				_place(ghost)
 		_marked = marked
-	_bar.visible = _removing > 0.0
-	_bar.value = _removing / REMOVE_AFTER
+	progressed.emit(_removing / REMOVE_AFTER)
 
 
 func _draw_ghost(ghost: Dictionary) -> void:
@@ -267,42 +255,44 @@ func _arrows(ghost: Dictionary) -> void:
 func _help(ghost: Dictionary) -> void:
 	if Time.get_ticks_msec() < _said_until:
 		return
-	var text := ""
+	var key := ""
+	var gaps := {}
+	var bad := false
 	if kind == "" and Core.things.is_empty():
-		text = "W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  X take away  ·  Esc mouse"
+		key = "hands.start"
 	elif kind == "remove":
 		var many := (ghost.get("entities", PackedInt64Array()) as PackedInt64Array).size()
-		text = "Hold the button to take away" + ("  ·  %d" % many if many > 1 else "") + "  ·  Ctrl picks more  ·  X done"
+		key = "hands.remove_many" if many > 1 else "hands.remove"
+		gaps = {"n": many}
 	elif kind != "":
 		if not ghost.is_empty() and not ghost.ok:
-			text = WHY.get(ghost.why, "Not possible here")
+			key = _why(ghost.why)
+			bad = true
 		elif kind == "line" and not ghost.is_empty():
-			if not ghost.has("from"):
-				text = "Click an opening to start"
-			elif ghost.final:
-				text = "Click to connect  ·  %.0f m" % ghost.length
-			else:
-				text = "Click an opening, or the ground for a corner  ·  %.0f m" % ghost.length
+			key = "hands.line_start"
+			if ghost.has("from"):
+				key = "hands.line_end" if ghost.final else "hands.line_on"
+				gaps = {"m": "%.0f" % ghost.length}
 		elif _locked:
-			text = "Arrows and Page up / down move it  ·  C lets go"
+			key = "hands.locked"
 		elif not ghost.is_empty():
 			var many := (ghost.places as PackedVector3Array).size()
-			text = "%d in a row" % many if many > 1 else "R turn  ·  C keep in place  ·  Page up / down height  ·  G fine grid"
-	_hint.text = text
+			key = "hands.row" if many > 1 else "hands.place"
+			gaps = {"n": many}
+	hinted.emit(key, gaps, bad)
 
 
-func say(text: String) -> void:
-	_hint.text = text
+func _why(why: String) -> String:
+	return "hands.why." + (why if why in WHY else "other")
+
+
+## Shows a line for a moment.
+func say(key: String, bad := false) -> void:
+	hinted.emit(key, {}, bad)
 	_said_until = Time.get_ticks_msec() + 1200.0
 
 
 func _on_frame(frame: CoreFrame) -> void:
 	for event in frame.events:
 		if event.what == "refused":
-			say(WHY.get(event.why, "Not possible here"))
-
-
-func _light_slot(new_kind: String, new_id: String) -> void:
-	for i in BAR.size():
-		var mine: bool = BAR[i][0] == new_kind and BAR[i][1] == new_id
-		(_slots.get_child(i) as Label).modulate = Color(1.0, 0.85, 0.4) if mine else Color(1, 1, 1, 0.75)
+			say(_why(event.why), true)

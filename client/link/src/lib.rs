@@ -3,6 +3,8 @@
 //! Until `ff-client-core` can take over, `ff-standin` answers in its place.
 //! Godot has z to the south and metres; the simulation has z to the north and millimetres.
 
+mod menus;
+
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, Content, Flow, PortKind, TransportKind};
@@ -104,6 +106,7 @@ struct Running {
     proposal: Option<Proposal>,
     look: Option<Look>,
     part: f64,
+    menus: menus::Menus,
 }
 
 /// The client core, as Godot sees it. Used only by `res://game/core.gd`.
@@ -119,12 +122,12 @@ impl Link {
     /// what went wrong.
     #[func]
     fn open(&mut self, place: GString) -> GString {
-        match ff_standin::content() {
-            Ok(content) => {
+        match ff_standin::content().and_then(|c| Ok((c, menus::Menus::new()?))) {
+            Ok((content, menus)) => {
                 let land = if place == "yard" { Land::yard() } else { Land::default() };
                 let core = Local::on(content, land);
                 let (scene, tool) = (Scene::default(), Tool::default());
-                self.run = Some(Running { core, scene, tool, proposal: None, look: None, part: 0.0 });
+                self.run = Some(Running { core, scene, tool, proposal: None, look: None, part: 0.0, menus });
                 GString::new()
             }
             Err(e) => GString::from(e.as_str()),
@@ -154,6 +157,7 @@ impl Link {
             match note {
                 Note::Built { entity, shape } => {
                     built.push(&run.show(entity, &shape));
+                    run.menus.built(&run.core.content, entity.0, &shape);
                     let what = match shape {
                         Shape::Block { kind, pos, turn } => What::Block { kind, pos, turn },
                         Shape::Line { kind, from, to, points } => What::Line { kind, from, to, points },
@@ -163,6 +167,7 @@ impl Link {
                 }
                 Note::Gone { entity } => {
                     run.scene.remove(entity);
+                    run.menus.gone(&run.core.content, entity.0, &mut run.core.bag);
                     run.tool.forget(entity);
                     gone.push(i64::from(entity.0));
                     events.push(&vdict! { "what" => "removed", "entity" => i64::from(entity.0) });
@@ -384,6 +389,20 @@ impl Link {
             }
         }
         out.into_iter().collect()
+    }
+
+    /// A question of a menu and its answer, both JSON: see `crates/screens/README.md`.
+    #[func]
+    fn ask(&mut self, question: GString) -> GString {
+        let Some(run) = &mut self.run else { return GString::new() };
+        GString::from(run.menus.ask(&run.core.content, &run.core.bag, &question.to_string()).as_str())
+    }
+
+    /// A wish of a menu. The answer says whether it was carried out.
+    #[func]
+    fn wish(&mut self, wish: GString) -> GString {
+        let Some(run) = &mut self.run else { return GString::new() };
+        GString::from(run.menus.send(&run.core.content, &mut run.core.bag, &wish.to_string()).as_str())
     }
 
     #[func]

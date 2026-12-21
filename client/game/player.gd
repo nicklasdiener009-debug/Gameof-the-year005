@@ -45,7 +45,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		Comfort.camera_motion = 0.0 if Comfort.camera_motion > 0.0 else 1.0
 		if not _filming:
 			Comfort.keep()
-		hands.call("say", "Camera movement on" if Comfort.camera_motion > 0.0 else "Camera movement off")
+		hands.call("say", "hands.camera_on" if Comfort.camera_motion > 0.0 else "hands.camera_off")
 
 
 func turn_by(sideways: float, up: float) -> void:

@@ -103,10 +103,21 @@ version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
+ "ff-building",
  "ff-content",
  "ff-hands",
+ "ff-screens",
  "ff-standin",
  "godot",
+ "serde_json",
+]
+
+[[package]]
+name = "ff-screens"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

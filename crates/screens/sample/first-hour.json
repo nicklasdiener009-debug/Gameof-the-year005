@@ -1,0 +1,131 @@
+{
+ "stage": "settlement",
+ "unlocked": [
+  "first_camp",
+  "first_tools"
+ ],
+ "delivered": {},
+ "bag_slots": 32,
+ "bag": [
+  {
+   "item": "plank",
+   "amount": 48
+  },
+  {
+   "item": "nail",
+   "amount": 22
+  },
+  {
+   "item": "oak_log",
+   "amount": 31
+  },
+  {
+   "item": "iron_ore",
+   "amount": 18
+  },
+  {
+   "item": "iron_bar",
+   "amount": 12
+  },
+  {
+   "item": "barley",
+   "amount": 15
+  }
+ ],
+ "machines": [
+  {
+   "entity": 1,
+   "machine": "horse_mill",
+   "work": "barley",
+   "state": "working",
+   "holds": [
+    {
+     "item": "barley",
+     "amount": 6
+    }
+   ]
+  },
+  {
+   "entity": 2,
+   "machine": "shaping_bench",
+   "work": "plank",
+   "state": "working",
+   "done_pct": 30,
+   "holds": [
+    {
+     "item": "oak_log",
+     "amount": 9
+    }
+   ]
+  }
+ ],
+ "lines": [],
+ "body": [
+  {
+   "id": "head",
+   "health": 35,
+   "most": 35
+  },
+  {
+   "id": "chest",
+   "health": 85,
+   "most": 85
+  },
+  {
+   "id": "stomach",
+   "health": 70,
+   "most": 70
+  },
+  {
+   "id": "left_arm",
+   "health": 60,
+   "most": 60
+  },
+  {
+   "id": "right_arm",
+   "health": 60,
+   "most": 60
+  },
+  {
+   "id": "left_leg",
+   "health": 65,
+   "most": 65
+  },
+  {
+   "id": "right_leg",
+   "health": 65,
+   "most": 65
+  }
+ ],
+ "treatments": [],
+ "deeds": {
+  "by_hand": {
+   "plank": 26,
+   "iron_bar": 14
+  },
+  "made": {
+   "plank": 18
+  },
+  "runs": {
+   "shaping_bench": {
+    "plank": 3
+   }
+  },
+  "joined": [
+   [
+    "horse_mill",
+    "shaping_bench"
+   ]
+  ],
+  "fed": [
+   [
+    "horse_mill",
+    "barley"
+   ]
+  ],
+  "ticked": [
+   "first_camp.1",
+   "first_camp.2"
+  ]
+ }
+}
