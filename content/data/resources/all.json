@@ -7,6 +7,8 @@
   {"id": "oak_log_grove", "name": "Oak Log Grove", "item": "oak_log", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "flax_field", "name": "Flax Field", "item": "flax", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "barley_field", "name": "Barley Field", "item": "barley", "basic": true, "purity_pct": [50, 100, 200]},
+  {"id": "wild_herb_field", "name": "Wild Herbs Field", "item": "wild_herb", "basic": true, "purity_pct": [50, 100, 200]},
+  {"id": "poppy_field", "name": "Poppy Heads Field", "item": "poppy", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "coal_vein", "name": "Coal Vein", "item": "coal", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "water_spring", "name": "Water Spring", "item": "water", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "tin_ore_vein", "name": "Tin Ore Vein", "item": "tin_ore", "basic": true, "purity_pct": [50, 100, 200]},

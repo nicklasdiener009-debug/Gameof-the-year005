@@ -1,0 +1,33 @@
+# Parts a player puts in the slots of a machine. Suggestion, not confirmed. The recipes that make them are in recipes.txt.
+# item | slot | fits | effects | what the player gives up, in one line
+# Effects are whole percentages against the machine without the part. free 10 = every 10th run takes no inputs.
+# supply 2 axle_grease = needs 2 a minute; without it only the downsides stay. limit 100 = the speed setting can't go above 100.
+# pull = how long raiders need to pull out the key part. setups.py proves that no choice always wins.
+broad_cutter | tool | bench | speed 135, power 150 | Uses more force for each piece.
+fine_cutter | tool | bench | free 10, speed 75 | Slow, so you need more machines.
+thick_lining | tool | fire | free 10, speed 75 | Slow, so you need more furnaces.
+strong_draught | tool | fire | speed 140, power 135, by_product 150 | More slag and other left-overs to clear.
+fine_sieve | tool | wet | free 10, speed 75 | Slow, so you need more vats.
+quick_paddle | tool | wet | speed 135, power 150 | Uses more force for each batch.
+strong_yoke | tool | dig | speed 135, power 125, supply 3 fodder | Extra horses that eat fodder.
+light_yoke | tool | dig | speed 75, power 60 | Less out of every vein.
+catch_tray | tool | mill kiln crucible blast_works wet | by_product 200, speed 90 | A little slower, and the left-overs need a use.
+lean_tray | tool | mill kiln crucible blast_works wet | by_product 50, power 125 | More force to keep things clean.
+master_cutter | tool | bench | free 6, speed 60, power 120 | Very slow and hungry.
+hot_mantle | tool | fire | speed 190, power 230, by_product 150 | Very hungry, and it leaves more slag.
+cooling_coil | tool | wet | free 6, speed 70, supply 200 water | Needs its own water pipe.
+star_grinder | tool | bench fire wet | free 5, speed 45, power 170 | The slowest of all.
+brisk_gears | drive | drive | speed 145, power 165 | Uses more force.
+patient_gears | drive | drive | speed 75, power 55, limit 150 | Slow, and it can't be sped up far.
+greased_drive | drive | drive | speed 150, power 120, supply 3 axle_grease | Needs grease all the time.
+racing_gears | drive | drive | speed 190, power 250, pull 60 | Raiders pull the key part out faster.
+jewelled_drive | drive | drive | power 65, supply 10 amber_oil | Needs amber oil all the time.
+stone_bed | mount | mount | power 75, speed 90 | A little slower.
+locked_hub | mount | mount | pull 200, speed 90 | A little slower.
+open_hub | mount | mount | speed 120, pull 50 | Raiders pull the key part out in half the time.
+deep_hopper | mount | mount | buffer 400, power 115 | Uses more force.
+hub_bell | mount | mount | bell 1, power 120 | Uses more force.
+choke_plate | works | engine | output 70, fuel_time 175 | Less force from each engine.
+forced_draught | works | engine | output 145, fuel_time 58 | Burns more fuel for the same force.
+storm_sails | works | wind | min 20, max 170 | Almost nothing in calm weather.
+reefed_sails | works | wind | min 170, max 80 | Less in a strong wind.

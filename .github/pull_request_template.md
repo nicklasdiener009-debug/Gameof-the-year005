@@ -6,8 +6,13 @@
 
 ## Evidence
 
-<!-- output of tools/ci/check.py, a measurement, a clip -->
+<!-- output of tools/ci/check.py, a measurement; a clip or picture if there is something new to see -->
 
-## Interfaces and reviews
+## Independent review
 
-<!-- changed interface and its version, areas that agreed, who reviewed independently -->
+<!-- Needed for simulation, networking, saving and security. By a fresh helper that got the change and the task, not your reasoning.
+     Say what it found and what you did with it. Otherwise: "not needed", and why. Without this it isn't merged. -->
+
+## Interfaces
+
+<!-- changed interface and its version, areas that agreed; or "none" -->

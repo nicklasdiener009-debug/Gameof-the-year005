@@ -1,0 +1,7 @@
+{
+  "perfect": {},
+  "good":   {"delay_ms": 15,  "jitter_ms": 2,  "loss": 0.0},
+  "home":   {"delay_ms": 40,  "jitter_ms": 10, "loss": 0.005, "repeat": 0.001, "kbit_s": 50000},
+  "mobile": {"delay_ms": 90,  "jitter_ms": 40, "loss": 0.03,  "burst": 3, "repeat": 0.005, "kbit_s": 5000, "cut_every_s": 60, "cut_s": 2},
+  "awful":  {"delay_ms": 200, "jitter_ms": 80, "loss": 0.08,  "burst": 5, "repeat": 0.02,  "kbit_s": 1000, "cut_every_s": 90, "cut_s": 10, "new_port": true}
+}

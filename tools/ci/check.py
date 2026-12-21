@@ -203,12 +203,26 @@ def check_proofs(root=ROOT):
             + run(python(), "-m", "pytest", "-q", ".", folder=root / "docs/proofs/crossing-model"))
 
 
+def check_tools(root=ROOT):
+    """The test tools themselves: test factories and the bots."""
+    def tests(name):
+        return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
+    with ThreadPoolExecutor() as pool:
+        return sum(pool.map(tests, ("bigfactory", "bots")), [])
+
+
+def check_netsim(root=ROOT):
+    """The bad connection. Its tests measure delays, so nothing else may run next to them."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/netsim")
+
+
 def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs}
+         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim}
+ALONE = ("netsim",)
 
 
 def setup():
@@ -227,9 +241,11 @@ def main(names):
         begin = time.monotonic()
         return name, STEPS[name](), time.monotonic() - begin
 
-    # The steps don't depend on each other, so they run side by side.
+    # The steps don't depend on each other, so they run side by side, except those that measure time.
+    names = list(names or STEPS)
     with ThreadPoolExecutor() as pool:
-        results = list(pool.map(timed, names or STEPS))
+        results = list(pool.map(timed, [n for n in names if n not in ALONE]))
+    results += [timed(n) for n in names if n in ALONE]
     for name, problems, seconds in results:
         print(f"{'RED  ' if problems else 'green'} {name:<11} {seconds:6.1f} s")
         for problem in problems:

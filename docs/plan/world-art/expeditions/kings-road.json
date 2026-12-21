@@ -1,0 +1,209 @@
+{
+ "format": 1,
+ "status": "proposal, starting values",
+ "round_min": 25,
+ "size_m": [
+  1240,
+  420
+ ],
+ "starts": [
+  {
+   "x": -525,
+   "z": 185
+  },
+  {
+   "x": -475,
+   "z": -185
+  },
+  {
+   "x": -315,
+   "z": 185
+  },
+  {
+   "x": -265,
+   "z": -185
+  },
+  {
+   "x": -105,
+   "z": 185
+  },
+  {
+   "x": -55,
+   "z": -185
+  },
+  {
+   "x": 105,
+   "z": 185
+  },
+  {
+   "x": 155,
+   "z": -185
+  },
+  {
+   "x": 315,
+   "z": 185
+  },
+  {
+   "x": 365,
+   "z": -185
+  },
+  {
+   "x": 525,
+   "z": 185
+  },
+  {
+   "x": 575,
+   "z": -185
+  }
+ ],
+ "starts_used": {
+  "solo": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "duo": [
+   0,
+   3,
+   4,
+   7,
+   8,
+   11
+  ],
+  "squad": [
+   0,
+   1,
+   10,
+   11
+  ]
+ },
+ "possible_exits": [
+  {
+   "name": "Ferry",
+   "x": -600,
+   "z": 60
+  },
+  {
+   "name": "Shepherd's gate",
+   "x": -390,
+   "z": 200
+  },
+  {
+   "name": "Old ford",
+   "x": -228,
+   "z": -200
+  },
+  {
+   "name": "Beech path",
+   "x": -20,
+   "z": 200
+  },
+  {
+   "name": "Quarry",
+   "x": 90,
+   "z": -200
+  },
+  {
+   "name": "Vineyard stairs",
+   "x": 240,
+   "z": 200
+  },
+  {
+   "name": "Smuggler's gap",
+   "x": 430,
+   "z": -200
+  },
+  {
+   "name": "Post road",
+   "x": 612,
+   "z": -20
+  }
+ ],
+ "places": [
+  {
+   "name": "Farm",
+   "x": -430,
+   "z": -95,
+   "loot_tier": 2
+  },
+  {
+   "name": "Watchtower",
+   "x": -300,
+   "z": 120,
+   "loot_tier": 3
+  },
+  {
+   "name": "Toll bridge",
+   "x": -140,
+   "z": -34,
+   "loot_tier": 3
+  },
+  {
+   "name": "Chapel",
+   "x": -40,
+   "z": 120,
+   "loot_tier": 2
+  },
+  {
+   "name": "Mill",
+   "x": 30,
+   "z": -110,
+   "loot_tier": 3
+  },
+  {
+   "name": "Customs house",
+   "x": 180,
+   "z": 125,
+   "loot_tier": 4
+  },
+  {
+   "name": "Inn yard",
+   "x": 300,
+   "z": 46,
+   "loot_tier": 4
+  },
+  {
+   "name": "Camp",
+   "x": 385,
+   "z": -100,
+   "loot_tier": 2
+  },
+  {
+   "name": "Gatehouse",
+   "x": 555,
+   "z": 85,
+   "loot_tier": 3
+  }
+ ],
+ "wagons": {
+  "speed_m_per_s": 1.6,
+  "leaves_at_s": 180,
+  "halts": [
+   {
+    "name": "Toll bridge",
+    "x": -140,
+    "wait_s": 90
+   },
+   {
+    "name": "Inn yard",
+    "x": 300,
+    "wait_s": 90
+   }
+  ],
+  "gone_at_s": 1090,
+  "cargo": [
+   "drawings",
+   "weapons and key parts",
+   "rare goods"
+  ]
+ }
+}
