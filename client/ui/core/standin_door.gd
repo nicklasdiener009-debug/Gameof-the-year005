@@ -16,13 +16,17 @@ func start() -> bool:
 	var content := OS.get_environment("FF_CONTENT")
 	if content.is_empty():
 		content = root.path_join("content")
+	# Another game to play, such as first-hour.
+	var game := OS.get_environment("FF_GAME")
+	if game.is_empty():
+		game = "game"
 	for kind: String in ["release", "debug"]:
 		var program := root.path_join("target").path_join(kind).path_join(PROGRAM)
 		if OS.get_name() == "Windows":
 			program += ".exe"
 		if FileAccess.file_exists(program):
 			var run := OS.execute_with_pipe(program,
-					[content, root.path_join("crates/screens/sample/game.json")])
+					[content, root.path_join("crates/screens/sample/%s.json" % game)])
 			if run.is_empty():
 				return false
 			_pipe = run["stdio"]

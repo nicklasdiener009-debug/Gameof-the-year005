@@ -53,7 +53,10 @@ impl Screens {
     /// Carries out `{"do": "...", ...}`; answers `{"ok": true}` or `{"refused": "..."}`.
     pub fn send(&mut self, wish: &Value) -> Value {
         match self.carry_out(wish) {
-            Ok(()) => json!({"ok": true}),
+            Ok(()) => {
+                self.tick();
+                json!({"ok": true})
+            }
             Err(why) => json!({"refused": why}),
         }
     }
@@ -138,6 +141,9 @@ impl Screens {
                 };
                 self.pay(&all(&r.inputs))?;
                 for o in all(&r.outputs) {
+                    for list in [&mut self.game.deeds.by_hand, &mut self.game.deeds.made] {
+                        *list.entry(o.item.clone()).or_default() += o.amount as u32;
+                    }
                     self.put_in_bag(&o.item, o.amount as u32);
                 }
             }
@@ -148,6 +154,7 @@ impl Screens {
                 }
                 self.pay(&u.cost)?;
                 self.game.unlocked.insert(u.id);
+                self.game.deeds.made.clear();
             }
             "deliver" => {
                 let stage = self.all.stages.get(&self.game.stage).ok_or("invalid")?;

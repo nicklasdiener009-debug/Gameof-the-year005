@@ -1,14 +1,6 @@
 extends UiWindow
 ## The body of the player: seven parts, their wounds, and what carried treatments do for them.
 
-## Each wound has a sign; its words are in health.json.
-const SIGNS: Dictionary[String, String] = {
-	"bleeding": "ui.bleed",
-	"heavy_bleeding": "ui.bleed",
-	"broken": "ui.break",
-	"splinted": "item.splint",
-	"ruined": "ui.cross",
-}
 
 var _parts: Array = []
 var _chosen := ""
@@ -118,7 +110,7 @@ func _build_summary() -> void:
 		if _condition(part) != "well":
 			hurt += 1
 		for wound: String in part["wounds"]:
-			if SIGNS.get(wound, "") == "ui.bleed":
+			if BodyFigure.SIGNS.get(wound, "") == "ui.bleed":
 				bleeding.append(_name(part))
 	var icon := "ui.tick"
 	var tint := Look.LEAF
@@ -156,7 +148,7 @@ func _build_body() -> void:
 		var icons: Array[String] = []
 		var row := Kit.row([Kit.label(_name(part), Look.BODY, Look.INK, "bold"), Kit.spring()], 2)
 		for wound: String in part["wounds"]:
-			icons.append(SIGNS.get(wound, "ui.pain"))
+			icons.append(BodyFigure.SIGNS.get(wound, "ui.pain"))
 			row.add_child(Icon.make(icons[-1], 20))
 		var count := Kit.row([Kit.label(Words.say("health.condition." + _condition(part)), Look.SMALL, Look.INK_SOFT), Kit.spring(),
 				Kit.label(_count(part), Look.SMALL, Look.INK)], 4)
@@ -195,7 +187,7 @@ func _build_detail() -> void:
 	for wound: String in wounds:
 		var words := Kit.column([Kit.label(_wound_words(wound, ""), Look.BODY, Look.INK, "bold"), Kit.text(_wound_words(wound, ".does"), Look.BODY, Look.INK_SOFT)], 0)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_detail.add_child(Kit.row([Icon.make(SIGNS.get(wound, "ui.pain"), 36), words], 11))
+		_detail.add_child(Kit.row([Icon.make(BodyFigure.SIGNS.get(wound, "ui.pain"), 36), words], 11))
 	if wounds.is_empty():
 		var fine := _condition(part) == "well"
 		_detail.add_child(Kit.row([Icon.make("ui.tick" if fine else "ui.pain", 28), Kit.text(Words.say("health.no_wounds" if fine else "health.only_sore"))], 11))

@@ -14,6 +14,8 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `bag` | | `slots`, `stacks` [{item, amount, stack}], `by_hand` [{recipe, inputs [{item, need, have}], outputs [{item, amount}], seconds, times}] |
 | `chest` | `entity` | `machine`, `slots`, `tank_l`, `stacks` |
 | `stage` | | `stage`, `order`, `stages` (how many), `delivery` [{item, need, done, carried, stock, per_min}], `steps` [{id, state: done/open/locked, can_pay, cost [{item, need, have, stock}], needs, gives {machine, transport, structure, recipe}}] |
+| `lesson` | | the newest unlock with tasks: `unlock` ("" when the lessons are over), `order`, `of`, `tasks` [{done, parts [{icon, have, need}]}], `done`, `next` {unlock, cost, can_pay} or null |
+| `notebook` | | `stage`, `pages` [{unlock, stage}] the team has found, in order |
 | `body` | | `parts` [{id: head, chest, stomach, left_arm, right_arm, left_leg, right_leg; health, most, wounds, armour, treatments [{item, have, seconds, cures, leaves, heals}]}] |
 | `products` | `reach` | `products` [{item, stage, goal}], what the stage asks for first |
 | `plan` | `reach`, `wish` | see below |
@@ -31,6 +33,10 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 
 `set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
+
+**Tasks of lessons.** The conditions come from `content/extra/first_hour.json`. The core fills `Deeds`: what was made by hand, what was made since the lesson began, finished runs, which kinds of machine are joined, what lies in them. A done task goes into `ticked` and must be kept in the save, because goods that were asked for are spent later.
+
+`sample/first-hour.json` is a game in its second lesson; start Godot with `FF_GAME=first-hour` to use it.
 
 ## Checks
 

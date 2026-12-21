@@ -17,6 +17,7 @@ const SCREENS: Dictionary[String, Array] = {
 	"planner": ["planner", preload("res://ui/screens/planner.gd")],
 	"stage": ["stage", preload("res://ui/screens/stage.gd")],
 	"health": ["health", preload("res://ui/screens/health.gd")],
+	"notebook": ["help", preload("res://ui/screens/notebook.gd")],
 	"machine": ["", preload("res://ui/screens/machine.gd")],
 	"chest": ["", preload("res://ui/screens/bag.gd")],
 }
@@ -27,13 +28,23 @@ var door: UiDoor
 var _screen: UiWindow
 var _name := ""
 var _shade := ColorRect.new()
+var _hud := Hud.new()
+var _tried := false
 
 
 func _ready() -> void:
+	add_child(_hud)
 	_shade.color = Color(0.05, 0.04, 0.03, 0.45)
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shade.hide()
 	add_child(_shade)
+	# Later, so that whoever builds the scene can set another door first.
+	_start_hud.call_deferred()
+
+
+func _start_hud() -> void:
+	if _have_door():
+		_hud.start(door)
 
 
 ## `about` is the number of the machine or chest, where a screen needs one.
@@ -49,6 +60,7 @@ func open(screen: String, about: Variant = null) -> void:
 	if _screen.has_signal("build_chosen"):
 		_screen.connect("build_chosen", choose)
 	_shade.show()
+	_hud.hide()
 	add_child(_screen)
 	_screen.call("show_about", about)
 	wants_mouse.emit(true)
@@ -61,7 +73,24 @@ func close() -> void:
 	_screen = null
 	_name = ""
 	_shade.hide()
+	_hud.show()
+	_hud.refresh()
 	wants_mouse.emit(false)
+
+
+## The things the number keys take in hand: a list of [kind, id], as in `build_chosen`.
+func set_slots(slots: Array) -> void:
+	_hud.hands().set_slots(slots)
+
+
+## What the hands hold now; "" for nothing.
+func set_held(kind: String, id: String) -> void:
+	_hud.hands().set_held(kind, id)
+
+
+## One line of help over the slots; `bad` for something that can't be done. "" takes it away.
+func set_hint(words: String, bad: bool = false) -> void:
+	_hud.hands().set_hint(words, bad)
 
 
 func choose(kind: String, id: String) -> void:
@@ -71,6 +100,9 @@ func choose(kind: String, id: String) -> void:
 
 func _have_door() -> bool:
 	if door == null:
+		if _tried:
+			return false
+		_tried = true
 		var standin := UiStandinDoor.new()
 		if not standin.start():
 			push_warning("Screens need the stand-in: cargo build -p ff-screens")

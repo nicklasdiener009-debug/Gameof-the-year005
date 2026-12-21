@@ -1,6 +1,7 @@
 extends Node
 ## Opens a screen with the stand-in and saves a picture. Used by ui/tools/shot.sh.
-## Words after --: screen, what it is about (or -), file, then steps such as click=Text,
+## Words after --: screen (or hud), what it is about (or -), file, then steps such as click=Text,
+## slots=machine:hearth,line:belt_1, hint=Words,
 ## tip=Text (pointer over it), press=action, wait=0.5.
 
 
@@ -11,7 +12,8 @@ func _ready() -> void:
 	var about: Variant = null
 	if words[1] != "-":
 		about = words[1].to_int() if words[1].is_valid_int() else words[1]
-	ui.open(words[0], about)
+	if words[0] != "hud":
+		ui.open(words[0], about)
 	await _frames(3)
 	for step in words.slice(3):
 		var what := step.get_slice("=", 0)
@@ -28,6 +30,15 @@ func _ready() -> void:
 				e.action = on
 				e.pressed = true
 				Input.parse_input_event(e)
+			"slots":
+				# kind:id,kind:id and the last one is held
+				var slots: Array = []
+				for one in on.split(","):
+					slots.append(Array(one.split(":")))
+				ui.set_slots(slots)
+				ui.set_held(slots[-1][0], slots[-1][1])
+			"hint":
+				ui.set_hint(on)
 			"wait":
 				await get_tree().create_timer(on.to_float()).timeout
 		await _frames(3)
