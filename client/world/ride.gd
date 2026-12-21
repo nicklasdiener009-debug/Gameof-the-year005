@@ -7,6 +7,7 @@ extends Node3D
 ## --from=M     start this far along the road     --height=M   eyes above the ground (2.6)
 ## --measure    writes what every frame cost and stops
 ## --at=x,z     stand here instead of riding      --look=yaw,pitch   in degrees, with --at
+## --go=M --turn=D   with --at: walk ahead at M metres and turn D degrees a second
 ## --count      prints what is drawn: triangles, draw calls, memory of the graphics card
 ## --yard       leaves the paving of the forge yard bare, as its scene does
 ## --check      proves that the drawn land is the land of the simulation
@@ -86,6 +87,11 @@ func _process(delta: float) -> void:
 		return
 	if not _line.is_empty():
 		_ride(delta)
+	elif _options.has("go") or _options.has("turn"):
+		_camera.rotation_degrees.y += _option("turn", 0.0) * delta
+		var step := Basis(Vector3.UP, _camera.rotation.y) * Vector3.FORWARD * _option("go", 0.0) * delta
+		var here := _camera.position + step
+		_camera.position = Vector3(here.x, _world.height_at(here.x, here.z) + _option("height", 2.6), here.z)
 	if _options.has("count"):
 		_count()
 	if not _options.has("measure"):

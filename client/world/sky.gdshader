@@ -2,9 +2,9 @@ shader_type sky;
 
 // Low warm sun, thin high clouds, mist at the edge of the land.
 
-uniform vec3 high : source_color = vec3(0.27, 0.42, 0.62);
-uniform vec3 middle : source_color = vec3(0.60, 0.68, 0.76);
-uniform vec3 edge : source_color = vec3(0.93, 0.83, 0.70);
+uniform vec3 high : source_color = vec3(0.17, 0.25, 0.36);
+uniform vec3 middle : source_color = vec3(0.42, 0.46, 0.50);
+uniform vec3 edge : source_color = vec3(0.86, 0.68, 0.48);
 uniform vec3 below : source_color = vec3(0.42, 0.39, 0.34);
 
 float hash(vec2 p) {
@@ -38,7 +38,7 @@ void sky() {
 	vec2 q = EYEDIR.xz / (y + 0.14) + TIME * 0.002;
 	float thick = cloud(q * 1.15 + 3.0);
 	float lit = clamp((cloud(q * 1.15 + 3.0 + LIGHT0_DIRECTION.xz * 0.14) - 0.3) + pow(sun, 3.0) * 0.5, 0.0, 1.0);
-	c = mix(c, mix(vec3(0.50, 0.50, 0.56), vec3(1.15, 0.95, 0.76), lit), smoothstep(0.46, 0.74, thick) * 0.8 * smoothstep(0.0, 0.14, y));
+	c = mix(c, mix(vec3(0.20, 0.20, 0.24), vec3(1.05, 0.72, 0.45), lit * lit), smoothstep(0.36, 0.62, thick) * 0.92 * smoothstep(0.0, 0.14, y));
 	if (AT_CUBEMAP_PASS == false) {
 		c += LIGHT0_COLOR * smoothstep(0.99990, 0.99996, sun) * 6.0;
 	}
