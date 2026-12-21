@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://game/player.gd" id="1"]
 [ext_resource type="Script" path="res://game/hands.gd" id="2"]
+[ext_resource type="Script" path="res://game/arms/arms.gd" id="4"]
 [ext_resource type="Shader" path="res://game/ghost.gdshader" id="3"]
 
 [sub_resource type="ShaderMaterial" id="ghost"]
@@ -16,6 +17,9 @@ current = true
 fov = 78.0
 near = 0.05
 far = 6000.0
+
+[node name="Arms" type="Node3D" parent="Camera"]
+script = ExtResource("4")
 
 [node name="Hands" type="Node3D" parent="."]
 script = ExtResource("2")

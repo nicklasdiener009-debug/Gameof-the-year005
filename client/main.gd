@@ -36,6 +36,10 @@ func _ready() -> void:
 	add_child(plain)
 
 	var hands: Node = player.get("hands")
+	var feel := preload("res://game/feel/feel.gd").new()
+	add_child(feel)
+	feel.knocked.connect(player.feel_knock)
+	hands.ticked.connect(feel.tick)
 	ui.connect("wants_mouse", func(wanted: bool) -> void: player.set("in_control", not wanted))
 	ui.connect("build_chosen", hands.hold)
 	hands.used.connect(func(entity: int) -> void: ui.call("use", entity))

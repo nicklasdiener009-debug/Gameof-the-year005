@@ -18,6 +18,7 @@ var _eyes := Eyes.new()
 
 @onready var camera: Camera3D = $Camera
 @onready var hands: Node3D = $Hands
+@onready var arms: Node3D = $Camera/Arms
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func _ready() -> void:
 	if not _filming:
 		Comfort.fetch()
 	in_control = true
+	hands.struck.connect(arms.strike)
 	Core.updated.connect(_on_frame)
 
 
@@ -53,6 +55,11 @@ func turn_by(sideways: float, up: float) -> void:
 	pitch = clampf(pitch + up, -1.55, 1.55)
 
 
+## Something heavy landed close by.
+func feel_knock(strength: float) -> void:
+	_eyes.knock(strength)
+
+
 func _on_frame(frame: CoreFrame) -> void:
 	var delta := get_process_delta_time()
 	var way := Vector2.ZERO
@@ -66,6 +73,7 @@ func _on_frame(frame: CoreFrame) -> void:
 	_eyes.follow(frame.feet, frame.velocity, frame.on_ground, frame.velocity.dot(ahead.x), delta)
 	var place := Vector3(frame.feet.x, _eyes.height + EYES + _eyes.sway.y, frame.feet.z)
 	camera.position = place + ahead.x * _eyes.sway.x
-	camera.rotation = Vector3(pitch, yaw, _eyes.tilt)
+	camera.rotation = Vector3(pitch - _eyes.jolt, yaw, _eyes.tilt)
 	camera.fov = Comfort.view + 6.0 * _eyes.haste
 	hands.call("follow", camera, in_control)
+	arms.follow(hands.kind, hands.working(), _eyes.sway, delta)
