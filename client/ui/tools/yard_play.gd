@@ -37,7 +37,7 @@ func _play() -> void:
 	if "--yard" in OS.get_cmdline_user_args():
 		# A few steps back, so that there is free ground in front of the forge.
 		Input.action_press("move_back")
-		await _wait(1.6)
+		await _wait(2.4)
 		Input.action_release("move_back")
 
 	# The bench out of the build menu, then on the ground.
