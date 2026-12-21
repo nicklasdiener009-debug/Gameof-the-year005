@@ -1,0 +1,27 @@
+use crate::{EntityId, PlayerId, SiteId, TeamId};
+use ff_base::{wire_enum, Pos};
+use ff_content::{ItemId, UnlockId};
+
+wire_enum! {
+    /// Who may learn about an event.
+    pub enum Audience {
+        1 Player { player: PlayerId },
+        2 Team { team: TeamId },
+        /// Everybody who can see this place.
+        3 Place { pos: Pos },
+        4 World {},
+    }
+}
+
+wire_enum! {
+    /// What happened. Events never change the world.
+    pub enum Event {
+        1 Joined { player: PlayerId, name: String, team: TeamId },
+        2 Left { player: PlayerId },
+        3 Placed { entity: EntityId, site: SiteId, by: PlayerId },
+        4 Removed { entity: EntityId, site: SiteId, by: PlayerId },
+        5 GotItems { item: ItemId, amount: u32 },
+        6 Crafted { item: ItemId, amount: u32 },
+        7 Unlocked { unlock: UnlockId },
+    }
+}
