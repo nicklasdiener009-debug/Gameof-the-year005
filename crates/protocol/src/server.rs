@@ -1,0 +1,177 @@
+use crate::kinds::{messages, split, HEAD};
+use crate::snapshot::{MOST_PARTS, PART_BYTES};
+use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_COMMANDS, MOST_POINTS};
+use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
+use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
+use ff_content::{TransportId, UnlockId};
+
+pub const MOST_SLOTS: usize = 256;
+const LIST_BYTES: usize = 64 * 1024;
+const MOST_ENTRIES: usize = 4096;
+const MOST_BODIES: usize = 128;
+const LONGEST_REASON: usize = 1000;
+
+messages! {
+    /// From server to client.
+    pub enum ServerMessage {
+        /// You are in. Never carries the world seed.
+        1 Welcome { player: PlayerId, step: u64 } Reliable 32;
+        /// What became of commands, by their number.
+        2 Answers { list: Vec<(u32, Answer)> } Reliable 1024;
+        /// One part of the full state of a site at a tick. See `SnapshotParts`.
+        3 SiteSnapshot { site: SiteId, tick: u64, part: u16, parts: u16, bytes: Blob } Reliable PART_BYTES + HEAD;
+        /// What was really changed from outside, in the order in which it was done.
+        4 SiteChanges { site: SiteId, list: Vec<(u64, SiteChange)> } Reliable LIST_BYTES;
+        5 SiteHash { site: SiteId, tick: u64, hash: StateHash } Reliable 32;
+        /// Placed things, new to this client, and those that are gone.
+        6 Buildings { placed: Vec<Placed>, removed: Vec<EntityId> } Reliable LIST_BYTES;
+        /// The whole bag of this player.
+        7 Bag { slots: Vec<Option<Stack>> } Reliable 4096;
+        /// Bodies at the end of a step. More than fit are spread over several messages, so
+        /// keep the newest step of each body. `your_move` is the last number of this
+        /// client's `Moves` that is inside.
+        8 Bodies { step: u64, your_move: u32, list: Vec<Body> } Lossy LARGEST_LOSSY;
+        9 Events { list: Vec<Event> } Reliable LIST_BYTES;
+        /// Everything this team has unlocked, in rising order.
+        10 Unlocks { list: Vec<UnlockId> } Reliable 16 * 1024;
+        11 Pong { id: u64, step: u64 } Lossy 32;
+        /// The server ends the connection, and why, for a person to read.
+        12 Bye { reason: String } Reliable 1024;
+    }
+}
+
+wire_enum! {
+    pub enum Answer {
+        1 Done {},
+        2 Refused { why: Refusal },
+    }
+}
+
+wire_struct! {
+    /// Something that was built, with all that a client needs to draw it or connect to it.
+    pub struct Placed { pub entity: EntityId, pub team: TeamId, pub site: SiteId, pub shape: Shape }
+}
+
+wire_enum! {
+    pub enum Shape {
+        /// `pos` is the middle of the floor, `turn` counts quarter turns.
+        1 Block { kind: BuildKind, pos: Pos, turn: u8 },
+        /// A belt, lift or shaft. `points` holds the whole way, both ends included.
+        2 Line { kind: TransportId, from: PortRef, to: PortRef, points: Vec<Pos> },
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct Body { pub player: PlayerId, pub pos: Pos, pub turn: u16, pub moving: Moving }
+}
+
+/// How a body moves, for its animation. A sum of the constants.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Moving(u8);
+
+impl Moving {
+    pub const STANDS: Self = Self(0);
+    pub const WALKS: Self = Self(1);
+    pub const SPRINTS: Self = Self(2);
+    pub const IN_AIR: Self = Self(4);
+
+    pub fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn has(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+impl Wire for Moving {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(self.0);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let flags = r.byte()?;
+        if flags < 8 {
+            Ok(Self(flags))
+        } else {
+            Err(Bad::Value)
+        }
+    }
+}
+
+/// Raw bytes. A `Vec<u8>` would write each byte as a number, two bytes from 128 on.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Blob(pub Vec<u8>);
+
+impl std::fmt::Debug for Blob {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Blob({} bytes)", self.0.len())
+    }
+}
+
+impl Wire for Blob {
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.0.len() as u64).put(out);
+        out.extend_from_slice(&self.0);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let n = r.length()?;
+        Ok(Self(r.bytes(n)?.to_vec()))
+    }
+}
+
+/// These make as many messages as a list needs, in order.
+impl ServerMessage {
+    pub fn answers(list: Vec<(u32, Answer)>) -> impl Iterator<Item = Self> {
+        split(list, MOST_COMMANDS, 1024 - HEAD).into_iter().map(|list| Self::Answers { list })
+    }
+
+    pub fn site_changes(site: SiteId, list: Vec<(u64, SiteChange)>) -> impl Iterator<Item = Self> {
+        let pieces = split(list, MOST_ENTRIES, LIST_BYTES - HEAD);
+        pieces.into_iter().map(move |list| Self::SiteChanges { site, list })
+    }
+
+    pub fn buildings(placed: Vec<Placed>, removed: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(removed, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(placed, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|removed| Self::Buildings { placed: Vec::new(), removed })
+            .chain(new.map(|placed| Self::Buildings { placed, removed: Vec::new() }))
+    }
+
+    pub fn bodies(step: u64, your_move: u32, list: Vec<Body>) -> impl Iterator<Item = Self> {
+        let pieces = split(list, MOST_BODIES, LARGEST_LOSSY - HEAD);
+        pieces.into_iter().map(move |list| Self::Bodies { step, your_move, list })
+    }
+
+    pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
+        split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
+    }
+
+    pub(crate) fn fits(&self) -> bool {
+        match self {
+            Self::Answers { list } => list.len() <= MOST_COMMANDS,
+            Self::SiteSnapshot { part, parts, bytes, .. } => {
+                part < parts && *parts <= MOST_PARTS && bytes.0.len() <= PART_BYTES
+            }
+            Self::SiteChanges { list, .. } => {
+                list.len() <= MOST_ENTRIES && list.windows(2).all(|two| two[0].0 <= two[1].0)
+            }
+            Self::Buildings { placed, removed } => {
+                placed.len() + removed.len() <= MOST_ENTRIES
+                    && placed.iter().all(|p| match &p.shape {
+                        Shape::Block { turn, .. } => *turn < 4,
+                        Shape::Line { points, .. } => (2..=MOST_POINTS).contains(&points.len()),
+                    })
+            }
+            Self::Bag { slots } => slots.len() <= MOST_SLOTS,
+            Self::Bodies { list, .. } => list.len() <= MOST_BODIES,
+            Self::Events { list } => {
+                list.len() <= MOST_ENTRIES
+                    && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME))
+            }
+            Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
+            Self::Bye { reason } => reason.len() <= LONGEST_REASON,
+            Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } => true,
+        }
+    }
+}

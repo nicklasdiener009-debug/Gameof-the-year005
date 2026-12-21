@@ -1,0 +1,57 @@
+//! Whole-number geometry of belts, lifts and shafts.
+
+use ff_api::Box3;
+use ff_base::{isqrt, Pos};
+
+const HALF_WIDTH_MM: u64 = 500;
+const HALF_HEIGHT_MM: i32 = 200;
+/// Boxes that stand for a line are at most this long, so slanted ones stay close to it.
+const PIECE_MM: u64 = 500;
+
+pub fn length(points: &[Pos]) -> u64 {
+    points.windows(2).map(|p| p[0].distance(p[1])).sum()
+}
+
+/// How far a segment goes sideways and up or down.
+pub fn run_and_rise(a: Pos, b: Pos) -> (u64, u64) {
+    (a.distance(Pos::new(b.x, a.y, b.z)), u64::from(a.y.abs_diff(b.y)))
+}
+
+/// `a` moved `part` of `whole` of the way to `b`.
+fn between(a: Pos, b: Pos, part: i128, whole: i128) -> Pos {
+    let one = |a: i32, b: i32| (i128::from(a) + (i128::from(b) - i128::from(a)) * part / whole) as i32;
+    Pos::new(one(a.x, b.x), one(a.y, b.y), one(a.z, b.z))
+}
+
+/// Cuts a segment into short pieces. Gives the end of each piece and the box around it.
+pub fn pieces(a: Pos, b: Pos) -> impl Iterator<Item = (Pos, Box3)> {
+    let (run, _) = run_and_rise(a, b);
+    // The width lies across the direction; an upright line is square.
+    let half = |across: i32| match run {
+        0 => HALF_WIDTH_MM,
+        _ => (HALF_WIDTH_MM * u64::from(across.unsigned_abs())).div_ceil(run),
+    };
+    let around = Pos::new(half(b.z - a.z) as i32, HALF_HEIGHT_MM, half(b.x - a.x) as i32);
+    let n = (a.distance(b) / PIECE_MM + 1) as i128;
+    (0..n).map(move |i| {
+        let (p, q) = (between(a, b, i, n), between(a, b, i + 1, n));
+        let low = Pos::new(p.x.min(q.x) - around.x, p.y.min(q.y) - around.y, p.z.min(q.z) - around.z);
+        let high = Pos::new(p.x.max(q.x) + around.x, p.y.max(q.y) + around.y, p.z.max(q.z) + around.z);
+        (q, Box3 { low, high })
+    })
+}
+
+/// From a place to the nearest point of a line.
+pub fn distance(points: &[Pos], from: Pos) -> Option<u64> {
+    points.windows(2).map(|p| to_segment(p[0], p[1], from)).min()
+}
+
+fn to_segment(a: Pos, b: Pos, from: Pos) -> u64 {
+    let d = |a: i32, b: i32| i128::from(b) - i128::from(a);
+    let whole = a.distance2(b) as i128;
+    let along = d(a.x, b.x) * d(a.x, from.x) + d(a.y, b.y) * d(a.y, from.y) + d(a.z, b.z) * d(a.z, from.z);
+    match whole {
+        0 => isqrt(a.distance2(from)),
+        _ => between(a, b, along.clamp(0, whole), whole).distance(from),
+    }
+}
