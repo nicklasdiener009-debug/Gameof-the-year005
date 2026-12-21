@@ -10,14 +10,19 @@ Each program prints one line of JSON at the end: {"tick_ms_p99": 7.1, "save_byte
     {"tick_ms_p99": {"max": 15, "slower_pct": 10, "noisy": true},
      "save_bytes":  {"max": 30000000, "slower_pct": 10}}
 
-How noise is kept out: the two programs run in turns, old new new old, so both meet the same
-disturbance. Other work can only make a program slower, never faster, so the best run of each
-counts. Something that looks too slow is measured again with more runs before it fails.
-Measures that are not noisy, such as bytes, must be the same in every run.
+How noise is kept out: the two programs run in turns, old new new old, and every new run is
+compared only with the old run right beside it. A machine that becomes slower or faster for a
+while changes both alike, so the ratio of such a pair stays. The middle ratio of all pairs counts,
+and more pairs are run until it is clearly above or below what is allowed. Measures that are not
+noisy, such as bytes, must be the same in every run.
+
+A program should count its own processor time, not the clock on the wall: then waiting for its turn
+on a busy machine doesn't count at all.
 """
 import argparse
 import json
 import shlex
+import statistics
 import subprocess
 import sys
 
@@ -62,6 +67,14 @@ class Comparison:
             raise Broken(f"{name} should be the same in every run, but was {min(values):g} to {max(values):g}")
         return min(values)
 
+    def ratio(self, name):
+        """(low, middle, high): the middle ratio new/old of all pairs, and between what it lies almost certainly."""
+        old, new = ([r[name] for r in self.runs[side]] for side in ("old", "new"))
+        pairs = sorted(n / o if o else (1.0 if n == o else float("inf")) for n, o in zip(new, old))
+        # As many pairs above the true middle as below it, give or take 2.6 standard deviations.
+        k = max(0, int((len(pairs) - 2.6 * len(pairs) ** 0.5) / 2))
+        return pairs[k], statistics.median(pairs), pairs[-1 - k]
+
     def too_high(self):
         """[(name, sentence)] for every measure over its limit."""
         out = []
@@ -70,16 +83,27 @@ class Comparison:
             if new > limit["max"]:
                 out.append((name, f"{name}: {new:g} is over the limit of {limit['max']:g}"))
             elif "old" in self.runs and "slower_pct" in limit:
-                old = self.best("old", name)
-                if new > old * (1 + limit["slower_pct"] / 100):
-                    out.append((name, f"{name}: {new:g} instead of {old:g} on main, {100 * (new / old - 1) if old else 100:.0f}% more; {limit['slower_pct']}% is allowed"))
+                old, middle = self.best("old", name), self.ratio(name)[1]
+                if middle > 1 + limit["slower_pct"] / 100:
+                    out.append((name, f"{name}: {new:g} instead of {old:g} on main, {100 * (middle - 1):.0f}% more; {limit['slower_pct']}% is allowed"))
         return out
 
-    def judge(self, rounds=6, again=2):
-        """Measures, and measures again as long as something looks wrong."""
+    def unclear(self):
+        """Is any measure still too close to call?"""
+        for name, limit in self.limits.items():
+            if limit.get("noisy") and self.best("new", name) > limit["max"]:
+                return True
+            if "old" in self.runs and "slower_pct" in limit:
+                low, _, high = self.ratio(name)
+                if low <= 1 + limit["slower_pct"] / 100 < high:
+                    return True
+        return False
+
+    def judge(self, rounds=10, again=5):
+        """Measures, and measures again as long as it is unclear."""
         self.add(rounds)
         for _ in range(again):
-            if not self.too_high():
+            if not self.unclear():
                 break
             self.add(rounds)
         return [sentence for _, sentence in self.too_high()]
@@ -90,7 +114,7 @@ def main():
     ap.add_argument("--limits", required=True)
     ap.add_argument("--new", required=True)
     ap.add_argument("--old")
-    ap.add_argument("--rounds", type=int, default=6)
+    ap.add_argument("--rounds", type=int, default=10)
     o = ap.parse_args()
     with open(o.limits, encoding="utf-8") as f:
         limits = json.load(f)

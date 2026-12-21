@@ -134,8 +134,9 @@ def test_real_sockets_and_a_crash(data):
     async def go():
         world = small_world(data, 2, rounds=2, extra={"barley": 48, "oak_log": 24})
         server = NetServer(world, {"key0": "worker0", "key1": "worker1"})
-        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 47111), speed=5))
-        relay = Relay(("127.0.0.1", 47111), load_profile("good"), 1)
+        ready = asyncio.get_running_loop().create_future()
+        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 0), 5, ready))         # any free port
+        relay = Relay(await ready, load_profile("good"), 1)
         address = await relay.start(("127.0.0.1", 0))
         other = asyncio.create_task(play_one(data, address, 1, 1))
         victim = asyncio.create_task(play_one(data, address, 0, 1))

@@ -10,9 +10,9 @@ WORK = """
 import json, sys, time
 n = int(sys.argv[1]); laps = []
 for _ in range(20):
-    a = time.perf_counter(); x = 0
+    a = time.process_time(); x = 0
     for i in range(n): x += i * i
-    laps.append((time.perf_counter() - a) * 1000)
+    laps.append((time.process_time() - a) * 1000)
 print("some other line")
 print(json.dumps({"ms": sorted(laps)[10], "bytes": int(sys.argv[2])}))
 """
@@ -24,7 +24,10 @@ def program(n=20000, size=1000):
 
 
 def judge(new, old=None, limits=LIMITS):
-    return Comparison(new, old, limits).judge()
+    c = Comparison(new, old, limits)
+    found = c.judge()
+    print("low, middle, high ratio:", c.ratio("ms") if old else None, "runs:", {side: [round(r["ms"], 2) for r in runs] for side, runs in c.runs.items()})
+    return found
 
 
 def busy():
@@ -84,6 +87,27 @@ def test_noise_on_paper():
     missed = sum(not Comparison(["new"], ["old"], LIMITS, run=noisy(1.2)).judge() for _ in range(10000))
     print(f"false alarms {alarms} and missed {missed} of 10,000 each")
     assert alarms <= 10 and missed <= 100
+
+
+def test_a_machine_that_changes_speed_on_paper():
+    """The whole machine is up to twice as slow for a while, as when others share its cores. The best run
+    of each side can't be trusted then: one side may never have met a fast moment."""
+    rng = random.Random(2)
+    speed, left = 1.0, 0
+
+    def drifting(true):
+        def run(command, _):
+            nonlocal speed, left
+            if left <= 0:
+                speed, left = 1 + rng.random(), rng.randint(3, 40)
+            left -= 1
+            return {"ms": (true if command == ["new"] else 1.0) * speed * (1 + 0.04 * rng.random()), "bytes": 1}
+        return run
+
+    alarms = sum(bool(Comparison(["new"], ["old"], LIMITS, run=drifting(1.0)).judge()) for _ in range(3000))
+    missed = sum(not Comparison(["new"], ["old"], LIMITS, run=drifting(1.2)).judge() for _ in range(3000))
+    print(f"false alarms {alarms} and missed {missed} of 3,000 each")
+    assert alarms <= 3 and missed <= 3
 
 
 def test_a_program_that_fails_or_prints_nonsense():
