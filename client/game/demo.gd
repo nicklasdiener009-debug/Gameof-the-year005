@@ -30,6 +30,7 @@ func _ready() -> void:
 
 
 func _play() -> void:
+	_keys_are_right()
 	await _wait(0.6)
 	await _look_at(Vector3(6, 1, -14))
 
@@ -113,6 +114,20 @@ func _play() -> void:
 
 	print("demo: %s" % ("all good" if _wrong == 0 else "%d wrong" % _wrong))
 	get_tree().quit(1 if _wrong > 0 else 0)
+
+
+## Special keys have numbers nobody can read, and one was wrong for hours.
+func _keys_are_right() -> void:
+	for pair: Array in [["sprint", KEY_SHIFT], ["build_many", KEY_CTRL], ["dodge", KEY_ALT], ["menu", KEY_ESCAPE], ["bag", KEY_TAB]]:
+		var key := InputEventKey.new()
+		key.physical_keycode = pair[1]
+		_expect(InputMap.event_is_action(key, pair[0]), "%s has its key" % pair[0])
+	for wheel: Array in [[MOUSE_BUTTON_WHEEL_UP, "build_raise"], [MOUSE_BUTTON_WHEEL_DOWN, "build_lower"]]:
+		var turn := InputEventMouseButton.new()
+		turn.button_index = wheel[0]
+		var does := InputMap.get_actions().filter(func(a: StringName) -> bool:
+			return not a.begins_with("ui_") and InputMap.event_is_action(turn, a))
+		_expect(does == [StringName(wheel[1] as String)], "the wheel does one thing: %s" % [does])
 
 
 ## Saves what is on screen now, when asked for pictures.

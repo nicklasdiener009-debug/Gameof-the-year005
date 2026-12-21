@@ -5,7 +5,8 @@
     python3 client/tools/build.py --target mac windows  for others, needs cargo-zigbuild and zig
     python3 client/tools/build.py --debug               quicker to build, slower to run
 
-An area adds its library by adding a line to LIBRARIES.
+An area adds its library by adding a line to LIBRARIES. The factory drawing has its own
+client/factory/rust/build.sh.
 """
 import argparse
 import os
@@ -20,7 +21,7 @@ CLIENT = Path(__file__).resolve().parents[1]
 # Every crate builds into target/ of the repository: its .cargo/config.toml says so.
 TARGET = CLIENT.parent / "target"
 # Folder of the crate, and the name of its library.
-LIBRARIES = {"link": "ff_link", "factory/rust": "ff_draw", "world/native": "ff_land"}
+LIBRARIES = {"link": "ff_link", "world/native": "ff_land"}
 TARGETS = {
     "linux": ("x86_64-unknown-linux-gnu", "lib{}.so"),
     "windows": ("x86_64-pc-windows-gnu", "{}.dll"),
