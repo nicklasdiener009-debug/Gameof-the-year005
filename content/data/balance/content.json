@@ -1,0 +1,10 @@
+[
+  {"id": "wall_store_full_hours", "value": 24, "unit": "hours", "min": 12, "max": 72},
+  {"id": "market_special_price_pct", "value": 400, "unit": "percent_of_value", "min": 200, "max": 1000, "note": "The market always sells every special raw material, so no team gets stuck. Liquids are sold in barrels."},
+  {"id": "market_special_per_day_stage_3", "value": 3000, "unit": "items_per_team", "min": 750, "max": 15000, "note": "For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."},
+  {"id": "market_special_per_day_stage_4", "value": 6000, "unit": "items_per_team", "min": 1500, "max": 30000, "note": "For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."},
+  {"id": "market_special_per_day_stage_5", "value": 20000, "unit": "items_per_team", "min": 5000, "max": 100000, "note": "For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."},
+  {"id": "expedition_special_crate", "value": 200, "unit": "items", "min": 50, "max": 1000, "note": "One crate of a special raw material found on an expedition."},
+  {"id": "water_wheels_per_river_site", "value": 8, "unit": "wheels", "min": 2, "max": 30, "note": "Keeps horse mills, windmills and engines useful."},
+  {"id": "alternate_choices_per_find", "value": 3, "unit": "recipes", "min": 2, "max": 4, "note": "A find shows this many recipes, the player keeps one."}
+]

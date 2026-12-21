@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Makes extra/ (loot, small-team help, ready-made plans, English texts) from data/ and source/. Run after build.py.
+Exit code 1 when a text is missing, or when an expedition pays outside its target."""
+import json, math, pathlib, sys
+H = pathlib.Path(__file__).resolve().parent; X = H/"extra"; bad = []
+L = lambda k: {e["id"]: e for f in sorted((H/"data"/k).glob("*.json")) for e in json.loads(f.read_text())}
+I,R,M,T,U,S,ST,RES = (L(k) for k in "items recipes machines transports unlocks stages structures resources".split())
+def put(p, d): p = X/p; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, ensure_ascii=False, indent=1)+"\n")
+order = {s["id"]: s["order"] for s in S.values()}
+# --- loot -------------------------------------------------------------------------------------------------
+C = json.loads((H/"source/loot.json").read_text())
+HOURS = {"settlement": 12.2, "walls": 15.1, "windows": 22.3, "voices": 29.4, "heavens": 35.9}  # content checker, 4 players
+val = lambda ps: sum(p["amount"]*I[p["item"]].get("value", 0) for p in ps)
+pace = {s: (val(S[s]["delivery"]) + sum(val(u.get("cost", [])) for u in U.values() if u["stage"] == s))/(HOURS[s]*240) for s in S}
+hearts = {2: "workshop_heart", 3: "pumped_heart", 4: "striking_heart", 5: "star_heart"}
+final = {p["item"] for s in S.values() for p in s["delivery"]}
+special = {r["item"] for r in RES.values() if not r["basic"]}
+loot = []; thin = []
+for s in S:
+    n = order[s]
+    for t, mins in C["crate_minutes"].items():
+        worth = mins*pace[s]; opts = []
+        for i, e in I.items():
+            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment") or order[e["stage"]] != n: continue
+            a = worth/max(1, e["value"]); a = round(a) if a < 20 else round(a/5)*5
+            if 3 <= a <= 3*e["stack"] and abs(a*e["value"]/worth-1) < .15: opts.append((abs(math.log(a/25)), i, a))
+        gives = [{"item": i, "amount": a} for _, i, a in sorted(opts)[:6]]
+        if not gives:
+            i = max((e for e in I.values() if e.get("value") and not e.get("raw") and i not in final and order[e["stage"]] == n and e["value"]*300 >= 1 and e["category"] in ("part", "metal", "textile")), key=lambda e: e["value"])
+            gives = [{"item": i["id"], "amount": max(1, min(3*i["stack"], round(worth/i["value"])))}]
+        entry = {"id": f"crate_{s}_{t}", "stage": s, "tier": int(t), "worth": round(worth), "one_of": gives, "recipe_chance_pct": C["recipe_chance_pct"][t]}
+        if n >= 2 and t in "123": entry["or_special_raw"] = {"amount": 100*(int(t)+1), "items": sorted(x for x in special if order[I[x]["stage"]] <= max(3, n))}
+        if t == "5" and n in hearts: entry["rare"] = {"item": hearts[n], "amount": 1, "chance_pct": 10}
+        upto = lambda cat: sorted((i for i, e in I.items() if e["category"] == cat and order[e["stage"]] <= n), key=lambda i: (-order[I[i]["stage"]], i))
+        if (tr := upto("treatment")): entry["treatment"] = {"items": tr[:4], "amount": 2, "chance_pct": C["treatment_chance_pct"][t]}
+        if C["part_chance_pct"][t]: entry["machine_part"] = {"items": [i for i in upto("machine_part") if order[I[i]["stage"]] == n], "amount": 1, "chance_pct": C["part_chance_pct"][t]}
+        plans_ = sorted(k for k, u in U.items() if k.startswith("plan_") and order[u["stage"]] == n)
+        if plans_ and C["plan_chance_pct"][t]: entry["plan"] = {"unlocks": plans_, "chance_pct": C["plan_chance_pct"][t]}
+        if len(gives) < 3: thin.append(entry["id"])
+        loot.append(entry)
+rates = []
+for k, r in enumerate(C["routes"]):
+    m = sum(C["crate_minutes"][str(c)] for c in r["crates"]); tot = r["minutes"]+C["preparation_min"]
+    typ, sk = m*r["success_pct"]/tot, m*C["skilled_success_pct"][k]/tot; rates.append((r["name"], typ, sk))
+    if not C["target_pct_of_factory_time"][0] <= typ <= C["target_pct_of_factory_time"][1]: bad.append(f"{r['name']} pays {typ:.0f}% of factory time")
+    if sk > C["skilled_max_pct"]: bad.append(f"{r['name']} pays a skilled group {sk:.0f}%")
+    if len(r["crates"]) > C["bag_crates"]: bad.append(f"{r['name']} does not fit the bag")
+put("loot.json", {"note": C["note"], "bag_crates": C["bag_crates"], "maps": C["maps"], "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe is one the team does not have yet."], "crates": loot})
+# --- parts for machine slots -------------------------------------------------------------------------------
+import parts as machine_parts
+PARTS, SLOTS = machine_parts.load(I, M, order); slots = []
+for (m, slot), tier in SLOTS.items():
+    e = {"machine": m, "slot": slot, "from_tier": tier}; x, _, z = M[m]["size_cm"]
+    kinds = {"pipe" if I[p["item"]]["form"] == "liquid" else "belt" for q in PARTS.values() if q["slot"] == slot and m in q["fits"] for p in q["effects"].get("supply", [])}
+    if kinds: e["supply_ports"] = [{"kind": k, "pos_cm": [x//2, 250 if k == "pipe" else 100, int(z/200+.5)*50*(-1 if slot == "tool" else 1)], "facing": "east"} for k in sorted(kinds)]
+    slots.append(e)
+put("machine_parts.json", {"note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
+    "parts": [{k: v for k, v in p.items() if k != "price"} for p in PARTS.values()], "slots": slots})
+# --- small teams ------------------------------------------------------------------------------------------
+put("team_sizes.json", json.loads((H/"source/team_sizes.json").read_text()))
+# --- ready-made plans: one product and the machines that make its direct inputs ---------------------------
+main = {}
+for r in R.values():
+    if not r.get("alternate") and not r["id"].startswith(("fill_", "empty_")): main.setdefault(r["outputs"][0]["item"], r)
+rate = lambda r, p: p["amount"]*60000/r["duration_ms"]
+plans = []
+for i, r in main.items():
+    if I[i]["category"] in ("masterwork",) or I[i]["form"] != "solid": continue
+    best = None
+    makers = {p["item"]: main[p["item"]] for p in r["inputs"] if p["item"] in main and main[p["item"]]["outputs"][0]["item"] == p["item"]}
+    for n in range(1, 9):
+        run = {i: n}   # machines' worth of work per product, with what the makers take from each other
+        for _ in range(6):
+            run = {i: n, **{d: sum(run.get(k, 0)*rate(f, p) for k, f in [(i, r), *makers.items()] for p in f["inputs"] if p["item"] == d)/rate(makers[d], makers[d]["outputs"][0]) for d in makers}}
+        ms = {r["id"]: n, **{makers[d]["id"]: math.ceil(run[d]-1e-9) for d in makers}}; use = [run[d]/math.ceil(run[d]-1e-9) for d in makers]
+        tot = sum(ms.values()); full = min(use, default=1)
+        if tot > 16: break
+        score = (full < .9, -full if full < .9 else tot)
+        if best is None or score < best[0]: best = (score, n, ms, full, run)
+    if not best or len(best[2]) < 2: continue
+    _, n, ms, full, run = best; needs = {}
+    for d, f in [(i, r), *makers.items()]:
+        for p in f["inputs"]:
+            if p["item"] not in makers: needs[p["item"]] = needs.get(p["item"], 0)+run[d]*rate(f, p)
+    plans.append({"id": "plan_"+i, "name": f"Plan: {I[i]['name']}", "stage": r["stage"], "makes": i, "per_min": round(n*rate(r, r["outputs"][0]), 2), "slowest_supply_busy_pct": round(full*100),
+                  "machines": [{"recipe": k, "count": c} for k, c in ms.items()], "needs": [{"item": k, "per_min": round(v, 2)} for k, v in needs.items()]})
+put("plans.json", plans)
+# --- texts ------------------------------------------------------------------------------------------------
+txt = {}
+for kind, t in (("item", I), ("recipe", R), ("machine", M), ("transport", T), ("structure", ST), ("stage", S), ("unlock", U)):
+    for k, e in t.items(): txt[f"{kind}.{k}.name"] = e["name"]
+src = {}
+for l in ((H/"source/texts_en.txt").read_text()+(H/"source/texts_en_3_5.txt").read_text()).splitlines():
+    if l and not l.startswith("#"):
+        k, v = l.split(" | ", 1)
+        if k in src: bad.append(f"text {k} appears twice")
+        src[k] = v
+keys = {f"{kind}.{k}.description": e for kind, t in (("item", I), ("machine", M), ("transport", T), ("structure", ST)) for k, e in t.items()}
+want = {k for k in keys if not k.startswith("item.barrel_of_")}
+want |= {f"unlock.{k}.{w}" for k, u in U.items() if u["how"] != "found" for w in ("lesson", "task_1")}
+for k in sorted(want-set(src)): bad.append(f"text missing: {k}")
+for k, v in src.items():
+    if k in keys: 
+        if len(v) > 160: bad.append(f"text too long ({len(v)}): {k}")
+    elif not (k.split(".")[0] == "unlock" and k.split(".")[1] in U): bad.append(f"text for something that doesn't exist: {k}")
+txt.update({f"item.{i}.price": p["price"] for i, p in PARTS.items()}); txt.update(src); put("texts/en.json", dict(sorted(txt.items())))
+print(f"{len(loot)} crate types, {len(plans)} plans, {len(txt)} texts ({len(src)} written)")
+print("  crates with fewer than 3 kinds of goods:", thin or "none"); print("  plans whose suppliers are all at least 90% busy:", sum(p["slowest_supply_busy_pct"] >= 90 for p in plans), "of", len(plans))
+for n, a, b in rates: print(f"  {n}: {a:.0f}% of factory time, skilled {b:.0f}%")
+for b in bad: print(" -", b)
+sys.exit(bool(bad))

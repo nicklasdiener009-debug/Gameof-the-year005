@@ -92,7 +92,7 @@ Lead Bell Metal | blast_works@612 10 | 8 copper_bar, 1 tin_bar, 2 lead_bar | 12 
 Sand Mould | joiner_bench 35 | 8 sand, 2 pitch | 2 bell_mould
 Thin-Wall Bell | blast_works 24 | 18 bell_metal, 1 bell_mould, 1 potash | 2 bronze_bell, 1 slag
 Wax Varnish | still 10 | 3 rock_wax, 4 ~lamp_oil | 5 ~varnish
-Glued Carving | joiner_bench 10 | 5 plank, 1 glue | 3 carved_oak
+Glued Carving | joiner_bench 22 | 5 plank, 1 glue | 3 carved_oak
 Double-Gilt Panel | grand_workshop 24 | 3 carved_oak, 2 fine_gold, 2 rock_wax | 5 gilded_panel
 Rich Organ Metal | crucible@49 8 | 5 tin_bar, 1 silver_bar | 9 organ_metal
 Wooden Pipe | joiner_bench 10 | 3 plank, 1 glue | 2 organ_pipe
