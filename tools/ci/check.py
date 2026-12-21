@@ -56,6 +56,18 @@ def check_rust(root=ROOT):
             or run("cargo", "test", "--workspace", "--quiet", folder=root))
 
 
+def check_client_rust(root=ROOT):
+    """The client's own Rust workspaces, which build against the engine and are not part of the one above."""
+    for file in sorted((root / "client").rglob("Cargo.toml")):
+        if "[workspace]" in file.read_text("utf-8").splitlines():
+            problems = (run("cargo", "fmt", "--all", "--check", folder=file.parent)
+                        or run("cargo", "clippy", "--workspace", "--all-targets", "--locked", "--quiet", "--", "-D", "warnings", folder=file.parent)
+                        or run("cargo", "test", "--workspace", "--locked", "--quiet", folder=file.parent))
+            if problems:
+                return [f"{file.parent.relative_to(root)}: {problem}" for problem in problems]
+    return []
+
+
 def check_simulation(root=ROOT):
     """No source of different results in the simulation."""
     problems = []
@@ -234,7 +246,7 @@ def check_self(root=ROOT):
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
+         "self": check_self, "rust": check_rust, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
          "screens": check_screens, "budget": check_budget}
 ALONE = ("netsim", "budget")
 
