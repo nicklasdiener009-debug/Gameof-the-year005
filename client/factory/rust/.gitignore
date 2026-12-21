@@ -1,0 +1,5 @@
+/target/
+/bench/project/bench.json
+/bench/project/.godot/
+/bench/project/bin/
+/bench/project/kit/
