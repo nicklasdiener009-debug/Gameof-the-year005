@@ -10,6 +10,7 @@ use ff_base::STEPS_PER_SECOND;
 const WINDOW: u32 = 20;
 /// Drawn at least this many steps behind: two messages.
 const LEAST_BEHIND: f64 = 6.0;
+const SPARE: f64 = 2.0;
 const MOST_BEHIND: f64 = 60.0;
 /// Without news the world goes on for half a second, then it stands still.
 const ALONE: f64 = 30.0;
@@ -24,10 +25,11 @@ pub struct Times {
     behind: f64,
     last: u64,
     started: bool,
-    /// In this window: how much earlier than guessed, and how much later, news came.
+    /// In this window: by how much news came at least later than guessed, and how old the
+    /// newest one was at most when the next one came. The second counts lost ones, too.
     seen: u32,
     earliest: f64,
-    latest: f64,
+    oldest: f64,
 }
 
 impl Times {
@@ -69,20 +71,22 @@ impl Times {
         }
         let late = late.max(0.0);
         if self.seen == 0 {
-            (self.earliest, self.latest) = (late, late);
+            (self.earliest, self.oldest) = (late, 0.0);
         }
-        (self.earliest, self.latest) = (self.earliest.min(late), self.latest.max(late));
+        let newer = step > self.last || self.last == 0;
+        self.earliest = self.earliest.min(late);
+        if newer {
+            self.oldest = self.oldest.max(self.server - self.last as f64);
+        }
         self.seen += 1;
         if self.seen == WINDOW {
             // If everything came late, the guess was too far ahead.
             self.server -= self.earliest;
-            let wobble = self.latest - self.earliest;
-            let wanted = (LEAST_BEHIND + wobble).min(MOST_BEHIND);
-            // More at once, less only little by little.
-            self.behind = if wanted > self.behind { wanted } else { self.behind + (wanted - self.behind) / 4.0 };
+            let wanted = (self.oldest - self.earliest + SPARE).clamp(LEAST_BEHIND, MOST_BEHIND);
+            // More at once, less only little by little: what got lost once gets lost again.
+            self.behind = if wanted > self.behind { wanted } else { self.behind + (wanted - self.behind) / 16.0 };
             self.seen = 0;
         }
-        let newer = step > self.last || self.last == 0;
         self.last = self.last.max(step);
         newer
     }

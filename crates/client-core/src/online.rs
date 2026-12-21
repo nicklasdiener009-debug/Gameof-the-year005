@@ -4,7 +4,7 @@
 use crate::mirror::Mirror;
 use crate::times::Times;
 use crate::view::{Note, Other, State, View};
-use crate::walker::Walker;
+use crate::walker::{fade, offset, Walker};
 use ff_api::{EntityId, PlayerCommand, PlayerId, SiteId, TeamId};
 use ff_base::{Pos, StateHash, STEPS_PER_TICK};
 use ff_building::{Built, Shape};
@@ -75,6 +75,16 @@ struct Ahead {
     motion: Motion,
 }
 
+/// Somebody else: where they were, and how they are drawn.
+#[derive(Default)]
+struct Seen {
+    places: VecDeque<(u64, Body)>,
+    /// Drawn last at the last place that was known, because news were missing.
+    stuck: bool,
+    drawn: [f64; 3],
+    offset: [f64; 3],
+}
+
 pub struct Online {
     address: Address,
     hello: ClientMessage,
@@ -91,7 +101,7 @@ pub struct Online {
     next_move: u32,
     ahead: VecDeque<Ahead>,
     times: Times,
-    others: BTreeMap<PlayerId, VecDeque<(u64, Body)>>,
+    others: BTreeMap<PlayerId, Seen>,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
     /// After coming back: what we knew before and haven't heard of again.
@@ -162,7 +172,7 @@ impl Online {
         if self.phase == Phase::Playing && self.line.is_some() {
             self.send_wishes();
         }
-        self.show(view);
+        self.show(view, microseconds);
     }
 
     fn connect(&mut self, view: &mut View) {
@@ -319,7 +329,7 @@ impl Online {
             self.correct(view, your_move, you);
         }
         for body in list {
-            let places = self.others.entry(body.player).or_default();
+            let places = &mut self.others.entry(body.player).or_default().places;
             if places.back().is_none_or(|(at, _)| *at < step) {
                 places.push_back((step, body));
                 if places.len() > MOST_PLACES {
@@ -405,7 +415,7 @@ impl Online {
     }
 
     /// Brings everything to the moment that is drawn.
-    fn show(&mut self, view: &mut View) {
+    fn show(&mut self, view: &mut View, microseconds: u64) {
         let now = self.times.shown_steps();
         let mut wrong = Vec::new();
         for (site, mirror) in &mut self.mirrors {
@@ -417,13 +427,21 @@ impl Online {
 
         // Whoever hasn't been heard of for a while is out of sight.
         let last = self.times.last();
-        self.others.retain(|_, places| places.back().is_some_and(|(at, _)| at + 60 > last));
+        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at + 60 > last));
         view.others.clear();
-        for places in self.others.values_mut() {
-            while places.len() > 2 && places[1].0 as f64 <= now {
-                places.pop_front();
+        for seen in self.others.values_mut() {
+            while seen.places.len() > 2 && seen.places[1].0 as f64 <= now {
+                seen.places.pop_front();
             }
-            view.others.extend(between(places, now));
+            let Some(mut other) = between(&seen.places, now) else { continue };
+            fade(&mut seen.offset, microseconds);
+            if seen.stuck {
+                seen.offset = offset(seen.drawn, other.feet);
+            }
+            seen.stuck = seen.places.back().is_some_and(|(at, _)| *at as f64 <= now);
+            other.feet.iter_mut().zip(seen.offset).for_each(|(f, o)| *f += o);
+            seen.drawn = other.feet;
+            view.others.push(other);
         }
     }
 }

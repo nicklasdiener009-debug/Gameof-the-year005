@@ -23,9 +23,21 @@ pub struct Walker {
 }
 
 /// The difference halves in this time.
-const HALF_US: f64 = 60_000.0;
+const HALF_US: f64 = 150_000.0;
 /// Farther off than this, for example after a fall that we didn't know of: no gliding.
 const GLIDE_MM: f64 = 3000.0;
+
+/// What to add to the right place so that nothing jumps. Nothing if it is too far.
+pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
+    let off: [f64; 3] = std::array::from_fn(|i| drawn[i] - right[i]);
+    let near = off.iter().map(|o| o * o).sum::<f64>() < GLIDE_MM * GLIDE_MM;
+    off.map(|o| if near { o } else { 0.0 })
+}
+
+pub fn fade(offset: &mut [f64; 3], microseconds: u64) {
+    let part = (-(microseconds as f64) / HALF_US).exp2();
+    offset.iter_mut().for_each(|o| *o *= part);
+}
 
 impl Walker {
     pub fn at(pos: Pos) -> Self {
@@ -42,8 +54,7 @@ impl Walker {
         self.late = (self.late + microseconds.min(STEP) * STEPS_PER_SECOND).min(STEP * MOST_STEPS);
         let due = self.late / STEP;
         self.late %= STEP;
-        let fade = (-(microseconds as f64) / HALF_US).exp2();
-        self.offset.iter_mut().for_each(|o| *o *= fade);
+        fade(&mut self.offset, microseconds);
         due
     }
 
@@ -65,11 +76,7 @@ impl Walker {
         let old = self.feet();
         (self.pos, self.before, self.motion) = (right.pos, right.before, right.motion);
         self.offset = [0.0; 3];
-        let new = self.feet();
-        let off = [old[0] - new[0], old[1] - new[1], old[2] - new[2]];
-        if off.iter().map(|o| o * o).sum::<f64>() < GLIDE_MM * GLIDE_MM {
-            self.offset = off;
-        }
+        self.offset = offset(old, self.feet());
     }
 
     /// Goes one step and gives the input that was used for it.
