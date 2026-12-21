@@ -60,14 +60,24 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     use ServerMessage::*;
     let mut hash = vec![5, 2, 200, 1];
     hash.extend([7; 16]);
+    let mut welcome = vec![1, 4, 3, 172, 2, 200, 1];
+    welcome.extend([7; 16]);
+    let answered = |number, answer| Answered { number, step: 300, answer };
+    let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1 };
     let body =
         Body { player: PlayerId(4), pos: Pos::new(1, -1, 2), turn: 300, moving: Moving::WALKS.and(Moving::IN_AIR) };
     vec![
-        (Welcome { player: PlayerId(4), step: 300 }, Reliable, vec![1, 4, 172, 2]),
         (
-            Answers { list: vec![(1, Answer::Done {}), (2, Answer::Refused { why: Refusal::NoRoom {} })] },
+            Welcome { player: PlayerId(4), team: TeamId(3), step: 300, done: 200, map: StateHash([7; 16]) },
             Reliable,
-            vec![2, 2, 1, 1, 2, 2, 6],
+            welcome,
+        ),
+        (
+            Answers {
+                list: vec![answered(1, Answer::Done {}), answered(2, Answer::Refused { why: Refusal::NoRoom {} })],
+            },
+            Reliable,
+            vec![2, 2, 1, 172, 2, 1, 2, 172, 2, 2, 6],
         ),
         (
             SiteSnapshot { site: SiteId(2), tick: 9, part: 0, parts: 1, bytes: Blob(vec![255, 0]) },
@@ -86,11 +96,16 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![6, 2, 7, 1, 2, 1, 1, 3, 2, 1, 4, 3, 8, 1, 2, 2, 1, 5, 0, 6, 2, 2, 0, 0, 0, 2, 0, 0, 1, 6],
         ),
         (Bag { slots: vec![None, Some(Stack { item: ItemId(3), amount: 50 })] }, Reliable, vec![7, 2, 0, 1, 3, 50]),
-        (Bodies { step: 300, your_move: 9, list: vec![body] }, Lossy, vec![8, 172, 2, 9, 1, 4, 2, 1, 4, 172, 2, 5]),
+        (
+            Bodies { step: 300, your_move: 9, you, list: vec![body] },
+            Lossy,
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 1, 4, 2, 1, 4, 172, 2, 5],
+        ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
         (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
-        (Bye { reason: "ab".into() }, Reliable, vec![12, 2, 97, 98]),
+        (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
+        (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
     ]
 }
 
@@ -247,13 +262,15 @@ fn the_largest_values_fit() {
     assert!(hello.encode().is_ok());
     assert!(ClientMessage::RequestSite { site: SiteId(u16::MAX) }.encode().is_ok());
     assert!(ClientMessage::Ping { id: u64::MAX }.encode().is_ok());
-    assert!(ServerMessage::Welcome { player: PlayerId(u32::MAX), step: u64::MAX }.encode().is_ok());
+    let (player, team, map) = (PlayerId(u32::MAX), TeamId(u16::MAX), StateHash([255; 16]));
+    assert!(ServerMessage::Welcome { player, team, step: u64::MAX, done: u32::MAX, map }.encode().is_ok());
+    assert!(ServerMessage::SiteLeft { site: SiteId(u16::MAX) }.encode().is_ok());
     assert!(ServerMessage::Pong { id: u64::MAX, step: u64::MAX }.encode().is_ok());
     let hash = StateHash([255; 16]);
     assert!(ServerMessage::SiteHash { site: SiteId(u16::MAX), tick: u64::MAX, hash }.encode().is_ok());
     let slots = vec![Some(Stack { item: ItemId(u16::MAX), amount: u32::MAX }); MOST_SLOTS];
     assert!(ServerMessage::Bag { slots }.encode().is_ok());
-    assert!(ServerMessage::Bye { reason: "x".repeat(1000) }.encode().is_ok());
+    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true }.encode().is_ok());
     let list = (0..4096).map(UnlockId).collect();
     assert!(ServerMessage::Unlocks { list }.encode().is_ok());
 }
@@ -266,7 +283,9 @@ fn long_lists_are_split() {
         .map(|i| Body { player: PlayerId(u32::MAX - i), pos: far, turn: u16::MAX, moving: Moving::STANDS })
         .collect();
     let mut back = Vec::new();
-    for message in ServerMessage::bodies(u64::MAX, u32::MAX, bodies.clone()) {
+    let you = OwnBody { pos: far, rest: (u16::MAX, u16::MAX, u16::MAX), up: i32::MIN };
+    assert_eq!(ServerMessage::bodies(1, 1, you, vec![]).count(), 1);
+    for message in ServerMessage::bodies(u64::MAX, u32::MAX, you, bodies.clone()) {
         let (channel, bytes) = message.encode().unwrap();
         let Ok(ServerMessage::Bodies { list, .. }) = ServerMessage::decode(channel, &bytes) else { panic!() };
         back.extend(list);
@@ -289,7 +308,13 @@ fn long_lists_are_split() {
         .collect();
     assert_eq!(sizes.iter().sum::<usize>(), 200);
 
-    let answers = (0..500).map(|i| (u32::MAX - 500 + i, Answer::Refused { why: Refusal::TooFar {} })).collect();
+    let answers = (0..500)
+        .map(|i| Answered {
+            number: u32::MAX - 500 + i,
+            step: u64::MAX,
+            answer: Answer::Refused { why: Refusal::TooFar {} },
+        })
+        .collect();
     assert!(ServerMessage::answers(answers).all(|m| m.encode().is_ok()));
     let placed = vec![block(); 20_000];
     let gone = (0..5000).map(EntityId).collect();

@@ -14,10 +14,13 @@ const LONGEST_REASON: usize = 1000;
 messages! {
     /// From server to client.
     pub enum ServerMessage {
-        /// You are in. Never carries the world seed.
-        1 Welcome { player: PlayerId, step: u64 } Reliable 32;
-        /// What became of commands, by their number.
-        2 Answers { list: Vec<(u32, Answer)> } Reliable 1024;
+        /// You are in. Never carries the world seed. A known name comes back into its old
+        /// `team`. `done` is the number of the last command of this player that was carried
+        /// out, 0 if none. `map` is the hash of the map pack: walking is only predicted
+        /// rightly on the same land.
+        1 Welcome { player: PlayerId, team: TeamId, step: u64, done: u32, map: StateHash } Reliable 64;
+        /// What became of commands. Sent only when it is safely on the server's disk.
+        2 Answers { list: Vec<Answered> } Reliable 2048;
         /// One part of the full state of a site at a tick. See `SnapshotParts`.
         3 SiteSnapshot { site: SiteId, tick: u64, part: u16, parts: u16, bytes: Blob } Reliable PART_BYTES + HEAD;
         /// What was really changed from outside, in the order in which it was done.
@@ -29,14 +32,33 @@ messages! {
         7 Bag { slots: Vec<Option<Stack>> } Reliable 4096;
         /// Bodies at the end of a step. More than fit are spread over several messages, so
         /// keep the newest step of each body. `your_move` is the last number of this
-        /// client's `Moves` that is inside.
-        8 Bodies { step: u64, your_move: u32, list: Vec<Body> } Lossy LARGEST_LOSSY;
+        /// client's `Moves` that is inside `you`, the own body, which is not in the list.
+        8 Bodies { step: u64, your_move: u32, you: OwnBody, list: Vec<Body> } Lossy LARGEST_LOSSY;
         9 Events { list: Vec<Event> } Reliable LIST_BYTES;
         /// Everything this team has unlocked, in rising order.
         10 Unlocks { list: Vec<UnlockId> } Reliable 16 * 1024;
         11 Pong { id: u64, step: u64 } Lossy 32;
-        /// The server ends the connection, and why, for a person to read.
-        12 Bye { reason: String } Reliable 1024;
+        /// The server ends the connection, and why, for a person to read. `again`: the
+        /// client may come back by itself, for example after a restart.
+        12 Bye { reason: String, again: bool } Reliable 1024;
+        /// No more news of this site: too far away, or no longer the team's alone.
+        13 SiteLeft { site: SiteId } Reliable 8;
+    }
+}
+
+wire_struct! {
+    /// `step` is when the command was carried out or refused, also for an old answer.
+    pub struct Answered { pub number: u32, pub step: u64, pub answer: Answer }
+}
+
+wire_struct! {
+    /// The own body with everything that is needed to walk on from there.
+    #[derive(Copy, Default)]
+    pub struct OwnBody {
+        pub pos: Pos,
+        /// Parts of a millimetre (1/65536) beyond `pos`, and the speed upwards.
+        pub rest: (u16, u16, u16),
+        pub up: i32,
     }
 }
 
@@ -122,8 +144,8 @@ impl Wire for Blob {
 
 /// These make as many messages as a list needs, in order.
 impl ServerMessage {
-    pub fn answers(list: Vec<(u32, Answer)>) -> impl Iterator<Item = Self> {
-        split(list, MOST_COMMANDS, 1024 - HEAD).into_iter().map(|list| Self::Answers { list })
+    pub fn answers(list: Vec<Answered>) -> impl Iterator<Item = Self> {
+        split(list, MOST_COMMANDS, 2048 - HEAD).into_iter().map(|list| Self::Answers { list })
     }
 
     pub fn site_changes(site: SiteId, list: Vec<(u64, SiteChange)>) -> impl Iterator<Item = Self> {
@@ -138,9 +160,13 @@ impl ServerMessage {
             .chain(new.map(|placed| Self::Buildings { placed, removed: Vec::new() }))
     }
 
-    pub fn bodies(step: u64, your_move: u32, list: Vec<Body>) -> impl Iterator<Item = Self> {
-        let pieces = split(list, MOST_BODIES, LARGEST_LOSSY - HEAD);
-        pieces.into_iter().map(move |list| Self::Bodies { step, your_move, list })
+    /// Always at least one, because of the own body.
+    pub fn bodies(step: u64, your_move: u32, you: OwnBody, list: Vec<Body>) -> impl Iterator<Item = Self> {
+        let mut pieces = split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
+        if pieces.is_empty() {
+            pieces.push(Vec::new());
+        }
+        pieces.into_iter().map(move |list| Self::Bodies { step, your_move, you, list })
     }
 
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
@@ -170,8 +196,8 @@ impl ServerMessage {
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME))
             }
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
-            Self::Bye { reason } => reason.len() <= LONGEST_REASON,
-            Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } => true,
+            Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
+            Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }
 }

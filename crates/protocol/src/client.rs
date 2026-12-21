@@ -15,7 +15,10 @@ messages! {
         /// The first after the opening. The server decides whether name, team and token
         /// belong together.
         1 Hello { name: String, team: TeamId, token: Token } Reliable 1024;
-        /// Wishes, each with its number. The numbers rise, from 1 on each connection.
+        /// Wishes, each with its number. The numbers of a player rise by one, across all
+        /// connections: the first new one comes after `Welcome::done`. Whoever comes back
+        /// repeats everything that was not answered, with the same numbers. A number that
+        /// was carried out before gets its old answer and is not carried out again.
         /// `PlayerCommand::Move` is refused here: it goes through `Moves`.
         2 Commands { list: Vec<(u32, PlayerCommand)> } Reliable 32 * 1024;
         /// The last few movement inputs, oldest first. See `MoveInbox`.
