@@ -16,7 +16,8 @@ pub fn real_content() -> Content {
 }
 
 /// The real content, but hands make a stack of anything solid out of nothing in one tick,
-/// by the recipe `~item`. Unlocks and deliveries cost a hundredth. The conservation of
+/// by the recipe `~item`. Unlocks and deliveries cost a hundredth, and every second kind
+/// of machine works without power. The conservation of
 /// items is checked as strictly as ever: what hands make is counted.
 pub fn easy_content(all_unlocked: bool) -> Content {
     let mut c = real_content();
@@ -34,6 +35,7 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     });
     let free: Vec<Recipe> = free.collect();
     c.recipes.extend(free);
+    c.machines.iter_mut().step_by(2).for_each(|m| m.power_w = 0);
     let all = first..c.recipes.len() as u16;
     for u in &mut c.unlocks {
         if u.how == How::Start {

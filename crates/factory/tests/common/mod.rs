@@ -113,12 +113,13 @@ impl<'a> Maker<'a> {
     pub fn add_machine(&mut self) -> SiteChange {
         let machines: Vec<MachineId> = (0..self.c.machines.len() as u16).map(MachineId).collect();
         let entity = self.new_id();
+        // Once, before the search: otherwise content of more stages means fewer machines.
+        if self.rng.below(100) < 45 {
+            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
+            let name = self.pick(&names).unwrap();
+            return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
+        }
         loop {
-            if self.rng.below(100) < 45 {
-                let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
-                let name = self.pick(&names).unwrap();
-                return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
-            }
             let kind = self.pick(&machines).unwrap();
             let m = self.c.machine(kind).unwrap();
             let useful = !matches!(m.kind, MachineKind::Special) || self.rng.below(4) == 0;
