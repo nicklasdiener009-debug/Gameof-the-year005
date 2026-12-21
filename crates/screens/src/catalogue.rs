@@ -336,64 +336,88 @@ pub struct Catalogue {
     pub lessons: Vec<Lesson>,
 }
 
-fn read(file: &Path) -> Result<Value, String> {
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
+/// The files of the content folder by their path in it, such as `data/items/parts.json`.
+pub type Files = BTreeMap<String, Vec<u8>>;
+
+fn read(name: &str, bytes: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice(bytes).map_err(|e| format!("{name}: {e}"))
 }
 
-fn list<T: serde::de::DeserializeOwned>(folder: &Path, kind: &str) -> Result<BTreeMap<String, T>, String> {
-    let dir = folder.join("data").join(kind);
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|f| f.ok().map(|f| f.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect();
-    files.sort();
+fn typed<T: serde::de::DeserializeOwned>(name: &str, value: Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|e| format!("{name}: {e}"))
+}
+
+fn list<T: serde::de::DeserializeOwned>(files: &Files, kind: &str) -> Result<BTreeMap<String, T>, String> {
+    let folder = format!("data/{kind}/");
     let mut out = BTreeMap::new();
-    for file in files {
-        for entry in read(&file)?.as_array().into_iter().flatten() {
+    for (name, bytes) in files.iter().filter(|(name, _)| name.starts_with(&folder)) {
+        for entry in read(name, bytes)?.as_array().into_iter().flatten() {
             let id = entry["id"].as_str().unwrap_or_default().to_owned();
-            let one = serde_json::from_value(entry.clone()).map_err(|e| format!("{}: {id}: {e}", file.display()))?;
+            let one = typed(&format!("{name}: {id}"), entry.clone())?;
             out.insert(id, one);
         }
+    }
+    if out.is_empty() {
+        return Err(format!("there is nothing in {folder}"));
     }
     Ok(out)
 }
 
+fn collect(folder: &Path, under: &str, files: &mut Files) -> Result<(), String> {
+    let wrong = |e: std::io::Error| format!("{}: {e}", folder.display());
+    for entry in std::fs::read_dir(folder).map_err(wrong)? {
+        let path = entry.map_err(wrong)?.path();
+        let name = format!("{under}{}", path.file_name().unwrap_or_default().to_string_lossy());
+        if path.is_dir() {
+            collect(&path, &format!("{name}/"), files)?;
+        } else if path.extension().is_some_and(|e| e == "json") {
+            files.insert(name, std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?);
+        }
+    }
+    Ok(())
+}
+
 impl Catalogue {
-    /// `folder` holds `data/`, and may hold `extra/` with parts and texts.
+    /// `folder` holds `data/`, and may hold `extra/` with parts, lessons and texts.
     pub fn load(folder: &Path, language: &str) -> Result<Self, String> {
+        let mut files = Files::new();
+        collect(&folder.join("data"), "data/", &mut files)?;
+        if folder.join("extra").exists() {
+            collect(&folder.join("extra"), "extra/", &mut files)?;
+        }
+        Self::from_files(&files, language)
+    }
+
+    /// The same from memory, for a game that carries its content inside.
+    pub fn from_files(files: &Files, language: &str) -> Result<Self, String> {
         let mut all = Self {
-            items: list(folder, "items")?,
-            recipes: list(folder, "recipes")?,
-            machines: list(folder, "machines")?,
-            transports: list(folder, "transports")?,
-            structures: list(folder, "structures")?,
-            resources: list(folder, "resources")?,
-            stages: list(folder, "stages")?,
-            unlocks: list(folder, "unlocks")?,
+            items: list(files, "items")?,
+            recipes: list(files, "recipes")?,
+            machines: list(files, "machines")?,
+            transports: list(files, "transports")?,
+            structures: list(files, "structures")?,
+            resources: list(files, "resources")?,
+            stages: list(files, "stages")?,
+            unlocks: list(files, "unlocks")?,
             ..Self::default()
         };
-        let parts = folder.join("extra/machine_parts.json");
-        if parts.exists() {
-            let file = read(&parts)?;
-            all.slots =
-                serde_json::from_value(file["slots"].clone()).map_err(|e| format!("machine_parts.json: {e}"))?;
+        let extra = |name: &str| files.get(name).map(|bytes| read(name, bytes)).transpose();
+        let parts = "extra/machine_parts.json";
+        if let Some(mut file) = extra(parts)? {
+            all.slots = typed(parts, file["slots"].take())?;
             for entry in file["parts"].as_array().into_iter().flatten() {
-                let mut part: Part =
-                    serde_json::from_value(entry.clone()).map_err(|e| format!("machine_parts.json: {e}"))?;
+                let mut part: Part = typed(parts, entry.clone())?;
                 part.listed = serde_json::from_value(entry["effects"].clone()).unwrap_or_default();
                 all.parts.insert(part.id.clone(), part);
             }
         }
-        let hour = folder.join("extra/first_hour.json");
-        if hour.exists() {
-            all.lessons =
-                serde_json::from_value(read(&hour)?["steps"].take()).map_err(|e| format!("first_hour.json: {e}"))?;
+        let hour = "extra/first_hour.json";
+        if let Some(mut file) = extra(hour)? {
+            all.lessons = typed(hour, file["steps"].take())?;
         }
-        let texts = folder.join(format!("extra/texts/{language}.json"));
-        if texts.exists() {
-            all.texts = serde_json::from_value(read(&texts)?).map_err(|e| format!("{}: {e}", texts.display()))?;
+        let texts = format!("extra/texts/{language}.json");
+        if let Some(file) = extra(&texts)? {
+            all.texts = typed(&texts, file)?;
         }
         Ok(all)
     }
