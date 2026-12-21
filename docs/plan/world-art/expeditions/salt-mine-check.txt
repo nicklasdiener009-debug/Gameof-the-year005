@@ -1,0 +1,11 @@
+Map 2, the drowned salt mine
+ok    every room can be reached from every start
+ok    no single blocked tunnel cuts off a room, so nobody can seal one
+ok    way down to the best loot: 50 to 72 s
+ok    from any deep room to the level above in 18 s, before the water
+ok    from every room two possible exits lie within 90 s (70 s at worst)
+ok    solo: 12 groups of 1, nearest other start 20 s away through the tunnels
+ok    duo: 6 groups of 2, nearest other start 39 s away through the tunnels
+ok    squad: 4 groups of 4, nearest other start 57 s away through the tunnels
+ok    running past every room takes 6.1 of 25 minutes
+ALL RULES HOLD
