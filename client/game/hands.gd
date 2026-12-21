@@ -8,6 +8,8 @@ signal held_changed(kind: String, id: String)
 signal used(entity: int)
 ## A small sound in the hands: "turn" or "refuse".
 signal ticked(name_of: String)
+## The tool in my hand comes down: something is placed or started.
+signal struck
 
 const GOOD := Color(0.35, 0.75, 1.0, 0.42)
 const BAD := Color(1.0, 0.3, 0.2, 0.42)
@@ -108,6 +110,11 @@ func _raise(steps: int) -> void:
 		Core.raise_held(steps)
 
 
+## True while something is being taken apart.
+func working() -> bool:
+	return _removing > 0.0
+
+
 func follow(camera: Camera3D, in_control: bool) -> void:
 	$Screen.visible = in_control
 	if in_control:
@@ -177,6 +184,7 @@ func _mouse(ghost: Dictionary, entity: int, looking: float) -> void:
 func _place(ghost: Dictionary) -> void:
 	if ghost.get("ok", false):
 		Core.click()
+		struck.emit()
 		_locked = false
 		_calm = CALM if kind not in ["line", "remove"] else 0.0
 	else:

@@ -18,6 +18,7 @@ var _eyes := Eyes.new()
 
 @onready var camera: Camera3D = $Camera
 @onready var hands: Node3D = $Hands
+@onready var arms: Node3D = $Camera/Arms
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func _ready() -> void:
 	if not _filming:
 		Comfort.fetch()
 	in_control = true
+	hands.struck.connect(arms.strike)
 	Core.updated.connect(_on_frame)
 
 
@@ -74,3 +76,4 @@ func _on_frame(frame: CoreFrame) -> void:
 	camera.rotation = Vector3(pitch - _eyes.jolt, yaw, _eyes.tilt)
 	camera.fov = Comfort.view + 6.0 * _eyes.haste
 	hands.call("follow", camera, in_control)
+	arms.follow(hands.kind, hands.working(), _eyes.sway, delta)
