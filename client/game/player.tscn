@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/player.gd" id="1"]
+
+[node name="Player" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 1.7, 0)
+fov = 80.0
+near = 0.05
+far = 6000.0
