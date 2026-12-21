@@ -264,6 +264,25 @@ impl Building {
         self.insert(entity, Standing { built: plan.built, solid: plan.solid });
     }
 
+    /// Puts up something that a server has checked and built, for clients that show it.
+    /// False for what today's content doesn't know.
+    pub fn show(&mut self, content: &Content, entity: EntityId, built: Built) -> bool {
+        let solid = match &built.shape {
+            Shape::Block { kind, pos, turn } => match block(content, kind) {
+                Ok((size, ..)) if !far(*pos) => Some(Box3::standing(*pos, size, *turn)),
+                _ => return false,
+            },
+            Shape::Line { kind, points, .. } => {
+                if content.transport(*kind).is_none() || points.len() < 2 {
+                    return false;
+                }
+                None
+            }
+        };
+        self.insert(entity, Standing { built, solid });
+        true
+    }
+
     fn insert(&mut self, entity: EntityId, new: Standing) {
         // The world never gives an id twice. If it did, the old thing goes entirely.
         self.take_out(entity);

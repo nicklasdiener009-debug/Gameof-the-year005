@@ -159,7 +159,7 @@ fn wish(input: &Input) -> (i64, i64) {
     (speed * x / long, speed * z / long)
 }
 
-/// One step of one body.
+/// One step of one body. Clients use it, too, to show their own steps without waiting.
 pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Ground, solids: &dyn Solids) {
     let mut near = Near { ground, solids: Vec::new() };
     let mut p = *pos;

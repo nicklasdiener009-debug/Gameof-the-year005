@@ -20,7 +20,8 @@ ledger = ["base", "protocol"]
 lobby = ["base", "protocol"]
 net = ["base", "protocol"]
 server = ["base", "content", "api", "world", "terrain", "save", "protocol", "net"]
-client-core = ["base", "content", "api", "factory", "protocol", "net"]
+# The client core walks, collides and checks a place to build with the server's own code.
+client-core = ["base", "content", "api", "factory", "players", "building", "terrain", "protocol", "net"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
 [outside]

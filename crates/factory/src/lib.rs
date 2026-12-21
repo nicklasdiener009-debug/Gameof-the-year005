@@ -57,6 +57,16 @@ pub struct View {
     pub power_pct: u8,
 }
 
+/// A belt with everything on it, to draw it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BeltView {
+    /// Ticks from one end to the other.
+    pub travel: u32,
+    /// From the end to the start: item, ticks travelled so far, and ticks travelled one
+    /// tick later if nothing leaves the belt until then.
+    pub items: Vec<(ItemId, u32, u32)>,
+}
+
 #[derive(Clone)]
 pub struct Factory {
     sites: Vec<Site>,
@@ -133,6 +143,15 @@ impl Factory {
             Some(Built::Belt { at, .. }) => site.floor.belts[*at].items(site.floor.clock.now).collect(),
             _ => vec![],
         }
+    }
+
+    /// The same with what is needed to draw the items between two ticks.
+    pub fn belt_view(&self, entity: EntityId) -> Option<BeltView> {
+        let site = self.site_of(entity)?;
+        let Built::Belt { at, .. } = site.built.get(&entity)? else { return None };
+        let (belt, now) = (&site.floor.belts[*at], site.floor.clock.now);
+        let items = belt.items(now).zip(belt.items(now + 1)).map(|((item, a), (_, b))| (item, a, b)).collect();
+        Some(BeltView { travel: belt.travel, items })
     }
 
     /// Is something connected to this port?

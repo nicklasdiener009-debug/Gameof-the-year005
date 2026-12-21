@@ -4,12 +4,12 @@ mod bag;
 mod walk;
 
 pub use bag::Bag;
+pub use walk::{step as walk, Motion};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::{Content, Form, ItemId, Recipe, RecipeId};
 use std::collections::{BTreeMap, VecDeque};
-use walk::Motion;
 
 /// Slots in the bag of a player (starting value).
 pub const BAG_SLOTS: u16 = 40;
@@ -233,6 +233,11 @@ impl Players {
 
     pub fn all(&self) -> impl Iterator<Item = (PlayerId, &Player)> {
         self.all.iter().map(|(id, w)| (*id, &w.player))
+    }
+
+    /// What a client needs beside `pos` to walk on exactly as `step` does. See `walk`.
+    pub fn motion(&self, player: PlayerId) -> Option<Motion> {
+        self.all.get(&player).map(|w| w.motion)
     }
 
     pub fn bag_mut(&mut self, player: PlayerId) -> Option<&mut Bag> {

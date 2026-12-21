@@ -225,10 +225,13 @@ version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
+ "ff-building",
  "ff-content",
  "ff-factory",
  "ff-net",
+ "ff-players",
  "ff-protocol",
+ "ff-terrain",
 ]
 
 [[package]]

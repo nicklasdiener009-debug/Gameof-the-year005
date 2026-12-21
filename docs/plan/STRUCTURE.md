@@ -98,7 +98,7 @@ Files that more than one area needs, and their single owner:
 
 `base` ◄ `content`, `api` ◄ each system crate ◄ `world` ◄ `save`, `protocol` ◄ `server`, `client-core` ◄ engine.
 
-System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
+`client-core` also uses `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
 
 ## Names
 
