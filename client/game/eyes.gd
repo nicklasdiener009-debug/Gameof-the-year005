@@ -21,6 +21,8 @@ var sway := Vector2.ZERO
 var tilt := 0.0
 ## 0 when walking or slower, 1 in a full run. For the width of the view.
 var haste := 0.0
+## A heavy thing landed close by: radians the view dips, for a tenth of a second.
+var jolt := 0.0
 
 var _started := false
 var _feet := 0.0
@@ -31,6 +33,12 @@ var _was_on_ground := true
 var _fall := 0.0
 var _stride := 0.0
 var _pace := 0.0
+var _push := 0.0
+
+
+## `strength` from 0 to 1.
+func knock(strength: float) -> void:
+	_push = maxf(_push, strength * motion)
 
 
 ## `aside` is the speed to the right as seen by the player.
@@ -79,3 +87,7 @@ func follow(feet: Vector3, velocity: Vector3, on_ground: bool, aside: float, del
 	sway = Vector2(sin(_stride) * 0.014, sin(_stride * 2.0) * 0.02) * size
 	tilt = lerpf(tilt, -aside / 5.0 * deg_to_rad(0.7) * motion, soft)
 	haste = lerpf(haste, clampf((pace - 5.5) / 2.5, 0.0, 1.0) * motion, 1.0 - exp(-6.0 * delta))
+
+	# Down at once and back without swinging over.
+	jolt = lerpf(jolt, _push * deg_to_rad(0.55), 1.0 - exp(-60.0 * delta))
+	_push *= exp(-28.0 * delta)
