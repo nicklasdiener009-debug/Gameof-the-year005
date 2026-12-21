@@ -18,6 +18,7 @@ const SCREENS: Dictionary[String, Array] = {
 	"stage": ["stage", preload("res://ui/screens/stage.gd")],
 	"health": ["health", preload("res://ui/screens/health.gd")],
 	"notebook": ["help", preload("res://ui/screens/notebook.gd")],
+	"settings": ["menu", preload("res://ui/screens/settings.gd")],
 	"machine": ["", preload("res://ui/screens/machine.gd")],
 	"chest": ["", preload("res://ui/screens/bag.gd")],
 }
@@ -33,6 +34,7 @@ var _tried := false
 
 
 func _ready() -> void:
+	SCREENS["settings"][1].fetch()
 	add_child(_hud)
 	_shade.color = Color(0.05, 0.04, 0.03, 0.45)
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)

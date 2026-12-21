@@ -91,6 +91,16 @@ func _play() -> void:
 	_player.hands.hold("")
 	await _wait(0.2)
 
+	# The settings change how I look around at once.
+	var view := Comfort.view
+	_ui.open("settings")
+	var slider: HSlider = _ui.find_child("view", true, false)
+	slider.value = view + 8.0
+	await _wait(0.1)
+	_expect(is_equal_approx(_player.camera.fov, view + 8.0), "the view is wider")
+	slider.value = view
+	_ui.close()
+
 	print("yard play: %s" % ("all good" if _wrong == 0 else "%d wrong" % _wrong))
 	get_tree().quit(1 if _wrong > 0 else 0)
 

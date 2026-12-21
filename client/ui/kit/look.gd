@@ -112,6 +112,16 @@ static func theme() -> Theme:
 		t.set_stylebox("grabber", bar, box(Color(INK, 0.4), Color.TRANSPARENT, 0, 4, 4))
 		t.set_stylebox("grabber_highlight", bar, box(Color(INK, 0.6), Color.TRANSPARENT, 0, 4, 4))
 		t.set_stylebox("grabber_pressed", bar, box(INK, Color.TRANSPARENT, 0, 4, 4))
+	# A pen line with a gold seal to push along it.
+	var line := box(Color(INK, 0.55), Color.TRANSPARENT, 0, 1, 0)
+	line.content_margin_top = 1.5
+	line.content_margin_bottom = 1.5
+	t.set_stylebox("slider", "HSlider", line)
+	var inked := box(WAX, Color.TRANSPARENT, 0, 1, 0)
+	t.set_stylebox("grabber_area", "HSlider", inked)
+	t.set_stylebox("grabber_area_highlight", "HSlider", inked)
+	t.set_icon("grabber", "HSlider", _knob(GOLD))
+	t.set_icon("grabber_highlight", "HSlider", _knob(GOLD.lightened(0.3)))
 	t.set_stylebox("panel", "TooltipPanel", InkBox.make(OAK, GOLD, 1.0, 10, 3))
 	t.set_color("font_color", "TooltipLabel", CREAM)
 	t.set_font_size("font_size", "TooltipLabel", BODY)
@@ -154,4 +164,12 @@ static func _tick_box(on: bool) -> Texture2D:
 	picture.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><rect x='3' y='4' width='14' height='14' fill='#f3ead6' stroke='#2a211a' stroke-width='1.5'/>%s</svg>" % tick, 2.0)
 	var t := ImageTexture.create_from_image(picture)
 	t.set_size_override(Vector2i(22, 22))
+	return t
+
+
+static func _knob(colour: Color) -> Texture2D:
+	var picture := Image.new()
+	picture.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='8' fill='#%s' stroke='#2a211a' stroke-width='1.5'/><circle cx='10' cy='10' r='4' fill='none' stroke='#2a211a' stroke-width='1'/></svg>" % colour.to_html(false), 2.0)
+	var t := ImageTexture.create_from_image(picture)
+	t.set_size_override(Vector2i(20, 20))
 	return t
