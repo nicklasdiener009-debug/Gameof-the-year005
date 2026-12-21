@@ -65,7 +65,8 @@ static func key_of(action: String) -> String:
 			var code := k.keycode
 			if code == KEY_NONE:
 				code = k.physical_keycode
-				if DisplayServer.get_name() != "headless":
+				# Letters lie elsewhere on other keyboards; Shift, F1 and the like don't.
+				if code & KEY_SPECIAL == 0 and DisplayServer.get_name() != "headless":
 					code = DisplayServer.keyboard_get_keycode_from_physical(k.physical_keycode)
 			if code != KEY_NONE:
 				return OS.get_keycode_string(code)

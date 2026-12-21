@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Screens {
     pub all: Catalogue,
     pub game: Game,
+    pub(crate) paths: crate::Paths,
 }
 
 /// Stages opened by what the player asks to plan with.
@@ -16,7 +17,7 @@ fn until(reach: &str) -> Option<&str> {
 
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
-        Self { all, game }
+        Self { all, game, paths: crate::Paths::default() }
     }
 
     /// Answers `{"ask": "...", ...}`. An unknown or broken question gets `{"error": "..."}`.

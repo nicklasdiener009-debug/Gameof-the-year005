@@ -1,6 +1,8 @@
 # ff-screens
 
-What the screens show, worked out without an engine. A screen asks a question in JSON and gets JSON back; a wish changes something. In the game the client core passes both on (`ff_query`, `ff_send`); until then `ff-screens-standin` plays the core with `sample/game.json`.
+What the screens show, worked out without an engine. A screen asks a question in JSON and gets JSON back; a wish changes something. In the game the client core passes both on; `ff-screens-standin` plays the core with `sample/game.json` where there is none, for pictures and tests of single screens.
+
+**In the running game** `client/link/src/menus.rs` holds a `Screens` for the player's own world. The core tells it what was built and taken away (`live.rs`: `built`, `joined`, `gone`), and its bag is the bag the player builds from. `Core.ask` and `Core.wish` reach it from Godot, `UiCoreDoor` hands them to the screens. Machines don't run there yet: they stand still until the real simulation answers in their place.
 
 Ids are the text ids of the content. Amounts of liquids are in litres. `per_min` is always for the whole group it stands in.
 
@@ -39,5 +41,7 @@ Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `
 `sample/first-hour.json` is a game in its second lesson; start Godot with `FF_GAME=first-hour` to use it.
 
 ## Checks
+
+`godot --headless --fixed-fps 60 --path client res://ui/tools/yard_play.tscn` uses the menus in the running game (needs the client core library); add `-- --yard` for the forge yard, once it is made.
 
 `python3 crates/screens/tests/agrees_with_checker.py content target/debug/ff-screens-standin` compares the planner with the content checker for every product at the end of every stage.

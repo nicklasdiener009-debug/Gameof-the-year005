@@ -1,0 +1,58 @@
+use ff_base::Pos;
+
+/// An upright box: `low` is its smallest corner, `high` its largest.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Box3 {
+    pub low: Pos,
+    pub high: Pos,
+}
+
+impl Box3 {
+    /// A box that stands on `floor` (the middle of its floor), turned by quarter turns.
+    pub fn standing(floor: Pos, size: Pos, turn: u8) -> Self {
+        let (x, z) = if turn.is_multiple_of(2) { (size.x, size.z) } else { (size.z, size.x) };
+        Self {
+            low: floor.plus(Pos::new(-(x / 2), 0, -(z / 2))),
+            high: floor.plus(Pos::new(x - x / 2, size.y, z - z / 2)),
+        }
+    }
+
+    /// True when the two share space. Touching sides don't count.
+    pub fn overlaps(&self, o: &Self) -> bool {
+        self.low.x < o.high.x
+            && o.low.x < self.high.x
+            && self.low.y < o.high.y
+            && o.low.y < self.high.y
+            && self.low.z < o.high.z
+            && o.low.z < self.high.z
+    }
+
+    /// Distance from a place to the nearest point of the box; 0 inside.
+    pub fn distance(&self, p: Pos) -> u64 {
+        let near = Pos::new(
+            p.x.clamp(self.low.x, self.high.x),
+            p.y.clamp(self.low.y, self.high.y),
+            p.z.clamp(self.low.z, self.high.z),
+        );
+        near.distance(p)
+    }
+}
+
+/// The land, as the players and builders see it.
+pub trait Ground {
+    /// Height of the land in millimetres.
+    fn height(&self, x: i32, z: i32) -> i32;
+    /// False outside the map.
+    fn inside(&self, x: i32, z: i32) -> bool;
+}
+
+/// Everything built that a body can't walk through.
+pub trait Solids {
+    /// Calls `each` for every solid box that overlaps `area`, always in the same order.
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3));
+}
+
+/// Nothing built at all, for tests.
+impl Solids for () {
+    fn solids(&self, _: &Box3, _: &mut dyn FnMut(&Box3)) {}
+}

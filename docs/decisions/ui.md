@@ -6,7 +6,7 @@ Made by the UI area. None of these is a decision of the person.
 
 **2026-12-21, screens ask and wish, they don't calculate.** A screen sends a question such as `{"ask": "plan", ...}` or a wish such as `{"do": "set_speed", ...}` through `UiDoor` and lays out the answer. The sums are in the crate `ff-screens`, which knows no engine. Other way: sums in the screens, which would put rules in the client and break when a number in the data changes.
 
-**2026-12-21, a stand-in plays the game until the client core is ready.** `ff-screens-standin` answers from the real product data and a made-up save. Set `UiRoot.door` to another `UiDoor` to replace it; no screen changes. `crates/screens/README.md` lists every question and answer.
+**2026-12-21, a stand-in plays the game until the client core is ready.** `ff-screens-standin` answers from the real product data and a made-up save. Set `UiRoot.door` to another `UiDoor` to replace it; no screen changes. `crates/screens/README.md` lists every question and answer. Since the player's world runs, `UiCoreDoor` asks the core itself; the program stays for pictures and tests of single screens.
 
 **2026-12-21, the planner has its own small solver.** It gives the same result as `tools/content-checker`; the check `screens` compares them for thousands of plans on every change. Other way: a solver library, which brings many dependencies for a problem of a few dozen rows.
 

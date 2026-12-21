@@ -9,6 +9,9 @@ var _kind := ""
 var _id := ""
 var _row := HBoxContainer.new()
 var _hint := Label.new()
+var _progress := Kit.bar(0.0, Look.GOLD, 10)
+var _bad := false
+static var _keys: Dictionary = {}
 
 
 func _init() -> void:
@@ -18,9 +21,15 @@ func _init() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.size_flags_horizontal = SIZE_SHRINK_CENTER
 	_hint.add_theme_font_override("font", Look.font("bold"))
+	_hint.add_theme_color_override("font_color", Look.CREAM)
 	_hint.hide()
+	_progress.custom_minimum_size.x = 180
+	_progress.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_progress.mouse_filter = MOUSE_FILTER_IGNORE
+	_progress.hide()
 	_row.add_theme_constant_override("separation", 5)
 	_row.alignment = ALIGNMENT_CENTER
+	add_child(_progress)
 	add_child(_hint)
 	add_child(_row)
 
@@ -46,12 +55,25 @@ func set_held(kind: String, id: String) -> void:
 		(_row.get_child(n) as Peg).held = kind != "" and _slots[n] == [kind, id]
 
 
-## A short line, such as the name and keys of what is held, or why it can't go there.
-func set_hint(words: String, bad: bool = false) -> void:
+## See `UiRoot.set_hint`.
+func set_hint(key: String, gaps: Dictionary = {}, bad: bool = false) -> void:
+	_hint.visible = key != ""
+	if key.is_empty():
+		return
+	if _keys.is_empty():
+		for action in InputMap.get_actions():
+			_keys["k_" + action] = Hud.key_of(action)
+	var words := Words.say(key, gaps.merged(_keys))
+	if words == _hint.text and bad == _bad:
+		return
 	_hint.text = words
-	_hint.visible = words != ""
-	_hint.add_theme_stylebox_override("normal", InkBox.make(Color(Look.WAX if bad else Look.OAK, 0.88), Color(Look.GOLD, 0.7), 1.0, 8))
-	_hint.add_theme_color_override("font_color", Look.CREAM)
+	_bad = bad
+	_hint.add_theme_stylebox_override("normal", InkBox.make(Color(Look.WAX if bad else Look.OAK, 0.85), Color(Look.GOLD, 0.6), 1.0, 7))
+
+
+func set_progress(part: float) -> void:
+	_progress.visible = part > 0.0
+	_progress.value = part
 
 
 ## The icon of something from the build menu.

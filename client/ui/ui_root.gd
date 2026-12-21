@@ -88,9 +88,24 @@ func set_held(kind: String, id: String) -> void:
 	_hud.hands().set_held(kind, id)
 
 
-## One line of help over the slots; `bad` for something that can't be done. "" takes it away.
-func set_hint(words: String, bad: bool = false) -> void:
-	_hud.hands().set_hint(words, bad)
+## One line of help over the slots, by its key in ui/text; "" takes it away. `gaps` fills it in,
+## and the names of keys fill themselves in: {k_build_rotate}. `bad` for what can't be done.
+func set_hint(key: String, gaps: Dictionary = {}, bad: bool = false) -> void:
+	_hud.hands().set_hint(key, gaps, bad)
+
+
+## Something that takes a moment, 0 to 1; 0 hides it.
+func set_progress(part: float) -> void:
+	_hud.hands().set_progress(part)
+
+
+## The player uses something built: opens its window, if it has one.
+func use(entity: int) -> void:
+	if not _have_door():
+		return
+	var thing := door.ask({"ask": "machine", "entity": entity})
+	if not thing.has("error"):
+		open("chest" if thing["kind"] == "storage" else "machine", entity)
 
 
 func choose(kind: String, id: String) -> void:
@@ -103,11 +118,15 @@ func _have_door() -> bool:
 		if _tried:
 			return false
 		_tried = true
+		var core := UiCoreDoor.new()
 		var standin := UiStandinDoor.new()
-		if not standin.start():
-			push_warning("Screens need the stand-in: cargo build -p ff-screens")
+		if core.start():
+			door = core
+		elif standin.start():
+			door = standin
+		else:
+			push_warning("Screens need the client core or the stand-in: cargo build -p ff-screens")
 			return false
-		door = standin
 	if Words.stages.is_empty():
 		Words.start(door)
 	return true
