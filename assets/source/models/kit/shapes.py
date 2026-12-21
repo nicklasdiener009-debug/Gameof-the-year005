@@ -253,6 +253,7 @@ class Model:
         t, q = (1 + 5 ** .5) / 2, self.rand() + self.rand()
         v = np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t),
                       (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]) / math.hypot(1, t)
+        v = v / np.abs(v).max(1, keepdims=True) ** .6 * .84             # squarish, as stone breaks
         v = v * (1 - rough + 2 * rough * np.array(q[:12]))[:, None] * (size / 2, size / 2 * (.75 + .5 * q[12]), size / 2 * flat)
         v = v @ rot((q[13] - .5, q[14] - .5, 1), 360 * q[15]).T + vec(*pos)
         c = self._tint(tint, vary, q)
@@ -370,6 +371,11 @@ class Model:
                 flat([(-w, spring), (-r, spring), (-r, height), (-w, height)])
                 flat([(r, spring), (w, spring), (w, height), (r, height)])
                 for (x0, z0), (x1, z1) in zip(arc, arc[1:]):
+                    top = max(z0, z1) + .35
+                    if self.near(1) and top < height - .2:      # one more row of corners, so that soot can fade
+                        flat([(x0, z0), (x1, z1), (x1, top), (x0, top)])
+                        flat([(x0, top), (x1, top), (x1, height), (x0, height)])
+                        continue
                     flat([(x0, z0), (x1, z1), (x1, height), (x0, height)])
             path = [(-r, 0)] + arc + [(r, 0)]
             for (x0, z0), (x1, z1) in zip(path, path[1:]):      # inside of the doorway
@@ -637,7 +643,13 @@ class Model:
             self.tube((x, y, z + height), (x, y, z + height + .1), .05, .01, 6, "iron")
         with self.part("signal_arm", (x, y - .07, z + height - .12), last_lod=2, motion="signal", axis="y",
                        side=side):
-            self.box((.72, .035, .16), (side * .33, 0, 0), "cloth", along="x", vary=0)
+            self.box((.56, .035, .09), (side * .22, 0, 0), "oak", along="x")
+            if self.near(2):                    # a round disc in the colour of the team
+                self.tube((side * .58, -.025, 0), (side * .58, .025, 0), .15, sides=12, strip="cloth", vary=0)
+                if self.near(1):
+                    self.tube((side * .58, -.035, 0), (side * .58, .035, 0), .05, sides=6, strip="bronze")
+            else:
+                self.box((.3, .035, .3), (side * .58, 0, 0), "cloth", vary=0)
             if self.near(1):
                 self.tube((0, -.03, 0), (0, .05, 0), .05, sides=8, strip="iron")
 

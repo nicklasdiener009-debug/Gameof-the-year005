@@ -45,7 +45,7 @@ void fragment() {
 	float fine = noise(place * 9.0) * 0.6 + noise(place * 23.0) * 0.4;
 	c *= mix(0.74, 1.24, big);
 	c = mix(c, c * vec3(1.10, 0.97, 0.82), smoothstep(0.45, 0.8, noise(place * 1.7 + 9.0)) * 0.6);
-	float splash = smoothstep(0.75, 0.0, above + (fine - 0.5) * 0.6) * 0.55;
+	float splash = smoothstep(0.95, 0.0, above + (fine - 0.5) * 0.7) * 0.68;
 	c = mix(c, vec3(0.085, 0.062, 0.040), splash * (1.0 - glow));
 	float damp = smoothstep(0.35, 0.95, up) * smoothstep(0.50, 0.72, big + (fine - 0.5) * 0.55) * (1.0 - orm.b) * 0.65;
 	c = mix(c, vec3(0.075, 0.085, 0.028), damp * (1.0 - glow) * (1.0 - cloth));

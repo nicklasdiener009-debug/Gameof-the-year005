@@ -59,16 +59,16 @@ func dress(node: Node, level: int, root: Node3D) -> void:
 		var lamp := OmniLight3D.new()
 		var main := str(node.name).ends_with("_1")
 		lamp.light_color = Color(1.0, 0.46, 0.16)
-		lamp.light_energy = 3.2 if main else 0.9
-		lamp.omni_range = 6.5 if main else 2.5
+		lamp.light_energy = 7.0 if main else 0.9
+		lamp.omni_range = 8.0 if main else 2.5
 		lamp.set_meta("energy", lamp.light_energy)
 		lamp.shadow_enabled = true
 		node.add_child(lamp)
 		lamps.append(lamp)
 	elif str(node.name).begins_with("fire_") and flame:
-		for i in 18:
-			var q := card(flame, Vector2(0.24, 0.62) * chance.randf_range(0.7, 1.25), true)
-			q.material_override.albedo_color = Color(1.15, 0.62, 0.30)
+		for i in 30:
+			var q := card(flame, Vector2(0.34, 0.72) * chance.randf_range(0.7, 1.25), true)
+			q.material_override.albedo_color = Color(1.5, 0.95, 0.5)
 			node.add_child(q)
 			var at := Vector3((-1.0 if i % 2 else 1.0) * chance.randf_range(0.08, 0.42), chance.randf_range(0.05, 0.25), chance.randf_range(-0.7, 0.35))
 			smoke.append([q, "flame", at, chance.randf(), node])
@@ -267,9 +267,9 @@ func surroundings(view: SubViewport) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
+	env.glow_intensity = 0.95
 	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.6
+	env.glow_hdr_threshold = 1.35
 	env.ssao_enabled = true
 	env.ssao_radius = 1.1
 	env.ssao_intensity = 2.4

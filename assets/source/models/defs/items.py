@@ -4,7 +4,7 @@
 def lumps(m, tint, strip="rock"):
     if not m.near(2):
         return m.box((.44, .42, .24), (0, 0, .12), strip, tint=tint, taper=.6, bevel=0)
-    spots = ((-.14, -.12, .24), (.13, -.13, .20), (.12, .12, .25), (-.13, .14, .19), (.0, .0, .22))
+    spots = ((-.15, -.13, .21), (.13, -.15, .17), (.14, .11, .22), (-.12, .15, .18), (.0, .02, .20), (-.02, -.19, .14))
     for i, (x, y, size) in enumerate(spots if m.near(1) else ((0, 0, .46),)):
         r = m.rand()
         m.lump(size * (.95 + .3 * r[0]), (x + (r[1] - .5) * .05, y + (r[2] - .5) * .05, size * .38 + (.13 if i == 4 else 0)),

@@ -30,12 +30,12 @@ def make(m):
     lean_to(m)
     shrine(m)
     m.signal((-2.8, 2.28, .1), 3.7)
-    m.soot((0, -1.75, 2.35), 1.0, .8)
-    m.soot((0, 1.75, 2.35), 1.0, .8)
-    m.soot((0, -1.75, 3.45), .8, .6)
-    m.soot((0, .75, 6.7), 1.6, .8)
+    m.soot((0, -1.75, 2.45), 1.05, .95)
+    m.soot((0, 1.75, 2.35), 1.0, .85)
+    m.soot((0, -1.75, 3.6), .95, .85)
+    m.soot((0, .75, 6.8), 1.5, .95)
     m.point("fire_1", (0, -.95, 1.12), (0, -1, 0))
-    m.point("light_1", (0, -1.9, 1.7), (0, -1, 0))
+    m.point("light_1", (0, -1.4, 1.62), (0, -1, 0))
     m.point("light_2", (2.1, -2.15, 1.5), (0, -1, 0))
     m.point("smoke_1", (0, .75, 6.75), (0, 0, 1))
     m.point("slot_tool", (0, -D - .1, 3.42), (0, -1, 0))
@@ -61,13 +61,13 @@ def house(m):
                 x = t * (W - .06)
                 for z0, z1, out in ((0, 1.25, .42), (1.25, 2.2, .24)):
                     if m.near(1):                   # core behind the joints
-                        m.box((.32, out - .02, z1 - z0), (x, (.02 - out) / 2, (z0 + z1) / 2), "stone", bevel=0, skip="zZY", tint=(.4, .38, .35))
+                        m.box((.345, out + .025, z1 - z0), (x, .0175 - out / 2, (z0 + z1) / 2), "stone", bevel=0, skip="zZY", tint=(.58, .55, .5))
                     n = round((z1 - z0) / .3) if m.near(1) else 1
                     for i in range(n):              # separate stones, wide and narrow in turn
                         g, c = (.03 if i % 2 else 0) if n > 1 else 0, .74 + .2 * m.rand()[0]
                         m.box((.38 - g, out + .06 - g, (z1 - z0) / n - .012), (x, .03 - (out + .06 - g) / 2, z0 + (z1 - z0) / n * (i + .5)),
                               "stone", bevel=.02, along="x", skip="zZY", tint=(c, c * .97, c * .92))
-                    m.beam((x, -out - .07, z1 + .02), (x, .04, z1 + .20), .46, .13, "stone", tint=(.9, .87, .81), bevel=.02)
+                    cap(m, x, .24, out + .09, z1 - .01, .07, .27)
         m.box((hole, .5, .74), (0, s * (D - .3), .47), "masonry", along="x", bevel=0, skip="xXzZ")      # below the belt
     for s in (-1, 1):
         m.box((.35, 2 * D, WALL), (s * (W - .175), 0, WALL / 2), "masonry", along="y", bevel=0, skip="yYzZ")
@@ -79,10 +79,12 @@ def house(m):
         q = m.rand()
         x, y = ((-1) ** i * (.33 + .12 * q[1]), -1.25 + i * .1) if i < 8 else ((i - 10) * .19, -.25 + .1 * q[1])
         m.lump(.26 + q[0] * .12, (x, y, 1.0 + (.12 if i >= 8 else 0)), "ember", vary=0)
-    m.box((1.1, .06, 1.1), (0, D - .35, 2.12), "iron")              # hood that keeps the heat in at the way out
+    # back wall of the fire; the bars leave through the slot under it
+    for z0, z1 in ((1.36, 2.1), (2.1, 2.9)):
+        m.face([vec(-.8, -.25, z0), vec(.8, -.25, z0), vec(.8, -.25, z1), vec(-.8, -.25, z1)], "brick", (1, 0, 0), (.9, .8, .72))
     if m.near(2):                                                   # iron where the belt meets the fire
         for t in (-1, 1):
-            m.box((.11, .62, .27), (t * .43, -1.66, .98), "iron", along="y", bevel=0)
+            m.box((.11, 1.1, .27), (t * .43, -1.9, .98), "iron", along="y", bevel=0)
     with m.at((0, 0, 0), (0, 0, 1), 90):
         m.roof(3.62, 2.86, 2.72, 4.92, "fire", course=.3)
     if m.near(2):                           # barge boards on both gables
@@ -99,6 +101,15 @@ def house(m):
                 m.box((.5 if t else 2.0, .03, .09), (t * .83, -D - .02, z), "iron", bevel=.006)
             for x in (-.9, .9):
                 m.bolt((x, -D - .04, z), (0, -1, 0), .045)
+
+
+def cap(m, x, half, out, z, low, high):
+    """Sloping top stone of a buttress, bedded into the wall. low, high = its height in front and at the wall."""
+    q, tint = m.rand(), (.9, .87, .81)
+    a, b = [vec(x - half, -out, z), vec(x - half, -out, z + low), vec(x - half, .03, z + high), vec(x - half, .03, z)], vec(2 * half, 0, 0)
+    for p in (a[::-1], [v + b for v in a], [a[0], a[0] + b, a[1] + b, a[1]], [a[1], a[1] + b, a[2] + b, a[2]],
+              [a[3], a[3] + b, a[0] + b, a[0]]):
+        m.face(p, "stone", (1, 0, 0), tint, shift=(q[0], q[1]))
 
 
 def gear_window(m):
@@ -126,7 +137,7 @@ def gear_window(m):
 def chimney(m):
     x, y = 0, .75
     m.box((1.5, 1.5, 1.3), (x, y, 4.3), "masonry", along="x", bevel=0, skip="zZ")          # foot of the chimney in the roof
-    m.box((1.66, 1.66, .14), (x, y, 5.0), "stone", tint=(.85, .82, .76), bevel=.03, skip="z")
+    m.box((1.66, 1.66, .14), (x, y, 5.0), "stone", tint=(.85, .82, .76), bevel=.03)
     z = [5.05, 5.4, 6.3]
     r = [.60, .53, .46]
     for i in range(2):
@@ -199,7 +210,7 @@ def beam_and_bellows(m):
                         for i in range(12):
                             with m.at((0, 0, 0), (1, 0, 0), i * 30):
                                 m.box((.08, .05, .05), (0, 0, .2), "iron", bevel=0, skip="zx" if i % 2 else "zX")
-    leather, top = (.42, .27, .19), LOW
+    leather, top = (.27, .165, .115), LOW
     base = .38
     for s in (-1, 1):
         y, name, phase = s * REACH, ("1", "2")[s > 0], (0., 180.)[s > 0]
@@ -218,8 +229,8 @@ def beam_and_bellows(m):
             zt = base + rest * (i + 1) if m.near(2) else top
             with m.part(f"fold_{name}_{i + 1}", (XB, y, zt), motion="slide", axis="z", turns=1.0, amplitude=STROKE * k,
                         phase=phase):
-                m.tube((0, 0, -h), (0, 0, -h * .45), .44, .57, 16, "plaster", caps=False, tint=[c * .62 for c in leather], around=True)
-                m.tube((0, 0, -h * .45), (0, 0, 0), .57, .47, 16, "plaster", caps=False, tint=leather, around=True)
+                m.tube((0, 0, -h), (0, 0, -h * .45), .44, .57 - .025 * (i % 2), 16, "plaster", caps=False, tint=[c * .62 for c in leather], around=True)
+                m.tube((0, 0, -h * .45), (0, 0, 0), .57 - .025 * (i % 2), .47, 16, "plaster", caps=False, tint=leather, around=True)
                 if m.near(1):
                     m.tube((0, 0, -.05), (0, 0, 0), .525, sides=16, strip="oak_dark", caps=False, around=True)
         with m.part(f"bellows_{name}", (XB, y, top), motion="slide", axis="z", turns=1.0, amplitude=STROKE, phase=phase):
@@ -258,9 +269,10 @@ def lean_to(m):
         for x in (-.55, .52):
             if m.near(1):
                 m.tube((x - .03, 0, 0), (x + .03, 0, 0), .118, sides=12, strip="iron")
-    m.bearing((2.2, 0, 1.5), "x", .1, foot=.1)
-    if m.near(3):
-        m.tube((-W - .06, 0, 1.5), (W + .06, 0, 1.5), .16, sides=12, strip="iron")
+    m.bearing((2.2, 0, 1.5), "x", .1, foot=None)
+    m.box((.2, .2, 1.3), (2.2, 0, .74), "oak_dark", along="z", bevel=0, skip="zZ")
+    for s in (-1, 1):
+        m.tube((s * (W - .1), 0, 1.5), (s * (W + .06), 0, 1.5), .16, sides=12, strip="iron", caps="far")
     # coal
     m.box((1.2, 1.5, .4), (1.95, 1.35, .3), "rock", tint=(.16, .16, .18), taper=.6, skip="z", along="y", bevel=0)
     for i in range(10 if m.near(1) else 0):

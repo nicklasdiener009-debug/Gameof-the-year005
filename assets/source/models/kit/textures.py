@@ -261,7 +261,7 @@ def make(seed=7):
 
     g = rng("ember")
     lump, fine = np.abs(noise(g, 128, 26, 26)), noise(g, 128, 5, 5)
-    hot = 1 - smooth(lump + fine * .06, .0, .30)
+    hot = 1 - smooth(lump + fine * .06, .10, .62)
     put("ember", ramp(hot * .9 + noise(g, 128, 60, 50) * .3, (.07, .03, .025), (.50, .08, .02), (.95, .36, .05), (1, .76, .30)),
         -hot * .012 + fine * .002, .9)
 
