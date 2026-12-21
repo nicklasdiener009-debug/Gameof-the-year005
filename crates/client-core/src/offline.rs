@@ -3,7 +3,7 @@
 
 use crate::view::{Note, State, View};
 use crate::walker::Walker;
-use ff_api::{BuildKind, EntityId, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{Box3, BuildKind, EntityId, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Shape;
 use ff_content::{Content, Form, TransportKind};
@@ -27,9 +27,9 @@ fn plenty(content: &Content) -> Vec<Option<Stack>> {
     solid.map(|(i, _)| Some(Stack { item: ff_content::ItemId(i), amount: PLENTY })).collect()
 }
 
-/// Ticks along a belt, with two items on each metre when it is full.
+/// Ticks along a belt, with an item every 60 cm when it is full, as in the world.
 fn travel(length_mm: u32, gap: u32) -> u32 {
-    (length_mm.saturating_mul(gap) / 500).clamp(gap, 100_000)
+    length_mm.saturating_mul(gap).div_ceil(600).max(gap)
 }
 
 impl Offline {
@@ -38,6 +38,7 @@ impl Offline {
         view.player = Some(PlayerId(0));
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
+        view.unlocks = None;
         let factory = Factory::new(&view.content, view.land.sites());
         Self { factory, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
     }
@@ -92,10 +93,13 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::Put { entity, item, amount })
             }
-            // The bag already holds everything.
-            PlayerCommand::Mine { .. } | PlayerCommand::CraftByHand { .. } | PlayerCommand::BuyUnlock { .. } => {
-                return Ok(())
-            }
+            // The bag already holds everything, and nothing is locked.
+            PlayerCommand::Mine { .. }
+            | PlayerCommand::CraftByHand { .. }
+            | PlayerCommand::GiveForUnlock { .. }
+            | PlayerCommand::GiveForStage { .. }
+            | PlayerCommand::Sell { .. }
+            | PlayerCommand::Buy { .. } => return Ok(()),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())
@@ -106,8 +110,9 @@ impl Offline {
         let entity = EntityId(self.next_entity);
         let content = &view.content;
         let change = match &plan.built.shape {
-            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } => {
-                let deposit = view.deposit(&BuildKind::Machine { id: *id }, *pos)?;
+            Shape::Block { kind: BuildKind::Machine { id }, pos, turn } => {
+                let size = content.machine(*id).ok_or(Refusal::NoSuchThing {})?.size;
+                let deposit = view.deposit(&BuildKind::Machine { id: *id }, &Box3::standing(*pos, size, *turn))?;
                 Some(SiteChange::AddMachine { entity, kind: *id, deposit })
             }
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {

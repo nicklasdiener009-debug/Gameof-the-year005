@@ -34,7 +34,7 @@ typedef struct FfOpen {
     uint32_t team;
     const char *address; /* "host:port#fingerprint", as the server prints it, or NULL */
     const char *name;    /* of the player */
-    const char *token;   /* a secret text that proves who the player is; keep it */
+    const char *token;   /* a secret of at least 16 letters that proves who the player is; keep it */
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -60,7 +60,10 @@ enum {
     FF_PUT = 8,          /* entity, id (item), amount */
     FF_MINE = 9,         /* id (ore place) */
     FF_CRAFT = 10,       /* id (recipe), amount */
-    FF_BUY_UNLOCK = 11   /* id (unlock) */
+    FF_GIVE_FOR_UNLOCK = 11, /* id (unlock), item, amount */
+    FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
+    FF_SELL = 13,        /* entity (a market hall), id (item), amount */
+    FF_BUY = 14          /* entity (a market hall), id (item), amount */
 };
 
 typedef struct FfWish {
@@ -77,6 +80,7 @@ typedef struct FfWish {
     FfPort from, to;
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
+    int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
 } FfWish;
 
 /* Answers of ff_can and ff_machine, and FfNote.why. */
@@ -132,7 +136,9 @@ enum {
     FF_WAS_REMOVED = 6, /* entity, player */
     FF_GOT_ITEMS = 7, /* item, amount */
     FF_CRAFTED = 8,   /* item, amount */
-    FF_UNLOCKED = 9   /* item (the number of the unlock) */
+    FF_UNLOCKED = 9,  /* item (the number of the unlock) */
+    FF_STAGE_REACHED = 10, /* item (the number of the stage) */
+    FF_FINISHED = 11
 };
 
 typedef struct FfNote {

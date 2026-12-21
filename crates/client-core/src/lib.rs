@@ -10,7 +10,10 @@
 //! empty and nothing is locked.
 
 mod c;
+mod mirror;
 mod offline;
+mod online;
+mod times;
 mod view;
 mod walker;
 
@@ -18,11 +21,12 @@ pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, View as MachineView};
 pub use view::{Me, Note, Other, State};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, Stack};
+use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_terrain::Map;
 use offline::Offline;
+use online::{Address, Online};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use view::View;
@@ -42,6 +46,16 @@ pub struct OnBelt {
     pub along: f32,
 }
 
+/// How a copy of a site is doing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MirrorReport {
+    pub site: SiteId,
+    /// The tick that is drawn. `None` while the site is still arriving.
+    pub shown_tick: Option<u64>,
+    /// How often the server's hash was the same.
+    pub confirmed: u64,
+}
+
 pub struct Client {
     view: View,
     source: Source,
@@ -49,6 +63,7 @@ pub struct Client {
 
 enum Source {
     Offline(Box<Offline>),
+    Online(Box<Online>),
 }
 
 impl Client {
@@ -60,6 +75,24 @@ impl Client {
         Self { view, source }
     }
 
+    /// Connects to a server, in the background: see `state`. `address` is what the server
+    /// prints when it starts, `host:port#fingerprint`. `token` is a secret of at least 16
+    /// letters that proves who `name` is: the first one to use a name keeps it. A broken
+    /// line is opened again by itself, and nothing that was wished gets lost or done twice.
+    pub fn connect(
+        content: Arc<Content>,
+        land: Arc<Map>,
+        address: &str,
+        name: &str,
+        team: TeamId,
+        token: &str,
+    ) -> Result<Self, String> {
+        let view = View::new(content, land);
+        let address: Address = address.parse()?;
+        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token)?));
+        Ok(Self { view, source })
+    }
+
     /// Queues a wish. A `Move` holds until the next one. Gives the number under which
     /// `Note::Done` or `Note::Refused` answers; 0 for a `Move`, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
@@ -69,6 +102,7 @@ impl Client {
         }
         match &mut self.source {
             Source::Offline(s) => s.send(command),
+            Source::Online(s) => s.send(command),
         }
     }
 
@@ -77,6 +111,7 @@ impl Client {
     pub fn update(&mut self, microseconds: u64) -> u32 {
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
+            Source::Online(s) => s.update(&mut self.view, microseconds),
         }
         self.view.walker.part()
     }
@@ -123,10 +158,31 @@ impl Client {
     }
 
     fn factory(&self, entity: EntityId) -> Option<(&Factory, f32)> {
+        let site = self.view.site_of(entity)?;
         match &self.source {
             Source::Offline(s) => Some(s.factory()),
+            Source::Online(s) => s.factory(site),
         }
-        .filter(|_| self.view.building.get(entity).is_some())
+    }
+
+    /// The copies of sites that the client computes along with the server.
+    pub fn mirrors(&self) -> Vec<MirrorReport> {
+        let Source::Online(s) = &self.source else { return vec![] };
+        let report = |(site, m): (&SiteId, &mirror::Mirror)| MirrorReport {
+            site: *site,
+            shown_tick: m.shown().map(|s| s.1),
+            confirmed: m.confirmed,
+        };
+        s.mirrors.iter().map(report).collect()
+    }
+
+    /// How often a copy of a site differed from the server and was sent again. Every one
+    /// is a mistake in the game.
+    pub fn differences(&self) -> u64 {
+        match &self.source {
+            Source::Offline(_) => 0,
+            Source::Online(s) => s.differences,
+        }
     }
 
     /// The state of a machine, chest or junction. `None` when it is too far away or

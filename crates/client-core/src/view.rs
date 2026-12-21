@@ -1,17 +1,22 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
 use crate::walker::Walker;
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, SiteId, Stack, TeamId};
+use ff_api::{
+    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, SiteId, Stack, TeamId,
+};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, MachineKind};
+use ff_content::{Amounts, Content, ItemId, MachineKind, Unlock, UnlockId};
 use ff_protocol::Moving;
 use ff_terrain::Map;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// How far hands reach, from the eyes to the nearest part of something (starting value).
-pub const REACH_MM: u64 = 14_000;
-const EYES_MM: i32 = 1600;
+// The world has the last word on these; here they only let the ghost say it early. They
+// must be those of `crates/world/src/commands.rs`.
+const HAND_REACH_MM: u64 = 6000;
+const BUILD_REACH_MM: u64 = 25_000;
+const DEPOSIT_DEPTH_MM: u32 = 3000;
 
 /// How the connection is.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -82,6 +87,8 @@ pub struct View {
     pub others: Vec<Other>,
     pub building: Building,
     pub slots: Vec<Option<Stack>>,
+    /// What the team has unlocked. `None` on the made-up land: everything.
+    pub unlocks: Option<BTreeSet<UnlockId>>,
     pub notes: Vec<Note>,
 }
 
@@ -97,18 +104,17 @@ impl View {
             others: vec![],
             building: Building::new(),
             slots: vec![],
+            unlocks: Some(BTreeSet::new()),
             notes: vec![],
         }
     }
 
     pub fn me(&self) -> Me {
         let w = &self.walker;
-        let part = f64::from(w.part()) / 1000.0;
-        let between = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
         let speed = |a: i32, b: i32| (b - a) * STEPS_PER_SECOND as i32;
         Me {
             player: self.player,
-            feet: [between(w.before.x, w.pos.x), between(w.before.y, w.pos.y), between(w.before.z, w.pos.z)],
+            feet: w.feet(),
             pos: w.pos,
             speed: Pos::new(speed(w.before.x, w.pos.x), speed(w.before.y, w.pos.y), speed(w.before.z, w.pos.z)),
             on_ground: w.motion.up == 0 && w.motion.y == 0,
@@ -129,24 +135,41 @@ impl View {
         }
     }
 
-    pub fn count(&self, item: ff_content::ItemId) -> u32 {
+    pub fn count(&self, item: ItemId) -> u32 {
         self.slots.iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum()
     }
 
-    fn eyes(&self) -> Pos {
-        self.walker.pos.plus(Pos::new(0, EYES_MM, 0))
+    pub fn unlocked(&mut self, list: &[UnlockId]) {
+        self.unlocks = Some(list.iter().copied().collect());
+    }
+
+    /// Does something that the team has unlocked give this?
+    fn may(&self, gives: impl Fn(&Unlock) -> bool) -> Result<(), Refusal> {
+        let Some(have) = &self.unlocks else { return Ok(()) };
+        let found = have.iter().filter_map(|u| self.content.unlock(*u)).any(gives);
+        found.then_some(()).ok_or(Refusal::NotUnlocked {})
     }
 
     /// Something of the own team, close enough to touch.
-    pub fn touch(&self, entity: EntityId) -> Result<&Built, Refusal> {
+    fn touch(&self, entity: EntityId, reach_mm: u64) -> Result<&Built, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != self.team {
             return Err(Refusal::NotYours {});
         }
-        match self.building.distance(&self.content, entity, self.eyes()) {
-            Some(far) if far <= REACH_MM => Ok(built),
+        match self.building.distance(&self.content, entity, self.walker.pos) {
+            Some(far) if far <= reach_mm => Ok(built),
             _ => Err(Refusal::TooFar {}),
         }
+    }
+
+    fn size(&self, kind: &BuildKind) -> Result<Pos, Refusal> {
+        let c = &self.content;
+        let size = match *kind {
+            BuildKind::Machine { id } => c.machine(id).map(|m| m.size),
+            BuildKind::Junction { id } => c.transport(id).map(|t| t.size),
+            BuildKind::Structure { id } => c.structure(id).map(|s| s.size),
+        };
+        size.ok_or(Refusal::NoSuchThing {})
     }
 
     /// Checks something to build and says what it takes.
@@ -154,21 +177,33 @@ impl View {
         let (content, land) = (&*self.content, &*self.land);
         match command {
             PlayerCommand::Place { kind, pos, turn } => {
-                if !self.eyes().within(*pos, REACH_MM) {
+                let space = Box3::standing(*pos, self.size(kind)?, *turn);
+                if space.distance(self.walker.pos) > BUILD_REACH_MM {
                     return Err(Refusal::TooFar {});
                 }
-                let feet = |o: &crate::Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
+                self.may(|u| match kind {
+                    BuildKind::Machine { id } => u.machines.contains(id),
+                    BuildKind::Junction { id } => u.transports.contains(id),
+                    BuildKind::Structure { id } => u.structures.contains(id),
+                })?;
+                let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
                 let mut bodies: Vec<Box3> = self.others.iter().map(|o| ff_players::body(feet(o))).collect();
                 bodies.push(ff_players::body(self.walker.pos));
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, *turn)?;
-                self.deposit(kind, *pos)?;
+                self.deposit(kind, &space)?;
                 Ok(plan)
             }
             PlayerCommand::PlaceLine { kind, from, to, via } => {
-                self.touch(from.entity)?;
-                self.touch(to.entity)?;
+                self.may(|u| u.transports.contains(kind))?;
                 let plan = self.building.plan_line(content, land, self.team, *kind, *from, *to, via)?;
+                let near = |end: &PortRef| {
+                    let port = self.building.port(content, *end);
+                    port.is_some_and(|p| p.pos.within(self.walker.pos, BUILD_REACH_MM))
+                };
+                if !near(from) && !near(to) {
+                    return Err(Refusal::TooFar {});
+                }
                 if self.taken(*from) || self.taken(*to) {
                     return Err(Refusal::PortTaken {});
                 }
@@ -187,47 +222,65 @@ impl View {
     }
 
     /// What an extractor would dig out here. `None` for everything else.
-    pub fn deposit(&self, kind: &BuildKind, pos: Pos) -> Result<Option<ff_api::Deposit>, Refusal> {
+    pub fn deposit(&self, kind: &BuildKind, space: &Box3) -> Result<Option<Deposit>, Refusal> {
         let BuildKind::Machine { id } = kind else { return Ok(None) };
         let machine = self.content.machine(*id).ok_or(Refusal::NoSuchThing {})?;
         if machine.kind != MachineKind::Extractor {
             return Ok(None);
         }
-        let near = self.land.deposits().map(|(_, d)| d).filter(|d| machine.extracts.contains(&d.resource));
-        let near = near.min_by_key(|d| d.pos.distance2(pos)).filter(|d| d.pos.within(pos, 5000));
-        let place = near.ok_or(Refusal::NotPossibleHere {})?;
-        let item = self.content.resource(place.resource).ok_or(Refusal::NoSuchThing {})?.item;
-        Ok(Some(ff_api::Deposit { item, purity_pct: place.purity_pct }))
+        let (low, high) = (space.low, space.high);
+        let under = |p: Pos| {
+            (low.x..high.x).contains(&p.x) && (low.z..high.z).contains(&p.z) && p.y.abs_diff(low.y) <= DEPOSIT_DEPTH_MM
+        };
+        let middle = Pos::new(low.x + (high.x - low.x) / 2, 0, low.z + (high.z - low.z) / 2);
+        let fitting = self.land.deposits().filter(|(_, d)| under(d.pos) && machine.extracts.contains(&d.resource));
+        let near = fitting.min_by_key(|(id, d)| (Pos { y: 0, ..d.pos }.distance2(middle), *id));
+        let (_, ore) = near.ok_or(Refusal::NotPossibleHere {})?;
+        let item = self.content.resource(ore.resource).ok_or(Refusal::NoSuchThing {})?.item;
+        Ok(Some(Deposit { item, purity_pct: ore.purity_pct }))
+    }
+
+    fn hold(&self, item: ItemId, amount: u32) -> Result<(), Refusal> {
+        (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
                 let cost = self.plan(command)?.cost;
-                if cost.iter().any(|(item, n)| self.count(*item) < *n) {
-                    return Err(Refusal::NotEnoughItems {});
-                }
+                cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
                 return Ok(cost);
             }
-            PlayerCommand::Put { entity, item, amount } => {
-                self.touch(*entity)?;
-                if self.count(*item) < *amount {
-                    return Err(Refusal::NotEnoughItems {});
+            PlayerCommand::Remove { entity } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+            }
+            PlayerCommand::SetRecipe { entity, recipe } => {
+                self.touch(*entity, HAND_REACH_MM)?;
+                if let Some(recipe) = recipe {
+                    self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
-            PlayerCommand::Remove { entity }
-            | PlayerCommand::SetRecipe { entity, .. }
-            | PlayerCommand::SetSwitch { entity, .. }
-            | PlayerCommand::Take { entity, .. } => {
-                self.touch(*entity)?;
+            PlayerCommand::SetSwitch { entity, .. } | PlayerCommand::Take { entity, .. } => {
+                self.touch(*entity, HAND_REACH_MM)?;
+            }
+            PlayerCommand::Buy { market, .. } => {
+                self.touch(*market, HAND_REACH_MM)?;
+            }
+            PlayerCommand::Put { entity, item, amount } | PlayerCommand::Sell { market: entity, item, amount } => {
+                self.touch(*entity, HAND_REACH_MM)?;
+                self.hold(*item, *amount)?;
+            }
+            PlayerCommand::GiveForUnlock { item, amount, .. } | PlayerCommand::GiveForStage { item, amount } => {
+                self.hold(*item, *amount)?;
             }
             PlayerCommand::Mine { deposit } => {
-                let place = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
-                if !place.pos.within(self.eyes(), REACH_MM) {
+                let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
+                if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {
                     return Err(Refusal::TooFar {});
                 }
             }
-            _ => {}
+            PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
+            PlayerCommand::Move { .. } => {}
         }
         Ok(vec![])
     }

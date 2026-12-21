@@ -8,6 +8,7 @@ use crate::{Client, Note, Shape, State};
 use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, Stack, TeamId};
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
@@ -76,6 +77,7 @@ pub struct FfWish {
     to: FfPort,
     via: *const FfPos,
     via_count: usize,
+    item: i32,
 }
 
 #[repr(C)]
@@ -254,6 +256,7 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
     let w = unsafe { &*wish };
     let entity = EntityId(w.entity);
     let id = u16::try_from(w.id);
+    let item = |id: i32| u16::try_from(id).ok().map(ItemId);
     let at = |p: &FfPos| Pos::new(p.x, p.y, p.z);
     let port = |p: &FfPort| Some(PortRef { entity: EntityId(p.entity), port: p.port.try_into().ok()? });
     let axis = |v: i32| v.clamp(-127, 127) as i8;
@@ -290,11 +293,14 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
         5 if w.id < 0 => PlayerCommand::SetRecipe { entity, recipe: None },
         5 => PlayerCommand::SetRecipe { entity, recipe: Some(RecipeId(id.ok()?)) },
         6 => PlayerCommand::SetSwitch { entity, on: w.on != 0 },
-        7 => PlayerCommand::Take { entity, item: ItemId(id.ok()?), amount: w.amount },
-        8 => PlayerCommand::Put { entity, item: ItemId(id.ok()?), amount: w.amount },
+        7 => PlayerCommand::Take { entity, item: item(w.id)?, amount: w.amount },
+        8 => PlayerCommand::Put { entity, item: item(w.id)?, amount: w.amount },
         9 => PlayerCommand::Mine { deposit: DepositId(id.ok()?) },
         10 => PlayerCommand::CraftByHand { recipe: RecipeId(id.ok()?), times: w.amount.try_into().ok()? },
-        11 => PlayerCommand::BuyUnlock { unlock: UnlockId(id.ok()?) },
+        11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
+        12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
+        13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         _ => return None,
     })
 }
@@ -408,6 +414,8 @@ impl FfClient {
                 Event::GotItems { item, amount } => (new.what, new.item, new.amount) = (7, item.0.into(), amount),
                 Event::Crafted { item, amount } => (new.what, new.item, new.amount) = (8, item.0.into(), amount),
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
+                Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
+                Event::Finished {} => new.what = 11,
             },
         }
         self.notes.push(new);
@@ -466,7 +474,14 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         if how.address.is_null() {
             return Ok(Client::offline(content));
         }
-        Err("there is no server yet".into())
+        // SAFETY: the caller passes texts that end with a zero.
+        let texts = unsafe { (read_text(how.address), read_text(how.name), read_text(how.token)) };
+        let (Some(address), Some(name), Some(token)) = texts else {
+            return Err("address, name or token is missing".into());
+        };
+        let land = Arc::new(Map::test_map(&content));
+        let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
+        Client::connect(content, land, address, name, team, token)
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {
