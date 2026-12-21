@@ -32,6 +32,18 @@ mod raw {
         pub pos_cm: [i32; 3],
         pub facing: String,
     }
+
+    #[derive(Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+    pub enum Condition {
+        Hold { item: String, amount: u32 },
+        Make { item: String, amount: u32 },
+        ByHand { item: String, amount: u32 },
+        Build { machine: String, amount: u32 },
+        Join { from: String, to: Vec<String> },
+        Run { machine: String, recipe: String, runs: u32 },
+        Feed { machine: String, item: String },
+    }
 }
 
 type Json = serde_json::Map<String, serde_json::Value>;
@@ -93,6 +105,30 @@ impl Names {
                 Ok((ItemId(self.find(at, "items", &a.item)?), a.amount))
             })
             .collect()
+    }
+    fn condition(&self, at: &str, c: raw::Condition) -> Result<Condition, String> {
+        use raw::Condition as Raw;
+        let item = |id: &str| self.find(at, "items", id).map(ItemId);
+        let machine = |id: &str| self.find(at, "machines", id).map(MachineId);
+        let some = |n: u32| match n {
+            1..=1_000_000 => Ok(n),
+            _ => Err(format!("{at}: tasks: {n} is out of range")),
+        };
+        Ok(match c {
+            Raw::Hold { item: i, amount } => Condition::Hold { item: item(&i)?, amount: some(amount)? },
+            Raw::Make { item: i, amount } => Condition::Make { item: item(&i)?, amount: some(amount)? },
+            Raw::ByHand { item: i, amount } => Condition::ByHand { item: item(&i)?, amount: some(amount)? },
+            Raw::Build { machine: m, amount } => Condition::Build { machine: machine(&m)?, amount: some(amount)? },
+            Raw::Join { from, to } => {
+                Condition::Join { from: machine(&from)?, to: self.all(at, "machines", to, MachineId)? }
+            }
+            Raw::Run { machine: m, recipe, runs } => Condition::Run {
+                machine: machine(&m)?,
+                recipe: RecipeId(self.find(at, "recipes", &recipe)?),
+                runs: some(runs)?,
+            },
+            Raw::Feed { machine: m, item: i } => Condition::Feed { machine: machine(&m)?, item: item(&i)? },
+        })
     }
     fn all<T>(&self, at: &str, kind: &str, ids: Vec<String>, make: fn(u16) -> T) -> Result<Vec<T>, String> {
         let mut found = ids.iter().map(|id| self.find(at, kind, id)).collect::<Result<Vec<_>, _>>()?;
@@ -195,7 +231,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 11] = [
+const KINDS: [&str; 12] = [
     "items",
     "recipes",
     "machines",
@@ -205,6 +241,7 @@ const KINDS: [&str; 11] = [
     "regions",
     "stages",
     "unlocks",
+    "clocks",
     "rarities",
     "balance",
 ];
@@ -470,6 +507,12 @@ impl Content {
             let mut take = |kind: &str| gives.remove(kind).unwrap_or_default();
             let (r, m, t, s) = (take("recipes"), take("machines"), take("transports"), take("structures"));
             let needs = e.or("needs")?;
+            let tasks: Vec<Vec<raw::Condition>> = e.or("tasks")?;
+            if tasks.len() > 32 || tasks.iter().any(Vec::is_empty) {
+                return e.wrong("tasks: at most 32, each with a condition");
+            }
+            let task = |t: Vec<_>| t.into_iter().map(|c| n.condition(&e.at, c)).collect::<Result<Vec<_>, _>>();
+            let tasks = tasks.into_iter().map(task).collect::<Result<Vec<_>, _>>()?;
             unlocks.push(Unlock {
                 id,
                 stage: stage(&mut e)?,
@@ -487,12 +530,38 @@ impl Content {
                 machines: n.all(&e.at, "machines", m, MachineId)?,
                 transports: n.all(&e.at, "transports", t, TransportId)?,
                 structures: n.all(&e.at, "structures", s, StructureId)?,
+                tasks,
             });
             if let Some(kind) = gives.keys().next() {
                 return e.wrong(&format!("gives: {kind} is not a kind it can give"));
             }
             e.skip(&["name", "description"]);
             e.done()?;
+        }
+
+        let mut clocks = Vec::new();
+        for (id, mut e) in each("clocks") {
+            let [x, z]: [i32; 2] = e.need("at_m")?;
+            let clock = Clock {
+                id,
+                stage: stage(&mut e)?,
+                x: x.saturating_mul(1000),
+                z: z.saturating_mul(1000),
+                reach_mm: e.need::<u32>("reach_m")?.saturating_mul(1000),
+                strength_pct: e.need("strength_pct")?,
+                goods: amounts(&mut e, "goods")?,
+            };
+            if x.unsigned_abs().max(z.unsigned_abs()) > 100_000 || clock.goods.is_empty() {
+                return e.wrong("needs goods and a place in the world");
+            }
+            if !(1..=1000).contains(&clock.strength_pct) || !(1000..=10_000_000).contains(&clock.reach_mm) {
+                return e.wrong("reach or strength is out of range");
+            }
+            let region: String = e.need("region")?;
+            n.find(&e.at, "regions", &region)?;
+            e.skip(&["name"]);
+            e.done()?;
+            clocks.push(clock);
         }
 
         let mut balance = BTreeMap::new();
@@ -507,7 +576,7 @@ impl Content {
         }
 
         let hash = hash32(&hashed);
-        Ok(Self { items, recipes, machines, transports, structures, resources, stages, unlocks, balance, hash })
+        Ok(Self { items, recipes, machines, transports, structures, resources, stages, unlocks, clocks, balance, hash })
     }
 }
 
@@ -540,6 +609,11 @@ mod tests {
         assert_eq!(bar.inputs, [(c.find_item("iron_ore").unwrap(), 3)]);
         assert!(c.machine(bar.machines[0]).unwrap().power_w > 0);
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
+        let first = &c.unlock(c.find_unlock("first_camp").unwrap()).unwrap().tasks;
+        assert_eq!(first[0][0], Condition::Hold { item: c.find_item("oak_log").unwrap(), amount: 20 });
+        assert_eq!(first.len(), 2);
+        let clock = c.clock(c.find_clock("beacon_clock").unwrap()).unwrap();
+        assert_eq!((c.clocks.len(), clock.x, clock.z, clock.reach_mm), (30, -544_000, 2_285_000, 350_000));
         let splitter = c.transport(c.find_transport("splitter").unwrap()).unwrap();
         assert_eq!(splitter.ports.iter().filter(|p| p.flow == Flow::Out).count(), 3);
     }
@@ -590,6 +664,12 @@ mod tests {
             ("transports", "\"per_min\": 60", "\"per_min\": 70", "divide 1200"),
             ("machines", "\"kind\": \"crafter\"", "\"kind\": \"carfter\"", "carfter"),
             ("balance", "900000", "1", "outside"),
+            ("unlocks", "\"kind\": \"hold\"", "\"kind\": \"own\"", "tasks"),
+            ("unlocks", "\"amount\": 5}", "\"amount\": 0}", "0 is out of range"),
+            ("unlocks", "\"from\": \"smelter\"", "\"from\": \"smeltr\"", "smeltr is not in machines"),
+            ("clocks", "\"reach_m\": 300", "\"reach_m\": 0", "reach or strength"),
+            ("clocks", "[120, -40]", "[120, -400000]", "a place in the world"),
+            ("clocks", "\"woodland\"", "\"moon\"", "moon is not in regions"),
         ] {
             let mut files = example();
             let (_, bytes) = files.iter_mut().find(|(n, _)| n.starts_with(file)).unwrap();

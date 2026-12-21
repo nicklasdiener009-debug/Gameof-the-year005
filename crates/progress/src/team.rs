@@ -1,8 +1,10 @@
-use crate::{Done, Goal, TICKS_PER_DAY};
+use crate::lessons::Lessons;
+use crate::{clocks, Done, TICKS_PER_DAY};
 use ff_api::Refusal;
 use ff_base::{Bad, Reader, Wire};
 use ff_content::{
-    Amounts, Content, How, ItemId, MachineId, RecipeId, Stage, StageId, StructureId, TransportId, Unlock, UnlockId,
+    Amounts, ClockId, Content, How, ItemId, MachineId, RecipeId, Stage, StageId, StructureId, TransportId, Unlock,
+    UnlockId,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +32,11 @@ pub struct TeamProgress {
     /// The market day the counts in `bought` belong to.
     pub(crate) day: u64,
     pub(crate) bought: Counts,
+    pub(crate) lessons: Lessons,
+    /// Brought for clocks: to mend one, or for another bonus.
+    pub(crate) clock_paid: BTreeMap<ClockId, Counts>,
+    /// Drawings to choose from, for each clock whose gift is still open.
+    pub(crate) gifts: BTreeMap<ClockId, Vec<UnlockId>>,
     /// Follows from `unlocked`, so it is not saved.
     may: May,
 }
@@ -64,7 +71,7 @@ fn from_start(content: &Content) -> impl Iterator<Item = UnlockId> + '_ {
 }
 
 /// The part of these goods that is still wanted. What is too much goes to `back`.
-fn keep(goods: Counts, wanted: &Counts, back: &mut Counts) -> Counts {
+pub(crate) fn keep(goods: Counts, wanted: &Counts, back: &mut Counts) -> Counts {
     let mut kept = Counts::new();
     for (item, n) in goods {
         let stays = n.min(wanted.get(&item).copied().unwrap_or(0));
@@ -79,7 +86,7 @@ fn keep(goods: Counts, wanted: &Counts, back: &mut Counts) -> Counts {
 }
 
 /// Like the map itself, but two items that became one in new content are added up.
-fn read_counts(r: &mut Reader) -> Result<Counts, Bad> {
+pub(crate) fn read_counts(r: &mut Reader) -> Result<Counts, Bad> {
     let mut counts = Counts::new();
     for (item, n) in Vec::<(ItemId, u32)>::get(r)? {
         let sum = counts.entry(item).or_default();
@@ -88,11 +95,11 @@ fn read_counts(r: &mut Reader) -> Result<Counts, Bad> {
     Ok(counts)
 }
 
-/// The same for unlocks that became one.
-fn read_paid(r: &mut Reader) -> Result<BTreeMap<UnlockId, Counts>, Bad> {
-    let mut paid = BTreeMap::<UnlockId, Counts>::new();
+/// The same for unlocks or clocks that became one.
+fn read_paid<K: Wire + Ord>(r: &mut Reader) -> Result<BTreeMap<K, Counts>, Bad> {
+    let mut paid = BTreeMap::<K, Counts>::new();
     for _ in 0..u64::get(r)? {
-        let into = paid.entry(UnlockId::get(r)?).or_default();
+        let into = paid.entry(K::get(r)?).or_default();
         for (item, n) in read_counts(r)? {
             let sum = into.entry(item).or_default();
             *sum = sum.checked_add(n).ok_or(Bad::Value)?;
@@ -101,7 +108,7 @@ fn read_paid(r: &mut Reader) -> Result<BTreeMap<UnlockId, Counts>, Bad> {
     Ok(paid)
 }
 
-fn missing(wanted: impl Iterator<Item = (ItemId, u32)>, have: Option<&Counts>) -> Amounts {
+pub(crate) fn missing(wanted: impl Iterator<Item = (ItemId, u32)>, have: Option<&Counts>) -> Amounts {
     let left = wanted.map(|(i, n)| (i, n.saturating_sub(have.and_then(|h| h.get(&i)).copied().unwrap_or(0))));
     left.filter(|(_, n)| *n > 0).collect()
 }
@@ -120,6 +127,9 @@ impl TeamProgress {
             coins: 0,
             day: 0,
             bought: Counts::new(),
+            lessons: Lessons::default(),
+            clock_paid: BTreeMap::new(),
+            gifts: BTreeMap::new(),
             may: May::default(),
         };
         from_start(content).for_each(|u| team.grant(content, u));
@@ -175,12 +185,42 @@ impl TeamProgress {
         if let Some(u) = content.unlock(unlock) {
             self.may.add(u);
         }
+        self.lessons.begin(content, unlock);
+        self.renew_gifts(content);
     }
 
-    fn enter(&mut self, stage: StageId) {
+    /// Pays goods out in coins, at what the market gives for them.
+    pub(crate) fn pay_out(&mut self, content: &Content, goods: &Counts) {
+        for (item, n) in goods {
+            let value = content.item(*item).map_or(0, |i| i.value);
+            self.coins = self.coins.saturating_add(u64::from(value) * u64::from(*n));
+        }
+    }
+
+    /// The team mended this clock and may keep one drawing.
+    pub(crate) fn gift(&mut self, content: &Content, clock: ClockId) {
+        self.gifts.insert(clock, vec![]);
+        self.renew_gifts(content);
+    }
+
+    /// Takes away what the team has meanwhile. New ones are drawn when nothing is left.
+    pub(crate) fn renew_gifts(&mut self, content: &Content) {
+        let mut gifts = std::mem::take(&mut self.gifts);
+        for (clock, drawings) in &mut gifts {
+            let found = |u: &UnlockId| content.unlock(*u).is_some_and(|u| u.how == How::Found);
+            drawings.retain(|u| found(u) && self.may_get(content, *u).is_ok());
+            if drawings.is_empty() {
+                *drawings = clocks::draw(content, *clock, |u| self.may_get(content, u).is_ok());
+            }
+        }
+        self.gifts = gifts;
+    }
+
+    fn enter(&mut self, content: &Content, stage: StageId) {
         self.stage = stage;
         self.delivered.clear();
         self.delivery_pct = self.next_pct;
+        self.renew_gifts(content);
     }
 
     /// This team's part of the big delivery, rounded up.
@@ -189,66 +229,44 @@ impl TeamProgress {
         stage.delivery.iter().map(move |&(i, n)| (i, (u64::from(n) * pct).div_ceil(100).min(u32::MAX.into()) as u32))
     }
 
-    pub(crate) fn wants(&self, content: &Content, goal: Goal) -> Result<Amounts, Refusal> {
-        match goal {
-            Goal::Unlock(unlock) => {
-                self.may_get(content, unlock)?;
-                let u = content.unlock(unlock).ok_or(Refusal::NoSuchThing {})?;
-                if !u.is_bought() {
-                    return Err(Refusal::NotPossibleHere {});
-                }
-                Ok(missing(u.cost.iter().copied(), self.paid.get(&unlock)))
-            }
-            Goal::Stage if self.finished => Err(Refusal::Invalid {}),
-            Goal::Stage => {
-                let stage = content.stage(self.stage).ok_or(Refusal::NoSuchThing {})?;
-                Ok(missing(self.share(stage), Some(&self.delivered)))
-            }
+    pub(crate) fn unlock_wants(&self, content: &Content, unlock: UnlockId) -> Result<Amounts, Refusal> {
+        self.may_get(content, unlock)?;
+        let u = content.unlock(unlock).ok_or(Refusal::NoSuchThing {})?;
+        if !u.is_bought() {
+            return Err(Refusal::NotPossibleHere {});
         }
+        Ok(missing(u.cost.iter().copied(), self.paid.get(&unlock)))
     }
 
-    pub(crate) fn give(&mut self, content: &Content, goal: Goal, items: &Amounts) -> Result<Option<Done>, Refusal> {
-        let mut left: Counts = self.wants(content, goal)?.into_iter().collect();
-        for (item, amount) in items {
-            // An item may be named more than once; together it still has to be wanted.
-            let n = left.get_mut(item).ok_or(Refusal::Invalid {})?;
-            *n = n.checked_sub(*amount).ok_or(Refusal::Invalid {})?;
+    pub(crate) fn stage_wants(&self, content: &Content) -> Result<Amounts, Refusal> {
+        if self.finished {
+            return Err(Refusal::Invalid {});
         }
-        let into = match goal {
-            Goal::Unlock(u) => self.paid.entry(u).or_default(),
-            Goal::Stage => &mut self.delivered,
-        };
-        for (item, amount) in items.iter().filter(|(_, n)| *n > 0) {
-            *into.entry(*item).or_default() += amount;
+        let stage = content.stage(self.stage).ok_or(Refusal::NoSuchThing {})?;
+        Ok(missing(self.share(stage), Some(&self.delivered)))
+    }
+
+    pub(crate) fn paid(&mut self) -> &mut BTreeMap<UnlockId, Counts> {
+        &mut self.paid
+    }
+    pub(crate) fn delivered(&mut self) -> &mut Counts {
+        &mut self.delivered
+    }
+
+    /// The big delivery is complete.
+    pub(crate) fn next(&mut self, content: &Content) -> Done {
+        let order = content.stage(self.stage).map_or(0, |s| s.order);
+        match next_stage(content, order) {
+            Some(next) => {
+                self.enter(content, next);
+                Done::StageReached(next)
+            }
+            None => {
+                self.delivered.clear();
+                self.finished = true;
+                Done::Finished
+            }
         }
-        if left.values().any(|n| *n > 0) {
-            if let Goal::Unlock(u) = goal {
-                if self.paid.get(&u).is_some_and(Counts::is_empty) {
-                    self.paid.remove(&u);
-                }
-            }
-            return Ok(None);
-        }
-        Ok(Some(match goal {
-            Goal::Unlock(u) => {
-                self.grant(content, u);
-                Done::Unlocked(u)
-            }
-            Goal::Stage => {
-                let order = content.stage(self.stage).map_or(0, |s| s.order);
-                match next_stage(content, order) {
-                    Some(next) => {
-                        self.enter(next);
-                        Done::StageReached(next)
-                    }
-                    None => {
-                        self.delivered.clear();
-                        self.finished = true;
-                        Done::Finished
-                    }
-                }
-            }
-        }))
     }
 
     /// Fits what was read to the content as it is now, see `Progress::read`.
@@ -260,7 +278,7 @@ impl TeamProgress {
         if self.finished {
             if let Some(next) = next_stage(content, order) {
                 self.finished = false;
-                self.enter(next);
+                self.enter(content, next);
             }
         }
 
@@ -284,10 +302,11 @@ impl TeamProgress {
         let stage = content.stage(self.stage).ok_or(Bad::Value)?;
         let wanted = if self.finished { Counts::new() } else { self.share(stage).collect() };
         self.delivered = keep(std::mem::take(&mut self.delivered), &wanted, &mut back);
-        for (item, n) in back {
-            let value = content.item(item).ok_or(Bad::Value)?.value;
-            self.coins = self.coins.saturating_add(u64::from(value) * u64::from(n));
+        if back.keys().any(|i| content.item(*i).is_none()) {
+            return Err(Bad::Value);
         }
+        self.pay_out(content, &back);
+        self.lessons.settle(content, &self.unlocked);
 
         // A day that is still to come would keep today's counts from starting again.
         self.day = self.day.min(now / TICKS_PER_DAY);
@@ -320,6 +339,9 @@ impl TeamProgress {
         self.coins.put(out);
         self.day.put(out);
         self.bought.put(out);
+        self.lessons.write(out);
+        self.clock_paid.put(out);
+        self.gifts.put(out);
     }
     pub(crate) fn read(r: &mut Reader) -> Result<Self, Bad> {
         Ok(Self {
@@ -333,6 +355,9 @@ impl TeamProgress {
             coins: Wire::get(r)?,
             day: Wire::get(r)?,
             bought: read_counts(r)?,
+            lessons: Lessons::read(r)?,
+            clock_paid: read_paid(r)?,
+            gifts: Vec::get(r)?.into_iter().collect(),
             may: May::default(),
         })
     }

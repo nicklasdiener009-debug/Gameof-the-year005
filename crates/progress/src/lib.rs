@@ -1,18 +1,22 @@
-//! Stages, unlocks, deliveries, market.
+//! Stages, unlocks, deliveries, market, lessons, guild clocks.
 //!
 //! Every team has its own progress. The world runs commands: it asks here what is still
 //! wanted, takes that from a bag or a belt, and hands it over. Each operation is done as a
 //! whole or changes nothing.
 
+mod clocks;
+mod lessons;
 mod market;
 mod team;
 
+pub use clocks::{Bonus, Mended};
+pub use lessons::Work;
 pub use market::{Offer, TICKS_PER_DAY};
 pub use team::TeamProgress;
 
 use ff_api::{Refusal, TeamId};
 use ff_base::{Bad, Reader, Wire};
-use ff_content::{Amounts, Content, How, ItemId, StageId, UnlockId};
+use ff_content::{Amounts, ClockId, Condition, Content, How, ItemId, StageId, UnlockId};
 use std::collections::BTreeMap;
 
 /// What a team brings goods for.
@@ -21,6 +25,10 @@ pub enum Goal {
     Unlock(UnlockId),
     /// The big delivery that ends the stage the team is in.
     Stage,
+    /// Mending a stopped guild clock.
+    Clock(ClockId),
+    /// A bonus for a clock the team mended. The first one is free: give nothing.
+    Bonus(ClockId, Bonus),
 }
 
 /// Something a team reached.
@@ -31,11 +39,20 @@ pub enum Done {
     StageReached(StageId),
     /// The last delivery is made.
     Finished,
+    /// A task of a lesson, counted from 0.
+    Task {
+        unlock: UnlockId,
+        task: u8,
+    },
+    Mended(ClockId),
+    BonusSet(ClockId),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Progress {
     teams: BTreeMap<TeamId, TeamProgress>,
+    /// The clocks that run again.
+    clocks: BTreeMap<ClockId, Mended>,
 }
 
 impl Progress {
@@ -82,7 +99,13 @@ impl Progress {
     /// What is still missing, in the order of the content. It can be empty when
     /// the content asks less than it did. Then an empty `give` reaches the goal.
     pub fn wants(&self, content: &Content, team: TeamId, goal: Goal) -> Result<Amounts, Refusal> {
-        self.known(team)?.wants(content, goal)
+        let t = self.known(team)?;
+        match goal {
+            Goal::Unlock(u) => t.unlock_wants(content, u),
+            Goal::Stage => t.stage_wants(content),
+            Goal::Clock(c) => self.clock_wants(content, team, c, None),
+            Goal::Bonus(c, b) => self.clock_wants(content, team, c, Some(b)),
+        }
     }
 
     /// Hands goods over, all or nothing. Refused when it is more than what is wanted, so
@@ -94,7 +117,56 @@ impl Progress {
         goal: Goal,
         items: &Amounts,
     ) -> Result<Option<Done>, Refusal> {
-        self.change(team)?.give(content, goal, items)
+        let mut left: BTreeMap<ItemId, u32> = self.wants(content, team, goal)?.into_iter().collect();
+        for (item, amount) in items {
+            // An item may be named more than once; together it still has to be wanted.
+            let n = left.get_mut(item).ok_or(Refusal::Invalid {})?;
+            *n = n.checked_sub(*amount).ok_or(Refusal::Invalid {})?;
+        }
+        let t = self.change(team)?;
+        if left.values().any(|n| *n > 0) {
+            for (item, amount) in items.iter().filter(|(_, n)| *n > 0) {
+                let into = match goal {
+                    Goal::Unlock(u) => t.paid().entry(u).or_default(),
+                    Goal::Stage => t.delivered(),
+                    Goal::Clock(c) | Goal::Bonus(c, _) => t.clock_paid.entry(c).or_default(),
+                };
+                *into.entry(*item).or_default() += amount;
+            }
+            return Ok(None);
+        }
+        Ok(Some(match goal {
+            Goal::Unlock(u) => {
+                t.grant(content, u);
+                Done::Unlocked(u)
+            }
+            Goal::Stage => t.next(content),
+            Goal::Clock(c) => self.clock_reached(content, team, c, None)?,
+            Goal::Bonus(c, b) => self.clock_reached(content, team, c, Some(b))?,
+        }))
+    }
+
+    /// Tells the lessons of this team that recipes were run. Call it for every machine and
+    /// hand of the team.
+    pub fn note(&mut self, content: &Content, team: TeamId, work: Work) -> Result<(), Refusal> {
+        self.change(team)?.lessons.note(content, work);
+        Ok(())
+    }
+
+    /// Ticks off every open task whose conditions are all true now. `holds` answers for
+    /// what only the world knows: `Hold`, `Build`, `Join` and `Feed`. Once a second is enough.
+    pub fn look(
+        &mut self,
+        content: &Content,
+        team: TeamId,
+        holds: impl FnMut(&Condition) -> bool,
+    ) -> Result<Vec<Done>, Refusal> {
+        Ok(self.change(team)?.lessons.look(content, holds))
+    }
+
+    /// Whether this task, counted from 0, is ticked off.
+    pub fn task_is_done(&self, team: TeamId, unlock: UnlockId, task: u8) -> bool {
+        self.teams.get(&team).is_some_and(|t| t.lessons.is_done(unlock, task))
     }
 
     /// A plan found on an expedition. It costs nothing more. Call this before the plan is
@@ -140,14 +212,20 @@ impl Progress {
             id.put(out);
             team.write(out);
         }
+        (self.clocks.len() as u32).put(out);
+        for (id, m) in &self.clocks {
+            id.put(out);
+            m.team.put(out);
+            m.bonus.put(out);
+        }
     }
 
     /// Reads what `write` made, at world time `now`. When it was written with other content,
     /// the reader must translate the numbers (`Reader::renumbered`).
     ///
     /// A team keeps what it reached, also when the content has changed. Goods brought for
-    /// something that asks less now are paid out in coins, at what the market gives for them. Bytes from a damaged file never
-    /// cause a panic, but noticing the damage is the work of the save file's checksums.
+    /// something that asks less now are paid out in coins, at what the market gives for them.
+    /// Bytes from a damaged file never cause a panic, but noticing the damage is the work of the save file's checksums.
     pub fn read(content: &Content, now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let mut teams = BTreeMap::new();
         for _ in 0..u32::get(r)? {
@@ -159,9 +237,19 @@ impl Progress {
             team.settle(content, now)?;
             teams.insert(id, team);
         }
-        Ok(Self { teams })
+        let mut clocks = BTreeMap::new();
+        for _ in 0..u32::get(r)? {
+            let id = ClockId::get(r)?;
+            // Of two clocks that became one in new content, the first stays.
+            clocks.entry(id).or_insert(Mended { team: Wire::get(r)?, bonus: Wire::get(r)? });
+        }
+        let mut progress = Self { teams, clocks };
+        progress.settle_clocks(content)?;
+        Ok(progress)
     }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_more;

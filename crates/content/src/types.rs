@@ -183,6 +183,9 @@ pub struct Unlock {
     pub machines: Vec<MachineId>,
     pub transports: Vec<TransportId>,
     pub structures: Vec<StructureId>,
+    /// The tasks of its lesson, at most 32. Each is done when all its conditions are true
+    /// at the same moment.
+    pub tasks: Vec<Vec<Condition>>,
 }
 
 impl Unlock {
@@ -190,6 +193,59 @@ impl Unlock {
     pub fn is_bought(&self) -> bool {
         matches!(self.how, How::Milestone | How::Research)
     }
+}
+
+/// Something that has to be true before a task of a lesson counts as done.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Condition {
+    /// The team has so many in its bags and chests.
+    Hold {
+        item: ItemId,
+        amount: u32,
+    },
+    /// Made since the lesson began, by hand or by a machine.
+    Make {
+        item: ItemId,
+        amount: u32,
+    },
+    ByHand {
+        item: ItemId,
+        amount: u32,
+    },
+    Build {
+        machine: MachineId,
+        amount: u32,
+    },
+    /// Belts or shafts lead from one of these to one of those.
+    Join {
+        from: MachineId,
+        to: Vec<MachineId>,
+    },
+    /// Runs since the lesson began.
+    Run {
+        machine: MachineId,
+        recipe: RecipeId,
+        runs: u32,
+    },
+    /// The item lies in such a machine.
+    Feed {
+        machine: MachineId,
+        item: ItemId,
+    },
+}
+
+/// A stopped guild clock in the world. A team mends it with `goods`; then it helps
+/// everything within its reach.
+#[derive(Clone, Debug)]
+pub struct Clock {
+    pub id: String,
+    pub stage: StageId,
+    /// Millimetres in the world. The height comes from the ground there.
+    pub x: i32,
+    pub z: i32,
+    pub reach_mm: u32,
+    pub strength_pct: u16,
+    pub goods: Amounts,
 }
 
 /// Everything from the content folder. An id is the place in its list.
@@ -203,6 +259,7 @@ pub struct Content {
     pub resources: Vec<Resource>,
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
+    pub clocks: Vec<Clock>,
     pub balance: BTreeMap<String, i64>,
     /// Over all files. Server and client must agree on it.
     pub hash: [u8; 32],
@@ -228,6 +285,7 @@ lookup! {
     resources, resource, find_resource, ResourceId, Resource;
     stages, stage, find_stage, StageId, Stage;
     unlocks, unlock, find_unlock, UnlockId, Unlock;
+    clocks, clock, find_clock, ClockId, Clock;
 }
 
 impl Content {
@@ -239,7 +297,7 @@ impl Content {
             };
         }
         ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
-            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks)
+            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks, ClockId clocks)
     }
 
     /// How to read numbers that were written with the names `old`.

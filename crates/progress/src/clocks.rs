@@ -1,0 +1,187 @@
+//! The stopped guild clocks. A team mends one with goods. Then it helps that team within
+//! its reach, with one bonus of the team's choice, and the team keeps one of a few drawings.
+
+use crate::team::{keep, missing, Counts};
+use crate::{Done, Progress};
+use ff_api::{Refusal, TeamId};
+use ff_base::{Bad, Pos, Reader, Wire};
+use ff_content::{Amounts, ClockId, Content, How, UnlockId};
+
+/// What a running clock helps with. The strength is a percentage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bonus {
+    /// Extractors bring up more.
+    DeepStrike,
+    /// Machines need less force.
+    LightHour,
+    /// Carts and barges travel faster.
+    RoadHour,
+    /// Walls use up less.
+    LongWatch,
+}
+
+impl Bonus {
+    pub const ALL: [Self; 4] = [Self::DeepStrike, Self::LightHour, Self::RoadHour, Self::LongWatch];
+}
+
+impl Wire for Bonus {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(match self {
+            Self::DeepStrike => 1,
+            Self::LightHour => 2,
+            Self::RoadHour => 3,
+            Self::LongWatch => 4,
+        });
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let n = usize::from(r.byte()?);
+        n.checked_sub(1).and_then(|i| Self::ALL.get(i)).copied().ok_or(Bad::Value)
+    }
+}
+
+/// A clock that runs again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Mended {
+    pub team: TeamId,
+    /// None until the team has chosen. The first choice is free.
+    pub bonus: Option<Bonus>,
+}
+
+/// Three drawings, or fewer when fewer are left. Always the same for the same clock and
+/// team, so leaving and coming back gives no new choice.
+pub(crate) fn draw(content: &Content, clock: ClockId, may_get: impl Fn(UnlockId) -> bool) -> Vec<UnlockId> {
+    let ids = content.unlocks.iter().enumerate().filter(|(_, u)| {
+        u.how == How::Found && u.machines.is_empty() && u.transports.is_empty() && u.structures.is_empty()
+    });
+    let open: Vec<UnlockId> = ids.map(|(i, _)| UnlockId(i as u16)).filter(|u| may_get(*u)).collect();
+    let want = content.balance.get("alternate_choices_per_find").copied().unwrap_or(3).clamp(1, 10) as usize;
+    let n = want.min(open.len());
+    let mut picks: Vec<_> =
+        (0..n).map(|k| open[(usize::from(clock.0) * 7 + k * open.len() / n) % open.len()]).collect();
+    picks.sort_unstable();
+    picks
+}
+
+impl Progress {
+    /// Who mended this clock, and what it helps with.
+    pub fn clock(&self, clock: ClockId) -> Option<Mended> {
+        self.clocks.get(&clock).copied()
+    }
+
+    /// What this clock still needs from this team: to run again, or for another bonus.
+    pub(crate) fn clock_wants(
+        &self,
+        content: &Content,
+        team: TeamId,
+        clock: ClockId,
+        bonus: Option<Bonus>,
+    ) -> Result<Amounts, Refusal> {
+        let goods = &content.clock(clock).ok_or(Refusal::NoSuchThing {})?.goods;
+        let paid = self.known(team)?.clock_paid.get(&clock);
+        match (self.clocks.get(&clock), bonus) {
+            (None, None) => Ok(missing(goods.iter().copied(), paid)),
+            (Some(m), Some(b)) if m.team == team && m.bonus.is_none_or(|old| old != b) => {
+                let price = if m.bonus.is_none() { vec![] } else { new_bonus_price(content, goods) };
+                Ok(missing(price.into_iter(), paid))
+            }
+            _ => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+
+    pub(crate) fn clock_reached(
+        &mut self,
+        content: &Content,
+        team: TeamId,
+        clock: ClockId,
+        bonus: Option<Bonus>,
+    ) -> Result<Done, Refusal> {
+        self.clocks.insert(clock, Mended { team, bonus });
+        for (id, t) in &mut self.teams {
+            // What other teams brought for it is paid out: they can't mend it any more.
+            let paid = t.clock_paid.remove(&clock).unwrap_or_default();
+            if *id != team {
+                t.pay_out(content, &paid);
+            }
+        }
+        if bonus.is_some() {
+            return Ok(Done::BonusSet(clock));
+        }
+        self.change(team)?.gift(content, clock);
+        Ok(Done::Mended(clock))
+    }
+
+    /// The drawings this team may choose from at this clock. Empty when it has chosen, or
+    /// while there is none it doesn't have.
+    pub fn drawings(&self, team: TeamId, clock: ClockId) -> &[UnlockId] {
+        self.teams.get(&team).and_then(|t| t.gifts.get(&clock)).map_or(&[], Vec::as_slice)
+    }
+
+    /// The team keeps one of them.
+    pub fn keep_drawing(
+        &mut self,
+        content: &Content,
+        team: TeamId,
+        clock: ClockId,
+        unlock: UnlockId,
+    ) -> Result<Done, Refusal> {
+        if !self.drawings(team, clock).contains(&unlock) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let team = self.change(team)?;
+        team.may_get(content, unlock)?;
+        team.gifts.remove(&clock);
+        team.grant(content, unlock);
+        Ok(Done::Unlocked(unlock))
+    }
+
+    /// How much the clocks of this team help here, in percent. Two clocks never add up:
+    /// the stronger one counts. Height doesn't matter.
+    pub fn help(&self, content: &Content, team: TeamId, bonus: Bonus, at: Pos) -> u16 {
+        let mine = self.clocks.iter().filter(|(_, m)| m.team == team && m.bonus == Some(bonus));
+        let near = mine.filter_map(|(id, _)| content.clock(*id)).filter(|c| {
+            let ground = Pos::new(c.x, 0, c.z);
+            ground.within(Pos::new(at.x, 0, at.z), c.reach_mm.into())
+        });
+        near.map(|c| c.strength_pct).max().unwrap_or(0)
+    }
+
+    /// Fits what was read to the content as it is now.
+    pub(crate) fn settle_clocks(&mut self, content: &Content) -> Result<(), Bad> {
+        for (id, m) in &self.clocks {
+            if content.clock(*id).is_none() || !self.teams.contains_key(&m.team) {
+                return Err(Bad::Value);
+            }
+        }
+        for (id, team) in &mut self.teams {
+            let mut back = Counts::new();
+            for (clock, paid) in std::mem::take(&mut team.clock_paid) {
+                let goods = &content.clock(clock).ok_or(Bad::Value)?.goods;
+                let wanted: Counts = match self.clocks.get(&clock) {
+                    None => goods.iter().copied().collect(),
+                    Some(m) if m.team == *id && m.bonus.is_some() => {
+                        new_bonus_price(content, goods).into_iter().collect()
+                    }
+                    Some(_) => Counts::new(),
+                };
+                let kept = keep(paid, &wanted, &mut back);
+                if !kept.is_empty() {
+                    team.clock_paid.insert(clock, kept);
+                }
+            }
+            if back.keys().any(|i| content.item(*i).is_none()) {
+                return Err(Bad::Value);
+            }
+            team.pay_out(content, &back);
+            // Only a clock the team mended itself has drawings for it.
+            team.gifts.retain(|c, _| self.clocks.get(c).is_some_and(|m| m.team == *id));
+            team.renew_gifts(content);
+        }
+        Ok(())
+    }
+}
+
+fn new_bonus_price(content: &Content, goods: &Amounts) -> Amounts {
+    let pct = content.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
+    let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
+    goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
+}
