@@ -203,12 +203,20 @@ def check_proofs(root=ROOT):
             + run(python(), "-m", "pytest", "-q", ".", folder=root / "docs/proofs/crossing-model"))
 
 
+def check_tools(root=ROOT):
+    """The test tools themselves: test factories, the bad connection and the bots."""
+    def tests(name):
+        return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
+    with ThreadPoolExecutor() as pool:
+        return sum(pool.map(tests, ("bigfactory", "netsim", "bots")), [])
+
+
 def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs}
+         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools}
 
 
 def setup():
