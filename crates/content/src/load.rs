@@ -2,7 +2,7 @@ use crate::*;
 use ff_base::{hash32, Pos, TICK_MS};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const TICKS_PER_MINUTE: u32 = 1200;
@@ -81,8 +81,12 @@ impl Names {
         found.copied().ok_or(format!("{at}: {id} is not in {kind}"))
     }
     fn amounts(&self, at: &str, list: Vec<raw::Amount>) -> Result<Amounts, String> {
+        let mut seen = BTreeSet::new();
         list.into_iter()
             .map(|a| {
+                if !seen.insert(a.item.clone()) {
+                    return Err(format!("{at}: {} is named twice", a.item));
+                }
                 if a.amount == 0 || a.amount > 1_000_000 {
                     return Err(format!("{at}: amount of {} is out of range", a.item));
                 }
@@ -277,11 +281,12 @@ impl Content {
                 stack: e.or("stack")?,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
+                value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {
                 return e.wrong("solid items need a stack, others have none");
             }
-            e.skip(&["category", "description", "tags", "rarity", "disposable", "value"]);
+            e.skip(&["category", "description", "tags", "rarity", "disposable"]);
             e.done()?;
             items.push(item);
         }
@@ -445,9 +450,10 @@ impl Content {
             resources.push(Resource {
                 id,
                 item: ItemId(n.find(&e.at, "items", &item)?),
+                basic: e.need("basic")?,
                 purity_pct: e.need("purity_pct")?,
             });
-            e.skip(&["name", "basic"]);
+            e.skip(&["name"]);
             e.done()?;
         }
 
@@ -572,6 +578,12 @@ mod tests {
             ("recipes", "\"duration_ms\": 6000", "\"duration_ms\": 6000.5", "duration_ms"),
             ("recipes", "\"name\"", "\"nam\"", "not a field"),
             ("recipes", "\"item\": \"log\"", "\"item\": \"logg\"", "logg is not in items"),
+            (
+                "recipes",
+                "\"inputs\": [",
+                "\"inputs\": [{\"item\": \"log\", \"amount\": 1}, {\"item\": \"log\", \"amount\": 1}, ",
+                "log is named twice",
+            ),
             ("recipes", "\"smelter\"", "\"smeltr\"", "smeltr is not in machines"),
             ("items", "\"id\": \"log\"", "\"id\": \"iron_ore\"", "exists twice"),
             ("items", "\"stack\": 100, ", "", "need a stack"),
