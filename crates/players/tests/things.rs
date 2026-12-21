@@ -214,7 +214,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
     // What should exist: gathered, minus used, plus made.
     let mut sum: BTreeMap<ItemId, i64> = BTreeMap::new();
     let mut made = 0;
-    for step in 0..20_000 {
+    for step in 0..25_000 {
         let who = PlayerId(rng.below(8) as u32);
         match rng.below(60) {
             0..=3 => drop(p.mine(who, raw[rng.below(5) as usize])),
