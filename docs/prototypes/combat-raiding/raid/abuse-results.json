@@ -1,0 +1,201 @@
+{
+ "seeds": 150,
+ "suggested": {
+  "allianceOf2": {
+   "raidsPerWeek": 0.46,
+   "raidsPerWeekP95": 1.071,
+   "mostRaidsIn7Days": 3,
+   "coresLost": 0.74,
+   "progressLost": 0.034,
+   "progressLostP95": 0.108,
+   "emptyEveningsPerWeek": 0.366
+  },
+  "allianceOf4": {
+   "raidsPerWeek": 0.685,
+   "raidsPerWeekP95": 1.286,
+   "mostRaidsIn7Days": 3,
+   "coresLost": 0.96,
+   "progressLost": 0.047,
+   "progressLostP95": 0.123,
+   "emptyEveningsPerWeek": 0.603
+  },
+  "allianceOf4SameHours": {
+   "raidsPerWeek": 0.833,
+   "raidsPerWeekP95": 1.286,
+   "mostRaidsIn7Days": 3,
+   "coresLost": 1.24,
+   "progressLost": 0.057,
+   "progressLostP95": 0.17,
+   "emptyEveningsPerWeek": 0.721
+  },
+  "oneFriendWins": {
+   "raids": 9,
+   "shareOfTimeSafeFromOthers": 0.26,
+   "groupProfitSiteHours": -72
+  },
+  "oneFriendLosesOnPurpose": {
+   "raids": 9,
+   "shareOfTimeSafeFromOthers": 0.26,
+   "groupProfitSiteHours": -72
+  },
+  "threeFriendsLoseOnPurpose": {
+   "raids": 27,
+   "shareOfTimeSafeFromOthers": 0.78,
+   "groupProfitSiteHours": -216
+  },
+  "neverShowsUpToDefend": {
+   "raidsPerWeek": 0,
+   "raidsPerWeekP95": 0,
+   "mostRaidsIn7Days": 0,
+   "coresLost": 0,
+   "progressLost": 0.002,
+   "progressLostP95": 0.009,
+   "emptyEveningsPerWeek": 0.459,
+   "progressAgainstHonestTeam": 1.008
+  },
+  "awkwardSlot": {
+   "raidsPerWeek": 0.106,
+   "raidsPerWeekP95": 0.429,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 0.213,
+   "progressLost": 0.01,
+   "progressLostP95": 0.043,
+   "emptyEveningsPerWeek": 0.492,
+   "progressAgainstHonestTeam": 1.004
+  },
+  "declaresAndStaysAway": {
+   "raidsPerWeek": 0.015,
+   "raidsPerWeekP95": 0.071,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 0.013,
+   "progressLost": 0.002,
+   "progressLostP95": 0.01,
+   "emptyEveningsPerWeek": 0.401
+  },
+  "buildsHalfToStayWeak": {
+   "raidsPerWeek": 0.153,
+   "raidsPerWeekP95": 0.539,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 0.28,
+   "progressLost": 0.017,
+   "progressLostP95": 0.065,
+   "emptyEveningsPerWeek": 0.145,
+   "progressAgainstHonestTeam": 0.525
+  }
+ },
+ "improved": {
+  "allianceOf2": {
+   "raidsPerWeek": 0.406,
+   "raidsPerWeekP95": 0.643,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 1.64,
+   "progressLost": 0.039,
+   "progressLostP95": 0.094,
+   "emptyEveningsPerWeek": 0.031
+  },
+  "allianceOf4": {
+   "raidsPerWeek": 0.576,
+   "raidsPerWeekP95": 0.857,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 2.18,
+   "progressLost": 0.053,
+   "progressLostP95": 0.109,
+   "emptyEveningsPerWeek": 0.038
+  },
+  "allianceOf4SameHours": {
+   "raidsPerWeek": 0.69,
+   "raidsPerWeekP95": 0.857,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 2.533,
+   "progressLost": 0.062,
+   "progressLostP95": 0.116,
+   "emptyEveningsPerWeek": 0.045
+  },
+  "oneFriendWins": {
+   "raids": 5,
+   "shareOfTimeSafeFromOthers": 0.34,
+   "groupProfitSiteHours": -40
+  },
+  "oneFriendLosesOnPurpose": {
+   "raids": 5,
+   "shareOfTimeSafeFromOthers": 0.21,
+   "groupProfitSiteHours": -40
+  },
+  "threeFriendsLoseOnPurpose": {
+   "raids": 13,
+   "shareOfTimeSafeFromOthers": 0.61,
+   "groupProfitSiteHours": -104
+  },
+  "neverShowsUpToDefend": {
+   "raidsPerWeek": 0.385,
+   "raidsPerWeekP95": 0.571,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 0,
+   "progressLost": 0.03,
+   "progressLostP95": 0.046,
+   "emptyEveningsPerWeek": 0.063,
+   "progressAgainstHonestTeam": 1.001
+  },
+  "awkwardSlot": {
+   "raidsPerWeek": 0.379,
+   "raidsPerWeekP95": 0.611,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 1.433,
+   "progressLost": 0.035,
+   "progressLostP95": 0.077,
+   "emptyEveningsPerWeek": 0.079,
+   "progressAgainstHonestTeam": 1
+  },
+  "declaresAndStaysAway": {
+   "raidsPerWeek": 0.027,
+   "raidsPerWeekP95": 0.143,
+   "mostRaidsIn7Days": 1,
+   "coresLost": 0.147,
+   "progressLost": 0.005,
+   "progressLostP95": 0.019,
+   "emptyEveningsPerWeek": 0.188
+  },
+  "buildsHalfToStayWeak": {
+   "raidsPerWeek": 0.263,
+   "raidsPerWeekP95": 0.571,
+   "mostRaidsIn7Days": 2,
+   "coresLost": 0.913,
+   "progressLost": 0.029,
+   "progressLostP95": 0.087,
+   "emptyEveningsPerWeek": 0.04,
+   "progressAgainstHonestTeam": 0.524
+  },
+  "bandsThatFailWhen": {
+   "everyTeamIsAggressive": [
+    "raidsPerTeamWeek_p50=0.643",
+    "recoveryHours_p95=72.692",
+    "raidTimeShare_p50=0.054"
+   ],
+   "factoriesStopWhenOffline": [
+    "progressLost_p95=0.450",
+    "recoveryHours_p50=144.731",
+    "recoveryHours_p95=456.727",
+    "hopelessShare=0.065"
+   ],
+   "factoriesStopWhenOffline_coreCosts25": [
+    "recoveryHours_p95=118.795",
+    "raidProfitVsBuilding=-0.267"
+   ],
+   "halfInOtherTimeZones": [
+    "raidedAtLeastOnceShare=0.713"
+   ],
+   "skillMattersMore": [],
+   "skillMattersLess": [],
+   "strongHomeSide": [
+    "raidProfitVsBuilding=0.133"
+   ],
+   "raidedTeamsRefuseTradeForTwoWeeks": [
+    "raidProfitVsBuilding=-2.189"
+   ],
+   "halfOutputWithoutCore": [],
+   "noRebuildDiscount": [
+    "recoveryHours_p95=96.701"
+   ]
+  }
+ }
+}

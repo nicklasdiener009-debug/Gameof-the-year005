@@ -1,0 +1,11 @@
+[package]
+name = "ff-base"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+blake3 = "1.8"

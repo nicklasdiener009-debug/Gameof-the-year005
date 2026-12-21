@@ -1,0 +1,232 @@
+# Interfaces, version 1 (draft 2)
+
+Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) says what became of each. It is frozen at the end of the foundation (task F14).
+
+| Interface | Owner area | Where | Version |
+|---|---|---|---|
+| Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
+| Commands, events, letters | simulation core | `crates/api/` | 1 |
+| Messages | networking and server | `crates/protocol/` | 1 |
+| Save file and action log | saving and loading | `crates/save/` | 1 |
+| Trips and ledger | saving and loading | `crates/trips/`, `crates/ledger/` | 1 |
+| Lobby | networking and server | `crates/lobby/` | 1 |
+| Client core to engine | networking and server | `crates/client-core/include/` | 1 |
+| Map pack | world and terrain | `crates/terrain/` | 1 |
+
+**Changing one:** the owner opens a pull request that changes the version, the golden files and this table, and names every area that uses it. Each of those areas confirms before the merge. A golden file is a recorded example in bytes; a test fails when today's code writes or reads it differently, so nobody changes a format by accident.
+
+**Ids.** Inside a running world, items and machines have short numbers. Anything that leaves the world (saves, ledger, lobby) uses the text ids of the content.
+
+## 1. Commands: what goes into the simulation
+
+**One rule: everything that comes from outside is a logged command.** Players, the clock, the ledger, the lobby, a restart. Start state plus log is therefore the whole truth, and a replay cannot differ.
+
+| From players | Commands |
+|---|---|
+| Movement | Move {direction, turn, jump, sprint}, one per step |
+| Building | Place {kind, position, rotation, path}, Remove, Upgrade, PlaceMany (blueprint) |
+| Machines | SetRecipe, SetSpeed, SetFilter, SetSwitch, PlacePart |
+| Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, Mine |
+| Routes | SetRoute, AssignCart |
+| Progress | Deliver, BuyUnlock, Trade |
+| Combat | Swing {direction}, Block {direction}, Dodge, Equip |
+| Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
+| Trips | Depart {place, items}, Exit |
+| Riding | Mount, Dismount |
+
+| From the server | Commands |
+|---|---|
+| Session | Started {epoch, build, content hash}, Join, Leave |
+| Clock | RaidOpens {match, raiders, defenders}, RaidCloses {match}, RoundEnds |
+| Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
+
+Commands say what a player wants, never what happens. There is none that names a result such as "I now have 5 bars" or "I hit player 3". Each is checked against reach, ownership, cost and room, and answered with done or a refusal code.
+
+**Commands run one after another**, in log order, at the start of a step. Each sees what the one before it did, and changes all systems it needs in one go: a `Place` takes the planks from the bag and puts up the wall, or does neither. So two commands in the same step can never spend the same planks twice. A site that lags behind is brought up to date before a command touches it.
+
+**Limits per player:** one Move a step; 40 other commands a second; PlaceMany counts each part, and large ones are spread over several ticks.
+
+## 2. Events and letters: what comes out
+
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Hit, Blocked, Died. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
+
+## 3. Client-server messages
+
+The transport is replaceable: ordered and reliable, plus fast and lossy, over UDP and encrypted. The library is chosen in task F8 by a test on bad connections.
+
+First message each way, never changed in any version: `magic "FFNW", protocol u16, content hash 32 bytes`. A mismatch ends the connection with a readable reason.
+
+| From | Message | Channel | Contents |
+|---|---|---|---|
+| client | Hello | reliable | name, access token or ticket |
+| server | Welcome | reliable | player id, session, current step. Never the world seed: with it, loot could be calculated in advance |
+| client | Commands | reliable | number and body, several at once |
+| client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm |
+| client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
+| server | Answers | reliable | command number, done or refusal |
+| server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
+| server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
+| server | SiteHash | reliable | hash of a mirrored site, once a second |
+| server | SiteView | reliable | only what is visible, for people who are not in the owning team |
+| server | Bodies | lossy | visible players, animals, carts: position, turn, action |
+| server | Events | reliable | what happened, by audience |
+| server | GoTo | reliable | address of another server and a ticket |
+| both | Ping, Bye | lossy, reliable | time measurement, reason |
+
+**Two ways to show a factory**
+
+- **Mirror**, for the owning team: the client receives the site once and then only the changes that came from outside, already decided by the server ("10 bars left chest 7 at tick 812"), and computes the belts itself with the same code. Traffic does not grow with the size of the factory. If a hash differs, the client asks for the site again and the difference is logged as a bug.
+- **View**, for everyone else: the server sends only what can be seen within 80 m (starting value). Contents of chests, routes and plans are never sent.
+- Bodies and events of other teams follow the same rule as View, with a small margin so that nobody pops up at a corner. This limits, but cannot fully prevent, seeing through walls near an edge.
+
+**Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
+
+**Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (starting value). After that: on a host it counts as dying there; at home the player lies down, and is put safely away unless a raid is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
+
+**Never trusted from a client**: positions beyond walking speed, reach, hits, amounts, time, ids.
+
+## 4. Save file and action log
+
+    offset size
+    0      4   magic "FFSV"
+    4      2   save version, starts at 1
+    6      2   header length, 88 in version 1
+    8      8   step (always a whole tick)
+    16     8   world id
+    24     32  content hash
+    56     16  state hash
+    72     4   number of sections
+    76     4   CRC-32 of the section table
+    80     4   zero
+    84     4   CRC-32 of bytes 0 to 83
+    88         section table, 40 bytes each:
+               id u32, instance u32, version u16, flags u16 (0), CRC-32 of the stored bytes u32,
+               offset u64, stored length u64, unpacked length u64
+               then the sections, each compressed with zstd
+
+Numbers are little-endian. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `trips`, and `round` on an extraction map. `names` lists the text ids behind the short numbers.
+
+- **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. The last 5 are kept.
+- **Loading, in this order**: check the CRCs; unpack, never more than the stated length and at most 1 GB; check the state hash over the unpacked sections as they were stored; upgrade old versions one step at a time; translate names; compute a new hash.
+- **Old saves**: for every version ever released a save sits in `tests/saves/`, and a check loads all of them. Upgrades never get deleted.
+- **Removed content**: an item that no longer exists needs a line in `content/renames.json` that says what it becomes. Otherwise the check fails.
+- **Nothing forgotten**: a hash cannot notice what it leaves out. So a test saves, loads and runs on, at random ticks with letters and trips under way, and compares with a world that never stopped.
+
+**Action log.** Header: `magic "FFLG", version u16, build id 20 bytes, content hash 32, state hash of the save it starts from 16, CRC u32`. Then records:
+
+    kind u8   1 command, 2 state hash (once a second), 3 end
+    length u32
+    body      command: step u64, player u32 (0 = the server), command bytes
+              hash: step u64, hash 16 bytes
+    CRC-32    over kind, length and body
+
+Reading stops at the first record that is cut off or damaged at the end of the file. Damage in the middle is an error. Every save starts a new log. Logs are kept back to the oldest kept save, so falling back to an older save replays all of them.
+
+**When is something on disk?** The log is flushed at least once a second. A crash can therefore take back up to one second of ordinary play, the same for everybody. **Nothing that is still only in memory may leave the server for the ledger**: such a message waits until the log up to that step is flushed (a few milliseconds; waiting messages share one flush).
+
+**After a crash** the server restores with the build and content that wrote the log, and saves. Only then may it be updated.
+
+## 5. Server program
+
+    ff-server run --content DIR --world DIR [--new SEED] [--listen ADDR]
+              [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE]
+              [--hash-every TICKS] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+    ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
+    ff-server hash SAVE                          prints the state hash, then one line per section
+    ff-server check SAVE                         loads, checks and reports the version
+
+Exit codes: 0 good, 1 the check failed (the first differing step and section are printed), 2 wrong use, 3 unreadable file. `--metrics` writes one JSON line a second: step, tick time (middle, 99%, worst) per system, bytes per player, memory, and per item: made, used, delivered, destroyed, left on a trip, brought by a trip, in the world.
+
+Test-only commands (give items, move, change time) exist only in builds made with the `cheats` feature. A check proves that the release build refuses them.
+
+## 6. Client core to engine
+
+A C header, so every engine can use it. No callbacks and no shared memory that both sides write.
+
+    ff_open(address, token) -> handle         ff_close(handle)
+    ff_send(handle, command bytes)            queue a player's wish
+    ff_update(handle, microseconds)           network, mirror, prediction
+    ff_frame(handle) -> read-only tables      valid until the next ff_update
+    ff_query(handle, question) -> answer      planner, "can I build here", tooltips
+
+`ff_frame` holds plain tables: bodies, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
+
+## 7. Map pack
+
+Made by the world tools and read by simulation and client: `magic "FFMP", version`, then per 128 m tile: heights in centimetres, ground type, solid shapes (boxes and capsules), ore places with id and richness, region. Models and textures are not in it, so the server never loads them.
+
+## 8. Trips: carrying items to another world and back
+
+For raids on other worlds and for the extraction map.
+
+**The rule: at every moment each item has exactly one rightful place, written on a disk.** A crash, a lost message or a pulled plug can only delay a step. It cannot repeat or undo one.
+
+A trip has a player, a home, a host and a list of items. Its id is `home world, epoch, counter`. The epoch goes up, on disk, at every start of a server, so an id can never be given out twice after a crash. Every extraction round has its own world id, also never reused.
+
+The ledger keeps one line per trip and never forgets what was brought:
+
+    open ──► closed      with the items that come home
+         ├─► cancelled   the host never let the player in; everything comes back
+         └─► void        the host is lost for good; what was brought comes back
+
+A line leaves `open` once and never changes again. A known id with other contents is refused.
+
+1. **Depart.** The home world moves the items from the bag into the player's `departing` list. Once that is on disk, it asks the ledger to open the trip.
+2. **Arrive.** The host lets the player in with what the ledger lists, once per trip. What the client says about its items is never used. A group arrives in one go, when the trips of all its members are open.
+3. **Or not.** If the round is full, the hour is over, the group is incomplete or nobody connects within 30 s (starting value), the host first writes down that it will never admit this trip, and then has it cancelled.
+4. **Hand over.** Until a trip ends, what it brought belongs to it. Somebody else picking it up, storing it, crafting with it or building it in is a hand-over: the ledger is told first and changes both trips in one write, only if every trip concerned is still open. Hand-overs carry a number that only rises per host, also across restarts (epoch, counter), and the ledger ignores any that is not higher than the last. So a late copy of an old message does nothing. Only the player who asked waits, and their own exit or death waits with them. What was found on the host needs no ledger.
+5. **Get out.** The host moves everything the player carries into an `outbox`. Once that is on disk, it has the trip closed with that list. The player sees "you are out" when the ledger confirms.
+6. **Die, or be left inside when time is up.** The same, with an empty list or whatever the rules let them keep. The things stay on the host and are its own from then on.
+7. **Come home.** The home world adds the list once and marks the trip settled in the same step. If the bags are full, the rest waits in a parcel. The next trip can start right after.
+8. **The host is gone.** Only an operator, after making sure that the machine is stopped and its disk unreadable, declares a host lost. All its open trips become void in one write. If it does return, it drops everything that visitors brought and keeps its own.
+
+**Stacks.** Brought and own goods are not mixed in one stack until the hand-over is done, so a returning host knows which are which. Things used up during a trip, such as bandages, come back if the host is lost. That is accepted.
+
+**Many quick crossings.** During a raid hour people go back and forth, and a team attacks and is attacked at the same time. A home world is then host and home at once. That is no special case: every crossing is its own trip, a body is in one world only, and a new trip can start only when the last one is settled. Because the client already holds both connections, a crossing costs a few disk writes. How often someone may cross is a balance number, so that a portal is no escape from a duel.
+
+**The hour ends while someone is crossing.** Not yet admitted: refused, back home with everything. Already admitted: step 6.
+
+**Restoring an old backup of a home world** is an operator's action. For each trip the backup does not know, in order: remove what was brought, add what came home. For trips it hosted: remove what visitors took out, add what they left. What does not match is listed.
+
+**The ledger itself** writes every line to two disks on different machines before it answers. If it cannot be reached, nobody can cross; players inside keep playing, those who got out wait in the outbox, and no round is deleted before all its trips are settled. It keeps lines for as long as the oldest backup of any world that took part, and at least 90 days.
+
+**Who may do what.** Every server has its own key. Only the home of a trip may open it, only its host may cancel or close it, only an operator may void it. This holds as long as all servers in the network are ours. A world that a player runs on their own computer can't take part in trips.
+
+**Updates.** The ledger notes the content hash with each trip. A host accepts only its own. Before an update no new trips open and running ones end. Renames also apply to parcels.
+
+**Unique things** (machine key parts, weapons with a tier) carry their own number, made like a trip id. A nightly check across saves and ledger reports any number that occurs twice.
+
+**Checked:** [transfer-proof/](../proofs/transfer-proof/) tries every order of these steps, with crashes that lose what is not on disk, refused arrivals, and a host lost at any moment. Two searches: two players who meet and swap (104,584 states), and one player crossing twice in a row (36,345 states). In every state each item has exactly one place, and every state can still finish. Leaving out any of five rules is noticed. The test thread wrote an [independent second model](../proofs/crossing-model/README.md) with late, lost and repeated requests: 111,252 situations, no copy and no loss. Not covered: stacks and amounts, groups, old backups, the ledger's own failure. It checks the design; the real programs get the same test, killed at random moments (F15).
+
+## 9. Lobby: raid hours and extraction rounds
+
+Decided by the person: each team decides for itself. It signs up for the next full hour at any time of day, raids have a fixed length, and there are no fixed shares of attackers and defenders. Extraction rounds come as solo, duo and squad. **Everything marked * is a starting value or proposal, and lives in the balance files.**
+
+**Raid hours**
+
+- `SignUp {hour}` counts for the whole team*, and can be taken back until sign-up closes, 5 minutes* before the hour. A team that did not sign up can't be raided from another world.
+- When sign-up closes, each world sends the lobby its teams: team id, stage, strength, players online, content hash. Nothing about bases or stocks.
+- The lobby matches single teams of different worlds at the same stage and of similar strength*, not the same two again within a week*. No fitting partner: no raid this hour, and the team is told.
+- A match has an id and both worlds must confirm it; otherwise both teams go back to waiting for another match. Repeating a message changes nothing. The lobby states start and end in real time, and each server turns them into the logged commands RaidOpens and RaidCloses. A server that is down at the start has the raid called off. One that goes down in between comes back within the same hour or the raid ends for both.
+- A match has a direction: this team may raid that one. In the same hour a team can be the raider in one match and the defender in another, against the same team or a different one*. So it can attack and be attacked at the same time. Players cross freely in both directions, as often as the balance allows*.
+- What happens to someone who is still on the other side at the end is a rule of the raids crate, not of the lobby.
+- Length: one hour*.
+
+**Extraction rounds.** Three queues: solo (1), duo (2), squad (up to 4*). They never mix. Every member of a group has to accept. Each player has their own trip, so one death never costs a friend's bags.
+
+**If the lobby is down**, running raids and rounds go on. Only new matches wait.
+
+**Stolen part.** `Steal` takes the key part out of a machine's highest tier. The machine keeps running one tier lower from the next tick on, and what it had inside stays inside. At most one part per machine is missing at a time*. `PlacePart` restores the tier.
+
+**Walls** have health and cost upkeep, paid from a storage in range that belts can fill (`structures` and `upkeep_range_cm` in the content format). Without upkeep they lose health slowly*.
+
+**Messages** of ledger and lobby, all with `version, server id, request number` and signed by the server's key:
+
+| To | Message | Answer |
+|---|---|---|
+| ledger | Open {trip, player, host, items, content hash}, Cancel {trip}, HandOver {number, from, to or host, items}, Close {trip, items}, Void {host} (operator) | the line as it now stands, or a refusal: not yours, already ended, other contents |
+| ledger | Get {trip}, ListFor {world, since} | lines |
+| lobby | Teams {hour, list}, Confirm {match}, Queue {size, group, content hash}, Unqueue | match, round address, or "nobody found" |
+
+Every request can be repeated safely.

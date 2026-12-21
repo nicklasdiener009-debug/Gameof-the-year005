@@ -1,0 +1,16 @@
+== 1. liquids, power and switches against the slow reference, every tick
+seed 1: equal at each of 20000 ticks, power 100%, 300 actions, slowest network 0%, 29734 cycles made
+seed 2: equal at each of 20000 ticks, power 70%, 300 actions, slowest network 0%, 28493 cycles made
+seed 3: equal at each of 20000 ticks, power 45%, 300 actions, slowest network 0%, 24427 cycles made
+seed 4: equal at each of 20000 ticks, power 30%, 300 actions, slowest network 0%, 26331 cycles made
+== 2. far sites in long stretches against all sites tick by tick
+20 worlds of 5 sites, one game hour each, carts between sites, 400 actions each, 2476 stretches of random length up to a minute, 1 to 4 threads: all equal
+== 3. cost at world size, 1 thread
+enough power: 40140 machines work 100% of the time, 900 pipe and 240 shaft networks
+   1.11 ms per tick (worst 4.78); of that pipes about 0.038, sharing power about 0.000; 0 machines retimed a second; a minute at a time 0.24 ms
+power short, 70%: 40140 machines work 68% of the time, 900 pipe and 240 shaft networks
+   0.98 ms per tick (worst 1.49); of that pipes about 0.039, sharing power about 0.000; 0 machines retimed a second; a minute at a time 0.19 ms
+power of every network changes every second: 40140 machines work 76% of the time, 900 pipe and 240 shaft networks
+   1.28 ms per tick (worst 3.59); of that pipes about 0.043, sharing power about 0.000; 40124 machines retimed a second; a minute at a time 0.20 ms
+bottlenecks and carts: 40140 machines work 59% of the time, 900 pipe and 240 shaft networks
+   0.72 ms per tick (worst 2.01); of that pipes about 0.038, sharing power about 0.000; 0 machines retimed a second; a minute at a time 0.17 ms

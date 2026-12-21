@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""The fast checks. The same command for people, threads and GitHub.
+
+    python3 tools/ci/check.py            run everything
+    python3 tools/ci/check.py rust deps  run only these
+    python3 tools/ci/check.py --setup    install what the content check needs, in .venv
+
+Exit code 0 when all are green. Prints the time of each step.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import tomllib
+import venv
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LIMIT_BYTES = 1_000_000
+LIMIT_SECONDS = 600
+# Everything that must give the same result on every computer.
+SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
+              "expeditions", "animals", "terrain", "progress", "trips", "world")
+FORBIDDEN = {
+    r"\bf(32|64)\b": "floating point",
+    r"(?<![\w.])\d[\d_]*\.\d": "a number with a decimal point",
+    r"\bHash(Map|Set)\b": "a hash map (its order differs from run to run); use BTreeMap",
+    r"\b(SystemTime|Instant)\b": "the clock",
+    r"\brand::|\bthread_rng\b": "random numbers from outside; use ff-base",
+    r"\bthread::current\b": "the current thread",
+}
+
+
+def python():
+    inside = ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin") / "python"
+    return str(inside if inside.exists() else sys.executable)
+
+
+def run(*command, folder=ROOT):
+    result = subprocess.run(command, cwd=folder, text=True, capture_output=True)
+    return [] if result.returncode == 0 else [f"$ {' '.join(map(str, command))}\n{(result.stdout + result.stderr)[-6000:]}"]
+
+
+def without_comments_and_text(code):
+    code = re.sub(r'r#*".*?"#*|"(?:\\.|[^"\\])*"', lambda m: '""' + "\n" * m[0].count("\n"), code, flags=re.S)
+    code = re.sub(r"/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), code, flags=re.S)
+    return re.sub(r"//[^\n]*", "", code)
+
+
+def check_rust(root=ROOT):
+    return (run("cargo", "fmt", "--all", "--check", folder=root)
+            or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root)
+            or run("cargo", "test", "--workspace", "--quiet", folder=root))
+
+
+def check_simulation(root=ROOT):
+    """No source of different results in the simulation."""
+    problems = []
+    for crate in SIMULATION:
+        for file in sorted((root / "crates" / crate / "src").rglob("*.rs")):
+            for number, line in enumerate(without_comments_and_text(file.read_text("utf-8")).splitlines(), 1):
+                for pattern, what in FORBIDDEN.items():
+                    if re.search(pattern, line):
+                        problems.append(f"{file.relative_to(root)}:{number}: {what}")
+    return problems
+
+
+def check_deps(root=ROOT):
+    """Crates use only what tools/ci/dependencies.toml allows."""
+    rules = tomllib.loads((root / "tools/ci/dependencies.toml").read_text("utf-8"))
+    problems = []
+    folders = {f.parent.name for f in root.glob("crates/*/Cargo.toml")}
+    for name in sorted(folders ^ set(rules["internal"])):
+        problems.append(f"{name}: is in crates/ or in dependencies.toml, but not in both")
+    for name in sorted(folders & set(rules["internal"])):
+        file = tomllib.loads((root / "crates" / name / "Cargo.toml").read_text("utf-8"))
+        tables = [file, *file.get("target", {}).values()]
+        for table in tables:
+            for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+                for used, spec in table.get(kind, {}).items():
+                    real = spec.get("package", used) if isinstance(spec, dict) else used
+                    inner = real.removeprefix("ff-")
+                    if real.startswith("ff-"):
+                        if inner not in rules["internal"][name]:
+                            problems.append(f"{name}: may not use {inner}")
+                    elif name not in rules["outside"].get(real, []):
+                        problems.append(f"{name}: outside library {real} is not allowed for it")
+    return problems
+
+
+def check_files(root=ROOT):
+    """No large files, no secrets by name, no broken links between our pages."""
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root,
+                            capture_output=True, text=True)
+    if listed.returncode:
+        return ["git ls-files failed: " + listed.stderr.strip()]
+    problems = []
+    for name in filter(None, listed.stdout.split("\0")):
+        file = root / name
+        if not file.is_file():
+            continue
+        if file.stat().st_size > LIMIT_BYTES:
+            problems.append(f"{name}: {file.stat().st_size:,} bytes; large files go into a release pack")
+        if file.name == ".env" or file.suffix in (".pem", ".key", ".p12"):
+            problems.append(f"{name}: looks like a secret")
+        if file.suffix == ".md":
+            for link in re.findall(r"\]\(([^)\s]+)\)", file.read_text("utf-8")):
+                target = link.split("#")[0]
+                if target and "://" not in target and not (file.parent / target).exists():
+                    problems.append(f"{name}: link to {target}, which does not exist")
+    return problems
+
+
+# The repository is public. These are never right in it, not even for a moment.
+SECRETS = {
+    r"-----BEGIN [A-Z ]*PRIVATE KEY": "a private key",
+    r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,})": "a GitHub token",
+    r"\bsk-[A-Za-z0-9_-]{20,}": "an API key",
+    r"\b(AKIA|ASIA)[A-Z0-9]{16}\b": "an Amazon key",
+    r"\bAIza[A-Za-z0-9_-]{35}": "a Google key",
+    r"\bxox[abprs]-[A-Za-z0-9-]{10,}": "a Slack token",
+    r"(?i)\b(password|passwd|secret|api_?key|access_?token)\b[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']": "a password or key",
+    r"://[^/\s:@\"'`]+:[^/\s@\"'`]+@": "a password in an address",
+    r"\b[\w.+-]+@(gmail|icloud|me|outlook|hotmail|live|yahoo|proton|protonmail)\.\w+": "a personal mail address",
+    r"(?<![\w.])/(home|Users)/[A-Za-z0-9_.-]+/|(?<![\w.])/mnt/project[-]files|\b[A-Z]:\\Users\\": "a folder of someone's own machine",
+}
+
+
+def check_secrets(root=ROOT):
+    """Nothing private in a public repository. Never prints what it found."""
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root,
+                            capture_output=True, text=True)
+    if listed.returncode:
+        return ["git ls-files failed: " + listed.stderr.strip()]
+    problems = []
+    for name in filter(None, listed.stdout.split("\0")):
+        file = root / name
+        if not file.is_file():
+            continue
+        for number, line in enumerate(file.read_text("utf-8", errors="replace").splitlines(), 1):
+            problems += [f"{name}:{number}: {what}" for pattern, what in SECRETS.items() if re.search(pattern, line)]
+    return problems
+
+
+def check_assets(root=ROOT):
+    """Every asset has a source and an allowed licence."""
+    allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
+    problems = []
+    for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
+        for field in ("path", "sha256", "size", "pack", "source", "author", "licence"):
+            if not entry.get(field):
+                problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
+        if entry.get("licence") and entry["licence"] not in allowed:
+            problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
+    return problems
+
+
+# What would tie game rules or originals to one engine.
+ENGINE_FILES = {".tscn", ".tres", ".gd", ".gdshader", ".godot", ".import", ".uasset", ".umap", ".uproject", ".unity", ".prefab"}
+ORIGINALS = {".glb", ".gltf", ".fbx", ".png", ".exr", ".wav", ".ogg", ".ttf", ".otf"}
+NOT_IN_CLIENT = {
+    r"content/data": "the client must not read the content; ask the client core",
+    r"@rpc\b|\bMultiplayer(API|Peer|Spawner|Synchronizer)\b|\bENetMultiplayerPeer\b": "engine multiplayer",
+    r"\b(RigidBody3D|CharacterBody3D|VehicleBody3D)\b": "engine physics decides movement; the client core does that",
+}
+
+
+def check_engine(root=ROOT):
+    """The engine can be replaced: it only draws, and originals stay in common formats."""
+    problems = []
+    for file in sorted(root.rglob("*")):
+        rel = file.relative_to(root)
+        if rel.parts[0] in (".git", ".venv", "target", "docs") or not file.is_file():
+            continue
+        if file.suffix in ENGINE_FILES and rel.parts[0] != "client":
+            problems.append(f"{rel}: engine files belong in client/")
+        if rel.parts[0] == "client" and file.suffix in (".gd", ".tscn", ".rs", ".cs", ".cpp", ".h"):
+            for number, line in enumerate(file.read_text("utf-8").splitlines(), 1):
+                for pattern, what in NOT_IN_CLIENT.items():
+                    if re.search(pattern, line):
+                        problems.append(f"{rel}:{number}: {what}")
+    for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
+        if Path(entry.get("path", "")).suffix.lower() not in ORIGINALS:
+            problems.append(f"assets.json: {entry.get('path')}: not a format every engine imports")
+    return problems
+
+
+def check_content(root=ROOT):
+    tools = root / "tools"
+    return (run(python(), "-m", "unittest", "-q", "test_check_content", folder=tools / "content-format")
+            + (run(python(), str(tools / "content-format/check_content.py"), str(root / "content/data"))
+               or run(python(), "-m", "content_checker", str(root / "content/data"), folder=tools / "content-checker"))
+            + run(python(), "-m", "pytest", "-q", "tests", folder=tools / "content-checker"))
+
+
+def check_proofs(root=ROOT):
+    """The rules for carrying items between worlds still hold in the model."""
+    proof = root / "docs/proofs/transfer-proof/check_transfer.py"
+    return (run(python(), str(proof)) + run(python(), str(proof), "--broken")
+            + run(python(), "-m", "pytest", "-q", ".", folder=root / "docs/proofs/crossing-model"))
+
+
+def check_self(root=ROOT):
+    return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
+
+
+STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
+         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs}
+
+
+def setup():
+    venv.create(ROOT / ".venv", with_pip=True)
+    sys.exit(subprocess.run([python(), "-m", "pip", "install", "-q", "-r",
+                             str(ROOT / "tools/content-checker/requirements.txt")]).returncode)
+
+
+def main(names):
+    unknown = [n for n in names if n not in STEPS]
+    if unknown:
+        sys.exit(f"unknown step {unknown[0]}; there are {', '.join(STEPS)}")
+    start, red = time.monotonic(), []
+
+    def timed(name):
+        begin = time.monotonic()
+        return name, STEPS[name](), time.monotonic() - begin
+
+    # The steps don't depend on each other, so they run side by side.
+    with ThreadPoolExecutor() as pool:
+        results = list(pool.map(timed, names or STEPS))
+    for name, problems, seconds in results:
+        print(f"{'RED  ' if problems else 'green'} {name:<11} {seconds:6.1f} s")
+        for problem in problems:
+            print("      " + problem.replace("\n", "\n      "))
+        red += [name] * bool(problems)
+    total = time.monotonic() - start
+    if total > LIMIT_SECONDS:
+        red.append("time")
+        print(f"RED   the fast checks took {total:.0f} s, the limit is {LIMIT_SECONDS} s")
+    print(f"{'RED: ' + ', '.join(red) if red else 'all green'}, {total:.0f} s")
+    return bool(red)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--setup"]:
+        setup()
+    sys.exit(main(sys.argv[1:]))

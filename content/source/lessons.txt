@@ -1,0 +1,26 @@
+# What the player learns at each unlock of stages 1 and 2. Name | lesson
+First Camp | Gather by hand, make parts by hand, read what a recipe needs.
+First Tools | Build your first machine and give it turning force: feed a horse mill and join it with a shaft.
+The First Field | A farmstead feeds the horses, so nobody has to pick barley. Store the rest in a chest.
+Fire and Iron | One product feeds the next: ore becomes bars, bars become nails and straps.
+First Mine | A mine head works while you do something else. One horse mill is no longer enough, so build a second.
+Moving Goods | Join machines with a belt. The slowest part sets the speed of the line.
+Flax and Copper | A machine can give two products. Chaff is left over, and the horses eat it. From here you choose what to unlock next.
+Stone and Lime | Fuel is an input too: a kiln needs charcoal next to its stone or clay.
+Joinery | Machines with two inputs: match the amounts, or one side waits.
+Splitting and Joining | Feed several machines from one belt, join belts, and build upward with lifts.
+Weaving | A chain of five steps, from field to cloth. Count the machines each step needs.
+Water Wheels | Choose where to build: a river gives more force than horses and needs no fodder.
+Strong Frames | The first product that joins the wood line and the iron line.
+Faster Belts | Upgrade a crowded belt instead of building a second one.
+Great Foundations | Plan a whole factory for the first great delivery, and sell what is left over.
+Coal and Coke | Liquids run through pipes, and a full by-product tank stops the machine. Fire engines give force anywhere.
+Crucible Craft | Three inputs, and slag you must use or sell.
+Steel Shapes | Steel replaces iron. Rebuild old lines around the new belt speed.
+Cooperage | Put liquids in barrels to move them by belt or cart, and send the empty barrels back.
+Carts and Roads | Bring goods from a second site with automatic horse carts. Machines with four inputs.
+Tanning | Close a loop: settle foul water and use it again.
+Tin, Lead and Bronze | Mixed metals need exact amounts. Sort a belt that carries several products.
+Glass and Paper | Two long chains share potash, so decide which goes first.
+Heavy Frames | Products made of products made of products. Work back from the last machine.
+Heart of the Works | Fit a key part to a machine to make it a better tier, and learn that raiders want it.

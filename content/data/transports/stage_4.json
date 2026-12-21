@@ -1,0 +1,7 @@
+[
+  {"id": "belt_5", "name": "Bronze-Link Belt", "stage": "voices", "kind": "belt", "build_cost": [{"item": "crucible_steel", "amount": 1}, {"item": "bronze_bearing", "amount": 1}, {"item": "leather_belting", "amount": 1}], "per_min": 600, "max_length_cm": 5000, "max_slope_pct": 65, "cost_per_cm": 200},
+  {"id": "lift_5", "name": "Bronze-Link Lift", "stage": "voices", "kind": "lift", "build_cost": [{"item": "crucible_steel", "amount": 1}, {"item": "bronze_bearing", "amount": 1}, {"item": "leather_belting", "amount": 1}], "per_min": 600, "max_length_cm": 4500, "cost_per_cm": 200},
+  {"id": "shaft_3", "name": "Line Driveshaft", "stage": "voices", "kind": "shaft", "build_cost": [{"item": "crucible_steel", "amount": 1}, {"item": "bronze_bearing", "amount": 1}], "max_power_w": 20000000, "cost_per_cm": 400},
+  {"id": "gearbox_3", "name": "Line Shaft Coupling", "stage": "voices", "kind": "gearbox", "build_cost": [{"item": "gearbox", "amount": 4}, {"item": "crucible_steel", "amount": 4}], "max_power_w": 20000000},
+  {"id": "boat", "name": "River Barge", "stage": "voices", "kind": "boat", "build_cost": [{"item": "steel_frame", "amount": 10}, {"item": "sealed_canvas", "amount": 40}, {"item": "tarred_rope", "amount": 20}, {"item": "carved_oak", "amount": 40}], "speed_cm_per_s": 1000, "slots": 120, "tank_l": 60000}
+]

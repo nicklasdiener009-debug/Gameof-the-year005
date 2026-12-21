@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "status": "Starting values. Team count and the special resource per region are not confirmed by the person.",
+  "axes": "x east, z north, metres, origin in the middle of the map; heights in centimetres in the height file",
+  "seed": 34,
+  "size_m": 8192,
+  "cell_m": 16,
+  "slots_clockwise_from_north": [
+    "iron_hills",
+    "stonevale",
+    "dyers_meadow",
+    "tar_marsh",
+    "greatwood"
+  ],
+  "vacant_regions": [],
+  "home_radius_m": 2150,
+  "sites": {
+    "home": {
+      "r": 2150,
+      "deg": 0,
+      "pad_m": 300,
+      "danger": 0,
+      "stage": 1
+    },
+    "near": {
+      "r": 1700,
+      "deg": -21,
+      "pad_m": 260,
+      "danger": 1,
+      "stage": 1
+    },
+    "special": {
+      "r": 2900,
+      "deg": 19,
+      "pad_m": 300,
+      "danger": 2,
+      "stage": 2
+    },
+    "high": {
+      "r": 3180,
+      "deg": -11,
+      "pad_m": 250,
+      "danger": 3,
+      "stage": 3
+    },
+    "frontier": {
+      "r": 2650,
+      "deg": 36,
+      "pad_m": 240,
+      "danger": 4,
+      "stage": 4
+    }
+  },
+  "speeds_m_per_s": {
+    "foot": 5.0,
+    "horse": 10.0,
+    "cart": 8.0,
+    "rail": 18.0,
+    "boat": 10.0,
+    "raider_carrying": 3.0
+  },
+  "max_grade": {
+    "foot": 0.9,
+    "horse": 0.6,
+    "cart": 0.12,
+    "rail": 0.05
+  },
+  "raid_camp_walk_s": 120,
+  "world_units": {
+    "_note": "Total richness in the world, 1 = one normal vein. Shares per region come from content/data/regions. Border sites come on top.",
+    "basic": 20,
+    "not_basic": 5,
+    "water_spring": 20
+  },
+  "points_of_interest": {
+    "count": 120,
+    "min_spacing_m": 420
+  },
+  "players_per_team_max": 4,
+  "variant": "all_open",
+  "wild_lands": {
+    "_note": "Used by the variant wild_lands. Proposal, not confirmed.",
+    "radius_m": {
+      "home": 760,
+      "near": 470,
+      "special": 450
+    },
+    "smooth_m": 130,
+    "wild_site_kinds": [
+      "high",
+      "frontier"
+    ],
+    "home_max_purity_pct": 100,
+    "wild_veins": [
+      "iron_ore_vein",
+      "copper_ore_vein",
+      "lead_ore_vein",
+      "coal_vein",
+      "sand_vein",
+      "oak_log_grove",
+      "gold_ore_vein"
+    ],
+    "wild_purity_pct": 200,
+    "visitor_gates": 5
+  },
+  "wall_radius_m": {
+    "_note": "Every site must have room for a small and a large wall ring. Players choose the size: a longer wall eats more upkeep.",
+    "small": 70,
+    "large": 180
+  }
+}

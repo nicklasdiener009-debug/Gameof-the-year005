@@ -1,0 +1,20 @@
+{
+  "note": "Written before the first simulation run. Not to be edited to make a result pass.",
+  "bands": {
+    "raidsPerTeamWeek_p50": [0.1, 0.6],
+    "raidsPerTeamWeek_p95": [0, 1.0],
+    "shortestGapHours_p5": [72, null],
+    "raidedAtLeastOnceShare": [0.8, 1],
+    "undefendedTheftShare": [0, 0.01],
+    "raiderSuccessShare": [0.2, 0.4],
+    "progressLost_p50": [0, 0.08],
+    "progressLost_p95": [0, 0.2],
+    "recoveryHours_p50": [12, 48],
+    "recoveryHours_p95": [0, 72],
+    "hopelessShare": [0, 0.02],
+    "gapGrowth": [0, 1.15],
+    "raidProfitVsBuilding": [0.4, 1.1],
+    "raidTimeShare_p50": [0, 0.05],
+    "raidTimeShare_p95": [0, 0.12]
+  }
+}

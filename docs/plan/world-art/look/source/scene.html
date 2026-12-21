@@ -1,0 +1,65 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;background:#000}</style><script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script><script type=module>
+import * as T from 'three';
+const W=1600,Hh=1000,r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,Hh);r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.12;document.body.append(r.domElement);
+const S=new T.Scene();S.background=new T.Color('#cfdde0');S.fog=new T.Fog('#cfdcd8',95,330);
+const cam=new T.PerspectiveCamera(40,W/Hh,.1,900);
+S.add(new T.HemisphereLight('#dcebf5','#7c6b4c',1.5));const sun=new T.DirectionalLight('#ffe2b0',3.3);sun.position.set(-60,75,45);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,far:260});sun.shadow.bias=-.0006;sun.shadow.normalBias=.05;S.add(sun);
+let sd=11;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,rr=(a,b)=>a+(b-a)*R();
+const mats={},M=(c,o={})=>mats[c+JSON.stringify(o)]??=new T.MeshStandardMaterial({color:c,roughness:.92,flatShading:true,...o});
+const C={oak:'#8a5f3a',dark:'#54392a',pale:'#c39a62',stone:'#b9b2a1',stone2:'#a39c8c',plaster:'#e2d3ae',iron:'#4b5058',grass:'#8fa35a',path:'#c4a672',thatch:'#c2a25c',tile:'#a85a45',slate:'#4d6274',green:'#5f8a56',team:'#b3263a',gold:'#e2b23c',moss:'#66753f'};
+const add=(g,m,x,y,z,p=S,ry=0)=>{const o=new T.Mesh(g,typeof m=='string'?M(m):m);o.position.set(x,y,z);o.rotation.y=ry;o.castShadow=o.receiveShadow=true;p.add(o);return o};
+const box=(w,h,d,m,x,y,z,p,ry)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p,ry),cyl=(a,b,h,m,x,y,z,p,n=10)=>add(new T.CylinderGeometry(a,b,h,n),m,x,y,z,p);
+const rod=(a,b,rad,m,p=S)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),o=cyl(rad,rad,A.distanceTo(B),m,0,0,0,p,8);o.position.copy(A).lerp(B,.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.sub(A).normalize());return o};
+const G=()=>{const g=new T.Group();S.add(g);return g};
+// land
+const hgt=(x,z)=>{const d=Math.hypot(x*.8,z+5);let h=0;const t=Math.max(0,d-72);h=t*t*.0042+Math.sin(x*.05+1)*Math.cos(z*.045)*Math.min(5,t*.09);return Math.min(h,46+Math.sin(x*.03)*9)};
+{const g=new T.PlaneGeometry(700,700,150,150);g.rotateX(-Math.PI/2);const p=g.attributes.position,col=[];for(let i=0;i<p.count;i++){const x=p.getX(i)+rr(-1,1),z=p.getZ(i)+rr(-1,1),h=hgt(x,z);p.setY(i,h-.02);const c=new T.Color(h>34?'#a8a294':h>16?'#83925a':C.grass).offsetHSL(rr(-.012,.012),0,rr(-.018,.018));col.push(c.r,c.g,c.b)}g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();add(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}),0,0,0).castShadow=false}
+const flat=(w,d,m,x,z,ry=0,y=.04)=>box(w,.08,d,m,x,y,z,S,ry);
+flat(9,64,C.path,0,38);flat(70,7,C.path,0,8);flat(62,34,'#b39c72',0,-9,0,.02);
+// river
+flat(13,190,M('#5c94a4',{roughness:.25}),-44,-20,.08,.06);
+// roofs
+const gable=(w,h,d,m,x,y,z,p,ry=0)=>{const s=new T.Shape([new T.Vector2(-w/2,0),new T.Vector2(w/2,0),new T.Vector2(0,h)]);const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:false});g.translate(0,0,-d/2);return add(g,m,x,y,z,p,ry)};
+const gear=(rad,th,m,p)=>{const g=new T.Group();p.add(g);const a=cyl(rad,rad,th,m,0,0,0,g,20);const n=Math.round(rad*7);for(let i=0;i<n;i++){const t=i/n*6.283,b=box(rad*.2,th*.9,rad*.26,m,Math.cos(t)*rad*1.06,0,Math.sin(t)*rad*1.06,g,-t)}for(let i=0;i<4;i++){const t=i*.785;box(rad*1.7,th*1.15,rad*.14,C.dark,0,0,0,g,t)}cyl(rad*.2,rad*.2,th*1.6,C.iron,0,0,0,g);return g};
+// signal arm: up = working, level = waiting, down = blocked
+const signal=(p,x,y,z,a)=>{cyl(.13,.16,3.6,C.dark,x,y+1.8,z,p);const g=new T.Group();g.position.set(x,y+3.4,z+.2);g.rotation.z=a;p.add(g);box(2.5,.62,.14,a>.4?'#f4ecd6':a>-.2?C.gold:C.team,1.25,0,0,g);cyl(.28,.28,.2,C.iron,0,0,0,g).rotation.x=1.57};
+// machine house: stone foot, timber frame, roof colour says what it does
+const house=(x,z,w,d,h,roof,ry,sig,o={})=>{const g=G();g.position.set(x,0,z);g.rotation.y=ry;box(w+.5,1.1,d+.5,C.stone,0,.55,0,g);box(w,h,d,o.wall||C.plaster,0,1+h/2,0,g);for(const a of[-1,1])for(const b of[-1,1])box(.5,h,.5,C.oak,a*w/2,1+h/2,b*d/2,g);for(const b of[-1,1]){box(w+.3,.42,.3,C.oak,0,1+h,b*(d/2+.05),g);box(w+.2,.32,.2,C.oak,0,1+h*.5,b*(d/2+.05),g);for(const k of[-.25,.25])box(.36,h,.2,C.oak,w*k,1+h/2,b*(d/2+.05),g)}
+ gable(w+1.8,w*.52,d+1.8,roof,0,1+h,0,g);box(.4,.4,d+2.3,C.dark,0,1+h+w*.52,0,g);box(2.3,2.3,.4,C.dark,o.dx||0,2.1,d/2+.05,g);if(sig!=null)signal(g,w/2-.4,1+h+1,d/2+.6,sig);return g};
+const hearth=house(-17,-14,8,9,4.5,C.slate,0,.95,{wall:C.stone2});cyl(1.15,1.6,12,C.stone,-2.4,6,-2.5,hearth,8);cyl(1.4,1.2,.8,C.dark,-2.4,12.2,-2.5,hearth,8);box(2.2,2,.5,M('#ff9a3c',{emissive:'#ff6a10',emissiveIntensity:2.6}),0,2.1,4.62,hearth);{const l=new T.PointLight('#ff8a30',160,22);l.position.set(-17,3,-7);S.add(l)}
+for(let i=0;i<9;i++){const s=add(new T.IcosahedronGeometry(1+i*.36,1),new T.MeshStandardMaterial({color:'#e6e4dd',transparent:true,opacity:.6-i*.052,flatShading:true}),-19.4+i*1.15,14+i*1.7,-16.5+Math.sin(i)*.6);s.castShadow=false}
+house(-3,-15,8,8,4.6,C.green,0,.95);house(11,-14,9,9,5.4,C.tile,0,0);house(25,-14,7,8,4.4,C.thatch,0,-.95);
+// upper floor: belts stack
+// water wheel and drive
+const mill=house(-31,-2,8,9,5.5,C.thatch,Math.PI/2,.95);{const w=new T.Group();w.position.set(-38.2,3.9,-2);S.add(w);w.rotation.z=.2;for(const zz of[-1.1,1.1]){const t=add(new T.TorusGeometry(4.6,.24,6,28),C.oak,0,0,zz,w);for(let i=0;i<6;i++){const b=box(9.1,.26,.22,C.oak,0,0,zz,w);b.rotation.z=i*Math.PI/6}}for(let i=0;i<16;i++){const a=i/16*6.283,b=box(1.3,.12,2.5,C.pale,Math.cos(a)*4.6,Math.sin(a)*4.6,0,w);b.rotation.z=a}rod([0,0,-2],[0,0,6],.32,C.iron,w)}
+const SY=7.3;rod([-31,SY,-8.4],[30,SY,-8.4],.27,C.iron);for(const x of[-24,-10,4,18,29]){box(.55,SY,.55,C.oak,x,SY/2,-8.4);box(1.2,.35,1,C.dark,x,SY+.1,-8.4)}
+for(const[x,k]of[[-17,1.7],[-3,1.35],[11,2],[25,1.4]]){const g=gear(k,.42,C.pale,S);g.position.set(x,SY,-8.4);g.rotation.z=Math.PI/2;const h=gear(k*.62,.42,C.gold,S);h.position.set(x,SY-k*1.68,-8.4);h.rotation.z=Math.PI/2;rod([x,SY-k*1.68,-8.4],[x,SY-k*1.68,-10.4],.2,C.iron)}
+// belts
+const belt=(a,b,item,n,col)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),L=A.distanceTo(B),g=G();g.position.copy(A).lerp(B,.5);g.lookAt(B);box(1.7,.16,L,'#6d4a30',0,0,0,g);for(const s of[-1,1])box(.22,.5,L,C.pale,s*.95,.1,0,g);for(let i=0;i<L/1.1;i++){const c=cyl(.17,.17,1.8,C.dark,0,-.18,-L/2+i*1.1,g,6);c.rotation.z=1.57}for(let i=0;i<n;i++){const z=-L/2+(i+.5)*L/n;item(g,z,i)}for(let i=0;i<=L/6;i++){const p=A.clone().lerp(B,Math.min(1,i*6/L));if(p.y>1.2)for(const s of[-.8,.8])box(.28,p.y,.28,C.oak,p.x+(Math.abs(B.x-A.x)<1?s:0),p.y/2,p.z+(Math.abs(B.x-A.x)<1?0:s))}};
+const ore=(g,z)=>{for(let k=0;k<3;k++)add(new T.DodecahedronGeometry(rr(.26,.4)),k%2?'#9a5a3e':'#7d4a38',rr(-.4,.4),.34,z+rr(-.3,.3),g)},bar=(g,z)=>{box(.42,.26,1,M('#aeb6bd',{metalness:.5,roughness:.45}),-.25,.24,z,g);box(.42,.26,1,M('#aeb6bd',{metalness:.5,roughness:.45}),.3,.24,z,g)},plank=(g,z)=>{box(.9,.18,1.25,'#d9b277',0,.2,z,g);box(.9,.18,1.25,'#cda268',.08,.4,z,g)},cloth=(g,z,i)=>{const c=cyl(.38,.38,1.2,['#b3263a','#e2d3ae','#3d6a93'][i%3],0,.46,z,g,10);c.rotation.z=1.57};
+belt([-28,1.3,4],[-17,1.3,4],ore,6);belt([-17,1.3,4],[-17,1.3,-8],ore,7);belt([-12,1.3,-10],[-7,1.3,-10],bar,3);belt([-3,1.3,-9.6],[-3,1.3,1],plank,6);belt([-3,1.3,1],[11,1.3,1],plank,8);belt([11,1.3,1],[11,1.3,-8.5],plank,5);
+belt([16,1.3,-10],[21,1.3,-10],bar,3);belt([25,1.3,-9],[25,5.2,4],cloth,8);belt([25,5.2,4],[6,5.2,4],cloth,11);belt([6,5.2,4],[6,1.3,17],cloth,8);
+// store, crates, cart and horse
+const store=house(20,15,9,8,4.4,C.tile,-.12,null);for(let i=0;i<9;i++)box(1.4,1.4,1.4,i%3?C.pale:C.oak,12.5+(i%3)*1.55,.7+(i>5?1.4:0),19+(i%2)*1.6,S,rr(-.15,.15));for(let i=0;i<5;i++){const b=cyl(.7,.7,1.7,C.oak,14+i*1.6,.9,24.4,S,12);for(const y of[-.5,.5])cyl(.74,.74,.16,C.iron,14+i*1.6,.9+y,24.4,S,12)}
+{const g=G();g.position.set(-3,0,24);g.rotation.y=.25;box(3,.3,5,C.oak,0,1.5,0,g);for(const s of[-1.5,1.5])box(.2,1,5,C.pale,s,2.1,0,g);for(const s of[-1.75,1.75])for(const z of[-1.5,1.5]){const t=add(new T.TorusGeometry(1,.16,6,18),C.dark,s,1.05,z,g);t.rotation.y=1.57;for(let i=0;i<4;i++){const b=box(.12,2,.14,C.oak,s,1.05,z,g);b.rotation.x=i*.785}}for(let i=0;i<8;i++)cloth(g,-1.9+i*.55,i);g.children.slice(-8).forEach((c,i)=>{c.position.y=2.1+(i%2)*.5});for(const s of[-.8,.8])rod([s,1.5,2.5],[s,1.9,7.2],.1,C.oak,g);
+ const hc='#7b4a2c';box(1.25,1.5,3.1,hc,0,2.5,6.4,g);const n=box(.75,2.2,.95,hc,0,3.8,8.2,g);n.rotation.x=.55;const hd=box(.62,.75,1.55,hc,0,4.7,9.1,g);hd.rotation.x=.3;box(.24,2.1,.5,'#2e2019',0,4.15,7.6,g).rotation.x=.55;for(const s of[-.42,.42])for(const z of[5.2,7.5]){box(.38,1.9,.42,hc,s,.95,z,g);box(.44,.3,.5,'#2e2019',s,.15,z,g)}box(.3,1.6,.3,'#2e2019',0,2.4,4.7,g).rotation.x=-.3;box(1.36,.5,1,C.team,0,3.1,6.8,g)}
+// people
+const man=(x,z,c,ry,hat)=>{const g=G();g.position.set(x,0,z);g.rotation.y=ry;for(const s of[-.22,.22])box(.32,.95,.36,'#4a3b30',s,.47,0,g);box(.95,1.05,.52,c,0,1.45,0,g);for(const s of[-.6,.6])box(.26,.95,.3,c,s,1.42,.04,g);add(new T.IcosahedronGeometry(.36,1),'#e0b48d',0,2.3,0,g);cyl(.1,.42,.4,hat,0,2.62,0,g,8);box(.97,.16,.54,C.dark,0,1.02,0,g)};
+man(3.6,20,'#b3263a',2.6,C.iron);man(-9,3,'#c39a62',1,C.thatch);man(17,3,'#3d6a93',-1,C.dark);man(3,40,'#b3263a',0,C.iron);
+// walls: left half fed, right half crumbling
+const flame=(x,y,z)=>{cyl(.6,.3,.7,C.iron,x,y,z);add(new T.ConeGeometry(.55,1.5,6),M('#ffb347',{emissive:'#ff7a18',emissiveIntensity:3}),x,y+1,z).castShadow=false};
+const banner=(x,y,z,torn)=>{box(1.7,torn?2:4,.12,torn?'#8f6a62':C.team,x,y-(torn?1:2),z);if(!torn){const s=box(.8,.8,.16,C.gold,x,y-1.7,z+.02);s.rotation.z=.785}box(2.1,.2,.25,C.dark,x,y+.05,z)};
+const tower=(x,z,ok)=>{const h=ok?11:7.6;cyl(3.1,3.6,h,ok?C.stone:'#8f8979',x,h/2,z,S,12);if(ok){cyl(3.7,3.2,1.1,C.stone2,x,h+.4,z,S,12);for(let i=0;i<8;i++){const a=i/8*6.283;box(1.2,1.2,.8,C.stone,x+Math.cos(a)*3.2,h+1.5,z+Math.sin(a)*3.2,S,-a+1.57)}add(new T.ConeGeometry(3.3,4.4,12),C.slate,x,h+4.4,z);cyl(.12,.12,3,C.dark,x,h+7.6,z);box(2.4,1.2,.08,C.team,x+1.25,h+8.4,z);for(let k=0;k<5;k++)box(.9,.5,.3,C.stone2,x+rr(-2,2),rr(2,9),z+3.35)}else{for(let i=0;i<7;i++){const a=rr(0,6.28);box(rr(.9,1.8),rr(.6,2.2),1.1,'#8f8979',x+Math.cos(a)*2.5,h+rr(0,.6),z+Math.sin(a)*2.5,S,a)}for(let i=0;i<9;i++)add(new T.IcosahedronGeometry(rr(.5,1.05)),C.moss,x+rr(-3,3),rr(.3,5.5),z+rr(2.8,3.4))}};
+const Z0=46;for(let x=-52;x<=-9;x+=2.4){box(2.42,6.6,2.6,C.stone,x,3.3,Z0);box(2.42,.5,3.2,C.stone2,x,6.7,Z0);if(Math.round((x+52)/2.4)%2==0)box(1.4,1.2,.8,C.stone,x,7.5,Z0+1.2);for(let k=0;k<3;k++)box(rr(.8,1.4),.5,.2,R()<.5?C.stone2:'#c9c2b0',x+rr(-.6,.6),rr(.8,6),Z0+1.36)}
+box(46,1.2,3.2,C.stone2,-31,.6,Z0);tower(-9,Z0,1);tower(-33,Z0,1);tower(9,Z0,0);banner(-20,6.2,Z0+1.55);banner(-44,6.2,Z0+1.55);flame(-14,8,Z0);flame(-27,8,Z0);flame(-39,8,Z0);
+for(let x=13;x<=56;x+=2.4){const h=Math.max(1.1,5.6+Math.sin(x*.55)*1.9-(x>25&&x<33?4.4:0)-rr(0,.9));box(2.42,h,2.5,R()<.4?'#7f7a6b':'#8f8979',x,h/2,Z0,S,rr(-.03,.03));if(R()<.75)add(new T.IcosahedronGeometry(rr(.5,1.2)),C.moss,x+rr(-1,1),rr(.2,h),Z0+1.3)}
+for(let i=0;i<34;i++)box(rr(.5,1.6),rr(.4,1.1),rr(.5,1.4),'#8f8979',29+rr(-6,7),.35,Z0+rr(1,8),S,rr(0,3));banner(20,5.2,Z0+1.5,1);{const p=box(9,.4,.4,C.dark,40,3,Z0+2.6);p.rotation.z=.5}
+// gate
+box(12,3,3.4,C.stone,0,9.3,Z0);for(const s of[-1,1]){const d=box(5,7.4,.5,C.oak,s*7.2,3.7,Z0+3.2,S,s*1.05);}for(let i=0;i<6;i++)box(.25,2.4,.25,C.iron,-5+i*2,6.9,Z0);
+// trees
+const tree=(x,z,k,t)=>{const y=hgt(x,z);if(t){cyl(.3*k,.45*k,2.4*k,C.dark,x,y+1.1*k,z,S,6);for(let i=0;i<3;i++)add(new T.ConeGeometry((2.5-i*.6)*k,3*k,7),i%2?'#4d7049':'#436442',x,y+(3+i*1.7)*k,z)}else{cyl(.35*k,.5*k,3*k,C.dark,x,y+1.4*k,z,S,6);for(let i=0;i<3;i++)add(new T.IcosahedronGeometry(rr(1.6,2.3)*k,0),i%2?'#7c9447':'#6b8640',x+rr(-1,1)*k,y+rr(3.6,5.4)*k,z+rr(-1,1)*k)}};
+for(let i=0;i<330;i++){const x=rr(-170,170),z=rr(-190,-32);if(Math.abs(x+44-z*.02)<12||(Math.abs(x)<36&&z>-36))continue;tree(x,z,rr(.9,1.7),R()<.6)}for(let i=0;i<34;i++){const x=rr(38,95),z=rr(-34,38);tree(x,z,rr(.9,1.5),R()<.4)}for(let i=0;i<20;i++){tree(rr(-110,-62),rr(-34,40),rr(.9,1.5),R()<.4)}
+// far cathedral, still under construction
+{const g=G();g.position.set(70,20,-150);const c='#c9c0ab';box(34,70,64,'#a8a294',0,-35,4,g);box(16,18,40,c,0,9,0,g);gable(18,9,41,C.slate,0,18,0,g);for(const s of[-7,7]){box(8,s<0?42:27,8,c,s,s<0?21:13.5,22,g);if(s<0)add(new T.ConeGeometry(5.4,15,4),C.slate,s,49.5,22,g,.785)}for(let i=0;i<5;i++)for(const s of[-6,-2,2,6])box(.4,.4,9,C.oak,7+s*.9,28+i*0,22,g);for(const s of[2.4,11.6])box(.5,14,.5,C.oak,s,33,26,g);rod([7,40,26],[17,45,26],.35,C.oak,g)}
+window.shot=(p,t,f)=>{cam.fov=f;cam.updateProjectionMatrix();cam.position.set(...p);cam.lookAt(...t);r.render(S,cam);return {d:r.domElement.toDataURL('image/png'),tri:r.info.render.triangles,calls:r.info.render.calls}};window.ready=1;
+</script>

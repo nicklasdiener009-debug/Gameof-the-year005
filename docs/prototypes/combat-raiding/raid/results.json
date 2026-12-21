@@ -1,0 +1,318 @@
+{
+ "seeds": 400,
+ "firstSeed": 10001,
+ "results": {
+  "none-4": {
+   "teams": 1600,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.5,
+    "p95": 2.2142857142857144,
+    "max": 6.785714285714286
+   },
+   "shortestGapHours": {
+    "min": 0.20194444444444445,
+    "p5": 0.26836111111111116,
+    "p50": 23.848888888888887,
+    "p95": 288.074,
+    "max": 2016.1502777777778
+   },
+   "raidedAtLeastOnceShare": 0.92625,
+   "progressLost": {
+    "p5": 0.005456639443003536,
+    "p50": 0.9054696172628839,
+    "p95": 0.9979856903696361,
+    "max": 0.9999773942026077
+   },
+   "progressLostRaiders": 0.8919103061175759,
+   "progressLostNonRaiders": 0.9849113398310402,
+   "recoveryHours": {
+    "p5": 44.70341666666667,
+    "p50": 114.35805555555555,
+    "p95": 1394.1011111111106,
+    "max": 2302.714722222222
+   },
+   "hopelessShare": 0.693125,
+   "gapGrowth": 9.323904972346131,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.027431592039800994,
+    "p95": 0.14086803429271277,
+    "max": 0.32086614173228345
+   },
+   "raiderSuccessShare": 0.5267147117296223,
+   "undefendedTheftShare": 0.7263505543760321,
+   "raidProfitVsBuilding": 4.693057869934999,
+   "raidsStartedPerWorldWeek": 2.8742857142857146,
+   "stats": {
+    "fought": 16096,
+    "stolen": 8478,
+    "undefended": 6158,
+    "forfeits": 0,
+    "noShows": 0,
+    "cancelled": 0,
+    "timeouts": 0
+   }
+  },
+  "none-5": {
+   "teams": 2000,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.5,
+    "p95": 2.2857142857142856,
+    "max": 7.714285714285714
+   },
+   "shortestGapHours": {
+    "min": 0.2013888888888889,
+    "p5": 0.23922222222222222,
+    "p50": 22.045833333333334,
+    "p95": 311.9911111111111,
+    "max": 2160.0247222222224
+   },
+   "raidedAtLeastOnceShare": 0.929,
+   "progressLost": {
+    "p5": 0.005972594361949252,
+    "p50": 0.9334562246104648,
+    "p95": 0.998374639634486,
+    "max": 0.9998251289749662
+   },
+   "progressLostRaiders": 0.926727967696426,
+   "progressLostNonRaiders": 0.9934626399557506,
+   "recoveryHours": {
+    "p5": 45.69779166666667,
+    "p50": 124.73111111111112,
+    "p95": 1490.7511944444443,
+    "max": 2321.715833333333
+   },
+   "hopelessShare": 0.7675,
+   "gapGrowth": 14.395843777646459,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.025213111181071855,
+    "p95": 0.1471922629811418,
+    "max": 0.37037037037037035
+   },
+   "raiderSuccessShare": 0.5153014210194481,
+   "undefendedTheftShare": 0.7199058823529412,
+   "raidProfitVsBuilding": 4.298449556268186,
+   "raidsStartedPerWorldWeek": 3.681964285714286,
+   "stats": {
+    "fought": 20619,
+    "stolen": 10625,
+    "undefended": 7649,
+    "forfeits": 0,
+    "noShows": 0,
+    "cancelled": 0,
+    "timeouts": 0
+   }
+  },
+  "suggested-4": {
+   "teams": 1600,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.07142857142857142,
+    "p95": 0.5749999999999967,
+    "max": 1
+   },
+   "shortestGapHours": {
+    "min": 22.80638888888889,
+    "p5": 72.02763888888889,
+    "p50": 170,
+    "p95": 986.5938055555555,
+    "max": 1920.0083333333334
+   },
+   "raidedAtLeastOnceShare": 0.59875,
+   "progressLost": {
+    "p5": 7.722343332017267e-7,
+    "p50": 0.0177723946931147,
+    "p95": 0.0767207734028418,
+    "max": 0.19647736345021305
+   },
+   "progressLostRaiders": 0.027865894211297593,
+   "progressLostNonRaiders": 0.003435208682341817,
+   "recoveryHours": {
+    "p5": 45.61270833333333,
+    "p50": 48.30916666666667,
+    "p95": 96.59916666666666,
+    "max": 430.61555555555555
+   },
+   "hopelessShare": 0,
+   "gapGrowth": 1.0001019097369444,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.013050156949175181,
+    "p95": 0.0490530218430339,
+    "max": 0.09117647058823529
+   },
+   "raiderSuccessShare": 0.11879736005866537,
+   "undefendedTheftShare": 0,
+   "raidProfitVsBuilding": -0.38050434104940944,
+   "raidsStartedPerWorldWeek": 0.7305357142857142,
+   "stats": {
+    "fought": 4091,
+    "stolen": 486,
+    "undefended": 0,
+    "forfeits": 0,
+    "noShows": 3250,
+    "cancelled": 2590,
+    "timeouts": 883
+   }
+  },
+  "suggested-5": {
+   "teams": 2000,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.07142857142857142,
+    "p95": 0.6428571428571429,
+    "max": 1
+   },
+   "shortestGapHours": {
+    "min": 24.830833333333334,
+    "p5": 71.01950000000001,
+    "p50": 189.18055555555554,
+    "p95": 1008.1902222222222,
+    "max": 1964.8002777777779
+   },
+   "raidedAtLeastOnceShare": 0.619,
+   "progressLost": {
+    "p5": 5.464418264544691e-7,
+    "p50": 0.016199989154071837,
+    "p95": 0.08496275300161618,
+    "max": 0.48138773145075964
+   },
+   "progressLostRaiders": 0.026412021095446547,
+   "progressLostNonRaiders": 0.0035504823272212716,
+   "recoveryHours": {
+    "p5": 45.60861111111111,
+    "p50": 48.60513888888889,
+    "p95": 96.700125,
+    "max": 936.6938888888889
+   },
+   "hopelessShare": 0.0005,
+   "gapGrowth": 1.000711060061188,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.01325130443507927,
+    "p95": 0.05062025968988291,
+    "max": 0.11196911196911197
+   },
+   "raiderSuccessShare": 0.12565343659244918,
+   "undefendedTheftShare": 0,
+   "raidProfitVsBuilding": -0.16209688848996523,
+   "raidsStartedPerWorldWeek": 0.9223214285714285,
+   "stats": {
+    "fought": 5165,
+    "stolen": 649,
+    "undefended": 0,
+    "forfeits": 0,
+    "noShows": 4705,
+    "cancelled": 3357,
+    "timeouts": 1124
+   }
+  },
+  "improved-4": {
+   "teams": 1600,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.2857142857142857,
+    "p95": 0.5714285714285714,
+    "max": 0.9285714285714286
+   },
+   "shortestGapHours": {
+    "min": 71.99638888888889,
+    "p5": 96.01505555555556,
+    "p50": 215.94416666666666,
+    "p95": 838.7476944444455,
+    "max": 1680.026388888889
+   },
+   "raidedAtLeastOnceShare": 0.83625,
+   "progressLost": {
+    "p5": 0.0002207401130886466,
+    "p50": 0.030657080640143386,
+    "p95": 0.10266895924929659,
+    "max": 0.18023607785914297
+   },
+   "progressLostRaiders": 0.037668488533379785,
+   "progressLostNonRaiders": 0.006056950328401811,
+   "recoveryHours": {
+    "p5": 21.68926388888889,
+    "p50": 23.71986111111111,
+    "p95": 71.734875,
+    "max": 191.70527777777778
+   },
+   "hopelessShare": 0,
+   "gapGrowth": 1.003713516418272,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.020017987693568065,
+    "p95": 0.06395243174904192,
+    "max": 0.11176470588235295
+   },
+   "raiderSuccessShare": 0.2887383573243014,
+   "undefendedTheftShare": 0,
+   "raidProfitVsBuilding": 0.4883728923898212,
+   "raidsStartedPerWorldWeek": 1.0675000000000001,
+   "stats": {
+    "fought": 5905,
+    "stolen": 1705,
+    "undefended": 0,
+    "forfeits": 73,
+    "noShows": 509,
+    "cancelled": 0,
+    "timeouts": 0
+   }
+  },
+  "improved-5": {
+   "teams": 2000,
+   "raidsPerTeamWeek": {
+    "p5": 0,
+    "p50": 0.2857142857142857,
+    "p95": 0.6428571428571429,
+    "max": 0.9285714285714286
+   },
+   "shortestGapHours": {
+    "min": 70.94611111111111,
+    "p5": 95.97805555555556,
+    "p50": 169.01388888888889,
+    "p95": 767.9918749999999,
+    "max": 1943.9702777777777
+   },
+   "raidedAtLeastOnceShare": 0.8545,
+   "progressLost": {
+    "p5": 0.00044555375997274436,
+    "p50": 0.03341365480455932,
+    "p95": 0.10763333547601922,
+    "max": 0.2333587839863227
+   },
+   "progressLostRaiders": 0.04186493837441663,
+   "progressLostNonRaiders": 0.006234238305516726,
+   "recoveryHours": {
+    "p5": 21.691555555555553,
+    "p50": 23.727083333333333,
+    "p95": 71.73666666666666,
+    "max": 191.71583333333334
+   },
+   "hopelessShare": 0,
+   "gapGrowth": 1.003078943098299,
+   "raidTimeShare": {
+    "p5": 0,
+    "p50": 0.023276652496457446,
+    "p95": 0.06896935719222794,
+    "max": 0.11003861003861004
+   },
+   "raiderSuccessShare": 0.2986419901454152,
+   "undefendedTheftShare": 0,
+   "raidProfitVsBuilding": 0.7342005384803831,
+   "raidsStartedPerWorldWeek": 1.506607142857143,
+   "stats": {
+    "fought": 8321,
+    "stolen": 2485,
+    "undefended": 0,
+    "forfeits": 116,
+    "noShows": 824,
+    "cancelled": 0,
+    "timeouts": 0
+   }
+  }
+ }
+}
