@@ -95,7 +95,7 @@ def machines(first, last):
             s["parts"] = [p["id"] for p in P["parts"] if p["slot"] == s["slot"] and m["id"] in p["fits"]]
             o.append(f"- Slot **{s['slot']}**, " + (f"from tier {s['from_tier']} ({m['tiers'][s['from_tier']-1]['name']})" if s["from_tier"] else "on the plain machine") + f": {', '.join(s['parts'])}"
                      + "".join(f"; supply opening for a {q['kind']} at {', '.join(map(str, q['pos_cm']))}" for q in s.get("supply_ports", [])))
-        if m.get("tiers"): o.append("- Better tiers: " + ", ".join(f"{t['name']} (key part {t['key_part']})" for t in m["tiers"]))
-        data.append({**{k: m[k] for k in ("id", "name", "kind", "stage", "size_cm", "ports")}, "tiers": [{k: t[k] for k in ("name", "key_part")} for t in m.get("tiers", [])], "slots": [{k: v for k, v in s.items() if k != "machine"} for s in slots[m["id"]]]})
+        if m.get("tiers"): o.append("- Better tiers: " + ", ".join(f"{t['name']}" + (f" (key part {t['key_part']})" if 'key_part' in t else "") + f"" for t in m["tiers"]))
+        data.append({**{k: m[k] for k in ("id", "name", "kind", "stage", "size_cm", "ports")}, "tiers": [{k: t[k] for k in ("name", "key_part") if k in t} for t in m.get("tiers", [])], "slots": [{k: v for k, v in s.items() if k != "machine"} for s in slots[m["id"]]]})
     (H/f"MACHINES-{first}-{last}.md").write_text("\n".join(o)+"\n"); (H/f"extra/machines_{first}_{last}.json").write_text(json.dumps(data, indent=1)+"\n")
 machines(1, 2)

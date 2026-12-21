@@ -265,8 +265,8 @@ A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded p
 - **Costs:** 60 Belt Roller, 40 Woven Belting, 40 Braced Frame
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Weaving Shed, 1 Smelting Hearth, 1 Trip Mill (36 kW)
 - **Machine, Storehouse:** built from 10 Braced Frame, 40 Brick; holds 60 places
-- **Transport, Roller Belt:** 1 Belt Roller, 1 Woven Belting per 2 m; 120 a minute
-- **Transport, Roller Lift:** 1 Belt Roller, 1 Woven Belting per 2 m; 120 a minute
+- **Transport, Roller Belt:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
+- **Transport, Roller Lift:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
 
 ### 1.14 Choice of Tools
 
@@ -400,8 +400,8 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 
 - **Costs:** 500 Steel Bar, 200 Cog Axle, 400 Dressed Stone
 - **To pay in 20 minutes:** 3 Shaping Bench, 2 Crucible Furnace, 2 Joiner's Bench, 1 Draught Kiln, 1 Smelting Hearth (92 kW)
-- **Transport, Steel Belt:** 1 Steel Plate, 1 Belt Roller per 2 m; 240 a minute
-- **Transport, Steel Lift:** 1 Steel Plate, 1 Belt Roller per 2 m; 240 a minute
+- **Transport, Steel Belt:** 1 Steel Plate, 1 Belt Roller per 2 m; 150 a minute
+- **Transport, Steel Lift:** 1 Steel Plate, 1 Belt Roller per 2 m; 150 a minute
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -558,7 +558,7 @@ Bigger machines have a second slot, for gears. Think about the place. By a river
 | Brisk Gears | Joiner's Bench | 12.5 Meshed Gear Pair, 5 Steel Plate | 2.5 Brisk Gears |
 | Patient Gears | Joiner's Bench | 17.14 Wooden Cog, 6.429 Steel Rod Shaft | 2.143 Patient Gears |
 | Greased Drive | Grand Workshop | 4 Meshed Gear Pair, 6 Bronze Bearing, 4 Leather Belting, 8 Axle Grease | 2 Greased Drive |
-| Strong Yoke | Grand Workshop | 10 Leather Belting, 5 Timber Beam, 7.5 Iron Fitting | 2.5 Strong Yoke |
+| Strong Yoke | Grand Workshop | 10 Leather Belting, 15 Combed Flax, 5 Timber Beam, 7.5 Iron Fitting | 2.5 Strong Yoke |
 | Light Yoke | Grand Workshop | 7.5 Tanned Leather, 10 Rope Pulley, 15 Laid Rope | 2.5 Light Yoke |
 
 - **Part, Brisk Gears** (gears slot): Small wheel on big wheel. The whole machine runs faster and eats more force.
@@ -610,14 +610,14 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 | Thick Lining | Joiner's Bench | 15 Brick Panel, 12.5 Slag Block | 2.5 Thick Lining |
 | Strong Draught | Joiner's Bench | 8.182 Forge Bellows, 16.36 Copper Foil | 2.727 Strong Draught |
 | Fine Sieve | Weaving Shed | 15 Linen Cloth, 22.5 Copper Foil | 2.5 Fine Sieve |
-| Quick Paddle | Grand Workshop | 15 Plank, 6 Steel Rod Shaft, 6 Bronze Bearing | 3 Quick Paddle |
+| Quick Paddle | Grand Workshop | 15 Plank, 9 Cut Gear, 6 Bronze Bearing | 3 Quick Paddle |
 | Choke Plate | Joiner's Bench | 10 Steel Plate, 13.33 Brick Panel | 3.333 Choke Plate |
 | Forced Draught | Grand Workshop | 6 Forge Bellows, 1.5 Gear Case, 4.5 Iron Chain | 1.5 Forced Draught |
 
 - **Part, Thick Lining** (tool slot): Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
 - **Part, Strong Draught** (tool slot): More air, more fire, more speed. Also more slag, so have a plan for it.
 - **Part, Fine Sieve** (tool slot): Catches what the vat would waste. Now and then a batch costs nothing, but it drains slowly.
-- **Part, Quick Paddle** (tool slot): Stirs a vat faster than any cook. It wants more force in return.
+- **Part, Quick Paddle** (tool slot): Geared paddles that stir a vat faster than any cook. They want more force in return.
 - **Part, Choke Plate** (engine or sails slot): Gives an engine less air. It makes less force, and gets more out of each piece of fuel.
 - **Part, Forced Draught** (engine or sails slot): Blows air into an engine. Much more force from one spot, and a much bigger appetite.
 

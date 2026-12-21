@@ -1,0 +1,628 @@
+{
+ "note": "Made from source/first_hour.txt and data/. The first steps of stage 1, about 70 minutes for one player and less for a team. The numbers in done_when are starting values.",
+ "steps": [
+  {
+   "unlock": "first_camp",
+   "lesson": "unlock.first_camp.lesson",
+   "story": "unlock.first_camp.story",
+   "cost": [],
+   "gives": {
+    "recipes": [
+     "iron_bar",
+     "plank",
+     "timber_beam",
+     "peg"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.first_camp.task_1",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "oak_log",
+       "amount": 20
+      },
+      {
+       "kind": "hold",
+       "item": "iron_ore",
+       "amount": 15
+      }
+     ]
+    },
+    {
+     "text": "unlock.first_camp.task_2",
+     "done_when": [
+      {
+       "kind": "by_hand",
+       "item": "plank",
+       "amount": 20
+      },
+      {
+       "kind": "by_hand",
+       "item": "iron_bar",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "first_tools",
+   "lesson": "unlock.first_tools.lesson",
+   "story": "unlock.first_tools.story",
+   "cost": [
+    {
+     "item": "plank",
+     "amount": 20
+    },
+    {
+     "item": "iron_bar",
+     "amount": 10
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "nail"
+    ],
+    "machines": [
+     "shaping_bench",
+     "horse_mill"
+    ],
+    "transports": [
+     "shaft_1"
+    ],
+    "structures": [
+     "plank_floor",
+     "timber_stairs",
+     "timber_post",
+     "timber_wall",
+     "timber_door"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.first_tools.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "horse_mill",
+       "amount": 1
+      },
+      {
+       "kind": "feed",
+       "machine": "horse_mill",
+       "item": "barley"
+      }
+     ]
+    },
+    {
+     "text": "unlock.first_tools.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "shaping_bench",
+       "amount": 1
+      },
+      {
+       "kind": "join",
+       "from": "horse_mill",
+       "to": [
+        "shaping_bench"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "unlock.first_tools.task_3",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "shaping_bench",
+       "recipe": "plank",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_first_field",
+   "lesson": "unlock.the_first_field.lesson",
+   "story": "unlock.the_first_field.story",
+   "cost": [
+    {
+     "item": "plank",
+     "amount": 40
+    },
+    {
+     "item": "nail",
+     "amount": 30
+    }
+   ],
+   "gives": {
+    "machines": [
+     "farmstead",
+     "chest"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_first_field.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "farmstead",
+       "amount": 1
+      },
+      {
+       "kind": "join",
+       "from": "horse_mill",
+       "to": [
+        "farmstead"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_first_field.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "chest",
+       "amount": 1
+      },
+      {
+       "kind": "hold",
+       "item": "barley",
+       "amount": 40
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "fire_and_iron",
+   "lesson": "unlock.fire_and_iron.lesson",
+   "story": "unlock.fire_and_iron.story",
+   "cost": [
+    {
+     "item": "iron_bar",
+     "amount": 30
+    },
+    {
+     "item": "timber_beam",
+     "amount": 20
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "iron_strap",
+     "flax_fibre",
+     "linen_thread",
+     "rope"
+    ],
+    "machines": [
+     "hearth"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.fire_and_iron.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "hearth",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "hearth",
+       "recipe": "iron_bar",
+       "runs": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.fire_and_iron.task_2",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "shaping_bench",
+       "recipe": "iron_strap",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "first_mine",
+   "lesson": "unlock.first_mine.lesson",
+   "story": "unlock.first_mine.story",
+   "cost": [
+    {
+     "item": "timber_beam",
+     "amount": 20
+    },
+    {
+     "item": "nail",
+     "amount": 60
+    },
+    {
+     "item": "rope",
+     "amount": 8
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "charcoal"
+    ],
+    "machines": [
+     "mine_head_1",
+     "foresters_lodge"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.first_mine.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "mine_head_1",
+       "amount": 1
+      },
+      {
+       "kind": "join",
+       "from": "horse_mill",
+       "to": [
+        "mine_head_1"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "unlock.first_mine.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "horse_mill",
+       "amount": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "moving_goods",
+   "lesson": "unlock.moving_goods.lesson",
+   "story": "unlock.moving_goods.story",
+   "cost": [
+    {
+     "item": "plank",
+     "amount": 80
+    },
+    {
+     "item": "iron_strap",
+     "amount": 20
+    },
+    {
+     "item": "rope",
+     "amount": 16
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "wet_brick",
+     "cut_stone"
+    ],
+    "transports": [
+     "belt_1"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.moving_goods.task_1",
+     "done_when": [
+      {
+       "kind": "join",
+       "from": "mine_head_1",
+       "to": [
+        "hearth"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "unlock.moving_goods.task_2",
+     "done_when": [
+      {
+       "kind": "join",
+       "from": "hearth",
+       "to": [
+        "shaping_bench"
+       ]
+      },
+      {
+       "kind": "run",
+       "machine": "shaping_bench",
+       "recipe": "nail",
+       "runs": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "flax_and_copper",
+   "lesson": "unlock.flax_and_copper.lesson",
+   "story": "unlock.flax_and_copper.story",
+   "cost": [
+    {
+     "item": "timber_beam",
+     "amount": 40
+    },
+    {
+     "item": "iron_strap",
+     "amount": 30
+    },
+    {
+     "item": "linen_thread",
+     "amount": 60
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "copper_bar"
+    ],
+    "machines": [
+     "mill"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.flax_and_copper.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "mill",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "mill",
+       "recipe": "flax_fibre",
+       "runs": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.flax_and_copper.task_2",
+     "done_when": [
+      {
+       "kind": "join",
+       "from": "mill",
+       "to": [
+        "horse_mill",
+        "chest"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "stone_and_lime",
+   "lesson": "unlock.stone_and_lime.lesson",
+   "story": "unlock.stone_and_lime.story",
+   "cost": [
+    {
+     "item": "cut_stone",
+     "amount": 120
+    },
+    {
+     "item": "wet_brick",
+     "amount": 100
+    },
+    {
+     "item": "plank",
+     "amount": 100
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "quicklime",
+     "brick"
+    ],
+    "machines": [
+     "kiln"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.stone_and_lime.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "kiln",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "kiln",
+       "recipe": "charcoal",
+       "runs": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.stone_and_lime.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "kiln",
+       "amount": 2
+      },
+      {
+       "kind": "run",
+       "machine": "kiln",
+       "recipe": "brick",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "joinery",
+   "lesson": "unlock.joinery.lesson",
+   "story": "unlock.joinery.story",
+   "cost": [
+    {
+     "item": "plank",
+     "amount": 200
+    },
+    {
+     "item": "nail",
+     "amount": 200
+    },
+    {
+     "item": "brick",
+     "amount": 60
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "mortar",
+     "cog_wheel",
+     "pulley",
+     "timber_frame"
+    ],
+    "machines": [
+     "joiner_bench"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.joinery.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "joiner_bench",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "joiner_bench",
+       "recipe": "cog_wheel",
+       "runs": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.joinery.task_2",
+     "done_when": [
+      {
+       "kind": "join",
+       "from": "shaping_bench",
+       "to": [
+        "joiner_bench"
+       ]
+      },
+      {
+       "kind": "make",
+       "item": "cog_wheel",
+       "amount": 50
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "needs": {
+  "recipes": [
+   "brick",
+   "charcoal",
+   "cog_wheel",
+   "copper_bar",
+   "cut_stone",
+   "flax_fibre",
+   "iron_bar",
+   "iron_strap",
+   "linen_thread",
+   "mortar",
+   "nail",
+   "peg",
+   "plank",
+   "pulley",
+   "quicklime",
+   "rope",
+   "timber_beam",
+   "timber_frame",
+   "wet_brick"
+  ],
+  "machines": [
+   "chest",
+   "farmstead",
+   "foresters_lodge",
+   "hearth",
+   "horse_mill",
+   "joiner_bench",
+   "kiln",
+   "mill",
+   "mine_head_1",
+   "shaping_bench"
+  ],
+  "transports": [
+   "belt_1",
+   "shaft_1"
+  ],
+  "structures": [
+   "plank_floor",
+   "timber_door",
+   "timber_post",
+   "timber_stairs",
+   "timber_wall"
+  ],
+  "items": [
+   "barley",
+   "brick",
+   "chaff",
+   "charcoal",
+   "clay",
+   "cog_wheel",
+   "copper_bar",
+   "copper_ore",
+   "cut_stone",
+   "flax",
+   "flax_fibre",
+   "iron_bar",
+   "iron_ore",
+   "iron_strap",
+   "limestone",
+   "linen_thread",
+   "mortar",
+   "nail",
+   "oak_log",
+   "peg",
+   "plank",
+   "pulley",
+   "quicklime",
+   "rope",
+   "sand",
+   "timber_beam",
+   "timber_frame",
+   "wet_brick"
+  ]
+ },
+ "near_the_camp": [
+  "barley_field",
+  "clay_vein",
+  "copper_ore_vein",
+  "flax_field",
+  "iron_ore_vein",
+  "limestone_vein",
+  "oak_log_grove",
+  "sand_vein"
+ ]
+}
