@@ -101,6 +101,8 @@ def ports(size, si, li, so, lo, shaft):
     return out
 # Each tier is paid in the materials it shows: iron-bound oak and brick; carved stone and bronze; gilding and stained glass; blue enamel and moving planets.
 TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 20 iron_strap, 10 brick_panel"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 4 vault_rib, 10 bronze_valve"),("Striking",4,220,290,"striking_heart","20 crucible_steel, 4 gear_train, 4 gilded_panel, 2 stained_panel"),("Star",5,300,440,"star_heart","20 damask_steel, 10 jewel_bearing, 10 enamel, 2 planet_arm")]
+# Engines: name, stage, force %, fuel and water %, cost.
+ENGINE_TIERS = [("Pumped",3,170,150,"20 steel_frame, 20 piston_pump, 20 bronze_valve"),("Striking",4,240,200,"30 steel_frame, 60 crucible_steel, 10 clock_movement"),("Star",5,340,270,"40 steel_frame, 80 damask_steel, 40 jewel_bearing, 20 brass_mirror")]
 machines = []
 for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     x = dict(x); shaft = x.pop("shaft", "out" if kind == "generator" else "in" if w else None)
@@ -111,6 +113,9 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     if kind in ("crafter","extractor") and w: e["speed_curve"] = CURVE
     if kind in ("crafter","extractor"):  # better tiers, each run by a key part
         e["tiers"] = [{"name":f"{t} {name}","stage":SID[n-1],"speed_pct":sp,"power_pct":pw,"build_cost":parts(c),"key_part":k} for t,n,sp,pw,k,c in TIERS if n > st]
+        if not e["tiers"]: del e["tiers"]
+    if kind == "generator" and "fuels" in x and i != "horse_mill":   # engines are rebuilt with better materials. No key part: a raid must never stop a whole factory
+        e["tiers"] = [{"name":f"{t} {name}","stage":SID[n-1],"speed_pct":sp,"power_pct":fu,"build_cost":parts(c)} for t,n,sp,fu,c in ENGINE_TIERS if n > st]
         if not e["tiers"]: del e["tiers"]
     machines.append(e)
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
@@ -152,7 +157,7 @@ for sec, c, n in rows("alternates.txt"):
 
 T = [] # id,name,stage,kind,rate field+value,cost,extra
 def tr(i,name,st,kind,cost,**k): T.append({"id":i,"name":name,"stage":SID[st-1],"kind":kind,"build_cost":parts(cost),**k})
-B = [("Rope Belt",1,60,"1 plank, 1 rope"),("Roller Belt",1,120,"1 belt_roller, 1 woven_belting"),("Steel Belt",2,240,"1 steel_plate, 1 belt_roller"),("Chain Belt",3,400,"1 leather_belting, 1 iron_chain, 1 steel_plate"),("Bronze-Link Belt",4,600,"1 crucible_steel, 1 bronze_bearing, 1 leather_belting"),("Master Belt",5,1200,"1 damask_steel, 1 jewel_bearing, 1 leather_belting")]
+B = [("Rope Belt",1,60,"1 plank, 1 rope"),("Roller Belt",1,100,"1 belt_roller, 1 woven_belting"),("Steel Belt",2,150,"1 steel_plate, 1 belt_roller"),("Chain Belt",3,300,"1 leather_belting, 1 iron_chain, 1 steel_plate"),("Bronze-Link Belt",4,400,"1 crucible_steel, 1 bronze_bearing, 1 leather_belting"),("Master Belt",5,600,"1 damask_steel, 1 jewel_bearing, 1 leather_belting")]
 for n,(nm,st,r,cost) in enumerate(B,1):
     tr(f"belt_{n}",nm,st,"belt",cost,per_min=r,max_length_cm=5000,max_slope_pct=65,cost_per_cm=200)
     tr(f"lift_{n}",nm.replace("Belt","Lift"),st,"lift",cost,per_min=r,max_length_cm=4500,cost_per_cm=200)

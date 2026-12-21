@@ -112,7 +112,7 @@ item.fine_cutter.description | A thin blade that wastes nothing. Every so often 
 item.thick_lining.description | Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
 item.strong_draught.description | More air, more fire, more speed. Also more slag, so have a plan for it.
 item.fine_sieve.description | Catches what the vat would waste. Now and then a batch costs nothing, but it drains slowly.
-item.quick_paddle.description | Stirs a vat faster than any cook. It wants more force in return.
+item.quick_paddle.description | Geared paddles that stir a vat faster than any cook. They want more force in return.
 item.strong_yoke.description | Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
 item.light_yoke.description | For places with little force. The mine gives less, but it hardly needs turning.
 item.brisk_gears.description | Small wheel on big wheel. The whole machine runs faster and eats more force.
@@ -153,7 +153,7 @@ structure.palisade.description | Pointed logs in a row. Stops the curious and sl
 structure.brick_wall.description | Brick and mortar. It holds as long as its Wall Store is fed.
 # ---- moving goods and force
 transport.belt_1.description | Rope and boards. Slow, but it never gets tired.
-transport.belt_2.description | Runs on rollers and carries twice as much as a rope belt.
+transport.belt_2.description | Runs on rollers and carries a good deal more than a rope belt.
 transport.belt_3.description | Steel plates under a wide band. For lines that outgrew everything else.
 transport.lift_1.description | A belt that goes straight up. Build your next floor on top.
 transport.lift_2.description | A faster lift, to match a roller belt.

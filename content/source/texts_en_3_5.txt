@@ -61,7 +61,7 @@ item.ring_of_pumps.description | Pumps and lead pipes for a town fountain. All t
 item.pumped_heart.description | The second key part, built around a Geared Heart. It beats harder, and so do the hearts of those who want it.
 # ---- lanterns and alarms
 item.lamp_wick.description | Linen thread dipped in wax. It burns slowly and lets the oil do the work.
-item.oil_lantern.description | Glass, bronze and a small flame on a chain. Now you can work nights as well, congratulations.
+item.oil_lantern.description | Glass held in lead, bronze and a small flame. Now you can work nights as well, congratulations.
 item.iron_wire.description | Iron pulled thin. Good for traps, and for fences that keep geese in.
 item.hand_bell.description | A little bronze bell, cast in sand. It has only one thing to say, but it says it clearly.
 item.tripwire_set.description | Wire, posts and bells in one bundle. Stretch it where nobody ought to be walking.
@@ -181,7 +181,7 @@ item.brass_screw.description | Smaller than a nail and much better behaved. It c
 # ---- bells
 item.bell_mould.description | Clay around a bell made of wax. The wax runs out, the metal runs in, and the mould is gone.
 item.bronze_bell.description | Fresh from the mould and still warm. It can't ring yet, but it's thinking about it.
-item.bell_clapper.description | An iron tongue on a leather strap. The bell has a voice, and this gives it something to say.
+item.bell_clapper.description | An iron tongue on a woven strap. The bell has a voice, and this gives it something to say.
 item.bell_headstock.description | The strong beam a bell swings from. Skip the bearings and the whole town hears the squeak.
 item.hung_bell.description | Bell, clapper, beam and rope, ready for a tower. The old ones out in the ruins hang dead still.
 item.carillon.description | A row of bells that plays by itself. The neighbours will know the tune by heart.
@@ -194,7 +194,7 @@ item.surgeon_kit.description | Tools, clean bandages, salve and something for th
 # ---- marble
 item.marble_slab.description | Marble sawn flat. The dust gets everywhere, so you may as well use it.
 item.marble_dust.description | White powder from every cut. Burn it and it turns into quicklime.
-item.marble_column.description | Slabs around a steel core, standing on lead. It looks ancient from the first day.
+item.marble_column.description | Marble slabs around a brick core, standing on lead. It looks ancient from the first day.
 item.marble_statue.description | A figure cut from one block. The rest of the block is now dust.
 item.choir_screen.description | Columns, statues, gold and lanterns in one long wall. Made for standing in front of quietly.
 # ---- clockwork
@@ -210,7 +210,7 @@ item.clock_weight.description | Lead in a brass case, hung on a line. Gravity do
 item.count_wheel.description | A notched wheel that knows how often to strike. It counts to twelve and starts again.
 item.strike_hammer.description | A small steel hammer on an oak handle. It has one job, every hour.
 item.strike_train.description | The part of a clock that makes noise. Wheels count, hammers fall, and everyone wakes up.
-item.enamel.description | Blue glass and silver melted into a hard, bright skin. It never fades.
+item.enamel.description | Blue glass, silver and a line of soot, melted into a hard, bright skin. It never fades.
 item.clock_dial.description | A round enamel face behind glass. Finally, the clock can tell you what it knows.
 item.clock_case.description | Carved oak with gilt corners. Keeps dust out and makes the clock look rich.
 item.mechanical_clock.description | It ticks, it strikes, and it doesn't say seven minutes to twelve. People come from far away just to look at it.
@@ -360,7 +360,7 @@ item.orbit_ring.description | A wide electrum ring. One planet will travel along
 item.engraved_ring.description | An orbit ring with marks bitten into it by king's water. The wax decides where.
 item.epicycle_gear.description | A little wheel that rides on a bigger one. Planets take detours, and this explains them.
 item.deferent_arm.description | A long arm with a small wheel at the end. It carries the wandering stars on their rounds.
-item.planet_sphere.description | A blank enamel ball with a gold skin. It hasn't been told yet which planet it is.
+item.planet_sphere.description | A blank enamel ball under a coat of gold. It hasn't been told yet which planet it is.
 item.planet_arm.description | A sphere, a ring and a jewelled joint. It moves so slowly that you must trust it.
 # ---- seven lights
 item.sun_sphere.description | A golden sphere with a lamp inside. Everything else in the clock is arranged around its pride.
@@ -389,7 +389,7 @@ item.silk_robe.description | Purple silk, silver thread and an amber clasp. The 
 item.automaton_figure.description | Joints, cams, face and robe. It bows at the right moment and never forgets its part.
 item.voice_pipe.description | A small pipe with its own bellows. It does one voice, and does it loudly.
 item.crowing_cock.description | A gilt rooster that flaps and crows at noon. It has been waiting for noon for a very long time.
-item.chime_drum.description | A drum full of pegs. As it turns, each peg plucks a note at just the right time.
+item.chime_drum.description | A barrel full of pegs. As it turns, each peg strikes a note at just the right time.
 # ---- the great movement
 item.balance_rod.description | Steel and brass that answer heat and cold in turn. Summer or winter, it swings the same.
 item.even_force_drive.description | It gives the clock the same small push every time, however the spring feels today.

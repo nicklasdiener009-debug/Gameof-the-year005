@@ -6,3 +6,6 @@
 - 2026-12-21: No part for a machine slot may win more than 75% of the time in its slot, and none may be without a downside. `content/setups.py` fails otherwise.
 - 2026-12-21: The story is told in notebook pages, one per unlock, plus a goal and an ending per stage (`content/source/story_en.txt`). It never explains a rule of the game; the lesson does that, so a player can skip the story and miss nothing they need.
 - 2026-12-21: A better machine tier costs the materials it shows. The third tier is bronze, because brass is first made in stage 4.
+- 2026-12-21: Belts carry 60, 100, 150, 300, 400 and 600 a minute. Slower belts make players split and rebuild lines more often, goods stay readable, and fewer pieces move at once.
+- 2026-12-21: Engines get better tiers without a key part, so stealing one thing never takes the force from a whole factory.
+- 2026-12-21: A tier of an engine reads `speed_pct` as its force and `power_pct` as its use of fuel and water, both compared with the plain engine.

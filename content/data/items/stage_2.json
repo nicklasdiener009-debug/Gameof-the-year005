@@ -52,7 +52,7 @@
   {"id": "brisk_gears", "name": "Brisk Gears", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 97},
   {"id": "patient_gears", "name": "Patient Gears", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 60},
   {"id": "greased_drive", "name": "Greased Drive", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 67},
-  {"id": "strong_yoke", "name": "Strong Yoke", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 46},
+  {"id": "strong_yoke", "name": "Strong Yoke", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 57},
   {"id": "light_yoke", "name": "Light Yoke", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 84},
   {"id": "thick_lining", "name": "Thick Lining", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 89},
   {"id": "strong_draught", "name": "Strong Draught", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 47},
