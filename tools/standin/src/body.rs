@@ -15,9 +15,13 @@ pub struct Input {
 const WALK: i32 = 5000;
 const SPRINT: i32 = 8500;
 const JUMP: i32 = 7300;
-/// Change of speed in one step.
-const GRIP: i32 = 900;
-const AIR: i32 = 180;
+/// Each step the speed goes this part of the way to the wanted one, so walking starts and
+/// ends softly, but at least and at most by the amounts next to it.
+const GRIP: (i32, i32, i32) = (7, 90, 480);
+const AIR: (i32, i32, i32) = (30, 30, 180);
+/// Steps in which a jump still counts: pressed just before landing, or just after an edge.
+const EARLY: u8 = 7;
+const LATE: u8 = 6;
 const FALL: i32 = 370;
 const FASTEST_FALL: i32 = 40_000;
 /// Walks up this without jumping, and stays on the ground going down it.
@@ -33,6 +37,9 @@ pub struct Body {
     pub turn: u16,
     /// What is left of a millimetre, in sixtieths.
     rest: Pos,
+    /// Steps left in which a wish to jump holds, and since leaving the ground by walking.
+    wish: u8,
+    edge: u8,
 }
 
 pub fn shape(pos: Pos) -> Box3 {
@@ -47,7 +54,7 @@ fn hits(solids: &dyn Solids, area: &Box3) -> bool {
 
 impl Body {
     pub fn at(pos: Pos) -> Self {
-        Self { pos, speed: Pos::default(), on_ground: true, turn: 0, rest: Pos::default() }
+        Self { pos, speed: Pos::default(), on_ground: true, turn: 0, rest: Pos::default(), wish: 0, edge: 0 }
     }
 
     pub fn step(&mut self, input: &Input, ground: &dyn Ground, solids: &dyn Solids) {
@@ -58,18 +65,22 @@ impl Body {
         let top = i64::from(if input.sprint && input.forward > 0 { SPRINT } else { WALK });
         let want = |v: i64| (v * top / long / i64::from(UNIT)) as i32;
         let (wx, wz) = (want(r * c + f * s), want(f * c - r * s));
-        let grip = if self.on_ground { GRIP } else { AIR };
+        let (part_of, least, most) = if self.on_ground { GRIP } else { AIR };
         // Towards the wanted speed in a straight line, so turning never speeds up.
         let (dx, dz) = (wx - self.speed.x, wz - self.speed.z);
         let gap = ff_base::isqrt((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u128) as i64;
+        let grip = (gap / i64::from(part_of)).clamp(i64::from(least), i64::from(most)) as i32;
         let part = |d: i32| if gap <= i64::from(grip) { d } else { (i64::from(d) * i64::from(grip) / gap) as i32 };
         if self.on_ground || r != 0 || f != 0 {
             self.speed.x += part(dx);
             self.speed.z += part(dz);
         }
-        if self.on_ground && input.jump {
-            self.speed.y = JUMP;
+        self.wish = if input.jump { EARLY } else { self.wish.saturating_sub(1) };
+        self.edge = if self.on_ground { LATE } else { self.edge.saturating_sub(1) };
+        if self.wish > 0 && self.edge > 0 {
+            (self.speed.y, self.rest.y) = (JUMP, 0);
             self.on_ground = false;
+            (self.wish, self.edge) = (0, 0);
         }
 
         let take = |rest: &mut i32, speed: i32| {

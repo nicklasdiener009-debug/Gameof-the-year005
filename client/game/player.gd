@@ -1,8 +1,7 @@
 extends Node3D
 ## My own eyes and hands: turns keys and mouse into wishes.
 
-const LOOK := 0.0022
-const EYES := 1.65
+const EYES := 1.66
 
 ## False while a screen has the mouse. Then the body stands still.
 var in_control := true:
@@ -15,8 +14,7 @@ var yaw := 0.0
 var pitch := 0.0
 
 var _filming := false
-var _height := 0.0
-var _bob := 0.0
+var _eyes := Eyes.new()
 
 @onready var camera: Camera3D = $Camera
 @onready var hands: Node3D = $Hands
@@ -24,6 +22,8 @@ var _bob := 0.0
 
 func _ready() -> void:
 	_filming = Engine.get_write_movie_path() != "" or DisplayServer.get_name() == "headless"
+	if not _filming:
+		Comfort.fetch()
 	in_control = true
 	Core.updated.connect(_on_frame)
 
@@ -39,7 +39,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		hands.call("wait_for_release")
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		turn_by(-motion.relative.x * LOOK, -motion.relative.y * LOOK)
+		var by := -motion.relative * Comfort.mouse_speed
+		turn_by(by.x, -by.y if Comfort.mouse_upside_down else by.y)
+	if event.is_action_pressed("camera_motion"):
+		Comfort.camera_motion = 0.0 if Comfort.camera_motion > 0.0 else 1.0
+		if not _filming:
+			Comfort.keep()
+		hands.call("say", "Camera movement on" if Comfort.camera_motion > 0.0 else "Camera movement off")
 
 
 func turn_by(sideways: float, up: float) -> void:
@@ -55,16 +61,11 @@ func _on_frame(frame: CoreFrame) -> void:
 	Core.walk(way.x, way.y, yaw, in_control and Input.is_action_pressed("jump"),
 			in_control and Input.is_action_pressed("sprint"))
 
-	# Steps of stairs come at once; the eyes follow smoothly, but not in a jump or fall.
-	if frame.on_ground and absf(frame.feet.y - _height) < 1.0:
-		_height = lerpf(_height, frame.feet.y, 1.0 - exp(-18.0 * delta))
-	else:
-		_height = frame.feet.y
-	var speed := Vector2(frame.velocity.x, frame.velocity.z).length()
-	_bob = fmod(_bob + speed * delta * 1.7, TAU) if frame.on_ground else _bob
-	var sway := sin(_bob * 2.0) * 0.022 * minf(speed / 5.0, 1.0)
-	camera.position = Vector3(frame.feet.x, _height + EYES + sway, frame.feet.z)
-	camera.rotation = Vector3(pitch, yaw, 0.0)
-	var wide := 84.0 if speed > 6.0 else 78.0
-	camera.fov = lerpf(camera.fov, wide, 1.0 - exp(-8.0 * delta))
+	var ahead := Basis(Vector3.UP, yaw)
+	_eyes.motion = Comfort.camera_motion
+	_eyes.follow(frame.feet, frame.velocity, frame.on_ground, frame.velocity.dot(ahead.x), delta)
+	var place := Vector3(frame.feet.x, _eyes.height + EYES + _eyes.sway.y, frame.feet.z)
+	camera.position = place + ahead.x * _eyes.sway.x
+	camera.rotation = Vector3(pitch, yaw, _eyes.tilt)
+	camera.fov = Comfort.view + 6.0 * _eyes.haste
 	hands.call("follow", camera, in_control)

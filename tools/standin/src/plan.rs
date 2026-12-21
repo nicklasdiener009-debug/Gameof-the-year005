@@ -71,7 +71,7 @@ fn boxes(content: &Content, shape: &Shape, each: &mut dyn FnMut(&Box3)) {
     if !name.contains("stairs") {
         return each(&bounds(content, shape));
     }
-    const STEPS: i32 = 10;
+    const STEPS: i32 = 20;
     for i in 0..STEPS {
         let middle = Pos::new(0, all.y * i / STEPS, all.z * (2 * i + 1) / (2 * STEPS) - all.z / 2);
         let step = Pos::new(all.x, all.y / STEPS, all.z / STEPS);

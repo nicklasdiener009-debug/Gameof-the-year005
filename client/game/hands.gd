@@ -110,7 +110,7 @@ func _keys() -> void:
 	if Input.is_action_just_pressed("build_rotate"):
 		Core.rotate_held(-1 if Input.is_action_pressed("sprint") else 1)
 	if Input.is_action_just_pressed("build_grid"):
-		_say("Fine grid" if Core.toggle_fine() else "Normal grid")
+		say("Fine grid" if Core.toggle_fine() else "Normal grid")
 	if Input.is_action_just_pressed("build_cancel") and kind != "":
 		if not Core.back():
 			hold("")
@@ -123,7 +123,7 @@ func _mouse(ghost: Dictionary, entity: int) -> void:
 		if ghost.ok:
 			Core.click()
 		else:
-			_say(WHY.get(ghost.get("why", ""), "Not possible here"))
+			say(WHY.get(ghost.get("why", ""), "Not possible here"))
 	if Input.is_action_just_pressed("interact") and entity != 0 and kind == "":
 		used.emit(entity)
 	if Input.is_action_just_pressed("build_pick") and entity != 0:
@@ -145,7 +145,7 @@ func _mouse(ghost: Dictionary, entity: int) -> void:
 				if ghost.ok:
 					Core.click()
 				else:
-					_say(WHY.get(ghost.why, "Not possible here"))
+					say(WHY.get(ghost.why, "Not possible here"))
 		_marked = marked
 	_bar.visible = _removing > 0.0
 	_bar.value = _removing / REMOVE_AFTER
@@ -227,7 +227,7 @@ func _help(ghost: Dictionary) -> void:
 	_hint.text = text
 
 
-func _say(text: String) -> void:
+func say(text: String) -> void:
 	_hint.text = text
 	_said_until = Time.get_ticks_msec() + 1200.0
 
@@ -235,7 +235,7 @@ func _say(text: String) -> void:
 func _on_frame(frame: CoreFrame) -> void:
 	for event in frame.events:
 		if event.what == "refused":
-			_say(WHY.get(event.why, "Not possible here"))
+			say(WHY.get(event.why, "Not possible here"))
 
 
 func _light_slot(new_kind: String, new_id: String) -> void:
