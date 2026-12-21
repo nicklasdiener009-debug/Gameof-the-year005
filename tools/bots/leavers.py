@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bots that drop out at the worst moments and come back, in a simulated bad network.
 
-    python3 leavers.py ../../content/data              every command, every moment, about a minute
+    python3 leavers.py ../../content/data              every command, every moment, about half a minute
+    python3 leavers.py ../../content/data --crowd      25 players in one world, about a minute
 
 Each worker runs a small workshop, using every command the stand-in knows. A crash forgets
 everything: the bot comes back with a new client that knows only its name and key, looks at the
@@ -13,6 +14,7 @@ world and carries on. Afterwards four things must hold:
 """
 import argparse
 import heapq
+import random
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -158,8 +160,10 @@ class Seat:
         if self.worker.sent > self.counted:
             self.counted = self.worker.sent
             self.kinds[self.worker.now] += 1
-            if self.crashes and self.crashes[0][:2] == (self.worker.now, self.kinds[self.worker.now]):
-                delay = self.crashes.pop(0)[2]
+            planned = next((c for c in self.crashes if c[:2] == (self.worker.now, self.kinds[self.worker.now])), None)
+            if planned:
+                self.crashes.remove(planned)
+                delay = planned[2]
                 self.crash_at = now + max(0.0, delay)
                 if delay < 0:
                     self.crash(now)
@@ -249,10 +253,19 @@ def sweep(folder, profile, seed, broken=(), away_s=1.0):
     return wrong, {**total, "crashes planned": len(cases), "slowest return (s)": round(back, 2)}
 
 
-def sweeps(folder, profiles, seed):
-    """[(profile, result of sweep)], several at the same time."""
+def sweeps(folder, profiles, seed, what=sweep):
+    """[(profile, result)], several at the same time."""
     with ProcessPoolExecutor(4) as pool:
-        return list(zip(profiles, pool.map(sweep, [folder] * len(profiles), profiles, [seed] * len(profiles))))
+        return list(zip(profiles, pool.map(what, [folder] * len(profiles), profiles, [seed] * len(profiles))))
+
+
+def crowd(folder, profile, seed, players=25, crashes=6):
+    """Many players in one world, each crashing at several random moments."""
+    data, rng = tables(folder), random.Random(seed)
+    often = [c for c in COMMANDS if c not in ("SetRecipe", "BuyUnlock")]     # these may come only once in a game
+    cases = [(c, n) for c in often for n in (1, 2)]
+    plans = [[(c, n, rng.choice(list(MOMENTS.values()))) for c, n in rng.sample(cases, crashes)] for _ in range(players)]
+    return run(data, plans, profile, seed, away_s=rng.uniform(0.05, 3))
 
 
 def main():
@@ -260,9 +273,10 @@ def main():
     ap.add_argument("content")
     ap.add_argument("--profiles", default="good,home,mobile,awful")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--crowd", action="store_true", help="25 players in one world, each crashing six times")
     o = ap.parse_args()
     bad = 0
-    for name, (wrong, numbers) in sweeps(o.content, o.profiles.split(","), o.seed):
+    for name, (wrong, numbers) in sweeps(o.content, o.profiles.split(","), o.seed, crowd if o.crowd else sweep):
         print(name, numbers)
         for w in wrong[:10]:
             print("  WRONG", w)

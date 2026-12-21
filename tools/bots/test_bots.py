@@ -4,9 +4,10 @@ import json
 import pytest
 from brain import StageBot
 from client import LocalClient, play
-from leavers import run, small_world, sweeps
+from leavers import crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
+from record import Recorder, content_hash, replay, state_hash
 from standin import ASSUMED, TICKS, World
 from udp import play_one, serve
 
@@ -80,6 +81,17 @@ def test_the_same_game_twice(data):
     assert a == b
 
 
+def test_a_recorded_game_ends_the_same(data, content):
+    world = Recorder(data)
+    play(world, [StageBot(LocalClient(world, "bot"), data, "settlement").run()], HOUR)
+    game = {"format": 1, "content": content_hash(content), "players": ["bot"], "end_tick": world.tick, "commands": world.log}
+    assert state_hash(replay(content, game)) == state_hash(world)
+    assert state_hash(replay(content, game, every=777, look=lambda w: None)) == state_hash(world)
+    # And the comparison notices one missing command.
+    game["commands"] = game["commands"][:-1]
+    assert state_hash(replay(content, game)) != state_hash(world)
+
+
 @pytest.mark.slow
 def test_the_whole_first_stage(data):
     world, bot, finished = game(data, 40)
@@ -93,6 +105,12 @@ def test_every_command_at_every_moment(content):
         assert not wrong, name
         assert numbers["lives"] == 2 * numbers["crashes planned"], name        # every planned crash happened
         assert numbers["slowest return (s)"] < 5, name
+
+
+@pytest.mark.slow
+def test_25_players_who_all_crash_six_times(content):
+    for name, (wrong, numbers) in sweeps(content, ["home", "mobile", "awful"], 1, crowd):
+        assert not wrong and numbers["back_s"] < 5, name
 
 
 CRASHES = [[("Place", 2, 0.06), ("Take", 1, 0.2)], [("Mine", 1, 0.06), ("Put", 1, 0.2)], [("Deliver", 1, 0.06)], [("CraftByHand", 1, 0.0)]]
@@ -116,8 +134,9 @@ def test_real_sockets_and_a_crash(data):
     async def go():
         world = small_world(data, 2, rounds=2, extra={"barley": 48, "oak_log": 24})
         server = NetServer(world, {"key0": "worker0", "key1": "worker1"})
-        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 47111), speed=5))
-        relay = Relay(("127.0.0.1", 47111), load_profile("good"), 1)
+        ready = asyncio.get_running_loop().create_future()
+        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 0), 5, ready))         # any free port
+        relay = Relay(await ready, load_profile("good"), 1)
         address = await relay.start(("127.0.0.1", 0))
         other = asyncio.create_task(play_one(data, address, 1, 1))
         victim = asyncio.create_task(play_one(data, address, 0, 1))
