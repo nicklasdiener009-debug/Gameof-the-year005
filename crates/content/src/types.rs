@@ -20,6 +20,8 @@ pub struct Item {
     pub stack: u32,
     pub stage: StageId,
     pub raw: bool,
+    /// What the market pays for one piece; 0 = it doesn't take this.
+    pub value: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -149,6 +151,8 @@ pub struct Structure {
 pub struct Resource {
     pub id: String,
     pub item: ItemId,
+    /// Every region has it. The others lie in some regions only.
+    pub basic: bool,
     pub purity_pct: Vec<u16>,
 }
 
@@ -179,6 +183,13 @@ pub struct Unlock {
     pub machines: Vec<MachineId>,
     pub transports: Vec<TransportId>,
     pub structures: Vec<StructureId>,
+}
+
+impl Unlock {
+    /// Paid for with goods. The others are there from the start or found.
+    pub fn is_bought(&self) -> bool {
+        matches!(self.how, How::Milestone | How::Research)
+    }
 }
 
 /// Everything from the content folder. An id is the place in its list.
@@ -217,4 +228,24 @@ lookup! {
     resources, resource, find_resource, ResourceId, Resource;
     stages, stage, find_stage, StageId, Stage;
     unlocks, unlock, find_unlock, UnlockId, Unlock;
+}
+
+impl Content {
+    /// The text ids behind the numbers, for the `names` section of a save.
+    pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
+        macro_rules! ids {
+            ($($id:ident $list:ident),*) => {
+                BTreeMap::from([$(($id::KIND, self.$list.iter().map(|e| e.id.clone()).collect())),*])
+            };
+        }
+        ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
+            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks)
+    }
+
+    /// How to read numbers that were written with the names `old`.
+    pub fn renumber(&self, old: &BTreeMap<u8, Vec<String>>) -> ff_base::Renumber {
+        let today = self.names();
+        let find = |kind: &u8, name: &String| today.get(kind)?.binary_search(name).ok().map(|i| i as u16);
+        ff_base::Renumber(old.iter().map(|(k, list)| (*k, list.iter().map(|n| find(k, n)).collect())).collect())
+    }
 }

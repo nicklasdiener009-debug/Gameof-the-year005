@@ -1,110 +1,228 @@
 {
-  "note": "Not confirmed. How much a crate is worth, in player-minutes of factory work at the average pace of the stage. A loot tier is the loot_tier of a building on the expedition map. Goods pay about a third of factory time; the world area's survey maps and drawings carry the rest.",
-  "crate_minutes": {
-    "1": 0.6,
-    "2": 1.2,
-    "3": 1.8,
-    "4": 3,
-    "5": 4.2
+ "note": "Not confirmed. How much a crate is worth, in player-minutes of factory work at the average pace of the stage. A loot tier is the loot_tier of a building on the expedition map. Goods pay about a third of factory time; the world area's survey maps and drawings carry the rest.",
+ "crate_minutes": {
+  "1": 0.6,
+  "2": 1.2,
+  "3": 1.8,
+  "4": 3,
+  "5": 4.2
+ },
+ "recipe_chance_pct": {
+  "1": 0,
+  "2": 2,
+  "3": 6,
+  "4": 15,
+  "5": 35
+ },
+ "bag_crates": 6,
+ "preparation_min": 5,
+ "routes": [
+  {
+   "name": "quick edge run",
+   "minutes": 10,
+   "crates": [
+    1,
+    1,
+    2,
+    2
+   ],
+   "success_pct": 75
   },
-  "recipe_chance_pct": {
-    "1": 0,
-    "2": 2,
-    "3": 6,
-    "4": 15,
-    "5": 35
+  {
+   "name": "usual run to the middle",
+   "minutes": 20,
+   "crates": [
+    2,
+    2,
+    3,
+    3,
+    4
+   ],
+   "success_pct": 50
   },
-  "bag_crates": 6,
-  "preparation_min": 5,
-  "routes": [
-    {
-      "name": "quick edge run",
-      "minutes": 10,
-      "crates": [
-        1,
-        1,
-        2,
-        2
-      ],
-      "success_pct": 75
-    },
-    {
-      "name": "usual run to the middle",
-      "minutes": 20,
-      "crates": [
-        2,
-        2,
-        3,
-        3,
-        4
-      ],
-      "success_pct": 50
-    },
-    {
-      "name": "down to the crypt",
-      "minutes": 25,
-      "crates": [
-        3,
-        3,
-        4,
-        4,
-        5,
-        5
-      ],
-      "success_pct": 35
-    }
-  ],
-  "skilled_success_pct": [
-    90,
-    70,
-    55
-  ],
-  "target_pct_of_factory_time": [
-    12,
-    25
-  ],
-  "skilled_max_pct": 35,
-  "part_chance_pct": {
-    "1": 0,
-    "2": 2,
-    "3": 5,
-    "4": 10,
-    "5": 20
-  },
-  "plan_chance_pct": {
-    "1": 0,
-    "2": 0,
-    "3": 3,
-    "4": 8,
-    "5": 20
-  },
-  "treatment_chance_pct": {
-    "1": 25,
-    "2": 25,
-    "3": 20,
-    "4": 15,
-    "5": 10
-  },
-  "maps": {
-    "note": "Each expedition map has its own strength. A chance is multiplied by this, in percent; what is not named stays at 100.",
-    "abbey": {
-      "recipe": 200,
-      "treatment": 150,
-      "special_raw": 50,
-      "machine_part": 50
-    },
-    "salt_mine": {
-      "key_part": 250,
-      "special_raw": 150,
-      "machine_part": 150,
-      "recipe": 50
-    },
-    "kings_road": {
-      "special_raw": 250,
-      "plan": 250,
-      "treatment": 100,
-      "key_part": 0,
-      "recipe": 50
-    }
+  {
+   "name": "down to the crypt",
+   "minutes": 25,
+   "crates": [
+    3,
+    3,
+    4,
+    4,
+    5,
+    5
+   ],
+   "success_pct": 35
   }
+ ],
+ "skilled_success_pct": [
+  90,
+  70,
+  55
+ ],
+ "target_pct_of_factory_time": [
+  12,
+  25
+ ],
+ "skilled_max_pct": 35,
+ "part_chance_pct": {
+  "1": 0,
+  "2": 2,
+  "3": 5,
+  "4": 10,
+  "5": 20
+ },
+ "plan_chance_pct": {
+  "1": 0,
+  "2": 0,
+  "3": 3,
+  "4": 8,
+  "5": 20
+ },
+ "treatment_chance_pct": {
+  "1": 25,
+  "2": 25,
+  "3": 20,
+  "4": 15,
+  "5": 10
+ },
+ "maps": {
+  "note": "Each expedition map has its own strength. A chance is multiplied by this, in percent; what is not named stays at 100.",
+  "abbey": {
+   "recipe": 200,
+   "treatment": 150,
+   "special_raw": 50,
+   "machine_part": 50,
+   "paper": 130,
+   "weapon": 100
+  },
+  "salt_mine": {
+   "key_part": 250,
+   "special_raw": 150,
+   "machine_part": 150,
+   "recipe": 50,
+   "paper": 100,
+   "weapon": 80
+  },
+  "kings_road": {
+   "special_raw": 250,
+   "plan": 250,
+   "treatment": 100,
+   "key_part": 0,
+   "recipe": 50,
+   "paper": 80,
+   "weapon": 150
+  }
+ },
+ "special_raw_chance_pct": {
+  "1": 0,
+  "2": 15,
+  "3": 20,
+  "4": 15,
+  "5": 10
+ },
+ "paper_chance_pct": {
+  "note": "A survey map or a master's drawing, half of each.",
+  "1": 3,
+  "2": 6,
+  "3": 12,
+  "4": 20,
+  "5": 30
+ },
+ "weapon_chance_pct": {
+  "1": 12,
+  "2": 14,
+  "3": 14,
+  "4": 16,
+  "5": 22
+ },
+ "weapon_colours": [
+  "worn",
+  "forged",
+  "fine",
+  "masterwork",
+  "royal"
+ ],
+ "weapon_colour_pct": {
+  "1": [
+   70,
+   30,
+   0,
+   0,
+   0
+  ],
+  "2": [
+   35,
+   50,
+   15,
+   0,
+   0
+  ],
+  "3": [
+   0,
+   45,
+   45,
+   10,
+   0
+  ],
+  "4": [
+   0,
+   15,
+   53,
+   29,
+   3
+  ],
+  "5": [
+   0,
+   0,
+   40,
+   46,
+   14
+  ]
+ },
+ "weapon_kinds_pct": {
+  "sword": 55,
+  "axe": 45
+ },
+ "crates_per_place": {
+  "1": 3,
+  "2": 4,
+  "3": 4,
+  "4": 5,
+  "5": 6
+ },
+ "commission": {
+  "note": "Picked before leaving: one kind of thing is this much more likely in every crate this player opens.",
+  "kinds": [
+   "recipe",
+   "plan",
+   "key_part",
+   "machine_part",
+   "special_raw",
+   "treatment",
+   "paper",
+   "weapon"
+  ],
+  "chance_pct": 150
+ },
+ "wagons": [
+  {
+   "name": "first",
+   "tier": 5,
+   "crates": 4,
+   "sure": "paper"
+  },
+  {
+   "name": "second",
+   "tier": 5,
+   "crates": 4,
+   "sure": "weapon",
+   "key_part_chance_pct": 12
+  },
+  {
+   "name": "third",
+   "tier": 5,
+   "crates": 4,
+   "sure": "special_raw"
+  }
+ ]
 }

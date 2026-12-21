@@ -10,13 +10,28 @@ mod types;
 
 pub use types::*;
 
-ff_base::id! {
-    ItemId(u16);
-    RecipeId(u16);
-    MachineId(u16);
-    TransportId(u16);
-    StructureId(u16);
-    ResourceId(u16);
-    StageId(u16);
-    UnlockId(u16);
+/// Content ids know their kind, so a save made with other content can be read.
+macro_rules! content_ids {
+    ($($name:ident $kind:literal;)*) => {$(
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+        pub struct $name(pub u16);
+        impl $name { pub const KIND: u8 = $kind; }
+        impl ff_base::Wire for $name {
+            fn put(&self, out: &mut Vec<u8>) { self.0.put(out) }
+            fn get(r: &mut ff_base::Reader) -> Result<Self, ff_base::Bad> {
+                let number = u16::get(r)?;
+                Ok(Self(r.content_id($kind, number)?))
+            }
+        }
+    )*};
+}
+content_ids! {
+    ItemId 1;
+    RecipeId 2;
+    MachineId 3;
+    TransportId 4;
+    StructureId 5;
+    ResourceId 6;
+    StageId 7;
+    UnlockId 8;
 }

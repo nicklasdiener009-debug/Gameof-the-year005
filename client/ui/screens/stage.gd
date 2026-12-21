@@ -232,7 +232,7 @@ func _build_gives(gives: Dictionary) -> void:
 	flow.add_theme_constant_override("v_separation", 4)
 	for kind: String in ["machine", "transport", "structure", "recipe"]:
 		for id: String in gives.get(kind, []):
-			var key := "%s.%s" % ["item" if kind == "recipe" else kind, id]
+			var key := "item." + Words.product_of(id) if kind == "recipe" else "%s.%s" % [kind, id]
 			var one := Kit.row([Icon.make(key, 30), Kit.label(Words.name_of(kind, id), Look.SMALL)], 5)
 			var more := Words.text_of("item" if kind == "recipe" else kind, id, "description")
 			if more:

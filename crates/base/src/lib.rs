@@ -7,7 +7,7 @@ mod wire;
 
 pub use maths::{cos, isqrt, sin, Pos, TURN, UNIT};
 pub use rng::Rng;
-pub use wire::{Bad, Reader, Wire};
+pub use wire::{Bad, Reader, Renumber, Wire};
 
 /// Steps in a second: movement, duels, animals.
 pub const STEPS_PER_SECOND: u64 = 60;
@@ -48,6 +48,17 @@ impl Wire for StateHash {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Ok(Self(r.array()?))
     }
+}
+
+/// One part of a world's state, for example one site.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Section {
+    pub id: u32,
+    /// Tells apart several sections with the same id.
+    pub instance: u32,
+    /// Version of this section's layout.
+    pub version: u16,
+    pub bytes: Vec<u8>,
 }
 
 /// The full 32 byte hash, for content and anything a stranger may try to forge.

@@ -22,6 +22,7 @@ ASSUMED = {
     "input_room": 2,             # a machine takes in this many cycles
     "output_room": 5,            # and stops when this many cycles wait to leave
     "power_retry_ticks": 20,
+    "pipe_cm_per_tick": 25,      # and several pipes may end in one port, like shafts
     "body_stays_ticks": 5 * 60 * TICKS,
     "place_snap_cm": 20,
     "commands_per_s": 40,
@@ -145,6 +146,7 @@ class World:
 
     # ---- bags ----
     def room(self, bag, slots, item):
+        need(self.data["items"][item]["form"] == "solid", "liquids need a pipe")
         size = self.data["items"][item]["stack"]
         used = sum(-(-n // self.data["items"][i]["stack"]) for i, n in bag.items() if i != item and n)
         return max(0, (slots - used) * size - bag.get(item, 0))
@@ -248,23 +250,31 @@ class World:
         return t, port, [t["pos"][0] + port["pos_cm"][0], t["pos"][1] + port["pos_cm"][2]]
 
     def place_line(self, p, spec, path):
-        need(spec["kind"] in ("belt", "shaft"), "the stand-in knows only belts and shafts")
-        need(len(path) == 2, "the stand-in knows only lines from port to port")
-        (a, pa, xa), (b, pb, xb) = (self.port(e) for e in path)
+        need(spec["kind"] in ("belt", "shaft", "pipe"), "the stand-in knows only belts, pipes and shafts")
+        need(2 <= len(path) <= 50, "a line goes from port to port, over posts [x, z] where it is long")
+        (a, pa, xa), (b, pb, xb) = (self.port(e) for e in (path[0], path[-1]))
+        points = [xa, *([self.whole(v, -10 ** 7) for v in q] for q in path[1:-1]), xb]
         need(a is not b, "both ends are on one machine")
         need(pa["kind"] == pb["kind"] == spec["kind"], "wrong kind of port")
-        long = abs(xa[0] - xb[0]) + abs(xa[1] - xb[1])
-        need(long <= spec.get("max_length_cm", 10 ** 9), "too long")
+        parts = [abs(q[0] - r[0]) + abs(q[1] - r[1]) for q, r in zip(points, points[1:])]
+        need(max(parts) <= spec.get("max_length_cm", 10 ** 9), "too long")
+        long = sum(parts)
         need(min(distance(self.where(p), x) for x in (xa, xb)) <= ASSUMED["reach_cm"], "out of reach")
+        if spec["kind"] != "shaft":
+            need(pa["flow"] == "out" and pb["flow"] == "in", "a belt or pipe goes from an exit to an entrance")
         if spec["kind"] == "belt":
-            need(pa["flow"] == "out" and pb["flow"] == "in", "a belt goes from an exit to an entrance")
             need(pa["id"] not in a["links"] and pb["id"] not in b["links"], "port is taken")
         self.pay(p, amounts(spec["build_cost"], max(1, -(-long // spec.get("cost_per_cm", 10 ** 9)))))
         t = self.new(kind=spec["id"], ends=[[a["id"], pa["id"]], [b["id"], pb["id"]]], moving={}, next=0)
         if spec["kind"] == "belt":
             t["travel"] = max(1, long * TICKS // (spec["per_min"] * ASSUMED["belt_cm_per_item"] // 60))
-            t["gap"] = 60 * TICKS // spec["per_min"]
+            t["most"], t["gap_60"] = 5, 3600 * TICKS // spec["per_min"]          # items at a time, and 1/60 ticks for each
             a["links"][pa["id"]] = b["links"][pb["id"]] = t["id"]
+            self.pull(t["id"])
+        elif spec["kind"] == "pipe":
+            t["travel"] = max(1, long // ASSUMED["pipe_cm_per_tick"])
+            t["most"], t["gap_60"] = 100, 3600 * TICKS // spec["litres_per_min"]
+            a["links"][f"{pa['id']} {t['id']}"] = b["links"][f"{pb['id']} {t['id']}"] = t["id"]
             self.pull(t["id"])
         else:
             self.nets_stale = True
@@ -285,8 +295,9 @@ class World:
         """The part of a machine from which a player takes, or into which they put."""
         spec = self.data["machines"][t["kind"]]
         if spec["kind"] == "storage":
+            need("slots" in spec, "liquids need a pipe")
             return t["store"], self.room(t["store"], spec["slots"], item)
-        return (t["in"], self.wants(t, item, by_hand=True)) if put else (t["out"], 0)
+        return (t["in"], max(0, self.wants(t, item, by_hand=True))) if put else (t["out"], 0)
 
     def do_take(self, p, thing, item, amount):
         t = self.things.get(thing)
@@ -359,19 +370,22 @@ class World:
             return amounts(r["inputs"]), amounts(r["outputs"]), r["duration_ms"] * TICKS // 1000, r.get("power_w", spec.get("power_w", 0))
         if spec.get("source") == "fuel":
             f = next((f for f in spec["fuels"] if t["in"].get(f["item"])), None)
-            return ({f["item"]: 1}, {}, f["duration_ms"] * TICKS // 1000, 0) if f else None
+            more = {n["item"]: n["per_min"] * f["duration_ms"] // 60000 for n in spec.get("needs", ())} if f else {}
+            return ({f["item"]: 1, **more}, {}, f["duration_ms"] * TICKS // 1000, 0) if f else None
         return None
 
     def wants(self, t, item, by_hand=False):
-        """How many more of an item fit into a machine."""
+        """How many more of an item fit into a machine. Below zero when it holds more than it needs."""
         spec = self.data["machines"][t["kind"]]
-        stack = self.data["items"][item]["stack"]
+        stack = self.data["items"][item].get("stack", 0)
+        if water := next((n for n in spec.get("needs", ()) if n["item"] == item), None):
+            return water["per_min"] // 4 - t["in"].get(item, 0)
         if spec["kind"] == "crafter" and t["recipe"]:
             n = amounts(self.data["recipes"][t["recipe"]]["inputs"]).get(item, 0)
             most = max(stack if by_hand else 0, n * ASSUMED["input_room"]) if n else 0
         else:
             most = (stack if by_hand else 10) if any(f["item"] == item for f in spec.get("fuels", ())) else 0
-        return max(0, most - t["in"].get(item, 0))
+        return most - t["in"].get(item, 0) if most else -10 ** 9
 
     def networks(self):
         """Groups of machines joined by shafts. Shafts that touch the same port are one network."""
@@ -459,15 +473,18 @@ class World:
 
     # ---- belts ----
     def leaving(self, t, port):
-        """(shelf, item) that waits at this exit, or None. Exits belong to outputs in recipe order."""
+        """(shelf, item) that waits at this exit, or None. Belt exits belong to the solid
+        outputs in recipe order, pipe exits to the liquid ones."""
         spec = self.data["machines"][t["kind"]]
         if spec["kind"] == "storage":
             return next(((t["store"], i) for i in t["store"]), None)
-        exits = [q["id"] for q in spec["ports"] if q["kind"] == "belt" and q["flow"] == "out"]
+        kind = next(q["kind"] for q in spec["ports"] if q["id"] == port)
+        exits = [q["id"] for q in spec["ports"] if q["kind"] == kind and q["flow"] == "out"]
         if spec["kind"] == "extractor":
             items = list(t["out"])
         else:
             items = list(amounts(self.data["recipes"][t["recipe"]]["outputs"])) if t["recipe"] else []
+        items = [i for i in items if (self.data["items"][i]["form"] == "solid") == (kind == "belt")]
         k = exits.index(port)
         return (t["out"], items[k]) if k < len(items) and t["out"].get(items[k]) else None
 
@@ -483,13 +500,18 @@ class World:
         shelf, item = found
         t = self.things[dst]
         spec = self.data["machines"][t["kind"]]
-        room = self.room(t["store"], spec["slots"], item) if spec["kind"] == "storage" else self.wants(t, item) + b["travel"] // b["gap"]
-        n = min(5, shelf[item], room - b["moving"].get(item, 0))
+        if "tank_l" in spec:
+            room = spec["tank_l"] - sum(t["store"].values()) if not t["store"] or item in t["store"] else 0
+        elif spec["id"] == "market_hall":
+            room = 100 if "value" in self.data["items"][item] else 0
+        else:
+            room = self.room(t["store"], spec["slots"], item) if spec["kind"] == "storage" else self.wants(t, item) + b["travel"] * 60 // b["gap_60"]
+        n = min(b["most"], shelf[item], room - b["moving"].get(item, 0))
         if n <= 0:
             return
         self.change(shelf, item, -n)
         self.change(b["moving"], item, n)
-        b["next"] = self.tick + n * b["gap"]
+        b["next"] = self.tick + max(1, n * b["gap_60"] // 60)
         self.at(self.tick + b["travel"], "arrive", i, item, n)
         self.at(b["next"], "wake", src)
 
@@ -498,6 +520,9 @@ class World:
         t = self.things[b["ends"][1][0]]
         storage = self.data["machines"][t["kind"]]["kind"] == "storage"
         self.change(b["moving"], item, -n)
+        if t["kind"] == "market_hall":           # sold; the stand-in keeps no money
+            self.used[item] += n
+            return
         self.change(t["store"] if storage else t["in"], item, n)
         self.wake(t["id"])
 
@@ -529,18 +554,26 @@ class World:
             raise AssertionError(f"items (there are, there should be): {wrong}")
 
 
-def test_map(data, tiles=7):
-    """Ore places in tiles of 70 m, each with one place of every basic solid, and a river in the south."""
+def test_map(data, tiles=7, rivers=24, rich=False):
+    """Ore places in tiles of 70 m, each with one place of every basic solid, and a river in the south.
+
+    `rich` adds water, a second place of the ores that later stages need most, and wider tiles.
+    """
     solids = [r["id"] for r in data["resources"].values() if r["basic"] and data["items"][r["item"]]["form"] == "solid"]
+    if rich:
+        solids += ["water_spring", "oak_log_grove", "iron_ore_vein", "limestone_vein"]
+    size, edge = (105, 35) if rich else (70, 28)
+    side = range(-edge, edge, 14)
+    ring = [(v, -edge) for v in side] + [(edge, v) for v in side] + [(-v, edge) for v in side] + [(-edge, -v) for v in side]
     out = []
     half = tiles // 2
     for tx in range(-half, half + 1):
         for tz in range(-half, half + 1):
             for k, r in enumerate(solids):
                 # Around the edge of the tile, so that the middle stays free for building.
-                x, z = [(-28, -28), (-14, -28), (0, -28), (14, -28), (28, -28), (28, -14), (28, 0), (28, 14),
-                        (28, 28), (14, 28), (0, 28), (-14, 28), (-28, 28), (-28, 14), (-28, 0), (-28, -14)][k % 16]
-                out.append({"id": f"{r}_{tx + half}_{tz + half}", "resource": r, "pos": [(tx * 70 + x) * 100, (tz * 70 + z) * 100]})
-    for n in range(24):
-        out.append({"id": f"river_{n}", "resource": "river", "pos": [(n - 12) * 1500, (half * 70 + 50) * 100]})
+                x, z = ring[k]
+                again = "b" if r in solids[:k] else ""
+                out.append({"id": f"{r}{again}_{tx + half}_{tz + half}", "resource": r, "pos": [(tx * size + x) * 100, (tz * size + z) * 100]})
+    for n in range(rivers):
+        out.append({"id": f"river_{n}", "resource": "river", "pos": [(n - rivers // 2) * 1500, (half * size + 50) * 100]})
     return out

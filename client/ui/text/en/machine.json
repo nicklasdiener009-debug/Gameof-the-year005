@@ -63,6 +63,7 @@
 	"machine.key_part_in": "Its key part, the {part}, is in place.",
 	"machine.key_part_gone": "The {part} was stolen.",
 	"machine.key_part_need": "It was built as {built}. Until a new {part} is placed it works one tier lower.",
+	"machine.key_part_place": "Place it",
 	"machine.next_tier": "Next: {name}",
 	"machine.no_next_tier": "There is no higher tier for it at this stage.",
 	"machine.upgrade": "Raise the tier",
