@@ -26,12 +26,19 @@ func _ready() -> void:
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("--pictures="):
 			_pictures = word.trim_prefix("--pictures=")
+			# Drawing only the moments that count is much quicker.
+			RenderingServer.render_loop_enabled = false
 	_play()
 
 
 func _play() -> void:
 	await _wait(0.8)
 	await _picture("1-display")
+	if "--yard" in OS.get_cmdline_user_args():
+		# A few steps back, so that there is free ground in front of the forge.
+		Input.action_press("move_back")
+		await _wait(1.6)
+		Input.action_release("move_back")
 
 	# The bench out of the build menu, then on the ground.
 	_ui.open("build_menu")
@@ -90,9 +97,6 @@ func _play() -> void:
 
 ## Looks somewhere, waits for the ghost and clicks.
 func _build(look: Vector2) -> void:
-	if "--yard" in OS.get_cmdline_user_args():
-		# There is room behind the player only.
-		look.x += PI
 	_player.turn_by(look.x - float(_player.yaw), look.y - float(_player.pitch))
 	await _wait(0.6)
 	await _picture("3-in-hand")
@@ -106,8 +110,11 @@ func _build(look: Vector2) -> void:
 func _picture(title: String) -> void:
 	if _pictures == "":
 		return
-	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_pictures.path_join(title + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 
 func _expect(good: bool, what: String) -> void:
@@ -136,6 +143,9 @@ func _carried(item: String) -> int:
 
 
 func _wait(seconds: float) -> void:
-	while seconds > 0.0:
+	# Never less than three frames, so that a click is seen at any frame rate.
+	var frames := 0
+	while seconds > 0.0 or frames < 3:
 		await get_tree().process_frame
 		seconds -= get_process_delta_time()
+		frames += 1
