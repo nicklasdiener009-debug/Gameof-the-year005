@@ -203,7 +203,7 @@ fn crafting_by_hand() {
 
 /// Everybody gathers and crafts at random. Returns the bytes at the end.
 fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
-    let mut rng = Rng::new(7, "busy");
+    let mut rng = Rng::new(16, "busy");
     let mut p = Players::new();
     let recipes: Vec<RecipeId> =
         (0..c.recipes.len() as u16).map(RecipeId).filter(|r| c.recipe(*r).unwrap().by_hand).collect();
