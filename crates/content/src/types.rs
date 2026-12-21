@@ -1,0 +1,251 @@
+use crate::*;
+use ff_base::Pos;
+use std::collections::BTreeMap;
+
+pub type Amounts = Vec<(ItemId, u32)>;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Form {
+    Solid,
+    Liquid,
+    Gas,
+}
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub form: Form,
+    /// Pieces in one slot; 0 for liquids and gases.
+    pub stack: u32,
+    pub stage: StageId,
+    pub raw: bool,
+    /// What the market pays for one piece; 0 = it doesn't take this.
+    pub value: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Recipe {
+    pub id: String,
+    pub stage: StageId,
+    /// In rising order.
+    pub machines: Vec<MachineId>,
+    pub inputs: Amounts,
+    pub outputs: Amounts,
+    pub ticks: u32,
+    pub by_hand: bool,
+    pub power_w: Option<u32>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PortKind {
+    Belt,
+    Pipe,
+    Shaft,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Flow {
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Port {
+    pub kind: PortKind,
+    pub flow: Flow,
+    /// From the middle of the floor, in millimetres, before turning.
+    pub pos: Pos,
+    /// One unit step out of the machine.
+    pub out: Pos,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MachineKind {
+    Extractor,
+    Crafter,
+    Generator,
+    Storage,
+    PowerStorage,
+    Special,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Source {
+    Fuel,
+    Water,
+    Wind,
+    Animal,
+}
+
+#[derive(Clone, Debug)]
+pub struct Fuel {
+    pub item: ItemId,
+    pub ticks: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Machine {
+    pub id: String,
+    pub kind: MachineKind,
+    pub stage: StageId,
+    /// Millimetres.
+    pub size: Pos,
+    pub ports: Vec<Port>,
+    pub build_cost: Amounts,
+    /// What it draws while working.
+    pub power_w: u32,
+    pub generates_w: u32,
+    pub source: Option<Source>,
+    pub fuels: Vec<Fuel>,
+    pub extracts: Vec<ResourceId>,
+    pub extract_per_min: u32,
+    pub slots: u16,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TransportKind {
+    Belt,
+    Lift,
+    Splitter,
+    Merger,
+    Sorter,
+    Pipe,
+    Pump,
+    Shaft,
+    Gearbox,
+    Cart,
+    Rail,
+    Boat,
+}
+
+#[derive(Clone, Debug)]
+pub struct Transport {
+    pub id: String,
+    pub kind: TransportKind,
+    pub stage: StageId,
+    pub build_cost: Amounts,
+    /// One `build_cost` for each started piece of this length; 0 = once.
+    pub cost_per_mm: u32,
+    pub max_length_mm: u32,
+    pub max_slope_pct: u32,
+    /// Ticks between two items at full speed; 0 when it carries no items.
+    pub gap_ticks: u32,
+    pub max_power_w: u32,
+    /// Junctions without ports in the data get the usual ones: see `load.rs`.
+    pub ports: Vec<Port>,
+    /// Millimetres; only junctions have a body of their own.
+    pub size: Pos,
+}
+
+#[derive(Clone, Debug)]
+pub struct Structure {
+    pub id: String,
+    pub stage: StageId,
+    pub size: Pos,
+    pub build_cost: Amounts,
+    pub health: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Resource {
+    pub id: String,
+    pub item: ItemId,
+    /// Every region has it. The others lie in some regions only.
+    pub basic: bool,
+    pub purity_pct: Vec<u16>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Stage {
+    pub id: String,
+    pub order: u32,
+    pub delivery: Amounts,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum How {
+    Start,
+    Milestone,
+    Research,
+    Found,
+}
+
+#[derive(Clone, Debug)]
+pub struct Unlock {
+    pub id: String,
+    pub stage: StageId,
+    pub how: How,
+    pub order: u32,
+    pub cost: Amounts,
+    pub needs: Vec<UnlockId>,
+    pub recipes: Vec<RecipeId>,
+    pub machines: Vec<MachineId>,
+    pub transports: Vec<TransportId>,
+    pub structures: Vec<StructureId>,
+}
+
+impl Unlock {
+    /// Paid for with goods. The others are there from the start or found.
+    pub fn is_bought(&self) -> bool {
+        matches!(self.how, How::Milestone | How::Research)
+    }
+}
+
+/// Everything from the content folder. An id is the place in its list.
+#[derive(Clone, Debug)]
+pub struct Content {
+    pub items: Vec<Item>,
+    pub recipes: Vec<Recipe>,
+    pub machines: Vec<Machine>,
+    pub transports: Vec<Transport>,
+    pub structures: Vec<Structure>,
+    pub resources: Vec<Resource>,
+    pub stages: Vec<Stage>,
+    pub unlocks: Vec<Unlock>,
+    pub balance: BTreeMap<String, i64>,
+    /// Over all files. Server and client must agree on it.
+    pub hash: [u8; 32],
+}
+
+macro_rules! lookup {
+    ($($list:ident, $one:ident, $find:ident, $id:ident, $t:ident;)*) => {
+        impl Content {$(
+            /// `None` for a number that doesn't exist, for example from a forged command.
+            pub fn $one(&self, id: $id) -> Option<&$t> { self.$list.get(usize::from(id.0)) }
+            pub fn $find(&self, name: &str) -> Option<$id> {
+                self.$list.binary_search_by(|e| e.id.as_str().cmp(name)).ok().map(|i| $id(i as u16))
+            }
+        )*}
+    };
+}
+lookup! {
+    items, item, find_item, ItemId, Item;
+    recipes, recipe, find_recipe, RecipeId, Recipe;
+    machines, machine, find_machine, MachineId, Machine;
+    transports, transport, find_transport, TransportId, Transport;
+    structures, structure, find_structure, StructureId, Structure;
+    resources, resource, find_resource, ResourceId, Resource;
+    stages, stage, find_stage, StageId, Stage;
+    unlocks, unlock, find_unlock, UnlockId, Unlock;
+}
+
+impl Content {
+    /// The text ids behind the numbers, for the `names` section of a save.
+    pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
+        macro_rules! ids {
+            ($($id:ident $list:ident),*) => {
+                BTreeMap::from([$(($id::KIND, self.$list.iter().map(|e| e.id.clone()).collect())),*])
+            };
+        }
+        ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
+            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks)
+    }
+
+    /// How to read numbers that were written with the names `old`.
+    pub fn renumber(&self, old: &BTreeMap<u8, Vec<String>>) -> ff_base::Renumber {
+        let today = self.names();
+        let find = |kind: &u8, name: &String| today.get(kind)?.binary_search(name).ok().map(|i| i as u16);
+        ff_base::Renumber(old.iter().map(|(k, list)| (*k, list.iter().map(|n| find(k, n)).collect())).collect())
+    }
+}
