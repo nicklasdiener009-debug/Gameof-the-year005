@@ -22,6 +22,7 @@ const DEPOSIT_DEPTH_MM: u32 = 3000;
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum State {
     Connecting,
+    /// Everything that is there from the beginning has arrived: body, bag, what is near.
     Playing,
     /// Over, and why, for a person to read.
     Ended(String),

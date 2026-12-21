@@ -92,6 +92,7 @@ enum {
     FF_BAD_CALL = -1 /* a NULL handle, a wrong size, or a mistake inside the library */
 };
 
+/* FF_PLAYING: body, bag and what is near have arrived. */
 enum { FF_CONNECTING = 0, FF_PLAYING = 1, FF_ENDED = 2 };
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };

@@ -94,6 +94,8 @@ pub struct Online {
     phase: Phase,
     /// Time since the start, and when to try the next connection.
     now_us: u64,
+    /// On this connection. It is the last of what is there from the beginning.
+    bag_came: bool,
     try_at_us: u64,
     next_ticket: u32,
     last_number: u32,
@@ -122,6 +124,7 @@ impl Online {
             line: None,
             phase: Phase::Opening,
             now_us: 0,
+            bag_came: false,
             try_at_us: 0,
             next_ticket: 1,
             last_number: 0,
@@ -167,6 +170,10 @@ impl Online {
                 self.line = None;
                 return;
             }
+        }
+        // Only now it is known where we stand and what we have.
+        if self.line.is_some() && self.phase == Phase::Playing && self.bag_came && self.times.started() {
+            view.state = State::Playing;
         }
         self.walk(view, microseconds);
         if self.phase == Phase::Playing && self.line.is_some() {
@@ -242,6 +249,7 @@ impl Online {
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
+                self.bag_came = true;
                 // The first bag comes after everything in sight: the rest is gone.
                 std::mem::take(&mut self.old).into_iter().for_each(|e| view.hide(e));
             }
@@ -282,7 +290,7 @@ impl Online {
     /// had carried out before the line broke, it only answers again.
     fn come_in(&mut self, view: &mut View, step: u64, done: u32) {
         self.phase = Phase::Playing;
-        view.state = State::Playing;
+        self.bag_came = false;
         self.last_number = self.wishes.iter().filter_map(|w| w.number).next_back().unwrap_or(0).max(done);
         self.wishes.iter_mut().for_each(|w| w.sent = false);
         self.next_move = 1;
