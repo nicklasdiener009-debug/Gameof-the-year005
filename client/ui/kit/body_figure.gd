@@ -26,6 +26,14 @@ const CARDS: Dictionary[String, Array] = {
 	"stomach": [Vector2(130, 215), true, 0.59],
 	"left_leg": [Vector2(128, 330), true, 0.83],
 }
+## Each wound has a sign; its words are in health.json.
+const SIGNS: Dictionary[String, String] = {
+	"bleeding": "ui.bleed",
+	"heavy_bleeding": "ui.bleed",
+	"broken": "ui.break",
+	"splinted": "item.splint",
+	"ruined": "ui.cross",
+}
 const ORDER: Array[String] = ["right_leg", "left_leg", "right_arm", "left_arm", "stomach", "chest", "head"]
 
 var _colours: Dictionary[String, Color] = {}

@@ -222,6 +222,56 @@ pub struct Unlock {
     pub gives: Gives,
 }
 
+/// One thing a task of a lesson asks for.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Condition {
+    /// In the bags and chests of the team.
+    Hold {
+        item: String,
+        amount: u32,
+    },
+    /// Made since the lesson began, by hand or by a machine.
+    Make {
+        item: String,
+        amount: u32,
+    },
+    ByHand {
+        item: String,
+        amount: u32,
+    },
+    Build {
+        machine: String,
+        amount: u32,
+    },
+    /// A path of belts or shafts leads from the one to any of the others.
+    Join {
+        from: String,
+        to: Vec<String>,
+    },
+    Run {
+        machine: String,
+        recipe: String,
+        runs: u32,
+    },
+    Feed {
+        machine: String,
+        item: String,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Task {
+    pub done_when: Vec<Condition>,
+}
+
+/// The tasks that go with an unlock.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Lesson {
+    pub unlock: String,
+    pub tasks: Vec<Task>,
+}
+
 /// What a chosen part does to its machine. 100 percent = no change.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
@@ -283,6 +333,7 @@ pub struct Catalogue {
     pub parts: BTreeMap<String, Part>,
     pub slots: Vec<Slot>,
     pub texts: BTreeMap<String, String>,
+    pub lessons: Vec<Lesson>,
 }
 
 fn read(file: &Path) -> Result<Value, String> {
@@ -334,6 +385,11 @@ impl Catalogue {
                 part.listed = serde_json::from_value(entry["effects"].clone()).unwrap_or_default();
                 all.parts.insert(part.id.clone(), part);
             }
+        }
+        let hour = folder.join("extra/first_hour.json");
+        if hour.exists() {
+            all.lessons =
+                serde_json::from_value(read(&hour)?["steps"].take()).map_err(|e| format!("first_hour.json: {e}"))?;
         }
         let texts = folder.join(format!("extra/texts/{language}.json"));
         if texts.exists() {

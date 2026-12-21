@@ -29,6 +29,8 @@ impl Screens {
             "bag" => Some(self.bag()),
             "chest" => self.chest(entity),
             "stage" => Some(self.stage()),
+            "lesson" => Some(self.lesson()),
+            "notebook" => Some(self.notebook()),
             "body" => Some(self.body()),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),
@@ -88,7 +90,7 @@ impl Screens {
     }
 
     /// Cost with what the player carries beside it.
-    fn price(&self, cost: &[Amount]) -> (Vec<Value>, bool) {
+    pub(crate) fn price(&self, cost: &[Amount]) -> (Vec<Value>, bool) {
         let rows = cost.iter().map(|a| {
             let have = self.game.carries(&a.item);
             json!({"item": a.item, "need": a.amount, "have": have})
@@ -271,7 +273,7 @@ impl Screens {
     }
 
     /// What the team stores and carries together.
-    fn stock(&self, item: &str) -> u32 {
+    pub(crate) fn stock(&self, item: &str) -> u32 {
         let chests = self
             .game
             .machines
