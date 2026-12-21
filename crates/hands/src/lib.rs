@@ -9,4 +9,4 @@ mod scene;
 mod tool;
 
 pub use scene::{Hit, Scene, Socket, Thing, What};
-pub use tool::{Choice, Ghost, Look, Proposal, Tool};
+pub use tool::{Choice, Ghost, Look, Proposal, Tool, MANY, REACH, ROW};

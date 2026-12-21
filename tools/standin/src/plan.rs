@@ -56,11 +56,22 @@ pub fn cost(content: &Content, shape: &Shape) -> Amounts {
 fn boxes(content: &Content, shape: &Shape, each: &mut dyn FnMut(&Box3)) {
     let Shape::Block { kind, pos, turn } = shape else { return };
     let BuildKind::Structure { id } = kind else { return each(&bounds(content, shape)) };
-    if !content.structure(*id).is_some_and(|s| s.id.contains("stairs")) {
+    let name = content.structure(*id).map_or("", |s| s.id.as_str());
+    let all = size(content, kind).unwrap_or_default();
+    if name.contains("door") {
+        // An opening of 2 m by 3 m in the middle, for as long as doors don't open and close.
+        let side = Pos::new((all.x - 2000) / 2, all.y, all.z);
+        for x in [-1, 1] {
+            let middle = Pos::new(x * (all.x - side.x) / 2, 0, 0);
+            each(&Box3::standing(pos.plus(middle.quarter_turns(*turn)), side, *turn));
+        }
+        let top = Pos::new(2000, all.y - 3000, all.z);
+        return each(&Box3::standing(pos.plus(Pos::new(0, 3000, 0)), top, *turn));
+    }
+    if !name.contains("stairs") {
         return each(&bounds(content, shape));
     }
-    let all = size(content, kind).unwrap_or_default();
-    const STEPS: i32 = 10;
+    const STEPS: i32 = 20;
     for i in 0..STEPS {
         let middle = Pos::new(0, all.y * i / STEPS, all.z * (2 * i + 1) / (2 * STEPS) - all.z / 2);
         let step = Pos::new(all.x, all.y / STEPS, all.z / STEPS);
@@ -70,6 +81,7 @@ fn boxes(content: &Content, shape: &Shape, each: &mut dyn FnMut(&Box3)) {
 
 impl Solids for Local {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.land.solids.iter().filter(|b| b.overlaps(area)).for_each(&mut *each);
         for shape in self.built.values() {
             if matches!(shape, Shape::Block { .. }) && bounds(&self.content, shape).overlaps(area) {
                 boxes(&self.content, shape, &mut |b| {

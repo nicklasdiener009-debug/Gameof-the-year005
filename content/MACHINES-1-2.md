@@ -359,6 +359,7 @@ generator, stage 2, 1000 wide, 1800 high, 2400 deep.
 | drive | shaft | out | -500, 150, 0 | west |
 
 - Slot **works**, on the plain machine: choke_plate, forced_draught
+- Better tiers: Pumped Coal Fire Engine, Striking Coal Fire Engine, Star Coal Fire Engine
 
 ## Cistern (`cistern`)
 

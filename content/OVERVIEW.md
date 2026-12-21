@@ -13,7 +13,7 @@
 | Kinds of production machine | 11 | 15, most with better tiers |
 | Most inputs in one recipe | 4 | 5 |
 | Recipes with a second output | 37 | 80 |
-| Belt speeds | 6: 60 to 1,200 a minute | 6: 60 to 1,200 a minute |
+| Belt speeds | 6: 60 to 1,200 a minute | 6: 60, 100, 150, 300, 400 and 600 a minute |
 | Splitting and joining | splitter, smart, programmable, merger, priority merger | the same five functions |
 | Power sources | 5, plus an augmenter | 6: horse mill, water wheel, windmill, coal, oil and blackfire engines |
 | Speed setting | 1% to 250%, costs extra power | 25% to 250%, costs extra power |
@@ -22,6 +22,32 @@
 | Longest chain, in recipes | 9 | 11 |
 
 Sources: wiki pages [Milestones](https://satisfactory.wiki.gg/wiki/Milestones), [Project Assembly](https://satisfactory.wiki.gg/wiki/Project_Assembly), [Hard Drive](https://satisfactory.wiki.gg/wiki/Hard_Drive), [Conveyor Belts](https://satisfactory.wiki.gg/wiki/Conveyor_Belts), [Splitter](https://satisfactory.wiki.gg/wiki/Conveyor_Splitter), [Merger](https://satisfactory.wiki.gg/wiki/Conveyor_Merger), [Clock speed](https://satisfactory.wiki.gg/wiki/Clock_speed), [Electricity](https://satisfactory.wiki.gg/wiki/Electricity). Items, recipes, machines, chain length and the 42 milestones are counted from the community's copy of the version 1.0 game data ([SatisfactoryTools](https://github.com/greeny/SatisfactoryTools), `data/data1.0.json`). Later versions may differ slightly.
+
+## Does it play like it?
+
+`reference/choices.py` makes the goods of each stage in a quarter of its planned hours, in both games, and compares what that asks of a player.
+
+| | Satisfactory 1.0 | We had | We have |
+|---|---|---|---|
+| Products that feed only one recipe | 29% | 44% | 35% |
+| Products used again in a later stage | 36% | 31% | 37% |
+| Products that outgrow the best belt, stages 2 / 3 / 4 / 5 | 3 / 3 / 6 / 6 | 0 / 3 / 6 / 2 | 3 / 7 / 13 / 7 |
+| Engines of the best kind and tier needed, stages 2 / 3 / 4 / 5 | 6 / 5 / 2 / 2 | 6 / 20 / 21 / 56 | 6 / 20 / 21 / 16 |
+| Older products of which you need twice as much, stages 2 / 3 / 4 / 5 | 86 / 62 / 62 / 27% | 71 / 71 / 29 / 10% | 71 / 71 / 32 / 9% |
+| Found recipes that save a quarter of the raw material | 54% | 56% | 56% |
+
+What changed for it:
+
+- **Belts fill up sooner.** Slower belts of our own mean more moments when a line has to be split or upgraded.
+- **Engines can be rebuilt.** Coal, oil and blackfire engines get better tiers from better materials: up to 3.4 times the force for 2.7 times the fuel. They have no key part, so a raid can never stop a whole factory.
+- **More products have several uses,** and later recipes ask for older ones again: cut gears and barrel staves come back in stage 5, soot goes into enamel, ink into dials.
+- **Stopped guild clocks in the home world.** 30 places to find, 6 in each region. A team mends one with a cartload of factory goods. It then runs again and helps everything within 300 m, with a bonus the team picks: more ore, less force, faster carts or cheaper walls. In `extra/guild_clocks.json`; the simulation doesn't know them yet.
+
+Still weaker than there: in stage 5 you rarely need much more of an older product, because most of what it asks is new. Growing the old lines there would add hours, and the estimate is above the plan already, so this waits for playtests.
+
+## The first hour
+
+`extra/first_hour.json` has the first nine steps with everything the first playable factory needs: machines, recipes, items, the resources that have to lie near the camp, the lessons, and for each task when it counts as done. `extras.py` checks that every step can really be done with what the player has by then.
 
 ## The five stages
 
@@ -38,6 +64,22 @@ By-products you must deal with: chaff, slag, sawdust, coal tar, foul water, lime
 ## Machine tiers
 
 Production machines and most extractors get up to four better tiers: Geared (130%), Pumped (170%), Striking (220%) and Star (300%). Each needs a key part, a "heart" that is itself a long factory product. If the key part is stolen, the machine drops one tier. A found plan still needs the heart, so expeditions help but never replace the factory. Weapons are not in this data.
+
+Each tier is paid in the materials it shows:
+
+| Tier | You see | It costs, besides the key part |
+|---|---|---|
+| Plain | rough timber and rope, or the materials of the stage it opens in | the machine itself |
+| Geared | iron-bound oak and brick | steel-bound frames, iron straps, brick panels |
+| Pumped | carved stone and bronze | steel-bound frames, vault ribs, bronze valves |
+| Striking | gilding and stained glass | crucible steel, clock gearing, gilded and stained panels |
+| Star | dark blue enamel, gold, moving planets | damask steel, jewel bearings, enamel, planet arms |
+
+Bronze and not brass for the third tier, because brass is first made in stage 4.
+
+## The story
+
+The Great Clock of an old guild kept the seasons turning, and it stands still at seven minutes to twelve. Every unlock shows one page from an apprentice's notebook, and every stage has a goal and an ending. Only the last stage tells why the clock stopped. The whole story and its texts are in `source/story_en.txt`; `extras.py` fails when a page is missing or too long.
 
 ## Machine parts you choose (details not confirmed)
 
@@ -130,5 +172,5 @@ Floor, stairs, post, wall and door in timber from the first unlock and in stone 
 
 - Playtime: `source/scale.json`.
 - Regions and trade: `source/regions.json`.
-- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt` and `source/texts_en_3_5.txt`.
-- After a change, run `check_all.sh` (builds and checks everything in about 25 seconds) and `guide.py`. Never edit `data/` by hand until it moves to the repository. From then on the data files are the original.
+- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt`, `source/texts_en_3_5.txt` and `source/story_en.txt`.
+- After a change, run `check_all.sh` (builds and checks everything in about 25 seconds) and `guide.py`. Never edit `data/` by hand; the tables in `source/` are the original.

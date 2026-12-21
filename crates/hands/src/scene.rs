@@ -150,6 +150,18 @@ impl Scene {
 
     /// The first thing or piece of land on a look from `eye` along `way` (length 1).
     pub fn aim(&self, ground: &dyn Ground, eye: [f64; 3], way: [f64; 3], reach: f64) -> Option<Hit> {
+        self.aim_at(ground, eye, way, reach, true)
+    }
+
+    /// The same, but it can look through belts, pipes and shafts.
+    pub(crate) fn aim_at(
+        &self,
+        ground: &dyn Ground,
+        eye: [f64; 3],
+        way: [f64; 3],
+        reach: f64,
+        lines: bool,
+    ) -> Option<Hit> {
         let end: [f64; 3] = std::array::from_fn(|i| eye[i] + way[i] * reach);
         let area = Box3 {
             low: mm(std::array::from_fn(|i| eye[i].min(end[i]))),
@@ -158,9 +170,9 @@ impl Scene {
         let mut best = land(ground, eye, way, reach);
         for entity in self.near(&area) {
             let thing = &self.things[&entity];
-            let Some((far, side)) = enter(&thing.bounds, eye, way) else { continue };
             let found = match &thing.what {
-                What::Block { .. } => Some((far, side)),
+                What::Block { .. } => enter(&thing.bounds, eye, way),
+                What::Line { .. } if !lines || !passes(&thing.bounds, eye, way) => None,
                 What::Line { points, .. } => points
                     .windows(2)
                     .filter_map(|w| along(real(w[0]), real(w[1]), eye, way))
@@ -211,9 +223,8 @@ fn land(ground: &dyn Ground, eye: [f64; 3], way: [f64; 3], reach: f64) -> Option
     None
 }
 
-/// Where a look enters a box and through which side. A box around the eye counts as missed,
-/// so nobody is stuck pointing at what they stand in.
-fn enter(b: &Box3, eye: [f64; 3], way: [f64; 3]) -> Option<(f64, Pos)> {
+/// Where a look goes into a box, through which side, and where it comes out.
+fn through(b: &Box3, eye: [f64; 3], way: [f64; 3]) -> Option<(f64, Pos, f64)> {
     let (low, high) = (real(b.low), real(b.high));
     let (mut start, mut end, mut side) = (f64::NEG_INFINITY, f64::INFINITY, Pos::default());
     for i in 0..3 {
@@ -231,7 +242,18 @@ fn enter(b: &Box3, eye: [f64; 3], way: [f64; 3]) -> Option<(f64, Pos)> {
         }
         end = end.min(a.max(b));
     }
-    (start <= end && start >= 0.0).then_some((start, side))
+    (start <= end && end >= 0.0).then_some((start, side, end))
+}
+
+/// Where a look enters a box and through which side. A box around the eye counts as missed,
+/// so nobody is stuck pointing at what they stand in.
+fn enter(b: &Box3, eye: [f64; 3], way: [f64; 3]) -> Option<(f64, Pos)> {
+    through(b, eye, way).filter(|t| t.0 >= 0.0).map(|t| (t.0, t.1))
+}
+
+/// The box around a line may well hold the eye: under a climbing belt, for example.
+fn passes(b: &Box3, eye: [f64; 3], way: [f64; 3]) -> bool {
+    through(b, eye, way).is_some()
 }
 
 /// Where a look passes a stretch of line closely enough.
@@ -242,7 +264,10 @@ fn along(a: [f64; 3], b: [f64; 3], eye: [f64; 3], way: [f64; 3]) -> Option<f64> 
     let (dd, dw, wd, ww) = (dot(d, d), dot(d, way), dot(w, d), dot(w, way));
     let open = dd - dw * dw;
     let part = if open.abs() < 1e-6 { 0.0 } else { (dw * ww - wd) / open }.clamp(0.0, 1.0);
-    let far = (ww + part * dw).max(0.0);
+    let far = ww + part * dw;
+    if far < 0.0 {
+        return None;
+    }
     let gap: [f64; 3] = std::array::from_fn(|i| w[i] + d[i] * part - way[i] * far);
     (dot(gap, gap) <= LINE_MM * LINE_MM).then_some(far)
 }

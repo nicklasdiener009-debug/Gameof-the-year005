@@ -22,20 +22,9 @@ pub enum Note {
     Refused { why: Refusal },
 }
 
-/// The content of the game, with floors and stairs added as long as it has none.
+/// The content of the game.
 pub fn content() -> Result<Content, String> {
-    let mut files: BTreeMap<String, Vec<u8>> = FILES.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect();
-    let bare = Content::from_files(&files)?;
-    if bare.find_structure("plank_floor").is_some() {
-        return Ok(bare);
-    }
-    let extra = include_str!("../extra.json");
-    // One list per kind: cut out by the names of the two lists.
-    let (structures, unlocks) = extra.split_once("\"unlocks\":").ok_or("extra.json: no unlocks")?;
-    let list = |s: &str| s[s.find('[').unwrap_or(0)..=s.rfind(']').unwrap_or(0)].as_bytes().to_vec();
-    files.insert("structures/standin.json".into(), list(structures));
-    files.insert("unlocks/standin.json".into(), list(unlocks));
-    Content::from_files(&files)
+    Content::from_files(&FILES.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect())
 }
 
 pub struct Local {
@@ -56,8 +45,12 @@ pub struct Local {
 
 impl Local {
     pub fn new(content: Content) -> Self {
-        let land = Land;
-        let body = Body::at(Pos::new(0, land.height(0, 0), 0));
+        Self::on(content, Land::default())
+    }
+
+    pub fn on(content: Content, land: Land) -> Self {
+        let (at, _) = land.start();
+        let body = Body::at(Pos { y: land.height(at.x, at.z), ..at });
         let mut bag = BTreeMap::new();
         for cost in content
             .machines
@@ -126,6 +119,25 @@ impl Local {
     /// What happened since the last call.
     pub fn notes(&mut self) -> Vec<Note> {
         std::mem::take(&mut self.notes)
+    }
+
+    /// Would all of these succeed in this order, and what would they cost together?
+    pub fn can_all(&mut self, commands: &[PlayerCommand]) -> Result<Amounts, Refusal> {
+        let (built, bag, next) = (self.built.clone(), self.bag.clone(), self.next);
+        let notes = std::mem::take(&mut self.notes);
+        let mut total = BTreeMap::new();
+        let mut run = || {
+            for command in commands {
+                for (item, n) in self.can(command)? {
+                    *total.entry(item).or_default() += n;
+                }
+                self.run(command.clone())?;
+            }
+            Ok(())
+        };
+        let result = run();
+        (self.built, self.bag, self.next, self.notes) = (built, bag, next, notes);
+        result.map(|()| total.into_iter().collect())
     }
 
     /// Would this succeed right now, and what would it cost?

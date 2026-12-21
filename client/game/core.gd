@@ -18,11 +18,15 @@ var _link: RefCounted
 
 func _ready() -> void:
 	process_priority = -100
+
+
+## Starts a world to play alone: "yard" or "test". Called once by the main scene.
+func open(place: String) -> void:
 	if not ClassDB.class_exists("Link"):
 		push_warning("No client core: run python3 client/tools/build.py. The world stays empty.")
 		return
 	_link = ClassDB.instantiate("Link")
-	var problem: String = _link.call("open")
+	var problem: String = _link.call("open", place)
 	if problem != "":
 		push_error(problem)
 		_link = null
@@ -80,10 +84,36 @@ func back() -> bool:
 
 
 ## What I look at: {entity (0 for none), point, distance, ghost}. The ghost is what a click
-## would do now: like a thing in `CoreFrame.built`, or {kind: "mark", entity}, plus
+## would do now: like a thing in `CoreFrame.built` with all its `places`, or
+## {kind: "mark", entities}, plus
 ## {ok, why, cost, final}. `final` is false when a click only adds a point to a line.
 func look(eye: Vector3, direction: Vector3) -> Dictionary:
 	return {} if _link == null else _link.call("look", eye, direction)
+
+
+## The button goes down. True when it can become a row: then `click` comes when it is let go.
+func press() -> bool:
+	return _link != null and _link.call("press")
+
+
+## Keeps the ghost where it is, or lets it go again. True when it stays now.
+func lock() -> bool:
+	return _link != null and _link.call("lock")
+
+
+## Moves a locked ghost by grid steps, as seen when looking in the direction `turn`.
+func nudge(right: int, up: int, forward: int, turn: float) -> bool:
+	return _link != null and _link.call("nudge", right, up, forward, Space.to_turn(turn))
+
+
+## Adds what I look at to the things that go together. Gives how many there are.
+func pick() -> int:
+	return 0 if _link == null else _link.call("pick")
+
+
+## Only things like the one in view may go, or everything again.
+func only_same() -> bool:
+	return _link != null and _link.call("only_same")
 
 
 ## Does what the ghost shows.

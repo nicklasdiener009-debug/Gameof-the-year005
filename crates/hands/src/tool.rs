@@ -1,4 +1,4 @@
-use crate::route::{route, End};
+use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand};
@@ -12,6 +12,11 @@ const FINE: i32 = 100;
 const CATCH: f64 = 1200.0;
 /// A line without a port at hand runs this high above what is pointed at.
 const LINE_HEIGHT: i32 = 1000;
+/// How many pieces a row holds, and how many things go in one go.
+pub const ROW: i32 = 10;
+pub const MANY: usize = 50;
+/// How far away things can be pointed at.
+pub const REACH: f64 = 30_000.0;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Choice {
@@ -23,9 +28,10 @@ pub enum Choice {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ghost {
+    /// One thing, or a row of the same.
     Block {
         kind: BuildKind,
-        pos: Pos,
+        places: Vec<Pos>,
         turn: u8,
         size: Pos,
     },
@@ -35,9 +41,9 @@ pub enum Ghost {
         from: Option<Socket>,
         to: Option<Socket>,
     },
-    /// The thing that would go.
+    /// The things that would go.
     Mark {
-        entity: EntityId,
+        entities: Vec<EntityId>,
     },
 }
 
@@ -45,8 +51,17 @@ pub enum Ghost {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Proposal {
     pub ghost: Ghost,
-    /// `None` when the click only adds a point to a line.
-    pub command: Option<PlayerCommand>,
+    /// Empty when the click only adds a point to a line, or when it can't work.
+    pub commands: Vec<PlayerCommand>,
+    /// The line would run back over itself: a click does nothing.
+    pub folded: bool,
+}
+
+impl Proposal {
+    /// The only wish, or the first of many.
+    pub fn command(&self) -> Option<&PlayerCommand> {
+        self.commands.first()
+    }
 }
 
 /// Where the player looks.
@@ -54,7 +69,8 @@ pub struct Proposal {
 pub struct Look {
     pub eye: [f64; 3],
     pub way: [f64; 3],
-    pub hit: Hit,
+    /// `None` when there is only sky.
+    pub hit: Option<Hit>,
 }
 
 /// How a building piece joins others.
@@ -74,11 +90,19 @@ fn form(content: &Content, kind: &BuildKind) -> Option<Form> {
         Form::Stairs
     } else if s.size.y <= 500 && s.size.x.min(s.size.z) >= 1000 {
         Form::Slab
-    } else if s.size.y >= 1000 && s.size.x.min(s.size.z) <= 1000 && s.size.x.max(s.size.z) >= 2000 {
+    } else if s.size.y.min(s.size.x.max(s.size.z)) >= 2 * s.size.x.min(s.size.z) {
         Form::Wall
     } else {
         Form::Other
     })
+}
+
+/// What to take in hand to build the same.
+fn alike(what: &What) -> Choice {
+    match what {
+        What::Block { kind, .. } => Choice::Block(kind.clone()),
+        What::Line { kind, .. } => Choice::Line(*kind),
+    }
 }
 
 #[derive(Default)]
@@ -89,6 +113,13 @@ pub struct Tool {
     fine: bool,
     start: Option<Socket>,
     clicked: Vec<Pos>,
+    /// The first piece of a row and the point that was looked at, while the button is down.
+    row: Option<(Pos, [f64; 3])>,
+    /// Where a thing stays while the player walks around it and moves it by hand.
+    locked: Option<Pos>,
+    /// Things already picked to go, and the only kind that may be picked.
+    picked: Vec<EntityId>,
+    only: Option<Choice>,
 }
 
 impl Tool {
@@ -98,6 +129,8 @@ impl Tool {
         self.lift_mm = 0;
         self.start = None;
         self.clicked.clear();
+        (self.row, self.locked, self.only) = (None, None, None);
+        self.picked.clear();
     }
 
     pub fn choice(&self) -> Option<&Choice> {
@@ -122,9 +155,66 @@ impl Tool {
         self.fine
     }
 
+    /// The button goes down on something. True when it may become a row: then the click
+    /// comes when the button is let go.
+    pub fn press(&mut self, proposal: &Proposal, look: &Look) -> bool {
+        if let Ghost::Block { kind: BuildKind::Structure { .. }, places, .. } = &proposal.ghost {
+            let first = places.first().filter(|_| self.locked.is_none());
+            self.row = first.and_then(|p| Some((*p, look.hit?.point)));
+        }
+        self.row.is_some()
+    }
+
+    /// Keeps the thing in hand where it is now, or lets it follow the look again.
+    pub fn lock(&mut self, proposal: Option<&Proposal>) -> bool {
+        self.locked = match (self.locked, proposal.map(|p| &p.ghost)) {
+            (None, Some(Ghost::Block { places, .. })) => places.first().copied(),
+            _ => None,
+        };
+        self.row = None;
+        self.locked.is_some()
+    }
+
+    /// Moves a locked thing by grid steps, as seen by someone who looks in the direction `turn`.
+    pub fn nudge(&mut self, right: i32, up: i32, forward: i32, turn: u16) -> bool {
+        let step = if self.fine { FINE } else { GRID };
+        let Some(pos) = &mut self.locked else { return false };
+        let quarters = (turn.wrapping_add(1 << 13) >> 14) as u8;
+        *pos = pos.plus(Pos::new(right * step, up * step, forward * step).quarter_turns(quarters));
+        true
+    }
+
+    /// Adds what the player looks at to the things that go together.
+    pub fn pick(&mut self, scene: &Scene, look: &Look) {
+        if self.choice != Some(Choice::Remove) || self.picked.len() >= MANY {
+            return;
+        }
+        if let Some(entity) = self.goes(scene, look).filter(|e| !self.picked.contains(e)) {
+            self.picked.push(entity);
+        }
+    }
+
+    pub fn picked(&self) -> usize {
+        self.picked.len()
+    }
+
+    /// From now on only things like the one in view go, or everything again.
+    pub fn only_same(&mut self, scene: &Scene, look: &Look) -> bool {
+        let seen = look.hit.and_then(|h| h.entity).and_then(|e| scene.get(e));
+        self.only = if self.only.is_some() { None } else { seen.map(|t| alike(&t.what)) };
+        self.only.is_some()
+    }
+
+    fn goes(&self, scene: &Scene, look: &Look) -> Option<EntityId> {
+        let entity = look.hit?.entity?;
+        let what = alike(&scene.get(entity)?.what);
+        (self.only.is_none() || self.only == Some(what)).then_some(entity)
+    }
+
     /// One step back: the last point, then the start, then the choice. False when empty.
     pub fn back(&mut self) -> bool {
-        if self.clicked.pop().is_some() || self.start.take().is_some() {
+        let held = self.row.take().is_some() || self.locked.take().is_some();
+        if held || self.clicked.pop().is_some() || self.start.take().is_some() {
             return true;
         }
         let had = self.choice.is_some();
@@ -132,31 +222,102 @@ impl Tool {
         had
     }
 
+    /// Something was taken away: a line that started there starts anew.
+    pub fn forget(&mut self, entity: EntityId) {
+        self.picked.retain(|e| *e != entity);
+        if self.start.is_some_and(|s| s.port.entity == entity) {
+            self.start = None;
+            self.clicked.clear();
+        }
+    }
+
     /// What the tool shows for this look.
     pub fn propose(&self, content: &Content, ground: &dyn Ground, scene: &Scene, look: &Look) -> Option<Proposal> {
         match self.choice.as_ref()? {
             Choice::Remove => {
-                let entity = look.hit.entity?;
-                Some(Proposal { ghost: Ghost::Mark { entity }, command: Some(PlayerCommand::Remove { entity }) })
+                let mut entities = self.picked.clone();
+                entities.extend(self.goes(scene, look).filter(|e| !entities.contains(e) && entities.len() < MANY));
+                if entities.is_empty() {
+                    return None;
+                }
+                // Lines first: they would go with their machine, and then be missing.
+                let line = |e: &EntityId| matches!(scene.get(*e).map(|t| &t.what), Some(What::Line { .. }));
+                entities.sort_by_key(|e| !line(e));
+                let commands = entities.iter().map(|e| PlayerCommand::Remove { entity: *e }).collect();
+                Some(Proposal { ghost: Ghost::Mark { entities }, commands, folded: false })
             }
-            Choice::Block(kind) => self.block(content, ground, scene, look, kind),
+            Choice::Block(kind) => {
+                let (size, _) = body_of(content, kind)?;
+                if self.row.is_some() {
+                    return Some(self.placed(kind, self.row_from(content, look, kind, size), size));
+                }
+                if let Some(pos) = self.locked {
+                    return Some(self.placed(kind, vec![pos], size));
+                }
+                self.block(content, ground, scene, look, kind)
+            }
             Choice::Line(kind) => self.line(content, scene, look, *kind),
         }
     }
 
-    /// Carries out a click. Gives the wish to send, if there is one.
-    pub fn click(&mut self, proposal: &Proposal) -> Option<PlayerCommand> {
+    /// Carries out a click. Gives the wishes to send.
+    pub fn click(&mut self, proposal: &Proposal) -> Vec<PlayerCommand> {
+        if proposal.folded {
+            return vec![];
+        }
+        (self.row, self.locked) = (None, None);
+        self.picked.clear();
         if let Ghost::Line { from, points, .. } = &proposal.ghost {
-            if proposal.command.is_some() {
+            if !proposal.commands.is_empty() {
                 self.start = None;
                 self.clicked.clear();
             } else if self.start.is_none() {
                 self.start = *from;
-            } else if let Some(p) = points.last() {
-                self.clicked.push(*p);
+            } else if let Some(p) = points.last().copied() {
+                if self.clicked.last() != Some(&p) {
+                    self.clicked.push(p);
+                }
             }
         }
-        proposal.command.clone()
+        proposal.commands.clone()
+    }
+
+    /// The pieces from the first one towards the look. Which way a row can go depends on
+    /// the piece: floors to all sides, walls along and up, stairs on and up or side by side.
+    fn row_from(&self, content: &Content, look: &Look, kind: &BuildKind, size: Pos) -> Vec<Pos> {
+        let Some((first, point)) = self.row else { return vec![] };
+        let turned = |x, y, z| Pos::new(x, y, z).quarter_turns(self.turn);
+        let (x, z) = (turned(size.x, 0, 0), turned(0, 0, size.z));
+        let back = |p: Pos| Pos::new(-p.x, -p.y, -p.z);
+        let up = Pos::new(0, size.y, 0);
+        let along = if size.x >= size.z { x } else { z };
+        let ways = match form(content, kind) {
+            Some(Form::Slab) => vec![x, back(x), z, back(z)],
+            Some(Form::Wall) => vec![along, back(along), up],
+            Some(Form::Stairs) => vec![turned(0, size.y, size.z), turned(0, -size.y, -size.z), x, back(x)],
+            _ => vec![up],
+        };
+        let place = |way: Pos, n: i32| first.plus(Pos::new(way.x * n, way.y * n, way.z * n));
+        // The point that was looked at goes along to every piece: how far beside the look?
+        let beside = |way: Pos, n: i32| {
+            let step = real(way).map(|v| v * f64::from(n));
+            let d: [f64; 3] = std::array::from_fn(|i| point[i] + step[i] - look.eye[i]);
+            let far = (0..3).map(|i| d[i] * look.way[i]).sum::<f64>();
+            let long = d.iter().map(|v| v * v).sum::<f64>().sqrt().max(1.0);
+            if far <= 0.0 {
+                f64::MAX
+            } else {
+                (1.0 - (far / long).powi(2)).max(0.0).sqrt()
+            }
+        };
+        let (_, way, n) = ways
+            .iter()
+            .flat_map(|w| (1..ROW).map(move |n| (*w, n)))
+            .chain([(up, 0)])
+            .map(|(w, n)| (beside(w, n), w, n))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((0.0, up, 0));
+        (0..=n).map(|i| place(way, i)).collect()
     }
 
     fn snap(&self, v: f64) -> i32 {
@@ -180,9 +341,15 @@ impl Tool {
     ) -> Option<Proposal> {
         let (size, _) = body_of(content, kind)?;
         let (wide, deep) = if self.turn.is_multiple_of(2) { (size.x, size.z) } else { (size.z, size.x) };
-        let hit = look.hit;
+        let mut hit = look.hit?;
+        if hit.entity.and_then(|e| scene.get(e)).is_some_and(|t| matches!(t.what, What::Line { .. })) {
+            // Nothing stands on a belt: what lies behind it counts.
+            hit = scene.aim_at(ground, look.eye, look.way, REACH, false)?;
+        }
         let target = hit.entity.and_then(|e| scene.get(e));
         let mut at = hit.point;
+        // The place along x and z when a neighbour decides it, not the grid.
+        let mut exact = [None; 2];
         let mut floor = None;
         if let Some(thing) = target {
             let (low, high) = (thing.bounds.low, thing.bounds.high);
@@ -191,6 +358,8 @@ impl Tool {
             if hit.side.y > 0 {
                 // On top of it.
                 floor = Some(high.y);
+            } else if hit.side.y < 0 {
+                floor = Some(low.y - size.y);
             } else {
                 // Beside it, at the same height: rows of walls and floors join up.
                 at[0] += f64::from(hit.side.x * wide / 2);
@@ -198,22 +367,26 @@ impl Tool {
                 floor = Some(low.y);
             }
             if same {
-                // The next piece lines up with this one, not only with the grid.
-                let middle = |a: i32, b: i32| f64::from(a + (b - a) / 2);
+                // The next piece lines up with this one, not with the grid.
+                let middle = |a: i32, b: i32| a + (b - a) / 2;
+                let (x, z) = (middle(low.x, high.x), middle(low.z, high.z));
+                let face =
+                    |side: i32, low: i32, high: i32, wide: i32| if side > 0 { high + wide / 2 } else { low - wide / 2 };
                 if hit.side.x != 0 {
-                    at[2] = middle(low.z, high.z);
+                    exact = [Some(face(hit.side.x, low.x, high.x, wide)), Some(z)];
                 } else if hit.side.z != 0 {
-                    at[0] = middle(low.x, high.x);
+                    exact = [Some(x), Some(face(hit.side.z, low.z, high.z, deep))];
                 } else if (high.x - low.x, high.z - low.z) == (wide, deep) {
-                    (at[0], at[2]) = (middle(low.x, high.x), middle(low.z, high.z));
+                    exact = [Some(x), Some(z)];
                 }
             }
         }
-        if let Some(place) = self.joined(content, look, target, kind, size) {
+        if let Some(place) = self.joined(content, look, &hit, target, kind, size) {
             let pos = place.plus(Pos::new(0, self.lift_mm, 0));
-            return Some(self.placed(kind, pos, size));
+            return Some(self.placed(kind, vec![pos], size));
         }
-        let (x, z) = (self.snap_middle(at[0], wide), self.snap_middle(at[2], deep));
+        let x = exact[0].unwrap_or_else(|| self.snap_middle(at[0], wide));
+        let z = exact[1].unwrap_or_else(|| self.snap_middle(at[2], deep));
         let floor = floor.unwrap_or_else(|| {
             // Rough land: stand on its highest point below, on a full step, so that
             // neighbours end up level.
@@ -227,14 +400,13 @@ impl Tool {
             top.div_euclid(step) * step + if top.rem_euclid(step) > step / 10 { step } else { 0 }
         });
         let pos = Pos::new(x, floor + self.lift_mm, z);
-        Some(self.placed(kind, pos, size))
+        Some(self.placed(kind, vec![pos], size))
     }
 
-    fn placed(&self, kind: &BuildKind, pos: Pos, size: Pos) -> Proposal {
-        Proposal {
-            ghost: Ghost::Block { kind: kind.clone(), pos, turn: self.turn, size },
-            command: Some(PlayerCommand::Place { kind: kind.clone(), pos, turn: self.turn }),
-        }
+    fn placed(&self, kind: &BuildKind, places: Vec<Pos>, size: Pos) -> Proposal {
+        let place = |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: self.turn };
+        let commands = places.iter().map(place).collect();
+        Proposal { ghost: Ghost::Block { kind: kind.clone(), places, turn: self.turn, size }, commands, folded: false }
     }
 
     /// Floors join what carries them: the top of stairs, the top of a wall, or the edge of
@@ -243,6 +415,7 @@ impl Tool {
         &self,
         content: &Content,
         look: &Look,
+        hit: &Hit,
         target: Option<&Thing>,
         kind: &BuildKind,
         size: Pos,
@@ -252,7 +425,7 @@ impl Tool {
             return None;
         }
         let (wide, deep) = if self.turn.is_multiple_of(2) { (size.x, size.z) } else { (size.z, size.x) };
-        let (side, point) = (look.hit.side, mm(look.hit.point));
+        let (side, point) = (hit.side, mm(hit.point));
         let (low, high) = (bounds.low, bounds.high);
         match form(content, other)? {
             Form::Stairs => {
@@ -298,23 +471,31 @@ impl Tool {
         let caught = self.catch(scene, look, port);
         let Some(start) = self.start else {
             let points = caught.map(|s| s.pos).into_iter().collect();
-            return Some(Proposal { ghost: Ghost::Line { kind, points, from: caught, to: None }, command: None });
+            let ghost = Ghost::Line { kind, points, from: caught, to: None };
+            return Some(Proposal { ghost, commands: vec![], folded: false });
         };
         let end = match caught {
             Some(s) => End { pos: s.pos, out: Some(s.out) },
             None => {
-                let p = mm(look.hit.point);
-                let y = p.y + LINE_HEIGHT + self.lift_mm;
-                End {
-                    pos: Pos::new(self.snap(f64::from(p.x)), self.snap(f64::from(y)), self.snap(f64::from(p.z))),
-                    out: None,
-                }
+                let p = mm(look.hit?.point);
+                let y = self.snap(f64::from(p.y + LINE_HEIGHT + self.lift_mm));
+                // Openings may lie off the grid: straight on from the last point stays straight.
+                let last = self.clicked.last().copied().unwrap_or(start.pos);
+                let near = |v: i32, old: i32| {
+                    let snapped = self.snap(f64::from(v));
+                    if (snapped - old).abs() < GRID {
+                        old
+                    } else {
+                        snapped
+                    }
+                };
+                End { pos: Pos::new(near(p.x, last.x), y, near(p.z, last.z)), out: None }
             }
         };
         let from = End { pos: start.pos, out: Some(start.out) };
         let lift = transport.kind == TransportKind::Lift;
-        let points = route(scene, from, &self.clicked, end, lift);
-        let command = caught.map(|to| {
+        let Route { points, clean } = route(scene, from, &self.clicked, end, lift);
+        let commands = caught.filter(|_| clean && points.len() > 1).map(|to| {
             // Goods run from an exit to an entrance, whichever was clicked first.
             let mut via: Vec<Pos> = points[1..points.len() - 1].to_vec();
             let (mut a, mut b) = (start.port, to.port);
@@ -324,22 +505,31 @@ impl Tool {
             }
             PlayerCommand::PlaceLine { kind, from: a, to: b, via }
         });
-        Some(Proposal { ghost: Ghost::Line { kind, points, from: Some(start), to: caught }, command })
+        let ghost = Ghost::Line { kind, points, from: Some(start), to: caught };
+        Some(Proposal { ghost, commands: commands.into_iter().collect(), folded: !clean })
     }
 
     /// The free port the player means: of the machine they look at, or close to the look.
     fn catch(&self, scene: &Scene, look: &Look, kind: PortKind) -> Option<Socket> {
-        let p = mm(look.hit.point);
-        let r = 4000;
-        let area = Box3 { low: p.plus(Pos::new(-r, -r, -r)), high: p.plus(Pos::new(r, r, r)) };
+        let (seen, entity) = look.hit.map_or((REACH, None), |h| (h.distance, h.entity));
+        let end: [f64; 3] = std::array::from_fn(|i| look.eye[i] + look.way[i] * (seen + 1500.0));
+        let r = 3.0 * CATCH;
+        let area = Box3 {
+            low: mm(std::array::from_fn(|i| look.eye[i].min(end[i]) - r)),
+            high: mm(std::array::from_fn(|i| look.eye[i].max(end[i]) + r)),
+        };
         let score = |s: &Socket| {
             let d: [f64; 3] = std::array::from_fn(|i| real(s.pos)[i] - look.eye[i]);
             let far = (0..3).map(|i| d[i] * look.way[i]).sum::<f64>();
             let off = (0..3).map(|i| (d[i] - look.way[i] * far).powi(2)).sum::<f64>().sqrt();
             // The machine in view offers its ports from further away than the ones behind it.
-            let mine = look.hit.entity == Some(s.port.entity);
-            let hidden = far > look.hit.distance + 1500.0 && !mine;
-            (far > 0.0 && !hidden && off < if mine { 3.0 * CATCH } else { CATCH }).then_some(off)
+            let mine = entity == Some(s.port.entity);
+            let hidden = far > seen + 1500.0 && !mine;
+            (far > 0.0 && !hidden && off < if mine { 3.0 * CATCH } else { CATCH }).then_some({
+                // Of two in one line the one that faces the player, then the nearer one.
+                let away = (0..3).map(|i| real(s.out)[i] * look.way[i]).sum::<f64>() > 0.0;
+                off + far * 0.05 + if away { CATCH } else { 0.0 }
+            })
         };
         scene
             .sockets(&area, kind)

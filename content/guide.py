@@ -41,9 +41,9 @@ def write(first, last, file):
   for u in us:
       st = S[u["stage"]]
       if st["order"] != cur:
-          cur = st["order"]; o += ["", f"## Stage {cur}: {st['name']}", "", f"Target: {st['planned_hours']} hours for a team of 4. Ends with delivering {plist(st['delivery'])}."]
+          cur = st["order"]; o += ["", f"## Stage {cur}: {st['name']}", "", f"*{TXT['stage.'+st['id']+'.goal']}*", "", f"*When it is done:* *{TXT['stage.'+st['id']+'.done']}*", "", f"Target: {st['planned_hours']} hours for a team of 4. Ends with delivering {plist(st['delivery'])}."]
           m, raw = line(st["delivery"], 120); o += ["", "Delivery made in 2 hours: " + ", ".join(f"{math.ceil(n-1e-9)} {M[k]['name']}" for k, n in m.most_common()) + f". Power {sum(math.ceil(n-1e-9)*M[k]['power_w'] for k,n in m.items())//1000:,} kW. Raw a minute: " + ", ".join(f"{math.ceil(v)} {'l ' if I[i]['form']=='liquid' else ''}{nm(i)}" for i, v in raw.most_common()) + "."]
-      o += ["", f"### {'Start' if u['how']=='start' else str(cur)+'.'+str(u['order'])} {u['name']}", "", TXT[f"unlock.{u['id']}.lesson"], ""] + [f"{n}. {TXT[k]}" for n in range(1, 4) if (k := f"unlock.{u['id']}.task_{n}") in TXT]
+      o += ["", f"### {'Start' if u['how']=='start' else str(cur)+'.'+str(u['order'])} {u['name']}", "", TXT[f"unlock.{u['id']}.lesson"], "", f"*{TXT['unlock.'+u['id']+'.story']}*", ""] + [f"{n}. {TXT[k]}" for n in range(1, 4) if (k := f"unlock.{u['id']}.task_{n}") in TXT]
       if u.get("cost"):
           o += ["", f"- **Costs:** {plist(u['cost'])}"]; h = hand(u["cost"]); m, raw = line(u["cost"], 20)
           if h and u["order"] <= 6 and cur == 1: o += [f"- **By hand:** about {h[0]:.0f} minutes of making and {h[1]} raw pieces to gather, for one player"]
@@ -95,7 +95,7 @@ def machines(first, last):
             s["parts"] = [p["id"] for p in P["parts"] if p["slot"] == s["slot"] and m["id"] in p["fits"]]
             o.append(f"- Slot **{s['slot']}**, " + (f"from tier {s['from_tier']} ({m['tiers'][s['from_tier']-1]['name']})" if s["from_tier"] else "on the plain machine") + f": {', '.join(s['parts'])}"
                      + "".join(f"; supply opening for a {q['kind']} at {', '.join(map(str, q['pos_cm']))}" for q in s.get("supply_ports", [])))
-        if m.get("tiers"): o.append("- Better tiers: " + ", ".join(f"{t['name']} (key part {t['key_part']})" for t in m["tiers"]))
-        data.append({**{k: m[k] for k in ("id", "name", "kind", "stage", "size_cm", "ports")}, "tiers": [{k: t[k] for k in ("name", "key_part")} for t in m.get("tiers", [])], "slots": [{k: v for k, v in s.items() if k != "machine"} for s in slots[m["id"]]]})
+        if m.get("tiers"): o.append("- Better tiers: " + ", ".join(f"{t['name']}" + (f" (key part {t['key_part']})" if 'key_part' in t else "") + f"" for t in m["tiers"]))
+        data.append({**{k: m[k] for k in ("id", "name", "kind", "stage", "size_cm", "ports")}, "tiers": [{k: t[k] for k in ("name", "key_part") if k in t} for t in m.get("tiers", [])], "slots": [{k: v for k, v in s.items() if k != "machine"} for s in slots[m["id"]]]})
     (H/f"MACHINES-{first}-{last}.md").write_text("\n".join(o)+"\n"); (H/f"extra/machines_{first}_{last}.json").write_text(json.dumps(data, indent=1)+"\n")
 machines(1, 2)

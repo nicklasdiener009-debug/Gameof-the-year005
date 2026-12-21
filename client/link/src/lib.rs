@@ -7,7 +7,7 @@ use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, Content, Flow, PortKind, TransportKind};
 use ff_hands::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
-use ff_standin::{Local, Note, Shape};
+use ff_standin::{Land, Local, Note, Shape};
 use godot::prelude::*;
 
 struct Extension;
@@ -101,8 +101,8 @@ struct Running {
     core: Local,
     scene: Scene,
     tool: Tool,
-    look: Option<Look>,
     proposal: Option<Proposal>,
+    look: Option<Look>,
     part: f64,
 }
 
@@ -115,14 +115,16 @@ struct Link {
 
 #[godot_api]
 impl Link {
-    /// Starts a world. Gives an empty text, or what went wrong.
+    /// Starts a world: "yard", or "test" for the bare test land. Gives an empty text, or
+    /// what went wrong.
     #[func]
-    fn open(&mut self) -> GString {
+    fn open(&mut self, place: GString) -> GString {
         match ff_standin::content() {
             Ok(content) => {
-                let core = Local::new(content);
+                let land = if place == "yard" { Land::yard() } else { Land::default() };
+                let core = Local::on(content, land);
                 let (scene, tool) = (Scene::default(), Tool::default());
-                self.run = Some(Running { core, scene, tool, look: None, proposal: None, part: 0.0 });
+                self.run = Some(Running { core, scene, tool, proposal: None, look: None, part: 0.0 });
                 GString::new()
             }
             Err(e) => GString::from(e.as_str()),
@@ -161,6 +163,7 @@ impl Link {
                 }
                 Note::Gone { entity } => {
                     run.scene.remove(entity);
+                    run.tool.forget(entity);
                     gone.push(i64::from(entity.0));
                     events.push(&vdict! { "what" => "removed", "entity" => i64::from(entity.0) });
                 }
@@ -194,9 +197,10 @@ impl Link {
             "junction" => c.find_transport(&id).map(|id| Choice::Block(BuildKind::Junction { id })),
             "structure" => c.find_structure(&id).map(|id| Choice::Block(BuildKind::Structure { id })),
             "line" => c.find_transport(&id).map(Choice::Line),
-            _ => return false,
+            _ => None,
         };
         let found = choice.is_some() || kind.is_empty();
+        run.proposal = None;
         run.tool.choose(choice);
         found
     }
@@ -238,23 +242,65 @@ impl Link {
     fn look(&mut self, eye: Vector3, direction: Vector3) -> VarDictionary {
         let Some(run) = &mut self.run else { return VarDictionary::new() };
         let (eye, d) = (mm(eye), mm(direction.normalized()).map(|v| v / 1000.0));
-        run.look = run.scene.aim(&run.core.land, eye, d, 30_000.0).map(|hit| Look { eye, way: d, hit });
+        let hit = run.scene.aim(&run.core.land, eye, d, ff_hands::REACH);
+        let look = Look { eye, way: d, hit };
         let mut out = vdict! { "entity" => 0 };
-        let Some(look) = &run.look else {
-            run.proposal = None;
-            return out;
-        };
-        if let Some(entity) = look.hit.entity {
-            out.set("entity", i64::from(entity.0));
+        if let Some(hit) = &look.hit {
+            if let Some(entity) = hit.entity {
+                out.set("entity", i64::from(entity.0));
+            }
+            let p = hit.point;
+            out.set("point", Vector3::new(p[0] as f32, p[1] as f32, -p[2] as f32) * 0.001);
+            out.set("distance", hit.distance / 1000.0);
         }
-        let p = look.hit.point;
-        out.set("point", Vector3::new(p[0] as f32, p[1] as f32, -p[2] as f32) * 0.001);
-        out.set("distance", look.hit.distance / 1000.0);
-        run.proposal = run.tool.propose(&run.core.content, &run.core.land, &run.scene, look);
-        if let Some(p) = &run.proposal {
-            out.set("ghost", &run.ghost(p));
+        run.look = Some(look);
+        run.proposal = run.tool.propose(&run.core.content, &run.core.land, &run.scene, &look);
+        if let Some(p) = run.proposal.take() {
+            out.set("ghost", &run.ghost(&p));
+            run.proposal = Some(p);
         }
         out
+    }
+
+    /// The button goes down. True when it can become a row: then `click` comes when it is
+    /// let go.
+    #[func]
+    fn press(&mut self) -> bool {
+        let Some(run) = &mut self.run else { return false };
+        let (Some(proposal), Some(look)) = (&run.proposal, &run.look) else { return false };
+        run.tool.press(proposal, look)
+    }
+
+    /// Keeps the ghost where it is, or lets it go again. Gives whether it stays now.
+    #[func]
+    fn lock(&mut self) -> bool {
+        self.run.as_mut().is_some_and(|run| run.tool.lock(run.proposal.as_ref()))
+    }
+
+    /// Moves a locked ghost by grid steps, as seen when looking in the direction `turn`.
+    #[func]
+    fn nudge(&mut self, right: i64, up: i64, forward: i64, turn: i64) -> bool {
+        let step = |v: i64| v.clamp(-10, 10) as i32;
+        let turn = turn.rem_euclid(65536) as u16;
+        self.run.as_mut().is_some_and(|run| run.tool.nudge(step(right), step(up), step(forward), turn))
+    }
+
+    /// Adds what is looked at to the things that go together. Gives how many there are.
+    #[func]
+    fn pick(&mut self) -> i64 {
+        let Some(run) = &mut self.run else { return 0 };
+        if let Some(look) = &run.look {
+            run.tool.pick(&run.scene, look);
+        }
+        run.tool.picked() as i64
+    }
+
+    /// Only things like the one in view may go, or everything again.
+    #[func]
+    fn only_same(&mut self) -> bool {
+        let Some(run) = &mut self.run else { return false };
+        let look = run.look;
+        look.is_some_and(|look| run.tool.only_same(&run.scene, &look))
     }
 
     /// Does what the ghost shows.
@@ -262,7 +308,7 @@ impl Link {
     fn click(&mut self) {
         let Some(run) = &mut self.run else { return };
         if let Some(p) = &run.proposal {
-            if let Some(command) = run.tool.click(p) {
+            for command in run.tool.click(p) {
                 run.core.send(command);
             }
         }
@@ -387,13 +433,15 @@ impl Running {
         }
     }
 
-    fn ghost(&self, p: &Proposal) -> VarDictionary {
+    fn ghost(&mut self, p: &Proposal) -> VarDictionary {
+        let allowed = (!p.commands.is_empty()).then(|| self.core.can_all(&p.commands));
         let c = &self.core.content;
         let mut out = match &p.ghost {
-            Ghost::Block { kind, pos, turn, .. } => {
+            Ghost::Block { kind, places, turn, .. } => {
                 let (what, id) = names(c, kind);
                 vdict! {
-                    "kind" => what, "id" => id, "pos" => metres(*pos), "turn" => quarter(*turn),
+                    "kind" => what, "id" => id, "pos" => metres(places[0]), "turn" => quarter(*turn),
+                    "places" => &points(places),
                     "size" => size(c, kind), "ports" => &self.ports(kind),
                 }
             }
@@ -413,9 +461,12 @@ impl Running {
                 }
                 d
             }
-            Ghost::Mark { entity } => vdict! { "kind" => "mark", "entity" => i64::from(entity.0) },
+            Ghost::Mark { entities } => {
+                let list: Vec<i64> = entities.iter().map(|e| i64::from(e.0)).collect();
+                vdict! { "kind" => "mark", "entities" => &PackedInt64Array::from(list) }
+            }
         };
-        match p.command.as_ref().map(|command| self.core.can(command)) {
+        match allowed {
             Some(Ok(cost)) => {
                 out.set("ok", true);
                 out.set("cost", &amounts(c, &cost));
@@ -425,9 +476,14 @@ impl Running {
                 out.set("why", word(&why));
             }
             // Only a point on the way: nothing to refuse yet.
-            None => out.set("ok", true),
+            None => {
+                out.set("ok", !p.folded);
+                if p.folded {
+                    out.set("why", "turns_back");
+                }
+            }
         }
-        out.set("final", p.command.is_some());
+        out.set("final", !p.commands.is_empty());
         out
     }
 }

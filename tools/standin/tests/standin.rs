@@ -49,7 +49,7 @@ fn climbs_the_gentle_hill_and_not_the_steep_one() {
 #[test]
 fn walls_stop_and_stairs_lead_to_the_upper_floor() {
     let mut w = world();
-    let stairs = PlayerCommand::Place { kind: floor(&w, "plank_stairs"), pos: Pos::new(0, 0, 5000), turn: 0 };
+    let stairs = PlayerCommand::Place { kind: floor(&w, "timber_stairs"), pos: Pos::new(0, 0, 5000), turn: 0 };
     w.send(stairs.clone());
     w.advance();
     assert_eq!(w.notes().len(), 1);
@@ -108,4 +108,28 @@ fn a_belt_costs_items_and_goes_with_its_machine() {
     w.advance();
     assert_eq!(w.notes().len(), 3);
     assert_eq!(w.bag, before);
+}
+
+#[test]
+fn a_door_lets_through_and_a_wall_does_not() {
+    for (id, far) in [("timber_door", true), ("timber_wall", false)] {
+        let mut w = world();
+        w.send(PlayerCommand::Place { kind: floor(&w, id), pos: Pos::new(0, 0, 3000), turn: 0 });
+        go(&mut w, 0, 127, 0, false, 90);
+        assert_eq!(w.body.pos.z > 5000, far, "{id}: {:?}", w.body.pos);
+    }
+}
+
+/// A player can walk from the start around the belt into the yard, and not through a wall.
+#[test]
+fn the_yard_stands_on_its_place_on_the_map() {
+    let mut w = Local::on(content().unwrap(), Land::yard());
+    let start = w.body.pos;
+    assert_eq!((start.x, start.y), (1_768_000, 114_000));
+    go(&mut w, 0, 127, 0, false, 240);
+    let far = w.body.pos.z - start.z;
+    assert!((6000..8000).contains(&far), "the belt stops him: {far}");
+    go(&mut w, 127, 0, 0, false, 175);
+    go(&mut w, 0, 127, 0, false, 60);
+    assert!(w.body.pos.z - start.z > far + 3000 && w.body.on_ground, "{:?}", w.body.pos);
 }
