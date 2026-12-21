@@ -193,21 +193,22 @@ def png(pixels):
 
 
 # How the brush goes over each kind of ground: strokes, their length and width, and how
-# strongly their direction is kept.
-BRUSH = {"grass": (5200, 46, 13, .5), "forest": (4200, 40, 17, .9), "heath": (4600, 50, 13, .5), "rock": (2600, 92, 34, .35),
-         "sand": (2200, 110, 26, .15), "dirt": (1900, 104, 40, .35), "pebbles": (3600, 34, 18, .9), "mud": (2600, 80, 24, .3),
-         "scree": (3000, 58, 26, .5), "snow": (1500, 130, 40, .2)}
-# Deep, earthy colours: what each picture is pulled towards, and how far.
-EARTH = {"grass": (.20, .22, .09), "forest": (.24, .15, .08), "heath": (.30, .25, .13), "rock": (.30, .29, .28), "sand": (.52, .43, .29),
-         "dirt": (.21, .165, .125), "pebbles": (.27, .27, .25), "mud": (.14, .13, .08), "scree": (.36, .33, .29), "snow": (.76, .80, .86)}
+# strongly their direction is kept. A metre of ground is about 390 points, so 3 to 5 marks
+# lie side by side in it: calm from the eye of a player, and no grain anywhere.
+BRUSH = {"grass": (420, 230, 84, .35), "forest": (460, 190, 92, .7), "heath": (420, 230, 84, .35), "rock": (260, 330, 130, .25),
+         "sand": (240, 380, 110, .12), "dirt": (330, 260, 110, .35), "pebbles": (620, 120, 86, .9), "mud": (260, 320, 110, .25),
+         "scree": (420, 200, 110, .4), "snow": (200, 420, 150, .15)}
+# Deep, earthy colours: what each picture is pulled towards.
+EARTH = {"grass": (.24, .27, .14), "forest": (.22, .175, .125), "heath": (.30, .27, .16), "rock": (.36, .35, .35), "sand": (.50, .42, .30),
+         "dirt": (.215, .180, .150), "pebbles": (.27, .27, .26), "mud": (.15, .14, .10), "scree": (.37, .35, .33), "snow": (.72, .76, .84)}
 
 
 def paint(m, name, colour, h):
     """Paints a picture over with a flat brush: every stroke takes the colour from under its middle."""
     count, long, wide, loose = BRUSH[name]
     n, r = m.n, m.rng
-    soft = np.stack([gaussian_filter(colour[..., c], 3, mode="wrap") for c in range(3)], -1)
-    light = gaussian_filter(h, 4, mode="wrap")
+    soft = np.stack([gaussian_filter(colour[..., c], 16, mode="wrap") for c in range(3)], -1)
+    light = gaussian_filter(h, 18, mode="wrap")
     light = np.clip((light - light.mean()) / (light.std() * 4) + .5, 0, 1)
     turn = m.noise(1, 5) * .8
     im = Image.fromarray((np.clip(soft, 0, 1) * 255).astype(np.uint8))
@@ -220,7 +221,7 @@ def paint(m, name, colour, h):
             a = turn[i, j] + r.normal(0, loose)
             l, w = long * scale * r.uniform(.6, 1.2) / 2, wide * scale * r.uniform(.6, 1.2) / 2
             up = light[i, j]
-            c = soft[i, j] * (.74 + .5 * up) * r.uniform(.88, 1.12) + r.normal(0, .012, 3)
+            c = soft[i, j] * (.80 + .40 * up) * r.uniform(.90, 1.10) + r.normal(0, .008, 3)
             c = tuple(int(v) for v in np.clip(c, 0, 1) * 255)
             k, q = np.cos(a), np.sin(a)
             # Ragged ends, as the hairs of a brush leave them.
@@ -237,7 +238,12 @@ def paint(m, name, colour, h):
     grey = out.mean(-1, keepdims=True)
     earth = np.array(EARTH[name], np.float32)
     out = .5 * out * earth / out.mean((0, 1)) + .5 * grey / grey.mean() * earth
-    return out, gaussian_filter(top, .7, mode="wrap") * 7
+    # Worked wet into wet: marks melt into large soft patches of tone, and only here and
+    # there an edge stays to be seen.
+    calm = smooth(-.6, 1.2, m.noise(1, 6))[..., None]
+    blur = lambda v, by: np.stack([gaussian_filter(v[..., c], by, mode="wrap") for c in range(3)], -1)
+    out = blur(out, 14) * (.45 + .45 * calm) + blur(out, 4) * (.55 - .45 * calm)
+    return out, gaussian_filter(top, 11, mode="wrap") * 15
 
 
 def land_picture(name):
@@ -245,7 +251,7 @@ def land_picture(name):
     colour, h, rough = globals()[name](m)
     painted, strokes = paint(m, name, colour, h)
     # Single pebbles stay to be seen under the brush.
-    keep = .5 if name == "pebbles" else .12
+    keep = .3 if name == "pebbles" else 0
     colour, h = painted * (1 - keep) + keep * colour * np.array(EARTH[name]) / colour.mean((0, 1)), strokes + keep * h
     gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .5, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .5
     long = np.sqrt(gx ** 2 + gy ** 2 + 1)
@@ -280,28 +286,21 @@ def leaves(m, colours, count, size, spread, wide=.62):
     return im
 
 
-def oak_leaves(m): return leaves(m, [(92, 98, 44), (74, 86, 38), (116, 108, 48), (128, 96, 44)], 210, (56, 92), .37, .58)
-def birch_leaves(m): return leaves(m, [(140, 124, 52), (158, 130, 54), (112, 112, 48)], 240, (34, 56), .39, .66)
-def bush(m): return leaves(m, [(74, 82, 40), (60, 72, 36), (96, 90, 46)], 260, (38, 66), .39, .46)
+def oak_leaves(m): return leaves(m, [(92, 98, 44), (74, 86, 38), (116, 108, 48), (128, 96, 44)], 105, (92, 140), .34, .62)
+def birch_leaves(m): return leaves(m, [(140, 124, 52), (158, 130, 54), (112, 112, 48)], 120, (62, 92), .37, .72)
+def bush(m): return leaves(m, [(74, 82, 40), (60, 72, 36), (96, 90, 46)], 120, (70, 110), .36, .55)
 
 
 def needles(m):
-    im = Image.new("RGBA", (P, P), (62, 84, 48, 0))
+    """A calm surface of broad downward marks for the skirts of the firs. The lower edge is ragged."""
+    im = Image.new("RGBA", (P, P), (31, 48, 42, 255))
     d, r = ImageDraw.Draw(im), m.rng
-    def twig(x, y, a, long, thick):
-        for i in range(int(long / 4)):
-            t = i * 4 / long
-            px, py = x + np.cos(a) * i * 4, y + np.sin(a) * i * 4
-            for side in (-1, 1):
-                b, l = a + side * r.uniform(.55, .95), (30 * (1 - t * .5)) * r.uniform(.7, 1.1)
-                c = np.array([(56, 72, 48), (44, 60, 42), (74, 84, 50)][r.integers(3)]) * r.uniform(.65, 1.1)
-                d.line([(px, py), (px + np.cos(b) * l, py + np.sin(b) * l)], fill=(*c.astype(int), 255), width=4)
-        d.line([(x, y), (x + np.cos(a) * long, y + np.sin(a) * long)], fill=(88, 64, 44, 255), width=thick)
-    for i in range(13):
-        t = (i + .5) / 13
-        for side in (-1, 1):
-            twig(12 + t * 440, P / 2, side * (1.05 - .35 * t) + r.normal(0, .06), 235 * (1 - t) ** .75 * r.uniform(.8, 1.05) + 24, 4)
-    twig(4, P / 2, 0, 480, 8)
+    for i in range(150):
+        x, y, long, w = r.uniform(0, P), P * (i / 150) ** .8 - 40, r.uniform(90, 170), r.uniform(18, 34)
+        shade = np.array([(34, 56, 48), (28, 46, 42), (48, 66, 46)][r.integers(3)]) * r.uniform(.8, 1.2)
+        for u in (-P, 0, P):
+            d.polygon([(x + u - w * .5, y), (x + u + w * .4, y + 6), (x + u + w * .5, y + long * .7), (x + u, y + long), (x + u - w * .6, y + long * .75)],
+                      fill=(*shade.astype(int).tolist(), 255))
     return im
 
 
@@ -324,8 +323,8 @@ def blades(m, count, colours, width, spread, lean, tip=None):
     return im
 
 
-def tuft(m): return blades(m, 46, [(88, 98, 42), (70, 84, 36), (112, 108, 52)], (6, 11), .16, .18)
-def dry_tuft(m): return blades(m, 42, [(142, 120, 72), (118, 100, 60), (96, 90, 50)], (5, 9), .14, .2)
+def tuft(m): return blades(m, 22, [(84, 94, 54), (70, 82, 48), (100, 102, 60)], (12, 20), .15, .16)
+def dry_tuft(m): return blades(m, 20, [(142, 120, 72), (118, 100, 60), (96, 90, 50)], (11, 18), .14, .18)
 
 
 def flowers(m):
@@ -334,7 +333,7 @@ def flowers(m):
         for t in np.linspace(0, 2 * np.pi, 7)[:-1]:
             leaf(d, x, y + 6, 17, 13, t, np.array(c) * r.uniform(.8, 1.1))
         d.ellipse([x - 5, y + 1, x + 5, y + 11], fill=(222, 186, 70, 255))
-    return blades(m, 38, [(84, 96, 42), (70, 84, 38)], (5, 9), .16, .15, (5, bloom))
+    return blades(m, 20, [(80, 92, 52), (68, 80, 48)], (11, 18), .16, .14, (5, bloom))
 
 
 def reed(m):
@@ -364,8 +363,9 @@ def bark(m):
     c = mix((.17, .125, .09), (.44, .355, .27), smooth(0, 1, ridge * .7 + f * .15 + .15))
     im = Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).convert("RGBA")
     d, r, a = ImageDraw.Draw(im), m.rng, np.clip(c, 0, 1)
-    for _ in range(900):
-        x, y, long, w = r.integers(P), r.integers(P), r.uniform(14, 46), r.uniform(3, 8)
+    a = np.stack([gaussian_filter(a[..., c], (14, 3), mode="wrap") for c in range(3)], -1)
+    for _ in range(170):
+        x, y, long, w = r.integers(P), r.integers(P), r.uniform(60, 130), r.uniform(12, 26)
         shade = tuple((a[y, x] * r.uniform(.6, 1.25) * 255).clip(0, 255).astype(int)) + (255,)
         for u in (-P, 0, P):
             for v in (-P, 0, P):
@@ -383,7 +383,7 @@ def bark_birch(m):
 def stone(m):
     m = Maker("rock", N)
     c, h, _ = rock(m)
-    c = .8 * paint(m, "rock", c, h)[0] + .2 * c
+    c = paint(m, "rock", c, h)[0]
     return Image.fromarray((np.dstack([np.clip(c, 0, 1), np.ones((N, N))]) * 255).astype(np.uint8)).resize((P, P), Image.LANCZOS)
 
 
@@ -414,18 +414,16 @@ def far_birch(m): return far_tree(m, birch_leaves(Maker("birch_leaves", P)), lam
 
 
 def far_pine(m):
-    im = Image.new("RGBA", (P, P), (62, 84, 48, 0))
+    im = Image.new("RGBA", (P, P), (31, 48, 42, 0))
     d, r = ImageDraw.Draw(im), m.rng
-    d.polygon([(P / 2 - 9, P), (P / 2 + 9, P), (P / 2, 10)], fill=(88, 66, 48, 255))
-    for i in range(34):
-        t = i / 34
-        y, half = P * (.90 - .87 * t), P * .34 * (1 - t) ** .85 + 8
-        for _ in range(9):
-            x = r.uniform(-1, 1) * half
-            c = np.array((52, 68, 44)) * r.uniform(.55, 1.05) * (.72 + .4 * t)
-            for k in range(9):
-                u = x + r.normal(0, 9)
-                d.line([(P / 2 + u, y), (P / 2 + u + np.sign(x) * r.uniform(6, 22), y + r.uniform(9, 26))], fill=(*c.astype(int), 255), width=5)
+    d.polygon([(P / 2 - 10, P), (P / 2 + 10, P), (P / 2, 10)], fill=(74, 56, 42, 255))
+    for i in range(7):
+        t = i / 6
+        top, low, half = P * (.60 - .58 * t), P * (.90 - .62 * t), P * (.33 * (1 - t) + .07)
+        edge = [(P / 2 + half * u, low + P * .035 * (r.uniform(.4, 1.3) if k % 2 else -1) + abs(u) * P * .02) for k, u in enumerate(np.linspace(1, -1, 12))]
+        for part, shade in ((1, .82), (.55, 1.12)):
+            c = np.array((34, 54, 46)) * shade * (.85 + .3 * t)
+            d.polygon([(P / 2, top)] + [(P / 2 - half * (1 - part) + (x - P / 2) * part, y) for x, y in edge], fill=(*c.astype(int).tolist(), 255))
     return im
 
 
@@ -446,7 +444,7 @@ def far_dead(m):
 def plant_picture(name):
     im = globals()[name](Maker(name, P))
     a = np.asarray(im).copy()
-    if name not in ("bark", "bark_birch", "stone"):
+    if name not in ("bark", "bark_birch", "stone", "needles"):
         # Colour goes on past the edge of a leaf, else smaller copies get a dark rim.
         solid = a[..., 3:] / 255.0
         rgb, sum_, w = a[..., :3] * solid, 0, 0

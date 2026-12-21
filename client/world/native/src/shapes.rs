@@ -230,8 +230,8 @@ pub fn of(name: &str) -> [Option<Shape>; 3] {
     };
     match name {
         "pine" => [
-            make(&|s| pine(s, 19, 6, true)),
-            make(&|s| pine(s, 9, 5, false)),
+            make(&|s| pine(s, 7, 9, true)),
+            make(&|s| pine(s, 5, 6, false)),
             make(&|s| s.picture(6.6, 9.8, Skin::FarPine)),
         ],
         "birch" => [
@@ -250,7 +250,7 @@ pub fn of(name: &str) -> [Option<Shape>; 3] {
         ],
         // Oak, and whatever is new and has no shape of its own yet.
         _ => [
-            make(&|s| oak(s, 22, 1.2, true)),
+            make(&|s| oak(s, 18, 1.35, true)),
             make(&|s| oak(s, 7, 2.1, false)),
             make(&|s| s.picture(8.6, 8.4, Skin::FarOak)),
         ],
@@ -350,49 +350,48 @@ fn birch(s: &mut Shape, sides: i32, cards: i32, size: f32, fine: bool) {
     }
 }
 
-fn pine(s: &mut Shape, rows: i32, around: i32, fine: bool) {
+/// A fir as a stack of heavy skirts with ragged hems, each a little askew.
+fn pine(s: &mut Shape, skirts: i32, around: i32, fine: bool) {
     let mut dice = Dice(41);
     let trunk = [
         (v(0.0, -0.5, 0.0), 0.44),
         (v(0.0, 0.4, 0.0), 0.28),
         (v(0.16, 3.2, 0.05), 0.21),
         (v(-0.10, 6.2, -0.06), 0.13),
-        (v(0.14, 8.6, 0.04), 0.06),
         (v(0.42, 9.8, 0.10), 0.02),
     ];
     s.tube(&trunk, if fine { 8 } else { 3 }, 0.8, Skin::Bark);
-    for row in 0..rows {
-        let t = row as f32 / (rows - 1) as f32;
-        // Ragged: some rows reach far, others were broken by the wind.
-        let long = (2.6 * (1.0 - t).powf(0.75) + 0.35) * [1.12, 0.72, 0.98, 0.6, 1.05][row as usize % 5];
-        let stem = v(0.13 * (t * 7.0).sin() + 0.3 * t * t * t, 0.0, 0.05 * (t * 5.0).cos());
-        for k in 0..around {
-            let a = (k as f32 + row as f32 * 0.37 + dice.between(-0.12, 0.12)) / around as f32 * TAU;
+    for i in 0..skirts {
+        let t = i as f32 / (skirts - 1) as f32;
+        let wide = (2.55 * (1.0 - t).powf(0.85) + 0.42) * dice.between(0.88, 1.1);
+        let high = 2.5 - 0.9 * t;
+        let foot = 1.5 + 6.5 * t;
+        let lean = v(0.12 * (t * 7.0).sin() + 0.34 * t * t * t, 0.0, 0.08 * (t * 5.0).cos());
+        let tilt = (dice.between(-0.10, 0.10), dice.between(-0.10, 0.10));
+        let tint = 0.62 + 0.24 * t;
+        let mut ring = vec![];
+        for k in 0..=around * 2 {
+            let hem = k % (around * 2);
+            // Each skirt has its own hem; the first and last corner are the same one.
+            let ragged = ((hem as f32 * 12.9898 + i as f32 * 78.233).sin() * 43_758.547).fract().abs();
+            let point = hem % 2 == 0;
+            let a = (hem as f32 / (around * 2) as f32 + i as f32 * 0.13) * TAU;
+            let far = wide * if point { 0.94 + 0.16 * ragged } else { 0.70 + 0.10 * ragged };
             let out = v(a.cos(), 0.0, a.sin());
-            let side = v(-out.z, 0.0, out.x);
-            let from = stem + v(0.0, 1.7 + 7.7 * t + dice.between(-0.15, 0.15), 0.0);
-            if dice.next() < 0.10 {
-                continue;
-            }
-            let reach = long * dice.between(0.82, 1.1);
-            let tip = from + out * reach + v(0.0, reach * (0.30 * t - 0.52), 0.0);
-            let wide = reach * if fine { 0.46 } else { 0.72 };
-            let droop = v(0.0, -wide * 0.38, 0.0);
-            let tint = 0.62 + 0.2 * t;
-            let light = |p: Vector3| (v(p.x, 0.0, p.z).normalized_or_zero() + v(0.0, 0.7, 0.0)).normalized_or_zero();
-            // A spray folded along its stem, like a roof.
-            let spine = [
-                s.corner(from, v(0.0, 1.0, 0.0), (0.0, 0.5), tint * 0.8, Skin::Needles),
-                s.corner(tip, light(tip), (1.0, 0.5), tint + 0.08, Skin::Needles),
-            ];
-            for (way, edge) in [(1.0, 0.0), (-1.0, 1.0)] {
-                let low = [from, tip].map(|p| p + side * way * wide + droop);
-                let c = [
-                    s.corner(low[0], light(low[0]), (0.0, edge), tint * 0.8, Skin::Needles),
-                    s.corner(low[1], light(low[1]), (1.0, edge), tint, Skin::Needles),
-                ];
-                s.corners.extend([spine[0], spine[1], c[1], spine[0], c[1], c[0]]);
-            }
+            let drop = if point { -0.28 - 0.30 * ragged } else { 0.10 };
+            let low = lean + out * far + v(0.0, foot + drop + far * (tilt.0 * a.cos() + tilt.1 * a.sin()), 0.0);
+            let mid = lean + out * wide * 0.42 + v(0.0, foot + high * 0.50, 0.0);
+            let light = (out + v(0.0, 0.55, 0.0)).normalized_or_zero();
+            let u = k as f32 / (around * 2) as f32 * 2.0;
+            ring.push([
+                s.corner(low, light, (u, 1.0), tint * if point { 1.12 } else { 0.8 }, Skin::Needles),
+                s.corner(mid, light, (u, 0.45), tint * 0.86, Skin::Needles),
+            ]);
+        }
+        let tip = s.corner(lean + v(0.0, foot + high, 0.0), Vector3::UP, (0.5, 0.0), tint * 0.7, Skin::Needles);
+        for pair in ring.windows(2) {
+            let ([a, b], [c, d]) = (pair[0], pair[1]);
+            s.corners.extend([a, b, c, c, b, d, b, tip, d]);
         }
     }
 }
