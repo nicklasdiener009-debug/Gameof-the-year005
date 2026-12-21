@@ -135,11 +135,13 @@ def build(model, textures, parent_name=None):
 
 
 def empties(model):
-    for name, (pos, facing) in model.points.items():
+    for name, (pos, facing, extras) in model.points.items():
         ob = bpy.data.objects.new(name, None)
         ob.location = tuple(pos)
         ob.rotation_mode = "QUATERNION"
         ob.rotation_quaternion = Vector(facing).to_track_quat("Y", "Z")     # -Z of the glTF node looks outwards
+        for k, v in extras.items():
+            ob[k] = v
         bpy.context.collection.objects.link(ob)
 
 

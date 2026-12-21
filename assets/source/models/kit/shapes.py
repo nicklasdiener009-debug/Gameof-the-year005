@@ -93,8 +93,15 @@ class Model:
     def at(self, pos=(0, 0, 0), axis=(0, 0, 1), deg=0):
         return _Scope(self, self._node, rot(axis, deg), vec(*pos))
 
-    def point(self, name, pos, facing=(0, 0, 1)):
-        self.points[name] = (vec(*pos), unit(facing))
+    def point(self, name, pos, facing=(0, 0, 1), **extras):
+        self.points[name] = (vec(*pos), unit(facing), extras)
+
+    def way(self, into, out, way_in=1, way_out=1):
+        """The way goods take: from the port to the place where they change, and from there to the other port.
+        A point is (x, y, z) or (x, y, z, extras). The last of `into` and the first of `out` are out of sight."""
+        for word, number, points in (("in", way_in, into), ("out", way_out, out)):
+            for i, p in enumerate(points):
+                self.point(f"way_{word}_{number}_{i + 1}", p[:3], (0, 1, 0), **(p[3] if len(p) > 3 else {}))
 
     def soot(self, pos, reach, strength=.75):
         self.soots.append((vec(*pos), reach, strength))
@@ -164,6 +171,8 @@ class Model:
             skip="", ends=None, taper=1.0, shift=None):
         """Box around `pos`. Worn edges near by, sharp ones further away. skip: sides that nobody
         sees, from x X y Y z Z (small = minus). taper: size of the top against the bottom."""
+        if (strip in ("oak", "oak_dark") and along == "z" and size[2] > 1 and taper == 1 and min(size) > .09):
+            size, taper = (size[0] * 1.14, size[1] * 1.14, size[2]), .86         # posts stand on a heavy foot
         big = sorted(size)[1:]
         if big[0] * big[1] < self.small:
             return
@@ -172,7 +181,7 @@ class Model:
         wood = strip in ("oak", "oak_dark", "planks")
         ends = ends or ("endgrain" if wood else strip)
         tint = self._tint(tint, 0 if strip in TILED else vary, r)
-        b = (min(.018, min(size) * .16) if bevel is None else bevel) if self.lod == 0 else 0
+        b = (min(.03, min(size) * .2) if bevel is None else bevel * 1.35) if self.lod == 0 else 0
         b = 0 if b < .007 else b            # nobody sees a rounding of a few millimetres
 
         def corner(sx, sy, sz, main):
@@ -205,7 +214,7 @@ class Model:
                           centre=end and ends == "endgrain")
         if not b:
             return
-        light = np.clip(tint * 1.18, 0, 1)
+        light = np.clip(tint * 1.45 + .05, 0, 1.6)           # painted light on the worn edges
         for sx in (-1, 1) if b >= .025 else ():        # corners, only where the gap would be seen
             for sy in (-1, 1):
                 for sz in (-1, 1):
@@ -239,6 +248,8 @@ class Model:
         """Beam from point a to point b, w wide and h high."""
         a, b = vec(*a), vec(*b)
         x = unit(b - a)
+        if strip in ("oak", "oak_dark") and w >= .09:
+            w, h = w * 1.1, (h or w) * 1.1
         if abs(np.dot(x, unit(up))) > .98:
             up = (0, 1, 0)
         y = unit(np.cross(up, x))
@@ -470,7 +481,7 @@ class Model:
         """Iron strap around a beam of cross-section size; axis = the direction of the beam."""
         if not self.near(1):
             return
-        s = list(size)
+        s = [v * (1.1 if min(size) >= .09 else 1) for v in size]
         s.insert("xyz".index(axis), width)
         self.box([v + (.016 if k != "xyz".index(axis) else 0) for k, v in enumerate(s)], pos, "iron",
                  along="xyz"["xyz".index(axis) - 1], bevel=.004)
@@ -581,7 +592,10 @@ class Model:
         out = np.cross(ex, down)
         out = out if out[2] > 0 else -out
 
+        sag = min(.17, .03 * length) if self.near(2) else 0            # an old roof hangs in the middle
+
         def quad(p, want, s=strip, along=ex, **kw):
+            p = [v - vec(0, 0, sag * (1 - (2 * v[0] / length) ** 2)) for v in p]
             if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), want) < 0:
                 p = p[::-1]
             self.face(p, s, along, **kw)
@@ -633,7 +647,11 @@ class Model:
             for side in (-1, 1):
                 self.slope(length, (0, ridge), (side * span / 2, eaves), kind, course, thick)
             if self.near(2):
-                self.box((length + .02, .2, .07), (0, 0, ridge + .06), "oak_dark", bevel=.015)
+                sag, n = min(.17, .03 * length), 3 if self.near(1) else 2
+                xs = [(length + .02) * (i / n - .5) for i in range(n + 1)]
+                at = [vec(x, 0, ridge + .07 - sag * (1 - (2 * x / (length + .02)) ** 2)) for x in xs]
+                for p, q in zip(at, at[1:]):
+                    self.beam(p, q, .2, .09, "oak_dark", bevel=0)
 
     def signal(self, pos, height=1.1, side=1):
         """Pole with the arm that shows running, waiting or blocked. The arm is drawn level."""

@@ -34,6 +34,11 @@ def make(m):
     m.soot((0, 1.75, 2.35), 1.0, .85)
     m.soot((0, -1.75, 3.6), .95, .85)
     m.soot((0, .75, 6.8), 1.5, .95)
+    # ore rides into the fire on two iron rails, is lost under the coals, and leaves glowing through the slot
+    m.way([(0, -1.5, 1.0, {"wait": True}), (0, -.7, 1.0, {"hot": .5}), (0, -.15, 1.0, {"hot": 1.0})],
+          [(0, .1, 1.0, {"hot": 1.0}), (0, 1.35, 1.0, {"hot": .75})])
+    for s in (-1, 1):
+        m.box((.05, 2.8, .06), (s * .14, 0, .965), "iron", along="y", bevel=0, skip="yYz")
     m.point("fire_1", (0, -.95, 1.12), (0, -1, 0))
     m.point("light_1", (0, -1.4, 1.62), (0, -1, 0))
     m.point("light_2", (2.1, -2.15, 1.5), (0, -1, 0))
@@ -173,7 +178,7 @@ def beam_and_bellows(m):
     for x in (-2.82, -1.45):
         m.bearing((x, 0, z), "x", .1, foot=.1)
     # yoke around the eccentric; its side bar goes up to the beam
-    with m.part("yoke", (XB, 0, z - THROW), motion="slide", axis="z", turns=1.0, amplitude=2 * THROW, phase=0.):
+    with m.part("yoke", (XB, 0, z - THROW), motion="slide", axis="z", turns=1.0, amplitude=2 * THROW, phase=0., even=True):
         for s in (-1, 1):
             m.box((.1, 1.12, .1), (0, 0, s * .37), "oak", along="y")
             m.box((.1, .09, .84), (0, s * .515, 0), "oak", along="z")
@@ -194,7 +199,7 @@ def beam_and_bellows(m):
             m.bolt((x, s * .13, PIVOT + .15), (0, 0, 1), .03)
             m.bolt((x - .08, s * .3, 2.35), (-1, 0, 0), .03)
         m.tube((x - .11, 0, PIVOT), (x + .11, 0, PIVOT), .085, sides=10, strip="bronze")
-    with m.part("beam", (XB, 0, PIVOT), motion="swing", axis="x", turns=1.0, amplitude=-2 * TILT, phase=0.):
+    with m.part("beam", (XB, 0, PIVOT), motion="swing", axis="x", turns=1.0, amplitude=-2 * TILT, phase=0., even=True):
         with m.at((0, 0, 0), (1, 0, 0), TILT):
             m.tube((-.44, 0, 0), (.44, 0, 0), .05, sides=8, strip="iron")
             m.box((.2, 1.5, .32), (0, 0, 0), "oak", along="y")
@@ -228,12 +233,12 @@ def beam_and_bellows(m):
             h = STROKE / n + rest + .03
             zt = base + rest * (i + 1) if m.near(2) else top
             with m.part(f"fold_{name}_{i + 1}", (XB, y, zt), motion="slide", axis="z", turns=1.0, amplitude=STROKE * k,
-                        phase=phase):
-                m.tube((0, 0, -h), (0, 0, -h * .45), .44, .57 - .025 * (i % 2), 16, "plaster", caps=False, tint=[c * .62 for c in leather], around=True)
-                m.tube((0, 0, -h * .45), (0, 0, 0), .57 - .025 * (i % 2), .47, 16, "plaster", caps=False, tint=leather, around=True)
+                        phase=phase, even=True):
+                m.tube((0, 0, -h), (0, 0, -h * .45), .44, .57 - .025 * (i % 2), 14, "plaster", caps=False, tint=[c * .62 for c in leather], around=True)
+                m.tube((0, 0, -h * .45), (0, 0, 0), .57 - .025 * (i % 2), .47, 14, "plaster", caps=False, tint=leather, around=True)
                 if m.near(1):
-                    m.tube((0, 0, -.05), (0, 0, 0), .525, sides=16, strip="oak_dark", caps=False, around=True)
-        with m.part(f"bellows_{name}", (XB, y, top), motion="slide", axis="z", turns=1.0, amplitude=STROKE, phase=phase):
+                    m.tube((0, 0, -.05), (0, 0, 0), .525, sides=14, strip="oak_dark", caps=False, around=True)
+        with m.part(f"bellows_{name}", (XB, y, top), motion="slide", axis="z", turns=1.0, amplitude=STROKE, phase=phase, even=True):
             m.tube((0, 0, 0), (0, 0, .09), .60, sides=16, strip="planks", turn=15, caps="far", around=True, cap="planks")
             if m.near(1):
                 m.tube((0, 0, .02), (0, 0, .07), .615, sides=16, strip="iron", caps=False, turn=15)
@@ -275,7 +280,7 @@ def lean_to(m):
         m.tube((s * (W - .1), 0, 1.5), (s * (W + .06), 0, 1.5), .16, sides=12, strip="iron", caps="far")
     # coal
     m.box((1.2, 1.5, .4), (1.95, 1.35, .3), "rock", tint=(.16, .16, .18), taper=.6, skip="z", along="y", bevel=0)
-    for i in range(10 if m.near(1) else 0):
+    for i in range(6 if m.near(1) else 0):
         r = m.rand()
         with m.at((1.45 + r[3] * 1.0, .75 + r[4] * 1.2, .32 + .2 * (1 - abs(r[3] - .5) * 2)), (r[5], r[6], 1), r[7] * 180):
             m.lump(.2 + r[0] * .14, tint=(.22, .22, .25))

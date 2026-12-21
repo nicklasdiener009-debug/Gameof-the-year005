@@ -8,6 +8,7 @@ uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D glow_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 team_colour : source_color = vec3(0.62, 0.09, 0.07);
 uniform float fire = 1.0;          // 0 = the machine stands still and its fire is low
+instance uniform float hot = 0.0;    // glowing metal
 const float EMBER_TOP = 3840.0 / 4096.0;
 const float CLOTH_TOP = 3968.0 / 4096.0;
 const float CLOTH_END = 4032.0 / 4096.0;
@@ -58,4 +59,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.35;
 	float flicker = 0.75 + 0.5 * noise(vec3(place.xz * 3.0, place.y * 2.0 - TIME * 1.4));
 	EMISSION = texture(glow_map, UV).rgb * 5.0 * flicker * mix(0.15, 1.0, fire);
+	EMISSION += vec3(3.2, 0.75, 0.10) * hot * hot * (0.55 + 0.7 * big);
 }

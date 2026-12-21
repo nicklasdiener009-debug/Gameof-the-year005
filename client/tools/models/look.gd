@@ -13,6 +13,9 @@ var smoke := []
 var lamps := []
 var yard := ""
 var models := ""
+var line := []          # all things, in the order given
+var goods := []
+var path := []          # [place, kind of good from here on, glow]
 var puff: ImageTexture
 var flame: ImageTexture
 var spark := GradientTexture2D.new()
@@ -131,6 +134,14 @@ func burn(seconds: float) -> void:
 				node.material_override.albedo_color = Color(grey, grey * 0.95, grey * 0.93, 0.55 * (1.0 - life) * smoothstep(0.0, 0.06, life))
 
 
+# A heavy stroke: slowly up during 68% of the turn, falling until 84%, then at rest.
+func stroke(turn: float) -> float:
+	var t := fposmod(turn, 1.0)
+	if t < 0.68:
+		return smoothstep(0.0, 0.68, t)
+	return 1.0 - pow(clampf((t - 0.68) / 0.16, 0.0, 1.0), 2.0)
+
+
 func move(turn: float) -> void:
 	for m in moving:
 		var node: MeshInstance3D = m[0]
@@ -139,7 +150,9 @@ func move(turn: float) -> void:
 		var axis := Vector3(a[0], a[1], a[2])
 		var start: Transform3D = m[2]
 		var angle := TAU * turn * float(e.get("turns", 0))
-		var wave := 0.5 + 0.5 * sin(angle + deg_to_rad(float(e.get("phase", 0))))
+		var wave := stroke(angle / TAU + float(e.get("phase", 0)) / 360.0)
+		if e.get("even", false):
+			wave = 0.5 + 0.5 * sin(angle + deg_to_rad(float(e.get("phase", 0))))
 		match e.motion:
 			"spin":
 				node.transform = start * Transform3D(Basis(axis, angle), Vector3.ZERO)
@@ -193,7 +206,10 @@ func run() -> void:
 		model.position = place(t, 2)
 		if t.size() > 5:
 			model.rotation.y = deg_to_rad(t[5])
+		line.append(model)
 	surroundings(view)
+	if not scene.get("flow", []).is_empty():
+		lay_path(view, scene.flow, scene.ends)
 	var camera := Camera3D.new()
 	camera.fov = scene.get("fov", 45)
 	view.add_child(camera)
@@ -204,6 +220,7 @@ func run() -> void:
 		var from := look + (eye - look).rotated(Vector3.UP, deg_to_rad(float(scene.get("orbit", 0)) * part))
 		camera.look_at_from_position(from, look)
 		burn(3.0 + f / 24.0)
+		carry(f / 24.0)
 		move(float(scene.get("start", 0.1)) + float(scene.get("turns", 1)) * part)
 		for i in (4 if f == 0 else 1):
 			await RenderingServer.frame_post_draw
@@ -263,9 +280,9 @@ func surroundings(view: SubViewport) -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.7
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.02
+	env.tonemap_exposure = 0.92
 	env.glow_enabled = true
 	env.glow_intensity = 0.95
 	env.glow_bloom = 0.03
@@ -274,12 +291,12 @@ func surroundings(view: SubViewport) -> void:
 	env.ssao_radius = 1.1
 	env.ssao_intensity = 2.4
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.86, 0.66, 0.48)
+	env.fog_light_color = Color(0.62, 0.50, 0.42)
 	env.fog_density = 0.009
 	env.fog_sky_affect = 0.12
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.14
-	env.adjustment_saturation = 1.0
+	env.adjustment_saturation = 1.08
 	world.environment = env
 	view.add_child(world)
 
@@ -380,7 +397,7 @@ func firs(view: SubViewport) -> void:
 				tool.add_vertex(c[0])
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = outside("needle")
-	m.albedo_color = Color(1.5, 1.6, 1.3)
+	m.albedo_color = Color(0.85, 1.0, 0.75)
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	m.alpha_scissor_threshold = 0.4
@@ -395,3 +412,63 @@ func firs(view: SubViewport) -> void:
 		places.append(Transform3D(Basis(Vector3.UP, chance.randf() * TAU).scaled(Vector3.ONE * size),
 				Vector3(cos(a) * r, maxf(0.0, r - 40.0) * 0.12, sin(a) * r)))
 	scatter(view, tool.commit(), places, [], false)
+
+
+# Goods that ride through every machine with way_ marks, from south to north, and change on the way.
+func lay_path(view: SubViewport, kinds: Array, ends: Array) -> void:
+	var machines := line.filter(func(m: Node3D) -> bool: return m.find_child("way_*_1_1", true, false) != null)
+	machines.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.position.z > b.position.z)
+	var kind := 0
+	path.append([Vector3(0, 1, -ends[0]), 0, 0.0])
+	for m: Node3D in machines:
+		for word in ["in", "out"]:
+			if word == "out" and m.has_node("port_belt_in_1"):
+				kind = mini(kind + 1, kinds.size() - 1)
+			if word == "in" and m.has_node("port_belt_in_1"):
+				path.append([m.get_node("port_belt_in_1").global_position, kind, 0.0])
+			var i := 1
+			while m.has_node("way_%s_1_%d" % [word, i]):
+				var n: Node3D = m.get_node("way_%s_1_%d" % [word, i])
+				if path.size() == 1 and not m.has_node("port_belt_in_1"):
+					path.clear()
+				path.append([n.global_position, kind, float(n.get_meta("extras", {}).get("hot", 0.0))])
+				i += 1
+			if word == "out" and m.has_node("port_belt_out_1"):
+				path.append([m.get_node("port_belt_out_1").global_position, kind, 0.15 if path[-1][2] > 0 else 0.0])
+	path.append([Vector3(0, 1, -ends[1]), kind, 0.0])
+	var total := 0.0
+	for i in path.size() - 1:
+		total += path[i][0].distance_to(path[i + 1][0])
+	for k in int(total / 0.95):
+		var set_of := []
+		for name in kinds:
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			doc.append_from_file(models + "/" + name + ".glb", state)
+			var good: Node3D = doc.generate_scene(state)
+			view.add_child(good)
+			dress(good, 0, good)
+			good.rotation.y = (k * 1.7 if name == kinds[0] else 0.0)
+			set_of.append(good)
+		goods.append(set_of)
+
+
+func carry(seconds: float) -> void:
+	var total := 0.0
+	for i in path.size() - 1:
+		total += path[i][0].distance_to(path[i + 1][0])
+	for k in goods.size():
+		var left := fmod(k * total / goods.size() + seconds * 0.6, total)
+		for i in path.size() - 1:
+			var step: float = path[i][0].distance_to(path[i + 1][0])
+			if left > step:
+				left -= step
+				continue
+			var part := left / maxf(step, 0.001)
+			for j in goods[k].size():
+				var good: Node3D = goods[k][j]
+				good.visible = j == path[i][1]
+				good.position = path[i][0].lerp(path[i + 1][0], part)
+				for mesh in good.find_children("*", "MeshInstance3D", true, false):
+					mesh.set_instance_shader_parameter("hot", lerpf(path[i][2], path[i + 1][2], part))
+			break

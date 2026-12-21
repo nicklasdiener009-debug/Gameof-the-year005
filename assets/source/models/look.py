@@ -23,6 +23,8 @@ a.add_argument("--size", type=int, nargs=2, default=(1280, 960))
 a.add_argument("--seconds", type=float, default=6)
 a.add_argument("--yard", default="", help="folder with the pictures of the forge yard, for ground, grass, flames and smoke")
 a.add_argument("--open", type=float, default=.6, help="how far lids and doors stand open, how full stores are, 0 to 1")
+a.add_argument("--flow", default="", help="goods that run through all machines from south to north, e.g. item_iron_ore,item_iron_bar")
+a.add_argument("--flow-ends", type=float, nargs=2, default=(-8, 8), help="where the goods start and end, metres north")
 a.add_argument("--orbit", type=float, default=0)
 a.add_argument("--turns", type=float, default=1)
 a.add_argument("--start", type=float, default=.1, help="turn of the drive shaft in the first picture")
@@ -33,7 +35,8 @@ for t in a.things:
     things.append([p[0]] + [float(v or 0) for v in p[1:]] + [0.0] * (6 - len(p)))
 work = tempfile.mkdtemp()
 scene = dict(models=os.path.abspath(a.models), size=a.size, eye=a.eye, look=a.look, fov=a.fov, orbit=a.orbit,
-             turns=a.turns, start=a.start, open=a.open, yard=a.yard and os.path.abspath(a.yard), things=things)
+             turns=a.turns, start=a.start, open=a.open, yard=a.yard and os.path.abspath(a.yard), things=things,
+             flow=[f for f in a.flow.split(",") if f], ends=a.flow_ends)
 json.dump(scene, open(work + "/scene.json", "w"))
 clip = a.out.endswith(".mp4")
 frames = round(a.seconds * 24) if clip else 1

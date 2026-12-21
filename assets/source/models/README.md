@@ -25,12 +25,17 @@ Every model is a short Python file that adds beams, stones, gears and roofs to a
 | motion | extras | position at drive turn t |
 |---|---|---|
 | spin | axis, turns | angle = 360 x turns x t |
-| swing | axis, turns, amplitude (degrees), phase (degrees) | angle = amplitude x (0.5 + 0.5 sin(360 x turns x t + phase)) |
-| slide | axis, turns, amplitude (metres), phase | the same wave, as a distance along the axis |
+| swing | axis, turns, amplitude (degrees), phase (degrees), even | angle = amplitude x stroke(turns x t + phase / 360) |
+| slide | axis, turns, amplitude (metres), phase, even | the same stroke, as a distance along the axis |
 | scroll | axis, sign | the surface moves along U; U 1.0 = 4 m |
 | signal | axis, side | drawn level = waiting; up = working, down = blocked |
 
-- Empty nodes: `port_<id>` (-Z looks outwards), `slot_tool`, `slot_drive`, `slot_mount`, `slot_key_part`, `smoke_1`, `fire_1`.
+| level | axis, amplitude | how full a store is, 0 to 1, times the amplitude |
+| open | axis, amplitude (degrees) | how far a door or lid stands open, 0 to 1, times the amplitude |
+
+- The stroke is heavy: slowly up in the first 68% of a turn, falling until 84%, then at rest. With `even` = true it is 0.5 + 0.5 sin(360 x turn): for parts on a crank or a rigid rod, which must stay together.
+- Empty nodes: `port_<id>` (-Z looks outwards), `slot_tool`, `slot_drive`, `slot_mount`, `slot_key_part`, `smoke_1`, `fire_1`, `light_1` (a lamp; at most two).
+- The way of the goods: `way_in_1_1`, `way_in_1_2` ... from `port_belt_in_1` to the place where the good changes, then `way_out_1_1` ... to `port_belt_out_1`. The change is out of sight: in the fire, under the hammer, in a hood. Extras: `wait` (goods queue here, .4 m apart), `at` (share of the work time, 0 to 1), `hot` (glow, 0 to 1).
 - One material. The pictures are not in the .glb but beside it: `kit_colour`, `kit_normal` (+Y up), `kit_orm` (shade, roughness, metal), `kit_glow`. The strip `ember` glows, the strip `cloth` is pale and takes the team colour. Vertex colour is linear and multiplies the colour.
 
 ## Making a new model

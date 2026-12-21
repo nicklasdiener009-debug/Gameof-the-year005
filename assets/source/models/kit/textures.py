@@ -6,12 +6,12 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 W, H, PPM = 2048, 4096, 512
 # name -> height in pixels, from the top of the sheet
 STRIPS = [("oak", 256), ("oak_dark", 256), ("planks", 384), ("masonry", 768), ("stone", 256), ("brick", 384),
-          ("plaster", 256), ("shingle", 384), ("thatch", 256), ("iron", 128), ("bronze", 64),
+          ("plaster", 192), ("water", 64), ("shingle", 384), ("thatch", 256), ("iron", 128), ("bronze", 64),
           ("rope", 64), ("belt", 256), ("endgrain", 128), ("ember", 128), ("cloth", 64), ("rock", 64)]
 
 
@@ -127,8 +127,8 @@ def make(seed=7):
     def rng(name):
         return np.random.default_rng([seed, [n for n, _ in STRIPS].index(name)])
 
-    oak = [(.15, .085, .045), (.40, .235, .12), (.62, .40, .22), (.78, .57, .36)]
-    dark = [(.07, .042, .028), (.21, .122, .072), (.34, .21, .125), (.48, .325, .20)]
+    oak = [(.11, .062, .036), (.30, .175, .092), (.50, .315, .17), (.70, .49, .29)]
+    dark = [(.055, .032, .026), (.155, .088, .058), (.27, .16, .095), (.42, .27, .16)]
     pale = [(.10, .06, .035), (.36, .23, .13), (.57, .40, .24), (.74, .57, .38)]
     put("oak", *wood(rng("oak"), 256, oak))
     put("oak_dark", *wood(rng("oak_dark"), 256, dark))
@@ -152,12 +152,12 @@ def make(seed=7):
     body = np.clip(body - smooth(chips, 3.2, 6) * (1 - smooth(body, .75, 1)) * .8, 0, 1)
     fine, stain, big, pits = grain(g, 768)
     c = ramp(.58 + (val - .5) * .50 + fine * .34 + stain * .26 + big * .22 - pits * .40,
-             (.24, .22, .20), (.46, .43, .39), (.64, .60, .54), (.82, .78, .70))
+             (.17, .16, .16), (.36, .34, .325), (.53, .49, .445), (.74, .68, .58))
     sand = smooth(np.sin(val * 91), .55, .9)[..., None] * .55
     c = c * (1 - sand) + c * np.array([1.16, .93, .72]) * sand
     dark = smooth(np.sin(val * 57), .8, .95)[..., None] * .35
     c = c * (1 - dark)
-    mortar = ramp(.45 + fine * .7, (.26, .235, .20), (.46, .42, .35))
+    mortar = ramp(.45 + fine * .7, (.15, .135, .12), (.30, .27, .23))
     c = mortar * (1 - body[..., None]) + c * body[..., None]
     moss = smooth((1 - body) * .55 + noise(g, 768, 60, 40) * 1.0 + noise(g, 768, 9, 9) * .35, .62, .95) * .85
     put("masonry", mossy(c, moss), body * (.011 + val * .012) + fine * .0025 + stain * .003 - pits * .004 + moss * .003,
@@ -182,12 +182,18 @@ def make(seed=7):
     put("brick", c, body * .014 + fine * .003 + big * .003 - chips * .004, .86)
 
     g = rng("plaster")
-    fine, big = noise(g, 256, 6, 6), noise(g, 256, 130, 90)
-    crack = 1 - smooth(np.abs(noise(g, 256, 90, 90)), .0, .012)
-    crack *= smooth(noise(g, 256, 200, 120), .05, .4)
+    fine, big = noise(g, 192, 6, 6), noise(g, 192, 130, 90)
+    crack = 1 - smooth(np.abs(noise(g, 192, 90, 90)), .0, .012)
+    crack *= smooth(noise(g, 192, 200, 120), .05, .4)
     t = .62 + big * .4 + fine * .12 - crack * .5
-    put("plaster", ramp(t + noise(g, 256, 40, 120) * .45, (.33, .25, .16), (.62, .52, .38), (.80, .73, .59), (.90, .85, .74)),
+    put("plaster", ramp(t + noise(g, 192, 40, 120) * .45, (.33, .25, .16), (.62, .52, .38), (.80, .73, .59), (.90, .85, .74)),
         big * .006 + fine * .001 - crack * .004, .93)
+
+    g = rng("water")            # runs along U: dark green with pale foam
+    flow = broken(g, 64, 4, 300, 1., 7)
+    foam = smooth(flow, .9, 2.2)
+    c = ramp(.45 + flow * .16, (.02, .05, .05), (.06, .14, .13), (.16, .29, .26))
+    put("water", c * (1 - foam[..., None]) + np.array([.62, .72, .68]) * foam[..., None], flow * .004, .10 + foam * .5)
 
     g = rng("shingle")          # pale, because the roof colour comes from the vertex colour; grain runs down
     body, val = blocks(g, 384, 3, 78, 150, 2, 5, 4)
@@ -278,6 +284,50 @@ def make(seed=7):
     return colour, height, rough, metal
 
 
+# name -> (length and width of the broad brush in pixels, spread of its direction in degrees)
+BRUSH = {"oak": (90, 13, 5), "oak_dark": (90, 13, 5), "planks": (80, 11, 4), "masonry": (40, 17, 50), "stone": (46, 18, 60),
+         "brick": (28, 11, 25), "plaster": (54, 17, 70), "water": (60, 7, 6), "shingle": (15, 44, 12), "thatch": (8, 60, 8), "iron": (30, 12, 60),
+         "bronze": (26, 10, 40), "rock": (22, 10, 70), "cloth": (34, 9, 10), "endgrain": (14, 6, 70)}
+
+
+def painted(colour, height):
+    """Paints every strip over with flat brush strokes, broad ones first and smaller ones where the picture is
+    still too far off, such as at joints. A stroke has one colour and its own small thickness, so light catches it."""
+    colour, height = colour.copy(), height.copy()
+    for number, (name, h) in enumerate(STRIPS):
+        if name not in BRUSH:
+            continue
+        g, y0 = np.random.default_rng([11, number]), layout()[name][0]
+        length, width, spread = BRUSH[name]
+        want, z = np.clip(colour[y0:y0 + h], 0, 1), height[y0:y0 + h].copy()
+        source = Image.fromarray((want * 255).astype(np.uint8))
+        canvas = source.filter(ImageFilter.GaussianBlur(6))
+        relief = Image.fromarray(z)
+        for step, size in enumerate((1., .55, .3)):
+            soft = np.asarray(source.filter(ImageFilter.GaussianBlur(min(length, width) * size * .3)), np.float32)
+            off = np.abs(np.asarray(canvas, np.float32) - soft).max(-1)
+            n = int(W * h / (length * width * size * size) * (1.7 if step == 0 else 1.3))
+            pen, pen_z = ImageDraw.Draw(canvas), ImageDraw.Draw(relief)
+            for cx, cy, turn, scale, shade, lift in zip(g.uniform(0, W, n), g.uniform(0, h, n), g.normal(0, spread / 2, n),
+                                                        g.uniform(.7, 1.3, n), g.normal(1, .055, n), g.uniform(-1, 1, n)):
+                px, py = int(cx), int(cy)
+                if step and off[py, px] < (16 if step == 1 else 24):
+                    continue
+                c = tuple(int(min(255, v * shade)) for v in soft[py, px])
+                a = np.radians(turn)
+                u, v = np.array([np.cos(a), np.sin(a)]) * length * size * scale / 2, np.array([-np.sin(a), np.cos(a)]) * width * size * scale / 2
+                level = float(z[py, px]) + lift * .0011
+                for wrap in (0, W, -W) if cx < length or cx > W - length else (0,):
+                    m = np.array([cx + wrap, cy])
+                    # a brush leaves a slanted, tapering end
+                    p = [tuple(m + k) for k in (-u - v * .8, u * .85 - v, u + v * .5, -u * .8 + v)]
+                    pen.polygon(p, fill=c)
+                    pen_z.polygon(p, fill=level)
+        colour[y0:y0 + h] = np.asarray(canvas, np.float32) / 255 * .88 + want * .12
+        height[y0:y0 + h] = np.asarray(relief) * .75 + z * .25
+    return colour, height
+
+
 def normal_map(height):
     """Per strip, so that no strip bends the edge of its neighbour. +Y up, as glTF wants."""
     out = np.zeros((H, W, 3), np.float32)
@@ -294,6 +344,9 @@ def save(folder):
     os.makedirs(folder, exist_ok=True)
     colour, height, rough, metal = make()
     colour = colour ** .88           # brighter: the shading in the corners is baked per model
+    grey = colour.mean(-1, keepdims=True)
+    colour = np.clip(grey + (colour - grey) * 1.22, 0, 1)       # deep, earthy
+    colour, height = painted(colour, height)
     cavity = np.zeros_like(height)
     for y, h in layout().values():      # dark in joints and cracks
         z = height[y:y + h]
