@@ -28,7 +28,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Machines | SetRecipe, SetSpeed, SetFilter, SetSwitch, PlacePart |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, Mine |
 | Routes | SetRoute, AssignCart |
-| Progress | Deliver, BuyUnlock, Trade |
+| Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
 | Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
 | Trips | Depart {place, items}, Exit |
@@ -59,20 +59,21 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 | From | Message | Channel | Contents |
 |---|---|---|---|
-| client | Hello | reliable | name, access token or ticket |
-| server | Welcome | reliable | player id, session, current step. Never the world seed: with it, loot could be calculated in advance |
-| client | Commands | reliable | number and body, several at once |
+| client | Hello | reliable | name, team, access token or ticket. The first use of a name claims it for that token; the team counts only then |
+| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out, hash of the map. Never the world seed: with it, loot could be calculated in advance |
+| client | Commands | reliable | number and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
-| server | Answers | reliable | command number, done or refusal |
+| server | Answers | reliable | command number, step at which it was carried out, done or refusal |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
+| server | SiteLeft | reliable | this site is no longer sent: out of sight, or somebody else has built there |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | visible players, animals, carts: position, turn, action |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: position, turn, action |
 | server | Events | reliable | what happened, by audience |
 | server | GoTo | reliable | address of another server and a ticket |
-| both | Ping, Bye | lossy, reliable | time measurement, reason |
+| both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
 
 **Two ways to show a factory**
 
@@ -81,6 +82,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 - Bodies and events of other teams follow the same rule as View, with a small margin so that nobody pops up at a corner. This limits, but cannot fully prevent, seeing through walls near an edge.
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
+
+**Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that is neither known nor the next one ends the connection.
 
 **Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (starting value). After that: on a host it counts as dying there; at home the player lies down, and is put safely away unless a raid is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
 
@@ -130,11 +133,13 @@ Reading stops at the first record that is cut off or damaged at the end of the f
 ## 5. Server program
 
     ff-server run --content DIR --world DIR [--new SEED] [--listen ADDR]
-              [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE]
-              [--hash-every TICKS] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+              [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE] [--map FILE]
+              [--hash-every TICKS] [--save-every TICKS] [--accept-difference] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
     ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
     ff-server hash SAVE                          prints the state hash, then one line per section
     ff-server check SAVE                         loads, checks and reports the version
+
+It listens on 127.0.0.1 unless told otherwise. The first line it prints is `ready ADDRESS#FINGERPRINT`, which is what a client needs. Still missing: `--log`, `--threads`, `--ledger`, `--lobby`, `--key`, and in the metrics memory, times per system and items.
 
 Exit codes: 0 good, 1 the check failed (the first differing step and section are printed), 2 wrong use, 3 unreadable file. `--metrics` writes one JSON line a second: step, tick time (middle, 99%, worst) per system, bytes per player, memory, and per item: made, used, delivered, destroyed, left on a trip, brought by a trip, in the world.
 
@@ -144,11 +149,13 @@ Test-only commands (give items, move, change time) exist only in builds made wit
 
 A C header, so every engine can use it. No callbacks and no shared memory that both sides write.
 
-    ff_open(address, token) -> handle         ff_close(handle)
-    ff_send(handle, command bytes)            queue a player's wish
+    ff_open(version, how, ...) -> handle      ff_close(handle)
+    ff_send(handle, wish) -> number           queue a player's wish; a note answers it
     ff_update(handle, microseconds)           network, mirror, prediction
     ff_frame(handle) -> read-only tables      valid until the next ff_update
-    ff_query(handle, question) -> answer      planner, "can I build here", tooltips
+    ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
+
+The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
 `ff_frame` holds plain tables: bodies, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
 

@@ -1,1 +1,237 @@
-//! Connection, mirror, prediction, C interface for the engine.
+//! Everything the engine needs to know, and the only thing it talks to
+//! (docs/plan/INTERFACES.md section 6). Engines in Rust use [`Client`], all others the C
+//! interface in `include/ff_client.h`, which offers the same.
+//!
+//! Once a frame: `send` what the player wants, `update` with the time that has passed,
+//! then read what there is to draw. Nothing here waits, and nothing calls back.
+//!
+//! [`Client::offline`] is a small made-up land without a server, to build the engine side
+//! and to film. Its walking, building and machines are the real ones; its bag never gets
+//! empty and nothing is locked.
+
+mod c;
+mod mirror;
+mod offline;
+mod online;
+mod times;
+mod view;
+mod walker;
+
+pub use ff_building::{Building, Built, Shape};
+pub use ff_factory::{BeltView, View as MachineView};
+pub use view::{Me, Note, Other, State};
+
+use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
+use ff_base::StateHash;
+use ff_content::{Amounts, Content, ItemId};
+use ff_factory::Factory;
+use ff_terrain::Map;
+use offline::Offline;
+use online::{Address, Online};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use view::View;
+
+include!(concat!(env!("OUT_DIR"), "/files.rs"));
+
+/// The content this library was built with.
+pub fn content() -> Result<Content, String> {
+    Content::from_files(&FILES.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect())
+}
+
+/// An item on a belt.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct OnBelt {
+    pub item: ItemId,
+    /// How far it is from the start of the belt: 0 to 1.
+    pub along: f32,
+}
+
+/// How a copy of a site is doing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MirrorReport {
+    pub site: SiteId,
+    /// The tick that is drawn. `None` while the site is still arriving.
+    pub shown_tick: Option<u64>,
+    /// How often the server's hash was the same.
+    pub confirmed: u64,
+}
+
+pub struct Client {
+    view: View,
+    source: Source,
+}
+
+enum Source {
+    Offline(Box<Offline>),
+    Online(Box<Online>),
+}
+
+impl Client {
+    /// The made-up land, without a server.
+    pub fn offline(content: Arc<Content>) -> Self {
+        let land = Arc::new(Map::test_map(&content));
+        let mut view = View::new(content, land);
+        let source = Source::Offline(Box::new(Offline::new(&mut view)));
+        Self { view, source }
+    }
+
+    /// Connects to a server, in the background: see `state`. `address` is what the server
+    /// prints when it starts, `host:port#fingerprint`. `token` is a secret of at least 16
+    /// letters that proves who `name` is: the first one to use a name keeps it. A broken
+    /// line is opened again by itself, and nothing that was wished gets lost or done twice.
+    pub fn connect(
+        content: Arc<Content>,
+        land: Arc<Map>,
+        address: &str,
+        name: &str,
+        team: TeamId,
+        token: &str,
+    ) -> Result<Self, String> {
+        let view = View::new(content, land);
+        let address: Address = address.parse()?;
+        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token)?));
+        Ok(Self { view, source })
+    }
+
+    /// Queues a wish. A `Move` holds until the next one. Gives the number under which
+    /// `Note::Done` or `Note::Refused` answers; 0 for a `Move`, which nobody answers.
+    pub fn send(&mut self, command: PlayerCommand) -> u32 {
+        if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
+            self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
+            return 0;
+        }
+        match &mut self.source {
+            Source::Offline(s) => s.send(command),
+            Source::Online(s) => s.send(command),
+        }
+    }
+
+    /// Lets time pass, once a frame. Gives how far we are on the way to the next step,
+    /// 0 to 999.
+    pub fn update(&mut self, microseconds: u64) -> u32 {
+        match &mut self.source {
+            Source::Offline(s) => s.update(&mut self.view, microseconds),
+            Source::Online(s) => s.update(&mut self.view, microseconds),
+        }
+        self.view.walker.part()
+    }
+
+    pub fn state(&self) -> &State {
+        &self.view.state
+    }
+
+    /// What happened since the last call, in order.
+    pub fn notes(&mut self) -> Vec<Note> {
+        std::mem::take(&mut self.view.notes)
+    }
+
+    /// The own body, already where the player wants it to be.
+    pub fn me(&self) -> Me {
+        self.view.me()
+    }
+
+    /// The other bodies in sight, a moment ago, so that they move smoothly.
+    pub fn others(&self) -> &[Other] {
+        &self.view.others
+    }
+
+    /// The own bag, slot by slot.
+    pub fn slots(&self) -> &[Option<Stack>] {
+        &self.view.slots
+    }
+
+    /// The own bag, summed up by item.
+    pub fn bag(&self) -> BTreeMap<ItemId, u32> {
+        let mut sum = BTreeMap::new();
+        self.view.slots.iter().flatten().for_each(|s| *sum.entry(s.item).or_default() += s.amount);
+        sum
+    }
+
+    /// Would this succeed right now, and what would it cost? The server has the last word.
+    pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        self.view.can(command)
+    }
+
+    /// Everything built that this client knows, for example to aim at.
+    pub fn building(&self) -> &Building {
+        &self.view.building
+    }
+
+    fn factory(&self, entity: EntityId) -> Option<(&Factory, f32)> {
+        let site = self.view.site_of(entity)?;
+        match &self.source {
+            Source::Offline(s) => Some(s.factory()),
+            Source::Online(s) => s.factory(site),
+        }
+    }
+
+    /// The copies of sites that the client computes along with the server.
+    pub fn mirrors(&self) -> Vec<MirrorReport> {
+        let Source::Online(s) = &self.source else { return vec![] };
+        let report = |(site, m): (&SiteId, &mirror::Mirror)| MirrorReport {
+            site: *site,
+            shown_tick: m.shown().map(|s| s.1),
+            confirmed: m.confirmed,
+        };
+        s.mirrors.iter().map(report).collect()
+    }
+
+    /// The tick that is drawn of a site and the hash of its whole state, to compare it with
+    /// the server's. This takes a while: for tests, not for every frame.
+    pub fn mirror_hash(&self, site: SiteId) -> Option<(u64, StateHash)> {
+        let Source::Online(s) = &self.source else { return None };
+        let (factory, tick) = s.mirrors.get(&site)?.shown()?;
+        let mut bytes = Vec::new();
+        factory.write_site(site, &mut bytes);
+        Some((tick, StateHash::of(&bytes)))
+    }
+
+    /// How often a copy of a site differed from the server and was sent again. Every one
+    /// is a mistake in the game.
+    pub fn differences(&self) -> u64 {
+        match &self.source {
+            Source::Offline(_) => 0,
+            Source::Online(s) => s.differences,
+        }
+    }
+
+    /// The state of a machine, chest or junction. `None` when it is too far away or
+    /// belongs to another team.
+    pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
+        self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// The items on a belt as they are at this very moment, from its end to its start.
+    pub fn belt(&self, entity: EntityId) -> Vec<OnBelt> {
+        let Some((factory, part)) = self.factory(entity) else { return vec![] };
+        let Some(belt) = factory.belt_view(entity) else { return vec![] };
+        let along = |a: u32, b: u32| (a as f32 + (b as f32 - a as f32) * part) / belt.travel.max(1) as f32;
+        belt.items.iter().map(|&(item, a, b)| OnBelt { item, along: along(a, b).min(1.0) }).collect()
+    }
+
+    pub fn content(&self) -> &Arc<Content> {
+        &self.view.content
+    }
+
+    /// All text ids of one kind, by number. The kinds are those of `ff_content`.
+    fn names(&self, kind: u32) -> Vec<&str> {
+        macro_rules! ids {
+            ($($id:ident $list:ident),*) => {
+                match kind {
+                    $(k if k == u32::from(ff_content::$id::KIND) => {
+                        self.view.content.$list.iter().map(|e| e.id.as_str()).collect()
+                    })*
+                    _ => vec![],
+                }
+            };
+        }
+        ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
+            StructureId structures, ResourceId resources, UnlockId unlocks)
+    }
+
+    /// The land: heights through `ff_api::Ground`, ore places, sites.
+    pub fn land(&self) -> &Arc<Map> {
+        &self.view.land
+    }
+}

@@ -1,0 +1,90 @@
+//! The own body: moves at once, with the server's own code.
+
+use ff_api::{Ground, Solids};
+use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_players::{walk, Input, Motion};
+
+/// One step in the unit in which time is counted: microseconds times steps per second.
+const STEP: u64 = 1_000_000;
+/// After a long pause it does not try to catch up on everything.
+const MOST_STEPS: u64 = 15;
+
+#[derive(Default)]
+pub struct Walker {
+    pub pos: Pos,
+    /// One step earlier, to draw in between.
+    pub before: Pos,
+    pub motion: Motion,
+    pub input: Input,
+    late: u64,
+    /// What is drawn is this far from what is right, in millimetres. It fades away, so a
+    /// correction is never seen as a jerk.
+    offset: [f64; 3],
+}
+
+/// The difference halves in this time.
+const HALF_US: f64 = 150_000.0;
+/// Farther off than this, for example after a fall that we didn't know of: no gliding.
+const GLIDE_MM: f64 = 3000.0;
+
+/// What to add to the right place so that nothing jumps. Nothing if it is too far.
+pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
+    let off: [f64; 3] = std::array::from_fn(|i| drawn[i] - right[i]);
+    let near = off.iter().map(|o| o * o).sum::<f64>() < GLIDE_MM * GLIDE_MM;
+    off.map(|o| if near { o } else { 0.0 })
+}
+
+pub fn fade(offset: &mut [f64; 3], microseconds: u64) {
+    let part = (-(microseconds as f64) / HALF_US).exp2();
+    offset.iter_mut().for_each(|o| *o *= part);
+}
+
+impl Walker {
+    pub fn at(pos: Pos) -> Self {
+        Self { pos, before: pos, ..Self::default() }
+    }
+
+    /// What the player holds down now. A short tap on jump doesn't get lost between steps.
+    pub fn hold(&mut self, input: Input) {
+        self.input = Input { jump: input.jump || self.input.jump, ..input };
+    }
+
+    /// Lets time pass, and says how many steps are due.
+    pub fn steps(&mut self, microseconds: u64) -> u64 {
+        self.late = (self.late + microseconds.min(STEP) * STEPS_PER_SECOND).min(STEP * MOST_STEPS);
+        let due = self.late / STEP;
+        self.late %= STEP;
+        fade(&mut self.offset, microseconds);
+        due
+    }
+
+    /// Way to the next step, 0 to 999.
+    pub fn part(&self) -> u32 {
+        (self.late * 1000 / STEP) as u32
+    }
+
+    /// Where to draw the feet.
+    pub fn feet(&self) -> [f64; 3] {
+        let part = self.late as f64 / STEP as f64;
+        let between = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
+        let (a, b, o) = (self.before, self.pos, self.offset);
+        [between(a.x, b.x) + o[0], between(a.y, b.y) + o[1], between(a.z, b.z) + o[2]]
+    }
+
+    /// The body is really there, and what is drawn glides over to it.
+    pub fn correct(&mut self, right: &Self) {
+        let old = self.feet();
+        (self.pos, self.before, self.motion) = (right.pos, right.before, right.motion);
+        self.offset = [0.0; 3];
+        self.offset = offset(old, self.feet());
+    }
+
+    /// Goes one step and gives the input that was used for it.
+    pub fn step(&mut self, ground: &dyn Ground, solids: &dyn Solids) -> Input {
+        let used = self.input;
+        self.before = self.pos;
+        walk(&mut self.pos, &mut self.motion, &used, ground, solids);
+        self.input.jump = false;
+        used
+    }
+}

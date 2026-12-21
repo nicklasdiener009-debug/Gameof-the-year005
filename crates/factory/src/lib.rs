@@ -1,1 +1,218 @@
 //! Machines, belts, pipes, power, carts and routes.
+//!
+//! A `Factory` holds all sites. It changes only in two ways: `change` between two ticks
+//! and `tick`. The same content, changes and ticks always give the same state and hash,
+//! also after saving and loading in between.
+//!
+//! What a machine does:
+//! - A belt fills an input only up to two runs. A player can put in a whole stack, and
+//!   products pile up to a stack (or two runs, if that is more). Then the machine stops.
+//! - Output k of a recipe leaves through belt exit k modulo the number of belt exits. Of
+//!   several at one exit the first in the recipe goes first. A chest gives its lowest item.
+//! - Inputs count as inside until the products are there; `used` and `made` rise together.
+//!   Fuel is `burnt` when it is lit.
+//! - A machine that needs power starts only on a network. Each network is weighed once a
+//!   second, and at once when a shaft comes or goes. A switch works at once.
+//!
+//! Not there yet: pipes, liquids, carts, sorters, power storage, limits of shafts.
+
+mod belt;
+mod clock;
+mod node;
+mod power;
+mod site;
+mod slab;
+mod state;
+
+use ff_api::{EntityId, PortRef, Refusal, SiteChange, SiteId, Stack};
+use ff_base::{Bad, Reader};
+use ff_content::{Content, ItemId, RecipeId};
+use site::{Built, Site};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+/// What goes in and out of the world through factories, for the proof that nothing
+/// appears or vanishes: extracted + made + put = used + burnt + taken + inside.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Flows {
+    pub extracted: u64,
+    pub made: u64,
+    pub used: u64,
+    pub burnt: u64,
+    pub put: u64,
+    /// By `Take`, and everything handed back by `Remove` and `SetRecipe`.
+    pub taken: u64,
+}
+
+/// What a player sees when looking at a machine.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct View {
+    pub recipe: Option<RecipeId>,
+    pub on: bool,
+    /// Everything inside, without what is being worked on.
+    pub inside: Vec<Stack>,
+    /// 0 to 1000; `None` when it isn't working.
+    pub progress: Option<u16>,
+    /// 0 to 100; 100 for things that need no power.
+    pub power_pct: u8,
+}
+
+/// A belt with everything on it, to draw it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BeltView {
+    /// Ticks from one end to the other.
+    pub travel: u32,
+    /// From the end to the start: item, ticks travelled so far, and ticks travelled one
+    /// tick later if nothing leaves the belt until then.
+    pub items: Vec<(ItemId, u32, u32)>,
+}
+
+#[derive(Clone)]
+pub struct Factory {
+    sites: Vec<Site>,
+    /// Sum over all sites, made when somebody asks for it.
+    totals: OnceLock<BTreeMap<ItemId, Flows>>,
+}
+
+impl Factory {
+    pub fn new(_content: &Content, sites: u16) -> Self {
+        let site = Site::default();
+        Self { sites: vec![site; usize::from(sites)], totals: OnceLock::new() }
+    }
+
+    fn plan(&self, content: &Content, site: SiteId, change: &SiteChange) -> Result<site::Plan, Refusal> {
+        let s = self.sites.get(usize::from(site.0)).ok_or(Refusal::NoSuchThing {})?;
+        match change {
+            SiteChange::AddMachine { entity, .. }
+            | SiteChange::AddJunction { entity, .. }
+            | SiteChange::AddBelt { entity, .. }
+            | SiteChange::AddShaft { entity, .. }
+                if self.site_of(*entity).is_some() =>
+            {
+                Err(Refusal::Invalid {})
+            }
+            _ => s.plan(content, change),
+        }
+    }
+
+    fn site_of(&self, entity: EntityId) -> Option<&Site> {
+        self.sites.iter().find(|s| s.built.contains_key(&entity))
+    }
+
+    /// Would `change` succeed right now? Changes nothing.
+    pub fn check(&self, content: &Content, site: SiteId, change: &SiteChange) -> Result<(), Refusal> {
+        self.plan(content, site, change).map(|_| ())
+    }
+
+    /// Carries out a change, or refuses and leaves everything as it was. Gives back the
+    /// items that come out: taken ones, and everything that was inside something removed.
+    pub fn change(&mut self, content: &Content, site: SiteId, change: &SiteChange) -> Result<Vec<Stack>, Refusal> {
+        let plan = self.plan(content, site, change)?;
+        self.totals.take();
+        Ok(self.sites[usize::from(site.0)].apply(plan))
+    }
+
+    /// Computes one tick (50 ms) of every site.
+    pub fn tick(&mut self, content: &Content) {
+        self.totals.take();
+        self.sites.iter_mut().for_each(|s| s.tick(content));
+    }
+
+    /// The same for one site alone, for clients that mirror it.
+    pub fn tick_site(&mut self, content: &Content, site: SiteId) {
+        self.totals.take();
+        if let Some(s) = self.sites.get_mut(usize::from(site.0)) {
+            s.tick(content);
+        }
+    }
+
+    pub fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
+        self.site_of(entity)?.view(content, entity)
+    }
+
+    /// What `Remove` or a new recipe would hand back right now: everything inside, the
+    /// inputs of the run being worked on included. One entry per item, in rising order.
+    pub fn contents(&self, _content: &Content, entity: EntityId) -> Vec<Stack> {
+        self.site_of(entity).map_or(vec![], |s| s.stacks(entity, true))
+    }
+
+    /// Items on a belt from its end to its start: item, and ticks travelled so far.
+    pub fn belt_items(&self, entity: EntityId) -> Vec<(ItemId, u32)> {
+        let Some(site) = self.site_of(entity) else { return vec![] };
+        match site.built.get(&entity) {
+            Some(Built::Belt { at, .. }) => site.floor.belts[*at].items(site.floor.clock.now).collect(),
+            _ => vec![],
+        }
+    }
+
+    /// The same with what is needed to draw the items between two ticks.
+    pub fn belt_view(&self, entity: EntityId) -> Option<BeltView> {
+        let site = self.site_of(entity)?;
+        let Built::Belt { at, .. } = site.built.get(&entity)? else { return None };
+        let (belt, now) = (&site.floor.belts[*at], site.floor.clock.now);
+        let items = belt.items(now).zip(belt.items(now + 1)).map(|((item, a), (_, b))| (item, a, b)).collect();
+        Some(BeltView { travel: belt.travel, items })
+    }
+
+    /// Is something connected to this port?
+    pub fn port_used(&self, port: PortRef) -> bool {
+        self.sites.iter().any(|s| s.ports.contains_key(&port))
+    }
+
+    /// All items inside machines, stores and on belts, also those being worked on.
+    pub fn inside(&self) -> BTreeMap<ItemId, u64> {
+        let mut sum = BTreeMap::new();
+        for site in &self.sites {
+            for entity in site.built.keys() {
+                for s in site.stacks(*entity, true) {
+                    *sum.entry(s.item).or_default() += u64::from(s.amount);
+                }
+            }
+        }
+        sum
+    }
+
+    pub fn flows(&self) -> &BTreeMap<ItemId, Flows> {
+        self.totals.get_or_init(|| {
+            let mut sum = BTreeMap::<ItemId, Flows>::new();
+            for (item, f) in self.sites.iter().flat_map(Site::flows) {
+                let s = sum.entry(item).or_default();
+                for (all, n) in [
+                    (&mut s.extracted, f.extracted),
+                    (&mut s.made, f.made),
+                    (&mut s.used, f.used),
+                    (&mut s.burnt, f.burnt),
+                    (&mut s.put, f.put),
+                    (&mut s.taken, f.taken),
+                ] {
+                    *all = all.saturating_add(n);
+                }
+            }
+            sum
+        })
+    }
+
+    /// The complete state of one site: for its hash, for saves and for mirrors.
+    pub fn write_site(&self, site: SiteId, out: &mut Vec<u8>) {
+        if let Some(s) = self.sites.get(usize::from(site.0)) {
+            s.write(out);
+        }
+    }
+
+    /// Replaces a site by what `write_site` wrote. Bytes may come from a damaged file:
+    /// they are checked, and never cause a panic now or in a later tick.
+    pub fn read_site(&mut self, content: &Content, site: SiteId, r: &mut Reader) -> Result<(), Bad> {
+        let at = usize::from(site.0);
+        if at >= self.sites.len() {
+            return Err(Bad::Value);
+        }
+        let new = Site::read(content, r)?;
+        let elsewhere = |e: &EntityId| self.sites.iter().enumerate().any(|(i, s)| i != at && s.built.contains_key(e));
+        if new.built.keys().any(elsewhere) {
+            return Err(Bad::Value);
+        }
+        self.totals.take();
+        self.sites[at] = new;
+        Ok(())
+    }
+}

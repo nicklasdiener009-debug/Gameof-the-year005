@@ -1,0 +1,444 @@
+use super::*;
+use ff_api::*;
+use ff_base::{Bad, Pos, Rng, StateHash};
+use ff_content::*;
+
+fn step(number: u32) -> Move {
+    Move { number, right: -1, forward: 127, turn: 300, jump: true, sprint: false }
+}
+
+/// One of each, as bytes. A change here means a new `PROTOCOL`.
+fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
+    use Channel::*;
+    use ClientMessage::*;
+    vec![
+        (
+            Hello { name: "Al".into(), team: TeamId(3), token: Token("xyz".into()) },
+            Reliable,
+            vec![1, 2, 65, 108, 3, 3, 120, 121, 122],
+        ),
+        (
+            Commands {
+                list: vec![
+                    (1, PlayerCommand::Mine { deposit: DepositId(4) }),
+                    (300, PlayerCommand::Remove { entity: EntityId(200) }),
+                ],
+            },
+            Reliable,
+            vec![2, 2, 1, 9, 4, 172, 2, 4, 200, 1],
+        ),
+        (
+            Moves { list: vec![step(1), step(2)] },
+            Lossy,
+            vec![3, 2, 1, 1, 254, 1, 172, 2, 1, 0, 2, 1, 254, 1, 172, 2, 1, 0],
+        ),
+        (RequestSite { site: SiteId(5) }, Reliable, vec![4, 5]),
+        (Ping { id: 200 }, Lossy, vec![5, 200, 1]),
+        (Bye {}, Reliable, vec![6]),
+    ]
+}
+
+fn block() -> Placed {
+    let kind = BuildKind::Machine { id: MachineId(3) };
+    Placed {
+        entity: EntityId(7),
+        team: TeamId(1),
+        site: SiteId(2),
+        shape: Shape::Block { kind, pos: Pos::new(1, -1, 2), turn: 3 },
+    }
+}
+
+fn line() -> Placed {
+    let port = |e, port| PortRef { entity: EntityId(e), port };
+    let points = vec![Pos::new(0, 0, 0), Pos::new(1, 0, 0)];
+    let shape = Shape::Line { kind: TransportId(1), from: port(5, 0), to: port(6, 2), points };
+    Placed { entity: EntityId(8), team: TeamId(1), site: SiteId(2), shape }
+}
+
+fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
+    use Channel::*;
+    use ServerMessage::*;
+    let mut hash = vec![5, 2, 200, 1];
+    hash.extend([7; 16]);
+    let mut welcome = vec![1, 4, 3, 172, 2, 200, 1];
+    welcome.extend([7; 16]);
+    let answered = |number, answer| Answered { number, step: 300, answer };
+    let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1 };
+    let body =
+        Body { player: PlayerId(4), pos: Pos::new(1, -1, 2), turn: 300, moving: Moving::WALKS.and(Moving::IN_AIR) };
+    vec![
+        (
+            Welcome { player: PlayerId(4), team: TeamId(3), step: 300, done: 200, map: StateHash([7; 16]) },
+            Reliable,
+            welcome,
+        ),
+        (
+            Answers {
+                list: vec![answered(1, Answer::Done {}), answered(2, Answer::Refused { why: Refusal::NoRoom {} })],
+            },
+            Reliable,
+            vec![2, 2, 1, 172, 2, 1, 2, 172, 2, 2, 6],
+        ),
+        (
+            SiteSnapshot { site: SiteId(2), tick: 9, part: 0, parts: 1, bytes: Blob(vec![255, 0]) },
+            Reliable,
+            vec![3, 2, 9, 0, 1, 2, 255, 0],
+        ),
+        (
+            SiteChanges { site: SiteId(2), list: vec![(9, SiteChange::SetSwitch { entity: EntityId(1), on: true })] },
+            Reliable,
+            vec![4, 2, 1, 9, 7, 1, 1],
+        ),
+        (SiteHash { site: SiteId(2), tick: 200, hash: StateHash([7; 16]) }, Reliable, hash),
+        (
+            Buildings { placed: vec![block(), line()], removed: vec![EntityId(6)] },
+            Reliable,
+            vec![6, 2, 7, 1, 2, 1, 1, 3, 2, 1, 4, 3, 8, 1, 2, 2, 1, 5, 0, 6, 2, 2, 0, 0, 0, 2, 0, 0, 1, 6],
+        ),
+        (Bag { slots: vec![None, Some(Stack { item: ItemId(3), amount: 50 })] }, Reliable, vec![7, 2, 0, 1, 3, 50]),
+        (
+            Bodies { step: 300, your_move: 9, you, list: vec![body] },
+            Lossy,
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 1, 4, 2, 1, 4, 172, 2, 5],
+        ),
+        (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
+        (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
+        (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
+        (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
+        (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
+    ]
+}
+
+#[test]
+fn golden_messages() {
+    for (message, channel, bytes) in client_messages() {
+        assert_eq!(message.encode(), Ok((channel, bytes.clone())), "{message:?}");
+        assert_eq!(ClientMessage::decode(channel, &bytes), Ok(message));
+    }
+    for (message, channel, bytes) in server_messages() {
+        assert_eq!(message.encode(), Ok((channel, bytes.clone())), "{message:?}");
+        assert_eq!(ServerMessage::decode(channel, &bytes), Ok(message));
+    }
+    // Every kind has its example, and numbers are never given twice.
+    let tags = |kinds: &[Kind]| kinds.iter().map(|k| k.tag).collect::<Vec<_>>();
+    assert_eq!(tags(ClientMessage::KINDS), client_messages().iter().map(|m| m.2[0]).collect::<Vec<_>>());
+    assert_eq!(tags(ServerMessage::KINDS), server_messages().iter().map(|m| m.2[0]).collect::<Vec<_>>());
+    for kind in ClientMessage::KINDS.iter().chain(ServerMessage::KINDS) {
+        assert!(kind.channel == Channel::Reliable || kind.largest <= LARGEST_LOSSY, "{}", kind.name);
+    }
+}
+
+#[test]
+fn golden_opening() {
+    let ours = Opening { protocol: 0x0102, content: [7; 32] };
+    let mut bytes = b"FFNW\x02\x01".to_vec();
+    bytes.extend([7; 32]);
+    assert_eq!(ours.encode(), bytes);
+    assert_eq!(Opening::decode(&bytes), Ok(ours));
+    assert_eq!(ours.answer(&ours).encode(), bytes);
+    let no = Reply::refuse(ours, "full");
+    bytes.extend(b"full");
+    assert_eq!(no.encode(), bytes);
+    assert_eq!(Reply::decode(&bytes), Ok(no));
+    assert_eq!(Opening::decode(&bytes), Err(NotOurs));
+    assert_eq!(Opening::decode(b"GET / HTTP/1.1"), Err(NotOurs));
+}
+
+#[test]
+fn a_mismatch_gets_a_readable_refusal() {
+    let server = Opening { protocol: 5, content: [1; 32] };
+    let refusal = |protocol, content| {
+        let reply = server.answer(&Opening { protocol, content });
+        assert_eq!(Reply::decode(&reply.encode()), Ok(reply.clone()));
+        reply.refusal
+    };
+    assert_eq!(refusal(5, [1; 32]), None);
+    assert!(refusal(4, [1; 32]).is_some_and(|t| t.contains("update your game")));
+    assert!(refusal(6, [1; 32]).is_some_and(|t| t.contains("server needs an update")));
+    assert!(refusal(5, [2; 32]).is_some_and(|t| t.contains("different game data")));
+    // Too long a text is cut between two letters; an empty one still refuses.
+    let long = Reply::refuse(server, &"ü".repeat(900));
+    assert_eq!(Reply::decode(&long.encode()).map(|r| r.refusal.map(|t| t.len())), Ok(Some(1000)));
+    assert!(Reply::decode(&Reply::refuse(server, "").encode()).is_ok_and(|r| r.refusal.is_some()));
+}
+
+/// Damaged messages are refused or are another valid message, which then has exactly
+/// these bytes. They never panic.
+#[test]
+fn random_and_mutated_bytes_never_panic() {
+    let mut rng = Rng::new(1, "protocol test");
+    let mut samples: Vec<Vec<u8>> = client_messages().into_iter().map(|m| m.2).collect();
+    samples.extend(server_messages().into_iter().map(|m| m.2));
+    samples.push(Reply::refuse(Opening::ours([9; 32]), "full").encode());
+    let mut accepted = 0;
+    for round in 0..300_000 {
+        let mut bytes = samples[rng.below(samples.len() as u64) as usize].clone();
+        if round % 4 == 0 {
+            bytes = (0..rng.below(40)).map(|_| rng.next_u64() as u8).collect();
+            // Otherwise most would fail at the first byte.
+            if let Some(tag) = bytes.first_mut() {
+                *tag %= 14;
+            }
+        }
+        for _ in 0..=rng.below(3) {
+            let at = rng.below(bytes.len() as u64 + 1) as usize;
+            match rng.below(4) {
+                0 => bytes.truncate(at),
+                1 => bytes.insert(at, rng.next_u64() as u8),
+                2 if at < bytes.len() => bytes[at] ^= 1 << rng.below(8),
+                _ if at < bytes.len() => bytes[at] = [0, 1, 127, 128, 255][rng.below(5) as usize],
+                _ => {}
+            }
+        }
+        for channel in [Channel::Reliable, Channel::Lossy] {
+            if let Ok(m) = ClientMessage::decode(channel, &bytes) {
+                assert_eq!(m.encode(), Ok((channel, bytes.clone())));
+                accepted += 1;
+            }
+            if let Ok(m) = ServerMessage::decode(channel, &bytes) {
+                assert_eq!(m.encode(), Ok((channel, bytes.clone())));
+                accepted += 1;
+            }
+        }
+        let _ = Opening::decode(&bytes);
+        if let Ok(reply) = Reply::decode(&bytes) {
+            assert_eq!(reply.encode(), bytes);
+        }
+    }
+    assert!(accepted > 10_000, "only {accepted}");
+}
+
+#[test]
+fn limits_hold_in_both_directions() {
+    use ff_base::Wire;
+    let mine = |n| (n, PlayerCommand::Mine { deposit: DepositId(4) });
+    let point = Pos::new(0, 0, 0);
+    let port = PortRef { entity: EntityId(1), port: 0 };
+    let line =
+        |points| (1, PlayerCommand::PlaceLine { kind: TransportId(1), from: port, to: port, via: vec![point; points] });
+    let bad = [
+        ClientMessage::Hello { name: "x".repeat(65), team: TeamId(1), token: Token(String::new()) },
+        ClientMessage::Hello { name: "x".into(), team: TeamId(1), token: Token("x".repeat(513)) },
+        ClientMessage::Commands { list: vec![(1, step(1).command())] },
+        ClientMessage::Commands { list: vec![mine(2), mine(2)] },
+        ClientMessage::Commands { list: (0..65).map(mine).collect() },
+        ClientMessage::Commands { list: vec![line(255)] },
+        ClientMessage::Moves { list: vec![] },
+        ClientMessage::Moves { list: vec![step(2), step(1)] },
+        ClientMessage::Moves { list: (1..=7).map(step).collect() },
+        ClientMessage::Moves { list: vec![Move { right: -128, ..step(1) }] },
+    ];
+    for message in bad {
+        assert!(message.encode().is_err(), "{message:?}");
+        assert_eq!(ClientMessage::decode(message.kind().channel, &message.to_bytes()), Err(Bad::Value), "{message:?}");
+    }
+    assert!(ClientMessage::Commands { list: vec![line(254)] }.encode().is_ok());
+
+    // The size counts before anything is read.
+    let huge = [vec![1], vec![255; 2000]].concat();
+    assert_eq!(ClientMessage::decode(Channel::Reliable, &huge), Err(Bad::Long));
+    // The right message on the wrong channel.
+    assert_eq!(ClientMessage::decode(Channel::Lossy, &[6]), Err(Bad::Value));
+    assert_eq!(ClientMessage::decode(Channel::Reliable, &[5, 1]), Err(Bad::Value));
+    assert_eq!(ClientMessage::decode(Channel::Reliable, &[]), Err(Bad::Short));
+
+    let snapshot = |part, parts| {
+        ServerMessage::SiteSnapshot { site: SiteId(1), tick: 1, part, parts, bytes: Blob(vec![]) }.encode()
+    };
+    assert!(snapshot(0, 1).is_ok() && snapshot(1, 1).is_err() && snapshot(0, 0).is_err() && snapshot(0, 513).is_err());
+    let odd = Placed {
+        shape: Shape::Block { kind: BuildKind::Junction { id: TransportId(1) }, pos: point, turn: 4 },
+        ..block()
+    };
+    assert!(ServerMessage::Buildings { placed: vec![odd], removed: vec![] }.encode().is_err());
+}
+
+#[test]
+fn the_largest_values_fit() {
+    let m = Move { number: u32::MAX, right: -127, forward: -127, turn: u16::MAX, jump: true, sprint: true };
+    let list = (0..6).map(|i| Move { number: u32::MAX - 5 + i, ..m }).collect();
+    assert!(ClientMessage::Moves { list }.encode().is_ok());
+    let hello = ClientMessage::Hello { name: "x".repeat(64), team: TeamId(u16::MAX), token: Token("x".repeat(512)) };
+    assert!(hello.encode().is_ok());
+    assert!(ClientMessage::RequestSite { site: SiteId(u16::MAX) }.encode().is_ok());
+    assert!(ClientMessage::Ping { id: u64::MAX }.encode().is_ok());
+    let (player, team, map) = (PlayerId(u32::MAX), TeamId(u16::MAX), StateHash([255; 16]));
+    assert!(ServerMessage::Welcome { player, team, step: u64::MAX, done: u32::MAX, map }.encode().is_ok());
+    assert!(ServerMessage::SiteLeft { site: SiteId(u16::MAX) }.encode().is_ok());
+    assert!(ServerMessage::Pong { id: u64::MAX, step: u64::MAX }.encode().is_ok());
+    let hash = StateHash([255; 16]);
+    assert!(ServerMessage::SiteHash { site: SiteId(u16::MAX), tick: u64::MAX, hash }.encode().is_ok());
+    let slots = vec![Some(Stack { item: ItemId(u16::MAX), amount: u32::MAX }); MOST_SLOTS];
+    assert!(ServerMessage::Bag { slots }.encode().is_ok());
+    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true }.encode().is_ok());
+    let list = (0..4096).map(UnlockId).collect();
+    assert!(ServerMessage::Unlocks { list }.encode().is_ok());
+}
+
+/// Long lists become several messages, each within its limits, and nothing is lost.
+#[test]
+fn long_lists_are_split() {
+    let far = Pos::new(i32::MIN, i32::MAX, i32::MIN);
+    let bodies: Vec<Body> = (0..300)
+        .map(|i| Body { player: PlayerId(u32::MAX - i), pos: far, turn: u16::MAX, moving: Moving::STANDS })
+        .collect();
+    let mut back = Vec::new();
+    let you = OwnBody { pos: far, rest: (u16::MAX, u16::MAX, u16::MAX), up: i32::MIN };
+    assert_eq!(ServerMessage::bodies(1, 1, you, vec![]).count(), 1);
+    for message in ServerMessage::bodies(u64::MAX, u32::MAX, you, bodies.clone()) {
+        let (channel, bytes) = message.encode().unwrap();
+        let Ok(ServerMessage::Bodies { list, .. }) = ServerMessage::decode(channel, &bytes) else { panic!() };
+        back.extend(list);
+    }
+    assert_eq!(back, bodies);
+
+    let point = PlayerCommand::PlaceLine {
+        kind: TransportId(1),
+        from: PortRef { entity: EntityId(1), port: 0 },
+        to: PortRef { entity: EntityId(1), port: 0 },
+        via: vec![far; 254],
+    };
+    let list: Vec<_> = (1..=200).map(|n| (n, point.clone())).collect();
+    let sizes: Vec<usize> = ClientMessage::commands(list)
+        .map(|m| {
+            assert!(m.encode().is_ok());
+            let ClientMessage::Commands { list } = m else { panic!() };
+            list.len()
+        })
+        .collect();
+    assert_eq!(sizes.iter().sum::<usize>(), 200);
+
+    let answers = (0..500)
+        .map(|i| Answered {
+            number: u32::MAX - 500 + i,
+            step: u64::MAX,
+            answer: Answer::Refused { why: Refusal::TooFar {} },
+        })
+        .collect();
+    assert!(ServerMessage::answers(answers).all(|m| m.encode().is_ok()));
+    let placed = vec![block(); 20_000];
+    let gone = (0..5000).map(EntityId).collect();
+    let counts: usize = ServerMessage::buildings(placed, gone)
+        .map(|m| {
+            assert!(m.encode().is_ok());
+            let ServerMessage::Buildings { placed, removed } = m else { panic!() };
+            placed.len() + removed.len()
+        })
+        .sum();
+    assert_eq!(counts, 25_000);
+    let changes = vec![(3, SiteChange::Remove { entity: EntityId(1) }); 9000];
+    assert!(ServerMessage::site_changes(SiteId(1), changes).all(|m| m.encode().is_ok()));
+    let events = vec![Event::Joined { player: PlayerId(1), name: "x".repeat(64), team: TeamId(1) }; 5000];
+    assert!(ServerMessage::events(events).all(|m| m.encode().is_ok()));
+    assert_eq!(ServerMessage::events(vec![]).count(), 0);
+}
+
+#[test]
+fn a_snapshot_comes_back() {
+    let mut rng = Rng::new(2, "snapshot");
+    for size in [0, 1, PART_BYTES - 1, PART_BYTES, PART_BYTES + 1, 5 * PART_BYTES] {
+        let state: Vec<u8> = (0..size).map(|_| rng.next_u64() as u8).collect();
+        let parts = ServerMessage::site_snapshot(SiteId(3), 8, &state).unwrap();
+        let mut all = SnapshotParts::default();
+        let mut whole = None;
+        for message in &parts {
+            assert_eq!(whole, None);
+            let (channel, bytes) = message.encode().unwrap();
+            let Ok(ServerMessage::SiteSnapshot { tick, part, parts, bytes, .. }) =
+                ServerMessage::decode(channel, &bytes)
+            else {
+                panic!()
+            };
+            whole = all.add(tick, part, parts, bytes).unwrap();
+        }
+        assert_eq!(whole, Some(state));
+    }
+    assert!(ServerMessage::site_snapshot(SiteId(3), 8, &vec![0; LARGEST_SNAPSHOT]).is_some());
+    assert!(ServerMessage::site_snapshot(SiteId(3), 8, &vec![0; LARGEST_SNAPSHOT + 1]).is_none());
+}
+
+#[test]
+fn wrong_snapshot_parts_are_refused() {
+    let full = || Blob(vec![1; PART_BYTES]);
+    let mut all = SnapshotParts::default();
+    assert_eq!(all.add(1, 1, 3, full()), Err(SnapshotError)); // no start
+    assert_eq!(all.add(1, 0, 3, full()), Ok(None));
+    assert_eq!(all.add(1, 2, 3, full()), Err(SnapshotError)); // one missing
+    assert_eq!(all.add(1, 0, 3, full()), Ok(None));
+    assert_eq!(all.add(2, 1, 3, full()), Err(SnapshotError)); // another tick
+    assert_eq!(all.add(1, 0, 2, Blob(vec![1])), Err(SnapshotError)); // a short one in the middle
+    assert_eq!(all.add(1, 0, 0, Blob(vec![])), Err(SnapshotError));
+    assert_eq!(all.add(1, u16::MAX, 0, Blob(vec![])), Err(SnapshotError));
+    // A newer snapshot replaces an unfinished one.
+    assert_eq!(all.add(1, 0, 3, full()), Ok(None));
+    assert_eq!(all.add(5, 0, 1, Blob(vec![9])), Ok(Some(vec![9])));
+}
+
+#[test]
+fn a_token_is_never_shown() {
+    let hello = ClientMessage::Hello { name: "Al".into(), team: TeamId(1), token: Token("secret".into()) };
+    assert!(!format!("{hello:?}").contains("secret"));
+}
+
+fn drain(inbox: &mut MoveInbox) -> Vec<u32> {
+    std::iter::from_fn(|| inbox.next_step().map(|m| m.number)).collect()
+}
+
+#[test]
+fn a_move_is_used_once_and_in_order() {
+    let mut inbox = MoveInbox::default();
+    inbox.receive(&[step(1), step(2)]);
+    inbox.receive(&[step(1), step(2), step(3)]);
+    assert_eq!(inbox.next_step(), Some(step(1)));
+    inbox.receive(&[step(1), step(2), step(3), step(4)]); // the same packet late or twice
+    assert_eq!(drain(&mut inbox), [2, 3, 4]);
+    inbox.receive(&[step(3), step(4)]);
+    assert_eq!((inbox.next_step(), inbox.done()), (None, 4));
+    // 5 is missing, so 6 comes next; 5 is then too old.
+    inbox.receive(&[step(6)]);
+    assert_eq!(drain(&mut inbox), [6]);
+    inbox.receive(&[step(5), step(6), step(7)]);
+    assert_eq!(drain(&mut inbox), [7]);
+    // The first version of a number counts.
+    inbox.receive(&[step(8)]);
+    inbox.receive(&[Move { jump: false, ..step(8) }]);
+    assert_eq!(inbox.next_step(), Some(step(8)));
+}
+
+#[test]
+fn nobody_saves_up_moves() {
+    let mut inbox = MoveInbox::default();
+    for n in 1..=100 {
+        inbox.receive(&[step(n)]);
+    }
+    assert_eq!(drain(&mut inbox), [95, 96, 97, 98, 99, 100]);
+    inbox.receive(&[step(u32::MAX)]);
+    assert_eq!(drain(&mut inbox), [u32::MAX]);
+    inbox.receive(&[step(u32::MAX), step(1)]);
+    assert_eq!(drain(&mut inbox), [0; 0]);
+}
+
+/// Packets lost, repeated and mixed up: what comes out always rises, and with six in
+/// each packet almost nothing is missing.
+#[test]
+fn moves_over_a_bad_line() {
+    let mut rng = Rng::new(3, "moves");
+    let (mut inbox, mut used, mut under_way) = (MoveInbox::default(), Vec::new(), Vec::new());
+    for now in 1..=6000u32 {
+        let packet: Vec<Move> = (now.saturating_sub(5).max(1)..=now).map(step).collect();
+        for _ in 0..1 + rng.below(20) / 19 {
+            if rng.below(100) >= 8 {
+                under_way.push((now + 6 + rng.below(4) as u32, packet.clone()));
+            }
+        }
+        under_way.retain(|(at, packet)| {
+            if *at == now {
+                inbox.receive(packet);
+            }
+            *at > now
+        });
+        used.extend(inbox.next_step().map(|m| m.number));
+    }
+    assert!(used.windows(2).all(|two| two[0] < two[1]));
+    assert!(used.len() > 5900, "only {} of 6000", used.len());
+}

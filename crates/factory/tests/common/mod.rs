@@ -1,0 +1,295 @@
+#![allow(dead_code)] // every test file uses another part of this
+
+pub mod slow;
+
+use ff_api::*;
+use ff_base::Rng;
+use ff_content::*;
+use ff_factory::Factory;
+use std::path::Path;
+
+pub fn content() -> Content {
+    Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
+}
+
+pub fn port(entity: u32, port: u8) -> PortRef {
+    PortRef { entity: EntityId(entity), port }
+}
+
+pub fn bytes(f: &Factory, site: u16) -> Vec<u8> {
+    let mut out = vec![];
+    f.write_site(SiteId(site), &mut out);
+    out
+}
+
+/// extracted + made + put = used + burnt + taken + inside, for every item.
+pub fn assert_conserved(f: &Factory, when: &str) {
+    let mut inside = f.inside();
+    for (item, w) in f.flows() {
+        let now = inside.remove(item).unwrap_or(0);
+        assert_eq!(w.extracted + w.made + w.put, w.used + w.burnt + w.taken + now, "{item:?} {when}: {w:?}");
+    }
+    assert!(inside.is_empty(), "{when}: out of nowhere: {inside:?}");
+}
+
+/// Makes random changes that lead to factories which really work: belts mostly go where
+/// their items are needed, machines mostly hang on shafts.
+pub struct Maker<'a> {
+    pub c: &'a Content,
+    pub rng: Rng,
+    pub site: SiteId,
+    next: u32,
+    stage: StageId,
+    /// Machines and junctions, with the items that come out of them.
+    nodes: Vec<(EntityId, Kind, Vec<ItemId>)>,
+    lines: Vec<EntityId>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Machine(MachineId),
+    Junction(TransportId),
+}
+
+impl<'a> Maker<'a> {
+    pub fn new(c: &'a Content, seed: u64, site: u16) -> Self {
+        Self {
+            c,
+            rng: Rng::new(seed, "factory test"),
+            site: SiteId(site),
+            next: 1 + u32::from(site) * 100_000,
+            stage: c.find_stage("settlement").unwrap(),
+            nodes: vec![],
+            lines: vec![],
+        }
+    }
+
+    pub fn pick<T: Copy>(&mut self, list: &[T]) -> Option<T> {
+        if list.is_empty() {
+            return None;
+        }
+        Some(list[self.rng.below(list.len() as u64) as usize])
+    }
+    fn new_id(&mut self) -> EntityId {
+        self.next += 1 + self.rng.below(5) as u32;
+        EntityId(self.next)
+    }
+
+    fn ports(&self, kind: Kind) -> &'a [Port] {
+        match kind {
+            Kind::Machine(m) => &self.c.machine(m).unwrap().ports,
+            Kind::Junction(t) => &self.c.transport(t).unwrap().ports,
+        }
+    }
+
+    /// What this node can use; `None` for everything.
+    fn wants(&self, f: &Factory, n: usize) -> Option<Vec<ItemId>> {
+        let (e, kind, _) = &self.nodes[n];
+        let Kind::Machine(m) = kind else { return None };
+        let m = self.c.machine(*m).unwrap();
+        match m.kind {
+            MachineKind::Storage => None,
+            MachineKind::Generator => Some(m.fuels.iter().map(|f| f.item).collect()),
+            _ => {
+                let recipe = f.view(self.c, *e)?.recipe.and_then(|r| self.c.recipe(r));
+                Some(recipe.map_or(vec![], |r| r.inputs.iter().map(|i| i.0).collect()))
+            }
+        }
+    }
+
+    fn free_ports(&self, f: &Factory, kind: PortKind, flow: Option<Flow>) -> Vec<(usize, PortRef)> {
+        let mut all = vec![];
+        for (n, (entity, k, _)) in self.nodes.iter().enumerate() {
+            for (i, p) in self.ports(*k).iter().enumerate() {
+                let port = PortRef { entity: *entity, port: i as u8 };
+                if p.kind == kind && flow.is_none_or(|f| f == p.flow) && !f.port_used(port) {
+                    all.push((n, port));
+                }
+            }
+        }
+        all
+    }
+
+    pub fn add_machine(&mut self) -> SiteChange {
+        let machines: Vec<MachineId> = (0..self.c.machines.len() as u16).map(MachineId).collect();
+        let entity = self.new_id();
+        // Once, before the search: otherwise content of more stages means fewer machines.
+        if self.rng.below(100) < 45 {
+            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
+            let name = self.pick(&names).unwrap();
+            return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
+        }
+        loop {
+            let kind = self.pick(&machines).unwrap();
+            let m = self.c.machine(kind).unwrap();
+            let useful = !matches!(m.kind, MachineKind::Special) || self.rng.below(4) == 0;
+            if m.stage != self.stage || !useful {
+                continue;
+            }
+            let mut deposit = None;
+            if m.kind == MachineKind::Extractor {
+                let resource = self.c.resource(self.pick(&m.extracts).unwrap()).unwrap();
+                let item = resource.item;
+                if self.c.item(item).unwrap().stage != self.stage {
+                    continue;
+                }
+                deposit = Some(Deposit { item, purity_pct: self.pick(&[50, 100, 200, 77]).unwrap() });
+            }
+            return SiteChange::AddMachine { entity, kind, deposit };
+        }
+    }
+
+    pub fn set_recipe(&mut self) -> Option<SiteChange> {
+        let crafters: Vec<(EntityId, MachineId)> = self
+            .nodes
+            .iter()
+            .filter_map(|(e, k, _)| match k {
+                Kind::Machine(m) if self.c.machine(*m).unwrap().kind == MachineKind::Crafter => Some((*e, *m)),
+                _ => None,
+            })
+            .collect();
+        let (entity, machine) = self.pick(&crafters)?;
+        Some(self.recipe_for(entity, machine))
+    }
+
+    fn recipe_for(&mut self, entity: EntityId, machine: MachineId) -> SiteChange {
+        let all = (0..self.c.recipes.len() as u16).map(RecipeId);
+        let fitting: Vec<RecipeId> = all
+            .filter(|r| {
+                let r = self.c.recipe(*r).unwrap();
+                r.stage == self.stage && r.machines.contains(&machine)
+            })
+            .collect();
+        SiteChange::SetRecipe { entity, recipe: self.pick(&fitting) }
+    }
+
+    pub fn add_belt(&mut self, f: &Factory) -> Option<SiteChange> {
+        let outs = self.free_ports(f, PortKind::Belt, Some(Flow::Out));
+        let ins = self.free_ports(f, PortKind::Belt, Some(Flow::In));
+        let (n, from) = self.pick(&outs)?;
+        let carries = self.nodes[n].2.clone();
+        let mut to = self.pick(&ins)?;
+        for _ in 0..30 {
+            if to.0 != n && self.wants(f, to.0).is_none_or(|w| w.iter().any(|i| carries.contains(i))) {
+                break;
+            }
+            to = self.pick(&ins)?;
+        }
+        if matches!(self.nodes[to.0].1, Kind::Junction(_)) {
+            self.nodes[to.0].2.extend(carries);
+        }
+        let gap = self.pick(&[1, 2, 3, 5, 10, 10, 20, 20])?;
+        let travel = gap + self.rng.below(self.pick_len()) as u32;
+        let kind = self.c.find_transport(self.pick(&["belt_1", "belt_2", "lift_1"])?)?;
+        Some(SiteChange::AddBelt { entity: self.new_id(), kind, from, to: to.1, travel, gap })
+    }
+    fn pick_len(&self) -> u64 {
+        // Mostly short, so that much happens; some longer than the wake wheel.
+        match self.next % 17 {
+            0 => 1500,
+            1..=5 => 1,
+            _ => 90,
+        }
+    }
+
+    pub fn add_shaft(&mut self, f: &Factory) -> Option<SiteChange> {
+        let ports = self.free_ports(f, PortKind::Shaft, None);
+        let (gears, others): (Vec<_>, Vec<_>) =
+            ports.into_iter().partition(|(n, _)| matches!(self.nodes[*n].1, Kind::Junction(_)));
+        let a = self.pick(&gears)?.1;
+        let b = if self.rng.below(4) == 0 { self.pick(&gears)?.1 } else { self.pick(&others)?.1 };
+        Some(SiteChange::AddShaft { entity: self.new_id(), kind: self.c.find_transport("shaft_1")?, a, b })
+    }
+
+    pub fn random(&mut self, f: &Factory) -> Option<SiteChange> {
+        let nodes: Vec<EntityId> = self.nodes.iter().map(|n| n.0).collect();
+        let entity = self.pick(&nodes)?;
+        let inside = f.view(self.c, entity)?.inside;
+        let amount = 1 + self.rng.below(60) as u32;
+        Some(match self.rng.below(32) {
+            0 => self.add_machine(),
+            1 | 2 => self.add_belt(f)?,
+            3 | 4 => self.add_shaft(f)?,
+            5 => SiteChange::Remove { entity },
+            6 | 7 => SiteChange::Remove { entity: self.pick(&self.lines.clone())? },
+            8 => self.set_recipe()?,
+            9 => SiteChange::SetSwitch { entity, on: false },
+            10 | 11 => SiteChange::SetSwitch { entity, on: true },
+            12..=15 => {
+                let s = self.pick(&inside)?;
+                SiteChange::Take {
+                    entity,
+                    item: s.item,
+                    amount: if amount.is_multiple_of(2) { s.amount } else { amount },
+                }
+            }
+            _ => {
+                let n = self.nodes.iter().position(|n| n.0 == entity)?;
+                let any = ItemId(self.rng.below(self.c.items.len() as u64) as u16);
+                let item = match self.wants(f, n) {
+                    Some(w) => self.pick(&w)?,
+                    None => any,
+                };
+                SiteChange::Put { entity, item, amount }
+            }
+        })
+    }
+
+    /// Keeps the books after a change went through.
+    pub fn done(&mut self, change: &SiteChange) {
+        match change {
+            SiteChange::AddMachine { entity, kind, deposit } => {
+                self.nodes.push((*entity, Kind::Machine(*kind), deposit.iter().map(|d| d.item).collect()))
+            }
+            SiteChange::AddJunction { entity, kind } => self.nodes.push((*entity, Kind::Junction(*kind), vec![])),
+            SiteChange::AddBelt { entity, .. } | SiteChange::AddShaft { entity, .. } => self.lines.push(*entity),
+            SiteChange::Remove { entity } => {
+                self.nodes.retain(|n| n.0 != *entity);
+                self.lines.retain(|n| n != entity);
+            }
+            SiteChange::SetRecipe { entity, recipe } => {
+                let outputs = recipe.and_then(|r| self.c.recipe(r)).map_or(vec![], |r| r.outputs.clone());
+                if let Some(n) = self.nodes.iter_mut().find(|n| n.0 == *entity) {
+                    n.2 = outputs.iter().map(|o| o.0).collect();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Tries a change; true if it went through.
+    pub fn apply(
+        &mut self,
+        f: &mut Factory,
+        change: Option<SiteChange>,
+        each: &mut dyn FnMut(&SiteChange, Vec<Stack>),
+    ) -> bool {
+        let Some(change) = change else { return false };
+        let Ok(out) = f.change(self.c, self.site, &change) else { return false };
+        self.done(&change);
+        each(&change, out);
+        true
+    }
+
+    /// Builds a factory of about `size` machines and junctions.
+    pub fn build(&mut self, f: &mut Factory, size: usize, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
+        for _ in 0..size {
+            let c = self.add_machine();
+            self.apply(f, Some(c.clone()), each);
+            if let SiteChange::AddMachine { entity, kind, .. } = c {
+                if self.c.machine(kind).unwrap().kind == MachineKind::Crafter {
+                    let c = self.recipe_for(entity, kind);
+                    self.apply(f, Some(c), each);
+                }
+            }
+        }
+        for i in 0..size * 3 {
+            if i % 3 > 0 {
+                let c = self.add_belt(f);
+                self.apply(f, c, each);
+            }
+            let c = self.add_shaft(f);
+            self.apply(f, c, each);
+        }
+    }
+}

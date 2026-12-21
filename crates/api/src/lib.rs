@@ -63,7 +63,10 @@ mod tests {
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
-            (PlayerCommand::BuyUnlock { unlock: UnlockId(7) }, &[11, 7]),
+            (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
+            (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
+            (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
+            (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
         ];
         for (command, bytes) in cases {
             assert_eq!(command.to_bytes(), bytes, "{command:?}");
@@ -72,6 +75,19 @@ mod tests {
         let join = Command::Server { command: ServerCommand::Join { name: "Al".into(), team: TeamId(1) } };
         assert_eq!(join.to_bytes(), [2, 2, 2, 65, 108, 1]);
         assert_eq!(PlayerCommand::from_bytes(&[99]), Err(Bad::Value));
+    }
+
+    #[test]
+    fn golden_progress_events() {
+        let cases = [
+            (Event::Unlocked { unlock: UnlockId(7) }, vec![7, 7]),
+            (Event::StageReached { stage: StageId(2) }, vec![8, 2]),
+            (Event::Finished {}, vec![9]),
+        ];
+        for (event, bytes) in cases {
+            assert_eq!(event.to_bytes(), bytes, "{event:?}");
+            assert_eq!(Event::from_bytes(&bytes), Ok(event));
+        }
     }
 
     #[test]

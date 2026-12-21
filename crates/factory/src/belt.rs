@@ -1,0 +1,103 @@
+use crate::clock::NEVER;
+use ff_content::ItemId;
+use std::collections::VecDeque;
+
+/// Ticks from one end of a belt to the other.
+pub const LONGEST_TRAVEL: u32 = 100_000;
+/// Ticks fit in 48 bits (446,000 years), so an item and its tick share 64 bits.
+pub const LAST_TICK: u64 = (1 << 47) - 1;
+
+/// An item and the tick at which it got on.
+#[derive(Clone, Copy)]
+struct Rider(u64);
+
+impl Rider {
+    fn new(item: ItemId, on: u64) -> Self {
+        Self(on << 16 | u64::from(item.0))
+    }
+    fn item(self) -> ItemId {
+        ItemId(self.0 as u16)
+    }
+    fn on(self) -> u64 {
+        self.0 >> 16
+    }
+}
+
+/// Doesn't move its items. It remembers when each got on and when the last one left;
+/// from that follows where every item is. `travel` and `gap` are ticks,
+/// 1 <= gap <= travel.
+#[derive(Clone, Default)]
+pub struct Belt {
+    pub travel: u32,
+    pub gap: u32,
+    /// The nodes at both ends.
+    pub from: u32,
+    pub to: u32,
+    /// The start is blocked for good until an item leaves; then wake `from`.
+    pub waiting: bool,
+    /// Tick at which the last item left; 0 if none has.
+    left: u64,
+    riders: VecDeque<Rider>,
+}
+
+impl Belt {
+    pub fn new(travel: u32, gap: u32, from: u32, to: u32) -> Self {
+        Self { travel, gap, from, to, ..Self::default() }
+    }
+
+    pub fn first(&self) -> Option<ItemId> {
+        self.riders.front().map(|r| r.item())
+    }
+
+    /// Tick at which the first item can be taken; `NEVER` when there is none.
+    pub fn ready(&self) -> u64 {
+        let moved_up = if self.left == 0 { 0 } else { self.left + u64::from(self.gap) };
+        self.riders.front().map_or(NEVER, |r| (r.on() + u64::from(self.travel)).max(moved_up))
+    }
+
+    /// Tick at which an item can be put on; `NEVER` when another has to leave first.
+    pub fn free(&self) -> u64 {
+        let (n, gap, travel) = (self.riders.len() as u64, u64::from(self.gap), u64::from(self.travel));
+        match self.riders.back() {
+            None => 0,
+            Some(_) if n * gap > travel => NEVER,
+            Some(r) => {
+                let queue = if self.left == 0 { 0 } else { (self.left + (n + 1) * gap).saturating_sub(travel) };
+                (r.on() + gap).max(queue)
+            }
+        }
+    }
+
+    pub fn push(&mut self, item: ItemId, now: u64) {
+        self.riders.push_back(Rider::new(item, now));
+    }
+
+    pub fn pop(&mut self, now: u64) -> Option<ItemId> {
+        let rider = self.riders.pop_front()?;
+        self.left = now;
+        Some(rider.item())
+    }
+
+    /// Items with the ticks they have travelled, from the end to the start.
+    pub fn items(&self, now: u64) -> impl Iterator<Item = (ItemId, u32)> + '_ {
+        self.riders.iter().enumerate().map(move |(i, r)| {
+            let (i, gap, travel) = (i as u64, u64::from(self.gap), u64::from(self.travel));
+            let mut p = (now - r.on()).min(travel - i * gap);
+            if self.left != 0 {
+                p = p.min((travel + now - self.left).saturating_sub((i + 1) * gap));
+            }
+            (r.item(), p as u32)
+        })
+    }
+
+    /// Puts an item behind all others at a place it has already travelled to. The places
+    /// alone fix everything that follows: an item that was held up is as good as one
+    /// that got on later. False when that place can't be.
+    pub fn restore(&mut self, item: ItemId, travelled: u32, now: u64) -> bool {
+        let ok = u64::from(travelled) <= now;
+        if ok {
+            self.push(item, now - u64::from(travelled));
+        }
+        ok
+    }
+}
