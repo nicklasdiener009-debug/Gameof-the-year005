@@ -2,6 +2,7 @@
 """Records a bot's game as the list of its commands, and plays it again.
 
     python3 record.py ../../content/data game.json.gz            play stage 1 and record it
+    python3 record.py ../../content/data game.json.gz --stages 2    the first two stages
     python3 record.py ../../content/data game.json.gz --check    play it again and compare the end
 
 The file holds [tick, player, number, command] rows. The start and these rows are the whole
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from brain import StageBot
 from client import LocalClient, play
-from standin import TICKS, World, tables
+from standin import TICKS, World, tables, test_map
 
 
 class Recorder(World):
@@ -43,12 +44,18 @@ def state_hash(world):
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=dict).encode()).hexdigest()
 
 
-def record(folder, stage="settlement", hours=60):
+def the_map(data, stages):
+    """Stage 2 needs water, more ore of some kinds and more room."""
+    return test_map(data) if stages == 1 else test_map(data, tiles=11, rivers=200, rich=True)
+
+
+def record(folder, stages=1, hours=150):
     data = tables(folder)
-    world = Recorder(data)
-    finished = play(world, [StageBot(LocalClient(world, "bot"), data, stage).run()], hours * 3600 * TICKS)
+    names = sorted(data["stages"], key=lambda s: data["stages"][s]["order"])[:stages]
+    world = Recorder(data, the_map(data, stages))
+    finished = play(world, [StageBot.through(LocalClient(world, "bot"), data, names)], hours * 3600 * TICKS)
     world.check()
-    return {"format": 1, "content": content_hash(folder), "finished": finished, "players": ["bot"],
+    return {"format": 1, "content": content_hash(folder), "finished": finished, "stages": stages, "players": ["bot"],
             "end_tick": world.tick, "end_state": state_hash(world), "commands": world.log}
 
 
@@ -56,7 +63,8 @@ def replay(folder, game, every=None, look=None):
     """Plays a recorded game again. Calls look(world) every `every` ticks, if given."""
     if game["format"] != 1 or game["content"] != content_hash(folder):
         raise ValueError("this game was recorded with other content")
-    world = World(tables(folder))
+    data = tables(folder)
+    world = World(data, the_map(data, game["stages"]))
     for name in game["players"]:
         world.join(name)
     rows, k, tick = game["commands"], 0, 0
@@ -78,13 +86,14 @@ def main():
     ap.add_argument("content")
     ap.add_argument("file")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--stages", type=int, choices=(1, 2), default=1)
     o = ap.parse_args()
     if o.check:
         game = json.loads(gzip.decompress(Path(o.file).read_bytes()))
         same = state_hash(replay(o.content, game)) == game["end_state"]
         print("the same end" if same else "RED: the replay ended differently")
         return 0 if same else 1
-    game = record(o.content)
+    game = record(o.content, o.stages)
     Path(o.file).write_bytes(gzip.compress(json.dumps(game, separators=(",", ":")).encode(), mtime=0))
     print(f"{len(game['commands'])} commands, {game['end_tick'] / TICKS / 3600:.1f} hours, finished: {game['finished']}, {Path(o.file).stat().st_size:,} bytes")
     return 0 if game["finished"] else 1

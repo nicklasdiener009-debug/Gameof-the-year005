@@ -20,7 +20,7 @@ W, H, FPS, SECONDS, HOLD = 1920, 1080, 30, 48, 3
 GROUND, INK, PANEL = (74, 98, 62), (245, 238, 220), (38, 32, 28)
 KINDS = {"extractor": (196, 140, 66), "crafter": (168, 74, 58), "generator": (78, 128, 176), "storage": (222, 196, 128), "special": (150, 110, 170)}
 ORES = {"oak_log": (44, 74, 36), "iron_ore": (150, 92, 76), "copper_ore": (92, 150, 122), "limestone": (190, 188, 176), "clay": (170, 116, 84),
-        "sand": (214, 194, 134), "flax": (124, 140, 200), "barley": (210, 180, 80), "coal": (44, 44, 48)}
+        "sand": (214, 194, 134), "flax": (124, 140, 200), "barley": (210, 180, 80), "coal": (44, 44, 48), "water": (72, 120, 160)}
 HOUR = 3600 * TICKS
 
 
@@ -47,8 +47,8 @@ def clock(end, built):
 
 
 class Film:
-    def __init__(self, data, out):
-        self.d, self.view, self.n = data, None, 0
+    def __init__(self, data, out, stages):
+        self.d, self.view, self.n, self.stages = data, None, 0, stages
         self.big, self.mid, self.small = font(44), font(28), font(17)
         self.pipe = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                                       "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
@@ -80,7 +80,7 @@ class Film:
             if e["event"] == "Unlocked":
                 self.title, self.since = "Unlocked: " + self.d["unlocks"][e["unlock"]]["name"], self.n
             elif e["event"] == "StageReached":
-                self.title, self.since = "Stage 1 finished", self.n
+                self.title, self.since = f"Stage {self.d['stages'][e['stage']]['order']} finished", self.n
         world.events.clear()
         self.camera(world)
         cm = self.view[2]
@@ -89,7 +89,7 @@ class Film:
         for p in world.places.values():
             x, y = self.at(*p["pos"])
             if -80 < x < W + 80 and -80 < y < H + 80:
-                item = self.d["resources"][p["resource"]]["item"]
+                item = "water" if p["resource"] == "river" else self.d["resources"][p["resource"]]["item"]
                 r = 420 / cm
                 g.ellipse((x - r, y - r, x + r, y + r), fill=ORES.get(item, (120, 120, 120)))
         for t in world.things.values():
@@ -99,7 +99,7 @@ class Film:
                     g.line((a, b), fill=(96, 76, 56), width=max(1, int(40 / cm)))
                     continue
                 mid = (b[0], a[1])
-                g.line((a, mid, b), fill=(60, 50, 42), width=max(2, int(110 / cm)), joint="curve")
+                g.line((a, mid, b), fill=(60, 50, 42) if self.d["transports"][t["kind"]]["kind"] == "belt" else (176, 116, 70), width=max(2, int(110 / cm)), joint="curve")
                 if t["moving"]:
                     one, two = abs(mid[0] - a[0]), abs(b[1] - mid[1])
                     gap = max(12, 260 / cm)
@@ -143,15 +143,16 @@ class Film:
             g.text((68, y), f"{label}: {count.get(kind, 0)}", INK, self.mid)
             y += 44
         y += 20
-        g.text((28, y), "Unlocked", INK, self.mid)
+        order = sorted(self.d["stages"].values(), key=lambda s: s["order"])
+        stage = next((s for s in order[:self.stages] if s["id"] not in world.stages_done), order[self.stages - 1])
+        g.text((28, y), f"Stage {stage['order']}: unlocked", INK, self.mid)
         y += 44
-        for u in sorted((u for u in self.d["unlocks"].values() if u["how"] == "milestone" and u["stage"] == "settlement"), key=lambda u: u["order"]):
+        for u in sorted((u for u in self.d["unlocks"].values() if u["how"] == "milestone" and u["stage"] == stage["id"]), key=lambda u: u["order"]):
             done = u["id"] in world.done
             g.text((28, y), ("+ " if done else "  ") + u["name"], INK if done else (120, 110, 100), self.small)
             y += 26
         y += 24
-        stage = self.d["stages"]["settlement"]
-        got = world.delivered.get("settlement", {})
+        got = world.delivered.get(stage["id"], {})
         g.text((28, y), "Delivery", INK, self.mid)
         for s in stage["delivery"]:
             y += 46
@@ -183,7 +184,7 @@ def main():
     data = tables(o.content)
     placed = [r[0] for r in game["commands"] if r[3]["do"] == "Place"]
     ticks = clock(game["end_tick"], placed[-1])
-    film = Film(data, o.out)
+    film = Film(data, o.out, game["stages"])
 
     def look(world):
         film.frame(world)
