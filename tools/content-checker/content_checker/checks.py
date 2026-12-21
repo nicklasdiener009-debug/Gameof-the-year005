@@ -68,7 +68,7 @@ def check_progress(c):
         made, usable = reach(c, unlocked)
         if last[g.stage] is g:
             for name in sorted(n for n in unlocked if n in c.parts and n not in late):
-                if miss := sorted(set(c.parts[name].build_cost) - made):
+                if miss := sorted(c.parts[name].upkeep.union(c.parts[name].build_cost) - made):
                     late.add(name)
                     out.append(Finding("warning", "UNLOCKED_TOO_EARLY", name,
                                        f"still can't be built at the end of {g.stage}: no {', '.join(miss)}"))
@@ -111,7 +111,8 @@ def check_items(c):
 
     # Walk back from the goals: which items end up in something the player needs?
     useful = {i for g in c.goals for i in g.cost}
-    useful |= {i for n, p in c.parts.items() if p.always_useful and n in everything for i in p.build_cost}
+    useful |= {i for n, p in c.parts.items() if p.always_useful and n in everything for i in p.upkeep.union(p.build_cost)}
+    useful |= {i for i, item in c.items.items() if item.used_by_player}
     runs = [c.processes[p] for p in usable_opt]
     before = -1
     while before != len(useful):

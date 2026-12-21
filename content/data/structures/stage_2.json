@@ -1,3 +1,8 @@
 [
+  {"id": "stone_floor", "name": "Stone Floor", "stage": "walls", "kind": "floor", "size_cm": [400, 20, 400], "build_cost": [{"item": "cut_stone", "amount": 4}, {"item": "mortar", "amount": 1}], "health": 3000},
+  {"id": "stone_stairs", "name": "Stone Stairs", "stage": "walls", "kind": "stairs", "size_cm": [400, 400, 400], "build_cost": [{"item": "cut_stone", "amount": 8}, {"item": "mortar", "amount": 2}], "health": 3000, "note": "Rises one storey."},
+  {"id": "stone_post", "name": "Stone Pillar", "stage": "walls", "kind": "support", "size_cm": [40, 400, 40], "build_cost": [{"item": "cut_stone", "amount": 2}, {"item": "mortar", "amount": 1}], "health": 3000},
+  {"id": "stone_wall", "name": "Workshop Wall", "stage": "walls", "kind": "wall", "size_cm": [400, 400, 20], "build_cost": [{"item": "brick", "amount": 8}, {"item": "mortar", "amount": 2}], "health": 2500, "note": "For buildings. Defence needs a thicker wall."},
+  {"id": "stone_door", "name": "Workshop Door", "stage": "walls", "kind": "gate", "size_cm": [400, 400, 60], "build_cost": [{"item": "brick", "amount": 8}, {"item": "mortar", "amount": 2}, {"item": "iron_fitting", "amount": 2}], "health": 2500, "note": "A wall with a door in it."},
   {"id": "brick_wall", "name": "Mortared Wall", "stage": "walls", "kind": "wall", "size_cm": [400, 500, 100], "build_cost": [{"item": "brick_panel", "amount": 2}, {"item": "iron_strap", "amount": 2}], "health": 6000, "upkeep": [{"item": "brick", "per_day": 4}, {"item": "iron_strap", "per_day": 1}], "note": "One 4 m piece."}
 ]

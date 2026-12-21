@@ -125,6 +125,28 @@ def test_chain_that_leads_nowhere():
     assert ("warning", "ONLY_SOLD", "cloth") in codes(d)
 
 
+def test_things_that_players_use_themselves_are_not_only_sold():
+    d = good()
+    add(d, "items", item("cloth"))
+    add(d, "recipes", recipe("cloth", "saw", 6, {"log": 2}, {"cloth": 1}))
+    d["unlocks"]["smelting"]["gives"]["recipes"].append("cloth")
+    d["items"]["cloth"]["value"] = 5
+    assert ("warning", "ONLY_SOLD", "cloth") in codes(d)
+    d["items"]["cloth"]["category"] = "treatment"
+    assert ("warning", "ONLY_SOLD", "cloth") not in codes(d)
+
+
+def test_walls_and_their_upkeep_use_items():
+    d = good()
+    add(d, "items", item("cloth"))
+    add(d, "recipes", recipe("cloth", "saw", 6, {"log": 2}, {"cloth": 1}))
+    d["unlocks"]["smelting"]["gives"]["recipes"].append("cloth")
+    d["structures"] = {"wall": {"id": "wall", "build_cost": [{"item": "plank", "amount": 1}], "upkeep": [{"item": "cloth", "per_day": 1}]}}
+    assert ("error", "DEAD_END", "cloth") in codes(d)       # nothing gives the wall yet
+    d["unlocks"]["cooping"]["gives"]["structures"] = ["wall"]
+    assert ("error", "DEAD_END", "cloth") not in codes(d)
+
+
 def test_item_nobody_makes():
     d = good()
     add(d, "items", item("silk"))

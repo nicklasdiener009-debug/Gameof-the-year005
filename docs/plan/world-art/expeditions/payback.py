@@ -7,7 +7,7 @@ Two finds save time: a survey map (you ride straight to a raw material instead o
 drawing (a tested layout, so new recipes take less planning). Key parts, weapons and goods are not counted."""
 import json, sys
 from concurrent.futures import ProcessPoolExecutor
-RULES = {"trip_min": 25, "prepare_min": 5, "drawing_recipes": 2, "drawing_saves": 0.4, "survey_ride_min": 10, "finds_per_player_out": 1}
+RULES = {"trip_min": 25, "prepare_min": 5, "drawing_recipes": 2, "drawing_saves": 0.4, "survey_ride_min": 10, "finds_per_player_out": 0.6}
 
 def run(args):
     checker, content, profile, share, success, group, finds = args

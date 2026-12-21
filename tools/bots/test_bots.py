@@ -1,0 +1,135 @@
+import asyncio
+import json
+
+import pytest
+from brain import StageBot
+from client import LocalClient, play
+from leavers import run, small_world, sweeps
+from net import NetServer
+from netsim import Relay, load_profile
+from standin import ASSUMED, TICKS, World
+from udp import play_one, serve
+
+HOUR = 3600 * TICKS
+
+
+def game(data, hours):
+    world = World(data, strict=True)
+    bot = StageBot(LocalClient(world, "bot"), data, "settlement")
+    finished = play(world, [bot.run()], hours * HOUR)
+    world.check()
+    return world, bot, finished
+
+
+# ---- the stand-in ----
+def world_with(data, bag):
+    w = World(data, strict=True)
+    p = w.join("a")
+    p["bag"].update(bag)
+    w.made.update(bag)
+    return w, LocalClient(w, "a")
+
+
+def test_a_repeated_command_is_carried_out_once(data):
+    w, _ = world_with(data, {"oak_log": 4})
+    body = {"do": "CraftByHand", "recipe": "plank", "times": 1}
+    first = w.command("a", 1, body)
+    assert "done" in first and w.command("a", 1, body) == first
+    assert w.players["a"]["bag"]["oak_log"] == 2
+    assert "refused" in w.command("a", 3, body)           # number 2 is missing
+    w.check()
+
+
+@pytest.mark.parametrize("body", [
+    {"do": "CraftByHand", "recipe": "plank", "times": -5}, {"do": "CraftByHand", "recipe": "plank", "times": True},
+    {"do": "CraftByHand", "recipe": "brick", "times": 1}, {"do": "Mine", "place": "nowhere", "amount": 5},
+    {"do": "Take", "thing": 1, "item": "plank", "amount": 10 ** 9}, {"do": "Deliver", "stage": "settlement", "item": "plank", "amount": 1},
+    {"do": "Place", "kind": "kiln", "pos": [0, 0]}, {"do": "Move", "to": [1e99, 0]}, {"do": "Move"}, {"do": "tables"}, {}, None, "Mine", {"do": 5}])
+def test_nonsense_is_refused_and_changes_nothing(data, body):
+    w = World(data)
+    w.join("a")["bag"]["oak_log"] = 4
+    before = w.count()
+    assert "refused" in w.command("a", 1, body)
+    assert w.count() == before and not w.queue
+
+
+def test_check_notices_a_copied_and_a_lost_item(data):
+    for change in (1, -1):
+        w, _ = world_with(data, {"plank": 5})
+        w.players["a"]["bag"]["plank"] += change
+        with pytest.raises(AssertionError, match="plank"):
+            w.check()
+
+
+def test_too_many_commands_in_a_second(data):
+    _, c = world_with(data, {})
+    for _ in range(ASSUMED["commands_per_s"] + 5):
+        c.send({"do": "Move", "to": [0, 0]})
+    assert sum("refused" in a for a in c.answers.values()) == 5
+
+
+# ---- the bot that plays ----
+def test_the_first_hours(data):
+    world, bot, _ = game(data, 2)
+    assert "moving_goods" in world.done and len(bot.lines) >= 3
+    assert not bot.refusals
+
+
+def test_the_same_game_twice(data):
+    a, b = (json.dumps([w.things, w.made, sorted(w.done)], sort_keys=True) for w in (game(data, 1.5)[0], game(data, 1.5)[0]))
+    assert a == b
+
+
+@pytest.mark.slow
+def test_the_whole_first_stage(data):
+    world, bot, finished = game(data, 40)
+    assert finished and "settlement" in world.stages_done
+    print(f"{world.tick / HOUR:.1f} hours, {len(world.things)} things built")
+
+
+# ---- dropping out ----
+def test_every_command_at_every_moment(content):
+    for name, (wrong, numbers) in sweeps(content, ["good", "home", "mobile", "awful"], 1):
+        assert not wrong, name
+        assert numbers["lives"] == 2 * numbers["crashes planned"], name        # every planned crash happened
+        assert numbers["slowest return (s)"] < 5, name
+
+
+CRASHES = [[("Place", 2, 0.06), ("Take", 1, 0.2)], [("Mine", 1, 0.06), ("Put", 1, 0.2)], [("Deliver", 1, 0.06)], [("CraftByHand", 1, 0.0)]]
+
+
+@pytest.mark.parametrize("broken", ["welcome", "repeats", "old connections"])
+def test_the_checks_notice_a_server_with_one_rule_missing(data, broken):
+    assert not run(data, CRASHES, "mobile", away_s=0.05)[0]
+    # A late packet needs luck, so try some seeds.
+    assert any(run(data, CRASHES, "mobile", seed, away_s=0.05, broken=(broken,), most_s=200)[0] for seed in range(8))
+
+
+def test_a_silence_longer_than_the_server_waits(data):
+    # "awful" breaks the line for 10 seconds at a time and comes back from another address.
+    wrong, _ = run(data, [[], []], "awful", seed=3)
+    assert not wrong
+
+
+# ---- the same over real UDP ----
+def test_real_sockets_and_a_crash(data):
+    async def go():
+        world = small_world(data, 2, rounds=2, extra={"barley": 48, "oak_log": 24})
+        server = NetServer(world, {"key0": "worker0", "key1": "worker1"})
+        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 47111), speed=5))
+        relay = Relay(("127.0.0.1", 47111), load_profile("good"), 1)
+        address = await relay.start(("127.0.0.1", 0))
+        other = asyncio.create_task(play_one(data, address, 1, 1))
+        victim = asyncio.create_task(play_one(data, address, 0, 1))
+        await asyncio.sleep(1.5)
+        victim.cancel()
+        await asyncio.wait_for(asyncio.gather(play_one(data, address, 0, 2), other), 50)
+        running.cancel()
+        relay.close()
+        return world, server
+
+    world, server = asyncio.run(go())
+    world.check()
+    labels = [label for label, _ in server.done]
+    assert len(labels) == len(set(labels)) and any(x.startswith("worker0/2") for x in labels)
+    assert world.delivered["settlement"]["foundation_course"] == 4

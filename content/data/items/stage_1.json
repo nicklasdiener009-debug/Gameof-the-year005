@@ -39,5 +39,10 @@
   {"id": "gear_shaft", "name": "Cog Axle", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 7},
   {"id": "windlass", "name": "Windlass", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 29},
   {"id": "foundation_course", "name": "Foundation Course", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 19},
-  {"id": "builders_hoist", "name": "Builder's Hoist", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 76}
+  {"id": "builders_hoist", "name": "Builder's Hoist", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 76},
+  {"id": "broad_cutter", "name": "Broad Cutter", "form": "solid", "stage": "settlement", "category": "machine_part", "stack": 20, "value": 32},
+  {"id": "fine_cutter", "name": "Fine Cutter", "form": "solid", "stage": "settlement", "category": "machine_part", "stack": 20, "value": 27},
+  {"id": "linen_bandage", "name": "Linen Bandage", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 2},
+  {"id": "splint", "name": "Wooden Splint", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 4},
+  {"id": "tourniquet", "name": "Tourniquet", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 5}
 ]

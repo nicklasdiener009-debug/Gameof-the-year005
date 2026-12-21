@@ -4,7 +4,7 @@ One screen at most. Replaced each time, never added to. Owner: builds and mergin
 
 **Playable:** nothing yet.
 
-**Merged:** first contents of the repository: structure, plans, content draft, checks.
+**Merged:** first contents of the repository: structure, plans, content draft, checks. The empty Godot project.
 
 **In work:** see the open pull requests.
 
