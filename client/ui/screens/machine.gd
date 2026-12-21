@@ -144,7 +144,7 @@ func _show() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _about["now"] == null else Control.SIZE_FILL
 	_middle.visible = _about["now"] != null
 	_recipes.show_new([choices, _about["work"]], _build_recipes)
-	_parts.show_new([_about["slots"], _about["next_tier"], _about["tier"], _about["built_tier"], _about["key_part_gone"]], _build_parts)
+	_parts.show_new([_about["slots"], _about["next_tier"], _about["tier"], _about["built_tier"], _about["key_part_gone"], _about["key_part_have"]], _build_parts)
 	if not _picking.is_empty():
 		_picker.show_new([_picking, _slot(_picking), _carried], _build_picker)
 	var speeds: Array = _about["speeds"]
@@ -532,9 +532,19 @@ func _build_tier() -> void:
 		var picture := Icon.make("item." + key, 40)
 		if gone:
 			picture.modulate = Color(1, 1, 1, 0.4)
+		else:
+			_beat(picture)
 		box.add_child(Kit.row([picture, line], 9))
 		if gone:
 			box.add_child(Kit.row([Icon.make("ui.warning", 22), Kit.text(Words.say("machine.key_part_need", gaps), Look.SMALL)], 7))
+			var have := float(_about["key_part_have"])
+			box.add_child(Kit.price_line(key, 1.0, have))
+			var place := Kit.button(Words.say("machine.key_part_place"), func() -> void: wish({"do": "place_key_part", "entity": _entity}), "Main")
+			place.name = "place_key_part"
+			place.disabled = have < 1.0
+			box.add_child(place)
+			_parts.add_child(_card(box))
+			return
 	if _about["next_tier"] == null:
 		box.add_child(Kit.text(Words.say("machine.no_next_tier"), Look.SMALL, Look.INK_SOFT))
 		_parts.add_child(_card(box))
@@ -550,6 +560,15 @@ func _build_tier() -> void:
 	build.disabled = not next["can_pay"]
 	box.add_child(build)
 	_parts.add_child(_card(box))
+
+
+## The heart of a machine glows twice and rests, like the one in the world.
+func _beat(heart: Icon) -> void:
+	var beat := heart.create_tween().set_loops()
+	for strong: float in [1.45, 1.25]:
+		beat.tween_property(heart, "self_modulate", Color(strong, strong * 0.95, strong * 0.85), 0.14)
+		beat.tween_property(heart, "self_modulate", Color.WHITE, 0.2)
+	beat.tween_interval(1.0)
 
 
 ## "+35%" for 135, because 100 means no change.
