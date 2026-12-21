@@ -216,13 +216,18 @@ def check_netsim(root=ROOT):
     return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/netsim")
 
 
+def check_budget(root=ROOT):
+    """The comparison of speed with main. It measures time too."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/budget")
+
+
 def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim}
-ALONE = ("netsim",)
+         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim, "budget": check_budget}
+ALONE = ("netsim", "budget")
 
 
 def setup():
