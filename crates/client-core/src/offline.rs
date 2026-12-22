@@ -110,7 +110,11 @@ impl Offline {
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
             // Done above.
-            PlayerCommand::Mount { .. } | PlayerCommand::Dismount {} => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Mount { .. }
+            | PlayerCommand::Dismount {}
+            // Carts drive on a server only.
+            | PlayerCommand::SetRoute { .. }
+            | PlayerCommand::AssignCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())

@@ -2,11 +2,14 @@
 
 use crate::game::{Game, KEPT_ANSWERS};
 use ff_animals::Gait;
-use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_content::ItemId;
 use ff_players::Player;
-use ff_protocol::{Answered, Body, Mount, MountPlace, MoveInbox, Moving, OwnBody, Placed, Ride, ServerMessage, Shape};
+use ff_protocol::{
+    Answered, Body, CartSeen, CartTrip, Mount, MountPlace, MoveInbox, Moving, OwnBody, Placed, Ride, RouteSeen,
+    ServerMessage, Shape,
+};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// How far a team sees its own things, and those of others (starting values).
@@ -31,6 +34,8 @@ const PART_EVERY_TICKS: u64 = 2;
 const LOOK_INTO_MM: u64 = 10_000;
 /// Where a horse stands is told again so often although nothing changed.
 const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
+/// Strangers learn this much of a cart's way, twice.
+const GLIMPSE_TICKS: u64 = 3 * TICKS_PER_SECOND;
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
 
 /// A site this client computes along.
@@ -89,6 +94,8 @@ pub struct Guest {
     welcome: Option<ServerMessage>,
     seen: BTreeSet<EntityId>,
     mounts: BTreeMap<EntityId, Told>,
+    carts: BTreeMap<EntityId, CartSeen>,
+    routes: BTreeMap<EntityId, Vec<RouteStop>>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
@@ -120,6 +127,8 @@ impl Guest {
             welcome: Some(welcome),
             seen: BTreeSet::new(),
             mounts: BTreeMap::new(),
+            carts: BTreeMap::new(),
+            routes: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
@@ -206,6 +215,7 @@ impl Guest {
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
         self.look_at_mounts(game, me, tick, &mut out);
+        self.look_at_carts(game, me, tick, &mut out);
         out.extend(self.bodies(game, me));
         out
     }
@@ -332,6 +342,53 @@ impl Guest {
         }
         out.extend(ServerMessage::mounts(world.step(), new, before.into_keys().collect()));
         out.extend(ServerMessage::rides(world.step(), places));
+    }
+
+    /// Horse carts on routes. A cart on the road is told once, with the whole trip; others
+    /// than its team get only the next few seconds of it, as long as they see it.
+    fn look_at_carts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
+        let carts = game.world.carts();
+        let mut before = std::mem::take(&mut self.routes);
+        let mut new = Vec::new();
+        for (entity, route) in carts.routes().filter(|(_, r)| r.team == self.team) {
+            let old = before.remove(&entity).filter(|old| *old == route.stops);
+            if old.is_none() {
+                new.push(RouteSeen { entity, stops: route.stops.clone() });
+            }
+            self.routes.insert(entity, old.unwrap_or_else(|| route.stops.clone()));
+        }
+        out.extend(ServerMessage::routes(new, before.into_keys().collect()));
+
+        let mut before = std::mem::take(&mut self.carts);
+        let mut new = Vec::new();
+        for (entity, cart) in carts.all() {
+            let Some(team) = carts.route(cart.route).map(|r| r.team) else { continue };
+            let own = team == self.team;
+            let old = before.remove(&entity);
+            let more = if old.is_some() { MARGIN_MM } else { 0 };
+            if !own && !self.sees(me, team, carts.place(cart, tick), more) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let begin = tick - tick % GLIMPSE_TICKS;
+            let seen = CartSeen {
+                entity,
+                kind: cart.kind,
+                team,
+                way: if own { carts.way(cart, 0, u64::MAX) } else { carts.way(cart, begin, begin + 2 * GLIMPSE_TICKS) },
+                waits: carts.waits(cart),
+                trip: own.then(|| CartTrip {
+                    route: cart.route,
+                    stop: cart.stop,
+                    luggage: cart.luggage.items().collect(),
+                }),
+            };
+            if old.as_ref() != Some(&seen) {
+                new.push(seen.clone());
+            }
+            self.carts.insert(entity, seen);
+        }
+        out.extend(ServerMessage::carts(new, before.into_keys().collect()));
     }
 
     fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {

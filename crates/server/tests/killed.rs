@@ -178,3 +178,49 @@ fn a_horse_and_its_goods_survive() {
     assert_eq!(inside, expected);
     assert_eq!(world.imbalance(), []);
 }
+
+/// Goods go into a yard and with a horse cart to the next one while the server dies.
+#[test]
+fn a_cart_brings_everything_through_crashes() {
+    let mut s = Stage::new("killed-cart", FAST);
+    let ada = s.join("Ada", 0);
+    let (yards, cart) = new_cart(&mut s, ada);
+    s.conjure(ada, &["nail", "nail"]);
+    s.players.clear();
+    s.server.take().unwrap().stop().unwrap();
+    s.pace = REAL;
+    let (mut child, address) = spawn(&s.folder.0, "127.0.0.1:0");
+    let listen = address.split_once('#').unwrap().0;
+    let ada = s.join_at(&address, "Ada", 0);
+    let mut wishes = Vec::new();
+    for round in 0..3 {
+        for _ in 0..40 {
+            let put = s.players[ada].put(yards[0], "nail", 1);
+            wishes.push(s.players[ada].client.send(put));
+            s.run(5 + round);
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        (child, _) = spawn(&s.folder.0, listen);
+        s.until(20, "coming back", |s| *s.players[ada].client.state() != State::Playing);
+        s.until(20, "coming back", |s| *s.players[ada].client.state() == State::Playing);
+    }
+    s.until(60, "answers", |s| wishes.iter().all(|w| s.players[ada].answer(*w).is_some()));
+    let done = wishes.iter().filter(|w| s.players[ada].answer(**w) == Some(Ok(()))).count() as u32;
+    assert!(done > 80, "only {done}");
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    s.players.clear();
+    s.pace = std::time::Duration::ZERO;
+    s.start(Options::default());
+    let count = |s: &Stage| {
+        let world = &s.server().game().world;
+        let inside = |yard| world.factory().contents(&s.content, yard).iter().map(|n| n.amount).sum::<u32>();
+        let load = world.carts().get(cart).unwrap().luggage.items().map(|n| n.1).sum::<u32>();
+        assert_eq!(world.imbalance(), []);
+        [inside(yards[0]), load, inside(yards[1])]
+    };
+    assert_eq!(count(&s).iter().sum::<u32>(), done);
+    s.until(600, "everything there", |s| count(s) == [0, 0, done]);
+}

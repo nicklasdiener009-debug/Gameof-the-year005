@@ -66,8 +66,20 @@ enum {
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
     FF_MOUNT = 30,       /* entity (a horse or hand cart); from then on FF_MOVE steers it */
-    FF_DISMOUNT = 31     /* nothing else */
+    FF_DISMOUNT = 31,    /* nothing else */
+    FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
+    FF_ASSIGN_CART = 33  /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
 };
+
+/* One stop of a horse cart's round. */
+typedef struct FfStop {
+    uint32_t yard;    /* the entity of a cart yard */
+    uint32_t load;    /* 1: load here, 0: unload */
+    int32_t only;     /* only this item, or -1 for everything */
+    uint32_t reserved;
+    const FfPos *via; /* the road from here to the next stop; may be NULL when via_count is 0 */
+    size_t via_count;
+} FfStop;
 
 typedef struct FfWish {
     uint32_t size;
@@ -84,6 +96,8 @@ typedef struct FfWish {
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+    const FfStop *stops; /* only FF_SET_ROUTE */
+    size_t stop_count;
 } FfWish;
 
 /* Answers of ff_can and ff_machine, and FfNote.why. */
@@ -134,6 +148,26 @@ typedef struct FfVehicle {
     uint32_t reserved;
 } FfVehicle;
 
+/* A horse cart that drives a route by itself. ff_machine gives its load. */
+typedef struct FfCart {
+    uint32_t entity;
+    uint32_t team;
+    int32_t id;       /* of the transport */
+    uint32_t heading; /* 1/65536 of a turn */
+    float speed;      /* metres per second */
+    uint32_t waits;   /* 1: it stands longer than it has to: a full yard, nothing to load, a blocked road */
+    uint32_t route;   /* 0 when it isn't ours */
+    uint32_t stop;    /* where it is, or to which it drives */
+    FfPoint feet;     /* the middle of its floor, now */
+} FfCart;
+
+typedef struct FfRoute {
+    uint32_t entity;
+    uint32_t reserved;
+    const FfStop *stops;
+    size_t stop_count;
+} FfRoute;
+
 /* Something that came into sight or was just built. */
 typedef struct FfBuilt {
     uint32_t entity;
@@ -160,7 +194,9 @@ enum {
     FF_STAGE_REACHED = 10, /* item (the number of the stage) */
     FF_FINISHED = 11,
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
-    FF_HORSE_UP = 41    /* entity */
+    FF_HORSE_UP = 41,   /* entity */
+    FF_ROUTE_SET = 42,  /* entity (the route), player */
+    FF_ROUTE_GONE = 43  /* entity (the route), player */
 };
 
 typedef struct FfNote {
@@ -195,6 +231,10 @@ typedef struct FfFrame {
     size_t vehicle_count;
     uint32_t riding; /* the vehicle the player is on, or 0 */
     uint32_t reserved;
+    const FfCart *carts; /* all of the own team, others in sight */
+    size_t cart_count;
+    const FfRoute *routes; /* of the own team */
+    size_t route_count;
 } FfFrame;
 
 typedef struct FfMachine {

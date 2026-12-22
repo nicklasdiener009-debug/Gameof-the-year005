@@ -5,7 +5,9 @@
 #![allow(unsafe_code)]
 
 use crate::{Client, Note, Shape, State};
-use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, Stack, TeamId};
+use ff_api::{
+    BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, RouteStop, Stack, TeamId,
+};
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
@@ -78,6 +80,18 @@ pub struct FfWish {
     via: *const FfPos,
     via_count: usize,
     item: i32,
+    stops: *const FfStop,
+    stop_count: usize,
+}
+
+#[repr(C)]
+pub struct FfStop {
+    yard: u32,
+    load: u32,
+    only: i32,
+    reserved: u32,
+    via: *const FfPos,
+    via_count: usize,
 }
 
 #[repr(C)]
@@ -114,6 +128,27 @@ pub struct FfVehicle {
     feet: FfPoint,
     pos: FfPos,
     reserved: u32,
+}
+
+#[repr(C)]
+pub struct FfCart {
+    entity: u32,
+    team: u32,
+    id: i32,
+    heading: u32,
+    speed: f32,
+    waits: u32,
+    route: u32,
+    stop: u32,
+    feet: FfPoint,
+}
+
+#[repr(C)]
+pub struct FfRoute {
+    entity: u32,
+    reserved: u32,
+    stops: *const FfStop,
+    stop_count: usize,
 }
 
 #[repr(C)]
@@ -163,6 +198,10 @@ pub struct FfFrame {
     vehicle_count: usize,
     riding: u32,
     reserved: u32,
+    carts: *const FfCart,
+    cart_count: usize,
+    routes: *const FfRoute,
+    route_count: usize,
 }
 
 #[repr(C)]
@@ -193,6 +232,11 @@ pub struct FfClient {
     texts: Vec<CString>,
     slots: Vec<FfStack>,
     vehicles: Vec<FfVehicle>,
+    carts: Vec<FfCart>,
+    routes: Vec<FfRoute>,
+    /// What `routes` point to.
+    stops: Vec<Vec<FfStop>>,
+    via: Vec<Vec<FfPos>>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -326,6 +370,27 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
+        32 => {
+            if w.stop_count > MOST_VIA || (w.stops.is_null() && w.stop_count > 0) {
+                return None;
+            }
+            let mut stops = Vec::new();
+            for i in 0..w.stop_count {
+                // SAFETY: the caller has `stop_count` stops at `stops`, each with its points.
+                let s = unsafe { &*w.stops.add(i) };
+                if s.via_count > MOST_VIA || (s.via.is_null() && s.via_count > 0) {
+                    return None;
+                }
+                let via = match s.via_count {
+                    0 => vec![],
+                    n => unsafe { std::slice::from_raw_parts(s.via, n) }.iter().map(at).collect(),
+                };
+                let only = if s.only < 0 { None } else { Some(item(s.only)?) };
+                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via });
+            }
+            PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
+        }
+        33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         _ => return None,
     })
@@ -352,6 +417,10 @@ impl FfClient {
             vehicle_count: 0,
             riding: 0,
             reserved: 0,
+            carts: null(),
+            cart_count: 0,
+            routes: null(),
+            route_count: 0,
         };
         let mut new = Self {
             client,
@@ -365,6 +434,10 @@ impl FfClient {
             texts: vec![],
             slots: vec![],
             vehicles: vec![],
+            carts: vec![],
+            routes: vec![],
+            stops: vec![],
+            via: vec![],
             broken: false,
         };
         new.fill();
@@ -408,6 +481,38 @@ impl FfClient {
         };
         self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
 
+        let cart = |c: &crate::Cart| FfCart {
+            entity: c.entity.0,
+            team: c.team.0.into(),
+            id: c.kind.0.into(),
+            heading: c.heading.into(),
+            speed: c.speed as f32 / 1000.0,
+            waits: c.waits.into(),
+            route: c.trip.as_ref().map_or(0, |t| t.route.0),
+            stop: c.trip.as_ref().map_or(0, |t| t.stop.into()),
+            feet: metres(c.feet),
+        };
+        self.carts = self.client.carts().iter().map(cart).collect();
+        (self.routes, self.stops, self.via) = (vec![], vec![], vec![]);
+        for (entity, stops) in self.client.routes() {
+            let mut list = vec![];
+            for s in stops {
+                // The points stay where they are when the outer list grows.
+                let via: Vec<FfPos> = s.via.iter().map(pos).collect();
+                list.push(FfStop {
+                    yard: s.yard.0,
+                    load: s.load.into(),
+                    only: s.only.map_or(-1, |i| i.0.into()),
+                    reserved: 0,
+                    via: via.as_ptr(),
+                    via_count: via.len(),
+                });
+                self.via.push(via);
+            }
+            self.routes.push(FfRoute { entity: entity.0, reserved: 0, stops: list.as_ptr(), stop_count: list.len() });
+            self.stops.push(list);
+        }
+
         let me = self.client.me();
         let f = &mut self.frame;
         f.me = FfMe {
@@ -432,6 +537,8 @@ impl FfClient {
         (f.notes, f.note_count) = (self.notes.as_ptr(), self.notes.len());
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
+        (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
+        (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         f.riding = me.riding.map_or(0, |e| e.0);
     }
 
@@ -470,6 +577,8 @@ impl FfClient {
                     new.player = thrown.map_or(0, |p| p.0);
                 }
                 Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
+                Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
+                Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
             },
         }
         self.notes.push(new);
@@ -626,9 +735,13 @@ pub unsafe extern "C" fn ff_machine(
 ) -> i32 {
     unsafe {
         with(client, BAD_CALL, |c| {
-            let vehicle = c.client.vehicles().iter().find(|v| v.entity.0 == entity);
-            if let Some(v) = vehicle {
-                let Some(luggage) = &v.luggage else { return code(&Refusal::NotYours {}) };
+            let vehicle = c.client.vehicles().iter().find(|v| v.entity.0 == entity).map(|v| v.luggage.clone());
+            let load = |t: &ff_protocol::CartTrip| {
+                t.luggage.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<Stack>>()
+            };
+            let cart = c.client.carts().iter().find(|v| v.entity.0 == entity).map(|v| v.trip.as_ref().map(load));
+            if let Some(luggage) = vehicle.or(cart) {
+                let Some(luggage) = luggage else { return code(&Refusal::NotYours {}) };
                 if !machine.is_null() {
                     machine.write(FfMachine { recipe: -1, on: 1, progress: -1, power: 0 });
                 }

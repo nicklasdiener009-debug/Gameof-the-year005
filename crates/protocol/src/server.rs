@@ -1,7 +1,7 @@
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, TransportId, UnlockId};
 
@@ -9,6 +9,9 @@ pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
+/// A road has at most 16 points between two yards.
+const MOST_WAY: usize = 18;
+const MOST_STOPS: usize = 8;
 const LONGEST_REASON: usize = 1000;
 
 messages! {
@@ -49,6 +52,11 @@ messages! {
         /// Where those in sight are at the end of a step: the ones that changed, and each
         /// of the others once a second, in case news got lost.
         21 Rides { step: u64, list: Vec<MountPlace> } Lossy LARGEST_LOSSY;
+        /// Horse carts on routes: all of the own team, others in sight. New ones, those that
+        /// left, arrived, loaded or unloaded, and those that are gone.
+        22 Carts { list: Vec<CartSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// Routes of the own team: new or changed ones, and those that are gone.
+        23 Routes { list: Vec<RouteSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
     }
 }
 
@@ -92,6 +100,34 @@ wire_struct! {
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
     }
+}
+
+wire_struct! {
+    pub struct CartSeen {
+        pub entity: EntityId,
+        pub kind: TransportId,
+        pub team: TeamId,
+        /// Ticks and places, with straight lines in between; it stands before the first and
+        /// after the last. The own team gets the whole trip, others the next few seconds.
+        pub way: Vec<(u64, Pos)>,
+        /// It stands longer than it has to.
+        pub waits: bool,
+        /// Only for the own team, like the next one.
+        pub trip: Option<CartTrip>,
+    }
+}
+
+wire_struct! {
+    pub struct CartTrip {
+        pub route: EntityId,
+        /// The stop where it is, or to which it drives.
+        pub stop: u8,
+        pub luggage: Vec<(ItemId, u32)>,
+    }
+}
+
+wire_struct! {
+    pub struct RouteSeen { pub entity: EntityId, pub stops: Vec<RouteStop> }
 }
 
 wire_struct! {
@@ -233,6 +269,20 @@ impl ServerMessage {
         pieces.into_iter().map(move |list| Self::Rides { step, list })
     }
 
+    pub fn carts(list: Vec<CartSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Carts { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Carts { list, gone: Vec::new() }))
+    }
+
+    pub fn routes(list: Vec<RouteSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Routes { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Routes { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -261,6 +311,19 @@ impl ServerMessage {
                         let slots = m.luggage.as_ref().map_or(0, Vec::len);
                         slots <= MOST_SLOTS && m.place.health_pct <= 100
                     })
+            }
+            Self::Carts { list, gone } => {
+                let good = |c: &CartSeen| {
+                    (1..=MOST_WAY).contains(&c.way.len())
+                        && c.way.windows(2).all(|two| two[0].0 <= two[1].0)
+                        && c.trip.as_ref().is_none_or(|t| t.luggage.len() <= MOST_SLOTS)
+                };
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
+            }
+            Self::Routes { list, gone } => {
+                let good =
+                    |r: &RouteSeen| r.stops.len() <= MOST_STOPS && r.stops.iter().all(|s| s.via.len() <= MOST_WAY);
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
             }
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {

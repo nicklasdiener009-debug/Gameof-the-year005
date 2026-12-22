@@ -159,6 +159,45 @@ int main(int argc, char **argv) {
         puts("the hand cart works");
     }
 
+    /* A horse cart of the team, when the server has one, and its route the other way round. */
+    if (ff_frame(c)->cart_count > 0) {
+        FfCart cart = ff_frame(c)->carts[0];
+        CHECK(ff_frame(c)->route_count == 1 && cart.route == ff_frame(c)->routes[0].entity);
+        CHECK(cart.id == ff_find(c, FF_TRANSPORT, "cart") && cart.stop < 2);
+        CHECK(ff_machine(c, cart.entity, &machine, inside, 8, &count) == FF_OK && count == 0);
+        FfStop stops[2] = {ff_frame(c)->routes[0].stops[1], ff_frame(c)->routes[0].stops[0]};
+        CHECK(stops[0].load == 0 && stops[1].load == 1 && stops[0].only == -1);
+        /* One of the yards must be within reach: they are to the west. */
+        before = ff_frame(c)->me.feet.x;
+        w.what = FF_MOVE;
+        w.right = -127;
+        ff_send(c, &w);
+        for (int i = 0; i < 600 && ff_frame(c)->me.feet.x > before - 22; i++) frame(c, 0);
+        w.right = 0;
+        ff_send(c, &w);
+        w.what = FF_SET_ROUTE;
+        w.entity = 0;
+        w.stops = stops;
+        w.stop_count = 2;
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_BLOCKED); /* by the second chest */
+        FfPos round = ff_frame(c)->me.pos;
+        round.x += 20000;
+        round.z += 26000;
+        for (int i = 0; i < 2; i++) {
+            stops[i].via = &round;
+            stops[i].via_count = 1;
+        }
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+        for (int i = 0; i < 300 && ff_frame(c)->route_count < 2; i++) frame(c, 0);
+        CHECK(ff_frame(c)->route_count == 2 && ff_frame(c)->routes[1].stops[1].yard == stops[1].yard);
+        CHECK(ff_frame(c)->routes[1].stops[0].via_count == 1 && ff_frame(c)->routes[1].stops[0].via[0].x == round.x);
+        w.stop_count = 1000;
+        CHECK(ff_send(c, &w) == 0);
+        w.stops = NULL;
+        w.stop_count = 0;
+        puts("the horse cart works");
+    }
+
     /* Mistakes of the caller are answered, never a crash. */
     CHECK(ff_send(c, NULL) == 0 && ff_can(NULL, &w, NULL, 0, NULL) == FF_BAD_CALL && ff_frame(NULL) == NULL);
     w.size = 1;

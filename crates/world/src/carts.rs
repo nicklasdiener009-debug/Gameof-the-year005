@@ -4,75 +4,53 @@
 
 use crate::commands::{Who, BUILD_REACH_MM};
 use crate::{stacks, World};
-use ff_animals::carts::{road_free, Route, Yards};
-use ff_animals::Carts;
-use ff_api::{Audience, BuildKind, EntityId, Event, Ground, Refusal, RouteStop, SiteChange, Stack, TeamId};
+use ff_animals::carts::{plan, road_free, Built, Route, Yards, MOST_STOPS, YARD};
+use ff_api::{Audience, BuildKind, EntityId, Event, Refusal, RouteStop, SiteChange, Stack, TeamId};
 use ff_base::Pos;
 use ff_building::Shape;
 use ff_content::{Amounts, TransportId};
 use std::sync::Arc;
 
-/// The machine at which carts load and unload.
-const YARD: &str = "cart_stop";
-/// Around a yard nothing is in the way: carts find their place there.
-const YARD_ROOM_MM: u64 = 3000;
+/// The buildings as one team sees them.
+struct Of<'a>(&'a World, TeamId);
+
+impl Built for Of<'_> {
+    fn yard(&self, entity: EntityId) -> Result<Pos, Refusal> {
+        let built = self.0.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != self.1 {
+            return Err(Refusal::NotYours {});
+        }
+        let yard = self.0.content.find_machine(YARD);
+        match built.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } if Some(id) == yard => Ok(pos),
+            _ => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+    fn distance(&self, entity: EntityId, from: Pos) -> u64 {
+        self.0.building.distance(&self.0.content, entity, from).unwrap_or(u64::MAX)
+    }
+}
 
 impl World {
     pub(crate) fn is_yard(&self, entity: EntityId, team: TeamId) -> bool {
-        let yard = self.content.find_machine(YARD);
-        self.building.get(entity).is_some_and(|b| {
-            let kind = matches!(b.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if Some(id) == yard);
-            kind && b.team == team
-        })
-    }
-
-    fn yard_place(&self, entity: EntityId) -> Option<Pos> {
-        match self.building.get(entity)?.shape {
-            Shape::Block { pos, .. } => Some(pos),
-            Shape::Line { .. } => None,
-        }
+        Of(self, team).yard(entity).is_ok()
     }
 
     /// The nearest stop of this route, if the player can reach its yard.
     fn stop_near(&self, who: Who, stops: &[RouteStop]) -> Result<usize, Refusal> {
         let far = |s: &RouteStop| self.building.distance(&self.content, s.yard, who.pos).unwrap_or(u64::MAX);
-        let nearest = stops.iter().enumerate().map(|(i, s)| (far(s), i)).min();
+        let nearest = stops.iter().take(MOST_STOPS).enumerate().map(|(i, s)| (far(s), i)).min();
         nearest.filter(|(far, _)| *far <= BUILD_REACH_MM).map(|(_, i)| i).ok_or(Refusal::TooFar {})
     }
 
-    fn way_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
-        let far = |yard, p| self.building.distance(&self.content, yard, p).unwrap_or(u64::MAX);
-        road_free(road, &*self.map, &self.building, &|p| ends.iter().any(|e| far(*e, p) <= YARD_ROOM_MM))
-    }
-
     pub(crate) fn set_route(&mut self, who: Who, old: Option<EntityId>, stops: &[RouteStop]) -> Result<(), Refusal> {
-        for stop in stops {
-            let yard = self.building.get(stop.yard).ok_or(Refusal::NoSuchThing {})?;
-            if yard.team != who.team {
-                return Err(Refusal::NotYours {});
-            }
-            if !self.is_yard(stop.yard, who.team) {
-                return Err(Refusal::NotPossibleHere {});
-            }
-            if stop.only.is_some_and(|i| self.content.item(i).is_none()) {
-                return Err(Refusal::NoSuchThing {});
-            }
+        if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
+            return Err(Refusal::NoSuchThing {});
         }
         self.carts.check_route(old, who.team)?;
-        // The points lie on the land, whatever height was sent.
-        let mut stops = stops.to_vec();
-        for p in stops.iter_mut().flat_map(|s| &mut s.via) {
-            if !self.map.inside(p.x, p.z) {
-                return Err(Refusal::Blocked {});
-            }
-            p.y = self.map.height(p.x, p.z);
-        }
-        let roads = Carts::roads(&stops, &|yard| self.yard_place(yard))?;
-        self.stop_near(who, &stops)?;
-        let ends = |i: usize| [stops[i].yard, stops[(i + 1) % stops.len()].yard];
-        if !roads.iter().enumerate().all(|(i, road)| self.way_free(road, ends(i))) {
-            return Err(Refusal::Blocked {});
-        }
+        stops.iter().take(MOST_STOPS).try_for_each(|s| Of(self, who.team).yard(s.yard).map(|_| ()))?;
+        self.stop_near(who, stops)?;
+        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &self.building)?;
         let id = match old {
             Some(id) => id,
             None => {
@@ -157,7 +135,8 @@ impl Yards for World {
         self.trade(SiteChange::Put { entity: yard, item: s.item, amount: s.amount }, yard)
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
-        self.way_free(road, ends)
+        // The team doesn't matter for distances.
+        road_free(road, ends, &Of(self, TeamId(0)), &*self.map, &self.building)
     }
 }
 

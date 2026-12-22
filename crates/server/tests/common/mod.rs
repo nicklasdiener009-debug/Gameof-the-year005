@@ -278,3 +278,59 @@ pub fn new_vehicle(s: &mut Stage, who: usize, id: &str, north: i32) -> EntityId 
 pub fn vehicle(s: &Stage, who: usize, entity: EntityId) -> Option<&Vehicle> {
     s.players[who].client.vehicles().iter().find(|v| v.entity == entity)
 }
+
+/// Gets what this costs and puts it on the ground.
+pub fn build_paid(s: &mut Stage, who: usize, id: &str, x: i32, z: i32) -> EntityId {
+    let c = s.content.clone();
+    let cost = &c.machine(c.find_machine(id).unwrap()).unwrap().build_cost;
+    for (item, n) in cost {
+        let item = c.item(*item).unwrap().id.as_str();
+        while s.players[who].has(item) < *n {
+            s.conjure(who, &[item]);
+        }
+    }
+    let command = s.players[who].placing(id, x, z);
+    s.build(who, command)
+}
+
+pub fn go(s: &mut Stage, who: usize, x: i32) {
+    let mut last = None;
+    for _ in 0..60 * 60 {
+        let far = x - s.players[who].client.me().pos.x;
+        let step = if far.abs() < 1000 { 0 } else { 127 * far.signum() as i8 };
+        if last != Some(step) {
+            s.players[who].client.send(walk(step, 0));
+            last = Some(step);
+        }
+        s.run(1);
+        if step == 0 {
+            return;
+        }
+    }
+    panic!("never got there");
+}
+
+/// Two cart yards, 60 m apart. The player ends at the second.
+pub fn two_yards(s: &mut Stage, who: usize) -> [EntityId; 2] {
+    let at = s.players[who].client.me().pos;
+    let first = build_paid(s, who, "cart_stop", at.x - 18_000, at.z + 14_000);
+    go(s, who, at.x + 30_000);
+    [first, build_paid(s, who, "cart_stop", at.x + 42_000, at.z + 14_000)]
+}
+
+pub fn there_and_back(from: EntityId, to: EntityId) -> PlayerCommand {
+    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+    PlayerCommand::SetRoute { route: None, stops: vec![stop(from, true), stop(to, false)] }
+}
+
+/// A route between two yards with one cart on it. The player ends at the first.
+pub fn new_cart(s: &mut Stage, who: usize) -> ([EntityId; 2], EntityId) {
+    let x = s.players[who].client.me().pos.x;
+    let yards = two_yards(s, who);
+    s.act(who, there_and_back(yards[0], yards[1]));
+    let route = s.server().game().world.carts().routes().last().unwrap().0;
+    s.conjure(who, &["goods_cart", "rope"]);
+    s.act(who, PlayerCommand::AssignCart { route, kind: s.content.find_transport("cart").unwrap() });
+    go(s, who, x - 14_000);
+    (yards, s.server().game().world.carts().all().last().unwrap().0)
+}

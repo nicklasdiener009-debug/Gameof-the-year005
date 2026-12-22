@@ -19,9 +19,9 @@ mod walker;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, View as MachineView};
-pub use view::{Me, Note, Other, State, Vehicle};
+pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
+use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
@@ -139,6 +139,16 @@ impl Client {
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
+    }
+
+    /// Horse carts on routes: all of the own team, and those of others in sight.
+    pub fn carts(&self) -> &[Cart] {
+        &self.view.carts
+    }
+
+    /// The own team's routes for them.
+    pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
+        &self.view.routes
     }
 
     /// The own bag, slot by slot.

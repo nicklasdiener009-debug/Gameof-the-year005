@@ -1,6 +1,6 @@
 # Decisions: animals and horses
 
-**2026-12-22, one thing for horses and hand carts.** Both are something a player holds, steers with the walking keys and loads like a chest, so one crate (`crates/animals`) knows both. They differ only in numbers (`content/source/animals.json`): the horse is fast, turns wide and can be hurt; the hand cart is slow, turns on the spot and can't. Automatic horse carts are something else: they belong to the factory, because they must give the same totals when nobody is near.
+**2026-12-22, one thing for horses and hand carts.** Both are something a player holds, steers with the walking keys and loads like a chest, so one crate (`crates/animals`) knows both. They differ only in numbers (`content/source/animals.json`): the horse is fast, turns wide and can be hurt; the hand cart is slow, turns on the spot and can't. Automatic horse carts are something else (`carts.rs`): nobody steers them, and they must give the same totals when nobody is near.
 
 **2026-12-22, the mount moves and takes its rider along.** While somebody rides, only the mount has a place and a speed, and the player is where it is. So there is one truth, and nobody can be in two places. The body is an upright box of 1.4 x 1.4 x 2.4 m that holds the rider, too; it doesn't turn, so turning can never push it into a wall. It steps over 300 mm, which is a kerb but no stair, and doesn't fit through doors.
 
@@ -21,3 +21,13 @@
 **2026-12-22, a hurt horse isn't given back.** Giving back and getting a new one would be the quickest cure.
 
 **2026-12-22, worlds saved before this don't load.** The section for animals must be there, because a missing one would lose goods without a word. No world had been released, so there is nothing to upgrade.
+
+**2026-12-22, a cart's trip is a time table, not a drive.** On leaving a yard the tick of arrival is fixed: length of the road divided by speed, never under 20 s. Where the cart is on the way is only worked out for those who look. So it costs nothing while it drives, and brings the same totals whether somebody is near or not.
+
+**2026-12-22, goods change hands in one step.** The world does the loading and unloading before each factory tick, as the same two changes a player makes with Take and Put. They are in the log of the site, so the copies at the players' stay equal, and in the proof that nothing appears or vanishes. A yard is a plain store without power. It can't be removed while a route uses it.
+
+**2026-12-22, a cart waits where it must.** It stands at least 10 s at each stop (`cart_stop_seconds`). Where it loads, it leaves when full, or 60 s later with what it has (`cart_wait_seconds`). Where it unloads, it stays until everything is out, so a full yard holds it, and players see that it waits. Going on with a rest would mix goods at the next stop and hide that a yard is full.
+
+**2026-12-22, the road is checked when the cart leaves.** A road goes over open land, not too steep, past everything built. What is built into it later keeps the next cart in its yard, and players see that it waits. A cart already on the road drives on: stopping it in the middle would need a check of every road at every building step, and no goods are at risk. The client checks a route with the same function before it sends it.
+
+**2026-12-22, strangers can't read a team's roads.** They get only the next few seconds of a cart they can see, never its route, stop or load. Robbing carts on the road isn't in the game; it would need rules of its own from the raid area.

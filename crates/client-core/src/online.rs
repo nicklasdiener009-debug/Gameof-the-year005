@@ -3,18 +3,18 @@
 
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Note, Other, State, Vehicle, View};
+use crate::view::{Cart, Note, Other, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
-use ff_api::{EntityId, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
-use ff_base::{Pos, StateHash, STEPS_PER_TICK};
+use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
+use ff_base::{Pos, StateHash, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fingerprint, Limits, Reason};
 use ff_players::Motion;
 use ff_protocol::{
-    Answer, Answered, Body, ClientMessage, Mount, MountPlace, Move, Opening, OwnBody, Placed, Reply, ServerMessage,
-    Token, LAST_MOVES,
+    Answer, Answered, Body, CartSeen, ClientMessage, Mount, MountPlace, Move, Opening, OwnBody, Placed, Reply,
+    ServerMessage, Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::SocketAddr;
@@ -169,6 +169,7 @@ pub struct Online {
     times: Times,
     others: BTreeMap<PlayerId, Seen<Body>>,
     vehicles: BTreeMap<EntityId, Known>,
+    carts: BTreeMap<EntityId, CartSeen>,
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
@@ -200,6 +201,7 @@ impl Online {
             times: Times::default(),
             others: BTreeMap::new(),
             vehicles: BTreeMap::new(),
+            carts: BTreeMap::new(),
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -340,6 +342,14 @@ impl Online {
                     known.seen.heard(step, place);
                 }
             }
+            ServerMessage::Carts { list, gone } => {
+                gone.iter().for_each(|e| drop(self.carts.remove(e)));
+                self.carts.extend(list.into_iter().map(|c| (c.entity, c)));
+            }
+            ServerMessage::Routes { list, gone } => {
+                gone.iter().for_each(|e| drop(view.routes.remove(e)));
+                view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
+            }
             ServerMessage::Rides { step, list } => {
                 for place in list {
                     if let Some(known) = self.vehicles.get_mut(&place.entity) {
@@ -383,6 +393,8 @@ impl Online {
         self.times.start(step);
         self.others.clear();
         self.vehicles.clear();
+        self.carts.clear();
+        view.routes.clear();
         self.asked.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
     }
@@ -531,6 +543,7 @@ impl Online {
             let Some(d) = seen.show(now, microseconds) else { continue };
             view.others.push(Other { player: d.is.player, feet: d.feet, turn: d.turn, moving: d.is.moving });
         }
+        view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -550,6 +563,34 @@ impl Online {
                 luggage: what.luggage.is_some().then(|| luggage.collect()),
             });
         }
+    }
+}
+
+/// A cart at a moment, in ticks: on the straight line between two points of its way.
+fn drive(seen: &CartSeen, now: f64, land: &ff_terrain::Map) -> Cart {
+    let next = seen.way.iter().position(|(at, _)| *at as f64 > now);
+    let last = seen.way.len().saturating_sub(1);
+    let start = seen.way.first().map_or(Pos::default(), |w| w.1);
+    let (from, to) = match next {
+        Some(0) => (seen.way.first(), seen.way.get(1)),
+        Some(n) => (seen.way.get(n - 1), seen.way.get(n)),
+        None => (seen.way.get(last.saturating_sub(1)), seen.way.get(last)),
+    };
+    let ((from, a), (to, b)) = (from.copied().unwrap_or((0, start)), to.copied().unwrap_or((0, start)));
+    let ticks = to.saturating_sub(from) as f64;
+    let part = if ticks > 0.0 { ((now - from as f64) / ticks).clamp(0.0, 1.0) } else { 1.0 };
+    let (dx, dz) = (f64::from(b.x) - f64::from(a.x), f64::from(b.z) - f64::from(a.z));
+    let (x, z) = (f64::from(a.x) + dx * part, f64::from(a.z) + dz * part);
+    let drives = part > 0.0 && part < 1.0;
+    Cart {
+        entity: seen.entity,
+        kind: seen.kind,
+        team: seen.team,
+        feet: [x, f64::from(land.height(x as i32, z as i32)), z],
+        heading: (dx.atan2(dz) / std::f64::consts::TAU * 65536.0) as i32 as u16,
+        speed: if drives { dx.hypot(dz) / ticks * TICKS_PER_SECOND as f64 } else { 0.0 },
+        waits: seen.waits,
+        trip: seen.trip.clone(),
     }
 }
 

@@ -27,7 +27,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Building | Place {kind, position, rotation, path}, Remove, Upgrade, PlaceMany (blueprint) |
 | Machines | SetRecipe, SetSpeed, SetFilter, SetSwitch, PlacePart |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, Mine |
-| Routes | SetRoute, AssignCart |
+| Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. Remove takes away a cart or a route without carts |
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
 | Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
@@ -73,6 +73,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: position, turn, action |
 | server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
+| server | Carts | reliable | horse carts that came into sight, left a yard, arrived or changed their load: where they are at which ticks from now on. The own team gets the whole way to the next yard with route and load, everybody else two glimpses of 3 s and nothing about the trip |
+| server | Routes | reliable | routes of the own team, only when they change |
 | server | Events | reliable | what happened, by audience |
 | server | GoTo | reliable | address of another server and a ticket |
 | both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
