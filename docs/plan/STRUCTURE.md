@@ -72,6 +72,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/client-core/` | connection, mirror, prediction, C interface | networking and server |
 | `crates/hands/` | what a player points at, snapping, the ghost of a building; client side, without an engine | player and controls |
 | `crates/lobby/` | matching teams for raid hours, and groups for extraction rounds | networking and server |
+| `crates/drawing/` | from what the simulation says to lists of things to draw, for any engine | rendering and performance |
 | `crates/save/` | save files, action log, upgrades of old saves | saving and loading |
 | `crates/trips/`, `crates/ledger/` | carrying items between worlds, exactly once | saving and loading |
 | `content/` | items, recipes, machines, numbers | content data |

@@ -22,6 +22,7 @@ net = ["base", "protocol"]
 server = ["base", "content", "api", "world", "terrain", "save", "protocol", "net"]
 hands = ["base", "content", "api"]
 screens = []
+drawing = []
 client-core = ["base", "content", "api", "factory", "protocol", "net", "screens"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
