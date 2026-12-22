@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks rarities balance`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -69,6 +69,9 @@ Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), 
 **stages**: `id* name* order* planned_hours* delivery*` (the big delivery that ends the stage).
 
 **unlocks**: `id* name* stage* how* gives*`. `how` is start, milestone, research or found. `gives` lists `recipes`, `machines`, `transports` and `structures`. Milestones need `order` within their stage. Optional `cost` and `needs` (other unlocks). Every recipe, machine, transport and structure must be given by some unlock.
+Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions that must all be true at the same moment: `{"kind": "hold", "item", "amount"}` (the team has it in bags and chests), `make` and `by_hand` (made since the lesson began, by anything or by hand), `{"kind": "build", "machine", "amount"}`, `{"kind": "join", "from", "to": [machines]}` (belts or shafts lead from one to the other), `{"kind": "run", "machine", "recipe", "runs"}`, `{"kind": "feed", "machine", "item"}`. Saves remember a done task by its place in the list, so after the first playable build new tasks only go at the end, and none is taken out.
+
+**clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 

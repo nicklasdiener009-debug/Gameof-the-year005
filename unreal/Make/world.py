@@ -18,5 +18,7 @@ from world_parts import build, plan
 def make():
     about = plan.FILES / "land.json"
     if not about.exists():
-        raise RuntimeError(f"{about} is missing: run python3 world/unreal/make_files.py first")
+        # Like the machines: whoever has no map still gets the rest of the game.
+        print(f"no land: {about} is missing, world/unreal/make_files.py makes it")
+        return
     build.build(plan.FILES, json.loads(about.read_text("utf-8")))

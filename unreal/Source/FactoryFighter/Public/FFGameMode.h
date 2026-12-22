@@ -17,4 +17,8 @@ public:
 	/// so no module needs to know another.
 	UPROPERTY(Config)
 	TArray<FSoftClassPath> Parts;
+
+	/// Instead of them with -FFStage: only what it takes to look at models.
+	UPROPERTY(Config)
+	TArray<FSoftClassPath> StageParts;
 };

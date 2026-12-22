@@ -1,17 +1,23 @@
 """Tests that need no Unreal: python3 -m unittest -q test_make, in this folder."""
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
 import prepare
+import stage
 import turn
 
 UNREAL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(UNREAL))
+import make  # noqa: E402
 
 
 def small_model(file):
@@ -31,6 +37,37 @@ def small_model(file):
         "buffers": [{"byteLength": 80}],
     }
     turn.write(file, head, corners.tobytes() + up.tobytes() + order.tobytes() + b"\0\0")
+
+
+class Guest(unittest.TestCase):
+    """What keeps us from disturbing the owner of the computer that builds."""
+
+    def test_only_the_editors_of_others_count(self):
+        ours = f"  11 /UE/Engine/Binaries/Mac/UnrealEditor-Cmd {make.PROJECT} -unattended"
+        theirs = "  12 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor /work/Other.uproject"
+        idle = "  13 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+        self.assertEqual(make.other_editors("\n".join([ours, theirs, "  14 vim UnrealEditor.txt", idle])), [theirs, idle])
+
+    def test_waits_for_memory_and_then_gives_up(self):
+        with mock.patch.dict(os.environ, FF_HOME="/x"), mock.patch.object(make.time, "sleep"), \
+                mock.patch.object(make, "free_memory", side_effect=[10, 20, 40]) as asked:
+            make.room()
+            self.assertEqual(asked.call_count, 3)
+        with mock.patch.dict(os.environ, FF_HOME="/x"), mock.patch.object(make, "WAIT_MINUTES", -1), \
+                mock.patch.object(make, "free_memory", return_value=10), self.assertRaises(SystemExit):
+            make.room()
+
+    def test_our_cache_server_has_its_own_port_and_folder(self):
+        with mock.patch.dict(os.environ, FF_HOME="/x"):
+            self.assertEqual(make.cache(), [f"-ZenDataPath={Path('/x').resolve() / 'Cache'}"])
+            with mock.patch.object(make, "free_memory", return_value=90):
+                make.room()
+
+    def test_nothing_is_stopped_by_name(self):
+        for folder in (UNREAL, UNREAL.parent / "tools/unreal"):
+            for file in folder.rglob("*.py"):
+                if file.name != "test_make.py":
+                    self.assertNotRegex(file.read_text("utf-8"), r"pkill|killall|taskkill.*/IM", str(file))
 
 
 class Make(unittest.TestCase):
@@ -54,6 +91,29 @@ class Make(unittest.TestCase):
             np.testing.assert_allclose(got[:3][:, [0, 2, 1]], [[0, 0, 0], [0, 2, 0], [-5, 0, 3]])
             np.testing.assert_allclose(got[3:][:, [0, 2, 1]], [[-1, 0, 0]] * 3)
             self.assertEqual(head["accessors"][0]["min"], [-5, 0, 0])
+
+    def test_a_stage_holds_what_is_seen_at_its_place(self):
+        with tempfile.TemporaryDirectory() as folder:
+            job, target = Path(folder) / "job", Path(folder) / "stage"
+            job.mkdir()
+            small_model(job / "thing.glb")
+            head, body = turn.read(job / "thing.glb")
+            head["nodes"] = [
+                {"name": "thing_lod0", "children": [1, 2], "translation": [0, 1, 0]}, {"name": "body", "mesh": 0},
+                {"name": "fire_1", "translation": [0, 0, 2]}, {"name": "body_lod1", "mesh": 0, "translation": [50, 0, 0]}]
+            turn.write(job / "thing.glb", head, body)
+            (job / "job.json").write_text(json.dumps({"place": [{"model": "thing.glb", "at": [10, 0, 0], "turn": 90}], "light": {"sun": {"lux": 3}}}))
+            stage.prepare(job, target, UNREAL / "Data/light.json")
+            plan = json.loads((target / "stage.json").read_text())
+            self.assertEqual([t["name"] for t in plan["things"]], ["thing", "ground"])
+            # South of the model, a quarter clockwise, is west.
+            np.testing.assert_allclose(plan["effects"][0]["at"], [8, 1, 0], atol=1e-9)
+            self.assertEqual(len(plan["views"]), 5)
+            head, body = turn.read(target / "thing.glb")
+            np.testing.assert_allclose(stage.table(head, body, 0)[:, [0, 2, 1]], [[0, 0, 1], [0, 2, 1], [-5, 0, 4]])
+            light = json.loads((target / "light.json").read_text())
+            ours = json.loads((UNREAL / "Data/light.json").read_text("utf-8"))
+            self.assertEqual(light, {**ours, "sun": {**ours["sun"], "lux": 3}})
 
     def test_the_plan_of_the_yard(self):
         plan = {"moves": {"mill": {"axis": "x", "turns": -0.4}}, "belts": [1], "lights": [2], "fx": [3]}

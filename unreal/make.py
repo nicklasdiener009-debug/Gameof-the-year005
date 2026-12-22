@@ -13,13 +13,16 @@ Steps:
     assets    materials, meshes and levels, with every area's script in Make/
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
+    look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
+    looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
 
-The engine is found by itself; UE_ROOT=<folder with Engine in it> says it outright.
+The engine is found by itself; --engine=<folder with Engine in it>, or UE_ROOT, says it outright.
 FF_CORE=<another checkout> takes the Rust library from there.
 FF_HOME=<folder> is where everything of ours lives on a shared computer: `space` measures it
-before each compile and each run of the editor.
+before each compile and each run of the editor. There we also wait for free memory, and take
+fewer cores while somebody else's editor is open. We never stop a program that we did not start.
 """
 import json
 import os
@@ -38,6 +41,12 @@ SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system
 # On a computer that belongs to somebody. First guesses.
 LIMIT_GB = 20
 FREE_GB = 60
+# Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
+FREE_MEMORY = 25
+WAIT_MINUTES = 20
+# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGameUserSettings.ini.
+BEST = ["r.ScreenPercentage=100", "r.Shadow.Virtual.Enable=1", "r.TextureStreaming=0", "sg.GlobalIlluminationQuality=3",
+        "sg.ReflectionQuality=3", "sg.ShadowQuality=3", "sg.TextureQuality=3", "sg.PostProcessQuality=3", "sg.AntiAliasingQuality=3"]
 FIRST = ["models", "library", "compile", "assets"]
 
 
@@ -53,6 +62,9 @@ def run(*command, **more):
 
 def engine():
     """The folder of the engine whose version the project asks for."""
+    for word in sys.argv[1:]:
+        if word.startswith("--engine="):
+            os.environ["UE_ROOT"] = word[9:]
     wanted = json.loads(PROJECT.read_text("utf-8"))["EngineAssociation"]
     places = [os.environ["UE_ROOT"]] if "UE_ROOT" in os.environ else [
         Path("/Users/Shared") / "Epic Games" / f"UE_{wanted}", f"/opt/UE_{wanted}",
@@ -105,6 +117,43 @@ def space():
         stop("too little room left on the disk")
 
 
+def other_editors(listed):
+    """Editors that are not ours, in what `ps -Axo pid=,command=` prints."""
+    return [line for line in listed.splitlines()
+            if re.search(r"/UnrealEditor(-Cmd)?( |$)", line) and str(PROJECT) not in line]
+
+
+def free_memory():
+    """In percent, or None where nothing tells."""
+    if SYSTEM != "Mac":
+        return None
+    said = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True).stdout
+    found = re.search(r"free percentage: (\d+)%", said)
+    return int(found[1]) if found else None
+
+
+def others():
+    """Whether somebody else's editor is open. Always no on a computer that is ours."""
+    if "FF_HOME" not in os.environ or SYSTEM == "Win64":
+        return False
+    return bool(other_editors(subprocess.run(["ps", "-Axo", "pid=,command="], capture_output=True, text=True).stdout))
+
+
+def room():
+    """Waits until there is enough memory for a heavy step beside what the owner is doing."""
+    if "FF_HOME" not in os.environ:
+        return
+    # Two editors on one cache server: the second shuts down the first one's.
+    if "\nbDesiredPortFromDataPath=True" not in (HERE / "Config/DefaultEngine.ini").read_text("utf-8"):
+        stop("our cache server has no port of its own")
+    until = time.monotonic() + WAIT_MINUTES * 60
+    while (free := free_memory()) is not None and free < FREE_MEMORY:
+        if time.monotonic() > until:
+            stop(f"only {free}% of the memory is free")
+        print(f"{free}% of the memory is free, waiting for {FREE_MEMORY}%", flush=True)
+        time.sleep(30)
+
+
 def cache():
     """Unreal's own cache goes in our folder too; its size limit is in Config/DefaultEngine.ini."""
     return [f"-ZenDataPath={Path(os.environ['FF_HOME']).resolve() / 'Cache'}"] if "FF_HOME" in os.environ else []
@@ -115,33 +164,36 @@ def models():
 
 
 def library():
-    name = {"Mac": "libff_client_core.dylib", "Win64": "ff_client_core.dll", "Linux": "libff_client_core.so"}[SYSTEM]
-    target = HERE / "Library" / SYSTEM / name
-    if not shutil.which("cargo"):
-        if not target.exists():
-            stop(f"no Rust here, and no ready library at {target}")
-        print("no Rust here: the ready library is used")
-        return
+    """The game's library and the one of the menus."""
     core = Path(os.environ.get("FF_CORE", ROOT))
-    run("cargo", "build", "--release", "-p", "ff-client-core", cwd=core)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    # A new file, not new contents: a library that is in use stays whole.
-    fresh = target.with_suffix(".new")
-    shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / name, fresh)
-    fresh.replace(target)
+    for crate, name in (("ff-client-core", "ff_client_core"), ("ff-menus", "ff_menus")):
+        file = {"Mac": f"lib{name}.dylib", "Win64": f"{name}.dll", "Linux": f"lib{name}.so"}[SYSTEM]
+        target = HERE / "Library" / SYSTEM / file
+        if not shutil.which("cargo"):
+            if not target.exists():
+                stop(f"no Rust here, and no ready library at {target}")
+            print(f"no Rust here: the ready {file} is used")
+            continue
+        run("cargo", "build", "--release", "-p", crate, cwd=core)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # A new file, not new contents: a library that is in use stays whole.
+        fresh = target.with_suffix(".new")
+        shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
+        fresh.replace(target)
 
 
 def compile_():
     batch = engine() / "Build/BatchFiles"
     script = batch / "Build.bat" if SYSTEM == "Win64" else batch / SYSTEM / "Build.sh"
-    run(script, "FactoryFighterEditor", SYSTEM, "Development", f"-Project={PROJECT}", "-WaitMutex", "-NoHotReload")
+    run(script, "FactoryFighterEditor", SYSTEM, "Development", f"-Project={PROJECT}", "-WaitMutex", "-NoHotReload",
+        *(["-MaxParallelActions=4"] if others() else []))
 
 
-def assets():
+def assets(**more):
     result = HERE / "Saved/assets.txt"
     result.unlink(missing_ok=True)
     subprocess.run([str(editor()), str(PROJECT), *cache(), f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
-                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"])
+                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
     if "failed" in text:
@@ -167,13 +219,17 @@ def game(*more, wide=1920, high=1080):
     run(editor(), PROJECT, "/Game/Made/Maps/Yard", *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
-def out():
+def said(option):
     for word in sys.argv[1:]:
-        if word.startswith("--out="):
-            folder = Path(word[6:]).resolve()
-            folder.mkdir(parents=True, exist_ok=True)
-            return folder
-    stop("where to? --out=FOLDER")
+        if word.startswith(f"--{option}="):
+            return Path(word.split("=", 1)[1]).resolve()
+    stop(f"which folder? --{option}=FOLDER")
+
+
+def out():
+    folder = said("out")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def walk():
@@ -194,6 +250,81 @@ def pictures():
     game("-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
 
+def style_of(branch):
+    """The assets/style of another branch of our repository, to try it out."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]*", branch):
+        stop(f"{branch!r} is no branch")
+    folder = HERE / "Data/Made/style_try"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    run("git", "fetch", "-q", "--depth=1", "origin", branch, cwd=ROOT)
+    pack = folder / "style.tar"
+    run("git", "archive", f"--output={pack}", "FETCH_HEAD", "assets/style", cwd=ROOT)
+    run("tar", "-xf", pack, "-C", folder)
+    return folder / "assets/style"
+
+
+def look(job=None, target=None):
+    """A few minutes: brings the models in, and takes a picture from every view."""
+    sys.path.insert(0, str(HERE / "Make"))
+    import stage
+    from PIL import Image
+    job, target = job or said("job"), target or out()
+    prepared = HERE / "Data/Made/stage"
+    asked = stage.prepare(job, prepared, HERE / "Data/light.json")
+    more = {"FF_AREAS": "look"}
+    if asked.get("style"):
+        more = {"FF_AREAS": "style,look", "FF_STYLE": str(style_of(asked["style"]))}
+    assets(**more)
+    shots = HERE / "Saved/Look"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    room()
+    # Here the picture counts, not the speed: the best levels, and every picture on a surface loaded whole.
+    # Without a window: exactly this size on every screen, and nobody is disturbed.
+    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
+         f"-dpcvars={','.join(BEST)}")
+    if not (shots / "times.txt").exists():
+        stop("the game ended before the last picture")
+    for shot in sorted(shots.glob("*.png")):
+        Image.open(shot).convert("RGB").save(target / f"{shot.stem}.jpg", quality=92)
+    shutil.copyfile(shots / "times.txt", target / "times.txt")
+
+
+def looks():
+    """One job after the other. A job is ready when it holds a file called `ready`, which is copied last."""
+    if "FF_HOME" not in os.environ:
+        stop("needs FF_HOME")
+    base = Path(os.environ["FF_HOME"]).resolve() / "looks"
+    inside, outside = base / "in", base / "out"
+    inside.mkdir(parents=True, exist_ok=True)
+    outside.mkdir(exist_ok=True)
+    print(f"waiting for jobs in {inside}", flush=True)
+    last = time.monotonic()
+    # Doesn't stay around for ever on somebody's computer.
+    while time.monotonic() - last < 3 * 3600 and not (base / "stop").exists():
+        ready = sorted(inside.glob("*/ready"), key=lambda f: f.stat().st_mtime)
+        if not ready:
+            time.sleep(5)
+            continue
+        job = ready[0].parent
+        target = outside / job.name
+        shutil.rmtree(target, ignore_errors=True)
+        target.mkdir()
+        start = time.monotonic()
+        # In a process of its own, so that one bad job doesn't end the waiting.
+        with open(target / "log.txt", "wb") as log:
+            code = subprocess.run([sys.executable, str(HERE / "make.py"), "look", f"--job={job}", f"--out={target}"],
+                                  stdout=log, stderr=subprocess.STDOUT).returncode
+        shutil.rmtree(job)
+        (target / "done").write_text(f"{'failed' if code else 'good'} after {time.monotonic() - start:.0f} s\n", "utf-8")
+        print(f"{job.name}: {(target / 'done').read_text('utf-8').strip()}", flush=True)
+        for old in sorted(outside.iterdir(), key=lambda f: f.stat().st_mtime)[:-20]:
+            shutil.rmtree(old)
+        last = time.monotonic()
+    (base / "stop").unlink(missing_ok=True)
+
+
 def play():
     game()
 
@@ -203,7 +334,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
@@ -211,8 +342,10 @@ if __name__ == "__main__":
     if unknown:
         stop(f"unknown: {' '.join(unknown)}; there are {' '.join(STEPS)}")
     for step in chosen:
-        if step not in ("space", "models"):
+        if step not in ("space", "models", "looks"):
             space()
+        if step not in ("space", "models", "library", "looks"):
+            room()
         start = time.monotonic()
         STEPS[step]()
         print(f"{step}: {time.monotonic() - start:.0f} s", flush=True)

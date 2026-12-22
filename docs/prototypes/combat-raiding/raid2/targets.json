@@ -1,0 +1,28 @@
+{
+  "note": "Written before the first run. Not to be edited to make a result pass.",
+  "bands": {
+    "maxShareOneSplit": [0, 0.85],
+    "gapToBestOtherSplitHours": [0, 0.15],
+    "noAlarmShareLeaving": [0.2, 0.95],
+    "raidSuccessEqualTeams": [0.2, 0.5],
+    "wallTimeOverReturnTime_lateAlarm": [0.8, 2.5],
+    "upkeepShareTeam4": [0.02, 0.08],
+    "upkeepShareSolo": [0.01, 0.08],
+    "upkeepOneBigOverSpread": [1.25, null],
+    "campingShareOfTeams": [0, 0.35],
+    "progressLostPeaceful_p50": [0, 0.1],
+    "progressLostAny_p95": [0, 0.2],
+    "progressLostSolo_p95": [0, 0.2],
+    "hopelessShare": [0, 0.02],
+    "partsLostPerTeamWeek_p50": [0.05, 1.0],
+    "partsLostPerTeamWeek_p95": [0, 2.0],
+    "raidedOpenHoursShare": [0.5, 1],
+    "goodMatchShare": [0.8, 1]
+  },
+  "definitions": {
+    "hopeless": "below 60% of the progress the same team would have without any raiding",
+    "camping": "a team that could raid (stage 3 or later) and signed up in fewer than 1 in 4 of its weeks",
+    "good match": "same stage, team size at most 1 apart, average skill at most 15 points apart",
+    "hours": "one hour is one hour of progress of the team that is meant"
+  }
+}

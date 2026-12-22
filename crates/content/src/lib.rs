@@ -34,4 +34,5 @@ content_ids! {
     ResourceId 6;
     StageId 7;
     UnlockId 8;
+    ClockId 9;
 }

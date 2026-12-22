@@ -27,7 +27,7 @@ namespace
 	{
 		return Place(FFPlace::FromModel(V[0]->AsNumber(), V[1]->AsNumber(), V[2]->AsNumber()));
 	}
-	double Apart(const FString& Goods) { return Goods == TEXT("ore") ? 62.0 : Goods == TEXT("bars") ? 95.0 : 80.0; }
+	double Apart(const FString& Goods) { return Goods == TEXT("ore") ? 62.0 : Goods == TEXT("bars") ? 95.0 : Goods == TEXT("bloom") ? 105.0 : 80.0; }
 }
 
 AFFYard::AFFYard()
@@ -68,6 +68,11 @@ bool AFFYard::Build()
 	{
 		const TSharedPtr<FJsonObject> Part = Value->AsObject();
 		const FString Name = Part->GetStringField(TEXT("name"));
+		if (Name.StartsWith(TEXT("fx_")))
+		{
+			// Fire and smoke, placed below as often as needed.
+			continue;
+		}
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Made/Yard/%s.%s"), *Name, *Name));
 		if (!Mesh)
 		{
@@ -148,7 +153,7 @@ bool AFFYard::Build()
 		const TSharedPtr<FJsonObject> Lamp = Value->AsObject();
 		const TArray<TSharedPtr<FJsonValue>>& C = Lamp->GetArrayField(TEXT("c"));
 		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
-		const double Strength = Lamp->GetNumberField(TEXT("e")) * 60.0;
+		const double Strength = Lamp->GetNumberField(TEXT("e")) * 10.0;
 		Light->SetRelativeLocation(Place(Lamp->GetArrayField(TEXT("p"))));
 		Light->SetMobility(EComponentMobility::Movable);
 		Light->SetIntensityUnits(ELightUnits::Candelas);
@@ -158,6 +163,29 @@ bool AFFYard::Build()
 		Light->SetCastShadows(Lamp->GetNumberField(TEXT("e")) > 5.0);
 		Add(Light);
 		Fires.Add({Light, Strength, Light->GetRelativeLocation().Y * 0.03});
+	}
+
+	bool bSmokes = false;
+	for (const TSharedPtr<FJsonValue>& Value : Plan->GetArrayField(TEXT("fx")))
+	{
+		const TSharedPtr<FJsonObject> Effect = Value->AsObject();
+		const FString Kind = Effect->GetStringField(TEXT("k"));
+		// The plan lists the puffs of the chimney one above the other; one column does it all.
+		const bool bFirstSmoke = Kind == TEXT("smoke") && !bSmokes;
+		if (Kind != TEXT("flame") && !bFirstSmoke)
+		{
+			continue;
+		}
+		bSmokes |= bFirstSmoke;
+		const TCHAR* Name = bFirstSmoke ? TEXT("fx_smoke") : TEXT("fx_fire");
+		UStaticMeshComponent* One = NewObject<UStaticMeshComponent>(this);
+		One->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Made/Yard/%s.%s"), Name, Name)));
+		One->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		One->SetCastShadow(false);
+		One->SetRelativeLocation(Place(Effect->GetArrayField(TEXT("p"))));
+		// M_Fire and M_Smoke take their size from here.
+		One->SetCustomPrimitiveDataFloat(0, bFirstSmoke ? 1.0f : float(Effect->GetNumberField(TEXT("s"))));
+		Add(One);
 	}
 	return true;
 }

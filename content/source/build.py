@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turns the short text tables in this folder into content data (format version 1) in ../data."""
-import json, os, pathlib, re, shutil
+import json, os, pathlib, re, shutil, sys
 H = pathlib.Path(__file__).resolve().parent; OUT = pathlib.Path(os.environ.get("CONTENT_OUT", H.parent / "data"))
 def rows(name):
     sec = None
@@ -288,6 +288,27 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
 
+# when each task of a lesson counts as done
+FIELDS={"hold":("item","amount"),"make":("item","amount"),"by_hand":("item","amount"),"build":("machine","amount"),"join":("from","to"),"run":("machine","recipe","runs"),"feed":("machine","item")}
+for l in (H/"first_hour.txt").read_text().splitlines():
+    if not l or l.startswith("#"): continue
+    u,n,cs=l.split(" | "); tasks=next(x for x in unlocks if x["id"]==u).setdefault("tasks",[])
+    if int(n)!=len(tasks)+1: sys.exit(f"first_hour.txt: task {n} of {u} is out of order")
+    tasks.append([{"kind":c[0],**{k:v.split("/") if k=="to" else int(v) if v.isdigit() else v for k,v in zip(FIELDS[c[0]],c[1:],strict=True)}} for c in (w.split() for w in cs.split(", "))])
+
+# the stopped guild clocks: the goods of the grade, and one local product for a share of their value
+GC=json.loads((H/"guild_clocks.json").read_text()); clocks=[]
+worth=lambda goods: sum(n*items[i]["value"] for n,i in goods)
+def nice(n):   # two digits, so that amounts read well
+    d=10**max(0,len(str(round(n)))-2); return max(1,round(n/d)*d)
+for l in (H/"guild_clocks.txt").read_text().splitlines():
+    if not l or l.startswith("#"): continue
+    i,name,region,grade,at,local=l.split(" | "); g=GC["grades"][int(grade)-1]
+    goods=[(int(w.split()[0]),w.split()[1]) for w in g["goods"].split(", ")]
+    goods.append((nice(worth(goods)*GC["local_goods_pct"]/100/items[local]["value"]),local))
+    clocks.append({"id":i,"name":name,"region":region,"stage":SID[g["stage"]-1],"at_m":[int(v) for v in at.split()],"reach_m":g["reach_m"],"strength_pct":g["strength_pct"],"goods":[{"item":k,"amount":n} for n,k in goods]})
+balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percent_of_goods","min":0,"max":100,"note":"What a team pays again to give a mended guild clock another bonus."}]
+
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
     p=OUT/kind/(name+".json"); p.parent.mkdir(parents=True,exist_ok=True)
@@ -300,5 +321,5 @@ for kind,l in (("items",list(items.values())),("recipes",recipes),("machines",ma
         if kind=="recipes": 
             put(kind,f"stage_{n}",[e for e in sub if not e.get("alternate")]); put(kind,f"stage_{n}_alternates",[e for e in sub if e.get("alternate")])
         else: put(kind,f"stage_{n}",sub)
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})
