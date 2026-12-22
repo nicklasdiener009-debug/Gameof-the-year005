@@ -98,6 +98,8 @@ pub struct Machine {
     pub generates_w: u32,
     pub source: Option<Source>,
     pub fuels: Vec<Fuel>,
+    /// A second supply such as water: item and amount per minute.
+    pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
     pub slots: u16,
@@ -132,6 +134,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Prefers one of its sides.
+    pub priority: bool,
     /// Junctions without ports in the data get the usual ones: see `load.rs`.
     pub ports: Vec<Port>,
     /// Millimetres; only junctions have a body of their own.

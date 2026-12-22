@@ -324,6 +324,16 @@ impl Content {
                 let item = ItemId(n.find(&e.at, "items", &f.item)?);
                 fuels.push(Fuel { item, ticks: ticks(f.duration_ms, &e.at)? });
             }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct RawNeed {
+                item: String,
+                per_min: u32,
+            }
+            let mut needs = Vec::new();
+            for f in e.or::<Vec<RawNeed>>("needs")? {
+                needs.push((ItemId(n.find(&e.at, "items", &f.item)?), f.per_min));
+            }
             let extracts = e.or("extracts")?;
             let machine = Machine {
                 id,
@@ -351,6 +361,7 @@ impl Content {
                     Some(s) => return e.wrong(&format!("source {s}")),
                 },
                 fuels,
+                needs,
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
                 slots: e.or("slots")?,
@@ -366,7 +377,6 @@ impl Content {
                 "description",
                 "speed_curve",
                 "tiers",
-                "needs",
                 "min_w",
                 "max_w",
                 "stores_kj",
@@ -412,6 +422,7 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
                 size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
             };
@@ -425,7 +436,6 @@ impl Content {
                 "speed_cm_per_s",
                 "lift_cm",
                 "rules_per_exit",
-                "priority",
             ]);
             e.done()?;
             transports.push(transport);
@@ -540,6 +550,10 @@ mod tests {
         assert_eq!(bar.inputs, [(c.find_item("iron_ore").unwrap(), 3)]);
         assert!(c.machine(bar.machines[0]).unwrap().power_w > 0);
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
+        let engine = c.machine(c.find_machine("coal_engine").unwrap()).unwrap();
+        assert!(engine.needs.iter().any(|(i, per_min)| *i == c.find_item("water").unwrap() && *per_min > 0));
+        let merger = |id| c.transport(c.find_transport(id).unwrap()).unwrap().priority;
+        assert_eq!((merger("merger"), merger("priority_merger")), (false, true));
         let splitter = c.transport(c.find_transport("splitter").unwrap()).unwrap();
         assert_eq!(splitter.ports.iter().filter(|p| p.flow == Flow::Out).count(), 3);
     }
