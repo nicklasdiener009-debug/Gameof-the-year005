@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import looks
-import nodes
+import codes
 
 HERE = Path(__file__).resolve().parent
 PICTURES = HERE.parents[2] / "assets/effects"
@@ -34,7 +34,7 @@ SCENES = {
 
 def shader():
     words = "".join(f"#define {a} {b}\n" for a, b in WORDS.items()) + "#define saturate(x) clamp(x, 0.0, 1.0)\n"
-    return words + "\n".join(nodes.function(name) for name in nodes.NODES)
+    return words + "\n".join(codes.function(name) for name in codes.NODES)
 
 
 def page():

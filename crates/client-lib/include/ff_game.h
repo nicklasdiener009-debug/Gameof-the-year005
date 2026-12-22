@@ -99,6 +99,20 @@ void ff_speaker_close(FfSpeaker *speaker);
  * "hour=18.5,rain=0.6" or "from=5,speed=60"; the names are those of FfWeather. FF_OK or FF_BAD_CALL. */
 int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
 
+/* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
+ * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first
+ * the southernmost row, each from west to east. For the eye only; the game's rules don't know it. */
+typedef struct FfCover {
+    uint32_t size;
+    int32_t east, north; /* the south-west corner in millimetres */
+    int32_t cell;
+    uint32_t cells;
+    float trees; /* comes back: the share of it that is forest */
+} FfCover;
+
+/* Fill in everything but `trees` first. Buildings count from the first ff_draw on. FF_OK or FF_BAD_CALL. */
+int32_t ff_cover(FfClient *client, FfCover *about, float *heights);
+
 #ifdef __cplusplus
 }
 #endif

@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
     FETCH(ff_draw_raise);
     FETCH(ff_draw_missing);
     FETCH(ff_weather);
+    FETCH(ff_cover);
     FETCH(ff_sound_open);
     FETCH(ff_sound_hear);
     FETCH(ff_sound_play);
@@ -121,6 +122,17 @@ int main(int argc, char **argv) {
     CHECK(ff_weather(game, nullptr, &sky) == FF_OK && sky.hour >= 8.0f && sky.hour < 8.1f && sky.sun_height > 20.0f);
     CHECK(ff_weather(game, "hour=0,rain=0.5", &sky) == FF_OK && sky.night == 1.0f && sky.rain == 0.5f);
     CHECK(ff_weather(game, "snow=1", &sky) == FF_BAD_CALL && ff_weather(nullptr, nullptr, &sky) == FF_BAD_CALL);
+    // The chest stands above the land around it, and nothing else does.
+    FfCover roofs{};
+    std::vector<float> heights(32 * 32);
+    CHECK(ff_cover(game, &roofs, heights.data()) == FF_BAD_CALL);
+    roofs.size = sizeof roofs;
+    roofs.east = place.pos.x - 4000;
+    roofs.north = place.pos.z - 4000;
+    roofs.cell = 250;
+    roofs.cells = 32;
+    CHECK(ff_cover(game, &roofs, nullptr) == FF_BAD_CALL && ff_cover(game, &roofs, heights.data()) == FF_OK);
+    CHECK(heights[16 * 32 + 16] > float(place.pos.y) / 1000 + 0.5f && heights[0] < heights[16 * 32 + 16] - 0.3f);
     // The sound card asks from a thread of its own.
     FfSpeaker *speaker = nullptr;
     FfSound *sound = ff_sound_open(&speaker);

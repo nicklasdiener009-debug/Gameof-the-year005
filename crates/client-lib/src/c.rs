@@ -3,6 +3,7 @@
 //! Callers promise what the header says about pointers.
 #![allow(unsafe_code)]
 
+use crate::cover::{cover, FfCover};
 use crate::draw::Drawing;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
@@ -405,4 +406,25 @@ pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, 
         *out = w;
         0
     })
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_cover(client: *mut FfClient, about: *mut FfCover, heights: *mut f32) -> i32 {
+    // SAFETY: the caller passes a place with its size filled in, or null.
+    let Some(about) = (unsafe { about.as_mut() }) else { return BAD_CALL };
+    if about.size as usize != size_of::<FfCover>() || !about.fits() || heights.is_null() {
+        return BAD_CALL;
+    }
+    // SAFETY: the caller has room for `cells` times `cells`, and `fits` keeps that small.
+    let heights = unsafe { std::slice::from_raw_parts_mut(heights, about.cells as usize * about.cells as usize) };
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, BAD_CALL, |c| {
+            let Some(g) = guest(c) else { return BAD_CALL };
+            cover(&g.drawing, &c.client, about, heights);
+            0
+        })
+    }
 }

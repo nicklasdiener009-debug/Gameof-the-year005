@@ -6,12 +6,14 @@
 
 #[doc(hidden)]
 pub mod c;
+mod cover;
 mod draw;
 mod prepare;
 mod real;
 mod sound;
 mod weather;
 
+pub use cover::{cover, FfCover};
 pub use draw::Drawing;
 pub use ff_client_core as client_core;
 pub use ff_menus as menus;

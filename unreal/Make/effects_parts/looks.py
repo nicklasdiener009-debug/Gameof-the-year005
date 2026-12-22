@@ -3,6 +3,8 @@
 Lengths are centimetres, times seconds. Used by Make/effects.py and by preview.py.
 """
 PERIOD = 4096.0
+# Metres a second, of a storm. The meshes are made as large as smoke gets in it.
+STRONG_WIND = 5.0
 
 # seconds: how long a puff lives. mouth: the opening it comes from. dense: how much it hides at most.
 PUFFS = {

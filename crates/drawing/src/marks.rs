@@ -9,7 +9,12 @@
 //! way_in_1_2 0 1.1 0 at 0.4 hot 1
 //! fire_1 0 1.12 -0.95
 //! gauge_1 2 0.5 -2.9 high 3
+//! smoke_1 0 6.75 0.75 size 1.4
+//! sparks_1 1.2 0.9 0 per 12 at 0.5
 //! ```
+//!
+//! `size` of fire, smoke, steam, sparks and dust: 1 is as it was made. `per`: strokes of a hammer in one cycle, a whole
+//! number, and `at` the share of a stroke at which it strikes; without them sparks fly all the time.
 
 use crate::inside::{Stop, Way, Ways};
 use crate::vec3::Vec3;

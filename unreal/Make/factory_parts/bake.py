@@ -45,7 +45,7 @@ LONG = 8
 VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
-MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_", "gauge_")
+MARKS = ("port_belt_", "way_", "fire_", "smoke_", "steam_", "sparks_", "dust_", "light_", "gauge_")
 COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -267,26 +267,6 @@ def write(path, name, materials):
                            + struct.pack("<I4s", len(data), b"BIN\0") + data)
 
 
-def puffs(count, radius, height):
-    """Many small squares for fire or smoke. Their places here only give the mesh its size: the
-    material puts every corner somewhere else, from its number (coordinate 1, the first half) and
-    its corner of the square (coordinate 0, 0 to 1)."""
-    m = {"at": [], "normal": [], "tangent": [], "colour": [], "index": [], "uv": [[] for _ in range(7)]}
-    for n in range(count):
-        first, turn = len(m["at"]), math.tau * n / count
-        for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
-            up = height * (n + v) / count
-            m["at"].append((radius * math.cos(turn + u), up, radius * math.sin(turn + u)))
-            for i in range(7):
-                m["uv"][i].append((0.0, 0.0))
-            m["uv"][0][-1], m["uv"][1][-1] = (float(u), float(v)), (n / count, 0.0)
-        m["index"] += [first + i for i in (0, 1, 2, 0, 2, 3)]
-    corners = len(m["at"])
-    m["normal"], m["tangent"] = [(0.0, 1.0, 0.0)] * corners, [(1.0, 0.0, 0.0, 1.0)] * corners
-    m["colour"] = [(1.0,) * 4] * corners
-    return m
-
-
 def marks(name, glb):
     lines = [f"model {name}"]
     for node in glb.top():
@@ -297,7 +277,7 @@ def marks(name, glb):
         extras = node.get("extras", {})
         if extras.get("wait") is True:
             line += " wait"
-        for key in ("at", "hot", "high"):
+        for key in ("at", "hot", "high", "size", "per"):
             if key in extras:
                 line += f" {key} {float(extras[key]):.4f}"
         lines.append(line)
@@ -380,8 +360,6 @@ def make(sources, target, content=None):
         listed[long] = {"0": put(long, 0, lengthened(level))}
     same.update({f"{name}_x{LONG}": f"{drawn}_x{LONG}" for name, drawn in same.items() if drawn in last})
     text += [f"model {name}" for name in same]
-    write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
-    write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
     moves.write(target / "moves.png")
     (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
     (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")

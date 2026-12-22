@@ -107,6 +107,11 @@ impl Drawing {
         &self.table
     }
 
+    /// The blocks that reach into a square of `square`.
+    pub fn blocks_in(&self, square: (i32, i32)) -> Option<&BTreeSet<EntityId>> {
+        self.blocks.get(&square)
+    }
+
     /// The clock of the last picture, and how a machine turns by it.
     pub fn clock(&self) -> f32 {
         self.table.clock
@@ -474,7 +479,7 @@ pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
     }
 }
 
-fn square(x: i32, z: i32) -> (i32, i32) {
+pub fn square(x: i32, z: i32) -> (i32, i32) {
     (x.div_euclid(SQUARE), z.div_euclid(SQUARE))
 }
 

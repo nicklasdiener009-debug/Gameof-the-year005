@@ -164,13 +164,14 @@ class Baked(unittest.TestCase):
 
     def test_written_files_can_be_read_again(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder) / "fire.glb"
-            puffs = bake.puffs(5, 0.5, 2.0)
-            bake.write(file, "fire", {"fire": puffs})
+            file = Path(folder) / "part.glb"
+            _, corners = small_glb(file, {"motion": "still"}, (0.0, 0.0, 0.0))
             glb = bake.Glb(file)
             attributes = glb.json["meshes"][0]["primitives"][0]["attributes"]
-            self.assertEqual(len(glb.read(attributes["POSITION"])), 20)
-            self.assertEqual(glb.read(attributes["TEXCOORD_0"])[:4], [(0, 0), (1, 0), (1, 1), (0, 1)])
+            for got, want in zip(glb.read(attributes["POSITION"]), corners, strict=True):
+                for a, b in zip(got, want, strict=True):
+                    self.assertAlmostEqual(a, b, places=6)
+            self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
@@ -370,7 +371,7 @@ class Script(unittest.TestCase):
                       mock.patch.object(factory.common, "models", return_value={"a": part})):
                     plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
                     first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
-                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first)
                     few = given(engine)
                     self.assertEqual(len(few["models"]), marks.count("model "))
                     self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
@@ -388,7 +389,7 @@ class Script(unittest.TestCase):
                     disk.discard("/Game/Made/Factory/Models/mill")
                     self.assertEqual(again(), ["mill"])
                     engine.SystemLibrary.get_engine_version.return_value = "newer"
-                    self.assertEqual(len(again()), len(listed) + 2)
+                    self.assertEqual(len(again()), len(listed))
                     with self.assertRaises(RuntimeError):
                         again(FF_ONLY="heart")
         self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))
