@@ -139,6 +139,9 @@ pub struct Machine {
     pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
+    /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
+    /// them. In between it goes in straight lines. Empty: it has only one speed.
+    pub speed_curve: Vec<(u32, u32)>,
     pub slots: u16,
     /// Room for one liquid, in litres.
     pub tank_l: u32,
@@ -180,6 +183,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Of a sorter: how many items can be named for one exit.
+    pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.
     pub speed_mm_per_s: u32,
     /// Room for goods, in stacks.

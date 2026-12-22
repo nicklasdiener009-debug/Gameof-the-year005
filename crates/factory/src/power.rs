@@ -1,12 +1,20 @@
 //! Which machines hang together on shafts, and how fast their network lets them work.
 
-use crate::node::{Job, What, NONE};
+use crate::node::{balance, Job, Node, What, NONE};
 use crate::site::Site;
 use ff_api::EntityId;
 use ff_base::TICKS_PER_SECOND;
+use ff_content::Content;
+use std::collections::BTreeSet;
 
-/// Below this many percent everything on the network stands still.
-const LEAST_PCT: u64 = 20;
+/// The safety pin of a network. When it breaks, everything stands still until a player puts
+/// it back.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Pin {
+    /// Seconds in a row with too little power.
+    pub strain: u32,
+    pub broken: bool,
+}
 
 /// Machines and gearboxes joined by shafts.
 #[derive(Clone, Default)]
@@ -17,6 +25,9 @@ pub struct Net {
     pub pct: u8,
     /// Somebody draws power, so generators burn fuel.
     pub drawn: bool,
+    /// While it is stale the nodes hold this, each for itself: they may be in different
+    /// networks when it is settled.
+    pub pin: Pin,
     /// Shafts have changed: `settle` weighs it before the next tick. Until then `pct` and
     /// `drawn` are out of date, and they decide nothing.
     pub stale: bool,
@@ -26,37 +37,103 @@ pub struct Net {
 
 impl Site {
     /// Once a second for each network: compares what is drawn with what is supplied.
-    pub(crate) fn weigh_due(&mut self) {
+    pub(crate) fn weigh_due(&mut self, content: &Content) {
         let phase = self.floor.clock.now % TICKS_PER_SECOND;
         for k in 0..self.nets.len() {
             let net = &self.nets[k];
-            if u64::from(net.id.0) % TICKS_PER_SECOND == phase && !net.members.is_empty() && self.weigh(k) {
+            if u64::from(net.id.0) % TICKS_PER_SECOND == phase && !net.members.is_empty() && self.weigh(content, k, 1) {
                 self.repace_net(k);
             }
         }
     }
 
-    /// Gives back whether anything changed.
-    fn weigh(&mut self, k: u32) -> bool {
+    /// Gives back whether anything changed for its machines. `seconds` have passed since the
+    /// last time.
+    fn weigh(&mut self, content: &Content, k: u32, seconds: u32) -> bool {
         let (mut supply, mut demand) = (0u64, 0u64);
         for &n in &self.nets[k].members {
             let node = &self.nodes[n];
             match &node.what {
-                What::Works(w) if node.on && w.job == Job::Working => demand += u64::from(w.watts),
+                What::Works(w) if node.on && w.job == Job::Working => demand += u64::from(w.draw),
                 What::Engine(e) if node.on && e.fuelled() => supply += u64::from(e.watts),
                 _ => {}
             }
         }
-        let pct = match (supply, demand) {
-            (0, _) => 0,
-            (s, d) if s >= d => 100,
-            (s, d) => Some(s * 100 / d).filter(|p| *p >= LEAST_PCT).unwrap_or(0),
-        };
-        let new = (pct as u8, demand > 0);
+        let mut pin = self.nets[k].pin;
+        let mut pct = 0;
+        if !pin.broken {
+            // Without any supply nothing turns, so nothing strains.
+            if supply == 0 || supply >= demand {
+                pin.strain = 0;
+                pct = if supply == 0 { 0 } else { 100 };
+            } else {
+                pct = supply * 100 / demand;
+                let team = self.nets[k].members.first().map(|n| self.nodes[*n].team);
+                if team.is_some_and(|t| self.online.contains(&t)) {
+                    pin.strain = pin.strain.saturating_add(seconds);
+                    let far_too_little = balance(content, "pin_breaks_below_pct").is_some_and(|p| pct < u64::from(p));
+                    let too_long = balance(content, "pin_breaks_after_seconds").is_some_and(|s| pin.strain > s);
+                    pin.broken = far_too_little || too_long;
+                } else {
+                    pin.strain = 0;
+                }
+                pct = pct.max(1);
+            }
+        }
+        if pin.broken {
+            (pin.strain, pct) = (0, 0);
+        }
+        let new = (pct as u8, demand > 0 && !pin.broken);
         let net = &mut self.nets[k];
         let changed = (net.pct, net.drawn) != new;
         (net.pct, net.drawn) = new;
+        net.pin = pin;
         changed
+    }
+
+    /// Before the shafts of a network change, or when a switch has: weighed before the next tick.
+    pub(crate) fn touch(&mut self, k: u32) {
+        let net = &mut self.nets[k];
+        if !std::mem::replace(&mut net.stale, true) && net.pin != Pin::default() {
+            net.members.iter().for_each(|n| self.nodes[*n].pin = net.pin);
+        }
+    }
+
+    /// Of the network of a node.
+    pub(crate) fn pin(&self, node: &Node) -> Pin {
+        match node.net {
+            NONE => Pin::default(),
+            k if self.nets[k].stale => node.pin,
+            k => self.nets[k].pin,
+        }
+    }
+
+    pub(crate) fn pin_is_broken(&self, n: u32) -> bool {
+        match self.nodes[n].net {
+            NONE => false,
+            k if self.nets[k].stale => self.joined(n).iter().any(|n| self.nodes[*n].pin.broken),
+            k => self.nets[k].pin.broken,
+        }
+    }
+
+    /// The next tick weighs the network, so with a load that is still too high it can break
+    /// again at once.
+    pub(crate) fn reset_pin(&mut self, n: u32) {
+        let k = self.nodes[n].net;
+        if k != NONE {
+            self.touch(k);
+            self.joined(n).into_iter().for_each(|n| self.nodes[n].pin = Pin::default());
+        }
+    }
+
+    /// All nodes that hang together with this one, also before the network is settled.
+    fn joined(&self, n: u32) -> BTreeSet<u32> {
+        let mut found = BTreeSet::from([n]);
+        let mut open = vec![n];
+        while let Some(n) = open.pop() {
+            open.extend(self.nodes[n].links.iter().filter(|l| found.insert(**l)));
+        }
+        found
     }
 
     pub(crate) fn repace_net(&mut self, k: u32) {
@@ -74,7 +151,7 @@ impl Site {
         match &mut node.what {
             What::Works(w) => {
                 let pct = if w.watts == 0 { 100 } else { u64::from(pct) };
-                let pace = if node.on { pct * w.speed } else { 0 };
+                let pace = if node.on { pct * u64::from(w.speed) * w.rate } else { 0 };
                 if pace != w.run.pace {
                     let running = w.job == Job::Working;
                     w.run.set_pace(now, pace, running);
@@ -97,6 +174,11 @@ impl Site {
     /// Joins the networks of two nodes that got a shaft between them. The smaller one moves
     /// into the larger one.
     pub(crate) fn link(&mut self, a: u32, b: u32) {
+        for k in [self.nodes[a].net, self.nodes[b].net] {
+            if k != NONE {
+                self.touch(k);
+            }
+        }
         self.nodes[a].links.push(b);
         self.nodes[b].links.push(a);
         let k = match (self.nodes[a].net, self.nodes[b].net) {
@@ -147,28 +229,38 @@ impl Site {
 
     /// A shaft between two nodes went away. What still hangs together is found by `settle`.
     pub(crate) fn unlink(&mut self, a: u32, b: u32) {
+        let k = self.nodes[a].net;
+        if k != NONE {
+            self.touch(k);
+            self.nets[k].torn = true;
+        }
         for (from, to) in [(a, b), (b, a)] {
             let links = &mut self.nodes[from].links;
             if let Some(i) = links.iter().position(|n| *n == to) {
                 links.swap_remove(i);
             }
-        }
-        let k = self.nodes[a].net;
-        if k != NONE {
-            (self.nets[k].stale, self.nets[k].torn) = (true, true);
+            // Alone it has no network, and so no pin.
+            if links.iter().all(|n| *n == from) {
+                self.nodes[from].pin = Pin::default();
+            }
         }
     }
 
     /// The first thing in every tick: finds torn networks anew and weighs all whose shafts
     /// have changed since the last tick. However many shafts change, each network is looked
     /// at once, and no tick ever sees force go through a shaft that is gone.
-    pub(crate) fn settle(&mut self) {
+    pub(crate) fn settle(&mut self, content: &Content) {
         let stale: Vec<u32> = (0..self.nets.len()).filter(|k| self.nets[*k].stale).collect();
         for k in stale {
             let whole = if self.nets[k].torn { self.rebuild(k) } else { vec![k] };
             for k in whole {
-                self.nets[k].stale = false;
-                self.weigh(k);
+                let mut pin = Pin::default();
+                for n in &self.nets[k].members {
+                    let one = std::mem::take(&mut self.nodes[*n].pin);
+                    pin = Pin { strain: pin.strain.max(one.strain), broken: pin.broken || one.broken };
+                }
+                (self.nets[k].stale, self.nets[k].pin) = (false, pin);
+                self.weigh(content, k, 0);
                 self.repace_net(k);
             }
         }
@@ -177,8 +269,16 @@ impl Site {
     /// Takes a network apart and gives back those that its nodes make now.
     fn rebuild(&mut self, k: u32) -> Vec<u32> {
         let mut nodes = self.nets.remove(k).members;
-        // Nodes that are gone don't count, and one that was gone for a while counts once.
-        nodes.retain(|n| std::mem::replace(&mut self.nodes[*n].net, NONE) == k);
+        // Nodes that are gone don't count, and one that was gone for a while counts once. The
+        // place of one may belong to a new node, which can be in another network.
+        nodes.retain(|n| {
+            let net = &mut self.nodes[*n].net;
+            let here = *net == k;
+            if here {
+                *net = NONE;
+            }
+            here
+        });
         let mut found = vec![];
         for start in nodes {
             if self.nodes[start].net != NONE {

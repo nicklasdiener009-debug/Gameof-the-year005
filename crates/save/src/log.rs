@@ -404,6 +404,11 @@ impl LogWriter {
         let _ = self.file.write(self.at, &self.waiting);
     }
 
+    /// Written and waiting.
+    pub fn bytes(&self) -> u64 {
+        self.at + self.waiting.len() as u64
+    }
+
     pub(crate) fn is_broken(&self) -> bool {
         self.broken
     }

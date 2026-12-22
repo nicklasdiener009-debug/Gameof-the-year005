@@ -24,6 +24,8 @@ pub struct Near {
     /// it is sent again. What belongs to them is drawn as it was.
     pub waiting: u32,
     pub machines: Vec<NearMachine>,
+    /// How fast a player lets each of `machines` work, in percent.
+    pub speeds: Vec<u32>,
     pub stores: Vec<NearStore>,
     pub belts: Vec<NearBelt>,
     pub goods: Vec<NearGood>,
@@ -222,6 +224,7 @@ pub fn near<'a>(
                     let (port, item) = (s.port.into(), s.item.0.into());
                     out.stores.push(NearStore { port, item, amount: s.amount, most: s.most });
                 });
+                out.speeds.push(m.speed.into());
                 out.machines.push(NearMachine {
                     entity: list[i].entity.0,
                     state: m.state as u32,

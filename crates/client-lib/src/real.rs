@@ -4,14 +4,16 @@
 //! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
 //! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, Stack};
+use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Shape, State};
 use ff_content::{Content, ItemId, Machine, MachineKind};
+use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
-use ff_screens::{Catalogue, Files, Game, Screens, Standing};
+use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// `content/extra`: what only the screens need. The client core has the rest.
 const EXTRA: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/extra.rs"));
@@ -62,8 +64,28 @@ impl Door for Real<'_> {
         }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
+        match question["ask"].as_str() {
+            Some("land") => screens.game.land = land(self.client),
+            Some("map") => screens.game.around = around(self.client),
+            _ => {}
+        }
         look(&mut screens.game, self.client, question, &asked);
         screens.ask(question)
+    }
+
+    fn land(&self) -> Option<Arc<Relief>> {
+        let map = Arc::clone(self.client.land());
+        let side = metres(-2 * map.land().corner_mm());
+        let at = move |x: f32, z: f32| {
+            let (x, z) = ((x * 1000.0) as i32, (z * 1000.0) as i32);
+            let land = map.land();
+            Spot {
+                height: metres(land.height(x, z)) as f32,
+                ground: land.ground(x, z) as u8,
+                water: land.water(x, z).is_some(),
+            }
+        };
+        Some(Arc::new(Relief { side: side as f32, at: Box::new(at) }))
     }
 
     fn send(&mut self, wish: &Value) -> Value {
@@ -92,6 +114,53 @@ fn link(state: &State, before: &Cell<bool>) -> Value {
     };
     before.set(before.get() || state == "playing");
     json!({"state": state, "before": before.get(), "text": text})
+}
+
+fn metres(mm: i32) -> f64 {
+    f64::from(mm) / 1000.0
+}
+
+/// What never moves on the map.
+fn land(client: &Client) -> map::Land {
+    let (content, land) = (client.content(), client.land());
+    let ore = land.deposits().filter_map(|(_, d)| {
+        let item = content.item(content.resource(d.resource)?.item)?.id.clone();
+        Some(map::Ore { item, purity: d.purity_pct.into(), x: metres(d.pos.x), z: metres(d.pos.z) })
+    });
+    let known = land.places().iter().filter(|p| map::KNOWN_PLACES.contains(&p.kind.as_str()));
+    let places = known.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) });
+    // A region is named where its first site lies, the home.
+    let regions = land.regions().iter().zip(1u8..).filter_map(|(id, number)| {
+        let home = (0..land.sites()).filter_map(|i| land.site(SiteId(i))).find(|s| s.region == number)?;
+        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z) })
+    });
+    let side = metres(-2 * land.land().corner_mm());
+    map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
+}
+
+/// The player and what the team built. The core doesn't tell yet who of the others is of the
+/// team, and strangers must never be seen here, so nobody else is shown.
+fn around(client: &Client) -> map::Around {
+    let me = client.me();
+    let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
+    let mut built = BTreeSet::new();
+    for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
+        match &b.shape {
+            Shape::Block { pos, .. } => drop(built.insert((square(pos.x), square(pos.z)))),
+            Shape::Line { points, .. } => built.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
+        }
+    }
+    let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
+    map::Around {
+        me: map::Somebody {
+            name: String::new(),
+            x: me.feet[0] / 1000.0,
+            z: me.feet[2] / 1000.0,
+            turn: f64::from(me.turn) / 65536.0,
+        },
+        team: vec![],
+        built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
+    }
 }
 
 /// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
