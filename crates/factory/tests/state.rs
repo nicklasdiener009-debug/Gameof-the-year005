@@ -438,7 +438,8 @@ fn a_machine_whose_recipe_no_longer_fits_parks_everything() {
     let u = Update::hearth();
     let (ore, bar, copper) = (u.item("iron_ore"), u.item("iron_bar"), u.item("copper_ore"));
     let mill = u.old.find_machine("mill").unwrap();
-    let edits: [(&str, &dyn Fn(&mut Recipe)); 3] = [
+    type Edit<'a> = &'a dyn Fn(&mut Recipe);
+    let edits: [(&str, Edit); 3] = [
         ("another input", &|r| r.inputs[0].0 = copper),
         ("another product", &|r| r.outputs[0].0 = copper),
         ("on another machine", &|r| r.machines = vec![mill]),
