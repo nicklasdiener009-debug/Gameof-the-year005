@@ -50,9 +50,9 @@ class Alone:
 
 
 class Player:
-    def __init__(self, world, data, name="anna", say=lambda what: None):
+    def __init__(self, world, data, name="anna", say=lambda what: None, team=0):
         self.w, self.d, self.say = world, data, say
-        self.me = world.ask(join=name, team=0)["player"]
+        self.me = world.ask(join=name, team=team)["player"]
         seen = self.look()
         self.home, self.deposits = seen["pos"], seen["deposits"]
         self.kept, self.shop, self.time = Counter(), {}, Counter()
