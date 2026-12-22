@@ -71,6 +71,8 @@ fn export(pack: &Path, folder: &Path) -> Result<(), Box<dyn Error>> {
         "water": water.iter().map(|(name, shape)| (name.clone(), bounds(shape))).collect::<serde_json::Map<_, _>>(),
         "things": things.iter().map(|(name, all)| (name.clone(), all.len().into())).collect::<serde_json::Map<_, _>>(),
         "triangles": triangles,
+        // What it is, metres north and east, percent; in the order of their numbers.
+        "ores": pack.deposits.iter().map(|d| (&pack.resources[usize::from(d.resource)], f64::from(d.z) / 1000.0, f64::from(d.x) / 1000.0, d.purity_pct)).collect::<Vec<_>>(),
     });
     fs::write(folder.join("land.json"), serde_json::to_string_pretty(&about)?)?;
     println!("{about}");
