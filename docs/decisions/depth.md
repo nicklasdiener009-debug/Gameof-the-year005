@@ -95,18 +95,34 @@ Each is one small pull request with a two-player check.
 | 1 | Content (factory) | Machine slots: put in, take out, effects in whole numbers | two players see one part change a line; old saves load |
 | 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild alone finishes within 10% of the same hours |
 | 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two players' machines differ |
-| 4 | Sword fighting | Weapon profile per fighter (axe, mace, dagger, fists with grappling); damage kinds; armour per part | same replay with no gear; duel table from fight bots |
+| 4 | Sword fighting | Weapon profile per fighter (axe, mace, dagger, fists striking); damage kinds; armour per part (a fast thrust gets past some of it) | same replay with no gear; duel table from fight bots |
 | 5 | Server and saving | Gear and each player's guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
 | 6 | Menus | Machine parts, recipe choice, guild and loadout screens | both players can change everything |
 | 7 | Sword fighting | Second wave: shield, spear, great weapons | each beats something in the duel table |
-| 7b | Sword fighting | Third wave: arrows and bolts in the simulation, predicted and server-checked | two players, on a slow line |
+| 7b | Sword fighting | Third wave: arrows and bolts in the fight, predicted and server-checked; a shield stops them, a sword guard does not | two players, on a slow line |
 | 8 | Raids and expeditions | Recipes, parts and gear drop; what is lost on death; trades outside fights | counted in the playtime check |
 | 9 | Models and characters | Fitted parts on machines; weapons and armour on the body | clip |
 | 10 | Content (factory) | Pumps and flow limits | a line that needs them runs for two players |
 | 12 | Content | New machines, one at a time: data, then the rule it needs; models follow from the table | each runs for two players; playtime check unchanged |
-| 11 | Sword fighting | Bind and wind, shove, half-swording, kick; later alchemy, sorcery, mounted | judged on a clip |
+| 11 | Sword fighting | Bind and wind, shove, half-swording, kick, grappling; later alchemy, sorcery, mounted | judged on a clip |
 
 1, 2 and 4 can start now and in parallel.
+
+## Wider world (after everything above)
+In this order. Each is built only when the one before works with two players.
+
+1. **Seasons and weather:** change crops, brook and wind power, and how raids go. Known in advance, so factories are planned around them.
+2. **Regions:** each has materials of its own, so factories differ and trade routes matter.
+3. **Markets and contracts:** deliver goods for rare parts and blueprints.
+4. **Blueprint hunting:** find old machines in ruins and rebuild them.
+5. **Caravans** that you run and others can ambush.
+6. **Animals:** breed horses, train hounds, hunt.
+7. **Defences you design:** traps, alarms, hidden rooms.
+8. **Quality and maker's marks:** a famous smith's sword is worth stealing.
+
+**World events** (a great fair, a plague, a siege) are very rare. Seeing or finding one is extraordinarily rewarding. They stand alone and can be left out without touching the rest.
+
+Seasons and events come from the world's seed and time, so every player and the server agree. Caravans and maker's marks use the same checked ownership as gear.
 
 ## Architecture
 No rebuild needed. Flying things (arrows, flasks, spells) and fighting from horseback are new parts of the fight code, the largest work here. Two new things. Each player has a guild, and each machine remembers the guild it was tuned with (one small number in the save). **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
