@@ -1,12 +1,17 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
+use crate::fighter::Fighter;
 use ff_content::Content;
 
 macro_rules! numbers {
     ($($(#[$doc:meta])* $group:ident $id:literal { $($field:ident),* $(,)? })*) => {
-        $($(#[$doc])* #[derive(Clone, PartialEq, Eq, Debug)] pub struct $group { $(pub $field: i64),* }
+        $($(#[$doc])* #[derive(Clone, Default, PartialEq, Eq, Debug)] pub struct $group { $(pub $field: i64),* }
         impl $group {
+            #[allow(dead_code)] // some are only read under other names
             fn read(content: &Content) -> Result<Self, String> {
-                Ok(Self { $($field: number(content, concat!($id, "_", stringify!($field)))?),* })
+                Self::read_as(content, $id)
+            }
+            fn read_as(content: &Content, id: &str) -> Result<Self, String> {
+                Ok(Self { $($field: number(content, &format!("{id}_{}", stringify!($field)))?),* })
             }
         })*
     };
@@ -25,6 +30,18 @@ numbers! {
         top_speed,
         inertia,
         full_damage,
+        // 1 when it beats instead of cutting and stabbing
+        blunt,
+        // how long wind-ups and recoveries take, in percent
+        pace_pct,
+    }
+    /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
+    /// all in percent.
+    Make "armour" {
+        cut_pct,
+        blunt_pct,
+        stab_pct,
+        weight_pct,
     }
     /// How strong and fast the arms are, in percent of the weapon's own numbers.
     Strength "strength_pct" {
@@ -164,9 +181,17 @@ numbers! {
 /// The seven parts of a body, in the order used everywhere.
 pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
 
+/// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
+pub const WEAPONS: [&str; 5] = ["weapon", "axe", "mace", "dagger", "fists"];
+/// The makes of armour, as `Gear::armour` counts them.
+pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
+/// The piece that covers each part of the body: head, body or limbs.
+const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rules {
-    pub weapon: Weapon,
+    pub weapons: [Weapon; 5],
+    pub armour: [Make; 4],
     pub strength_pct: Strength,
     pub limits: Limits,
     pub arms: Arms,
@@ -198,16 +223,27 @@ impl Rules {
         if self.limits.yaw > 180 || self.limits.pitch_low < -180 || self.limits.pitch_high > 180 {
             return Err("fight_limits must stay within half a turn".into());
         }
-        let most = self.part_pct.iter().max().unwrap_or(&0) * self.strike.stab_pct.max(100) / 100;
-        if self.weapon.full_damage * most * self.strike.open_pct.max(100) / 10_000 >= self.life {
-            return Err("the numbers of a fight let one blow kill".into());
+        let open = self.strike.open_pct.max(100);
+        for (w, name) in self.weapons.iter().zip(WEAPONS) {
+            for make in &self.armour {
+                for part in self.part_pct {
+                    for stab in [false, true] {
+                        let taken = make.lets(w, stab) * if stab { self.strike.stab_pct } else { 100 } / 100;
+                        // no blow takes more than 45 of 100, whoever wears whatever
+                        if w.full_damage * part * taken / 100 * open / 10_000 * 100 > 45 * self.life {
+                            return Err(format!("fight_{name}: one blow takes more than 45 percent of a life"));
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
         let mut rules = Self {
-            weapon: Weapon::read(content)?,
+            weapons: Default::default(),
+            armour: Default::default(),
             strength_pct: Strength::read(content)?,
             limits: Limits::read(content)?,
             arms: Arms::read(content)?,
@@ -224,6 +260,12 @@ impl Rules {
             part_pct: [0; 7],
             poses: [[0; 2]; 12],
         };
+        for (w, name) in rules.weapons.iter_mut().zip(WEAPONS) {
+            *w = Weapon::read_as(content, name)?;
+        }
+        for (m, name) in rules.armour.iter_mut().zip(MAKES) {
+            *m = Make::read_as(content, &format!("armour_{name}"))?;
+        }
         for (i, part) in PARTS_OF_BODY.iter().enumerate() {
             rules.health[i] = number(content, &format!("health_{part}"))?;
             rules.part_pct[i] = number(content, &format!("part_pct_{part}"))?;
@@ -236,5 +278,33 @@ impl Rules {
         }
         rules.sound()?;
         Ok(rules)
+    }
+}
+
+impl Make {
+    /// How much gets through of a blow with this weapon, in percent.
+    fn lets(&self, w: &Weapon, stab: bool) -> i64 {
+        match (w.blunt > 0, stab) {
+            (true, _) => self.blunt_pct,
+            (_, true) => self.stab_pct,
+            _ => self.cut_pct,
+        }
+    }
+}
+
+impl Rules {
+    pub fn weapon(&self, f: &Fighter) -> &Weapon {
+        &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]
+    }
+    fn make(&self, f: &Fighter, piece: usize) -> &Make {
+        &self.armour[usize::from(f.gear.armour[piece]).min(self.armour.len() - 1)]
+    }
+    /// How much of a blow of `by` gets through to this part of `struck`, in percent.
+    pub(crate) fn lets(&self, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+        self.make(struck, PIECE[part]).lets(self.weapon(by), by.stab)
+    }
+    /// What is left of speed and breath under the weight of the armour, in percent.
+    pub(crate) fn light(&self, f: &Fighter) -> i64 {
+        100 - (0..3).map(|piece| self.make(f, piece).weight_pct).sum::<i64>()
     }
 }
