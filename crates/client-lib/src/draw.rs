@@ -326,21 +326,16 @@ impl Drawing {
         let Self { scene, blocks, known, .. } = self;
         scene.stand_line(line.0, leg, made, |at| {
             let [x, y, z] = [at.x, at.y, at.z].map(|m| (m * 1000.0) as i32);
-            let mut ground = client.land().height(x, z);
-            for block in blocks.get(&square(x, z)).into_iter().flatten() {
-                let Some(b) = client.building().solid(*block) else { continue };
+            let below = blocks.get(&square(x, z)).into_iter().flatten().filter_map(|block| {
+                let b = client.building().solid(*block)?;
                 if !(b.low.x..=b.high.x).contains(&x) || !(b.low.z..=b.high.z).contains(&z) || b.low.y > y {
-                    continue;
+                    return None;
                 }
-                // It stands on floors, and not on machines.
-                match known.get(block)?.shape {
-                    Shape::Block { kind: BuildKind::Structure { .. }, .. } if b.high.y <= y => {
-                        ground = ground.max(b.high.y)
-                    }
-                    _ => return None,
-                }
-            }
-            Some(ground as f32 / 1000.0)
+                let structure =
+                    matches!(known.get(block)?.shape, Shape::Block { kind: BuildKind::Structure { .. }, .. });
+                Some((b.high.y, structure && b.high.y <= y))
+            });
+            rests_on(client.land().height(x, z), below).map(|mm| mm as f32 / 1000.0)
         });
     }
 
@@ -389,8 +384,12 @@ impl Drawing {
     }
 
     fn states(&mut self, content: &Content, near: &Near) {
-        for m in &near.machines {
+        for (m, &speed) in near.machines.iter().zip(&near.speeds) {
             let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
+            // A store stands still, and a splitter runs with its belts.
+            if kind.is_some_and(|k| k != MachineKind::Storage) {
+                self.scene.machine_speed(m.entity, SHAFT * speed as f32 / 100.0);
+            }
             self.scene.machine_state(m.entity, state(kind, m));
             if kind == Some(MachineKind::Storage) {
                 let stores = &near.stores[m.first_store as usize..][..m.store_count as usize];
@@ -551,6 +550,20 @@ fn color(content: &Content, item: i32) -> Option<u32> {
     content.item(ItemId(u16::try_from(item).ok()?)).filter(|i| i.form == Form::Liquid).map(|i| i.color)
 }
 
+/// The height in millimetres on which a leg stands, over the land at `ground`: the highest floor under it, or none
+/// when something else reaches higher than that. `below` gives the top of each block there, and whether one can stand
+/// on it. What lies under a floor doesn't matter.
+fn rests_on(ground: i32, below: impl Iterator<Item = (i32, bool)>) -> Option<i32> {
+    let (mut floor, mut other) = (ground, i32::MIN);
+    for (top, holds) in below {
+        match holds {
+            true => floor = floor.max(top),
+            false => other = other.max(top),
+        }
+    }
+    (other <= floor).then_some(floor)
+}
+
 fn is_gearbox(content: &Content, kind: TransportId) -> bool {
     content.transport(kind).is_some_and(|t| t.kind == TransportKind::Gearbox)
 }
@@ -575,4 +588,21 @@ fn load(content: &Content, kind: TransportId, goods: Option<impl Iterator<Item =
 fn belt_speed(content: &Content, kind: TransportId) -> f32 {
     let gap = content.transport(kind).map_or(0, |t| t.gap_ticks).max(1);
     GOODS_APART / (gap as f32 * TICK as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rests_on;
+
+    #[test]
+    fn legs_stand_on_the_highest_floor_and_not_on_machines() {
+        let on = |below: &[(i32, bool)]| rests_on(0, below.iter().copied());
+        assert_eq!(on(&[]), Some(0));
+        assert_eq!(on(&[(3200, true), (6200, true)]), Some(6200));
+        // A machine stands there, on the ground or on the floor.
+        assert_eq!(on(&[(2400, false)]), None);
+        assert_eq!(on(&[(3200, true), (5600, false)]), None);
+        // It stands under the floor.
+        assert_eq!(on(&[(2400, false), (3200, true)]), Some(3200));
+    }
 }
