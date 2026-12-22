@@ -10,8 +10,8 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearStore, Note, Offer, Part, Run, Shape,
-    Sight, State,
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
+    Run, Shape, Sight, State,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -321,6 +321,8 @@ c_structs! {
         pub belt_count: usize,
         pub goods: *const NearGood,
         pub good_count: usize,
+        pub pipes: *const NearPipe,
+        pub pipe_count: usize,
     }
 }
 
@@ -786,6 +788,8 @@ fn near_face(near: &Near) -> FfNear {
         belt_count: near.belts.len(),
         goods: near.goods.as_ptr(),
         good_count: near.goods.len(),
+        pipes: near.pipes.as_ptr(),
+        pipe_count: near.pipes.len(),
     }
 }
 

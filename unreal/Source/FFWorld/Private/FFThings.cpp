@@ -49,6 +49,7 @@ void AFFThings::PutUp(bool OnlySmall)
 		}
 	}
 	Small.Reset();
+	FFFCopies::SwitchShades(this, Spare.SimpleShades);
 	if (Water && PlainWater)
 	{
 		Water->GetStaticMeshComponent()->SetMaterial(0, Spare.PlainWater ? PlainWater.Get() : nullptr);
@@ -104,6 +105,7 @@ void AFFThings::PutUp(bool OnlySmall)
 				Copies.Places.Emplace(FRotator(Thing->Pitch, Thing->Yaw, Thing->Roll), FVector(Thing->X, Thing->Y, Thing->Z), FVector(Thing->Size * Larger));
 				Copies.Tints.Emplace(Thing->Tint[0] / 255.f, Thing->Tint[1] / 255.f, Thing->Tint[2] / 255.f);
 			}
+			Copies.Shade = Shades.FindRef(*Shape).Get();
 			UInstancedStaticMeshComponent* Up = Copies.PutUp(this, *Shape);
 			if (Far)
 			{

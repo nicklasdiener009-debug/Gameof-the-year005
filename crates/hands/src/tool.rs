@@ -652,7 +652,8 @@ impl Tool {
             // Goods run from an exit to an entrance, whichever was clicked first.
             let mut via: Vec<Pos> = points[1..points.len() - 1].to_vec();
             let (mut a, mut b) = (start.port, to.port);
-            if start.flow == Flow::In && port != PortKind::Shaft {
+            let forth = start.flow.fits(Flow::Out) && to.flow.fits(Flow::In);
+            if !forth && port != PortKind::Shaft {
                 std::mem::swap(&mut a, &mut b);
                 via.reverse();
             }
@@ -689,7 +690,10 @@ impl Tool {
             .into_iter()
             .filter(|s| match &self.start {
                 None => true,
-                Some(a) => a.port.entity != s.port.entity && (kind == PortKind::Shaft || a.flow != s.flow),
+                Some(a) => {
+                    a.port.entity != s.port.entity
+                        && (kind == PortKind::Shaft || a.flow != s.flow || a.flow == Flow::Both)
+                }
             })
             .filter_map(|s| score(&s).map(|d| (d, s)))
             .min_by(|a, b| a.0.total_cmp(&b.0))
