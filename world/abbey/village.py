@@ -330,7 +330,7 @@ def hour(x, z, y, level, tall=.11):
 
 
 @piece(tris=(1000, 200, 40, 12))
-def door_bay(level, wide=1.6, tall=2.3, high=3.2):
+def door_bay(level, wide=1.6, tall=2.3, high=3.2, lamp=True):
     """A way in or out, with half a metre of wall on both sides."""
     w, h, y = wide / 2 + .5, wide / 2, -OUTER
     hole = [(-h, 0), (-h, tall), (0, tall), (h, tall), (h, 0)]
@@ -361,7 +361,8 @@ def door_bay(level, wide=1.6, tall=2.3, high=3.2):
                 d = .24 if k % 2 == 0 else .18
                 box("stone_cut", (d, .05, tall / n - .005), (s * (h + d / 2), INNER + .015, tall * (k + .5) / n), edge=.008 if level == 0 else 0, rounds=1)
         plate("stone_cut", [(-h - .24, tall), (h + .24, tall), (h + .24, tall + .18), (0, tall + .28), (-h - .24, tall + .18)], .05, (0, INNER + .015, 0), X90, edge=.008 if level == 0 else 0, rounds=1)
-        lantern((0, INNER + .30, 2.74), level, watts=170)
+        if lamp:
+            lantern((0, INNER + .30, 2.74), level, watts=170)
     else:
         timber([(-h - .24, tall + .12), (h + .24, tall + .12)], .24, y - .06, level)
 
@@ -1119,7 +1120,9 @@ def house(thing, things, put, roof="thatch", end="gable", ridge="x", ground=("ar
                 elif rest[0][2]:
                     put(window_bay, spot, turn, upper=up)
                 else:
-                    put(door_bay, spot, turn)
+                    # Where the plan's stairs climb right inside a door, a lamp over it would hang in the steps.
+                    stair = any(t["what"] == "stairs" and t["way"] == "N" and abs(t["at"][0] - spot[0]) < 1.5 and t["at"][1] < spot[1] < t["at"][1] + t["high"] / .3 * .5 for t in things)
+                    put(door_bay, spot, turn, **({"lamp": False} if stair else {}))
                     put(door_leaves, spot, turn)
                     if sign == one["side"]:
                         put(guild_sign, (*[c + d * 1.12 for c, d in zip(spot[:2], {"S": (1, 0), "N": (-1, 0), "E": (0, 1), "W": (0, -1)}[one["side"]])], 0), turn)
@@ -1337,6 +1340,11 @@ def hay_cart(level):
         block(PALE, (-w, -d + .1, 0), (w, d - .1, .8), leave="d")
         return blob("thatch", (2.8, 1.1, 1.0), (0, 0, .8), level=3)
     inner = d - .16
+    if level < 2:                                               # the racks at both ends, as high as the load
+        for s in (-1, 1):
+            for y in (-d + .08, 0, d - .08):
+                spar(DARK, (s * (w - .07), y, .5), (s * (w - .07), y, 1.16), .07, .07, level, .012, out=(0, 1, 0))
+            spar(DARK, (s * (w - .16), -d + .02, 1.14), (s * (w - .16), d - .02, 1.14), .3, .07, level, .012)
     # The logs under it.
     if level < 2:
         for s in (-1, 1):
@@ -1424,11 +1432,11 @@ def great_barrels(level):
 
 @piece(tris=(5200, 1000, 120, 24))
 def market_stall(level):
-    """A market stall, 3 x 1.2 m: a boarded counter to lean on, four posts and a cloth above heads."""
+    """A market stall, 3 x 1.2 m: a boarded counter with a striped cloth down its front.
+    No canopy: the counter can be stood on, so nothing may rise above it."""
     w, d, top = 1.5, .6, 1.2
     if level == 3:
-        block(PALE, (-w, -d, 0), (w, d, top), leave="d")
-        return quads("leather", [(-w - .1, -1.1, 2.3), (w + .1, -1.1, 2.3), (w + .1, .75, 2.95), (-w - .1, .75, 2.95)], [(-w - .1, .75, 2.94), (w + .1, .75, 2.94), (w + .1, -1.1, 2.29), (-w - .1, -1.1, 2.29)])
+        return block(PALE, (-w, -d, 0), (w, d, top), leave="d")
     # Counter.
     n = (4, 2, 1)[level]
     for k in range(n):
@@ -1443,40 +1451,22 @@ def market_stall(level):
                     timber([(-w + .06, z), (w - .06, z)], .11, -d + .035, level, deep=.05)
         with placed((s * (w - .06), 0, 0), turned(0, 0, s * pi / 2)):
             planks(-d + .06, d - .06, .06, top - .06, -.0, .03, min(level, 1), (4, 1, 1)[level])
-    heights = {-1: 2.42, 1: 2.92}
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            spar(DARK, (sx * (w - .06), sy * (d - .06), 0), (sx * (w - .06), sy * (d - .06), heights[sy]), .10, .10, min(level, 1), .012, out=(0, 1, 0), caps=level < 2)
-        if level < 2:
-            spar(DARK, (sx * (w - .06), -1.0, 2.31), (sx * (w - .06), .72, 2.93), .08, .09, level, .01)
-            spar(DARK, (sx * (w - .06), -d + .08, 1.95), (sx * (w - .06), -.95, 2.28), .05, .05, level, .008)
-    for y, z in ((-1.0, 2.36), (.70, 2.97)):
-        round_(DARK, (-w - .12, y, z), (w + .12, y, z), .035, (8, 5, 4)[level], caps=level < 2)
-    # The cloth sags between its poles, its front edge hangs down in points.
-    nx, ny = ((12, 6), (4, 2), (1, 1))[level]
-    P = lambda i, j: (-w - .10 + (2 * w + .2) * i / nx, -1.02 + 1.76 * j / ny, 2.40 + .61 * j / ny - .16 * math.sin(pi * j / ny) * (.55 + .45 * math.sin(pi * i / nx)) + .012 * math.sin(i * 2.1))
-    points = [P(i, j) for j in range(ny + 1) for i in range(nx + 1)]
-    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
-    under = [(x, y, z - .012) for x, y, z in points]
-    for surface, pts, turn in (("leather", points, 1), ("rope", under, -1)):
-        sheet(surface, pts, [f[::turn] for f in faces], [[(pts[c][0], pts[c][1]) for c in f[::turn]] for f in faces])
-    if level < 2:
+    if level < 2:                                               # the cloth, cut in points
         m = 12 if level == 0 else 4
         for k in range(m):
-            a, b = -w - .10 + (2 * w + .2) * k / m, -w - .10 + (2 * w + .2) * (k + 1) / m
-            for y, back in ((-1.045, False), (-1.035, True)):
-                pts = [(a, y, 2.40), (a, y, 2.27), ((a + b) / 2, y, 2.16), (b, y, 2.27), (b, y, 2.40)]
-                face("leather" if k % 2 else "rope", *(pts[::-1] if back else pts))
+            a, b = -w + 2 * w * k / m, -w + 2 * w * (k + 1) / m
+            pts = [(a, -d - .09, top - .06), (a, -d - .09, .72), ((a + b) / 2, -d - .09, .58), (b, -d - .09, .72), (b, -d - .09, top - .06)]
+            face("leather" if k % 2 else "rope", *pts)
     if level == 0:                                              # what is for sale
-        for x, y, r, h in ((-1.1, .1, .17, .30), (-.72, .24, .12, .22), (-.76, -.16, .10, .17)):
+        for x, y, r, h in ((-1.1, .1, .17, .15), (-.72, .24, .12, .13), (-.76, -.16, .10, .11)):
             lathe("brick_fire", [(r * .6, top), (r, top + h * .45), (r * .55, top + h * .85), (r * .7, top + h), (r * .55, top + h), (r * .4, top + h * .8)], (x, y, 0), sides=14)
         for x, y in ((-.15, .1), (.42, -.05)):
-            lathe(PALE, [(.17, top), (.23, top + .16), (.24, top + .18), (.21, top + .18), (.16, top + .06), (0, top + .06)], (x, y, 0), sides=14)
+            lathe(PALE, [(.17, top), (.23, top + .09), (.24, top + .11), (.21, top + .11), (.16, top + .04), (0, top + .06)], (x, y, 0), sides=14)
             for k in range(6):
                 a = k * 1.05
-                blob("leather", (.12, .10, .10), (x + .11 * math.cos(a) * (k > 0), y + .11 * math.sin(a) * (k > 0), top + .15 + .04 * (k == 0)), None, 2, square=1, sides=(7, 4))
+                blob("leather", (.12, .10, .10), (x + .11 * math.cos(a) * (k > 0), y + .11 * math.sin(a) * (k > 0), top + .08), None, 2, square=1, sides=(7, 4))
         for k in range(3):
-            blob("rope", (.44, .30, .16), (1.08, .0 + .02 * k, top + .08 + .14 * k), turned(0, 0, .2 * k), 1, square=.5)
+            blob("rope", (.36, .24, .13), (.66 + .36 * k, .0 + .08 * (k - 1), top + .07), turned(0, 0, .2 * k), 1, square=.5)
 
 
 def sack(size, place, turn, level):
@@ -1530,6 +1520,7 @@ def millstones(level):
             for x in (-1.46, 0, 1.46):
                 spar(DARK, (x, s * .36, 0), (x, s * .36, 1.0), .08, .08, level, .012, out=(0, 1, 0))
             spar(DARK, (-1.5, s * .385, .92), (1.5, s * .385, .92), .05, .10, level, .012)
+            spar(DARK, (-1.5, s * .25, 1.17), (1.5, s * .25, 1.17), .24, .05, level, .01)
 
 
 COVERS = {}
@@ -1881,7 +1872,7 @@ def farm(place, put):
     for k in range(9):                                          # the threshing floor from door to door
         put(house_deck, (x0 + .4 + (long - .8) * (k + .5) / 9, my, -.27), 0, ((long - .8) / 27, 1.24, 1))
     for k in range(5):
-        put(barn_truss, (x0 + deep + (long - 2 * deep) * k / 4, my, 0))
+        put(barn_truss, (x0 + deep + (long - 2 * deep) * k / 4 + (1.5 if k == 2 else 0), my, 0))
 
 
 # ------------------------------------------------------------------------------------------------ the hunter's lodge
@@ -2145,7 +2136,7 @@ def kiln(level):
     # Wood in the corners, bound with rope: it stands where the mound leaves room.
     for c in range(4):
         with placed((0, 0, 0), turned(0, 0, pi / 2 * c)):
-            spots = [(-2.03, -2.03, .15), (-1.74, -2.06, .13), (-2.06, -1.74, .13), (-1.47, -2.07, .125), (-2.07, -1.47, .125), (-1.20, -2.08, .11), (-2.08, -1.20, .11), (-1.72, -1.76, .13), (-1.46, -1.82, .11), (-1.82, -1.46, .11)]
+            spots = [(-2.03, -2.03, .15), (-1.74, -2.06, .13), (-2.06, -1.74, .13), (-1.47, -2.07, .125), (-2.07, -1.47, .125), (-1.20, -2.08, .11), (-2.08, -1.20, .11), (-1.72, -1.76, .13), (-1.46, -1.82, .11), (-1.82, -1.46, .11), (-1.06, -2.09, .10), (-2.09, -1.06, .10)]
             if level == 2:
                 block(DARK, (-2.18, -2.18, 0), (-1.45, -1.45, 2.05), leave="d")
                 continue

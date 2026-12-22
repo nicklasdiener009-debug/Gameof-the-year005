@@ -28,6 +28,21 @@ GLOW = {"amber": ((1.0, .48, .14), 9.0), "pale_glow": ((.16, .75, .58), 1.3), "f
 METAL = {"iron_forged", "iron_cast", "steel", "bronze", "brass", "copper"}
 
 
+def thinned(thing, most):
+    """A far level that came out above its limit loses triangles until it fits. Level 0 is never touched."""
+    have = sum(len(f.vertices) - 2 for f in thing.data.polygons)
+    ratio = most / max(have, 1)
+    for _ in range(4):
+        if ratio >= 1:
+            return
+        cut = thing.modifiers.new("thin", "DECIMATE")
+        cut.ratio = ratio * .95
+        bpy.context.view_layer.objects.active = thing
+        bpy.ops.object.modifier_apply(modifier=cut.name)
+        have = sum(len(f.vertices) - 2 for f in thing.data.polygons)
+        ratio = most / max(have, 1)
+
+
 def built(name, numbers, level):
     """The mesh of a piece, from the store or made now."""
     make_ = stage.PIECES[name]
@@ -46,6 +61,8 @@ def built(name, numbers, level):
         grid, make.GRID = make.GRID, 1e9            # no points in between: the shade is worked out for the game's files only
         thing = make.joined("", [t for t, _ in kit.parts])
         make.GRID = grid
+        if level:
+            thinned(thing, stage.PIECES[name].tris[level])
         for t, _ in kit.parts:
             bpy.data.objects.remove(t)
         mesh = thing.data

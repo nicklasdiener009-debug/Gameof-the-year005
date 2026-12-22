@@ -1606,7 +1606,7 @@ def cloister(place, put):
     f = next(t["at"] for t in place.things if t["what"] == "box" and t["kind"] == "stone")
     fx, fy = (f[0] + f[2]) / 2, (f[1] + f[3]) / 2
     put(fountain, (fx, fy, 0))
-    put(fountain_works, (fx, fy, 0))
+    # fountain_works is left out: it needs a pillar box above the jumpable fountain from the world plan.
     for a, b in ((gs, f[1]), (f[3], gn)):
         put(paved, (0, (a + b) / 2, -.01), 90, ((b - a) / 12.8, 1, 1), long=12.8, wide=3.2)
     for a, b in ((-gx, f[0]), (f[2], gx)):

@@ -114,10 +114,16 @@ if __name__ == "__main__":
     rows, places = stage.layout(sys.argv[1:])
     bad = 0
     for name, mine in rows.items():
-        kinds, low, high, stands = solid(places[name])
-        if places[name].z < -400:                       # the halls of the crypt stand open to each other
-            others = [solid(p) for p in places.values() if p.z < -400 and p is not places[name]]
-        found = sorted(in_the_way(mine, low, high, stands) + unseen(mine, kinds, low, high, stands), reverse=True)
+        here = places[name]
+        kinds, low, high, stands = solid(here)
+        walls = [low, high, stands]
+        if here.z < -400:                               # the halls of the crypt stand open to each other
+            for other in places.values():
+                if other.z < -400 and other is not here:
+                    _, a, b, s = solid(other)
+                    move = np.array([other.x - here.x, other.z - here.z, 0])
+                    walls = [np.concatenate([walls[0], a + move]), np.concatenate([walls[1], b + move]), np.concatenate([walls[2], s])]
+        found = sorted(in_the_way(mine, *walls) + unseen(mine, kinds, low, high, stands), reverse=True)
         bad += len(found)
         print(f"{name}: {len(mine)} pieces, {len(found)} faults")
         for _, text in found[:40]:

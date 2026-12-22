@@ -193,13 +193,14 @@ def crypt_pier(level):
     fine = level == 0
     plate("ashlar", [(a * 1.03, b * 1.03) for a, b in slab], .30, (0, 0, .15), edge=.02 if fine else 0)
     plate("ashlar", slab, .16, (0, 0, h - .08), edge=.02 if fine else 0)
+    block("ashlar", (-.66, -.66, h), (.66, .66, h + .34), leave="d")      # the block the ribs spring from
     n = (24, 14, 7)[level]
     base = [(.87, .30), (.89, .35), (.87, .41), (.79, .44), (.80, .50), (.755, .54)] if fine else [(.87, .30), (.755, .54)]
     head = [(.74, h - .62), (.79, h - .60), (.79, h - .54), (.745, h - .52), (.78, h - .36), (.90, h - .20), (.93, h - .16)] if fine else [(.74, h - .55), (.90, h - .16)]
     lathe("ashlar", base + head, sides=n)
     for a in (-1, 1) if level < 2 else ():
         for b in (-1, 1):
-            r = .155
+            r = .14
             low = [(r * 1.42, .28), (r * 1.45, .36), (r * 1.1, .40), (r * 1.18, .46), (r, .50)] if fine else [(r * 1.3, .28), (r, .5)]
             top = [(r, h - .56), (r * 1.25, h - .54), (r * 1.25, h - .49), (r, h - .47), (r * 1.15, h - .34), (r * 1.65, h - .16)] if fine else [(r, h - .47), (r * 1.6, h - .16)]
             lathe("stone_cut", low + top, (a * .715, b * .715, 0), sides=(12, 7, 5)[level])
@@ -810,10 +811,10 @@ def tower_storey(level, foot=False):
                 blinds = [arch_line(s * q, 1.05, 1.0, 2.35, 1.0, steps) for s in (-1, 1) for q in ((2.55,) if half < 6 else (2.3, 4.05))]
             side_wall(half, out, 1.0, high, holes, blinds if level < 2 else (), recess=.2, end=WIDE, level=level)
             for s in (-1, 1):                       # the two halves of buttresses on this side
-                a, b = s * field, s * (half + .15)
+                a, b = s * field, s * (half + .135)
                 x0, x1 = sorted((a, b))
-                face("ashlar", (x0, -out - .15, 0), (x1, -out - .15, 0), (x1, -out - .15, high), (x0, -out - .15, high))
-                q = [(a, -out - .15, 0), (a, -out + .2, 0), (a, -out + .2, high), (a, -out - .15, high)]
+                face("ashlar", (x0, -out - .135, 0), (x1, -out - .135, 0), (x1, -out - .135, high), (x0, -out - .135, high))
+                q = [(a, -out - .135, 0), (a, -out + .2, 0), (a, -out + .2, high), (a, -out - .135, high)]
                 face("ashlar", *(q if s < 0 else q[::-1]))
                 if level < 2 and not foot:
                     with placed(((a + b) / 2, -out - .16, 0)):
@@ -869,8 +870,8 @@ def tower_storey(level, foot=False):
                 half, out = (TY, TX) if e else (TX, TY)
                 with placed((0, 0, 0), turned(0, 0, turn)):
                     for q in (-1, 1):
-                        x0, x1 = sorted((q * (half - WIDE - .02), q * (half + .17)))
-                        strip("stone_cut", [(-out + .02, 0), (-out - .17, 0), (-out - .17, .60), (-out - .14, .72)], x0, x1)
+                        x0, x1 = sorted((q * (half - WIDE - .02), q * (half + .135)))
+                        strip("stone_cut", [(-out + .02, 0), (-out - .135, 0), (-out - .135, .60), (-out - .135, .72)], x0, x1)
         ring("stone_cut", TX, TY, [(-.2, 3.95), (.15, 3.95), (.17, 4.0), (.28, 4.10), (.28, 4.18), (.14, 4.30), (-.2, 4.32)])
     else:
         ring("ashlar", TX, TY, [(-.2, 3.95), (.26, 4.05), (.14, 4.3), (-.2, 4.3)])
