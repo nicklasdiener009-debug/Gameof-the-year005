@@ -612,11 +612,11 @@ impl Machine {
                 let (on, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
                 if !gone {
                     // The heart of a machine glows twice and rests, like the one in the world.
-                    kit.look.glow(
+                    fine::glow(
                         ui.painter(),
                         on.center(),
-                        34.0,
-                        EMBER.gamma_multiply(0.25 + 0.5 * beat(ui.input(|i| i.time))),
+                        Vec2::splat(34.0),
+                        EMBER.gamma_multiply(0.15 + 0.35 * beat(ui.input(|i| i.time))),
                     );
                 }
                 kit.draw_icon(
