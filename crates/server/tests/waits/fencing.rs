@@ -6,6 +6,7 @@ use ff_api::*;
 use ff_client_core::{Doing, Sword};
 use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
 use ff_protocol::PARTS;
+use std::time::Duration;
 
 /// The fastest blade, in degrees a second, with something for turning the body.
 const FASTEST: f64 = 1000.0;
@@ -47,6 +48,8 @@ struct Report {
 
 fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
     let mut s = Stage::new(name, REAL);
+    // what is measured here is frame by frame, so no two may run without the time of one between them
+    s.catch_up = Duration::ZERO;
     let relay = Relay::start(s.server().address(), line, 33);
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let ada = s.join("Ada", 0);
@@ -71,14 +74,15 @@ fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
             } else {
                 0
             };
-            // both strike in turn, from a side that changes, and hold a guard in between
-            let beat = (n + if me == ada { 0 } else { 75 }) % 150;
-            let left = if (n / 150) % 2 == 0 { -1 } else { 1 };
+            // Both strike in turn, from a side that changes, and hold a guard in between. Slowly enough that nobody
+            // runs out of breath: who does gets the strike late or not at all, which says nothing about the line.
+            let beat = (n + if me == ada { 0 } else { 120 }) % 240;
+            let left = if (n / 240) % 2 == 0 { -1 } else { 1 };
             let buttons = if n < 300 {
                 0
             } else if beat < 6 {
                 1
-            } else if (70..130).contains(&beat) {
+            } else if (100..160).contains(&beat) {
                 2
             } else {
                 0

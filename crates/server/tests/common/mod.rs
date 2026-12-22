@@ -137,6 +137,9 @@ pub struct Stage {
     pub map: Arc<Map>,
     pub pace: Duration,
     next: Instant,
+    /// How far behind a busy machine may fall before the lost time is given up. What is within it is made up by frames
+    /// without a pause, in which a slow line seems slower than it is.
+    pub catch_up: Duration,
     /// What the sites really were, tick by tick.
     truth: BTreeMap<(SiteId, u64), StateHash>,
 }
@@ -157,6 +160,7 @@ impl Stage {
             map,
             pace,
             next: Instant::now(),
+            catch_up: Duration::from_millis(50),
             truth: BTreeMap::new(),
         };
         new.start(Options { new: Some(7), ..open() });
@@ -208,7 +212,7 @@ impl Stage {
             p.client.update(STEP_US);
             p.notes.extend(p.client.notes());
         }
-        self.next = (self.next + self.pace).max(Instant::now() - Duration::from_millis(50));
+        self.next = (self.next + self.pace).max(Instant::now() - self.catch_up);
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
     }
 
