@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(20) {
+    match r.below(24) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -67,20 +67,23 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
         14 => PlayerCommand::StopCrafting {},
-        15 => PlayerCommand::Place {
+        15 => PlayerCommand::SetSpeed { entity, speed: id as u8 },
+        16 => PlayerCommand::ResetPin { entity },
+        17 => PlayerCommand::SetFilter { entity, port: small(r) as u8, filter: Filter::Items { items: [item].into() } },
+        18 => PlayerCommand::Place {
             kind: BuildKind::Vehicle { id: TransportId(id) },
             pos,
             turn: QuarterTurn::new(r.below(6) as u8),
         },
-        16 => PlayerCommand::Mount { entity },
-        17 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
-        17 if id % 3 == 1 => {
+        19 => PlayerCommand::Mount { entity },
+        20 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
+        20 if id % 3 == 1 => {
             let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
-        17 => PlayerCommand::Dismount {},
-        18 => PlayerCommand::SetDoor { entity, shut: id > 100 },
+        20 => PlayerCommand::Dismount {},
+        21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -193,6 +196,17 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         };
     }
 
+    // Rare, so whoever stands beside one mostly sees to it.
+    if rng.below(12) == 0 {
+        let broken = |e: &EntityId| {
+            w.factory().check(c, w.building().get(*e).unwrap().site, &SiteChange::ResetPin { entity: *e }).is_ok()
+        };
+        let all: Vec<EntityId> = near(6000).into_iter().filter(broken).collect();
+        if let Some(entity) = pick(rng, &all) {
+            return Some(PlayerCommand::ResetPin { entity: *entity });
+        }
+    }
+
     match rng.below(24) {
         0 => {
             let mut axis = || Axis::new(rng.below(256) as u8 as i8);
@@ -277,6 +291,20 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 .map(RecipeId)
                 .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
+        }
+        18 if rng.below(2) == 0 => {
+            let sorts = |e: &EntityId| w.factory().view(c, *e).is_some_and(|v| v.most_items > 0);
+            let entity = *pick(rng, &near(6000).into_iter().filter(sorts).collect::<Vec<_>>())?;
+            let filter = match rng.below(4) {
+                0 => Filter::Unnamed {},
+                1 => Filter::Overflow {},
+                2 => Filter::Anything {},
+                _ => Filter::Items { items: [slot(rng)?.item].into() },
+            };
+            Some(PlayerCommand::SetFilter { entity, port: 1 + rng.below(3) as u8, filter })
+        }
+        18 if rng.below(3) == 0 => {
+            Some(PlayerCommand::SetSpeed { entity: *pick(rng, &near(6000))?, speed: 1 + rng.below(100) as u8 })
         }
         18 if rng.below(2) == 0 => {
             let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
@@ -473,7 +501,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 21 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 24 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }
