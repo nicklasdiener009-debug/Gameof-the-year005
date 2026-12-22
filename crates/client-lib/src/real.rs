@@ -303,7 +303,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
-        None if kind.kind == MachineKind::Generator && view.state != MachineState::WaitsForInput => ("working", None),
+        None if kind.kind == MachineKind::Generator
+            && !matches!(view.state, MachineState::WaitsForInput | MachineState::NoFuel) =>
+        {
+            ("working", None)
+        }
         None if kind.kind == MachineKind::Generator => ("waiting", lacks(kind, inside)),
         None => ("waiting", missing()),
     };

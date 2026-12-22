@@ -93,7 +93,8 @@ enum {
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
     FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
-                          * What the bag can't hold waits in a parcel at the player's feet: FF_TAKE */
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
+                          * offer this to players before the server tells clients about parcels. */
 };
 
 /* What an exit of a sorter lets through. */

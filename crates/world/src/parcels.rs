@@ -52,6 +52,10 @@ impl World {
         let all: Vec<Stack> = sum.iter().map(|(&item, &amount)| Stack { item, amount }).collect();
         let mut rest = vec![];
         let bag = self.bag_with(who, |bag| bag.fill(&self.content, &all).map(|left| rest = left))?;
+        // From signing up for a raid hour on, nothing may be put where raiders can't get at it.
+        if !rest.is_empty() && self.raids().parts_locked(who.team) {
+            return Err(Refusal::Busy {});
+        }
         let parcel = if rest.is_empty() { None } else { Some(self.room_for_parcel(who.team)?) };
 
         self.set_bag(who, bag);
