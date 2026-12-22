@@ -3,8 +3,8 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots, Store,
-    Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE,
+    boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
+    Store, Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};

@@ -855,6 +855,10 @@ impl Content {
             if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
                 return e.wrong("speed_pct, power_pct or free_run_every is out of range");
             }
+            let plain = (part.speed_pct, part.power_pct, part.free_run_every, part.max_setting_pct) == (100, 100, 0, 0);
+            if usize::from(part.slot) == PART_SLOTS && !plain {
+                return e.wrong("a boost part has no effects of its own");
+            }
             e.done()?;
             parts.push(part);
         }

@@ -7,7 +7,9 @@ use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS};
+use ff_content::{
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
@@ -59,7 +61,10 @@ impl Grade {
 
 /// The part, if it fits this machine at all: from which tier on.
 pub fn fits(part: &SlotPart, slot: usize, machine: MachineId) -> Option<u8> {
-    part.fits.iter().find(|(m, _)| *m == machine && usize::from(part.slot) == slot.min(PART_SLOTS)).map(|(_, tier)| *tier)
+    part.fits
+        .iter()
+        .find(|(m, _)| *m == machine && usize::from(part.slot) == slot.min(PART_SLOTS))
+        .map(|(_, tier)| *tier)
 }
 
 /// How many speed parts are in.

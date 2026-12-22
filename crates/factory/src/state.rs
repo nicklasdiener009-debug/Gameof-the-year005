@@ -365,9 +365,11 @@ impl Site {
         works: bool,
         slots: &mut [Option<ItemId>],
         first: usize,
-    ) -> Result<(), Bad> {
+    ) -> Result<bool, Bad> {
+        let mut found = false;
         for (slot, inside) in (first..).zip(slots) {
             let Some(item) = Option::<ItemId>::get(r)? else { continue };
+            found = true;
             check(is_solid(content, item))?;
             match content.part(item).filter(|_| works).and_then(|p| fits(p, slot, id)) {
                 Some(_) => *inside = Some(item),
@@ -377,7 +379,7 @@ impl Site {
                 }
             }
         }
-        Ok(())
+        Ok(found)
     }
 
     fn read_boosts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
@@ -391,7 +393,9 @@ impl Site {
             let Kind::Machine(id) = self.nodes[n].kind else { return Err(Bad::Value) };
             let works = matches!(self.nodes[n].what, What::Works(_));
             let mut slots = self.nodes[n].parts;
-            self.read_slots(content, r, (n, id), works, &mut slots[PART_SLOTS..], PART_SLOTS)?;
+            let found = self.read_slots(content, r, (n, id), works, &mut slots[PART_SLOTS..], PART_SLOTS)?;
+            // One with nothing in them is never written.
+            check(found)?;
             self.nodes[n].parts = slots;
         }
         Ok(())
