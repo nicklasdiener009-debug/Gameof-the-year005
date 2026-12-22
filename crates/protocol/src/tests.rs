@@ -629,7 +629,7 @@ fn a_held_step_is_told_as_walked() {
     inbox.next_step();
     assert_eq!((inbox.done(), inbox.walked()), (5, 6));
     // Never more than half a second ahead.
-    (0..100).for_each(|_| drop(inbox.next_step()));
+    (0..100).for_each(|_| assert!(inbox.next_step().is_none()));
     assert_eq!(inbox.walked(), 5 + MoveInbox::MOST_HELD);
 }
 
