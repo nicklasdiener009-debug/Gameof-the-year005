@@ -19,7 +19,24 @@ struct FFFMenusPlay
 	float TakingAway = 0.f;
 };
 
+/// What the player can set. What isn't given isn't on the page, so leave out what does nothing yet.
+struct FFFMenusSettings
+{
+	/// Degrees from left to right: 70 to 120.
+	TOptional<double> View;
+	/// Percent: 20 to 400.
+	TOptional<double> Mouse;
+	/// Percent of the camera's movement while walking: 0 to 100.
+	TOptional<double> Camera;
+	TOptional<bool> UpsideDown;
+	/// What is written on the key of each action, such as "bag": "I". The actions are the
+	/// settings.key.* of crates/menus/text/settings.json.
+	TMap<FString, FString> Keys;
+};
+
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusOpen, bool);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSettings, const FFFMenusSettings&);
+DECLARE_MULTICAST_DELEGATE(FFFOnMenusLeave);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusHold, const FString&, const FString&);
 
 /// The screens and the display during play. All of it is drawn in crates/menus.
@@ -41,11 +58,13 @@ public:
 	/// Null when this world has none.
 	static AFFMenus* Of(const UWorld* World);
 
-	/// "build_menu", or "machine" about an entity.
+	/// "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", or about an entity
+	/// "machine" or "chest" (tanks too).
 	bool Show(const FString& Screen, uint64 About = 0);
 	void Hide();
 	bool IsOpen() const;
 	void SetPlay(const FFFMenusPlay& Play);
+	void SetSettings(const FFFMenusSettings& New);
 	/// Why something was refused, by its word in crates/api such as "no_room".
 	void Refuse(const FString& Why);
 
@@ -53,8 +72,15 @@ public:
 	FFFOnMenusOpen OnOpen;
 	/// Something to build was chosen: its kind ("machine", "structure", "line", ...) and its id.
 	FFFOnMenusHold OnHold;
+	/// The player changed something; this is all of it as it is now. Carry it out and keep it.
+	FFFOnMenusSettings OnSettings;
+	/// The player leaves the game.
+	FFFOnMenusLeave OnLeave;
 
 private:
+	void Hear(const FString& News);
+
+	FFFMenusSettings Settings;
 	TSharedPtr<SFFMenus> Widget;
 	/// Only its functions; the widget owns what is behind them.
 	TSharedPtr<FFFMenusLibrary> Library;

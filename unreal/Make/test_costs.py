@@ -1,0 +1,57 @@
+"""Tests of the measuring run that need no Unreal: python3 -m unittest -q test_costs, in this folder."""
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import costs
+
+HERE = Path(__file__).resolve().parent
+ABOUT = json.loads((HERE.parent / "Data/costs.json").read_text("utf-8"))
+
+
+def row(trial, ms, view="a"):
+    return {"view": view, "trial": trial, "frame_ms": str(ms), "game_ms": "1", "render_ms": "2", "rhi_ms": "1", "gpu_ms": str(ms), "calls": "900", "triangles": "2e6", "memory_mb": "2048", "left": "0"}
+
+
+class Costs(unittest.TestCase):
+    def test_every_place_has_a_plan(self):
+        with tempfile.TemporaryDirectory() as made:
+            (Path(made) / "brook").mkdir()
+            (Path(made) / "brook/stage.json").write_text(json.dumps({"views": [{"name": "brook", "eye": [1, 2, 3], "on": [0, 0, 0], "wide": 50.0}]}))
+            for name in ABOUT["places"]:
+                plan = costs.plan(ABOUT, name, Path(made))
+                self.assertEqual((plan["trials"][0]["name"], plan["trials"][-1]["name"]), (costs.NORMAL, costs.NORMAL))
+                self.assertEqual(sum(t["name"] != costs.NORMAL for t in plan["trials"]), sum(name in t.get("only", [name]) for t in ABOUT["trials"]))
+                # The engine writes them into a table with commas and into names of files.
+                for one in (*plan["trials"], *plan["views"]):
+                    self.assertRegex(one["name"], r"^[A-Za-z0-9 -]+$")
+            self.assertEqual(costs.plan(ABOUT, "brook", Path(made))["views"][0]["eye"], [-300, 100, 200])
+
+    def test_a_group_after_a_single_setting_is_refused(self):
+        wrong = dict(ABOUT, trials=[{"name": "a", "set": {"r.Nanite": 0}}, {"name": "b", "set": {"sg.ShadowQuality": 0}}])
+        with self.assertRaises(ValueError):
+            costs.plan(wrong, "yard", Path())
+
+    def test_the_yard_is_where_the_game_has_it(self):
+        said = (HERE.parent / "Source/FFLink/Public/FFPlace.h").read_text("utf-8")
+        found = re.search(r"Yard\(\) \{ return FromMillimetres\((\d+), (\d+), (\d+)\)", said)
+        self.assertEqual(tuple(int(n) / 1000 for n in found.groups()), costs.YARD)
+
+    def test_a_computer_that_warms_up_does_not_blame_the_trials(self):
+        rows = [row("normal", 10), row("x", 9), row("normal", 12), row("y", 13), row("normal", 14)]
+        found = costs.saved(rows)["a"]
+        self.assertEqual(found["trials"], [("x", 9.0, 2.0), ("y", 13.0, 0.0)])
+        self.assertEqual((found["normal"], found["from"], found["to"]), (12, 10, 14))
+        self.assertIn("maybe chance", costs.table(rows))
+
+    def test_a_crash_leaves_what_was_measured(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "costs.csv"
+            file.write_text("view,trial,frame_ms,game_ms,render_ms,rhi_ms,gpu_ms,calls,triangles,memory_mb,left\na,normal,10,1,2,1,9,5,6,100,0\na,x,8,1", "utf-8")
+            self.assertEqual(len(costs.read(file)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

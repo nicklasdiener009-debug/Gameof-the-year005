@@ -9,7 +9,7 @@ public class FFMenus : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "RHI", "RenderCore", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore" });
 
 		// Always from this checkout: the one that FF_CORE names may have no menus.
 		string Header = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../crates/menus/include"));

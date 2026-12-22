@@ -30,14 +30,14 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Routes | SetRoute, AssignCart |
 | Progress | Deliver, BuyUnlock, Trade |
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
-| Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
+| Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, Cross {raid}, Exit |
 | Trips | Depart {place, items}, Exit |
 | Riding | Mount, Dismount |
 
 | From the server | Commands |
 |---|---|
 | Session | Started {epoch, build, content hash}, Join, Leave |
-| Clock | RaidOpens {match, raiders, defenders}, RaidCloses {match}, RoundEnds |
+| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
 
 Commands say what a player wants, never what happens. There is none that names a result such as "I now have 5 bars" or "I hit player 3". Each is checked against reach, ownership, cost and room, and answered with done or a refusal code.
@@ -205,7 +205,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 **Raid hours**
 
-- `SignUp {hour}` counts for the whole team*, and can be taken back until sign-up closes, 5 minutes* before the hour. A team that did not sign up can't be raided from another world.
+- `SignUp {hour}` is one member's yes. When half of the active members* agree and are online as sign-up closes, 5 minutes* before the hour, the whole team is bound. Until then each can take their own yes back. A team that did not sign up can't be raided from another world.
 - When sign-up closes, each world sends the lobby its teams: team id, stage, strength, players online, content hash. Nothing about bases or stocks.
 - The lobby matches single teams of different worlds at the same stage and of similar strength*, not the same two again within a week*. No fitting partner: no raid this hour, and the team is told.
 - A match has an id and both worlds must confirm it; otherwise both teams go back to waiting for another match. Repeating a message changes nothing. The lobby states start and end in real time, and each server turns them into the logged commands RaidOpens and RaidCloses. A server that is down at the start has the raid called off. One that goes down in between comes back within the same hour or the raid ends for both.

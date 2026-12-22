@@ -2,7 +2,7 @@
 import { ticks, apart } from './rules.mjs';
 export function rng(seed) { let a = seed >>> 0; const f = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   f.g = () => Math.sqrt(-2 * Math.log(1 - f())) * Math.cos(6.283185307 * f()); return f; }
-const IDLE = { guard: false, gdir: 0, act: null, kind: 'strike', dir: 0 };
+const IDLE = { beat: false, guard: false, gdir: 0, act: null, kind: 'strike', dir: 0 };
 /** style: normal, or one of the one-trick fighters */
 export function bot(D, skill, style, r) {
   const lerp = (a, b) => a + (b - a) * skill;
@@ -20,14 +20,12 @@ export function bot(D, skill, style, r) {
         if (foe.mode === 'strike') { m.seen.push(foe.dir); if (m.seen.length > 3) m.seen.shift(); }
         const habit = m.seen.length === 3 && m.seen.every(d => apart(d, foe.dir) <= 25); // an enemy who always comes from one side is expected
         const wrong = !habit && r() < lerp(0.10, 0.02);
-        m.plan = { ready: t + (known || habit ? ticks(lerp(260, 190)) : react()), dir: foe.dir, gdir: (foe.dir + (wrong ? 120 : err) + 360) % 360, strike: foe.mode === 'strike', contact: t + foe.contactIn, parry: r() < (style === 'parry' ? 1 : style === 'guard' ? 0 : lerp(0.1, 0.55)), late: Math.round(r.g() * ticks(lerp(85, 40))) };
+        m.plan = { ready: t + (known || habit ? ticks(lerp(260, 190)) : react()), dir: foe.dir, gdir: (foe.dir + (wrong ? 120 : err) + 360) % 360, strike: foe.mode === 'strike', contact: t + foe.contactIn, parry: r() < (style === 'parry' ? 1 : style === 'guard' || style === 'early' ? 0 : lerp(0.1, 0.55)), late: Math.round(r.g() * ticks(lerp(85, 40))) };
       } else m.plan = null; }
     const p = m.plan;
     const wantGuard = () => { if (style === 'never') return false;
       if (style === 'tap') { m.tap++; const c = m.tap % 24; if (p && t >= p.ready) m.gdir = p.gdir; return c < 12; }
       if (!p || t < p.ready) return style === 'guard' || me.guard && !!p;
-      if (p.parry && p.strike) return t >= p.contact - ticks(D.guard.parry_ms * 0.6) + p.late;
-      if (p.parry) return false;
       m.gdir = p.gdir; return true; };
     if (p && t >= p.ready) m.gdir = p.gdir;
     // --- attacking
@@ -50,7 +48,7 @@ export function bot(D, skill, style, r) {
     if (foe.mode === 'open' && (style !== 'guard') && r() < lerp(0.10, 0.35)) { if (begin(true)) return out; }
     if (me.answer && r() < lerp(0.10, 0.35) && style !== 'guard') { if (begin(true)) return out; }
     if (style === 'counter' && foe.mode === 'strike' && t >= p.ready) { if (begin(true)) return out; }
-    if (threat && style !== 'never') { out.guard = wantGuard(); out.gdir = m.gdir; return out; }
+    if (threat && style !== 'never') { out.guard = wantGuard(); out.gdir = m.gdir; if (p?.parry && p.strike && t >= p.ready && !p.beat && t >= p.contact - Math.round(ticks(D.guard.parry_ms) / 2) + p.late) { p.beat = true; out.beat = me.guard; } return out; }
     if (style === 'guard') { out.guard = me.stam > 3000; out.gdir = m.gdir; return out; }
     if (style === 'parry') return out;
     if (style === 'clock' && me.life > foe.life) return out;
