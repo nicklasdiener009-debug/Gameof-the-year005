@@ -39,6 +39,7 @@ pub struct Event {
     pub step: u32,
     pub place: V3,
     pub way: V3,
+    /// Hundredths of a point; for new breath the life that came back.
     pub damage: i64,
 }
 
@@ -237,8 +238,25 @@ impl Fight {
         blows.sort_by_key(|b| b.at);
         let mut settled = vec![];
         let wait_of = |s: &Self, b: &Blow| s.delay(rules, b.by).max(s.delay(rules, b.on)) + rules.net.jitter_steps;
-        let still_open: Vec<(u32, usize)> =
-            blows.iter().filter(|b| i64::from(self.step - b.at) < wait_of(self, b)).map(|b| (b.at, b.on)).collect();
+        let still_open: Vec<(u32, usize)> = {
+            // too young, or held up by one that is, or by an earlier one that is held up itself
+            let mut held_up: Vec<bool> = blows.iter().map(|b| i64::from(self.step - b.at) < wait_of(self, b)).collect();
+            loop {
+                let holds = |e: &Blow, b: &Blow| {
+                    e.at < b.at && (e.on == b.by || e.on == b.on || e.by == b.on) || e.at == b.at && e.on == b.by
+                };
+                let more: Vec<bool> = blows
+                    .iter()
+                    .zip(&held_up)
+                    .map(|(b, held)| *held || blows.iter().zip(&held_up).any(|(e, held)| *held && holds(e, b)))
+                    .collect();
+                if more == held_up {
+                    break;
+                }
+                held_up = more
+            }
+            blows.iter().zip(held_up).filter(|(_, held)| *held).map(|(b, _)| (b.at, b.on)).collect()
+        };
         let mut breaths: Vec<Event> = vec![];
         for mut b in blows {
             // new breath comes before a later blow, and after all of the same step
@@ -341,7 +359,7 @@ impl Fight {
         if f.alive {
             let whole = rules.life * 1000;
             let life = (f.life + whole * rules.breath.life_pct / 100).min(whole);
-            events.push(Event { damage: life - f.life, ..breath });
+            events.push(Event { damage: (life - f.life) / 10, ..breath });
             f.life = life;
             f.stamina = (f.stamina + 1000 * rules.breath.stamina_pct).min(100_000);
         }

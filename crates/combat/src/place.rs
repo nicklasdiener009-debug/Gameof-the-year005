@@ -66,15 +66,23 @@ impl Field {
             let at = self.stands(f).0;
             let area = Box3 { low: at.plus(Pos::new(-room.x, -1000, -room.z)), high: at.plus(room) };
             solids.solids(&area, &mut |solid| {
-                found.insert(self.wall(solid));
+                found.extend(self.wall(solid));
             });
         }
         found.into_iter().collect()
     }
-    fn wall(&self, solid: &Box3) -> Wall {
+    /// Only the part near the fight, and nothing for a box without any room in it.
+    fn wall(&self, solid: &Box3) -> Option<Wall> {
         let (low, high) = (self.away(solid.low), self.away(solid.high));
         let up = |y: i32| (i64::from(y) - i64::from(self.middle.y)) * MM;
-        Wall { low: v(-high.0 * MM, up(solid.low.y), low.1 * MM), high: v(-low.0 * MM, up(solid.high.y), high.1 * MM) }
+        let cut = |p: V3| {
+            let near = |p: i64| p.clamp(-20_000 * MM, 20_000 * MM);
+            v(near(p.x), near(p.y), near(p.z))
+        };
+        let low_corner = cut(v(-high.0 * MM, up(solid.low.y), low.1 * MM));
+        let high_corner = cut(v(-low.0 * MM, up(solid.high.y), high.1 * MM));
+        let room = high_corner - low_corner;
+        (room.x > 0 && room.y > 0 && room.z > 0).then_some(Wall { low: low_corner, high: high_corner })
     }
     /// The angle of a fight for a turn of the world.
     pub fn angle(looks: u16) -> i64 {

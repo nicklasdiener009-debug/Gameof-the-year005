@@ -408,7 +408,7 @@ fn same_start_same_fight() {
             .iter()
             .fold(sum, |sum, n| sum.wrapping_mul(1_000_003).wrapping_add(*n as u64))
     });
-    assert_eq!((seen.len(), sum), (16, 9_849_863_693_955_726_596));
+    assert_eq!((seen.len(), sum), (16, 9_849_863_693_955_704_996));
 }
 
 /// A guard counts when it is up on the defender's own screen, also when the server heard of it late.
@@ -1447,7 +1447,7 @@ fn striking_an_enemy_down_gives_new_breath() {
         (fight.fighters[0].life, fight.fighters[0].health[3]) = (life, 700);
         let events = strikes(&r, &mut fight, &[(70, 0), (1000, 0)], 160, None);
         let breath: Vec<_> = events.iter().filter(|e| e.what == What::Breath).collect();
-        assert_eq!(breath.iter().map(|e| (e.by, e.who, e.damage)).collect::<Vec<_>>(), [(0, Some(0), back)]);
+        assert_eq!(breath.iter().map(|e| (e.by, e.who, e.damage)).collect::<Vec<_>>(), [(0, Some(0), back / 10)]);
         assert_eq!((fight.fighters[0].life, fight.fighters[0].health[3]), (life + back, 700));
     }
     // 0 strikes 1 down; 2 stands behind 0 and strikes `later` steps after that. Either may be slow.
@@ -1552,4 +1552,146 @@ fn walls_of_the_world_lie_right_in_a_fight() {
     assert!(field.put(&mut f, field.middle, 0));
     let walls = field.walls(&built, &[f, f]);
     assert_eq!(walls, [Wall { low: v(-2200, 0, 700).mul(MM, 1), high: v(-1800, 3000, 1300).mul(MM, 1) }]);
+}
+
+/// Whoever is struck down in the same step gets no new breath, also when a slow third player holds up that blow.
+#[test]
+fn a_slow_third_player_does_not_save_the_fallen() {
+    let r = rules();
+    for slow in [0, 12] {
+        let mut fight = Fight::default();
+        for (k, team) in [0, 1, 1, 0].into_iter().enumerate() {
+            fight.join(stands(&r, team, k as i64 * 3000, 0, 0));
+        }
+        let input = |n: u32| {
+            [0, 0, 0, slow].map(|late| Input {
+                seen: n.saturating_sub(late),
+                yaw: 10_000,
+                pitch: 55_000,
+                ..Input::default()
+            })
+        };
+        (1..=100).for_each(|n| drop(fight.step(&r, &[], &input(n))));
+        (fight.fighters[0].life, fight.fighters[1].life) = (1000, 1);
+        let blow = |at, by, on| Blow {
+            at,
+            by,
+            on,
+            place: V3::default(),
+            way: v(0, 0, Q),
+            part: 1,
+            damage: 100,
+            stood: (0, 0),
+            side: 0,
+            stab: false,
+            met: true,
+            reaches: true,
+            verdict: None,
+        };
+        // 3 grazes 2; a step later 0 fells 1, and 2 fells 0 in the same step
+        fight.blows = vec![blow(99, 3, 2), blow(100, 0, 1), blow(100, 2, 0)];
+        for n in 101..=130 {
+            for e in fight.step(&r, &[], &input(n)) {
+                assert!(e.what != What::Breath || e.by == 2, "{slow}: {e:?}");
+            }
+        }
+        assert_eq!(fight.fighters.iter().map(|f| f.alive).collect::<Vec<_>>(), [false, false, true, true], "{slow}");
+    }
+}
+
+/// What the first strike of 0 comes to while both are held where they stand.
+fn strike_past(r: &Rules, two: [Fighter; 2], side: i64, other: Input, walls: &[Wall]) -> Option<Kind> {
+    let (mut f, mut pairs) = (two.to_vec(), Pairs::default());
+    for n in 0..110 {
+        for (g, start) in f.iter_mut().zip(two) {
+            (g.x, g.z) = (start.x, start.z)
+        }
+        let (yaw, pitch) = hand(side);
+        let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+        let mut out = vec![];
+        step(r, &mut f, &mut pairs, &[Input { yaw, pitch, buttons, ..Input::default() }, other], None, walls, &mut out);
+        if let Some(c) = out.iter().find(|c| c.by == 0 && matches!(c.kind, Kind::Hit | Kind::Wall | Kind::Block)) {
+            return Some(c.kind);
+        }
+    }
+    None
+}
+
+/// A blade held into a post between the two doesn't protect from a strike that comes round it.
+#[test]
+fn a_blade_in_the_wall_is_no_shield() {
+    let r = rules();
+    let relaxed = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
+    let mut hits = 0;
+    for thick in [50, 200] {
+        for x in (-300..=300).step_by(60) {
+            let half = thick / 2;
+            let post = [Wall { low: v(x - half, 0, -half).mul(MM, 1), high: v(x + half, 3000, half).mul(MM, 1) }];
+            let two = [stands(&r, 0, 0, -400 - half, 0), stands(&r, 1, 0, 400 + half, 180_000)];
+            if !crate::walls::between(&r, &post, &two[0], &two[1]) {
+                continue;
+            }
+            for side in (-165_000..=180_000).step_by(15_000) {
+                if strike_past(&r, two, side, relaxed, &post) != Some(Kind::Hit) {
+                    continue;
+                }
+                hits += 1;
+                for yaw in [-40_000, 0, 40_000] {
+                    let hidden = Input { yaw, pitch: 20_000, ..relaxed };
+                    assert!(strike_past(&r, two, side, hidden, &post).is_some(), "{thick} {x} {side} {yaw}");
+                }
+            }
+        }
+    }
+    assert!(hits > 15, "{hits}");
+}
+
+/// Two strikes at the same time don't crash together through a closed wall, however thin.
+#[test]
+fn strikes_do_not_meet_through_a_wall() {
+    let r = rules();
+    for thick in [20, 50, 100, 200, 250] {
+        let wall = [Wall { low: v(-20_000, 0, 0).mul(MM, 1), high: v(20_000, 3000, thick).mul(MM, 1) }];
+        for (near, far) in [(300, 300), (300, 400), (400, 300)] {
+            for side in (-180_000..180_000).step_by(15_000) {
+                let mut f = vec![stands(&r, 0, 0, -near, 0), stands(&r, 1, 0, thick + far, 180_000)];
+                let mut pairs = Pairs::default();
+                for n in 0..100 {
+                    let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                    let strike = |side: i64, face: i32| {
+                        let (yaw, pitch) = hand(side);
+                        Input { yaw, pitch, buttons, face, ..Input::default() }
+                    };
+                    let mut out = vec![];
+                    step(&r, &mut f, &mut pairs, &[strike(side, 0), strike(-side, 180_000)], None, &wall, &mut out);
+                    assert!(out.iter().all(|c| c.kind == Kind::Wall), "{thick} {near} {far} {side} {n}: {out:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Striking a wall on purpose is no quicker way back to the guard than missing, and leaves the same opening.
+#[test]
+fn a_wall_is_no_way_out_of_a_strike() {
+    let r = rules();
+    let wall = [Wall { low: v(400, 0, -9000).mul(MM, 1), high: v(600, 3000, 9000).mul(MM, 1) }];
+    let play = |walls: &[Wall]| {
+        let (mut f, mut pairs) = (vec![stands(&r, 0, 0, 0, 0)], Pairs::default());
+        let (mut open, mut free, mut met, mut struck) = (0, None, false, false);
+        for n in 0..150 {
+            let (yaw, pitch) = hand(90_000);
+            struck |= f[0].phase == SWING;
+            let buttons = if (30..34).contains(&n) { POWER } else { 0 } | if struck { BRACE } else { 0 };
+            let mut out = vec![];
+            step(&r, &mut f, &mut pairs, &[Input { yaw, pitch, buttons, ..Input::default() }], None, walls, &mut out);
+            met |= out.iter().any(|c| c.kind == Kind::Wall);
+            open += i32::from(f[0].is_open());
+            free = free.or((struck && f[0].phase == FREE).then_some(n));
+        }
+        (open, free, met)
+    };
+    let (miss, wall) = (play(&[]), play(&wall));
+    assert!(!miss.2 && wall.2 && miss.1.is_some());
+    assert_eq!((miss.0, miss.1), (wall.0, wall.1));
 }

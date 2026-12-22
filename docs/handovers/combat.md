@@ -15,7 +15,7 @@
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 
-Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; a fight in the open world takes its rules from `Field::rules`, which has 190 m. Slopes and steps are still unknown to a fight: everybody stands at the height of the middle.
+Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; a fight in the open world takes its rules from `Field::rules`, which has 190 m. Slopes and steps are still unknown to a fight: everybody stands at the height of the middle. So call `Field::walls` only where the floor is level: a floor more than 500 mm above the middle would push people off like a wall. This has to be solved before fights on stairs or upper floors.
 
 `same_start_same_fight` holds a sum over a whole fight. If you changed a rule or a number on purpose, put in the new one. If you didn't, something else is wrong.
 

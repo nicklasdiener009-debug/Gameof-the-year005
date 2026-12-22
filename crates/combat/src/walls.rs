@@ -10,9 +10,11 @@ pub struct Wall {
     pub high: V3,
 }
 
-/// Feet step over what is lower, and a head passes under what begins higher.
-const STEP: i64 = 400 * MM;
+/// Feet step over what is lower, as in walking, and a head passes under what begins higher.
+const STEP: i64 = 500 * MM;
 const HEAD: i64 = 1800 * MM;
+/// No blade reaches higher.
+const TOP: i64 = 3200 * MM;
 /// The skin of a wall, so that standing or striking along it is not yet touching it.
 const SKIN: i64 = 40 * MM;
 /// Parts of a line.
@@ -21,13 +23,21 @@ const ONE: i64 = 1 << 20;
 impl Wall {
     /// Where the line from `a` to `b` first enters the wall. Its outer skin doesn't count.
     pub fn enters(&self, a: V3, b: V3) -> Option<V3> {
+        self.meets(a, b, SKIN)
+    }
+    /// Does the line go through any part of the wall?
+    pub(crate) fn crosses(&self, a: V3, b: V3) -> bool {
+        self.meets(a, b, 0).is_some()
+    }
+    fn meets(&self, a: V3, b: V3, skin: i64) -> Option<V3> {
         let (mut first, mut last) = (0, ONE);
         for (a, b, low, high) in [
-            (a.x, b.x, self.low.x, self.high.x),
+            // the height first: most of what doesn't matter lies above or below
             (a.y, b.y, self.low.y, self.high.y),
+            (a.x, b.x, self.low.x, self.high.x),
             (a.z, b.z, self.low.z, self.high.z),
         ] {
-            let skin = SKIN.min((high - low) / 4);
+            let skin = skin.min((high - low) / 4);
             let (low, high) = (low + skin, high - skin);
             let d = b - a;
             if d == 0 {
@@ -51,6 +61,8 @@ impl Wall {
         let inside = |p: i64, low: i64, high: i64| p > low - half && p < high + half;
         if self.high.y <= STEP
             || self.low.y >= HEAD
+            || self.low.x > self.high.x
+            || self.low.z > self.high.z
             || !inside(f.x, self.low.x, self.high.x)
             || !inside(f.z, self.low.z, self.high.z)
         {
@@ -85,7 +97,11 @@ impl Wall {
 /// The walls that somebody at this place can touch.
 pub(crate) fn around(walls: &[Wall], f: &Fighter, room: i64) -> Vec<Wall> {
     let near = |p: i64, low: i64, high: i64| p > low - room && p < high + room;
-    walls.iter().filter(|w| near(f.x, w.low.x, w.high.x) && near(f.z, w.low.z, w.high.z)).copied().collect()
+    walls
+        .iter()
+        .filter(|w| w.low.y < TOP && near(f.x, w.low.x, w.high.x) && near(f.z, w.low.z, w.high.z))
+        .copied()
+        .collect()
 }
 /// Keeps a body out of the walls. Twice, because leaving one may lead into the next in a corner.
 pub(crate) fn keep_out(r: &Rules, walls: &[Wall], f: &mut Fighter) {
