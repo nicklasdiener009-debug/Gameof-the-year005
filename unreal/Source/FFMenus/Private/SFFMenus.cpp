@@ -104,10 +104,6 @@ void SFFMenus::Tick(const FGeometry& Geometry, const double Now, const float Del
 
 	const bool bWas = bOpen;
 	bOpen = Picture->open != 0;
-	if (!bOpen)
-	{
-		Catching.Reset();
-	}
 	if (bOpen != bWas)
 	{
 		SetVisibility(bOpen ? EVisibility::Visible : EVisibility::HitTestInvisible);
@@ -245,21 +241,7 @@ void SFFMenus::OnMouseLeave(const FPointerEvent& Event)
 
 bool SFFMenus::Catch(const FKey& Key)
 {
-	if (Catching.IsEmpty() || !bOpen)
-	{
-		return false;
-	}
-	const FString Action = MoveTemp(Catching);
-	Catching.Reset();
-	if (Key == EKeys::Escape)
-	{
-		return false;
-	}
-	if (OnKey)
-	{
-		OnKey(Action, Key);
-	}
-	return true;
+	return bOpen && Library->pressed(Running, TCHAR_TO_UTF8(*Key.ToString())) != 0;
 }
 
 FReply SFFMenus::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
@@ -301,7 +283,7 @@ FReply SFFMenus::Key(const FKeyEvent& Event, bool bDown)
 
 FReply SFFMenus::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-	if (Catch(Event.GetKey()))
+	if (!Event.IsRepeat() && Catch(Event.GetKey()))
 	{
 		return FReply::Handled();
 	}
