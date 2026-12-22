@@ -7,7 +7,7 @@ use common::raw::{hello, Raw as Cheat};
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, Wire};
-use ff_net::Channel;
+use ff_net::{Channel, Connection, Limits};
 use ff_protocol::{Answer, ClientMessage, Move, Numbered, ServerMessage};
 use ff_server::Options;
 
@@ -354,7 +354,7 @@ fn silent_strangers_lock_nobody_out() {
     // Each says it once, and not all in the same moment.
     let mut there = [false; 3];
     s.until(5, "silent ones", |_| {
-        there.iter_mut().zip(&mut silent).for_each(|(t, c)| *t |= c.poll().contains(&Event::Connected));
+        there.iter_mut().zip(&mut silent).for_each(|(t, c)| *t |= c.poll().contains(&ff_net::Event::Connected));
         there == [true; 3]
     });
     let start = std::time::Instant::now();

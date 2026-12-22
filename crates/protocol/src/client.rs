@@ -122,7 +122,7 @@ impl ClientMessage {
             Self::Swings { list } => {
                 (1..=LAST_MOVES).contains(&list.len())
                     && rising(list.iter().map(|s| s.number))
-                    && list.iter().all(|s| s.right > i8::MIN && s.forward > i8::MIN)
+                    && list.iter().all(Swing::possible)
             }
             Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} => true,
         }

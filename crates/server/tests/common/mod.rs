@@ -55,6 +55,12 @@ pub fn open() -> Options {
 pub struct Folder(pub PathBuf);
 
 impl Folder {
+    /// How much is in it.
+    pub fn bytes(&self) -> u64 {
+        let files = std::fs::read_dir(&self.0).unwrap().filter_map(|f| f.ok()?.metadata().ok());
+        files.filter(|m| m.is_file()).map(|m| m.len()).sum()
+    }
+
     pub fn new(name: &str) -> Self {
         let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);

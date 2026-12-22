@@ -1,9 +1,7 @@
 //! A fight through the server: two players, each on their own connection, and what both are told about it.
 
-mod common;
-
-use common::raw::Raw;
-use common::*;
+use crate::common::raw::Raw;
+use crate::common::*;
 use ff_api::*;
 use ff_combat::{Field, Fighter, BRACE, POWER};
 use ff_protocol::{Answer, Blade, ClientMessage, Doing, OwnFighter, ServerMessage, Swing, LAST_MOVES};
@@ -92,7 +90,10 @@ fn duel(name: &str) -> (Stage, Sword, Sword) {
 #[test]
 fn a_duel_through_the_server() {
     let (mut s, mut a, mut b) = duel("duel");
-    assert_eq!((a.raw.answer(1), b.raw.answer(1)), (Some(Answer::Done {}), Some(Answer::Done {})));
+    for one in [&mut a, &mut b] {
+        one.raw.until(&mut s, "answer", |r| r.answer(1).is_some());
+        assert_eq!(one.raw.answer(1), Some(Answer::Done {}));
+    }
 
     // What each is told is what is so: all of the own fighter, and what can be seen of the other.
     let (mut same, mut wound_up) = (0, false);
@@ -121,11 +122,18 @@ fn a_duel_through_the_server() {
     let (life, lies) = b.health().unwrap();
     assert!((1..100).contains(&life) && lies.is_none() && a.health().is_none(), "{life}");
 
-    // A server that ended without a word knows it all again.
-    let before = s.world_hash();
-    s.server.take().unwrap().stop().unwrap();
+    // A server that ended without a word knows it all again: the swords, the wounds and every blow under way.
+    while !s.server().game().world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
+        s.frame();
+    }
+    let fights = |s: &Stage| {
+        let all = ff_save::State::sections(s.server().game());
+        all.into_iter().find(|section| section.id == 10).unwrap().bytes
+    };
+    let before = fights(&s);
+    drop(s.server.take());
     s.start(Options { new: None, ..open() });
-    assert_eq!(s.world_hash(), before);
+    assert!(fights(&s) == before && s.server().game().world.fights().is_armed(a.id));
 }
 
 /// A guard that is held against the blow reaches the server and holds.
@@ -156,4 +164,43 @@ fn without_a_sword_one_walks() {
     }
     assert!(at(&s, a.id).distance(at(&s, b.id)) + 300 < start || start < 1300);
     assert!(s.server().game().world.fights().groups().is_empty() && a.told().is_none());
+}
+
+/// Somebody who sends hundreds of swings a second fights no faster than anybody else, and the log grows no faster.
+#[test]
+fn a_flood_of_swings_is_one_a_step() {
+    let mut s = Stage::new("flood", FAST);
+    let (mut a, b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    a.raw.command(1, PlayerCommand::Draw {});
+    a.raw.until(&mut s, "a sword", |r| r.answer(1).is_some());
+    let at = |s: &Stage| s.server().game().world.players().get(a.id).unwrap().pos;
+    let (start, from, before) = (at(&s), s.server().game().world.step(), s.folder.bytes());
+    let mut number = 0;
+    for _ in 0..240 {
+        // more than this, and the connection is ended
+        for _ in 0..3 {
+            let list = (1..=LAST_MOVES as u32).map(|n| Swing {
+                number: number + n,
+                seen: u64::from(number),
+                yaw: number as i32,
+                pitch: 0,
+                turn: 32_768,
+                reach: 0,
+                buttons: 0,
+                right: 0,
+                forward: 127,
+            });
+            a.raw.say(&ClientMessage::Swings { list: list.collect() });
+            number += LAST_MOVES as u32;
+        }
+        s.frame();
+        a.raw.poll();
+    }
+    let steps = s.server().game().world.step() - from;
+    let gone = at(&s).distance(start);
+    assert!(gone > 1000 && gone <= steps * 116, "{gone} mm in {steps} steps");
+    // one entry has about 30 bytes, and every step a few for itself
+    let grown = s.folder.bytes() - before;
+    assert!(grown < steps * 60, "{grown} bytes in {steps} steps");
+    assert!(!a.raw.over && b.told().is_none());
 }

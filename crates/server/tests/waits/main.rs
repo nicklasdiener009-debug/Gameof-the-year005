@@ -9,5 +9,6 @@ mod doorways;
 mod in_order;
 mod picture;
 mod riding;
+mod swords;
 mod together;
 mod wagons;

@@ -371,6 +371,10 @@ fn limits_hold_in_both_directions() {
         ClientMessage::Swings { list: vec![swing(2), swing(1)] },
         ClientMessage::Swings { list: (1..=7).map(swing).collect() },
         ClientMessage::Swings { list: vec![Swing { forward: -128, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { yaw: 180_001, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { pitch: i32::MIN, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { reach: 2, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { buttons: 8, ..swing(1) }] },
     ];
     for message in bad {
         assert!(message.encode().is_err(), "{message:?}");
@@ -405,11 +409,11 @@ fn the_largest_values_fit() {
     let s = Swing {
         number: 0,
         seen: u64::MAX,
-        yaw: i32::MIN,
-        pitch: i32::MIN,
+        yaw: -180_000,
+        pitch: -180_000,
         turn: u16::MAX,
-        reach: i8::MIN,
-        buttons: u8::MAX,
+        reach: -1,
+        buttons: 7,
         right: -127,
         forward: -127,
     };

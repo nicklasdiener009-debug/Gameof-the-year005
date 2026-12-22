@@ -31,6 +31,17 @@ wire_struct! {
 }
 
 impl Swing {
+    /// Nothing else can come from the real client. What a fighter can really do is decided by the fight.
+    pub(crate) fn possible(&self) -> bool {
+        let angle = |a: i32| (-180_000..=180_000).contains(&a);
+        angle(self.yaw)
+            && angle(self.pitch)
+            && (-1..=1).contains(&self.reach)
+            && self.buttons < 8
+            && self.right > i8::MIN
+            && self.forward > i8::MIN
+    }
+
     /// What the simulation gets. Somebody without a sword in the hand walks: the client can't know at which step the
     /// server has put it away.
     pub fn command(&self, armed: bool) -> PlayerCommand {
