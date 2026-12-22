@@ -1,16 +1,14 @@
 {
-	"about": "The fixed walk along the first line, to film and to compare. Metres from the yard's middle: x east, y up, z south.",
-	"seconds": 30,
-	"pictures": [0, 4, 8, 13.5, 17.5, 22, 26, 29.9],
+	"about": "The fixed walk through the yard, from the ore to the bars, to film and to compare. Metres from the yard's middle: x east, y up, z south.",
+	"seconds": 24,
+	"pictures": [0, 4, 8, 12, 16, 20, 23.9],
 	"way": [
 		{ "at": 0, "feet": [-1.6, 0, 13.6], "eyes_on": [-1, 2.6, -3] },
-		{ "at": 3.5, "feet": [1.5, 0, 19.5], "eyes_on": [8, 2.6, 26] },
-		{ "at": 7, "feet": [4.6, 0, 23.2], "eyes_on": [8.6, 1.4, 27.6] },
-		{ "at": 10.5, "feet": [1.6, 0, 30.5], "eyes_on": [5, 2.4, 35.5] },
-		{ "at": 13.5, "feet": [6, 0, 39.6], "eyes_on": [12.8, 1, 36] },
-		{ "at": 17.5, "feet": [14.8, 0, 40.6], "eyes_on": [16.9, 1.2, 34] },
-		{ "at": 21.5, "feet": [20.2, 0, 40.8], "eyes_on": [22.4, 1.1, 36] },
-		{ "at": 25.5, "feet": [25, 0, 41.2], "eyes_on": [25.4, 1.3, 34] },
-		{ "at": 30, "feet": [27.2, 0, 43], "eyes_on": [14, 3.6, 26] }
+		{ "at": 4, "feet": [3.2, 0, 8.6], "eyes_on": [-2, 1.1, 5.4] },
+		{ "at": 8, "feet": [-0.6, 0, 7.4], "eyes_on": [-6, 1.2, 0.4] },
+		{ "at": 12, "feet": [-1.2, 0, 3.8], "eyes_on": [-7.6, 1.3, -2.8] },
+		{ "at": 16, "feet": [0.8, 0, 3.7], "eyes_on": [3.2, 1.2, 0.8] },
+		{ "at": 20, "feet": [6.6, 0, 3.4], "eyes_on": [8.6, 3, -2.4] },
+		{ "at": 24, "feet": [10, 0, 9.4], "eyes_on": [2, 3.2, -4] }
 	]
 }

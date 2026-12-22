@@ -139,6 +139,10 @@ def settle(name, mesh):
     settings.set_editor_property("generate_lightmap_u_vs", False)
     settings.set_editor_property("recompute_normals", False)
     meshes.set_lod_build_settings(mesh, 0, settings)
+    # The import turns Nanite on, which can't draw anything see-through.
+    nanite = mesh.get_editor_property("nanite_settings")
+    nanite.set_editor_property("enabled", not name.startswith("fx_"))
+    meshes.set_nanite_settings(mesh, nanite, True)
     if meshes.get_num_uv_channels(mesh, 0) != 3:
         fail(f"{name}: {meshes.get_num_uv_channels(mesh, 0)} sets of coordinates instead of 3")
 

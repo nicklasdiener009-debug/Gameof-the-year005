@@ -14,16 +14,16 @@ constexpr float BeltLong = 11.f;
 constexpr float BeltSpeed = 1.2f;
 constexpr float GoodsApart = 0.6f;
 
-struct FKey
+struct FBatchKey
 {
 	uint32 Kind, Model;
 	int32 East, North;
 
-	bool operator==(const FKey& O) const
+	bool operator==(const FBatchKey& O) const
 	{
 		return Kind == O.Kind && Model == O.Model && East == O.East && North == O.North;
 	}
-	friend uint32 GetTypeHash(const FKey& K)
+	friend uint32 GetTypeHash(const FBatchKey& K)
 	{
 		return HashCombine(HashCombine(K.Kind, K.Model), HashCombine(uint32(K.East), uint32(K.North)));
 	}
@@ -62,10 +62,10 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 	// Everything that stands comes once.
 	if (Time <= Step)
 	{
-		TMap<FKey, TArray<FfRow>> Found;
+		TMap<FBatchKey, TArray<FfRow>> Found;
 		const auto Add = [&Found](uint32 Kind, uint32 Model, const FVector3f& At, const FVector4f& Data)
 		{
-			const FKey Key{Kind, Model, FMath::FloorToInt32(At.X / Square), FMath::FloorToInt32(At.Z / Square)};
+			const FBatchKey Key{Kind, Model, FMath::FloorToInt32(At.X / Square), FMath::FloorToInt32(At.Z / Square)};
 			const FfRow Row = {{At.X, At.Y, At.Z}, 0.f, 0.f, 1.f, {Data.X, Data.Y, Data.Z, Data.W}};
 			Found.FindOrAdd(Key).Add(Row);
 		};
@@ -86,9 +86,9 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 				Add(FF_DRAW_BELT, Belt, At + FVector3f(0.f, 1.f, 2.5f + Piece), FVector4f(Phase, BeltSpeed / 4.f, 0.f, 0.f));
 			}
 		}
-		for (const TPair<FKey, TArray<FfRow>>& Batch : Found)
+		for (const TPair<FBatchKey, TArray<FfRow>>& Batch : Found)
 		{
-			const FKey& K = Batch.Key;
+			const FBatchKey& K = Batch.Key;
 			const FfBatch Head = {K.Kind, K.Model, K.East, K.North, 1, uint32(Rows.Num()), uint32(Batch.Value.Num())};
 			Batches.Add(Head);
 			Rows.Append(Batch.Value);

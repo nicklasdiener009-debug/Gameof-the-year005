@@ -320,7 +320,7 @@ void AFFFactory::ShowGoods(const FfDraw& Draw)
 	}
 }
 
-void AFFFactory::ShowLights(const FVector& Eye, float Clock)
+void AFFFactory::ShowLights(const FVector& From, float Clock)
 {
 	TArray<TPair<float, FVector>> Near;
 	for (const TPair<FIntPoint, TArray<FVector>>& Square : Burning)
