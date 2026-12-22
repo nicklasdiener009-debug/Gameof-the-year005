@@ -86,6 +86,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
         "GiveForStage" => PlayerCommand::GiveForStage { item: id!(find_item "item"), amount: amount()? },
         "Sell" => PlayerCommand::Sell { market: entity()?, item: id!(find_item "item"), amount: amount()? },
         "Buy" => PlayerCommand::Buy { market: entity()?, item: id!(find_item "item"), amount: amount()? },
+        "SetDoor" => PlayerCommand::SetDoor { entity: entity()?, shut: from["shut"] == true },
         _ => return Err(format!("{what} is no command")),
     })
 }
@@ -131,6 +132,7 @@ fn note(c: &Content, n: &Note) -> Option<Value> {
         Note::Event(e) => event(c, e),
         // What is built is all in "things".
         Note::Built { .. } | Note::Gone { .. } => return None,
+        Note::Door { entity, shut } => json!({"event": "Door", "entity": entity.0, "shut": shut}),
     })
 }
 

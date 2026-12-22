@@ -1,7 +1,7 @@
 //! The own body: moves at once, with the server's own code.
 
 use ff_animals::{Gait, Limits, Reins};
-use ff_api::EntityId;
+use ff_api::{Box3, EntityId, Solids};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
 use ff_players::{walk, Input, Motion};
@@ -32,6 +32,25 @@ pub struct Walker {
     /// What is drawn is this far from what is right, in millimetres. It fades away, so a
     /// correction is never seen as a jerk.
     offset: [f64; 3],
+}
+
+/// Everything solid, but not what the body is inside of. That never happens on the server: a
+/// wall was put up or a door shut there before we came, and we don't know yet that we were
+/// stopped. Without this the body would jump on top of it until the server's word is here.
+struct Around<'a> {
+    land: &'a Map,
+    building: &'a Building,
+    body: Box3,
+}
+
+impl Solids for Around<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        (self.land, self.building).solids(area, &mut |b| {
+            if !b.overlaps(&self.body) {
+                each(b);
+            }
+        });
+    }
 }
 
 /// The difference halves in this time.
@@ -106,7 +125,8 @@ impl Walker {
         let used = self.input;
         self.before = self.pos;
         // Trees and rocks belong to the land, exactly as in the world.
-        let solids = (land, building);
+        let body = if self.riding.is_some() { ff_animals::body } else { ff_players::body };
+        let solids = Around { land, building, body: body(self.pos) };
         match &mut self.riding {
             Some(r) => {
                 let reins = reins(&used);
@@ -122,7 +142,6 @@ impl Walker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ff_api::{Box3, Solids};
     use std::sync::Arc;
 
     #[test]

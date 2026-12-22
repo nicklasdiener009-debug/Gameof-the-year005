@@ -13,7 +13,7 @@ import math
 # Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
 WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
         "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
-        "iron": 0.9, "bronze": 0.9, "plaster": 2.4, "leather": 0.8, "straw": 0.5, "white_cloth": 0.5}
+        "iron": 0.9, "bronze": 0.9, "plaster": 2.4, "leather": 0.8, "straw": 0.5, "white_cloth": 0.5, "liquid": 1.0}
 ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
@@ -203,7 +203,23 @@ def machine(one, level):
     # A workshop on the ground takes at least 5 m up to the top of its openings.
     if h > 1.4 * max(w, d) and h > 12.0:
         return tower(size, ports, one["kind"], level)
-    return workshop(size, ports, one["kind"], level)
+    p = workshop(size, ports, one["kind"], level)
+    if (glass := gauge(one)) and level < 3:
+        (x, up, z), high = glass
+        # The glass itself comes from the game, as high as the tank is full.
+        for at in (up - 0.12, up + high):
+            p.box("bronze", (x - 0.14, at, z - 0.14), (x + 0.14, at + 0.12, z + 0.14))
+        for side in (-0.11, 0.11) if level < 2 else ():
+            p.box("bronze", (x - 0.02, up, z + side - 0.02), (x + 0.02, up + high, z + side + 0.02))
+    return p
+
+
+def gauge(one):
+    """Where a tank shows how full it is: the foot of the glass on its east side, and how high it is."""
+    if one["kind"] != "storage" or not any(p["kind"] == "pipe" for p in one["ports"]):
+        return None
+    w, h, _ = metres(one["size_cm"])
+    return (w / 2 - 0.16, 0.8, 0.0), min(h * 0.62 - 1.4, 5.0)
 
 
 def roof(p, material, x, z, eaves, top, level):
@@ -312,9 +328,54 @@ def line(kind, level):
         for side in (-1, 1):
             a, b = sorted((side * 0.36, side * 0.48))
             p.box("oak", (a, -0.22, 0.0), (b, 0.09, 1.0))
+    elif kind == "shaft":
+        p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09, (12, 8, 6, 4)[level])
     else:
-        p.rod("iron" if kind == "shaft" else "bronze", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09 if kind == "shaft" else 0.2,
-              (12, 8, 6, 4)[level])
+        p.rod("bronze", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.2, (12, 8, 6, 4)[level])
+        if level < 2:
+            p.rod("bronze", (0.0, 0.0, 0.0), (0.0, 0.0, 0.07), 0.25, (12, 8)[level])
+        # A slit on each side, in which the liquid is seen running.
+        for side in (-1, 1) if level < 3 else ():
+            a, b = sorted((side * 0.16, side * 0.215))
+            p.box("liquid", (a, -0.045, 0.2), (b, 0.045, 0.87))
+            a, b = sorted((side * 0.16, side * 0.225))
+            for low, high in ((-0.075, -0.045), (0.045, 0.075)) if level < 2 else ():
+                p.box("dark_oak", (a, low, 0.17), (b, high, 0.9))
+    return p
+
+
+def joint(level):
+    """A ball that covers the bend of a pipe."""
+    p, sides = Piece(), (12, 8, 6, 4)[level]
+    tall = (6, 4, 2, 2)[level]
+    rings = []
+    for k in range(tall + 1):
+        turn = math.pi * (k / tall - 0.5) * 0.92
+        r, up = 0.29 * math.cos(turn), 0.29 * math.sin(turn)
+        rings.append([(r * math.cos(math.tau * i / sides), up, r * math.sin(math.tau * i / sides)) for i in range(sides)])
+    for low, high in zip(rings, rings[1:]):
+        p.solid("bronze", low, high, ends=False)
+    p.face("bronze", rings[-1])
+    p.face("bronze", rings[0][::-1])
+    return p
+
+
+def pipe_leg(level):
+    """Holds a pipe 2.5 m above the ground."""
+    p = Piece()
+    p.box("dark_oak", (-0.09, 0.0, -0.09), (0.09, 2.3, 0.09))
+    if level < 3:
+        p.box("oak", (-0.32, 2.16, -0.11), (0.32, 2.3, 0.11))
+        p.box("stone", (-0.17, 0.0, -0.17), (0.17, 0.14, 0.17))
+    for side in (-0.27, 0.27) if level < 2 else ():
+        p.box("iron", (side - 0.03, 2.3, -0.05), (side + 0.03, 2.55, 0.05))
+    return p
+
+
+def glass(level):
+    """A metre of the liquid in a tank's gauge; the game makes it as high as the tank is full."""
+    p = Piece()
+    p.rod("liquid", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), 0.075, (12, 8, 6, 4)[level])
     return p
 
 
@@ -462,6 +523,13 @@ def marks_of(ports):
     return lines
 
 
+def marks_of_tank(one):
+    if not (glass_ := gauge(one)):
+        return []
+    (x, up, z), high = glass_
+    return [f"gauge_1 {x:.4f} {up:.4f} {z:.4f} high {high:.4f}"]
+
+
 def all_of(data, finished):
     """What `finished` lacks. Pieces: {id: (four levels, its marks)}. Same: {id: id of what is drawn in
     its place}. Goods: {item: id of its piece}."""
@@ -472,9 +540,11 @@ def all_of(data, finished):
             pieces[name] = ([make(n).out for n in range(4)], list(marks))
 
     for one in read(data, "machines"):
-        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]))
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
+    for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
+        add(name, make)
     first = {}
     for one in read(data, "transports"):
         kind = one["kind"]

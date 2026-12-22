@@ -1,5 +1,6 @@
 #![allow(dead_code)] // every test file uses another part of this
 
+pub mod lab;
 pub mod slow;
 
 use ff_api::*;
@@ -15,6 +16,17 @@ pub fn content() -> Content {
 /// The same with speeds up to 250%.
 pub fn fast(mut c: Content) -> Content {
     c.balance.insert("speed_pct_without_parts".into(), 250);
+    c
+}
+
+/// Tanks with two more ways in and one more out, so that several machines hang on one.
+pub fn with_wide_tanks() -> Content {
+    let mut c = content();
+    for m in c.machines.iter_mut().filter(|m| m.tank_l > 0) {
+        let find = |flow| *m.ports.iter().find(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
+        let more = [find(Flow::In), find(Flow::In), find(Flow::Out)];
+        m.ports.extend(more);
+    }
     c
 }
 
@@ -89,7 +101,7 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
     let (kind, amount) = (TransportId(n(40) as u16), n(100) as u32);
     let item = ItemId(n(200) as u16);
     let team = TeamId(n(3) as u16);
-    match n(13) {
+    match n(14) {
         0 => SiteChange::AddMachine {
             entity,
             kind: MachineId(n(50) as u16),
@@ -115,6 +127,7 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
             },
         },
         10 => SiteChange::Online { team: TeamId(n(4) as u16), online: n(2) == 0 },
+        12 => SiteChange::AddPipe { entity, kind, from: a, to: b },
         _ => SiteChange::Put { entity, item, amount },
     }
 }
@@ -145,7 +158,8 @@ impl<'a> Maker<'a> {
             rng: Rng::new(seed, "factory test"),
             site: SiteId(site),
             next: 1 + u32::from(site) * 100_000,
-            stage: c.find_stage("settlement").unwrap(),
+            // Pipes come in the second stage, machines with several liquids in the third.
+            stage: c.find_stage(["settlement", "walls", "settlement", "windows"][(seed % 4) as usize]).unwrap(),
             nodes: vec![],
             lines: vec![],
         }
@@ -209,24 +223,34 @@ impl<'a> Maker<'a> {
             let name = self.pick(names).unwrap();
             return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team };
         }
+        // Machines of the second stage are heavy.
+        if self.pipes() && self.rng.below(3) == 0 {
+            let kind = self.c.find_machine("water_wheel").unwrap();
+            return SiteChange::AddMachine { entity, kind, deposit: None, team };
+        }
+        let liquids = self.pipes() && self.rng.below(2) == 0;
         loop {
             let kind = self.pick(&machines).unwrap();
             let m = self.c.machine(kind).unwrap();
             let useful = !matches!(m.kind, MachineKind::Special) || self.rng.below(4) == 0;
-            if m.stage != self.stage || !useful {
+            if m.stage > self.stage || !useful || (liquids && m.ports.iter().all(|p| p.kind != PortKind::Pipe)) {
                 continue;
             }
             let mut deposit = None;
             if m.kind == MachineKind::Extractor {
                 let resource = self.c.resource(self.pick(&m.extracts).unwrap()).unwrap();
                 let item = resource.item;
-                if self.c.item(item).unwrap().stage != self.stage {
+                if self.c.item(item).unwrap().stage > self.stage {
                     continue;
                 }
                 deposit = Some(Deposit { item, purity_pct: self.pick(&[50, 100, 200, 77]).unwrap() });
             }
             return SiteChange::AddMachine { entity, kind, deposit, team };
         }
+    }
+
+    fn pipes(&self) -> bool {
+        self.stage > self.c.find_stage("settlement").unwrap()
     }
 
     pub fn set_recipe(&mut self) -> Option<SiteChange> {
@@ -247,7 +271,7 @@ impl<'a> Maker<'a> {
         let fitting: Vec<RecipeId> = all
             .filter(|r| {
                 let r = self.c.recipe(*r).unwrap();
-                r.stage == self.stage && r.machines.contains(&machine)
+                r.stage <= self.stage && r.machines.contains(&machine)
             })
             .collect();
         SiteChange::SetRecipe { entity, recipe: self.pick(&fitting) }
@@ -275,6 +299,24 @@ impl<'a> Maker<'a> {
         let gap = self.c.transport(kind)?.gap_ticks;
         let travel = gap + self.rng.below(self.pick_len()) as u32;
         Some(SiteChange::AddBelt { entity: self.new_id(), kind, from, to: to.1, travel, gap })
+    }
+    /// Mostly from where a liquid comes out to where it is needed, or to a tank.
+    pub fn add_pipe(&mut self, f: &Factory) -> Option<SiteChange> {
+        let outs = self.free_ports(f, PortKind::Pipe, Some(Flow::Out));
+        let ins = self.free_ports(f, PortKind::Pipe, Some(Flow::In));
+        let (n, from) = self.pick(&outs)?;
+        let carries = self.nodes[n].2.clone();
+        let mut to = self.pick(&ins)?;
+        for _ in 0..30 {
+            if to.0 != n && self.wants(f, to.0).is_none_or(|w| w.iter().any(|i| carries.contains(i))) {
+                break;
+            }
+            to = self.pick(&ins)?;
+        }
+        if self.wants(f, to.0).is_none() {
+            self.nodes[to.0].2.extend(carries);
+        }
+        Some(SiteChange::AddPipe { entity: self.new_id(), kind: self.c.find_transport("pipe_1")?, from, to: to.1 })
     }
     fn pick_len(&self) -> u64 {
         // Mostly short, so that much happens; some longer than the wake wheel.
@@ -330,6 +372,9 @@ impl<'a> Maker<'a> {
         if most_items > 0 && self.rng.below(2) == 0 {
             return self.set_filter(entity, most_items);
         }
+        if self.pipes() && self.rng.below(60) == 0 {
+            return self.add_pipe(f);
+        }
         Some(match self.rng.below(35) {
             0 => self.add_machine(),
             1 | 2 => self.add_belt(f)?,
@@ -372,7 +417,9 @@ impl<'a> Maker<'a> {
             SiteChange::AddJunction { entity, kind, team } => {
                 self.nodes.push((*entity, Kind::Junction(*kind), vec![], *team))
             }
-            SiteChange::AddBelt { entity, .. } | SiteChange::AddShaft { entity, .. } => self.lines.push(*entity),
+            SiteChange::AddBelt { entity, .. }
+            | SiteChange::AddShaft { entity, .. }
+            | SiteChange::AddPipe { entity, .. } => self.lines.push(*entity),
             SiteChange::Remove { entity } => {
                 self.nodes.retain(|n| n.0 != *entity);
                 self.lines.retain(|n| n != entity);
@@ -407,13 +454,13 @@ impl<'a> Maker<'a> {
         let (c, stage) = (self.c, self.stage);
         let solid = |i: ItemId| c.item(i).unwrap().form == Form::Solid;
         let find = |fits: &dyn Fn(&Machine) -> bool| {
-            let i = c.machines.iter().position(|m| m.stage == stage && m.needs.is_empty() && fits(m));
+            let i = c.machines.iter().position(|m| m.stage <= stage && m.needs.is_empty() && fits(m));
             MachineId(i.unwrap() as u16)
         };
         let raw = |m: &Machine| m.extracts.iter().map(|r| c.resource(*r).unwrap().item).find(|i| solid(*i));
         let mine = find(&|m| m.kind == MachineKind::Extractor && raw(m).is_some());
         let deposit = raw(c.machine(mine).unwrap()).map(|item| Deposit { item, purity_pct: 100 });
-        let is_works = |r: &&Recipe| r.stage == stage && r.inputs.iter().chain(&r.outputs).all(|i| solid(i.0));
+        let is_works = |r: &&Recipe| r.stage <= stage && r.inputs.iter().chain(&r.outputs).all(|i| solid(i.0));
         let recipe = c.recipes.iter().find(is_works).unwrap();
         let wheel = find(&|m| m.kind == MachineKind::Generator && m.source != Some(Source::Fuel));
         let chest = find(&|m| m.kind == MachineKind::Storage && m.ports.iter().any(|p| p.kind == PortKind::Belt));
@@ -458,9 +505,75 @@ impl<'a> Maker<'a> {
         }
     }
 
+    /// The same with liquids: water from an intake goes through a tank into a vat, and what
+    /// comes out of that and of a kiln goes into tanks of their own.
+    fn wet_heart(&mut self, f: &mut Factory, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
+        let c = self.c;
+        let machine = |name: &str| c.find_machine(name).unwrap();
+        let line = |name: &str| c.find_transport(name).unwrap();
+        let water = c.find_item("water").unwrap();
+        let port = |entity, name: &str, kind, flow| {
+            let ports = &c.machine(machine(name)).unwrap().ports;
+            PortRef { entity, port: ports.iter().position(|p| p.kind == kind && p.flow == flow).unwrap() as u8 }
+        };
+        let team = TeamId(1);
+        let names =
+            ["water_wheel", "water_wheel", "water_intake", "boiling_vat", "kiln", "cistern", "cistern", "cistern"];
+        let ids = names.map(|_| self.new_id());
+        for (entity, name) in ids.into_iter().zip(names) {
+            let deposit = (name == "water_intake").then_some(Deposit { item: water, purity_pct: 100 });
+            let change = SiteChange::AddMachine { entity, kind: machine(name), deposit, team };
+            assert!(self.apply(f, Some(change), each), "{name}");
+        }
+        let [wheel, wheel_2, intake, vat, kiln, tank, waste, tar] = ids;
+        let is_wet = |list: &Amounts| list.iter().any(|i| c.item(i.0).unwrap().form == Form::Liquid);
+        let uses_water = |r: &&Recipe| {
+            r.machines.contains(&machine("boiling_vat")) && r.inputs.iter().any(|i| i.0 == water) && is_wet(&r.outputs)
+        };
+        let boils: Vec<RecipeId> = c.recipes.iter().filter(uses_water).filter_map(|r| c.find_recipe(&r.id)).collect();
+        let boil = self.pick(&boils);
+        let gear = self.new_id();
+        let mut changes = vec![
+            SiteChange::SetRecipe { entity: vat, recipe: boil },
+            SiteChange::SetRecipe { entity: kiln, recipe: c.find_recipe("coke") },
+            SiteChange::AddJunction { entity: gear, kind: line("gearbox_1"), team },
+        ];
+        let ends = [(wheel, "water_wheel"), (intake, "water_intake"), (vat, "boiling_vat")];
+        for ((entity, name), gear_port) in ends.into_iter().zip(0..) {
+            let flow = if entity == wheel { Flow::Out } else { Flow::In };
+            let (a, b) = (PortRef { entity: gear, port: gear_port }, port(entity, name, PortKind::Shaft, flow));
+            changes.push(SiteChange::AddShaft { entity: self.new_id(), kind: line("shaft_1"), a, b });
+        }
+        changes.push(SiteChange::AddShaft {
+            entity: self.new_id(),
+            kind: line("shaft_1"),
+            a: port(wheel_2, "water_wheel", PortKind::Shaft, Flow::Out),
+            b: port(kiln, "kiln", PortKind::Shaft, Flow::In),
+        });
+        for (from, name, to, to_name) in [
+            (intake, "water_intake", tank, "cistern"),
+            (tank, "cistern", vat, "boiling_vat"),
+            (vat, "boiling_vat", waste, "cistern"),
+            (kiln, "kiln", tar, "cistern"),
+        ] {
+            changes.push(SiteChange::AddPipe {
+                entity: self.new_id(),
+                kind: line("pipe_1"),
+                from: port(from, name, PortKind::Pipe, Flow::Out),
+                to: port(to, to_name, PortKind::Pipe, Flow::In),
+            });
+        }
+        for change in changes {
+            assert!(self.apply(f, Some(change.clone()), each), "{change:?}");
+        }
+    }
+
     /// Builds a factory of about `size` machines and junctions, with goods in them.
     pub fn build(&mut self, f: &mut Factory, size: usize, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
         self.heart(f, each);
+        if self.pipes() {
+            self.wet_heart(f, each);
+        }
         for _ in 0..size {
             let c = self.add_machine();
             self.apply(f, Some(c.clone()), each);
@@ -478,6 +591,11 @@ impl<'a> Maker<'a> {
             }
             let c = self.add_shaft(f);
             self.apply(f, c, each);
+            // With many, all hang together, and only one liquid flows.
+            if self.pipes() && i % 60 == 0 {
+                let c = self.add_pipe(f);
+                self.apply(f, c, each);
+            }
         }
         self.feed(f, each);
     }

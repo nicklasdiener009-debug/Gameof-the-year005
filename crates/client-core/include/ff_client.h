@@ -88,7 +88,8 @@ enum {
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
-    FF_ASSIGN_CART = 33  /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
+    FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
+    FF_SET_DOOR = 34     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
 };
 
 /* What an exit of a sorter lets through. */
@@ -281,6 +282,12 @@ typedef struct FfTeam {
                             * without a server, and until it has let us in */
 } FfTeam;
 
+/* A door or gate that has moved. */
+typedef struct FfDoor {
+    uint32_t entity;
+    uint32_t shut; /* 0 or 1 */
+} FfDoor;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -309,6 +316,8 @@ typedef struct FfFrame {
     size_t cart_count;
     const FfRoute *routes; /* of the own team */
     size_t route_count;
+    const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
+    size_t door_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

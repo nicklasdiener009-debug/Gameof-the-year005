@@ -120,7 +120,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-Nothing is built: recipes with liquids are refused (`recipes_with_liquids_have_to_wait`). The rules in SIMULATION.md stand, measured in [flow-proof](../proofs/flow-proof/RESULTS.txt) without flow limits and height.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Height, flow limits, pumps, branches and machines with a second supply are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
@@ -129,11 +129,11 @@ Nothing is built: recipes with liquids are refused (`recipes_with_liquids_have_t
 | A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | Planned | missing | 16 |
 | When sources meet, the highest push counts | Planned | missing | 16 |
 | Valves let liquid through one way and can limit it | Not in the content | missing | 16 |
-| Tanks store liquid and push a little when full | Tanks in the content, without height | missing | 16 |
-| A pipe holds one liquid; a lever empties a pipe or the whole network | Planned: one liquid per network | missing | 16 |
+| Tanks store liquid and push a little when full | Tanks store; joined tanks stand equally high | push: missing | 16 |
+| A pipe holds one liquid; a lever empties a pipe or the whole network | One liquid at a time in all that hangs together. Taking a tank down empties it | lever: missing | 16 |
 | Liquid sloshes back and forth, so nearly full pipes give uneven flow | Shared by need once a second | on purpose: players fight this, and nobody enjoys it | |
 | By-product water has no right of way, and lines jam unless players build around it | By-products first; a water intake fills only to half | on purpose: the first proof jammed without it | 16 |
-| Liquids can be packed and carried on belts | Barrels in the content | same, once liquids work | 16 |
+| Liquids can be packed and carried on belts | Barrels in the content | same | |
 
 ## Carts, rail and boats
 

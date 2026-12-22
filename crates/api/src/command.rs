@@ -77,6 +77,9 @@ wire_enum! {
         /// Puts one more cart on a route, at the nearest of its yards. `Remove` gives back
         /// a cart with everything on it.
         33 AssignCart { route: EntityId, kind: TransportId },
+        /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
+        /// somebody, a horse or a belt is in the way of its leaf.
+        34 SetDoor { entity: EntityId, shut: bool },
     }
 }
 

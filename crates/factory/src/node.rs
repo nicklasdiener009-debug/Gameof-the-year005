@@ -6,7 +6,8 @@ use crate::power::Pin;
 use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
-use ff_content::{Content, ItemId, MachineId, MachineKind, RecipeId, TransportId};
+use ff_base::TICKS_PER_SECOND;
+use ff_content::{Content, Form, ItemId, MachineId, MachineKind, RecipeId, TransportId};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
@@ -61,6 +62,7 @@ pub enum What {
     Works(Works),
     Engine(Engine),
     Store(Store),
+    Tank(Tank),
     Junction(Junction),
 }
 
@@ -68,6 +70,8 @@ pub enum What {
 #[derive(Clone)]
 pub struct Part {
     pub item: ItemId,
+    /// Goes through pipes, not over belts.
+    pub liquid: bool,
     /// Amount for one run.
     pub per: u32,
     pub have: u32,
@@ -80,7 +84,17 @@ pub struct Part {
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
-        Self { item, per, have: 0, taken: 0, limit: stack(content, item).max(per.saturating_mul(2)) }
+        let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
+        let limit = stack(content, item).max(per.saturating_mul(2));
+        Self { item, liquid, per, have: 0, taken: 0, limit }
+    }
+    /// Mains share out once a second, so a machine has room for two seconds of its work.
+    pub fn lasting(mut self, ticks_per_run: u64) -> Self {
+        if self.liquid {
+            let runs = (2 * TICKS_PER_SECOND).div_ceil(ticks_per_run.max(1)) + 1;
+            self.limit = self.limit.max(self.per.saturating_mul(u32::try_from(runs).unwrap_or(u32::MAX)));
+        }
+        self
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
@@ -204,6 +218,15 @@ pub struct Store {
     pub items: Vec<(ItemId, u32)>,
 }
 
+/// A tank for one liquid at a time.
+#[derive(Clone, Default)]
+pub struct Tank {
+    pub litres: u32,
+    /// Says nothing while it is empty.
+    pub item: ItemId,
+    pub have: u32,
+}
+
 /// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn, for
 /// the exit that has waited longest.
 #[derive(Clone, Default)]
@@ -295,7 +318,8 @@ impl Node {
     /// end only after the others moved up. So the order of nodes doesn't matter.
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
-            What::Nothing => NEVER,
+            // Pipes fill and empty tanks: see `pipes.rs`.
+            What::Nothing | What::Tank(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
@@ -357,7 +381,8 @@ impl Works {
         });
         let mut next = NEVER;
         for (port, &belt) in outs.iter().enumerate() {
-            let mut waiting = self.outputs.iter_mut().skip(port).step_by(outs.len()).filter(|p| p.have > 0);
+            let mut waiting = self.outputs.iter_mut().filter(|p| !p.liquid).skip(port).step_by(outs.len());
+            let mut waiting = waiting.by_ref().filter(|p| p.have > 0);
             if let Some(p) = waiting.next() {
                 if floor.is_free(belt) {
                     floor.put(belt, p.item);
