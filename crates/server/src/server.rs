@@ -15,6 +15,7 @@ use ff_protocol::{ClientMessage, JoinCode, Opening, ServerMessage, Token};
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -42,6 +43,9 @@ pub struct Options {
     pub build: [u8; 20],
     pub save_every_steps: u64,
     pub hash_every_steps: u64,
+    /// A log longer than this is ended early by a save. A log that gets too long can't be
+    /// written any more, and even refused commands stand in it.
+    pub longest_log: u64,
     /// Play on although the replay of the log came out differently.
     pub accept_difference: bool,
     /// Replay a log that another build or other content wrote.
@@ -62,6 +66,7 @@ impl Default for Options {
             build: [0; 20],
             save_every_steps: 300 * STEPS_PER_SECOND,
             hash_every_steps: STEPS_PER_SECOND,
+            longest_log: ff_save::MAX_LOG / 4,
             accept_difference: false,
             accept_other_build: false,
             recover_to: None,
@@ -105,7 +110,8 @@ pub struct Server {
 
 /// For the person who runs the server. Never a token, never a message as a whole.
 pub(crate) fn say(text: &str) {
-    eprintln!("{text}");
+    // Whoever reads along may be gone. The world goes on.
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
 
 impl Server {
@@ -293,7 +299,8 @@ impl Server {
     fn after_tick(&mut self) -> Result<(), String> {
         let step = self.game.step();
         let due = |every: u64| step.is_multiple_of(every.next_multiple_of(STEPS_PER_TICK));
-        let (hash_due, save_due) = (due(self.options.hash_every_steps), due(self.options.save_every_steps));
+        let long = self.store.log_bytes() > self.options.longest_log && !self.store.is_saving();
+        let (hash_due, save_due) = (due(self.options.hash_every_steps), due(self.options.save_every_steps) || long);
         // Writing the whole state is dear, so all that need it in this tick share it.
         let state = (hash_due || save_due).then(|| {
             let sections = self.game.sections();
@@ -521,6 +528,11 @@ impl Server {
     pub fn stop(mut self) -> Result<(), String> {
         let all: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in all {
+            if matches!(self.clients.get(&id), Some(Client::New { .. })) {
+                // It waits for a `Reply` and would take any other message for a fault. When the
+                // line just ends, it tries again.
+                continue;
+            }
             self.leave(id)?;
             self.part(id, "The server stops.", true);
         }
@@ -596,6 +608,51 @@ mod tests {
         assert_eq!((server.players(), server.invitation()), (0, address.clone()));
         assert!(server.listener.is_open());
         play(&mut server, &|server, ada| server.players() == 1 && *ada.state() == Shown::Playing);
+        server.stop().unwrap();
+    }
+
+    #[test]
+    fn who_comes_while_the_server_stops_tries_again() {
+        let (mut server, content, map, _folder) = server("late");
+        let (address, token) = (server.invitation(), "a secret that is long enough");
+        let mut ada = Player::connect(content, map, &address, "Ada", ff_api::TeamId(0), token).unwrap();
+        let started = Instant::now();
+        while server.clients.is_empty() {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            ada.update(16_667);
+            // What `step` does first. Her opening is not read any more.
+            for (id, event) in server.listener.poll() {
+                if matches!(event, Event::Connected) {
+                    server.clients.insert(id, Client::New { since: 0 });
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        server.stop().unwrap();
+        for _ in 0..200 {
+            ada.update(16_667);
+            assert!(!matches!(ada.state(), Shown::Ended(_)), "{:?}", ada.state());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_long_log_is_ended_by_a_save() {
+        let (mut server, .., folder) = server("long-log");
+        server.options.longest_log = 2000;
+        let logs = || {
+            let names = std::fs::read_dir(&folder.0).unwrap().map(|f| f.unwrap().path());
+            names.filter_map(|p| Some(std::fs::metadata(p).ok()?.len())).max()
+        };
+        let before = server.store.log_bytes();
+        let mut most = 0;
+        for _ in 0..3000 {
+            server.step().unwrap();
+            most = most.max(server.store.log_bytes());
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        assert!(most > 2000 && most < 6000, "{before} {most}");
+        assert!(logs().is_some());
         server.stop().unwrap();
     }
 

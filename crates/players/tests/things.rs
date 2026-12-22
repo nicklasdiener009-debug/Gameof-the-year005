@@ -373,3 +373,31 @@ fn places_at_the_end_of_all_numbers() {
         }
     }
 }
+
+#[test]
+fn names_can_be_told_apart() {
+    for good in ["A", "Ada", "Ada von Stein", "O'Neil-3", "Зоя", "अर्जुन", "李小龙", "Jean.", &"x".repeat(24)]
+    {
+        assert!(ff_players::good_name(good), "{good:?}");
+    }
+    let long = "x".repeat(25);
+    for bad in [
+        "",
+        " ",
+        "Ada ",
+        " Ada",
+        "Ada  B",
+        "Ada\t",
+        "Ada\u{a0}B",
+        "Ada\u{200b}",
+        "\u{202e}adA",
+        "\u{3164}",
+        "\u{feff}Ada",
+        "Ad\u{ad}a",
+        "Ada\u{fe0f}",
+        "Ada\u{e0041}",
+        &long,
+    ] {
+        assert!(!ff_players::good_name(bad), "{bad:?}");
+    }
+}

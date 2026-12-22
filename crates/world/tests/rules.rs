@@ -541,3 +541,33 @@ fn a_body_is_put_away_and_comes_back() {
     g.w.building().solids(&ff_players::body(now), &mut |_| inside += 1);
     assert_eq!(inside, 0);
 }
+
+/// One player alone delivers less for a stage than a whole team.
+#[test]
+fn small_teams_deliver_less() {
+    let mut c = easy_content(true);
+    for (members, pct) in [(1, 30), (2, 55)] {
+        c.balance.insert(format!("team_delivery_pct_{members}"), pct);
+    }
+    c.balance.remove("team_delivery_pct_3");
+    let mut w = world(c);
+    let first = w.content().stages.iter().min_by_key(|s| s.order).unwrap();
+    let full: Vec<u32> = first.delivery.iter().map(|(_, n)| *n).collect();
+    assert!(full.iter().any(|n| *n > 1));
+    let asked = |w: &World| {
+        let team = w.progress().team(TeamId(0)).unwrap();
+        team.delivery(w.content()).iter().map(|(_, all, _)| *all).collect::<Vec<_>>()
+    };
+    let part = |pct: u32| full.iter().map(|n| (n * pct).div_ceil(100)).collect::<Vec<_>>();
+    let ada = act(&mut w, &join("Ada", 0)).unwrap().unwrap();
+    assert_eq!(asked(&w), part(30));
+    act(&mut w, &join("Bob", 0)).unwrap();
+    act(&mut w, &join("Eve", 1)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    // Going away or coming back changes nothing.
+    w.apply(&Command::Server { command: ServerCommand::Leave { player: ada } }).unwrap();
+    act(&mut w, &join("Ada", 0)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    act(&mut w, &join("Cem", 0)).unwrap();
+    assert_eq!(asked(&w), full);
+}
