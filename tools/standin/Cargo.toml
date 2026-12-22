@@ -1,0 +1,11 @@
+[package]
+name = "ff-standin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ff-base = { path = "../../crates/base" }
+ff-content = { path = "../../crates/content" }
+ff-api = { path = "../../crates/api" }
+ff-building = { path = "../../crates/building" }

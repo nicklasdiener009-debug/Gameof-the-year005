@@ -22,6 +22,7 @@ sky_material = SubResource("skymat")
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
+ambient_light_energy = 0.55
 tonemap_mode = 2
 
 [node name="TestStage" type="Node3D"]
@@ -33,7 +34,7 @@ mesh = SubResource("plane")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-42, -35, 0)
 light_color = Color(1, 0.93, 0.8, 1)
-light_energy = 1.2
+light_energy = 0.75
 shadow_enabled = true
 
 [node name="Sky" type="WorldEnvironment" parent="."]

@@ -1,8 +1,9 @@
 //! Keeps the engine's scene in step with the layout, the states and the camera.
 
 use crate::clock::{wrapped, Cycle};
-use crate::goods::{copy, frame, place, Goods, OnBelt, Sight, STRIDE};
+use crate::goods::{copy, frame, place, place_inside, Goods, OnBelt, Sight, STRIDE};
 use crate::grid::{distance, Detail, Grid, Levels, Members, Ranges, Stretch};
+use crate::inside::{Inside, Work};
 use crate::layout::{BeltState, Layout, RodKind, State};
 use crate::looks::{Looks, Sheet, NEAR_CYCLES_PER_METRE};
 use crate::mesh::{Mesh, TURNS};
@@ -114,6 +115,8 @@ struct Run {
     painted: Cycle,
 }
 
+/// Metres per second of goods that move up in a machine. Faster than every belt they come from.
+const INSIDE_SPEED: f32 = 1.6;
 const FLAME_SIZE: f32 = 0.28;
 /// Per chimney, for each level.
 const PUFFS: [usize; 4] = [22, 14, 6, 3];
@@ -213,6 +216,10 @@ pub struct FactoryView {
     tiles: Vec<Option<Shown>>,
     drives: Vec<Drive>,
     runs: Vec<Run>,
+    /// Goods in the machines near the player.
+    insides: BTreeMap<u32, Inside>,
+    work: Work,
+    raised: BTreeMap<u32, Option<f32>>,
     changed_cells: BTreeSet<u32>,
     changed_tiles: BTreeSet<u32>,
     settling: VecDeque<(f64, u32)>,
@@ -322,40 +329,20 @@ impl FactoryView {
                 Light { light, instance, strength: 0.0 }
             })
             .collect();
-        let belt_balls = (0..layout.belts.len() as u32)
-            .map(|b| {
-                let path = layout.path(b);
-                let whole = path.iter().fold(Aabb::new(path[0], Vector3::ZERO), |a, &p| a.expand(p));
-                (whole.center(), whole.size.length() / 2.0)
-            })
-            .collect();
-
-        let grid = Grid::new(&layout);
-        let drives = layout
-            .machines
-            .iter()
-            .enumerate()
-            .map(|(i, m)| Drive {
-                state: State::Running,
-                // Machines beside each other don't move in step.
-                cycle: Cycle::new(scatter(i as u32), cycles(layout.kinds[m.kind as usize].turns)),
-                switched: -1.0,
-            })
-            .collect();
-        Self {
-            cells: grid.cells.iter().map(|_| None).collect(),
-            tiles: grid.tiles.iter().map(|_| None).collect(),
-            runs: vec![Run::default(); layout.belts.len()],
-            drives,
-            grid: Rc::new(grid),
-            layout,
+        let mut view = Self {
+            cells: vec![],
+            tiles: vec![],
+            runs: vec![],
+            drives: vec![],
+            grid: Rc::new(Grid::new(&Layout::default())),
+            layout: Layout::default(),
             quality,
             scenario,
             materials,
             looks,
             lights,
             splitting: None,
-            belt_balls,
+            belt_balls: vec![],
             ticks: 0,
             machine_meshes,
             belt_meshes,
@@ -364,6 +351,9 @@ impl FactoryView {
             leg_meshes,
             puff,
             piles,
+            insides: BTreeMap::new(),
+            work: Work::default(),
+            raised: BTreeMap::new(),
             changed_cells: BTreeSet::new(),
             changed_tiles: BTreeSet::new(),
             settling: VecDeque::new(),
@@ -373,7 +363,46 @@ impl FactoryView {
             chosen_from: None,
             scratch: vec![],
             stats: Stats::default(),
+        };
+        view.lay(layout);
+        view
+    }
+
+    /// Changes what stands where. What was there keeps its number and its movement. The kinds and
+    /// goods must be the ones it began with. Nothing shows until the next `frame` or `arrive`.
+    pub fn lay(&mut self, layout: Layout) {
+        for t in 0..self.tiles.len() {
+            self.clear(t);
         }
+        if let Some((_, ready)) = self.splitting.take() {
+            ready.into_iter().for_each(|s| self.free(s));
+        }
+        self.belt_balls = (0..layout.belts.len() as u32)
+            .map(|b| {
+                let path = layout.path(b);
+                let whole = path.iter().fold(Aabb::new(path[0], Vector3::ZERO), |a, &p| a.expand(p));
+                (whole.center(), whole.size.length() / 2.0)
+            })
+            .collect();
+        for (i, m) in layout.machines.iter().enumerate().skip(self.drives.len()) {
+            self.drives.push(Drive {
+                state: State::Running,
+                // Machines beside each other don't move in step.
+                cycle: Cycle::new(scatter(i as u32), cycles(layout.kinds[m.kind as usize].turns)),
+                switched: -1.0,
+            });
+        }
+        self.runs.resize(layout.belts.len(), Run::default());
+        self.insides.retain(|m, _| !layout.gone_machines.contains(m));
+        let grid = Grid::new(&layout);
+        self.cells = grid.cells.iter().map(|_| None).collect();
+        self.tiles = grid.tiles.iter().map(|_| None).collect();
+        self.grid = Rc::new(grid);
+        self.layout = layout;
+        self.changed_cells.clear();
+        self.changed_tiles.clear();
+        self.settling.retain(|s| !self.layout.gone_machines.contains(&s.1));
+        (self.chosen_from, self.goods_seen_from) = (None, None);
     }
 
     pub fn layout(&self) -> &Layout {
@@ -399,6 +428,22 @@ impl FactoryView {
         self.mark(self.grid.cell_of_machine[machine as usize]);
     }
 
+    /// Holds a machine this many metres above its place while it is put down or taken away.
+    /// `None` hides it.
+    pub fn raise(&mut self, machine: u32, by: Option<f32>) {
+        if by == Some(0.0) {
+            self.raised.remove(&machine);
+        } else {
+            self.raised.insert(machine, by);
+        }
+        let cell = self.grid.cell_of_machine[machine as usize];
+        self.mark(cell);
+        // This lasts a tenth of a second, so it can't wait for the next tick.
+        if let Some(Some(s)) = self.cells.get(cell as usize) {
+            self.refresh(&self.grid.cells[cell as usize], s);
+        }
+    }
+
     pub fn set_belt(&mut self, belt: u32, state: BeltState) {
         let r = &mut self.runs[belt as usize];
         if r.state == state {
@@ -414,6 +459,10 @@ impl FactoryView {
     }
 
     fn mark(&mut self, cell: u32) {
+        // Something that was taken away is in no square.
+        if cell == u32::MAX {
+            return;
+        }
         self.changed_cells.insert(cell);
         self.changed_tiles.insert(self.grid.tile_of_cell[cell as usize]);
     }
@@ -447,6 +496,7 @@ impl FactoryView {
                 }
             }
         }
+        self.follow_work(goods, sight.eye);
         self.send_goods(goods, sight);
         // Which fires are nearest hardly changes from one tick to the next.
         if self.ticks.is_multiple_of(5) {
@@ -488,6 +538,29 @@ impl FactoryView {
         self.choose(eye, None);
     }
 
+    /// Moves the goods inside the machines near the player.
+    fn follow_work(&mut self, goods: &impl Goods, eye: Vector3) {
+        let range = self.quality.ranges.goods;
+        self.insides.retain(|&m, _| (self.layout.machines[m as usize].at - eye).length() < range);
+        for c in &self.grid.cells {
+            if c.machines.is_empty() || distance(&c.bounds, eye) > range {
+                continue;
+            }
+            for &m in &c.machines {
+                let machine = &self.layout.machines[m as usize];
+                let ways = &self.looks.kinds[machine.kind as usize].ways;
+                if ways.into.is_empty() && ways.out.is_empty() || (machine.at - eye).length() >= range {
+                    continue;
+                }
+                self.work.takes.clear();
+                self.work.gives.clear();
+                if goods.in_machine(m, &mut self.work) {
+                    self.insides.entry(m).or_default().tick(ways, &self.work, INSIDE_SPEED * TICK as f32);
+                }
+            }
+        }
+    }
+
     fn send_goods(&mut self, goods: &impl Goods, sight: Sight) {
         self.goods_seen_from = Some(sight);
         let r = self.quality.ranges;
@@ -511,6 +584,18 @@ impl FactoryView {
                     let shape = layout.goods[good as usize].shape as usize * 2 + usize::from(far > r.goods_detailed);
                     piles[shape].buffer.extend_from_slice(&copy);
                 });
+            }
+        }
+        for (&m, inside) in &self.insides {
+            let machine = &self.layout.machines[m as usize];
+            if !sight.sees(machine.at + Vector3::UP * 2.0, 5.0) {
+                continue;
+            }
+            for c in &inside.carried {
+                let (at, copy) = place_inside(c, machine.at, machine.turn);
+                let far = (at - sight.eye).length();
+                let shape = self.layout.goods[c.good as usize].shape as usize * 2;
+                self.piles[shape + usize::from(far > r.goods_detailed)].buffer.extend_from_slice(&copy);
             }
         }
         let mut rs = rs();
@@ -800,7 +885,10 @@ impl FactoryView {
             let (x, z) = (Vector3::new(c, 0.0, -s), Vector3::new(s, 0.0, c));
             // The shader takes 0 for things that never sag.
             let switched = if d.switched < 0.0 { -1.0 } else { d.switched + 1.0 };
-            out.extend(copy(x, Vector3::UP, z, m.at, [d.cycle.phase, d.cycle.rate, d.state as u8 as f32, switched]));
+            let raised = self.raised.get(&i).copied().unwrap_or(Some(0.0));
+            let (x, up, z) = if raised.is_some() { (x, Vector3::UP, z) } else { Default::default() };
+            let at = m.at + Vector3::UP * raised.unwrap_or(0.0);
+            out.extend(copy(x, up, z, at, [d.cycle.phase, d.cycle.rate, d.state as u8 as f32, switched]));
         }
         out
     }
@@ -814,14 +902,17 @@ impl FactoryView {
             let before: f32 = path[..=part].windows(2).map(|p| (p[1] - p[0]).length()).sum();
             let length = (path[part + 1] - path[part]).length();
             let (x, y, z) = frame((path[part + 1] - path[part]) / length.max(1e-6));
+            let turn = |i: usize| if (1..path.len() - 1).contains(&i) { turn_at(path, i) } else { 0.0 };
+            let (first, last) = (turn(part), turn(part + 1));
             let laid = detail <= self.looks.belt_pieces_to;
             let density = run.state.goods_per_metre;
             let (cycle, per_metre) = if laid { (run.slats, NEAR_CYCLES_PER_METRE) } else { (run.painted, density) };
             let pieces = if laid { length.round().max(1.0) } else { 1.0 };
             for i in 0..pieces as usize {
+                let cut = cut(if i == 0 { first } else { 0.0 }, if i + 1 == pieces as usize { last } else { 0.0 });
                 let start = length * i as f32 / pieces;
                 let phase = (cycle.phase - (before + start) * per_metre).rem_euclid(1.0);
-                let free = [phase, cycle.rate, belt.good as f32, density];
+                let free = [phase, cycle.rate, belt.good as f32 + cut, density];
                 out.extend(copy(x, y, z * (length / pieces), path[part] + z * start, free));
             }
         }
@@ -884,6 +975,30 @@ impl FactoryView {
         out
     }
 }
+
+/// By how many radians the path turns to its own side at this point, seen from above.
+fn turn_at(path: &[Vector3], i: usize) -> f32 {
+    let (a, b) = (path[i] - path[i - 1], path[i + 1] - path[i]);
+    (a.z * b.x - a.x * b.z).atan2(a.x * b.x + a.z * b.z)
+}
+
+/// Belt pieces in a bend are cut slanted at both ends, so that they meet without a gap. This is how
+/// much, in half turns up to CUT_MOST, as two numbers from 0 to 62 behind the point; 31 is straight.
+fn cut(first: f32, last: f32) -> f32 {
+    let number = |turn: f32| {
+        let half = turn / 2.0;
+        // Sharper than this is no bend but a corner.
+        if half.abs() > CUT_MOST {
+            31.0
+        } else {
+            (half / CUT_MOST * 31.0).round() + 31.0
+        }
+    };
+    (number(first) * 64.0 + number(last)) / 4096.0
+}
+
+/// Radians. The belt shader knows the same number.
+const CUT_MOST: f32 = 0.2;
 
 impl Drop for FactoryView {
     fn drop(&mut self) {
@@ -959,7 +1074,21 @@ fn batch(shape: Shape, buffer: &[f32], bounds: Aabb, scenario: Rid, shadow: Shad
 
 #[cfg(test)]
 mod tests {
-    use super::chosen;
+    use super::{chosen, cut, turn_at};
+    use godot::builtin::Vector3;
+
+    #[test]
+    fn bends_are_cut_by_half_their_turn() {
+        let v = Vector3::new;
+        // A belt along z has its side along x.
+        let path = [Vector3::ZERO, v(0.0, 0.0, 1.0), v(0.2, 0.0, 2.0)];
+        assert!((turn_at(&path, 1) - 0.2_f32.atan2(1.0)).abs() < 1e-5);
+        assert_eq!(cut(0.0, 0.0), (31.0 * 64.0 + 31.0) / 4096.0);
+        assert_eq!(cut(0.4, -0.4), (62.0 * 64.0) / 4096.0);
+        assert_eq!(cut(1.5, 0.0), cut(0.0, 0.0));
+        // Survives beside the largest item number.
+        assert_eq!((511.0 + cut(0.1, 0.2)) - 511.0, cut(0.1, 0.2));
+    }
 
     #[test]
     fn shaders_come_in_two_kinds() {

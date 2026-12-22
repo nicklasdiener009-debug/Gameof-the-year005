@@ -4,6 +4,7 @@
 //! shader slides it along between ticks, one tick behind the simulation. So a frame between two
 //! ticks sends nothing.
 
+use crate::inside::{Carried, Work};
 use crate::layout::Layout;
 use godot::builtin::Vector3;
 
@@ -18,6 +19,11 @@ pub struct OnBelt {
 /// Whoever knows where the goods are: the client core in the game, a stand-in in the benchmark.
 pub trait Goods {
     fn on_belt(&self, belt: u32, out: &mut Vec<OnBelt>);
+
+    /// What a machine works on, and what lies in it. Returns whether that is known.
+    fn in_machine(&self, _machine: u32, _out: &mut Work) -> bool {
+        false
+    }
 }
 
 /// Numbers per copy in every buffer: three rows of the transform, then four free values.
@@ -87,8 +93,7 @@ impl Sight {
     }
 }
 
-/// How far goods drop from a machine onto a belt, and the first piece of belt where they do, in metres.
-const FALL: f32 = 0.15;
+/// The first piece of a belt, in metres, where goods fall onto it from a machine.
 const FALL_WITHIN: f32 = 0.3;
 
 /// Hands out the goods of one belt: item number, distance to the eye and the numbers for the buffer.
@@ -101,15 +106,16 @@ pub fn place(
     mut each: impl FnMut(u16, f32, [f32; STRIDE]),
 ) {
     let path = layout.path(belt);
-    let fall = if layout.belts[belt as usize].fed { FALL_WITHIN } else { 0.0 };
-    let above = |at: f32| if at < fall { Vector3::UP * (FALL * (1.0 - (at / fall).powi(2))) } else { Vector3::ZERO };
+    let line = &layout.belts[belt as usize];
+    let above = |at: f32| Vector3::UP * (line.drop * (1.0 - (at / FALL_WITHIN).powi(2)).max(0.0));
     let (mut now, mut before) = (Walker::new(path), Walker::new(path));
     for g in goods {
         let (at, forward) = now.at(g.at);
         let (was, _) = before.at((g.at - g.moved).max(0.0));
-        // On a stopped belt nothing may hang in the air.
-        let (at, was) =
-            if g.moved > 0.0 { (at + above(g.at), was + above((g.at - g.moved).max(0.0))) } else { (at, was) };
+        // What just left the machine is still as high as there. Later nothing may hang in the air on a
+        // stopped belt.
+        let falls = g.moved > 0.0 || g.at <= 0.0;
+        let (at, was) = if falls { (at + above(g.at), was + above((g.at - g.moved).max(0.0))) } else { (at, was) };
         let far = (at - eye).length();
         if far > range {
             continue;
@@ -120,8 +126,30 @@ pub fn place(
         let back = at - was;
         let at = if lifted { at + up * 0.3 } else { at };
         let (side, up, ahead) = if lifted { (Vector3::RIGHT, Vector3::UP, Vector3::BACK) } else { (side, up, ahead) };
-        each(g.good, far, copy(side, up, ahead, at, [back.x, back.y, back.z, g.good as f32]));
+        each(
+            g.good,
+            far,
+            copy(side, up, ahead, at, [back.x, back.y, back.z, dyed(g.good, line.hot * (-g.at / COOLING).exp())]),
+        );
     }
+}
+
+/// Metres of belt after which a glowing good has lost most of its glow.
+const COOLING: f32 = 4.0;
+
+/// Item number, with how much it glows behind the point.
+fn dyed(good: u16, hot: f32) -> f32 {
+    good as f32 + hot.clamp(0.0, 1.0) * 0.9
+}
+
+/// The same numbers for a good inside a machine that stands at `at`, turned by `turn`.
+pub fn place_inside(c: &Carried, machine: Vector3, turn: f32) -> (Vector3, [f32; STRIDE]) {
+    let round = |v: Vector3| v.rotated(Vector3::UP, turn);
+    let (at, moved, forward) = (machine + round(c.at), round(c.moved), round(c.forward));
+    let (side, up, ahead) = frame(forward);
+    let upright = up.y.abs() < 0.3;
+    let (side, up, ahead) = if upright { (Vector3::RIGHT, Vector3::UP, Vector3::BACK) } else { (side, up, ahead) };
+    (at, copy(side, up, ahead, at, [moved.x, moved.y, moved.z, dyed(c.good, c.hot)]))
 }
 
 #[cfg(test)]
@@ -160,15 +188,15 @@ mod tests {
     #[test]
     fn goods_from_a_machine_drop_onto_the_belt() {
         let mut l = corner();
-        l.belts[0].fed = true;
+        l.belts[0].drop = 0.15;
         let height = |at: f32, moved: f32| {
             let mut out = [0.0; STRIDE];
             place(&l, 0, &[OnBelt { at, moved, good: 0 }], Vector3::ZERO, 100.0, |_, _, c| out = c);
             (out[7], out[13])
         };
-        assert_eq!(height(0.0, 0.1), (FALL, 0.0));
+        assert_eq!(height(0.0, 0.0), (0.15, 0.0));
         let (high, back) = height(0.2, 0.1);
-        assert!(high > 0.0 && high < FALL && back < 0.0);
+        assert!(high > 0.0 && high < 0.15 && back < 0.0);
         assert_eq!(height(0.4, 0.0).0, 0.0);
         assert_eq!(height(0.1, 0.0), (0.0, 0.0));
     }

@@ -1,0 +1,11 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+
+linux.x86_64 = "res://bin/linux/libff_link.so"
+windows.x86_64 = "res://bin/windows/ff_link.dll"
+macos = "res://bin/mac/libff_link.dylib"

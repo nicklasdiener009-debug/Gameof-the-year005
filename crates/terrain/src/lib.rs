@@ -1,1 +1,126 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
+
+mod land;
+mod pack;
+
+pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
+pub use pack::{Pack, PackDeposit, Place, Site};
+
+use ff_api::{Box3, DepositId, Ground, SiteId, Solids, TeamId};
+use ff_base::{Bad, Pos, StateHash};
+use ff_content::{Content, ResourceId};
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OrePlace {
+    pub pos: Pos,
+    pub resource: ResourceId,
+    pub purity_pct: u16,
+    pub site: SiteId,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Map {
+    pack: Pack,
+    deposits: Vec<OrePlace>,
+}
+
+impl Map {
+    /// Joins a pack with the content. Refused when the content lacks one of its resources.
+    pub fn new(content: &Content, pack: Pack) -> Result<Self, Bad> {
+        let resources: Vec<_> =
+            pack.resources.iter().map(|r| content.find_resource(r).ok_or(Bad::Value)).collect::<Result<_, _>>()?;
+        let deposits = pack
+            .deposits
+            .iter()
+            .map(|d| OrePlace {
+                pos: pack.land.on_ground(d.x, d.z),
+                resource: resources[usize::from(d.resource)],
+                purity_pct: d.purity_pct,
+                site: SiteId(d.site),
+            })
+            .collect();
+        Ok(Self { pack, deposits })
+    }
+
+    /// Reads a map pack (PACK.md).
+    pub fn from_pack(content: &Content, bytes: &[u8]) -> Result<Self, Bad> {
+        Self::new(content, Pack::read(bytes)?)
+    }
+
+    pub fn to_pack(&self) -> Vec<u8> {
+        self.pack.write()
+    }
+
+    /// Server and client must have the same land. Give it the bytes of the pack.
+    pub fn hash(pack: &[u8]) -> StateHash {
+        StateHash::of(pack)
+    }
+
+    pub fn land(&self) -> &Land {
+        &self.pack.land
+    }
+
+    pub fn regions(&self) -> &[String] {
+        &self.pack.regions
+    }
+
+    /// Town, visitor gates, raid camps and things to discover.
+    pub fn places(&self) -> &[Place] {
+        &self.pack.places
+    }
+
+    pub fn sites(&self) -> u16 {
+        self.pack.sites.len() as u16
+    }
+
+    pub fn site(&self, id: SiteId) -> Option<&Site> {
+        self.pack.sites.get(usize::from(id.0))
+    }
+
+    /// The site a place belongs to: the nearest one, and of two the first.
+    pub fn site_at(&self, x: i32, z: i32) -> SiteId {
+        let distance = |s: &Site| Pos::new(s.x, 0, s.z).distance2(Pos::new(x, 0, z));
+        let nearest = (0u16..).zip(&self.pack.sites).min_by_key(|(_, s)| distance(s));
+        SiteId(nearest.map_or(0, |(i, _)| i))
+    }
+
+    pub fn deposit(&self, id: DepositId) -> Option<&OrePlace> {
+        self.deposits.get(usize::from(id.0))
+    }
+
+    pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {
+        (0u16..).map(DepositId).zip(&self.deposits)
+    }
+
+    /// How many teams can begin here.
+    pub fn starts(&self) -> u16 {
+        self.pack.starts.len() as u16
+    }
+
+    /// Where new players of a team appear, on the ground. Teams beyond the last start
+    /// share them in turn.
+    pub fn start(&self, team: TeamId) -> Pos {
+        let starts = &self.pack.starts;
+        let site = starts.get(usize::from(team.0) % starts.len().max(1));
+        site.map_or(self.pack.land.on_ground(0, 0), |&s| {
+            let s = &self.pack.sites[usize::from(s)];
+            self.pack.land.on_ground(s.x, s.z)
+        })
+    }
+}
+
+impl Ground for Map {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        self.pack.land.height(x, z)
+    }
+    fn inside(&self, x: i32, z: i32) -> bool {
+        self.pack.land.inside(x, z)
+    }
+}
+
+/// Trees and rocks.
+impl Solids for Map {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.pack.land.solids(area, each);
+    }
+}
