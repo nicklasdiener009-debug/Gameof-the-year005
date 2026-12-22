@@ -79,8 +79,11 @@ fn a_machine_says_what_it_waits_for() {
     );
     assert_eq!(g.send(json!({"do": "set_switch", "entity": bench.0, "on": false})), json!({"ok": true}));
     assert_eq!(see(&mut g)["state"], "off");
-    let answer = g.send(json!({"do": "set_speed", "entity": bench.0, "speed": 150}));
-    assert_eq!(answer, json!({"refused": "not_possible_here"}));
+    assert_eq!(g.send(json!({"do": "set_speed", "entity": bench.0, "speed": 60})), json!({"ok": true}));
+    assert_eq!(see(&mut g)["speed"], 60.0);
+    // Without a speed part it goes no faster than usual.
+    g.send(json!({"do": "set_speed", "entity": bench.0, "speed": 150}));
+    assert_eq!(see(&mut g)["speed"], 60.0);
 }
 
 /// Engines say which of the two they lack, and a mill that nobody uses isn't waiting.
