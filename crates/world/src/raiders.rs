@@ -8,14 +8,16 @@ use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, 
 use ff_base::{wire_struct, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
-use ff_players::{body, Bag};
-use ff_raids::{RaidId, WallNow};
-use std::collections::{BTreeMap, BTreeSet};
+use ff_players::{body, Bag, Player};
+use ff_raids::{RaidId, Side, WallNow};
+use std::collections::BTreeMap;
 
 /// Ids that a lobby gives out are below this.
 const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
+/// After the raid a broken wall waits this long for people to step out of it.
+const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
 type Goods = BTreeMap<ItemId, u64>;
 
@@ -34,8 +36,9 @@ wire_struct! {
         /// What waits for a player or team until somebody has room for it.
         pub brought: BTreeMap<PlayerId, Goods>,
         pub returned: BTreeMap<TeamId, Goods>,
-        /// Walls that lie open, until their raid is over and nobody stands in them.
-        pub broken: BTreeSet<EntityId>,
+        /// Walls that lie open, until their raid is over and nobody stands in them. With the
+        /// tick from which they don't wait for anybody any more, 0 while the raid goes on.
+        pub broken: BTreeMap<EntityId, u64>,
     }
 }
 
@@ -109,7 +112,7 @@ impl World {
                 alone.extend(ring.iter().map(|(_, team)| *team));
                 continue;
             }
-            let turn = 1 + hour as usize % (ring.len() - 1);
+            let turn = turn(ring.len(), hour);
             for (n, (_, team)) in ring.iter().enumerate() {
                 let (_, raided) = ring[(n + turn) % ring.len()];
                 self.open_here(hour, number, *team, raided)?;
@@ -121,9 +124,8 @@ impl World {
 
     fn open_here(&mut self, hour: u32, number: u64, raiders: TeamId, raided: TeamId) -> Result<(), Refusal> {
         let id = OWN_RAIDS | u64::from(hour) << 16 | number << 1;
-        let here = |team| self.players.all().filter(|(_, p)| p.here && p.team == team).count().clamp(1, 255) as u8;
-        // Never more of them than there are to defend.
-        let most = here(raiders).min(here(raided));
+        // Never more of them than there are to defend. It rises when more defenders come.
+        let most = self.online(raided);
         self.raid_opens(id, hour, raided, RaidSide::Raided {}, most)?;
         self.raid_opens(id | 1, hour, raiders, RaidSide::Raiding {}, most)?;
         self.hours.raiders.matches.insert(id, Match { raiding: id | 1, raiders, raided });
@@ -131,17 +133,27 @@ impl World {
     }
 }
 
-/// Cuts sorted teams into groups whose stages lie at most one apart.
+/// How far on in a ring of two or more each team finds the one it raids.
+fn turn(len: usize, hour: u32) -> usize {
+    // Halfway around an even ring two teams would raid each other.
+    let turns: Vec<usize> = (1..len).filter(|t| t * 2 != len || len == 2).collect();
+    turns[hour as usize % turns.len()]
+}
+
+/// Cuts sorted teams into groups whose stages lie at most one apart. Nobody is left alone who
+/// could have joined the last of a group of three or more.
 fn rings(teams: &[(u32, TeamId)]) -> Vec<&[(u32, TeamId)]> {
-    let mut all = Vec::new();
-    let mut rest = teams;
-    while let Some((lowest, _)) = rest.first() {
-        let n = rest.partition_point(|(stage, _)| *stage <= lowest + 1);
-        let (ring, more) = rest.split_at(n);
-        all.push(ring);
-        rest = more;
+    let mut starts = vec![0];
+    while let Some((lowest, _)) = teams.get(starts[starts.len() - 1]) {
+        starts.push(teams.partition_point(|(stage, _)| *stage <= lowest + 1));
     }
-    all
+    for n in 1..starts.len().saturating_sub(1) {
+        let (before, start, end) = (starts[n - 1], starts[n], starts[n + 1]);
+        if end - start == 1 && start - before > 2 && teams[start - 1].0 + 1 >= teams[start].0 {
+            starts[n] -= 1;
+        }
+    }
+    starts.windows(2).map(|w| &teams[w[0]..w[1]]).collect()
 }
 
 /// Coming and going.
@@ -151,11 +163,21 @@ impl World {
         let now = self.tick();
         let raids = &self.hours.raids;
         self.hours.raiders.matches.retain(|id, m| raids.is_running(RaidId(*id)) || raids.is_running(RaidId(m.raiding)));
+        if now.is_multiple_of(TICKS_PER_SECOND) {
+            for (id, m) in &self.hours.raiders.matches.clone() {
+                let most = self.online(m.raided);
+                self.hours.raids.let_in_up_to(RaidId(*id), most);
+            }
+        }
         self.let_in_and_out(now);
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.hand_out();
         }
+    }
+
+    fn online(&self, team: TeamId) -> u8 {
+        self.players.all().filter(|(_, p)| p.here && p.team == team).count().clamp(1, 255) as u8
     }
 
     fn stands_on_land_of(&self, player: PlayerId, team: TeamId) -> bool {
@@ -186,7 +208,10 @@ impl World {
     /// around there and do nothing.
     fn raider_comes(&mut self, now: u64, player: PlayerId, m: Match, raid: RaidId) {
         let hours = &mut self.hours;
-        if hours.raids.cross(&hours.rules, now, RaidId(m.raiding), player, m.raiders).is_err() {
+        // First, because going out and back in costs a wait.
+        if hours.raids.may_admit(now, raid, player).is_err()
+            || hours.raids.cross(&hours.rules, now, RaidId(m.raiding), player, m.raiders).is_err()
+        {
             return;
         }
         if hours.raids.admit(now, raid, player).is_err() {
@@ -295,7 +320,7 @@ impl World {
     pub(crate) fn strike_wall(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
         let owner = built.team;
-        let Shape::Block { kind: BuildKind::Structure { id }, pos, .. } = built.shape else {
+        let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else {
             return Err(Refusal::NotPossibleHere {});
         };
         self.within_reach(who, wall)?;
@@ -314,29 +339,37 @@ impl World {
             self.tell_team(owner, Event::WallAttacked { structure: wall });
         }
         if blow.breaks {
-            self.hours.raiders.broken.insert(wall);
+            self.hours.raiders.broken.insert(wall, 0);
             self.building.set_broken(wall, true);
             self.tell_team(owner, Event::WallBroken { structure: wall });
-            self.events.push((Audience::Place { pos }, Event::WallBroken { structure: wall }));
+            self.tell_team(who.team, Event::WallBroken { structure: wall });
         }
         Ok(())
     }
 
     /// Broken walls stand again once the raid is over: raids cost goods, never a rebuilt base.
     fn mend_walls(&mut self) {
-        for wall in self.hours.raiders.broken.clone() {
+        let now = self.tick();
+        for (wall, waits_until) in self.hours.raiders.broken.clone() {
+            if self.hours.raids.is_broken(wall) {
+                continue;
+            }
+            let waits_until = if waits_until == 0 { now + STEP_OUT } else { waits_until };
+            self.hours.raiders.broken.insert(wall, waits_until);
             let shape = self.building.get(wall).map(|b| (b.team, b.shape.clone()));
             let Some((team, Shape::Block { pos, .. })) = shape else {
                 self.hours.raiders.broken.remove(&wall);
                 continue;
             };
-            let people = self.bodies().map(|(_, p)| body(p.pos));
-            let bodies: Vec<_> = people.chain(self.animals.in_the_way(team)).collect();
-            if self.hours.raids.is_broken(wall) || !self.building.may_stand_again(wall, &bodies) {
+            let bodies = self.in_the_way(team);
+            if now < waits_until && !self.building.may_stand_again(wall, &bodies) {
                 continue;
             }
+            let inside = |p: &Player| !self.building.may_stand_again(wall, &[body(p.pos)]);
+            let caught: Vec<_> = self.bodies().filter(|(_, p)| inside(p)).map(|(id, _)| id).collect();
             self.hours.raiders.broken.remove(&wall);
             self.building.set_broken(wall, false);
+            caught.into_iter().for_each(|player| self.stand_free(player));
             self.events.push((Audience::Place { pos }, Event::WallStands { structure: wall }));
         }
     }
@@ -375,7 +408,7 @@ impl World {
 
     /// After loading: the building doesn't remember what is broken.
     pub(crate) fn break_again(&mut self) {
-        for wall in self.hours.raiders.broken.clone() {
+        for wall in self.hours.raiders.broken.clone().into_keys() {
             self.building.set_broken(wall, true);
         }
     }
@@ -395,6 +428,48 @@ impl World {
             && players.into_iter().all(|p| self.players.get(*p).is_some())
             && raiders.sacks.keys().all(|p| self.hours.raids.visitors().any(|(v, ..)| v == *p))
             && teams.into_iter().all(|t| self.progress.team(t).is_some())
-            && raiders.broken.iter().all(structure)
+            && raiders.broken.keys().all(structure)
+            && self.hours.raids.broken_walls().all(|wall| raiders.broken.contains_key(&wall))
+            && raiders.matches.iter().all(|(id, m)| {
+                let is = |id, team, side| self.hours.raids.raid_of(RaidId(id)).is_none_or(|r| r == (team, side));
+                is(*id, m.raided, Side::Raided {}) && is(m.raiding, m.raiders, Side::Raiding {})
+            })
+            && self.hours.raids.visitors().all(|(player, raid, _)| {
+                let team = self.players.get(player).map(|p| p.team);
+                raiders.matches.get(&raid.0).is_some_and(|m| Some(m.raiders) == team)
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cut(stages: &[u32]) -> Vec<Vec<u32>> {
+        let teams: Vec<_> = stages.iter().map(|s| (*s, TeamId(0))).collect();
+        rings(&teams).iter().map(|ring| ring.iter().map(|t| t.0).collect()).collect()
+    }
+
+    #[test]
+    fn teams_of_similar_stages_meet() {
+        assert_eq!(cut(&[]), [[0; 0]; 0]);
+        assert_eq!(cut(&[4]), [[4]]);
+        assert_eq!(cut(&[1, 1, 2, 2, 2]), [[1, 1, 2, 2, 2]]);
+        assert_eq!(cut(&[1, 2, 2, 3]), [[1, 2], [2, 3]]);
+        assert_eq!(cut(&[1, 1, 2, 3]), [[1, 1], [2, 3]]);
+        assert_eq!(cut(&[1, 2, 3]), [vec![1, 2], vec![3]]);
+        assert_eq!(cut(&[1, 1, 1, 3]), [vec![1, 1, 1], vec![3]]);
+        assert_eq!(cut(&[1, 2, 4, 5]), [[1, 2], [4, 5]]);
+    }
+
+    #[test]
+    fn only_pairs_raid_each_other() {
+        for len in 2..12 {
+            for hour in 0..50 {
+                let turn = turn(len, hour);
+                assert!(!turn.is_multiple_of(len), "nobody raids themselves");
+                assert!(len == 2 || !(2 * turn).is_multiple_of(len), "{len} teams, hour {hour}");
+            }
+        }
     }
 }

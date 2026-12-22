@@ -150,6 +150,7 @@ impl Client {
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
+            Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
             Felt::Uses(entity) => match self.view.building.shut(*entity) {
                 Some(shut) => {
                     self.send(PlayerCommand::SetDoor { entity: *entity, shut: !shut });

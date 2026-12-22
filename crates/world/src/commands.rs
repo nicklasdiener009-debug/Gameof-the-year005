@@ -356,6 +356,7 @@ impl World {
                 self.change(site, SiteChange::Remove { entity });
             }
             self.building.remove(&content, entity);
+            self.hours.raiders.broken.remove(&entity);
             self.sites.remove(entity, site);
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }

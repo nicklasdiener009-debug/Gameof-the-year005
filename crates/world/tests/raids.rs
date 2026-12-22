@@ -259,7 +259,7 @@ fn forged_saves_are_refused() {
 mod here {
     use super::*;
     use ff_base::Pos;
-    use ff_content::Content;
+    use ff_content::{Content, Flow};
     use ff_terrain::{Map, Pack};
     use std::sync::Arc;
 
@@ -390,7 +390,10 @@ mod here {
         // The wall stands again when the raid is over, but in nobody.
         assert_eq!(g.w.building().shut(wall), Some(false));
         go(&mut g, ada, a.x, a.z + 5000);
-        seconds(&mut g, 600);
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        seconds(&mut g, 50);
         assert_eq!(g.w.building().shut(wall), Some(false), "she stands in it");
         g.w.take_events();
         let back = Axis::new(-127);
@@ -485,5 +488,135 @@ mod here {
         g.w.take_events();
         server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
         assert_eq!(told(&mut g), [(0, Event::NoRaid { hour: HOUR })]);
+    }
+
+    /// Eve stands before a broken wall of Ada's, 5 m north of Ada.
+    fn breach() -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            seconds(&mut g, 1);
+        }
+        (g, all, wall, a)
+    }
+    fn raid_is_over(g: &mut Game) {
+        while g.w.raids().is_raided(TeamId(0)) {
+            g.run(1);
+        }
+    }
+
+    /// Nobody keeps a wall open for ever by standing in it.
+    #[test]
+    fn a_wall_waits_a_minute_and_then_lifts_people_out() {
+        let (mut g, all, wall, a) = breach();
+        let ada = all[0];
+        go(&mut g, ada, a.x, a.z + 5000);
+        raid_is_over(&mut g);
+        seconds(&mut g, 58);
+        assert!(g.w.building().is_broken(wall));
+        seconds(&mut g, 4);
+        assert!(!g.w.building().is_broken(wall));
+        let feet = g.pos().y;
+        let top = g.w.building().solid(wall).unwrap().high.y;
+        assert!(feet >= top - 10, "{feet} is not above {top}");
+        go(&mut g, ada, a.x, a.z);
+    }
+
+    /// A broken wall may be taken down once the raid is over, and every save in between loads.
+    #[test]
+    fn a_broken_wall_is_taken_down() {
+        let (mut g, _, wall, a) = breach();
+        g.walk(a.x, a.z + 5000); // so that it can't stand again
+        raid_is_over(&mut g);
+        assert_eq!(g.w.building().shut(wall), Some(false));
+        g.act(PlayerCommand::Remove { entity: wall });
+        for _ in 0..130 {
+            let same = loaded(&g.w, &g.w.sections()).unwrap();
+            assert!(same.sections() == g.w.sections());
+            g.w = same;
+            g.run(1);
+        }
+        g.assert_balanced();
+    }
+
+    /// The wall stands again, so no belt may lead through where it was.
+    #[test]
+    fn no_belt_through_a_breach() {
+        let (mut g, all, wall, a) = breach();
+        go(&mut g, all[1], a.x + 9000, a.z + 8000);
+        g.conjure(&["plank", "peg", "nail", "leather", "iron_bar", "rope"]);
+        let near = g.place("chest", a.x, a.z + 2000, 0);
+        let far = g.place("chest", a.x, a.z + 8000, 0);
+        let (c, belt) = (g.w.content().clone(), g.line("belt_1"));
+        let find = |entity, flow| {
+            let mut all = (0..8).map(|p| port(entity, p));
+            all.find(|p| g.w.building().port(&c, *p).is_some_and(|q| q.flow == flow)).unwrap()
+        };
+        let (from, to) = (find(near, Flow::Out), find(far, Flow::In));
+        let ahead = |p| {
+            let p = g.w.building().port(&c, p).unwrap();
+            p.pos.plus(Pos::new(p.out.x * 1000, 0, p.out.z * 1000))
+        };
+        let (p, q) = (ahead(from), ahead(to));
+        let side = a.x + 1000;
+        let via = [p, Pos::new(side, p.y, p.z), Pos::new(side, p.y, q.z), q];
+        let plan = |w: &World| w.building().plan_line(&c, &**w.map(), TeamId(0), belt, from, to, &via).map(|_| ());
+        assert_eq!(plan(&g.w), Err(Refusal::Blocked {}));
+        raid_is_over(&mut g);
+        seconds(&mut g, 3);
+        assert_eq!(plan(&g.w), Err(Refusal::Blocked {}));
+        g.act(PlayerCommand::Remove { entity: wall });
+        assert_eq!(plan(&g.w), Ok(()), "nothing else was in the way");
+    }
+
+    /// Two defenders let in two raiders, also when one of them was gone as the raid began.
+    #[test]
+    fn more_raiders_when_more_defenders_come() {
+        let (mut g, all) = at_war(&[("Bea", 0), ("Eve", 1), ("Fay", 1)]);
+        let (bea, eve, fay) = (all[1], all[2], all[3]);
+        hour_ahead(&mut g);
+        all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
+        seconds(&mut g, 19);
+        g.w.apply(&leave(bea)).unwrap();
+        seconds(&mut g, 1);
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x + 1000, a.z);
+        go(&mut g, fay, a.x - 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        g.join("Bea", 0);
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve, fay]);
+        g.w.apply(&leave(bea)).unwrap();
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve, fay], "nobody is thrown out");
+    }
+
+    /// Fay waits at the edge and comes in as soon as Eve has gone.
+    #[test]
+    fn a_free_place_is_free_at_once() {
+        let (mut g, all) = at_war(&[("Eve", 1), ("Fay", 1)]);
+        let (eve, fay) = (all[1], all[2]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z);
+        go(&mut g, fay, a.x + 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        let west = Axis::new(127);
+        g.try_as(
+            eve,
+            PlayerCommand::Move { right: west, forward: Axis::default(), turn: 0, jump: false, sprint: true },
+        )
+        .unwrap();
+        while raiders(&g).contains(&eve) {
+            g.run(1);
+        }
+        g.run(2 * STEPS_PER_TICK as u32);
+        assert_eq!(raiders(&g), [fay]);
     }
 }

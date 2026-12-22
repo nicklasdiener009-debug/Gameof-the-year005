@@ -83,7 +83,8 @@ struct Solid {
     leaf: Option<Box3>,
     /// New doors are open.
     shut: bool,
-    /// Raiders have broken through: nothing of it stops anybody until it stands again.
+    /// Raiders have broken through: a wall stops nobody until it stands again, and of a door
+    /// only the frame does.
     broken: bool,
 }
 
@@ -101,8 +102,15 @@ impl Solid {
     }
 
     fn parts(&self) -> impl Iterator<Item = &Box3> {
+        self.parts_when(self.broken)
+    }
+
+    fn parts_when(&self, broken: bool) -> impl Iterator<Item = &Box3> {
         let parts = if self.parts.is_empty() { std::slice::from_ref(&self.whole) } else { &self.parts };
-        parts.iter().chain(self.leaf.as_ref().filter(|_| self.shut)).filter(|_| !self.broken)
+        let leaf = self.leaf.as_ref();
+        // Of a broken door the frame stays, so it is the same as an open one.
+        let parts = parts.iter().filter(move |_| !broken || leaf.is_some());
+        parts.chain(leaf.filter(move |_| self.shut && !broken))
     }
 }
 
@@ -292,6 +300,16 @@ impl Building {
     }
 
     /// Does a belt, lift or shaft go through here?
+    /// Whether a line would lead through this, also where a broken wall is to stand again.
+    fn whole_blocks_in(&self, area: &Box3, mut each: impl FnMut(EntityId)) {
+        for (entity, _) in self.grid.overlapping(area) {
+            let solid = self.all.get(&entity).and_then(|s| s.solid.as_ref());
+            if solid.is_none_or(|s| s.parts_when(false).any(|b| b.overlaps(area))) {
+                each(entity);
+            }
+        }
+    }
+
     fn line_in(&self, area: &Box3) -> bool {
         let points = |e: EntityId| match &self.all.get(&e)?.built.shape {
             Shape::Line { points, .. } => Some(points),
@@ -379,7 +397,7 @@ impl Building {
             let under = i64::from(ground.height(place.x, place.z)) - i64::from(place.y);
             let near = |end: PortRef, port: &Port, e| e == end.entity && port.pos.within(place, NEAR_PORT_MM);
             let mut blocked = under > MOST_UNDER_MM;
-            self.blocks_in(&space, |e, _| blocked |= !near(from, &first, e) && !near(to, &last, e));
+            self.whole_blocks_in(&space, |e| blocked |= !near(from, &first, e) && !near(to, &last, e));
             if blocked {
                 return Err(Refusal::Blocked {});
             }
@@ -532,9 +550,7 @@ impl Building {
     /// Whether something broken can stand again without shutting anybody in.
     pub fn may_stand_again(&self, entity: EntityId, bodies: &[Box3]) -> bool {
         let Some(solid) = self.all.get(&entity).and_then(|s| s.solid.as_ref()) else { return false };
-        let whole = Solid { broken: false, ..solid.clone() };
-        let free = !whole.parts().any(|part| bodies.iter().any(|b| b.overlaps(part)));
-        free
+        !solid.parts_when(false).any(|part| bodies.iter().any(|b| b.overlaps(part)))
     }
 
     /// Whether a door may be moved like this now, and if that changes anything. `bodies` are
