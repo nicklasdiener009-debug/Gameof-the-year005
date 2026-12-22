@@ -439,7 +439,7 @@ fn rain_falls_outside_and_on_the_roof() {
     assert!(hard.0 < -26.0, "{hard:?}");
     assert!(roof.0 < hard.0 && roof.1 < hard.1 - 3.0, "{roof:?} {hard:?}");
     let caves = (hear(0.0, Room::Cave), hear(1.0, Room::Cave));
-    assert!((caves.0.0 - caves.1.0).abs() < 0.1, "{caves:?}");
+    assert!((caves.0 .0 - caves.1 .0).abs() < 0.1, "{caves:?}");
 }
 
 /// Music stays behind the yard, and a blow sends it away.
