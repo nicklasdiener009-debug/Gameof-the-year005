@@ -826,3 +826,60 @@ fn a_strange_fighter_does_no_harm() {
         assert!(struck || !duel.fighters[0].alive, "{seed}: {:?}", duel.fighters[0]);
     }
 }
+
+/// A strike too far away to hit anybody wounds nobody but by the arms, also when it met a guard that was lowered.
+#[test]
+fn a_blade_out_of_reach_wounds_nobody() {
+    let r = rules();
+    let mut met = 0;
+    for side in (-150..=150).step_by(30) {
+        for mm in (1300..=1900).step_by(100) {
+            if strike(side * 1000, mm, false, None, |_| ()).is_some() {
+                continue;
+            }
+            for late in [2u32, 6, 15] {
+                let mut duel = Duel::new(&r);
+                (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
+                let mut lower = false;
+                for n in 0..170u32 {
+                    let (yaw, pitch) = hand(side * 1000);
+                    let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                    let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
+                    let (yaw, pitch) = hand(-side * 1000);
+                    let (buttons, seen) = (if lower { 0 } else { BRACE }, (n + 1).saturating_sub(late));
+                    let b = Input { yaw, pitch, buttons, face: 180_000, seen, ..Input::default() };
+                    let events = duel.step(&r, &[a, b]);
+                    lower |= duel.fighters[0].caught > 0;
+                    // a guard holds the arms further out than they hang: those it may reach
+                    let arms = [Some(3), Some(4)];
+                    let wrong = events.iter().find(|e| e.what == What::Wound && !arms.contains(&e.part));
+                    assert_eq!(wrong, None, "side {side} at {mm}, {late} late");
+                }
+                met += usize::from(lower);
+            }
+        }
+    }
+    assert!(met > 30, "{met}");
+}
+
+/// Who parried can answer at once when the result is there, also if the other one dropped a faked delay.
+#[test]
+fn nothing_stays_locked_after_the_result() {
+    let r = rules();
+    let (yaw, pitch) = hand(0);
+    let landing = strike(0, 1150, false, Some((0, 0)), |_| ()).unwrap().after as u32 + COMMIT;
+    let mut duel = Duel::new(&r);
+    (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
+    for n in 0..160u32 {
+        let power = if (30..34).contains(&n) { POWER } else { 0 };
+        let seen = if n > landing + 1 { n + 1 } else { (n + 1).saturating_sub(18) };
+        let a = Input { yaw, pitch, buttons: power, seen, ..Input::default() };
+        let beat = if (landing - 2..landing + 1).contains(&n) { POWER } else { 0 };
+        let b = Input { yaw, pitch, buttons: BRACE | beat, face: 180_000, seen: n + 1, ..Input::default() };
+        if duel.step(&r, &[a, b]).iter().any(|e| e.what == What::Parry) {
+            assert_eq!(duel.fighters[1].locked, 0);
+            return;
+        }
+    }
+    panic!("no parry");
+}

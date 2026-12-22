@@ -180,6 +180,10 @@ impl Rules {
         if self.net.jitter_steps >= self.guard.up {
             return Err("fight_net_jitter_steps must be less than fight_guard_up".into());
         }
+        // or a fighter could turn the blade to where no message can describe it
+        if self.limits.yaw > 180 || self.limits.pitch_low < -180 || self.limits.pitch_high > 180 {
+            return Err("fight_limits must stay within half a turn".into());
+        }
         let most = self.part_pct.iter().max().unwrap_or(&0) * self.strike.stab_pct.max(100) / 100;
         if self.weapon.full_damage * most * self.strike.open_pct.max(100) / 10_000 >= self.life {
             return Err("the numbers of a fight let one blow kill".into());

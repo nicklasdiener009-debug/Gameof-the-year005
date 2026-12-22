@@ -11,3 +11,5 @@
 4. Axe, fists, colours and armour from the rules area.
 
 **Watch out:** `same_start_same_fight` holds a sum over a whole fight. If you changed a rule or a number on purpose, put in the new one. If you didn't, something else is wrong.
+
+`step` with a ghost may report the same contact in several steps. Whoever plays sparks or sounds on the client counts one strike once.

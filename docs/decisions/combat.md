@@ -1,7 +1,7 @@
 # Decisions: combat
 
 - 2026-12-22: Blades have a real place, weight and speed, but they only decide whether something is reached. Whether a blow counts is decided by fixed rules: committed strike, guard on the right side, stamina. Freely timed blade damage felt random.
-- 2026-12-22: The guard is judged when the blow lands on the defender's own screen, and what follows starts for both after the longer of the two delays, at most 20 steps (333 ms). The one with the faster connection gets half of the extra time to raise a guard, or pretending to be slow would pay. That time can only help: a guard that held may be lowered at once.
+- 2026-12-22: The guard is judged when the blow lands on the defender's own screen, and what follows starts for both after the longer of the two delays, at most 20 steps (333 ms). The one with the faster connection gets half of the extra time to raise a guard, or pretending to be slow would pay. That time can only help: a guard that held may be lowered at once. It counts for a parry too. How large the share is (`fight_net_share_pct`) is still being tuned.
 - 2026-12-22: Combat has its own geometry with 1/100 mm and 1/1000 degree. The whole mm and 16 bit turns of `ff_base` are too coarse for a blade that is moved up to 48 times a step.
 - 2026-12-22: Every number is in `content/data/balance/fights.json`, with ids that start with `fight_`. The crate refuses to start when one is missing.
 - 2026-12-22: A parry is an act of its own: with the guard up, press strike at most 6 steps (100 ms) before the blow lands. Too early leaves the guard out of place for 15 steps. Raising the guard at the last moment is only a block, so tapping gains nothing.

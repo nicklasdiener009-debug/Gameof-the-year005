@@ -1,9 +1,9 @@
 //! The server's side of a duel: also fair when one of the two has a slow connection.
-use crate::contact::{step, Kind, Pair};
+use crate::contact::{step, Contact, Kind, Pair};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::strike::{blocked, covers, damage, held, wound};
+use crate::strike::{blocked, covers, held, wound};
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -21,9 +21,6 @@ pub enum What {
     Parry,
     Death,
 }
-
-/// The place in `PARTS_OF_BODY`.
-const CHEST: usize = 1;
 
 /// `who` was hit, blocked or died. `None` for a clash.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,6 +47,8 @@ struct Blow {
     stab: bool,
     /// The blades met before it reached the body.
     met: bool,
+    /// It did reach the body, or would have without the guard.
+    reaches: bool,
     verdict: Option<Verdict>,
 }
 
@@ -100,6 +99,7 @@ impl Duel {
     pub fn step(&mut self, rules: &Rules, input: &[Input; 2]) -> Vec<Event> {
         let input = input.map(|i| i.clean(rules));
         self.measure(rules, &input);
+        let before = self.fighters;
         let mut contacts = vec![];
         step(rules, &mut self.fighters, &mut self.pair, &input, None, &mut contacts);
         self.step += 1;
@@ -121,8 +121,10 @@ impl Duel {
                 Kind::Hit | Kind::Block => {
                     let met = c.kind == Kind::Block;
                     let by = &self.fighters[c.by];
-                    let part = if met { CHEST } else { usize::from(c.part) };
-                    let damage = if met { damage(rules, by, &self.fighters[struck], part) } else { c.damage };
+                    // what it would do if the guard turns out to be gone
+                    let on = met.then(|| goes_on(rules, before, self.pair, &input, c.by)).flatten();
+                    let (part, damage) =
+                        on.map_or((usize::from(c.part).min(6), c.damage), |on| (usize::from(on.part), on.damage));
                     self.blows.push(Blow {
                         by: c.by,
                         part,
@@ -133,6 +135,7 @@ impl Duel {
                         side: by.side,
                         stab: by.stab,
                         met,
+                        reaches: !met || on.is_some(),
                         verdict: None,
                     });
                 }
@@ -188,13 +191,14 @@ impl Duel {
             // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
             let extra = (longer - self.delay(rules, struck)) * rules.net.share_pct / 100;
             if let Some(verdict) = &mut b.verdict {
-                // that time can only help: a guard that held may be lowered again
-                if seen <= extra {
+                // that time can only help: a guard that held may be lowered again, and a step aside stays one
+                if seen <= extra && verdict.near {
                     verdict.guarded |= guarded;
                     verdict.parry |= parry;
                 }
             } else if seen >= 0 || late {
-                b.verdict = Some(Verdict { guarded, parry, near: self.near(rules, &b) });
+                b.verdict =
+                    Some(Verdict { guarded, parry, near: if b.met { b.reaches } else { self.near(rules, &b) } });
                 self.fighters[struck].locked = (wait - waited).max(0);
             }
             let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
@@ -210,6 +214,7 @@ impl Duel {
                 way: b.way,
                 damage,
             };
+            self.fighters[struck].locked = 0;
             // a blow that landed before its owner died still counts, and so does nothing on the dead
             let in_time = |died: Option<u32>| died.is_none_or(|at| b.at <= at);
             if !in_time(self.died[b.by]) || !self.fighters[struck].alive {
@@ -244,15 +249,6 @@ impl Duel {
             body.x += then[1 - b.by].vx / HZ;
             body.z += then[1 - b.by].vz / HZ;
         }
-        if b.met {
-            // it was stopped at a guard that is gone on the defender's screen: would it have gone on to the body?
-            let blade = landed[b.by].pose(rules);
-            return (0..7).any(|i| {
-                let (from, to, radius) = body.part(rules, i);
-                let (_, _, x, y) = closest(blade.hand, blade.hand, from, to);
-                (x - y).length() < (rules.weapon.length + rules.arms.cut + radius + rules.net.evade_gap) * MM
-            });
-        }
         (b.at.saturating_sub(2)..=b.at + 1).filter_map(old).any(|then| {
             let blade = then[b.by].pose(rules);
             (0..7).any(|i| {
@@ -262,4 +258,21 @@ impl Duel {
             })
         })
     }
+}
+
+/// What this strike would have hit if the other one had not held a guard. Lets it run on without.
+fn goes_on(rules: &Rules, before: [Fighter; 2], mut pair: Pair, input: &[Input; 2], by: usize) -> Option<Contact> {
+    let mut fighters = before;
+    let mut input = *input;
+    input[1 - by].buttons &= !(BRACE | POWER);
+    fighters[1 - by].guard = 0;
+    while fighters[by].phase == SWING && fighters[by].spent == 0 {
+        let mut contacts = vec![];
+        step(rules, &mut fighters, &mut pair, &input, None, &mut contacts);
+        let hit = contacts.into_iter().find(|c| c.by == by && c.kind == Kind::Hit);
+        if hit.is_some() {
+            return hit;
+        }
+    }
+    None
 }
