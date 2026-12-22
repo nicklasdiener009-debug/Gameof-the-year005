@@ -306,10 +306,10 @@ impl Drawing {
                     if seen.insert(shaft) {
                         out.shafts[drive].push((shaft, back));
                     }
-                    if !out.of.contains_key(&next) {
-                        out.of.insert(next, drive);
+                    out.of.entry(next).or_insert_with(|| {
                         open.push_back(next);
-                    }
+                        drive
+                    });
                 }
             }
         }
