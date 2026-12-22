@@ -12,6 +12,7 @@ use crate::belt::{moved, OnBelt, Path, Piece, Source};
 use crate::clock::{wrapped, Cycle};
 use crate::inside::{Inside, Work};
 use crate::marks::{EffectKind, Model};
+use crate::moving::{Moved, Mover, Moving};
 use crate::vec3::{Facing, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,8 +33,9 @@ const FAR_ROWS_AT_ONCE: usize = 10_000;
 const EYE_MOVES: f32 = 4.0;
 /// Seconds between two ticks of the simulation.
 pub const TICK: f64 = 0.05;
-/// Turns of the drive shaft in one cycle, so parts may turn at any multiple of an eighth.
-pub const TURNS: f64 = 8.0;
+/// Turns of the drive shaft in one cycle, so parts may turn at any multiple of a 24th.
+/// `ff-sound`, motion.hlsl and bake.py have the same number.
+pub const TURNS: f64 = 24.0;
 /// A belt's picture repeats after this many metres.
 pub const BELT_CYCLE: f32 = 4.0;
 /// Metres per second of goods that move up in a machine.
@@ -196,6 +198,7 @@ pub struct Scene {
     now: f64,
     ticked: f64,
     sliding: Vec<Sliding>,
+    moving: Moving,
     goods: BTreeMap<u32, Vec<Good>>,
 }
 
@@ -562,7 +565,20 @@ impl Scene {
             let before = at - s.moved * (since / TICK) as f32;
             self.goods.entry(s.good).or_default().push(Good { at, before, facing: s.facing, hot: s.hot });
         }
+        for &(good, lies) in &self.moving.goods {
+            self.goods.entry(good).or_default().push(lies);
+        }
         &self.goods
+    }
+
+    /// All horses and carts, for every picture, before [`Self::frame`]. `ground` is the height at a place.
+    pub fn moving(&mut self, now: f64, eye: Vec3, movers: &[Mover], ground: impl Fn(Vec3) -> f32) {
+        self.moving.show(now, eye, movers, ground);
+    }
+
+    /// The copies of horses and carts for this picture, the nearest first.
+    pub fn moved(&self) -> &[Moved] {
+        &self.moving.copies
     }
 
     /// Every batch that is not the same as at the last call. After much changed far away, the rest of it

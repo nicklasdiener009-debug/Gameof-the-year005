@@ -17,8 +17,11 @@ WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_t
 ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
-# Not built but made and then moved about, so other code draws them.
-MOVING = ("cart", "mount", "rail", "boat")
+# Horses and carts, which crates/drawing/src/moving.rs moves about.
+MOVERS = ("cart", "hand_cart", "mount")
+# Nothing draws these yet.
+MOVING = ("rail", "boat")
+WHEEL = 0.55
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
 LIES_AS = {"ore": "lump", "by_product": "lump", "crop": "sack", "material": "box", "alchemy": "sack", "treatment": "sack",
@@ -30,6 +33,12 @@ class Piece:
 
     def __init__(self):
         self.out = {}
+        self.moves = ((0.0, 0.0),) * 4
+
+    def part(self, kind=0, at=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 0.0), turns=0.0, phase=0.0):
+        """What comes after this moves so, around `at`; without anything it stands still. See bake.py."""
+        (e, u, n), (x, y, z) = at, axis
+        self.moves = ((n, e), (u, kind + phase), (z, x), (y, turns))
 
     def face(self, material, corners, shade=1.0):
         """A flat face; its corners go round against the clock, seen from outside."""
@@ -55,7 +64,7 @@ class Piece:
             m["colour"].append((shade, shade, shade, 1.0))
             here = [sum(x * y for x, y in zip(c, way)) / wide for way in (along, across)]
             for i, uv in enumerate(m["uv"]):
-                uv.append((here[0], -here[1]) if i == 0 else (0.0, 0.0))
+                uv.append((here[0], -here[1]) if i == 0 else self.moves[i - 3] if i > 2 else (0.0, 0.0))
         for i in range(1, len(p) - 1):
             m["index"] += [first, first + i, first + i + 1]
 
@@ -341,6 +350,71 @@ def good(shape, level):
     return p
 
 
+def cart(level, pushed):
+    """Two wheels and a bed. The one that is pushed has its wheels a metre ahead of the player's feet."""
+    p, north = Piece(), 1.0 if pushed else 0.0
+    wide, half, floor = (0.42, 0.75, 0.68) if pushed else (0.5, 1.3, 0.8)
+    p.box("oak", (-wide, floor, north - half), (wide, floor + 0.1, north + half))
+    if level < 3:
+        for side in (-1, 1):
+            a, b = sorted((side * wide, side * (wide - 0.05)))
+            p.box("dark_oak", (a, floor + 0.1, north - half), (b, floor + 0.4, north + half))
+            a, b = sorted((side * (wide - 0.12), side * (wide - 0.2)))
+            far = (0.15, north) if pushed else (north, 2.4)
+            p.box("dark_oak", (a, floor - 0.1, far[0]), (b, floor, far[1]))
+        for end in (-1, 1):
+            a, b = sorted((north + end * half, north + end * (half - 0.05)))
+            p.box("dark_oak", (-wide + 0.05, floor + 0.1, a), (wide - 0.05, floor + 0.3, b))
+        p.rod("iron", (-0.62, WHEEL, north), (0.62, WHEEL, north), 0.04, 6)
+    for side in (-1, 1):
+        middle = (side * 0.6, WHEEL, north)
+        p.part(7, middle, (1.0, 0.0, 0.0), 1.0)
+        thin = 0.04
+        p.rod("dark_oak", (middle[0] - thin, WHEEL, north), (middle[0] + thin, WHEEL, north), WHEEL, (18, 12, 8, 6)[level])
+        # Boards across it, so that one sees it turn.
+        for across in ((0.5, 0.05), (0.05, 0.5)) if level < 2 else ():
+            p.box("pale_oak", (middle[0] - thin - 0.015, WHEEL - across[0], north - across[1]),
+                  (middle[0] + thin + 0.015, WHEEL + across[0], north + across[1]))
+    p.part(9, (0.0, floor + 0.1, north))
+    low = [(e, floor + 0.35, north + n) for e, n in ((-wide, -half), (wide, -half), (wide, half), (-wide, half))]
+    high = [(e * 0.6, floor + 0.85, north + (n - north) * 0.85) for e, _, n in low]
+    p.solid("white_cloth", low, high)
+    return p
+
+
+def horse(level):
+    """Only its size and its steps; a real one takes its place."""
+    p = Piece()
+
+    def bent(material, low, high):
+        """Between two level or upright rings given as (east half, up, north from, north to)."""
+        rings = [[(-w, u, a), (w, u, a), (w, u, b), (-w, u, b)] for w, u, a, b in (low, high)]
+        p.solid(material, *rings)
+    bent("leather", (0.2, 0.85, -0.78, 0.72), (0.27, 1.15, -0.88, 0.82))
+    bent("leather", (0.27, 1.15, -0.88, 0.82), (0.17, 1.52, -0.8, 0.72))
+    bent("leather", (0.15, 1.2, 0.5, 0.86), (0.08, 2.02, 0.92, 1.2))
+    bent("leather", (0.06, 1.72, 1.3, 1.5), (0.1, 2.1, 0.95, 1.22))
+    if level < 3:
+        p.box("dark_oak", (-0.02, 1.5, 0.35), (0.02, 1.58, 0.75))
+        bent("dark_oak", (0.03, 0.75, -1.06, -0.98), (0.05, 1.4, -0.9, -0.82))
+        p.box("oak", (-0.24, 1.5, -0.3), (0.24, 1.58, 0.25))
+    # A walk sets down one hoof after the other, on the same side first.
+    for east, north, phase in ((-0.16, -0.62, 0.0), (-0.16, 0.56, 0.25), (0.16, -0.62, 0.5), (0.16, 0.56, 0.75)):
+        p.part(8, (east, 1.0, north), (0.62, 0.0, 0.0), 0.0, phase)
+        ring = [[(east + i * r, u, north + k * r) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for u, r in ((0.0, 0.055), (0.45, 0.05), (1.05, 0.1))]
+        if level < 3:
+            p.solid("leather", ring[0], ring[1])
+            p.solid("leather", ring[1], ring[2])
+        else:
+            p.solid("leather", ring[0], ring[2], ends=False)
+    return p
+
+
+def movers(data):
+    return [one["id"] for one in read(data, "transports") if one["kind"] in MOVERS]
+
+
 def crossing(kind, level):
     """A two metre cube that shares goods out or brings them together. Ports as in crates/content/src/load.rs."""
     def port(facing, what="belt"):
@@ -411,6 +485,10 @@ def all_of(data, finished):
                 add(drawn, lambda n, k=kind: line(k, n))
             elif one["id"] not in finished:
                 same[one["id"]] = drawn
+        elif kind in MOVERS:
+            # The first stage has a cart that is pushed, whether the content has a word for it or not.
+            pushed = kind == "hand_cart" or one["stage"] == "settlement"
+            add(one["id"], horse if kind == "mount" else lambda n, by=pushed: cart(n, by))
         elif kind not in MOVING:
             what = kind if kind in ("gearbox", "pump") else "crossing"
             drawn = first.setdefault(what, one["id"])
