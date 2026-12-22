@@ -1,5 +1,7 @@
 //! Everybody sees what people near them do, and nobody else does.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
@@ -7,7 +9,8 @@ use ff_api::*;
 use ff_base::Pos;
 use ff_client_core::{BodyNews, Doing, Other, State};
 use ff_content::{Content, Form, Recipe, RecipeId};
-use ff_net::relay::{Relay, HOME};
+use ff_net::clockwork::Relay;
+use ff_net::relay::HOME;
 use ff_server::Options;
 use std::sync::atomic::Ordering;
 
@@ -82,7 +85,7 @@ fn to_ore(s: &mut Stage, who: usize) -> DepositId {
 
 #[test]
 fn bob_sees_what_ada_does() {
-    let mut s = Stage::with("doings", FAST, slow_content());
+    let mut s = Stage::with("doings", FAST, slow_content()).on_the_clock();
     let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
     s.conjure(ada, &["plank", "peg", "nail"]);
     s.run(60);
@@ -162,7 +165,7 @@ fn bob_sees_what_ada_does() {
 /// Who has ordered something but lacks a plank for it isn't seen at work for ever.
 #[test]
 fn nobody_crafts_without_ingredients() {
-    let mut s = Stage::with("doings-needy", FAST, slow_content());
+    let mut s = Stage::with("doings-needy", FAST, slow_content()).on_the_clock();
     let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
     s.conjure(ada, &["plank", "peg", "nail"]);
     s.run(60);
@@ -192,7 +195,7 @@ fn nobody_gathers_into_a_full_bag() {
     // One piece fills a slot.
     content.items.iter_mut().for_each(|i| i.stack = 1);
     content.recipes.iter_mut().flat_map(|r| &mut r.outputs).for_each(|(_, n)| *n = 1);
-    let mut s = Stage::with("doings-full", FAST, content);
+    let mut s = Stage::with("doings-full", FAST, content).on_the_clock();
     let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
     let ore = to_ore(&mut s, ada);
     for _ in 0..36 {
@@ -212,7 +215,7 @@ fn nobody_gathers_into_a_full_bag() {
 
 #[test]
 fn others_see_where_somebody_looks() {
-    let mut s = Stage::new("doings-look", FAST);
+    let mut s = Stage::clocked("doings-look");
     let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 2));
     s.run(60);
     let up = |s: &Stage| sees(s, bob, ada).unwrap().look_up;
@@ -241,7 +244,7 @@ fn others_see_where_somebody_looks() {
 /// Somebody of another team is seen up to 80 m away.
 #[test]
 fn who_comes_back_into_sight_is_seen_as_they_are_now() {
-    let mut s = Stage::with("doings-far", FAST, slow_content());
+    let mut s = Stage::with("doings-far", FAST, slow_content()).on_the_clock();
     let ada = s.join("Ada", 0);
     // Team 2 starts at the same site.
     let eve = s.join("Eve", 2);
@@ -274,7 +277,7 @@ fn who_comes_back_into_sight_is_seen_as_they_are_now() {
 
 #[test]
 fn after_a_broken_line_everything_is_told_again() {
-    let mut s = Stage::with("doings-cut", REAL, slow_content());
+    let mut s = Stage::with("doings-cut", REAL, slow_content()).on_the_clock();
     let (address, secret) = (s.server().address(), s.server().invitation().split_once('#').unwrap().1.to_string());
     let line = Relay::start(address, HOME, 9);
     let ada = s.join("Ada", 0);
@@ -311,7 +314,7 @@ fn after_a_broken_line_everything_is_told_again() {
 /// it, comes to the same world.
 #[test]
 fn a_replay_gives_the_same_world() {
-    let mut s = Stage::with("doings-replay", FAST, slow_content());
+    let mut s = Stage::with("doings-replay", FAST, slow_content()).on_the_clock();
     let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 2));
     s.conjure(ada, &["plank", "peg", "nail"]);
     let at: Pos = s.players[ada].client.me().pos;
