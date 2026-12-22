@@ -14,11 +14,17 @@ jobs:
     name: fast checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0        # a fresh machine gains nothing from it
+      CARGO_PROFILE_DEV_DEBUG: 0  # no debugger here: builds faster, and the cache is smaller
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # GitHub keeps 10 GB of caches and one of ours takes 2, so only main saves one: when every pull
+      # request did, they pushed main's out and every build started from nothing.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -31,3 +37,11 @@ jobs:
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py
+      # Also after a red check, and by a pull request that found none, so the next run is a fast one.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
