@@ -129,13 +129,29 @@ impl Site {
                 node.parts.iter().any(Option::is_some).then_some((*entity, node.parts, runs))
             })
             .collect();
-        if !slotted.is_empty() {
+        let counting: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let What::Engine(e) = &self.nodes[*n].what else { return None };
+                e.leaves
+                    .iter()
+                    .any(|l| l.burnt > 0)
+                    .then_some((*entity, e.leaves.iter().map(|l| l.burnt).collect::<Vec<_>>()))
+            })
+            .collect();
+        // Before the counts stands the list of slots, if need be an empty one.
+        if !slotted.is_empty() || !counting.is_empty() {
             (slotted.len() as u64).put(out);
             for (entity, parts, runs) in slotted {
                 entity.put(out);
                 parts.iter().for_each(|p| p.put(out));
                 runs.put(out);
             }
+        }
+        if !counting.is_empty() {
+            counting.put(out);
         }
     }
 
@@ -168,7 +184,7 @@ impl Site {
             }
             What::Engine(e) => {
                 node.on.put(out);
-                have(e.parts()).put(out);
+                have(e.parts().chain(&e.outputs)).put(out);
                 node.parked.put(out);
                 let burning = e.burning.and_then(|i| e.fuels.get(usize::from(i)));
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
@@ -270,7 +286,11 @@ impl Site {
             }
         }
         if r.left() > 0 {
-            site.read_parts(content, r)?;
+            let slotted = site.read_parts(content, r)?;
+            check(slotted > 0 || r.left() > 0)?;
+        }
+        if r.left() > 0 {
+            site.read_counts(r)?;
         }
         // Only now is it known which runs a part may have given for free.
         for node in (0..site.nodes.len()).map(|n| &site.nodes[n]) {
@@ -282,9 +302,8 @@ impl Site {
     }
 
     /// A part that the content no longer lets this machine have is parked.
-    fn read_parts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+    fn read_parts(&mut self, content: &Content, r: &mut Reader) -> Result<usize, Bad> {
         let count = r.length()?;
-        check(count > 0)?;
         let mut last = None;
         for _ in 0..count {
             let entity = EntityId::get(r)?;
@@ -316,6 +335,26 @@ impl Site {
                 w.drop_free_run();
             }
             self.repace(n);
+        }
+        Ok(count)
+    }
+
+    /// For engines that leave something: how many of each fuel since the last time.
+    fn read_counts(&mut self, r: &mut Reader) -> Result<(), Bad> {
+        let count = r.length()?;
+        check(count > 0)?;
+        let mut last = None;
+        for _ in 0..count {
+            let (entity, burnt) = <(EntityId, Vec<u32>)>::get(r)?;
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            // The content may leave other things now: then the counts start anew.
+            if let What::Engine(e) = &mut self.nodes[n].what {
+                if e.leaves.len() == burnt.len() {
+                    e.leaves.iter_mut().zip(burnt).for_each(|(l, b)| l.burnt = b.min(l.per_fuel - 1));
+                }
+            }
+            self.floor.clock.call(n, self.floor.clock.now + 1);
         }
         Ok(())
     }
@@ -422,6 +461,7 @@ impl Site {
                 let mut inside = read_amounts(content, r)?;
                 node.parked = read_solids(content, r)?;
                 e.parts_mut().for_each(|p| p.have = inside.remove(&p.item).unwrap_or(0));
+                e.outputs.iter_mut().for_each(|p| p.have = inside.remove(&p.item).unwrap_or(0));
                 park(&mut node.parked, inside)?;
                 if let Some(item) = Option::<ItemId>::get(r)? {
                     check(content.item(item).is_some())?;

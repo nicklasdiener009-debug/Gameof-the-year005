@@ -21,7 +21,8 @@ fn an_engine_opens_a_game_and_draws_a_menu_from_it() {
     let program = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("engine");
     let mut compiler = Command::new("c++");
     compiler.args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-pthread"]);
-    for headers in ["include", "../client-core/include", "../drawing/include", "../menus/include"] {
+    for headers in ["include", "../client-core/include", "../drawing/include", "../weather/include", "../menus/include"]
+    {
         compiler.arg("-I").arg(here.join(headers));
     }
     done(compiler.arg("-o").arg(&program).arg(here.join("tests/cpp/engine.cpp")).arg("-ldl"));

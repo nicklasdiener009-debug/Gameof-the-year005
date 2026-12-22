@@ -3,9 +3,11 @@
 //! Callers promise what the header says about pointers.
 #![allow(unsafe_code)]
 
+use crate::cover::{cover, FfCover};
 use crate::draw::Drawing;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
+use crate::weather::{weather, FfWeather};
 use crate::Lobby;
 use ff_api::EntityId;
 use ff_client_core::c::{ff_frame, read_sized, read_text, with, write_text, FfClient, FfPoint};
@@ -522,4 +524,46 @@ pub unsafe extern "C" fn ffm_open_game(version: u32, client: *mut FfClient) -> *
         return null_mut();
     }
     start(version, || Some(Box::new(GameDoor { client, known: RefCell::new(Known::new("en").ok()?) })))
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, out: *mut FfWeather) -> i32 {
+    // SAFETY: the caller passes a text that ends with a zero, or null.
+    let held = if held.is_null() { Ok("") } else { unsafe { CStr::from_ptr(held) }.to_str() };
+    // SAFETY: the caller passes a place with its size filled in, or null.
+    if out.is_null() || unsafe { (&raw const (*out).size).read() } as usize != size_of::<FfWeather>() {
+        return BAD_CALL;
+    }
+    // SAFETY: it is as large as it says.
+    let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
+    // SAFETY: the caller passes a handle that is open, or null.
+    let made = unsafe { with(client, None, |c| weather(c.client.moment().0, held).ok()) };
+    made.map_or(BAD_CALL, |w| {
+        *out = w;
+        0
+    })
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_cover(client: *mut FfClient, about: *mut FfCover, heights: *mut f32) -> i32 {
+    // SAFETY: the caller passes a place with its size filled in, or null.
+    let Some(about) = (unsafe { about.as_mut() }) else { return BAD_CALL };
+    if about.size as usize != size_of::<FfCover>() || !about.fits() || heights.is_null() {
+        return BAD_CALL;
+    }
+    // SAFETY: the caller has room for `cells` times `cells`, and `fits` keeps that small.
+    let heights = unsafe { std::slice::from_raw_parts_mut(heights, about.cells as usize * about.cells as usize) };
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, BAD_CALL, |c| {
+            // Both parts of the client at once, so not with `guest`.
+            let Some(g) = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>()) else { return BAD_CALL };
+            cover(&g.drawing, &c.client, about, heights);
+            0
+        })
+    }
 }
