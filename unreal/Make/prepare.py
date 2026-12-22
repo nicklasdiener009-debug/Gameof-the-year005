@@ -43,5 +43,11 @@ def yard_plan(places, plan):
     return {"parts": parts, **{key: plan[key] for key in ("belts", "lights", "fx")}}
 
 
+def world():
+    """The land: heights, pictures, trees and water, from the map."""
+    subprocess.run([sys.executable, str(UNREAL.parent / "world/unreal/make_files.py")], check=True)
+
+
 if __name__ == "__main__":
     yard("--again" in sys.argv)
+    world()
