@@ -270,6 +270,8 @@ impl Raid {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Raids {
     pub(crate) next: Option<Hour>,
+    /// The last hour that is over.
+    pub(crate) over: Option<u32>,
     pub(crate) teams: BTreeMap<TeamId, Team>,
     pub(crate) people: BTreeMap<PlayerId, Person>,
     pub(crate) raids: BTreeMap<RaidId, Raid>,
@@ -287,6 +289,7 @@ impl Raids {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         self.next.put(out);
+        self.over.put(out);
         self.teams.put(out);
         self.people.put(out);
         self.raids.put(out);
@@ -300,6 +303,7 @@ impl Raids {
     pub fn read(now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Self {
             next: Wire::get(r)?,
+            over: Wire::get(r)?,
             teams: Wire::get(r)?,
             people: Wire::get(r)?,
             raids: Wire::get(r)?,

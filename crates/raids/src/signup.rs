@@ -26,17 +26,38 @@ pub struct Opening {
 
 impl Raids {
     /// The server says when the next full hour begins. Repeating it corrects the start,
-    /// until the first raid of that hour is open. The hour before must be over, see `tick`.
-    pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<(), Refusal> {
-        if starts <= now || starts - now > LONGEST_AHEAD {
+    /// until the first raid of that hour is open. The hour before must be over, see `tick`,
+    /// or have passed without this world, because its server was down. Then its sign-ups are
+    /// void.
+    pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<Vec<Outcome>, Refusal> {
+        if starts <= now || starts - now > LONGEST_AHEAD || self.is_over(hour) {
             return Err(Refusal::Invalid {});
         }
-        match &mut self.next {
-            Some(next) if next.hour == hour && self.opened.is_empty() => next.starts = starts,
-            Some(_) => return Err(Refusal::Busy {}),
-            None => self.next = Some(Hour { hour, starts, closed: false }),
+        let mut out = Vec::new();
+        match self.next {
+            Some(next) if next.hour > hour || !self.opened.is_empty() => return Err(Refusal::Busy {}),
+            Some(next) if next.hour == hour => {
+                self.next = Some(Hour { starts, ..next });
+                return Ok(out);
+            }
+            Some(next) => self.hour_is_over(next.hour, &mut out),
+            None => {}
         }
-        Ok(())
+        self.next = Some(Hour { hour, starts, closed: false });
+        Ok(out)
+    }
+
+    /// The hour for which teams can sign up, or raids can open now, and the tick at which it
+    /// starts.
+    pub fn next_hour(&self) -> Option<(u32, u64)> {
+        self.next.map(|n| (n.hour, n.starts))
+    }
+
+    /// No hour comes twice, also when somebody sets the clock back. A clock that was more than
+    /// a day ahead was simply wrong: then the right hours count, or there would be no raid for
+    /// as long as it was wrong.
+    pub fn is_over(&self, hour: u32) -> bool {
+        self.over.is_some_and(|over| hour <= over && over - hour <= 24)
     }
 
     /// The time in which a raid of this hour can open is over.
@@ -50,9 +71,10 @@ impl Raids {
         }
         self.opened.clear();
         self.next = None;
+        self.over = Some(hour);
     }
 
-    /// One member agrees. Returns how many have agreed, and how many must. A team that is in
+    /// One member agrees, once. Returns how many have agreed, and how many must. A team that is in
     /// a raid can't sign up for the hour right after it.
     pub fn sign_up(
         &mut self,
@@ -76,6 +98,9 @@ impl Raids {
             if team.banned_until > hour || team.raided.count(hour) >= rules.suffered_per_day {
                 return Err(Refusal::NotPossibleHere {});
             }
+            if team.agreed.contains(&player) {
+                return Err(Refusal::Busy {});
+            }
         }
         let team = self.teams.entry(asking.team).or_default();
         team.agreed.insert(player);
@@ -83,13 +108,38 @@ impl Raids {
     }
 
     /// One member takes their own agreement back, until sign-up closes. The others' stay.
-    pub fn cancel_sign_up(&mut self, rules: &Rules, now: u64, player: PlayerId, team: TeamId) -> Result<(), Refusal> {
+    /// Returns the hour and how many still agree to it.
+    pub fn cancel_sign_up(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        team: TeamId,
+    ) -> Result<(u32, u8), Refusal> {
         let next = self.next.ok_or(Refusal::NoSuchThing {})?;
         if next.closed || now.saturating_add(rules.sign_up_closes) > next.starts {
             return Err(Refusal::NotPossibleHere {});
         }
-        let agreed = self.teams.get_mut(&team).is_some_and(|t| t.agreed.remove(&player));
-        agreed.then_some(()).ok_or(Refusal::NoSuchThing {})
+        let team = self.teams.get_mut(&team).ok_or(Refusal::NoSuchThing {})?;
+        if !team.agreed.remove(&player) {
+            return Err(Refusal::NoSuchThing {});
+        }
+        Ok((next.hour, team.agreed.len().min(255) as u8))
+    }
+
+    /// Enough agreed, sign-up is closed, and the hour in which a raid can open isn't over.
+    pub fn is_bound(&self, team: TeamId) -> bool {
+        self.teams.get(&team).is_some_and(|t| t.bound)
+    }
+
+    /// Raiders may be in this world and against this team right now.
+    pub fn is_raided(&self, team: TeamId) -> bool {
+        self.raids.values().any(|r| r.team == team && r.side == Side::Raided {})
+    }
+
+    /// Every team about which something is remembered.
+    pub fn teams(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.teams.keys().copied()
     }
 
     /// The end of sign-up. Whoever agreed but left or went offline doesn't count.

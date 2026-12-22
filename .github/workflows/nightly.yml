@@ -41,3 +41,4 @@ jobs:
       - run: .venv/bin/python world/build_map.py "$RUNNER_TEMP/world.ffmap"
       - run: .venv/bin/python world/build_abbey.py "$RUNNER_TEMP/abbey.ffmap"
       - run: FF_MAP="$RUNNER_TEMP/world.ffmap" FF_ABBEY="$RUNNER_TEMP/abbey.ffmap" cargo test --release -p ff-terrain --test playable -- --ignored
+      - run: cargo test --release -p ff-ledger --test crossing -- --ignored   # 10,000 trips between worlds, with crashes
