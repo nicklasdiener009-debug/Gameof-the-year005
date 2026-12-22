@@ -81,3 +81,16 @@ Agreed with the drawing side:
 ## State of the work (2026-12-22)
 
 All fifteen have rough shapes and movement, as concepts: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop, blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower. None is judged, has far levels or is made for the game. Known weak: the shut portal does not fill its way; blast works, masters hall and mirror tower use far more than 8 surfaces.
+
+## New machines (depth)
+
+Rough concepts. The data has no entry for them yet, so their sizes and openings are chosen here.
+
+### fractionating_tower (8 x 8, 18 high), stage 3
+A column of three swelling copper drums, each slimmer, on a round fire of cut stone, with a crown wheel and flying balls on top. Each drum gives its product along a bough of its own to a ball of glass: a candlestick with three unequal lamps. A dial with three hands' places stands before the south side; in the states `first second third` its hand points to the chosen product, that valve stands open and an amber lantern burns over that ball. An eccentric on the shaft works the pump. Shaft west to east, 2.2 north of the middle; pipe in north; pipes out west (one) and east (two), all at 2.5.
+
+### pattern_loom (12 x 10, 9 high), stage 4
+An upright loom in a frame shaped like a lyre. High up a drum of three sides bears the three patterns (wheel, pointed arch, star); the side to the south is being woven and grows on the broad web below. States `first second third`: the drum turns by a third (runs by the state, once). Comb, heddles, shuttle and a long pendulum move; a wheel winds up the cloth. Thread comes in by a belt from the south west to a rack of spools, rolled cloth leaves north east. Shaft 1.25 north of the middle.
+
+### clockwork_assembler (14 x 12, 11 high), stage 4
+A great crook reaches from the north over a round setting table and holds the master wheel and the ram. Three belts from the south, three arms: they swing over only together, when the slowest part has arrived; meanwhile the others hold theirs, their queues stand and a flag rises at the empty belt. One round is eight turns. The movement leaves north. Shaft 3.4 north of the middle.
