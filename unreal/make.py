@@ -202,10 +202,15 @@ NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanc
 
 
 def assets(**more):
+    """First without a window, which would stand in the way of the computer's owner; with one if that leaves no result."""
     result = HERE / "Saved/assets.txt"
-    result.unlink(missing_ok=True)
-    subprocess.run([str(editor()), str(PROJECT), *cache(), NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
-                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
+    for unseen in (["-RenderOffScreen"], []):
+        result.unlink(missing_ok=True)
+        subprocess.run([str(editor()), str(PROJECT), *cache(), *unseen, NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
+                        "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
+        if result.exists():
+            break
+        print("the editor ended before the scripts did" + (", once more with a window" if unseen else ""), flush=True)
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
     if "failed" in text:
@@ -237,7 +242,8 @@ def settings():
 
 
 def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
-    run(editor(), PROJECT, level, *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
+    # A Mac keeps the log outside the project unless told where.
+    run(editor(), PROJECT, level, *cache(), f"-abslog={HERE / 'Saved/Logs/FactoryFighter.log'}", "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
 def said(option):
