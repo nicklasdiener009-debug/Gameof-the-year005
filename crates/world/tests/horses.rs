@@ -244,3 +244,81 @@ fn forged_saves() {
     assert!(forged(&|a| ride(a, t.eve)).is_err());
     assert!(forged(&|a| ride(a, PlayerId(99))).is_err());
 }
+
+fn afford(g: &mut Game, cost: &ff_content::Amounts) {
+    let ids: Vec<String> = cost.iter().map(|(i, _)| g.w.content().item(*i).unwrap().id.clone()).collect();
+    ids.iter().for_each(|id| g.conjure(&[id]));
+}
+
+/// Put one down, take the handles, let go, give it back: all without a step in between.
+fn hop(g: &mut Game, way: Pos, turn: u8) -> Result<(), Refusal> {
+    let (kind, pos) = (kind(g.w.content(), "cargo_rope"), g.pos().plus(way));
+    g.attempt(PlayerCommand::Place { kind, pos, turn })?;
+    let entity = g.w.animals().all().last().unwrap().0;
+    let done = g.attempt(PlayerCommand::Mount { entity }).and_then(|()| g.attempt(PlayerCommand::Dismount {}));
+    g.attempt(PlayerCommand::Remove { entity })?;
+    done
+}
+
+#[test]
+fn carts_are_no_ladder_and_not_faster_than_a_horse() {
+    let mut g = Game::new(easy_content(true));
+    let cost = g.w.content().transport(g.line("cargo_rope")).unwrap().build_cost.clone();
+    afford(&mut g, &cost);
+    let start = g.pos();
+    for y in [400, 1000, 2900, 20_000] {
+        assert_eq!(hop(&mut g, Pos::new(0, y, 0), 0), Err(Refusal::Blocked {}));
+    }
+    // As fast as the server takes commands, for three seconds.
+    let hops = (0..180).filter(|_| {
+        let done = hop(&mut g, Pos::new(-2800, 100, 0), 0).is_ok();
+        g.run(1);
+        done
+    });
+    assert_eq!(hops.count(), 3);
+    assert!(g.pos().within(start, 3 * 4100), "{start:?} {:?}", g.pos());
+    g.assert_balanced();
+}
+
+#[test]
+fn what_strangers_leave_standing_is_not_in_the_way() {
+    let mut t = two();
+    t.g.conjure(&["plank"]);
+    t.g.act(t.put("plank", 10));
+    let at = t.horse().pos;
+    let ada = std::mem::replace(&mut t.g.me, t.eve);
+    t.g.walk(at.x + 4000, at.z);
+    let wall = t.g.w.content().find_structure("timber_wall").unwrap();
+    let cost = t.g.w.content().structure(wall).unwrap().build_cost.clone();
+    afford(&mut t.g, &cost);
+    // With somebody in the saddle it is.
+    t.g.try_as(ada, t.mount()).unwrap();
+    assert_eq!(t.g.try_place("timber_wall", at.x, at.z, 0).err(), Some(Refusal::Blocked {}));
+    t.g.try_as(ada, PlayerCommand::Dismount {}).unwrap();
+    // The two of them step out of the way.
+    for player in [ada, t.ben] {
+        t.g.me = player;
+        t.g.walk(at.x - 4000, at.z);
+    }
+    t.g.me = t.eve;
+    t.g.try_place("timber_wall", at.x, at.z, 0).unwrap();
+    // It stands on the wall now, with everything that was in it.
+    let now = t.horse().pos;
+    assert!(now.y > at.y + 1000 && (now.x, now.z) == (at.x, at.z), "{now:?}");
+    t.g.run(60);
+    assert_eq!((t.horse().pos, t.horse().luggage.count(t.g.item("plank"))), (now, 10));
+    // Its owner can't use it to get up there.
+    assert_eq!(t.g.try_as(ada, t.mount()), Err(Refusal::TooFar {}));
+    t.g.assert_balanced();
+}
+
+#[test]
+fn a_new_one_is_not_put_behind_a_wall() {
+    let mut t = two();
+    let at = t.g.pos();
+    let wall = t.g.w.content().find_structure("timber_wall").unwrap();
+    let cost = t.g.w.content().structure(wall).unwrap().build_cost.clone();
+    (0..3).for_each(|_| afford(&mut t.g, &cost));
+    t.g.try_place("timber_wall", at.x, at.z + 3000, 0).unwrap();
+    assert_eq!(place(&mut t.g, "riding_horse", at.x, at.z + 6000).err(), Some(Refusal::Blocked {}));
+}

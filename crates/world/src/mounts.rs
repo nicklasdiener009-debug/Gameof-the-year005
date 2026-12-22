@@ -24,6 +24,9 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         self.animals.check_add(&content, kind, who.team, pos, &*self.map, &self.building)?;
+        if !ff_animals::free_way(who.pos, pos, &self.building) {
+            return Err(Refusal::Blocked {}); // not over a wall
+        }
         let (entity, next) = self.new_entity()?;
         let bag = self.bag_with(who, |bag| bag.take(cost))?;
 
@@ -39,7 +42,7 @@ impl World {
     /// Everything in it and the full cost must fit into the bag.
     pub(crate) fn remove_mount(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
-        let mount = self.animals.check_remove(entity, who.team)?;
+        let mount = self.animals.check_remove(&content, entity, who.team)?;
         let pos = mount.pos;
         if ff_animals::body(pos).distance(who.pos) > BUILD_REACH_MM {
             return Err(Refusal::TooFar {});

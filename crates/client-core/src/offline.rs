@@ -167,7 +167,7 @@ impl Offline {
             }
             PlayerCommand::Remove { entity } => {
                 animals.get(entity)?;
-                animals.check_remove(entity, view.team).map(|_| ()).map(|()| drop(animals.remove(entity)))
+                animals.check_remove(&c, entity, view.team).map(|_| ()).map(|()| drop(animals.remove(entity)))
             }
             _ => return None,
         })

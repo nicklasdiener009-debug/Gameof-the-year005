@@ -8,7 +8,7 @@ mod gait;
 mod luggage;
 mod rules;
 
-pub use gait::{body, ride, Gait, Limits, Reins};
+pub use gait::{body, free_way, ride, Gait, Limits, Reins};
 pub use luggage::Luggage;
 pub use rules::{Rules, POINT};
 
@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 
 /// How near a player has to be to the middle of what they want to ride or push.
 pub const HOLD_REACH_MM: u64 = 3000;
+/// How much higher or lower it may stand, so that nobody climbs a wall by way of a cart.
+pub const HOLD_HEIGHT_MM: u32 = 1000;
 /// How far beside it a player gets off.
 const BESIDE_MM: i32 = 1100;
 /// A resting body looks this often, in steps, whether the ground is still there.
@@ -57,11 +59,14 @@ pub enum Outcome {
 pub struct Animals {
     rules: Rules,
     all: BTreeMap<EntityId, Mount>,
+    /// Who got off a moment ago, and the steps until they can get on again. Without it a
+    /// row of carts would be faster than a horse.
+    waits: BTreeMap<PlayerId, u32>,
 }
 
-/// Is there room for one at this place? Others of its kind don't count.
+/// Can a new one be put here? Others of its kind don't count.
 pub fn fits(pos: Pos, ground: &dyn Ground, solids: &dyn Solids) -> bool {
-    gait::fits(pos, ground, solids)
+    gait::fits(pos, ground, solids) && gait::carried(pos, ground, solids)
 }
 
 /// Can this be ridden or pushed by a player?
@@ -71,7 +76,7 @@ pub fn is_mount(content: &Content, kind: TransportId) -> bool {
 
 impl Animals {
     pub fn new(rules: Rules) -> Self {
-        Self { rules, all: BTreeMap::new() }
+        Self { rules, all: BTreeMap::new(), waits: BTreeMap::new() }
     }
 
     /// For a client, which works out the steps of its own one ahead of the server.
@@ -102,9 +107,25 @@ impl Animals {
         self.all.iter().find(|(_, m)| m.rider == Some(player)).map(|(id, _)| *id)
     }
 
-    /// The space they take up, so that nothing is built into them.
-    pub fn boxes(&self) -> impl Iterator<Item = Box3> + '_ {
+    /// The space they take up.
+    fn boxes(&self) -> impl Iterator<Item = Box3> + '_ {
         self.all.values().map(|m| body(m.pos))
+    }
+
+    /// Those that this team can't build into. What strangers leave standing around is not
+    /// in the way: it is lifted onto what is built (`make_way`).
+    pub fn in_the_way(&self, team: TeamId) -> impl Iterator<Item = Box3> + '_ {
+        self.all.values().filter(move |m| m.team == team || m.rider.is_some()).map(|m| body(m.pos))
+    }
+
+    /// Something new was built: whatever stands in it now stands on it.
+    pub fn make_way(&mut self, solids: &dyn Solids) {
+        for mount in self.all.values_mut() {
+            let pos = gait::raised(mount.pos, solids);
+            if pos != mount.pos {
+                (mount.pos, mount.gait.y, mount.gait.up) = (pos, 0, 0);
+            }
+        }
     }
 
     /// Whether a new one can stand here.
@@ -124,7 +145,7 @@ impl Animals {
         if self.all.values().filter(|m| m.team == team).count() >= self.rules.each_team {
             return Err(Refusal::NoRoom {});
         }
-        let free = gait::fits(pos, ground, solids) && self.boxes().all(|b| !b.overlaps(&body(pos)));
+        let free = fits(pos, ground, solids) && self.boxes().all(|b| !b.overlaps(&body(pos)));
         free.then_some(()).ok_or(Refusal::Blocked {})
     }
 
@@ -153,12 +174,14 @@ impl Animals {
     }
 
     /// Whether it can be given back. The caller then finds room for the luggage and the cost.
-    pub fn check_remove(&self, entity: EntityId, team: TeamId) -> Result<&Mount, Refusal> {
+    pub fn check_remove(&self, content: &Content, entity: EntityId, team: TeamId) -> Result<&Mount, Refusal> {
         let mount = self.all.get(&entity).ok_or(Refusal::NoSuchThing {})?;
         if mount.team != team {
             return Err(Refusal::NotYours {});
         }
-        if mount.rider.is_some() || mount.down > 0 {
+        let full = self.rules.of(content, mount.kind).health;
+        // A hurt one has to heal first, or giving it back would be the quickest cure.
+        if mount.rider.is_some() || mount.down > 0 || mount.health < full {
             return Err(Refusal::Busy {});
         }
         Ok(mount)
@@ -191,14 +214,14 @@ impl Animals {
         ground: &dyn Ground,
         solids: &dyn Solids,
     ) -> Result<Option<(PlayerId, Pos)>, Refusal> {
-        if self.held_by(player).is_some() {
+        if self.held_by(player).is_some() || self.waits.contains_key(&player) {
             return Err(Refusal::Busy {});
         }
         let mount = self.all.get_mut(&entity).ok_or(Refusal::NoSuchThing {})?;
         if mount.team != team {
             return Err(Refusal::NotYours {});
         }
-        if !mount.pos.within(pos, HOLD_REACH_MM) {
+        if !mount.pos.within(pos, HOLD_REACH_MM) || mount.pos.y.abs_diff(pos.y) > HOLD_HEIGHT_MM {
             return Err(Refusal::TooFar {});
         }
         if mount.down > 0 || mount.rider.is_some_and(here) {
@@ -216,6 +239,7 @@ impl Animals {
     pub fn dismount(&mut self, player: PlayerId, ground: &dyn Ground, solids: &dyn Solids) -> Result<Pos, Refusal> {
         let mount = self.all.values_mut().find(|m| m.rider == Some(player)).ok_or(Refusal::NotPossibleHere {})?;
         mount.rider = None;
+        self.waits.insert(player, self.rules.again_steps);
         Ok(beside(mount, ground, solids))
     }
 
@@ -240,6 +264,7 @@ impl Animals {
         mount.down = kind.down_steps.max(1);
         mount.gait.speed = 0;
         let rider = mount.rider.take().map(|p| (p, beside(mount, ground, solids)));
+        self.waits.extend(rider.map(|(p, _)| (p, self.rules.again_steps)));
         Some(Outcome::Down { entity, rider })
     }
 
@@ -253,6 +278,10 @@ impl Animals {
         ground: &dyn Ground,
         solids: &dyn Solids,
     ) -> Vec<Outcome> {
+        self.waits.retain(|_, steps| {
+            *steps -= 1;
+            *steps > 0
+        });
         let mut outcomes = Vec::new();
         let mut falls = Vec::new();
         for (&entity, mount) in &mut self.all {
@@ -300,6 +329,7 @@ impl Animals {
             m.luggage.write(out);
             (m.health, m.down).put(out);
         }
+        self.waits.put(out);
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `next`
@@ -323,6 +353,12 @@ impl Animals {
             }
             new.all.insert(id, Mount { kind, team, pos, gait, rider, luggage, health, down });
         }
+        new.waits = Wire::get(r)?;
+        let most = new.rules.again_steps;
+        if new.waits.values().any(|steps| *steps == 0) {
+            return Err(Bad::Value);
+        }
+        new.waits.values_mut().for_each(|steps| *steps = (*steps).min(most));
         Ok(new)
     }
 }

@@ -176,7 +176,7 @@ fn who_may_mount() {
     assert_eq!(g.a.held_by(ANN), Some(HORSE));
     assert_eq!(g.mount(HORSE, BEN, RED, near), Err(Refusal::Busy {}));
     assert_eq!(g.mount(CART, ANN, RED, Pos::new(5000, 0, 0)), Err(Refusal::Busy {}));
-    assert_eq!(g.a.check_remove(HORSE, RED), Err(Refusal::Busy {}));
+    assert_eq!(g.a.check_remove(&g.c, HORSE, RED), Err(Refusal::Busy {}));
     // Ann's connection is gone: a teammate takes the horse, and she stands beside it.
     let taken = g.a.mount(HORSE, (BEN, RED, near), &|p| p != ANN, &g.land, &g.land);
     assert_eq!(taken, Ok(Some((ANN, Pos::new(-1100, 0, 0)))));
@@ -228,7 +228,7 @@ fn a_hurt_horse_lies_down_and_gets_up() {
     assert_eq!(g.hurt(HORSE, 100), None);
     assert_eq!(g.a.may_open(HORSE, BLUE), Ok(()));
     assert_eq!(g.mount(HORSE, ANN, RED, Pos::default()), Err(Refusal::Busy {}));
-    assert_eq!(g.a.check_remove(HORSE, RED), Err(Refusal::Busy {}));
+    assert_eq!(g.a.check_remove(&g.c, HORSE, RED), Err(Refusal::Busy {}));
     assert_eq!(g.run(60 * 60 - 1, GALLOP), []);
     assert_eq!(g.run(1, GALLOP), [Outcome::Up { entity: HORSE }]);
     assert_eq!((g.horse().health, g.horse().down), (150 * POINT, 0));
@@ -438,4 +438,83 @@ fn the_riders_own_steps_are_the_servers() {
         ride(&mut pos, &mut gait, &reins, &limits, &g.land, &g.land);
         assert_eq!((pos, gait), (g.horse().pos, g.horse().gait));
     }
+}
+
+/// At a gallop down (and up) land of all slopes, with things standing on it.
+#[test]
+fn a_gallop_on_steep_land_never_ends_in_a_solid() {
+    struct Hill(i32, Vec<Box3>);
+    impl Ground for Hill {
+        fn height(&self, _: i32, z: i32) -> i32 {
+            100_000 - (i64::from(z) * i64::from(self.0) / 1000) as i32
+        }
+        fn inside(&self, _: i32, _: i32) -> bool {
+            true
+        }
+    }
+    impl Solids for Hill {
+        fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+            self.1.iter().filter(|b| b.overlaps(area)).for_each(each);
+        }
+    }
+    let c = content();
+    let mut limits = Rules::new(&c).unwrap().limits(&c, kind(&c, "riding_horse"));
+    let mut rng = Rng::new(5, "hills");
+    for run in 0..6000 {
+        // Also at the most that the rules allow, 40 m/s.
+        limits.fastest = [15_291_733, 43_690_666][run % 2];
+        let slope = [-800, -300, 0, 500, 1000, 1500, 2000, 3000, 3800][rng.below(9) as usize];
+        let mut v = |low: i32, high: i32| low + rng.below((high - low) as u64) as i32;
+        let mut hill = Hill(slope, vec![]);
+        for _ in 0..12 {
+            let (x, z) = (v(-2000, 2000), v(1500, 13_500));
+            let y = hill.height(x, z) + v(-900, 600);
+            hill.1.push(Box3::standing(Pos::new(x, y, z), Pos::new(2000, v(200, 1400), v(200, 1700)), 0));
+        }
+        let mut pos = Pos::new(0, hill.height(0, 0), 0);
+        let mut gait = ff_animals::Gait { speed: limits.fastest, ..Default::default() };
+        for step in 0..70 {
+            ride(&mut pos, &mut gait, &GALLOP, &limits, &hill, &hill);
+            let inside = hill.1.iter().any(|b| b.overlaps(&body(pos))) || pos.y < hill.height(pos.x, pos.z);
+            assert!(!inside, "slope {slope} run {run} step {step}: {pos:?}");
+        }
+    }
+}
+
+#[test]
+fn a_new_one_is_never_put_into_the_air() {
+    let g = Game::new(flat(vec![wall((20_600, 0, -100), (21_000, 2000, 100))]));
+    let horse = kind(&g.c, "riding_horse");
+    let check = |y| g.a.check_add(&g.c, horse, RED, Pos::new(20_000, y, 0), &g.land, &g.land);
+    assert_eq!([check(0), check(2000), check(2300)], [Err(Refusal::Blocked {}), Ok(()), Ok(())]);
+    assert!([check(2301), check(5000)].iter().all(|c| *c == Err(Refusal::Blocked {})));
+}
+
+#[test]
+fn getting_on_again_takes_a_moment_and_no_climbing() {
+    let mut g = Game::ridden(flat(vec![]));
+    let at = g.horse().pos;
+    g.a.dismount(ANN, &g.land, &g.land).unwrap();
+    for step in 0..60 {
+        assert_eq!(g.mount(HORSE, ANN, RED, at), Err(Refusal::Busy {}), "{step}");
+        g.run(1, Reins::default());
+    }
+    let above = |y| Pos { y, ..at };
+    assert_eq!(g.mount(HORSE, ANN, RED, above(1001)), Err(Refusal::TooFar {}));
+    assert_eq!(g.mount(HORSE, ANN, RED, above(1000)), Ok(None));
+}
+
+#[test]
+fn a_hurt_one_heals_before_it_is_given_back() {
+    let mut g = Game::new(flat(vec![]));
+    g.hurt(HORSE, 1);
+    assert_eq!(g.a.check_remove(&g.c, HORSE, RED).err(), Some(Refusal::Busy {}));
+    g.run(4 * 60, Reins::default());
+    assert!(g.a.check_remove(&g.c, HORSE, RED).is_ok());
+}
+
+#[test]
+fn the_highest_speed_has_a_number() {
+    let gait = ff_animals::Gait { speed: 43_690_666, ..Default::default() };
+    assert_eq!((gait.possible(), gait.mm_per_s()), (true, 39_999));
 }

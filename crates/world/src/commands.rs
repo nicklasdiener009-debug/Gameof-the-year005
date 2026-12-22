@@ -158,7 +158,7 @@ impl World {
         }
         let site = self.map.site_at(pos.x, pos.z);
         let people = self.players.all().map(|(_, p)| body(p.pos));
-        let bodies: Vec<Box3> = people.chain(self.animals.boxes()).collect();
+        let bodies: Vec<Box3> = people.chain(self.animals.in_the_way(who.team)).collect();
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
@@ -187,6 +187,7 @@ impl World {
         self.count(|b| &mut b.spent, &plan.cost);
         self.next_entity = next;
         self.building.commit(entity, plan);
+        self.animals.make_way(&self.building);
         if let Some(change) = change {
             self.change(site, change);
         }
@@ -250,6 +251,7 @@ impl World {
         self.count(|b| &mut b.spent, &plan.cost);
         self.next_entity = next;
         self.building.commit(entity, plan);
+        self.animals.make_way(&self.building);
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())

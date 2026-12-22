@@ -13,3 +13,11 @@
 **2026-12-22, goods are checked twice, moved once.** Loading and unloading work on copies of bag and luggage, and both are put back only when both fit. Luggage is part of the proof that no item appears or vanishes (`World::imbalance`), which runs in every random game.
 
 **2026-12-22, at most 16 for a team.** They are sent to everybody who sees them, and a yard full of horses would cost more than all players together. Starting value.
+
+**2026-12-22, a cart is not a ladder.** An independent review showed that a hand cart could be put into the air, held, let go and given back in no time: up any wall, and faster than a gallop. So a new one needs ground or a floor within 300 mm under it and a free way from the player to it, nobody gets on something that stands more than 1 m higher or lower, and after getting off it takes a second to get on again (`mount_again_ms`, saved with the game).
+
+**2026-12-22, what strangers leave standing is not in the way.** Otherwise a raider's cart in a breach could never be removed. Building into it lifts it onto what is built, with everything in it. One with a rider, and those of the own team, do block.
+
+**2026-12-22, a hurt horse isn't given back.** Giving back and getting a new one would be the quickest cure.
+
+**2026-12-22, worlds saved before this don't load.** The section for animals must be there, because a missing one would lose goods without a word. No world had been released, so there is nothing to upgrade.

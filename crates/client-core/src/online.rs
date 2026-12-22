@@ -434,6 +434,7 @@ impl Online {
             let (x, y, z) = r.rest;
             (r.entity, Gait { heading: r.heading, speed: r.speed, x, y, z, up: r.up })
         });
+        let ride = ride.filter(|(_, gait)| gait.possible());
         let mut then = None;
         while let Some(a) = self.ahead.pop_front_if(|a| a.input.number <= your_move) {
             then = Some((a.input.number, a.pos, a.motion, a.ride));

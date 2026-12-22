@@ -71,7 +71,7 @@ wire_struct! {
 
 impl Gait {
     pub fn mm_per_s(&self) -> i32 {
-        self.speed * STEPS_PER_SECOND as i32 / PARTS
+        (i64::from(self.speed) * STEPS_PER_SECOND as i64 / i64::from(PARTS)) as i32
     }
     pub fn possible(&self) -> bool {
         (-FASTEST..=FASTEST).contains(&self.speed) && (-FASTEST_FALL..=0).contains(&self.up)
@@ -103,9 +103,32 @@ pub(crate) fn fits(pos: Pos, ground: &dyn Ground, solids: &dyn Solids) -> bool {
     ground.inside(pos.x, pos.z) && pos.y >= ground.height(pos.x, pos.z) && free(&body(pos), solids)
 }
 
+/// Whether something carries it here: a new one is never put into the air.
+pub(crate) fn carried(pos: Pos, ground: &dyn Ground, solids: &dyn Solids) -> bool {
+    let near = pos.y.saturating_sub(STAIR_MM);
+    let sides = [-HALF_MM, 0, HALF_MM];
+    let mut under = body(pos);
+    (under.low.y, under.high.y) = (near.saturating_sub(1), pos.y);
+    let land = |x: i32, z: i32| {
+        let p = pos.plus(Pos::new(x, 0, z));
+        ground.height(p.x, p.z) >= near
+    };
+    sides.iter().any(|x| sides.iter().any(|z| land(*x, *z))) || !free(&under, solids)
+}
+
+/// The nearest place above, or this one, where no solid is in the way.
+pub(crate) fn raised(mut pos: Pos, solids: &dyn Solids) -> Pos {
+    loop {
+        let (space, mut top) = (body(pos), None);
+        solids.solids(&space, &mut |b| top = top.max(b.overlaps(&space).then_some(b.high.y)));
+        let Some(top) = top else { return pos };
+        pos.y = top;
+    }
+}
+
 /// Whether a person gets from one place to the other without passing through a solid.
-/// Looks above kerbs and steps. Both places are near each other.
-pub(crate) fn free_way(from: Pos, to: Pos, solids: &dyn Solids) -> bool {
+/// Looks above kerbs and steps. For places within reach of each other.
+pub fn free_way(from: Pos, to: Pos, solids: &dyn Solids) -> bool {
     let far = i64::from(from.x.abs_diff(to.x).max(from.y.abs_diff(to.y)).max(from.z.abs_diff(to.z)));
     // Half the width of a person, so that one place overlaps the next.
     let pieces = (far + 299) / 300 + i64::from(far == 0);
@@ -123,10 +146,13 @@ struct Near<'a> {
 }
 
 impl Near<'_> {
-    fn gather(&mut self, solids: &dyn Solids, pos: Pos, side: i32, fall: i32) {
-        let side = HALF_MM + side + 1;
-        let low = Pos::new(-side, -fall.max(STAIR_MM) - 2, -side);
-        let high = Pos::new(side, TALL_MM + 8 * STAIR_MM, side);
+    /// Everything that a step of `far` can reach: each piece goes down by at most a stair,
+    /// and up by at most one for each of its two directions.
+    fn gather(&mut self, solids: &dyn Solids, pos: Pos, far: i32, fall: i32) {
+        let side = HALF_MM + far + 1;
+        let stairs = (far / PIECE_MM + 1) * STAIR_MM;
+        let low = Pos::new(-side, -fall - stairs - 2, -side);
+        let high = Pos::new(side, TALL_MM + 2 * stairs, side);
         self.solids.clear();
         solids.solids(&Box3 { low: pos.plus(low), high: pos.plus(high) }, &mut |b| self.solids.push(*b));
     }

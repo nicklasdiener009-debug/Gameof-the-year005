@@ -1,5 +1,6 @@
 [
   {"id": "mounts_each_team", "value": 16, "unit": "count", "min": 4, "max": 1000, "note": "Riding horses and hand carts together."},
+  {"id": "mount_again_ms", "value": 1000, "unit": "ms", "min": 0, "max": 10000, "note": "From getting off to getting on again. Otherwise a row of carts would be faster than a horse."},
   {"id": "horse_easy_pct", "value": 50, "unit": "percent", "min": 20, "max": 100, "note": "Of its fastest speed, when the rider doesn't sprint."},
   {"id": "horse_back_mm_per_s", "value": 1500, "unit": "mm_per_second", "min": 0, "max": 5000},
   {"id": "horse_gain_mm_per_s2", "value": 5000, "unit": "mm_per_second2", "min": 1000, "max": 20000, "note": "About three seconds from standing to a gallop."},

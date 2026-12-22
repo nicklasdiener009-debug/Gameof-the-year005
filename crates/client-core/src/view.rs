@@ -224,7 +224,8 @@ impl View {
                 let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
                 let mut bodies: Vec<Box3> = self.others.iter().map(|o| ff_players::body(feet(o))).collect();
                 bodies.push(ff_players::body(self.walker.pos));
-                bodies.extend(self.vehicles.iter().map(|v| ff_animals::body(v.pos)));
+                let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
+                bodies.extend(self.vehicles.iter().filter(ours).map(|v| ff_animals::body(v.pos)));
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, *turn)?;
                 self.deposit(kind, &space)?;
@@ -279,7 +280,10 @@ impl View {
         }
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
-        if !free || !ff_animals::fits(pos, &*self.land, &self.building) {
+        if !free
+            || !ff_animals::fits(pos, &*self.land, &self.building)
+            || !ff_animals::free_way(self.walker.pos, pos, &self.building)
+        {
             return Err(Refusal::Blocked {});
         }
         Ok(known.build_cost.clone())
@@ -302,10 +306,11 @@ impl View {
         let far = if mount { v.pos.distance(me) } else { ff_animals::body(v.pos).distance(me) };
         Some(if v.team != self.team && !(hands && v.down) {
             Err(Refusal::NotYours {})
-        } else if far > reach {
+        } else if far > reach || mount && v.pos.y.abs_diff(me.y) > ff_animals::HOLD_HEIGHT_MM {
             Err(Refusal::TooFar {})
         } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
             || mount && self.walker.riding.is_some()
+            || matches!(command, PlayerCommand::Remove { .. }) && v.health_pct < 100
         {
             Err(Refusal::Busy {})
         } else {

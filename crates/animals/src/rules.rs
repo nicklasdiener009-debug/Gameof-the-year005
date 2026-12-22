@@ -23,6 +23,8 @@ pub(crate) struct Kind {
 pub struct Rules {
     /// Horses and hand carts together.
     pub(crate) each_team: usize,
+    /// From getting off to getting on again. At least 1.
+    pub(crate) again_steps: u32,
     horse: Kind,
     cart: Kind,
 }
@@ -47,8 +49,10 @@ impl Rules {
             })
         };
         let steps = STEPS_PER_SECOND as u32;
+        let again = number("mount_again_ms", 60_000)?;
         Ok(Self {
             each_team: number("mounts_each_team", 1000)? as usize,
+            again_steps: (again * steps / 1000).max(1),
             horse: Kind {
                 limits: limits("horse")?,
                 health: number("horse_health", 10_000)? * POINT,
