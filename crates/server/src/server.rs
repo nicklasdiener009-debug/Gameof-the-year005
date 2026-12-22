@@ -299,7 +299,9 @@ impl Server {
     fn after_tick(&mut self) -> Result<(), String> {
         let step = self.game.step();
         let due = |every: u64| step.is_multiple_of(every.next_multiple_of(STEPS_PER_TICK));
-        let long = self.store.log_bytes() > self.options.longest_log && !self.store.is_saving();
+        // Once a second is enough, also when a save fails again and again.
+        let long =
+            due(STEPS_PER_SECOND) && self.store.log_bytes() > self.options.longest_log && !self.store.is_saving();
         let (hash_due, save_due) = (due(self.options.hash_every_steps), due(self.options.save_every_steps) || long);
         // Writing the whole state is dear, so all that need it in this tick share it.
         let state = (hash_due || save_due).then(|| {
@@ -638,22 +640,29 @@ mod tests {
 
     #[test]
     fn a_long_log_is_ended_by_a_save() {
-        let (mut server, .., folder) = server("long-log");
-        server.options.longest_log = 2000;
-        let logs = || {
-            let names = std::fs::read_dir(&folder.0).unwrap().map(|f| f.unwrap().path());
-            names.filter_map(|p| Some(std::fs::metadata(p).ok()?.len())).max()
-        };
-        let before = server.store.log_bytes();
-        let mut most = 0;
-        for _ in 0..3000 {
+        let (mut server, content, map, folder) = server("long-log");
+        assert!(server.options.save_every_steps > 6000, "no other save comes in between");
+        let long = 1000;
+        server.options.longest_log = long;
+        let (mut shorter, mut before) = (0, server.store.log_bytes());
+        for _ in 0..6000 {
             server.step().unwrap();
-            most = most.max(server.store.log_bytes());
-            std::thread::sleep(Duration::from_micros(200));
+            if server.store.log_bytes() < before {
+                shorter += 1;
+                assert!(before > long);
+            }
+            before = server.store.log_bytes();
+            assert!(before < 2 * long, "{before}");
+            if server.store.is_saving() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
-        assert!(most > 2000 && most < 6000, "{before} {most}");
-        assert!(logs().is_some());
-        server.stop().unwrap();
+        assert!(shorter >= 2, "{shorter}");
+        // As after a power cut. The replay compares every hash on its way.
+        let step = server.game.step();
+        drop(server);
+        let again = Server::open(&folder.0, content, map, Options::default()).unwrap();
+        assert!(again.game.step() >= step - STEPS_PER_TICK && again.game.step() <= step);
     }
 
     #[test]
