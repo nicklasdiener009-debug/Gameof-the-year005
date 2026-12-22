@@ -325,6 +325,10 @@ def surface(material, name, metres):
     if name == "liquid":                # the game gives it its colour and lets it run
         bsdf.inputs["Base Color"].default_value, bsdf.inputs["Roughness"].default_value = (.05, .13, .17, 1), .12
         return
+    if name.startswith("tint_"):        # concept models only: a plain colour, "tint_8a2b20"
+        colour = [(int(name[i:i + 2], 16) / 255) ** 2.2 for i in (5, 7, 9)]
+        bsdf.inputs["Base Color"].default_value, bsdf.inputs["Roughness"].default_value = (*colour, 1), .6
+        return
     if name in GLOW:
         colour, power = GLOW[name]
         bsdf.inputs["Emission Color"].default_value = (*colour, 1)
