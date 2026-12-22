@@ -126,6 +126,13 @@ bool AFFStage::Build()
 		Add(Light);
 	};
 
+	const auto Shine = [&Lamp](const FVector& At, const TSharedPtr<FJsonObject>& One)
+	{
+		const TArray<TSharedPtr<FJsonValue>>& C = One->GetArrayField(TEXT("colour"));
+		Lamp(At, FLinearColor(C[0]->AsNumber(), C[1]->AsNumber(), C[2]->AsNumber()),
+			One->GetNumberField(TEXT("candela")), One->GetNumberField(TEXT("reach")));
+	};
+
 	for (const TSharedPtr<FJsonValue>& Value : Plan->GetArrayField(TEXT("things")))
 	{
 		const TSharedPtr<FJsonObject> Thing = Value->AsObject();
@@ -144,8 +151,8 @@ bool AFFStage::Build()
 		const FVector At = Place(Effect->GetArrayField(TEXT("at")));
 		if (Kind != TEXT("smoke"))
 		{
-			const bool bFire = Kind == TEXT("fire");
-			Lamp(At + FVector(0.0, 0.0, bFire ? 25.0 : 0.0), FLinearColor(1.f, 0.44f, 0.14f), bFire ? 60.0 : 12.0, bFire ? 9.0 : 5.0);
+			// Make/stage.py says how strongly; a flame shines from its middle.
+			Shine(At + FVector(0.0, 0.0, Kind == TEXT("fire") ? 25.0 : 0.0), Effect);
 		}
 		if (Kind != TEXT("light"))
 		{
@@ -162,9 +169,7 @@ bool AFFStage::Build()
 	for (const TSharedPtr<FJsonValue>& Value : Plan->GetArrayField(TEXT("lamps")))
 	{
 		const TSharedPtr<FJsonObject> One = Value->AsObject();
-		const TArray<TSharedPtr<FJsonValue>>& C = One->GetArrayField(TEXT("colour"));
-		Lamp(Place(One->GetArrayField(TEXT("at"))), FLinearColor(C[0]->AsNumber(), C[1]->AsNumber(), C[2]->AsNumber()),
-			One->GetNumberField(TEXT("candela")), One->GetNumberField(TEXT("reach")));
+		Shine(Place(One->GetArrayField(TEXT("at"))), One);
 	}
 	for (const TSharedPtr<FJsonValue>& Value : Plan->GetArrayField(TEXT("views")))
 	{
