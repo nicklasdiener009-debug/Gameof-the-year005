@@ -1,0 +1,88 @@
+// How a corner of a machine, belt or good moves. Texture coordinates 3 to 6 say how its part turns,
+// see bake.py. Gives the place it moves to, in the model, in centimetres; `Turn` is the rotation
+// of its part, for the normal, and `Slide` how far its picture runs.
+//
+// P place in the model, A to D the coordinates 3 to 6, I the four numbers of the copy, Time the
+// factory's clock, What 0 machine, 1 belt, 2 good.
+//
+// Phases count 8 turns of the drive shaft, for belts 4 m of travel. See crates/drawing.
+Turn = float4(0, 0, 0, 1);
+Slide = 0.0;
+if (What > 1.5)
+{
+    return P;
+}
+bool bBelt = What > 0.5;
+float3 To = P;
+float3 Pivot = float3(A.x, A.y, B.x) * 100.0;
+float3 Axis = float3(C.x, C.y, D.x);
+int Kind = (int)floor(B.y + 0.0005);
+float Ahead = max(0.0, B.y - Kind);
+float Cycle = frac(I.x + I.y * Time);
+float Awake = 1.0;
+if (!bBelt)
+{
+    // Down like something heavy that comes to rest, up like something that is wound.
+    float Since = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
+    Awake = I.z > 0.5 ? exp(-1.6 * Since) * (1.0 + 1.6 * Since) : smoothstep(0.0, 1.8, Since);
+}
+float Turns = 8.0 * Cycle * D.y;
+// Between rest and its highest point: raised slowly, it falls by its own weight, and lies still for
+// a moment.
+float Moment = frac(Turns + Ahead);
+float Fall = saturate((Moment - 0.68) / 0.16);
+float Stroke = (Moment < 0.68 ? smoothstep(0.0, 0.68, Moment) : 1.0 - Fall * Fall) * Awake;
+float Reach = 1.0;
+float Angle = 0.0;
+bool bTurns = true;
+if (Kind == 1 && !bBelt)
+{
+    Angle = 6.2831853 * frac(Turns);
+}
+else if (Kind == 2)
+{
+    Reach = max(length(Axis), 0.0001);
+    Angle = Reach * Stroke;
+}
+else if (Kind == 4)
+{
+    // Up: it runs. Level: it waits for goods. Down: it is blocked. Folded away: no power.
+    Angle = I.z < 0.5 ? 0.9 : I.z < 1.5 ? 0.0 : -0.9;
+}
+else if (Kind == 7)
+{
+    Angle = 6.2831853 * frac(Cycle * D.y);
+}
+else
+{
+    bTurns = false;
+}
+if (Kind == 3)
+{
+    To += Axis * 100.0 * Stroke;
+}
+if (Kind == 6)
+{
+    Slide = -Cycle * D.y;
+}
+if (bTurns)
+{
+    float HalfSin, HalfCos;
+    sincos(Angle * 0.5, HalfSin, HalfCos);
+    Turn = float4(Axis / Reach * HalfSin, HalfCos);
+    float3 From = To - Pivot;
+    From += 2.0 * cross(Turn.xyz, cross(Turn.xyz, From) + Turn.w * From);
+    To = Pivot + (Kind == 4 && I.z > 2.5 ? 0.0 : From);
+}
+if (bBelt)
+{
+    // Pieces in a bend are cut slanted, so that they meet without a gap.
+    To.x += To.y * lerp(I.z, I.w, saturate(P.x * 0.01));
+}
+else
+{
+    // Everything above the openings gives way a little, so belts and shafts still fit.
+    float High = smoothstep(190.0, 500.0, To.z);
+    To += float3(0.0, 10.0 * High, -15.0) * High * (1.0 - Awake);
+}
+return To;

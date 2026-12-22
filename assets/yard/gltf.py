@@ -32,14 +32,15 @@ class Gltf:
         return self.materials.index(name)
 
     def node(self, name, surfaces, pos=(0, 0, 0)):
-        """`surfaces`: (material, places, normals, tangents, uv, colours 0..1, triangles)."""
+        """`surfaces`: (material, places, normals, tangents, uv, colours 0..1, triangles, distances to
+        four edges). The distances become the second and third UV."""
         out = []
-        for material, p, n, t, uv, c, i in surfaces:
+        for material, p, n, t, uv, c, i, edges in surfaces:
             n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
             t = t.copy()
             t[:, :3] -= n * (n * t[:, :3]).sum(1)[:, None]
             t[:, :3] /= np.maximum(np.linalg.norm(t[:, :3], axis=1), 1e-9)[:, None]
-            # Godot turns the front side around when it reads glTF.
+            # The kit winds its triangles the other way round than glTF.
             i = i[:, ::-1]
             index = (i.astype("<u2"), SHORT) if len(p) < 65535 else (i.astype("<u4"), INT)
             out.append({
@@ -50,6 +51,8 @@ class Gltf:
                     "NORMAL": self.data(n.astype("<f4"), "VEC3", FLOAT, 34962),
                     "TANGENT": self.data(t.astype("<f4"), "VEC4", FLOAT, 34962),
                     "TEXCOORD_0": self.data(uv.astype("<f4"), "VEC2", FLOAT, 34962),
+                    "TEXCOORD_1": self.data(edges[:, :2].astype("<f4"), "VEC2", FLOAT, 34962),
+                    "TEXCOORD_2": self.data(edges[:, 2:].astype("<f4"), "VEC2", FLOAT, 34962),
                     "COLOR_0": self.data((c * 65535).round().astype("<u2"), "VEC4", SHORT, 34962, normalized=True),
                 },
             })

@@ -11,7 +11,7 @@ Joinery | Machines with two inputs: match the amounts, or one side waits.
 Splitting and Joining | Feed several machines from one belt, build upward with lifts, and end every line in one goods yard.
 Weaving | A chain of five steps, from field to cloth. Count the machines each step needs.
 Water Wheels | Choose where to build: a river gives more force than horses and needs no fodder.
-Into the Saddle | A horse is twice as fast as you are, and its saddlebags hold a building kit.
+Into the Saddle | A horse is far faster than your own feet, and its saddlebags hold a building kit.
 Strong Frames | The first product that joins the wood line and the iron line.
 Faster Belts | Upgrade a crowded belt instead of building a second one.
 Choice of Tools | Tune your first machines: fast and hungry, or slow and thrifty. Swap a tool whenever you like.

@@ -10,7 +10,7 @@ use egui::{
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-const fn rgb(hex: u32) -> Color32 {
+pub const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 

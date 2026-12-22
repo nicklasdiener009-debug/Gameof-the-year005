@@ -19,6 +19,7 @@ fn an_engine_in_c_can_use_it() {
         .output()
         .expect("a C compiler");
     assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-    let done = Command::new(out).arg(here.join("../..")).output().unwrap();
+    // Cargo names a folder first that may hold an older build of the library.
+    let done = Command::new(out).arg(here.join("../..")).env("LD_LIBRARY_PATH", &libraries).output().unwrap();
     assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
 }

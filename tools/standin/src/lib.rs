@@ -2,6 +2,7 @@
 
 mod body;
 mod land;
+mod line;
 mod plan;
 
 pub use body::{Body, Input};
@@ -40,6 +41,8 @@ pub struct Local {
     late_us: u64,
     input: Input,
     waiting: Vec<PlayerCommand>,
+    /// Set while the world itself is laid out: then nothing is too far away.
+    far_hands: bool,
     notes: Vec<Note>,
 }
 
@@ -73,6 +76,7 @@ impl Local {
             late_us: 0,
             input: Input::default(),
             waiting: vec![],
+            far_hands: false,
             notes: vec![],
         }
     }
@@ -82,7 +86,7 @@ impl Local {
         match command {
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 // A short tap on jump must not get lost between two steps.
-                let jump = jump || (self.input.jump && self.waiting.is_empty() && !self.input.seen);
+                let jump = jump || (self.input.jump && !self.input.seen);
                 self.input = Input { right: right.get(), forward: forward.get(), turn, jump, sprint, seen: false };
             }
             other => self.waiting.push(other),
@@ -189,7 +193,7 @@ impl Local {
 
     fn reach(&self, b: &Box3) -> Result<(), Refusal> {
         let eye = self.body.pos.plus(Pos::new(0, 1600, 0));
-        if b.distance(eye) > 14_000 {
+        if !self.far_hands && b.distance(eye) > 14_000 {
             Err(Refusal::TooFar {})
         } else {
             Ok(())

@@ -133,3 +133,55 @@ fn the_yard_stands_on_its_place_on_the_map() {
     go(&mut w, 0, 127, 0, false, 60);
     assert!(w.body.pos.z - start.z > far + 3000 && w.body.on_ground, "{:?}", w.body.pos);
 }
+
+/// Everything of the first line fits, joined as one row, and a player can still take it apart.
+#[test]
+fn the_first_line_stands_in_the_yard() {
+    let mut w = Local::on(content().unwrap(), Land::yard());
+    let bag = w.bag.clone();
+    w.first_line().unwrap();
+    let built = w.notes().iter().filter(|n| matches!(n, Note::Built { .. })).count();
+    assert_eq!((built, w.bag == bag), (11, true));
+    assert!(w.first_line().is_err() && w.notes().is_empty(), "there is no room for a second one");
+}
+
+#[test]
+fn jumping_again_and_again_does_not_lead_up_the_steep_hill() {
+    let mut w = world();
+    let mut top = 0;
+    for i in 0..60 * 20 {
+        go(&mut w, 0, 127, 16384, i % 10 == 0, 1);
+        top = top.max(w.body.pos.y);
+    }
+    assert!(top < 4000, "{top}");
+}
+
+#[test]
+fn a_tap_on_jump_survives_a_click_in_the_same_step() {
+    let mut w = world();
+    let still = |jump| PlayerCommand::Move { right: 0, forward: 0, turn: 0, jump, sprint: false };
+    w.send(still(true));
+    w.send(PlayerCommand::Remove { entity: ff_api::EntityId(99) });
+    w.send(still(false));
+    w.advance();
+    assert!(!w.body.on_ground);
+}
+
+#[test]
+fn a_belt_does_not_go_through_a_thin_wall() {
+    let mut w = world();
+    let hearth = BuildKind::Machine { id: w.content.find_machine("hearth").unwrap() };
+    for (kind, z) in [(hearth.clone(), 0), (hearth, 9000)] {
+        w.send(PlayerCommand::Place { kind, pos: Pos::new(6000, 0, z), turn: 0 });
+        w.advance();
+    }
+    assert_eq!(w.notes().len(), 2);
+    let belt = w.content.find_transport("belt_1").unwrap();
+    let port = |entity, port| PortRef { entity: ff_api::EntityId(entity), port };
+    let line = PlayerCommand::PlaceLine { kind: belt, from: port(1, 1), to: port(2, 0), via: vec![] };
+    assert!(w.can(&line).is_ok(), "{:?}", w.can(&line));
+    w.send(PlayerCommand::Place { kind: floor(&w, "timber_wall"), pos: Pos::new(6000, 0, 4500), turn: 0 });
+    w.advance();
+    assert!(matches!(w.notes()[..], [Note::Built { .. }]));
+    assert_eq!(w.can(&line), Err(Refusal::Blocked {}));
+}

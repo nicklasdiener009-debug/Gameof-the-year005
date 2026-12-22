@@ -11,7 +11,7 @@ Godot 4.8. `client/` is the project root, so paths look like `res://factory/...`
 
 - **`Core`** (autoload, `game/core.gd`) is the only door to the game. Read `Core.frame`, listen to `Core.updated(frame)`, and call its functions to wish for something. What a frame holds is written in `game/core_frame.gd`. Need more in it? Ask player and controls.
 - **Behind it** sits the Rust library `link/`: `python3 client/tools/build.py` builds it and every other library of the client into `client/bin/`. Without it the project still opens, with an empty land. It holds `crates/hands` (aiming, snapping, ghost) and, until the client core is ready, the stand-in in `tools/standin/`.
-- **`main.gd` draws plain boxes** for land and buildings until your scene does it. Say so with a variable `draws_land` (world) or `draws_things` (factory) on your root node.
+- **`main.gd` draws plain boxes** for land and buildings until your scene does it. The factory says with `draws(thing)` which things it draws itself.
 - **Play it by itself:** `godot --headless --fixed-fps 60 --path client res://game/demo.tscn` walks, builds and takes away with the real keys, and ends with exit code 1 on a mistake.
 - **No game rule here.** No price, speed, recipe or limit, no reading of the content folder, no engine physics or engine multiplayer. `tools/ci/check.py engine` looks for them.
 - **Space:** the simulation has z to the north, Godot to the south, and turns go the other way. Only `game/space.gd` converts. Everything in a frame is already converted.

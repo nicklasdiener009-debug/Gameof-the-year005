@@ -260,11 +260,12 @@ def check_proofs(root=ROOT):
 
 
 def check_tools(root=ROOT):
-    """The test tools themselves: test factories and the bots."""
+    """The test tools themselves: test factories, the bots, and what runs around Unreal."""
     def tests(name):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
-        return sum(pool.map(tests, ("bigfactory", "bots", "unreal")), [])
+        make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
+        return sum(pool.map(tests, ("bigfactory", "bots", "unreal", "unreal-check")), make.result())
 
 
 def check_netsim(root=ROOT):
