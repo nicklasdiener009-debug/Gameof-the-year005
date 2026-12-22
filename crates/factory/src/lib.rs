@@ -47,7 +47,7 @@ pub use site::takes;
 
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
-use ff_content::{Amounts, Content, ItemId, Machine, RecipeId, Tier};
+use ff_content::{Amounts, Content, ItemId, Machine, MachineId, RecipeId, Tier};
 use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
@@ -171,6 +171,12 @@ impl Factory {
     pub fn tick(&mut self, content: &Content) {
         self.totals.take();
         self.sites.iter_mut().for_each(|s| s.tick(content));
+    }
+
+    /// How many runs of which recipe the machines of a site have finished in the last tick.
+    pub fn finished(&self, site: SiteId) -> impl Iterator<Item = (MachineId, RecipeId, u32)> + '_ {
+        let site = self.sites.get(usize::from(site.0));
+        site.into_iter().flat_map(|s| &s.finished).map(|((machine, recipe), runs)| (*machine, *recipe, *runs))
     }
 
     /// The same for one site alone, for clients that mirror it.

@@ -12,7 +12,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
+use ff_protocol::{CartTrip, End, JoinCode, Moving, TeamCount, TeamNews};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -145,6 +145,12 @@ pub struct View {
     pub content: Arc<Content>,
     pub land: Arc<Map>,
     pub state: State,
+    /// Once it is over: why, for a program.
+    pub over: Option<End>,
+    /// The player was in the world, so a broken line is one that was lost.
+    pub came_in: bool,
+    /// Its name and its teams, as the server told before it let us in.
+    pub world: Option<(String, Vec<TeamCount>)>,
     pub player: Option<PlayerId>,
     pub team: TeamId,
     pub walker: Walker,
@@ -177,6 +183,9 @@ impl View {
             content,
             land,
             state: State::Connecting,
+            over: None,
+            came_in: false,
+            world: None,
             player: None,
             team: TeamId(0),
             walker: Walker::default(),
@@ -194,6 +203,10 @@ impl View {
             learned: 0,
             notes: vec![],
         }
+    }
+
+    pub fn end(&mut self, why: End, words: String) {
+        (self.over, self.state) = (Some(why), State::Ended(words));
     }
 
     pub fn me(&self) -> Me {

@@ -328,6 +328,8 @@ pub struct Floor {
     pub belts: Slab<Belt>,
     pub clock: Clock,
     pub flows: Vec<Flows>,
+    /// The recipe of a run that the node acting now has finished.
+    pub finished: Option<RecipeId>,
 }
 
 impl Floor {
@@ -482,6 +484,7 @@ impl Works {
                 *count = count.saturating_add(u64::from(p.per));
             }
             self.job = Job::Idle;
+            floor.finished = self.recipe;
         }
         if self.job == Job::Idle && may_start && self.supplied() {
             // The run that a part gives for free needs its inputs there, but leaves them.
