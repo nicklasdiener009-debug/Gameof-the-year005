@@ -398,19 +398,23 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
     let world = folder.0.join("Ada/worlds/1");
     let crashed = folder.0.join("crashed");
     // Damage at the very end is taken for a crash while writing, so more has to follow.
-    let length = || std::fs::metadata(world.join("0000000001.log")).unwrap().len();
+    // Each start has a log of its own, and it starts again when another test took its port.
+    let logs = std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    let newest = logs.filter(|f| f.ends_with(".log")).max().unwrap();
+    let length = || std::fs::metadata(world.join(&newest)).unwrap().len();
     let first = length();
-    for forward in [100, 50, 0] {
-        let before = length();
+    for forward in [127, -127] {
         let (right, forward) = (Axis::new(0), Axis::new(forward));
+        let from = ada.game().me().pos.z;
         ada.game.as_mut().unwrap().send(PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false });
-        until(&mut [&mut ada], "it is in the log", |_| length() > before);
+        until(&mut [&mut ada], "Ada walks", |h| (h[0].game().me().pos.z - from).abs() > 1000);
     }
+    assert!(length() > first);
     copy(&world, &crashed);
     ada.leave();
     drop(ada);
     // Ada had come in, and after that a few bytes went bad on the disk.
-    let log = crashed.join("0000000001.log");
+    let log = crashed.join(&newest);
     let mut bytes = std::fs::read(&log).unwrap();
     let middle = usize::try_from(first).unwrap() - 1;
     bytes[middle] ^= 0xff;
@@ -424,12 +428,12 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
     assert_eq!((&link["mend"], &link["world"], &link["before"]), (&json!(true), &json!(1), &Value::Null));
     assert!(link["text"].as_str().unwrap().contains("damaged"), "{link}");
     assert!(!folder.0.join("Ada/worlds/1.before").exists());
-    assert_eq!(std::fs::read(world.join("0000000001.log")).unwrap(), bytes, "nothing happens by itself");
+    assert_eq!(std::fs::read(world.join(&newest)).unwrap(), bytes, "nothing happens by itself");
 
     ada.send(json!({"do": "play_world", "world": 1, "mend": true}));
     until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
     assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("mended"));
-    assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before/0000000001.log")).unwrap(), bytes);
+    assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before").join(&newest)).unwrap(), bytes);
 }
 
 /// Where nothing is left to go back to, it says so and doesn't offer it again.
