@@ -68,3 +68,9 @@ In: pipe (-3.5, -7, 2.5). Out: (-3.5, 7, 2.5).
 In: black cakes by belt (0, -21), water by pipe (-7.5, -21, 2.5). Out: shaft west (-15, 0, 1.5), clinker by belt (0, 21).
 - A cathedral of force: nave and aisles of slender ribs, open sides, four great beams in the aisles that push in turn on one crankshaft across the nave, a blue-white fire in a round choir in the south, clinker falling out below to a belt along the nave to the north. Two slender towers with stacks flank it, stained glass and gilded metal of stage 4 in the west rose window, which is a dial of the engine's speed.
 - One round of the crankshaft in 4 turns.
+
+## From the depth design (first rough concepts)
+- Ore washer (6 x 12 x 6 m): a slatted oak drum turns half under water in a stone tank; line shaft and toothed hoop show the drive, mud settles in a pit beside it.
+- Rendering vat (6 x 6 x 8 m): riveted iron cauldron in a round brick firebox, stirred from above through a standing shaft and bevel wheels.
+- Millpond wheel (12 x 15 x 9 m): raised stone pond on pointed arches; its depth and the sluice gate show how much is saved, the gate lets it down on to the wheel.
+- Deep shaft (9 x 9 x 18 m): oak headframe over a ringed pit, winding drum and two sheaves lift the cage, a pump takes the water out.
