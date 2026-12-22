@@ -35,3 +35,7 @@
 **2026-12-22, stairs of 25 cm.** Both stairs have sixteen steps instead of eight, like their models, so feet stand on what is drawn.
 
 **2026-12-22, fight numbers have a source.** `source/build.py` makes the whole `data/` folder again, so a file written straight into it disappears at the next change. The numbers of `ff-combat` now stand in `content/source/fights.json`, like those for raids. Change them there and run `content/source/build.py`.
+
+**2026-12-22, one list of mistakes for two programs.** The content is read by the full check (`tools/content-format`) and by the loader of the game (`crates/content`). Both must refuse everything in `tools/content-format/mistakes.json`, over 50 broken files so far, and their tests go through the same list. So a new rule starts with a line there. The loader now also refuses a field that appears twice (it kept the last one), sizes of nothing, a recipe without enough openings at one of its machines, machines without what their kind needs, belts without a speed, prices with liquids, and unknown fields in a fuel.
+
+**2026-12-22, tiers and leftovers are read.** `ff-content` gives a machine its tiers (speed, power, price, key part) and a fuel its leftovers. No rule uses them yet: the factory still runs every machine as the plain one, and fuel leaves nothing.

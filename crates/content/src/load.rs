@@ -70,6 +70,61 @@ mod raw {
 
 type Json = serde_json::Map<String, serde_json::Value>;
 
+/// JSON in which no field may appear twice. `serde_json` alone keeps the last one, so a
+/// number that somebody changed in the first place would silently not count.
+struct Once(serde_json::Value);
+
+impl<'de> Deserialize<'de> for Once {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(OnceVisitor).map(Once)
+    }
+}
+
+struct OnceVisitor;
+
+impl<'de> serde::de::Visitor<'de> for OnceVisitor {
+    type Value = serde_json::Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("JSON")
+    }
+    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+        Ok(v.into())
+    }
+    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+        Ok(v.into())
+    }
+    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+        Ok(v.into())
+    }
+    fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+        Ok(v.into())
+    }
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(v.into())
+    }
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(serde_json::Value::Null)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut list: A) -> Result<Self::Value, A::Error> {
+        let mut all = Vec::new();
+        while let Some(Once(v)) = list.next_element()? {
+            all.push(v);
+        }
+        Ok(all.into())
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut all = Json::new();
+        while let Some((field, Once(v))) = map.next_entry::<String, Once>()? {
+            if all.contains_key(&field) {
+                return Err(serde::de::Error::custom(format!("field {field} appears twice")));
+            }
+            all.insert(field, v);
+        }
+        Ok(all.into())
+    }
+}
+
 /// One entry on its way in: takes fields out and complains about what is left.
 struct Entry {
     at: String,
@@ -163,10 +218,62 @@ impl Names {
 }
 
 fn mm(cm: [i32; 3], at: &str) -> Result<Pos, String> {
-    if cm.iter().any(|v| v.abs() > 10_000) {
+    if cm.iter().any(|v| v.unsigned_abs() > 10_000) {
         return Err(format!("{at}: a measure is over 100 m"));
     }
     Ok(Pos::new(cm[0] * 10, cm[1] * 10, cm[2] * 10))
+}
+
+fn size(cm: [i32; 3], at: &str) -> Result<Pos, String> {
+    if cm.iter().any(|v| *v <= 0) {
+        return Err(format!("{at}: size_cm must be above 0"));
+    }
+    mm(cm, at)
+}
+
+/// What a machine of this kind can't work without.
+fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
+    let has = |kind, flow| m.ports.iter().any(|p| p.kind == kind && p.flow == flow);
+    let shaft = |flow| has(PortKind::Shaft, flow);
+    let given = |field: &str| e.fields.contains_key(field);
+    let missing = match m.kind {
+        MachineKind::Extractor if m.extracts.is_empty() => "extracts",
+        MachineKind::Extractor if !(1..=TICKS_PER_MINUTE).contains(&m.extract_per_min) => "extract_per_min up to 1200",
+        MachineKind::Crafter if m.power_w == 0 => "power_w",
+        MachineKind::Generator if m.generates_w == 0 => "generates_w",
+        MachineKind::Generator if m.source.is_none() => "source",
+        MachineKind::Storage if m.slots == 0 && !given("tank_l") => "slots or tank_l",
+        MachineKind::PowerStorage if !["stores_kj", "max_in_w", "max_out_w"].into_iter().all(given) => {
+            "stores_kj, max_in_w and max_out_w"
+        }
+        MachineKind::PowerStorage if !shaft(Flow::In) || !shaft(Flow::Out) => "a shaft port in and one out",
+        _ if m.power_w > 0 && !shaft(Flow::In) => "a shaft port in, because it uses power",
+        _ if m.generates_w > 0 && !shaft(Flow::Out) => "a shaft port out, because it makes power",
+        _ if (m.source == Some(Source::Fuel)) == m.fuels.is_empty() => "fuels and source fuel together",
+        _ if m.kind != MachineKind::Generator && !m.needs.is_empty() => "to be a generator to have needs",
+        _ => return Ok(()),
+    };
+    e.wrong(&format!("needs {missing}"))
+}
+
+/// Every product of a recipe has its own port at every machine that makes it.
+fn enough_ports(r: &Recipe, machines: &[Machine], items: &[Item]) -> Result<(), String> {
+    for m in r.machines.iter().filter_map(|m| machines.get(usize::from(m.0))) {
+        if !matches!(m.kind, MachineKind::Crafter | MachineKind::Special) {
+            return Err(format!("recipes/{}: {} can't run recipes", r.id, m.id));
+        }
+        for (list, flow) in [(&r.inputs, Flow::In), (&r.outputs, Flow::Out)] {
+            for kind in [PortKind::Belt, PortKind::Pipe] {
+                let solid = |i: &ItemId| items.get(usize::from(i.0)).is_some_and(|i| i.form == Form::Solid);
+                let need = list.iter().filter(|(i, _)| solid(i) == (kind == PortKind::Belt)).count();
+                let have = m.ports.iter().filter(|p| p.kind == kind && p.flow == flow).count();
+                if have < need {
+                    return Err(format!("recipes/{}: needs {need} {kind:?} ports {flow:?}, {} has {have}", r.id, m.id));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn ticks(ms: u64, at: &str) -> Result<u32, String> {
@@ -259,7 +366,9 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
 fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String, Entry)>, String> {
     let mut all = BTreeMap::new();
     for (name, bytes) in files.iter().filter(|(n, _)| n.split('/').next() == Some(kind)) {
-        let list: Vec<Json> = serde_json::from_slice(bytes).map_err(|e| format!("{name}: {e}"))?;
+        let wrong = |e: serde_json::Error| format!("{name}: {e}");
+        let Once(all_of_it) = serde_json::from_slice(bytes).map_err(wrong)?;
+        let list: Vec<Json> = serde_json::from_value(all_of_it).map_err(wrong)?;
         for mut fields in list {
             let Some(serde_json::Value::String(id)) = fields.remove("id") else {
                 return Err(format!("{name}: an entry has no id"));
@@ -377,6 +486,17 @@ impl Content {
             items.push(item);
         }
 
+        // Whatever goes through hands, bags or belts to be handed in.
+        let solid = |at: &str, item: ItemId| match items.get(usize::from(item.0)) {
+            Some(i) if i.form != Form::Solid => Err(format!("{at}: {} must be solid", i.id)),
+            _ => Ok(item),
+        };
+        let all_solid = |at: &str, list: Amounts| -> Result<Amounts, String> {
+            list.iter().try_for_each(|(i, _)| solid(at, *i).map(|_| ()))?;
+            Ok(list)
+        };
+        let price = |e: &mut Entry, field: &str| amounts(e, field).and_then(|list| all_solid(&e.at, list));
+
         let mut recipes = Vec::new();
         for (id, mut e) in each("recipes") {
             let machines = e.need("machines")?;
@@ -401,14 +521,32 @@ impl Content {
         let mut machines = Vec::new();
         for (id, mut e) in each("machines") {
             #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct RawLeftover {
+                item: String,
+                amount: u32,
+                per_fuel: u32,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
             struct RawFuel {
                 item: String,
                 duration_ms: u64,
+                #[serde(default)]
+                leaves: Vec<RawLeftover>,
             }
             let mut fuels = Vec::new();
             for f in e.or::<Vec<RawFuel>>("fuels")? {
                 let item = ItemId(n.find(&e.at, "items", &f.item)?);
-                fuels.push(Fuel { item, ticks: ticks(f.duration_ms, &e.at)? });
+                let mut leaves = Vec::new();
+                for l in f.leaves {
+                    if l.amount == 0 || l.per_fuel == 0 {
+                        return e.wrong("leaves: amount and per_fuel must be above 0");
+                    }
+                    let item = ItemId(n.find(&e.at, "items", &l.item)?);
+                    leaves.push(Leftover { item, amount: l.amount, per_fuel: l.per_fuel });
+                }
+                fuels.push(Fuel { item, ticks: ticks(f.duration_ms, &e.at)?, leaves });
             }
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -418,7 +556,38 @@ impl Content {
             }
             let mut needs = Vec::new();
             for f in e.or::<Vec<RawNeed>>("needs")? {
+                if f.per_min == 0 {
+                    return e.wrong("needs: per_min must be above 0");
+                }
                 needs.push((ItemId(n.find(&e.at, "items", &f.item)?), f.per_min));
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct RawTier {
+                name: String,
+                stage: String,
+                speed_pct: u32,
+                power_pct: u32,
+                build_cost: Vec<raw::Amount>,
+                key_part: Option<String>,
+            }
+            let mut tiers: Vec<Tier> = Vec::new();
+            for t in e.or::<Vec<RawTier>>("tiers")? {
+                if t.speed_pct <= tiers.last().map_or(100, |t| t.speed_pct) || t.speed_pct > 10_000 {
+                    return e.wrong("tiers: speed_pct must be above the tier before, and at most 10000");
+                }
+                if !(1..=10_000).contains(&t.power_pct) {
+                    return e.wrong("tiers: power_pct is out of range");
+                }
+                let key_part = t.key_part.map(|id| solid(&e.at, ItemId(n.find(&e.at, "items", &id)?))).transpose()?;
+                tiers.push(Tier {
+                    name: t.name,
+                    stage: StageId(n.find(&e.at, "stages", &t.stage)?),
+                    speed_pct: t.speed_pct,
+                    power_pct: t.power_pct,
+                    build_cost: all_solid(&e.at, n.amounts(&e.at, t.build_cost)?)?,
+                    key_part,
+                });
             }
             let extracts = e.or("extracts")?;
             let machine = Machine {
@@ -433,9 +602,9 @@ impl Content {
                     k => return e.wrong(&format!("kind {k}")),
                 },
                 stage: stage(&mut e)?,
-                size: mm(e.need("size_cm")?, &e.at)?,
+                size: size(e.need("size_cm")?, &e.at)?,
                 ports: ports(e.need("ports")?, &e.at)?,
-                build_cost: amounts(&mut e, "build_cost")?,
+                build_cost: price(&mut e, "build_cost")?,
                 power_w: e.or("power_w")?,
                 generates_w: e.or("generates_w")?,
                 source: match e.maybe::<String>("source")?.as_deref() {
@@ -451,18 +620,16 @@ impl Content {
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
                 slots: e.or("slots")?,
+                tiers,
             };
-            if machine.ports.len() > 255 || machine.size.x <= 0 || machine.size.y <= 0 || machine.size.z <= 0 {
-                return e.wrong("size or number of ports is out of range");
+            if machine.ports.len() > 255 {
+                return e.wrong("more than 255 ports");
             }
-            if machine.kind == MachineKind::Extractor && machine.extract_per_min == 0 {
-                return e.wrong("an extractor needs extract_per_min");
-            }
+            complete(&machine, &e)?;
             e.skip(&[
                 "name",
                 "description",
                 "speed_curve",
-                "tiers",
                 "min_w",
                 "max_w",
                 "stores_kj",
@@ -474,6 +641,7 @@ impl Content {
             e.done()?;
             machines.push(machine);
         }
+        recipes.iter().try_for_each(|r| enough_ports(r, &machines, &items))?;
 
         let mut transports = Vec::new();
         for (id, mut e) in each("transports") {
@@ -497,13 +665,17 @@ impl Content {
             if per_min > 0 && !TICKS_PER_MINUTE.is_multiple_of(per_min) {
                 return e.wrong("per_min must divide 1200");
             }
+            use TransportKind::{Belt, Lift, Merger, Sorter, Splitter};
+            if per_min == 0 && matches!(kind, Belt | Lift | Splitter | Merger | Sorter) {
+                return e.wrong("needs per_min");
+            }
             let own = ports(e.or("ports")?, &e.at)?;
             let small = |cm: Option<u32>| cm.unwrap_or(0).min(1_000_000) * 10;
             let transport = Transport {
                 id,
                 kind,
                 stage: stage(&mut e)?,
-                build_cost: amounts(&mut e, "build_cost")?,
+                build_cost: price(&mut e, "build_cost")?,
                 cost_per_mm: small(e.maybe("cost_per_cm")?),
                 max_length_mm: small(e.maybe("max_length_cm")?),
                 max_slope_pct: e.or("max_slope_pct")?,
@@ -530,7 +702,7 @@ impl Content {
 
         let mut structures = Vec::new();
         for (id, mut e) in each("structures") {
-            let size = mm(e.need("size_cm")?, &e.at)?;
+            let size = size(e.need("size_cm")?, &e.at)?;
             let upkeep: Vec<raw::Upkeep> = e.or("upkeep")?;
             let upkeep = upkeep.into_iter().map(|u| raw::Amount::of(u.item, u.per_day)).collect();
             structures.push(Structure {
@@ -538,9 +710,9 @@ impl Content {
                 stage: stage(&mut e)?,
                 size,
                 boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
-                build_cost: amounts(&mut e, "build_cost")?,
+                build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
-                upkeep: n.amounts(&e.at, upkeep)?,
+                upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
             });
             e.skip(&["name", "description", "kind"]);
             e.done()?;
@@ -549,11 +721,15 @@ impl Content {
         let mut resources = Vec::new();
         for (id, mut e) in each("resources") {
             let item: String = e.need("item")?;
+            let purity_pct: Vec<u16> = e.need("purity_pct")?;
+            if purity_pct.is_empty() || purity_pct.iter().any(|p| !(1..=1000).contains(p)) {
+                return e.wrong("purity_pct needs numbers from 1 to 1000");
+            }
             resources.push(Resource {
                 id,
                 item: ItemId(n.find(&e.at, "items", &item)?),
                 basic: e.need("basic")?,
-                purity_pct: e.need("purity_pct")?,
+                purity_pct,
             });
             e.skip(&["name"]);
             e.done()?;
@@ -561,7 +737,7 @@ impl Content {
 
         let mut stages = Vec::new();
         for (id, mut e) in each("stages") {
-            stages.push(Stage { id, order: e.need("order")?, delivery: amounts(&mut e, "delivery")? });
+            stages.push(Stage { id, order: e.need("order")?, delivery: price(&mut e, "delivery")? });
             e.skip(&["name", "description", "planned_hours"]);
             e.done()?;
         }
@@ -589,7 +765,7 @@ impl Content {
                     h => return e.wrong(&format!("how {h}")),
                 },
                 order: e.or("order")?,
-                cost: amounts(&mut e, "cost")?,
+                cost: price(&mut e, "cost")?,
                 needs: n.all(&e.at, "unlocks", needs, UnlockId)?,
                 recipes: n.all(&e.at, "recipes", r, RecipeId)?,
                 machines: n.all(&e.at, "machines", m, MachineId)?,
@@ -614,7 +790,7 @@ impl Content {
                 z: z.saturating_mul(1000),
                 reach_mm: e.need::<u32>("reach_m")?.saturating_mul(1000),
                 strength_pct: e.need("strength_pct")?,
-                goods: amounts(&mut e, "goods")?,
+                goods: price(&mut e, "goods")?,
             };
             if x.unsigned_abs().max(z.unsigned_abs()) > 100_000 || clock.goods.is_empty() {
                 return e.wrong("needs goods and a place in the world");
@@ -685,7 +861,14 @@ mod tests {
         let bar = c.recipe(c.find_recipe("iron_bar").unwrap()).unwrap();
         assert_eq!(bar.ticks, 80);
         assert_eq!(bar.inputs, [(c.find_item("iron_ore").unwrap(), 3)]);
-        assert!(c.machine(bar.machines[0]).unwrap().power_w > 0);
+        let hearth = c.machine(bar.machines[0]).unwrap();
+        assert!(hearth.power_w > 0);
+        // A better one: what it costs, and the part that can be stolen from it.
+        assert_eq!((hearth.tiers.len(), hearth.tiers[0].speed_pct, hearth.tiers[0].power_pct), (4, 130, 140));
+        assert_eq!(hearth.tiers[0].key_part, c.find_item("workshop_heart"));
+        assert!(!hearth.tiers[0].build_cost.is_empty() && hearth.tiers[0].name != hearth.tiers[1].name);
+        let ash = &c.machine(c.find_machine("great_engine").unwrap()).unwrap().fuels[0].leaves;
+        assert_eq!(ash[..], [Leftover { item: c.find_item("clinker").unwrap(), amount: 1, per_fuel: 4 }]);
         assert_eq!(c.title("machines", bar.machines[0].0), "Smelting Hearth");
         assert_eq!(c.title("machines", u16::MAX), "");
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
@@ -755,6 +938,46 @@ mod tests {
         };
         assert_eq!(with(32).unwrap().unlocks.iter().map(|u| u.tasks.len()).max(), Some(32));
         assert!(with(33).unwrap_err().contains("at most 32"));
+    }
+
+    /// The same list as for the full check in `tools/content-format`, so that neither lets
+    /// something through that the other refuses.
+    #[test]
+    fn the_shared_mistakes_are_refused() {
+        use serde_json::Value;
+        let list: Vec<Json> =
+            serde_json::from_slice(&std::fs::read(folder("tools/content-format/mistakes.json")).unwrap()).unwrap();
+        let mut let_through = vec![];
+        for m in &list {
+            let text = |field: &str| m[field].as_str().unwrap();
+            let mut files = example();
+            let bytes = files.get_mut(text("file")).unwrap();
+            let before = bytes.clone();
+            if m.contains_key("text") {
+                *bytes = String::from_utf8(before.clone()).unwrap().replacen(text("text"), text("by"), 1).into_bytes();
+            } else {
+                let mut entries: Value = serde_json::from_slice(&before).unwrap();
+                let (last, way) = m["at"].as_array().unwrap().split_last().unwrap();
+                let place = way.iter().fold(&mut entries, |v, step| match step {
+                    Value::String(field) => &mut v[field.as_str()],
+                    number => &mut v[number.as_u64().unwrap() as usize],
+                });
+                match (place, m.get("to")) {
+                    (Value::Object(o), Some(to)) => drop(o.insert(last.as_str().unwrap().into(), to.clone())),
+                    (Value::Object(o), None) => drop(o.remove(last.as_str().unwrap()).unwrap()),
+                    (Value::Array(a), Some(to)) => a[last.as_u64().unwrap() as usize] = to.clone(),
+                    (Value::Array(a), None) => drop(a.remove(last.as_u64().unwrap() as usize)),
+                    _ => panic!("{m:?}"),
+                }
+                *bytes = serde_json::to_vec(&entries).unwrap();
+            }
+            assert_ne!(*bytes, before);
+            match Content::from_files(&files) {
+                Err(why) if why.contains(text("names")) => {}
+                other => let_through.push(format!("{}: {:?}", text("mistake"), other.map(|_| "no error"))),
+            }
+        }
+        assert!(list.len() > 50 && let_through.is_empty(), "{let_through:#?}");
     }
 
     #[test]
