@@ -198,6 +198,7 @@ pumped_heart | fit | A glowing heart is lifted into a ring of small pumps, seale
 iron_wire | roll | A bar is pulled through smaller and smaller holes, and thin wire is wound on a drum.
 hand_bell | melt | Bronze is poured into a small sand form, and a bell is knocked out and rings once.
 tripwire_set | fit | Two posts are cut from a log, wire is stretched between them and little bells hung on a spring.
+speed_spring | fit | A thick coil is wound tight inside a toothed drum and pinned before it can fly open.
 catch_tray | fit | Lead sheet is folded into a wide tray with steel edges.
 lean_tray | fit | A tray is set on springs, and glass panes slide over it as a lid.
 stone_bed | fit | Slag blocks and springs are laid between stone ribs, and the bed sinks a little and comes back.

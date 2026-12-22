@@ -17,3 +17,5 @@
 **2026-12-22, every way of fighting warns before it hits.** Fists, bow, sorcery and alchemy each have a warning a defender can hear, then the hit or the block. The fair, the plague and the siege are announced from far off and have a sound while they last. Nothing in the game plays these yet.
 
 **2026-12-22, speed and level are heard, gently.** A faster machine beats more often, softer and a little higher; a higher level sounds lower, more even and more of iron. The game passes level 0 until it is wired to the tiers. The inn, the toll bridge, a writing room and four mine rooms (names chosen here: winding hall, pump room, salt cathedral, drowned gallery) have their own ambience, Ear::land 9 to 15.
+
+**2026-12-22, every sound measured, footsteps by ground and weight.** The fifteen weakest (takes too alike, harsh, mostly boom, or cut off) were remade. Grounds sound clearly different, heavier armour steps lower and louder, and there are jumping, landing and wading sounds. The game still passes armour 0. Nobody has listened yet.

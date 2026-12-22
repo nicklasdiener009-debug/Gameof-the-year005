@@ -49,6 +49,7 @@
   {"id": "tower_crane", "name": "Tower Crane", "form": "solid", "stage": "walls", "category": "assembly", "stack": 50, "value": 396},
   {"id": "workshop_heart", "name": "Geared Heart", "form": "solid", "stage": "walls", "category": "assembly", "stack": 50, "value": 336},
   {"id": "axle_grease", "name": "Axle Grease", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},
+  {"id": "speed_spring", "name": "Winding Spring", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 111},
   {"id": "brisk_gears", "name": "Brisk Gears", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 97},
   {"id": "patient_gears", "name": "Patient Gears", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 60},
   {"id": "greased_drive", "name": "Greased Drive", "form": "solid", "stage": "walls", "category": "machine_part", "stack": 20, "value": 67},

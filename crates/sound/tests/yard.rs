@@ -599,3 +599,108 @@ fn an_upgraded_factory_is_no_louder() {
         assert!(sharp < -12.0, "{speed} {level}: {sharp} dB");
     }
 }
+
+/// Loudness of all takes in six bands against the whole, and how long they sound.
+fn shape(name: &str) -> [f32; 7] {
+    let book = book();
+    let takes = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))].takes;
+    let power = |x: &[f32], low, high| band(x, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
+    let edges = [60.0, 250.0, 700.0, 1500.0, 3000.0, 6000.0, 12_000.0];
+    let mut out = [0.0; 7];
+    for t in takes {
+        let whole = power(t, 60.0, 12_000.0);
+        for (n, e) in edges.windows(2).enumerate() {
+            out[n] += (10.0 * (power(t, e[0], e[1]) / whole).log10()).max(-24.0);
+        }
+        // Tens of milliseconds that are within 20 dB of the loudest.
+        let parts: Vec<f32> = t.chunks(RATE / 100).map(|p| p.iter().map(|x| x * x).sum()).collect();
+        let loudest = parts.iter().copied().fold(0.0, f32::max);
+        out[6] += parts.iter().filter(|p| **p > loudest * 0.01).count() as f32;
+    }
+    out.map(|x| x / takes.len() as f32)
+}
+
+/// No two grounds sound alike: in one band at least 4 dB apart, or clearly shorter or longer.
+#[test]
+fn every_ground_has_its_own_step() {
+    let mut names: Vec<String> = book().grounds.iter().map(|g| format!("step_{}", g.0)).collect();
+    names.sort();
+    names.dedup();
+    let shapes: Vec<[f32; 7]> = names.iter().map(|n| shape(n)).collect();
+    let mut alike = vec![];
+    for a in 0..names.len() {
+        assert!(book().sounds[book().find(&names[a]).unwrap()].takes.len() >= 6, "{}", names[a]);
+        for b in a + 1..names.len() {
+            let apart = (0..6).map(|n| (shapes[a][n] - shapes[b][n]).abs()).fold(0.0, f32::max);
+            if apart < 4.0 && (shapes[a][6] - shapes[b][6]).abs() < 8.0 {
+                alike.push(format!("{} {} {apart:.1}", names[a], names[b]));
+            }
+        }
+    }
+    let table: Vec<String> =
+        names.iter().zip(&shapes).map(|(n, s)| format!("{n} {:?}", s.map(|x| x.round()))).collect();
+    assert!(alike.is_empty(), "{alike:#?}\n{table:#?}");
+}
+
+/// What is heard of one walker who does `moves`: height, in the air; 1.6 m/s along the ground.
+fn heard_of(ground: &str, armour: f32, moves: &[(f32, bool)]) -> Vec<(&'static str, Strike)> {
+    let mut y = Yard::new();
+    let ground = book().grounds.iter().position(|g| g.0 == ground).unwrap();
+    let names: Vec<(String, usize)> = book().names().map(|(n, _)| (n.to_owned(), book().find(n).unwrap())).collect();
+    for (f, &(height, in_air)) in moves.iter().enumerate() {
+        let at = [f as f32 * 1.6 / FPS as f32, height, 4.0];
+        let w = Walker { key: 1, at, ground, in_air, armour, own: false, friend: false };
+        y.ear.walkers(&[w], 1.0 / FPS as f32);
+    }
+    let name = |s: usize| -> &'static str { names.iter().find(|n| n.1 == s).unwrap().0.clone().leak() };
+    y.ear.strikes.iter().map(|s| (name(s.sound), *s)).collect()
+}
+
+#[test]
+fn armour_weight_is_heard_in_steps() {
+    let walked = [(0.0, false); 600];
+    let mut before: Option<(f32, f32)> = None;
+    for (armour, gear) in [(0.0, "armour_cloth"), (0.3, "armour_leather"), (0.65, "armour_mail"), (1.0, "armour_plate")]
+    {
+        let heard = heard_of("road", armour, &walked);
+        assert!(heard.iter().all(|h| h.0 == "step_road" || h.0 == gear), "{gear}");
+        let steps: Vec<&Strike> = heard.iter().filter(|h| h.0 == "step_road").map(|h| &h.1).collect();
+        assert_eq!(heard.len(), steps.len() * 2);
+        assert!(steps.windows(2).all(|w| w[0].take != w[1].take), "a take twice running");
+        let mean = |of: fn(&Strike) -> f32| steps.iter().map(|s| of(s)).sum::<f32>() / steps.len() as f32;
+        let now = (mean(|s| s.gain), mean(|s| s.pitch));
+        if let Some(was) = before {
+            assert!(now.0 > was.0 && now.1 < was.1, "{gear}: {now:?} after {was:?}");
+        }
+        before = Some(now);
+    }
+    let loud = |n: &str| {
+        band(&book().sounds[book().find(n).unwrap()].takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max)
+    };
+    let all = ["armour_cloth", "armour_leather", "armour_mail", "armour_plate"];
+    assert!(all.windows(2).all(|w| loud(w[0]) < loud(w[1])), "{:?}", all.map(loud));
+    let (leather, mail) = (shape("armour_leather"), shape("armour_mail"));
+    assert!((0..6).any(|n| (leather[n] - mail[n]).abs() > 8.0));
+}
+
+#[test]
+fn jumping_landing_and_wading_are_heard() {
+    // Standing, half a second up and down again.
+    let mut jump = vec![(0.0, false); 2];
+    jump.extend((1..30).map(|f| (0.04 * f.min(30 - f) as f32, true)));
+    jump.push((0.0, false));
+    let has = |heard: &[(&str, Strike)], n: &str| heard.iter().filter(|h| h.0 == n).count();
+    for (ground, body) in [("stone", "land"), ("water", "land_water"), ("marsh", "land_water")] {
+        let heard = heard_of(ground, 1.0, &jump);
+        assert_eq!((has(&heard, "jump"), has(&heard, body)), (1, 1), "{ground}");
+        assert_eq!(has(&heard, &format!("step_{ground}")), 1);
+        assert_eq!(has(&heard, "armour_plate"), 2);
+    }
+    // A ledge walked off is no jump, and a bump of a moment no landing.
+    let heard = heard_of("stone", 0.0, &[(1.0, false), (0.9, true), (0.8, false)]);
+    assert!(heard.is_empty(), "{}", heard.len());
+    let walked = [(0.0, false); 300];
+    let wet = heard_of("water", 0.0, &walked);
+    assert!(has(&wet, "wade") > 0 && has(&wet, "wade") == has(&wet, "step_water"));
+    assert_eq!(has(&heard_of("road", 0.0, &walked), "wade"), 0);
+}
