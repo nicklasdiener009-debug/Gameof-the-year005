@@ -8,7 +8,11 @@ import kit
 from kit import *
 
 SOOT = [((0, -.15, 6.3), .85, .9), ((0, -.95, 4.35), .95, .7), ((0, -.15, 5.1), 1.0, .6), ((0, -1.3, 5.3), .7, .6),
-        ((1.6, -.15, .62), .42, .8), ((1.82, .65, .55), .40, .9)]
+        ((1.6, -.15, .62), .42, .8), ((1.82, .65, .55), .40, .9),
+        # over the tap: the north beams and the upper half of the north posts, on the side that looks to the fire
+        ((0, 1.05, 3.72), 1.15, .85), ((0, 1.08, 4.62), 1.25, .85), ((-1.45, .85, 3.35), .80, .62), ((1.45, .85, 3.35), .80, .62),
+        # round the charging door
+        ((0, -1.75, 3.75), .80, .70), ((0, -1.90, 4.62), .95, .75), ((-1.20, -1.70, 3.45), .70, .55), ((1.20, -1.70, 3.45), .70, .55)]
 
 AX = -.15                           # the furnace stands at y -0.15
 PS, PN = -1.95, 1.05                # the posts: south and north
@@ -78,6 +82,103 @@ def timber(surface, a, b, w, h, clear=(), c=.021, fine=.0035, run=.03):
         steps += [(t0, fine), (t0 + run, c), (t1 - run, c), (t1, fine)]
     steps.append((long, fine))
     return loft(surface, [[(x, y, z) for x, y in eight(w, h, e)] for z, e in steps], place=at(a, turn), edge=0, grain=2)
+
+
+def hewn(surface, rings, place, still=None, cracks=()):
+    """Squared oak along z that shows the adze: each face gives way by up to 2 mm. rings: [(z, width, depth, corner)].
+    still(z, face) says how much of that is allowed, 0..1 (0 where iron or another timber lies on it); faces 0 east,
+    1 north, 2 west, 3 south of its own directions. cracks: [(face, where across, z from, z to, widest)], open
+    grooves that follow the grain."""
+    d = dice()
+    long = rings[-1][0] - rings[0][0]
+    steps, all_ = int(long / .09), list(rings)
+    for i in range(1, steps):                                   # where make.py cuts long parts anyway
+        z = rings[0][0] + long * i / steps
+        if min(abs(z - r[0]) for r in rings) > .006:
+            k = next(k for k, r in enumerate(rings) if r[0] > z)
+            a, b = rings[k - 1], rings[k]
+            t = (z - a[0]) / (b[0] - a[0])
+            all_.append((z, *(p + (q - p) * t for p, q in zip(a[1:], b[1:]))))
+    all_.sort()
+    ways = [(V((1, 0, 0)), V((0, 1, 0))), (V((0, 1, 0)), V((-1, 0, 0))), (V((-1, 0, 0)), V((0, -1, 0))), (V((0, -1, 0)), V((1, 0, 0)))]
+    points, faces, grooves, rows = [], [], [], []
+    drift = {c: 0 for c in cracks}
+    for z, w, h, c in all_:
+        row = []
+        for f, (n, t) in enumerate(ways):
+            deep, half = (w / 2, h / 2 - c) if f % 2 == 0 else (h / 2, w / 2 - c)
+            give = still(z, f) if still else 1
+            tilt, down = d.uniform(-.0007, .0007) * give, d.uniform(0, .0008) * give
+            bite = lambda share: max(0, down + tilt * share + d.uniform(0, .0006) * give)
+            near = [k[1] for k in cracks if k[0] == f]
+            line = [(-1, -half, 0, None), (1, half, 0, None)]
+            line += [(q, q * half, bite(q), None) for q in (-.36, .36) if all(abs(q - k) > .22 for k in near)]
+            for crack in cracks:
+                face, across, z0, z1, wide = crack
+                if face == f:
+                    q = (z - z0) / (z1 - z0)
+                    open_ = wide * math.sin(pi * q ** .7) ** .6 if .001 < q < .999 else 0
+                    drift[crack] = max(-.004, min(.004, drift[crack] + d.uniform(-.0022, .0022)))
+                    u = (across + drift[crack] / .06) * half
+                    e = down + .0002
+                    line += [(across, u - open_ / 2, e, (crack, 0, open_)), (across + 1e-4, u + open_ / 2 + 1e-6, e, (crack, 1, open_))]
+            line.sort(key=lambda p: p[0])
+            for _, u, e, tag in line:
+                row.append((len(points), tag))
+                points.append(n * (deep - e) + t * u + UP * z)
+        rows.append(row)
+    count = len(rows[0])
+    for low, high in zip(rows, rows[1:]):
+        for q in range(count):
+            r = (q + 1) % count
+            (a, ta), (b, tb), (c, _), (e, te) = low[q], low[r], high[r], high[q]
+            if ta and tb and ta[0] == tb[0]:                    # the crack: its walls are pieces of their own
+                if ta[2] or te[2]:
+                    n = ways[ta[0][0]][0]
+                    base = len(points)
+                    for i, j, o in ((a, b, ta[2]), (e, c, te[2])):
+                        points += [points[i], (points[i] + points[j]) / 2 - n * o * 3.5, points[j]]
+                    faces += [(base, base + 1, base + 4, base + 3), (base + 1, base + 2, base + 5, base + 4)]
+            else:
+                faces.append((a, b, c, e))
+    faces += [tuple(i for i, _ in reversed(rows[0])), tuple(i for i, _ in rows[-1])]
+    return finish(raw(points, faces), surface, place, edge=0, grain=2)
+
+
+def hewn_beam(a, b, w, h, clear, c, still=None, cracks=()):
+    """Like timber, from the axe."""
+    a, b = V(a), V(b)
+    long, rings = (b - a).length, [(0, .0035)]
+    for t0, t1 in clear:
+        rings += [(t0, .0035), (t0 + .03, c), (t1 - .03, c), (t1, .0035)]
+    rings.append((long, .0035))
+    return hewn("oak", [(z, w, h, e) for z, e in rings], at(a, towards(b - a)), still, cracks)
+
+
+def end_grain(place, turn, wide, high, checks=3):
+    """The sawn end of a timber: a skin whose picture is bent into growth rings round a heart below it, with a few
+    drying cracks that point to the heart. x is the width, y goes up, z looks out."""
+    d = dice()
+    nx, ny = max(2, round(wide / .024)), max(2, round(high / .024))
+    heart = V((d.uniform(-.3, .3) * wide, -high * d.uniform(.55, .8)))
+    spots = [V((wide * (i / nx - .5), high * (j / ny - .5), 0)) for j in range(ny + 1) for i in range(nx + 1)]
+    mesh = raw(spots, [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)])
+    layer, du, dv = mesh.uv_layers.new(name="UVMap"), d.random() * 7, d.random() * 7
+    for loop in mesh.loops:
+        p = mesh.vertices[loop.vertex_index].co.xy - heart
+        layer.data[loop.index].uv = (p.length * 1.6 + du, math.atan2(p.x, p.y) * .06 + dv)
+    here = at(place, turn)
+    finish(mesh, "oak", here @ at((0, 0, .0006)), edge=0, uv=False)
+    for i in range(checks):
+        a = math.atan2(-heart.x, -heart.y) + (i - (checks - 1) / 2) * .34 + d.uniform(-.1, .1)
+        way = V((math.sin(a), math.cos(a)))
+        side, line = V((way.y, -way.x)), []
+        first = max(0, (-high / 2 + .004 - heart.y) / max(.2, way.y))
+        reach, g = d.uniform(.45, .8) * high, d.uniform(.0008, .0013)
+        for t, o in ((0, 0), (.4, g), (1, g * .7), (1, -g * .7), (.4, -g)):
+            p = heart + way * (first + high * .92 - reach * (1 - t)) + side * o
+            line.append((max(-wide / 2, min(wide / 2, p.x)), max(-high / 2, min(high / 2, p.y)), .0011))
+        finish(raw(line, [(0, 4, 3, 2, 1)] if V(line[1]).cross(V(line[2])).z < 0 else [(0, 1, 2, 3, 4)]), "slate", here, edge=0)
 
 
 def rivet(place, turn=None, radius=.014, surface="iron_forged"):
@@ -250,6 +351,9 @@ def carved(a, b, wide, high, ends=(True, True), surface="oak", edge=.005):
     line += [(p, q) for p, q in reversed(end)] if ends[0] else [(0, 0), (0, high)]
     turn = Matrix((x, UP, x.cross(UP))).transposed().to_4x4()
     plate(surface, line[::-1], wide, a - UP * high / 2, turn, edge=edge, grain=0)
+    for p, way, there in ((a, -x, ends[0]), (b, x, ends[1])):
+        if there:
+            end_grain(p + UP * high * .30, Matrix((UP.cross(way), UP, way)).transposed().to_4x4(), wide - 2.4 * edge, high * .40 - 2.4 * edge, 2)
 
 
 # ------------------------------------------------------------------------------------------------ frame
@@ -269,7 +373,24 @@ def posts():
         shaft = [(.30, .160, .0035)]
         for a, b in ((.86, 2.46), (2.62, 2.78), (3.86, 4.02)):      # chamfers that run out in a small step
             shaft += [(a, .160, .0035), (a + .035, .160, .012), (a + .040, .160, .022), (b - .040, .160, .022), (b - .035, .160, .012), (b, .160, .0035)]
-        loft("oak", [[(p, q, z) for p, q in eight(w, w, c)] for z, w, c in shaft + head], place=at((x, y, 0)), edge=0, grain=2)
+        # where hands and shoulders pass, the corners are rubbed away further
+        i = shaft.index((2.42, .160, .022))
+        shaft[i:i] = [(z, .160, .022 + e) for z, e in ((.98, .001), (1.06, .006), (1.16, .009), (1.27, .0075), (1.38, .010), (1.49, .005), (1.60, .001))]
+        seats = [(0, 9, .29, .86), (0, 9, 3.50, 3.78), (0, 9, 4.42, 4.68)]        # straps, beams
+        if x > 0:
+            seats += [(2, 3, 1.22, 2.08)] if y < 0 else [(3, 3, 1.62, 2.10), (3, 3, .54, .68)]      # cage, tool rack
+
+        def still(z, f):
+            free = [min(1, max(0, a - z, z - b) / .05) for g, h, a, b in seats if h == 9 or g == f]
+            return min(free) * min(1, max(0, (4.70 - z) / .02))
+        s = 1 if x > 0 else -1
+        out_, back = (0, 2) if s > 0 else (2, 0)
+        ns = 3 if y < 0 else 1          # the side that looks away from the furnace, south or north
+        cracks = [(ns, .22 * s, 2.72 + .1 * s, 4.40, .0036), (out_, -.30, 3.80, 4.69, .0030), (ns, -.45 * s, 4.05, 4.68, .0022), (4 - ns, .12, 1.72, 2.95, .0026), (out_, .35, 1.02 + .2 * s, 1.95, .0024)]
+        hewn("oak", [(z, w, w, c) for z, w, c in shaft + head], at((x, y, 0)), still, cracks)
+        for q in (-.022, .022):         # pins of the tie beams
+            for f in (-1, 1):
+                peg((x + q, y + f * .08, TIE - .08 - q), (0, f, 0), .010)
         # plinth of dressed stone with a hollow moulding
         hollow = [(.150 + .038 * (1 - math.sin(t)), .165 + .075 * (1 - math.cos(t))) for t in (pi / 2 * i / 6 for i in range(7))]
         squared("stone_cut", [(0, 0), (.215, 0), (.215, .135), (.200, .152), (.188, .152)] + hollow + [(.150, .262), (.142, .270), (.120, .300), (0, .300)], (x, y, 0), .005)
@@ -295,6 +416,7 @@ def tusk(face, out, wide=.052, high=.10, long=.085):
     side = UP.cross(out)
     turn = Matrix((out, side, UP)).transposed().to_4x4()
     box("oak", (long, wide, high), face + out * long / 2, turn, edge=.005, grain=0)
+    end_grain(face + out * long, Matrix((UP.cross(out), UP, out)).transposed().to_4x4(), wide - .012, high - .012)
     rings = [[(.0135 + a, b * .011, z) for a, b in ((0, -1), (w, -1), (w, 1), (0, 1))] for z, w in ((-.085, .020), (.088, .036), (.095, .034))]
     loft("oak_dark", rings, place=at(face, turn), edge=.0015, grain=2)
 
@@ -304,7 +426,8 @@ def beams():
     # below the platform: south, north and the two sides
     for y, half in ((PS, PX), (PN, NX)):
         e = half - .08
-        timber("oak", (-e, y, mid), (e, y, mid), .12, .16, ((.80, 2 * e - .80),), .016)
+        lies = lambda z, f: min(1, max(0, z - .72, 0) / .05, max(0, 2 * e - .72 - z) / .05) if f in (1, 3) else 1
+        hewn_beam((-e, y, mid), (e, y, mid), .12, .16, ((.80, 2 * e - .80),), .016, lies, [(0, .3, .10, .95, .0030), (2, -.3, 1.3, 2.3, .0026), (2, .35, .06, .60, .0022)])
         for x in (-half, half):
             s = math.copysign(1, x)
             for q in (-.03, .03):
@@ -312,7 +435,7 @@ def beams():
                     peg((x + q, y + f * .08, mid + q), (0, f, 0))
             brace((s * e, y, 2.92), (-s, 0, 0), low, .7)
         # above: the ties that carry the roof, their tenons come through the posts
-        timber("oak", (-e, y, TIE - .08), (e, y, TIE - .08), .12, .16, ((.44, 2 * e - .44),), .016)
+        hewn_beam((-e, y, TIE - .08), (e, y, TIE - .08), .12, .16, ((.44, 2 * e - .44),), .016, lies, [(2, .25, .05, .80, .0030), (0, -.2, 1.5, 2.6, .0030)])
         for s in (-1, 1):
             tusk((s * (half + .08), y, TIE - .08), (s, 0, 0))
             brace((s * e, y, 3.98), (-s, 0, 0), TIE - .16, .3, .085, .06, .75)
@@ -321,7 +444,8 @@ def beams():
         d = (b - a).normalized()
         a, b = a + d * .0805, b - d * .0805
         long = (b - a).length
-        timber("oak", a + UP * mid, b + UP * mid, .12, .16, ((.80, long - .80),), .016)
+        lies = lambda z, f: min(1, max(0, z - .72, 0) / .05, max(0, long - .72 - z) / .05) if f in (1, 3) else 1
+        hewn_beam(a + UP * mid, b + UP * mid, .12, .16, ((.80, long - .80),), .016, lies, [(0, .2, .08, .90, .0030), (2, -.25, 1.6, long - .06, .0030)])
         for p, w in ((a, 1), (b, -1)):
             for f in (-1, 1):
                 for q in (-.025, .025):
@@ -478,7 +602,61 @@ def stanchion(x, y, high):
         band((x, y, FLOOR + z), UP, (1, 0, 0), rod_, rod_, .014, .0035)
 
 
-def railing_run(points, high=1.05, first=True, last=True):
+def gate_post(x, y, high=1.05):
+    """The post beside the ladder: a stouter bar on a nailed foot, a twist, a pointed knob above the hand rail."""
+    w = .030
+    lathe("iron_forged", [(0, 0), (.058, 0), (.056, .007), (.030, .016), (.0225, .042), (0, .042)], (x, y, FLOOR), QUARTER, sides=4, edge=.0012)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            bolt((x + a * .030, y + b * .030, FLOOR + .0105), None, .013)
+    rings = [(z, w * k) for z, k in ((.03, 1), (.40, 1), (.70, 1), (high + .004, 1), (high + .012, .66), (high + .024, .62), (high + .034, 1.12), (high + .050, 1.16), (high + .062, .86), (high + .098, .10))]
+    loft("iron_forged", [[(p, q, z) for p, q in rect(k, k)] for z, k in rings[:2]], place=at((x, y, FLOOR)), edge=0, grain=2)
+    loft("iron_forged", [[(p, q, z) for p, q in rect(k, k)] for z, k in rings[2:]], place=at((x, y, FLOOR)), edge=0, grain=2)
+    twisted("iron_forged", (x, y, FLOOR + .40), (x, y, FLOOR + .70), w, .5)
+    for z in (.40, .70):
+        band((x, y, FLOOR + z), UP, (1, 0, 0), w, w, .018, .004)
+
+
+def hanging(a, b, sag, link=.046, wire=.0042):
+    """A chain that hangs between two points."""
+    a, b = V(a), V(b)
+    spot = lambda t: a.lerp(b, t) - UP * sag * 4 * t * (1 - t)
+    fine = [spot(i / 60) for i in range(61)]
+    run = [0]
+    for p, q in zip(fine, fine[1:]):
+        run.append(run[-1] + (q - p).length)
+    n = max(2, round(run[-1] / (link * .74)))
+    w, h = link * .27, link * .23
+    oval = [(w * math.cos(t), 0, h + w * math.sin(t)) for t in (pi * i / 4 for i in range(5))]
+    oval += [(-x, 0, -z) for x, _, z in oval]
+    for i in range(n):
+        s = run[-1] * (i + .5) / n
+        k = next(k for k in range(1, 61) if run[k] >= s)
+        kit._repeat(("hanging link", link, wire), lambda: sweep("iron_forged", oval, rect(wire * 1.8, wire * 1.8), closed=True),
+                    at(fine[k - 1].lerp(fine[k], (s - run[k - 1]) / (run[k] - run[k - 1])), towards(fine[k] - fine[k - 1]) @ turned(0, 0, pi / 2 * (i % 2) + .3)))
+
+
+def gate(x):
+    """The way in from the ladder: end posts, and a chain with a hook that the last one up closes behind him."""
+    z = FLOOR + .93
+    for s in (-1, 1):
+        y = LADDER_Y + s * GATE
+        gate_post(x, y)
+        band((x, y, z), UP, (1, 0, 0), .030, .030, .022, .004)
+        ring = [(.013 * math.cos(t), 0, .013 * math.sin(t)) for t in (2 * pi * i / 10 for i in range(10))]
+        sweep("iron_forged", ring, .0036, (x - .031, y, z), closed=True, round_=-1)
+    a, b = V((x - .034, LADDER_Y - GATE, z - .012)), V((x - .034, LADDER_Y + GATE, z - .012))
+    hanging(a, b + V((0, -.066, -.030)), .15)
+    # the hook: its eye holds the last link, its bill goes through the ring
+    eye = b + V((0, -.062, -.024))
+    d = (b - eye).normalized()
+    up = V((1, 0, 0)).cross(d)
+    sweep("iron_forged", [eye + d * .010 * math.cos(t) + up * .010 * math.sin(t) for t in (2 * pi * i / 10 for i in range(10))], .0034, closed=True, round_=-1)
+    line = [(.010, 0), (.034, 0)] + [(.046 + .015 * math.cos(t), .013 + .015 * math.sin(t)) for t in (math.radians(-110 + 215 * i / 8) for i in range(9))] + [(.034, .030)]
+    sweep("iron_forged", [eye + d * p + up * q for p, q in line], .0040, round_=-1)
+
+
+def railing_run(points, high=1.05, first=True, last=True, gates=(False, False)):
     """Forged bars that meet in small pointed arches between stanchions, under a plain oak hand rail."""
     top = high - .150
     for i, p in enumerate(points):
@@ -501,7 +679,7 @@ def railing_run(points, high=1.05, first=True, last=True):
         for k in range(n):
             p = a + d * w * (k + .5)
             q = .004 if n > 2 else 0
-            line = [(-w / 2 + q, spring - .02)] + pointed(w - 2 * q, spring, 5, 1.0) + [(w / 2 - q, spring - .02)]
+            line = [(-w / 2 + q, spring - .02)] + pointed(w - 2 * q, spring, 4, 1.0) + [(w / 2 - q, spring - .02)]
             forged([p + d * x + UP * z for x, z in line], side, .0085, .007, edge=0)
     # hand rail: oak, flat below, round above, joined at each corner
     line = [(-.028, -.018), (.028, -.018), (.031, -.008), (.027, .010), (.014, .019), (-.014, .019), (-.027, .010), (-.031, -.008)]
@@ -524,7 +702,8 @@ def railing_run(points, high=1.05, first=True, last=True):
                     cut_a = turn_
                 else:
                     cut_b = -turn_
-        ea, eb = (0 if i else .045), (0 if i + 2 < len(whole) else .045)
+        ea = 0 if i else -.013 if gates[0] else .045       # beside the ladder the rail is let into the post
+        eb = 0 if i + 2 < len(whole) else -.013 if gates[1] else .045
         rings = [[a - d * ea + d * (x * cut_a) + side * x + UP * z for x, z in line], [b + d * eb + d * (x * cut_b) + side * x + UP * z for x, z in line]]
         loft("oak", rings, edge=0, grain=0 if abs(d.x) > .5 else 1)
 
@@ -532,47 +711,76 @@ def railing_run(points, high=1.05, first=True, last=True):
 def railing():
     x, y = EAST - .045, FRONT + .045
     w = WEST + .045
-    railing_run([(w, -1.205), (w, -1.72), (w, y), (-.95, y), (-.455, y), (.065, y), (.585, y), (1.07, y), (x, y), (x, -1.68)])
-    railing_run([(x, -1.12), (x, -.44), (x, .22), (x, .872)])
+    railing_run([(w, -1.205), (w, -1.72), (w, y), (-.95, y), (-.455, y), (.065, y), (.585, y), (1.07, y), (x, y), (x, LADDER_Y - GATE)], last=False, gates=(False, True))
+    railing_run([(x, LADDER_Y + GATE), (x, -.41), (x, .22), (x, .872)], first=False, gates=(True, False))
+    gate(x)
     railing_run([(x, .872), (1.07, .872)], .80, first=False)
     railing_run([(w, -1.205), (-1.22, -1.205), (-.62, -1.205)], .80, first=False)
 
 
+LADDER_Y, GATE = -1.40, .345          # middle of the ladder, half of the opening in the railing
+
+
 def ladder():
-    yc, half, edge = -1.40, .205, EAST
-    reach = .425 / FLOOR
-    lean = lambda z: edge + .042 + (FLOOR - z) * reach
-    lo, hi = V((lean(0), 0, .0125)), V((lean(4.66), 0, 4.66))
+    """Oak stringers with forged rungs. The rungs end at the floor, the stringers go on as hand holds."""
+    yc, half = LADDER_Y, .210
+    reach, top = .425 / FLOOR, FLOOR + 1.02
+    lean = lambda z: EAST + .060 + (FLOOR - z) * reach
+    lo, hi = V((lean(0), 0, .0125)), V((lean(top), 0, top))
     d = (hi - lo).normalized()
+    turn = Matrix((V((0, 1, 0)), d.cross(V((0, 1, 0))), d)).transposed().to_4x4()
+    long = (hi - lo).length
+    step = FLOOR / d.z                                          # where the floor is, along the stringer
     for s in (-1, 1):
-        off = V((0, yc + s * half, 0))
-        a, b = lo + off, hi + off
-        turn = Matrix((V((0, 1, 0)), d.cross(V((0, 1, 0))), d)).transposed().to_4x4()
-        long = (b - a).length
-        rings = [[(x, y, z) for x, y in eight(w, h, c)] for z, w, h, c in ((0, .040, .076, .003), (.16, .040, .076, .003), (.19, .040, .076, .010), (long - .14, .040, .076, .010), (long - .11, .040, .076, .003),
-                                                                          (long - .085, .040, .076, .003), (long - .075, .030, .060, .006), (long - .055, .028, .056, .006), (long - .045, .040, .070, .010), (long - .02, .036, .062, .014), (long, .012, .030, .005))]
-        loft("oak", rings, place=at(a, turn), edge=0, grain=2)
-        with placed(a, turn):       # shoe: a strap bent round the end, with a point
+        a = lo + V((0, yc + s * half, 0))
+        # above the floor slimmer and round, as thick as a hand likes it, with a bead at the end
+        rings = [(0, .040, .076, .003), (.16, .040, .076, .003), (.19, .040, .076, .009), (step - .16, .040, .076, .009), (step - .12, .040, .076, .003),
+                 (step + .08, .040, .076, .003), (step + .13, .038, .060, .012), (long - .30, .037, .056, .013), (long - .055, .036, .054, .012), (long - .045, .030, .046, .009),
+                 (long - .034, .030, .046, .009), (long - .024, .042, .060, .013), (long - .010, .038, .054, .014), (long, .018, .030, .007)]
+        loft("oak", [[(x, y, z) for x, y in eight(w, h, c)] for z, w, h, c in rings], place=at(a, turn), edge=0, grain=2)
+        with placed(a, turn):       # shoe: a strap bent round the end
             forged([(-.0225, 0, .15), (-.0225, 0, .004), (-.018, 0, -.003), (.018, 0, -.003), (.0225, 0, .004), (.0225, 0, .15)], (0, 1, 0), lambda t: .050 - .022 * abs(2 * t - 1) ** 8, .005)
             for f in (-1, 1):
                 for z in (.05, .115):
                     bolt((f * .025, 0, z), towards((f, 0, 0)), .014)
-        # a hook of flat iron from the stile over the edge of the floor
-        z, y = FLOOR + .004, yc + s * (half + .024)
-        x = lean(z)
-        forged([(x + .030, y, z - .055), (x + .020, y, z - .020), (x + .002, y, z), (x - .06, y, z), (x - .17, y, z), (x - .185, y, z)], (0, 1, 0), drawn(.030, 1.35, .12), .007)
-        bolt((x - .11, y, z + .0035), None, .017)
-        bolt((x - .16, y, z + .0035), None, .017)
-        box("iron_forged", (.044, .007, .060), (x + .012, yc + s * (half + .0235), z - .030), edge=.002)
-        bolt((x + .012, yc + s * (half + .027), z - .030), towards((0, s, 0)), .018)
+        # one strap goes round the stringer; its two tails are twisted flat and nailed to the floor
+        y, z = yc + s * half, FLOOR + .026
+        out_ = lean(z) + .0385 + .0035
+        w = .020 + .0035
+        rings = []
+        path = [(EAST - .235, -1, 0), (EAST - .110, -1, 0), (EAST - .085, -1, .25), (EAST - .060, -1, .5), (EAST - .035, -1, .75), (EAST - .010, -1, 1), (out_ - .010, -1, 1), (out_ - .003, -.87, 1), (out_, -.55, 1)]
+        path += [(x, -q, k) for x, q, k in path[::-1]]
+        for i, (x, q, k) in enumerate(path):
+            a_, b_ = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+            way = V((b_[0] - a_[0], (b_[1] - a_[1]) * w, 0)).normalized()
+            level_ = UP.cross(way)
+            v = k * pi / 2
+            across = level_ * math.cos(v) + UP * math.sin(v)
+            thick = way.cross(across)
+            wide = .034 * (1.25 if i in (0, len(path) - 1) else 1)
+            mid = V((x, y + q * w, FLOOR + .0035 + (.0175 + .004) * math.sin(v)))
+            rings.append([mid + across * e * wide / 2 + thick * g * .0035 for e, g in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        loft("iron_forged", rings, edge=.001, grain=0)
+        for f in (-1, 1):
+            for x in (EAST - .205, EAST - .135):
+                bolt((x, y + f * w, FLOOR + .007), None, .015)
+        bolt((out_ + .0035, y, z), towards((1, 0, 0)), .017)
+        # and a stay to the end post at the height of the hand
+        zz = FLOOR + .74
+        x0, x1, y0, y1 = EAST - .045, lean(zz), yc + s * (GATE - .015), yc + s * (half + .0215)
+        forged([(x0 - .012, y0 - s * .004, zz), (x0 + .010, y0 - s * .004, zz), (x0 + .017, y0 - s * .009, zz), (x1 - .036, y1 + s * .007, zz), (x1 - .030, y1, zz), (x1 + .026, y1, zz)], UP, drawn(.026, 1.3, .15), .006)
+        bolt((x1 + .006, y1 + s * .003, zz), towards((0, s, 0)), .015)
+        bolt((x0 - .001, y0 - s * .007, zz), towards((0, -s, 0)), .013)
     for k in range(13):
-        z = .30 + k * .285
+        z = .30 + k * .2875
         x = lean(z)
-        # rungs: split oak, square in the stiles, wedged outside
-        loft("oak", [[(p, q, y) for p, q in eight(w, h, c)] for y, w, h, c in ((-.232, .024, .024, .002), (-.186, .024, .024, .002), (-.170, .030, .034, .008), (0, .032, .038, .010), (.170, .030, .034, .008), (.186, .024, .024, .002), (.232, .024, .024, .002))],
+        # rungs: forged bars, square in the stringers, their ends beaten flat over a plate; the tread a little worn
+        worn = .0012 * (1 + math.sin(k * 1.9))
+        loft("iron_forged", [[(p, q - o, y) for p, q in eight(w, h, c)] for y, w, h, c, o in ((-.236, .013, .013, .003, 0), (-.231, .020, .020, .003, 0), (-.192, .020, .020, .003, 0), (-.188, .029, .029, .008, 0), (-.180, .029, .029, .008, 0), (-.172, .022, .022, .006, 0),
+                                                                                          (0, .024, .022 - worn, .007, worn), (.172, .022, .022, .006, 0), (.180, .029, .029, .008, 0), (.188, .029, .029, .008, 0), (.192, .020, .020, .003, 0), (.231, .020, .020, .003, 0), (.236, .013, .013, .003, 0))],
              place=at((x, yc, z), X90), edge=0, grain=2)
         for s in (-1, 1):
-            box("oak_dark", (.0245, .003, .005), (x, yc + s * .2325, z), edge=.0005)
+            box("iron_forged", (.032, .0025, .032), (x, yc + s * .2312, z), edge=0)
 
 
 # ------------------------------------------------------------------------------------------------ roof
@@ -623,10 +831,10 @@ def cut_line(line, limits):
     return line
 
 
-def slating(eave, top, limits, x0, x1):
-    """Boards and slates. limits: what the face ends at, as a x + b y <= c; `top`: how far up the slope it goes."""
+def slating(eave, top, limits, x0, x1, odd=()):
+    """Boards and slates. odd: {(row, place): "slipped" or "chipped"}. limits: what the face ends at, as a x + b y <= c; `top`: how far up the slope it goes."""
     courses = int(top / GAUGE) + 1
-    lath = lambda y, high_, thick, less=.012: [slab("oak", q, thick, at((0, 0, -BATTEN)), edge=0, grain=0) for q in (cut_line([(x0 - 1, y - high_ / 2), (x1 + 1, y - high_ / 2), (x1 + 1, y + high_ / 2), (x0 - 1, y + high_ / 2)], [(a, b, c - less) for a, b, c in limits]),) if len(q) > 2]
+    lath = lambda y, high_, thick, less=.012: [finish(raw([(*p, -BATTEN) for p in q], [tuple(range(len(q) - 1, -1, -1))]), "oak", edge=0, grain=0) for q in (cut_line([(x0 - 1, y - high_ / 2), (x1 + 1, y - high_ / 2), (x1 + 1, y + high_ / 2), (x0 - 1, y + high_ / 2)], [(a, b, c - less) for a, b, c in limits]),) if len(q) > 2]
     y = .018                        # close boarding: from the platform one looks up at it
     while y < top - .02:
         w = min(.163, top - y)
@@ -641,6 +849,12 @@ def slating(eave, top, limits, x0, x1):
                 line = [(m - w, .046), (m - w * .62, .019), (m, 0), (m + w * .62, .019), (m + w, .046)]
             else:
                 line = [(m - w, low + .010), (m - w + .010, low), (m + w - .012, low + dice().uniform(0, .002)), (m + w, low + .012)]
+            slip = Matrix()
+            if (i, j) in odd:
+                if odd[i, j] == "slipped":          # its nail has rusted through
+                    slip = at((0, -.036, 0)) @ at((m, LONG, 0)) @ turned(0, 0, .055) @ at((-m, -LONG, 0))
+                else:                               # frost took a corner
+                    line = [(m - w, low + .010), (m - w + .010, low), (m + .012, low), (m + .020, low + .014), (m + .037, low + .020), (m + .046, low + .037), (m + .064, low + .043), (m + w, low + .060)]
             line += [(m + w, LONG), (m - w, LONG)]
             if base < 0:
                 line = clip(line, 0, -1, base)
@@ -648,7 +862,7 @@ def slating(eave, top, limits, x0, x1):
             line = cut_line(line, [(a, b, c - b * base) for a, b, c in limits])
             if len(line) < 3 or max(p[0] for p in line) - min(p[0] for p in line) < .03 or max(p[1] for p in line) - min(p[1] for p in line) < .03:
                 continue
-            shell("slate", line, THICK - .0008, at((0, base, TAIL + dice().uniform(0, .0012)), turned(-math.asin(TILT), dice().uniform(-.004, .004))), grain=1)
+            shell("slate", line, THICK - .0008, at((0, base, TAIL + dice().uniform(0, .0012)), turned(-math.asin(TILT), dice().uniform(-.004, .004))) @ slip, grain=1)
 
 
 def rafter(x, a, b, tail=False, wide=.060):
@@ -658,7 +872,7 @@ def rafter(x, a, b, tail=False, wide=.060):
         foot += [(.032 + .075 * math.sin(t), HIGH - .034 - (RAFTER - .034) * (1 - math.cos(t))) for t in (pi / 2 * i / 4 for i in range(1, 5))]
     else:
         foot = [(a[1], HIGH), (a[0], LOW)]
-    plate("oak", foot + [(b[0], LOW), (b[1], HIGH)], wide, (x, 0, 0), YZ, edge=.004, grain=0)
+    plate("oak", foot + [(b[0], LOW), (b[1], HIGH)], wide, (x, 0, 0), YZ, edge=0, grain=0)
 
 
 def capping(a, b, n1, n2, each=.24, wing=.080):
@@ -701,7 +915,7 @@ def roof():
             if k:
                 for x in (0, .37, -.37, .74, -.74, 1.10, -1.10):
                     rafter(x, None, end(x), True)
-                slating(MAIN, top, [hip(1), hip(-1)], -MAIN, MAIN)
+                slating(MAIN, top, [hip(1), hip(-1)], -MAIN, MAIN, {2: {(2, -2): "slipped"}, 3: {(5, 1): "chipped"}}.get(k, ()))
             else:
                 for s in (-1, 1):
                     rafter(s * 1.10, None, end(1.10), True)
@@ -765,7 +979,7 @@ def gable(gap):
         with face(GABLE, s, 0):     # x runs north in the east and south in the west
             c0 = far(GABLE, 0, OVER)
             limits = [(s, -C, apex - c0 - gap), (-s, 0, -VERGE)]
-            slating(GABLE, top, limits, VERGE if s > 0 else -apex, apex if s > 0 else -VERGE)
+            slating(GABLE, top, limits, VERGE if s > 0 else -apex, apex if s > 0 else -VERGE, () if s > 0 else {(2, 9): "slipped", (6, 10): "chipped"})
             for y, wide in ((-2.045, .075), (-1.74, .060), (-1.42, .060), (-1.10, .060)):
                 d = apex - y - .045     # where the valley is
                 end = (up(GABLE, .002, LOW), up(GABLE, .002, HIGH))
@@ -887,7 +1101,7 @@ def hoist(under):
 
 def collar():
     """Lead from the square of the roof up to the round stack, held by a band with a wedge."""
-    n = 64
+    n = 48
 
     def square(h, z):
         return [(h / max(abs(math.cos(t)), abs(math.sin(t))) * math.cos(t), h / max(abs(math.cos(t)), abs(math.sin(t))) * math.sin(t), z) for t in (2 * pi * i / n for i in range(n))]
@@ -910,7 +1124,7 @@ def collar():
         loft(LEAD, rings, closed=True, edge=0, grain=2)
         r = lambda z: stack(z) + .016
         m = z1 + .040
-        lathe("iron_forged", [(r(m - .02), m - .02), (r(m - .02) + .006, m - .02), (r(m + .02) + .006, m + .02), (r(m + .02), m + .02)], sides=64, edge=.001)
+        lathe("iron_forged", [(r(m - .02), m - .02), (r(m - .02) + .006, m - .02), (r(m + .02) + .006, m + .02), (r(m + .02), m + .02)], sides=48, edge=.001)
         x = r(m)
         for s in (-1, 1):           # the band's ends are bent out and slotted, a wedge draws them together
             box("iron_forged", (.009, .036, .036), (s * .013, -x - .020, m), edge=.002)

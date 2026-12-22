@@ -1,11 +1,11 @@
-"""The mould wheel as a clock dial, facing north, under its canopy of forged bars.
+"""The mould wheel as a clock dial, facing north, under one pointed arch of forged bars.
 
 How it works: the cross shaft turns all the time. Its bevel wheel sits loose on the axle and winds a flat spring in a
 small cage; the spring pushes the axle. The anchor in the tip of the canopy holds one of twelve pins on the front rim and
 lets the wheel go on by half a step for each half swing of the pendulum: one full swing, one step, one bar. A ratchet and
 its click behind the wheel keep it from falling back. Beside the ratchet a cam with twelve hollows lifts a lever while
 the wheel moves, which shuts the stopper; when a mould stands under the spout the roller falls into a hollow and the
-weight opens the stopper. Two rails keep the bars in their moulds until they hang over the belt.
+weight opens the stopper. A rail keeps the bars in their moulds until they hang over the belt.
 
 Seen from the north the wheel turns with the clock: hot moulds go down on the west side, the right hand of the player.
 
@@ -37,7 +37,7 @@ REACH = RIM * math.tan(HALF_SPAN)   # from the anchor's axle to the pin it holds
 Y_ANCHOR, Y_PEND = 1.826, 1.878
 SWING = 2.2
 WIDE, SPRING = 1.66, 1.62           # canopy: clear width, where the arch begins
-FRONT_Y, BACK_Y = 1.93, 1.17
+FRONT_Y, POST_Y = 1.93, 1.17       # the arch; the post of the stopper's lever
 Y_HEAD, Y_TAIL = 1.20, 1.00         # the two bearings
 Y_CROSS = 1.10
 Y_CAM, Y_RATCHET, Y_LEVER, Y_ROD = 1.237, 1.256, 1.2245, 1.2365
@@ -167,18 +167,24 @@ def evenly(path, step):
     return out
 
 
-def forged(surface, path, wide, thick, across=(0, 1, 0), ends=("cut", "cut"), marks=.0007, step=.026, shape=None):
+def forged(surface, path, wide, thick, across=(0, 1, 0), ends=("cut", "cut"), marks=.0007, step=.026, shape=None, twist=None, chamfer=.0032):
     """Flat bar drawn out by hand along a line: `wide` lies along `across`, its faces are a little uneven from the hammer.
-    ends: cut, flare (wider and thinner), point (drawn out). shape(0..1) gives factors for both sizes."""
+    ends: cut, flare (wider and thinner), point (drawn out). shape(0..1) gives factors for both sizes, twist(0..1) an angle.
+    `across` may be a function of 0..1 too."""
     path = evenly(path, step)
-    long, across, rings = sum((b - a).length for a, b in zip(path, path[1:])), V(across), []
+    long, rings = sum((b - a).length for a, b in zip(path, path[1:])), []
+    across_at = across if callable(across) else lambda t, fixed=V(across): fixed
+    across = across_at(0)
     soft = [[dice().uniform(-marks, marks) for _ in range(4)] for _ in range(len(path) // 3 + 3)]     # long gentle waves
     run = 0
     for i, p in enumerate(path):
         d = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
         run += (p - path[i - 1]).length if i else 0
-        n = across.cross(d).normalized()
+        n = across_at(run / long).cross(d).normalized()
         a = d.cross(n)
+        if twist:
+            c, k = math.cos(twist(run / long)), math.sin(twist(run / long))
+            a, n = a * c + n * k, n * c - a * k
         fw, ft = shape(run / long) if shape else (1, 1)
         for end, far in zip(ends, (run, long - run)):
             near = max(0, 1 - far / min(.07, long * .4))
@@ -189,7 +195,7 @@ def forged(surface, path, wide, thick, across=(0, 1, 0), ends=("cut", "cut"), ma
         t = (1 - math.cos(pi * (i % 3) / 3)) / 2
         off = [a_ + (b_ - a_) * t for a_, b_ in zip(soft[i // 3], soft[i // 3 + 1])]
         x0, x1, y0, y1 = -wide * fw / 2 + off[0] * .5, wide * fw / 2 + off[1] * .5, -thick * ft / 2 + off[2], thick * ft / 2 + off[3]
-        c = min(.0032, (y1 - y0) * .26, (x1 - x0) * .26)
+        c = min(chamfer, (y1 - y0) * .26, (x1 - x0) * .26)
         rings.append([p + a * x + n * y for x, y in ((x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c))])
     m, count = len(rings), 8
     faces = [(i * 8 + q, i * 8 + (q + 1) % 8, (i + 1) * 8 + (q + 1) % 8, (i + 1) * 8 + q) for i in range(m - 1) for q in range(8)]
@@ -251,7 +257,7 @@ def crook(place, side_, tail, radius=.085, turns=1.45, wide=.026, thick=.010):
         a, r = pi - 2 * pi * turns * t, radius * (1 - t) ** .85 + .011
         line.append((side_ * (radius + .011 + r * math.cos(a)), 0, r * math.sin(a)))
     with placed(place):
-        forged("iron_forged", line, wide, thick, ends=("flare", "cut"), step=.0085, marks=.0003, shape=lambda t: (1 - .25 * t, 1 - .42 * t))
+        forged("iron_forged", line, wide, thick, ends=("flare", "cut"), step=.0115, marks=.0003, shape=lambda t: (1 - .25 * t, 1 - .42 * t))
     t = .5 / turns * 1.5            # lowest point of the first round
     r = radius * (1 - t) ** .85 + .011
     return V(place) + V((side_ * (radius + .011), 0, -r))
@@ -259,15 +265,17 @@ def crook(place, side_, tail, radius=.085, turns=1.45, wide=.026, thick=.010):
 
 # ------------------------------------------------------------------------------------------------ canopy
 
-BAR, DEEP = .022, .054
+OUT = .022                                  # the bar's middle stands this far outside the clear opening
+FOOT, THIN = .027, .0135                    # half the bar's size at the foot and at the tip
+KNOT, TURNS = (.70, 1.20), 1.5              # here the bar is twisted, between two collars
+BOW = math.acos((WIDE / 2) / (WIDE + OUT))
 
 
-def half_arch(by, foot, side_=1, y=0):
-    """One side of the canopy from its foot to the tip, `by` outside the clear opening."""
-    r = WIDE + by
-    a = math.acos((WIDE / 2) / r)
-    return [(side_ * (WIDE / 2 + by), y, foot), (side_ * (WIDE / 2 + by), y, SPRING)] + \
-           [(side_ * (r * math.cos(a * i / 40) - WIDE / 2), y, SPRING + r * math.sin(a * i / 40)) for i in range(1, 41)]
+def half_arch(foot, side_=1, y=0):
+    """The middle line of one side of the arch from its foot to the tip."""
+    r = WIDE + OUT
+    return [(side_ * (WIDE / 2 + OUT), y, foot), (side_ * (WIDE / 2 + OUT), y, SPRING)] + \
+           [(side_ * (r * math.cos(BOW * i / 40) - WIDE / 2), y, SPRING + r * math.sin(BOW * i / 40)) for i in range(1, 41)]
 
 
 def arch_at(z, by=0):
@@ -278,44 +286,54 @@ def arch_at(z, by=0):
     return (WIDE + by) * math.cos(a) - WIDE / 2, a
 
 
-TIP = SPRING + math.sqrt((WIDE + BAR / 2) ** 2 - (WIDE / 2) ** 2)
-TIES = (.62, 1.39, 1.97, 2.45)
+def half_bar(z):
+    """Half the size of the arch's bar at this height."""
+    long = SPRING - .215 + (WIDE + OUT) * BOW
+    run = z - .215 if z <= SPRING else SPRING - .215 + (WIDE + OUT) * math.asin((z - SPRING) / (WIDE + OUT))
+    return FOOT + (THIN - FOOT) * run / long
+
+
+TIP = SPRING + math.sqrt((WIDE + OUT) ** 2 - (WIDE / 2) ** 2)
 
 
 def canopy():
-    for y in (FRONT_Y, BACK_Y):
-        front = y == FRONT_Y
-        for s in (-1, 1):
-            forged("iron_forged", half_arch(BAR / 2, .215, s, y), DEEP, BAR, marks=.0009)
-            if front:                       # a round bar in the inner corner, held by collars
-                sweep("iron_forged", evenly(half_arch(-.0085, .235, s, y), .05), .0085, round_=2)
-                for z in (.40, 1.02, 1.64, 2.24, 2.72):
-                    x, a = arch_at(z, .003)
-                    collar((s * x, y, z), turned(0, -s * a), (BAR + .018, DEEP + .001), .024, .006, wedge=0)
-            # foot: a forged shoe on a carved stone
-            x = s * (WIDE / 2 + BAR / 2)
-            lathe("stone_cut", [(0, 0), (.150, 0), (.150, .105), (.138, .118), (.126, .122), (.122, .132), (.128, .146), (.128, .160), (.104, .190), (0, .190)], (x, y, 0), turned(0, 0, pi / 4), sides=4, edge=.005)
-            plate("iron_forged", soft_rect(.112, .122, .012), .012, (x, y, .196), edge=.003)
-            lathe("iron_forged", [(0, 0), (.054, 0), (.050, .012), (.040, .034), (0, .040)], (x, y, .200), turned(0, 0, pi / 4), sides=4, edge=.003)
-            for t in (-1, 1):
-                for q in (-1, 1):
-                    nail((x + t * .044, y + q * .049, .202), size=.013)
+    """One pointed arch of square bar: strong at the foot, twisted once, drawn thinner up to the tip."""
+    y, long = FRONT_Y, SPRING - .215 + (WIDE + OUT) * BOW
+    t0, t1 = ((z - .215) / long for z in KNOT)
     for s in (-1, 1):
-        for z in TIES:                      # bars from arch to arch, lying outside, each end drawn out
-            x, a = arch_at(z, BAR)
-            with placed((s * x, 0, z), turned(0, -s * a)):
-                forged("iron_forged", [(s * .006, BACK_Y - .066, 0), (s * .006, FRONT_Y + .066, 0)], .034, .012, (0, 0, 1), ends=("point", "point"))
-                for y in (BACK_Y, FRONT_Y):
-                    cotter((s * .0118, y + (.006 if y == BACK_Y else -.006), 0), towards((s, 0, 0)), .012 + BAR + (.017 if y == FRONT_Y else 0), .018)
-    # the tip: two cheeks, ridge bar and a twisted spike on the front
-    for y in (FRONT_Y, BACK_Y):
+        def twist(t):
+            q = min(1, max(0, (t - t0) / (t1 - t0)))
+            return s * 2 * pi * TURNS * q
+        forged("iron_forged", half_arch(.215, s, y), 2 * FOOT, 2 * FOOT, marks=.0011, step=.021, chamfer=.0036, twist=twist,
+               shape=lambda t: (1 + (THIN / FOOT - 1) * t,) * 2)
+        x = s * (WIDE / 2 + OUT)
+        for z in KNOT:
+            h = 2 * half_bar(z) + .001
+            for high, thick, up in ((.040, .0065, 0), (.016, .0115, 0)):
+                plate("iron_forged", soft_rect(h + 2 * thick, h + 2 * thick, .004, 1), high, (x, y, z + up), holes=[rect(h, h)], edge=.0025)
+        # foot: a forged shoe on a carved stone
+        lathe("stone_cut", [(0, 0), (.150, 0), (.150, .105), (.138, .118), (.126, .122), (.122, .132), (.128, .146), (.128, .160), (.104, .190), (0, .190)], (x, y, 0), turned(0, 0, pi / 4), sides=4, edge=.005)
+        plate("iron_forged", soft_rect(.122, .122, .012), .012, (x, y, .196), edge=.003)
+        lathe("iron_forged", [(0, 0), (.062, 0), (.058, .012), (.045, .038), (0, .044)], (x, y, .200), turned(0, 0, pi / 4), sides=4, edge=.003)
         for t in (-1, 1):
-            line = [(-.105, -.078), (-.058, -.043), (0, -.026), (.058, -.043), (.105, -.078), (.098, -.042), (.050, -.006), (0, .040), (-.050, -.006), (-.098, -.042)]
-            with placed((0, y + t * (DEEP / 2 + .003), TIP), FRONT):
-                plate("iron_forged", line, .006, edge=.0015)
-            for x in (-.066, 0, .066):
-                nail((x, y + t * (DEEP / 2 + .006), TIP - .036 + (.038 if x == 0 else 0)), NORTH if t > 0 else SOUTH, .012)
-    forged("iron_forged", [(0, BACK_Y - .02, TIP - .030), (0, FRONT_Y + .02, TIP - .030)], .026, .013, (1, 0, 0))
+            for q in (-1, 1):
+                nail((x + t * .049, y + q * .049, .202), size=.013)
+        # a stay from the tip back to the crucible keeps the arch upright; nobody sees it from the front
+        end = V((s * .175, .772, TIP - .052))
+        out = V((end.x, end.y + .15, 0)).normalized()               # straight out of the round wall
+        line = [(s * .010, y - .004, end.z), (s * .012, y - .10, end.z), tuple(end + out * .05), tuple(end + out * .004)]
+        forged("iron_forged", curve(line, 8), .024, .011, (0, 0, 1), step=.03, marks=.0006)
+        with placed(tuple(end), towards(out)):
+            plate("iron_forged", soft_rect(.070, .070, .010, 2), .012, edge=.002)
+            for q in (-1, 1):
+                nail((q * .024, q * .024, .006), size=.011)
+    # the tip: two cheeks and a twisted spike
+    for t in (-1, 1):
+        line = [(-.105, -.078), (-.058, -.043), (0, -.026), (.058, -.043), (.105, -.078), (.098, -.042), (.050, -.006), (0, .040), (-.050, -.006), (-.098, -.042)]
+        with placed((0, y + t * (THIN + .0035), TIP), FRONT):
+            plate("iron_forged", line, .006, edge=.0015)
+        for x in (-.066, 0, .066):
+            nail((x, y + t * (THIN + .0065), TIP - .036 + (.038 if x == 0 else 0)), NORTH if t > 0 else SOUTH, .012)
     rings = []
     for z, r, t in ((.010, .024, 0), (.040, .021, 0), (.046, .030, 0), (.058, .030, 0), (.064, .019, 0)) + tuple((.064 + .11 * i / 10, .019 - .004 * i / 10, pi * i / 10) for i in range(1, 11)) + \
             ((.180, .024, pi), (.192, .024, pi), (.198, .013, pi), (.225, .016, pi), (.300, .008, pi), (.372, .0015, pi)):
@@ -328,14 +346,15 @@ def tracery():
     """What hangs in the tip: the bar that carries the anchor, with the guild's wheel in a ring above it as its strut."""
     y, zb = FRONT_Y, Z_ANCHOR
     for s in (-1, 1):
-        out, a = arch_at(zb - .045, -.017)
+        h = half_bar(zb - .045)
+        out, a = arch_at(zb - .045, OUT - h - .0065)
         lean = V((-s * math.sin(a), 0, math.cos(a)))
         foot = V((s * out, y, zb - .045)) - lean * .035
         line = [foot - lean * .05, foot, foot + lean * .03 + V((-s * .010, 0, .002))]
         line = curve([tuple(p) for p in line] + [(s * .40, y, zb - .010), (s * .22, y, zb + .004), (s * .03, y, zb)], 6)
         forged("iron_forged", line, .036, .013, ends=("flare", "cut"), step=.02)
-        cx, ca = arch_at(foot.z - .02, -.006)
-        collar((s * cx, y, foot.z - .02), turned(0, -s * ca), (BAR + .034, DEEP + .001), .022, .006)
+        cx, ca = arch_at(foot.z - .02, OUT - .0065)
+        collar((s * cx, y, foot.z - .02), turned(0, -s * ca), (2 * h + .016, max(2 * h, .037) + .001), .022, .006)
     with placed((0, y, zb), FRONT):
         lathe("iron_forged", [(.017, -.021), (.038, -.021), (.040, -.018), (.040, .018), (.038, .021), (.017, .021), (.017, -.021)], sides=40, edge=.0015)
         lathe("bronze", [(.0112, -.026), (.022, -.026), (.022, -.0215), (.017, -.0215), (.017, .0215), (.024, .0215), (.024, .026), (.0112, .026), (.0112, -.026)], sides=32, edge=.001)
@@ -380,16 +399,16 @@ def tracery():
             line.append((s * (.205 - r * math.cos(a) * 1), y, zb + .058 + r * math.sin(a)))
         end = V(line[-1])
         line += curve([tuple(end), (s * .165, y, zb + .125), (s * .128, y, zr - .065), (s * .1165, y, zr - .015), (s * .1170, y, zr + .012)], 6)[1:]
-        forged("iron_forged", line, .022, .008, step=.0065, marks=.0002, ends=("cut", "point"), shape=lambda t: (1, .6 + .4 * min(1, t * 1.6)))
-    # the bar in the arch behind, with the post of the stopper's lever
-    y, z = BACK_Y, LEVER_Z - .075
-    for s in (-1, 1):
-        out, a = arch_at(z - .03, -.0065)
-        lean = V((-s * math.sin(a), 0, math.cos(a)))
-        foot = V((s * out, y, z - .03))
-        forged("iron_forged", curve([tuple(foot - lean * .085), tuple(foot - lean * .02), tuple(foot + lean * .022 + V((-s * .012, 0, 0))), (s * .16, y, z), (s * .0, y, z + .002)], 6), .034, .012, ends=("flare", "cut"), step=.02)
-        cx, ca = arch_at(foot.z - .045, .005)
-        collar((s * cx, y, foot.z - .045), turned(0, -s * ca), (BAR + .012, DEEP + .001), .022, .006)
+        forged("iron_forged", line, .022, .008, step=.0085, marks=.0002, ends=("cut", "point"), shape=lambda t: (1, .6 + .4 * min(1, t * 1.6)))
+    # a bracket on the crucible, with the post of the stopper's lever
+    x, z, wall = -LEVER, LEVER_Z - .080, .766
+    with placed((x, wall, z - .07), turned(0, 0, -math.atan2(x, wall + .15)) @ NORTH):
+        plate("iron_forged", soft_rect(.046, .215, .010, 2), .012, edge=.002)
+        for q in (-.092, .088):
+            nail((0, q, .006), size=.013)
+    forged("iron_forged", [(x, wall + .004, z), (x, POST_Y + .034, z)], .034, .012, (1, 0, 0), ends=("cut", "flare"))
+    forged("iron_forged", curve([(x, wall + .012, z - .135), (x, wall + .018, z - .10), (x, wall + .12, z - .030), (x, wall + .25, z - .0095), (x, wall + .31, z - .0095)], 6), .024, .009, (1, 0, 0), step=.018, ends=("flare", "flare"), marks=.0005)
+    nail((x, wall + .285, z + .006), size=.011)
 
 
 # ------------------------------------------------------------------------------------------------ stand behind the wheel
@@ -436,13 +455,14 @@ def stand():
     for y, half, z in ((Y_HEAD, .347, .62), (.968, .154, .62)):
         forged("iron_forged", [(-half, y, z), (half, y, z)], .030, .012, ends=("flare", "flare"))
     forged("iron_forged", [(-.349, Y_HEAD, 1.02)] + [(x, Y_HEAD, 1.02 + .10 * (1 - (x / .349) ** 2)) for x in (-.24, -.12, 0, .12, .24)] + [(.349, Y_HEAD, 1.02)], .030, .012, ends=("flare", "flare"))
-    # the bearer goes from leg to leg of the canopy, through both, and is wedged outside
-    y, end = 1.158, WIDE / 2 - .004
-    forged("iron_forged", [(-end, y, BEARER), (end, y, BEARER)], .040, .014, (0, 0, 1), ends=("flare", "flare"))
+    # the bearer lies on both legs; a knee from the leg holds its long end, which carries the cross shaft
+    y = 1.158
+    forged("iron_forged", [(-.572, y, BEARER), (.262, y, BEARER)], .040, .014, (0, 0, 1), ends=("flare", "flare"))
+    knee = front_leg(1.30)
+    forged("iron_forged", curve([(-knee, y + .012, 1.255), (-knee - .004, y + .012, 1.31), (-knee - .060, y + .012, 1.45), (-.500, y + .012, 1.60), (-.528, y + .012, 1.672)], 7), .026, .011, step=.016, ends=("flare", "flare"), marks=.0006, across=(0, 1, 0))
+    cotter((-.525, y + .0175, BEARER), NORTH, .026, .014)
+    cotter((-knee, 1.2215, 1.285), NORTH, .062, .014)
     for s in (-1, 1):
-        x = s * (WIDE / 2 + BAR / 2)
-        box("iron_forged", (.070, .012, .026), (x + s * .008, y, BEARER), edge=.002)
-        plate("steel", [(-.030, -.0050), (.034, -.0050), (.034, .0050), (-.030, .0020)], .008, (x + s * (BAR / 2 + .0065), y, BEARER), turned(0, 0, pi / 2) @ X90 @ turned(0, 0, pi / 2) @ X90, edge=.0008)
         cotter((s * front_leg(BEARER), 1.2215, BEARER), NORTH, .070, .016)
     # horn plates on the front bearing: for the roller lever and for the click
     for pivot in (FOLLOW, CLICK):
@@ -490,15 +510,17 @@ def rim(z, front):
     plate("iron_forged", circle(.478, 96), .012, (0, 0, z), holes=holes + [circle(.05, 32)], edge=.002)
     s = 1 if front else -1
     face = turned(0 if front else pi)
-    for a in hours:                         # a raised edge round each opening
-        plate("iron_forged", spun(lancet(*opening, by=.0055), a), .004, (0, 0, z + s * .0078), holes=[spun(lancet(*opening, by=.0002), a)], edge=.0014)
+    for a in hours:                         # in front a raised edge round each opening
         if front:
+            plate("iron_forged", spun(lancet(*opening, by=.0055), a), .004, (0, 0, z + .0078), holes=[spun(lancet(*opening, by=.0002), a)], edge=.0014)
             tube("iron_forged", (*polar(.418, a + pi / 12), z + .005), (*polar(.418, a + pi / 12), z + .0098), .0245, .0192, sides=20, edge=.001)
     tube("iron_forged", (0, 0, z - .015), (0, 0, z + .015), .505, .468, 96, edge=.0025)
+    if front:                               # the dial's bright ring, moulded at both edges; the pins stand in it
+        lathe("brass", [(.4560, .011), (.4560, .0185), (.4585, .0215), (.4630, .0215), (.4660, .0190), (.5000, .0190), (.5030, .0215), (.5075, .0215), (.5100, .0185), (.5100, .011), (.4560, .011)], (0, 0, z), sides=120, edge=0)
     tube("bronze", (0, 0, z - .012), (0, 0, z + .012), .130, .106, 72, edge=.002)
     for i, a in enumerate(hours):
         rivet((*polar(.118, a), z + s * .012), face, .0055, "iron_forged")
-        nail((*polar(RIM, a + pi / 12), z + s * .015), face @ turned(0, 0, (a + pi / 12) * s), .013)
+        nail((*polar(RIM, a + pi / 12), z + s * (.0190 if front else .015)), face @ turned(0, 0, (a + pi / 12) * s), .013)
 
 
 def pins():
@@ -510,18 +532,52 @@ def pins():
             lathe("steel", [(0, FACE + .010), (PIN, FACE + .010), (PIN, FACE + .070), (PIN - .002, FACE + .0725), (0, FACE + .0725)], sides=20, edge=.0006)
 
 
-STROKES = {"I": [(0, 0)], "V": [(-.0047, .0047), (.0047, -.0047)], "X": [(-.0058, .0058), (.0058, -.0058)]}
+HIGH = .078                                 # of a numeral
+WIDTHS = {"I": .0262, "V": .0530, "X": .0550}
+
+
+def letter(sign, x, z):
+    """One raised letter with small feet, broad and fine strokes like a scribe's."""
+    h, foot = HIGH / 2, .0060
+    if sign == "I":
+        b, f = .0076, .0118
+        line = [(-f, -h), (f, -h), (f, -h + foot * .6), (b, -h + foot * 1.6), (b, h - foot * 1.6), (f, h - foot * .6), (f, h), (-f, h), (-f, h - foot * .6), (-b, h - foot * 1.6), (-b, -h + foot * 1.6), (-f, -h + foot * .6)]
+    elif sign == "V":
+        line = [(-.0265, h), (-.0265, h - foot * .7), (-.0232, h - foot), (-.0022, -h), (.0058, -h), (.0222, h - foot), (.0255, h - foot * .7), (.0255, h), (.0100, h), (.0100, h - foot * .7), (.0136, h - foot), (.0050, -h * .36), (-.0068, h - foot), (-.0038, h - foot * .7), (-.0038, h)]
+    else:
+        broad, fine, lean = .0082, .0044, .0168
+        up = h - foot                       # where the strokes meet the feet
+        k = (broad + fine) / (2 * lean) * up            # the four inner corners of the crossing
+        side_ = (broad - fine) / (2 * lean) * up
+        right, left = (broad + fine) / 2, -(broad + fine) / 2
+        line = [(-lean - broad, up), (-lean - broad - .003, h - foot * .4), (-lean - broad - .003, h), (-lean + broad + .003, h), (-lean + broad + .003, h - foot * .4), (-lean + broad, up), (right - fine, k),
+                (lean - fine, up), (lean - fine - .003, h - foot * .4), (lean - fine - .003, h), (lean + fine + .003, h), (lean + fine + .003, h - foot * .4), (lean + fine, up), (right, side_)]
+        line = line + [(-p, -q) for p, q in line]
+        line = line[::-1]
+    plate("iron_forged", [(x + p, q) for p, q in line], .0055, (0, 0, z), edge=.0011, rounds=3)        # so round that no edge is rubbed bright: it must stay dark
 
 
 def number(word, z):
-    """The mould's number, struck on its bracket."""
-    widths = [{"I": .0098, "V": .0180, "X": .0185}[c] for c in word]
-    x = -sum(widths) / 2
-    for c, w in zip(word, widths):
-        for low, high in STROKES[c]:
-            lo, hi = x + w / 2 + (low if c == "X" else high * -0 + (0 if c == "V" else low)), x + w / 2 + (high if c == "X" else -low if c == "V" else high)
-            plate("bronze", [(lo - .0019, -.0155), (lo + .0019, -.0155), (hi + .0019, .0155), (hi - .0019, .0155)], .0028, (0, 0, z), edge=.0004)
-        x += w
+    """The hour, raised dark on its bright plate."""
+    x = -sum(WIDTHS[c] for c in word) / 2
+    for c in word:
+        letter(c, x + WIDTHS[c] / 2, z)
+        x += WIDTHS[c]
+
+
+def hour_plate(i):
+    """A bright shield before the mould's end: its tail is nailed to the rim, its field carries the hour."""
+    def field(by):
+        half = [(.081 - by, .518 + by), (.0885 - by, .530 + by * .6), (.0935 - by, .612 - by * .4), (.0885 - by, .621 - by)]
+        top = [((.0885 - by) * math.cos(pi * k / 12), .621 - by + .010 * math.sin(pi * k / 12)) for k in range(1, 12)]
+        return half + top + [(-x, y) for x, y in half[::-1]]
+    shield = field(0) + [(-.050, .5135), (-.040, .503), (-.036, .480), (-.026, .458), (0, .444), (.026, .458), (.036, .480), (.040, .503), (.050, .5135)]
+    plate("brass", shield, .0075, (0, 0, .2546), edge=.0016)
+    plate("bronze", field(.0002), .0045, (0, 0, .2595), holes=[field(.0062)], edge=.0012)
+    with placed((0, .5725, 0)):
+        number(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")[i], .2603)
+    for x, y in ((0, .462), (-.024, .495), (.024, .495)):
+        nail((x, y, .2584), size=.0110)
 
 
 def mould(i):
@@ -539,16 +595,17 @@ def mould(i):
         plate("bronze", arc + [(.044, .526), (-.044, .526)], .028, (x, 0, 0), Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))), edge=.0015)
         side_ = Matrix(((0, 0, s, 0), (s, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))        # x along the rim, y outwards, z out of the wheel's face
         with placed((0, 0, 0), side_):
-            line = [(-.024, .446), (0, .432), (.024, .446), (.033, .470), (.040, .502), (.045, .530), (.045, .556), (.030, .572), (0, .588), (-.030, .572), (-.045, .556), (-.045, .530), (-.040, .502), (-.033, .470)]
-            plate("iron_forged", line, .007, (0, 0, .2458), edge=.0018)
-            box("iron_forged", (.054, .040, .0135), (0, .484, .2365), edge=.001)
-            box("iron_forged", (.072, .024, .0135), (0, .5485, .2362), edge=.001)
-            for q in (-1, 1):
-                nail((q * .0335, .551, .2492), size=.0115)
-            nail((0, .457, .2492), size=.0125)
+            out = .0075 if s > 0 else 0      # in front the blocks reach out to the hour plate
+            box("iron_forged", (.054, .040, .0135 + out), (0, .484, .2365 + out / 2), edge=0)
+            box("iron_forged", (.072, .024, .0135 + out), (0, .5485, .2362 + out / 2), edge=0)
             if s > 0:
-                with placed((0, .512, 0)):
-                    number(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")[i], .2500)
+                hour_plate(i)
+            else:
+                line = [(-.024, .446), (0, .432), (.024, .446), (.033, .470), (.040, .502), (.045, .530), (.045, .556), (.030, .572), (0, .588), (-.030, .572), (-.045, .556), (-.045, .530), (-.040, .502), (-.033, .470)]
+                plate("iron_forged", line, .007, (0, 0, .2458), edge=.0018)
+                for q in (-1, 1):
+                    nail((q * .0335, .551, .2492), size=.0115)
+                nail((0, .457, .2492), size=.0125)
     # metal that ran over the lip and froze
     r = random.Random(40 + i)
     for _ in range(r.choice((1, 2, 2, 3))):
@@ -567,33 +624,54 @@ def mould(i):
         loft("iron_forged", rings, edge=0)
 
 
-def skin(surface, wide, z, ripple=.0009, seed=0, nx=30, ny=8):
-    """The upper face of a cast bar: flow rings that ran out from where the stream went in."""
-    long, points = wide[0], []
-    for i in range(nx + 1):
-        for j in range(ny + 1):
-            u, v = 2 * i / nx - 1, 2 * j / ny - 1
-            x, y = u * long / 2, v * wide[1] / 2
-            far = math.hypot(x + .02, y * 1.6)
-            edge = min(1, 4 * (1 - abs(u)) * nx / 12, 3 * (1 - abs(v)))
-            points.append((x, y, z + edge * (ripple * math.sin(far * 170 + seed + .8 * math.sin(y * 60 + seed)) - .0016 * (1 - (abs(v)) ** 4) + ripple)))
-    faces = [(i * (ny + 1) + j, (i + 1) * (ny + 1) + j, (i + 1) * (ny + 1) + j + 1, i * (ny + 1) + j + 1) for i in range(nx) for j in range(ny)]
-    return finish(raw(points, faces), surface, edge=0)
+INSET = (0, .0035, .008, .0135, .020, .027, .034, .040, .046)
 
 
-def bar(surface="iron_forged", heart=None, less=0, seed=0):
-    """A cast bar as it lies in the mould, wide side outwards. `heart` still glows in the middle of its face."""
+def skin(size, z, zones, seed=0, ripple=.0010):
+    """The upper face of cast metal, a little uneven and drawn down at its edge. zones: [(surface, up to which ring)] from
+    the edge inwards; it cools from the edge, and the border between two heats wanders."""
+    rings, turn = [], seed * 1.7
+    for k, d in enumerate(INSET):
+        line = soft_rect(size[0] - 2 * d, size[1] - 2 * d, max(.004, .012 - d * .2), 3)
+        line = evenly([(a, b, 0) for a, b in line + line[:1]], .0125 * (size[0] + size[1] - 4 * INSET[4]) / (size[0] + size[1] - 4 * d))
+        ring = []
+        for q in range(COUNT := 76):
+            # the same share of the way round on every ring
+            t = q / COUNT * (len(line) - 1)
+            p = line[int(t)].lerp(line[int(t) + 1], t - int(t))
+            a, b = p.x, p.y
+            # the border wanders in long waves with a few small ones here and there; every ring moves alike, so none cross
+            wave = .9 * math.sin(a * 23 + b * 20 + turn) + .6 * math.sin(a * 57 - b * 45 + 2 * turn) * (.6 + .4 * math.sin(a * 17 + turn)) + .32 * math.sin(a * 141 + b * 90 + turn) * (.5 + .5 * math.sin(a * 31 + 3 * turn))
+            wander = min(d * .42, .0085) * wave
+            inwards = V((-math.copysign(max(0, abs(a) - (size[0] - size[1]) / 2), a), -b)) / (size[1] / 2)
+            a, b = a + inwards.x * wander, b + inwards.y * wander
+            far = math.hypot(a + .02, b * 1.6)
+            rough = ripple * math.sin(far * 150 + seed + .8 * math.sin(b * 60 + seed)) + .0007 * math.sin(a * 95 + turn) * math.sin(b * 120 + 1)
+            low = -.0045 * (1 - min(1, d / .0075)) ** 2
+            ring.append((a, b, z + low + rough * min(1, d / .008) - .0016 * min(1, d / .05)))
+        rings.append(ring)
+    first = 0
+    for surface, last in zones:
+        part, n = [p for ring in rings[first:last + 1] for p in ring], COUNT
+        faces = [(k * n + q, k * n + (q + 1) % n, (k + 1) * n + (q + 1) % n, (k + 1) * n + q) for k in range(last - first) for q in range(n)]
+        if last == len(INSET) - 1:
+            faces.append(tuple(range((last - first) * n, (last - first + 1) * n)))
+        finish(raw(part, faces), surface, edge=0)
+        first = last
+
+
+END = len(INSET) - 1
+
+
+def bar(zones=(("iron_forged", END),), seed=0, level=.6070):
+    """A cast bar as it lies in the mould, wide side outwards."""
     def ring(x, y, z, c):
         return [(a, b, z) for a, b in soft_rect(x, y, c)]
-    loft(surface, [ring(.430, .085, .5412, .008), ring(.440, .096, .5445, .010), ring(.4605, .1255, .603, .012), ring(.456, .121, .6065, .011)], edge=.0012)
-    skin(surface, (.448, .112), .6064, seed=seed)
-    if heart:
-        around_ = soft_rect(.440 - less, .104 - less, .03 if less else .012, 6)
-        points = [tuple(p) for p in evenly([(a, b, 0) for a, b in around_ + around_[:1]], .010)[:-1]]
-        n, wave = len(points), .0035 if less else 0
-        points = [(a + wave * math.sin(b * 90 + seed), b + wave * math.sin(a * 55 + seed) + wave * .5 * math.sin(a * 130), .6071) for a, b, _ in points]
-        low = [(a * 1.01, b * 1.02, z - .0025) for a, b, z in points]
-        finish(raw(low + points, [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)] + [tuple(range(n, 2 * n))]), heart, edge=0)
+    full = (level - .5412) / .0658
+    size = (.440 + .0205 * full, .096 + .0295 * full)
+    body = zones[0][0]
+    loft(body, [ring(.430, .085, .5412, .008), ring(.440, .096, .5445, .010), ring(*size, level - .0050, .012)], edge=.0012 if body == "iron_forged" else 0)
+    skin(size, level, zones, seed)
 
 
 def wheel():
@@ -618,60 +696,69 @@ def wheel():
                 plate("steel", cam_line(), .010, holes=[circle(.035, 32)] + [circle(.013, 16, polar(.072, rad(30 * k + 15))) for k in range(12)], edge=.0014)
 
 
+FILLING = .5925                             # how high the metal stands in the mould on top
+
+
 def bars():
-    """Six bars on their way down: white, orange, red, then only the middle glows, then dark. Each is a node round the
+    """Six bars on their way down, each cooling from its edge: like the melt, orange, red, then only the middle glows, then dark. Each is a node round the
     same axle, so that the game can take it one step on and change its glow."""
-    looks = (("hot", None, 0), ("hot", None, 0), ("hot_red", "hot", .030), ("hot_red", None, 0), ("iron_forged", "hot_red", .012), ("iron_forged", "hot_red", .066))
-    for i, (surface, heart, less) in enumerate(looks):
+    looks = ((("hot_red", 1), ("heart", 3), ("hot", END)),
+             (("hot_red", 2), ("heart", 4), ("hot", END)),
+             (("hot_red", 3), ("heart", 6), ("hot", END)),
+             (("hot_red", 4), ("heart", END)),
+             (("iron_forged", 1), ("hot_red", 6), ("heart", END)),
+             (("iron_forged", 4), ("hot_red", END)))
+    for i, zones in enumerate(looks):
         with moving(f"bar_{i}", (0, Y, Z), spin="y", ratio=-1 / 12, steps=12, step=i, heat=round(1 - i / 6, 2)):
             with placed((0, 0, 0), FRONT @ turned(0, 0, -rad(30 * i)) @ Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))):
-                if i:
-                    bar(surface, heart, less, seed=i)
-                else:                       # still filling
-                    def ring(x, y, z, c):
-                        return [(a, b, z) for a, b in soft_rect(x, y, c)]
-                    loft(surface, [ring(.438, .094, .5425, .010), ring(.4575, .1235, .594, .012), ring(.452, .118, .5927, .010)], edge=0)
+                bar(zones, seed=i, level=.6070 if i else FILLING)
     with moving("bar_out", (0, 2.16, 1.0), slide="y", amount=.6, heat=.0):
         with placed((0, 0, .6075), Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1)))):
             bar(seed=9)
 
 
 def stream():
-    """From the lip into the mould on top: flat on the lip, round while it falls."""
-    end, out = Z + .5925, Y - .005 - LIP.y
+    """From the lip into the mould on top: it leaves broad and flat, draws itself round, thins as it falls and spreads
+    where it lands."""
+    out, fall, n, sides = Y - .005 - LIP.y, LIP.z - (Z + FILLING), 26, 20
+    wide, thick, begin = .034, .013, .42
+    late = math.sqrt(2 * fall / 9.81)
     with moving("stream", tuple(LIP), shows="stopper"):
         rings = []
-        for i in range(15):
-            t = i / 14
-            y, z = out * t ** .62, (end - LIP.z) * t ** 1.55
-            wide, thick = .0165 * (1 - t) ** 2.0 + .0092 - .002 * t, .0080 - .0008 * t
-            d = V((0, out * .62 * max(t, .03) ** -.38, (end - LIP.z) * 1.55 * t ** .55)).normalized()
-            n = V((0, -d.z, d.y))
-            rings.append([tuple(V((0, y, z)) + V((1, 0, 0)) * wide * math.cos(a) + n * thick * math.sin(a)) for a in (2 * pi * k / 18 for k in range(18))])
+        for i in range(n + 1):
+            s = i / n
+            r = math.sqrt(wide * thick * begin / math.hypot(begin, 9.81 * late * s))
+            m = min(1, s / .45)
+            m = m * m * (3 - 2 * m)
+            uneven = 1 + .06 * math.sin(9 * s + 1) + .03 * math.sin(23 * s)
+            rx, ry = (wide * (1 - m) + r * m) * uneven, (thick * (1 - m) + r * m) * uneven
+            foot = max(0, (s - .86) / .14) ** 2
+            rx, ry = rx + .020 * foot, ry + .014 * foot
+            rings.append([(rx * math.cos(a), out * s + ry * math.sin(a), -fall * s * s) for a in (2 * pi * k / sides for k in range(sides))])
         loft("hot", rings, edge=0)
-        lathe("hot", [(.038, -.001), (.031, .0018), (.024, 0), (.018, .0024), (.0135, .0002), (0, .0002)], (0, out, end - LIP.z), sides=28)
+        for r, h in ((.034, .0035), (.050, .002)):      # two rings run out from it
+            lathe("hot", [(r - .007, -.001), (r - .003, h), (r + .003, h), (r + .008, -.001)], (0, out, -fall), sides=40)
     mark("light_dial", (0, 1.60, 2.50))
 
 
 # ------------------------------------------------------------------------------------------------ rails that keep the bars in
 
 def keepers():
-    def spot(a, r):
-        return r * math.sin(rad(a)), r * math.cos(rad(a))
-    r0, wide = .6335, .020
-    for y in (1.43, 1.67):
-        line = [(-r * math.sin(rad(a)), y, Z + r * math.cos(rad(a))) for a in range(52, 165, 3) for r in (r0 + wide / 2 + .028 * max(0, (66 - a) / 14) ** 2 + .004 * max(0, (a - 152) / 12) ** 2,)]
-        forged("iron_forged", line, .010, wide, ends=("point", "point"), marks=.0004, step=.022)
-        for z in (TIES[1], TIES[2]):        # arms from the side bars, bent round and riveted at both ends
-            out, a = arch_at(z, BAR)
-            r = r0 + wide / 2
-            x = math.sqrt(r * r - (z - Z) ** 2)
-            q = 1 if y > 1.5 else -1
-            y1, out = y + q * .0095, out - .0052
-            line = [(-x + .012, y1, z), (-x - .03, y1, z), (-(out - .030), y1, z)] + [(-(out - .030 + .030 * math.sin(t)), y1 + q * (.030 - .030 * math.cos(t)), z) for t in (pi / 2 * k / 6 for k in range(1, 7))] + [(-out, y1 + q * .085, z)]
-            forged("iron_forged", line, .026, .009, (0, 0, 1), ends=("flare", "flare"), step=.014, marks=.0004)
-            nail((-x, y1 + q * .0045, z), NORTH if q > 0 else SOUTH, .012)
-            nail((-out + .0045, y1 + q * .055, z), towards((1, 0, 0)), .012)
+    """One rail behind the lips, where a mould has turned so far that its bar would slide out. Two arms from the arch."""
+    r0, thick = .6335, .012
+    r = r0 + thick / 2
+    line = [(-q * math.sin(rad(a)), Y, Z + q * math.cos(rad(a))) for a in range(72, 165, 3) for q in (r + .026 * max(0, (84 - a) / 12) ** 2 + .004 * max(0, (a - 152) / 12) ** 2,)]
+    forged("iron_forged", line, .024, thick, ends=("point", "point"), marks=.0005, step=.022)
+    for a in (90, 118):
+        n, along = V((-math.sin(rad(a)), 0, math.cos(rad(a)))), V((math.cos(rad(a)), 0, math.sin(rad(a))))
+        end = V((0, Y, Z)) + n * (r0 + thick + .0045)
+        h = half_bar(end.z)
+        x, lean = arch_at(end.z, OUT - h - .0045)
+        upright = V((math.sin(lean), 0, math.cos(lean)))
+        line = [(-x, FRONT_Y + .022, end.z), (-x, FRONT_Y - .030, end.z), (-x + .03, FRONT_Y - .11, end.z), tuple(end + n * .012 + V((0, .13, 0))), tuple(end + V((0, .045, 0))), tuple(end - V((0, .020, 0)))]
+        forged("iron_forged", curve(line, 6), .024, .009, lambda t: upright.lerp(along, t * t * (3 - 2 * t)).normalized(), ends=("flare", "flare"), step=.014, marks=.0004)
+        nail(tuple(end + n * .0045), towards(n), .012)
+        nail((-x + .0045, FRONT_Y, end.z), towards((1, 0, 0)), .012)
 
 
 # ------------------------------------------------------------------------------------------------ drive behind the wheel
@@ -735,7 +822,7 @@ def drive():
             for k in range(6):
                 a = k * pi / 3 + .2
                 rod("steel", (*polar(.077, a), z0 - .001), (*polar(.077, a), z0 + .0245), .0042, sides=12, edge=.0006)
-            turns, count = 5.5, 150
+            turns, count = 5.5, 100
             sweep("steel", [(*polar(.0315 + .0405 * i / count, 2 * pi * turns * i / count), z0 + .0098) for i in range(count + 1)], rect(.0016, .015))
     with moving("cross_shaft", (0, Y_CROSS, Z), spin="x", ratio=1 / 3):
         with placed((0, 0, 0), PINION):
@@ -846,9 +933,9 @@ def stopper():
         box("iron_forged", (.022, .010, .070), (0, 0, h * .33), edge=.002)
         for q in (-.016, .016):
             plate("steel", [(-.020, -.0030), (.022, -.0050), (.022, .0050), (-.020, .0030)], .016, (0, 0, h * .33 + q), X90, edge=.0006)
-    # lever above, on a post that stands on the bar of the arch behind
-    x, y = -LEVER, BACK_Y
-    plate("iron_forged", [(-.030, -.074), (.030, -.074), (.014, -.045), (.012, -.015)] + [polar(.022, rad(-50 + 280 * k / 14)) for k in range(15)] + [(-.012, -.015), (-.014, -.045)], .016, (x, y, LEVER_Z), FRONT, holes=[circle(.008, 16)], edge=.002)
+    # lever above, on a post that stands on the bracket
+    x, y = -LEVER, POST_Y
+    plate("iron_forged", [(-.024, -.074), (.024, -.074), (.014, -.045), (.012, -.015)] + [polar(.022, rad(-50 + 280 * k / 14)) for k in range(15)] + [(-.012, -.015), (-.014, -.045)], .016, (x, y, LEVER_Z), FRONT, holes=[circle(.008, 16)], edge=.002)
     with placed((x, 0, LEVER_Z), FRONT):
         lathe("steel", [(0, y - .016), (.014, y - .016), (.014, y - .008), (.008, y - .008), (.008, y + .008), (.0135, y + .008), (.0135, 1.2175), (.0078, 1.218), (.0078, 1.2435), (.006, 1.245), (0, 1.245)], sides=20, edge=.0006)
         plate("steel", [(-.014, -.0018), (.016, -.0026), (.016, .0026), (-.014, .0018)], .004, (0, 0, 1.2385), turned(0, 0, .3), edge=.0004)
@@ -920,10 +1007,11 @@ def skimmer(place):
 
 def carried():
     for s, hang in ((1, lantern), (-1, skimmer)):
-        x = s * (WIDE / 2 + BAR + .005)
+        x = s * (WIDE / 2 + OUT + half_bar(1.42) + .005)
         spot = crook((x, FRONT_Y, 1.52), s, .22)
         for z in (1.32, 1.475):
-            collar((s * (WIDE / 2 + BAR / 2 - .004), FRONT_Y, z), None, (BAR + .028, DEEP + .001), .020, .006, wedge=0)
+            h = 2 * half_bar(z) + .002
+            collar((s * (WIDE / 2 + OUT + .005), FRONT_Y, z), None, (h + .010, h), .020, .006, wedge=0)
         hang(tuple(spot + V((0, 0, -.008))))
 
 

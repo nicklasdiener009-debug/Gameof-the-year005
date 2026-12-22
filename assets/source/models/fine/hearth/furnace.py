@@ -10,9 +10,51 @@ from kit import *
 from mathutils import noise
 
 MIDDLE = (0, -.15, 0)
-SOOT = [((0, -1.15, 4.75), .75, .95), ((0, -.95, 4.35), .5, .7), ((0, -.15, 6.75), .62, .95), ((0, .85, 2.72), .42, .85),
-        ((1.0, -.15, 2.62), .4, .8), ((0, -.15, 2.3), .62, .75)] + \
-       [((.84 * math.cos(a), .84 * math.sin(a) - .15, 3.82), .30, .9) for a in (pi / 4, 3 * pi / 4, 5 * pi / 4, 7 * pi / 4)]
+
+
+def _round(r, angle, z):
+    return r * math.cos(angle), r * math.sin(angle) - .15, z
+
+
+def _wall(angle, z):
+    """A place on the face of the brick shaft."""
+    return _round(.862 - .1333 * (z - 3.275), angle, z)
+
+
+def _stain(spot, angle, z, long, wide=.17):
+    """Soot that ran down a wall: close patches that grow smaller, dark at the top."""
+    n = max(3, round(long / .05))
+    return [(spot(angle + .012 * math.sin(2.3 * i + 9 * angle), z - long * i / n), wide * (1 - .45 * i / n), 1 - .25 * i / n) for i in range(n + 1)]
+
+
+def _smoke(spot, angle, z, high, wide, thin):
+    """Soot that rose from an opening: broad where it starts."""
+    n = max(3, round(high / .06))
+    return [(spot(angle, z + high * i / n), wide + (thin - wide) * i / n, 1 - .15 * i / n) for i in range(n + 1)]
+
+
+def _iron(angle, z):
+    return _round(.938, angle, z)
+
+
+SOOT = [((0, -1.15, 4.75), .75, .6), ((0, -.95, 4.35), .5, .7), ((0, -.15, 6.75), .62, .95), ((0, .85, 2.72), .42, .9),
+        ((1.0, -.15, 2.62), .4, .85), ((0, -.15, 2.3), .62, .75)]
+for _a in (-.16, 0, .16):                                                                               # the tap's smoke, up the crucible, and what ran down beside it
+    SOOT += _smoke(_iron, pi / 2 + _a, 2.80, .40 - abs(_a), .30, .18)
+for _a in (-.17, .02, .18):
+    SOOT += _stain(_iron, pi / 2 + _a, 2.64, .28 + _a) + _stain(_iron, _a, 2.50, .16)
+SOOT += _smoke(_iron, 0, 2.68, .30, .24, .14)
+for _a in (pi / 4, 3 * pi / 4, 5 * pi / 4, 7 * pi / 4):                                                 # peepholes
+    SOOT += _smoke(_wall, _a, 3.68, .40, .25, .11) + _stain(_wall, _a - .06, 3.49, .17, .13) + _stain(_wall, _a + .07, 3.49, .10, .12)
+for _s in (-1, 1):                                                                                      # charging door: round the arch, up to the cornice
+    SOOT += [(_wall(-pi / 2 + _s * _x / .74, z), .22, 1) for _x, z in ((.27, 4.06), (.27, 4.13), (.27, 4.20), (.27, 4.27), (.27, 4.34), (.25, 4.41), (.21, 4.48), (.17, 4.55), (.12, 4.62), (.06, 4.69), (.02, 4.76))]
+SOOT += [(_round(.72, -pi / 2 + _a, 4.83), .20, .95) for _a in (-.12, 0, .12)]
+for _a, _long in ((-.33, .20), (-.17, .50), (.05, .28), (.22, .44), (.36, .16)):                        # and down from its sill
+    SOOT += _stain(_wall, -pi / 2 + _a, 4.02, _long)
+SOOT += [(_round(1.06, pi / 16 * i, 3.30), .32, .80 if i % 2 else .66) for i in range(32)]                # the air ring, dull all round
+SOOT += [(_round(1.10, pi / 4 * i + d, 3.28), .22, 1) for i in range(8) for d in (-.06, .06)]            # dark at its sleeves
+SOOT += [(_round(1.10, pi / 4 * i, 3.13), .20, 1) for i in range(8)] + [(_round(.99, pi / 4 * i, 2.99), .20, 1) for i in range(8)]
+SOOT += [(_round(1.10, pi / 4 * (i + .5), 3.28), .24, 1) for i in range(8)]                             # and at flanges and bands
 
 EIGHTH = pi / 4
 COLUMNS = [EIGHTH * (i + .5) for i in range(8)]
@@ -545,7 +587,7 @@ def air_ring():
         gap = .004 / RING
         sweep("bronze", arc(a + gap, b - gap, 20), PIPE, round_=7)
         with placed(polar(RING, a, RING_Z), towards(polar(1, a + pi / 2))):
-            flange("bronze", .124, PIPE, .014, 8, .016, .106, turn_by=pi / 8, sides=36)
+            flange("iron_forged", .124, PIPE, .014, 8, .016, .106, turn_by=pi / 8, sides=36)
     for a in BETWEEN:
         elbow(a)
     for a in (COLUMNS[0], COLUMNS[2], COLUMNS[4], COLUMNS[6]):
@@ -553,9 +595,9 @@ def air_ring():
     # the branch where the bellows blow in
     with on_wall(WEST, 0, RING_Z):
         lathe("bronze", [(.084, RING + .02), (.084, RING + .075), (.081, RING + .085), (.078, RING + .092), (.076, RING + .124)], sides=36)
-        lathe("bronze", [(.080, RING + .070), (.088, RING + .072), (.091, RING + .078), (.088, RING + .084), (.078, RING + .086)], sides=36)
+        lathe("iron_forged", [(.080, RING + .070), (.088, RING + .072), (.091, RING + .078), (.088, RING + .084), (.078, RING + .086)], sides=36)
         out = RING + .138
-        lathe("bronze", [(.072, out), (.118, out), (.120, out - .002), (.120, out - .012), (.118, out - .014), (.090, out - .014), (.082, out - .020), (.078, out - .030), (.070, out - .030)][::-1], sides=36)
+        lathe("iron_forged", [(.072, out), (.118, out), (.120, out - .002), (.120, out - .012), (.118, out - .014), (.090, out - .014), (.082, out - .020), (.078, out - .030), (.070, out - .030)][::-1], sides=36)
 
 
 def elbow(a):
@@ -565,20 +607,20 @@ def elbow(a):
     for s in (-1, 1):
         t = a + s * w
         with placed(polar(RING, t, RING_Z), towards(polar(1, t + pi / 2))):
-            lathe("bronze", [(PIPE, -.008), (PIPE + .011, -.007), (PIPE + .014, 0), (PIPE + .011, .007), (PIPE, .008)], sides=24)
+            lathe("iron_forged", [(PIPE, -.008), (PIPE + .011, -.007), (PIPE + .014, 0), (PIPE + .011, .007), (PIPE, .008)], sides=24)
     q = .041
     with placed(turn=turned(0, 0, a)):
         with placed((RING, 0, 0)):
             lathe("bronze", [(q, 2.842), (q, 2.862), (q + .004, 2.876), (q + .016, 2.892), (q + .028, 2.915)], sides=24)
             with placed((0, 0, 2.830)):
-                flange("bronze", .076, q, .011, 4, .013, .0625, turn_by=pi / 4)
+                flange("iron_forged", .076, q, .011, 4, .013, .0625, turn_by=pi / 4)
         z, bend = 2.690, .100
         turn = [(RING - bend + bend * math.cos(t), 0, z + bend - bend * math.sin(t)) for t in [pi / 2 * i / 8 for i in range(9)]]
         sweep("bronze", [(RING, 0, 2.822)] + turn + [(.958, 0, z)], q, round_=4)
     with on_wall(a, 0, z):
         # nozzle flange, bedded on a round pad on the plates
         lathe("iron_cast", [(.086, .926), (.086, .944), (.083, .947), (0, .947)], sides=24)
-        lathe("bronze", [(.078, .9475), (.080, .950), (.080, .958), (.078, .960), (.056, .960), (.050, .964), (.046, .974), (.040, .974)], sides=24)
+        lathe("iron_forged", [(.078, .9475), (.080, .950), (.080, .958), (.078, .960), (.056, .960), (.050, .964), (.046, .974), (.040, .974)], sides=24)
         for i in range(4):
             t = pi / 4 + i * pi / 2
             nut((.0655 * math.cos(t), .0655 * math.sin(t), .960), size=.014)

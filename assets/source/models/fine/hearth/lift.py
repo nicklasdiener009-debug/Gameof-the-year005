@@ -10,6 +10,7 @@ down keeps clear of the air ring. One turn of the main shaft lifts one bucket by
 import kit
 from kit import *
 from hearth.frame import band, curl, drawn, forged, key, thin_end
+from hearth.props import lump
 
 # ---------------------------------------------------------------------------------------------- measures
 
@@ -223,53 +224,6 @@ def rivet(place, turn=None, radius=.014, surface="iron_forged"):
     kit._repeat(("light rivet", radius, surface), build, at(place, turn))
 
 
-# ---------------------------------------------------------------------------------------------- ore
-
-def ore(seed, size, surface="slate"):
-    """One lump of broken ore, `size` long, its middle at 0. The same seed gives the same lump: 0, 1, 2 ...
-    A few large faces where it split, small ones where corners were knocked off, none of them quite flat."""
-    def build():
-        rnd = random.Random(seed * 7919 + 13)
-        shape = bmesh.new()
-        bmesh.ops.create_cube(shape, size=2.4)
-        ways, tries = [], 0
-        while len(ways) < 12:
-            tries += 1                                          # asks for less the longer it takes
-            n = V((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized()
-            large = len(ways) < 6
-            if all(n.dot(m) < (.30 if large else .80) + tries * .002 for m in ways):
-                ways.append(n)
-                bmesh.ops.bisect_plane(shape, geom=shape.verts[:] + shape.edges[:] + shape.faces[:], plane_co=n * (rnd.uniform(.48, .66) if large else rnd.uniform(.68, .84)), plane_no=n, clear_outer=True)
-                bmesh.ops.holes_fill(shape, edges=[e for e in shape.edges if e.is_boundary], sides=0)
-        bmesh.ops.remove_doubles(shape, verts=shape.verts, dist=.05)
-        # a point in the middle of each large face, so that it can bulge or lie hollow like a real break
-        bmesh.ops.poke(shape, faces=[f for f in shape.faces if len(f.verts) > 3])
-        bmesh.ops.subdivide_edges(shape, edges=[e for e in shape.edges if e.calc_length() > 1.0], cuts=1)
-        bmesh.ops.triangulate(shape, faces=shape.faces)
-        for v in shape.verts:
-            v.co *= 1 + rnd.uniform(-.065, .035)
-        bmesh.ops.recalc_face_normals(shape, faces=shape.faces)
-        big = [max(v.co[i] for v in shape.verts) - min(v.co[i] for v in shape.verts) for i in range(3)]
-        middle = [(max(v.co[i] for v in shape.verts) + min(v.co[i] for v in shape.verts)) / 2 for i in range(3)]
-        flat_ = (1, rnd.uniform(.72, .95), rnd.uniform(.58, .82))
-        for v in shape.verts:
-            v.co = V([(c - m) * f / b for c, m, f, b in zip(v.co, middle, flat_, big)])
-        # stone breaks with hard edges: the faces are parted there, so that no light is smoothed over them
-        bmesh.ops.split_edges(shape, edges=[e for e in shape.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(15)])
-        mesh = bpy.data.meshes.new("part")
-        shape.to_mesh(mesh)
-        shape.free()
-        return finish(mesh, surface, edge=0)
-    return kit._repeat(("ore", seed, surface), build, Matrix.Diagonal((size, size, size, 1)))
-
-
-def lump(place, size, seed=None):
-    """A lump lying any way round: grey stone, some of it iron with rust and a metal glint."""
-    d = dice()
-    with placed(place, turned(d.random() * 6, d.random() * 6, d.random() * 6)):
-        ore(d.randrange(9) if seed is None else seed, size, "slate" if d.random() < .62 else "iron_forged")
-
-
 # ---------------------------------------------------------------------------------------------- chains and their wheels
 
 def link_plates(thick, inner, chamfer):
@@ -468,7 +422,7 @@ def bucket():
 def settled(count, small, large, floor, x_wide, front, rounds=260):
     """Lumps dropped into a bucket and left to settle: [(place, size)]. front(z) is the inside of the front wall."""
     d = dice()
-    size = [d.uniform(small, large) for _ in range(count)]
+    size = [small + (large - small) * d.random() ** 1.7 for _ in range(count)]
     p = [V((d.uniform(-x_wide, x_wide) * .85, d.uniform(-.09, -.05), floor + .04 + .16 * i / count)) for i in range(count)]
     for step in range(rounds):
         for q in p:
@@ -496,10 +450,10 @@ def load(tipping=False):
     d = dice()
     if tipping:
         for i in range(7):
-            size = d.uniform(.040, .054)
+            size = d.uniform(.040, .062)
             lump(((i - 3) * .050 + d.uniform(-.005, .005), -DEEP1 + .036 + size * .30, .026 - .022 * (i % 2)), size)
         return
-    for place, size in (q for q in settled(30, .044, .074, -.016, .200, lambda z: -(.0885 + .026 * min(1, max(0, (z + .055) / .10)))) if q[0].z > .012):
+    for place, size in (q for q in settled(34, .040, .104, -.016, .200, lambda z: -(.0885 + .026 * min(1, max(0, (z + .055) / .10)))) if q[0].z > .012):
         lump(place, size)
 
 
@@ -733,12 +687,12 @@ def ore_in_boot():
     """Loose ore that waits on the chute, clear of the rising buckets."""
     d = dice()
     a, b = V((-1.938, .806)), V((LOW[0] - .235, LOW[1] - .125))
-    for i in range(46):
-        t, size = d.uniform(.12, .74), d.uniform(.030, .056)
+    for i in range(58):
+        t, size = d.uniform(.10, .74), .036 + .054 * d.random() ** 1.6
         p = a.lerp(b, t)
         room = -1.842 - p.x
         if size * .95 > room + .02:
-            size = max(.022, room * .9)
+            size = max(.030, room * .9)
         y = min(p.x + size * .62 + (d.uniform(0, .03) if t < .35 else 0), -1.842 - size * .5)
         lump((d.uniform(-.27, .27), y, p.y + size * .55 * (1 + .5 * (y - p.x) / .06)), size)
 
@@ -994,7 +948,7 @@ def chute():
     flat("iron_cast", [(-.962, 4.044), (-.930, 4.044), (-.932, 4.056), (-.934, 4.086), (-.956, 4.094), (-.960, 4.056)], .30, 0, edge=.002)
     # ore on its way down
     d = dice()
-    for x, y, size in ((-.10, -1.13, .062), (.03, -1.16, .056), (.12, -1.09, .066), (-.03, -1.05, .050), (.06, -1.02, .040), (-.13, -1.03, .036), (.09, -1.17, .034), (-.05, -1.12, .030)):
+    for x, y, size in ((-.10, -1.13, .076), (.02, -1.16, .060), (.12, -1.09, .088), (-.02, -1.05, .056), (.06, -1.00, .046), (-.13, -1.02, .042), (.09, -1.18, .040), (-.04, -1.12, .040)):
         for (y0, z0, *_), (y1, z1, *_) in zip(CHUTE, CHUTE[1:]):
             if y0 <= y <= y1:
                 lump((x, y + size * .22, z0 + (z1 - z0) * (y - y0) / (y1 - y0) + .006 + size * .40), size)
