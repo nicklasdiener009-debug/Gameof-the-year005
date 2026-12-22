@@ -70,7 +70,7 @@ macro_rules! fighter {
     };
 }
 
-fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {
+pub(crate) fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {
     let n = i64::get(r)?;
     if (low..=high).contains(&n) {
         Ok(n)
