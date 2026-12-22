@@ -365,7 +365,7 @@ impl Online {
                 continue;
             };
             again.input = ff_players::Input { right, forward, turn, jump, sprint };
-            again.step(&*view.land, &view.building);
+            again.step(&view.land, &view.building);
             (a.pos, a.motion) = (again.pos, again.motion);
         }
         view.walker.correct(&again);
@@ -380,7 +380,7 @@ impl Online {
         }
         for _ in 0..steps {
             let View { walker, land, building, .. } = view;
-            let used = walker.step(&**land, building);
+            let used = walker.step(land, building);
             let input = Move {
                 number: self.next_move,
                 right: used.right,

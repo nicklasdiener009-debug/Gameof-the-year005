@@ -35,6 +35,8 @@ wire_enum! {
         /// At a Market Hall of the team, within reach. The team gets the coins.
         13 Sell { market: EntityId, item: ItemId, amount: u32 },
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
+        /// Empties the queue of `CraftByHand`. What has been begun is still finished.
+        15 StopCrafting {},
     }
 }
 

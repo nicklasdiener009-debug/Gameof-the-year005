@@ -63,7 +63,8 @@ enum {
     FF_GIVE_FOR_UNLOCK = 11, /* id (unlock), item, amount */
     FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
-    FF_BUY = 14          /* entity (a market hall), id (item), amount */
+    FF_BUY = 14,         /* entity (a market hall), id (item), amount */
+    FF_STOP_CRAFTING = 15 /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
 };
 
 typedef struct FfWish {

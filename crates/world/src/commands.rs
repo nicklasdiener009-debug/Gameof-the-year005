@@ -111,6 +111,11 @@ impl World {
                 self.may_make(who, recipe)?;
                 self.players.craft(&self.content, id, recipe, times)
             }
+            // Says nothing about what the hands do now, so gathering goes on.
+            PlayerCommand::StopCrafting {} => {
+                self.players.stop_crafting(id);
+                return Ok(());
+            }
             PlayerCommand::GiveForUnlock { unlock, item, amount } => {
                 self.give(who, Goal::Unlock(unlock), Stack { item, amount })
             }
