@@ -232,9 +232,9 @@ impl Net {
         let (mut up, mut down) = (vec![], vec![]);
         if to_server {
             let door = self.doors.get(&pair.road.server).map(|(_, door, fingerprint)| (door, *fingerprint));
-            pair.to_server(packet, door, self.now, &mut down);
+            pair.at_server(packet, door, self.now, &mut down);
         } else {
-            pair.to_client(packet, self.now, &mut up);
+            pair.at_client(packet, self.now, &mut up);
         }
         pair.work(self.now, &mut up, &mut down);
         self.send(number, up, down);
@@ -259,12 +259,24 @@ impl Net {
 #[derive(Clone)]
 enum Packet {
     /// The client begins. `may`: so many bytes of the stream may come.
-    Hello { attempt: u32, may: u64 },
+    Hello {
+        attempt: u32,
+        may: u64,
+    },
     /// The server's answer takes two packets.
-    Welcome { attempt: u32, part: usize, may: u64, fingerprint: Fingerprint },
-    Refused { attempt: u32 },
+    Welcome {
+        attempt: u32,
+        part: usize,
+        may: u64,
+        fingerprint: Fingerprint,
+    },
+    Refused {
+        attempt: u32,
+    },
     Data(Data),
-    Close { code: u8 },
+    Close {
+        code: u8,
+    },
 }
 
 #[derive(Clone)]
@@ -411,7 +423,9 @@ impl Pair {
                     (call.pausing, call.since, call.tries, call.parts) = (false, now, 0, [false; 2]);
                     call.attempt += 1;
                 }
-                up.push(Packet::Hello { attempt: call.attempt, may: window(&self.client.limits) });
+                // Asking again, QUIC sends two packets, so that one lost one costs less.
+                let hello = Packet::Hello { attempt: call.attempt, may: window(&self.client.limits) };
+                up.extend(std::iter::repeat_n(hello, 1 + usize::from(call.tries > 0)));
                 call.at = now + patience(call.tries);
                 call.tries += 1;
             }
@@ -436,7 +450,7 @@ impl Pair {
         }
     }
 
-    fn to_client(&mut self, packet: Packet, now: Instant, up: &mut Vec<Packet>) {
+    fn at_client(&mut self, packet: Packet, now: Instant, up: &mut Vec<Packet>) {
         let Some(call) = self.call.as_mut().filter(|_| self.client.over.is_none()) else {
             return self.client.hear(packet, now, up);
         };
@@ -465,13 +479,19 @@ impl Pair {
         }
     }
 
-    fn to_server(&mut self, packet: Packet, door: Option<(&Door, Fingerprint)>, now: Instant, down: &mut Vec<Packet>) {
+    fn at_server(&mut self, packet: Packet, door: Option<(&Door, Fingerprint)>, now: Instant, down: &mut Vec<Packet>) {
         if let Packet::Hello { attempt, may } = packet {
             let known = match &self.host {
                 Host::Nobody => 0,
                 Host::Greeting(g) => g.attempt,
                 Host::Stands { attempt, .. } => *attempt,
             };
+            // Who asks again while being greeted is answered again.
+            if let Host::Greeting(g) = &self.host {
+                if g.attempt == attempt {
+                    return g.say(down);
+                }
+            }
             let Some((door, fingerprint)) = door.filter(|_| attempt > known) else { return };
             // Here nobody forges an address.
             match door.place(IpAddr::V4(Ipv4Addr::LOCALHOST), true) {
@@ -939,6 +959,8 @@ impl Side {
                 }
             }
             Packet::Close { code } => self.closed = self.closed.or(Some(code)),
+            // The server hasn't heard anything yet and says its part again.
+            Packet::Welcome { .. } => self.ping = true,
             _ => {}
         }
     }

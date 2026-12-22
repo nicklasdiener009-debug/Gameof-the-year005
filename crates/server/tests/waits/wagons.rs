@@ -122,7 +122,7 @@ fn a_route_goes_farther_than_one_sees() {
     // The land where the other team would begin is free here.
     let mut content = easy_content();
     content.balance.insert("site_lapse_hours".into(), 0);
-    let mut s = Stage::with("far", FAST, content);
+    let mut s = Stage::with("far", FAST, content).on_the_clock();
     let ada = s.join("Ada", 0);
     let at = s.players[ada].client.me().pos;
     let first = build_paid(&mut s, ada, "cart_stop", at.x + 12_000, at.z + 14_000);

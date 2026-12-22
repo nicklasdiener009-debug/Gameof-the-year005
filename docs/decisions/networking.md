@@ -43,3 +43,5 @@ None of these is a decision of the person.
 **2026-12-22, names that look alike are refused.** No space at the start, the end or twice in a row, and no signs that can't be seen. Letters of all languages stay possible, so an "А" of another alphabet can still pass for an "A": whoever must be sure looks at the team.
 
 **2026-12-22, a long log is ended early by a save.** Refused commands stand in the log too, so many players who send as much as they may could reach its limit (1 GiB) between two saves, and then the server stops. Now a quarter of that starts a save, and with it a new log.
+
+**2026-12-22, tests keep the game's time.** Tests that measure time or way connect through `ff_net::clockwork` (tests only, feature `relay`): an in-memory line that moves only when the test does, with the dice, queues, limits and reasons of the real one and a small copy of QUIC between them. So a slow machine can't change their outcome, and a failure repeats. The real network stays covered by `ff-net`'s own tests and by the server's tests without such bounds; `cargo test --release -p ff-net --lib as_bad -- --ignored --nocapture` compares the two.

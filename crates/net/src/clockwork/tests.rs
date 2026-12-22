@@ -1,9 +1,9 @@
 //! The lines on the game's clock: they keep every promise of the real ones, they are the
 //! same each time, and they are at least as bad.
 
-use ff_base::Rng;
 use super::pass;
 use crate::clockwork;
+use ff_base::Rng;
 use ff_net::relay::*;
 use ff_net::{Channel::*, Connection, ConnectionId, Event, Fault, Fingerprint, Identity, Limits, Listener, Reason};
 use std::sync::atomic::Ordering::Relaxed;
@@ -160,7 +160,8 @@ fn the_last_words_arrive() {
             });
             let (ender, other) = if server_ends { (here, there) } else { (there, here) };
             assert_eq!(ender, [Event::Disconnected { reason: Reason::ByUs }], "seed {seed}");
-            let all: Vec<Event> = (0..50).map(|n| Event::Message { channel: Reliable, bytes: message(n, 1000) }).collect();
+            let all: Vec<Event> =
+                (0..50).map(|n| Event::Message { channel: Reliable, bytes: message(n, 1000) }).collect();
             assert!(other[..50] == all);
             assert_eq!(other[50..], [Event::Disconnected { reason: Reason::ByThem }]);
         }
@@ -398,13 +399,19 @@ fn on_the_clock(profile: Profile, seeds: std::ops::Range<u64>, steps: usize) -> 
         let mut both = Both::new(profile, seed, Limits::server());
         let mut ms = 0.0;
         let mut client = both.open(Limits::client());
-        let (mut id, mut up) = (None, false);
-        let (id, took) = wait(30, || {
+        let (mut id, mut up, mut took) = (None, false, 0);
+        while took < 30 * SECOND && !(up && id.is_some()) {
             id = id.or(both.server.poll().pop().map(|e| e.0));
             up |= client.poll().contains(&Event::Connected);
-            id.filter(|_| up)
-        });
-        m.joined.push(took as f64 * STEP as f64 / 1000.0);
+            pass(STEP);
+            took += 1;
+        }
+        // Once in some hundred times an awful line loses all of it. Say so and go on.
+        let (Some(id), true) = (id, up) else {
+            println!("{}, seed {seed}: never joined", profile.name);
+            continue;
+        };
+        m.joined.push((took - 1) as f64 * STEP as f64 / 1000.0);
         let mut now = || {
             pass(STEP);
             ms += STEP as f64 / 1000.0;

@@ -151,9 +151,13 @@ impl Stage {
 
     /// Every player and every bad line has to come from `clockwork`.
     pub fn clocked(name: &str) -> Self {
-        let mut new = Self::new(name, REAL);
-        new.near = Some(vec![]);
-        new
+        Self::new(name, REAL).on_the_clock()
+    }
+
+    /// Before the first player joins.
+    pub fn on_the_clock(mut self) -> Self {
+        self.near = Some(vec![]);
+        self
     }
 
     pub fn with(name: &str, pace: Duration, content: Content) -> Self {
