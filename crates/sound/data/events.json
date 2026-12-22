@@ -74,7 +74,8 @@
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
-    "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"}
+    "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
+    "RemoveMany": {"silent": "heard as each removal in the site changes"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
