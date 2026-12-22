@@ -96,3 +96,49 @@ fn a_line_is_built_carries_and_goes_again() {
     assert_eq!(gone, [Note::Gone { entity: belt }, Note::Gone { entity: ends[0] }]);
     assert!(c.machine(ends[0]).is_none() && c.belt(belt).is_empty());
 }
+
+/// Riding and loading on the made-up land, with the real horse.
+#[test]
+fn rides_a_horse() {
+    let mut c = land();
+    c.update(FRAME);
+    let (me, id) = (c.me().pos, c.content().find_transport("riding_horse").unwrap());
+    let (x, z) = (me.x + 1500, me.z);
+    let y = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| c.land().height(x + a, z + b)));
+    let pos = Pos::new(x, y.into_iter().flatten().max().unwrap(), z);
+    let place = PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn: 1 };
+    assert!(!c.can(&place).unwrap().is_empty());
+    c.send(place.clone());
+    c.update(FRAME);
+    assert_eq!(c.can(&place), Err(Refusal::Blocked {}));
+    let horse = c.vehicles()[0].entity;
+    let item = c.content().find_item("plank").unwrap();
+    let (put, mount) = (PlayerCommand::Put { entity: horse, item, amount: 5 }, PlayerCommand::Mount { entity: horse });
+    assert_eq!(c.can(&PlayerCommand::Dismount {}), Err(Refusal::NotPossibleHere {}));
+    for command in [put, mount.clone()] {
+        assert_eq!(c.can(&command), Ok(vec![]));
+        c.send(command);
+        c.update(FRAME);
+    }
+    assert_eq!((c.me().riding, c.can(&mount)), (Some(horse), Err(Refusal::Busy {})));
+    let from = c.me().pos;
+    for _ in 0..300 {
+        c.send(PlayerCommand::Move { right: 0, forward: 127, turn: 0, jump: false, sprint: true });
+        c.update(FRAME);
+        assert_eq!((c.vehicles()[0].pos, c.vehicles()[0].feet), (c.me().pos, c.me().feet));
+    }
+    assert!(c.me().pos.within(from, 100_000) && !c.me().pos.within(from, 20_000), "{:?}", c.me().pos);
+    c.send(PlayerCommand::Move { right: 0, forward: 0, turn: 0, jump: false, sprint: false });
+    for _ in 0..180 {
+        c.update(FRAME);
+    }
+    c.send(PlayerCommand::Dismount {});
+    c.update(FRAME);
+    assert_eq!((c.me().riding, c.vehicles()[0].rider), (None, None));
+    assert_eq!(c.vehicles()[0].luggage, Some(vec![ff_api::Stack { item, amount: 5 }]));
+    assert!(c.can(&PlayerCommand::Remove { entity: horse }).is_ok());
+    c.send(PlayerCommand::Remove { entity: horse });
+    c.update(FRAME);
+    assert!(c.vehicles().is_empty());
+    assert!(!c.notes().iter().any(|n| matches!(n, Note::Refused { .. })));
+}

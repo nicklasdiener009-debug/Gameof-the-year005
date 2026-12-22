@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 1 |
+| Messages | networking and server | `crates/protocol/` | 2 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | saving and loading | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -32,7 +32,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
 | Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
 | Trips | Depart {place, items}, Exit |
-| Riding | Mount, Dismount |
+| Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
 
 | From the server | Commands |
 |---|---|
@@ -70,7 +70,9 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
 | server | SiteLeft | reliable | this site is no longer sent: out of sight, or somebody else has built there |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: position, turn, action |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: position, turn, action |
+| server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
+| server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
 | server | Events | reliable | what happened, by audience |
 | server | GoTo | reliable | address of another server and a ticket |
 | both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
@@ -157,7 +159,7 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, horses and hand carts, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

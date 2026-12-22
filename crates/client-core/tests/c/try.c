@@ -134,6 +134,31 @@ int main(int argc, char **argv) {
         CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
     }
 
+    /* A hand cart, when the bag has what it takes (on the made-up land). */
+    w.what = FF_PLACE;
+    w.list = FF_TRANSPORT;
+    w.id = ff_find(c, FF_TRANSPORT, "cargo_rope");
+    w.turn = 0;
+    w.pos = ff_frame(c)->me.pos;
+    w.pos.x += 2000;
+    w.pos.y += 300;
+    if (ff_can(c, &w, NULL, 0, NULL) == FF_OK) {
+        CHECK(wish(c, &w, 0) && ff_frame(c)->vehicle_count == 1);
+        FfVehicle cart = ff_frame(c)->vehicles[0];
+        CHECK(cart.id == w.id && cart.rider == -1 && cart.health == 100);
+        w.what = FF_PUT;
+        w.entity = cart.entity;
+        w.id = item;
+        w.amount = 3;
+        CHECK(wish(c, &w, 0));
+        CHECK(ff_machine(c, cart.entity, &machine, inside, 8, &count) == FF_OK && count == 1 && inside[0].amount == 3);
+        w.what = FF_MOUNT;
+        CHECK(wish(c, &w, 0) && ff_frame(c)->riding == cart.entity);
+        w.what = FF_DISMOUNT;
+        CHECK(wish(c, &w, 0) && ff_frame(c)->riding == 0);
+        puts("the hand cart works");
+    }
+
     /* Mistakes of the caller are answered, never a crash. */
     CHECK(ff_send(c, NULL) == 0 && ff_can(NULL, &w, NULL, 0, NULL) == FF_BAD_CALL && ff_frame(NULL) == NULL);
     w.size = 1;
