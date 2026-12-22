@@ -59,7 +59,8 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
         "SetFilter" => {
             let filter = match (from["lets"].as_str(), from["items"].as_array()) {
                 (None, Some(names)) => {
-                    let item = |n: &Value| n.as_str().and_then(|n| content.find_item(n)).ok_or(format!("{n} is unknown"));
+                    let item =
+                        |n: &Value| n.as_str().and_then(|n| content.find_item(n)).ok_or(format!("{n} is unknown"));
                     Filter::Items { items: names.iter().map(item).collect::<Read<_>>()? }
                 }
                 (Some("nothing"), _) => Filter::Nothing {},
