@@ -216,7 +216,7 @@ Goal: a better belt, lift or mine over the old one, both ways; a splitter, merge
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.
 
-**6. Remove many, and a parcel for what doesn't fit** (building, players)
+**6. Remove many, and a parcel for what doesn't fit: built in the world. Open: telling clients about parcels.** (building, players)
 Goal: up to 50 things in one command; what the bag can't hold waits in a parcel on the spot. Files: `crates/api`, `crates/world`, `crates/players`.
 Tests: removing a random factory with a full bag loses nothing; two players removing the same thing get it once.
 

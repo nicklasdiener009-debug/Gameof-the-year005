@@ -319,4 +319,23 @@ fn forged_parcels_are_refused() {
     let mut bad = good.clone();
     bad.last_mut().unwrap().bytes.pop();
     assert!(loaded(&g.w, &bad).is_err());
+
+    // Damaged bytes are refused or do no harm.
+    let mut rng = Rng::new(7, "damage");
+    let mut survived = 0;
+    for _ in 0..1500 {
+        let mut bad = good.clone();
+        let bytes = &mut bad.last_mut().unwrap().bytes;
+        let at = rng.below(bytes.len() as u64) as usize;
+        bytes[at] = rng.below(256) as u8;
+        let Ok(w) = loaded(&g.w, &bad) else { continue };
+        survived += 1;
+        assert!(w.sections() == bad);
+        let mut g = Game { w, me: g.me };
+        for command in [take(id, nail, 1), many(&all[2..4])] {
+            let _ = g.w.apply(&Command::Player { player: g.me, command });
+        }
+        let _ = (g.w.imbalance(), g.w.sections());
+    }
+    assert!(survived > 50, "{survived}");
 }

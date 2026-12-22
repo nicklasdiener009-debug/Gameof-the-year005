@@ -209,6 +209,30 @@ int main(int argc, char **argv) {
         w.what = FF_RESET_PIN;
         CHECK(ff_send(c, &w) != 0);
     }
+    /* Two chests go at once, or none. */
+    {
+        int32_t both[2];
+        for (int i = 0; i < 2; i++) {
+            w.what = FF_PLACE;
+            w.list = FF_MACHINE;
+            w.id = ff_find(c, FF_MACHINE, "chest");
+            w.pos = ff_frame(c)->me.pos;
+            w.pos.x -= 4000 + 3000 * i;
+            w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+            CHECK(wish(c, &w, 1));
+            both[i] = (int32_t)newest;
+        }
+        w.what = FF_REMOVE_MANY;
+        w.items = both;
+        w.item_count = 51;
+        CHECK(ff_send(c, &w) == 0);
+        w.item_count = 2;
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NO_SUCH_THING);
+        w.items = NULL;
+        w.item_count = 0;
+        CHECK(ff_send(c, &w) == 0);
+    }
     /* A door is built open, and shuts. */
     w.what = FF_PLACE;
     w.list = FF_STRUCTURE;
