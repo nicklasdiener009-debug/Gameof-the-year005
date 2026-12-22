@@ -7,4 +7,9 @@ Runs two versions of a program in turns on the same machine and fails when the n
 
 Every new run is compared with the old run right beside it, because the whole machine may be slower for a while, and the middle of those ratios counts. More pairs are run until the answer is clear. The first version compared the best run of each side. On paper it raised false alarms when the speed of the machine changed for a while, because one side may never have met a fast moment; on one real machine it missed a slowdown of a fifth four times out of four, for a reason not found yet. A failing test now shows all its ratios. Programs should report their own processor time, not clock time. The tests show that a slowdown of a fifth is caught every time, that ten comparisons without a change raise no alarm, and that both still hold for larger slowdowns while twice as many busy programs run as there are cores.
 
-Not connected yet: it waits for the real simulation (task F13).
+The program to measure is `ff-endure --serve` in `tools/player`: a large factory on the real server with a client for each player, half of them on bad lines. It fails on its own when a player falls out, sees another factory or an item is lost. `limits.json` holds the limits of `docs/plan/QUALITY.md`:
+
+    ff-endure --serve 30 --players 20 --modules 23 --bad-lines       2,300 machines, about 1 minute
+    python3 budget.py --limits limits.json --new "<that command>"
+
+Not connected to the check of every change yet. 2,300 machines is the most the made-up test map holds; the 5,000 and 40,000 of the plan need a larger map.
