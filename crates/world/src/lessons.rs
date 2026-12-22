@@ -8,7 +8,7 @@ use ff_content::{Condition, ItemId, MachineId, MachineKind, RecipeId, TransportK
 use ff_progress::{LessonLook, Work};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What a team has, as far as lessons ask for it.
+/// What a team has, as far as its open tasks ask for it: a large factory is a lot to go through.
 struct Has {
     machines: Vec<(EntityId, MachineId)>,
     /// In all bags and chests.
@@ -40,7 +40,12 @@ impl World {
         let teams: Vec<TeamId> = self.progress.teams().filter(due).collect();
         for team in teams {
             if self.progress.learns(&self.content, team) {
-                let has = self.has(team);
+                let asked: Vec<Condition> = self
+                    .progress
+                    .lessons(&self.content, team)
+                    .flat_map(|lesson| self.open_conditions(&lesson).cloned().collect::<Vec<_>>())
+                    .collect();
+                let has = self.has(team, &asked);
                 let mut progress = std::mem::take(&mut self.progress);
                 // Ticked tasks are part of what the team is told about its progress.
                 let _ = progress.look(&self.content, team, |c| self.holds(&has, c));
@@ -73,8 +78,21 @@ impl World {
         })
     }
 
-    fn has(&self, team: TeamId) -> Has {
+    fn has(&self, team: TeamId, asked: &[Condition]) -> Has {
         let mut has = Has { machines: vec![], items: BTreeMap::new(), ways: BTreeMap::new() };
+        let items = asked.iter().any(|c| matches!(c, Condition::Hold { .. }));
+        let ways = asked.iter().any(|c| matches!(c, Condition::Join { .. }));
+        let kinds: BTreeSet<MachineId> = asked
+            .iter()
+            .filter_map(|c| match c {
+                Condition::Build { machine, .. } | Condition::Feed { machine, .. } => Some(*machine),
+                Condition::Join { from, .. } => Some(*from),
+                _ => None,
+            })
+            .collect();
+        if !items && kinds.is_empty() {
+            return has;
+        }
         let mut add = |item: ItemId, amount: u32| {
             let sum: &mut u32 = has.items.entry(item).or_default();
             *sum = sum.saturating_add(amount);
@@ -86,13 +104,14 @@ impl World {
         for (entity, built) in held.filter_map(|e| Some((*e, self.building.get(*e)?))) {
             match &built.shape {
                 Shape::Block { kind: BuildKind::Machine { id }, .. } => {
-                    has.machines.push((entity, *id));
-                    if self.is_chest(*id) {
+                    if kinds.contains(id) {
+                        has.machines.push((entity, *id));
+                    }
+                    if items && self.is_chest(*id) {
                         self.factory.contents(&self.content, entity).iter().for_each(|s| add(s.item, s.amount));
                     }
                 }
-                Shape::Block { .. } => {}
-                Shape::Line { kind, from, to, .. } => {
+                Shape::Line { kind, from, to, .. } if ways => {
                     let shaft = self.content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Shaft);
                     has.ways.entry(from.entity).or_default().push((to.entity, shaft));
                     // A shaft turns both of its ends.
@@ -100,6 +119,7 @@ impl World {
                         has.ways.entry(to.entity).or_default().push((from.entity, shaft));
                     }
                 }
+                Shape::Block { .. } | Shape::Line { .. } => {}
             }
         }
         has
