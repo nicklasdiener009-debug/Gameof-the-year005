@@ -18,6 +18,6 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **From the terrain thread.** It moved the stairs off the west doors, added a fountain pillar, stall posts and cover clutter; all of that is held, not merged (patches and map files in the project files, `terrain/maps/abbey/held/`), because the layout waits for the 2 km plan. The abbey there is the centre district, about 340 m across, open on all four sides.
 
-**Interiors.** `rooms.py`: inn taproom, mine bunkroom, mine paymaster's store, abbey scriptorium and refectory, each cut open for the picture. `look.py pieces` now lights their lamps. Their triangle limits are placeholders: they are pictures of rooms, to be split into furniture pieces before any use.
+**Interiors.** `world/abbey/rooms.py`: five rooms, each one list of size, doors and furniture, from which both the models and the rough collision boxes come. `python rooms.py` checks that a 70 cm body reaches every door from the first one and writes `rooms_boxes.json` (for Unreal or the plan later). The taproom sits inside the inn (`inn_furnished`); the abbey and mine rooms stand by themselves until the map plan gives them a place. `look.py pieces` lights their lamps and draws `cut_<room>` with low walls.
 
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
