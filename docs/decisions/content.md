@@ -42,4 +42,4 @@
 
 **2026-12-22, tiers and leftovers are read.** `ff-content` gives a machine its tiers (speed, power, price, key part) and a fuel its leftovers. No rule uses them yet: the factory still runs every machine as the plain one, and fuel leaves nothing.
 
-**2026-12-22, depth.** Choices trade one thing for another and never add hours: guilds and machine parts for the factory, weapons, armour, meals and trades for fighting. Design and tasks: `depth.md`.
+**2026-12-22, depth.** Choices trade one thing for another and never add hours: a guild per player and machine parts for the factory, weapons, armour, meals and trades for fighting. Design and tasks: `depth.md`.

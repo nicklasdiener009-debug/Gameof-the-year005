@@ -13,15 +13,15 @@ Two goals: teams and players don't all play the same, and the factory is at leas
 
 ## Factory (the main thing)
 Two factories at the same stage should look and run differently.
-- **A guild per team.** Picked at stage 2, changed only for a large delivery. Each is better at one craft and worse at another. Every team can still make everything, so trade pays.
+- **A guild per player.** Picked at stage 2, changed only for a large delivery. It helps what that player makes by hand and the machines that player builds or tunes. A machine shows whose craft it carries and keeps it when they are away. Outside your own craft there is no bonus and no penalty, so every player can still build everything.
 
-| Guild | Better at | Worse at |
-|---|---|---|
-| Smiths | furnaces: faster | looms and vats use more power |
-| Weavers | cloth and dyes: fewer inputs | furnaces slower |
-| Millwrights | more force from wheels and engines | parts cost more to make |
-| Carters | carts and belts carry more | machines slightly slower |
-| Alchemists | by-products become useful goods | each run is slower |
+| Guild | Its machines and hand work |
+|---|---|
+| Smiths | furnaces faster |
+| Weavers | looms and vats need fewer inputs |
+| Millwrights | wheels and engines give more force |
+| Carters | carts and belts carry more |
+| Alchemists | by-products become useful goods |
 
 - **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.
@@ -70,10 +70,10 @@ Each is one small pull request with a two-player check.
 | # | Owner | Task | Done when |
 |---|---|---|---|
 | 1 | Content (factory) | Machine slots: put in, take out, effects in whole numbers | two players see one part change a line; old saves load |
-| 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild finishes within 10% of the same hours |
-| 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two teams differ |
+| 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild alone finishes within 10% of the same hours |
+| 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two players' machines differ |
 | 4 | Sword fighting | Weapon profile per fighter; damage kinds; armour per part | same replay with no gear; duel table from fight bots |
-| 5 | Server and saving | Gear and guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
+| 5 | Server and saving | Gear and each player's guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
 | 6 | Menus | Machine parts, recipe choice, guild and loadout screens | both players can change everything |
 | 7 | Sword fighting | Shield, spear, mace, axe hook | each beats something in the duel table |
 | 8 | Raids and expeditions | Recipes, parts and gear drop; what is lost on death; trades outside fights | counted in the playtime check |
@@ -84,4 +84,4 @@ Each is one small pull request with a two-player check.
 1, 2 and 4 can start now and in parallel.
 
 ## Architecture
-No rebuild needed. Two new things. Each team gets a guild that the factory rules read. **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
+No rebuild needed. Two new things. Each player has a guild, and each machine remembers the guild it was tuned with (one small number in the save). **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
