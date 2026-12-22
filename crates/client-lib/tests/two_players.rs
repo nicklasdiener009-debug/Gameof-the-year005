@@ -231,6 +231,25 @@ fn a_part_and_the_speed_one_sets_show_for_the_other() {
     assert_eq!(see(&mut g, 0)["speed"], 60.0);
 }
 
+#[test]
+fn the_notebook_shows_the_factory_the_other_built() {
+    let mut g = Game::new("menus-factory");
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(120);
+    let shown = g.ask(1, json!({"ask": "factory"}));
+    assert_eq!((&shown["machines"], &shown["working"]), (&json!(1), &json!(0)), "{shown}");
+    assert_eq!(shown["troubles"][0]["about"], "plank", "{shown}");
+
+    g.open(1, Screen::Notebook);
+    g.click(1, "Your factory");
+    g.run(30);
+    assert!(g.sees(1, "1 × Shaping Bench: Waits for Plank"));
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
