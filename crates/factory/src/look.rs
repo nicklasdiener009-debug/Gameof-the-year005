@@ -186,7 +186,8 @@ impl Site {
         let power_pct = power(watts(content, node.kind));
         let broken = self.pin(node).broken;
         let state = if broken { State::PinBroken } else { State::Rests };
-        let look = MachineLook { recipe: None, state, about: None, progress: None, power_pct, speed: 100, node, content };
+        let look =
+            MachineLook { recipe: None, state, about: None, progress: None, power_pct, speed: 100, node, content };
         match &node.what {
             What::Works(w) => {
                 let power_pct = power(w.watts);

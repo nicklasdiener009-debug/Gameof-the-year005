@@ -57,7 +57,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         assert_eq!(f.worked(e), s.worked(e), "{e:?} {when}");
         // The slow one takes long for this, so each time others are asked.
         seen.looks += 1;
-        if seen.looks % 13 == 0 {
+        if seen.looks.is_multiple_of(13) {
             assert_eq!(f.power(e), s.power(e), "{e:?} {when}");
         }
         seen.shares.extend(f.worked(e));
