@@ -20,6 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (name, all) in scenes(&book)? {
             std::fs::write(format!("{out}/{name}.wav"), wave(&all))?;
         }
+        std::fs::create_dir_all(format!("{out}/steps"))?;
+        for (name, all) in steps(&book)? {
+            std::fs::write(format!("{out}/steps/{name}.wav"), wave(&all))?;
+        }
         std::fs::create_dir_all(format!("{out}/styles"))?;
         for (name, all) in styles(&book)? {
             std::fs::write(format!("{out}/styles/{name}.wav"), wave(&all))?;
@@ -216,6 +220,54 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
             let take = book.sounds[sound].takes[0].repeat(rounds);
             all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [x, x]).collect()));
         }
+    }
+    Ok(all)
+}
+
+/// The player's own feet: every ground walked, run and jumped on; then every weight of armour on road,
+/// wood and water.
+fn steps(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
+    let walk = |s: &mut Scene, ground: usize, armour: f32| {
+        let mut x = 0.0;
+        let me = |x: f32, y: f32, in_air| Walker {
+            key: 0,
+            at: [x, y, 0.0],
+            ground,
+            in_air,
+            armour,
+            own: true,
+            friend: true,
+        };
+        for (speed, seconds) in [(1.8, 4), (5.4, 3)] {
+            for _ in 0..seconds * FPS {
+                x += speed / FPS as f32;
+                s.head.at = [x, 1.7, 0.0];
+                s.frame(&[me(x, 0.0, false)]);
+            }
+        }
+        for f in 0..FPS {
+            let up = (f.min(36) * 36u32.saturating_sub(f)) as f32 / 324.0;
+            s.frame(&[me(x, up, f < 36)]);
+        }
+    };
+    let mut all = vec![];
+    let quiet = Air { wind: 0.0, trees: 0.0, ..day() };
+    let mut done: Vec<&str> = vec![];
+    for (ground, (name, ..)) in book.grounds.iter().enumerate() {
+        if !done.contains(&name.as_str()) {
+            done.push(name);
+            let mut s = Scene::new(book, 0, quiet)?;
+            walk(&mut s, ground, 0.0);
+            all.push((format!("ground_{name}"), s.all));
+        }
+    }
+    for (weight, armour) in [("none", 0.0), ("leather", 0.3), ("mail", 0.65), ("plate", 1.0)] {
+        let mut s = Scene::new(book, 0, quiet)?;
+        for ground in ["road", "wood", "water"] {
+            let ground = book.grounds.iter().position(|g| g.0 == ground).ok_or("no such ground")?;
+            walk(&mut s, ground, armour);
+        }
+        all.push((format!("armour_{weight}"), s.all));
     }
     Ok(all)
 }

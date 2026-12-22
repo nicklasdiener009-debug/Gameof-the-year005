@@ -133,6 +133,13 @@ impl Offline {
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
+            PlayerCommand::RemoveMany { entities } => {
+                // All have been looked at above. A line may have gone already with its machine.
+                for entity in entities.iter() {
+                    let _ = self.run(view, PlayerCommand::Remove { entity });
+                }
+                return Ok(());
+            }
             PlayerCommand::SetRecipe { entity, recipe } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetRecipe { entity, recipe })

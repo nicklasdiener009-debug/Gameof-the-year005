@@ -1,27 +1,30 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
-//! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
-//! site is whose, `raids.rs` the raid hours, `raiders.rs` raids between two teams of this
-//! world, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the
-//! proof that no item appears or vanishes.
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
+//! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
+//! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! that no item appears or vanishes.
 
 mod carts;
 mod commands;
 mod fights;
 mod lessons;
 mod mounts;
+mod parcels;
 mod raiders;
 mod raids;
 mod sites;
 mod state;
 
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
 use ff_content::{Content, ItemId, UnlockId};
@@ -53,6 +56,7 @@ pub struct World {
     animals: Animals,
     carts: Carts,
     fights: Fights,
+    parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
     balance: BTreeMap<ItemId, Balance>,
@@ -89,6 +93,7 @@ impl World {
             animals,
             carts,
             fights,
+            parcels: BTreeMap::new(),
             sites,
             hours,
             balance: BTreeMap::new(),
@@ -192,6 +197,11 @@ impl World {
     pub fn carts(&self) -> &Carts {
         &self.carts
     }
+    /// What waits on the ground because it didn't fit into a bag.
+    pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
+        &self.parcels
+    }
+
     pub fn fights(&self) -> &Fights {
         &self.fights
     }

@@ -97,6 +97,8 @@ struct Walk {
     went: f32,
     pace: f32,
     in_air: bool,
+    /// Seconds since the ground was left.
+    air: f32,
     seen: u64,
 }
 
@@ -138,8 +140,12 @@ struct Own {
     no_power: usize,
     murmur: usize,
     belt: usize,
-    armour: usize,
+    /// Cloth, leather, mail and plate.
+    gear: [usize; 4],
+    jump: usize,
     land: usize,
+    land_water: usize,
+    wade: usize,
     blackout: usize,
     power_back: usize,
     water: usize,
@@ -161,6 +167,8 @@ pub struct Ear {
     /// Metres of moving belt in squares of 8 m, by the square of the drawing that they came with.
     belts: HashMap<Square, Vec<(Place, f32)>>,
     walks: HashMap<u64, Walk>,
+    /// The take that each sound of feet and armour had last.
+    stepped: HashMap<usize, usize>,
     head: Head,
     air: Air,
     /// Place in [`Book::lands`].
@@ -194,8 +202,16 @@ impl Ear {
             no_power: book.need("no_power")?,
             murmur: book.need("murmur")?,
             belt: book.need("belt")?,
-            armour: book.need("armour")?,
+            gear: [
+                book.need("armour_cloth")?,
+                book.need("armour_leather")?,
+                book.need("armour_mail")?,
+                book.need("armour_plate")?,
+            ],
+            jump: book.need("jump")?,
             land: book.need("land")?,
+            land_water: book.need("land_water")?,
+            wade: book.need("wade")?,
             blackout: book.need("blackout")?,
             power_back: book.need("power_back")?,
             water: book.need("water")?,
@@ -217,6 +233,7 @@ impl Ear {
             tiles: BTreeMap::new(),
             belts: HashMap::new(),
             walks: HashMap::new(),
+            stepped: HashMap::new(),
             head: Head::default(),
             air: Air::default(),
             land: 0,
@@ -347,7 +364,12 @@ impl Ear {
     pub fn walkers(&mut self, all: &[Walker], seconds: f32) {
         for w in all {
             let old = self.walks.get(&w.key);
-            let (from, went, fell) = old.map_or((w.at, 0.0, false), |o| (o.at, o.went, o.in_air && !w.in_air));
+            let (from, went) = old.map_or((w.at, 0.0), |o| (o.at, o.went));
+            // Off the ground and upwards is a jump; a ledge walked off is not.
+            let jumped = w.in_air && old.is_some_and(|o| !o.in_air) && w.at[1] > from[1] + 0.005;
+            // A stair or a bump that lifts the feet for a moment is no landing.
+            let fell = !w.in_air && old.is_some_and(|o| o.in_air && o.air >= 0.15);
+            let air = if w.in_air { old.map_or(0.0, |o| o.air) + seconds } else { 0.0 };
             let moved = apart([w.at[0], 0.0, w.at[2]], [from[0], 0.0, from[2]]);
             let fast = if seconds > 0.0 { moved / seconds } else { 0.0 };
             // Somebody who is suddenly elsewhere didn't walk there.
@@ -358,37 +380,76 @@ impl Ear {
             let stride = 0.55 + 0.14 * pace;
             if went >= stride {
                 went %= stride;
-                self.step(w, pace, 1.0);
+                self.step(w, pace);
+            }
+            if jumped {
+                self.jump(w);
             }
             if fell {
-                self.step(w, 6.0, 1.3);
-                let sound = self.own.land;
-                self.foot(w, sound, 0.8, 1.0);
+                self.land_on(w);
             }
-            self.walks.insert(w.key, Walk { at: w.at, went, pace, in_air: w.in_air, seen: self.looks });
+            self.walks.insert(w.key, Walk { at: w.at, went, pace, in_air: w.in_air, air, seen: self.looks });
         }
         let looks = self.looks;
         self.walks.retain(|_, w| w.seen == looks);
     }
 
-    fn step(&mut self, w: &Walker, pace: f32, more: f32) {
-        let Some(&(_, sound, carries)) = self.book.grounds.get(w.ground) else { return };
+    fn step(&mut self, w: &Walker, pace: f32) {
+        let Some(&(ref name, sound, carries)) = self.book.grounds.get(w.ground) else { return };
+        let wading = name == "water";
         // Walking is heard at 12 m, running at 30 m, plate half as far again.
         let run = ((pace - 1.6) / 4.0).clamp(0.0, 1.0);
-        let gain = (0.45 + 0.55 * run) * more;
+        let gain = 0.45 + 0.55 * run;
         let reach = (12.0 + 18.0 * run) / 30.0 * (1.0 + 0.5 * w.armour) * carries;
-        self.foot(w, sound, gain, reach);
-        if w.armour > 0.1 {
-            let sound = self.own.armour;
-            self.foot(w, sound, gain * w.armour, reach);
+        // Weight presses the foot down: lower and harder.
+        self.foot(w, sound, gain * (1.0 + 0.3 * w.armour), 1.0 - 0.12 * w.armour, reach);
+        self.gear(w, gain, reach);
+        if wading {
+            self.foot(w, self.own.wade, gain, 1.0, reach);
         }
     }
 
-    fn foot(&mut self, w: &Walker, sound: usize, gain: f32, reach: f32) {
+    /// What is worn, moving: cloth rustles, leather creaks, mail jingles, plate clanks.
+    fn gear(&mut self, w: &Walker, gain: f32, reach: f32) {
+        let worn = match w.armour {
+            a if a < 0.15 => 0,
+            a if a < 0.45 => 1,
+            a if a < 0.8 => 2,
+            _ => 3,
+        };
+        self.foot(w, self.own.gear[worn], gain, 1.0 - 0.04 * w.armour, reach);
+    }
+
+    fn jump(&mut self, w: &Walker) {
+        let reach = 0.5 * (1.0 + 0.5 * w.armour);
+        self.foot(w, self.own.jump, 0.7, 1.0 - 0.1 * w.armour, reach);
+        self.gear(w, 0.6, reach);
+    }
+
+    /// Both feet at once on the ground there is, the body behind them, and what is worn last.
+    fn land_on(&mut self, w: &Walker) {
+        let Some(&(ref name, sound, carries)) = self.book.grounds.get(w.ground) else { return };
+        let body = if name == "water" || name == "marsh" { self.own.land_water } else { self.own.land };
+        let reach = (1.0 + 0.5 * w.armour) * carries;
+        let heavy = 1.0 - 0.15 * w.armour;
+        self.foot(w, sound, 1.2, 0.82 * heavy, reach);
+        self.foot(w, body, 0.6 + 0.4 * w.armour, heavy, reach);
+        self.gear(w, 1.1, reach);
+    }
+
+    /// A sound of somebody's body: never the same take twice running.
+    fn foot(&mut self, w: &Walker, sound: usize, gain: f32, pitch: f32, reach: f32) {
         self.happen(sound, (!w.own).then_some(w.at), if w.own { gain * 0.5 } else { gain });
-        if let Some(s) = self.strikes.last_mut() {
-            (s.reach, s.warns) = (reach, !w.own && !w.friend);
+        let takes = self.book.sounds[sound].takes.len();
+        let soft = self.dice.between(0.85, 1.1);
+        let Some(s) = self.strikes.last_mut() else { return };
+        if self.stepped.insert(sound, s.take) == Some(s.take) {
+            s.take = (s.take + 1) % takes;
+            self.stepped.insert(sound, s.take);
         }
+        s.gain *= soft;
+        s.pitch *= pitch;
+        (s.reach, s.warns) = (reach, !w.own && !w.friend);
     }
 
     /// Decides. `clock`: seconds on the clock of the drawing, starting again after 4096; `played`:

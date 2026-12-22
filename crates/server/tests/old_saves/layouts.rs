@@ -115,7 +115,11 @@ fn bytes_change_only_with_the_version() {
 fn everybody_means_the_same_version() {
     let content = Arc::new(keep::today());
     let game = Game::new(content.clone(), Arc::new(Map::test_map(&content)), 1).unwrap();
-    let written: BTreeMap<u32, u16> = game.sections().iter().map(|s| (s.id, s.version)).collect();
+    // Some sections are only there when they hold something. The newest kept save has those.
+    let kept = keep::all().pop().expect("a kept save");
+    let full = keep::load(&content, kept.decode().1).unwrap();
+    let written: BTreeMap<u32, u16> =
+        game.sections().iter().chain(&full.sections()).map(|s| (s.id, s.version)).collect();
     assert_eq!(
         written.keys().copied().collect::<Vec<_>>(),
         SECTIONS.map(|(id, _)| id),

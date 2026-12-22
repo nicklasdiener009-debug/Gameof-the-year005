@@ -543,6 +543,26 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.act(who, PlayerCommand::Remove { entity: wall });
 }
 
+/// With every place in the bag taken, what a taken down chest held waits in a parcel.
+fn parcel(s: &mut Script, who: PlayerId, at: Near) {
+    s.visit(who, at, 200, 0);
+    let chest = s.machine(who, "chest", at(200, -45), 0);
+    s.put(who, chest, "plank", 100);
+    let plank = s.item("plank");
+    let solid: Vec<ItemId> = (0..s.content.items.len() as u16)
+        .map(ItemId)
+        .filter(|i| *i != plank && s.content.item(*i).unwrap().form == Form::Solid)
+        .collect();
+    for item in solid {
+        if s.game.world.players().get(who).unwrap().bag.slots().iter().all(Option::is_some) {
+            break;
+        }
+        s.get(who, item, 1);
+    }
+    let entities = Marked::new(&[chest]).unwrap();
+    s.act(who, PlayerCommand::RemoveMany { entities });
+}
+
 /// Plays until everything that commands can bring into a save is there. The last step is a
 /// whole tick.
 pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
@@ -569,6 +589,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
         s.act(who, PlayerCommand::GiveForStage { item, amount: 7 });
     }
 
+    let lou = s.join("Lou", 1);
+    parcel(&mut s, lou, &blue);
     let (deposit, grove) = saw_mill(&mut s, ben);
     let sorter = belts(&mut s, ada, &red);
     let (geared, cistern) = coke(&mut s, ada, &red);

@@ -79,7 +79,8 @@ pub fn always(game: &Game) -> Vec<String> {
     let mut goods = w.factory().inside();
     let bags = w.players().all().flat_map(|(_, p)| p.bag.slots().iter().flatten());
     let bags = bags.map(|s| (s.item, u64::from(s.amount)));
-    for (i, n) in bags.chain(w.animals().inside()).chain(w.carts().inside()).chain(w.loot()) {
+    let parcels = w.parcels().values().flat_map(|p| &p.items).map(|(i, n)| (*i, u64::from(*n)));
+    for (i, n) in bags.chain(parcels).chain(w.animals().inside()).chain(w.carts().inside()).chain(w.loot()) {
         *goods.entry(i).or_default() += n;
     }
     let solid = goods.into_iter().filter(|(i, n)| *n > 0 && c.item(*i).unwrap().form == Form::Solid);
@@ -92,6 +93,10 @@ pub fn always(game: &Game) -> Vec<String> {
         }
     }
     lines.extend(kinds.iter().map(|(kind, n)| format!("buildings: {n} {kind}")));
+    for (id, p) in w.parcels() {
+        let items = amounts(c, p.items.iter().map(|(i, n)| (*i, *n)));
+        lines.push(format!("parcel {}: of team {}, {}, with {items}", id.0, p.team.0, at(p.pos)));
+    }
     raids(game, &mut lines);
     fights(game, &mut lines);
     lines

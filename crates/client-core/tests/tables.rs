@@ -253,9 +253,10 @@ fn the_header_names_everything_by_its_number() {
 
     // The compiler asks for a new state here, and then it belongs into the list too.
     let last = |s| match s {
-        State::NoExit => true,
+        State::NoFuel => true,
         State::Rests | State::Runs | State::WaitsForInput | State::OutputFull | State::NoPower => false,
         State::SwitchedOff | State::NoRecipe | State::Slowed | State::PinBroken => false,
+        State::NoExit | State::NotConnected => false,
     };
     let states = [
         State::Rests,
@@ -268,9 +269,11 @@ fn the_header_names_everything_by_its_number() {
         State::Slowed,
         State::PinBroken,
         State::NoExit,
+        State::NotConnected,
+        State::NoFuel,
     ];
     (0..).zip(states).for_each(|(number, s)| {
-        assert_eq!((s as i32, last(s)), (number, number == 9));
+        assert_eq!((s as i32, last(s)), (number, number == 11));
         says(constant("FF", &s), number);
     });
 }

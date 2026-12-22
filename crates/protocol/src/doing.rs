@@ -49,6 +49,7 @@ impl Doing {
         Some(match *command {
             Place { .. } | PlaceLine { .. } => (Self::Building {}, None),
             Remove { entity } => (Self::TakingAway {}, Some(entity)),
+            RemoveMany { .. } => (Self::TakingAway {}, None),
             SetRecipe { entity, .. }
             | SetSwitch { entity, .. }
             | SetSpeed { entity, .. }

@@ -92,6 +92,9 @@ fn everything_is_there(s: &Script, t: &Things) {
     let shut: BTreeSet<_> = w.building().all().filter_map(|(entity, _)| w.building().shut(entity)).collect();
     assert_eq!(shut.len(), 2, "an open door and a shut one");
 
+    // Parcels.
+    assert!(w.parcels().values().any(|p| p.items.values().any(|n| *n > 0)), "a parcel with goods");
+
     // Horses and carts.
     let kinds = w.animals().all().map(|(_, m)| (c.transport(m.kind).unwrap().kind, m));
     let kinds: Vec<_> = kinds.collect();
