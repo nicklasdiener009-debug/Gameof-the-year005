@@ -15,13 +15,13 @@ use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
-/// What is in the slots of a machine: tool, drive and mount.
+/// What is in the slots of a machine: tool, drive, mount, then three for speed parts.
 pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
 
-/// No junction can have more.
 /// The largest share an exit of a splitter can have.
 pub const MOST_SHARE: u8 = 8;
 
+/// No junction can have more.
 pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
 pub const NONE: u32 = u32::MAX;
