@@ -82,7 +82,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `client/ui/` | screens, planner, help | UI |
 | `assets/` | list of assets with source and licence; not the large files | art and sound |
 | `tools/bots/`, `tools/content-checker/`, `tools/replay/`, `tools/netsim/`, `tools/bigfactory/`, `tools/check/` | bots, content check, same-result test, bad connections, test factory, the steps of the checks | test bots and tools |
-| `tools/ci/` (runs the steps, merges), `.github/`, `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` | checks, merging, shared set-up | builds and merging |
+| `tools/ci/` (runs the steps, merges), `tools/unreal/` (the build station), `.github/`, `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` | checks, merging, shared set-up | builds and merging |
 | `tests/replays/`, `tests/saves/` | recorded games, old saves | test bots and tools |
 | `docs/` | design, decisions, status page, handovers | builds and merging |
 

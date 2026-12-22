@@ -263,7 +263,7 @@ def check_tools(root=ROOT):
     def tests(name):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
-        return sum(pool.map(tests, ("bigfactory", "bots")), [])
+        return sum(pool.map(tests, ("bigfactory", "bots", "unreal")), [])
 
 
 def check_netsim(root=ROOT):
