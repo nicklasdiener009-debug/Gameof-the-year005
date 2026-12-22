@@ -295,6 +295,8 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
+balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note":"The one where the team begins counts."},
+ {"id":"site_lapse_hours","value":24,"unit":"hours","min":1,"max":720,"note":"So long the empty start site of a team stays its own when no machine works there."}]
 
 # when each task of a lesson counts as done
 FIELDS={"hold":("item","amount"),"make":("item","amount"),"by_hand":("item","amount"),"build":("machine","amount"),"join":("from","to"),"run":("machine","recipe","runs"),"feed":("machine","item")}

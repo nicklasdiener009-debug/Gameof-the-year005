@@ -10,11 +10,13 @@ use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::{Built, Shape};
 use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
-use ff_players::Motion;
+use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, ClientMessage, Move, Opening, OwnBody, Placed, Reply, ServerMessage, Token, LAST_MOVES,
+    Answer, Answered, Body, ClientMessage, JoinCode, Move, Numbered, Opening, OwnBody, Placed, Reply, ServerMessage,
+    Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
@@ -67,6 +69,8 @@ struct Wish {
     ticket: u32,
     /// What the server knows it by, once it was sent.
     number: Option<u32>,
+    /// The last movement before it, on this connection.
+    after: u32,
     command: PlayerCommand,
     /// Sent on this connection.
     sent: bool,
@@ -106,6 +110,8 @@ pub struct Online {
     last_number: u32,
     wishes: VecDeque<Wish>,
     next_move: u32,
+    /// What was held down in the last step.
+    held: Input,
     ahead: VecDeque<Ahead>,
     times: Times,
     others: BTreeMap<PlayerId, Seen>,
@@ -120,8 +126,23 @@ pub struct Online {
 }
 
 impl Online {
-    pub fn new(view: &View, address: Address, name: &str, team: TeamId, token: &str) -> Result<Self, String> {
-        let hello = ClientMessage::Hello { name: name.into(), team, token: Token(token.into()) };
+    pub fn new(
+        view: &View,
+        address: Address,
+        name: &str,
+        team: TeamId,
+        token: &str,
+        code: &str,
+    ) -> Result<Self, String> {
+        // The standard library starts each hasher with random keys of its own.
+        let run = RandomState::new().hash_one(());
+        let hello = ClientMessage::Hello {
+            name: name.into(),
+            team,
+            token: Token(token.into()),
+            run,
+            code: JoinCode::typed(code),
+        };
         hello.encode().map_err(|_| "the name or the token is too long")?;
         Ok(Self {
             address,
@@ -138,6 +159,7 @@ impl Online {
             last_number: 0,
             wishes: VecDeque::new(),
             next_move: 1,
+            held: Input::default(),
             ahead: VecDeque::new(),
             times: Times::default(),
             others: BTreeMap::new(),
@@ -149,10 +171,13 @@ impl Online {
         })
     }
 
-    pub fn send(&mut self, command: PlayerCommand) -> u32 {
+    /// `now`: what the player holds down.
+    pub fn send(&mut self, now: &Input, command: PlayerCommand) -> u32 {
         let ticket = self.next_ticket;
         self.next_ticket += 1;
-        self.wishes.push_back(Wish { ticket, number: None, command, sent: false });
+        // Whoever stops and gathers at once must have stopped for the server, too.
+        let after = if *now == self.held { self.next_move - 1 } else { self.next_move };
+        self.wishes.push_back(Wish { ticket, number: None, after, command, sent: false });
         ticket
     }
 
@@ -252,7 +277,7 @@ impl Online {
 
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
-            ServerMessage::Welcome { player, team, step, done, map } => {
+            ServerMessage::Welcome { player, team, step, done, same_run, map, code } => {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
@@ -261,7 +286,8 @@ impl Online {
                     return;
                 }
                 (view.player, view.team) = (Some(player), team);
-                self.come_in(view, step, done);
+                view.join_code(code);
+                self.come_in(view, step, done, same_run);
             }
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
@@ -329,14 +355,26 @@ impl Online {
         view.state = State::Ended("the server sent something impossible".into());
     }
 
-    /// Everything that was not answered is sent again with its old number. What the server
-    /// had carried out before the line broke, it only answers again.
-    fn come_in(&mut self, view: &mut View, step: u64, done: u32) {
+    /// Everything that was not answered is sent again. What the server had carried out
+    /// before the line broke keeps its number and is only answered again. But when another
+    /// program of this player gave commands meanwhile, the numbers are that one's.
+    fn come_in(&mut self, view: &mut View, step: u64, done: u32, same_run: bool) {
         self.phase = Phase::Playing;
         self.bag_came = false;
-        self.last_number = self.wishes.iter().filter_map(|w| w.number).next_back().unwrap_or(0).max(done);
-        self.wishes.iter_mut().for_each(|w| w.sent = false);
+        // The other one has not used our numbers if the first is still free.
+        if !same_run && self.wishes.front().is_some_and(|w| w.number.is_some_and(|n| n <= done)) {
+            // Those with a number are always the first ones.
+            while let Some(w) = self.wishes.pop_front_if(|w| w.number.is_some()) {
+                view.notes.push(Note::NotKnown { number: w.ticket });
+            }
+        }
+        // Later ones were not carried out. Usually they get the same numbers once more.
+        self.wishes.iter_mut().filter(|w| w.number > Some(done)).for_each(|w| w.number = None);
+        self.last_number = done;
+        // Movements are counted from 1 again, and those of before are over.
+        self.wishes.iter_mut().for_each(|w| (w.sent, w.after) = (false, 0));
         self.next_move = 1;
+        self.held = Input::default();
         self.ahead.clear();
         self.times.start(step);
         self.others.clear();
@@ -351,6 +389,7 @@ impl Online {
         view.notes.push(match a.answer {
             Answer::Done {} => Note::Done { number },
             Answer::Refused { why } => Note::Refused { number, why },
+            Answer::Forgotten {} => Note::NotKnown { number },
         });
     }
 
@@ -425,6 +464,7 @@ impl Online {
         for _ in 0..steps {
             let View { walker, land, building, .. } = view;
             let used = walker.step(land, building);
+            self.held = used;
             let input = Move {
                 number: self.next_move,
                 right: used.right,
@@ -459,7 +499,7 @@ impl Online {
                 }
             };
             (wish.number, wish.sent) = (Some(number), true);
-            list.push((number, wish.command.clone()));
+            list.push(Numbered { number, after: wish.after, command: wish.command.clone() });
         }
         for message in ClientMessage::commands(list) {
             self.put(&message);
@@ -508,6 +548,7 @@ fn between(places: &VecDeque<(u64, Body)>, now: f64) -> Option<Other> {
     let turned = f64::from(b.turn.wrapping_sub(a.turn) as i16) * part;
     Some(Other {
         player: a.player,
+        team: b.team,
         feet: [mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z)],
         turn: a.turn.wrapping_add(turned as i16 as u16),
         moving: if part < 0.5 { a.moving } else { b.moving },

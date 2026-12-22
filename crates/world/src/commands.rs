@@ -1,0 +1,485 @@
+//! What commands do. Each one checks everything first and only then changes anything, so a
+//! refused command leaves no trace.
+
+use crate::{stacks, World};
+use ff_api::{
+    Audience, Box3, BuildKind, Command, Deposit, DepositId, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal,
+    ServerCommand, SiteChange, SiteId, Solids, Stack, TeamId,
+};
+use ff_base::Pos;
+use ff_building::Shape;
+use ff_content::{Amounts, Form, ItemId, Machine, MachineKind, RecipeId, Source, TransportId, TransportKind};
+use ff_players::{body, Bag, Input};
+use ff_progress::{Done, Goal};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// How far hands reach (starting value).
+const HAND_REACH_MM: u64 = 6000;
+/// How far away something can be put up or taken down (starting value).
+const BUILD_REACH_MM: u64 = 25_000;
+/// Between two items on a belt (starting value).
+const ITEM_SPACING_MM: u64 = 600;
+/// An extractor stands at most this far above or below its deposit. Less than the height
+/// of an extractor, so two of them can't share one.
+const DEPOSIT_DEPTH_MM: u32 = 3000;
+/// The machine at which goods are sold and bought.
+const MARKET: &str = "market_hall";
+/// A new team brings the full deliveries, until the server knows how small it is.
+const DELIVERY_PCT: u16 = 100;
+
+/// The player who gave the command.
+#[derive(Clone, Copy)]
+struct Who {
+    id: PlayerId,
+    team: TeamId,
+    pos: Pos,
+}
+
+impl World {
+    /// Carries out one command at the start of a step, or changes nothing. Gives the new player's number for `Join`.
+    pub fn apply(&mut self, command: &Command) -> Result<Option<PlayerId>, Refusal> {
+        match command {
+            Command::Server { command } => self.server(command),
+            Command::Player { player, command } => self.player(*player, command).map(|()| None),
+        }
+    }
+
+    fn server(&mut self, command: &ServerCommand) -> Result<Option<PlayerId>, Refusal> {
+        match command {
+            ServerCommand::Started { epoch } => {
+                if *epoch <= self.epoch {
+                    return Err(Refusal::Invalid {});
+                }
+                self.epoch = *epoch;
+                let here: Vec<PlayerId> = self.players.all().filter(|(_, p)| p.here).map(|(id, _)| id).collect();
+                here.into_iter().try_for_each(|id| self.leave(id))?;
+                Ok(None)
+            }
+            ServerCommand::Join { name, team } => self.join(name, *team).map(Some),
+            ServerCommand::Leave { player } => self.leave(*player).map(|()| None),
+            // Raids are not part of the world yet.
+            ServerCommand::HourAhead { .. }
+            | ServerCommand::RaidOpens { .. }
+            | ServerCommand::NoRaid { .. }
+            | ServerCommand::RaidCloses { .. } => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+
+    /// A known name comes back as the same player, in the team it has always been in.
+    fn join(&mut self, name: &str, team: TeamId) -> Result<PlayerId, Refusal> {
+        let team = self.players.all().find(|(_, p)| p.name == name).map_or(team, |(_, p)| p.team);
+        let new_team = match self.progress.team(team) {
+            Some(_) => None,
+            None => {
+                let mut progress = self.progress.clone();
+                progress.add_team(&self.content, team, DELIVERY_PCT)?;
+                Some(progress)
+            }
+        };
+        let player = self.players.join(name, team, self.map.start(team), self.most_players())?;
+        self.left.remove(&player);
+        self.stand_free(player);
+        if let Some(progress) = new_team {
+            self.progress = progress;
+        }
+        self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
+        Ok(player)
+    }
+
+    /// Something may have been built where a body was put away or a new one appears. Then
+    /// it stands on top.
+    fn stand_free(&mut self, player: PlayerId) {
+        let Some(old) = self.players.get(player).map(|p| p.pos) else { return };
+        let mut pos = old;
+        loop {
+            let mut top = pos.y;
+            (&*self.map, &self.building).solids(&body(pos), &mut |b| top = top.max(b.high.y));
+            if top == pos.y {
+                break;
+            }
+            pos.y = top;
+        }
+        if pos != old {
+            self.players.put(player, pos);
+        }
+    }
+
+    fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
+        self.players.leave(player)?;
+        self.left.insert(player, self.step);
+        self.events.push((Audience::World {}, Event::Left { player }));
+        Ok(())
+    }
+
+    fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
+        let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        let who = Who { id, team: player.team, pos: player.pos };
+        match *command {
+            PlayerCommand::Move { right, forward, turn, jump, sprint } => {
+                let (right, forward) = (right.get(), forward.get());
+                return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
+            }
+            PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
+            PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
+            PlayerCommand::Remove { entity } => self.remove(who, entity),
+            PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
+            PlayerCommand::SetSwitch { entity, on } => {
+                let site = self.own(who, entity, HAND_REACH_MM)?;
+                let change = SiteChange::SetSwitch { entity, on };
+                self.factory.check(&self.content, site, &change)?;
+                self.change(site, change);
+                Ok(())
+            }
+            PlayerCommand::Take { entity, item, amount } => self.take(who, entity, Stack { item, amount }),
+            PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
+            PlayerCommand::CraftByHand { recipe, times } => {
+                self.may_make(who, recipe)?;
+                self.players.craft(&self.content, id, recipe, times)
+            }
+            // Says nothing about what the hands do now, so gathering goes on.
+            PlayerCommand::StopCrafting {} => {
+                self.players.stop_crafting(id);
+                return Ok(());
+            }
+            PlayerCommand::GiveForUnlock { unlock, item, amount } => {
+                self.give(who, Goal::Unlock(unlock), Stack { item, amount })
+            }
+            PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
+            PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
+            PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            // Raids are not part of the world yet.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+        }?;
+        self.players.stop_mining(id);
+        Ok(())
+    }
+
+    fn mine(&mut self, who: Who, deposit: DepositId) -> Result<(), Refusal> {
+        let ore = self.map.deposit(deposit).ok_or(Refusal::NoSuchThing {})?;
+        if !who.pos.within(ore.pos, HAND_REACH_MM) {
+            return Err(Refusal::TooFar {});
+        }
+        let item = self.content.resource(ore.resource).ok_or(Refusal::NoSuchThing {})?.item;
+        if self.content.item(item).is_none_or(|i| i.form != Form::Solid) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.players.mine(who.id, item)
+    }
+
+    fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
+        let (size, unlocked) = match *kind {
+            BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
+            BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
+            BuildKind::Structure { id } => (content.structure(id).map(|s| s.size), team.may_build_structure(id)),
+        };
+        let size = size.ok_or(Refusal::NoSuchThing {})?;
+        let space = Box3::standing(pos, size, turn);
+        if space.distance(who.pos) > BUILD_REACH_MM {
+            return Err(Refusal::TooFar {});
+        }
+        if !unlocked {
+            return Err(Refusal::NotUnlocked {});
+        }
+        let site = self.map.site_at(pos.x, pos.z);
+        if !matches!(kind, BuildKind::Structure { .. }) {
+            self.may_claim(who.team, site)?;
+        }
+        let bodies: Vec<Box3> = self.bodies().map(|(_, p)| body(p.pos)).collect();
+        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
+        let (entity, next) = self.new_entity()?;
+        let change = match *kind {
+            BuildKind::Machine { id } => {
+                let machine = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
+                if matches!(machine.source, Some(Source::Water | Source::Wind)) {
+                    return Err(Refusal::NotPossibleHere {}); // the map doesn't know rivers and wind yet
+                }
+                let deposit = match machine.kind {
+                    MachineKind::Extractor => {
+                        Some(self.deposit_under(machine, &space).ok_or(Refusal::NotPossibleHere {})?)
+                    }
+                    _ => None,
+                };
+                Some(SiteChange::AddMachine { entity, kind: id, deposit })
+            }
+            BuildKind::Junction { id } => Some(SiteChange::AddJunction { entity, kind: id }),
+            BuildKind::Structure { .. } => None,
+        };
+        if let Some(change) = &change {
+            self.factory.check(&content, site, change)?;
+        }
+        let bag = self.bag_with(who, |bag| bag.take(&plan.cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &plan.cost);
+        self.next_entity = next;
+        self.sites.add(entity, &plan.built);
+        self.building.commit(entity, plan);
+        if let Some(change) = change {
+            self.change(site, change);
+        }
+        self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// What an extractor in this place digs out: the nearest deposit of its kind below it.
+    fn deposit_under(&self, machine: &Machine, space: &Box3) -> Option<Deposit> {
+        let (low, high) = (space.low, space.high);
+        // Without the high sides, so that two neighbours never share a deposit between them.
+        let under = |p: Pos| {
+            (low.x..high.x).contains(&p.x) && (low.z..high.z).contains(&p.z) && p.y.abs_diff(low.y) <= DEPOSIT_DEPTH_MM
+        };
+        let middle = |p: Pos| {
+            let twice = |low: i32, high: i32, v: i32| {
+                (i64::from(low) + i64::from(high) - 2 * i64::from(v)).unsigned_abs() as u128
+            };
+            twice(low.x, high.x, p.x).pow(2) + twice(low.z, high.z, p.z).pow(2)
+        };
+        let fitting = self.map.deposits().filter(|(_, d)| under(d.pos) && machine.extracts.contains(&d.resource));
+        let (_, ore) = fitting.min_by_key(|(id, d)| (middle(d.pos), *id))?;
+        Some(Deposit { item: self.content.resource(ore.resource)?.item, purity_pct: ore.purity_pct })
+    }
+
+    /// One of the two ends has to be within reach.
+    fn place_line(
+        &mut self,
+        who: Who,
+        kind: TransportId,
+        from: PortRef,
+        to: PortRef,
+        via: &[Pos],
+    ) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+        if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        let plan = self.building.plan_line(&content, &*self.map, who.team, kind, from, to, via)?;
+        let ends = [from, to].map(|end| self.building.port(&content, end).map(|p| p.pos));
+        let Some(near) = ends.into_iter().flatten().find(|p| p.within(who.pos, BUILD_REACH_MM)) else {
+            return Err(Refusal::TooFar {});
+        };
+        // Both ends stand on the own site; the way between them must not lead over another's.
+        if self.sites_under(&plan.built.shape).into_iter().any(|s| self.owner(s).is_some_and(|t| t != who.team)) {
+            return Err(Refusal::NotYours {});
+        }
+        let (entity, next) = self.new_entity()?;
+        let site = plan.built.site;
+        let change = match transport.kind {
+            TransportKind::Belt | TransportKind::Lift => {
+                let gap = transport.gap_ticks;
+                let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
+                let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
+                SiteChange::AddBelt { entity, kind, from, to, travel, gap }
+            }
+            TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
+            _ => return Err(Refusal::NotPossibleHere {}),
+        };
+        self.factory.check(&content, site, &change)?;
+        let bag = self.bag_with(who, |bag| bag.take(&plan.cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &plan.cost);
+        self.next_entity = next;
+        self.sites.add(entity, &plan.built);
+        self.building.commit(entity, plan);
+        self.change(site, change);
+        self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Takes something down together with the lines that hang on it. Everything inside and
+    /// the full cost must fit into the bag.
+    fn remove(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        // Lines first: the factory doesn't let go of a machine that has some.
+        let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
+        let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
+        let mut back: Vec<Stack> = going.iter().flat_map(|e| self.factory.contents(&content, *e)).collect();
+        back.extend(stacks(&costs));
+        let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &costs);
+        for entity in going {
+            let (pos, in_factory) = match self.building.get(entity).map(|b| &b.shape) {
+                Some(Shape::Block { kind, pos, .. }) => (*pos, !matches!(kind, BuildKind::Structure { .. })),
+                Some(Shape::Line { points, .. }) => (points.first().copied().unwrap_or(who.pos), true),
+                None => continue,
+            };
+            if in_factory {
+                self.change(site, SiteChange::Remove { entity });
+            }
+            self.building.remove(&content, entity);
+            self.sites.remove(entity, site);
+            self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
+        }
+        self.got(who, &back);
+        Ok(())
+    }
+
+    fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        if let Some(recipe) = recipe {
+            self.may_make(who, recipe)?;
+        }
+        let change = SiteChange::SetRecipe { entity, recipe };
+        self.factory.check(&self.content, site, &change)?;
+        let back = self.factory.contents(&self.content, entity);
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &back))?;
+
+        self.set_bag(who, bag);
+        self.change(site, change);
+        self.got(who, &back);
+        Ok(())
+    }
+
+    fn take(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
+        self.factory.check(&self.content, site, &change)?;
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &[stack]))?;
+
+        self.set_bag(who, bag);
+        self.change(site, change);
+        self.got(who, &[stack]);
+        Ok(())
+    }
+
+    fn put(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let change = SiteChange::Put { entity, item: stack.item, amount: stack.amount };
+        self.factory.check(&self.content, site, &change)?;
+        let bag = self.bag_with(who, |bag| bag.take(&vec![(stack.item, stack.amount)]))?;
+
+        self.set_bag(who, bag);
+        self.change(site, change);
+        Ok(())
+    }
+
+    /// Nothing at all can be given only when nothing is missing any more. That happens when
+    /// a newer content asks for less than was already brought.
+    fn give(&mut self, who: Who, goal: Goal, stack: Stack) -> Result<(), Refusal> {
+        let wanted = self.progress.wants(&self.content, who.team, goal)?;
+        if stack.amount == 0 && !wanted.is_empty() {
+            return Err(Refusal::Invalid {});
+        }
+        let items: Amounts = if stack.amount == 0 { vec![] } else { vec![(stack.item, stack.amount)] };
+        let bag = self.bag_with(who, |bag| bag.take(&items))?;
+        let done = self.progress.give(&self.content, who.team, goal, &items)?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.delivered, &items);
+        let event = match done {
+            None => return Ok(()),
+            Some(Done::Unlocked(unlock)) => Event::Unlocked { unlock },
+            Some(Done::StageReached(stage)) => Event::StageReached { stage },
+            Some(Done::Finished) => Event::Finished {},
+            // Lessons and guild clocks have no command yet, so no goal here leads to them.
+            Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
+        };
+        self.events.push((Audience::Team { team: who.team }, event));
+        Ok(())
+    }
+
+    fn sell(&mut self, who: Who, market: EntityId, stack: Stack) -> Result<(), Refusal> {
+        self.at_market(who, market)?;
+        let items = vec![(stack.item, stack.amount)];
+        let bag = self.bag_with(who, |bag| bag.take(&items))?;
+        self.progress.sell(&self.content, who.team, &items)?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.sold, &items);
+        Ok(())
+    }
+
+    fn buy(&mut self, who: Who, market: EntityId, stack: Stack) -> Result<(), Refusal> {
+        self.at_market(who, market)?;
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &[stack]))?;
+        self.progress.buy(&self.content, who.team, self.tick(), stack.item, stack.amount)?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.bought, &[(stack.item, stack.amount)]);
+        self.got(who, &[stack]);
+        Ok(())
+    }
+
+    fn at_market(&self, who: Who, market: EntityId) -> Result<(), Refusal> {
+        self.own(who, market, HAND_REACH_MM)?;
+        let hall = self.content.find_machine(MARKET);
+        match self.building.get(market).map(|b| &b.shape) {
+            Some(Shape::Block { kind: BuildKind::Machine { id }, .. }) if Some(*id) == hall => Ok(()),
+            _ => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+
+    fn may_make(&self, who: Who, recipe: RecipeId) -> Result<(), Refusal> {
+        self.content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?;
+        match self.progress.team(who.team) {
+            Some(team) if team.may_make(recipe) => Ok(()),
+            _ => Err(Refusal::NotUnlocked {}),
+        }
+    }
+
+    /// The site of something that this player's team has built and that is within reach.
+    fn own(&self, who: Who, entity: EntityId, reach_mm: u64) -> Result<SiteId, Refusal> {
+        let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        match self.building.distance(&self.content, entity, who.pos) {
+            Some(far) if far <= reach_mm => Ok(built.site),
+            _ => Err(Refusal::TooFar {}),
+        }
+    }
+
+    /// The id for something new, and the one after it.
+    fn new_entity(&self) -> Result<(EntityId, u32), Refusal> {
+        let next = self.next_entity.checked_add(1).ok_or(Refusal::NoRoom {})?;
+        Ok((EntityId(self.next_entity), next))
+    }
+
+    /// The player's bag as it would be after `change`.
+    fn bag_with(&self, who: Who, change: impl FnOnce(&mut Bag) -> Result<(), Refusal>) -> Result<Bag, Refusal> {
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
+        change(&mut bag)?;
+        Ok(bag)
+    }
+
+    fn set_bag(&mut self, who: Who, new: Bag) {
+        if let Some(bag) = self.players.bag_mut(who.id) {
+            *bag = new;
+        }
+    }
+
+    /// Changes a factory. The caller has checked that this succeeds; only a forged save,
+    /// in which buildings and factory don't fit together, could make it fail.
+    fn change(&mut self, site: SiteId, change: SiteChange) {
+        if self.factory.change(&self.content, site, &change).is_ok() {
+            self.changes.push((site, self.tick(), change));
+        }
+    }
+
+    fn got(&mut self, who: Who, items: &[Stack]) {
+        let mut sum = BTreeMap::<ItemId, u32>::new();
+        for s in items {
+            let all = sum.entry(s.item).or_default();
+            *all = all.saturating_add(s.amount);
+        }
+        for (item, amount) in sum {
+            self.tell(who.id, Event::GotItems { item, amount });
+        }
+    }
+}

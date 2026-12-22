@@ -1,0 +1,431 @@
+//! Several players do sensible and nonsensical things at random. Whatever they do: no
+//! panic, no item appears or vanishes, a refusal changes nothing, a replay gives the same
+//! world, a save in between makes no difference, and mirrored sites stay equal.
+
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_base::{Pos, Rng, StateHash};
+use ff_content::*;
+use ff_progress::Goal;
+use ff_world::World;
+use std::collections::BTreeMap;
+
+// Two teams have a start site on the test map. The third one finds no place to build.
+const NAMES: [(&str, u16); 7] = [("a", 0), ("b", 0), ("c", 1), ("d", 1), ("e", 0), ("f", 1), ("g", 2)];
+
+fn pick<'a, T>(rng: &mut Rng, list: &'a [T]) -> Option<&'a T> {
+    (!list.is_empty()).then(|| &list[rng.below(list.len() as u64) as usize])
+}
+
+/// Anything at all, with numbers that sometimes mean something.
+fn nonsense(rng: &mut Rng) -> PlayerCommand {
+    let r = rng;
+    let small = |r: &mut Rng| match r.below(8) {
+        0 => u32::MAX,
+        1 => 0,
+        _ => r.below(300) as u32,
+    };
+    let coordinate = |r: &mut Rng| match r.below(10) {
+        0 => i32::MIN,
+        1 => i32::MAX,
+        _ => r.below(300_000) as i32 - 150_000,
+    };
+    let entity = EntityId(small(r));
+    let item = ItemId(small(r) as u16);
+    let amount = small(r);
+    let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
+    let id = small(r) as u16;
+    match r.below(16) {
+        0 => PlayerCommand::Place {
+            kind: BuildKind::Machine { id: MachineId(id) },
+            pos,
+            turn: QuarterTurn::new(r.below(6) as u8),
+        },
+        1 => PlayerCommand::Place { kind: BuildKind::Junction { id: TransportId(id) }, pos, turn: QuarterTurn::new(1) },
+        2 => {
+            PlayerCommand::Place { kind: BuildKind::Structure { id: StructureId(id) }, pos, turn: QuarterTurn::new(2) }
+        }
+        3 => {
+            let (from, to) = (port(entity, r.below(5) as u8), port(EntityId(small(r)), r.below(5) as u8));
+            PlayerCommand::PlaceLine {
+                kind: TransportId(r.below(20) as u16),
+                from,
+                to,
+                via: vec![pos; r.below(40) as usize],
+            }
+        }
+        4 => PlayerCommand::Remove { entity },
+        5 => PlayerCommand::SetRecipe { entity, recipe: (id > 9).then_some(RecipeId(id)) },
+        6 => PlayerCommand::SetSwitch { entity, on: id > 100 },
+        7 => PlayerCommand::Take { entity, item, amount },
+        8 => PlayerCommand::Put { entity, item, amount },
+        9 => PlayerCommand::Mine { deposit: DepositId(id) },
+        10 => PlayerCommand::CraftByHand { recipe: RecipeId(id), times: amount as u16 },
+        11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id), item, amount },
+        12 => PlayerCommand::GiveForStage { item, amount },
+        13 => PlayerCommand::Sell { market: entity, item, amount },
+        14 => PlayerCommand::StopCrafting {},
+        _ => PlayerCommand::Buy { market: entity, item, amount },
+    }
+}
+
+/// Something this player could reasonably want now. `None` when nothing comes to mind.
+fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
+    let c = w.content();
+    let me = w.players().get(id).filter(|p| p.here)?;
+    let team = w.progress().team(me.team)?;
+    let near = |mm| {
+        let mine = w
+            .building()
+            .all()
+            .filter(move |(e, b)| b.team == me.team && w.building().distance(c, *e, me.pos).is_some_and(|d| d <= mm));
+        mine.map(|(e, _)| e).collect::<Vec<EntityId>>()
+    };
+    let conjure = |item: ItemId| {
+        let recipe = c.find_recipe(&format!("~{}", c.item(item)?.id))?;
+        Some(PlayerCommand::CraftByHand { recipe, times: 1 })
+    };
+    // Gives what is there, otherwise gets it first.
+    let give = |goal: Goal, rng: &mut Rng| {
+        let (item, n) = *pick(rng, &w.progress().wants(c, me.team, goal).ok()?)?;
+        let amount = n.min(me.bag.count(item)).min(1 + rng.below(20) as u32);
+        match (amount, goal) {
+            (0, _) => conjure(item),
+            (_, Goal::Unlock(unlock)) => Some(PlayerCommand::GiveForUnlock { unlock, item, amount }),
+            (_, Goal::Stage) => Some(PlayerCommand::GiveForStage { item, amount }),
+            // No command for guild clocks yet.
+            (_, Goal::Clock(_) | Goal::Bonus(..)) => None,
+        }
+    };
+    let slot = |rng: &mut Rng| pick(rng, &me.bag.slots().iter().flatten().copied().collect::<Vec<Stack>>()).copied();
+    let market = |rng: &mut Rng| {
+        let hall = c.find_machine("market_hall");
+        pick(rng, &near(6000).into_iter().filter(|e| machine_of(w, *e) == hall).collect::<Vec<_>>()).copied()
+    };
+
+    let hall = |team: TeamId| {
+        let all = w
+            .building()
+            .all()
+            .filter(move |(e, b)| b.team == team && machine_of(w, *e) == c.find_machine("market_hall"));
+        all.filter_map(|(e, _)| w.building().solid(e)).map(|b| b.low).next()
+    };
+    let place = |kind: BuildKind, rng: &mut Rng| {
+        let (cost, extracts): (&Amounts, &[ResourceId]) = match kind {
+            BuildKind::Machine { id } => (&c.machine(id)?.build_cost, &c.machine(id)?.extracts),
+            BuildKind::Junction { id } => (&c.transport(id)?.build_cost, &[]),
+            BuildKind::Structure { id } => (&c.structure(id)?.build_cost, &[]),
+        };
+        if let Some((item, _)) = cost.iter().find(|(i, n)| me.bag.count(*i) < *n) {
+            return conjure(*item);
+        }
+        let mut around = |v: i32| v + rng.below(24_000) as i32 - 12_000;
+        let (mut x, mut z) = (around(me.pos.x), around(me.pos.z));
+        if !extracts.is_empty() {
+            let fits = w.map().deposits().filter(|(_, d)| extracts.contains(&d.resource));
+            let near = fits.map(|(_, d)| (d.pos.x, d.pos.z));
+            (x, z) = near.min_by_key(|(x, z)| me.pos.distance2(Pos::new(*x, me.pos.y, *z)))?;
+        }
+        let turn = rng.below(4) as u8;
+        let pos = floor(w, size(c, &kind)?, x, z, turn);
+        Some(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })
+    };
+
+    // A full bag goes into a chest.
+    let free = me.bag.slots().iter().filter(|s| s.is_none()).count();
+    if free < 8 && rng.below(2) == 0 {
+        let chest = c.find_machine("chest")?;
+        if let Some(entity) = near(6000).into_iter().rev().find(|e| machine_of(w, *e) == Some(chest)) {
+            return slot(rng).map(|s| PlayerCommand::Put { entity, item: s.item, amount: s.amount });
+        } else if team.may_build_machine(chest) {
+            return place(BuildKind::Machine { id: chest }, rng);
+        }
+    }
+
+    match rng.below(24) {
+        0 => {
+            let mut axis = || Axis::new(rng.below(256) as u8 as i8);
+            let (right, forward) = (axis(), axis());
+            let turn = rng.below(65536) as u16;
+            Some(PlayerCommand::Move { right, forward, turn, jump: rng.below(4) == 0, sprint: false })
+        }
+        // From one place to the next: a deposit of the own site, home, or the market.
+        1 | 2 => {
+            let site = w.map().site_at(me.pos.x, me.pos.z);
+            let deposits = w.map().deposits().filter(|(_, d)| w.map().site_at(d.pos.x, d.pos.z) == site);
+            let places = deposits.map(|(_, d)| d.pos).chain([w.map().start(me.team)]).chain(hall(me.team));
+            let places: Vec<Pos> = places.collect();
+            let to = places[((w.step() / 2000) as usize + (id.0 as usize - 1) * 3) % places.len()];
+            let (dx, dz) = (to.x - me.pos.x, to.z - me.pos.z);
+            let most = dx.abs().max(dz.abs());
+            if most < 5000 {
+                return Some(stand());
+            }
+            let part = |d: i32| Axis::new((i64::from(d) * 127 / i64::from(most)) as i8);
+            Some(PlayerCommand::Move { right: part(dx), forward: part(dz), turn: 0, jump: false, sprint: true })
+        }
+        3 => Some(stand()),
+        4..=6 => {
+            let open: Vec<UnlockId> = (0..c.unlocks.len() as u16).map(UnlockId).collect();
+            let open: Vec<UnlockId> =
+                open.into_iter().filter(|u| w.progress().wants(c, me.team, Goal::Unlock(*u)).is_ok()).collect();
+            give(Goal::Unlock(*pick(rng, &open)?), rng)
+        }
+        7 => give(Goal::Stage, rng),
+        8..=11 => {
+            let machines = (0..c.machines.len() as u16).map(MachineId).filter(|m| team.may_build_machine(*m));
+            let machines = machines.map(|id| BuildKind::Machine { id });
+            let junctions = (0..c.transports.len() as u16).map(TransportId).filter(|t| team.may_build_transport(*t));
+            let junctions = junctions.map(|id| BuildKind::Junction { id });
+            let structures = (0..c.structures.len() as u16).map(StructureId).filter(|s| team.may_build_structure(*s));
+            let structures = structures.map(|id| BuildKind::Structure { id });
+            let all: Vec<BuildKind> = machines.chain(junctions).chain(structures).collect();
+            let market = common::kind(c, "market_hall");
+            if all.contains(&market) && hall(me.team).is_none() {
+                return place(market, rng);
+            }
+            let kind = pick(rng, &all)?.clone();
+            place(kind, rng)
+        }
+        12..=14 => {
+            let lines = (0..c.transports.len() as u16).map(TransportId).filter(|t| {
+                use TransportKind::{Belt, Lift, Shaft};
+                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Shaft)
+            });
+            let (shafts, belts): (Vec<_>, Vec<_>) =
+                lines.partition(|t| c.transport(*t).unwrap().kind == TransportKind::Shaft);
+            let kinds = if rng.below(2) == 0 { shafts } else { belts };
+            let kind = *pick(rng, &kinds)?;
+            let missing = c.transport(kind)?.build_cost.iter().find(|(i, _)| me.bag.count(*i) < 20);
+            if let Some((item, _)) = missing {
+                return conjure(*item);
+            }
+            let shaft = c.transport(kind)?.kind == TransportKind::Shaft;
+            let blocks = near(25_000);
+            let free = |flow: Flow| {
+                let ports = blocks.iter().flat_map(|e| (0..12).map(|p| port(*e, p)));
+                let fits = |p: &PortRef| {
+                    let known = w.building().port(c, *p);
+                    let wanted = if shaft { PortKind::Shaft } else { PortKind::Belt };
+                    known.is_some_and(|k| k.kind == wanted && k.flow == flow) && !w.factory().port_used(*p)
+                };
+                ports.filter(fits).collect::<Vec<PortRef>>()
+            };
+            let (from, to) = (*pick(rng, &free(Flow::Out))?, *pick(rng, &free(Flow::In))?);
+            Some(PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) })
+        }
+        15 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
+        15..=17 => {
+            let crafter =
+                |e: &EntityId| machine_of(w, *e).filter(|m| c.machine(*m).unwrap().kind == MachineKind::Crafter);
+            let entity = *pick(rng, &near(6000).into_iter().filter(|e| crafter(e).is_some()).collect::<Vec<_>>())?;
+            let machine = crafter(&entity)?;
+            let fits = (0..c.recipes.len() as u16)
+                .map(RecipeId)
+                .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
+            Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
+        }
+        18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
+        19 => {
+            let entity = *pick(rng, &near(6000))?;
+            let Stack { item, amount } = *pick(rng, &w.factory().view(c, entity)?.inside)?;
+            Some(PlayerCommand::Take { entity, item, amount: 1 + rng.below(amount.into()) as u32 })
+        }
+        20 | 21 => {
+            // Mostly what a machine can use, otherwise anything anywhere.
+            let useful = |e: EntityId| -> Vec<ItemId> {
+                let recipe = w.factory().view(c, e).and_then(|v| c.recipe(v.recipe?));
+                let fuels = machine_of(w, e).into_iter().flat_map(|m| &c.machine(m).unwrap().fuels).map(|f| f.item);
+                recipe.into_iter().flat_map(|r| &r.inputs).map(|(i, _)| *i).chain(fuels).collect()
+            };
+            let hungry: Vec<EntityId> = near(6000).into_iter().filter(|e| !useful(*e).is_empty()).collect();
+            let entity = match pick(rng, &hungry) {
+                Some(e) if rng.below(5) > 0 => *e,
+                _ => *pick(rng, &near(6000))?,
+            };
+            let item = match pick(rng, &useful(entity)) {
+                Some(item) if me.bag.count(*item) == 0 => return conjure(*item),
+                Some(item) => *item,
+                None => slot(rng)?.item,
+            };
+            let amount = 1 + rng.below(me.bag.count(item).into()) as u32;
+            Some(PlayerCommand::Put { entity, item, amount })
+        }
+        22 => {
+            let (deposit, _) = w.map().deposits().min_by_key(|(_, d)| d.pos.distance2(me.pos))?;
+            Some(PlayerCommand::Mine { deposit })
+        }
+        _ => {
+            let market = market(rng)?;
+            let offers = w.progress().offers(c, me.team, w.tick()).ok()?;
+            match pick(rng, &offers) {
+                Some(offer) if rng.below(3) == 0 => Some(PlayerCommand::Buy { market, item: offer.item, amount: 1 }),
+                _ => slot(rng).map(|s| PlayerCommand::Sell { market, item: s.item, amount: s.amount }),
+            }
+        }
+    }
+}
+
+fn from_server(w: &World, rng: &mut Rng) -> Command {
+    let (name, team) = *pick(rng, &NAMES).unwrap();
+    match rng.below(6) {
+        0 => started(w.epoch() + rng.below(3) as u32),
+        1 | 2 => leave(PlayerId(1 + rng.below(8) as u32)),
+        _ => join(name, if rng.below(4) == 0 { 9 } else { team }),
+    }
+}
+
+/// `Place`, `Join` and so on.
+fn name_of(command: &Command) -> String {
+    let text = match command {
+        Command::Player { command, .. } => format!("{command:?}"),
+        Command::Server { command } => format!("{command:?}"),
+    };
+    text.split([' ', '{']).next().unwrap().to_string()
+}
+
+fn hash(w: &World) -> StateHash {
+    let bytes: Vec<u8> = w.sections().into_iter().flat_map(|s| s.bytes).collect();
+    StateHash::of(&bytes)
+}
+
+struct Played {
+    /// Every command with the step at which it came, and its answer.
+    log: Vec<(u64, Command, Result<Option<PlayerId>, Refusal>)>,
+    /// The state after so many commands and steps, now and then.
+    hashes: BTreeMap<(usize, u64), StateHash>,
+    done: BTreeMap<String, u32>,
+    refused: BTreeMap<String, u32>,
+    end: World,
+}
+
+fn play(seed: u64, commands: usize) -> Played {
+    let mut rng = Rng::new(seed, "players");
+    let mut w = world(easy_content(false));
+    let mut mirror = Mirror::new(&w);
+    let mut p = Played {
+        log: vec![],
+        hashes: BTreeMap::new(),
+        done: BTreeMap::new(),
+        refused: BTreeMap::new(),
+        end: w.clone(),
+    };
+    let first = NAMES.iter().map(|(name, team)| join(name, *team));
+    let mut waiting: Vec<Command> = std::iter::once(started(1)).chain(first).rev().collect();
+    let mut changes = vec![];
+    while p.log.len() < commands {
+        let command = waiting.pop().or_else(|| match rng.below(400) {
+            0 => Some(from_server(&w, &mut rng)),
+            1..=60 => {
+                let player = PlayerId(1 + rng.below(8) as u32);
+                Some(Command::Player { player, command: nonsense(&mut rng) })
+            }
+            _ => {
+                let player = PlayerId(1 + rng.below(7) as u32);
+                match w.players().get(player) {
+                    Some(p) if !p.here => Some(join(&p.name, 0)),
+                    _ => sensible(&w, player, &mut rng).map(|command| Command::Player { player, command }),
+                }
+            }
+        });
+        if let Some(command) = command {
+            // Looking at the whole state twice is slow, so not every refusal is looked at.
+            let before = p.log.len().is_multiple_of(4).then(|| w.sections());
+            let answer = w.apply(&command);
+            match (&answer, before) {
+                (Ok(_), _) => *p.done.entry(name_of(&command)).or_default() += 1,
+                (Err(why), before) => {
+                    *p.refused.entry(format!("{} {why:?}", name_of(&command))).or_default() += 1;
+                    let same = before.is_none_or(|before| w.sections() == before);
+                    assert!(same, "{command:?} was refused, but changed something");
+                }
+            }
+            p.log.push((w.step(), command, answer));
+        }
+        if rng.below(3) == 0 {
+            for _ in 0..rng.below(12) {
+                w.advance();
+            }
+        }
+        changes.extend(w.take_changes());
+        if rng.below(100) == 0 {
+            mirror.follow(&w, std::mem::take(&mut changes));
+            assert_eq!(w.imbalance(), [], "after {} commands", p.log.len());
+            p.hashes.insert((p.log.len(), w.step()), hash(&w));
+        }
+    }
+    p.end = w;
+    p
+}
+
+/// Does the same again. Saves and loads now and then when asked to.
+fn again(p: &Played, saves: Option<u64>) -> World {
+    let mut w = world(easy_content(false));
+    let mut rng = saves.map(|seed| Rng::new(seed, "saves"));
+    for (n, (step, command, answer)) in p.log.iter().enumerate() {
+        loop {
+            let expected = p.hashes.get(&(n, w.step()));
+            assert!(expected.is_none_or(|h| *h == hash(&w)), "differs after {n} commands");
+            if w.step() == *step {
+                break;
+            }
+            w.advance();
+        }
+        if rng.as_mut().is_some_and(|r| r.below(150) == 0) {
+            let saved = w.sections();
+            w = loaded(&w, &saved).unwrap();
+            assert!(w.sections() == saved);
+        }
+        assert_eq!(&w.apply(command), answer, "{command:?}");
+    }
+    while w.step() < p.end.step() {
+        w.advance();
+    }
+    assert_eq!(w.imbalance(), []);
+    w
+}
+
+/// Gives back what machines have extracted, made, used and burnt.
+fn check(seed: u64, commands: usize) -> [u64; 4] {
+    let p = play(seed, commands);
+    let good: u32 = p.done.values().sum();
+    println!(
+        "seed {seed}: {} commands, {good} done, {} steps, {} built things at the end\n{:?}\n{:?}",
+        p.log.len(),
+        p.end.step(),
+        p.end.building().all().count(),
+        p.done,
+        p.refused
+    );
+    assert_eq!(p.done.len(), 18, "some command was never carried out");
+    let flows = p.end.factory().flows().values();
+    let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
+    println!("extracted, made, used and burnt by machines: {sum:?}");
+    let end = p.end.sections();
+    assert!(again(&p, None).sections() == end, "a replay ends differently");
+    assert!(again(&p, Some(seed)).sections() == end, "saving and loading made a difference");
+    sum
+}
+
+#[test]
+fn whatever_players_do() {
+    // A seed with which every kind of machine work happens. Not every one has all of it.
+    let worked = check(15, 30_000);
+    assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
+}
+
+#[test]
+fn whatever_other_players_do() {
+    check(2, 30_000);
+}
+
+/// More of the same: cargo test -p ff-world --release --test random -- --ignored --nocapture
+#[test]
+#[ignore = "takes a minute"]
+fn whatever_many_players_do() {
+    for seed in 10..15 {
+        check(seed, 50_000);
+    }
+}

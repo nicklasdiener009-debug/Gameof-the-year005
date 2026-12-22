@@ -17,7 +17,7 @@ struct One {
 impl One {
     fn at(x: i32, y: i32, z: i32) -> Self {
         let mut p = Players::new();
-        let id = p.join("Al", TeamId(0), Pos::new(x, y, z)).unwrap();
+        let id = p.join("Al", TeamId(0), Pos::new(x, y, z), 4).unwrap();
         Self { p, id, c: content() }
     }
     fn go(&mut self, input: Input, steps: u32, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
@@ -175,7 +175,7 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
     let mut p = Players::new();
     for i in 0..36 {
         let mut any = || rng.below(80_000) as i32;
-        p.join(&format!("P{i}"), TeamId(i / 4), Pos::new(any(), 0, any())).unwrap();
+        p.join(&format!("P{i}"), TeamId(i / 4), Pos::new(any(), 0, any()), 4).unwrap();
     }
     for step in 0..steps {
         for i in 0..36 {

@@ -94,12 +94,13 @@ class Line:
         self.rng = dice(seed, connection, direction)
         self.losing = False
         self.free_at = 0.0       # when the line has sent everything before
-        self.stats = {"packets": 0, "lost": 0, "cut": 0, "queue_full": 0, "repeated": 0}
+        self.stats = {"packets": 0, "bytes": 0, "lost": 0, "cut": 0, "queue_full": 0, "repeated": 0}
 
     def send(self, t, size):
         """Packet of `size` bytes handed in at second t: the seconds at which it arrives (0, 1 or 2)."""
         p, s = self.p, self.stats
         s["packets"] += 1
+        s["bytes"] += size
         # Always roll the same number of dice, so that one packet's fate never shifts the next one's.
         chance, again, wobble, wobble2 = (self.rng.random() for _ in range(4))
         if p.loss:
@@ -144,7 +145,7 @@ class Connection:
 
     async def open(self):
         self.socket, _ = await self.relay.loop.create_datagram_endpoint(
-            lambda: ServerSide(self), remote_addr=self.relay.server)
+            lambda: ServerSide(self), remote_addr=self.relay.server, local_addr=self.relay.home(self.number))
         self.ports_used += 1
 
     async def up(self, data):
@@ -188,11 +189,15 @@ class ServerSide(asyncio.DatagramProtocol):
 
 
 class Relay(asyncio.DatagramProtocol):
-    def __init__(self, server, profile, seed, idle_s=600):
-        self.server, self.profile, self.seed, self.idle_s = server, profile, seed, idle_s
+    def __init__(self, server, profile, seed, idle_s=600, homes=0):
+        self.server, self.profile, self.seed, self.idle_s, self.homes = server, profile, seed, idle_s, homes
         self.connections, self.count, self.closed = {}, 0, False
         self.outside = self.loop = None
         self.finished = []       # totals of connections that were forgotten
+
+    def home(self, number):
+        """The address the server sees: with `homes`, as if every player lived somewhere else."""
+        return (f"127.{self.homes}.{number // 250 % 250}.{1 + number % 250}", 0) if self.homes else None
 
     async def start(self, listen):
         self.loop = asyncio.get_running_loop()
@@ -245,7 +250,7 @@ def address(text):
 
 
 async def run(o, profile):
-    relay = Relay(o.server, profile, o.seed)
+    relay = Relay(o.server, profile, o.seed, homes=o.homes)
     host, port = (await relay.start(o.listen))[:2]
     print(f"ready on {host}:{port}, to {o.server[0]}:{o.server[1]}, seed {o.seed}, {profile}", flush=True)
     try:
@@ -262,6 +267,8 @@ def main():
     ap.add_argument("--profile", required=True, help="a name from profiles.json")
     ap.add_argument("--profiles", default=Path(__file__).with_name("profiles.json"))
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--homes", type=int, default=0, choices=range(256), metavar="1-255",
+                    help="the server sees each connection from an address of its own, 127.THIS.x.y (Linux and Windows)")
     ap.add_argument("--seconds", type=float, help="stop by itself after this time")
     o = ap.parse_args()
     try:

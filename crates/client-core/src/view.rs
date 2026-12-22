@@ -10,7 +10,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
 use ff_hands::What;
-use ff_protocol::{Moving, TeamNews};
+use ff_protocol::{JoinCode, Moving, TeamNews};
 use ff_terrain::Map;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -57,6 +57,11 @@ pub enum Note {
         number: u32,
         why: Refusal,
     },
+    /// Nobody can say whether the wish with this number was carried out: the same player
+    /// has played from another place meanwhile. It is not tried again.
+    NotKnown {
+        number: u32,
+    },
     Event(Event),
 }
 
@@ -80,6 +85,7 @@ pub struct Me {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Other {
     pub player: PlayerId,
+    pub team: TeamId,
     pub feet: [f64; 3],
     pub turn: u16,
     pub moving: Moving,
@@ -103,7 +109,9 @@ pub struct View {
     pub unlocks: Option<BTreeSet<UnlockId>>,
     /// Coins, stage, deliveries and offers of the team.
     pub progress: TeamNews,
-    /// Counts the changes of `unlocks` and `progress`.
+    /// Lets others into the team. Empty before the server has let us in, and without one.
+    pub join_code: JoinCode,
+    /// Counts the changes of `unlocks`, `progress` and `join_code`.
     pub learned: u64,
     pub notes: Vec<Note>,
 }
@@ -124,6 +132,7 @@ impl View {
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
+            join_code: JoinCode::default(),
             learned: 0,
             notes: vec![],
         }
@@ -199,6 +208,11 @@ impl View {
 
     pub fn team_news(&mut self, news: TeamNews) {
         self.progress = news;
+        self.learned += 1;
+    }
+
+    pub fn join_code(&mut self, code: JoinCode) {
+        self.join_code = code;
         self.learned += 1;
     }
 

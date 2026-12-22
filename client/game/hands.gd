@@ -22,6 +22,7 @@ const WHY := {
 	"too_steep": "Too steep", "not_enough_items": "Not enough materials", "not_unlocked": "Not discovered yet",
 	"turns_back": "It would run back over itself",
 	"not_possible_here": "Needs something to stand on", "not_yours": "Belongs to another team",
+	"too_many_sites": "Your team has all the sites it may have",
 }
 
 ## Longer than this and letting go of the key ends taking away; a short press keeps it on.

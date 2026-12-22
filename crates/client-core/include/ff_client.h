@@ -44,6 +44,9 @@ typedef struct FfOpen {
     const uint8_t *map; /* the bytes of a map pack, the same as the server's; only read during
                          * ff_open. NULL for a small made-up land */
     size_t map_size;
+    const char *code; /* only for a new player in a team that has members already: one of them reads
+                       * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
+                       * Else NULL */
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -102,6 +105,7 @@ enum {
     FF_NO_SUCH_THING = 1, FF_TOO_FAR = 2, FF_NOT_YOURS = 3, FF_NOT_UNLOCKED = 4, FF_NOT_ENOUGH_ITEMS = 5,
     FF_NO_ROOM = 6, FF_BLOCKED = 7, FF_PORT_TAKEN = 8, FF_WRONG_PORT = 9, FF_TOO_LONG = 10, FF_TOO_STEEP = 11,
     FF_ACROSS_SITES = 12, FF_NOT_POSSIBLE_HERE = 13, FF_BUSY = 14, FF_NOT_IN_GAME = 15, FF_INVALID = 16,
+    FF_TOO_MANY_SITES = 17,
     FF_TURNS_BACK = 100, /* only FfLook: the line would run back over itself */
     FF_BAD_CALL = -1 /* a NULL handle, a wrong size, or a mistake inside the library */
 };
@@ -125,7 +129,7 @@ typedef struct FfBody {
     uint32_t player;
     uint32_t turn;
     uint32_t moving;
-    uint32_t reserved;
+    uint32_t team;
     FfPoint feet;
 } FfBody;
 
@@ -153,7 +157,9 @@ enum {
     FF_CRAFTED = 8,   /* item, amount */
     FF_UNLOCKED = 9,  /* item (the number of the unlock) */
     FF_STAGE_REACHED = 10, /* item (the number of the stage) */
-    FF_FINISHED = 11
+    FF_FINISHED = 11,
+    FF_NOT_KNOWN = 12 /* number: nobody can say whether it was done, because the same player has
+                       * played from another place meanwhile. It is not tried again */
 };
 
 typedef struct FfNote {
@@ -199,6 +205,8 @@ typedef struct FfTeam {
     size_t begun_count;
     const FfOffer *offers;
     size_t offer_count;
+    const char *join_code; /* 8 letters that let others into the team, to show and to read out; NULL
+                            * without a server, and until it has let us in */
 } FfTeam;
 
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
@@ -586,8 +594,8 @@ FfClient *ff_open(uint32_t version, const FfOpen *how, char *why, size_t why_siz
 /* Says goodbye and frees the handle. Everything it gave out is invalid afterwards. */
 void ff_close(FfClient *client);
 
-/* Queues a wish. Gives the number that FF_DONE or FF_REFUSED will carry; 0 for FF_MOVE
- * and for a wish that can't be read. */
+/* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
+ * FF_MOVE and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
 /* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
  * something to build the cost is also there when it is refused, if it is known. */

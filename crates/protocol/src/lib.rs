@@ -9,13 +9,15 @@
 //! limits of its lists. Whether a wish is allowed in the game is the world's decision.
 
 mod client;
+mod code;
 mod inbox;
 mod kinds;
 mod opening;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Token, LAST_MOVES, MOST_COMMANDS};
+pub use client::{ClientMessage, Move, Numbered, Token, LAST_MOVES, MOST_COMMANDS};
+pub use code::JoinCode;
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use opening::{NotOurs, Opening, Reply};
@@ -25,7 +27,7 @@ pub use server::{
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 1;
+pub const PROTOCOL: u16 = 2;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;
