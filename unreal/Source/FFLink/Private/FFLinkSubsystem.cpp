@@ -46,6 +46,19 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		Wrong = UTF8_TO_TCHAR(Why);
 		UE_LOG(LogFFLink, Error, TEXT("The game doesn't start: %s"), *Wrong);
+		return;
+	}
+	FString Prepared, Steps;
+	if (FParse::Value(Options, TEXT("FFPrepare="), Prepared))
+	{
+		if (!FFileHelper::LoadFileToString(Steps, *Prepared))
+		{
+			UE_LOG(LogFFLink, Error, TEXT("%s can't be read."), *Prepared);
+		}
+		else if (Lib.prepare(Running, TCHAR_TO_UTF8(*Steps), Why, sizeof(Why)) != FF_OK)
+		{
+			UE_LOG(LogFFLink, Error, TEXT("Not everything of %s was built: %s"), *Prepared, UTF8_TO_TCHAR(Why));
+		}
 	}
 }
 

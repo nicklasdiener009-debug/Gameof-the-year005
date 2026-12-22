@@ -451,7 +451,11 @@ pub unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mu
 }
 
 /// Copies as much as fits, and always ends with a zero.
-unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
+///
+/// # Safety
+/// There are `size` bytes at `to`, or it is null.
+#[doc(hidden)]
+pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
     if to.is_null() || size == 0 {
         return;
     }

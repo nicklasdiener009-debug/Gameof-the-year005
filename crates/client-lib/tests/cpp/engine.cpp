@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
     FETCH(ff_find);
     FETCH(ff_height);
     FETCH(ff_send);
+    FETCH(ff_prepare);
     FETCH(ff_draw_models);
     FETCH(ff_draw);
     FETCH(ff_draw_raise);
@@ -60,6 +61,9 @@ int main(int argc, char **argv) {
     CHECK(ffm_open_game(FFM_VERSION + 1, game) == nullptr && ffm_open_game(FFM_VERSION, nullptr) == nullptr);
     FfmMenus *menus = ffm_open_game(FFM_VERSION, game);
     CHECK(menus != nullptr);
+
+    CHECK(ff_prepare(nullptr, "{}", nullptr, 0) == FF_BAD_CALL);
+    CHECK(ff_prepare(game, "{}", why, sizeof why) == FF_BAD_CALL && why[0] != 0);
 
     CHECK(ff_draw(game) == nullptr && ff_draw_models(game, "what") == FF_BAD_CALL);
     CHECK(ff_draw_models(game, "model belt_1\nmodel chest\n") == FF_OK);
