@@ -134,6 +134,10 @@ impl Offline {
                 }
                 (site, SiteChange::KeyPart { entity, inside: true })
             }
+            PlayerCommand::SetPart { machine, slot, item } => {
+                let (site, entity) = one(view, machine)?;
+                (site, SiteChange::SetPart { entity, slot, item })
+            }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
                 return Ok(());
