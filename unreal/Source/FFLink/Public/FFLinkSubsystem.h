@@ -7,12 +7,36 @@
 FFLINK_API DECLARE_LOG_CATEGORY_EXTERN(LogFFLink, Log, All);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnFrame, const FfFrame&);
 
+/// A way into a world. Without a server it is a land of its own.
+struct FFLINK_API FFFWayIn
+{
+	/// "host:port#fingerprint", as the server prints it.
+	FString Server;
+	FString Name = TEXT("player");
+	/// A secret of at least 16 letters that proves who the player is.
+	FString Token;
+	/// Of a team that has members already. Only for a new player.
+	FString Code;
+	uint32 Team = 0;
+	/// Files: a map pack, the same as the server's, and what stands there from the beginning.
+	FString Map;
+	FString Prepared;
+	/// Only the picture behind the main menu: nobody is there.
+	bool bMenu = false;
+
+	static FFFWayIn FromCommandLine();
+	/// The same land with the factory of Data/menu.json.
+	static FFFWayIn Menu();
+};
+
 /// The running game: opens it, lets its time pass once a frame, and tells everyone who draws.
 ///
 /// Options on the command line, all may be left out; without a server it is a land of its own:
 ///     -FFServer=host:port#fingerprint -FFName=Ada -FFTeam=0 -FFToken=... -FFCode=...
 ///     -FFMap=file     a map pack, the same as the server's; without it a small made-up land
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
+///     -FFMenu         begins with the main menu. A finished game, without the editor, does so by itself
+///                     unless there is a server or -FFPlay.
 UCLASS()
 class FFLINK_API UFFLinkSubsystem : public UGameInstanceSubsystem
 {
@@ -21,6 +45,19 @@ class FFLINK_API UFFLinkSubsystem : public UGameInstanceSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+
+	/// Opens the game anew. The game mode calls it for each level, before anything is there that asks for the game
+	/// and after everything of the last level is gone.
+	void Begin();
+
+	/// Leaves this game and goes there: the level starts again, and with it everything that draws.
+	void Enter(const FFFWayIn& There);
+
+	/// The main menu is in front, and nobody walks here.
+	bool IsMenu() const { return In.bMenu; }
+
+	/// For the menus of the start; null when there was never a main menu.
+	FfStart* Starting() const { return Start; }
 
 	/// Called by the player's controller, once a frame and by nobody else.
 	void Advance(double Seconds);
@@ -41,6 +78,14 @@ public:
 	FFFOnFrame OnFrame;
 
 private:
+	void Close();
+
+	FFFWayIn In;
+	/// The worlds of the player and the way into one, from the first main menu to the end.
+	FfStart* Start = nullptr;
+	/// A game the main menu gave, until the level has started again for it.
+	FfClient* Entering = nullptr;
+	bool bFromMenu = false;
 	FFFLibrary Lib;
 	FfClient* Running = nullptr;
 	FString Wrong;

@@ -3,6 +3,7 @@
 #include "FFAct.h"
 #include "FFHands.h"
 #include "FFWalk.h"
+#include "FFWatch.h"
 #include "GameFramework/PlayerController.h"
 #include "FFPlayerController.generated.h"
 
@@ -44,6 +45,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
 ///     -FFWalkFile=file      another path than Data/walk.json
 ///     -FFPictures=folder    with it: only save its fixed moments
+///     -FFWatchFor=seconds   behind the main menu: then quit
 ///     -FFAct[=file]         the player does by itself what Data/act.json says, then quit; no input
 UCLASS()
 class FFPLAYER_API AFFPlayerController : public APlayerController
@@ -81,6 +83,7 @@ private:
 	/// Eyes and hands, where the library says they are now.
 	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
 	void FollowWalk(double DeltaTime);
+	void FollowWatch(const UFFLinkSubsystem& Game, double Seconds);
 	/// Everything has been loaded and seen once, or it took too long.
 	bool IsLoaded();
 	FFFWish FromAct(double Seconds);
@@ -99,6 +102,12 @@ private:
 	bool bWalking = false;
 	FFFWalk Walk;
 	double WalkTime = 0.0;
+	/// Behind the main menu nobody walks, and no key does anything.
+	bool bWatching = false;
+	FFFWatch Watch;
+	double WatchTime = 0.0;
+	/// Seconds until it quits by itself, for a film. 0: never.
+	float WatchFor = 0.f;
 	bool bActing = false;
 	FFFAct Script;
 	double ActTime = 0.0;

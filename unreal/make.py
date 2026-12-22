@@ -13,6 +13,7 @@ Steps:
     assets    materials, meshes and levels, with every area's script in Make/
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
+    menu      the main menu with its factory behind it; --map=FILE for real land, --out=FOLDER films it
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
               --fast takes them as the game itself draws, to see how long a picture takes;
@@ -468,12 +469,23 @@ def play():
     game()
 
 
+def menu():
+    """The main menu with its factory behind it. --map=FILE for real land, --out=FOLDER films it."""
+    given = {w.split("=", 1)[0] for w in sys.argv[1:]}
+    land = [f"-FFMap={said('map')}"] if "--map" in given else []
+    if "--out" not in given:
+        game(settings(), "-FFMenu", *land)
+        return
+    script = HERE / "Data/menu.json"
+    film(script, "-FFMenu", f"-FFWatchFor={json.loads(script.read_text('utf-8'))['seconds']}", *land)
+
+
 def open_editor():
     run(editor(), PROJECT, *cache())
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "menu": menu, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
