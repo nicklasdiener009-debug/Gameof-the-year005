@@ -1,6 +1,7 @@
 """Runs the scripts of every area inside Unreal's editor, in this order. Called by unreal/make.py.
 
 An area adds its file here: unreal/Make/<area>.py with a function make().
+Effects come last: nothing is built on them, so a fault in them stops no other area.
 """
 import importlib
 import os
@@ -11,7 +12,7 @@ import traceback
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AREAS = ["style", "player", "yard", "effects", "factory", "world", "brook", "fighters"]
+AREAS = ["style", "player", "yard", "factory", "world", "brook", "fighters", "effects"]
 
 sys.path.insert(0, HERE)
 # Unreal does not hand on the exit code everywhere, so the result is left in a file.
