@@ -232,7 +232,7 @@ A line leaves `open` once and never changes again. A known id with other content
 
 **Restoring an old backup of a home world** is an operator's action. For each trip the backup does not know, in order: remove what was brought, add what came home. For trips it hosted: remove what visitors took out, add what they left. What does not match is listed.
 
-**The ledger itself** (`crates/ledger/`) writes every change to two disks on different machines before it answers. Both copies are the same file; each entry proves everything before it. After a crash the copy that is behind is completed, one entry that nobody heard of is cut off, and anything worse is refused and waits for an operator. After a failed write it answers nobody until it is opened again. If it cannot be reached, nobody can cross; players inside keep playing, those who got out wait in the outbox, and no round is deleted before all its trips are settled. It keeps lines for as long as the oldest backup of any world that took part, and at least 90 days.
+**The ledger itself** (`crates/ledger/`) writes every change to two disks on different machines before it answers. Both copies are the same file; each entry proves everything before it. After a crash the copy that is behind is completed, one entry that nobody heard of is cut off, and anything worse is refused and waits for an operator. After a failed write it answers nobody until it is opened again. If it cannot be reached, nobody can cross; players inside keep playing, those who got out wait in the outbox, and no round is deleted before all its trips are settled. Before it is deleted a round is shut in the ledger, which opens no trip to it from then on and says how many are still open. Without that, a trip whose opening came late would wait for a round that is gone. It keeps lines for as long as the oldest backup of any world that took part, and at least 90 days.
 
 **Who may do what.** Every server has its own key. Only the home of a trip may open it, only its host may cancel or close it, only an operator may void it. This holds as long as all servers in the network are ours. A world that a player runs on their own computer can't take part in trips.
 
@@ -280,7 +280,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 | To | Message | Answer |
 |---|---|---|
-| ledger | Open {trip, player, host, items, content hash}, Cancel {trip}, HandOver {epoch, number, from, to or host, items}, Close {trip, items}, Void {host} (operator) | the line as it now stands, or for a hand-over yes or no; a refusal: unknown, not yours, ended otherwise or other contents, too old, invalid, host lost (`crates/protocol/src/ledger.rs`) |
+| ledger | Open {trip, player, host, items, content hash}, Cancel {trip}, HandOver {epoch, number, from, to or host, items}, Close {trip, items}, Shut {} (nobody comes here any more), Void {host} (operator) | the line as it now stands, or for a hand-over yes or no; a refusal: unknown, not yours, ended otherwise or other contents, too old, invalid, host lost (`crates/protocol/src/ledger.rs`) |
 | ledger | Get {trip}, ListFor {world, since} | lines |
 | lobby | Teams {hour, list}, Confirm {match}, Queue {size, group, content hash}, Unqueue | match, round address, or "nobody found" |
 

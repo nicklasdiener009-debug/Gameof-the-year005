@@ -27,7 +27,8 @@ wire_struct! {
         /// The lines as they are from now on.
         pub lines: Vec<Line>,
         pub last: Option<Last>,
-        pub lost: Option<u64>,
+        /// No trip goes to this host any more.
+        pub shut: Option<u64>,
     }
 }
 
@@ -38,7 +39,7 @@ pub struct Book {
     /// Which line changed when, for `ListFor`.
     changes: BTreeMap<u64, TripId>,
     last: BTreeMap<u64, Last>,
-    lost: BTreeSet<u64>,
+    shut: BTreeSet<u64>,
     /// The number of the newest change.
     changed: u64,
 }
@@ -92,7 +93,7 @@ impl Book {
         if let Some(last) = change.last {
             self.last.insert(last.host, last);
         }
-        self.lost.extend(change.lost);
+        self.shut.extend(change.shut);
     }
 
     pub fn line(&self, trip: TripId) -> Option<&Line> {
@@ -132,6 +133,7 @@ impl Book {
                 let own = later.filter(|l| l.trip.home == world || l.host == world);
                 Ok((LedgerAnswer::Lines { lines: own.take(MOST_LINES).cloned().collect() }, None))
             }
+            LedgerRequest::Shut {} => Ok(self.shut(world)),
             LedgerRequest::Void { .. } => Err(LedgerNo::NotYours {}),
         }
     }
@@ -149,7 +151,7 @@ impl Book {
     fn now(&self, line: Line) -> Done {
         let lines = self.numbered(vec![line]);
         let line = lines[0].clone();
-        Ok((LedgerAnswer::Now { line }, Some(Change { lines, last: None, lost: None })))
+        Ok((LedgerAnswer::Now { line }, Some(Change { lines, last: None, shut: None })))
     }
 
     fn open(&self, world: u64, trip: TripId, player: &str, host: u64, content: [u8; 32], goods: &NamedGoods) -> Done {
@@ -163,7 +165,7 @@ impl Book {
         if host == world || player.is_empty() || player.len() > LONGEST_NAME_BYTES || !fits(goods) {
             return Err(LedgerNo::Invalid {});
         }
-        if self.lost.contains(&host) {
+        if self.shut.contains(&host) {
             return Err(LedgerNo::HostGone {});
         }
         let (brought, owns) = (goods.clone(), goods.clone());
@@ -206,7 +208,7 @@ impl Book {
         let yes = moved.is_some();
         let lines = self.numbered(moved.unwrap_or_default());
         let last = Some(Last { host: world, name, yes });
-        Ok((LedgerAnswer::HandedOver { name, yes }, Some(Change { lines, last, lost: None })))
+        Ok((LedgerAnswer::HandedOver { name, yes }, Some(Change { lines, last, shut: None })))
     }
 
     /// The lines after the hand-over, or `None` when it can't be: a trip has ended, or the
@@ -222,14 +224,23 @@ impl Book {
         Some(lines)
     }
 
+    fn open_to(&self, host: u64) -> impl Iterator<Item = &Line> {
+        self.lines.values().filter(move |l| l.host == host && l.state == LineState::Open {})
+    }
+
+    fn shut(&self, host: u64) -> (LedgerAnswer, Option<Change>) {
+        let open = u32::try_from(self.open_to(host).count()).unwrap_or(u32::MAX);
+        let change = Change { lines: Vec::new(), last: None, shut: Some(host) };
+        (LedgerAnswer::Shut { open }, (!self.shut.contains(&host)).then_some(change))
+    }
+
     /// Every open trip to this host gets back what it still owns. Nothing goes there again.
     fn void(&self, host: u64) -> (LedgerAnswer, Option<Change>) {
-        let open = |l: &&Line| l.host == host && l.state == LineState::Open {};
         let void = |l: &Line| Line { state: LineState::Void {}, ..l.clone() };
-        let lines = self.numbered(self.lines.values().filter(open).map(void).collect());
+        let lines = self.numbered(self.open_to(host).map(void).collect());
         let trips = u32::try_from(lines.len()).unwrap_or(u32::MAX);
-        let new = !self.lost.contains(&host);
-        let change = (new || trips > 0).then_some(Change { lines, last: None, lost: Some(host) });
+        let new = !self.shut.contains(&host);
+        let change = (new || trips > 0).then_some(Change { lines, last: None, shut: Some(host) });
         (LedgerAnswer::Voided { trips }, change)
     }
 }

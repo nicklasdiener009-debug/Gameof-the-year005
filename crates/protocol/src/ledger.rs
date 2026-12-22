@@ -30,6 +30,9 @@ wire_enum! {
         6 ListFor { since: u64 },
         /// Only from an operator: the machine of this world is gone for good.
         7 Void { host: u64 },
+        /// From the host: nobody comes here any more. A round is deleted only after this, or
+        /// a trip that is opened late would wait for it for ever.
+        8 Shut {},
     }
 }
 
@@ -80,6 +83,8 @@ wire_enum! {
         3 Lines { lines: Vec<Line> },
         4 Voided { trips: u32 },
         5 No { why: LedgerNo },
+        /// The host opens to nobody new. So many trips are still open to it.
+        6 Shut { open: u32 },
     }
 }
 
@@ -95,7 +100,8 @@ wire_enum! {
         4 TooOld {},
         /// Too long, too much, or a trip to where it comes from.
         5 Invalid {},
-        /// That host is lost for good.
+        /// That host takes nobody any more, or is lost for good. This trip was never opened
+        /// and never will be.
         6 HostGone {},
     }
 }

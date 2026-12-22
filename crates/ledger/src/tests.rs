@@ -243,6 +243,18 @@ fn a_lost_host_gives_back_what_its_guests_still_own() {
 }
 
 #[test]
+fn a_host_that_shuts_gets_nobody_new() {
+    let mut desk = Desk::new();
+    let t = trip(HOME, 1);
+    desk.line(HOME, &open(t, &[]));
+    assert_eq!(desk.ask(HOST, &LedgerRequest::Shut {}), LedgerAnswer::Shut { open: 1 });
+    assert_eq!(desk.no(HOME, &open(trip(HOME, 2), &[])), LedgerNo::HostGone {});
+    desk.line(HOME, &open(t, &[]));
+    desk.line(HOST, &close(t, &[]));
+    assert_eq!(desk.ask(HOST, &LedgerRequest::Shut {}), LedgerAnswer::Shut { open: 0 });
+}
+
+#[test]
 fn a_world_gets_every_later_change_and_only_its_own() {
     let mut desk = Desk::new();
     for n in 1..=250 {
