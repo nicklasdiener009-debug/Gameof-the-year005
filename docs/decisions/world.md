@@ -34,6 +34,12 @@
 
 **2026-12-22, the great wood is great.** Its trees are 1.6 times as tall and half as many, or no light reaches the ground.
 
+**2026-12-22, a site belongs to the first team that puts a machine, junction or line there,** until the last such thing is gone. Before, a stranger's chest on a site was enough to take the picture of the factory away from its owners. Walls and floors claim nothing, and anybody may put them anywhere. Whose site it is follows from what stands there, so it is not saved, and a save with two teams on one site is refused. A line must not lead over the site of another team either; one that was there before that team came stays.
+
+**2026-12-22, only an empty start site can lapse.** A site where something of its team stands stays theirs, however long nothing works there: otherwise two teams would share it, and somebody would see into the other's chests. So the 24 hours matter only where nothing stands, and that is the start site. It is kept that long after a machine last worked there, or after the team began. Then anybody may build there, the old team too. The last tick with a working machine, looked for every 10 s, is in the save. For a team that nobody has joined yet, its place is kept. Not solved: one chest holds a site for ever. Other way: let what stands idle be taken down by others, which is a rule for raids.
+
+**2026-12-22, five sites a team, the start among them.** `sites_per_team` and `site_lapse_hours` are balance numbers. Once an empty start has lapsed it doesn't count any more.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

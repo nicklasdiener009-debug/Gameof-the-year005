@@ -1,5 +1,5 @@
 use crate::kinds::{messages, rising, split, HEAD};
-use crate::{LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
+use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 
@@ -13,14 +13,17 @@ messages! {
     /// From client to server. Nothing in here is believed, it is only what somebody wants.
     pub enum ClientMessage {
         /// The first after the opening. The server decides whether name, team and token
-        /// belong together.
-        1 Hello { name: String, team: TeamId, token: Token } Reliable 1024;
+        /// belong together. `run` is a random number that this program made when it started:
+        /// two programs of one player must not take each other's answers for their own.
+        /// `code` is for a new player in a team that has members already, else empty.
+        1 Hello { name: String, team: TeamId, token: Token, run: u64, code: JoinCode } Reliable 1024;
         /// Wishes, each with its number. The numbers of a player rise by one, across all
         /// connections: the first new one comes after `Welcome::done`. Whoever comes back
-        /// repeats everything that was not answered, with the same numbers. A number that
-        /// was carried out before gets its old answer and is not carried out again.
+        /// repeats everything that was not answered, with the same numbers, if
+        /// `Welcome::same_run`. A number that was carried out before gets its old answer
+        /// and is not carried out again.
         /// `PlayerCommand::Move` is refused here: it goes through `Moves`.
-        2 Commands { list: Vec<(u32, PlayerCommand)> } Reliable 32 * 1024;
+        2 Commands { list: Vec<Numbered> } Reliable 32 * 1024;
         /// The last few movement inputs, oldest first. See `MoveInbox`.
         3 Moves { list: Vec<Move> } Lossy 128;
         /// "My copy of this site differs."
@@ -29,6 +32,17 @@ messages! {
         5 Ping { id: u64 } Lossy 16;
         /// I leave.
         6 Bye {} Reliable 1;
+    }
+}
+
+wire_struct! {
+    pub struct Numbered {
+        pub number: u32,
+        /// The number of the last movement of this connection that the player had made
+        /// before, 0 for none. The two channels don't keep each other's order, so the
+        /// server waits for that movement, but only for a moment.
+        pub after: u32,
+        pub command: PlayerCommand,
     }
 }
 
@@ -76,17 +90,21 @@ impl Wire for Token {
 
 impl ClientMessage {
     /// As many messages as the commands need, in order.
-    pub fn commands(list: Vec<(u32, PlayerCommand)>) -> impl Iterator<Item = Self> {
+    pub fn commands(list: Vec<Numbered>) -> impl Iterator<Item = Self> {
         split(list, MOST_COMMANDS, 32 * 1024 - HEAD).into_iter().map(|list| Self::Commands { list })
     }
 
     pub(crate) fn fits(&self) -> bool {
         match self {
-            Self::Hello { name, token, .. } => name.len() <= LONGEST_NAME_BYTES && token.0.len() <= LONGEST_TOKEN,
+            Self::Hello { name, token, code, .. } => {
+                name.len() <= LONGEST_NAME_BYTES
+                    && token.0.len() <= LONGEST_TOKEN
+                    && code.text().len() <= JoinCode::LONGEST
+            }
             Self::Commands { list } => {
                 list.len() <= MOST_COMMANDS
-                    && rising(list.iter().map(|(number, _)| *number))
-                    && list.iter().all(|(_, command)| match command {
+                    && rising(list.iter().map(|c| c.number))
+                    && list.iter().all(|c| match &c.command {
                         PlayerCommand::Move { .. } => false,
                         // Its two ends come on top of `via`.
                         PlayerCommand::PlaceLine { via, .. } => via.len() + 2 <= MOST_POINTS,

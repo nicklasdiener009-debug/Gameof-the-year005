@@ -101,7 +101,7 @@ fn entry(content: &Content, site: SiteId, entity: EntityId, shape: &Shape) -> Op
             let size = match kind {
                 ff_api::BuildKind::Machine { id } => content.machine(*id)?.size,
                 ff_api::BuildKind::Junction { id } => content.transport(*id)?.size,
-                ff_api::BuildKind::Structure { .. } => return None,
+                ff_api::BuildKind::Structure { .. } | ff_api::BuildKind::Vehicle { .. } => return None,
             };
             (Box3::standing(*pos, size, *turn), 0.0)
         }

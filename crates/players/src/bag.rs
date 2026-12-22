@@ -13,6 +13,11 @@ impl Bag {
         Self { slots: vec![None; usize::from(slots)] }
     }
 
+    /// A bag as somebody was told that it is.
+    pub fn with_slots(slots: Vec<Option<Stack>>) -> Self {
+        Self { slots }
+    }
+
     pub fn count(&self, item: ItemId) -> u32 {
         let sum: u64 = self.slots.iter().flatten().filter(|s| s.item == item).map(|s| u64::from(s.amount)).sum();
         sum.try_into().unwrap_or(u32::MAX)

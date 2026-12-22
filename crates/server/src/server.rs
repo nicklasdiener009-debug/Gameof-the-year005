@@ -1,0 +1,623 @@
+//! The server without a clock: every call of `step` computes one 60th of a second.
+//!
+//! In each step: take in messages, note each command in the log, carry it out, advance.
+//! After each tick the log is flushed, and only then anything about that tick leaves.
+
+use crate::files;
+use crate::game::{token_hash, Entry, Game, No};
+use crate::guesses::Guesses;
+use crate::guest::{Guest, News};
+use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
+use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_content::Content;
+use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
+use ff_protocol::{ClientMessage, JoinCode, Opening, ServerMessage, Token};
+use ff_save::{Head, Recovery, State, Store};
+use ff_terrain::Map;
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Whoever hasn't said who they are by then has to go: there are few places for strangers.
+const HELLO_WITHIN_STEPS: u64 = 5 * STEPS_PER_SECOND;
+/// When the network breaks down, it is opened again, after a failure once a second. After so
+/// many failures or new breakdowns without a good minute in between, the server stops.
+const MOST_BREAKDOWNS: u32 = 10;
+const GOOD_AGAIN_STEPS: u64 = 60 * STEPS_PER_SECOND;
+/// The next part of a snapshot waits while more bytes than this wait for a slow line.
+const ROOM_FOR_PARTS: usize = 256 << 10;
+/// A token that somebody could guess proves nothing.
+const SHORTEST_TOKEN: usize = 16;
+/// Clients that keep breaking the rules of the encoding are not worth more messages.
+const BAD_MESSAGE: &str = "Your game sent something that this server can't read.";
+
+/// Everything that can be chosen.
+pub struct Options {
+    pub listen: SocketAddr,
+    /// Starts a new world with this seed in an empty folder.
+    pub new: Option<u64>,
+    /// The commit this program was built from, written into the logs.
+    pub build: [u8; 20],
+    pub save_every_steps: u64,
+    pub hash_every_steps: u64,
+    /// Play on although the replay of the log came out differently.
+    pub accept_difference: bool,
+    /// Replay a log that another build or other content wrote.
+    pub accept_other_build: bool,
+    /// Go back to this step, or to the first damage. See `ff_save::Recovery::up_to`.
+    pub recover_to: Option<u64>,
+    /// Everybody may join every team with a free place, and there are as many teams as
+    /// anybody asks for. For tests, bots and playing at home.
+    pub open_teams: bool,
+    pub limits: Limits,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            listen: SocketAddr::from(([127, 0, 0, 1], 0)),
+            new: None,
+            build: [0; 20],
+            save_every_steps: 300 * STEPS_PER_SECOND,
+            hash_every_steps: STEPS_PER_SECOND,
+            accept_difference: false,
+            accept_other_build: false,
+            recover_to: None,
+            open_teams: false,
+            limits: Limits::server(),
+        }
+    }
+}
+
+/// How far a connection has got.
+enum Client {
+    New {
+        since: u64,
+    },
+    /// It has the right version and may say who it is.
+    Known {
+        since: u64,
+    },
+    Playing(Box<Guest>),
+}
+
+pub struct Server {
+    game: Game,
+    store: Store,
+    listener: Listener,
+    clients: BTreeMap<ConnectionId, Client>,
+    guesses: Guesses,
+    news: News,
+    opening: Opening,
+    map: StateHash,
+    fingerprint: Fingerprint,
+    world: u64,
+    options: Options,
+    /// How often the network broke down lately, and the step of the last time.
+    breakdowns: (u32, u64),
+    /// Bytes handed to the network so far, for measurements.
+    pub bytes_out: u64,
+    /// The time the last flush took. Nothing in the game depends on it.
+    pub last_flush: Duration,
+}
+
+/// For the person who runs the server. Never a token, never a message as a whole.
+pub(crate) fn say(text: &str) {
+    eprintln!("{text}");
+}
+
+impl Server {
+    /// Opens the world in `folder`: recovers it from save and log, or makes a new one.
+    pub fn open(folder: &Path, content: Arc<Content>, map: Arc<Map>, options: Options) -> Result<Self, String> {
+        let make = |_: Head, sections| Game::from_sections(content.clone(), map.clone(), sections);
+        let how = Recovery {
+            accept_other_build: options.accept_other_build,
+            accept_difference: options.accept_difference,
+            up_to: options.recover_to,
+            ..Recovery::new(options.build, content.hash)
+        };
+        let (game, store, world) = match (ff_save::recover(folder, &how, make), options.new) {
+            (Err(ff_save::Error::NoSave), Some(seed)) => {
+                let game = Game::new(content.clone(), map.clone(), seed)?;
+                let (world, sections) = (files::new_world_id(seed), game.sections());
+                let head = Head::new(game.step(), world, content.hash, &sections);
+                files::make_private(folder)?;
+                let store = Store::create(folder, options.build, &head, &sections).map_err(|e| e.to_string())?;
+                (game, store, world)
+            }
+            (Err(ff_save::Error::NoSave), None) => return Err("there is no world in this folder yet".into()),
+            (Err(e), _) => return Err(e.to_string()),
+            (Ok(_), Some(_)) => return Err("there is a world in this folder already".into()),
+            (Ok(old), None) => {
+                let report = old.report();
+                say(&format!("recovered: save {} and {} logs", report.save, report.logs.len()));
+                report.refused.iter().for_each(|(file, why)| say(&format!("not used: {file}: {why}")));
+                report.dropped.iter().for_each(|what| say(&format!("dropped: {what}")));
+                if options.recover_to.is_some() {
+                    say(&format!("the world goes on from step {}", old.state().step()));
+                }
+                let world = old.world();
+                let (game, store) = old.start().map_err(|e| e.to_string())?;
+                (game, store, world)
+            }
+        };
+        let identity = files::identity(folder)?;
+        let listener = Listener::open(options.listen, &identity, options.limits.clone())
+            .map_err(|e| format!("can't listen on {}: {e}", options.listen))?;
+        let mut server = Self {
+            game,
+            store,
+            listener,
+            clients: BTreeMap::new(),
+            guesses: Guesses::default(),
+            news: News::default(),
+            opening: Opening::ours(content.hash),
+            map: StateHash::of(&map.to_pack()),
+            fingerprint: identity.fingerprint(),
+            world,
+            options,
+            breakdowns: (0, 0),
+            bytes_out: 0,
+            last_flush: Duration::ZERO,
+        };
+        let epoch = server.store.epoch();
+        server
+            .carry_out(&Entry::Server { command: ServerCommand::Started { epoch } })?
+            .map_err(|w| format!("{w:?}"))?;
+        server.flush()?;
+        Ok(server)
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.listener.address()
+    }
+
+    /// What a client needs to find this server and to know that it is the right one.
+    pub fn invitation(&self) -> String {
+        format!("{}#{}", self.address(), self.fingerprint)
+    }
+
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+
+    pub fn players(&self) -> usize {
+        self.clients.values().filter(|c| matches!(c, Client::Playing(_))).count()
+    }
+
+    /// Notes an entry, then carries it out. The outer error means that nothing is safe any
+    /// more: the server has to stop.
+    fn carry_out(&mut self, entry: &Entry) -> Result<Result<(), Refusal>, String> {
+        let player = match entry {
+            Entry::Act { player, .. } | Entry::Move { player, .. } => player.0,
+            _ => 0,
+        };
+        self.store.command(self.game.step(), player, &entry.to_bytes()).map_err(|e| e.to_string())?;
+        Ok(self.game.carry_out(entry))
+    }
+
+    fn flush(&mut self) -> Result<(), String> {
+        let start = Instant::now();
+        self.store.flush(self.game.step()).map_err(|e| e.to_string())?;
+        self.last_flush = start.elapsed();
+        Ok(())
+    }
+
+    /// Computes one step. After an error the server must stop: the next start recovers
+    /// everything that anybody was told.
+    pub fn step(&mut self) -> Result<(), String> {
+        for (id, event) in self.listener.poll() {
+            match event {
+                Event::Connected => {
+                    self.clients.insert(id, Client::New { since: self.game.step() });
+                }
+                Event::Disconnected { reason } => {
+                    if let Some(name) = self.leave(id)? {
+                        say(&format!("{name} left: {reason}"));
+                    }
+                }
+                Event::Message { channel, bytes } => self.message(id, channel, &bytes)?,
+            }
+        }
+        if !self.listener.is_open() {
+            self.listen_again()?;
+        }
+        self.send_away_silent_ones();
+        let playing: Vec<ConnectionId> = self.clients.keys().copied().collect();
+        for id in playing {
+            self.act(id)?;
+        }
+        self.game.world.advance();
+        self.news.changes.extend(self.game.world.take_changes());
+        self.news.events.extend(self.game.world.take_events_with_audience());
+        if self.game.step().is_multiple_of(STEPS_PER_TICK) {
+            self.after_tick()?;
+        }
+        Ok(())
+    }
+
+    /// The network broke down, and everybody is gone. The world goes on; players come back by
+    /// themselves.
+    fn listen_again(&mut self) -> Result<(), String> {
+        let (count, last) = self.breakdowns;
+        let now = self.game.step();
+        if count > 0 && now < last + STEPS_PER_SECOND {
+            return Ok(());
+        }
+        let count = if now > last + GOOD_AGAIN_STEPS { 1 } else { count + 1 };
+        self.breakdowns = (count, now);
+        let error = match self.listener.reopen() {
+            Ok(()) => "the network broke down and was opened again".into(),
+            Err(e) => format!("the network broke down, and {} can't be opened again: {e}", self.address()),
+        };
+        if count > MOST_BREAKDOWNS {
+            return Err(format!("{error}. This happened {count} times, so the server stops"));
+        }
+        say(&error);
+        Ok(())
+    }
+
+    /// The next movement and the next commands of one player.
+    fn act(&mut self, id: ConnectionId) -> Result<(), String> {
+        let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
+        guest.refill();
+        let (player, step) = (guest.player, self.game.step());
+        // The body goes there at the end of the step, so a movement taken out now comes
+        // after the commands.
+        let walked = guest.moves.done();
+        if let Some(command) = guest.moves.next_step().map(|m| m.command()) {
+            // An input holds until the next one, so only a new one has to be noted.
+            if self.game.world.players().get(player).is_some_and(|p| !same_input(&p.input, &command)) {
+                let _ = self.carry_out(&Entry::Move { player, command })?;
+            }
+        }
+        self.obey(id, step, walked)
+    }
+
+    /// Carries out the commands of a player that don't have to wait any more.
+    fn obey(&mut self, id: ConnectionId, step: u64, walked: u32) -> Result<(), String> {
+        loop {
+            let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
+            let Some((number, command)) = guest.next_command(step, walked) else { return Ok(()) };
+            let (player, name) = (guest.player, guest.name.clone());
+            let _ = self.carry_out(&Entry::Act { player, number, command })?;
+            let answer = self.game.person(&name).and_then(|p| p.answer(number)).cloned();
+            if let (Some(answer), Some(Client::Playing(guest))) = (answer, self.clients.get_mut(&id)) {
+                guest.answered(answer);
+            }
+        }
+    }
+
+    fn after_tick(&mut self) -> Result<(), String> {
+        let step = self.game.step();
+        let due = |every: u64| step.is_multiple_of(every.next_multiple_of(STEPS_PER_TICK));
+        let (hash_due, save_due) = (due(self.options.hash_every_steps), due(self.options.save_every_steps));
+        // Writing the whole state is dear, so all that need it in this tick share it.
+        let state = (hash_due || save_due).then(|| {
+            let sections = self.game.sections();
+            self.news.learn(&sections);
+            (Head::new(step, self.world, self.opening.content, &sections), sections)
+        });
+        if let Some((head, _)) = state.as_ref().filter(|_| hash_due) {
+            self.store.hash(step, head.hash).map_err(|e| e.to_string())?;
+        }
+        if self.players() > 0 || step.is_multiple_of(STEPS_PER_SECOND) {
+            self.flush()?;
+        }
+        if let Some((head, sections)) = state.filter(|_| save_due) {
+            self.save(head, sections)?;
+        }
+        while let Some(result) = self.store.poll_save() {
+            match result {
+                Ok(s) => {
+                    say(&format!("save {} written: step {}, {} bytes", s.number, s.step, s.bytes));
+                    s.cleaning.iter().for_each(|e| say(&format!("old files are still there: {e}")));
+                }
+                Err(e) => say(&format!("WARNING: a save failed, only the log goes on. Is the disk full? {e}")),
+            }
+        }
+        // The rule of the house: nothing leaves before it is safe.
+        if self.players() > 0 && !self.store.may_leave(step - 1) {
+            return Err("the log is behind the world".into());
+        }
+        let mut out = Vec::new();
+        for (id, client) in &mut self.clients {
+            if let Client::Playing(guest) = client {
+                out.push((*id, guest.tell(&self.game, &mut self.news, self.listener.waiting(*id) < ROOM_FOR_PARTS)));
+            }
+        }
+        for (id, messages) in out {
+            messages.iter().for_each(|m| self.send(id, m));
+        }
+        self.news.forget();
+        Ok(())
+    }
+
+    fn save(&mut self, head: Head, sections: Vec<Section>) -> Result<(), String> {
+        match self.store.begin_save(head, sections) {
+            Ok(()) => Ok(()),
+            Err(e @ ff_save::Error::SaveRunning) => {
+                say(&format!("no save now: {e}"));
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn send(&mut self, id: ConnectionId, message: &ServerMessage) {
+        match message.encode() {
+            Ok((channel, bytes)) => {
+                self.bytes_out += bytes.len() as u64;
+                // If the connection is over, `Disconnected` says so.
+                let _ = self.listener.send(id, channel, bytes);
+            }
+            Err(e) => say(&format!("a mistake in this program: {e}")),
+        }
+    }
+
+    /// Ends a connection and says why.
+    fn part(&mut self, id: ConnectionId, reason: &str, again: bool) {
+        self.send(id, &ServerMessage::Bye { reason: reason.into(), again });
+        self.listener.disconnect(id);
+        self.clients.remove(&id);
+    }
+
+    /// The connection is over: the body stays and stands still. Commands that waited for a
+    /// movement wait in vain now. Whoever put something away and quit has still done it.
+    fn leave(&mut self, id: ConnectionId) -> Result<Option<String>, String> {
+        self.obey(id, self.game.step(), u32::MAX)?;
+        let Some(Client::Playing(guest)) = self.clients.remove(&id) else { return Ok(None) };
+        let _ = self.carry_out(&Entry::Server { command: ServerCommand::Leave { player: guest.player } })?;
+        Ok(Some(guest.name))
+    }
+
+    /// Ends the connection of somebody who broke the rules.
+    fn throw_out(&mut self, id: ConnectionId, reason: &str) -> Result<(), String> {
+        if let Some(name) = self.leave(id)? {
+            say(&format!("{name} was sent away: {reason}"));
+        }
+        self.part(id, reason, false);
+        Ok(())
+    }
+
+    fn send_away_silent_ones(&mut self) {
+        let now = self.game.step();
+        let late = |c: &Client| match c {
+            Client::New { since } | Client::Known { since } => now > since + HELLO_WITHIN_STEPS,
+            Client::Playing(_) => false,
+        };
+        let gone: Vec<ConnectionId> = self.clients.iter().filter(|(_, c)| late(c)).map(|(id, _)| *id).collect();
+        for id in gone {
+            self.listener.disconnect(id);
+            self.clients.remove(&id);
+        }
+    }
+
+    fn message(&mut self, id: ConnectionId, channel: Channel, bytes: &[u8]) -> Result<(), String> {
+        let since = match self.clients.get(&id) {
+            None => return Ok(()),
+            Some(Client::New { since }) => {
+                let since = *since;
+                self.open_up(id, channel, bytes, since);
+                return Ok(());
+            }
+            Some(Client::Known { since }) => Some(*since),
+            Some(Client::Playing(_)) => None,
+        };
+        let Ok(message) = ClientMessage::decode(channel, bytes) else { return self.throw_out(id, BAD_MESSAGE) };
+        if since.is_some() {
+            return match message {
+                ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
+                // The lossy ones may overtake the first message.
+                ClientMessage::Moves { .. } | ClientMessage::Ping { .. } => Ok(()),
+                _ => self.throw_out(id, BAD_MESSAGE),
+            };
+        }
+        let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
+        match message {
+            ClientMessage::Hello { .. } => return self.throw_out(id, BAD_MESSAGE),
+            ClientMessage::Commands { list } => {
+                if let Err(why) = guest.receive(&self.game, list) {
+                    return self.throw_out(id, why);
+                }
+            }
+            ClientMessage::Moves { list } => guest.moves.receive(&list),
+            ClientMessage::RequestSite { site } => {
+                if guest.ask_again(site, self.game.step()) {
+                    // The same changes must give the same site, so this is a bug to look into.
+                    say(&format!("site {} differs for {}", site.0, guest.name));
+                }
+            }
+            ClientMessage::Ping { id: ping } => {
+                let step = self.game.step();
+                self.send(id, &ServerMessage::Pong { id: ping, step });
+            }
+            ClientMessage::Bye {} => {
+                self.leave(id)?;
+                self.listener.disconnect(id);
+            }
+        }
+        Ok(())
+    }
+
+    /// The first message: compares versions and content.
+    fn open_up(&mut self, id: ConnectionId, channel: Channel, bytes: &[u8], since: u64) {
+        let opening = Opening::decode(bytes).ok().filter(|_| channel == Channel::Reliable);
+        let reply = opening.map(|theirs| self.opening.answer(&theirs));
+        let go_on = reply.as_ref().is_some_and(|r| r.refusal.is_none());
+        if let Some(reply) = reply {
+            let _ = self.listener.send(id, Channel::Reliable, reply.encode());
+        } else if channel == Channel::Lossy {
+            return; // it overtook the opening
+        }
+        if go_on {
+            self.clients.insert(id, Client::Known { since });
+        } else {
+            self.listener.disconnect(id);
+            self.clients.remove(&id);
+        }
+    }
+
+    fn hello(
+        &mut self,
+        id: ConnectionId,
+        name: String,
+        team: TeamId,
+        token: &Token,
+        run: u64,
+        code: &JoinCode,
+    ) -> Result<(), String> {
+        let hash = token_hash(token);
+        if token.0.len() < SHORTEST_TOKEN {
+            self.part(id, No::NotYou.text(), false);
+            return Ok(());
+        }
+        // Whoever has guessed wrong waits, whether the next one would be right or not. A
+        // player who is known needs no code.
+        let (from, step) = (self.listener.from(id), self.game.step());
+        let guesses = !self.options.open_teams && !code.is_empty() && self.game.person(&name).is_none();
+        if let Some(seconds) = from.filter(|_| guesses).and_then(|from| self.guesses.wait(from, step)) {
+            self.part(id, &format!("Too many wrong join codes. Try again in {seconds} seconds."), false);
+            return Ok(());
+        }
+        if let Err(no) = self.game.may_join(&name, team, &hash, (!self.options.open_teams).then_some(code)) {
+            if let (No::WrongCode, Some(from)) = (no, from) {
+                self.guesses.wrong(from, step);
+            }
+            self.part(id, no.text(), false);
+            return Ok(());
+        }
+        let same = |c: &Client| matches!(c, Client::Playing(g) if g.name == name);
+        let older = self.clients.iter().find(|(_, c)| same(c)).map(|(id, _)| *id);
+        if !self.listener.admit(id, older) {
+            self.part(id, "This server is full.", true);
+            return Ok(());
+        }
+        if let Some(older) = older {
+            self.leave(older)?;
+            self.part(older, "You are now playing from another place.", false);
+        }
+        let new = self.game.code(team).is_none().then(|| JoinCode::from_random(files::random()));
+        let join = Entry::Join { name: name.clone(), team, token: hash, run, code: new };
+        if self.carry_out(&join)?.is_err() {
+            self.part(id, "You can't join now.", false);
+            return Ok(());
+        }
+        let Some(person) = self.game.person(&name) else { return Ok(()) };
+        let (player, done, same_run) = (person.player, person.done, person.done_by == person.run);
+        let team = self.game.world.players().get(player).map_or(team, |p| p.team);
+        let code = self.game.code(team).cloned().unwrap_or_default();
+        let welcome =
+            ServerMessage::Welcome { player, team, step: self.game.step(), done, same_run, map: self.map, code };
+        say(&format!("{name} joined team {}", team.0));
+        let guest = Guest::new(&self.game, name, player, team, welcome);
+        self.clients.insert(id, Client::Playing(Box::new(guest)));
+        Ok(())
+    }
+
+    /// Stops in good order: everybody leaves, a last save is written, and the log is closed.
+    pub fn stop(mut self) -> Result<(), String> {
+        let all: Vec<ConnectionId> = self.clients.keys().copied().collect();
+        for id in all {
+            self.leave(id)?;
+            self.part(id, "The server stops.", true);
+        }
+        while !self.game.step().is_multiple_of(STEPS_PER_TICK) {
+            self.game.world.advance();
+        }
+        self.listener.close();
+        let sections = self.game.sections();
+        let step = self.game.step();
+        let head = Head::new(step, self.world, self.opening.content, &sections);
+        let hash = head.hash;
+        while self.store.wait_save().is_some() {}
+        self.store.begin_save(head, sections).map_err(|e| e.to_string())?;
+        self.store.finish(step, hash).map_err(|e| format!("the log or the last save could not be finished: {e}"))
+    }
+}
+
+fn same_input(now: &ff_players::Input, new: &PlayerCommand) -> bool {
+    let ff_players::Input { right, forward, turn, jump, sprint } = *now;
+    *new == PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_client_core::{Client as Player, State as Shown};
+    use std::net::UdpSocket;
+
+    struct Folder(std::path::PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn server(name: &str) -> (Server, Arc<Content>, Arc<Map>, Folder) {
+        let folder = Folder(std::env::temp_dir().join(format!("ff-server-{name}-{}", std::process::id())));
+        let content = Arc::new(ff_client_core::content().unwrap());
+        let map = Arc::new(Map::test_map(&content));
+        let options = Options { new: Some(1), ..Options::default() };
+        let server = Server::open(&folder.0, content.clone(), map.clone(), options).unwrap();
+        (server, content, map, folder)
+    }
+
+    fn wait_for_the_end(server: &Server) {
+        while server.listener.is_open() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_broken_network_is_opened_again() {
+        let (mut server, content, map, _folder) = server("breakdown");
+        let (address, token) = (server.invitation(), "a secret that is long enough");
+        let mut ada = Player::connect(content, map, &address, "Ada", ff_api::TeamId(0), token).unwrap();
+        let mut play = |server: &mut Server, until: &dyn Fn(&Server, &Player) -> bool| {
+            // The client only notices after 10 s without a sign of life.
+            for _ in 0..60 * 25 {
+                if until(server, &ada) {
+                    return;
+                }
+                server.step().unwrap();
+                ada.update(16_667);
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            panic!("{:?}", ada.state());
+        };
+        play(&mut server, &|_, ada| *ada.state() == Shown::Playing);
+        server.listener.break_down();
+        wait_for_the_end(&server);
+        server.step().unwrap();
+        assert_eq!((server.players(), server.invitation()), (0, address.clone()));
+        assert!(server.listener.is_open());
+        play(&mut server, &|server, ada| server.players() == 1 && *ada.state() == Shown::Playing);
+        server.stop().unwrap();
+    }
+
+    #[test]
+    fn a_server_that_nobody_can_reach_stops_and_says_why() {
+        let (mut server, .., _folder) = server("unreachable");
+        server.listener.break_down();
+        wait_for_the_end(&server);
+        let thief = loop {
+            if let Ok(socket) = UdpSocket::bind(server.address()) {
+                break socket;
+            }
+        };
+        let mut good = 0;
+        let why = loop {
+            match server.step() {
+                Ok(()) => good += 1,
+                Err(why) => break why,
+            }
+        };
+        assert_eq!(good / STEPS_PER_SECOND, u64::from(MOST_BREAKDOWNS));
+        assert!(why.contains(&server.address().to_string()) && why.contains("stops"), "{why}");
+        drop(thief);
+    }
+}

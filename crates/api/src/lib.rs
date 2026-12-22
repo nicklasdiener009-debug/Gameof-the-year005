@@ -8,7 +8,7 @@ mod space;
 
 pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
-pub use site::{Deposit, PortRef, SiteChange, Stack};
+pub use site::{Deposit, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 
 /// No name of a player has more characters. One takes at most 4 bytes.
@@ -44,18 +44,22 @@ mod tests {
 
     /// The tags of an enum are 1 to `last` and nothing else, so a new one needs a case here.
     fn tags<T: Wire>(last: u8) {
-        tags_with::<T>(last, 0..0);
+        tags_with::<T>(last, &[]);
     }
 
-    /// The same with a second group: areas have their own numbers.
-    fn tags_with<T: Wire>(last: u8, more: std::ops::Range<u8>) {
+    /// The same with more groups, first and last tag of each: areas have their own numbers.
+    fn tags_with<T: Wire>(last: u8, more: &[(u8, u8)]) {
         for tag in 0..=u8::MAX {
             // What follows the tag may be wrong or missing, but only an unknown tag leaves
             // everything behind it.
             let bytes = [&[tag][..], &[0; 40]].concat();
             let mut r = Reader::new(&bytes);
             let known = T::get(&mut r).is_ok() || r.left() < 40;
-            assert_eq!(known, (1..=last).contains(&tag) || more.contains(&tag), "tag {tag}");
+            assert_eq!(
+                known,
+                (1..=last).contains(&tag) || more.iter().any(|(first, last)| (*first..=*last).contains(&tag)),
+                "tag {tag}"
+            );
         }
     }
 
@@ -115,9 +119,35 @@ mod tests {
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
+            (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
+            (PlayerCommand::Dismount {}, &[31]),
+            (
+                PlayerCommand::SetRoute {
+                    route: Some(EntityId(7)),
+                    stops: vec![
+                        RouteStop {
+                            yard: EntityId(5),
+                            load: true,
+                            only: Some(ItemId(2)),
+                            via: vec![Pos::new(1, 0, -1)],
+                        },
+                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![] },
+                    ],
+                },
+                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 6, 0, 0, 0],
+            ),
+            (PlayerCommand::AssignCart { route: EntityId(7), kind: TransportId(3) }, &[33, 7, 3]),
+            (
+                PlayerCommand::Place {
+                    kind: BuildKind::Vehicle { id: TransportId(3) },
+                    pos: Pos::new(1, -1, 2),
+                    turn: QuarterTurn::new(3),
+                },
+                &[2, 4, 3, 2, 1, 4, 3],
+            ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, 19..30);
+        tags_with::<PlayerCommand>(15, &[(19, 33)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -131,13 +161,14 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, 10..14);
+        tags_with::<ServerCommand>(3, &[(10, 13)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
             (BuildKind::Structure { id: StructureId(5) }, &[3, 5]),
         ]);
-        tags::<BuildKind>(3);
+        golden(vec![(BuildKind::Vehicle { id: TransportId(200) }, &[4, 200, 1])]);
+        tags::<BuildKind>(4);
     }
 
     #[test]
@@ -180,11 +211,12 @@ mod tests {
             Busy {},
             NotInGame {},
             Invalid {},
+            TooManySites {},
         ];
         for (tag, refusal) in (1..).zip(all) {
             golden(vec![(refusal, &[tag])]);
         }
-        tags::<Refusal>(16);
+        tags::<Refusal>(17);
     }
 
     #[test]
@@ -200,8 +232,12 @@ mod tests {
             (Event::Unlocked { unlock: UnlockId(7) }, &[7, 7]),
             (Event::StageReached { stage: StageId(2) }, &[8, 2]),
             (Event::Finished {}, &[9]),
+            (Event::HorseDown { entity, thrown: Some(by) }, &[40, 172, 2, 1, 4]),
+            (Event::HorseUp { entity }, &[41, 172, 2]),
+            (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
+            (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
         ]);
-        tags_with::<Event>(9, 20..32);
+        tags_with::<Event>(9, &[(20, 31), (40, 43)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

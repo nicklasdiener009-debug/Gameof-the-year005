@@ -1,7 +1,7 @@
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
-use crate::{LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
+use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
+use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
 
@@ -9,6 +9,9 @@ pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
+/// A road has at most 16 points between two yards.
+const MOST_WAY: usize = 18;
+const MOST_STOPS: usize = 8;
 const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
 
@@ -17,9 +20,13 @@ messages! {
     pub enum ServerMessage {
         /// You are in. Never carries the world seed. A known name comes back into its old
         /// `team`. `done` is the number of the last command of this player that was carried
-        /// out, 0 if none. `map` is the hash of the map pack: walking is only predicted
-        /// rightly on the same land.
-        1 Welcome { player: PlayerId, team: TeamId, step: u64, done: u32, map: StateHash } Reliable 64;
+        /// out, 0 if none. `same_run`: no other program of this player has given commands
+        /// since the last connection, so the numbers up to `done` mean the same to both
+        /// sides. `map` is the hash of the map pack: walking is only predicted
+        /// rightly on the same land. `code` lets others into this team.
+        1 Welcome {
+            player: PlayerId, team: TeamId, step: u64, done: u32, same_run: bool, map: StateHash, code: JoinCode,
+        } Reliable 128;
         /// What became of commands. Sent only when it is safely on the server's disk.
         2 Answers { list: Vec<Answered> } Reliable 2048;
         /// One part of the full state of a site at a tick. See `SnapshotParts`.
@@ -42,10 +49,21 @@ messages! {
         /// The server ends the connection, and why, for a person to read. `again`: the
         /// client may come back by itself, for example after a restart.
         12 Bye { reason: String, again: bool } Reliable 1024;
-        /// No more news of this site: too far away, or no longer the team's alone.
+        /// No more news of this site: too far away, or nothing of the team is left there.
         13 SiteLeft { site: SiteId } Reliable 8;
         /// How the own team is doing, whenever that changes.
         14 Team { news: TeamNews } Reliable 32 * 1024;
+        /// Horses and hand carts that came into sight, whose luggage or rider changed, or that
+        /// lay down or got up, and those that are gone.
+        20 Mounts { step: u64, list: Vec<Mount>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// Where those in sight are at the end of a step: the ones that changed, and each
+        /// of the others once a second, in case news got lost.
+        21 Rides { step: u64, list: Vec<MountPlace> } Lossy LARGEST_LOSSY;
+        /// Horse carts on routes: all of the own team, others in sight. New ones, those that
+        /// left, arrived, loaded or unloaded, and those that are gone.
+        22 Carts { list: Vec<CartSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// Routes of the own team: new or changed ones, and those that are gone.
+        23 Routes { list: Vec<RouteSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
     }
 }
 
@@ -62,6 +80,77 @@ wire_struct! {
         /// Parts of a millimetre (1/65536) beyond `pos`, and the speed upwards.
         pub rest: (u16, u16, u16),
         pub up: i32,
+        /// On a horse or at a hand cart. `pos` is then its place, and it is what moves.
+        pub ride: Option<Ride>,
+    }
+}
+
+wire_struct! {
+    /// What the player rides or pushes, with all that is needed to move on from there. The
+    /// units are those of `ff_animals::Gait`.
+    #[derive(Copy)]
+    pub struct Ride {
+        pub entity: EntityId,
+        pub kind: TransportId,
+        pub heading: u16,
+        pub speed: i32,
+        pub rest: (u16, u16, u16),
+        pub up: i32,
+    }
+}
+
+wire_struct! {
+    pub struct Mount {
+        pub kind: TransportId,
+        pub team: TeamId,
+        pub place: MountPlace,
+        /// Item and amount, in rising order. Only for those who may open it.
+        pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    pub struct CartSeen {
+        pub entity: EntityId,
+        pub kind: TransportId,
+        pub team: TeamId,
+        /// Ticks and places, with straight lines in between; it stands before the first and
+        /// after the last. The own team gets the whole trip, others the next few seconds.
+        pub way: Vec<(u64, Pos)>,
+        /// It stands longer than it has to.
+        pub waits: bool,
+        /// Only for the own team, like the next one.
+        pub trip: Option<CartTrip>,
+    }
+}
+
+wire_struct! {
+    pub struct CartTrip {
+        pub route: EntityId,
+        /// The stop where it is, or to which it drives.
+        pub stop: u8,
+        pub luggage: Vec<(ItemId, u32)>,
+    }
+}
+
+wire_struct! {
+    pub struct RouteSeen { pub entity: EntityId, pub stops: Vec<RouteStop> }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct MountPlace {
+        pub entity: EntityId,
+        pub pos: Pos,
+        pub heading: u16,
+        /// Millimetres per second along the heading, below 0 when it goes back.
+        pub speed: i16,
+        pub rider: Option<PlayerId>,
+        /// Its rider dropped out: a teammate may take it over.
+        pub rider_away: bool,
+        pub health_pct: u8,
+        /// It lies there and can't be ridden for a while.
+        pub down: bool,
     }
 }
 
@@ -97,6 +186,8 @@ wire_enum! {
     pub enum Answer {
         1 Done {},
         2 Refused { why: Refusal },
+        /// The number is too old: nobody knows any more what became of it.
+        3 Forgotten {},
     }
 }
 
@@ -116,7 +207,7 @@ wire_enum! {
 
 wire_struct! {
     #[derive(Copy)]
-    pub struct Body { pub player: PlayerId, pub pos: Pos, pub turn: u16, pub moving: Moving }
+    pub struct Body { pub player: PlayerId, pub team: TeamId, pub pos: Pos, pub turn: u16, pub moving: Moving }
 }
 
 /// How a body moves, for its animation. A sum of the constants.
@@ -200,6 +291,35 @@ impl ServerMessage {
         pieces.into_iter().map(move |list| Self::Bodies { step, your_move, you, list })
     }
 
+    pub fn mounts(step: u64, list: Vec<Mount>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(move |gone| Self::Mounts { step, list: Vec::new(), gone }).chain(new.map(move |list| Self::Mounts {
+            step,
+            list,
+            gone: Vec::new(),
+        }))
+    }
+
+    pub fn rides(step: u64, list: Vec<MountPlace>) -> impl Iterator<Item = Self> {
+        let pieces = split(list, MOST_BODIES, LARGEST_LOSSY - HEAD);
+        pieces.into_iter().map(move |list| Self::Rides { step, list })
+    }
+
+    pub fn carts(list: Vec<CartSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Carts { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Carts { list, gone: Vec::new() }))
+    }
+
+    pub fn routes(list: Vec<RouteSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Routes { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Routes { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -222,6 +342,27 @@ impl ServerMessage {
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
             Self::Bodies { list, .. } => list.len() <= MOST_BODIES,
+            Self::Mounts { list, gone, .. } => {
+                list.len() + gone.len() <= MOST_ENTRIES
+                    && list.iter().all(|m| {
+                        let slots = m.luggage.as_ref().map_or(0, Vec::len);
+                        slots <= MOST_SLOTS && m.place.health_pct <= 100
+                    })
+            }
+            Self::Carts { list, gone } => {
+                let good = |c: &CartSeen| {
+                    (1..=MOST_WAY).contains(&c.way.len())
+                        && c.way.windows(2).all(|two| two[0].0 <= two[1].0)
+                        && c.trip.as_ref().is_none_or(|t| t.luggage.len() <= MOST_SLOTS)
+                };
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
+            }
+            Self::Routes { list, gone } => {
+                let good =
+                    |r: &RouteSeen| r.stops.len() <= MOST_STOPS && r.stops.iter().all(|s| s.via.len() <= MOST_WAY);
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
+            }
+            Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME_BYTES))
@@ -234,7 +375,8 @@ impl ServerMessage {
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
-            Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
+            Self::Welcome { code, .. } => code.text().len() <= JoinCode::LONGEST,
+            Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }
 }

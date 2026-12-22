@@ -57,6 +57,7 @@ impl Client {
                 use TransportKind::{Gearbox, Merger, Sorter, Splitter};
                 content.transport(*id).is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Gearbox))
             }
+            Some(Choice::Block(BuildKind::Vehicle { id })) => ff_animals::is_mount(content, *id),
             Some(Choice::Line(id)) => {
                 use TransportKind::{Belt, Lift, Pipe, Shaft};
                 content.transport(*id).is_some_and(|t| matches!(t.kind, Belt | Lift | Pipe | Shaft))
@@ -70,9 +71,10 @@ impl Client {
 
     /// The way to hold a transport: some stand on the ground, others run between openings.
     pub fn choice_of(&self, id: TransportId) -> Choice {
-        use TransportKind::{Belt, Lift, Pipe, Shaft};
+        use TransportKind::{Belt, HandCart, Lift, Mount, Pipe, Shaft};
         match self.view.content.transport(id).map(|t| t.kind) {
             Some(Belt | Lift | Pipe | Shaft) => Choice::Line(id),
+            Some(Mount | HandCart) => Choice::Block(BuildKind::Vehicle { id }),
             _ => Choice::Block(BuildKind::Junction { id }),
         }
     }
