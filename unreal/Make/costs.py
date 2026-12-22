@@ -34,7 +34,7 @@ def plan(costs, name, made, compare=False, only=()):
         raise ValueError(f"unknown views {' '.join(sorted(unknown))}; there are {' '.join(v['name'] for v in views)}")
     views = [v for v in views if not only or v["name"] in only]
     if compare:
-        return {**finished(costs, where, views, middle, turns(costs)), "step": costs["step"]}
+        return {**finished(costs, where, views, middle, turns(costs, where)), "step": costs["step"]}
     single, trials = False, []
     always = {k: str(v) for k, v in where.get("always", {}).items()}
     for i, trial in enumerate(t for t in costs["trials"] if name in t.get("only", costs["places"])):
@@ -56,9 +56,9 @@ def finished(costs, where, views, middle, trials):
             "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
 
 
-def turns(costs):
+def turns(costs, where={}):
     """The whole sets, there and back again, so that a Mac that warms up slows all of them alike."""
-    whole = costs["whole"]
+    whole = where.get("whole", costs["whole"])
     if any(one["set"].keys() != whole[0]["set"].keys() for one in whole):
         raise ValueError("every whole set must name the same settings, or it keeps some of the one before it")
     return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0}

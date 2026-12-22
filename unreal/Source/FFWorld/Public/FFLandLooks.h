@@ -57,6 +57,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TObjectPtr<UMaterialInterface> Water;
 
+	/// The same water for slower computers: nobody sees into it.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> PlainWater;
+
 	/// By the name of the sort in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFLandLook> Things;
