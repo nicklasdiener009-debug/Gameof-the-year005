@@ -1,0 +1,110 @@
+use ff_api::{Refusal, Stack};
+use ff_base::{Bad, Reader, Wire};
+use ff_content::{Amounts, Content, Form, ItemId};
+
+/// Slots with one kind of item each, up to its stack size.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Bag {
+    slots: Vec<Option<Stack>>,
+}
+
+impl Bag {
+    pub fn new(slots: u16) -> Self {
+        Self { slots: vec![None; usize::from(slots)] }
+    }
+
+    pub fn count(&self, item: ItemId) -> u32 {
+        let sum: u64 = self.slots.iter().flatten().filter(|s| s.item == item).map(|s| u64::from(s.amount)).sum();
+        sum.try_into().unwrap_or(u32::MAX)
+    }
+
+    pub fn slots(&self) -> &[Option<Stack>] {
+        &self.slots
+    }
+
+    /// True when all of it fits at once.
+    pub fn fits(&self, content: &Content, items: &[Stack]) -> bool {
+        self.with(content, items).is_ok()
+    }
+
+    /// Puts in all or nothing.
+    pub fn add(&mut self, content: &Content, items: &[Stack]) -> Result<(), Refusal> {
+        *self = self.with(content, items)?;
+        Ok(())
+    }
+
+    /// The bag as it would be: begun stacks fill up first, then empty slots.
+    fn with(&self, content: &Content, items: &[Stack]) -> Result<Self, Refusal> {
+        let mut new = self.clone();
+        for &Stack { item, amount } in items {
+            let known = content.item(item).ok_or(Refusal::NoSuchThing {})?;
+            if known.form != Form::Solid || known.stack == 0 {
+                return Err(Refusal::NotPossibleHere {});
+            }
+            let mut left = amount;
+            for s in new.slots.iter_mut().flatten().filter(|s| s.item == item) {
+                let more = left.min(known.stack.saturating_sub(s.amount));
+                s.amount += more;
+                left -= more;
+            }
+            for slot in new.slots.iter_mut().filter(|s| s.is_none()) {
+                if left == 0 {
+                    break;
+                }
+                let amount = left.min(known.stack);
+                *slot = Some(Stack { item, amount });
+                left -= amount;
+            }
+            if left > 0 {
+                return Err(Refusal::NoRoom {});
+            }
+        }
+        Ok(new)
+    }
+
+    /// Takes out all or nothing. An item may be named more than once.
+    pub fn take(&mut self, items: &Amounts) -> Result<(), Refusal> {
+        // Quick answer for a craft that waits: it asks again every step.
+        if items.iter().any(|&(item, n)| self.count(item) < n) {
+            return Err(Refusal::NotEnoughItems {});
+        }
+        let mut new = self.clone();
+        for &(item, amount) in items {
+            let mut left = amount;
+            // From the end, so that full stacks at the front stay full.
+            for slot in new.slots.iter_mut().rev() {
+                let Some(s) = slot.as_mut().filter(|s| s.item == item) else { continue };
+                let part = left.min(s.amount);
+                s.amount -= part;
+                left -= part;
+                if s.amount == 0 {
+                    *slot = None;
+                }
+            }
+            if left > 0 {
+                return Err(Refusal::NotEnoughItems {});
+            }
+        }
+        *self = new;
+        Ok(())
+    }
+
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.slots.put(out);
+    }
+
+    /// A stack larger than today's content allows stays: the content may have changed.
+    pub(crate) fn read(content: &Content, r: &mut Reader, slots: u16) -> Result<Self, Bad> {
+        if r.length()? != usize::from(slots) {
+            return Err(Bad::Value);
+        }
+        let mut new = Self::new(slots);
+        for slot in &mut new.slots {
+            *slot = Wire::get(r)?;
+            if slot.is_some_and(|s| s.amount == 0 || content.item(s.item).is_none()) {
+                return Err(Bad::Value);
+            }
+        }
+        Ok(new)
+    }
+}
