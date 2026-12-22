@@ -8,7 +8,7 @@ mod space;
 
 pub use command::{BuildKind, Command, PlayerCommand, Refusal, ServerCommand};
 pub use event::{Audience, Event};
-pub use site::{Deposit, PortRef, SiteChange, Stack};
+pub use site::{Deposit, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 
 ff_base::id! {
@@ -69,6 +69,22 @@ mod tests {
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
             (PlayerCommand::Dismount {}, &[31]),
+            (
+                PlayerCommand::SetRoute {
+                    route: Some(EntityId(7)),
+                    stops: vec![
+                        RouteStop {
+                            yard: EntityId(5),
+                            load: true,
+                            only: Some(ItemId(2)),
+                            via: vec![Pos::new(1, 0, -1)],
+                        },
+                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![] },
+                    ],
+                },
+                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 6, 0, 0, 0],
+            ),
+            (PlayerCommand::AssignCart { route: EntityId(7), kind: TransportId(3) }, &[33, 7, 3]),
             (
                 PlayerCommand::Place {
                     kind: BuildKind::Vehicle { id: TransportId(3) },

@@ -373,12 +373,10 @@ storage, stage 2, 600 wide, 600 high, 600 deep.
 
 ## Cart Yard (`cart_stop`)
 
-special, stage 2, 1100 wide, 600 high, 1700 deep.
+storage, stage 2, 1100 wide, 600 high, 1700 deep.
 
 | Port | Kind | Flow | Position x, y, z | Faces |
 |---|---|---|---|---|
 | belt_in_1 | belt | in | 0, 100, -850 | south |
 | belt_out_1 | belt | out | 0, 100, 850 | north |
-| drive | shaft | in | -550, 150, 0 | west |
-| drive_2 | shaft | in | 550, 150, 0 | east |
 

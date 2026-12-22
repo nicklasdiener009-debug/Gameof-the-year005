@@ -1,7 +1,7 @@
 //! How a world is written and read, and where every item went.
 
 use crate::{LoadError, World};
-use ff_animals::{Animals, Rules};
+use ff_animals::{Animals, Carts, Rules};
 use ff_api::{BuildKind, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
@@ -23,6 +23,8 @@ const BUILDING: u32 = 5;
 /// One for each site, told apart by `instance`.
 const SITE: u32 = 6;
 const ANIMALS: u32 = 7;
+/// Horse carts and their routes.
+const CARTS: u32 = 8;
 const VERSION: u16 = 1;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
@@ -77,6 +79,7 @@ impl World {
         add(PROGRESS, 0, &|out| self.progress.write(out));
         add(BUILDING, 0, &|out| self.building.write(out));
         add(ANIMALS, 0, &|out| self.animals.write(out));
+        add(CARTS, 0, &|out| self.carts.write(out));
         for site in 0..self.map.sites() {
             add(SITE, site.into(), &|out| self.factory.write_site(SiteId(site), out));
         }
@@ -115,6 +118,7 @@ impl World {
         world.building = read("building", part(BUILDING, 0)?, names, |r| Building::read(&c, r))?;
         let rules = Rules::new(&c)?;
         world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
+        world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -138,6 +142,16 @@ impl World {
             if !good || self.building.get(entity).is_some() || self.progress.team(mount.team).is_none() {
                 return Err(format!("horse or cart {}: it doesn't fit to the rest", entity.0));
             }
+        }
+        let free = |id| self.building.get(id).is_none() && self.animals.get(id).is_none();
+        for (id, route) in self.carts.routes() {
+            let yards = route.stops.iter().all(|s| self.is_yard(s.yard, route.team));
+            if !yards || !free(id) || self.progress.team(route.team).is_none() {
+                return Err(format!("route {}: it doesn't fit to the rest", id.0));
+            }
+        }
+        if let Some((id, _)) = self.carts.all().find(|(id, _)| !free(*id) || self.carts.route(*id).is_some()) {
+            return Err(format!("cart {}: its number is taken", id.0));
         }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
@@ -170,6 +184,7 @@ impl World {
             add(s.item, s.amount.into(), &[], &[]);
         }
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);

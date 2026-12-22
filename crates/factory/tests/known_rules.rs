@@ -24,6 +24,10 @@ impl Yard {
     fn change(&mut self, change: SiteChange) {
         self.f.change(&self.c, SiteId(0), &change).unwrap_or_else(|e| panic!("{change:?}: {e:?}"));
     }
+    /// Items that a full belt brings in this time.
+    fn carries(&self, belt: &str, ticks: u32) -> u32 {
+        ticks / self.c.transport(self.c.find_transport(belt).unwrap()).unwrap().gap_ticks
+    }
     fn item(&self, name: &str) -> ItemId {
         self.c.find_item(name).unwrap()
     }
@@ -172,7 +176,7 @@ fn a_splitter_shares_evenly_and_passes_over_a_blocked_exit() {
         }
         y.run(2 * MINUTE);
         let got: Vec<u32> = open.iter().map(|e| y.count(20 + e, "plank")).collect();
-        assert_eq!(got.iter().sum::<u32>(), 480, "blocked {blocked}: {got:?}");
+        assert_eq!(got.iter().sum::<u32>(), y.carries("belt_3", 2 * MINUTE), "blocked {blocked}: {got:?}");
         assert!(got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "blocked {blocked}: {got:?}");
     }
 }
@@ -185,14 +189,15 @@ fn what_a_slow_exit_leaves_goes_to_the_others() {
     }
     y.junction(10, "splitter");
     y.put(1, "plank", 3000);
-    y.belt("belt_3", (1, 2), (10, 0), 10);
+    y.belt("belt_4", (1, 2), (10, 0), 10);
     y.belt("belt_1", (10, 1), (2, 0), 5);
-    y.belt("belt_3", (10, 2), (3, 0), 5);
+    y.belt("belt_4", (10, 2), (3, 0), 5);
     y.run(MINUTE);
     y.take_all(2, "plank");
     y.take_all(3, "plank");
     y.run(2 * MINUTE);
-    assert_eq!((y.count(2, "plank"), y.count(3, "plank")), (120, 360));
+    let [slow, all] = ["belt_1", "belt_4"].map(|b| y.carries(b, 2 * MINUTE));
+    assert_eq!((y.count(2, "plank"), y.count(3, "plank")), (slow, all - slow));
 }
 
 #[test]
@@ -217,7 +222,7 @@ fn a_merger_takes_turns_and_skips_empty_entrances() {
         }
         y.run(3 * MINUTE);
         let got: Vec<u32> = goods[..full as usize].iter().map(|i| y.count(20, i)).collect();
-        assert_eq!(got.iter().sum::<u32>(), 360, "{got:?}");
+        assert_eq!(got.iter().sum::<u32>(), y.carries("belt_2", 3 * MINUTE), "{got:?}");
         assert!(got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "{got:?}");
     }
 }

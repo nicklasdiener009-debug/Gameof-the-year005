@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, PlayerId, PortRef, TeamId};
+use crate::{DepositId, EntityId, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Pos};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 
@@ -40,6 +40,12 @@ wire_enum! {
         30 Mount { entity: EntityId },
         /// Off again, to a free place beside it.
         31 Dismount {},
+        /// A round of stops for horse carts: a new one, or in place of an old one that has
+        /// no carts. `Remove` takes it away again. Given at one of its yards.
+        32 SetRoute { route: Option<EntityId>, stops: Vec<RouteStop> },
+        /// Puts one more cart on a route, at the nearest of its yards. `Remove` gives back
+        /// a cart with everything on it.
+        33 AssignCart { route: EntityId, kind: TransportId },
     }
 }
 

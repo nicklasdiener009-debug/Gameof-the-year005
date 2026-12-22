@@ -72,7 +72,7 @@ MACH = {
 "great_cistern": ("Great Cistern",3,"storage",(1400,1200,1400),0,0,1,0,1,"20 lead_sheet, 10 steel_frame, 20 brick_panel",G(tank_l=30000)),
 "weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
 "market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
-"cart_stop": ("Cart Yard",2,"special",(1100,600,1700),10000,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",{}),
+"cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
 "rail_station": ("Rail Yard",3,"special",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",{}),
 "river_dock": ("River Dock",4,"special",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",{}),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),

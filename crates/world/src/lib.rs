@@ -1,16 +1,17 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
-//! those for horses and hand carts, `state.rs` how a world is written and read, and the
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `state.rs` how a world is written and read, and the
 //! proof that no item appears or vanishes.
 
+mod carts;
 mod commands;
 mod mounts;
 mod state;
 
 pub use state::Balance;
 
-use ff_animals::Animals;
+use ff_animals::{Animals, Carts};
 use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Building;
@@ -39,6 +40,7 @@ pub struct World {
     building: Building,
     factory: Factory,
     animals: Animals,
+    carts: Carts,
     balance: BTreeMap<ItemId, Balance>,
     /// Waiting to be taken by the server. Not part of the state.
     events: Vec<(Audience, Event)>,
@@ -49,6 +51,7 @@ impl World {
     /// Refused only for content in which a number is missing.
     pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, LoadError> {
         let animals = Animals::new(ff_animals::Rules::new(&content)?);
+        let carts = Carts::new(&content)?;
         let factory = Factory::new(&content, map.sites());
         Ok(Self {
             content,
@@ -62,6 +65,7 @@ impl World {
             building: Building::new(),
             factory,
             animals,
+            carts,
             balance: BTreeMap::new(),
             events: vec![],
             changes: vec![],
@@ -91,6 +95,9 @@ impl World {
                     self.tell(player, Event::Crafted { item, amount });
                 }
             }
+        }
+        if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
+            self.drive();
         }
         self.step += 1;
         if self.step.is_multiple_of(STEPS_PER_TICK) {
@@ -135,6 +142,9 @@ impl World {
     }
     pub fn animals(&self) -> &Animals {
         &self.animals
+    }
+    pub fn carts(&self) -> &Carts {
+        &self.carts
     }
     pub fn progress(&self) -> &Progress {
         &self.progress

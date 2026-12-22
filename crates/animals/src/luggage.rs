@@ -32,6 +32,28 @@ impl Luggage {
         self.items.iter().map(stacks).sum()
     }
 
+    /// How many more of this item fit.
+    pub fn room(&self, content: &Content, item: ItemId) -> u32 {
+        let Some(known) = content.item(item).filter(|i| i.form == Form::Solid && i.stack > 0) else { return 0 };
+        let mut others = self.clone();
+        let have = others.items.remove(&item).unwrap_or(0);
+        let most = u64::from(self.slots).saturating_sub(others.used(content)) * u64::from(known.stack);
+        most.min(u64::from(u32::MAX)).saturating_sub(u64::from(have)) as u32
+    }
+
+    /// No slot is empty or partly filled.
+    pub(crate) fn full(&self, content: &Content) -> bool {
+        self.used(content) >= u64::from(self.slots) && self.items.keys().all(|item| self.room(content, *item) == 0)
+    }
+
+    /// Adds what is known to be there or to fit.
+    pub(crate) fn lay(&mut self, item: ItemId, amount: u32) {
+        if amount > 0 {
+            let sum = self.items.entry(item).or_default();
+            *sum = sum.saturating_add(amount);
+        }
+    }
+
     /// Puts in all or nothing. An item may be named more than once.
     pub fn put(&mut self, content: &Content, items: &Amounts) -> Result<(), Refusal> {
         let mut new = self.clone();

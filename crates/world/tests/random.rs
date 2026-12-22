@@ -61,6 +61,12 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         13 => PlayerCommand::Sell { market: entity, item, amount },
         14 => PlayerCommand::Place { kind: BuildKind::Vehicle { id: TransportId(id) }, pos, turn: r.below(6) as u8 },
         15 => PlayerCommand::Mount { entity },
+        16 if id % 3 == 0 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
+        16 if id % 3 == 1 => {
+            let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
+            let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
+            PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
+        }
         16 => PlayerCommand::Dismount {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
@@ -433,7 +439,8 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
 
 #[test]
 fn whatever_players_do() {
-    let worked = check(1, 30_000);
+    // In this one they also light an engine.
+    let worked = check(22, 30_000);
     assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 

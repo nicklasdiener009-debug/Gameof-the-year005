@@ -17,5 +17,9 @@
   {"id": "hand_cart_gain_mm_per_s2", "value": 8000, "unit": "mm_per_second2", "min": 1000, "max": 40000},
   {"id": "hand_cart_brake_mm_per_s2", "value": 16000, "unit": "mm_per_second2", "min": 1000, "max": 40000},
   {"id": "hand_cart_turn_slow_deg_per_s", "value": 200, "unit": "degrees_per_second", "min": 30, "max": 720},
-  {"id": "hand_cart_turn_fast_deg_per_s", "value": 120, "unit": "degrees_per_second", "min": 10, "max": 720}
+  {"id": "hand_cart_turn_fast_deg_per_s", "value": 120, "unit": "degrees_per_second", "min": 10, "max": 720},
+  {"id": "cart_routes_each_team", "value": 64, "unit": "count", "min": 8, "max": 1000, "note": "Rounds that horse carts drive."},
+  {"id": "carts_each_route", "value": 16, "unit": "count", "min": 1, "max": 100},
+  {"id": "cart_stop_seconds", "value": 10, "unit": "seconds", "min": 1, "max": 600, "note": "At its end the whole load changes hands."},
+  {"id": "cart_wait_seconds", "value": 60, "unit": "seconds", "min": 0, "max": 3600, "note": "So long a cart waits to be full, after the stop. Then it leaves with what it has."}
 ]

@@ -119,6 +119,8 @@ impl World {
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
+            PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
+            PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
         }?;
         self.players.stop_mining(id);
         Ok(())
@@ -263,8 +265,17 @@ impl World {
         if self.animals.get(entity).is_some() {
             return self.remove_mount(who, entity);
         }
+        if self.carts.get(entity).is_some() {
+            return self.remove_cart(who, entity);
+        }
+        if self.carts.route(entity).is_some() {
+            return self.remove_route(who, entity);
+        }
         let content = Arc::clone(&self.content);
         let site = self.own(who, entity, BUILD_REACH_MM)?;
+        if self.carts.stops_at(entity) {
+            return Err(Refusal::Busy {}); // a route goes there
+        }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
         let costs: Amounts = going.iter().flat_map(|e| self.cost(*e)).collect();
@@ -457,7 +468,7 @@ impl World {
 
     /// Changes a factory. The caller has checked that this succeeds; only a forged save,
     /// in which buildings and factory don't fit together, could make it fail.
-    fn change(&mut self, site: SiteId, change: SiteChange) {
+    pub(crate) fn change(&mut self, site: SiteId, change: SiteChange) {
         if self.factory.change(&self.content, site, &change).is_ok() {
             self.changes.push((site, self.tick(), change));
         }

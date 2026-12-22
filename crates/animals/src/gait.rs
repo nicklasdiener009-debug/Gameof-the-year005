@@ -95,6 +95,11 @@ fn free(space: &Box3, solids: &dyn Solids) -> bool {
     free
 }
 
+/// Whether a horse has room here.
+pub(crate) fn room(pos: Pos, solids: &dyn Solids) -> bool {
+    free(&body(pos), solids)
+}
+
 pub(crate) fn person_fits(pos: Pos, solids: &dyn Solids) -> bool {
     free(&person(pos), solids)
 }

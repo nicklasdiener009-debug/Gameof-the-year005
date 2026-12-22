@@ -4,10 +4,12 @@
 //! where each animal and cart is, who holds it, what it carries and how it is doing. The
 //! numbers are in the content (`horse_...` and `hand_cart_...` in its balance).
 
+pub mod carts;
 mod gait;
 mod luggage;
 mod rules;
 
+pub use carts::Carts;
 pub use gait::{body, free_way, ride, Gait, Limits, Reins};
 pub use luggage::Luggage;
 pub use rules::{Rules, POINT};

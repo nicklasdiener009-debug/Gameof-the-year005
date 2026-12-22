@@ -245,6 +245,15 @@ impl Mirror {
         let sites = w.map().sites();
         Self { copy: Factory::new(w.content(), sites), ticks: vec![0; sites.into()] }
     }
+    /// Begins with the sites as they are now.
+    pub fn start(&mut self, w: &World) {
+        for site in (0..w.map().sites()).map(SiteId) {
+            let mut bytes = vec![];
+            w.factory().write_site(site, &mut bytes);
+            self.copy.read_site(w.content(), site, &mut ff_base::Reader::new(&bytes)).unwrap();
+            self.ticks[usize::from(site.0)] = w.tick();
+        }
+    }
     fn run_to(&mut self, c: &Content, site: SiteId, tick: u64) {
         let now = &mut self.ticks[usize::from(site.0)];
         assert!(*now <= tick, "a change comes too late");
