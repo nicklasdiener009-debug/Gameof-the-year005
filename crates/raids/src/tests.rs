@@ -801,3 +801,32 @@ fn numbers_that_would_overflow_are_refused() {
     w.eat(&starved, WALL, &vec![(ItemId(1), u32::MAX)], u64::MAX, u64::MAX, |_| true);
     assert_eq!(w.health(&starved, Some(WALL), u32::MAX), u32::MAX);
 }
+
+#[test]
+fn a_slow_world_is_nobodys_fault() {
+    // Everybody is there all the time, but the world only manages 40 of the 60 minutes.
+    let mut r = raided();
+    let now = START + 2400 * S;
+    assert_eq!(play(&mut r, START, now, &all()), []);
+    let out = r.close(rules(), now, RAID, false, &all()).unwrap();
+    assert_eq!(out, [Outcome::RaidEnded { raid: RAID, team: US, counted: true }]);
+}
+
+#[test]
+fn a_running_raid_survives_new_numbers() {
+    let mut r = raided();
+    let now = START + 2400 * S;
+    play(&mut r, START, now, &all());
+    let mut bytes = Vec::new();
+    r.write(&mut bytes);
+    let shorter = Rules { length: 1800 * S, present: 1200 * S, ..rules().clone() };
+    assert_eq!(Raids::read(&shorter, now, &mut Reader::new(&bytes)).unwrap(), r);
+}
+
+#[test]
+fn a_carrier_hit_at_the_very_end_does_not_get_out() {
+    let (mut r, _) = stolen();
+    r.hit(END - 10 * S, raider(0));
+    assert!(r.leave(rules(), END - 5 * S, raider(0)).is_err());
+    assert!(r.tick(rules(), END, &all(), &machine).contains(&back()));
+}

@@ -359,6 +359,10 @@ impl Raids {
     ) -> Result<Vec<Outcome>, Refusal> {
         let r = self.raids.get_mut(&raid).ok_or(Refusal::NoSuchThing {})?;
         r.count(now, people);
+        if !called_off {
+            // The hour is over, but a slow world didn't get through all of its ticks.
+            r.skipped = r.skipped.saturating_add(r.ends.saturating_sub(r.counted_to));
+        }
         let time = !called_off || now >= r.ends;
         let mut out = Vec::new();
         self.end(rules, now, raid, time, &mut out);

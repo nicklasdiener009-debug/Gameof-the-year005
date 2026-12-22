@@ -18,3 +18,5 @@ Details and evidence: `docs/prototypes/combat-raiding/`. All numbers are startin
 - 2026-12-22: One sackful of goods for each raider and raid, however often they cross.
 - 2026-12-22: Walls around a new store start weak and become strong in two days while fed. Otherwise building the store anew would cure neglected walls.
 - 2026-12-22: Broken walls stand again after the raid. Raids cost a part and some goods, never a rebuilt base.
+- 2026-12-22: During a raid nobody builds or takes down walls on the raided team's land, or a damaged wall could be swapped for a whole one. Goods a raider doesn't carry out alive go back to their owners.
+- 2026-12-22: When a slow world doesn't get through the whole hour, the missing time is held against nobody.

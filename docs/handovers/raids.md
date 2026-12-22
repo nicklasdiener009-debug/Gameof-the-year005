@@ -10,6 +10,9 @@
 - While `parts_locked`, the team's key parts are not put in, taken out, swapped or given away.
 - `People::online` includes members who are away on a raid.
 - The same visitor has the same `PlayerId` for the whole raid.
+- While a team is raided, nobody builds or takes down walls on its land. A wall taken down and built again would be whole at once.
+- `fill_sack` only knows a value. The world never lets a key part into a sack.
+- Goods in a sack go into the raided team's parcel when the raider is sent home (`SentHome`: died, gone too long, or the raid is over). Only `leave` takes them out.
 - `disconnected` of the old connection comes before `connected` of the new one.
 
 **Open:** alarms and the other defence tools (only their limit per site is here); the fight curve in the raid model is still a placeholder.

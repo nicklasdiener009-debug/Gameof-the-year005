@@ -255,8 +255,8 @@ impl Raids {
                 && raid.loose.is_none_or(|l| loose.insert(l.part.number))
                 && raid.ends <= latest.saturating_add(rules.length)
                 && raid.counted_to <= now
-                && raid.present <= rules.length
-                && raid.skipped <= rules.length
+                && raid.present <= LONGEST_AHEAD
+                && raid.skipped <= LONGEST_AHEAD
                 && raid.broken.iter().all(|w| raid.walls.contains_key(w))
                 && (raided || (raid.visitors.is_empty() && raid.loose.is_none() && raid.walls.is_empty()))
                 && (!raided || raid.went.is_empty())
