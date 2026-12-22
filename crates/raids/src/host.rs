@@ -1,4 +1,4 @@
-use crate::state::{At, Away, LastBlow, Loose, Pull, Raid, Visitor};
+use crate::state::{At, Away, LastBlow, Loose, Pull, Raid, Shut, Visitor};
 use crate::{KeyPart, Outcome, People, RaidId, Raids, Rules, Side, Standing, Tool};
 use ff_api::{EntityId, PlayerId, Refusal, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
@@ -16,7 +16,7 @@ pub struct WallNow {
 /// What a blow did to a wall.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Blow {
-    /// Nobody struck this wall before in this raid. A bell would ring now.
+    /// Nobody struck this wall before in this raid.
     pub first: bool,
     /// It lies open until the raid is over. Then it stands again.
     pub breaks: bool,
@@ -73,11 +73,9 @@ impl Raids {
     /// The other world says that this raider really attacked the base there. It comes over the
     /// line between the two servers, also while the raider is still away.
     pub fn attacked_there(&mut self, raid: RaidId, player: PlayerId) {
-        let known = self.away.get(&player).is_some_and(|a| a.raid == raid);
-        if let Some(r) = self.raids.get_mut(&raid) {
-            if r.side == (Side::Raiding {}) && (known || r.went.contains(&player)) {
-                r.attacked.insert(player);
-            }
+        // Kept for everybody: `account` counts only those who really went.
+        if let Some(r) = self.raids.get_mut(&raid).filter(|r| r.side == Side::Raiding {}) {
+            r.attacked.insert(player);
         }
     }
 
@@ -267,7 +265,8 @@ impl Raids {
 
     /// Goods from the raided team's stores go into the sack. `value` is what they are worth
     /// together. There is one sackful for each raider and raid, however often they come back,
-    /// and throwing something away doesn't make room.
+    /// and throwing something away doesn't make room. `at_base`: the store belongs to the
+    /// base and not to an open mine.
     pub fn fill_sack(
         &mut self,
         rules: &Rules,
@@ -275,6 +274,7 @@ impl Raids {
         player: PlayerId,
         owner: TeamId,
         value: u64,
+        at_base: bool,
     ) -> Result<(), Refusal> {
         let (_, raid) = self.raider(now, player)?;
         if raid.team != owner {
@@ -284,6 +284,10 @@ impl Raids {
         let had = raid.sacks.get(&player).copied().unwrap_or(0);
         let sum = had.checked_add(value).filter(|s| *s <= limit).ok_or(Refusal::NoRoom {})?;
         raid.sacks.insert(player, sum);
+        if at_base {
+            let had = raid.looted.entry(player).or_default();
+            *had = had.saturating_add(value);
+        }
         raid.visitors.get_mut(&player).expect("raider() found it").stop();
         Ok(())
     }
@@ -448,7 +452,9 @@ impl Raid {
     }
 
     fn part_back(&mut self, raid: RaidId) -> Option<Outcome> {
-        self.loose.take().map(|l| Outcome::PartBack { raid, machine: l.machine, part: l.part })
+        let loose = self.loose.take()?;
+        self.shut = None;
+        Some(Outcome::PartBack { raid, machine: loose.machine, part: loose.part })
     }
 
     fn let_go(&mut self, raid: RaidId, now: u64, player: PlayerId, pos: Pos) -> Option<Outcome> {
@@ -480,6 +486,7 @@ impl Raid {
         for player in left {
             self.send_home(id, player, out);
         }
+        self.beat_tools(id, now, out);
         // Two raiders can pull at two machines. Whoever is through first gets the only part.
         let mut done: Vec<(u64, PlayerId, Pull)> = Vec::new();
         for (player, v) in &mut self.visitors {
@@ -492,22 +499,25 @@ impl Raid {
             let Some(part) = part else {
                 self.beaten.insert(machine, self.ends);
                 out.push(Outcome::WasFalse { raid: id, player, machine });
+                if self.attacked.insert(player) {
+                    out.push(Outcome::Attacked { raid: id, player });
+                }
                 continue;
             };
             if self.may_lose && self.loose.is_none() && part_in(machine) == Some(part) {
-                self.loose = Some(Loose { part, machine, pulled: now, at: At::Hands { player } });
-                self.visitors.values_mut().for_each(|v| v.stop());
+                self.loose = Some(Loose { part, machine, at: At::Hands { player } });
+                self.shut = Some(Shut { machine, until: now.saturating_add(rules.portcullis).min(self.ends) });
+                self.visitors.values_mut().for_each(|v| v.pull = None);
                 out.push(Outcome::PartPulled { raid: id, player, machine, part });
                 if self.attacked.insert(player) {
                     out.push(Outcome::Attacked { raid: id, player });
                 }
             }
         }
-        self.beat_tools(id, now, out);
-        // Enough blows, or half a sack: whoever did that was not just standing outside.
+        // Enough blows, or half a sack from the base: whoever did that was not just standing outside.
         let sack = rules.sack_value[usize::from(self.stage.clamp(1, 5)) - 1];
         let blows = self.blows.iter().filter(|(_, n)| **n >= rules.base_blows).map(|(p, _)| *p);
-        let sacks = self.sacks.iter().filter(|(_, v)| sack > 0 && **v >= sack / 2).map(|(p, _)| *p);
+        let sacks = self.looted.iter().filter(|(_, v)| sack > 0 && **v >= sack / 2).map(|(p, _)| *p);
         let now_known: Vec<PlayerId> = blows.chain(sacks).filter(|p| !self.attacked.contains(p)).collect();
         for player in now_known {
             if self.attacked.insert(player) {

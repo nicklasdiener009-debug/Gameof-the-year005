@@ -155,6 +155,8 @@ impl Raids {
             beaten: BTreeMap::new(),
             rang: BTreeMap::new(),
             homed: false,
+            shut: None,
+            looted: BTreeMap::new(),
             dead: BTreeSet::new(),
             raiders: if o.side == (Side::Raided {}) { o.raiders } else { 0 },
             visitors: BTreeMap::new(),

@@ -13,10 +13,13 @@
 - While a team is raided, nobody builds or takes down walls on its land. A wall taken down and built again would be whole at once.
 - `fill_sack` only knows a value. The world never lets a key part into a sack.
 - Goods in a sack go into the raided team's parcel when the raider is sent home (`SentHome`: died, gone too long, or the raid is over). Only `leave` takes them out.
-- `Outcome::Attacked` goes to the raider's home world over the line between the servers, which calls `attacked_there`. It has to arrive before that raid ends at home; sending it twice does no harm.
+- `Outcome::Attacked` goes to the raider's home world over the line between the servers, which calls `attacked_there`. It has to arrive before that raid ends at home; sending it twice or late does no harm. Send it until the other server confirms it, or a crash loses it.
+- `fill_sack` wants to know whether the store is at the base: any site with a machine that holds a key part raiders may take.
 - Alarms: the world calls `notice` when a raider walks through a wire, strikes a wall, or is within reach of geese or a mirror tower with nothing solid between. What comes back goes to the raided team; `across` also over the home line.
 - `beat`, `go_home`, `steal` and `steal_false` only start something. A step of the raider calls `stop_pulling`; a hit calls `hit`. The item for `beat` is taken at the start and only after the crate said yes.
-- A false heart looks like a real machine to clients, in what they see and in every answer, until `WasFalse` or a touchstone.
+- `go_home` only when the raider's team really has a homing stone standing at home.
+- A touchstone on a real machine goes to `beat` as `RealHeart`, never to a refusal of the world's own.
+- A false heart looks like a real machine to clients, in what they see and in every answer, until `WasFalse` or `ToolBeaten`.
 - `WentHome`: the visitor is alive, their sack goes to the raided team's parcel, their trip ends as with `leave`.
 - A clockwork guard fights only while `works` says so. Dogs run after `scent`.
 - `disconnected` of the old connection comes before `connected` of the new one.

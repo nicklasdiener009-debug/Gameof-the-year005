@@ -73,6 +73,12 @@ pub enum Outcome {
         player: PlayerId,
         machine: EntityId,
     },
+    /// The touchstone says that this machine is real.
+    WasReal {
+        raid: RaidId,
+        player: PlayerId,
+        machine: EntityId,
+    },
     /// The homing stone took this visitor home, alive and with an empty sack.
     WentHome {
         raid: RaidId,
@@ -152,8 +158,9 @@ wire_struct! {
 
 wire_struct! {
     /// Busy with a defence tool. `lasts`: how long it is out of order, or until the end.
+    /// `real`: a touchstone on a machine that is no false heart.
     #[derive(Copy)]
-    pub struct Work { pub on: EntityId, pub done: u64, pub lasts: Option<u64> }
+    pub struct Work { pub on: EntityId, pub done: u64, pub lasts: Option<u64>, pub real: bool }
 }
 
 wire_struct! {
@@ -181,7 +188,13 @@ wire_enum! {
 wire_struct! {
     /// A part that is out of its machine and not yet out of the world.
     #[derive(Copy)]
-    pub struct Loose { pub part: KeyPart, pub machine: EntityId, pub pulled: u64, pub at: At }
+    pub struct Loose { pub part: KeyPart, pub machine: EntityId, pub at: At }
+}
+
+wire_struct! {
+    /// A key part was pulled out of this machine, and portcullises at its site are down.
+    #[derive(Copy)]
+    pub struct Shut { pub machine: EntityId, pub until: u64 }
 }
 
 wire_struct! {
@@ -216,10 +229,13 @@ wire_struct! {
         pub visitors: BTreeMap<PlayerId, Visitor>,
         /// Value of the goods each raider has put into sacks during this raid.
         pub sacks: BTreeMap<PlayerId, u64>,
+        /// How much of that came from the base and not from an open mine.
+        pub looted: BTreeMap<PlayerId, u64>,
         /// Damage to walls in hundredths of a health point.
         pub walls: BTreeMap<EntityId, u64>,
         pub broken: BTreeSet<EntityId>,
         pub loose: Option<Loose>,
+        pub shut: Option<Shut>,
         /// Defence tools that raiders have beaten, and until when.
         pub beaten: BTreeMap<EntityId, u64>,
         /// When each alarm last went off.
@@ -307,7 +323,10 @@ impl Raids {
         next && self.raids.values().all(|raid| {
             let raided = raid.side == Side::Raided {};
             let in_hands = match raid.loose.map(|l| l.at) {
-                Some(At::Hands { player }) => raid.visitors.get(&player).is_some_and(|v| v.gone.is_none()),
+                Some(At::Hands { player }) => raid
+                    .visitors
+                    .get(&player)
+                    .is_some_and(|v| v.gone.is_none() && v.pull.is_none() && v.homing.is_none()),
                 _ => true,
             };
             sides.insert((raid.team, raided))
@@ -321,9 +340,14 @@ impl Raids {
                 && raid.present <= LONGEST_RAID
                 && raid.skipped <= LONGEST_RAID
                 && raid.rang.values().all(|at| *at <= now)
+                && raid.shut.is_none_or(|s| s.until <= raid.ends)
                 && raid.beaten.values().all(|until| *until <= raid.ends)
                 && raid.broken.iter().all(|w| raid.walls.contains_key(w))
-                && (raided || (raid.visitors.is_empty() && raid.loose.is_none() && raid.walls.is_empty()))
+                && (raided
+                    || (raid.visitors.is_empty()
+                        && raid.loose.is_none()
+                        && raid.walls.is_empty()
+                        && raid.blows.is_empty()))
                 && (!raided || raid.went.is_empty())
         })
     }

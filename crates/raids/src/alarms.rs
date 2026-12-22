@@ -26,6 +26,9 @@ wire_enum! {
         7 Clockwork {},
         /// Looks like a machine with a good key part.
         8 FalseHeart {},
+        /// No tool, but a real machine that looks just as good. A touchstone works on it in
+        /// the same way, or a refusal would tell which is which.
+        9 RealHeart {},
     }
 }
 
@@ -54,7 +57,7 @@ impl Tool {
             Self::Dogs {} => Trick::Bait {},
             Self::Portcullis {} => Trick::Wedge {},
             Self::Clockwork {} => Trick::Key {},
-            Self::FalseHeart {} => Trick::Touchstone {},
+            Self::FalseHeart {} | Self::RealHeart {} => Trick::Touchstone {},
         })
     }
 }
@@ -75,6 +78,8 @@ pub enum Sign {
     Through,
     /// Is this far away, with nothing solid between. `soft`: wears soft boots.
     Near { mm: u64, soft: bool },
+    /// Stands this far away in the sight of the tool, one of so many that it sees now.
+    Seen { mm: u64, raiders: u8 },
     /// Hit a wall of the site.
     Blow,
 }
@@ -118,7 +123,7 @@ impl Raids {
         let noticed = match (on.tool, sign) {
             (Tool::Tripwire {}, Sign::Through) | (Tool::Bell {}, Sign::Blow) => true,
             (Tool::Geese {}, Sign::Near { mm, soft }) => mm <= if soft { rules.geese_soft_mm } else { rules.geese_mm },
-            (Tool::Mirror {}, Sign::Near { mm, .. }) => mm <= rules.mirror_mm,
+            (Tool::Mirror {}, Sign::Seen { mm, .. }) => mm <= rules.mirror_mm,
             _ => false,
         };
         let rested = since(now, raid.rang.get(&on.id).copied(), rules.alarm_again);
@@ -131,7 +136,7 @@ impl Raids {
         Some(Alarm {
             tool: on.id,
             site: mirror.then_some(on.site),
-            raiders: mirror.then_some(raid.visitors.len().min(255) as u8),
+            raiders: if let Sign::Seen { raiders, .. } = sign { Some(raiders) } else { None },
             across: loud,
         })
     }
@@ -156,7 +161,12 @@ impl Raids {
             Tool::Dogs {} => Some(rules.bait),
             _ => None,
         };
-        me.beating = Some(Work { on: by.on.id, done: now.saturating_add(rules.beat), lasts });
+        me.beating = Some(Work {
+            on: by.on.id,
+            done: now.saturating_add(rules.beat),
+            lasts,
+            real: by.on.tool == Tool::RealHeart {},
+        });
         Ok(())
     }
 
@@ -166,16 +176,16 @@ impl Raids {
     }
 
     /// A portcullis is down for a while after a key part was pulled out at its site, for
-    /// everybody. It rises early when the part is back or the gate is wedged.
-    pub fn is_shut(&self, rules: &Rules, now: u64, gate: Standing, site_of: &dyn Fn(EntityId) -> SiteId) -> bool {
-        let pulled = |r: &&Raid| {
-            r.loose.is_some_and(|l| site_of(l.machine) == gate.site && now < l.pulled.saturating_add(rules.portcullis))
-        };
+    /// everybody, also when the part has left. It rises early when the part is back in its
+    /// machine or the gate is wedged.
+    pub fn is_shut(&self, now: u64, gate: Standing, site_of: &dyn Fn(EntityId) -> SiteId) -> bool {
+        let here = |r: &&Raid| r.shut.is_some_and(|s| now < s.until && site_of(s.machine) == gate.site);
         gate.tool == Tool::Portcullis {}
-            && self.raids.values().filter(|r| r.team == gate.owner).find(pulled).is_some_and(|r| r.works(now, gate.id))
+            && self.raids.values().filter(|r| r.team == gate.owner).find(here).is_some_and(|r| r.works(now, gate.id))
     }
 
-    /// A raider takes the homing stone that their team has built at home. It works once in a
+    /// A raider uses the homing stone of their team. That one stands at home, only the world
+    /// can know. It works once in a
     /// raid, not with a key part in the hands, and leaves the sack behind: it is for
     /// defending, not for getting loot out. `tick` finishes it; a hit or a step stops it.
     pub fn go_home(&mut self, rules: &Rules, now: u64, player: PlayerId) -> Result<(), Refusal> {
@@ -216,6 +226,10 @@ impl Raid {
         }
         for (player, v) in &mut self.visitors {
             if let Some(work) = v.beating.take_if(|w| now >= w.done) {
+                if work.real {
+                    out.push(Outcome::WasReal { raid: id, player: *player, machine: work.on });
+                    continue;
+                }
                 let until = work.lasts.map_or(self.ends, |l| work.done.saturating_add(l).min(self.ends));
                 let had = self.beaten.entry(work.on).or_default();
                 *had = until.max(*had);
