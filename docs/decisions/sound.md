@@ -13,3 +13,7 @@
 **2026-12-22, music and rain stay behind the yard.** Music is played live behind the factory and footsteps, and is silent while blades meet. Rain is heard outside, duller on a roof, not in a cave, and quiets the calm animals. The instruments are FluidR3 GM (MIT): the game has to show their notice.
 
 **2026-12-22, the rest of the machines and the places outside the home land.** Every machine has an entry; chests, wall stores and the false heart are silent on purpose. The sunken abbey, the drowned salt mine and the king's road have their own sound, and there is music for the main menu, expeditions, a finished stage and a raid won or lost. The game does not choose any of these yet.
+
+**2026-12-22, every way of fighting warns before it hits.** Fists, bow, sorcery and alchemy each have a warning a defender can hear, then the hit or the block. The fair, the plague and the siege are announced from far off and have a sound while they last. Nothing in the game plays these yet.
+
+**2026-12-22, speed and level are heard, gently.** A faster machine beats more often, softer and a little higher; a higher level sounds lower, more even and more of iron. The game passes level 0 until it is wired to the tiers. The inn, the toll bridge, a writing room and four mine rooms (names chosen here: winding hall, pump room, salt cathedral, drowned gallery) have their own ambience, Ear::land 9 to 15.
