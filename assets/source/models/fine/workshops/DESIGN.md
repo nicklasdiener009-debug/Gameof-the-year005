@@ -61,3 +61,9 @@ One guild built them, but no two look alike. Style and workmanship: `docs/plan/w
 **The clock hall.** Three steep gables side by side, the middle one higher. In the middle gable, over the way out and seen from both sides, stands a wheel window of 4 m that is a real gear: 72 teeth, twelve pointed lights, slowly turning, the great wheel of the whole hall. One line shaft runs through all bays at z 5 and drives, by flat leather belts and gears, one large tool in each: a frame saw, a double trip hammer, a wheel lathe, an upright drill with a crown wheel. Four belts bring goods to these four; an inner belt along x carries the parts to the middle, where a travelling crane with a geared drum hangs over a round table that turns, and the finished piece leaves to the north.
 - In at x -8.5, -3, 3, 8.5, pipe at x -5.5. Change: under the bonnet of the middle table. Out at x 0.
 - Open front in the south with four wide pointed arches of oak, brick and stone at the sides.
+
+## Rough concepts of further machines (`<id>/concept.py`, sizes proposed, not yet in the data)
+
+- **Charcoal Clamp** (8 x 8, 6 high): turf dome in a stone ring, iron hoops with ringed vents, stone mouths south and north, a tall hoist over the crown; no shaft.
+- **Tunnel Oven** (6 x 11, 5 high): long low brick vault with iron buckstays, goods ride through on rollers, fire doors glowing hotter in turn, a tall brass heat dial.
+- **Waste-Heat Forge** (7 x 7, 6 high): a bolted flue collar against the furnace in the east, a copper swan neck into the forge hood, a tilt hammer worked by the shaft.

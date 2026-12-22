@@ -13,8 +13,8 @@ Branch `claude/project-thread-71792s`, no pull request yet. It stands on the bra
 | weaving_shed | loom brought forward; shuttle hard to see | about 415k |
 | crucible | first version, not judged; lift flights graze at foot and head | about 215k |
 | boiling_vat | first version, not judged; about 15 surfaces (limit 8) | about 335k |
-| cooperage, grand_workshop | design only | |
+| cooperage, grand_workshop, charcoal_clamp, tunnel_oven, waste_heat_forge | rough concept (`concept.py`), no movement or checks | |
 
 No `far_shapes.py` or `way_*` / `port_*` marks yet. Paused 2026-12-22 (second pause): gameplay comes first, visuals later.
 
-Next: judge crucible and boiling_vat, then cooperage and grand_workshop, then charcoal clamp, tunnel oven and waste-heat forge (`docs/decisions/depth.md`, pull request 168). Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy. Model work goes in a pull request of its own, `assets/source/` only.
+Concepts only for now: nothing is finished for Unreal yet. Next: judge the concepts, then movement and detail when asked. Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy. Model work goes in a pull request of its own, `assets/source/` only.
