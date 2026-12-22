@@ -9,7 +9,7 @@ from power.common import pipe, pipe_end
 from great_engine import sizes as s
 
 CYL = s.PIVOT_Y - s.ARM
-WHEEL_X = -12.6
+WHEEL_X = -13.4
 PIERS = (-12.0, -7.6, -2.9, 2.9, 7.6, 12.0)
 
 
@@ -37,11 +37,11 @@ def bridge():
         small_bearing((x, s.PIVOT_Y, s.PIVOT_Z), (1, 0, 0), bore=.22, size=6.4, h=.4)
     rod("steel", (-12.6, s.PIVOT_Y, s.PIVOT_Z), (12.6, s.PIVOT_Y, s.PIVOT_Z), .20, 24)
     for y in (-1.6, 1.6):
-        beam("oak", (-12.4, s.PIVOT_Y + y, 18.65), (12.4, s.PIVOT_Y + y, 18.65), .42, edge=.03)
+        beam("oak", (-12.4, s.PIVOT_Y + y, 16.4), (12.4, s.PIVOT_Y + y, 16.4), .42, edge=.03)
         for i in range(31):
             x = -12.4 + 24.8 * i / 30
-            rod("iron_forged", (x, s.PIVOT_Y + y, 18.85), (x, s.PIVOT_Y + y, 20.0), .035, 8)
-        beam("oak", (-12.4, s.PIVOT_Y + y, 20.05), (12.4, s.PIVOT_Y + y, 20.05), .14, .1, edge=.02)
+            rod("iron_forged", (x, s.PIVOT_Y + y, 16.6), (x, s.PIVOT_Y + y, 17.35), .035, 8)
+        beam("oak", (-12.4, s.PIVOT_Y + y, 17.4), (12.4, s.PIVOT_Y + y, 17.4), .14, .1, edge=.02)
 
 
 def cylinders():
@@ -72,14 +72,14 @@ def beam_(side, x, lead):
             beam("iron_forged", (q, 0, 0), (q, top[0] - y0, top[1] - z0), .2, .38, edge=.03)
             for y, z in ((0, 0), (top[0] - y0, top[1] - z0)):
                 tube("bronze", (q - .15, y, z), (q + .15, y, z), .42, .18, 24, .012)
-        for f in (.3, .55, .8):
+        for f in (.2, .4, .6):
             beam("iron_forged", (-.55, (top[0] - y0) * f, (top[1] - z0) * f), (.55, (top[0] - y0) * f, (top[1] - z0) * f), .17, edge=.02)
     front = (s.PIVOT_Y - s.ARM * math.cos(t), s.PIVOT_Z - s.ARM * math.sin(t))
     with moving(f"piston_{side}", (x, CYL, front[1]), swings=True):
-        rod("steel", (0, 0, 11.45 - front[1] - 2.3), (0, 0, -.4), .18, 20)
-        box("iron_forged", (1.3, .6, .5), (0, 0, -.4), edge=.04)
+        rod("steel", (0, 0, 11.45 - front[1] - 2.3), (0, 0, -1.1), .18, 20)
+        box("iron_forged", (1.3, .6, .5), (0, 0, -1.1), edge=.04)
         for q in (-.55, .55):
-            beam("iron_forged", (q, 0, -.4), (q, 0, .24), .18, edge=.02)
+            beam("iron_forged", (q, 0, -1.1), (q, 0, .24), .18, edge=.02)
 
 
 def crank():
@@ -99,10 +99,10 @@ def crank():
                 plate("iron_cast", hull([(0, 0, .5), (-y * .8, -z * .8, .95)], 14), .24, (x + q, 0, 0), SIDE, edge=.025)
         gear("iron_cast", s.WHEEL, s.M, .5, (WHEEL_X, 0, 0), Y90, spokes=10, bore=.3, hub=.95, phase=pi / s.WHEEL)
         tube("iron_forged", (WHEEL_X - .42, 0, 0), (WHEEL_X + .42, 0, 0), 5.25, 4.75, 96, .04)
-    for x in (-11.2, -7.6, -2.9, 2.9, 7.6, 11.9):
+    for x in (-11.55, -7.6, -2.9, 2.9, 7.6, 11.9):
         small_bearing((x, s.CRANK_Y, s.CRANK_Z), (1, 0, 0), bore=.36, size=9.4, h=.6)
-        box("stone_cut", (1.2, 3.0, s.CRANK_Z - 1.0), (x, s.CRANK_Y, (s.CRANK_Z - 1.0) / 2), edge=.15)
-        box("stone_cut", (1.5, 3.4, .45), (x, s.CRANK_Y, s.CRANK_Z - .95), edge=.1)
+        box("stone_cut", (.8, 3.0, s.CRANK_Z - 1.0), (x, s.CRANK_Y, (s.CRANK_Z - 1.0) / 2), edge=.15)
+        box("stone_cut", (.9, 3.4, .45), (x, s.CRANK_Y, s.CRANK_Z - .95), edge=.1)
 
 
 def drive_():
@@ -110,7 +110,7 @@ def drive_():
         lathe("iron_forged", [(0, -14.96), (.047, -14.96), (.047, -13.2), (.2, -13.1), (.2, -12.1), (0, -12.1)], turn=Y90, sides=8, edge=.002)
         coupling(-1, 15.0)
         gear("iron_forged", s.PINION, s.M, .56, (WHEEL_X, 0, 0), Y90, spokes=0, bore=.047, hub=.45)
-    for x in (-14.4, -12.0):
+    for x in (-14.4, -12.5):
         stand(x, 0)
 
 
@@ -146,7 +146,7 @@ def arch_line(y, wide, spring, sharp, out=0.0):
 
 def ribs():
     wide, spring, sharp = 27.0, 8.0, .75
-    rows = (-19.4, -11.6, 10.2, 14.8, 19.4)
+    rows = (-19.4, -11.6, 12.2, 15.8, 19.4)
     for y in rows:
         for out, thick in ((0, .5), (.9, .28)):
             sweep("iron_forged", arch_line(y, wide, spring, sharp, out), rect(thick, thick * 1.2), edge=thick * .1)
@@ -157,7 +157,7 @@ def ribs():
         for x in (-wide / 2 - .45, wide / 2 + .45):
             box("stone_cut", (1.8, 1.4, 1.6), (x, y, .8), edge=.1)
     peak = tip(wide, spring, sharp) + 1.1
-    for a, b in ((-19.4, -11.6), (10.2, 19.4)):
+    for a, b in ((-19.4, -11.6), (12.2, 19.4)):
         beam("iron_forged", (0, a, peak), (0, b, peak), .4, edge=.05)
         line = arch_line(0, wide, spring, sharp, .9)
         for i in (8, 15, 30, 37):
@@ -170,8 +170,8 @@ def ribs():
             beam("bronze", (1.1 * math.cos(a), 0, 1.1 * math.sin(a)), (5.1 * math.cos(a), 0, 5.1 * math.sin(a)), .18, edge=.02)
             sweep("iron_forged", [(3.2 * math.cos(a + pi / 12) + .8 * math.cos(2 * pi * i / 16), 0, 3.2 * math.sin(a + pi / 12) + .8 * math.sin(2 * pi * i / 16)) for i in range(16)], rect(.12, .12), closed=True, edge=.015)
         lathe("brass", [(0, -.4), (.55, -.3), (.55, .3), (0, .4)], (0, 0, 0), towards((0, 1, 0)), sides=20)
-    beam("iron_forged", (-9.6, 19.4, 19.0), (-5.3, 19.4, 19.0), .2, edge=.03)
-    beam("iron_forged", (9.6, 19.4, 19.0), (5.3, 19.4, 19.0), .2, edge=.03)
+    beam("iron_forged", (-9.6, 19.4, 19.0), (-5.5, 19.4, 19.0), .2, edge=.03)
+    beam("iron_forged", (9.6, 19.4, 19.0), (5.5, 19.4, 19.0), .2, edge=.03)
     for sx in (-1, 1):
         beam("iron_forged", (sx * .3, 19.4, 24.2), (sx * .3, 19.4, peak - 1.2), .2, edge=.03)
 
@@ -201,8 +201,8 @@ def towers():
 def belts():
     belt_in("belt_in_1", 0, -21.0, 2.45)
     belt_out("belt_out_1", 0, 21.0, 2.45)
-    box("iron_cast", (.9, 26.0, .12), (0, 5.5, .42), edge=.02)
+    box("iron_cast", (.9, 25.9, .12), (0, 5.45, .42), edge=.02)
     for x in (-.5, .5):
-        box("iron_cast", (.1, 26.0, .5), (x, 5.5, .62), edge=.02)
+        box("iron_cast", (.1, 25.9, .5), (x, 5.45, .62), edge=.02)
     for k in range(9):
         box("stone_cut", (1.4, .7, .36), (0, -6.5 + 3.0 * k, .18), edge=.05)
