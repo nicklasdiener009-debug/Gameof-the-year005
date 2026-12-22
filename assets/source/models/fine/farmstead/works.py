@@ -19,8 +19,11 @@ def make():
 
 # ------------------------------------------------------------------------------------------------ lift
 
+CLEAT = LIFT_R + .004 + .026
+
+
 def cleat():
-    return box("oak", (BAND - .02, .018, .052), (0, 0, LIFT_R + .004 + .026), edge=.003, rounds=1)
+    return box("oak", (BAND - .02, .018, .052), (0, 0, CLEAT), edge=.003, rounds=1)
 
 
 def lift():
@@ -44,11 +47,11 @@ def lift():
                 plate("iron_forged", [(-.060, -.050), (.060, -.050), (.060, .020), (.0, .062), (-.060, .020)], .010, (s * (SIDE_X + .020), y, 0), SIDE, holes=[circle(.024, 18)], edge=.002, rounds=1)
                 bush((s * (SIDE_X + .018), y, 0), .0205, .034, more=.006)
         with moving("lift_top", run="lift", way=1):
-            many(cleat, [(0, STEP * k, 0) for k in range(7)])
+            many(cleat, [(0, STEP * k, CLEAT) for k in range(7)])          # many() drops the place cleat() gives itself
             for v in range(3):
                 many(lambda: handful(.38, .052, 20, 40 + v), [at((.012 * (-1) ** k * (v + 1), STEP * k + .062 + .012 * v, LIFT_R + .045 + .034 * v), turned(0, .06 * (v - 1), .10 * (-1) ** (k + v) + pi * ((k + v) % 2))) for k in range(7)])
         with moving("lift_low_side", run="lift", way=-1):
-            many(cleat, [at((0, STEP * (k + 1), 0), turned(pi)) for k in range(7)])
+            many(cleat, [at((0, STEP * (k + 1), 0), turned(pi)) @ at((0, 0, CLEAT)) for k in range(7)])
         with moving("lift_foot", run="lift_bend"):
             with placed(turn=turned(pi)):
                 cleat()

@@ -82,7 +82,7 @@ def blades():
         a = 2 * pi * i / BLADES + pi / 2
         half = pi / BLADES
         pivot = V((PIVOT * math.cos(a - half), 0, MID_Z + PIVOT * math.sin(a - half)))
-        y = .058 + (i % 2) * .024
+        y = .092 + (i % 3) * .055                          # three layers: a blade also crosses the next but one
         with moving(f"blade_{i}", (pivot.x, y, pivot.z), motion="open", axis="y", amplitude=-78):
             line = [(PIVOT * math.cos(a - half + .012), PIVOT * math.sin(a - half + .012)), (PIVOT * math.cos(a), PIVOT * math.sin(a)),
                     (PIVOT * math.cos(a + half - .012), PIVOT * math.sin(a + half - .012)), (.07 * math.cos(a + half), .07 * math.sin(a + half)), (.07 * math.cos(a - half), .07 * math.sin(a - half))]

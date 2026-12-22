@@ -167,9 +167,9 @@ def scale():
         for s in (-1, 1):
             sweep("bronze", [(s * ARM * i / 8, 0, .05 * math.sin(pi * i / 8) + .0) for i in range(9)], rect(.07, .09))
             lathe("bronze", [(0, -.06), (.08, -.04), (.08, .04), (0, .06)], (s * ARM, 0, 0), X90, sides=24)
-            sweep("bronze", [(s * ARM * t, 0, .42 * (1 - t) + .02) for t in (0, .25, .5, .75, 1)], circle(.016, 8))
-        beam("bronze", (0, 0, -.05), (0, 0, .50), .10, .08, edge=.008)
-        lathe("bronze", [(0, .49), (.07, .52), (.03, .60), (0, .66)], sides=16)
+            sweep("bronze", [(s * ARM * t, 0, .34 * (1 - t) + .02) for t in (0, .25, .5, .75, 1)], circle(.016, 8))
+        beam("bronze", (0, 0, -.05), (0, 0, .34), .10, .08, edge=.008)      # ends below the floor over it
+        lathe("bronze", [(0, .33), (.07, .36), (.03, .42), (0, .46)], sides=16)
         beam("iron_forged", (0, -SY, 0), (.56, -SY, 0), .06, .09, edge=.006)      # the lever over the shaft
         rod("steel", (.50, -SY - .08, 0), (.50, -SY + .08, 0), .022, 10)
     for side, name in ((-1, "pan_west"), (1, "pan_east")):

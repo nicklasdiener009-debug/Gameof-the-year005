@@ -83,7 +83,7 @@ def roof():
         lathe("bronze", [(0, 0), (.08, .06), (.025, .14), (.05, .22), (0, .40)], (0, y, RIDGE + .12), sides=12)
     for k, y in enumerate((-2.85, 1.0)):                     # two vents in the western slope
         t = math.radians(PITCH)
-        x0, z0 = -.55, RIDGE - .55 * math.tan(t) + .10
+        x0, z0 = -.55, RIDGE - .55 * math.tan(t) + .17          # a finger above the roof bars it rests on
         with moving(f"vent_{k + 1}", (x0 + .45, y, z0 + .35), turned(0, -t), motion="open", axis="y", amplitude=35):
             for q in (-.55, .55):
                 beam("oak_dark", (0, q, 0), (-.95, q, 0), .06, .05, edge=.004)

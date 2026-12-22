@@ -6,10 +6,12 @@ from moves import Row, moved
 
 
 def special(name, does, rest, film=True):
-    if "walk" in does:
-        return Row(name, 1, lambda u: (moved(rest, axis="x", angle=2 * math.pi * u * does["walk"]), 1.0))
+    swing = lambda u: math.radians(does["swing"]) * math.sin(2 * math.pi * u)
+    if "walk" in does:                          # turns in itself and goes round with the frame it stands on
+        walked = round(does["walk"] * 64) / 8            # whole spokes in 8 turns, so the film runs round
+        return Row(name, 8, lambda u: (moved(moved(rest, axis="z", angle=swing(u)), axis="x", angle=2 * math.pi * u * walked), 1.0))
     if "swing" in does:
-        return Row(name, 8, lambda u: (moved(rest, axis="z", angle=math.radians(does["swing"]) * math.sin(2 * math.pi * u)), 1.0))
+        return Row(name, 8, lambda u: (moved(rest, axis="z", angle=swing(u)), 1.0))
     return None
 
 
