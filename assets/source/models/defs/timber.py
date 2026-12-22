@@ -1,7 +1,7 @@
 """Stage 1 building pieces on a 4 m grid, one storey = 4 m: floor, stairs, wall, door, post, palisade.
 
 Floors and stairs fill a cell, walls stand on its edges, posts on its corners. To meet without gaps or flicker:
-- the foot of a wall or post reaches SINK below its place, into the piece underneath;
+- the foot of a wall or post reaches a little below its place, into the piece underneath;
 - parts that cross lie at different depths, and the two ends of a wall have different heights, so that the tops
   of two walls that meet in a corner never lie in one plane;
 - the head of a post stands 8 mm above the walls beside it;
@@ -13,11 +13,38 @@ import numpy as np
 
 from kit.shapes import vec
 
-SINK = .015
 SHADES = ((1, 1, 1), (.92, .94, .95), (.72, .72, .72), (1, .97, .86), (.84, .86, .87), (.94, .92, .88))
 
 
 # --- helpers -------------------------------------------------------------------------------------
+def soft(m, bevel, *size):
+    """How far the kit rounds the edges of a box of this size, in metres."""
+    b = min(.05, bevel * 2.2, min(size) * .24) if m.lod == 0 else 0
+    return 0 if b < .014 else b
+
+
+def sink(m):
+    """How deep the foot of a wall or post reaches into the piece below; the round edge lifts it again."""
+    return .058 if m.lod == 0 else .015
+
+
+def through(m, x0, x1, w, h, y, z, strip="oak", bevel=.017, skip="", ends="xX", **kw):
+    """Beam along x whose round edges run on to its very ends, so that two pieces in a row meet like one.
+    ends = which of them get a flat cut."""
+    b = soft(m, bevel, w, h, x1 - x0)
+    if not b:
+        return m.box((x1 - x0, w, h), ((x0 + x1) / 2, y, z), strip, along="x", bevel=0, skip=skip + "".join(e for e in "xX" if e not in ends), **kw)
+    m.box((x1 - x0 + 2 * b, w, h), ((x0 + x1) / 2, y, z), strip, along="x", bevel=bevel, skip=skip + "xX", **kw)
+    p, q = w / 2, h / 2
+    cut = [(-p, -q + b), (-p + b, -q), (p - b, -q), (p, -q + b), (p, q - b), (p - b, q), (-p + b, q), (-p, q - b)]
+    if "z" in skip:                     # the underside is left out and with it the lower edges
+        cut = [(-p, -q + b), (p, -q + b)] + cut[4:]
+    for e, x in (("x", x0), ("X", x1)):
+        if e in ends:
+            pts = [vec(x, y + u, z + v) for u, v in cut]
+            m.face(pts if e == "X" else pts[::-1], "endgrain", (0, 1, 0), kw.get("tint", (1, 1, 1)), centre=True)
+
+
 def shade(m, low=.0):
     """Tint of one board: fresh, grey or dark."""
     q = m.rand()
@@ -162,9 +189,9 @@ def floor(m):
             hide = ""
             if m.lod == 0:              # no rounded edge at the rim, so that two floors lie together like one
                 hide = "x" * (x0 == -2) + "X" * (x1 == 2) + "y" * (k == 0) + "Y" * (k == 12)
-                e = .0085 * 1.35
+                e = soft(m, .0085, .06)
                 xa, xb, ya, yb = xa - e * (x0 == -2), xb + e * (x1 == 2), ya - e * (k == 0), yb + e * (k == 12)
-            m.box((xb - xa, yb - ya, .055), ((xa + xb) / 2, (ya + yb) / 2, .1725 - low), "oak", along="x", bevel=.0085,
+            m.box((xb - xa, yb - ya, .06), ((xa + xb) / 2, (ya + yb) / 2, .17 - low), "oak", along="x", bevel=.0085,
                   tint=shade(m, .3 * m.rand()[0]), vary=.12, skip=edge if m.lod else hide)
             for x in joists if m.near(1) else ():
                 if not x0 <= x <= x1:
@@ -191,7 +218,7 @@ PLATE, SILL, RAIL = 3.76, .3, 1.42          # underside of the top beam, top of 
 def frame(m):
     """Foot, top and end posts of a wall or a door, the same in both so that they fit in a row."""
     with m.at((0, 0, (4 + PLATE) / 2 - .003), (0, 1, 0), .086):       # 6 mm lower in the east than in the west
-        m.box((4, .19, 4 - PLATE), (0, 0, 0), "oak_dark", along="x", bevel=.017)
+        through(m, -2, 2, .19, 4 - PLATE, 0, 0, "oak_dark")
     for s in (-1, 1):
         top = 3.8
         leaning(m, s * 1.915, s * (1.885 if s < 0 else 1.868), .088, top, tint=(.86, .82, .76), w=.17)
@@ -228,7 +255,7 @@ def wall(m):
         return
     boards(m, cuts(m, -2, 2, 16 if m.near(1) else 9), .2, 3.85)
     frame(m)
-    m.box((4, .2, SILL + SINK), (0, 0, (SILL - SINK) / 2), "oak_dark", along="x", bevel=.018, skip="z")
+    through(m, -2, 2, .2, SILL + sink(m), 0, (SILL - sink(m)) / 2, "oak_dark", .018, "z")
     m.box((3.75, .182, .2), (0, 0, RAIL), "oak", along="x", bevel=.016, skip="xX", tint=(.92, .88, .82))
     leaning(m, .012, -.022, .085, 3.8, tint=(.8, .75, .69), z0=.2, w=.24, thin=.84)
     for f in (0, 180):
@@ -277,11 +304,11 @@ def door(m):
         a, b = sorted((s * 2, s * side))
         boards(m, cuts(m, a, b, 4), .2, 3.85)
         w, x = 2 - r - .1, s * (2 + r + .1) / 2
-        m.box((w, .2, SILL + SINK), (x, 0, (SILL - SINK) / 2), "oak_dark", along="x", bevel=.018, skip="z" + ("X" if s < 0 else "x"))
+        through(m, x - w / 2, x + w / 2, .2, SILL + sink(m), 0, (SILL - sink(m)) / 2, "oak_dark", .018, "z", "x" if s < 0 else "X")
         m.box((w - .1, .182, .2), (x - s * .02, 0, RAIL), "oak", along="x", bevel=.016, skip="xX", tint=(.92, .88, .82))
         # post of the doorway on a stone foot
         m.box((.24, .345, SPRING - .3), (s * (r + .12), -.0875, SPRING / 2 + .15), "oak_dark", along="z", bevel=.02, skip="zZ", taper=TRUE)
-        m.box((.29, .385, .36 + SINK), (s * (r + .137), -.1, (.36 - SINK) / 2), "stone", along="x", bevel=.024, skip="z", tint=(.85, .82, .76))
+        m.box((.29, .385, .36 + sink(m)), (s * (r + .137), -.1, (.36 - sink(m)) / 2), "stone", along="x", bevel=.024, skip="z", tint=(.85, .82, .76))
         m.box((.27, .375, .11), (s * (r + .132), -.0925, SPRING - .02), "oak", along="x", bevel=.016, tint=(.9, .84, .76))
         for f in (0, 180):
             with m.at((0, 0, 0), deg=f):
@@ -300,7 +327,7 @@ def door(m):
                 peg(m, s * x, -.26, z, .028)
     gear(m, 0, -.285, 3.21, .125, thick=.012)
     # threshold: as high as a floor, so that the leaf passes over it
-    m.box((HOLE + .02, .39, STEP - .02 + SINK), (0, -.09, (STEP - .02 - SINK) / 2), "stone", along="x", bevel=.022, skip="xXz", tint=(.8, .77, .71))
+    m.box((HOLE + .02, .39, STEP - .02 + sink(m)), (0, -.09, (STEP - .02 - sink(m)) / 2), "stone", along="x", bevel=.022, skip="xXz", tint=(.8, .77, .71))
     m.box((HOLE + .02, .13, .06), (0, .03, STEP + .005), "oak_dark", along="x", bevel=.012, skip="xXz")    # the leaf shuts against it
     leaf(m, r)
 
@@ -365,10 +392,10 @@ def post(m):
             m.box((.39, .39, h), (0, 0, z), "oak_dark", along="z", skip="z" if z < 1 else "")
         return
     f = m.near(1)
-    m.box((.4, .4, .42 + SINK), (0, 0, (.42 - SINK) / 2), "oak_dark", along="z", bevel=.025, skip="z")
+    m.box((.4, .4, .42 + sink(m)), (0, 0, (.42 - sink(m)) / 2), "oak_dark", along="z", bevel=.025, skip="z")
     if f:
         m.box((.35, .35, .06), (0, 0, .45), "oak", along="x", bevel=.02, skip="zZ", tint=(.85, .8, .73))
-    m.box((.31, .31, .52), (0, 0, .7), "oak", along="z", bevel=.014, skip="z")
+    m.box((.31, .31, .57), (0, 0, .675), "oak", along="z", bevel=.014, skip="z")
     m.box((.31, .31, .62), (0, 0, 3.26), "oak", along="z", bevel=.014, skip="Z")
     # shaft with its corners cut off
     pts = [(-.15, -.085), (-.085, -.15), (.085, -.15), (.15, -.085), (.15, .085), (.085, .15), (-.085, .15), (-.15, .085)]
@@ -380,7 +407,13 @@ def post(m):
         m.face([vec(*a, .93), vec(*b, .93), vec(*b, 2.98), vec(*a, 2.98)], "oak", (0, 0, 1),
                (1, .95, .9) if i % 2 == 0 and f else (.88, .83, .77), shift=(q[4], (q[5] + .37 * i) % 1))
     for z in (1.02, 2.88):
-        m.band((.283, .283), (0, 0, z), .08, "z")
+        iron = [vec(a * 1.07, b * 1.07, z) for a, b in pts]             # a hoop that follows the cut corners
+        up = vec(0, 0, .045)
+        for i, a in enumerate(iron):
+            b = iron[(i + 1) % len(iron)]
+            m.face([a - up, b - up, b + up, a + up], "iron", b - a, shift=(.13 * i, .4))
+        for d in (1, -1) if f else ():
+            m.face([a + up * d for a in iron][::d], "iron", (1, 0, 0))
     # head: three steps outwards, with a small blind arch on every side
     m.box((.34, .34, .07), (0, 0, 3.55), "oak", along="x", bevel=.025, tint=(.85, .8, .73))
     m.box((.37, .37, .07), (0, 0, 3.62), "oak_dark", along="x", bevel=.025)
@@ -528,7 +561,7 @@ def palisade(m):
         for z in (.72, 2.62):
             m.box((4, .02, .1), (0, -.215, z), "iron", along="x", skip="xXYzZ")
     for z in (1.02, 2.9):
-        m.box((4, .12, .2), (0, .238, z), "oak", along="x", bevel=.016, skip="y", tint=(.88, .83, .77))
+        through(m, -2, 2, .12, .2, .238, z, "oak", .016, "y", tint=(.88, .83, .77))
         for i in range(5 if f else 0):
             m.tube((-1.7 + .85 * i, .29, z), (-1.7 + .85 * i, .314, z), .032, .026, 5, "oak_dark", caps="far", tint=(.75, .68, .6))
     m.beam((-1.8, .235, 1.1), (1.8, .235, 2.82), .09, .17, "oak", bevel=.012, skip="xXy", tint=(.78, .73, .67))

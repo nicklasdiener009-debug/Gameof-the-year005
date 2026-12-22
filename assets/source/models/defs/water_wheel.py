@@ -6,7 +6,9 @@ On the same axle a cog wheel of 48 teeth drives the 12 teeth of the output shaft
 """
 import math
 
-from kit.shapes import vec
+import numpy as np
+
+from kit.shapes import H, PPM, STRIP, W, unit, vec
 
 from .shaping_bench import barrel, bow, curved, lantern
 
@@ -19,6 +21,14 @@ XG = -.72                                   # cog wheels
 WET, MOSS = (.50, .47, .42), (.36, .47, .20)
 WATER = .86
 WALLS = ((-.36, -.04, -1), (1.10, 1.42, 1))         # stone walls of the pit: from, to, side that looks outwards
+
+
+SPOUT = 2.75                                # overflow of the channel: how far north
+
+
+def floor(y):
+    """Height of the channel's floor."""
+    return 7.78 + .32 * (y - .72) / 3.75
 
 
 def make(m):
@@ -60,7 +70,7 @@ def pit(m):
             m.stones(5, 2.5, 1.2, 3.5, keep=lambda x, z: abs(x) > .85 or z > 3.15)
             # low walls with blind arches on both sides of it
             for t in (-1, 1):
-                if m.near(1):
+                if m.near(1) and s < 0:
                     for k in range(2):
                         m.arch(1.6, 1.12, .74, .27, .16, (t * (2.05 + 1.6 * k), 0, 0), pointed=True, sides=6, back=False, trim_out=.045)
                     m.box((3.2, .02, 1.1), (t * 2.85, .15, .55), "masonry", tint=(.42, .45, .34), along="x", bevel=0, skip="xXYzZ")
@@ -79,7 +89,10 @@ def pit(m):
                     m.box((.44, w + .08, .14), (t * 4.24, w / 2, 1.48), "stone", bevel=.03, tint=(.88, .85, .79), taper=.86)
     # north end of the pit, and the lip over which the water leaves
     m.box((1.2, .3, 1.2), (.55, 4.3, .6), "masonry", along="x", bevel=0, skip="xXz", tint=(.75, .75, .68))
-    m.box((1.2, .28, .7), (.55, -4.3, .35), "stone", along="x", bevel=0, skip="xXz", tint=WET)
+    m.box((1.2, .28, .72), (.55, -4.06, .36), "stone", along="x", bevel=0, skip="xXz", tint=WET)
+    if m.near(1):                                       # drain under the fall
+        for i in range(7):
+            m.box((.07, .34, .05), (.55 + (i - 3) * .165, -4.29, .13), "iron", along="y", bevel=0, skip="z")
 
 
 def shoulder(m, t, w):
@@ -97,25 +110,50 @@ def shoulder(m, t, w):
         m.beam(p + (0, w / 2, 0), q + (0, w / 2, 0), w + .07, .13, "stone", bevel=.02, tint=(c, c * .97, c * .91), up=(t, 0, .5))
 
 
+def stream(m, x0, x1, path, lanes=1, both=False, shift=0.):
+    """Water that follows `path`, points (y, z) in the direction of the flow. The strip runs on around every bend, so
+    that one scroll moves the whole stream; it is drawn four times as long as it is, because water has no small dirt."""
+    lanes = lanes if m.near(1) else 1
+    top, h = STRIP["water"]
+    p = [vec(0, y, z) for y, z in path]
+    d = [unit(p[min(i + 1, len(p) - 1)] - p[max(i - 1, 0)]) for i in range(len(p))]
+    far = [0.]
+    for a, b in zip(p, p[1:]):
+        far.append(far[-1] + float(np.linalg.norm(b - a)))
+    for k in range(lanes):
+        a, b = x0 + (x1 - x0) * k / lanes, x0 + (x1 - x0) * (k + 1) / lanes
+        v = [1 - (top + q) / H for q in ((3, h - 3) if k % 2 else (h - 3, 3))]          # neighbours meet in a mirror
+        for i in range(len(p) - 1):
+            pts = np.array([p[i] + (a, 0, 0), p[i] + (b, 0, 0), p[i + 1] + (b, 0, 0), p[i + 1] + (a, 0, 0)])
+            u0, u1 = (shift + f * PPM / W / 4 for f in (far[i], far[i + 1]))
+            uv = np.array([(u0, v[0]), (u0, v[1]), (u1, v[1]), (u1, v[0])])
+            n = [np.cross((1, 0, 0), d[e]) for e in (i, i, i + 1, i + 1)]
+            for sg in (1, -1) if both else (1 if d[0][1] > 0 else -1,):          # the side that lies on top
+                o = slice(None, None, sg)
+                m._node.faces.append((pts[o] @ m.mat.T + m.off, uv[o], (np.array(n) * sg)[o] @ m.mat.T, np.ones((4, 3))))
+
+
 def water(m):
     if not m.near(2):
-        m.box((1.2, 8.7, .1), (.55, 0, WATER - .05), "plaster", tint=(.25, .42, .45), skip="zxX", along="y")
+        m.box((1.2, 8.7, .1), (.55, 0, WATER - .05), "water", skip="zxX", along="y")
         return
-    with m.part("water", (.55, 0, WATER), motion="scroll", axis="y", sign=-1):
-        for i in range(3):
-            x = -.6 + .4 * i
-            m.face([(x, -4.44, 0), (x + .4, -4.44, 0), (x + .4, 4.2, 0), (x, 4.2, 0)], "plaster", (0, 1, 0), (.22, .40, .44), shift=(.31 * i, .5))
-    with m.part("water_out", (.55, -4.45, .45), motion="scroll", axis="z", sign=-1):
-        m.face([(-.58, 0, -.38), (.58, 0, -.38), (.58, 0, .41), (-.58, 0, .41)], "plaster", (0, 0, 1), (.55, .72, .75), shift=(.2, .3))
-    with m.part("water_in", (.55, 2.3, 8.0), motion="scroll", axis="y", sign=-1):
-        m.face([(-.31, -1.55, -.1), (.31, -1.55, -.1), (.31, 2.15, .12), (-.31, 2.15, .12)], "plaster", (0, 1, 0), (.34, .54, .58))
-    # the fall from the channel into the buckets: a bent sheet, seen from both sides
-    with m.part("water_fall", (.55, .74, 7.9), motion="scroll", axis="z", sign=-1):
-        p = [(.04, .06), (-.12, .02), (-.24, -.12), (-.26, -.6)]
-        for (y0, z0), (y1, z1) in zip(p, p[1:]):
-            f = [vec(-.30, y1, z1), vec(.30, y1, z1), vec(.30, y0, z0), vec(-.30, y0, z0)]
-            m.face(f, "plaster", (0, 0, 1), (.72, .86, .88), shift=(.3, .2))
-            m.face(f[::-1], "plaster", (0, 0, 1), (.6, .75, .78), shift=(.3, .2))
+    out = [(4.15, WATER), (-3.9, WATER), (-4.14, WATER - .03), (-4.24, WATER - .16), (-4.28, .14)]     # over the lip into a drain
+    with m.part("water", (.55, 0, 0), motion="scroll", axis="y", sign=1):
+        stream(m, -.6, .6, out, 3)
+    fall = [(4.46, floor(4.46) + .2), (.74, floor(.74) + .17), (.58, 7.90), (.44, 7.80), (.38, 7.45)]
+    with m.part("water_in", (.55, 0, 0), motion="scroll", axis="y", sign=1):
+        stream(m, -.33, .33, fall, 2, True, .3)
+    # what the buckets spill runs down over the sinking side in two ribbons and drops into the pit
+    for i, (x0, x1, a0, a1) in enumerate(((.20, .46, 82, -8), (.62, .90, 82, 12))):
+        path = [((R + .05) * math.cos(math.radians(a0 + (a1 - a0) * k / 6)), AX + (R + .05) * math.sin(math.radians(a0 + (a1 - a0) * k / 6)))
+                for k in range(0, 7, 1 if m.near(1) else 3)]
+        with m.part(f"water_spill_{i + 1}", (0, 0, 0), motion="scroll", axis="z", sign=1):
+            stream(m, x0, x1, path + [(path[-1][0] + .05, WATER)], 1, True, .37 * i)
+    # overflow of the channel: a spout on the west side, a long ribbon beside the wheel
+    with m.part("water_overflow", (0, 0, 0), motion="scroll", axis="z", sign=1):
+        with m.at((0, SPOUT, 0), (0, 0, 1), -90):
+            z = floor(SPOUT) + .13
+            stream(m, -.13, .13, [(.34, z), (.10, z - .03), (.01, z - .14), (-.02, z - .6), (-.02, WATER)], 1, True, .6)
 
 
 def wheel(m):
@@ -158,16 +196,21 @@ def wheel(m):
 
 
 def cogs(m):
+    """The giant cog wheel, as heavy as a mill stone: a double rim, six arms like beams, iron where they meet."""
     with m.at((XG, 0, 0), (1, 0, 0), 180 / T1):
         if not m.near(1):
-            m.gear(R1, T1, .17, "x", peg=.11, spokes=3, hub=.3)
+            m.gear(R1, T1, .26, "x", peg=.14, spokes=3, hub=.42)
             return
-        m.gear(R1, T1, .17, "x", peg=.11, spokes=3, hub=.36)
-        m.ring(R1 - .37, R1 - .20, .12, 24, "oak_dark", "x", joints=True)
-        m.ring(R1 * .46, R1 * .46 + .13, .13, 24, "oak", "x", joints=True)
+        m.gear(R1, T1, .26, "x", peg=.14, spokes=0, hub=.44)
+        m.ring(R1 - .46, R1 - .22, .20, 24, "oak_dark", "x", joints=True)
         for i in range(6):
             a = math.radians(60 * i + 15)
-            m.bolt((-.09, (R1 - .14) * math.cos(a), (R1 - .14) * math.sin(a)), (-1, 0, 0), .04)
+            d = vec(0, math.cos(a), math.sin(a))
+            m.beam(d * .3, d * (R1 - .3), .26, .16, "oak", up=(1, 0, 0), bevel=.02, skip="xX", tint=(.95, .87, .78))
+            m.beam(d * (R1 - .62) - (.115, 0, 0), d * (R1 - .12) - (.115, 0, 0), .2, .03, "iron", up=(1, 0, 0), bevel=0, skip="z")
+            for k in (.52, .2):
+                m.bolt(d * (R1 - k) - (.135, 0, 0), (-1, 0, 0), .05)
+        m.tube((-.17, 0, 0), (-.12, 0, 0), .5, sides=12, strip="iron")
 
 
 def output(m):
@@ -177,10 +220,10 @@ def output(m):
             m.tube((-1.46, 0, 0), (-1.4, 0, 0), .118, sides=12, strip="iron")
         with m.at((XG, 0, 0)):
             if m.near(1):
-                m.gear(R2, T2, .2, "x", peg=.11, spokes=1, strip="iron", tooth="iron", hub=.16)
+                m.gear(R2, T2, .3, "x", peg=.14, spokes=1, strip="iron", tooth="iron", hub=.16)
                 m.tube((-.08, 0, 0), (.08, 0, 0), R2 - .16, sides=12, strip="oak_dark")
             elif m.near(2):
-                m.gear(R2, T2, .2, "x", peg=.11, spokes=1, strip="iron", tooth="iron", hub=.16)
+                m.tube((-.15, 0, 0), (.15, 0, 0), R2 + .03, sides=12, strip="iron")
     m.bearing((-1.18, 0, OUT), "x", .1, foot=.1)
     m.tube((-.34, 0, OUT), (-.1, 0, OUT), .13, sides=10, strip="bronze")
     m.box((.3, .36, 1.42), (-.2, 0, .71), "masonry", along="y", skip="zZ", bevel=0)
@@ -207,11 +250,10 @@ POSTS = ((3.72, 8.02), (1.78, 7.84))            # north of the wheel: how far, h
 
 
 def channel(m):
-    za, zb, y0, y1 = 7.78, 8.10, .72, 4.47      # floor of the channel at its mouth and at its north end
+    y0, y1 = .72, 4.47                          # mouth and north end
     dark = (.74, .68, .60)
 
-    def z(y):
-        return za + (zb - za) * (y - y0) / (y1 - y0)
+    z = floor
     xm = .55
     m.beam((xm, y0, z(y0)), (xm, y1, z(y1)), .8, .06, "planks", tint=dark, bevel=0)
     for s in (-1, 1):
@@ -250,6 +292,10 @@ def channel(m):
     if m.near(2):                               # strut that carries the mouth of the channel
         for x, s in ((-.12, -1), (1.22, 1)):
             m.beam((x, POSTS[1][0], 6.75), (x, .95, 7.6), .11, .13, "oak")
+    if m.near(1):                               # spout of the overflow
+        m.box((.34, .30, .05), (.06, SPOUT, z(SPOUT) + .07), "oak_dark", along="x", bevel=0)
+        for s in (-1, 1):
+            m.box((.34, .05, .16), (.06, SPOUT + s * .16, z(SPOUT) + .13), "oak", along="x", bevel=0)
     # gate at the mouth of the stream
     if m.near(1):
         for s in (-1, 1):
@@ -266,7 +312,7 @@ def channel(m):
 def yard(m):
     if m.near(1):
         # cushions of moss where it is always wet
-        for i in range(11):
+        for i in range(7):
             q = m.rand()
             y = (-1) ** i * (1.5 + 2.7 * q[0])
             side = i % 4 == 3

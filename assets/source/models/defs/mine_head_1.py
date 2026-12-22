@@ -26,6 +26,7 @@ RP, LIFT = .4, .4 * RISE / RW               # small wheel on the axle of the rop
 TURN = math.degrees(RISE / RW)
 YC, ZC, XC, XG = -1.5, 1.4, -1.55, -1.15    # cam: north, height; where the cam and its cog wheel sit
 CAM0, ROLL = .30, .11                       # smallest radius of the cam; roller of the rod
+FLOOR = .19                                 # boards on which the ore lies in the tub
 HOOK = .88                                  # the hook hangs this much above the middle of the tub
 STEP = dict(turns=.25, phase=0.)            # one haul in four turns of the shaft
 
@@ -119,7 +120,9 @@ def make(m):
     if m.lod == 3:
         for s in (-1, 1):
             m.beam((-XW + s * 1.6 - .1, YR, .2), (-XW - s * .2, YR, 7.6), .4, .5, "oak_dark", skip="xX")
-        m.box((2.9, .24, 2.9), (-XW, YR, ZW), "oak")
+        rim = [vec(-XW + 1.62 * math.cos((i + .5) * math.pi / 4), YR, ZW + 1.62 * math.sin((i + .5) * math.pi / 4)) for i in range(8)]
+        for d, pts in ((-.05, rim), (.05, rim[::-1])):
+            m.face([p + (0, d, 0) for p in pts], "oak_dark", (0, 0, 1))
         m.box((1.9, 1.9, 1), (0, -1.8, .5), "masonry", skip="z")
         return
     collar(m)
@@ -132,7 +135,7 @@ def make(m):
     m.paving(-3.46, 3.46, -3.46, 3.46, size=1.3)
     chute(m)
     shed(m)
-    m.signal((-3.2, 3.2, .1), 3.4)
+    m.signal((3.3, -1.12, .1), 3.6, side=-1)
     m.point("slot_tool", (0, -2.9, 1.1), (0, -1, 0))
     m.point("slot_drive", (2.3, .4, 1.6), (0, 1, 0))
     m.point("slot_mount", (3.3, -.6, 1.0), (1, 0, 0))
@@ -149,12 +152,11 @@ def mirror(m):
 
 def way(m):
     """The ore waits in the dark, rides up in the tub, pours over its lip and slides down to the belt."""
-    out = [(0, YB, -.35, {"at": 0.})]
+    out = [(0, YB, .12, {"at": 0.})]
     for t in (.05, .17, .28, .39, .50, .60):
-        y, z = tub_at(stroke(t), .02 + .1 * stroke(t), -.24)
+        y, z = tub_at(stroke(t), .02 + .1 * stroke(t), FLOOR + .01)
         out.append((0, y, z, {"at": t}))
-    lip = tub_at(1, .54, .30)
-    out.append((0, lip[0] - .16, lip[1] + .10, {"at": .66}))
+    out.append((0, *tub_at(1, .46, .46), {"at": .66}))          # over the lip
     n = len(SLIDE)
     for i, (y, z) in enumerate(SLIDE):
         out.append((0, y + (.12 if i == 0 else 0), z + .035 - (.10 if i == 0 else 0), {"at": round(.69 + .22 * i / (n - 1), 3)}))
@@ -170,7 +172,7 @@ def collar(m):
             m.face([vec(-outer, -outer, .1), vec(outer, -outer, .1), vec(outer - .05, -outer + .05, top - .1), vec(-outer + .05, -outer + .05, top - .1)],
                    "masonry", (1, 0, 0))
             m.face([vec(inner, -inner, .1), vec(-inner, -inner, .1), vec(-inner, -inner, .55), vec(inner, -inner, .55)], "masonry", (1, 0, 0), (.04, .04, .04))
-            m.face([vec(inner, -inner, .55), vec(-inner, -inner, .55), vec(-inner, -inner, top), vec(inner, -inner, top)], "masonry", (1, 0, 0), (.34, .32, .3))
+            m.face([vec(inner, -inner, .55), vec(-inner, -inner, .55), vec(-inner, -inner, top), vec(inner, -inner, top)], "planks", (0, 0, 1), (.5, .4, .32))
             n = 3 if m.near(1) else 1
             for k in range(n):          # twelve crooked kerb stones, like the teeth of a wheel
                 q = m.rand()
@@ -202,6 +204,7 @@ def tub(m):
                 m.tube((0, 0, lo), (0, 0, hi), r0, r1, 14, "planks", caps=False, tint=(1.5, 1.2, .95), vary=0)
                 m.tube((0, 0, lo + .08), (0, 0, hi), r0 - .05, r1 - .06, 14, "planks", caps=False, inside=True, tint=(.8, .66, .55))
                 m.tube((0, 0, lo - .0), (0, 0, lo + .07), r0 - .03, sides=14, strip="iron")
+                m.tube((0, 0, FLOOR - .02), (0, 0, FLOOR), r0, sides=14, strip="planks", caps="far", cap="planks", tint=(.6, .5, .42))
                 m.ring(r1 - .07, r1 + .035, .09, 14, "iron", "z", z=hi)
             if m.near(1):
                 for z in (-.3, .08):
@@ -266,15 +269,15 @@ def rope_wheel(m):
     with m.part("rope_wheel", (XW, YR, ZW), motion="swing", axis="y", amplitude=-TURN, **STEP):
         m.tube((0, -.62, 0), (0, .92, 0), .095, sides=10, strip="iron")
         if m.near(2):
-            m.tube((0, -.09, 0), (0, .065, 0), RW + .03, sides=32, strip="rope", caps=False, around=True)
-            m.ring(RW - .15, RW + .09, .06, 32, "oak_dark", "y", z=.09, joints=True)
+            m.tube((0, -.09, 0), (0, .065, 0), RW + .03, sides=28, strip="rope", caps=False, around=True)
+            m.ring(RW - .15, RW + .09, .06, 28, "oak_dark", "y", z=.09, joints=True)
         # the toothed ring in front
         if m.near(1):
             m.ring(RW - .17, rt - .05, .15, 36, "oak", "y", z=-.17, joints=True)
             with m.at((0, -.17, 0)):
                 teeth(m, rt, big, .11, .10, "y")
         else:
-            m.ring(RW - .16, rt + .04, .17, 26 if m.near(2) else 24, "oak", "y", z=-.14)
+            m.ring(RW - .16, rt + .04, .17, 26 if m.near(2) else 20, "oak", "y", z=-.14)
         for i in range(6 if m.near(1) else 4 if m.near(2) else 2):       # arms, bent like the spokes of a clock wheel
             n = 6 if m.near(1) else 4
             a = i * math.tau / n + .3
@@ -353,12 +356,12 @@ def drive(m):
                     with m.at((0, 0, 0), (1, 0, 0), 60 * i):
                         m.box((.11, 2 * r - .3, .17), (0, 0, 0), "oak_dark", along="y", bevel=0, skip="yY")
             else:
-                m.ring(.98, d * .8 + .03, .14, 24, "oak", "x")
+                m.ring(.98, d * .8 + .03, .14, 20, "oak", "x")
                 for i in range(2):
                     with m.at((0, 0, 0), (1, 0, 0), 90 * i + 40):
                         m.box((.1, 2.1, .14), (0, 0, 0), "oak_dark", along="y", bevel=0)
         m.tube((-.46, 0, 0), (.58, 0, 0), .09, sides=10, strip="iron")
-        n = 40 if m.near(1) else 18 if m.near(2) else 12
+        n = 29 if m.near(1) else 15 if m.near(2) else 6
         c = cam_curve(n)
         q = m.rand()
         for (f, r), (g, s) in zip(c, c[1:] + c[:1]):
@@ -378,7 +381,7 @@ def drive(m):
             m.face([a + (-w, 0, 0), b + (-w, 0, 0), b + (w, 0, 0), a + (w, 0, 0)][::-1], "iron", b - a, shift=(q[6] + f, q[7]))
         if m.near(1):
             for i in range(6):
-                f, r = c[i * 6 + 3]
+                f, r = c[i * 5 + 3]
                 m.bolt((-.1, (r - .055) * math.cos(f), (r - .055) * math.sin(f)), (-1, 0, 0), .032)
         if m.near(2):
             m.tube((-.16, 0, 0), (.13, 0, 0), .19, sides=12, strip="oak_dark")
@@ -427,7 +430,8 @@ def counterweight(m):
     m.tube((x, YR, top), (x, YR, ZW), .045, sides=7, strip="rope", caps=False, vary=0)
 
 
-FEET = ((-3.12, -3.12), (3.05, -3.12), (-3.05, .85), (2.75, .9))     # west and east, front and back
+# one leg stands close to the shaft, so that the tub lies open to the south-west
+FEET = ((-3.12, -3.12), (1.22, -3.15), (-3.05, .85), (2.95, 1.45))     # east and west (before mirror), front and back
 HEAD = (-2.47, -1.17)                       # how far north the two sheers stand at the wheel
 
 
@@ -459,7 +463,7 @@ def headframe(m):
     for i, y in enumerate(HEAD):            # rope around the crossing, and the bearing on it
         if m.near(1):
             for j in range(4):
-                m.box((.42 - .02 * j, .60, .06), (XW, y, ZW - .42 + j * .058), "rope", along="x", bevel=.012)
+                m.box((.42 - .02 * j, .60, .06), (XW, y, ZW - .42 + j * .058), "rope", along="x", bevel=0)
         if m.near(2):
             m.box((.36, .28, .34), (XW, y, ZW), "iron", bevel=.03, vary=0)
             m.tube((XW, y - .17, ZW), (XW, y + .17, ZW), .14, sides=12, strip="bronze")
@@ -495,7 +499,7 @@ def headframe(m):
                 m.box((.17, .1, .19), (xr, YC + s * .14, 5.13), "oak_dark", bevel=0, skip="xX")
         # lower guide: two arms from the beam on the outside
         for s in (-1, 1):
-            m.box((1.3, .11, .17), (XC - .5, YC + s * .175, 3.27), "oak", along="x")
+            m.box((1.3, .11, .17), (XC - .5, YC + s * .175, 3.27), "oak", along="x", bevel=0)
             if m.near(1):
                 m.box((.1, .25, .19), (XC + s * .17, YC, 3.27), "oak_dark", bevel=0, skip="yY")
     lantern(m, -2.05, -3.1, 4.9)
@@ -519,7 +523,7 @@ def chute(m):
         p = [SLIDE[0], SLIDE[3], SLIDE[5]]
     for (y0, z0), (y1, z1) in zip(p, p[1:]):
         a, b = vec(0, y0, z0 - .035), vec(0, y1, z1 - .035)
-        m.beam(a, b, w + .1, .07, "planks", bevel=0, tint=(.95, .85, .75))
+        m.beam(a, b, w + .1, .07, "oak", bevel=0, vary=.1)
         for s in (-1, 1) if m.near(2) else ():
             m.beam(a + (s * (w / 2 + .05), 0, .03), b + (s * (w / 2 + .05), 0, .03), .08, .2, "oak", bevel=.012)
     if m.near(1):
@@ -562,20 +566,21 @@ def shed(m):
             m.box((.17, .17, 1.95), (x, y, 1.05), "oak", along="z", skip="z")
             if m.near(1):
                 m.beam((x, y, 1.5), (x, y + (.45 if y < mid else -.45), 1.98), .09, .1, "oak_dark", bevel=0)
-        m.beam((x, y0 - .22, 2.02), (x, y1 + .22, 2.02), .15, .17, "oak_dark")
         if m.near(2):
+            m.beam((x, y0 - .22, 2.02), (x, y1 + .22, 2.02), .15, .17, "oak_dark")
             for s in (-1, 1):
                 m.beam((x, mid + s * .85, 2.05), (x, mid, 3.02), .09, .12, "oak_dark", bevel=0)
-    m.roof(2.05, 2.16, 1.98, 3.0, "dig", course=.42, thick=.09, pos=((x0 + x1) / 2 - .02, mid, 0))
-    for i in range(8 if m.near(1) else 0):
+    m.roof(2.05, 2.16, 1.98, 3.0, "dig", course=.52, thick=.09, pos=((x0 + x1) / 2 - .02, mid, 0))
+    for i in range(3 if m.near(1) else 0):
         q = m.rand()
-        m.lump(.32 + .22 * q[0], (1.8 + 1.0 * q[1], 1.8 + .9 * q[2], .22 + .22 * (i % 3 == 0)), "rock", tint=(.62, .44, .36))
+        m.lump(.38 + .22 * q[0], (1.8 + 1.0 * q[1], 1.8 + .9 * q[2], .27 + .2 * (i % 3 == 0)), "rock", tint=(.62, .44, .36))
     if m.near(1):
         niche(m, -2.95, -1.35, kind="dig")
-    else:
-        m.box((.7, .7, 1.7), (-2.95, -1.35, .95), "masonry", skip="z", taper=.6)
-    for i, (y, z) in enumerate(((2.0, .23), (2.27, .23), (2.54, .23), (2.13, .46), (2.4, .46)) if m.near(1) else ()):
-        m.tube((-2.85 + .05 * i, y, z), (-1.45 + .06 * i, y + .02, z), .13, .12, 8, "oak")         # props for the galleries
+    elif m.near(2):
+        m.box((.7, .7, 1.0), (-2.95, -1.35, .6), "masonry", skip="zZ")
+        m.box((.9, .9, .95), (-2.95, -1.35, 1.55), "thatch", taper=.1, skip="z")
+    for i, (y, z) in enumerate(((2.04, .24), (2.36, .24), (2.2, .50)) if m.near(1) else ()):
+        m.tube((-2.85 + .05 * i, y, z), (-1.45 + .06 * i, y + .02, z), .15, .14, 8, "oak")         # props for the galleries
 
 
 MODELS = {"mine_head_1": (make, "mine_head_1")}

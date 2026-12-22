@@ -21,7 +21,7 @@ YS, YN = -2.5, 1.38                         # the two gallows
 YP = YL - R3                                # pinion
 HY, SIDE = (-1.80, -1.12, -.44), -.215      # hammers from south to north; a snail stands beside its hammer
 LOBES, LIFT, LOW, ROLL = 2, .40, .21, .07   # snail: strokes a turn; stroke; roller above the shaft at rest; roller
-TOP, REST = 1.0, 1.09                       # iron table; a resting hammer leaves room for the flat strap
+TOP, REST = 1.0, 1.12                       # iron table; a resting hammer leaves room for the flat strap
 
 
 def stroke(u):
@@ -82,8 +82,7 @@ def pinion(m, r, teeth, width, peg):
         with m.at((0, 0, 0), (1, 0, 0), 360 * i / teeth):
             m.box((width * .9, math.pi * r / teeth * .9, peg * 1.3), (0, 0, r), "iron", along="x", bevel=0, taper=.8, skip="z", tint=(1.1, 1.05, 1))
     if m.near(1):
-        for s in (-1, 1):
-            m.ring(.1, .17, .05, 12, "bronze", "x", z=s * width / 2)
+        m.ring(.1, .17, .05, 12, "bronze", "x", z=-width / 2)
 
 
 def barrel(m, x, y, z, r=.27, h=.72, water=False):
@@ -108,7 +107,7 @@ def niche(m, x, y, z0=.1, kind="wood", foot=.92):
         return
     with m.at((x, y, 0)):
         m.box((.74, .7, .16), (0, 0, z0 + .07), "stone", tint=(.72, .69, .63), bevel=.03, skip="z")
-        m.box((.58, .54, foot - .2), (0, 0, z0 + foot / 2), "masonry", along="x", bevel=.02, skip="zZ")
+        m.box((.58, .54, foot - .2), (0, 0, z0 + foot / 2), "masonry", along="x", bevel=0, skip="zZ", tint=(.75, .72, .66))
         m.box((.74, .68, .11), (0, 0, z0 + foot - .05), "stone", tint=(.9, .87, .8), bevel=.025)
         base = z0 + foot
         if m.near(2):
@@ -258,25 +257,25 @@ def hammers(m):
     for i, y in enumerate(HY):
         with m.part(f"hammer_{i + 1}", (0, y, REST), motion="slide", axis="z", turns=LOBES * T1 / T2 * T3 / T4, amplitude=LIFT,
                     phase=float(i * 120)):
-            foot, neck = ((1.06, .62, .38), (.92, .58, 1.04), (1.12, .63, .27))[i], ((.80, .52), (.92, .58), (.74, .50))[i]
-            full = (1.10, 1.04, 1.02)[i]
+            foot, neck = ((1.22, .64, .44), (1.04, .60, 1.00), (1.28, .64, .34))[i], ((.92, .54), (1.04, .60), (.86, .52))[i]
+            full = (1.02, 1.00, .98)[i]                         # it rises between the lower rails, never into them
             if not m.near(2):
-                m.box((.96, .58, full), (0, 0, full / 2), "iron", along="z", vary=0, skip="Z")
+                m.box((1.10, .58, full), (0, 0, full / 2), "iron", along="z", vary=0, skip="Z")
                 m.box((.24, .24, up - REST - full), (0, 0, (up - REST + full) / 2), "oak", along="z", skip="z")
                 continue
             m.box(foot, (0, 0, foot[2] / 2), "iron", bevel=.045, along="z" if i == 1 else "x", vary=0, tint=(.95, .92, .9), taper=.9 if i == 1 else 1)
             if i != 1:                                      # shoulders and neck above the wide foot
                 m.box((foot[0] * .96, foot[1] * .94, .2), (0, 0, foot[2] + .09), "iron", bevel=0, along="x", vary=0, taper=.74, skip="zZ")
                 m.box((*neck, full - foot[2] - .1), (0, 0, (full + foot[2] + .1) / 2), "iron", bevel=.035, along="z", vary=0, tint=(.8, .78, .76), skip="z")
-            for z in ((.58, .98), (.12, .86), (.50, .90))[i] if m.near(1) else ():
+            for z in ((.95,), (.12, .86), (.91,))[i] if m.near(1) else ():
                 k = 1 - .1 * z / full if i == 1 else 1
-                m.box((neck[0] * k + .05, neck[1] * k + .05, .1), (0, 0, z), "bronze" if z > .7 else "iron", bevel=0, along="x")
+                m.box((neck[0] * k + .05, neck[1] * k + .05, .1), (0, 0, z), "iron" if z < .7 else "bronze", bevel=0, along="x", tint=(.72, .66, .58))
             if m.near(1):                                   # the mark of the guild, seen from the west
-                with m.at((-(neck[0] / 2 - .01) * (1 if i != 1 else .95), 0, (.78, .49, .70)[i])):
-                    m.ring(.055, .13, .06, 12, "bronze", "x")
+                with m.at((-(neck[0] / 2 - .01) * (1 if i != 1 else .95), 0, (.76, .49, .72)[i])):
+                    m.ring(.05, .115, .05, 12, "bronze", "x", tint=(.8, .74, .66))
                     for k in range(12):
                         with m.at((0, 0, 0), (1, 0, 0), k * 30):
-                            m.box((.05, .045, .045), (0, 0, .147), "bronze", bevel=0, skip="zX")
+                            m.box((.045, .04, .04), (0, 0, .13), "bronze", bevel=0, skip="zX", tint=(.8, .74, .66))
             m.box((.52, .42, .1), (0, 0, full + .04), "iron", bevel=.02, along="x", vary=0, skip="z")
             m.box((.24, .24, up - REST - full), (0, 0, (up - REST + full) / 2), "oak", along="z", tint=(1, .92, .82), skip="z")
             m.band((.25, .25), (0, 0, full + .2), .09, "z")
@@ -293,7 +292,7 @@ def table(m):
     y0, y1 = -2.2, -.13
     mid, l = (y0 + y1) / 2, y1 - y0
     m.box((1.5, l + .2, .2), (0, mid - .06, .18), "stone", bevel=.045, tint=(.72, .69, .63), skip="z")
-    m.box((1.29, l - .06, .52), (0, mid, .52), "masonry", along="y", bevel=.03, skip="zZ")
+    m.box((1.29, l - .06, .52), (0, mid, .52), "masonry", along="y", bevel=.03, skip="zZ", tint=(.62, .58, .53))
     if m.near(1):
         for i, y in enumerate(HY):                          # three blocks, bedded on lead, a bolt through each
             m.box((1.42, .62, .27), (0, y, TOP - .135), "iron", bevel=.045, along="x", vary=.12, tint=(.92, .9, .88))
@@ -302,7 +301,7 @@ def table(m):
                 m.bolt((s * .69, y, .38), (s, 0, 0), .045)
         m.box((1.16, l, .2), (0, mid, TOP - .115), "iron", bevel=0, along="y", skip="zZ", tint=(.5, .48, .46))
         m.box((.62, l + .04, .012), (0, mid, TOP - .004), "iron", bevel=0, along="y", skip="z", tint=(1.2, 1.15, 1.1))
-        for i in range(3):                                  # scale that has flown off
+        for i in range(2):                                  # scale that has flown off
             q = m.rand()
             m.lump(.07 + .07 * q[0], ((-1) ** i * (.7 + .35 * q[1]), y0 + l * q[2], .12), "iron", flat=.3, tint=(.6, .5, .45))
     else:
@@ -341,7 +340,7 @@ def frame(m):
         # beams that carry the cam shaft and the lower rails
         m.beam((1.0, y, ZC - .29), (-.12, y, ZC - .29), .22, .2, "oak")
         m.bearing((XC, y, ZC), "y", .1)
-        m.beam((1.1, y, 2.47), (-.42, y, 2.47), .22, .17, "oak")
+        m.beam((1.1, y, 2.47), (-.50, y, 2.47), .22, .17, "oak")
         if m.near(2):
             curved(m, bow((.98, y, 1.75), (.12, y, 2.38), (.10, 0, -.10), 3), .16, .17)       # knee under them
             m.box((.14, .14, .5), (0, y, 4.60), "oak", along="z", bevel=0, skip="zZ")
@@ -349,10 +348,10 @@ def frame(m):
             m.beam((s * .34, y, 4.42), (s * .84, y, 4.37), .14, .1, "oak", bevel=0)
     for z in (2.63, 4.03):                                  # rails with iron cheeks between the hammers
         for s in (-1, 1):
-            m.box((.12, YN - YS + .5, .15), (s * .185, (YS + YN) / 2, z), "oak", along="y", tint=(.8, .7, .6))
+            m.box((.12, YN - YS + .5, .15), (s * (.35 if z < 3 else .185), (YS + YN) / 2, z), "oak", along="y", tint=(.8, .7, .6))
         for y in (-2.12, -1.46, -.78, -.11) if m.near(1) else ():
-            m.box((.52, .1, .1), (0, y, z), "iron", bevel=0, along="x")
-            m.bolt((-.25, y, z), (-1, 0, 0), .045)
+            m.box((.85 if z < 3 else .52, .1, .1), (0, y, z), "iron", bevel=0, along="x")
+            m.bolt((-.42 if z < 3 else -.25, y, z), (-1, 0, 0), .045)
     # the axle of the giant wheel: shears outside, a post inside
     for s, bend in ((-1, -.10), (1, .12)):
         curved(m, bow((2.28, YL + s * 1.18, .2), (2.26, YL - s * .13, ZC + .5), (0, bend, 0)), .2, [.32, .3, .27, .25, .23], side=(1, 0, 0),

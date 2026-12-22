@@ -97,7 +97,7 @@ def worn(path, s, side):
     return wave * (.024, .019, .027, .016, .022)[pick], wave * (.015, .024, .012, .021, .017)[pick]
 
 
-def boards(m, path, side, a=0., b=None, high=HIGH, caps=None, shift=None):
+def boards(m, path, side, a=0., b=None, high=HIGH, caps=None, shift=None, under=True):
     """One side board, a little bowed, its upper edge worn by hands and goods."""
     if not m.near(1):
         x0, x1 = side * W0, side * W1
@@ -111,7 +111,7 @@ def boards(m, path, side, a=0., b=None, high=HIGH, caps=None, shift=None):
                 (side * W0, high - low * .8)]
     whole = 2 * max(1, round(path.length)) if path.length > .9 else 1
     sweep(m, path, profile, "oak", a, b, max(path.steps, whole), caps=True if caps is None else caps,
-          shift=shift or (.55 * side + .8, .3 + .2 * side), light=(2, 3), long=() if path.steps > 1 else (0,))
+          shift=shift or (.55 * side + .8, .3 + .2 * side), light=(2, 3), skip=() if under else (0,), long=() if path.steps > 1 else (0,))
 
 
 def strap(m, path, s, side, high=HIGH):
@@ -139,7 +139,7 @@ def nail(m, pos, out, r=.034, high=.02):
         m.face(t, "iron", x, normals=[unit(d + (q - p) * 18) if np.linalg.norm(q - p - d * high) > .001 else d for q in t])
 
 
-def running(m, path, name="surface", a=0., b=None, steps=None, back=True, width=W0):
+def running(m, path, name="surface", a=0., b=None, steps=None, back=True, width=W0, low_steps=None):
     """The moving surface, and near by the way back underneath."""
     b = path.length if b is None else b
     o = path.at((a + b) / 2)[0]
@@ -148,10 +148,10 @@ def running(m, path, name="surface", a=0., b=None, steps=None, back=True, width=
     sign = 1 if f["xyz".index(axis)] > 0 else -1
     v = [(-width, 0), (width, 0)]
     for low, last, tint, nm, sg in ((0, 1, 1, name, sign), (.15, 0, .6, name + "_back", -sign)):
-        if low and not back:
+        if low and not (back and m.near(1)):
             continue
         with m.part(nm, o, last_lod=last, motion="scroll", axis=axis, sign=sg):
-            cuts = path.cuts(a, b, steps or path.steps)
+            cuts = path.cuts(a, b, low_steps if low and low_steps else steps or path.steps)
             for s0, s1 in zip(cuts, cuts[1:]):
                 pts, nn = [], []
                 for s, side in ((s0, 0), (s1, 0), (s1, 1), (s0, 1)):
@@ -174,19 +174,20 @@ def roller(m, path, s, name=None, low=.075, r=.058, reach=W0):
         m.tube(p - x * reach, p + x * reach, r, sides=6, strip="oak_dark", caps=False)
 
 
-def belt(m, path, marks, rollers, spin=True):
-    """A whole piece of belt. marks = where a strap sits, rollers = where a roller turns."""
+def belt(m, path, marks, rollers, spin=True, bent=False):
+    """A whole piece of belt. marks = where a strap sits, rollers = where a roller turns. bent = a curve: it
+    needs its triangles for a smooth bend, so nothing is drawn that only shows from below."""
     for side in (-1, 1):
-        boards(m, path, side)
+        boards(m, path, side, under=not bent)
         for s in marks if m.near(2) else ():
             strap(m, path, s, side)
         if m.near(2):
             x = side * W0
-            sweep(m, path, [(x, .018), (x - side * .03, .03), (x - side * .022, .056), (x, .06)], "rope", skip=(3,) if m.near(1) else (0, 1, 3))
-        for s in rollers:
+            sweep(m, path, [(x, .018), (x - side * .03, .03), (x - side * .022, .056), (x, .06)], "rope", skip=(0, 1, 3) if not m.near(1) else (0, 3) if bent else (3,))
+        for s in rollers if not bent else ():
             p, r, _ = path.at(s)
             nail(m, p + r * side * W1 - vec(0, 0, .075), r * side)
-    running(m, path)
+    running(m, path, low_steps=2 if bent else None)
     for i, s in enumerate(rollers):
         roller(m, path, s, f"roller_{'abcdefghij'[i]}" if spin else None)
     for s in marks if m.near(1) else ():
@@ -252,17 +253,18 @@ def make_slope(m):
     belt(m, path, [mid], [mid / 2, mid * 1.5])
 
 
-def make_curve(m):
-    """Quarter turn to the right, middle line radius 1 m. Origin in the middle of the start edge; it starts
-    northwards and ends at (1, 1) eastwards. 1.571 m of way carry 1.5 m of texture, so the slats meet."""
+def make_curve(m, turn=1):
+    """Quarter turn, middle line radius 1 m. Origin in the middle of the start edge; it starts northwards and
+    ends at (1, 1) eastwards, with turn = -1 at (-1, 1) westwards. 1.571 m of way carry 1.5 m of texture, so
+    the slats meet."""
     def at(s):
         c, z = math.cos(s), math.sin(s)
-        return vec(1 - c, z, 0), vec(c, -z, 0), vec(z, c, 0)
-    path = Path(at, math.pi / 2, (7, 4, 3, 2)[m.lod], 1.5)
+        return vec((1 - c) * turn, z, 0), vec(c, -z * turn, 0), vec(z * turn, c, 0)
+    path = Path(at, math.pi / 2, (6, 3, 3, 2)[m.lod], 1.5)
     if m.lod == 3:
         return far(m, path)
     q = math.pi / 2
-    belt(m, path, [q * .25, q * .75], [q * .125, q * .5, q * .875], spin=False)
+    belt(m, path, [q * .5] if m.near(1) else [], [q * .25, q * .75], spin=False, bent=True)
 
 
 # --- splitter and merger, 2 x 2 m --------------------------------------------------------------------------
@@ -407,16 +409,17 @@ def make_splitter(m):
         return
     for k, (dx, dy) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
         far_end, near_end = (dx, dy), (dx * .69, dy * .69)
-        trestle(m, 90 * k, sill=k > 0)
+        trestle(m, 90 * k, sill=False)
         way = (far_end, near_end) if k == 0 else (near_end, far_end)
         path = stub(m, *way, f"surface_{'senw'[k]}")
         short_boards(m, *way)
-        roller(m, path, .1 if k == 0 else path.length - .1)
+        if k == 0:
+            roller(m, path, .1)
         with m.at((0, 0, 0), (0, 0, 1), 90 * k + 45):           # board across the corner
             if m.near(2):
                 m.box((.34, .06, .19), (0, -.838, 1.03), "oak_dark", along="x", bevel=0, skip="xX" if m.near(1) else "xXz")
             if m.near(1):
-                m.box((.35, .075, .03), (0, -.838, 1.125), "iron", along="x", bevel=0, skip="z")
+                m.box((.35, .075, .03), (0, -.838, 1.125), "iron", along="x", bevel=0, skip="zxX")
     turntable(m)
     crown(m)
     if m.near(1):                                               # what carries the table
@@ -475,7 +478,7 @@ def splitter_drive(m):
             for i in range(12):
                 a = math.radians(30 * i + turn)
                 m.tube((.12 * math.cos(a), .12 * math.sin(a), -.31), (.12 * math.cos(a), .12 * math.sin(a), -.265), .013, sides=4,
-                       strip="iron", caps="far")
+                       strip="iron", caps=False)
     if m.near(1):
         m.box((.24, .24, .11), (-AT, -AT, .055), "stone", tint=(.74, .71, .66), bevel=.02 if m.near(1) else 0, skip="z", taper=.86)
     if m.near(1):
@@ -715,8 +718,8 @@ def frame(m, z, skip="", arches="SNEW", skip_arch=""):
 
 def tower_post(m, x, y, z0, z1):
     if m.near(2):
-        c = .016 if m.near(1) else 0                # a little longer, as worn edges draw the ends in
-        m.box((.15, .15, z1 - z0 + 2 * c), (x, y, (z0 + z1) / 2), "oak", along="z", bevel=c, skip="zZ", taper=.999)
+        c = .035 if m.near(1) else 0                # a little longer, as round edges draw the ends in
+        m.box((.15, .15, z1 - z0 + 2 * c), (x, y, (z0 + z1) / 2), "oak", along="z", bevel=.016 if c else 0, skip="zZ", taper=.999)
         if m.near(1):
             m.box((.168, .168, .07), (x, y, z0 + .20), "iron", along="x", bevel=0)
             sx, sy = np.sign(x), np.sign(y)
@@ -869,7 +872,7 @@ def make_shaft(m):
 
 
 MODELS = {"belt_1": (make, None), "belt_4": (lambda m: make(m, 4), None), "belt_leg": (make_leg, None), "belt_1_slope": (make_slope, None),
-          "belt_1_curve": (make_curve, None), "splitter": (make_splitter, None), "merger": (make_merger, None),
+          "belt_1_curve": (make_curve, None), "belt_1_curve_left": (lambda m: make_curve(m, -1), None), "splitter": (make_splitter, None), "merger": (make_merger, None),
           "lift_1_foot": (make_foot, None), "lift_1_mid": (make_mid, None), "lift_1_head": (make_head, None),
           "lift_1_tray": (make_tray, None),
           "shaft_1": (make_shaft, None)}
