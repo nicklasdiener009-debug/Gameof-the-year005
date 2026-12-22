@@ -51,7 +51,11 @@ namespace
 			Part->GetUsedTextures(Used, EMaterialQualityLevel::High);
 			for (UTexture* One : Used)
 			{
-				Left += One && (One->IsDefaultTexture() || One->HasPendingInitOrStreaming()) ? 1 : 0;
+				Left += One && One->HasPendingInitOrStreaming() ? 1 : 0;
+#if WITH_EDITOR
+				// Only the editor makes pictures ready while it runs, and shows a placeholder meanwhile.
+				Left += One && One->IsDefaultTexture() ? 1 : 0;
+#endif
 			}
 		}
 		return Left;
