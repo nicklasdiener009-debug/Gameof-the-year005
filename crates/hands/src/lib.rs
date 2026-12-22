@@ -4,6 +4,7 @@
 //! and a ghost to draw. It knows no rule. Whether something may be built, and what it
 //! costs, only the simulation says.
 
+mod blueprint;
 mod eyes;
 mod grip;
 mod route;
@@ -11,6 +12,7 @@ mod scene;
 mod section;
 mod tool;
 
+pub use blueprint::Unread;
 pub use eyes::{Eyes, Step};
 pub use grip::{key, Felt, Fingers, Grip, Shown, Sight};
 pub use scene::{size_of, Hit, Scene, Socket, Thing, What};
