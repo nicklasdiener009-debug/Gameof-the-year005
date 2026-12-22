@@ -243,6 +243,18 @@ c_structs! {
     }
 }
 
+impl FfFrame {
+    /// The lists may have been half made when something went wrong: nobody reads them.
+    fn empty(&mut self) {
+        (self.bodies, self.body_count) = (null(), 0);
+        (self.built, self.built_count) = (null(), 0);
+        (self.gone, self.gone_count) = (null(), 0);
+        (self.notes, self.note_count) = (null(), 0);
+        (self.slots, self.slot_count) = (null(), 0);
+        self.team = null();
+    }
+}
+
 /// The handle. Everything a frame points to lives here until the next update.
 pub struct FfClient {
     client: Client,
@@ -425,6 +437,7 @@ unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut Ff
         c.frame.state = 2;
         c.ended = text("a mistake inside the client core");
         c.frame.ended = c.ended.as_ptr();
+        c.frame.empty();
         bad
     })
 }

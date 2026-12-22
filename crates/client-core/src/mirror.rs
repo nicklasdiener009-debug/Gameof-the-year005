@@ -6,7 +6,7 @@
 //! and nothing has to wait for them.
 
 use ff_api::{SiteChange, SiteId};
-use ff_base::{Reader, StateHash};
+use ff_base::{Reader, StateHash, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_factory::Factory;
 use ff_protocol::{Blob, SnapshotParts};
@@ -15,6 +15,10 @@ use std::collections::VecDeque;
 /// The copy is not what the server has, or can't be made.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Differs;
+
+/// A copy that is a minute behind is not computed up to now: a server that lies about the
+/// time could keep us busy for ever. A new snapshot is quicker.
+const MOST_BEHIND: u64 = 60 * TICKS_PER_SECOND;
 
 struct Copy {
     sure: Factory,
@@ -94,6 +98,9 @@ impl Mirror {
 
 impl Copy {
     fn confirm(&mut self, content: &Content, site: SiteId, tick: u64) -> Result<(), Differs> {
+        if tick.saturating_sub(self.sure_tick) > MOST_BEHIND {
+            return Err(Differs);
+        }
         loop {
             while let Some((_, change)) = self.later.pop_front_if(|(at, _)| *at <= self.sure_tick) {
                 self.sure.change(content, site, &change).map_err(|_| Differs)?;
@@ -124,6 +131,9 @@ impl Copy {
     fn show(&mut self, content: &Content, site: SiteId, tick: u64) -> Result<(), Differs> {
         if self.later.get(self.used).is_some_and(|(at, _)| *at < self.shown_tick) {
             self.start_again();
+        }
+        if tick.saturating_sub(self.shown_tick) > MOST_BEHIND {
+            return Err(Differs);
         }
         loop {
             while let Some((_, change)) = self.later.get(self.used).filter(|(at, _)| *at <= self.shown_tick) {

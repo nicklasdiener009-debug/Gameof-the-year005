@@ -159,10 +159,15 @@ impl View {
         }
     }
 
+    /// Farther out nothing can be, and sums would no longer fit their numbers.
+    pub fn in_the_world(&self, p: Pos) -> bool {
+        let edge = i64::from(self.land.land().corner_mm().unsigned_abs()) + MARGIN_MM;
+        [p.x, p.y, p.z].iter().all(|v| i64::from(*v).abs() <= edge.max(HIGHEST_MM))
+    }
+
     /// A hostile server could otherwise let us fill the memory with one endless belt.
     fn believable(&self, shape: &Shape) -> bool {
-        let edge = i64::from(self.land.land().corner_mm().unsigned_abs()) + MARGIN_MM;
-        let near = |p: &Pos| [p.x, p.y, p.z].iter().all(|v| i64::from(*v).abs() <= edge.max(HIGHEST_MM));
+        let near = |p: &Pos| self.in_the_world(*p);
         match shape {
             Shape::Block { pos, .. } => near(pos),
             Shape::Line { points, .. } => {

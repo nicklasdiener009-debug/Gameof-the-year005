@@ -183,6 +183,14 @@ impl Client {
         &self.view.progress
     }
 
+    /// What the team has unlocked, in rising order. On the made-up land that is everything.
+    pub fn unlocks(&self) -> Vec<ff_content::UnlockId> {
+        match &self.view.unlocks {
+            Some(have) => have.iter().copied().collect(),
+            None => (0..).map(ff_content::UnlockId).zip(&self.view.content.unlocks).map(|(id, _)| id).collect(),
+        }
+    }
+
     /// Everything built that this client knows, for example to aim at.
     pub fn building(&self) -> &Building {
         &self.view.building
