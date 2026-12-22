@@ -112,8 +112,8 @@ mod tests {
     fn a_film_holds_what_it_wants() {
         let w = weather(5000, "hour=18.5, rain=0.6").expect("known words");
         assert!((w.hour - 18.5).abs() < 0.01 && w.rain == 0.6 && w.cloud >= 0.9 && w.wet == 1.0, "{w:?}");
-        let w = weather(5000, "rain=0.2,cloud=0.3,wet=0").expect("known words");
-        assert_eq!((w.rain, w.cloud, w.wet), (0.2, 0.3, 0.0));
+        let v = weather(5000, "rain=0.2,cloud=0.3,wet=0").expect("known words");
+        assert_eq!((v.rain, v.cloud, v.wet), (0.2, 0.3, 0.0));
         assert_eq!(w.hour, weather(9000, "hour=18.5").expect("a known word").hour);
         let (a, b) = (weather(0, "from=5,speed=60"), weather(200, "from=5,speed=60"));
         let gone = b.expect("known words").hour - a.expect("known words").hour;
