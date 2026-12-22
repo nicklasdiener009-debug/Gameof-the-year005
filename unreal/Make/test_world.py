@@ -80,6 +80,13 @@ class World(unittest.TestCase):
         self.assertGreater(inside(first["Bark"]["p"], first["Bark"]["i"]), .1)
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
+    def test_a_tile_is_drawn_as_a_body_walks_on_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "tile"
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O1", f"-I{UNREAL / 'Source/FFWorld/Public'}",
+                            str(UNREAL / "Tests/tile.cpp"), "-o", str(program)], check=True)
+            subprocess.run([str(program)], check=True)
+
     def test_the_game_reads_all_things(self):
         land = json.loads((plan.FILES / "land.json").read_text("utf-8"))
         with tempfile.TemporaryDirectory() as folder:

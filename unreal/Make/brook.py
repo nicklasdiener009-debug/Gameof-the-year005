@@ -9,7 +9,7 @@ import os
 
 import unreal
 
-from common import ASSETS, PROJECT, bring, fail, fresh, picture, save, variant
+from common import ASSETS, PROJECT, bring, create, fail, fresh, picture, save, variant
 from graph import Graph
 
 TO = "/Game/Made/Brook"
@@ -24,6 +24,11 @@ TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), 
 # Up to how many metres small growth is drawn.
 REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandine_01": 30, "nettle_plant": 40, "fallen_leaf": 25, "bark_debris_01": 40}
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
+# What stands for each sort of thing in the map, wherever the game draws its own land: shapes, the size
+# for a thing of size 1, and how many cm are in the ground. The boxes that stop a body are in world/pack.py.
+ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
+LAND = {"oak": (["oak_2", "oak_3"], .66, 15), "birch": (["oak_3"], .75, 15), "pine": (["fir_1", "fir_2", "fir_3"], .8, 15), "dead_tree": (["dead_oak"], .6, 15),
+        "boulder": (ROCKS, 1.45, 14), "stone": (ROCKS, .68, 14)}
 
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
@@ -239,6 +244,20 @@ def steps(mesh, lighter, start):
         fail(f"{mesh.get_name()} has a material for each step")
 
 
+def land_looks(shapes, ground, water_):
+    """What FFWorld's land takes its shapes and materials from: /Game/Made/Brook/Looks."""
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", unreal.FFLandLooks)
+    looks = create("Looks", TO, unreal.FFLandLooks, factory)
+    things = {}
+    for sort, (names, size, sunk) in LAND.items():
+        one = things[sort] = unreal.FFLandLook()
+        for key, value in {"shapes": [shapes[name] for name in names], "size": size, "sunk": sunk}.items():
+            one.set_editor_property(key, value)
+    for key, value in {"ground": ground, "water": water_, "things": things}.items():
+        looks.set_editor_property(key, value)
+
+
 def make():
     if not os.path.exists(FROM + "/brook.json"):
         print("no brook: world/unreal/brook_files.py makes its files")
@@ -279,6 +298,7 @@ def make():
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
+    land_looks(shapes, looks["Soil"], looks["Water"])
     save()
 
     levels.new_level(LEVEL) or fail(f"{LEVEL} can't be made")

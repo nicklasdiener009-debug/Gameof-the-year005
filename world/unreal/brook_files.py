@@ -160,6 +160,10 @@ def main():
             many = [trees.write(make(one, step=step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(len(trees.FROM))]
             about["shapes"][name], about["steps"][name] = many[0], many
 
+    # A dead tree is an oak with its bark and lichen only.
+    bare = trees.oak(trees.OAKS[2])
+    about["shapes"]["dead_oak"] = trees.write({part: bare[part] for part in ("Bark", "Beard")}, OUT / "shapes/dead_oak.glb")
+
     wanted -= set(about["shapes"])
     assert not wanted, f"no shape for {wanted}"
 
