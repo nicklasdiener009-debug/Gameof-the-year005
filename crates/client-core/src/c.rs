@@ -210,6 +210,13 @@ c_structs! {
         pub cart_count: usize,
         pub routes: *const FfRoute,
         pub route_count: usize,
+        pub doors: *const FfDoor,
+        pub door_count: usize,
+    }
+
+    pub struct FfDoor {
+        pub entity: u32,
+        pub shut: u32,
     }
 
     pub struct FfDelivery {
@@ -307,6 +314,7 @@ impl FfFrame {
         (self.bodies, self.body_count) = (null(), 0);
         (self.built, self.built_count) = (null(), 0);
         (self.gone, self.gone_count) = (null(), 0);
+        (self.doors, self.door_count) = (null(), 0);
         (self.notes, self.note_count) = (null(), 0);
         (self.slots, self.slot_count) = (null(), 0);
         (self.vehicles, self.vehicle_count) = (null(), 0);
@@ -327,6 +335,7 @@ pub struct FfClient {
     /// The ways of all new lines. Moving one of these lists doesn't move its points.
     ways: Vec<Vec<FfPos>>,
     gone: Vec<u32>,
+    doors: Vec<FfDoor>,
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
@@ -696,6 +705,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         _ => return None,
     })
 }
@@ -747,6 +757,8 @@ impl FfClient {
             cart_count: 0,
             routes: null(),
             route_count: 0,
+            doors: null(),
+            door_count: 0,
         };
         let mut new = Self {
             client,
@@ -757,6 +769,7 @@ impl FfClient {
             built: vec![],
             ways: vec![],
             gone: vec![],
+            doors: vec![],
             notes: vec![],
             texts: vec![],
             slots: vec![],
@@ -785,6 +798,7 @@ impl FfClient {
         self.built.clear();
         self.ways.clear();
         self.gone.clear();
+        self.doors.clear();
         self.notes.clear();
         self.texts.clear();
         for note in self.client.notes() {
@@ -877,6 +891,7 @@ impl FfClient {
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
         (f.built, f.built_count) = (self.built.as_ptr(), self.built.len());
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
+        (f.doors, f.door_count) = (self.doors.as_ptr(), self.doors.len());
         (f.notes, f.note_count) = (self.notes.as_ptr(), self.notes.len());
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
@@ -890,7 +905,11 @@ impl FfClient {
             FfNote { what: 0, number: 0, why: 0, player: 0, entity: 0, item: -1, amount: 0, reserved: 0, text: null() };
         match note {
             Note::Built { entity, team, shape } => return self.new_thing(entity, team, &shape),
+            Note::Door { entity, shut } => {
+                return self.doors.push(FfDoor { entity: entity.0, shut: shut.into() });
+            }
             Note::Gone { entity } => {
+                self.doors.retain(|d| d.entity != entity.0);
                 // Came and went within one update: nobody has to hear of it.
                 let before = self.built.len();
                 self.built.retain(|b| b.entity != entity.0);
@@ -916,6 +935,8 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                // It is in `doors`, for everybody who sees it.
+                Event::DoorMoved { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }
