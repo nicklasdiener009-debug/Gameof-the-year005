@@ -55,7 +55,7 @@ def engine():
     """The folder of the engine whose version the project asks for."""
     wanted = json.loads(PROJECT.read_text("utf-8"))["EngineAssociation"]
     places = [os.environ["UE_ROOT"]] if "UE_ROOT" in os.environ else [
-        f"/Users/Shared/Epic Games/UE_{wanted}", f"/opt/UE_{wanted}",
+        Path("/Users/Shared") / "Epic Games" / f"UE_{wanted}", f"/opt/UE_{wanted}",
         f"C:/Program Files/Epic Games/UE_{wanted}"]
     for place in map(Path, places):
         file = place / "Engine/Build/Build.version"

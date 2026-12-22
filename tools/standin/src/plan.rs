@@ -200,11 +200,19 @@ impl Local {
         // Ports lie in the side of their machine: only deeper than 4 cm counts. The thinnest
         // wall is 20 cm, so steps of 5 cm can't jump over one.
         let deep = |p: Pos, b: &Box3| {
-            p.x > b.low.x + 40 && p.x < b.high.x - 40 && p.z > b.low.z + 40 && p.z < b.high.z - 40
-                && p.y + 300 > b.low.y && p.y < b.high.y
+            p.x > b.low.x + 40
+                && p.x < b.high.x - 40
+                && p.z > b.low.z + 40
+                && p.z < b.high.z - 40
+                && p.y + 300 > b.low.y
+                && p.y < b.high.y
         };
         let fine = (long / 50).max(1) as i32;
         self.solids(&around, &mut |solid| hit |= (0..=fine).any(|i| deep(at(i, fine), solid)));
-        if hit { Err(Refusal::Blocked {}) } else { Ok(()) }
+        if hit {
+            Err(Refusal::Blocked {})
+        } else {
+            Ok(())
+        }
     }
 }

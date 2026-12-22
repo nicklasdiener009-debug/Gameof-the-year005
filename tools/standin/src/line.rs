@@ -3,8 +3,8 @@
 //! The machines stand side by side, so that one shaft from the water wheel drives them all.
 //! Belts run from each exit round to the next entrance.
 
-use crate::Local;
 use crate::land::MIDDLE;
+use crate::Local;
 use ff_api::{BuildKind, EntityId, PlayerCommand, PortRef, Refusal};
 use ff_base::Pos;
 use ff_content::{Flow, PortKind};
