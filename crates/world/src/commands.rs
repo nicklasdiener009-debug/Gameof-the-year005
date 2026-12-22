@@ -210,8 +210,9 @@ impl World {
         let change = match *kind {
             BuildKind::Machine { id } => {
                 let machine = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
-                if matches!(machine.source, Some(Source::Water | Source::Wind)) {
-                    return Err(Refusal::NotPossibleHere {}); // the map doesn't know rivers and wind yet
+                // Wind blows everywhere.
+                if machine.source == Some(Source::Water) && !self.map.turns_a_wheel(&space) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let deposit = match machine.kind {
                     MachineKind::Extractor => {
