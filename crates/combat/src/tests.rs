@@ -2033,7 +2033,7 @@ fn a_fall_is_no_way_out() {
     let field = Field { middle: Pos::new(0, 0, 0) };
     let mut landed = 0;
     for late in [0u32, 14] {
-        for from in (0..3000).step_by(150) {
+        for from in (0..4500).step_by(30) {
             let mut fight = Fight::default();
             for (who, x, up, looks) in [(0, -1000, 0, EAST), (1, 0, from, EAST * 3)] {
                 let mut f = Fighter::new(&r, who);
