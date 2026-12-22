@@ -30,6 +30,9 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 - A lift is `lift_1_foot` (2 m), as many `lift_1` as metres are missing, and `lift_1_head`, whose zero stands on them; its opening lies 1 m above that. `lift_1` lies like a metre of belt, its south side looks up. One tray hangs on each metre of chain, so four pass in 4 m; the chain has to run 1.25 times as fast as the belts, whose goods come .8 m apart. The chain goes up in the south, over the top and down in the north, so the head can't be turned against the foot.
 - `chest` has a lid that opens (`motion = "open"`) and a pointer on its brass scale that rises with what is inside (`motion = "level"`). Goods pass through leather strips in the arches.
 - The masks of a level are fitted to the full model, weighed by area (`levels.fitted`). With the value of the nearest point instead, a plank whose round edges are gone would look worn all over.
+- Pipes: `pipe_1` is laid like a belt, `pipe_1_joint` covers a bend in any direction, `pipe_leg` carries a pipe at height 2.5. The surface `liquid` in their windows has no pictures: the game gives it its colour and lets it run. `far_shapes.LIQUID` puts it into the levels too.
+- `pump_1` takes in at the south and gives out at the north, both at height 2.5. Its drive shaft comes from the south at height 1.5 (`port_drive`). A round of its crank lasts three turns of the shaft.
+- `copper_old` is made from the scanned `copper` by `old_copper.py`.
 - Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
 - The film and the table come from the same functions, so what you see in the film is what the game gets.
 

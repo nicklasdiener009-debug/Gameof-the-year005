@@ -555,3 +555,76 @@ def _lift(piece):
 
 
 LIFT_1_FOOT, LIFT_1, LIFT_1_HEAD = _lift("foot"), _lift("mid"), _lift("head")
+
+
+class PIPE_1:
+    SIZE, GRID, MARKS, POINTS, INSIDE, OWN = 512, .3, {}, {}, {}, {}
+    near = staticmethod(lambda area, node, low, high, size: None if size < 2e-6 else .0022)
+
+    def LIQUID(level):
+        """The liquid in the two windows, a little before the copper of the simple shapes."""
+        if level > 2:
+            return []
+        x, long, high = (.2045, .325, .040) if level == 1 else (.2075, .32, .040)
+        return [[(s * x, -s * long, -high), (s * x, s * long, -high), (s * x, s * long, high), (s * x, -s * long, high)] for s in (-1, 1)]
+
+    def one(d):
+        d.bar([(0, -.5, 0), (0, .5, 0)], .404, .404, (1, 0, 0), 16, reach=.03, deep=.05)
+        for s in (-1, 1):
+            a, b = sorted((s * .455, s * .5))
+            ring = lambda y, r: [(r * math.cos(2 * math.pi * k / 16), y, -r * math.sin(2 * math.pi * k / 16)) for k in range(16)]
+            d.skin([ring(a, .201), ring(a, .228), ring(b, .228), ring(b, .201)], reach=.02, deep=.03)
+
+    def two(d):
+        d.bar([(0, -.5, 0), (0, .5, 0)], .41, .41, (1, 0, 0), 8, reach=.04, deep=.06)
+
+    def three(d):
+        d.bar([(0, -.5, 0), (0, .5, 0)], .42, .42, (1, 0, 0), 4, reach=.07, deep=.12)
+
+    LEVELS = {1: (one, 0, 1, 0), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+class PIPE_1_JOINT:
+    SIZE, GRID, MARKS, POINTS, INSIDE, OWN = 512, .3, {}, {}, {}, {}
+    near = staticmethod(lambda area, node, low, high, size: None if size < 2e-6 else .0022)
+
+    def ball(d, sides, rings, r, **more):
+        line = [(r * math.cos(t), r * math.sin(t)) for t in (math.pi / 2 * (2 * k / rings - 1) for k in range(rings + 1))]
+        d.lathe([(max(.0, q), z) for q, z in line], (0, 0, 0), sides=sides, **more)
+
+    def one(d):
+        PIPE_1_JOINT.ball(d, 16, 8, .281, reach=.03, deep=.05)
+        d.bar([(0, 0, .28), (0, 0, .355)], .036, .036, (1, 0, 0), 5, reach=.02)
+
+    def two(d):
+        PIPE_1_JOINT.ball(d, 8, 4, .290, reach=.05, deep=.08)
+
+    def three(d):
+        PIPE_1_JOINT.ball(d, 4, 2, .31, reach=.10, deep=.2)
+
+    LEVELS = {1: (one, 0, 1, 0), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+class PIPE_LEG:
+    SIZE, GRID, MARKS, POINTS, INSIDE, OWN = 512, .4, {}, {}, {}, {}
+    near = staticmethod(lambda area, node, low, high, size: None if size < 2e-6 else .004)
+
+    def cradle(d, steps, wide, **more):
+        r = .205
+        d.bar([(r * math.cos(a), 0, 2.5 + r * math.sin(a)) for a in (math.pi * (1 + k / steps) for k in range(steps + 1))], wide, .012, (0, 1, 0), 2, **more)
+
+    def one(d):
+        pass
+
+    def two(d):
+        d.bar([(0, 0, .09), (0, 0, 2.21)], .115, .115, (1, 0, 0), 4, reach=.03)
+        d.box((-.17, -.17, 0), (.17, .17, .10), "d", reach=.03)
+        d.box((-.27, -.053, 2.205), (.27, .053, 2.29), reach=.03)
+        for s in (-1, 1):
+            d.bar([(s * .055, 0, 1.90), (s * .20, 0, 2.21)], .056, .05, (0, 1, 0), 3, reach=.04)
+
+    def three(d):
+        d.bar([(0, 0, 0), (0, 0, 2.21)], .14, .14, (1, 0, 0), 3, reach=.05)
+        d.bar([(-.25, 0, 2.245), (.25, 0, 2.245)], .10, .10, (0, 0, 1), 3, reach=.04)
+
+    LEVELS = {1: (one, 160, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}

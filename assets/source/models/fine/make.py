@@ -322,6 +322,9 @@ def surface(material, name, metres):
 
     bsdf = node("BsdfPrincipled")
     tree.links.new(bsdf.outputs[0], node("OutputMaterial").inputs[0])
+    if name == "liquid":                # the game gives it its colour and lets it run
+        bsdf.inputs["Base Color"].default_value, bsdf.inputs["Roughness"].default_value = (.05, .13, .17, 1), .12
+        return
     if name in GLOW:
         colour, power = GLOW[name]
         bsdf.inputs["Emission Color"].default_value = (*colour, 1)
@@ -342,10 +345,10 @@ def surface(material, name, metres):
     mask = node("SeparateColor", masks_.outputs["Color"])
     damp = masks_.outputs["Alpha"]
     piece = node("SeparateXYZ", node("UVMap", uv_map="piece").outputs[0]).outputs[0]
-    metal = name in ("iron_forged", "iron_cast", "steel", "bronze", "brass", "copper")
+    metal = name in ("iron_forged", "iron_cast", "steel", "bronze", "brass", "copper", "copper_old")
     differs = sum_("ADD", 1 - (.10 if metal else .19), sum_("MULTIPLY", piece, .20 if metal else .38))
     colour = node("HueSaturation", None, None, differs, None, scan.outputs[0]).outputs[0]
-    bright = {"iron_forged": (.36, .35, .34, 1), "iron_cast": (.30, .30, .30, 1), "steel": (.62, .61, .60, 1), "bronze": (.86, .56, .25, 1), "brass": (.90, .68, .30, 1), "copper": (.90, .48, .30, 1)}
+    bright = {"iron_forged": (.36, .35, .34, 1), "iron_cast": (.30, .30, .30, 1), "steel": (.62, .61, .60, 1), "bronze": (.86, .56, .25, 1), "brass": (.90, .68, .30, 1), "copper": (.90, .48, .30, 1), "copper_old": (.78, .40, .24, 1)}
     pale = bright.get(name) or mix(1.0, colour, (1.7, 1.65, 1.6, 1), "MULTIPLY")
     colour = mix(sum_("MULTIPLY", mask.outputs[0], .8), colour, pale)
     colour = mix(sum_("MULTIPLY", sum_("POWER", mask.outputs[1], 1.5), .75), colour, mix(1.0, colour, (.16, .13, .11, 1), "MULTIPLY"))
@@ -501,7 +504,7 @@ def job(out, folder, name, areas, error, smallest):
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
     for surface_ in one:
-        for end in ("colour", "normal", "orm") + (("glow",) if (SURFACES / f"{surface_}_glow.png").exists() else ()):
+        for end in () if surface_ == "liquid" else ("colour", "normal", "orm") + (("glow",) if (SURFACES / f"{surface_}_glow.png").exists() else ()):
             shutil.copyfile(SURFACES / f"{surface_}_{end}.png", folder / f"{surface_}_{end}.png")
     print(name, "uses", sorted(used))
 
