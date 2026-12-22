@@ -1,10 +1,13 @@
 """Tests that need no Unreal: python3 -m unittest -q test_make, in this folder."""
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -12,6 +15,8 @@ import prepare
 import turn
 
 UNREAL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(UNREAL))
+import make  # noqa: E402
 
 
 def small_model(file):
@@ -31,6 +36,37 @@ def small_model(file):
         "buffers": [{"byteLength": 80}],
     }
     turn.write(file, head, corners.tobytes() + up.tobytes() + order.tobytes() + b"\0\0")
+
+
+class Guest(unittest.TestCase):
+    """What keeps us from disturbing the owner of the computer that builds."""
+
+    def test_only_the_editors_of_others_count(self):
+        ours = f"  11 /UE/Engine/Binaries/Mac/UnrealEditor-Cmd {make.PROJECT} -unattended"
+        theirs = "  12 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor /home/Other/Other.uproject"
+        idle = "  13 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+        self.assertEqual(make.other_editors("\n".join([ours, theirs, "  14 vim UnrealEditor.txt", idle])), [theirs, idle])
+
+    def test_waits_for_memory_and_then_gives_up(self):
+        with mock.patch.dict(os.environ, FF_HOME="/x"), mock.patch.object(make.time, "sleep"), \
+                mock.patch.object(make, "free_memory", side_effect=[10, 20, 40]) as asked:
+            make.room()
+            self.assertEqual(asked.call_count, 3)
+        with mock.patch.dict(os.environ, FF_HOME="/x"), mock.patch.object(make, "WAIT_MINUTES", -1), \
+                mock.patch.object(make, "free_memory", return_value=10), self.assertRaises(SystemExit):
+            make.room()
+
+    def test_our_cache_server_has_its_own_port_and_folder(self):
+        with mock.patch.dict(os.environ, FF_HOME="/x"):
+            self.assertEqual(make.cache(), [f"-ZenDataPath={Path('/x').resolve() / 'Cache'}"])
+            with mock.patch.object(make, "free_memory", return_value=90):
+                make.room()
+
+    def test_nothing_is_stopped_by_name(self):
+        for folder in (UNREAL, UNREAL.parent / "tools/unreal"):
+            for file in folder.rglob("*.py"):
+                if file.name != "test_make.py":
+                    self.assertNotRegex(file.read_text("utf-8"), r"pkill|killall|taskkill.*/IM", str(file))
 
 
 class Make(unittest.TestCase):

@@ -19,7 +19,8 @@ Steps:
 The engine is found by itself; --engine=<folder with Engine in it>, or UE_ROOT, says it outright.
 FF_CORE=<another checkout> takes the Rust library from there.
 FF_HOME=<folder> is where everything of ours lives on a shared computer: `space` measures it
-before each compile and each run of the editor.
+before each compile and each run of the editor. There we also wait for free memory, and take
+fewer cores while somebody else's editor is open. We never stop a program that we did not start.
 """
 import json
 import os
@@ -38,6 +39,9 @@ SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system
 # On a computer that belongs to somebody. First guesses.
 LIMIT_GB = 20
 FREE_GB = 60
+# Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
+FREE_MEMORY = 25
+WAIT_MINUTES = 20
 FIRST = ["models", "library", "compile", "assets"]
 
 
@@ -108,6 +112,43 @@ def space():
         stop("too little room left on the disk")
 
 
+def other_editors(listed):
+    """Editors that are not ours, in what `ps -Axo pid=,command=` prints."""
+    return [line for line in listed.splitlines()
+            if re.search(r"/UnrealEditor(-Cmd)?( |$)", line) and str(PROJECT) not in line]
+
+
+def free_memory():
+    """In percent, or None where nothing tells."""
+    if SYSTEM != "Mac":
+        return None
+    said = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True).stdout
+    found = re.search(r"free percentage: (\d+)%", said)
+    return int(found[1]) if found else None
+
+
+def others():
+    """Whether somebody else's editor is open. Always no on a computer that is ours."""
+    if "FF_HOME" not in os.environ or SYSTEM == "Win64":
+        return False
+    return bool(other_editors(subprocess.run(["ps", "-Axo", "pid=,command="], capture_output=True, text=True).stdout))
+
+
+def room():
+    """Waits until there is enough memory for a heavy step beside what the owner is doing."""
+    if "FF_HOME" not in os.environ:
+        return
+    # Two editors on one cache server: the second shuts down the first one's.
+    if "\nbDesiredPortFromDataPath=True" not in (HERE / "Config/DefaultEngine.ini").read_text("utf-8"):
+        stop("our cache server has no port of its own")
+    until = time.monotonic() + WAIT_MINUTES * 60
+    while (free := free_memory()) is not None and free < FREE_MEMORY:
+        if time.monotonic() > until:
+            stop(f"only {free}% of the memory is free")
+        print(f"{free}% of the memory is free, waiting for {FREE_MEMORY}%", flush=True)
+        time.sleep(30)
+
+
 def cache():
     """Unreal's own cache goes in our folder too; its size limit is in Config/DefaultEngine.ini."""
     return [f"-ZenDataPath={Path(os.environ['FF_HOME']).resolve() / 'Cache'}"] if "FF_HOME" in os.environ else []
@@ -137,7 +178,8 @@ def library():
 def compile_():
     batch = engine() / "Build/BatchFiles"
     script = batch / "Build.bat" if SYSTEM == "Win64" else batch / SYSTEM / "Build.sh"
-    run(script, "FactoryFighterEditor", SYSTEM, "Development", f"-Project={PROJECT}", "-WaitMutex", "-NoHotReload")
+    run(script, "FactoryFighterEditor", SYSTEM, "Development", f"-Project={PROJECT}", "-WaitMutex", "-NoHotReload",
+        *(["-MaxParallelActions=4"] if others() else []))
 
 
 def assets():
@@ -216,6 +258,8 @@ if __name__ == "__main__":
     for step in chosen:
         if step not in ("space", "models"):
             space()
+        if step not in ("space", "models", "library"):
+            room()
         start = time.monotonic()
         STEPS[step]()
         print(f"{step}: {time.monotonic() - start:.0f} s", flush=True)
