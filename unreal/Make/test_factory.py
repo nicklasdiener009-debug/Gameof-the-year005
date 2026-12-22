@@ -315,6 +315,20 @@ class StandIns(unittest.TestCase):
         table = {"motion": "table", "row": 0}
         self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
 
+    def test_new_machines_have_their_states(self):
+        for name in standin.NEW:
+            one = {"id": name, "kind": "crafter", "size_cm": [800, 800, 1000],
+                   "ports": [{"kind": "belt", "flow": "in", "pos_cm": [0, 100, -500], "facing": "south"}]}
+            states = standin.STATED.get(name, "").split()
+            levels = [standin.machine(one, n).out for n in range(4)]
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+            masks = [int(v[1]) // 32 & 255 for m in levels[0].values() for v in m["uv"][4]]
+            for i, state in enumerate(states):
+                self.assertTrue(not i or any(mask >> i & 1 for mask in masks), (name, state))
+            self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
+            self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]

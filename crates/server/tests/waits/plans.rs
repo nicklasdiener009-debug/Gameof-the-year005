@@ -5,11 +5,11 @@ use ff_api::*;
 use ff_base::Pos;
 use ff_client_core::{key, Choice, Fingers, Fittings, Left, Section, Shape};
 use ff_content::{ItemId, StructureId};
-use ff_net::relay::{Profile, Relay, AWFUL, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, MOBILE};
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// A player who looks down from above at a place this far east and north of the start.
 struct Hands {
@@ -69,10 +69,10 @@ fn quiet(s: &Stage, who: usize) -> bool {
     s.players[who].client.left() == Left::default() && known(s, who) == floors(s)
 }
 
-fn a_floor_together(name: &str, pace: Duration, line: Option<Profile>) {
-    let mut s = Stage::new(name, pace);
+fn a_floor_together(name: &str, line: Option<Profile>) {
+    let mut s = Stage::clocked(name);
     let relay = line.map(|p| Relay::start(s.server().address(), p, 21));
-    let direct = s.server().invitation();
+    let direct = s.invitation();
     let secret = direct.split_once('#').unwrap().1.to_string();
     let ada = s.join_at(&relay.as_ref().map_or(direct, |r| format!("{}#{secret}", r.address)), "Ada", 0);
     let bob = s.join("Bob", 0);
@@ -123,17 +123,17 @@ fn a_floor_together(name: &str, pace: Duration, line: Option<Profile>) {
 
 #[test]
 fn an_area_a_copy_and_steps_back() {
-    a_floor_together("plans", FAST, None);
+    a_floor_together("plans", None);
 }
 
 #[test]
 fn the_same_over_a_mobile_line() {
-    a_floor_together("plans-mobile", REAL, Some(MOBILE));
+    a_floor_together("plans-mobile", Some(MOBILE));
 }
 
 #[test]
 fn the_same_over_an_awful_line() {
-    a_floor_together("plans-awful", REAL, Some(AWFUL));
+    a_floor_together("plans-awful", Some(AWFUL));
 }
 
 /// Conjures until the bag holds this many.

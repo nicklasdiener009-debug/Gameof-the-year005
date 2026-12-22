@@ -4,7 +4,7 @@
 
 use ff_api::*;
 use ff_content::*;
-use ff_factory::{Flows, State, View};
+use ff_factory::{Flows, Power, State, View};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Bag = BTreeMap<ItemId, u32>;
@@ -72,6 +72,8 @@ pub struct Slow {
     /// Ends of shafts that came or went since the last tick.
     touched: BTreeSet<EntityId>,
     online: BTreeSet<TeamId>,
+    /// Of each crafter and extractor, for every tick since it has its recipe: did it work?
+    worked: BTreeMap<EntityId, Vec<bool>>,
     pub flows: BTreeMap<ItemId, Flows>,
 }
 
@@ -146,6 +148,7 @@ impl Slow {
             pipes: BTreeMap::new(),
             touched: BTreeSet::new(),
             online: BTreeSet::new(),
+            worked: BTreeMap::new(),
             flows: BTreeMap::new(),
         }
     }
@@ -292,17 +295,21 @@ impl Slow {
         let all: Vec<EntityId> = self.nodes.keys().copied().collect();
         for e in &all {
             let n = &self.nodes[e];
-            let pace = match self.job(n) {
+            let job = self.job(n);
+            let pace = match &job {
                 _ if !n.on => 0,
                 Some((.., rate, watts)) => {
                     let gain = i64::from(self.percent(n).0);
                     rate * gain
                         * i64::from(n.speed)
-                        * if watts == 0 { 100 } else { i64::from(n.net.map_or(0, |x| x.0)) }
+                        * if *watts == 0 { 100 } else { i64::from(n.net.map_or(0, |x| x.0)) }
                 }
                 None if n.burning.is_some() && n.net.is_some_and(|x| x.1) => i64::from(self.percent(n).1),
                 None => 0,
             };
+            if job.is_some() {
+                self.worked.entry(*e).or_default().push(n.left.is_some() && pace > 0);
+            }
             if let Some(left) = &mut self.nodes.get_mut(e).unwrap().left {
                 *left -= pace;
             }
@@ -651,14 +658,18 @@ impl Slow {
         nets
     }
 
+    fn has_fuel(&self, n: &Node, m: &Machine) -> bool {
+        m.source != Some(Source::Fuel) || n.burning.is_some() || self.next_fuel(m, n).is_some()
+    }
+
     fn weigh(&mut self, net: &BTreeSet<EntityId>, seconds: u32) {
         let (mut supply, mut demand) = (0u64, 0u64);
         for e in net {
             let n = &self.nodes[e];
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
-                let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || self.next_fuel(m, n).is_some();
-                supply += if runs { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
+                supply +=
+                    if self.has_fuel(n, m) { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
             } else if n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
@@ -869,6 +880,7 @@ impl Slow {
     /// The content changes under a running factory. Belts stay as they were built.
     pub fn new_content(&mut self, content: &Content) {
         self.content = content.clone();
+        self.worked.clear();
         for (e, mut n) in self.nodes.clone() {
             n.speed = n.speed.min(self.fastest(&n).unwrap_or(100));
             let Some(m) = self.machine(&n) else { continue };
@@ -989,6 +1001,7 @@ impl Slow {
                 }
             }
             SiteChange::SetRecipe { entity, recipe } => {
+                self.worked.remove(&entity);
                 out = self.empty(entity);
                 let n = self.nodes.get_mut(&entity).unwrap();
                 *n = Node {
@@ -1122,6 +1135,10 @@ impl Slow {
         let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| self.watts(n, m, m.power_w)), |j| j.4);
         let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         let last = self.machine(n).and_then(|m| m.tiers.get(n.tier.checked_sub(1)?));
+        let (state, about) = match self.stuck(entity, n) {
+            Some(item) => (State::NoExit, Some(item)),
+            None => self.state(n, power_pct),
+        };
         Some(View {
             tier: n.tier as u8,
             tiers: self.machine(n).map_or(0, |m| m.tiers.len() as u8),
@@ -1136,56 +1153,88 @@ impl Slow {
             parts: n.parts,
             fastest: self.fastest(n),
             watts,
-            state: if self.is_stuck(entity, n) { State::NoExit } else { self.state(n, power_pct) },
+            state,
+            about,
             filters: transport.map_or(vec![], |t| outs(t).zip(n.filters.iter().cloned()).collect()),
             most_items: transport.map_or(0, |t| t.rules_per_exit),
         })
     }
 
+    /// How much of the last minute it has worked, with what has begun of the next 10 seconds.
+    pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        let all = self.worked.get(&entity)?;
+        let recent = &all[all.len().saturating_sub(1200 + self.now as usize % 200)..];
+        Some((recent.iter().filter(|w| **w).count() * 100 / recent.len()) as u8)
+    }
+
+    pub fn power(&self, entity: EntityId) -> Option<Power> {
+        let mut sum = Power::default();
+        for e in self.joined(entity)? {
+            let (n, watts) = (&self.nodes[&e], u64::from(self.view(e).unwrap().watts));
+            let Some(m) = self.machine(n) else { continue };
+            match m.kind {
+                MachineKind::Crafter | MachineKind::Extractor => {
+                    sum.most += watts;
+                    sum.demand += if n.on && n.left.is_some() { watts } else { 0 };
+                }
+                MachineKind::Generator if n.on && self.has_fuel(n, m) => {
+                    sum.supply += u64::from((m.generates_w * self.percent(n).0).div_ceil(100));
+                }
+                _ => {}
+            }
+        }
+        Some(sum)
+    }
+
     /// Nothing but another filter or another belt helps.
-    fn is_stuck(&self, entity: EntityId, n: &Node) -> bool {
+    fn stuck(&self, entity: EntityId, n: &Node) -> Option<ItemId> {
         if n.filters.is_empty() {
-            return false;
+            return None;
         }
         let outs = self.sides(entity, Flow::Out);
         let open: Vec<usize> = (0..outs.len()).filter(|o| outs[*o].is_some()).collect();
         let first = self.sides(entity, Flow::In).into_iter().filter_map(|b| self.arrived(b));
-        first.into_iter().any(|item| Self::exit(n, item, &open, &[]).is_none())
+        first.into_iter().find(|item| Self::exit(n, *item, &open, &[]).is_none())
     }
 
-    fn state(&self, n: &Node, power_pct: u8) -> State {
+    /// What it does, and the product it is about.
+    fn state(&self, n: &Node, power_pct: u8) -> (State, Option<ItemId>) {
         let rests = if n.broken { State::PinBroken } else { State::Rests };
-        let Some(m) = self.machine(n) else { return rests };
+        let Some(m) = self.machine(n) else { return (rests, None) };
         let busy = n.left.is_some() || n.blocked;
-        match m.kind {
+        let plain = match m.kind {
             MachineKind::Crafter | MachineKind::Extractor => {
                 if !n.on {
-                    return State::SwitchedOff;
+                    return (State::SwitchedOff, None);
                 }
-                let Some((inputs, outputs, ticks, rate, watts)) = self.job(n) else { return State::NoRecipe };
-                let room = |o: &(ItemId, u32)| count(&n.output, o.0) + o.1 <= self.limit(*o, quickest(m, ticks, rate));
-                if n.blocked && !outputs.iter().all(room) {
-                    State::OutputFull
+                let Some((inputs, outputs, ticks, rate, watts)) = self.job(n) else { return (State::NoRecipe, None) };
+                let full = |o: &&(ItemId, u32)| count(&n.output, o.0) + o.1 > self.limit(**o, quickest(m, ticks, rate));
+                let full = outputs.iter().find(full).filter(|_| n.blocked);
+                let lacks = inputs.iter().find(|(i, per)| count(&n.input, *i) < *per).filter(|_| !busy);
+                if let Some(o) = full {
+                    return (State::OutputFull, Some(o.0));
                 } else if n.broken && watts > 0 {
                     State::PinBroken
+                } else if watts > 0 && n.net.is_none() {
+                    State::NotConnected
                 } else if power_pct == 0 {
                     State::NoPower
-                } else if busy || inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per) {
-                    if power_pct < 100 {
-                        State::Slowed
-                    } else {
-                        State::Runs
-                    }
+                } else if let Some(i) = lacks {
+                    return (State::WaitsForInput, Some(i.0));
+                } else if power_pct < 100 {
+                    State::Slowed
                 } else {
-                    State::WaitsForInput
+                    State::Runs
                 }
             }
             MachineKind::Generator if !n.on => State::SwitchedOff,
             MachineKind::Generator if n.broken => State::PinBroken,
             MachineKind::Generator if m.fuels.is_empty() => State::Runs,
+            MachineKind::Generator if !busy && !m.fuels.iter().any(|f| count(&n.input, f.item) > 0) => State::NoFuel,
             MachineKind::Generator if !busy && self.next_fuel(m, n).is_none() => State::WaitsForInput,
             MachineKind::Generator if n.net.is_some_and(|x| x.1) => State::Runs,
             _ => rests,
-        }
+        };
+        (plain, None)
     }
 }

@@ -1,6 +1,8 @@
 //! A client that breaks the rules on purpose. It speaks the protocol by itself and sends
 //! what the real client never would.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
@@ -22,7 +24,7 @@ struct Cheat {
 impl Cheat {
     /// Opens the connection as everybody does.
     fn new(s: &mut Stage) -> Self {
-        let address = s.server().invitation();
+        let address = s.invitation();
         let (at, fingerprint) = address.split_once('#').unwrap();
         let mut line = Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
         line.send(Channel::Reliable, Opening::ours(s.content.hash).encode()).unwrap();
@@ -109,7 +111,10 @@ fn hello(name: &str, team: u16, token: &str) -> ClientMessage {
 
 /// Ada with a chest full of nails, and all that belongs to her.
 fn ada(name: &str) -> (Stage, EntityId) {
-    let mut s = Stage::new(name, FAST);
+    furnish(Stage::new(name, FAST))
+}
+
+fn furnish(mut s: Stage) -> (Stage, EntityId) {
     let ada = s.join("Ada", 0);
     s.conjure(ada, &["plank", "peg", "nail", "iron_bar"]);
     let at = s.players[ada].client.me().pos;
@@ -244,7 +249,9 @@ fn forged_numbers() {
 
 #[test]
 fn floods() {
-    let (mut s, _) = ada("floods");
+    // The limits count time, so it has to be the game's: by a real clock a slow machine lets
+    // a flood trickle in.
+    let (mut s, _) = furnish(Stage::clocked("floods"));
     let before = belongings(&s);
     // Far more wishes than anybody may have.
     let mut eve = Cheat::join(&mut s, "Eve", 1);
