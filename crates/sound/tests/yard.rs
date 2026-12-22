@@ -29,9 +29,13 @@ impl Yard {
         Self { ear: Ear::new(book()).unwrap(), post, speaker, head, frame: 0, most: 0, all: vec![] }
     }
 
+    /// `phase` is where the shaft stands, in lengths of 8 turns.
     fn machine(&mut self, key: u64, kind: &str, at: Place, phase: f32, state: State) {
         let kind = book().find_kind(kind).unwrap();
-        self.ear.machine(key, Some(Machine { kind, at, phase, rate: 0.5 / 8.0, state }));
+        self.ear.machine(
+            key,
+            Some(Machine { kind, at, phase: phase * 8.0 / TURNS as f32, rate: 0.5 / TURNS as f32, state }),
+        );
     }
 
     /// One picture, and the sound that belongs to it.
@@ -190,7 +194,7 @@ fn a_hammer_sounds_when_it_lands() {
     }
     assert_eq!(heard.len(), 5, "{heard:?}");
     for when in heard {
-        let turns = (0.1 + when * 0.5 / 8.0) * 8.0;
+        let turns = 0.1 * 8.0 + when * 0.5;
         let stroke = (turns * 2.0).rem_euclid(1.0);
         assert!((stroke - 0.84 * 2.0 % 1.0).abs() < 0.01, "{stroke}");
     }

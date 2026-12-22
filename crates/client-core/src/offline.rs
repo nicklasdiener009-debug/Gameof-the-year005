@@ -126,7 +126,9 @@ impl Offline {
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::Exit {}
+            | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())

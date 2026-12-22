@@ -29,6 +29,9 @@ LOW = {"Herb": .25}
 # The boxes that stop a body are in world/pack.py.
 ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
 LAND = {"oak": (["oak_2", "oak_3", "oak_4", "oak_5"], .66, 15, "leaf"), "birch": (["birch_1", "birch_2"], .85, 15, "leaf"), "pine": (["fir_1", "fir_2", "fir_3"], .8, 15, "needle"),
-        "dead_tree": (["dead_oak_1", "dead_oak_2"], .75, 15, None), "boulder": (ROCKS, 1.45, 14, "rock"), "stone": (ROCKS, .68, 14, "rock")}
+        "dead_tree": (["dead_oak_1", "dead_oak_2"], .75, 15, None), "ore": (["ore_1", "ore_2", "ore_3"], 1.0, 9, None),
+        "boulder": (ROCKS, 1.45, 14, "rock"), "stone": (ROCKS, .68, 14, "rock")}
+# At ore places: the tint of the bare rock, and how rough the ore itself is.
+ORE = ((.52, .50, .48), .38)
 # Metres after which two thirds of a thing are lost in the haze.
 HAZE = 420.0

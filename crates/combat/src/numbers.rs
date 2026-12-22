@@ -105,10 +105,12 @@ numbers! {
         live,
         recover_stab,
     }
-    /// A guard covers `width` degrees to each side, `width_stab` against a thrust.
+    /// A guard covers `width` degrees to each side, `width_stab` against a thrust, from strikers up to `front` degrees
+    /// to each side of where the body faces.
     Guard "guard" {
         width,
         width_stab,
+        front,
         up,
         beat,
         beat_miss,

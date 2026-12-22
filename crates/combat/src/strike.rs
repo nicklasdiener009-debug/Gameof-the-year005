@@ -38,6 +38,15 @@ pub fn covers(r: &Rules, d: &Fighter, side: i64, stab: bool) -> bool {
         && d.stamina > 0
         && turn(d.guard_side, -side).abs() <= w
 }
+/// A guard only helps against somebody in front: whoever is surrounded has to move.
+/// `striker` is where that one stands.
+pub fn faces(r: &Rules, d: &Fighter, striker: (i64, i64)) -> bool {
+    turn(atan2(striker.0 - d.x, striker.1 - d.z), d.body).abs() <= r.guard.front * 1000
+}
+/// Does the guard stand between the two, as they are now?
+pub fn stops(r: &Rules, d: &Fighter, striker: &Fighter) -> bool {
+    covers(r, d, striker.side, striker.stab) && faces(r, d, (striker.x, striker.z))
+}
 /// A strike was stopped by a guard.
 pub fn blocked(r: &Rules, f: &mut Fighter, parry: bool) {
     if parry {
@@ -100,7 +109,6 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
         f.t = (f.t + 1).min(1_000_000);
     }
     f.locked = (f.locked - 1).max(0);
-    f.stopped = (f.stopped - 1).max(0);
     f.quick = (f.quick - 1).max(0);
     let side = side_of(i64::from(i.yaw), i64::from(i.pitch));
     next_phase(r, f, i, side);

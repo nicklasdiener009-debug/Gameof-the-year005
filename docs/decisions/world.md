@@ -32,6 +32,8 @@
 
 **2026-12-22, a tree differs by its shape, not only by its size.** Five oaks (one low and broad, one that lost half its crown), three firs, two birches with a skin of their own, two dead oaks. `trees.py` grows each from one line of numbers. Pools of tar are a plant like any other in `FFGrowth.h`: they lie only where the marsh is nearly level, and the ground itself draws their shore. In the tar marsh half of the trees that shed their leaves are dead; that is in the map, because they stop a body.
 
+**2026-12-22, ore is seen on the ground, not on a sign.** Around each ore place the soil is bare and has the colour of its ore, and flat ledges show it in their cracks (`FFOre.h`, one line for each of the 17 ores). They stay below the knee, because the simulation knows no body there and a mine is built on top. A test fails when a new ore has no look.
+
 **2026-12-22, six layers of ground with two pictures each.** Colour with its hollows darkened, and relief with height. Four layers with four pictures cost more and had no rock and no snow.
 
 **2026-12-22, the bed of a brook follows the water as it is drawn.** Water has a level every 8 m; where a brook fell steeply its bed came out of the water between two levels.

@@ -19,8 +19,8 @@ pub const NEAREST: usize = 24;
 const AHEAD: f64 = 0.06;
 /// The clock of the drawing starts again after this many seconds.
 const PERIOD: f64 = 4096.0;
-/// Turns of the drive shaft in a round.
-const TURNS: f64 = 8.0;
+/// Turns of the drive shaft in a round, the same as in `ff-drawing`.
+pub const TURNS: f64 = 24.0;
 /// After this many seconds a stopped machine is silent.
 const NAGS: f64 = 600.0;
 

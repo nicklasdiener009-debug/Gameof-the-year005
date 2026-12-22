@@ -154,6 +154,8 @@ impl World {
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
             | PlayerCommand::Damage { .. }
+            | PlayerCommand::UseHomingStone {}
+            | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}

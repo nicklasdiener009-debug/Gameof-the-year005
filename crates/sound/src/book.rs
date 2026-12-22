@@ -24,7 +24,7 @@ pub struct Sound {
     pub reach: f32,
 }
 
-/// A strike in the round of a machine, counted in turns of its drive shaft; 8 turns are a round.
+/// A strike in the round of a machine, counted in turns of its drive shaft; [`crate::TURNS`] are a round.
 #[derive(Clone, Copy, Debug)]
 pub struct Beat {
     pub sound: usize,
@@ -90,8 +90,8 @@ impl Book {
                 let part = |n: usize| b[n].as_f64().map(|x| x as f32);
                 let sound = book.need(b[0].as_str().unwrap_or_default())?;
                 let (first, every) = part(1).zip(part(2)).ok_or_else(|| format!("{name}: a beat without a time"))?;
-                if every <= 0.0 || (8.0 / every).fract() != 0.0 {
-                    return Err(format!("{name}: 8 turns are no whole number of {every}"));
+                if every <= 0.0 || (crate::TURNS as f32 / every).fract() != 0.0 {
+                    return Err(format!("{name}: {} turns are no whole number of {every}", crate::TURNS));
                 }
                 beats.push(Beat { sound, first, every, gain: part(3).unwrap_or(1.0) });
             }

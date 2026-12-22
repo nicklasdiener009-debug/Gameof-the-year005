@@ -40,6 +40,9 @@ wire_enum! {
         /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
         /// somebody or a belt is in the way of its leaf.
         16 SetDoor { entity: EntityId, shut: bool },
+        /// Raiders whose team has a homing stone standing at home: back there, without loot.
+        /// The server finishes it; moving or a hit stops it. Once in a raid.
+        19 UseHomingStone {},
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },
@@ -57,6 +60,9 @@ wire_enum! {
         27 Cross { raid: u64 },
         /// Out again, alive and with everything carried.
         28 Exit {},
+        /// Puts a defence tool of the raided team out of order with an item, which is used up.
+        /// The server finishes it; moving or a hit stops it.
+        29 BeatTool { structure: EntityId, item: ItemId },
     }
 }
 

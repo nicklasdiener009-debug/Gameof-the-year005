@@ -56,7 +56,8 @@ pub struct Real<'a> {
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
         let mut screens = self.known.screens.borrow_mut();
-        look(&mut screens.game, self.client, question);
+        let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
+        look(&mut screens.game, self.client, question, &asked);
         screens.ask(question)
     }
 
@@ -76,8 +77,9 @@ impl Door for Real<'_> {
     }
 }
 
-/// Brings up to date what this question needs.
-fn look(game: &mut Game, client: &Client, question: &Value) {
+/// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
+/// state tells what to do next.
+fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<String>) {
     let content = client.content();
     let stack = |s: &Stack| Some(ff_screens::Stack { item: content.item(s.item)?.id.clone(), amount: s.amount });
     game.bag_slots = client.slots().len();
@@ -94,7 +96,7 @@ fn look(game: &mut Game, client: &Client, question: &Value) {
         "stage" | "lesson" => {
             let stores = client.building().all().filter(|(_, b)| {
                 let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
-                content.machine(id).is_some_and(|m| m.kind == MachineKind::Storage)
+                content.machine(id).is_some_and(|m| m.kind == MachineKind::Storage || asked.contains(&m.id))
             });
             stores.filter_map(|(e, _)| standing(client, e)).collect()
         }

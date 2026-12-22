@@ -78,6 +78,8 @@ pub struct Look {
     icons: Vec<TextureHandle>,
     cells: Vec2,
     cell_of: BTreeMap<String, Vec2>,
+    /// The open screen has the new look, see `fine.rs`.
+    pub fine: std::cell::Cell<bool>,
 }
 
 impl Look {
@@ -103,6 +105,7 @@ impl Look {
             pieces: pieces.collect(),
             cell_of: cell_of.collect(),
             cells: size / cell,
+            fine: Default::default(),
             page: load("page", read_png(include_bytes!("../art/page.png"))),
             skin: load("skin", skin),
             icons: [icons, half, quarter]
@@ -124,6 +127,9 @@ impl Look {
     }
 
     pub fn tinted(&self, p: &Painter, name: &str, on: Rect, tint: Color32) {
+        if self.fine.get() && crate::fine::plate(p, name, on) {
+            return;
+        }
         let Some(piece) = self.pieces.get(name) else { return };
         let sheet = self.skin.resolution_vec2();
         let mut mesh = Mesh::with_texture(self.skin.id());
@@ -170,6 +176,9 @@ impl Look {
 
     /// Soft light around a point.
     pub fn glow(&self, p: &Painter, middle: Pos2, radius: f32, colour: Color32) {
+        if self.fine.get() {
+            return;
+        }
         self.tinted(p, "glow", Rect::from_center_size(middle, Vec2::splat(radius * 2.0)), colour);
     }
 
