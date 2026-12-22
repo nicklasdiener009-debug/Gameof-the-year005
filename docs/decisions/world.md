@@ -49,6 +49,8 @@
 
 **2026-12-22, the abbey can be played before it is modelled.** Its twelve buildings and the crypt stand as 1,376 boxes with real measures: doors at least 1.6 m wide, stairs of 0.3 by 0.5 m, low walls of 1.1 m to jump over, cover of 1.2 m to crouch behind, and more than one way out of nearly every big room. They follow the land in the same map pack, so server, players and bots walk in them without new code. A test walks every half metre: all 113 spots for chests and guards are reached without a jump, and there is a way back from every place that a jump reaches. The finished models have to keep these openings; the boxes then stay as what stops a body, or are replaced together with them.
 
+**2026-12-22, nobody walks through a big rock.** The plants and stones that the game adds around a player stop nobody, because the simulation doesn't know them. Among them were rocks up to 3 m high. Those now stand only on slopes over 45 degrees, where nobody walks; everything else of that kind is lower than a step or soft. Big rocks on open land come from the map, which every player and bot bumps into.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

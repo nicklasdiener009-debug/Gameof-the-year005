@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Makes the files Unreal builds the land from: heights, pictures, shapes, water, trees.
+An extraction map's buildings, the .ffblocks file beside it, come along for valley.py.
 
     python3 world/unreal/make_files.py [map pack]      a few seconds after the first time
 
@@ -26,6 +27,9 @@ def main(pack):
     running = [subprocess.Popen(job, stdout=subprocess.DEVNULL) for job in jobs]
     if any([job.wait() for job in running]):
         sys.exit("something went wrong, see above")
+    buildings = pack.with_suffix(".ffblocks")
+    if buildings.exists():
+        shutil.copy(buildings, OUT / "buildings.ffblocks")
     print(f"{OUT}: {sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file()) / 1e6:.0f} MB")
 
 

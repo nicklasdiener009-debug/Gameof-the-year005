@@ -171,6 +171,9 @@ def build(plan):
     free = ~wet & (r < RIM + 180) & (trodden > 3.5) & (brook > 4.5) & (crypt > 20) & ~discs(ways, 9)
     for place in plan["buildings"]:
         free &= outside(box(place, 7), x, z) > 0
+        # Nothing hides a door: they are in the middle of the sides.
+        w, d = place["width_m"] / 2 + 7, place["depth_m"] / 2 + 7
+        free &= ~discs([(place["x"] + a, place["z"] + b) for a, b in ((w, 0), (-w, 0), (0, d), (0, -d))], 12)
     chance = np.where(steep < .75, .02 + .20 * wood, .10 * (steep < 1.6))
     stony = .012 + .05 * smooth(.35, .8, steep)
     u, v, w = rng.random((3, m * m))

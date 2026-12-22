@@ -37,6 +37,9 @@ namespace FFGrowth
 		Colour Tint;
 		/// It only lies where the ground rises less than so many metres for each metre.
 		float Steepest = 1000.f;
+		/// And only where it rises at least so many. Whatever is higher than a step of 0.5 m stands where
+		/// nobody can walk, over 45 degrees, or one would walk through it: such things belong in the map.
+		float Gentlest = 0.f;
 	};
 
 	constexpr Plant Plants[] = {
@@ -53,11 +56,11 @@ namespace FFGrowth
 		{"sapling",        .016f, {.2f, .4f, .4f}, .07f, .26f, .10f, 0, .04f, {.2f, 1, .5f, 0, 0, 0, .15f, .1f, 0}, 21, .42f, .72f, {1, .7f, .5f, .3f, 1.1f}, AsWood},
 		{"pebble",         1.10f, {1, 0, 0}, .04f, .13f, .16f, .5f, .4f, {.05f, .04f, .15f, .8f, 1, 0, 1, 0, .4f}, 4, .30f, .70f, {1.3f, 1.2f, .8f, .6f, .7f}, AsRock},
 		{"rock",           .075f, {.3f, .4f, .3f}, .16f, .60f, .20f, .6f, .25f, {.10f, .14f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
-		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock},
+		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock, 1000.f, 1.05f},
 		{"branches",       .060f, {.7f, .3f, 0}, .6f, 1.2f, -.02f, .95f, .05f, {.02f, 1, .02f, .1f, 0, .1f, 0, 0, .1f}, 8, .40f, .80f, {.8f, .8f, .8f, 1.2f, 1.2f}, AsWood},
 		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
 		{"tar",            .030f, {0, .3f, .7f}, 1.2f, 4.0f, .0f, 1, 0, {0, 0, 0, .15f, 0, 1.3f, 0, 0, 0}, 26, .30f, .62f, {0, 0, 0, 1, 0}, AsWood, .07f},
-		{"stump",          .0030f, {.1f, .4f, .5f}, .7f, 1.2f, .05f, .2f, .04f, {.15f, 1, .1f, .1f, 0, .3f, 0, 0, 0}, 26, .40f, .75f, {1.1f, .7f, .8f, 1.3f, 1.2f}, AsWood},
+		{"stump",          .0030f, {.1f, .4f, .5f}, .6f, .9f, .05f, .2f, .04f, {.15f, 1, .1f, .1f, 0, .3f, 0, 0, 0}, 26, .40f, .75f, {1.1f, .7f, .8f, 1.3f, 1.2f}, AsWood},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
 
@@ -134,7 +137,8 @@ namespace FFGrowth
 				S.Size = One.Small + (One.Large - One.Small) * Big * (.5f + .5f * Dense);
 				float Up, RiseNorth, RiseEast;
 				Stand(T.Heights, North, East, Up, RiseNorth, RiseEast);
-				if (RiseNorth * RiseNorth + RiseEast * RiseEast > One.Steepest * One.Steepest) continue;
+				const float Rise = RiseNorth * RiseNorth + RiseEast * RiseEast;
+				if (Rise > One.Steepest * One.Steepest || Rise < One.Gentlest * One.Gentlest) continue;
 				S.X = North * 100, S.Y = East * 100, S.Z = (Up - One.Sunk * S.Size) * 100;
 				S.Yaw = Turn * 360;
 				float Pitch, Roll;
