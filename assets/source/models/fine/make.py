@@ -116,6 +116,26 @@ def convex(mesh):
     return at
 
 
+def narrow(mesh):
+    """For each corner 1 if its face is a narrow one, as along a round edge, down to .12 on a broad one. Without this the
+    wear of an edge would run on into the middle of a plank."""
+    totals, area = np.empty(len(mesh.polygons), "i4"), np.empty(len(mesh.polygons), "f4")
+    mesh.polygons.foreach_get("loop_total", totals)
+    mesh.polygons.foreach_get("area", area)
+    ends, edge_of = np.empty(len(mesh.edges) * 2, "i4"), np.empty(len(mesh.loops), "i4")
+    mesh.edges.foreach_get("vertices", ends)
+    mesh.loops.foreach_get("edge_index", edge_of)
+    points = np.empty(len(mesh.vertices) * 3, "f4")
+    mesh.vertices.foreach_get("co", points)
+    points, ends = points.reshape(-1, 3), ends.reshape(-1, 2)
+    long = np.linalg.norm(points[ends[:, 0]] - points[ends[:, 1]], axis=1)[edge_of]
+    face = np.repeat(np.arange(len(totals)), totals)
+    longest = np.zeros(len(totals))
+    np.maximum.at(longest, face, long)
+    wide = area / np.maximum(longest, 1e-9)
+    return (1 - .88 * np.clip((wide - .006) / .016, 0, 1))[face].astype("f4")
+
+
 def noise(p, size, seed=0):
     """Smooth noise in space, 0..1."""
     q = p / size + seed * 17.3
@@ -154,8 +174,8 @@ def shaded(things):
     return out
 
 
-def masks(things, soot):
-    """Writes the four masks. soot: [(point, reach, strength)] in the model's directions."""
+def masks(things, soot, ground=True):
+    """Writes the four masks. soot: [(point, reach, strength)] in the model's directions. ground: z 0 is damp earth."""
     light = shaded(things)
     for thing in things:
         mesh = thing.data
@@ -174,9 +194,10 @@ def masks(things, soot):
         for place, reach, strength in soot:
             far = np.linalg.norm(points - np.array(place), axis=-1) / reach
             black = np.maximum(black, np.clip(1 - far, 0, 1) ** .7 * strength * np.clip(.45 + noise(points, .33, 3) * 1.1, 0, 1))
-        damp = np.clip(1 - points[:, 2] / .7, 0, 1) * np.clip(noise(points, .4, 5) * 1.5 - .1, 0, 1)
+        damp = ground * np.clip(1 - points[:, 2] / .7, 0, 1) * np.clip(noise(points, .4, 5) * 1.5 - .1, 0, 1)
         dirt = np.clip(damp * .8 + np.clip(shut - .45, 0, 1) * noise(points, .12, 7) * 1.2, 0, 1)
         out = np.stack([worn, np.clip(shut, 0, 1), black, dirt], -1)[corner].astype("f4")
+        out[:, 0] *= narrow(mesh)
         wear = mesh.color_attributes.new("masks", "FLOAT_COLOR", "CORNER")
         wear.data.foreach_set("color", out.ravel())
         mesh.color_attributes.active_color = wear
@@ -195,7 +216,7 @@ def build(out, area):
     for thing in list(bpy.data.objects):
         if thing not in things:
             bpy.data.objects.remove(thing)
-    masks(things, getattr(module, "SOOT", []))
+    masks(things, getattr(module, "SOOT", []), getattr(module, "GROUND", True))
     for name, (place, does) in kit.nodes.items():
         thing = bpy.data.objects.get(name)
         if thing:
@@ -301,6 +322,9 @@ def surface(material, name, metres):
 
     bsdf = node("BsdfPrincipled")
     tree.links.new(bsdf.outputs[0], node("OutputMaterial").inputs[0])
+    if name == "liquid":                # the game gives it its colour and lets it run
+        bsdf.inputs["Base Color"].default_value, bsdf.inputs["Roughness"].default_value = (.05, .13, .17, 1), .12
+        return
     if name in GLOW:
         colour, power = GLOW[name]
         bsdf.inputs["Emission Color"].default_value = (*colour, 1)
@@ -321,10 +345,10 @@ def surface(material, name, metres):
     mask = node("SeparateColor", masks_.outputs["Color"])
     damp = masks_.outputs["Alpha"]
     piece = node("SeparateXYZ", node("UVMap", uv_map="piece").outputs[0]).outputs[0]
-    metal = name in ("iron_forged", "iron_cast", "steel", "bronze", "brass", "copper")
+    metal = name in ("iron_forged", "iron_cast", "steel", "bronze", "brass", "copper", "copper_old")
     differs = sum_("ADD", 1 - (.10 if metal else .19), sum_("MULTIPLY", piece, .20 if metal else .38))
     colour = node("HueSaturation", None, None, differs, None, scan.outputs[0]).outputs[0]
-    bright = {"iron_forged": (.36, .35, .34, 1), "iron_cast": (.30, .30, .30, 1), "steel": (.62, .61, .60, 1), "bronze": (.86, .56, .25, 1), "brass": (.90, .68, .30, 1), "copper": (.90, .48, .30, 1)}
+    bright = {"iron_forged": (.36, .35, .34, 1), "iron_cast": (.30, .30, .30, 1), "steel": (.62, .61, .60, 1), "bronze": (.86, .56, .25, 1), "brass": (.90, .68, .30, 1), "copper": (.90, .48, .30, 1), "copper_old": (.78, .40, .24, 1)}
     pale = bright.get(name) or mix(1.0, colour, (1.7, 1.65, 1.6, 1), "MULTIPLY")
     colour = mix(sum_("MULTIPLY", mask.outputs[0], .8), colour, pale)
     colour = mix(sum_("MULTIPLY", sum_("POWER", mask.outputs[1], 1.5), .75), colour, mix(1.0, colour, (.16, .13, .11, 1), "MULTIPLY"))
@@ -480,7 +504,7 @@ def job(out, folder, name, areas, error, smallest):
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
     for surface_ in one:
-        for end in ("colour", "normal", "orm") + (("glow",) if (SURFACES / f"{surface_}_glow.png").exists() else ()):
+        for end in () if surface_ == "liquid" else ("colour", "normal", "orm") + (("glow",) if (SURFACES / f"{surface_}_glow.png").exists() else ()):
             shutil.copyfile(SURFACES / f"{surface_}_{end}.png", folder / f"{surface_}_{end}.png")
     print(name, "uses", sorted(used))
 
