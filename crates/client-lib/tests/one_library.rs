@@ -20,22 +20,29 @@ fn an_engine_opens_a_game_and_draws_a_menu_from_it() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let program = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("engine");
     let mut compiler = Command::new("c++");
-    compiler.args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-pthread", "-o"]);
-    done(compiler.arg(&program).arg(here.join("tests/cpp/engine.cpp")).arg("-ldl"));
+    compiler.args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-pthread"]);
+    for headers in ["include", "../client-core/include", "../drawing/include", "../menus/include"] {
+        compiler.arg("-I").arg(here.join(headers));
+    }
+    done(compiler.arg("-o").arg(&program).arg(here.join("tests/cpp/engine.cpp")).arg("-ldl"));
     done(Command::new(program).arg(library()).arg(here.join("../..")));
 }
 
 /// Everything the headers declare can be found from outside, and nothing else.
 #[test]
 fn it_shows_exactly_what_the_headers_declare() {
-    let mut declared: Vec<String> =
-        [include_str!("../../client-core/include/ff_client.h"), include_str!("../../menus/include/ff_menus.h")]
-            .iter()
-            .flat_map(|header| header.lines().filter(|l| !l.starts_with([' ', '/', '#', '}'])))
-            .filter_map(|line| line.split_once('(')?.0.rsplit([' ', '*']).next())
-            .filter(|name| name.starts_with("ff"))
-            .map(String::from)
-            .collect();
+    let headers = [
+        include_str!("../../client-core/include/ff_client.h"),
+        include_str!("../../menus/include/ff_menus.h"),
+        include_str!("../include/ff_game.h"),
+    ];
+    let mut declared: Vec<String> = headers
+        .iter()
+        .flat_map(|header| header.lines().filter(|l| !l.starts_with([' ', '/', '#', '}'])))
+        .filter_map(|line| line.split_once('(')?.0.rsplit([' ', '*']).next())
+        .filter(|name| name.starts_with("ff"))
+        .map(String::from)
+        .collect();
     let args: &[&str] = if cfg!(target_os = "macos") { &["-gU"] } else { &["-D", "--defined-only"] };
     let shown = done(Command::new("nm").args(args).arg(library()));
     let mut shown: Vec<String> = shown

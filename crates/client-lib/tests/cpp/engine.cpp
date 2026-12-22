@@ -1,7 +1,7 @@
 // What an engine does with the one library: loads it while running, opens a game, plays a
-// moment, and draws a menu. Arguments: the library, the folder of the repository.
-#include "../../../client-core/include/ff_client.h"
-#include "../../../menus/include/ff_menus.h"
+// moment, and draws a menu and a chest. Arguments: the library, the folder of the repository.
+#include "ff_game.h"
+#include "ff_menus.h"
 #include <chrono>
 #include <cstdio>
 #include <dlfcn.h>
@@ -29,7 +29,11 @@ int main(int argc, char **argv) {
     FETCH(ff_update);
     FETCH(ff_frame);
     FETCH(ff_find);
+    FETCH(ff_height);
     FETCH(ff_send);
+    FETCH(ff_draw_models);
+    FETCH(ff_draw);
+    FETCH(ff_draw_raise);
     FETCH(ff_close);
     FETCH(ffm_version);
     FETCH(ffm_open_sample);
@@ -46,6 +50,9 @@ int main(int argc, char **argv) {
     CHECK(game != nullptr);
     FfmMenus *menus = ffm_open_sample(FFM_VERSION, argv[2]);
     CHECK(menus != nullptr);
+
+    CHECK(ff_draw(game) == nullptr && ff_draw_models(game, "what") == FF_BAD_CALL);
+    CHECK(ff_draw_models(game, "model belt_1\nmodel chest\n") == FF_OK);
 
     // Both in the same frames, as in the game.
     FfWish walk{};
@@ -71,7 +78,26 @@ int main(int argc, char **argv) {
         triangles = 0;
         for (std::size_t n = 0; n < p->part_count; n++) triangles += p->parts[n].index_count / 3;
     }
-    CHECK(ff_find(game, FF_MACHINE, "hearth") >= 0);
+    const FfDraw *drawn = ff_draw(game);
+    CHECK(drawn != nullptr && drawn->size == sizeof *drawn && drawn->clock > 0.0f && drawn->batch_count == 0);
+    CHECK(ff_draw_raise(game, 1, 0.5f) == FF_NO_SUCH_THING);
+
+    FfWish place{};
+    place.size = sizeof place;
+    place.what = FF_PLACE;
+    place.list = FF_MACHINE;
+    place.id = ff_find(game, FF_MACHINE, "chest");
+    place.pos = ff_frame(game)->me.pos;
+    place.pos.x += 4000;
+    place.pos.y = ff_height(game, place.pos.x, place.pos.z);
+    ff_send(game, &place);
+    ff_update(game, 16667);
+    const FfFrame *f = ff_frame(game);
+    CHECK(f->built_count == 1);
+    drawn = ff_draw(game);
+    CHECK(drawn->batch_count == 1 && drawn->batches[0].model == 1 && drawn->batches[0].count == 1);
+    CHECK(ff_draw_raise(game, f->built[0].entity, 0.5f) == FF_OK);
+    CHECK(ff_draw(game)->batch_count == 1);
     std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
     CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
     ffm_close(menus);

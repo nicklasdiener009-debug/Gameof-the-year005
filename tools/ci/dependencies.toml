@@ -29,7 +29,7 @@ server = ["base", "content", "api", "players", "building", "world", "terrain", "
 # What a player points at and what a click means. Client side, without an engine.
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
-client-lib = ["client-core", "menus"]
+client-lib = ["client-core", "menus", "drawing", "base", "content", "api"]
 # The client core walks, collides and checks a place to build with the server's own code.
 client-core = ["base", "content", "api", "factory", "players", "building", "terrain", "protocol", "net", "hands", "screens"]
 

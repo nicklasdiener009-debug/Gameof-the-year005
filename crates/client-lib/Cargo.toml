@@ -15,3 +15,7 @@ workspace = true
 [dependencies]
 ff-client-core = { path = "../client-core" }
 ff-menus = { path = "../menus" }
+ff-drawing = { path = "../drawing" }
+ff-api = { path = "../api" }
+ff-base = { path = "../base" }
+ff-content = { path = "../content" }

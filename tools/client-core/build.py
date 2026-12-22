@@ -4,7 +4,7 @@
     python3 tools/client-core/build.py                 for the system this runs on
     python3 tools/client-core/build.py mac windows     for these, from any system
 
-Writes target/client-core/ (elsewhere with --out): include/ with both headers, a folder for each
+Writes target/client-core/ (elsewhere with --out): include/ with the headers, a folder for each
 system, and manifest.json. Nothing of it goes into git.
 
 A system builds its own library with cargo alone. For another system it takes
@@ -24,7 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CRATE = "crates/client-lib"
-CLIENT, MENUS = HEADERS = ("crates/client-core/include/ff_client.h", "crates/menus/include/ff_menus.h")
+CLIENT, MENUS = "crates/client-core/include/ff_client.h", "crates/menus/include/ff_menus.h"
+HEADERS = (CLIENT, MENUS, "crates/drawing/include/ff_draw.h", "crates/client-lib/include/ff_game.h")
 HERE = {"Darwin": "mac", "Windows": "windows", "Linux": "linux"}.get(platform.system())
 MAC = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 OLDEST_MAC = "13.0"

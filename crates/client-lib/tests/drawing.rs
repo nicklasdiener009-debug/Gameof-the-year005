@@ -1,0 +1,168 @@
+//! The running game, as it is handed out to be drawn.
+
+use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
+use ff_base::Pos;
+use ff_client_core::{content, Client, Note};
+use ff_content::{Flow, PortKind};
+use ff_drawing::{Kind, Table, Vec3};
+use ff_game::Drawing;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+const FRAME: u64 = 16_667;
+const MARKS: &str = "model belt_1
+model chest
+model belt_leg
+model hearth
+port_belt_in_1 0 1 -2.5
+way_in_1_1 0 1 -1 wait
+way_in_1_2 0 1.1 0 at 0.4 hot 1
+port_belt_out_1 0 1 2.5
+fire_1 0 1.12 -0.95
+";
+
+struct Game {
+    client: Client,
+    drawing: Drawing,
+    /// What an engine has after all batches so far.
+    rows: BTreeMap<(u32, u32, i32, i32), Vec<ff_drawing::Row>>,
+}
+
+impl Game {
+    fn new() -> Self {
+        let mut content = content().unwrap();
+        // Nobody lays shafts here.
+        content.machines.iter_mut().for_each(|m| m.power_w = 0);
+        let client = Client::offline(Arc::new(content));
+        Self { client, drawing: Drawing::new(MARKS).unwrap(), rows: BTreeMap::new() }
+    }
+
+    fn frame(&mut self) -> Vec<EntityId> {
+        self.client.update(FRAME);
+        let (mut built, mut gone) = (vec![], vec![]);
+        for note in self.client.notes() {
+            match note {
+                Note::Built { entity, .. } => built.push(entity),
+                Note::Gone { entity, .. } => gone.push(entity),
+                Note::Refused { .. } => panic!("{note:?}"),
+                _ => {}
+            }
+        }
+        let t = self.drawing.show(&self.client, &built, &gone);
+        take(&mut self.rows, t);
+        built
+    }
+
+    /// Gives what is new.
+    fn send(&mut self, command: PlayerCommand) -> Option<EntityId> {
+        self.client.send(command);
+        self.frame().first().copied()
+    }
+
+    fn machine(&mut self, name: &str, north: i32) -> EntityId {
+        let (me, id) = (self.client.me().pos, self.client.content().find_machine(name).unwrap());
+        let (x, z) = (me.x + 3000, me.z + north);
+        let pos = Pos::new(x, self.client.land().height(x, z), z);
+        let kind = BuildKind::Machine { id };
+        self.send(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).expect("it is built")
+    }
+
+    fn port(&self, entity: EntityId, name: &str, flow: Flow) -> PortRef {
+        let c = self.client.content();
+        let ports = &c.machine(c.find_machine(name).unwrap()).unwrap().ports;
+        let port = ports.iter().position(|p| p.kind == PortKind::Belt && p.flow == flow).unwrap();
+        PortRef { entity, port: port as u8 }
+    }
+
+    fn belt(&mut self, from: PortRef, to: PortRef) -> EntityId {
+        let kind = self.client.content().find_transport("belt_1").unwrap();
+        self.send(PlayerCommand::PlaceLine { kind, from, to, via: vec![] }).expect("it is built")
+    }
+
+    fn count(&self, kind: Kind, model: u32) -> usize {
+        self.rows.iter().filter(|(k, _)| (k.0, k.1) == (kind as u32, model)).map(|(_, r)| r.len()).sum()
+    }
+}
+
+fn take(rows: &mut BTreeMap<(u32, u32, i32, i32), Vec<ff_drawing::Row>>, t: &Table) {
+    for b in &t.batches {
+        let key = (b.kind, b.model, b.east, b.north);
+        match &t.rows[b.first as usize..][..b.count as usize] {
+            [] => _ = rows.remove(&key),
+            new => _ = rows.insert(key, new.to_vec()),
+        }
+    }
+}
+
+/// Ore from a chest, through a hearth, and as bars into another chest. In no picture does
+/// anything jump, and whatever moves was there in the picture before.
+#[test]
+fn goods_ride_through_a_hearth() {
+    let mut g = Game::new();
+    let (a, hearth, b) = (g.machine("chest", -4000), g.machine("hearth", 4000), g.machine("chest", 13_000));
+    let (from, to) = (g.port(a, "chest", Flow::Out), g.port(hearth, "hearth", Flow::In));
+    let first = g.belt(from, to);
+    let (from, to) = (g.port(hearth, "hearth", Flow::Out), g.port(b, "chest", Flow::In));
+    g.belt(from, to);
+    let recipe = g.client.content().find_recipe("iron_bar");
+    g.send(PlayerCommand::SetRecipe { entity: hearth, recipe });
+    let find = |g: &Game, name: &str| g.client.content().find_item(name).unwrap();
+    let bar = u32::from(find(&g, "iron_bar").0);
+    let item = find(&g, "iron_ore");
+    g.send(PlayerCommand::Put { entity: a, item, amount: 12 });
+    assert_eq!((g.count(Kind::Machine, 1), g.count(Kind::Machine, 3)), (2, 1));
+    assert!(g.count(Kind::Belt, 0) >= 8 && g.count(Kind::Leg, 2) >= 2);
+
+    let mut last: BTreeMap<u32, Vec<Vec3>> = BTreeMap::new();
+    let (mut most, mut bars, mut hot, mut ran) = (0.0f32, 0, 0, false);
+    for _ in 0..60 * 60 {
+        g.frame();
+        let t = &g.drawing.table;
+        let mut now = BTreeMap::new();
+        for pile in &t.piles {
+            let goods = &t.goods[pile.first as usize..][..pile.count as usize];
+            let old = last.remove(&pile.item).unwrap_or_default();
+            let far = |a: Vec3, b: Vec3| (a - b).length();
+            for good in goods {
+                let (at, before) = (good.at, good.before);
+                most = most.max(far(at, before));
+                let known = old.iter().any(|&o| far(o, before) < 1e-3);
+                assert!(known || far(at, before) < 1e-3, "it came from nowhere: {good:?}");
+                hot += u32::from(good.hot > 0.5);
+            }
+            if pile.item == bar {
+                bars += goods.len();
+            }
+            now.insert(pile.item, goods.iter().map(|g| g.at).collect());
+        }
+        last = now;
+        ran |= g.rows.iter().any(|(k, r)| (k.0, k.1) == (Kind::Machine as u32, 3) && r[0].data[2] == 0.0);
+    }
+    assert!(most > 0.005 && most < 0.12, "{most} m in one picture");
+    assert!(bars > 100 && hot > 100 && ran, "{bars} {hot} {ran}");
+
+    g.send(PlayerCommand::Remove { entity: first });
+    let belts = g.count(Kind::Belt, 0);
+    g.send(PlayerCommand::Remove { entity: hearth });
+    assert!(g.count(Kind::Machine, 3) == 0 && g.count(Kind::Belt, 0) < belts);
+}
+
+/// What an engine sees doesn't depend on when it began to look.
+#[test]
+fn it_can_begin_later() {
+    let mut g = Game::new();
+    let (a, b) = (g.machine("chest", -6000), g.machine("chest", 6000));
+    let (from, to) = (g.port(a, "chest", Flow::Out), g.port(b, "chest", Flow::In));
+    g.belt(from, to);
+    let mut later = Drawing::new(MARKS).unwrap();
+    let mut rows = BTreeMap::new();
+    take(&mut rows, later.show(&g.client, &[], &[]));
+    let places = |rows: &BTreeMap<_, Vec<ff_drawing::Row>>| -> Vec<_> {
+        rows.iter()
+            .map(|(k, r): (&(u32, u32, i32, i32), _)| (*k, r.iter().map(|r| (r.at, r.length)).collect::<Vec<_>>()))
+            .collect()
+    };
+    assert!(!rows.is_empty());
+    assert_eq!(places(&rows), places(&g.rows));
+    assert!(later.show(&g.client, &[a, b], &[]).batches.is_empty(), "told twice");
+}

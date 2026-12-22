@@ -2,7 +2,7 @@ using System.IO;
 using UnrealBuildTool;
 
 /// The only module that touches the Rust library. It is loaded while running, so the project
-/// compiles without it; only its header is needed.
+/// compiles without it; only its headers are needed.
 public class FFLink : ModuleRules
 {
 	public FFLink(ReadOnlyTargetRules Target) : base(Target)
@@ -20,6 +20,9 @@ public class FFLink : ModuleRules
 			throw new BuildException("ff_client.h is missing in " + Header);
 		}
 		PublicSystemIncludePaths.Add(Header);
+		// ff_game.h and the lists of what there is to draw.
+		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/client-lib/include")));
+		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/drawing/include")));
 
 		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_game.dll"
 			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_game.dylib" : "libff_game.so";
