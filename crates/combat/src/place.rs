@@ -27,17 +27,23 @@ impl Field {
     /// Is this place near enough to take part?
     pub fn holds(&self, at: Pos) -> bool {
         let (x, z) = self.away(at);
-        x * x + z * z <= REACH * REACH
+        x.abs() <= REACH && z.abs() <= REACH && x * x + z * z <= REACH * REACH
     }
     fn away(&self, at: Pos) -> (i64, i64) {
         (i64::from(at.x) - i64::from(self.middle.x), i64::from(at.z) - i64::from(self.middle.z))
     }
-    /// Puts a fighter where a player of the world stands and looks.
-    pub fn put(&self, fighter: &mut Fighter, at: Pos, looks: u16) {
+    /// Puts a fighter where a player of the world stands and looks. Too far from the middle, nothing changes and the
+    /// answer is false.
+    #[must_use]
+    pub fn put(&self, fighter: &mut Fighter, at: Pos, looks: u16) -> bool {
+        if !self.holds(at) {
+            return false;
+        }
         let (x, z) = self.away(at);
         fighter.x = -x * MM;
         fighter.z = z * MM;
         fighter.body = Self::angle(looks);
+        true
     }
     /// Where a fighter stands in the world, at the height of the middle, and where the body looks.
     pub fn stands(&self, fighter: &Fighter) -> (Pos, u16) {

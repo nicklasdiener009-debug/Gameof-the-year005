@@ -303,7 +303,7 @@ pub(crate) const BOUND: i64 = 6;
 /// For so many steps a client takes what its guard meets for the same strike.
 pub(crate) const STOPPED: i64 = 30;
 /// Further apart, two fighters can't reach each other within a step.
-const NEAR: i64 = 6000 * MM;
+pub(crate) const NEAR: i64 = 6000 * MM;
 
 /// How far any point of a fighter can get in a second at the speed they have now.
 fn speed(g: &Fighter) -> i64 {

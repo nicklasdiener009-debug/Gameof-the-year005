@@ -1,4 +1,5 @@
 use crate::contact::{step, Contact, Kind, Pairs};
+use crate::fight::Blow;
 use crate::maths::*;
 use crate::strike::wound;
 use crate::*;
@@ -1114,7 +1115,7 @@ fn players_come_and_go() {
         if rng.below(40) == 0 && (0..fight.fighters.len()).filter(|i| fight.is_here(*i)).count() < 8 {
             let team = rng.below(3) as i64;
             let place = |rng: &mut Rng| between(rng, -3000, 3000);
-            let who = fight.join(stands(&r, team, place(&mut rng), place(&mut rng), 0));
+            let who = fight.join(stands(&r, team, place(&mut rng), place(&mut rng), 0)).unwrap();
             assert!(fight.is_here(who) && (left[who] == 0 || n - left[who] > 60), "{who}");
         }
         for (who, left) in left.iter_mut().enumerate().take(fight.fighters.len()) {
@@ -1355,18 +1356,21 @@ fn a_fight_lies_right_in_the_world() {
         let at = field.middle.plus(Pos::new(any(), 0, any()));
         let looks = rng.next_u64() as u16;
         let mut f = Fighter::new(&r, 0);
-        field.put(&mut f, at, looks);
+        assert!(field.put(&mut f, at, looks));
         assert_eq!(field.stands(&f), (at, looks));
         assert!(field.holds(at) && Fighter::from_bytes(&f.to_bytes()).is_ok());
     }
-    assert!(!field.holds(field.middle.plus(Pos::new(0, 0, 190_001))));
+    let mut f = Fighter::new(&r, 0);
+    assert!(!field.put(&mut f, field.middle.plus(Pos::new(0, 0, 190_001)), 0) && f == Fighter::new(&r, 0));
+    let corner = Field { middle: Pos::new(i32::MIN, 0, i32::MIN) };
+    assert!(!corner.holds(Pos::new(i32::MAX, 0, i32::MIN)) && !corner.holds(Pos::new(i32::MAX, 0, i32::MAX)));
     // looks north and walks forward: north. Walks to the left: west, so x falls.
     for (looks, left, forward, east, north) in
         [(0, 0, 100, 0, 1), (0, 100, 0, -1, 0), (16_384, 0, 100, 1, 0), (16_384, 100, 0, 0, 1)]
     {
         let mut fight = Fight::default();
         let mut f = Fighter::new(&r, 0);
-        field.put(&mut f, field.middle.plus(Pos::new(100_000, 0, 0)), looks);
+        assert!(field.put(&mut f, field.middle.plus(Pos::new(100_000, 0, 0)), looks));
         fight.join(f);
         let i = Input { left, forward, face: Field::angle(looks) as i32, ..Input::default() };
         for _ in 0..60 {
@@ -1377,4 +1381,52 @@ fn a_fight_lies_right_in_the_world() {
         let sign = |n: i32| if n.abs() < 100 { 0 } else { n.signum() };
         assert_eq!((sign(moved.0), sign(moved.1)), (east, north), "looks {looks}: {moved:?}");
     }
+}
+
+/// What no fight can lead to but the bytes can say: places far apart in the past, and more of everything than there is.
+#[test]
+fn impossible_fights_are_refused_or_harmless() {
+    let r = rules();
+    let mut fight = Fight::duel(&r);
+    let i = Input { seen: 1, ..Input::default() };
+    for _ in 0..70 {
+        fight.step(&r, &[i, i]);
+    }
+    for seed in 0..300 {
+        let mut rng = Rng::new(seed, "apart");
+        let mut odd = fight.clone();
+        for past in &mut odd.past {
+            for (f, side) in past.iter_mut().zip([1, -1]) {
+                (f.x, f.z, f.vx, f.vz) = (side * 20_000_000, side * 20_000_000, -2_000_000, -2_000_000);
+                let mut any = || between(&mut rng, -180_000, 180_000);
+                (f.body, f.yaw, f.pitch, f.reach) = (any(), any(), any(), 100_000);
+            }
+        }
+        let (place, way) = (V3::default(), V3::default());
+        let blow = |at| Blow {
+            at,
+            place,
+            way,
+            by: 0,
+            on: 1,
+            part: 1,
+            damage: 100,
+            stood: (0, 0),
+            side: 0,
+            stab: false,
+            met: false,
+            reaches: true,
+            verdict: None,
+        };
+        odd.blows.push(blow(45));
+        Fight::from_bytes(&odd.to_bytes()).unwrap().step(&r, &[i, i]);
+        odd.blows = vec![blow(45); 17];
+        assert_eq!(Fight::from_bytes(&odd.to_bytes()), Err(Bad::Value));
+    }
+    let mut full = Fight::default();
+    assert!((0..MOST_FIGHTERS).all(|k| full.join(Fighter::new(&r, 0)) == Some(k)));
+    assert_eq!(full.join(Fighter::new(&r, 0)), None);
+    assert_eq!(Fight::from_bytes(&full.to_bytes()), Ok(full.clone()));
+    full.fighters.push(Fighter::new(&r, 0));
+    assert_eq!(Fight::from_bytes(&full.to_bytes()), Err(Bad::Value));
 }

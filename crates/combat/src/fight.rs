@@ -1,5 +1,5 @@
 //! The server's side of a fight: also fair between two of whom one has a slow connection.
-use crate::contact::{step, Contact, Kind, Pairs};
+use crate::contact::{step, Contact, Kind, Pairs, NEAR};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
@@ -8,6 +8,8 @@ use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
 pub(crate) const KEEP: usize = 64;
+/// More than ever meet in one fight: a world has 20 players.
+pub const MOST_FIGHTERS: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum What {
@@ -106,19 +108,22 @@ impl Fight {
         fight
     }
 
-    /// Somebody comes. Gives their place in the list.
-    pub fn join(&mut self, fighter: Fighter) -> usize {
+    /// Somebody comes. Gives their place in the list, or `None` if the fight is full.
+    pub fn join(&mut self, fighter: Fighter) -> Option<usize> {
         let player = Player { since: self.step, ..Player::default() };
         // a place is free once nothing remembers who had it
         let free = |p: &Player| p.left.is_some_and(|at| self.step - at > KEEP as u32);
         if let Some(who) = self.players.iter().position(free) {
             self.fighters[who] = fighter;
             self.players[who] = player;
-            return who;
+            return Some(who);
+        }
+        if self.fighters.len() == MOST_FIGHTERS {
+            return None;
         }
         self.fighters.push(fighter);
         self.players.push(player);
-        self.fighters.len() - 1
+        Some(self.fighters.len() - 1)
     }
 
     /// Somebody leaves. What they did before still counts; nothing can happen to them any more.
@@ -325,7 +330,9 @@ impl Fight {
             body.x += speed.0 / HZ;
             body.z += speed.1 / HZ;
         }
-        (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).any(|striker| {
+        // nobody strikes that far, and lengths beyond a few metres are too much for `closest`
+        let there = |s: &&Fighter| (s.x - body.x).abs().max((s.z - body.z).abs()) < NEAR;
+        (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).filter(there).any(|striker| {
             let blade = striker.pose(rules);
             (0..7).any(|i| {
                 let (from, to, radius) = body.part(rules, i);

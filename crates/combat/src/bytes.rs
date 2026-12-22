@@ -3,13 +3,13 @@
 //!
 //! Bytes may come from a damaged file. What no fight can lead to is refused, so that going on never fails.
 use crate::contact::{Pairs, BOUND, STOPPED};
-use crate::fight::{Blow, Fight, Player, Verdict, KEEP};
+use crate::fight::{Blow, Fight, Player, Verdict, KEEP, MOST_FIGHTERS};
 use crate::fighter::{within, Fighter, Input};
 use crate::maths::{v, Q, V3};
 use ff_base::{Bad, Reader, Wire};
 
-/// More than ever meet in one fight.
-pub const MOST_FIGHTERS: usize = 256;
+/// A strike gives one blow, and that waits for less time than two strikes take. So this is more than ever wait.
+const MOST_BLOWS: usize = 8;
 /// Further than any place of a fight, in 1/100 mm.
 const FAR: i64 = 100_000_000;
 
@@ -165,12 +165,11 @@ impl Pairs {
 }
 
 fn get_fighters(r: &mut Reader, most: usize) -> Result<Vec<Fighter>, Bad> {
-    let all = Vec::<Fighter>::get(r)?;
-    if all.len() <= most {
-        Ok(all)
-    } else {
-        Err(Bad::Value)
+    let count = r.length()?;
+    if count > most {
+        return Err(Bad::Value);
     }
+    (0..count).map(|_| Fighter::get(r)).collect()
 }
 
 /// More than a year without a stop. Later steps are refused, so that counting on never runs over.
@@ -193,7 +192,8 @@ impl Wire for Fight {
         let count = fighters.len();
         let players = (0..count).map(|_| Player::get(r, step)).collect::<Result<_, _>>()?;
         let pairs = Pairs::get(r, count)?;
-        let blows = (0..u32::get(r)?).map(|_| Blow::get(r, count, step)).collect::<Result<_, _>>()?;
+        let waiting = below(r, MOST_BLOWS * count + 1)?;
+        let blows = (0..waiting).map(|_| Blow::get(r, count, step)).collect::<Result<_, _>>()?;
         let kept = below(r, KEEP + 1)?;
         let past = (0..kept).map(|_| get_fighters(r, count)).collect::<Result<_, _>>()?;
         Ok(Self { fighters, pairs, step, past, blows, players })

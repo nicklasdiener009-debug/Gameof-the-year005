@@ -13,7 +13,7 @@ mod place;
 mod strike;
 
 pub use contact::{step, Contact, Ghost, Kind, Pairs};
-pub use fight::{Event, Fight, What};
+pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
 pub use numbers::{Rules, PARTS_OF_BODY};
 pub use place::Field;
