@@ -1,0 +1,158 @@
+//! Taking down many things at once, and the parcels in which waits what no bag could hold.
+//! A parcel stands in nobody's way: one walks through it and builds over it. As in
+//! `commands.rs`, everything is checked before anything changes.
+
+use crate::commands::{Going, Who, HAND_REACH_MM};
+use crate::{stacks, LoadError, World};
+use ff_api::{Box3, EntityId, Ground, Marked, Refusal, Solids, Stack, TeamId};
+use ff_base::{wire_struct, Pos};
+use ff_content::{Amounts, Form, ItemId};
+use ff_players::body;
+use std::collections::BTreeMap;
+
+/// So many parcels of one team can lie around (starting value).
+const MOST_PARCELS: usize = 20;
+
+wire_struct! {
+    /// Goods on the ground. It is gone with the last one.
+    pub struct Parcel {
+        /// Nobody else can take something out.
+        pub team: TeamId,
+        pub pos: Pos,
+        /// Never empty, and never 0 of something.
+        pub items: BTreeMap<ItemId, u32>,
+    }
+}
+
+impl World {
+    /// All of it goes or nothing. The bag gets what fits, the rest is one new parcel.
+    pub(crate) fn remove_many(&mut self, who: Who, entities: &Marked) -> Result<(), Refusal> {
+        let (mut going, mut mounts) = (Going::default(), vec![]);
+        let (mut costs, mut inside) = (Amounts::new(), vec![]);
+        for entity in entities.iter() {
+            if self.animals.get(entity).is_some() {
+                let (cost, luggage) = self.mount_back(who, entity)?;
+                costs.extend(cost);
+                inside.extend(luggage);
+                mounts.push(entity);
+            } else if self.carts.get(entity).is_some() || self.carts.route(entity).is_some() {
+                return Err(Refusal::NotPossibleHere {}); // they are ended one by one
+            } else {
+                self.goes(who, entity, &mut going)?;
+            }
+        }
+        let (paid, goods) = self.gives_back(&going);
+        costs.extend(paid);
+        let mut sum = BTreeMap::<ItemId, u32>::new();
+        for Stack { item, amount } in inside.into_iter().chain(goods).chain(stacks(&costs)) {
+            let all = sum.entry(item).or_default();
+            *all = all.checked_add(amount).ok_or(Refusal::NoRoom {})?;
+        }
+        sum.retain(|_, n| *n > 0);
+        let all: Vec<Stack> = sum.iter().map(|(&item, &amount)| Stack { item, amount }).collect();
+        let mut rest = vec![];
+        let bag = self.bag_with(who, |bag| bag.fill(&self.content, &all).map(|left| rest = left))?;
+        // From signing up for a raid hour on, nothing may be put where raiders can't get at it.
+        if !rest.is_empty() && self.raids().parts_locked(who.team) {
+            return Err(Refusal::Busy {});
+        }
+        let parcel = if rest.is_empty() { None } else { Some(self.room_for_parcel(who.team)?) };
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &costs);
+        if let Some((id, next)) = parcel {
+            self.next_entity = next;
+            let items = rest.iter().map(|s| (s.item, s.amount)).collect();
+            self.parcels.insert(id, Parcel { team: who.team, pos: who.pos, items });
+        }
+        mounts.into_iter().for_each(|entity| self.give_mount_back(who, entity));
+        // This also lets the new parcel fall, if its floor has gone.
+        self.take_down(who, going);
+        let left = |item| rest.iter().find(|s| s.item == item).map_or(0, |s| s.amount);
+        let got = all.into_iter().map(|s| Stack { item: s.item, amount: s.amount - left(s.item) });
+        self.got(who, &got.filter(|s| s.amount > 0).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    /// The id for one more parcel, and the one after it.
+    fn room_for_parcel(&self, team: TeamId) -> Result<(EntityId, u32), Refusal> {
+        if self.parcels.values().filter(|p| p.team == team).count() >= MOST_PARCELS {
+            return Err(Refusal::NoRoom {});
+        }
+        self.new_entity()
+    }
+
+    pub(crate) fn take_from_parcel(&mut self, who: Who, id: EntityId, stack: Stack) -> Result<(), Refusal> {
+        let parcel = self.parcels.get(&id).ok_or(Refusal::NoSuchThing {})?;
+        if parcel.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        if self.parcel_distance(parcel.pos, who.pos) > HAND_REACH_MM {
+            return Err(Refusal::TooFar {});
+        }
+        if stack.amount == 0 {
+            return Err(Refusal::Invalid {});
+        }
+        let there = parcel.items.get(&stack.item).copied().unwrap_or(0);
+        let left = there.checked_sub(stack.amount).ok_or(Refusal::NotEnoughItems {})?;
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &[stack]))?;
+
+        self.set_bag(who, bag);
+        if let Some(parcel) = self.parcels.get_mut(&id) {
+            if left > 0 {
+                parcel.items.insert(stack.item, left);
+            } else {
+                parcel.items.remove(&stack.item);
+            }
+            if parcel.items.is_empty() {
+                self.parcels.remove(&id);
+            }
+        }
+        self.got(who, &[stack]);
+        Ok(())
+    }
+
+    /// How far somebody has to reach. What has been built over a parcel counts as a part of
+    /// it, so that nothing can bury one.
+    fn parcel_distance(&self, parcel: Pos, from: Pos) -> u64 {
+        let mut far = parcel.distance(from);
+        self.building.solids(&body(parcel), &mut |b| far = far.min(b.distance(from)));
+        far
+    }
+
+    /// Parcels fall as far as players would: what they lay on may just have gone.
+    pub(crate) fn drop_parcels(&mut self) {
+        for parcel in self.parcels.values_mut() {
+            let pos = parcel.pos;
+            let mut floor = self.map.height(pos.x, pos.z);
+            if floor >= pos.y {
+                continue;
+            }
+            let Box3 { low, high } = body(pos);
+            let below = Box3 { low: Pos { y: floor, ..low }, high: Pos { y: pos.y, ..high } };
+            (&*self.map, &self.building).solids(&below, &mut |b| {
+                // What it is inside of has been built over it, and doesn't hold it.
+                if b.high.y <= pos.y {
+                    floor = floor.max(b.high.y);
+                }
+            });
+            parcel.pos.y = floor;
+        }
+    }
+
+    /// What the parcels of a save expect of the rest of it.
+    pub(crate) fn parcels_fit(&self) -> Result<(), LoadError> {
+        for (id, parcel) in &self.parcels {
+            let solid = |i: &ItemId| self.content.item(*i).is_some_and(|i| i.form == Form::Solid);
+            let good = !parcel.items.is_empty() && parcel.items.iter().all(|(item, n)| *n > 0 && solid(item));
+            let taken = self.building.get(*id).is_some()
+                || self.animals.get(*id).is_some()
+                || self.carts.get(*id).is_some()
+                || self.carts.route(*id).is_some();
+            if !good || taken || id.0 >= self.next_entity || self.progress.team(parcel.team).is_none() {
+                return Err(format!("parcel {}: it doesn't fit to the rest", id.0));
+            }
+        }
+        Ok(())
+    }
+}
