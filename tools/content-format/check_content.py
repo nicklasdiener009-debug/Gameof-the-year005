@@ -211,7 +211,8 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart"),
+                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart",
+                        "pipe_cross"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
          "cost_per_cm": integer(1), "per_min": integer(1),
@@ -458,7 +459,7 @@ def check_links(data, problems):
                     "mount": "speed_cm_per_s", "hand_cart": "speed_cm_per_s"}
     for t in data["transports"].values():
         where = f"transports/{t['id']}"
-        if need_by_kind[t["kind"]] not in t:
+        if t["kind"] in need_by_kind and need_by_kind[t["kind"]] not in t:
             problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
         if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
             problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "

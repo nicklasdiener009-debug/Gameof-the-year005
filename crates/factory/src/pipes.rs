@@ -1,8 +1,8 @@
 //! Pipes: what hangs together is a main, and once a second each main shares out one liquid.
 //!
 //! A pipe itself holds nothing. Liquid is in the machines, which have room for at least two
-//! runs and two seconds of work, and in tanks. The two openings of a tank belong to one main,
-//! those of a machine don't. So everything about a main follows from the pipes and from what
+//! runs and two seconds of work, and in tanks. All openings of a tank belong to one main,
+//! those of a machine don't. A cross is a tank without room. So everything about a main follows from the pipes and from what
 //! is inside machines and tanks, and nothing of it is saved.
 //!
 //! - A main carries what is in its tanks. If they are empty, it carries what the first machine
@@ -21,7 +21,7 @@ use ff_api::{EntityId, PortRef};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{Content, Flow, ItemId, PortKind};
 
-/// Both openings of a tank.
+/// All openings of a tank or a cross.
 const WHOLE: u8 = u8::MAX;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -216,7 +216,7 @@ impl Site {
         if let Some(stored) = members.iter().find_map(|m| self.in_tank(m.0)) {
             return Some(stored);
         }
-        let any_tank = members.iter().any(|m| m.1 == Role::Tank);
+        let any_tank = members.iter().any(|m| matches!(&self.nodes[m.0].what, What::Tank(t) if t.litres > 0));
         for (n, role) in members {
             let Role::Out { slot, of } = role else { continue };
             let ready: Vec<ItemId> = self.made(*n, *slot, *of).filter(|p| p.have > 0).map(|p| p.item).collect();

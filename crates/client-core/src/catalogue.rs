@@ -182,7 +182,11 @@ impl Keep {
         };
         self.ports.keep(list.iter().map(|p| FfOpening {
             carries: carries(p.kind),
-            out: (p.flow == Flow::Out).into(),
+            out: match p.flow {
+                Flow::In => 0,
+                Flow::Out => 1,
+                Flow::Both => 2,
+            },
             pos: (&p.pos).into(),
             way: (&p.out).into(),
         }))
@@ -222,6 +226,7 @@ fn transport_sort(kind: TransportKind) -> u32 {
         Boat => 22,
         Mount => 23,
         HandCart => 24,
+        PipeCross => 25,
     }
 }
 

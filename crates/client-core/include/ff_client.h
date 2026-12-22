@@ -452,7 +452,7 @@ enum { FF_FOR_BELT = 1, FF_FOR_PIPE = 2, FF_FOR_SHAFT = 3 };
 /* An opening, before the thing is turned. Its place in the list is FfPort.port. */
 typedef struct FfOpening {
     uint32_t carries; /* FF_FOR_BELT and so on */
-    uint32_t out;     /* 1: goods come out here */
+    uint32_t out;     /* 1: goods come out here, 2: both ways, on a pipe cross */
     FfPos pos;        /* from the middle of the floor */
     FfPos way;        /* a step of length 1 out of the thing */
 } FfOpening;
@@ -465,6 +465,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
+    FF_PIPE_CROSS = 25,
     FF_WALLS_AND_FLOORS = 31
 };
 

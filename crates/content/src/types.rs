@@ -50,6 +50,15 @@ pub enum PortKind {
 pub enum Flow {
     In,
     Out,
+    /// Only on what joins pipes.
+    Both,
+}
+
+impl Flow {
+    /// Whether a line from an exit to an entrance can begin or end here.
+    pub fn fits(self, side: Self) -> bool {
+        self == side || self == Self::Both
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,6 +163,8 @@ pub enum TransportKind {
     Mount,
     /// A cart that a player pushes.
     HandCart,
+    /// Joins pipes.
+    PipeCross,
 }
 
 #[derive(Clone, Debug)]

@@ -334,7 +334,8 @@ fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, 
 
 /// A splitter has its entrance south (port 0) and exits west, north, east (1 to 3).
 /// A merger is the same the other way round: exit north (0), entrances west, south,
-/// east (1 to 3). A gearbox joins shafts on all four sides.
+/// east (1 to 3). A gearbox joins shafts on all four sides, and a
+/// pipe cross pipes.
 fn junction_ports(kind: TransportKind) -> Vec<Port> {
     let side = |x: i32, z: i32, kind, flow| Port {
         kind,
@@ -356,6 +357,9 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
+        TransportKind::PipeCross => {
+            [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
+        }
         _ => vec![],
     }
 }
@@ -670,6 +674,7 @@ impl Content {
                 "boat" => TransportKind::Boat,
                 "mount" => TransportKind::Mount,
                 "hand_cart" => TransportKind::HandCart,
+                "pipe_cross" => TransportKind::PipeCross,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;

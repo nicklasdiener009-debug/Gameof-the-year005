@@ -120,10 +120,10 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         }
         BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
-            use TransportKind::{Gearbox, Merger, Sorter, Splitter};
+            use TransportKind::{Gearbox, Merger, PipeCross, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
             match t.kind {
-                Splitter | Merger | Sorter | Gearbox => Ok((t.size, &t.build_cost, t.ports.as_slice())),
+                Splitter | Merger | Sorter | Gearbox | PipeCross => Ok((t.size, &t.build_cost, t.ports.as_slice())),
                 _ => Err(Refusal::NotPossibleHere {}),
             }
         }
@@ -155,7 +155,7 @@ fn fits(kind: &Transport, from: &Port, to: &Port) -> Result<(), Refusal> {
         }
         TransportKind::Pipe => {
             let pipes = from.kind == PortKind::Pipe && to.kind == PortKind::Pipe;
-            pipes && from.flow == Flow::Out && to.flow == Flow::In
+            pipes && from.flow.fits(Flow::Out) && to.flow.fits(Flow::In)
         }
         // A shaft turns both ends, so its direction doesn't matter.
         TransportKind::Shaft => from.kind == PortKind::Shaft && to.kind == PortKind::Shaft,

@@ -364,3 +364,68 @@ fn only_pipes_carry_liquids() {
     assert_eq!(l.put(3, "water", 1), REFUSED, "water in a chest");
     l.try_change(add("pipe_1", a, b)).unwrap();
 }
+
+/// One intake gives water to three vats through two crosses, without any tank.
+#[test]
+fn a_cross_sends_water_several_ways() {
+    let mut l = Lab::new();
+    let c = l.c.clone();
+    let (water, vat) = (l.item("water"), c.find_machine("boiling_vat").unwrap());
+    let boil = c.recipes.iter().find(|r| r.machines.contains(&vat) && r.inputs.iter().any(|i| i.0 == water)).unwrap();
+    intake(&mut l, 1);
+    l.junction(10, "pipe_cross").unwrap();
+    l.junction(11, "pipe_cross").unwrap();
+    let from = out(&l, 1, "water_intake");
+    l.pipe(20, from, (10, 3)).unwrap();
+    // It makes no difference which way the pipe between the crosses was drawn.
+    l.pipe(21, (11, 0), (10, 0)).unwrap();
+    for (vat, cross) in [(30, (10, 1)), (31, (11, 1)), (32, (11, 2))] {
+        l.machine(vat, "boiling_vat");
+        l.recipe(vat, &boil.id).unwrap();
+        let to = into(&l, vat, "boiling_vat");
+        l.pipe(vat + 10, cross, to).unwrap();
+    }
+    l.run(1200);
+    let got = [30, 31, 32].map(|v| l.count(v, "water"));
+    assert!(got[0] > 0 && got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "{got:?}");
+    // A cross holds nothing, so nothing is poured into it and nothing comes back.
+    assert_eq!((l.count(10, "water"), l.count(11, "water")), (0, 0));
+    assert_eq!(l.put(10, "water", 1), REFUSED);
+    // Pipes go first, and each opening holds one.
+    assert_eq!(l.try_change(SiteChange::Remove { entity: EntityId(11) }), Err(Refusal::PortTaken {}));
+    assert_eq!(l.pipe(50, from, (10, 2)), Err(Refusal::PortTaken {}));
+    assert_eq!(l.pipe(50, (10, 2), (11, 0)), Err(Refusal::PortTaken {}));
+    // With nobody who wants more, the water waits in the intake.
+    l.run(20 * 1200);
+    assert_conserved(&l.f, "crosses");
+
+    // A save holds the crosses, and the half that is cut off gets no more.
+    let saved = bytes(&l.f);
+    let again = Factory::load(&l.c, &mut Reader::new(&saved)).unwrap();
+    assert_eq!(bytes(&again), saved);
+    l.change(SiteChange::Remove { entity: EntityId(21) });
+    let views = [40, 41, 42].map(|p| l.f.pipe_view(EntityId(p)).unwrap().network);
+    assert!(views[0] != views[1] && views[1] == views[2], "{views:?}");
+}
+
+/// Liquids of two makers meet at a cross. One flows, the other waits: they never mix.
+#[test]
+fn two_liquids_never_mix_in_a_cross() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    driven(&mut l, 20, "cooperage", "empty_coal_tar");
+    for (item, amount) in l.c.recipe(l.c.find_recipe("empty_coal_tar").unwrap()).unwrap().inputs.clone() {
+        l.change(SiteChange::Put { entity: EntityId(20), item, amount });
+    }
+    l.junction(10, "pipe_cross").unwrap();
+    l.machine(11, "cistern");
+    let (water, tar, tank) = (out(&l, 1, "water_intake"), out(&l, 20, "cooperage"), into(&l, 11, "cistern"));
+    l.pipe(30, water, (10, 0)).unwrap();
+    l.pipe(31, tar, (10, 1)).unwrap();
+    l.pipe(32, (10, 2), tank).unwrap();
+    l.run(1200);
+    assert!(l.count(11, "water") > 0);
+    assert_eq!(l.count(11, "coal_tar"), 0);
+    assert_eq!(l.count(20, "coal_tar"), litres(&l, "empty_coal_tar", "coal_tar"));
+    assert_conserved(&l.f, "two liquids at a cross");
+}

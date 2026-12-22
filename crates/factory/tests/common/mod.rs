@@ -183,7 +183,7 @@ impl<'a> Maker<'a> {
         for (n, (entity, k, _)) in self.nodes.iter().enumerate() {
             for (i, p) in self.ports(*k).iter().enumerate() {
                 let port = PortRef { entity: *entity, port: i as u8 };
-                if p.kind == kind && flow.is_none_or(|f| f == p.flow) && !f.port_used(port) {
+                if p.kind == kind && flow.is_none_or(|f| p.flow.fits(f)) && !f.port_used(port) {
                     all.push((n, port));
                 }
             }
@@ -197,7 +197,8 @@ impl<'a> Maker<'a> {
         // Once, before the search: otherwise content of more stages means fewer machines.
         if self.rng.below(100) < 45 {
             let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
-            let name = self.pick(&names).unwrap();
+            let cross = self.pipes() && self.rng.below(4) == 0;
+            let name = if cross { "pipe_cross" } else { self.pick(&names).unwrap() };
             return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
         }
         // Machines of the second stage are heavy.

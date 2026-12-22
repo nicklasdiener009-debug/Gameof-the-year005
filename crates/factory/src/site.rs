@@ -163,6 +163,8 @@ pub fn junction(kind: TransportKind) -> Option<What> {
     match kind {
         TransportKind::Splitter | TransportKind::Merger => Some(What::Junction(Junction::default())),
         TransportKind::Gearbox => Some(What::Nothing),
+        // Like a tank without any room.
+        TransportKind::PipeCross => Some(What::Tank(Tank::default())),
         _ => None,
     }
 }
@@ -247,7 +249,7 @@ impl Site {
         let ports = ports_of(content, self.nodes[node].kind);
         let at = usize::from(port.port);
         let p = ports.get(at).ok_or(Refusal::WrongPort {})?;
-        if p.kind != kind || flow.is_some_and(|f| f != p.flow) {
+        if p.kind != kind || flow.is_some_and(|f| !p.flow.fits(f)) {
             return Err(Refusal::WrongPort {});
         }
         if self.ports.contains_key(&port) {
