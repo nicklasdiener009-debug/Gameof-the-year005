@@ -504,7 +504,7 @@ fn random_site(seed: u64, tries: u32) -> Site {
         }
         let newest = u64::from(s.next);
         let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(newest) as u32 + 1), port: rng.below(4) as u8 };
-        for _ in 0..100 {
+        for _ in 0..300 {
             let kind = ff_content::TransportId(rng.below(s.c.transports.len() as u64) as u16);
             let (from, to) = (any(&mut rng), any(&mut rng));
             if let Ok(plan) = s.b.plan_line(&s.c, &ground, US, kind, from, to, &way(&s, from, to)) {

@@ -33,7 +33,8 @@ fn ends(bytes: &[u8]) -> Vec<usize> {
     let mut ends = vec![HEADER];
     while ends[ends.len() - 1] < bytes.len() {
         let at = ends[ends.len() - 1];
-        ends.push(at + 20 + bytes[at + 4] as usize);
+        let length = u64::from_le_bytes(bytes[at + 4..at + 12].try_into().unwrap());
+        ends.push(at + 20 + length as usize);
     }
     ends
 }
