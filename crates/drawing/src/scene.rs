@@ -56,6 +56,9 @@ const MAKES_UP: f32 = 3.0;
 /// Steps of the liquid in the glass of a tank.
 const LEVELS: f32 = 64.0;
 const FIRST_LEG: f32 = 1.0;
+/// What a door says in the place of its [`State`]; motion.hlsl knows the same numbers.
+const OPEN: f32 = 4.0;
+const SHUT: f32 = 5.0;
 /// A belt this close to the ground needs none.
 const LOW: f32 = 0.4;
 
@@ -117,7 +120,7 @@ struct Part {
 
 /// One copy of a model. `data` holds
 /// - for a machine, leg, fire, smoke or light: phase, cycles per second, state, and when it started or
-///   stopped (on the clock of [`Scene::clock`], negative when that is long ago);
+///   stopped (4 for an open door, 5 for a shut one, and when it moved; on the clock of [`Scene::clock`], negative when that is long ago);
 /// - for a belt: phase, cycles per second, slant of its start, slant of its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
@@ -240,6 +243,8 @@ pub struct Scene {
     pipes: BTreeMap<u32, u32>,
     /// How full the tanks near the player are, 0 to 1, and the colour of what is in them.
     levels: BTreeMap<u32, (f32, u32)>,
+    /// Whether each door and gate is shut.
+    doors: BTreeMap<u32, bool>,
     /// Splitters and mergers.
     junctions: BTreeSet<u32>,
     /// What left a belt at its end in this tick, and the belts behind junctions with the way of each good on them.
@@ -456,6 +461,32 @@ impl Scene {
         if self.levels.insert(id, (full, colour)) != Some((full, colour)) {
             self.changed.insert(key, true);
         }
+    }
+
+    /// How full a store is, 0 to 1, for a pointer on it. A store doesn't work, so its phase says that.
+    pub fn stock(&mut self, id: u32, full: f32) {
+        let full = (full.clamp(0.0, 1.0) * LEVELS).round() / LEVELS;
+        let Some(m) = self.machines.get_mut(&id) else { return };
+        let cycle = Cycle { phase: full, rate: 0.0 };
+        if m.cycle != cycle {
+            (m.cycle, m.is.speed) = (cycle, 0.0);
+            self.data_changed(id, false);
+        }
+    }
+
+    /// A door or gate opens or shuts. `at_once`: it stood so before anybody looked.
+    pub fn door(&mut self, id: u32, shut: bool, at_once: bool) {
+        let now = self.now;
+        let Some(m) = self.machines.get_mut(&id) else { return };
+        if self.doors.insert(id, shut) == Some(shut) {
+            return;
+        }
+        if !at_once {
+            m.switched = wrapped(now) as f32;
+            m.settles = now + 10.0;
+            self.settling.insert(id);
+        }
+        self.data_changed(id, false);
     }
 
     /// The numbers of a piece of pipe: like a machine that runs, and the colour of the liquid.
@@ -721,6 +752,7 @@ impl Scene {
         self.junctions.remove(&id);
         self.pipes.remove(&id);
         self.levels.remove(&id);
+        self.doors.remove(&id);
         if let Some(m) = self.machines.remove(&id) {
             for (key, part) in self.places(id, &m.is) {
                 self.leave(key, part);
@@ -1174,11 +1206,16 @@ impl Scene {
             Kind::Machine => Vec3::ZERO,
             _ => self.models.get(m.is.model as usize)?.effects.get(part.first as usize)?.1,
         };
+        let state = match self.doors.get(&part.id) {
+            Some(false) => OPEN,
+            Some(true) => SHUT,
+            None => m.state as u32 as f32,
+        };
         Some(Row {
             at: m.is.at + from.turned(m.is.turn) + Vec3::up(m.raised.unwrap_or(0.0)),
             facing: Facing { turn: m.is.turn, rise: 0.0 },
             length: if m.raised.is_some() { 1.0 } else { 0.0 },
-            data: [m.cycle.phase, m.cycle.rate, m.state as u32 as f32, m.switched],
+            data: [m.cycle.phase, m.cycle.rate, state, m.switched],
         })
     }
 }
@@ -1235,6 +1272,29 @@ model belt
         let gone = s.changes();
         assert!(gone.len() == 3 && gone.iter().all(|b| b.moved && b.rows.is_empty()));
         assert!(s.batches.is_empty() && s.openings.is_empty());
+    }
+
+    #[test]
+    fn a_door_moves_once_and_then_rests() {
+        let mut s = scene();
+        s.build_structure(5, 0, Vec3::ZERO, 0.0);
+        s.door(5, true, true);
+        s.changes();
+        let data = |s: &mut Scene| -> Vec<[f32; 4]> {
+            let machines = |b: &Batch| b.key.kind == Kind::Machine;
+            s.changes().iter().filter(|b| machines(b)).flat_map(|b| b.rows.iter().map(|r| r.data)).collect()
+        };
+        s.tick(3.0);
+        s.door(5, true, false);
+        assert!(data(&mut s).is_empty(), "nothing new");
+        s.door(5, false, false);
+        assert!(data(&mut s).contains(&[0.0, 0.0, OPEN, 3.0]));
+        s.tick(14.0);
+        assert!(data(&mut s).contains(&[0.0, 0.0, OPEN, -1.0]));
+        s.stock(1, 0.5);
+        assert!(data(&mut s).iter().any(|d| d[..2] == [0.5, 0.0]));
+        s.stock(1, 0.501);
+        assert!(data(&mut s).is_empty(), "too little to see");
     }
 
     #[test]

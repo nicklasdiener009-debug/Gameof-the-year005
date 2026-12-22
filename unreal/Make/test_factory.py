@@ -277,6 +277,28 @@ class StandIns(unittest.TestCase):
             self.assertGreater(len(marks), 3)
         self.assertEqual(self.same["lift_2"], "lift_1")
 
+    def test_a_door_opens_to_the_north_and_a_grate_goes_up(self):
+        def leaf(name):
+            """Its corners in the engine's axes, and where they are when it is open, as in motion.hlsl."""
+            out = []
+            for m in self.pieces[name][0][0].values():
+                for at, a, b, c, d in zip(m["at"], *(m["uv"][n] for n in (3, 4, 5, 6))):
+                    axis, pivot = (c[0], c[1], d[0]), (a[0], a[1], b[0])
+                    if int(b[1]) == bake.OPEN:
+                        moved = turned([p - o for p, o in zip(imported(at), pivot)], around([v / math.pi * 2 for v in axis], math.pi / 2))
+                        out.append((imported(at), [p + o for p, o in zip(moved, pivot)]))
+                    elif int(b[1]) == bake.RAISE:
+                        out.append((imported(at), [p + o for p, o in zip(imported(at), axis)]))
+            return out
+        shut, opened = zip(*leaf("timber_door"))
+        for (north, east, up), after in zip(shut, opened):
+            self.assertAlmostEqual(after[0], east + 0.6)
+            self.assertAlmostEqual(after[1], -0.6 - north)
+            self.assertAlmostEqual(after[2], up)
+        shut, opened = zip(*leaf("portcullis"))
+        self.assertGreater(min(p[2] for p in opened), 2.6)
+        self.assertLess(min(p[2] for p in shut), 0.1)
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]

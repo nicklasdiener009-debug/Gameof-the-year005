@@ -285,6 +285,26 @@ def coffer(size, ports, level):
     return p
 
 
+def leaf(p, low, high, level):
+    """What shuts a door: hinged on its west side it opens to the north, and a wide one is a grate that is wound up.
+    See OPEN and RAISE in bake.py."""
+    (a, up, south), (b, top, north) = low, high
+    if b - a < 1.5:
+        p.part(10, (a, 0.0, 0.0), (0.0, -math.pi / 2, 0.0))
+        for i, (c, d) in enumerate(zip(places := spread(a, b, 0.24), places[1:])):
+            p.box("pale_oak", (c + 0.004, up + 0.02, south), (d - 0.004, top - 0.02, north), shade_of(i))
+        for at in (0.4, top - 0.5) if level < 3 else ():
+            p.box("iron", (a + 0.02, at, south - 0.02), (b - 0.1, at + 0.1, north + 0.02))
+    else:
+        # It vanishes in the wall above, but for its spikes.
+        p.part(11, (a, 0.0, 0.0), (0.0, (top - up) * 0.88, 0.0))
+        for c in spread(a, b, 0.3 if level < 2 else 0.7)[1:-1]:
+            p.box("iron", (c - 0.04, up + 0.02, south + 0.01), (c + 0.04, top, north - 0.01))
+        for at in (0.4, 1.0, 1.6, 2.2, 2.8) if level < 2 else (0.4, 1.6, 2.8):
+            p.box("iron", (a + 0.02, at, south), (b - 0.02, at + 0.07, north))
+    p.part()
+
+
 def structure(one, level):
     """Exactly what stops a body: its boxes, or the whole of it."""
     p, (w, h, d) = Piece(), metres(one["size_cm"])
@@ -305,6 +325,8 @@ def structure(one, level):
                      for a, b in zip(boxes[::2], boxes[1::2] + boxes[-1:])]
         for i, (low, high) in enumerate(boxes):
             p.box(body, low, high, shade_of(i))
+        if one.get("leaf_cm"):
+            leaf(p, *(metres(one["leaf_cm"][k]) for k in ("from", "to")), level)
     elif level > 1 or stony or one["kind"] not in ("floor", "wall"):
         p.box(body, (-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))
     elif one["kind"] == "floor":

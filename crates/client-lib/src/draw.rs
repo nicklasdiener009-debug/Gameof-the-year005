@@ -33,6 +33,8 @@ pub struct Drawing {
     known: BTreeMap<EntityId, Known>,
     /// The blocks in each square of land, for the legs of belts.
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    /// Doors and gates.
+    doors: BTreeSet<EntityId>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
     /// `None` after a shaft was built or taken away.
@@ -68,6 +70,7 @@ impl Drawing {
             told: 0,
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
+            doors: BTreeSet::new(),
             movers: BTreeMap::new(),
             drives: None,
             tick: None,
@@ -92,6 +95,9 @@ impl Drawing {
         if self.tick.is_none_or(|t| tick > t) {
             self.now = self.now.max(tick as f64 * TICK);
             self.scene.tick(self.now);
+            for &door in &self.doors {
+                self.scene.door(door.0, client.building().shut(door) == Some(true), false);
+            }
             self.look(client, tick, first);
             self.tick = Some(tick);
         }
@@ -203,6 +209,7 @@ impl Drawing {
         if self.drives.as_ref().is_some_and(on) {
             self.drives = None;
         }
+        self.doors.remove(&entity);
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -240,7 +247,13 @@ impl Drawing {
                 Shape::Block { kind, pos, turn } => {
                     let (at, turn) = (metres(pos), f32::from(*turn) * std::f32::consts::FRAC_PI_2);
                     match kind {
-                        BuildKind::Structure { .. } => self.scene.build_structure(entity.0, model, at, turn),
+                        BuildKind::Structure { .. } => {
+                            self.scene.build_structure(entity.0, model, at, turn);
+                            if let Some(shut) = client.building().shut(entity) {
+                                self.scene.door(entity.0, shut, true);
+                                self.doors.insert(entity);
+                            }
+                        }
                         BuildKind::Junction { id } if !is_gearbox(content, *id) => {
                             self.scene.build_junction(entity.0, model, at, turn)
                         }
@@ -342,6 +355,14 @@ impl Drawing {
                 let liquid = stores.iter().find(|s| s.most > 0 && item(s).is_some());
                 let full = liquid.map_or(0.0, |s| s.amount as f32 / s.most as f32);
                 self.scene.tank_level(m.entity, full, liquid.map_or(0, |_| WATER));
+                // Chests have slots for anything.
+                let slots = self.machine(m.entity).and_then(|id| content.machine(id)).map_or(1, |m| m.slots);
+                let stack = |s: &NearStore| {
+                    let item = u16::try_from(s.item).ok().and_then(|i| content.item(ItemId(i)));
+                    item.map_or(1, |i| i.stack) * u32::from(slots)
+                };
+                let full = |s: &NearStore| s.amount as f32 / if s.most > 0 { s.most } else { stack(s) }.max(1) as f32;
+                self.scene.stock(m.entity, stores.iter().map(full).sum());
             }
         }
         // A site that is sent again stands still for the client only.

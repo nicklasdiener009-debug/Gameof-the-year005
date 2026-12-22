@@ -25,6 +25,7 @@ model shaft_1
 model shaft_leg
 model riding_horse
 model cargo_rope
+model timber_door
 ";
 
 struct Game {
@@ -207,6 +208,30 @@ fn a_shaft_turns_while_it_carries_power() {
 
     g.send(PlayerCommand::Remove { entity: shaft });
     assert_eq!((g.count(Kind::Belt, 6), g.count(Kind::Leg, 7)), (0, 0));
+}
+
+#[test]
+fn a_door_shuts_and_opens() {
+    let mut g = Game::new();
+    let (me, id) = (g.client.me().pos, g.client.content().find_structure("timber_door").unwrap());
+    let (x, z) = (me.x, me.z + 1500);
+    let pos = Pos::new(x, g.client.land().height(x, z), z);
+    let kind = BuildKind::Structure { id };
+    let door = g.send(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).expect("it is built");
+    let data = |g: &Game| g.rows.iter().find(|(k, _)| k.1 == 10).unwrap().1[0].data;
+    assert_eq!(data(&g)[2..], [4.0, -1.0], "new ones stand open");
+    for (shut, state) in [(true, 5.0), (false, 4.0)] {
+        g.send(PlayerCommand::SetDoor { entity: door, shut });
+        (0..6).for_each(|_| _ = g.frame());
+        let [_, _, now, since] = data(&g);
+        assert!(now == state && since > 0.0, "it moves: {now} {since}");
+    }
+    let mut later = Drawing::new(MARKS).unwrap();
+    let mut rows = BTreeMap::new();
+    take(&mut rows, later.show(&g.client, &[], &[]));
+    assert!(rows.values().flatten().any(|r| r.data[2..] == [4.0, -1.0]), "who comes later sees it rest");
+    g.send(PlayerCommand::Remove { entity: door });
+    assert!(g.rows.keys().all(|k| k.1 != 10));
 }
 
 #[test]

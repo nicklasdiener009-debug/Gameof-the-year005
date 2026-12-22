@@ -53,6 +53,33 @@ else if (Kind == 4)
     // Up: it runs. Level: it waits for goods. Down: it is blocked. Folded away: no power.
     Angle = I.z < 0.5 ? 0.9 : I.z < 1.5 ? 0.0 : -0.9;
 }
+else if (Kind == 10 || Kind == 11)
+{
+    // A leaf. I.z is 4 when it stands open and 5 when it is shut; what has no door says something else.
+    float Went = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
+    // Heavy: slow to begin. A gate is wound up and falls by its own weight.
+    float Way = Kind == 10 ? smoothstep(0.0, 1.0, pow(saturate(Went / 0.45), 1.3)) : saturate(Went / 1.1);
+    float Down = saturate(Went / 0.7);
+    float Opened = I.z > 4.5 ? 1.0 - (Kind == 10 ? Way : Down * Down) : I.z > 3.5 ? smoothstep(0.0, 1.0, Way) : 0.0;
+    Reach = max(length(Axis), 0.0001);
+    Angle = Reach * Opened;
+    if (Kind == 11)
+    {
+        To += Axis * 100.0 * Opened;
+        bTurns = false;
+    }
+}
+else if (Kind == 12)
+{
+    // A pointer that shows how full a store is, which such a thing has in place of its phase.
+    Reach = max(length(Axis), 0.0001);
+    Angle = Reach * saturate(I.x);
+}
+else if (Kind == 13)
+{
+    To += Axis * 100.0 * saturate(I.x);
+    bTurns = false;
+}
 else if (Kind == 7)
 {
     Angle = 6.2831853 * frac(Cycle * D.y);

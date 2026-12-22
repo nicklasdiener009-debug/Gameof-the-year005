@@ -29,10 +29,10 @@ from pathlib import Path
 
 import standin
 
-STILL, SPIN, SWING, SLIDE, SIGNAL, TABLE, SCROLL, ROLL, STRIDE, COVER = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+STILL, SPIN, SWING, SLIDE, SIGNAL, TABLE, SCROLL, ROLL, STRIDE, COVER, OPEN, RAISE, LEVEL, CLIMB = range(14)
 KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL,
          # Of a horse: a leg. Of a cart: the cloth that hides a load. Its wheels are "wheel".
-         "wheel": ROLL, "stride": STRIDE, "cover": COVER}
+         "open": OPEN, "level": LEVEL, "wheel": ROLL, "stride": STRIDE, "cover": COVER}
 # A belt's picture repeats after this many metres; crates/drawing has the same number.
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
@@ -148,8 +148,7 @@ class Moves:
 def motion(extras, turn, first=0, table=()):
     """Kind plus phase, axis times reach, turns."""
     name = extras.get("motion")
-    # How full a store is or how far a gate is open. Nothing tells us that yet.
-    if name in (None, "level", "open"):
+    if name is None:
         return STILL, (0.0, 0.0, 0.0), 0.0
     if name == "table":
         row = first + extras["row"]
@@ -173,6 +172,12 @@ def motion(extras, turn, first=0, table=()):
             reach = -math.radians(extras.get("amplitude", 0.0))
         elif kind == SLIDE:
             reach = extras.get("amplitude", 0.0)
+        elif kind == OPEN:
+            # A leaf turns by degrees, or with "rise" it goes up along the axis by metres.
+            kind, reach = (RAISE, extras["rise"]) if "rise" in extras else (OPEN, -math.radians(extras.get("amplitude", 90.0)))
+        elif kind == LEVEL:
+            # The same for how full a store is.
+            kind, reach = (CLIMB, extras["rise"]) if "rise" in extras else (LEVEL, -math.radians(extras.get("amplitude", 90.0)))
         elif kind == SIGNAL and extras.get("side", 1) < 0:
             reach = 1.0
         elif kind == ROLL:
