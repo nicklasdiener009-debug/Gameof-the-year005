@@ -25,6 +25,12 @@ class World(unittest.TestCase):
                 if kind == "Texture2D":
                     self.assertIn(plan.PICTURE_OF[one], plan.PICTURES)
 
+    def test_corner_colours_are_joined_by_hand(self):
+        # Unreal's node has no output for all four numbers at once; that stops the build only on the Mac.
+        for file in [*Path(__file__).parent.glob("*.py"), *Path(__file__).parent.glob("world_parts/*.py")]:
+            if file != Path(__file__):
+                self.assertNotRegex(file.read_text("utf-8"), r'"VertexColor"[^\n]*"RGBA"', file.name)
+
     def test_colours_cover_all_ground_in_all_regions(self):
         code = shaders.colours(ORDER)
         self.assertIn("DARK[60]", code)

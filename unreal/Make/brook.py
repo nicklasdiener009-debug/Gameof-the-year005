@@ -87,6 +87,12 @@ def sample(g, name, texture, kind, at=None):
     return made
 
 
+def paint(g):
+    """The four numbers at a corner of a shape. Unreal's node gives three together and the fourth apart."""
+    corner = g.node("VertexColor")
+    return g.of("AppendVector", corner, (corner, "A"))
+
+
 def scan(name, start, cut):
     """Everything scanned: its pictures, a tint, and for plants the light that comes through."""
     g = Graph(name, TO)
@@ -124,7 +130,7 @@ def tones(name, stops, leaf=None, much=.45):
     text = f"float3 c = float3{stops[0][1]};\n"
     for (a, _), (b, colour) in zip(stops, stops[1:]):
         text += f"c = lerp(c, float3{colour}, smoothstep({a}, {b}, Paint.r));\n"
-    sources = {"Paint": (g.node("VertexColor"), "RGBA")}
+    sources = {"Paint": paint(g)}
     if leaf:
         sources["Leaf"] = (sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR), "RGB")
         text += "c *= Leaf + .35;\n"
@@ -145,7 +151,7 @@ def stone(got, high):
     look = g.code("""float much = saturate((Paint.r + High * .5 - .62) * 3);
 Rough = lerp(Arm.g, .95, much);
 return lerp(Scan * float3(.42, .42, .40), lerp(float3(.018, .028, .008), float3(.075, .095, .025), High), much) * lerp(1, Arm.r, .8);""",
-                  {"Paint": (g.node("VertexColor"), "RGBA"), "Scan": (colour, "RGB"), "Arm": (arm, "RGB"),
+                  {"Paint": paint(g), "Scan": (colour, "RGB"), "Arm": (arm, "RGB"),
                    "High": (sample(g, "height", high, KINDS.SAMPLERTYPE_MASKS), "R")}, outs=("Rough",), name="guild stone")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
@@ -158,7 +164,7 @@ def soil(names):
     g = Graph("M_Soil", TO)
     g.owner.set_editor_property("used_with_nanite", True)
     place = g.node("WorldPosition")
-    sources = {"P": place, "Mask": (g.node("VertexColor"), "RGBA")}
+    sources = {"P": place, "Mask": paint(g)}
     for k, (name, (size, tint, turn)) in enumerate(zip(names, SOIL)):
         got = pictures(name)
         high = picture(os.path.join(FROM, f"pictures/{name}_height.png"), TO + "/Pictures", "data")

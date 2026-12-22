@@ -102,9 +102,9 @@ def sheet(up, step, start, keep, colour):
 
 
 def places(data, file):
-    """things.bin of version 2, see FFThingsFile.h."""
+    """things.bin of version 2, see FFThingsFile.h. The old oak's shape is heavy and stands only once."""
     kinds = {k[2:]: list(data[k]) for k in data.files if k.startswith("s_")}
-    for kind, shapes, size in (("oak", ["oak_1", "oak_2", "oak_3"], .62), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
+    for kind, shapes, size in (("oak", ["oak_2", "oak_3"], .66), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
         for i, (n, e, up, yaw, s) in enumerate(data["t_" + kind]):
             mine = np.hypot(n - data["oak"][0], e - data["oak"][1]) < .1
             kinds.setdefault("oak_1" if mine else shapes[i % len(shapes)], []).append(

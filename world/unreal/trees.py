@@ -19,7 +19,7 @@ UP = np.array([0.0, 1.0, 0.0])
 
 OAKS = [
     # seed, height, half width of the crown, thickness of the trunk, start of the crown, lean
-    dict(seed=11, tall=13.0, wide=8.4, thick=.80, clear=2.5, lean=(.10, -.06), wild=.75, beard=1.0),
+    dict(seed=11, tall=13.0, wide=8.4, thick=.80, clear=2.5, lean=(.10, -.06), wild=.75, beard=1.0, leaves=17),
     dict(seed=23, tall=15.0, wide=6.6, thick=.52, clear=4.2, lean=(-.04, .06), wild=.55, beard=.5),
     dict(seed=37, tall=11.0, wide=5.4, thick=.40, clear=2.8, lean=(.09, -.05), wild=.6, beard=.5),
 ]
@@ -198,10 +198,13 @@ def leaf_shape():
 
 
 def simple_leaf():
-    """The same outline with a third of the triangles."""
+    """Its lobes with eight triangles, straight from edge to edge."""
     p, uv, _ = leaf_shape()
-    keep = [0, 4, 6, 10, 21, 23, 13, 15]
-    tri = np.array([(0, 6, 1), (6, 2, 1), (6, 7, 2), (7, 3, 2), (0, 4, 6), (6, 4, 5), (6, 5, 7), (7, 5, 3)])
+    keep = [0, 4, 5, 6, 7, 10, 23, 24, 25, 26]        # foot, right edge, tip, left edge
+    tri = [(0, 6, 1), (9, 5, 4)]
+    for a in range(3):
+        tri += [(6 + a, 7 + a, 2 + a), (6 + a, 2 + a, 1 + a)]
+    tri = np.array(tri)
     return p[keep], uv[keep], tri
 
 
@@ -216,7 +219,7 @@ def leaves(rng, at, parent, carried, one, each):
     up = unit(UP * .75 + out * .5 + rng.normal(size=(len(who), 3)) * .45)
     x = unit(np.cross(up, face))
     y = np.cross(face, x)
-    size = rng.uniform(.10, .17, len(who))
+    size = rng.uniform(.10, .155, len(who))
     # They stand in bunches at the ends of short twigs.
     bunch = unit(rng.normal(size=(len(thin) * 3, 3)) + np.repeat(unit(at[thin] - middle), 3, 0) * .5) * rng.uniform(.08, .30, (len(thin) * 3, 1))
     pick = np.repeat(np.arange(len(thin)), each) * 3 + rng.integers(0, 3, len(who))
@@ -302,7 +305,7 @@ def oak(one, each=11):
     p = np.concatenate(P)
     bark = dict(p=p, n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate(T),
                 c=np.stack([np.full(len(p), .5), np.zeros(len(p)), np.zeros(len(p)), np.concatenate(S) * .6], 1))
-    lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, each)
+    lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, one.get("leaves", each))
     leaf = dict(p=lp, n=ln, uv=lu, i=li, c=np.stack([tone, depth, np.zeros(len(tone)), np.ones(len(tone))], 1))
     return {"Bark": bark, "Leaf": leaf, "Beard": beard(rng, at, r, one)}
 
