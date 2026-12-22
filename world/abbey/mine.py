@@ -24,11 +24,11 @@ def crystals(at, level, seed, size=1.0):
 def crag(surface, middle, size, level, seed):
     """Rock built of tilted beds that stick out unevenly."""
     d = random.Random(seed)
-    n = (7, 6, 3, 1)[level]
+    n = (6, 5, 3, 1)[level]
     for k in range(n):
         z = middle[2] - size[2] / 2 + size[2] * (k + .5) / n
-        blob(surface, (size[0] * d.uniform(.8, 1.05), size[1] * d.uniform(.75, 1.05), size[2] / n * 1.5), (middle[0] + d.uniform(-.12, .12), middle[1] + d.uniform(-.1, .1), z),
-             turned(d.uniform(-.07, .07), d.uniform(-.07, .07), d.uniform(-.2, .2)), level, square=.45, rough=.13, sides=((18, 7), (12, 5), (8, 4), (6, 3))[level])
+        blob(surface, (size[0] * d.uniform(.93, 1.02), size[1] * d.uniform(.92, 1.02), size[2] / n * 1.75), (middle[0] + d.uniform(-.05, .05), middle[1] + d.uniform(-.05, .05), z),
+             turned(d.uniform(-.03, .03), d.uniform(-.03, .03), d.uniform(-.07, .07)), level, square=.5, rough=.09, sides=((18, 7), (12, 5), (8, 4), (6, 3))[level])
 
 
 @piece(tris=(9000, 3000, 500, 60))

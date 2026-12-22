@@ -306,6 +306,9 @@ def main():
             mesh = built(name, numbers, a.level)
             xs = [v.co.x for v in mesh.vertices]
             things += stand([(name, numbers, (x - min(xs), 0, 0), 0, (1, 1, 1))], a.level)
+            for what, at, extra in json.loads(mesh.get("marks", "[]")):
+                if what == "light":
+                    lamp((at[0] + x - min(xs), at[1], at[2]), GLOW[extra["glow"]][0], extra["watts"])
             x += max(xs) - min(xs) + 1
             print(name, triangles(mesh), "triangles")
         high = max(v.co.z for t in things for v in t.data.vertices)
