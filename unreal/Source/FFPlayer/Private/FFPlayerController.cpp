@@ -95,7 +95,7 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (!bWalking)
 	{
-		Act(bInControl ? FromKeys() : FFFWish());
+		Act(Held ? *Held : bInControl ? FromKeys() : FFFWish());
 	}
 	UFFLinkSubsystem* Game = Link();
 	if (Game)

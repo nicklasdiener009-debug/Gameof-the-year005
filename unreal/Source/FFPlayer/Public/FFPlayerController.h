@@ -34,6 +34,9 @@ public:
 	/// The one way in for all input.
 	void Act(const FFFWish& Wish);
 
+	/// Every frame this instead of the keys, also while a screen is open. Nothing gives the keys back. For tests.
+	void Hold(TOptional<FFFWish> Wish) { Held = MoveTemp(Wish); }
+
 	/// False while a screen has the mouse. Then the body stands still.
 	void SetInControl(bool bNow);
 	bool IsInControl() const { return bInControl; }
@@ -52,6 +55,7 @@ private:
 	double ViewYaw = 0.0;
 	double ViewPitch = 0.0;
 	bool bInControl = true;
+	TOptional<FFFWish> Held;
 
 	bool bWalking = false;
 	FFFWalk Walk;
