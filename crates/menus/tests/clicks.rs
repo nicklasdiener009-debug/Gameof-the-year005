@@ -304,3 +304,36 @@ fn the_notebook_opens_any_page() {
     p.click("Close");
     assert!(!p.menus.is_open());
 }
+
+#[test]
+fn settings_change_at_once_and_show_only_what_works() {
+    let mut p = Player::new();
+    p.menus.settings.insert("view".into(), json!(94));
+    p.menus.settings.insert("upside_down".into(), json!(false));
+    p.menus.play.keys.insert("bag".into(), "I".into());
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Mouse speed").is_none(), "nobody passed it in");
+    p.click("Turn mouse");
+    assert_eq!(p.menus.wants(), vec![Want::Set { what: "upside_down".into(), to: json!(true) }]);
+    assert!(p.menus.is_open());
+
+    let bar = p.menus.place_of("Width of view").unwrap();
+    p.mouse(bar.right_center(), true);
+    // On beyond the end, still held.
+    p.frame(vec![Event::PointerMoved(bar.right_center() + egui::vec2(200.0, 0.0))]);
+    p.mouse(bar.right_center(), false);
+    assert_eq!(p.menus.wants().last(), Some(&Want::Set { what: "view".into(), to: json!(120.0) }));
+
+    // The keyboard reaches it too.
+    let press =
+        |key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    // First "Close", then the first bar.
+    for key in [Key::Tab, Key::Tab, Key::ArrowLeft] {
+        p.frame(vec![press(key)]);
+        p.rest();
+    }
+    assert_eq!(p.menus.wants(), vec![Want::Set { what: "view".into(), to: json!(119.0) }]);
+
+    p.click("Leave the game");
+    assert_eq!(p.menus.wants(), vec![Want::Leave]);
+}

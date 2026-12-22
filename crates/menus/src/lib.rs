@@ -25,11 +25,15 @@ pub trait Door {
 }
 
 /// What the player wants outside of the menus.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Want {
     /// Something to build comes into the hands: "machine", "junction", "structure", "line" or
     /// "vehicle", and its id.
     Hold { kind: String, id: String },
+    /// A setting was changed: its name in `Menus::settings`, and its new value.
+    Set { what: String, to: Value },
+    /// Out of the game.
+    Leave,
 }
 
 /// What a screen wants after a frame.
@@ -60,7 +64,8 @@ pub struct Play {
     pub hint_is_bad: bool,
     /// How far taking away is, 0 to 1.
     pub taking: f32,
-    /// The names on the keys that open "notebook", "stage" and "health".
+    /// What is written on the key of each action, such as "bag": "I". `text/settings.json` names
+    /// the actions, as `settings.key.<action>`.
     pub keys: std::collections::BTreeMap<String, String>,
 }
 
@@ -83,6 +88,7 @@ pub enum Screen {
     Health,
     Notebook,
     Planner,
+    Settings,
 }
 
 impl Screen {
@@ -95,6 +101,7 @@ impl Screen {
             "health" => Some(Self::Health),
             "notebook" => Some(Self::Notebook),
             "planner" => Some(Self::Planner),
+            "settings" => Some(Self::Settings),
             "chest" => Some(Self::Chest(about)),
             _ => None,
         }
@@ -108,6 +115,9 @@ const NOTICE: f64 = 2.6;
 
 pub struct Menus {
     pub play: Play,
+    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse"
+    /// and "camera" (percent), "upside_down" (true or false). The page shows only what is here.
+    pub settings: serde_json::Map<String, Value>,
     ctx: egui::Context,
     kit: Kit,
     open: Option<Screen>,
@@ -133,6 +143,7 @@ impl Menus {
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
+            settings: Default::default(),
             ctx,
             kit,
             open: None,
@@ -161,6 +172,7 @@ impl Menus {
             Screen::Health => self.health = Health::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Planner => self.planner.opened(),
+            Screen::Settings => {}
             Screen::Bag => self.bag = Bag::about(None),
             Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
         }
@@ -232,6 +244,7 @@ impl Menus {
             Some(Screen::Health) => self.health.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
+            Some(Screen::Settings) => {}
             None => self.hud.refresh(door, self.now),
         }
     }
@@ -245,6 +258,7 @@ impl Menus {
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
+            Some(Screen::Settings) => screens::settings::show(ui, &self.kit, &mut self.settings, &self.play),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
@@ -293,8 +307,11 @@ impl Menus {
                 self.ask(door);
             }
             Next::Want(want) => {
+                // Whoever sets something goes on looking at the settings.
+                if !matches!(want, Want::Set { .. }) {
+                    self.close();
+                }
                 self.wants.push(want);
-                self.close();
             }
             Next::Wish(wish) => {
                 let answer = door.send(&wish);

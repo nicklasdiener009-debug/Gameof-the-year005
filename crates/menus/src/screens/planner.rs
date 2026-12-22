@@ -550,7 +550,7 @@ impl Planner {
         for (id, n) in machines {
             entry(ui, kit, &format!("machine.{id}"), &w.name("machine", id), &w.number(n, 1), TEXT);
         }
-        let r = check(ui, kit, &kit.say("planner.fewer"), self.fewer);
+        let r = kit.check(ui, &kit.say("planner.fewer"), self.fewer);
         if kit.tip(r, &kit.say("planner.fewer_tip")).clicked() {
             asked = Some(Asked::Fewer);
         }
@@ -800,20 +800,6 @@ fn entry(ui: &mut Ui, kit: &Kit, icon: &str, words: &str, value: &str, colour: C
     kit.draw_icon(&p, icon, picture, Color32::WHITE);
     p.galley(on.left_center() + vec2(36.0, 1.0 - galley.size().y / 2.0), galley, TEXT);
     p.galley(on.right_center() + vec2(-number.size().x, 1.0 - number.size().y / 2.0), number, colour);
-}
-
-fn check(ui: &mut Ui, kit: &Kit, words: &str, on: bool) -> Response {
-    let (place, r) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 28.0), Sense::click());
-    let p = ui.painter();
-    let box_ = Rect::from_center_size(place.left_center() + vec2(14.0, 0.0), Vec2::splat(21.0));
-    kit.look.plate(p, "sunk", box_);
-    if on {
-        kit.draw_icon(p, "ui.tick", box_.shrink(2.0), Color32::WHITE);
-    }
-    let colour = if r.hovered() || r.has_focus() { GOLD } else { TEXT };
-    kit.write(p, place.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, words, BODY, colour, Weight::Regular);
-    kit.speak(&r, words, true);
-    r
 }
 
 /// One of several choices beside each other.

@@ -221,6 +221,21 @@ impl Kit {
         self.write(ui.painter(), middle, Align2::CENTER_CENTER, words, BODY, colour, weight);
     }
 
+    /// A box with a tick.
+    pub fn check(&self, ui: &mut Ui, words: &str, on: bool) -> Response {
+        let (place, r) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 28.0), Sense::click());
+        let p = ui.painter();
+        let box_ = Rect::from_center_size(place.left_center() + vec2(14.0, 0.0), Vec2::splat(21.0));
+        self.look.plate(p, "sunk", box_);
+        if on {
+            self.draw_icon(p, "ui.tick", box_.shrink(2.0), Color32::WHITE);
+        }
+        let colour = if r.hovered() || r.has_focus() { GOLD } else { TEXT };
+        self.write(p, place.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, words, BODY, colour, Weight::Regular);
+        self.speak(&r, words, true);
+        r
+    }
+
     /// A plate that can be pressed. Draw on it afterwards.
     pub fn card(&self, ui: &Ui, place: Rect, id: Id, words: &str, kind: Card) -> Response {
         let response = ui.interact(place, id, if kind == Card::Off { Sense::hover() } else { Sense::click() });
