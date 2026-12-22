@@ -18,7 +18,7 @@ LEVEL = TO + "/L_Brook"
 KINDS = unreal.MaterialSamplerType
 SHARED = unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS
 # Metres that a picture of each layer covers, its tint, and its turn, as in world/unreal/preview.py.
-SOIL = [(2.0, (.55, .58, .38), 0.0), (3.0, (.62, .46, .32), .7), (2.3, (.80, .74, .68), 1.4), (2.2, (.40, .39, .36), 2.1)]
+SOIL = [(2.0, (.55, .58, .38), 0.0), (3.0, (.50, .41, .30), .7), (2.3, (.80, .74, .68), 1.4), (2.2, (.40, .39, .36), 2.1)]
 TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), "fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60),
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50)}
 # Up to how many metres small growth is drawn.

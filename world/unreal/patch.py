@@ -152,7 +152,7 @@ def dress(g):
     s.put(short, 60, lambda at: dry(at) * (.12 + .88 * open_(at)) * smooth(at("fine") * .4 + at("rough") * .6, .12, .42), (1.1, 1.9), .01, .10)
     s.put(high, 22, lambda at: dry(at) * (.1 + .9 * open_(at)) * smooth(at("rough"), .36, .7), (1.2, 2.2), .01, .10)
     s.put({"grass_medium_02_d": 1, "grass_medium_02_e": 1.5}, 5, lambda at: np.exp(-((at("shore") - .55) / .45) ** 2) * smooth(at("rough"), .35, .7), (1.0, 2.0), .02, .12)
-    s.put({f"fern_02_{k}": 1 for k in "abcd"}, 1.7, lambda at: smooth(at("shore"), .5, 1.2) * np.exp(-((at("oak") - 3.4) / 2.2) ** 2) * smooth(at("rough"), .3, .7), (.8, 1.5), .02, .10)
+    s.put({f"fern_02_{k}": 1 for k in "abcd"}, 1.7, lambda at: smooth(at("shore"), .5, 1.2) * np.exp(-((at("oak") - 3.6) / 2.6) ** 2) * smooth(at("rough"), .2, .6), (.8, 1.5), .02, .10)
     s.put({f"celandine_01_{k}": 1 for k in "abcde"}, 9, lambda at: dry(at) * np.exp(-(at("oak") / 7) ** 2) * smooth(at("fine"), .5, .8), (.8, 1.3), .005, .08)
     s.put({f"nettle_plant_{k}": 1 for k in ("tall_a", "tall_b", "medium_a")}, 3, lambda at: dry(at) * smooth(at("rough"), .72, .95), (1.6, 3.0), .01, .08)
     # Stones: cobbles on the bed, lumps at the edge, a few great ones.
@@ -164,13 +164,27 @@ def dress(g):
     s.put({f"dry_branches_medium_01_{k}": 1 for k in "abc"}, .42, lambda at: dry(at) * np.exp(-(at("oak") / 7) ** 2), (.6, 1.1), -.03, .05)
     s.put({f"bark_debris_01_{k}": 1 for k in "abcd"}, .8, lambda at: smooth(at("shore"), .3, .8) * np.exp(-(at("oak") / 4) ** 2), (.35, .8), -.01, .1)
     s.put({"fallen_leaf": 1}, 60, lambda at: smooth(at("shore"), -.1, .3) * np.exp(-(at("oak") / 6.5) ** 2), (.09, .15), -.012, .35)
-    # Beyond the piece the meadow goes on, thinner.
-    m = 9000
-    a, d = s.rng.uniform(0, 2 * np.pi, m), 28 + 75 * s.rng.random(m) ** .8
-    n, e = MIDDLE[0] + np.cos(a) * d, MIDDLE[1] + np.sin(a) * d
-    keep = (np.maximum(abs(n - MIDDLE[0]), abs(e - MIDDLE[1])) > SIDE / 2) & ((e > 1787) | (n > 2062))
-    n, e, m = n[keep], e[keep], keep.sum()
-    s.out.setdefault("grass_medium_02_e", []).append(np.stack([n, e, height_at(heights(), n, e) - .04, a[keep], s.rng.uniform(1.3, 2.6, m), a[keep] * 0, a[keep] * 0], 1))
+    # Beyond the piece it goes on, thinner: meadow, then bracken and boulders under the firs.
+    h = heights()
+
+    def beyond(kinds, many, near, far, size, sink, lean=0.0):
+        a, d = s.rng.uniform(0, 2 * np.pi, many), near + (far - near) * s.rng.random(many) ** .8
+        n, e = MIDDLE[0] + np.cos(a) * d, MIDDLE[1] + np.sin(a) * d
+        # In drifts, not evenly; and not in the yard or in the water.
+        drift = np.sin(n * .21 + 2 * np.sin(e * .13)) * np.sin(e * .19 + 1.5 * np.sin(n * .11)) + s.rng.normal(0, .5, many)
+        keep = (np.maximum(abs(n - MIDDLE[0]), abs(e - MIDDLE[1])) > SIDE / 2) & ((e > 1787) | (n > 2062)) & (drift > -.25)
+        up = height_at(h, n, e)
+        keep &= up > WATER + .15
+        n, e, up, a = n[keep], e[keep], up[keep], a[keep]
+        z = s.rng.uniform(*size, len(n))
+        rows = np.stack([n, e, up - sink * z, a, z, s.rng.normal(0, lean, len(n)), s.rng.normal(0, lean, len(n))], 1)
+        for k, name in enumerate(kinds):
+            s.out.setdefault(name, []).append(rows[k::len(kinds)])
+
+    beyond(["grass_medium_02_e", "grass_medium_02_d"], 34000, 28, 115, (1.2, 2.6), .02, .08)
+    beyond([f"fern_02_{k}" for k in "abcd"], 2600, 34, 120, (1.1, 2.3), .03, .08)
+    beyond(list(rocks), 420, 32, 170, (.25, 1.5), .22, .2)
+    beyond(["tree_stump_01", "dead_tree_trunk_02"], 60, 34, 120, (.7, 1.2), .06)
     # By hand: a fallen trunk that reaches into the water, a stump, and stones to step on.
     s.one("dead_tree_trunk_02", 2040.4, 1787.2, .55, 1.15, -.12)
     s.one("tree_stump_01", 2053.2, 1790.8, 1.2, .85, -.02)

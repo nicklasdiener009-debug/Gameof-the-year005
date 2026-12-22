@@ -76,7 +76,7 @@ class Nodes:
 
 
 # name, metres a picture covers, tint
-LAYERS = [("forrest_ground_01", 2.0, (.55, .58, .38, 1)), ("forest_leaves_02", 3.0, (.62, .46, .32, 1)),
+LAYERS = [("forrest_ground_01", 2.0, (.55, .58, .38, 1)), ("forest_leaves_02", 3.0, (.50, .41, .30, 1)),
           ("mud_forest", 2.3, (.80, .74, .68, 1)), ("ganges_river_pebbles", 2.2, (.40, .39, .36, 1))]
 
 
@@ -286,7 +286,7 @@ a = np.arange(-far, far + 1, 2.0)
 FE, FN = np.meshgrid(a, a)
 fu = patch.height_at(h, FN + MN, FE + ME) - 114
 hole = np.maximum(abs(FE + 1), abs(FN + 1))[:-1, :-1] > patch.SIDE / 2 - 1.5
-cover = np.zeros(FE.shape + (3,)); cover[..., 0] = .55
+cover = np.zeros(FE.shape + (3,)); cover[..., 0] = np.clip(.45 + .4 * np.sin((FN + MN) * .13 + np.sin((FE + ME) * .09) * 2) * np.sin((FE + ME) * .11), 0, 1)
 mesh("far", np.stack([FE, FN, fu - .02], -1).reshape(-1, 3), grid(len(a), len(a), hole), soil, {"layers": flat(cover), "damp": flat(np.zeros(FE.shape + (3,)))})
 
 parts = {}
@@ -314,7 +314,7 @@ for key in data.files:
     if key.startswith("s_"):
         name = key[2:]
         if name in parts:
-            many(name, parts[name], seen(data[key], 95 if name == "grass_medium_02_e" else 32 if "grass" in name else 45))
+            many(name, parts[name], seen(data[key], 115 if name.startswith(("grass_medium_02_e", "grass_medium_02_d", "fern", "tree", "dead")) else 170 if "rock" in name else 32 if "grass" in name else 45))
         elif name != "fallen_leaf":
             missing.append(name)
 print("missing", missing, list(parts)[:60] if missing else "")
