@@ -24,6 +24,8 @@
 
 **2026-12-22, three bands of plants.** 1 in 7 is seen up to 125 m, half up to 62 m, all up to 30 m. Each band has squares of its own size, so walking changes few of them. Turf comes in pieces of some twenty tufts: 8,000 to 24,000 copies stand around a player instead of 130,000.
 
+**2026-12-22, a tree differs by its shape, not only by its size.** Five oaks (one low and broad, one that lost half its crown), three firs, two birches with a skin of their own, two dead oaks. `trees.py` grows each from one line of numbers. Pools of tar are a plant like any other in `FFGrowth.h`: they lie only where the marsh is nearly level, and the ground itself draws their shore. In the tar marsh half of the trees that shed their leaves are dead; that is in the map, because they stop a body.
+
 **2026-12-22, six layers of ground with two pictures each.** Colour with its hollows darkened, and relief with height. Four layers with four pictures cost more and had no rock and no snow.
 
 **2026-12-22, the bed of a brook follows the water as it is drawn.** Water has a level every 8 m; where a brook fell steeply its bed came out of the water between two levels.

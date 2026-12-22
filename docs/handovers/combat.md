@@ -4,11 +4,14 @@
 
 **How it hangs together:** `strike.rs` holds the rules (phases, guard, stamina, feet), `contact.rs` moves blades and bodies and finds what they touch, `fight.rs` waits for slow connections, `numbers.rs` reads the balance data.
 
+**In Unreal** (`unreal/Source/FFCombat`): `python3 unreal/make.py duel --out=FOLDER` shows the recorded duel `unreal/Data/duel.txt` with two fighters in armour. The models are in the pack `fighters` (`FF_FIGHTERS`). `Make/fighter_files.py` prepares them, `Make/fighters.py` brings them into Unreal, `Make/test_fighters.py` tests bodies and cloth without Unreal. It compiles; nobody has seen it run in Unreal yet.
+
 **Next:**
 1. A place in `docs/plan/INTERFACES.md` for the wishes of a fighter (hand direction, buttons, last step seen) and for the state sent back.
 2. `ff-world` starts and ends fights; feet and ground belong to `ff-players`.
 3. `ff-client-core` may use `ff-combat` to show the own fighter at once. That needs a line in `tools/ci/dependencies.toml` from its owner.
-4. Axe, fists, colours and armour from the rules area.
+4. Live fighters in `FFCombat` instead of the recording, once the client core hands on the state of a duel.
+5. Axe, fists, colours and armour from the rules area.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, forty in one crowd 7 to 8 ms and at worst 18 (a step lasts 16.7): too much, to be made faster before raids of that size.
 
