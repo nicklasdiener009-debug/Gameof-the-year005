@@ -9,3 +9,5 @@ Made by the rendering thread. None of these is a decision of the person.
 **2026-12-21, the picture adapts by itself.** `Graphics` measures the time of the graphics chip. When that is too long it lowers the number of pixels first, then ambient shade, shadows and edge smoothing. Reason: nobody has measured the detailed look on a real chip yet.
 
 **2026-12-21, machines move with weight.** Parts rise slowly, fall by their own weight and rest. A stalled machine sags above its openings, so belts and shafts still fit. Goods drop onto the belt without a bounce.
+
+**2026-12-21, goods run on inside machines.** The simulation only counts what lies in a machine's stores and how far its work is; the drawing derives every place from that and from marks in the model (`way_in_1_1`, `way_out_1_1`). So no good appears or vanishes in the open, and a jam or a missing input is visible. Other way: an animation per machine, which would not follow the real state.

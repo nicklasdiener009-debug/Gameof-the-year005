@@ -3,11 +3,14 @@ shader_type spatial;
 render_mode specular_disabled;
 #endif
 
-// INSTANCE_CUSTOM: phase, cycles per second, item, goods per metre.
+// INSTANCE_CUSTOM: phase, cycles per second, item with the slant of both ends behind the point (see
+// `cut` in view.rs), goods per metre.
 // A belt laid from pieces: one cycle is `cycle_length` metres of travel.
 // A stretched belt (cycle_length 0): one cycle is one good, painted on the belt.
 uniform float factory_time;
 uniform float cycle_length;
+
+const float CUT_MOST = 0.2;
 uniform float goods_range;
 uniform vec4 item_colour[512] : source_color;
 
@@ -28,7 +31,10 @@ void vertex() {
 	metres = along - travel * cycle_length;
 	cycle = cycle_length > 0.0 ? metres * per_metre : along * per_metre - travel;
 	across = VERTEX.x;
-	item = item_colour[int(INSTANCE_CUSTOM.z + 0.5)].rgb;
+	item = item_colour[int(INSTANCE_CUSTOM.z)].rgb;
+	float slant = fract(INSTANCE_CUSTOM.z) * 64.0;
+	vec2 ends = tan((vec2(floor(slant), round(fract(slant) * 64.0)) - 31.0) / 31.0 * CUT_MOST);
+	float part = clamp(VERTEX.z, 0.0, 1.0);
 	float kind = floor(CUSTOM0.w);
 	if (kind == 6.0) {
 		UV.x -= travel * CUSTOM1.w;
@@ -37,6 +43,7 @@ void vertex() {
 		VERTEX = CUSTOM0.xyz + turned(VERTEX - CUSTOM0.xyz, CUSTOM1.xyz, angle);
 		NORMAL = turned(NORMAL, CUSTOM1.xyz, angle);
 	}
+	VERTEX.z += across * mix(ends.x, -ends.y, part) / length(MODEL_MATRIX[2].xyz);
 }
 
 void fragment() {

@@ -1,6 +1,7 @@
 //! What stands where. Metres; y is up.
 
 use godot::builtin::{Color, Vector3};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Roof {
@@ -42,8 +43,10 @@ pub struct Belt {
     pub count: u16,
     pub speed: f32,
     pub good: u16,
-    /// Its goods come out of a machine and drop onto it. Otherwise they come from another belt.
-    pub fed: bool,
+    /// Metres that goods fall onto it from the machine they come from.
+    pub drop: f32,
+    /// How much its goods still glow when they come from a machine, 0 to 1.
+    pub hot: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +89,9 @@ pub struct Layout {
     /// Splitters, mergers and sorters.
     pub joints: Vec<Vector3>,
     pub legs: Vec<Leg>,
+    /// Taken away. They keep their numbers, so that nobody else has to count again.
+    pub gone_machines: BTreeSet<u32>,
+    pub gone_belts: BTreeSet<u32>,
 }
 
 impl Layout {
@@ -97,7 +103,7 @@ impl Layout {
     pub fn add_belt(&mut self, path: &[Vector3], speed: f32, good: u16) -> u32 {
         let first = self.points.len() as u32;
         self.points.extend_from_slice(path);
-        self.belts.push(Belt { first, count: path.len() as u16, speed, good, fed: false });
+        self.belts.push(Belt { first, count: path.len() as u16, speed, good, drop: 0.0, hot: 0.0 });
         self.belts.len() as u32 - 1
     }
 }
