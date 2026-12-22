@@ -23,12 +23,12 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 
 | From players | Commands |
 |---|---|
-| Movement | Move {direction, turn, jump, sprint}, one per step |
-| Building | Place {kind, position, rotation, path}, Remove, Upgrade, PlaceMany (blueprint) |
+| Movement | Move {right, forward, turn, jump, sprint}, one per step; right and forward from -127 to 127 |
+| Building | Place {kind, position, 0 to 3 quarter turns}, PlaceLine {kind, from, to, path}, Remove, Upgrade, PlaceMany (blueprint) |
 | Machines | SetRecipe, SetSpeed, SetFilter, SetSwitch, PlacePart |
-| Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, Mine |
+| Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute, AssignCart |
-| Progress | Deliver, BuyUnlock, Trade |
+| Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
 | Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
 | Trips | Depart {place, items}, Exit |
@@ -36,9 +36,11 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 
 | From the server | Commands |
 |---|---|
-| Session | Started {epoch, build, content hash}, Join, Leave |
+| Session | Started {epoch}, Join {name, team}, Leave {player} |
 | Clock | RaidOpens {match, raiders, defenders}, RaidCloses {match}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
+
+`Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
 
 Commands say what a player wants, never what happens. There is none that names a result such as "I now have 5 bars" or "I hit player 3". Each is checked against reach, ownership, cost and room, and answered with done or a refusal code.
 
@@ -59,20 +61,22 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 | From | Message | Channel | Contents |
 |---|---|---|---|
-| client | Hello | reliable | name, access token or ticket |
-| server | Welcome | reliable | player id, session, current step. Never the world seed: with it, loot could be calculated in advance |
-| client | Commands | reliable | number and body, several at once |
+| client | Hello | reliable | name, team, access token or ticket. The first use of a name claims it for that token; the team counts only then |
+| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out, hash of the map. Never the world seed: with it, loot could be calculated in advance |
+| client | Commands | reliable | number and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
-| server | Answers | reliable | command number, done or refusal |
+| server | Answers | reliable | command number, step at which it was carried out, done or refusal |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
+| server | SiteLeft | reliable | this site is no longer sent: out of sight, or somebody else has built there |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | visible players, animals, carts: position, turn, action |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: position, turn, action |
 | server | Events | reliable | what happened, by audience |
+| server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
 | server | GoTo | reliable | address of another server and a ticket |
-| both | Ping, Bye | lossy, reliable | time measurement, reason |
+| both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
 
 **Two ways to show a factory**
 
@@ -81,6 +85,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 - Bodies and events of other teams follow the same rule as View, with a small margin so that nobody pops up at a corner. This limits, but cannot fully prevent, seeing through walls near an edge.
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
+
+**Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that is neither known nor the next one ends the connection.
 
 **Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (starting value). After that: on a host it counts as dying there; at home the player lies down, and is put safely away unless a raid is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
 
@@ -105,23 +111,40 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
                offset u64, stored length u64, unpacked length u64
                then the sections, each compressed with zstd
 
-Numbers are little-endian. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `trips`, and `round` on an extraction map. `names` lists the text ids behind the short numbers.
+Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `trips`, and `round` on an extraction map. `names` lists the text ids behind the short numbers.
 
-- **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. The last 5 are kept.
-- **Loading, in this order**: check the CRCs; unpack, never more than the stated length and at most 1 GB; check the state hash over the unpacked sections as they were stored; upgrade old versions one step at a time; translate names; compute a new hash.
+- **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. If that fails, the new file is deleted and play goes on with the log alone.
+- **Kept**: the newest 5 readable saves with different steps, and all logs from the oldest of them on. A save of a step that a newer save has, too, is deleted. So restarts without progress push nothing out.
+- **Loading, in this order**: check the file size (at most 1 GB and a sixteenth); check the CRCs; unpack, never more than the stated length and at most 1 GB; check the state hash over the unpacked sections as they were stored; upgrade old versions one step at a time; translate names; compute a new hash.
 - **Old saves**: for every version ever released a save sits in `tests/saves/`, and a check loads all of them. Upgrades never get deleted.
 - **Removed content**: an item that no longer exists needs a line in `content/renames.json` that says what it becomes. Otherwise the check fails.
 - **Nothing forgotten**: a hash cannot notice what it leaves out. So a test saves, loads and runs on, at random ticks with letters and trips under way, and compares with a world that never stopped.
 
-**Action log.** Header: `magic "FFLG", version u16, build id 20 bytes, content hash 32, state hash of the save it starts from 16, CRC u32`. Then records:
+**Action log.** Header, 88 bytes:
 
-    kind u8   1 command, 2 state hash (once a second), 3 end
-    length u32
-    body      command: step u64, player u32 (0 = the server), command bytes
-              hash: step u64, hash 16 bytes
-    CRC-32    over kind, length and body
+    magic "FFLG", version u16, header length u16, build id 20 bytes, content hash 32,
+    state hash of the save it starts from 16, secret u64, CRC u32
 
-Reading stops at the first record that is cut off or damaged at the end of the file. Damage in the middle is an error. Every save starts a new log. Logs are kept back to the oldest kept save, so falling back to an older save replays all of them.
+Then batches. Each flush writes exactly one:
+
+    magic "FFLB"
+    length u64   of the records
+    CRC-32       of the records
+    CRC-32       of the 16 bytes before
+    records      kind u8     1 command, 2 state hash (once a second), 3 end
+                 length u32
+                 body        command: step u64, player u32 (0 = the server), command bytes
+                             hash: step u64, hash 16 bytes
+
+- **The first batch** is written together with the header and holds one record, the hash of the save with its step. A flush at a step for which nothing was noted writes a command of player 0 without bytes: it only says how far the world came.
+- **Both checksums of a batch** start from the secret, a random number of this log, and the batch's place in the file (u64 each). Commands are bytes that players choose; without the secret nobody can put something into one that looks like a batch.
+- **Damage.** A bad batch at the end is a cut-off end: a power cut may leave any of its parts. A bad batch with a good one behind it is an error, and so is a damaged header when the file is longer than its first write. A log without a readable header that is no longer than that was never started and is passed over.
+- Every save starts a new log. If the new log can't be created, the old one goes on without a save; a new log that holds only a hash which the log before it holds, too, is passed over. A log has at most 1 GB.
+- Falling back to an older save replays all logs from it on.
+
+**Recovery refuses** when a log is damaged, when the replay comes to another hash than the log has, and when a log with work in it (a command, or a later step) was written by another build or with other content. An operator can accept the last two, or go back to a step or to the first damage. Then the server lists what is dropped, writes a new save, and renames all older files to `*.dropped`.
+
+**Epoch.** The file `epoch` holds a number that rises at every start. It has two places, at bytes 0 and 4096, each `magic "FFEP", epoch u32, CRC-32`. The new number goes over the older one and is flushed, so one good place is always left. If only one can be read, one number is skipped.
 
 **When is something on disk?** The log is flushed at least once a second. A crash can therefore take back up to one second of ordinary play, the same for everybody. **Nothing that is still only in memory may leave the server for the ledger**: such a message waits until the log up to that step is flushed (a few milliseconds; waiting messages share one flush).
 
@@ -130,11 +153,14 @@ Reading stops at the first record that is cut off or damaged at the end of the f
 ## 5. Server program
 
     ff-server run --content DIR --world DIR [--new SEED] [--listen ADDR]
-              [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE]
-              [--hash-every TICKS] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+              [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE] [--map FILE]
+              [--hash-every TICKS] [--save-every TICKS] [--accept-difference]
+              [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
     ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
     ff-server hash SAVE                          prints the state hash, then one line per section
     ff-server check SAVE                         loads, checks and reports the version
+
+It listens on 127.0.0.1 unless told otherwise. The first line it prints is `ready ADDRESS#FINGERPRINT`, which is what a client needs. Still missing: `--log`, `--threads`, `--ledger`, `--lobby`, `--key`, and in the metrics memory, times per system and items.
 
 Exit codes: 0 good, 1 the check failed (the first differing step and section are printed), 2 wrong use, 3 unreadable file. `--metrics` writes one JSON line a second: step, tick time (middle, 99%, worst) per system, bytes per player, memory, and per item: made, used, delivered, destroyed, left on a trip, brought by a trip, in the world.
 
@@ -144,13 +170,18 @@ Test-only commands (give items, move, change time) exist only in builds made wit
 
 A C header, so every engine can use it. No callbacks and no shared memory that both sides write.
 
-    ff_open(address, token) -> handle         ff_close(handle)
-    ff_send(handle, command bytes)            queue a player's wish
+    ff_open(version, how, ...) -> handle      ff_close(handle)
+    ff_send(handle, wish) -> number           queue a player's wish; a note answers it
     ff_update(handle, microseconds)           network, mirror, prediction
     ff_frame(handle) -> read-only tables      valid until the next ff_update
-    ff_query(handle, question) -> answer      planner, "can I build here", tooltips
+    ff_near(handle, middle, metres)           the factories around a place, at one tick
+    ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
+    ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
+    ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
 
-`ff_frame` holds plain tables: bodies, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
+The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
+
+`ff_frame` holds plain tables: bodies, what was built and removed, events since the last frame, own inventory, coins and stage. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. An engine draws between two ticks with `tick_part`. Libraries are built by `tools/client-core/build.py`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

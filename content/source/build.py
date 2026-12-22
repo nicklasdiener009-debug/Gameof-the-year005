@@ -200,9 +200,14 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "alarm_bell": ("Great Alarm Bell","alarm",4,(500,1200,500),4000,"1 alarm_works, 6 steel_frame",{},"Can be heard on the other side of a Raid Gate."),
  "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
 }
+def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
+def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
+BOXES = {"timber_stairs": steps((400,400,400), 8), "stone_stairs": steps((400,400,400), 8),
+ "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
 structures=[]
 for i,(nm,k,st,sz,h,c,u,n) in STRUCT.items():
     e={"id":i,"name":nm,"stage":SID[st-1],"kind":k,"size_cm":list(sz),"build_cost":parts(c),"health":h}
+    if i in BOXES: e["boxes_cm"]=[{"from":list(a),"to":list(b)} for a,b in BOXES[i]]
     if u: e["upkeep"]=[{"item":a,"per_day":b} for a,b in u.items()]
     if n: e["note"]=n
     structures.append(e)

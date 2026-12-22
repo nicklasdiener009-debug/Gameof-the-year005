@@ -1,7 +1,7 @@
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
 use crate::{Hit, Scene, Socket, Thing, What};
-use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand};
+use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
 use ff_content::{Content, Flow, PortKind, TransportId, TransportKind};
 
@@ -396,7 +396,8 @@ impl Tool {
     }
 
     fn placed(&self, kind: &BuildKind, places: Vec<Pos>, size: Pos) -> Proposal {
-        let place = |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: self.turn };
+        let place =
+            |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: QuarterTurn::new(self.turn) };
         let commands = places.iter().map(place).collect();
         Proposal { ghost: Ghost::Block { kind: kind.clone(), places, turn: self.turn, size }, commands, folded: false }
     }

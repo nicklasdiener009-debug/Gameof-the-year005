@@ -8,6 +8,8 @@ use std::path::Path;
 const TICKS_PER_MINUTE: u32 = 1200;
 /// Splitters and mergers are cubes of this size unless the data says otherwise.
 const JUNCTION_MM: i32 = 2000;
+/// Solid parts of one structure.
+const MOST_BOXES: usize = 32;
 
 /// What the files say, field by field. Unknown fields are errors.
 mod raw {
@@ -44,6 +46,13 @@ mod raw {
         pub flow: String,
         pub pos_cm: [i32; 3],
         pub facing: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct Solid {
+        pub from: [i32; 3],
+        pub to: [i32; 3],
     }
 
     #[derive(Deserialize)]
@@ -197,6 +206,27 @@ fn ports(list: Vec<raw::Port>, at: &str) -> Result<Vec<Port>, String> {
         .collect()
 }
 
+/// The solid parts of a structure. Each has some room, and none reaches out of its size.
+fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, String> {
+    if list.len() > MOST_BOXES {
+        return Err(format!("{at}: more than {MOST_BOXES} boxes"));
+    }
+    let good = |low: Pos, high: Pos| {
+        let inside = |low: i32, high: i32, size: i32| low < high && low >= -(size / 2) && high <= size - size / 2;
+        inside(low.x, high.x, size.x)
+            && inside(low.z, high.z, size.z)
+            && 0 <= low.y
+            && low.y < high.y
+            && high.y <= size.y
+    };
+    list.into_iter()
+        .map(|b| match (mm(b.from, at)?, mm(b.to, at)?) {
+            (low, high) if good(low, high) => Ok((low, high)),
+            _ => Err(format!("{at}: a box is empty or reaches out of the size")),
+        })
+        .collect()
+}
+
 /// A splitter has its entrance south (port 0) and exits west, north, east (1 to 3).
 /// A merger is the same the other way round: exit north (0), entrances west, south,
 /// east (1 to 3). A gearbox joins shafts on all four sides.
@@ -304,8 +334,11 @@ impl Content {
         }
         let mut raw = BTreeMap::new();
         let mut names = Names(BTreeMap::new());
+        let mut titles = BTreeMap::new();
         for kind in KINDS {
             let list = entries(files, kind)?;
+            let title = |(id, e): &(String, Entry)| e.fields.get("name").and_then(|n| n.as_str()).unwrap_or(id).into();
+            titles.insert(kind, list.iter().map(title).collect());
             names.0.insert(kind, list.iter().enumerate().map(|(i, (id, _))| (id.clone(), i as u16)).collect());
             raw.insert(kind, list);
         }
@@ -377,6 +410,16 @@ impl Content {
                 let item = ItemId(n.find(&e.at, "items", &f.item)?);
                 fuels.push(Fuel { item, ticks: ticks(f.duration_ms, &e.at)? });
             }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct RawNeed {
+                item: String,
+                per_min: u32,
+            }
+            let mut needs = Vec::new();
+            for f in e.or::<Vec<RawNeed>>("needs")? {
+                needs.push((ItemId(n.find(&e.at, "items", &f.item)?), f.per_min));
+            }
             let extracts = e.or("extracts")?;
             let machine = Machine {
                 id,
@@ -404,6 +447,7 @@ impl Content {
                     Some(s) => return e.wrong(&format!("source {s}")),
                 },
                 fuels,
+                needs,
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
                 slots: e.or("slots")?,
@@ -419,7 +463,6 @@ impl Content {
                 "description",
                 "speed_curve",
                 "tiers",
-                "needs",
                 "min_w",
                 "max_w",
                 "stores_kj",
@@ -466,6 +509,7 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
                 size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
             };
@@ -479,7 +523,6 @@ impl Content {
                 "speed_cm_per_s",
                 "lift_cm",
                 "rules_per_exit",
-                "priority",
             ]);
             e.done()?;
             transports.push(transport);
@@ -487,12 +530,14 @@ impl Content {
 
         let mut structures = Vec::new();
         for (id, mut e) in each("structures") {
+            let size = mm(e.need("size_cm")?, &e.at)?;
             let upkeep: Vec<raw::Upkeep> = e.or("upkeep")?;
             let upkeep = upkeep.into_iter().map(|u| raw::Amount::of(u.item, u.per_day)).collect();
             structures.push(Structure {
                 id,
                 stage: stage(&mut e)?,
-                size: mm(e.need("size_cm")?, &e.at)?,
+                size,
+                boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
                 build_cost: amounts(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: n.amounts(&e.at, upkeep)?,
@@ -596,7 +641,20 @@ impl Content {
         }
 
         let hash = hash32(&hashed);
-        Ok(Self { items, recipes, machines, transports, structures, resources, stages, unlocks, clocks, balance, hash })
+        Ok(Self {
+            items,
+            recipes,
+            machines,
+            transports,
+            structures,
+            resources,
+            stages,
+            unlocks,
+            clocks,
+            titles,
+            balance,
+            hash,
+        })
     }
 }
 
@@ -628,7 +686,13 @@ mod tests {
         assert_eq!(bar.ticks, 80);
         assert_eq!(bar.inputs, [(c.find_item("iron_ore").unwrap(), 3)]);
         assert!(c.machine(bar.machines[0]).unwrap().power_w > 0);
+        assert_eq!(c.title("machines", bar.machines[0].0), "Smelting Hearth");
+        assert_eq!(c.title("machines", u16::MAX), "");
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
+        let engine = c.machine(c.find_machine("coal_engine").unwrap()).unwrap();
+        assert!(engine.needs.iter().any(|(i, per_min)| *i == c.find_item("water").unwrap() && *per_min > 0));
+        let merger = |id| c.transport(c.find_transport(id).unwrap()).unwrap().priority;
+        assert_eq!((merger("merger"), merger("priority_merger")), (false, true));
         let first = &c.unlock(c.find_unlock("first_camp").unwrap()).unwrap().tasks;
         assert_eq!(first[0][0], Condition::Hold { item: c.find_item("oak_log").unwrap(), amount: 20 });
         assert_eq!(first.len(), 2);
@@ -639,6 +703,16 @@ mod tests {
         assert_eq!((c.balance["raid_pull_seconds"], c.balance["weapon_dealt_pct_royal"]), (90, 120));
         let splitter = c.transport(c.find_transport("splitter").unwrap()).unwrap();
         assert_eq!(splitter.ports.iter().filter(|p| p.flow == Flow::Out).count(), 3);
+    }
+
+    #[test]
+    fn structures_have_solid_parts() {
+        let c = Content::load(&folder("content/data")).unwrap();
+        let get = |id| c.structure(c.find_structure(id).unwrap()).unwrap();
+        assert!(get("timber_wall").boxes.is_empty());
+        assert_eq!(get("timber_stairs").boxes.len(), 8);
+        assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 500, -1500)));
+        assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
     }
 
     #[test]
@@ -702,6 +776,9 @@ mod tests {
             ("transports", "\"per_min\": 60", "\"per_min\": 70", "divide 1200"),
             ("machines", "\"kind\": \"crafter\"", "\"kind\": \"carfter\"", "carfter"),
             ("balance", "900000", "1", "outside"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-60, 401, 30]", "reaches out"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-200, 400, 30]", "empty"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-60, 400, 30], \"turn\": 1", "turn"),
             ("unlocks", "\"kind\": \"hold\"", "\"kind\": \"own\"", "tasks"),
             ("unlocks", "\"amount\": 5}", "\"amount\": 0}", "0 is out of range"),
             ("unlocks", "\"from\": \"smelter\"", "\"from\": \"smeltr\"", "smeltr is not in machines"),
