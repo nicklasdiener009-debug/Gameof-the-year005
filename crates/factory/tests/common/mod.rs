@@ -17,7 +17,7 @@ pub fn content() -> Content {
 pub fn with_wide_tanks() -> Content {
     let mut c = content();
     for m in c.machines.iter_mut().filter(|m| m.tank_l > 0) {
-        let find = |flow| m.ports.iter().find(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap().clone();
+        let find = |flow| *m.ports.iter().find(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
         let more = [find(Flow::In), find(Flow::In), find(Flow::Out)];
         m.ports.extend(more);
     }
@@ -139,7 +139,7 @@ impl<'a> Maker<'a> {
             site: SiteId(site),
             next: 1 + u32::from(site) * 100_000,
             // Pipes come in the second stage.
-            stage: c.find_stage(if seed % 2 == 0 { "settlement" } else { "walls" }).unwrap(),
+            stage: c.find_stage(if seed.is_multiple_of(2) { "settlement" } else { "walls" }).unwrap(),
             nodes: vec![],
             lines: vec![],
         }
