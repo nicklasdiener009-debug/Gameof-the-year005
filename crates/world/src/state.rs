@@ -31,6 +31,8 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
+/// The expedition that goes on. Only there once somebody has set out.
+const AWAY: u32 = 13;
 const VERSION: u16 = 1;
 /// The layout each section is written in. `ff-save` brings older ones up to it.
 /// Since version 2 the raids know where a key part lies.
@@ -85,7 +87,7 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at() + usize::from(!self.parcels.is_empty())
+        self.parcels_at() + usize::from(!self.parcels.is_empty()) + usize::from(!self.away.is_empty())
     }
 
     /// The place behind the sites.
@@ -99,7 +101,8 @@ impl World {
         let out = &mut bytes;
         let (id, site) = match BEFORE_SITES.get(place) {
             Some(id) => (*id, 0),
-            None if place >= self.parcels_at() => (PARCELS, 0),
+            None if place == self.parcels_at() && !self.parcels.is_empty() => (PARCELS, 0),
+            None if place >= self.parcels_at() => (AWAY, 0),
             None => (SITE, (place - BEFORE_SITES.len()) as u16),
         };
         match id {
@@ -118,6 +121,7 @@ impl World {
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
             PARCELS => self.parcels.put(out),
+            AWAY => self.away.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version: version_of(id), bytes }
@@ -136,6 +140,7 @@ impl World {
             }
         }
         let parcels = parts.remove(&(PARCELS, 0));
+        let away = parts.remove(&(AWAY, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -171,6 +176,10 @@ impl World {
         world.break_again();
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = away {
+            let new = world.away.clone();
+            world.away = read("expedition", bytes, names, |r| new.read(r))?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

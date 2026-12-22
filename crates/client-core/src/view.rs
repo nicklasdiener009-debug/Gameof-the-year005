@@ -758,10 +758,12 @@ impl View {
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
-            | PlayerCommand::PickUpPart {} => {}
+            | PlayerCommand::PickUpPart {}
+            // 0 is no raid: it is the way out to the expedition.
+            | PlayerCommand::Cross { raid: 0 }
+            | PlayerCommand::Exit {} => {}
             // Not part of the world yet.
             PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::UseHomingStone {}
             // Swords come with a step of their own.

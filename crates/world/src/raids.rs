@@ -295,8 +295,9 @@ impl World {
     pub(crate) fn body_has_to_stay(&self, player: PlayerId) -> bool {
         let Some(p) = self.players.get(player) else { return false };
         let raids = &self.hours.raids;
-        (raids.is_bound(p.team) || raids.is_raided(p.team))
-            && self.owner(self.map.site_at(p.pos.x, p.pos.z)) == Some(p.team)
+        self.is_away(player)
+            || (raids.is_bound(p.team) || raids.is_raided(p.team))
+                && self.owner(self.map.site_at(p.pos.x, p.pos.z)) == Some(p.team)
     }
 
     /// What the raids of a save expect of the rest of it.

@@ -257,6 +257,10 @@ impl World {
 
     /// A blade has wounded somebody: a raider can't go out and back in for a while.
     pub(crate) fn hit_in_raid(&mut self, player: PlayerId) {
+        let tick = self.tick();
+        if let Some(round) = &mut self.away.round {
+            round.hit(tick, player);
+        }
         let now = self.tick();
         self.hours.raids.hit(now, player);
     }
@@ -273,6 +277,7 @@ impl World {
 
     /// A raider who falls is out of the raid at once: the sack stays, however the raid goes on.
     pub(crate) fn raider_fell(&mut self, player: PlayerId) {
+        self.fell_away(player);
         let now = self.tick();
         let Some(pos) = self.players.get(player).map(|p| p.pos) else { return };
         let mut out = Vec::new();
@@ -282,6 +287,9 @@ impl World {
 
     pub(crate) fn raider_is_gone(&mut self, player: PlayerId) {
         let now = self.tick();
+        if let Some(round) = &mut self.away.round {
+            round.disconnected(now, player);
+        }
         if let Some(pos) = self.players.get(player).map(|p| p.pos) {
             let dropped = self.hours.raids.disconnected(now, player, pos);
             self.carry_out(dropped.into_iter().collect());
@@ -290,11 +298,19 @@ impl World {
 
     pub(crate) fn raider_is_back(&mut self, player: PlayerId) {
         self.hours.raids.connected(player);
+        if let Some(round) = &mut self.away.round {
+            round.connected(player);
+        }
     }
 
     /// Whether a blow of one player may take life from another: only between raiders and the
     /// team they raid.
     pub fn may_hurt(&self, from: PlayerId, to: PlayerId) -> bool {
+        // on an expedition teams are against each other
+        let team = |p| self.players.get(p).map(|p| p.team);
+        if self.is_away(from) && self.is_away(to) && team(from) != team(to) {
+            return true;
+        }
         let raids = |raider, other| {
             let raided = self.hours.raids.visitors().find(|(player, ..)| *player == raider).map(|(_, _, team)| team);
             raided.is_some() && raided == self.players.get(other).map(|p| p.team)
@@ -443,7 +459,7 @@ impl World {
     /// Everything that belongs to raids and is in no bag or store.
     pub(crate) fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
         let parts = self.hours.raids.loose_parts().map(|item| (item, 1));
-        self.hours.raiders.goods().chain(parts)
+        self.hours.raiders.goods().chain(parts).chain(self.lying_away())
     }
 
     /// After loading: the building doesn't remember what is broken.

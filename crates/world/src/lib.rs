@@ -7,6 +7,7 @@
 //! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
+mod away;
 mod carts;
 mod commands;
 mod fights;
@@ -59,6 +60,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    away: away::Away,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -79,6 +81,7 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let away = away::Away::new(&content)?;
         Ok(Self {
             content,
             map,
@@ -96,6 +99,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            away,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -153,6 +157,7 @@ impl World {
             self.learn();
             self.tick_raids();
             self.tick_raiders();
+            self.step_away();
         }
     }
 

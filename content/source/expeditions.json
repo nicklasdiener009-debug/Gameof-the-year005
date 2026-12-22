@@ -6,5 +6,9 @@
   {"id": "expedition_exit_seconds", "value": 10, "unit": "seconds", "min": 1, "max": 60, "note": "Standing still at the exit. A step or a hit begins it anew."},
   {"id": "expedition_pocket_slots", "value": 2, "unit": "slots", "min": 0, "max": 8, "note": "What lies in it comes home also after dying. Key parts don't go in."},
   {"id": "expedition_pocket_after_hit_seconds", "value": 10, "unit": "seconds", "min": 0, "max": 60, "note": "Nothing goes into the pocket so soon after a hit."},
-  {"id": "expedition_body_stays_seconds", "value": 120, "unit": "seconds", "min": 30, "max": 600, "note": "After a lost connection. Then it counts as dying there."}
+  {"id": "expedition_body_stays_seconds", "value": 120, "unit": "seconds", "min": 30, "max": 600, "note": "After a lost connection. Then it counts as dying there."},
+  {"id": "expedition_ground_x_m", "value": 0, "unit": "metres", "min": 0, "max": 2000, "note": "Stand-in until the expedition has its own map: where a party comes in, in the home world."},
+  {"id": "expedition_ground_z_m", "value": 200, "unit": "metres", "min": 0, "max": 2000, "note": "As above."},
+  {"id": "expedition_exit_north_m", "value": 30, "unit": "metres", "min": 5, "max": 500, "note": "The way out, this far north of where one comes in."},
+  {"id": "expedition_set_out_reach_m", "value": 32, "unit": "metres", "min": 4, "max": 200, "note": "One sets out from the own start."}
 ]

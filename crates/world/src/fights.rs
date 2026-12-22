@@ -389,6 +389,12 @@ impl World {
     }
 
     /// Whoever leaves wants nothing more, also when they are back.
+    /// Taken elsewhere: no fight holds on to the body.
+    pub(crate) fn out_of_fight(&mut self, id: PlayerId) {
+        self.fights.wishes.remove(&id);
+        self.fights.take_out(id);
+    }
+
     pub(crate) fn let_go(&mut self, id: PlayerId) {
         if let Some(wish) = self.fights.wishes.get_mut(&id) {
             *wish = Wish { turn: wish.turn, pitch: 50_000, ..Wish::default() };

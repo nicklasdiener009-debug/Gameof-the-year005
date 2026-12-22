@@ -162,6 +162,19 @@ impl World {
         if needs_hands {
             return Err(Refusal::Busy {});
         }
+        // Out there one walks, fights, takes up and leaves: nothing else.
+        if self.is_away(id) {
+            use PlayerCommand::{Exit, PickUpPart};
+            if !matches!(
+                command,
+                Move { .. } | Fight { .. } | Draw {} | Sheathe {} | StopCrafting {} | Exit {} | PickUpPart {}
+            ) {
+                return Err(Refusal::NotPossibleHere {});
+            }
+            if matches!(command, Draw {}) {
+                self.stay(id);
+            }
+        }
         match *command {
             PlayerCommand::Draw {} => self.draw(who),
             PlayerCommand::Sheathe {} => self.sheathe(who),
@@ -174,6 +187,7 @@ impl World {
                 let (right, forward) = (right.get(), forward.get());
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
+                    self.stay(id);
                 }
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
@@ -212,15 +226,18 @@ impl World {
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             // Nobody can go to another world yet.
-            PlayerCommand::UseHomingStone {}
-            | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            // 0 is no raid: it is the way out to the expedition
+            PlayerCommand::Cross { raid: 0 } => self.set_out(who),
+            PlayerCommand::UseHomingStone {} | PlayerCommand::BeatTool { .. } | PlayerCommand::Cross { .. } => {
+                Err(Refusal::NotPossibleHere {})
+            }
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Steal { machine } => self.steal(who, machine),
             PlayerCommand::DropPart {} => self.drop_part(who),
+            PlayerCommand::PickUpPart {} if self.is_away(id) => self.pick_up_piles(who),
             PlayerCommand::PickUpPart {} => self.pick_up_part(who),
+            PlayerCommand::Exit {} => self.want_out(who),
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),

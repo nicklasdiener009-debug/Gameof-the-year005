@@ -872,6 +872,74 @@ mod here {
         assert!(has_part(&g, bench));
         g.assert_balanced();
     }
+
+    /// The stand-in expedition: two set out, one falls or walks to the way out.
+    mod away {
+        use super::*;
+
+        fn cross() -> PlayerCommand {
+            PlayerCommand::Cross { raid: 0 }
+        }
+        fn held(g: &Game, player: PlayerId, item: ItemId) -> u32 {
+            g.w.players().get(player).unwrap().bag.count(item)
+        }
+        fn two() -> (Game, PlayerId, PlayerId, ItemId) {
+            let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+                for (name, value) in [("expedition_first_exit_seconds", 0), ("expedition_exit_seconds", 2)] {
+                    c.balance.insert(name.into(), value);
+                }
+            });
+            g.conjure(&["plank"]);
+            let plank = g.item("plank");
+            (g, all[0], all[1], plank)
+        }
+
+        #[test]
+        fn who_walks_to_the_way_out_brings_the_bag_home() {
+            let (mut g, ada, eve, plank) = two();
+            let had = held(&g, ada, plank);
+            g.try_as(ada, cross()).unwrap();
+            g.try_as(eve, cross()).unwrap();
+            assert!(g.w.is_away(ada) && g.w.may_hurt(ada, eve));
+            assert_eq!(
+                g.try_as(ada, PlayerCommand::CraftByHand { recipe: ff_content::RecipeId(0), times: 1 }),
+                Err(Refusal::NotPossibleHere {})
+            );
+            assert_eq!(g.try_as(ada, PlayerCommand::Exit {}), Err(Refusal::TooFar {}));
+            let (_, exit) = g.w.expedition_places();
+            go(&mut g, ada, exit.x, exit.z);
+            g.try_as(ada, PlayerCommand::Exit {}).unwrap();
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            seconds(&mut g, 4);
+            assert!(!g.w.is_away(ada) && g.w.is_away(eve));
+            assert_eq!(held(&g, ada, plank), had);
+            g.assert_balanced();
+        }
+
+        #[test]
+        fn a_bag_left_behind_can_be_taken_up() {
+            let (mut g, ada, eve, plank) = two();
+            let had = held(&g, ada, plank);
+            assert!(had > 0);
+            g.try_as(ada, cross()).unwrap();
+            g.try_as(eve, cross()).unwrap();
+            g.act(PlayerCommand::Move {
+                right: Axis::default(),
+                forward: Axis::default(),
+                turn: 0,
+                jump: false,
+                sprint: false,
+            });
+            // Ada's connection is gone for good: the bag stays out there.
+            server(&mut g.w, ServerCommand::Leave { player: ada }).unwrap();
+            seconds(&mut g, 130);
+            assert_eq!(held(&g, ada, plank), 0);
+            g.assert_balanced();
+            g.try_as(eve, PlayerCommand::PickUpPart {}).unwrap();
+            assert_eq!(held(&g, eve, plank), had);
+            g.assert_balanced();
+        }
+    }
 }
 
 #[test]
