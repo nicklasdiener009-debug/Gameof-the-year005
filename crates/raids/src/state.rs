@@ -1,4 +1,3 @@
-use crate::Rules;
 use ff_api::{EntityId, PlayerId, RaidSide as Side, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::ItemId;
@@ -8,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const HOURS_PER_DAY: u32 = 24;
 /// The next full hour is never further away than this. Room for clocks that disagree.
 pub(crate) const LONGEST_AHEAD: u64 = 2 * 60 * 60 * TICKS_PER_SECOND;
+/// No raid may be longer, whatever the content says. Saves are held against it.
+pub(crate) const LONGEST_RAID: u64 = 4 * 60 * 60 * TICKS_PER_SECOND;
 
 id! {
     /// One team raids one other team. When both raid each other, that is two raids.
@@ -51,6 +52,35 @@ pub enum Outcome {
     },
     /// The visitor's trip ends with nothing.
     SentHome {
+        raid: RaidId,
+        player: PlayerId,
+    },
+    /// This raider really attacked the base, and did not just stand outside. Tell their home.
+    Attacked {
+        raid: RaidId,
+        player: PlayerId,
+    },
+    /// This defence tool is out of order until then.
+    ToolBeaten {
+        raid: RaidId,
+        player: PlayerId,
+        tool: EntityId,
+        until: u64,
+    },
+    /// What this raider pulled at was a false heart. There is nothing in their hands.
+    WasFalse {
+        raid: RaidId,
+        player: PlayerId,
+        machine: EntityId,
+    },
+    /// The touchstone says that this machine is real.
+    WasReal {
+        raid: RaidId,
+        player: PlayerId,
+        machine: EntityId,
+    },
+    /// The homing stone took this visitor home, alive and with an empty sack.
+    WentHome {
         raid: RaidId,
         player: PlayerId,
     },
@@ -116,13 +146,21 @@ wire_struct! {
 }
 
 wire_struct! {
+    /// `part` is missing when the machine is a false heart.
     #[derive(Copy)]
-    pub struct Pull { pub machine: EntityId, pub part: KeyPart, pub done: u64 }
+    pub struct Pull { pub machine: EntityId, pub part: Option<KeyPart>, pub done: u64 }
 }
 
 wire_struct! {
     #[derive(Copy)]
     pub struct LastBlow { pub wall: EntityId, pub at: u64 }
+}
+
+wire_struct! {
+    /// Busy with a defence tool. `lasts`: how long it is out of order, or until the end.
+    /// `real`: a touchstone on a machine that is no false heart.
+    #[derive(Copy)]
+    pub struct Work { pub on: EntityId, pub done: u64, pub lasts: Option<u64>, pub real: bool }
 }
 
 wire_struct! {
@@ -133,6 +171,9 @@ wire_struct! {
         pub gone: Option<u64>,
         pub pull: Option<Pull>,
         pub blow: Option<LastBlow>,
+        pub beating: Option<Work>,
+        /// When the homing stone brings them home.
+        pub homing: Option<u64>,
     }
 }
 
@@ -148,6 +189,12 @@ wire_struct! {
     /// A part that is out of its machine and not yet out of the world.
     #[derive(Copy)]
     pub struct Loose { pub part: KeyPart, pub machine: EntityId, pub at: At }
+}
+
+wire_struct! {
+    /// A key part was pulled out of this machine, and portcullises at its site are down.
+    #[derive(Copy)]
+    pub struct Shut { pub machine: EntityId, pub until: u64 }
 }
 
 wire_struct! {
@@ -172,18 +219,50 @@ wire_struct! {
         pub skipped: u64,
         /// Raiding: members who really went out: long enough, or until they died.
         pub went: BTreeSet<PlayerId>,
+        /// Raiders who really attacked the base. Both worlds of a raid keep their own list.
+        pub attacked: BTreeSet<PlayerId>,
+        /// Raided: blows against walls by each raider, however often they crossed.
+        pub blows: BTreeMap<PlayerId, u64>,
         pub dead: BTreeSet<PlayerId>,
         /// Raided: how many raiders may be here at once.
         pub raiders: u8,
         pub visitors: BTreeMap<PlayerId, Visitor>,
         /// Value of the goods each raider has put into sacks during this raid.
         pub sacks: BTreeMap<PlayerId, u64>,
+        /// How much of that came from the base and not from an open mine.
+        pub looted: BTreeMap<PlayerId, u64>,
         /// Damage to walls in hundredths of a health point.
         pub walls: BTreeMap<EntityId, u64>,
         pub broken: BTreeSet<EntityId>,
         pub loose: Option<Loose>,
+        pub shut: Option<Shut>,
+        /// Defence tools that raiders have beaten, and until when.
+        pub beaten: BTreeMap<EntityId, u64>,
+        /// When each alarm last went off.
+        pub rang: BTreeMap<EntityId, u64>,
+        /// The raiders' homing stone is used up for this raid.
+        pub homed: bool,
         /// A key part may still leave during this raid.
         pub may_lose: bool,
+    }
+}
+
+impl Visitor {
+    /// Whatever the hands were busy with is broken off.
+    pub fn stop(&mut self) {
+        self.pull = None;
+        self.beating = None;
+        self.homing = None;
+    }
+}
+
+impl Raid {
+    /// Who has the loose key part in their hands.
+    pub fn carrier(&self) -> Option<PlayerId> {
+        match self.loose?.at {
+            At::Hands { player } => Some(player),
+            At::Ground { .. } => None,
+        }
     }
 }
 
@@ -218,7 +297,7 @@ impl Raids {
 
     /// Reads what `write` made, at world time `now`. Damaged bytes never cause a panic or a
     /// raid that doesn't end; noticing all damage is the work of the save file's checksums.
-    pub fn read(rules: &Rules, now: u64, r: &mut Reader) -> Result<Self, Bad> {
+    pub fn read(now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Self {
             next: Wire::get(r)?,
             teams: Wire::get(r)?,
@@ -228,14 +307,14 @@ impl Raids {
             away: Wire::get(r)?,
             bound: Wire::get(r)?,
         };
-        if raids.sound(rules, now) {
+        if raids.sound(now) {
             Ok(raids)
         } else {
             Err(Bad::Value)
         }
     }
 
-    pub(crate) fn sound(&self, rules: &Rules, now: u64) -> bool {
+    pub(crate) fn sound(&self, now: u64) -> bool {
         let mut loose = BTreeSet::new();
         let mut sides = BTreeSet::new();
         let mut visitors = BTreeSet::new();
@@ -244,7 +323,10 @@ impl Raids {
         next && self.raids.values().all(|raid| {
             let raided = raid.side == Side::Raided {};
             let in_hands = match raid.loose.map(|l| l.at) {
-                Some(At::Hands { player }) => raid.visitors.get(&player).is_some_and(|v| v.gone.is_none()),
+                Some(At::Hands { player }) => raid
+                    .visitors
+                    .get(&player)
+                    .is_some_and(|v| v.gone.is_none() && v.pull.is_none() && v.homing.is_none()),
                 _ => true,
             };
             sides.insert((raid.team, raided))
@@ -253,12 +335,19 @@ impl Raids {
                 && raid.visitors.keys().all(|p| visitors.insert(*p) && !raid.dead.contains(p))
                 && raid.visitors.len() <= usize::from(raid.raiders)
                 && raid.loose.is_none_or(|l| loose.insert(l.part.number))
-                && raid.ends <= latest.saturating_add(rules.length)
+                && raid.ends <= latest.saturating_add(LONGEST_RAID)
                 && raid.counted_to <= now
-                && raid.present <= LONGEST_AHEAD
-                && raid.skipped <= LONGEST_AHEAD
+                && raid.present <= LONGEST_RAID
+                && raid.skipped <= LONGEST_RAID
+                && raid.rang.values().all(|at| *at <= now)
+                && raid.shut.is_none_or(|s| s.until <= raid.ends)
+                && raid.beaten.values().all(|until| *until <= raid.ends)
                 && raid.broken.iter().all(|w| raid.walls.contains_key(w))
-                && (raided || (raid.visitors.is_empty() && raid.loose.is_none() && raid.walls.is_empty()))
+                && (raided
+                    || (raid.visitors.is_empty()
+                        && raid.loose.is_none()
+                        && raid.walls.is_empty()
+                        && raid.blows.is_empty()))
                 && (!raided || raid.went.is_empty())
         })
     }

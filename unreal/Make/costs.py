@@ -21,16 +21,20 @@ def place(v, middle=(0.0, 0.0, 0.0)):
     return [round(100 * n, 3) for n in (middle[2] - v[2], middle[0] + v[0], middle[1] + v[1])]
 
 
-def plan(costs, name, made, compare=False):
-    """For one place: the views and trials in the order they are measured. `compare` takes the whole sets instead."""
+def plan(costs, name, made, compare=False, only=()):
+    """For one place: the views and trials in the order they are measured. `compare` takes the whole sets instead,
+    `only` the views with these names."""
     if name not in costs["places"]:
         raise ValueError(f"unknown place {name}; there are {' '.join(costs['places'])}")
     where = costs["places"][name]
     views, middle = where["views"], YARD
     if isinstance(views, str):
         views, middle = json.loads((made / views).read_text("utf-8"))["views"], (0.0, 0.0, 0.0)
+    if unknown := set(only) - {v["name"] for v in views}:
+        raise ValueError(f"unknown views {' '.join(sorted(unknown))}; there are {' '.join(v['name'] for v in views)}")
+    views = [v for v in views if not only or v["name"] in only]
     if compare:
-        return finished(costs, where, views, middle, turns(costs))
+        return {**finished(costs, where, views, middle, turns(costs)), "step": costs["step"]}
     single, trials = False, []
     always = {k: str(v) for k, v in where.get("always", {}).items()}
     for i, trial in enumerate(t for t in costs["trials"] if name in t.get("only", costs["places"])):

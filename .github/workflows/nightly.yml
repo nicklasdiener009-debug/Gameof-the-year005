@@ -9,9 +9,21 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45   # the slow set is getting two dozen real players and three bad lines
+    env:   # as in checks.yml, so that the cache of main fits
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:   # main's own build cache; without it the fast checks take longer than their limit
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py

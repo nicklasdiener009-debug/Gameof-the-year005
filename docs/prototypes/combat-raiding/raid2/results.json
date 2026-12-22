@@ -1,682 +1,682 @@
 {
  "bonus": {
   "teams": 1800,
-  "camping": 0.181,
-  "hopeless": 0.0016666666666666668,
+  "camping": 0.18,
+  "hopeless": 0.002777777777777778,
   "progressPerHour": [
-   0.741,
-   0.917,
+   0.727,
+   0.915,
    1
   ],
   "solo": [
-   0.755,
-   0.927,
+   0.719,
+   0.909,
    1
   ],
   "weak": [
-   0.784,
-   0.95,
+   0.77,
+   0.945,
    1
   ],
   "strong": [
-   0.766,
-   0.905,
-   1.001
+   0.755,
+   0.911,
+   1.002
   ],
   "peaceful": [
-   0.958,
-   0.994,
-   1.001
+   0.951,
+   0.993,
+   1.002
   ],
   "raidHoursPerWeek": [
    0,
-   1.143,
+   1.167,
    4.143
   ],
   "partsLostPerWeek": [
    0,
-   0.071,
-   0.417
+   0.143,
+   0.643
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.077,
-   0.429
+   0.167,
+   0.714
   ],
-  "siteRaidSuccess": 0.349,
-  "lossPerRaidHour": 0.119,
+  "siteRaidSuccess": 0.24,
+  "lossPerRaidHour": 0.17,
   "theftShareOfProgress": [
-   -0.022,
+   -0.031,
    0,
-   0.035
+   0.046
   ],
   "solosTheft": [
    0,
-   0.005,
-   0.027
+   0.012,
+   0.059
   ],
   "weakTheft": [
    -0.015,
-   0,
-   0.029
+   0.001,
+   0.041
   ],
-  "hoursPlayedPerPartLost": 87.7,
-  "matched": 0.634,
-  "good": 0.822,
+  "hoursPlayedPerPartLost": 49.7,
+  "matched": 0.637,
+  "good": 0.819,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 9.63,
-    "matched": 0.76,
-    "good": 0.84
+    "signedPerHour": 9.87,
+    "matched": 0.75,
+    "good": 0.83
    },
    {
     "h": 1,
-    "signedPerHour": 1.85,
-    "matched": 0.42,
-    "good": 0.8
+    "signedPerHour": 1.93,
+    "matched": 0.43,
+    "good": 0.73
    },
    {
     "h": 2,
     "signedPerHour": 1.19,
-    "matched": 0.31,
-    "good": 0.79
+    "matched": 0.29,
+    "good": 0.71
    },
    {
     "h": 3,
-    "signedPerHour": 0.77,
-    "matched": 0.19,
-    "good": 0.63
+    "signedPerHour": 0.74,
+    "matched": 0.2,
+    "good": 0.64
    },
    {
     "h": 4,
-    "signedPerHour": 0.6,
-    "matched": 0.13,
-    "good": 0.82
+    "signedPerHour": 0.61,
+    "matched": 0.18,
+    "good": 0.66
    },
    {
     "h": 5,
-    "signedPerHour": 0.55,
-    "matched": 0.2,
-    "good": 0.81
+    "signedPerHour": 0.57,
+    "matched": 0.18,
+    "good": 0.8
    },
    {
     "h": 6,
-    "signedPerHour": 0.71,
-    "matched": 0.21,
-    "good": 0.73
+    "signedPerHour": 0.8,
+    "matched": 0.24,
+    "good": 0.72
    },
    {
     "h": 7,
-    "signedPerHour": 1.16,
-    "matched": 0.29,
-    "good": 0.78
+    "signedPerHour": 1.18,
+    "matched": 0.28,
+    "good": 0.76
    },
    {
     "h": 8,
-    "signedPerHour": 1.65,
-    "matched": 0.39,
-    "good": 0.73
-   },
-   {
-    "h": 9,
-    "signedPerHour": 2.35,
-    "matched": 0.47,
-    "good": 0.78
-   },
-   {
-    "h": 10,
-    "signedPerHour": 2.91,
-    "matched": 0.51,
-    "good": 0.8
-   },
-   {
-    "h": 11,
-    "signedPerHour": 3.34,
-    "matched": 0.54,
-    "good": 0.81
-   },
-   {
-    "h": 12,
-    "signedPerHour": 3.86,
-    "matched": 0.55,
+    "signedPerHour": 1.69,
+    "matched": 0.4,
     "good": 0.79
    },
    {
-    "h": 13,
-    "signedPerHour": 3.99,
-    "matched": 0.59,
-    "good": 0.81
-   },
-   {
-    "h": 14,
-    "signedPerHour": 4.35,
-    "matched": 0.59,
-    "good": 0.83
-   },
-   {
-    "h": 15,
-    "signedPerHour": 4.79,
-    "matched": 0.62,
+    "h": 9,
+    "signedPerHour": 2.3,
+    "matched": 0.48,
     "good": 0.8
    },
    {
+    "h": 10,
+    "signedPerHour": 2.84,
+    "matched": 0.49,
+    "good": 0.79
+   },
+   {
+    "h": 11,
+    "signedPerHour": 3.27,
+    "matched": 0.53,
+    "good": 0.82
+   },
+   {
+    "h": 12,
+    "signedPerHour": 3.8,
+    "matched": 0.56,
+    "good": 0.8
+   },
+   {
+    "h": 13,
+    "signedPerHour": 4.02,
+    "matched": 0.56,
+    "good": 0.79
+   },
+   {
+    "h": 14,
+    "signedPerHour": 4.33,
+    "matched": 0.58,
+    "good": 0.8
+   },
+   {
+    "h": 15,
+    "signedPerHour": 4.78,
+    "matched": 0.63,
+    "good": 0.82
+   },
+   {
     "h": 16,
-    "signedPerHour": 5.49,
-    "matched": 0.65,
+    "signedPerHour": 5.58,
+    "matched": 0.66,
     "good": 0.81
    },
    {
     "h": 17,
-    "signedPerHour": 6.58,
-    "matched": 0.68,
-    "good": 0.84
+    "signedPerHour": 6.48,
+    "matched": 0.69,
+    "good": 0.83
    },
    {
     "h": 18,
-    "signedPerHour": 7.54,
+    "signedPerHour": 7.58,
     "matched": 0.71,
     "good": 0.83
    },
    {
     "h": 19,
-    "signedPerHour": 8.72,
-    "matched": 0.73,
-    "good": 0.84
+    "signedPerHour": 8.7,
+    "matched": 0.74,
+    "good": 0.82
    },
    {
     "h": 20,
-    "signedPerHour": 9.48,
+    "signedPerHour": 9.52,
     "matched": 0.75,
     "good": 0.84
    },
    {
     "h": 21,
-    "signedPerHour": 9.28,
-    "matched": 0.74,
-    "good": 0.82
+    "signedPerHour": 9.15,
+    "matched": 0.75,
+    "good": 0.83
    },
    {
     "h": 22,
-    "signedPerHour": 5.37,
+    "signedPerHour": 5.18,
     "matched": 0.64,
     "good": 0.83
    },
    {
     "h": 23,
-    "signedPerHour": 1.89,
-    "matched": 0.41,
-    "good": 0.82
+    "signedPerHour": 1.94,
+    "matched": 0.42,
+    "good": 0.76
    }
   ]
  },
  "slowdown": {
   "teams": 1800,
   "camping": 0.11,
-  "hopeless": 0.0005555555555555556,
+  "hopeless": 0.002777777777777778,
   "progressPerHour": [
-   0.722,
-   0.884,
+   0.704,
+   0.882,
    0.949
   ],
   "solo": [
-   0.733,
-   0.89,
-   0.945
+   0.685,
+   0.871,
+   0.942
   ],
   "weak": [
-   0.76,
-   0.906,
-   0.948
+   0.731,
+   0.905,
+   0.95
   ],
   "strong": [
-   0.751,
-   0.886,
-   0.948
+   0.734,
+   0.884,
+   0.953
   ],
   "peaceful": [
-   0.896,
+   0.899,
    0.927,
-   0.957
+   0.958
   ],
   "raidHoursPerWeek": [
    0,
-   1.308,
+   1.286,
    4.214
   ],
   "partsLostPerWeek": [
    0,
-   0.071,
-   0.429
+   0.143,
+   0.643
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.077,
-   0.429
+   0.154,
+   0.643
   ],
-  "siteRaidSuccess": 0.334,
-  "lossPerRaidHour": 0.119,
+  "siteRaidSuccess": 0.231,
+  "lossPerRaidHour": 0.156,
   "theftShareOfProgress": [
-   -0.022,
+   -0.03,
    0,
-   0.035
+   0.046
   ],
   "solosTheft": [
-   0,
-   0.004,
-   0.023
+   -0.001,
+   0.013,
+   0.053
   ],
   "weakTheft": [
    -0.017,
-   0,
-   0.031
+   0.002,
+   0.039
   ],
-  "hoursPlayedPerPartLost": 89,
-  "matched": 0.642,
-  "good": 0.824,
+  "hoursPlayedPerPartLost": 49.5,
+  "matched": 0.643,
+  "good": 0.83,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 10.21,
+    "signedPerHour": 10.2,
     "matched": 0.76,
-    "good": 0.84
+    "good": 0.85
    },
    {
     "h": 1,
-    "signedPerHour": 1.89,
+    "signedPerHour": 2.01,
     "matched": 0.41,
-    "good": 0.8
+    "good": 0.79
    },
    {
     "h": 2,
-    "signedPerHour": 1.21,
-    "matched": 0.27,
-    "good": 0.78
-   },
-   {
-    "h": 3,
-    "signedPerHour": 0.77,
-    "matched": 0.19,
+    "signedPerHour": 1.22,
+    "matched": 0.32,
     "good": 0.77
    },
    {
+    "h": 3,
+    "signedPerHour": 0.82,
+    "matched": 0.23,
+    "good": 0.83
+   },
+   {
     "h": 4,
-    "signedPerHour": 0.62,
-    "matched": 0.22,
-    "good": 0.78
+    "signedPerHour": 0.58,
+    "matched": 0.16,
+    "good": 0.79
    },
    {
     "h": 5,
-    "signedPerHour": 0.62,
-    "matched": 0.2,
-    "good": 0.81
+    "signedPerHour": 0.58,
+    "matched": 0.18,
+    "good": 0.65
    },
    {
     "h": 6,
-    "signedPerHour": 0.84,
-    "matched": 0.24,
-    "good": 0.83
+    "signedPerHour": 0.79,
+    "matched": 0.21,
+    "good": 0.65
    },
    {
     "h": 7,
-    "signedPerHour": 1.2,
-    "matched": 0.32,
-    "good": 0.83
+    "signedPerHour": 1.14,
+    "matched": 0.3,
+    "good": 0.76
    },
    {
     "h": 8,
-    "signedPerHour": 1.75,
+    "signedPerHour": 1.82,
     "matched": 0.4,
-    "good": 0.75
+    "good": 0.8
    },
    {
     "h": 9,
-    "signedPerHour": 2.29,
-    "matched": 0.43,
-    "good": 0.8
+    "signedPerHour": 2.31,
+    "matched": 0.45,
+    "good": 0.75
    },
    {
     "h": 10,
     "signedPerHour": 2.97,
-    "matched": 0.5,
-    "good": 0.77
-   },
-   {
-    "h": 11,
-    "signedPerHour": 3.51,
-    "matched": 0.56,
-    "good": 0.82
-   },
-   {
-    "h": 12,
-    "signedPerHour": 3.94,
-    "matched": 0.56,
-    "good": 0.83
-   },
-   {
-    "h": 13,
-    "signedPerHour": 4.24,
-    "matched": 0.58,
-    "good": 0.79
-   },
-   {
-    "h": 14,
-    "signedPerHour": 4.49,
-    "matched": 0.62,
-    "good": 0.8
-   },
-   {
-    "h": 15,
-    "signedPerHour": 4.77,
-    "matched": 0.63,
+    "matched": 0.52,
     "good": 0.81
    },
    {
-    "h": 16,
-    "signedPerHour": 5.87,
-    "matched": 0.65,
+    "h": 11,
+    "signedPerHour": 3.56,
+    "matched": 0.55,
+    "good": 0.81
+   },
+   {
+    "h": 12,
+    "signedPerHour": 3.92,
+    "matched": 0.59,
+    "good": 0.81
+   },
+   {
+    "h": 13,
+    "signedPerHour": 4.17,
+    "matched": 0.6,
+    "good": 0.81
+   },
+   {
+    "h": 14,
+    "signedPerHour": 4.4,
+    "matched": 0.6,
     "good": 0.82
    },
    {
-    "h": 17,
-    "signedPerHour": 6.69,
-    "matched": 0.7,
+    "h": 15,
+    "signedPerHour": 4.85,
+    "matched": 0.61,
+    "good": 0.82
+   },
+   {
+    "h": 16,
+    "signedPerHour": 5.54,
+    "matched": 0.64,
     "good": 0.83
    },
    {
-    "h": 18,
-    "signedPerHour": 7.82,
-    "matched": 0.71,
+    "h": 17,
+    "signedPerHour": 6.72,
+    "matched": 0.68,
     "good": 0.84
    },
    {
+    "h": 18,
+    "signedPerHour": 7.99,
+    "matched": 0.71,
+    "good": 0.85
+   },
+   {
     "h": 19,
-    "signedPerHour": 8.98,
-    "matched": 0.75,
+    "signedPerHour": 9.15,
+    "matched": 0.74,
     "good": 0.84
    },
    {
     "h": 20,
-    "signedPerHour": 9.88,
+    "signedPerHour": 10.23,
     "matched": 0.76,
-    "good": 0.83
+    "good": 0.84
    },
    {
     "h": 21,
-    "signedPerHour": 9.53,
-    "matched": 0.74,
-    "good": 0.83
+    "signedPerHour": 9.67,
+    "matched": 0.75,
+    "good": 0.84
    },
    {
     "h": 22,
-    "signedPerHour": 5.68,
-    "matched": 0.66,
+    "signedPerHour": 5.52,
+    "matched": 0.65,
     "good": 0.82
    },
    {
     "h": 23,
-    "signedPerHour": 2.09,
+    "signedPerHour": 2.06,
     "matched": 0.4,
-    "good": 0.81
+    "good": 0.83
    }
   ]
  },
  "neither": {
   "teams": 1800,
-  "camping": 0.247,
+  "camping": 0.244,
   "hopeless": 0,
   "progressPerHour": [
-   0.732,
-   0.927,
+   0.717,
+   0.922,
    1
   ],
   "solo": [
-   0.75,
-   0.935,
+   0.695,
+   0.922,
    1
   ],
   "weak": [
-   0.777,
-   0.959,
+   0.754,
+   0.958,
    1
   ],
   "strong": [
-   0.766,
+   0.754,
    0.908,
    1
   ],
   "peaceful": [
-   0.968,
-   0.996,
+   0.966,
+   1,
    1
   ],
   "raidHoursPerWeek": [
    0,
-   0.857,
-   3.929
+   0.923,
+   3.923
   ],
   "partsLostPerWeek": [
    0,
-   0,
-   0.357
+   0.077,
+   0.643
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.071,
-   0.385
+   0.154,
+   0.692
   ],
-  "siteRaidSuccess": 0.336,
-  "lossPerRaidHour": 0.124,
+  "siteRaidSuccess": 0.235,
+  "lossPerRaidHour": 0.164,
   "theftShareOfProgress": [
-   -0.022,
+   -0.026,
    0,
-   0.031
+   0.047
   ],
   "solosTheft": [
-   0,
-   0,
-   0.023
+   -0.003,
+   0.007,
+   0.053
   ],
   "weakTheft": [
    -0.016,
    0,
-   0.025
+   0.046
   ],
-  "hoursPlayedPerPartLost": 109.6,
+  "hoursPlayedPerPartLost": 58.1,
   "matched": 0.611,
-  "good": 0.817,
+  "good": 0.816,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 8.54,
+    "signedPerHour": 8.79,
     "matched": 0.73,
     "good": 0.83
    },
    {
     "h": 1,
-    "signedPerHour": 1.68,
-    "matched": 0.39,
-    "good": 0.77
-   },
-   {
-    "h": 2,
-    "signedPerHour": 1.03,
-    "matched": 0.26,
-    "good": 0.77
-   },
-   {
-    "h": 3,
-    "signedPerHour": 0.63,
-    "matched": 0.25,
-    "good": 0.81
-   },
-   {
-    "h": 4,
-    "signedPerHour": 0.5,
-    "matched": 0.14,
-    "good": 0.9
-   },
-   {
-    "h": 5,
-    "signedPerHour": 0.56,
-    "matched": 0.15,
-    "good": 0.84
-   },
-   {
-    "h": 6,
-    "signedPerHour": 0.66,
-    "matched": 0.18,
-    "good": 0.8
-   },
-   {
-    "h": 7,
-    "signedPerHour": 1.03,
-    "matched": 0.26,
-    "good": 0.81
-   },
-   {
-    "h": 8,
-    "signedPerHour": 1.43,
-    "matched": 0.29,
+    "signedPerHour": 1.76,
+    "matched": 0.41,
     "good": 0.76
    },
    {
+    "h": 2,
+    "signedPerHour": 0.98,
+    "matched": 0.27,
+    "good": 0.75
+   },
+   {
+    "h": 3,
+    "signedPerHour": 0.7,
+    "matched": 0.23,
+    "good": 0.68
+   },
+   {
+    "h": 4,
+    "signedPerHour": 0.49,
+    "matched": 0.19,
+    "good": 0.64
+   },
+   {
+    "h": 5,
+    "signedPerHour": 0.5,
+    "matched": 0.18,
+    "good": 0.81
+   },
+   {
+    "h": 6,
+    "signedPerHour": 0.65,
+    "matched": 0.19,
+    "good": 0.81
+   },
+   {
+    "h": 7,
+    "signedPerHour": 1.09,
+    "matched": 0.31,
+    "good": 0.73
+   },
+   {
+    "h": 8,
+    "signedPerHour": 1.56,
+    "matched": 0.35,
+    "good": 0.74
+   },
+   {
     "h": 9,
-    "signedPerHour": 2.05,
-    "matched": 0.41,
-    "good": 0.78
+    "signedPerHour": 2.03,
+    "matched": 0.44,
+    "good": 0.76
    },
    {
     "h": 10,
-    "signedPerHour": 2.62,
-    "matched": 0.46,
+    "signedPerHour": 2.5,
+    "matched": 0.47,
     "good": 0.81
    },
    {
     "h": 11,
-    "signedPerHour": 3.01,
-    "matched": 0.52,
-    "good": 0.8
-   },
-   {
-    "h": 12,
-    "signedPerHour": 3.26,
-    "matched": 0.54,
-    "good": 0.78
-   },
-   {
-    "h": 13,
-    "signedPerHour": 3.53,
-    "matched": 0.55,
-    "good": 0.78
-   },
-   {
-    "h": 14,
-    "signedPerHour": 3.97,
-    "matched": 0.57,
-    "good": 0.82
-   },
-   {
-    "h": 15,
-    "signedPerHour": 4.22,
-    "matched": 0.59,
-    "good": 0.79
-   },
-   {
-    "h": 16,
-    "signedPerHour": 5.08,
-    "matched": 0.63,
+    "signedPerHour": 2.96,
+    "matched": 0.5,
     "good": 0.81
    },
    {
-    "h": 17,
-    "signedPerHour": 5.58,
-    "matched": 0.65,
+    "h": 12,
+    "signedPerHour": 3.37,
+    "matched": 0.56,
+    "good": 0.79
+   },
+   {
+    "h": 13,
+    "signedPerHour": 3.68,
+    "matched": 0.54,
     "good": 0.82
+   },
+   {
+    "h": 14,
+    "signedPerHour": 3.79,
+    "matched": 0.56,
+    "good": 0.79
+   },
+   {
+    "h": 15,
+    "signedPerHour": 4.24,
+    "matched": 0.57,
+    "good": 0.84
+   },
+   {
+    "h": 16,
+    "signedPerHour": 4.91,
+    "matched": 0.63,
+    "good": 0.83
+   },
+   {
+    "h": 17,
+    "signedPerHour": 5.69,
+    "matched": 0.65,
+    "good": 0.8
    },
    {
     "h": 18,
-    "signedPerHour": 6.76,
+    "signedPerHour": 6.8,
     "matched": 0.68,
-    "good": 0.82
+    "good": 0.81
    },
    {
     "h": 19,
-    "signedPerHour": 7.87,
-    "matched": 0.72,
+    "signedPerHour": 7.78,
+    "matched": 0.71,
     "good": 0.83
    },
    {
     "h": 20,
-    "signedPerHour": 8.46,
+    "signedPerHour": 8.44,
+    "matched": 0.73,
+    "good": 0.82
+   },
+   {
+    "h": 21,
+    "signedPerHour": 8.22,
     "matched": 0.73,
     "good": 0.84
    },
    {
-    "h": 21,
-    "signedPerHour": 8.14,
-    "matched": 0.72,
-    "good": 0.85
-   },
-   {
     "h": 22,
-    "signedPerHour": 4.71,
-    "matched": 0.64,
-    "good": 0.78
+    "signedPerHour": 4.79,
+    "matched": 0.61,
+    "good": 0.83
    },
    {
     "h": 23,
-    "signedPerHour": 1.76,
+    "signedPerHour": 1.82,
     "matched": 0.4,
-    "good": 0.77
+    "good": 0.8
    }
   ]
  },
  "bonusNoGoods": {
   "teams": 1800,
-  "camping": 0.179,
+  "camping": 0.175,
   "hopeless": 0,
   "progressPerHour": [
-   0.757,
-   0.92,
+   0.748,
+   0.913,
    1
   ],
   "solo": [
-   0.769,
-   0.931,
+   0.757,
+   0.918,
    1
   ],
   "weak": [
-   0.794,
-   0.955,
+   0.784,
+   0.952,
    1
   ],
   "strong": [
-   0.772,
-   0.912,
+   0.77,
+   0.906,
    1
   ],
   "peaceful": [
-   0.966,
-   0.994,
+   0.957,
+   0.993,
    1.001
   ],
   "raidHoursPerWeek": [
    0,
-   1.214,
+   1.182,
    4.143
   ],
   "partsLostPerWeek": [
    0,
-   0.071,
-   0.429
+   0.143,
+   0.643
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.077,
-   0.429
+   0.214,
+   0.692
   ],
-  "siteRaidSuccess": 0.341,
+  "siteRaidSuccess": 0.238,
   "lossPerRaidHour": 0.001,
   "theftShareOfProgress": [
    0,
@@ -686,619 +686,619 @@
   "solosTheft": [
    0,
    0,
-   0
+   0.001
   ],
   "weakTheft": [
    0,
    0,
    0
   ],
-  "hoursPlayedPerPartLost": 91.3,
-  "matched": 0.634,
-  "good": 0.82,
+  "hoursPlayedPerPartLost": 49.9,
+  "matched": 0.636,
+  "good": 0.826,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 9.69,
-    "matched": 0.75,
-    "good": 0.83
+    "signedPerHour": 9.96,
+    "matched": 0.76,
+    "good": 0.85
    },
    {
     "h": 1,
-    "signedPerHour": 1.97,
-    "matched": 0.41,
-    "good": 0.77
+    "signedPerHour": 1.81,
+    "matched": 0.37,
+    "good": 0.78
    },
    {
     "h": 2,
-    "signedPerHour": 1.21,
-    "matched": 0.27,
-    "good": 0.73
+    "signedPerHour": 1.19,
+    "matched": 0.28,
+    "good": 0.82
    },
    {
     "h": 3,
-    "signedPerHour": 0.78,
-    "matched": 0.24,
+    "signedPerHour": 0.76,
+    "matched": 0.16,
     "good": 0.65
    },
    {
     "h": 4,
-    "signedPerHour": 0.58,
-    "matched": 0.17,
-    "good": 0.72
+    "signedPerHour": 0.55,
+    "matched": 0.18,
+    "good": 0.83
    },
    {
     "h": 5,
-    "signedPerHour": 0.53,
-    "matched": 0.17,
-    "good": 0.81
+    "signedPerHour": 0.56,
+    "matched": 0.15,
+    "good": 0.76
    },
    {
     "h": 6,
-    "signedPerHour": 0.69,
-    "matched": 0.16,
-    "good": 0.69
+    "signedPerHour": 0.77,
+    "matched": 0.22,
+    "good": 0.78
    },
    {
     "h": 7,
-    "signedPerHour": 1.07,
-    "matched": 0.26,
+    "signedPerHour": 1.13,
+    "matched": 0.27,
     "good": 0.8
    },
    {
     "h": 8,
-    "signedPerHour": 1.66,
-    "matched": 0.36,
-    "good": 0.81
+    "signedPerHour": 1.64,
+    "matched": 0.41,
+    "good": 0.77
    },
    {
     "h": 9,
-    "signedPerHour": 2.29,
-    "matched": 0.45,
-    "good": 0.76
+    "signedPerHour": 2.39,
+    "matched": 0.47,
+    "good": 0.78
    },
    {
     "h": 10,
     "signedPerHour": 2.85,
-    "matched": 0.49,
-    "good": 0.74
-   },
-   {
-    "h": 11,
-    "signedPerHour": 3.41,
-    "matched": 0.54,
-    "good": 0.82
-   },
-   {
-    "h": 12,
-    "signedPerHour": 3.97,
-    "matched": 0.58,
+    "matched": 0.5,
     "good": 0.8
    },
    {
+    "h": 11,
+    "signedPerHour": 3.28,
+    "matched": 0.53,
+    "good": 0.81
+   },
+   {
+    "h": 12,
+    "signedPerHour": 3.73,
+    "matched": 0.56,
+    "good": 0.83
+   },
+   {
     "h": 13,
-    "signedPerHour": 3.9,
-    "matched": 0.57,
+    "signedPerHour": 4.14,
+    "matched": 0.6,
     "good": 0.82
    },
    {
     "h": 14,
-    "signedPerHour": 4.17,
-    "matched": 0.58,
+    "signedPerHour": 4.23,
+    "matched": 0.61,
     "good": 0.82
    },
    {
     "h": 15,
-    "signedPerHour": 4.85,
-    "matched": 0.63,
-    "good": 0.8
+    "signedPerHour": 4.63,
+    "matched": 0.61,
+    "good": 0.83
    },
    {
     "h": 16,
-    "signedPerHour": 5.58,
-    "matched": 0.64,
-    "good": 0.8
+    "signedPerHour": 5.47,
+    "matched": 0.65,
+    "good": 0.82
    },
    {
     "h": 17,
-    "signedPerHour": 6.36,
+    "signedPerHour": 6.52,
     "matched": 0.68,
-    "good": 0.83
+    "good": 0.82
    },
    {
     "h": 18,
-    "signedPerHour": 7.72,
-    "matched": 0.72,
-    "good": 0.83
+    "signedPerHour": 7.59,
+    "matched": 0.71,
+    "good": 0.82
    },
    {
     "h": 19,
-    "signedPerHour": 8.78,
+    "signedPerHour": 8.95,
     "matched": 0.74,
     "good": 0.84
    },
    {
     "h": 20,
-    "signedPerHour": 9.45,
-    "matched": 0.76,
-    "good": 0.82
+    "signedPerHour": 9.71,
+    "matched": 0.74,
+    "good": 0.84
    },
    {
     "h": 21,
-    "signedPerHour": 9.34,
+    "signedPerHour": 9.31,
     "matched": 0.74,
     "good": 0.84
    },
    {
     "h": 22,
-    "signedPerHour": 5.31,
-    "matched": 0.64,
-    "good": 0.83
+    "signedPerHour": 5.5,
+    "matched": 0.65,
+    "good": 0.82
    },
    {
     "h": 23,
-    "signedPerHour": 1.88,
-    "matched": 0.38,
-    "good": 0.74
+    "signedPerHour": 1.9,
+    "matched": 0.39,
+    "good": 0.78
    }
   ]
  },
  "slowdownHeavy": {
   "teams": 1800,
-  "camping": 0.058,
-  "hopeless": 0.0005555555555555556,
+  "camping": 0.049,
+  "hopeless": 0.0033333333333333335,
   "progressPerHour": [
-   0.709,
-   0.874,
+   0.7,
+   0.87,
    0.937
   ],
   "solo": [
-   0.73,
-   0.878,
-   0.931
+   0.696,
+   0.862,
+   0.924
   ],
   "weak": [
-   0.752,
-   0.884,
-   0.934
+   0.739,
+   0.88,
+   0.938
   ],
   "strong": [
-   0.738,
-   0.875,
-   0.939
+   0.729,
+   0.871,
+   0.938
   ],
   "peaceful": [
-   0.87,
-   0.901,
-   0.944
+   0.868,
+   0.9,
+   0.942
   ],
   "raidHoursPerWeek": [
-   0.077,
-   1.429,
-   4.286
+   0.083,
+   1.5,
+   4.214
   ],
   "partsLostPerWeek": [
    0,
-   0.077,
-   0.429
+   0.154,
+   0.643
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.077,
-   0.429
+   0.167,
+   0.643
   ],
-  "siteRaidSuccess": 0.338,
-  "lossPerRaidHour": 0.121,
+  "siteRaidSuccess": 0.227,
+  "lossPerRaidHour": 0.157,
   "theftShareOfProgress": [
-   -0.025,
+   -0.03,
    0.001,
-   0.036
+   0.047
   ],
   "solosTheft": [
-   0,
-   0.006,
-   0.031
+   -0.001,
+   0.015,
+   0.054
   ],
   "weakTheft": [
-   -0.016,
-   0.001,
-   0.035
+   -0.019,
+   0.004,
+   0.042
   ],
-  "hoursPlayedPerPartLost": 81.4,
+  "hoursPlayedPerPartLost": 46,
   "matched": 0.654,
-  "good": 0.823,
+  "good": 0.822,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 10.84,
+    "signedPerHour": 10.86,
     "matched": 0.77,
     "good": 0.84
    },
    {
     "h": 1,
-    "signedPerHour": 2.03,
-    "matched": 0.42,
-    "good": 0.79
+    "signedPerHour": 2.18,
+    "matched": 0.44,
+    "good": 0.76
    },
    {
     "h": 2,
-    "signedPerHour": 1.41,
-    "matched": 0.34,
+    "signedPerHour": 1.29,
+    "matched": 0.29,
     "good": 0.77
    },
    {
     "h": 3,
     "signedPerHour": 0.85,
     "matched": 0.21,
-    "good": 0.81
+    "good": 0.66
    },
    {
     "h": 4,
-    "signedPerHour": 0.6,
-    "matched": 0.21,
-    "good": 0.73
+    "signedPerHour": 0.62,
+    "matched": 0.17,
+    "good": 0.71
    },
    {
     "h": 5,
-    "signedPerHour": 0.62,
+    "signedPerHour": 0.64,
     "matched": 0.19,
-    "good": 0.76
-   },
-   {
-    "h": 6,
-    "signedPerHour": 0.78,
-    "matched": 0.24,
-    "good": 0.8
-   },
-   {
-    "h": 7,
-    "signedPerHour": 1.26,
-    "matched": 0.29,
     "good": 0.73
    },
    {
+    "h": 6,
+    "signedPerHour": 0.77,
+    "matched": 0.21,
+    "good": 0.85
+   },
+   {
+    "h": 7,
+    "signedPerHour": 1.16,
+    "matched": 0.29,
+    "good": 0.77
+   },
+   {
     "h": 8,
-    "signedPerHour": 1.78,
-    "matched": 0.37,
-    "good": 0.8
+    "signedPerHour": 1.81,
+    "matched": 0.36,
+    "good": 0.74
    },
    {
     "h": 9,
-    "signedPerHour": 2.65,
-    "matched": 0.48,
-    "good": 0.82
+    "signedPerHour": 2.52,
+    "matched": 0.49,
+    "good": 0.79
    },
    {
     "h": 10,
     "signedPerHour": 3.21,
-    "matched": 0.52,
-    "good": 0.8
+    "matched": 0.53,
+    "good": 0.81
    },
    {
     "h": 11,
-    "signedPerHour": 3.68,
-    "matched": 0.57,
-    "good": 0.79
+    "signedPerHour": 3.76,
+    "matched": 0.55,
+    "good": 0.8
    },
    {
     "h": 12,
-    "signedPerHour": 4.2,
+    "signedPerHour": 4.12,
     "matched": 0.57,
     "good": 0.8
    },
    {
     "h": 13,
-    "signedPerHour": 4.44,
-    "matched": 0.6,
-    "good": 0.82
+    "signedPerHour": 4.38,
+    "matched": 0.59,
+    "good": 0.81
    },
    {
     "h": 14,
-    "signedPerHour": 4.72,
-    "matched": 0.61,
+    "signedPerHour": 4.69,
+    "matched": 0.6,
     "good": 0.79
    },
    {
     "h": 15,
-    "signedPerHour": 5.4,
-    "matched": 0.63,
-    "good": 0.82
-   },
-   {
-    "h": 16,
-    "signedPerHour": 6.21,
-    "matched": 0.67,
+    "signedPerHour": 5.3,
+    "matched": 0.65,
     "good": 0.81
    },
    {
+    "h": 16,
+    "signedPerHour": 5.94,
+    "matched": 0.67,
+    "good": 0.82
+   },
+   {
     "h": 17,
-    "signedPerHour": 7.4,
+    "signedPerHour": 7.39,
     "matched": 0.71,
     "good": 0.83
    },
    {
     "h": 18,
-    "signedPerHour": 8.2,
-    "matched": 0.72,
+    "signedPerHour": 8.55,
+    "matched": 0.73,
     "good": 0.83
    },
    {
     "h": 19,
-    "signedPerHour": 9.68,
-    "matched": 0.76,
+    "signedPerHour": 9.69,
+    "matched": 0.75,
     "good": 0.83
    },
    {
     "h": 20,
-    "signedPerHour": 10.62,
+    "signedPerHour": 10.84,
     "matched": 0.77,
-    "good": 0.83
+    "good": 0.85
    },
    {
     "h": 21,
-    "signedPerHour": 10.21,
-    "matched": 0.77,
-    "good": 0.84
+    "signedPerHour": 10.55,
+    "matched": 0.76,
+    "good": 0.82
    },
    {
     "h": 22,
-    "signedPerHour": 5.95,
-    "matched": 0.66,
+    "signedPerHour": 5.87,
+    "matched": 0.67,
     "good": 0.83
    },
    {
     "h": 23,
-    "signedPerHour": 2.13,
-    "matched": 0.44,
-    "good": 0.75
+    "signedPerHour": 2.19,
+    "matched": 0.42,
+    "good": 0.77
    }
   ]
  },
  "bonusHeavy": {
   "teams": 1800,
-  "camping": 0.126,
-  "hopeless": 0,
+  "camping": 0.128,
+  "hopeless": 0.0011111111111111111,
   "progressPerHour": [
-   0.748,
-   0.92,
+   0.733,
+   0.913,
    1
   ],
   "solo": [
-   0.77,
-   0.921,
+   0.724,
+   0.912,
    1
   ],
   "weak": [
-   0.785,
-   0.949,
+   0.769,
+   0.945,
    1
   ],
   "strong": [
-   0.776,
-   0.92,
-   1
+   0.769,
+   0.914,
+   1.001
   ],
   "peaceful": [
-   0.952,
-   0.993,
-   1.003
+   0.945,
+   0.992,
+   1.004
   ],
   "raidHoursPerWeek": [
    0,
    1.385,
-   4.286
+   4.214
   ],
   "partsLostPerWeek": [
    0,
-   0.071,
-   0.429
+   0.154,
+   0.714
   ],
   "partsLostPerWeekOfThoseWhoRaid": [
    0,
-   0.077,
-   0.462
+   0.214,
+   0.714
   ],
-  "siteRaidSuccess": 0.348,
-  "lossPerRaidHour": 0.119,
+  "siteRaidSuccess": 0.236,
+  "lossPerRaidHour": 0.166,
   "theftShareOfProgress": [
-   -0.023,
-   0,
-   0.036
+   -0.031,
+   0.001,
+   0.047
   ],
   "solosTheft": [
    0,
-   0.005,
-   0.028
+   0.014,
+   0.053
   ],
   "weakTheft": [
-   -0.015,
+   -0.017,
    0.001,
-   0.034
+   0.05
   ],
-  "hoursPlayedPerPartLost": 82.8,
-  "matched": 0.647,
-  "good": 0.82,
+  "hoursPlayedPerPartLost": 46.2,
+  "matched": 0.646,
+  "good": 0.817,
   "hrs": [
    {
     "h": 0,
-    "signedPerHour": 10.67,
-    "matched": 0.76,
-    "good": 0.84
+    "signedPerHour": 10.41,
+    "matched": 0.77,
+    "good": 0.85
    },
    {
     "h": 1,
-    "signedPerHour": 1.97,
-    "matched": 0.42,
-    "good": 0.78
+    "signedPerHour": 2.02,
+    "matched": 0.43,
+    "good": 0.76
    },
    {
     "h": 2,
-    "signedPerHour": 1.23,
-    "matched": 0.29,
-    "good": 0.86
+    "signedPerHour": 1.24,
+    "matched": 0.3,
+    "good": 0.7
    },
    {
     "h": 3,
-    "signedPerHour": 0.84,
-    "matched": 0.21,
-    "good": 0.62
-   },
-   {
-    "h": 4,
-    "signedPerHour": 0.57,
-    "matched": 0.17,
-    "good": 0.75
-   },
-   {
-    "h": 5,
-    "signedPerHour": 0.63,
-    "matched": 0.18,
-    "good": 0.79
-   },
-   {
-    "h": 6,
-    "signedPerHour": 0.8,
-    "matched": 0.25,
-    "good": 0.75
-   },
-   {
-    "h": 7,
-    "signedPerHour": 1.19,
-    "matched": 0.32,
-    "good": 0.81
-   },
-   {
-    "h": 8,
-    "signedPerHour": 1.85,
-    "matched": 0.4,
-    "good": 0.84
-   },
-   {
-    "h": 9,
-    "signedPerHour": 2.47,
-    "matched": 0.5,
-    "good": 0.77
-   },
-   {
-    "h": 10,
-    "signedPerHour": 3.08,
-    "matched": 0.51,
-    "good": 0.78
-   },
-   {
-    "h": 11,
-    "signedPerHour": 3.59,
-    "matched": 0.56,
-    "good": 0.77
-   },
-   {
-    "h": 12,
-    "signedPerHour": 4,
-    "matched": 0.56,
-    "good": 0.8
-   },
-   {
-    "h": 13,
-    "signedPerHour": 4.37,
-    "matched": 0.59,
-    "good": 0.79
-   },
-   {
-    "h": 14,
-    "signedPerHour": 4.67,
-    "matched": 0.62,
-    "good": 0.82
-   },
-   {
-    "h": 15,
-    "signedPerHour": 5,
-    "matched": 0.62,
+    "signedPerHour": 0.75,
+    "matched": 0.24,
     "good": 0.83
    },
    {
+    "h": 4,
+    "signedPerHour": 0.58,
+    "matched": 0.14,
+    "good": 0.79
+   },
+   {
+    "h": 5,
+    "signedPerHour": 0.61,
+    "matched": 0.17,
+    "good": 0.7
+   },
+   {
+    "h": 6,
+    "signedPerHour": 0.79,
+    "matched": 0.22,
+    "good": 0.71
+   },
+   {
+    "h": 7,
+    "signedPerHour": 1.17,
+    "matched": 0.32,
+    "good": 0.7
+   },
+   {
+    "h": 8,
+    "signedPerHour": 1.84,
+    "matched": 0.41,
+    "good": 0.7
+   },
+   {
+    "h": 9,
+    "signedPerHour": 2.48,
+    "matched": 0.47,
+    "good": 0.82
+   },
+   {
+    "h": 10,
+    "signedPerHour": 3.07,
+    "matched": 0.51,
+    "good": 0.8
+   },
+   {
+    "h": 11,
+    "signedPerHour": 3.62,
+    "matched": 0.54,
+    "good": 0.81
+   },
+   {
+    "h": 12,
+    "signedPerHour": 3.98,
+    "matched": 0.56,
+    "good": 0.79
+   },
+   {
+    "h": 13,
+    "signedPerHour": 4.33,
+    "matched": 0.59,
+    "good": 0.82
+   },
+   {
+    "h": 14,
+    "signedPerHour": 4.6,
+    "matched": 0.59,
+    "good": 0.81
+   },
+   {
+    "h": 15,
+    "signedPerHour": 5.18,
+    "matched": 0.63,
+    "good": 0.79
+   },
+   {
     "h": 16,
-    "signedPerHour": 5.69,
-    "matched": 0.66,
+    "signedPerHour": 6.14,
+    "matched": 0.67,
     "good": 0.82
    },
    {
     "h": 17,
-    "signedPerHour": 7.01,
+    "signedPerHour": 6.94,
     "matched": 0.69,
-    "good": 0.82
+    "good": 0.83
    },
    {
     "h": 18,
-    "signedPerHour": 8.21,
+    "signedPerHour": 8.29,
     "matched": 0.72,
     "good": 0.82
    },
    {
     "h": 19,
-    "signedPerHour": 9.23,
-    "matched": 0.73,
-    "good": 0.84
+    "signedPerHour": 9.6,
+    "matched": 0.75,
+    "good": 0.82
    },
    {
     "h": 20,
-    "signedPerHour": 10.31,
+    "signedPerHour": 10.13,
+    "matched": 0.76,
+    "good": 0.82
+   },
+   {
+    "h": 21,
+    "signedPerHour": 9.64,
     "matched": 0.76,
     "good": 0.83
    },
    {
-    "h": 21,
-    "signedPerHour": 9.97,
-    "matched": 0.75,
-    "good": 0.84
-   },
-   {
     "h": 22,
-    "signedPerHour": 5.72,
-    "matched": 0.66,
-    "good": 0.83
+    "signedPerHour": 5.66,
+    "matched": 0.65,
+    "good": 0.82
    },
    {
     "h": 23,
-    "signedPerHour": 2.15,
-    "matched": 0.42,
-    "good": 0.76
+    "signedPerHour": 2.04,
+    "matched": 0.38,
+    "good": 0.8
    }
   ]
  },
  "population": {
   "25": {
-   "matched": 0.115,
-   "good": 0.73,
+   "matched": 0.105,
+   "good": 0.736,
    "hrs": [
     {
      "h": 0,
-     "signedPerHour": 0.75,
-     "matched": 0.17,
-     "good": 0.8
+     "signedPerHour": 0.77,
+     "matched": 0.15,
+     "good": 0.66
     },
     {
      "h": 1,
-     "signedPerHour": 0.18,
-     "matched": 0.07,
-     "good": 0.67
+     "signedPerHour": 0.17,
+     "matched": 0.05,
+     "good": 0.75
     },
     {
      "h": 2,
-     "signedPerHour": 0.09,
-     "matched": 0.07,
-     "good": 1
+     "signedPerHour": 0.1,
+     "matched": 0.08,
+     "good": 0.25
     },
     {
      "h": 3,
-     "signedPerHour": 0.07,
-     "matched": 0.03,
-     "good": 1
+     "signedPerHour": 0.06,
+     "matched": 0,
+     "good": 0
     },
     {
      "h": 4,
      "signedPerHour": 0.04,
-     "matched": 0.05,
-     "good": 1
+     "matched": 0,
+     "good": 0
     },
     {
      "h": 5,
@@ -1308,1011 +1308,1011 @@
     },
     {
      "h": 6,
-     "signedPerHour": 0.07,
+     "signedPerHour": 0.06,
+     "matched": 0,
+     "good": 0
+    },
+    {
+     "h": 7,
+     "signedPerHour": 0.09,
+     "matched": 0.07,
+     "good": 0.33
+    },
+    {
+     "h": 8,
+     "signedPerHour": 0.14,
      "matched": 0.03,
      "good": 1
     },
     {
-     "h": 7,
-     "signedPerHour": 0.08,
-     "matched": 0.02,
-     "good": 0
-    },
-    {
-     "h": 8,
-     "signedPerHour": 0.13,
-     "matched": 0.05,
-     "good": 0.33
-    },
-    {
      "h": 9,
-     "signedPerHour": 0.22,
-     "matched": 0.02,
+     "signedPerHour": 0.19,
+     "matched": 0.04,
      "good": 1
     },
     {
      "h": 10,
-     "signedPerHour": 0.25,
-     "matched": 0.06,
-     "good": 0.57
+     "signedPerHour": 0.23,
+     "matched": 0.04,
+     "good": 0.4
     },
     {
      "h": 11,
-     "signedPerHour": 0.29,
-     "matched": 0.08,
-     "good": 0.64
+     "signedPerHour": 0.28,
+     "matched": 0.06,
+     "good": 0.76
     },
     {
      "h": 12,
-     "signedPerHour": 0.32,
-     "matched": 0.07,
-     "good": 0.73
+     "signedPerHour": 0.33,
+     "matched": 0.06,
+     "good": 0.7
     },
     {
      "h": 13,
-     "signedPerHour": 0.35,
+     "signedPerHour": 0.37,
      "matched": 0.09,
-     "good": 0.69
+     "good": 0.75
     },
     {
      "h": 14,
-     "signedPerHour": 0.35,
-     "matched": 0.07,
-     "good": 0.85
+     "signedPerHour": 0.39,
+     "matched": 0.13,
+     "good": 0.8
     },
     {
      "h": 15,
      "signedPerHour": 0.41,
-     "matched": 0.09,
-     "good": 0.68
-    },
-    {
-     "h": 16,
-     "signedPerHour": 0.43,
      "matched": 0.08,
-     "good": 0.82
-    },
-    {
-     "h": 17,
-     "signedPerHour": 0.5,
-     "matched": 0.12,
-     "good": 0.73
-    },
-    {
-     "h": 18,
-     "signedPerHour": 0.64,
-     "matched": 0.12,
-     "good": 0.66
-    },
-    {
-     "h": 19,
-     "signedPerHour": 0.74,
-     "matched": 0.17,
      "good": 0.71
     },
     {
+     "h": 16,
+     "signedPerHour": 0.48,
+     "matched": 0.11,
+     "good": 0.69
+    },
+    {
+     "h": 17,
+     "signedPerHour": 0.53,
+     "matched": 0.11,
+     "good": 0.79
+    },
+    {
+     "h": 18,
+     "signedPerHour": 0.66,
+     "matched": 0.11,
+     "good": 0.74
+    },
+    {
+     "h": 19,
+     "signedPerHour": 0.75,
+     "matched": 0.12,
+     "good": 0.74
+    },
+    {
      "h": 20,
-     "signedPerHour": 0.8,
-     "matched": 0.16,
-     "good": 0.78
+     "signedPerHour": 0.79,
+     "matched": 0.15,
+     "good": 0.79
     },
     {
      "h": 21,
-     "signedPerHour": 0.86,
-     "matched": 0.18,
-     "good": 0.66
+     "signedPerHour": 0.84,
+     "matched": 0.15,
+     "good": 0.74
     },
     {
      "h": 22,
-     "signedPerHour": 0.44,
-     "matched": 0.11,
-     "good": 0.88
+     "signedPerHour": 0.46,
+     "matched": 0.08,
+     "good": 0.89
     },
     {
      "h": 23,
-     "signedPerHour": 0.2,
+     "signedPerHour": 0.18,
      "matched": 0.04,
      "good": 0.5
     }
    ]
   },
   "50": {
-   "matched": 0.201,
-   "good": 0.76,
+   "matched": 0.2,
+   "good": 0.793,
    "hrs": [
     {
      "h": 0,
-     "signedPerHour": 1.64,
-     "matched": 0.29,
-     "good": 0.7
+     "signedPerHour": 1.61,
+     "matched": 0.25,
+     "good": 0.75
     },
     {
      "h": 1,
-     "signedPerHour": 0.29,
-     "matched": 0.04,
+     "signedPerHour": 0.37,
+     "matched": 0.06,
      "good": 0.33
     },
     {
      "h": 2,
-     "signedPerHour": 0.21,
-     "matched": 0.02,
-     "good": 0
+     "signedPerHour": 0.23,
+     "matched": 0.03,
+     "good": 1
     },
     {
      "h": 3,
-     "signedPerHour": 0.11,
-     "matched": 0.07,
+     "signedPerHour": 0.13,
+     "matched": 0.03,
      "good": 1
     },
     {
      "h": 4,
-     "signedPerHour": 0.09,
-     "matched": 0,
-     "good": 0
-    },
-    {
-     "h": 5,
      "signedPerHour": 0.1,
      "matched": 0,
      "good": 0
     },
     {
-     "h": 6,
-     "signedPerHour": 0.15,
+     "h": 5,
+     "signedPerHour": 0.09,
      "matched": 0,
      "good": 0
     },
     {
+     "h": 6,
+     "signedPerHour": 0.13,
+     "matched": 0.03,
+     "good": 1
+    },
+    {
      "h": 7,
-     "signedPerHour": 0.2,
-     "matched": 0.08,
-     "good": 0.5
-    },
-    {
-     "h": 8,
-     "signedPerHour": 0.26,
-     "matched": 0.06,
-     "good": 0.75
-    },
-    {
-     "h": 9,
-     "signedPerHour": 0.41,
-     "matched": 0.1,
-     "good": 0.7
-    },
-    {
-     "h": 10,
-     "signedPerHour": 0.49,
-     "matched": 0.12,
-     "good": 0.87
-    },
-    {
-     "h": 11,
-     "signedPerHour": 0.56,
-     "matched": 0.13,
-     "good": 0.89
-    },
-    {
-     "h": 12,
-     "signedPerHour": 0.68,
-     "matched": 0.19,
-     "good": 0.88
-    },
-    {
-     "h": 13,
-     "signedPerHour": 0.72,
-     "matched": 0.16,
-     "good": 0.75
-    },
-    {
-     "h": 14,
-     "signedPerHour": 0.74,
-     "matched": 0.16,
-     "good": 0.8
-    },
-    {
-     "h": 15,
-     "signedPerHour": 0.84,
-     "matched": 0.2,
-     "good": 0.81
-    },
-    {
-     "h": 16,
-     "signedPerHour": 0.97,
-     "matched": 0.18,
-     "good": 0.79
-    },
-    {
-     "h": 17,
-     "signedPerHour": 1.06,
-     "matched": 0.23,
-     "good": 0.72
-    },
-    {
-     "h": 18,
-     "signedPerHour": 1.3,
-     "matched": 0.23,
-     "good": 0.74
-    },
-    {
-     "h": 19,
-     "signedPerHour": 1.48,
-     "matched": 0.26,
-     "good": 0.77
-    },
-    {
-     "h": 20,
-     "signedPerHour": 1.56,
-     "matched": 0.25,
-     "good": 0.83
-    },
-    {
-     "h": 21,
-     "signedPerHour": 1.62,
-     "matched": 0.26,
-     "good": 0.71
-    },
-    {
-     "h": 22,
-     "signedPerHour": 0.89,
-     "matched": 0.19,
-     "good": 0.74
-    },
-    {
-     "h": 23,
-     "signedPerHour": 0.35,
-     "matched": 0.09,
-     "good": 0.75
-    }
-   ]
-  },
-  "100": {
-   "matched": 0.299,
-   "good": 0.778,
-   "hrs": [
-    {
-     "h": 0,
-     "signedPerHour": 3.02,
-     "matched": 0.38,
-     "good": 0.81
-    },
-    {
-     "h": 1,
-     "signedPerHour": 0.55,
-     "matched": 0.13,
-     "good": 0.56
-    },
-    {
-     "h": 2,
-     "signedPerHour": 0.35,
+     "signedPerHour": 0.18,
      "matched": 0.07,
      "good": 1
     },
     {
+     "h": 8,
+     "signedPerHour": 0.31,
+     "matched": 0.09,
+     "good": 0.86
+    },
+    {
+     "h": 9,
+     "signedPerHour": 0.38,
+     "matched": 0.14,
+     "good": 0.54
+    },
+    {
+     "h": 10,
+     "signedPerHour": 0.44,
+     "matched": 0.08,
+     "good": 0.78
+    },
+    {
+     "h": 11,
+     "signedPerHour": 0.51,
+     "matched": 0.11,
+     "good": 0.86
+    },
+    {
+     "h": 12,
+     "signedPerHour": 0.64,
+     "matched": 0.17,
+     "good": 0.85
+    },
+    {
+     "h": 13,
+     "signedPerHour": 0.64,
+     "matched": 0.12,
+     "good": 0.68
+    },
+    {
+     "h": 14,
+     "signedPerHour": 0.75,
+     "matched": 0.17,
+     "good": 0.81
+    },
+    {
+     "h": 15,
+     "signedPerHour": 0.81,
+     "matched": 0.14,
+     "good": 0.79
+    },
+    {
+     "h": 16,
+     "signedPerHour": 0.89,
+     "matched": 0.2,
+     "good": 0.82
+    },
+    {
+     "h": 17,
+     "signedPerHour": 1.08,
+     "matched": 0.21,
+     "good": 0.79
+    },
+    {
+     "h": 18,
+     "signedPerHour": 1.29,
+     "matched": 0.25,
+     "good": 0.85
+    },
+    {
+     "h": 19,
+     "signedPerHour": 1.44,
+     "matched": 0.26,
+     "good": 0.79
+    },
+    {
+     "h": 20,
+     "signedPerHour": 1.78,
+     "matched": 0.3,
+     "good": 0.81
+    },
+    {
+     "h": 21,
+     "signedPerHour": 1.55,
+     "matched": 0.26,
+     "good": 0.77
+    },
+    {
+     "h": 22,
+     "signedPerHour": 0.92,
+     "matched": 0.2,
+     "good": 0.8
+    },
+    {
+     "h": 23,
+     "signedPerHour": 0.32,
+     "matched": 0.11,
+     "good": 0.89
+    }
+   ]
+  },
+  "100": {
+   "matched": 0.31,
+   "good": 0.789,
+   "hrs": [
+    {
+     "h": 0,
+     "signedPerHour": 3.12,
+     "matched": 0.43,
+     "good": 0.82
+    },
+    {
+     "h": 1,
+     "signedPerHour": 0.63,
+     "matched": 0.13,
+     "good": 0.9
+    },
+    {
+     "h": 2,
+     "signedPerHour": 0.36,
+     "matched": 0.02,
+     "good": 1
+    },
+    {
      "h": 3,
-     "signedPerHour": 0.25,
-     "matched": 0.06,
-     "good": 0.5
+     "signedPerHour": 0.29,
+     "matched": 0.08,
+     "good": 1
     },
     {
      "h": 4,
      "signedPerHour": 0.17,
      "matched": 0.05,
-     "good": 0
+     "good": 1
     },
     {
      "h": 5,
-     "signedPerHour": 0.19,
+     "signedPerHour": 0.2,
      "matched": 0,
      "good": 0
     },
     {
      "h": 6,
-     "signedPerHour": 0.2,
-     "matched": 0.04,
-     "good": 0
+     "signedPerHour": 0.26,
+     "matched": 0.03,
+     "good": 1
     },
     {
      "h": 7,
-     "signedPerHour": 0.39,
-     "matched": 0.06,
-     "good": 0.67
+     "signedPerHour": 0.36,
+     "matched": 0.04,
+     "good": 1
     },
     {
      "h": 8,
      "signedPerHour": 0.59,
-     "matched": 0.15,
-     "good": 0.45
-    },
-    {
-     "h": 9,
-     "signedPerHour": 0.69,
-     "matched": 0.15,
-     "good": 0.62
-    },
-    {
-     "h": 10,
-     "signedPerHour": 0.96,
-     "matched": 0.16,
-     "good": 0.79
-    },
-    {
-     "h": 11,
-     "signedPerHour": 1.12,
-     "matched": 0.19,
-     "good": 0.92
-    },
-    {
-     "h": 12,
-     "signedPerHour": 1.36,
-     "matched": 0.2,
-     "good": 0.77
-    },
-    {
-     "h": 13,
-     "signedPerHour": 1.34,
-     "matched": 0.21,
-     "good": 0.74
-    },
-    {
-     "h": 14,
-     "signedPerHour": 1.5,
-     "matched": 0.24,
-     "good": 0.71
-    },
-    {
-     "h": 15,
-     "signedPerHour": 1.62,
-     "matched": 0.28,
-     "good": 0.75
-    },
-    {
-     "h": 16,
-     "signedPerHour": 1.83,
-     "matched": 0.29,
-     "good": 0.79
-    },
-    {
-     "h": 17,
-     "signedPerHour": 2.26,
-     "matched": 0.36,
-     "good": 0.79
-    },
-    {
-     "h": 18,
-     "signedPerHour": 2.61,
-     "matched": 0.38,
-     "good": 0.77
-    },
-    {
-     "h": 19,
-     "signedPerHour": 2.84,
-     "matched": 0.36,
-     "good": 0.76
-    },
-    {
-     "h": 20,
-     "signedPerHour": 3.08,
-     "matched": 0.39,
-     "good": 0.79
-    },
-    {
-     "h": 21,
-     "signedPerHour": 3.05,
-     "matched": 0.43,
-     "good": 0.81
-    },
-    {
-     "h": 22,
-     "signedPerHour": 1.92,
-     "matched": 0.3,
-     "good": 0.81
-    },
-    {
-     "h": 23,
-     "signedPerHour": 0.66,
-     "matched": 0.13,
-     "good": 0.73
-    }
-   ]
-  },
-  "200": {
-   "matched": 0.463,
-   "good": 0.763,
-   "hrs": [
-    {
-     "h": 0,
-     "signedPerHour": 6.63,
-     "matched": 0.61,
-     "good": 0.76
-    },
-    {
-     "h": 1,
-     "signedPerHour": 1.21,
-     "matched": 0.25,
-     "good": 0.68
-    },
-    {
-     "h": 2,
-     "signedPerHour": 0.77,
-     "matched": 0.19,
+     "matched": 0.12,
      "good": 0.78
     },
     {
-     "h": 3,
-     "signedPerHour": 0.42,
-     "matched": 0,
-     "good": 0
-    },
-    {
-     "h": 4,
-     "signedPerHour": 0.41,
-     "matched": 0.12,
-     "good": 0.67
-    },
-    {
-     "h": 5,
-     "signedPerHour": 0.37,
-     "matched": 0.09,
-     "good": 0.5
-    },
-    {
-     "h": 6,
-     "signedPerHour": 0.45,
-     "matched": 0.04,
-     "good": 1
-    },
-    {
-     "h": 7,
-     "signedPerHour": 0.83,
-     "matched": 0.15,
-     "good": 0.5
-    },
-    {
-     "h": 8,
-     "signedPerHour": 1.07,
-     "matched": 0.16,
-     "good": 0.73
-    },
-    {
      "h": 9,
-     "signedPerHour": 1.58,
-     "matched": 0.27,
-     "good": 0.62
+     "signedPerHour": 0.81,
+     "matched": 0.2,
+     "good": 0.9
     },
     {
      "h": 10,
-     "signedPerHour": 1.74,
-     "matched": 0.26,
-     "good": 0.69
+     "signedPerHour": 0.91,
+     "matched": 0.16,
+     "good": 0.61
     },
     {
      "h": 11,
-     "signedPerHour": 2.25,
-     "matched": 0.29,
-     "good": 0.73
+     "signedPerHour": 1.05,
+     "matched": 0.22,
+     "good": 0.86
     },
     {
      "h": 12,
-     "signedPerHour": 2.24,
-     "matched": 0.32,
-     "good": 0.71
+     "signedPerHour": 1.21,
+     "matched": 0.21,
+     "good": 0.78
     },
     {
      "h": 13,
-     "signedPerHour": 2.66,
-     "matched": 0.36,
-     "good": 0.74
+     "signedPerHour": 1.28,
+     "matched": 0.23,
+     "good": 0.76
     },
     {
      "h": 14,
-     "signedPerHour": 2.83,
-     "matched": 0.39,
-     "good": 0.74
+     "signedPerHour": 1.44,
+     "matched": 0.25,
+     "good": 0.85
     },
     {
      "h": 15,
-     "signedPerHour": 3.09,
-     "matched": 0.46,
-     "good": 0.74
+     "signedPerHour": 1.65,
+     "matched": 0.31,
+     "good": 0.86
     },
     {
      "h": 16,
-     "signedPerHour": 3.57,
-     "matched": 0.46,
+     "signedPerHour": 1.85,
+     "matched": 0.31,
      "good": 0.7
     },
     {
      "h": 17,
-     "signedPerHour": 4.47,
-     "matched": 0.52,
+     "signedPerHour": 2.17,
+     "matched": 0.36,
      "good": 0.78
     },
     {
      "h": 18,
-     "signedPerHour": 5.31,
-     "matched": 0.55,
-     "good": 0.79
-    },
-    {
-     "h": 19,
-     "signedPerHour": 5.76,
-     "matched": 0.57,
-     "good": 0.8
-    },
-    {
-     "h": 20,
-     "signedPerHour": 6.66,
-     "matched": 0.59,
-     "good": 0.8
-    },
-    {
-     "h": 21,
-     "signedPerHour": 6.34,
-     "matched": 0.59,
-     "good": 0.78
-    },
-    {
-     "h": 22,
-     "signedPerHour": 3.64,
-     "matched": 0.46,
-     "good": 0.71
-    },
-    {
-     "h": 23,
-     "signedPerHour": 1.37,
-     "matched": 0.2,
-     "good": 0.94
-    }
-   ]
-  },
-  "400": {
-   "matched": 0.6,
-   "good": 0.804,
-   "hrs": [
-    {
-     "h": 0,
-     "signedPerHour": 12.9,
-     "matched": 0.73,
-     "good": 0.82
-    },
-    {
-     "h": 1,
-     "signedPerHour": 2.48,
-     "matched": 0.29,
-     "good": 0.8
-    },
-    {
-     "h": 2,
-     "signedPerHour": 1.69,
-     "matched": 0.27,
-     "good": 0.84
-    },
-    {
-     "h": 3,
-     "signedPerHour": 1.02,
-     "matched": 0.16,
-     "good": 1
-    },
-    {
-     "h": 4,
-     "signedPerHour": 0.86,
-     "matched": 0.14,
-     "good": 0.6
-    },
-    {
-     "h": 5,
-     "signedPerHour": 0.79,
-     "matched": 0.06,
-     "good": 1
-    },
-    {
-     "h": 6,
-     "signedPerHour": 0.85,
-     "matched": 0.14,
-     "good": 0.8
-    },
-    {
-     "h": 7,
-     "signedPerHour": 1.54,
-     "matched": 0.23,
-     "good": 0.73
-    },
-    {
-     "h": 8,
-     "signedPerHour": 2.26,
-     "matched": 0.39,
-     "good": 0.73
-    },
-    {
-     "h": 9,
-     "signedPerHour": 3.01,
-     "matched": 0.4,
-     "good": 0.68
-    },
-    {
-     "h": 10,
-     "signedPerHour": 3.71,
-     "matched": 0.47,
-     "good": 0.78
-    },
-    {
-     "h": 11,
-     "signedPerHour": 3.87,
-     "matched": 0.44,
-     "good": 0.8
-    },
-    {
-     "h": 12,
-     "signedPerHour": 5.17,
-     "matched": 0.51,
-     "good": 0.74
-    },
-    {
-     "h": 13,
-     "signedPerHour": 5.12,
-     "matched": 0.55,
-     "good": 0.84
-    },
-    {
-     "h": 14,
-     "signedPerHour": 4.96,
-     "matched": 0.53,
+     "signedPerHour": 2.6,
+     "matched": 0.35,
      "good": 0.76
     },
     {
-     "h": 15,
-     "signedPerHour": 6.02,
-     "matched": 0.6,
-     "good": 0.8
-    },
-    {
-     "h": 16,
-     "signedPerHour": 6.58,
-     "matched": 0.6,
-     "good": 0.83
-    },
-    {
-     "h": 17,
-     "signedPerHour": 8.81,
-     "matched": 0.65,
-     "good": 0.84
-    },
-    {
-     "h": 18,
-     "signedPerHour": 10.17,
-     "matched": 0.72,
-     "good": 0.82
-    },
-    {
      "h": 19,
-     "signedPerHour": 10.56,
-     "matched": 0.69,
-     "good": 0.81
+     "signedPerHour": 2.99,
+     "matched": 0.36,
+     "good": 0.78
     },
     {
      "h": 20,
-     "signedPerHour": 12.32,
-     "matched": 0.72,
-     "good": 0.82
+     "signedPerHour": 3.04,
+     "matched": 0.47,
+     "good": 0.83
     },
     {
      "h": 21,
-     "signedPerHour": 12.19,
-     "matched": 0.72,
+     "signedPerHour": 3.08,
+     "matched": 0.39,
      "good": 0.77
     },
     {
      "h": 22,
-     "signedPerHour": 7.73,
-     "matched": 0.61,
-     "good": 0.81
+     "signedPerHour": 1.86,
+     "matched": 0.3,
+     "good": 0.7
     },
     {
      "h": 23,
-     "signedPerHour": 2.54,
-     "matched": 0.36,
-     "good": 0.76
+     "signedPerHour": 0.73,
+     "matched": 0.14,
+     "good": 0.69
     }
    ]
   },
-  "800": {
-   "matched": 0.734,
-   "good": 0.83,
+  "200": {
+   "matched": 0.459,
+   "good": 0.778,
    "hrs": [
     {
      "h": 0,
-     "signedPerHour": 24.48,
-     "matched": 0.85,
-     "good": 0.82
+     "signedPerHour": 6.76,
+     "matched": 0.6,
+     "good": 0.8
     },
     {
      "h": 1,
-     "signedPerHour": 4.67,
-     "matched": 0.54,
-     "good": 0.81
+     "signedPerHour": 1.2,
+     "matched": 0.2,
+     "good": 0.93
     },
     {
      "h": 2,
-     "signedPerHour": 3.29,
-     "matched": 0.4,
-     "good": 0.82
+     "signedPerHour": 0.83,
+     "matched": 0.12,
+     "good": 1
     },
     {
      "h": 3,
-     "signedPerHour": 1.95,
-     "matched": 0.38,
-     "good": 0.81
+     "signedPerHour": 0.46,
+     "matched": 0.24,
+     "good": 0.43
     },
     {
      "h": 4,
-     "signedPerHour": 1.4,
-     "matched": 0.27,
+     "signedPerHour": 0.44,
+     "matched": 0.15,
+     "good": 0.75
+    },
+    {
+     "h": 5,
+     "signedPerHour": 0.29,
+     "matched": 0.05,
+     "good": 0
+    },
+    {
+     "h": 6,
+     "signedPerHour": 0.53,
+     "matched": 0.15,
+     "good": 0.4
+    },
+    {
+     "h": 7,
+     "signedPerHour": 0.77,
+     "matched": 0.12,
+     "good": 0.67
+    },
+    {
+     "h": 8,
+     "signedPerHour": 1.35,
+     "matched": 0.26,
+     "good": 0.77
+    },
+    {
+     "h": 9,
+     "signedPerHour": 1.62,
+     "matched": 0.25,
+     "good": 0.67
+    },
+    {
+     "h": 10,
+     "signedPerHour": 1.8,
+     "matched": 0.28,
+     "good": 0.72
+    },
+    {
+     "h": 11,
+     "signedPerHour": 2.18,
+     "matched": 0.31,
+     "good": 0.81
+    },
+    {
+     "h": 12,
+     "signedPerHour": 2.44,
+     "matched": 0.4,
+     "good": 0.76
+    },
+    {
+     "h": 13,
+     "signedPerHour": 2.4,
+     "matched": 0.38,
+     "good": 0.79
+    },
+    {
+     "h": 14,
+     "signedPerHour": 2.78,
+     "matched": 0.4,
+     "good": 0.78
+    },
+    {
+     "h": 15,
+     "signedPerHour": 3.21,
+     "matched": 0.45,
+     "good": 0.79
+    },
+    {
+     "h": 16,
+     "signedPerHour": 3.35,
+     "matched": 0.44,
+     "good": 0.74
+    },
+    {
+     "h": 17,
+     "signedPerHour": 4.36,
+     "matched": 0.51,
+     "good": 0.75
+    },
+    {
+     "h": 18,
+     "signedPerHour": 5.09,
+     "matched": 0.51,
+     "good": 0.79
+    },
+    {
+     "h": 19,
+     "signedPerHour": 5.9,
+     "matched": 0.57,
+     "good": 0.77
+    },
+    {
+     "h": 20,
+     "signedPerHour": 6.19,
+     "matched": 0.57,
+     "good": 0.8
+    },
+    {
+     "h": 21,
+     "signedPerHour": 6.22,
+     "matched": 0.58,
+     "good": 0.8
+    },
+    {
+     "h": 22,
+     "signedPerHour": 3.8,
+     "matched": 0.46,
+     "good": 0.76
+    },
+    {
+     "h": 23,
+     "signedPerHour": 1.18,
+     "matched": 0.19,
+     "good": 0.57
+    }
+   ]
+  },
+  "400": {
+   "matched": 0.602,
+   "good": 0.801,
+   "hrs": [
+    {
+     "h": 0,
+     "signedPerHour": 12.37,
+     "matched": 0.73,
+     "good": 0.8
+    },
+    {
+     "h": 1,
+     "signedPerHour": 2.5,
+     "matched": 0.37,
+     "good": 0.79
+    },
+    {
+     "h": 2,
+     "signedPerHour": 1.2,
+     "matched": 0.26,
+     "good": 0.69
+    },
+    {
+     "h": 3,
+     "signedPerHour": 1,
+     "matched": 0.14,
+     "good": 0.67
+    },
+    {
+     "h": 4,
+     "signedPerHour": 0.77,
+     "matched": 0.18,
      "good": 0.5
     },
     {
      "h": 5,
-     "signedPerHour": 1.26,
+     "signedPerHour": 0.64,
      "matched": 0.15,
      "good": 0.5
     },
     {
      "h": 6,
-     "signedPerHour": 2,
-     "matched": 0.33,
-     "good": 0.93
+     "signedPerHour": 1.01,
+     "matched": 0.12,
+     "good": 0.4
     },
     {
      "h": 7,
-     "signedPerHour": 3.21,
-     "matched": 0.43,
-     "good": 0.71
+     "signedPerHour": 1.65,
+     "matched": 0.22,
+     "good": 0.74
     },
     {
      "h": 8,
-     "signedPerHour": 4.95,
-     "matched": 0.51,
-     "good": 0.86
+     "signedPerHour": 2.01,
+     "matched": 0.27,
+     "good": 0.82
     },
     {
      "h": 9,
-     "signedPerHour": 5.45,
-     "matched": 0.58,
-     "good": 0.83
+     "signedPerHour": 2.92,
+     "matched": 0.42,
+     "good": 0.68
     },
     {
      "h": 10,
-     "signedPerHour": 6.57,
+     "signedPerHour": 3.5,
+     "matched": 0.44,
+     "good": 0.81
+    },
+    {
+     "h": 11,
+     "signedPerHour": 3.87,
+     "matched": 0.48,
+     "good": 0.77
+    },
+    {
+     "h": 12,
+     "signedPerHour": 4.83,
+     "matched": 0.5,
+     "good": 0.85
+    },
+    {
+     "h": 13,
+     "signedPerHour": 5.36,
+     "matched": 0.56,
+     "good": 0.77
+    },
+    {
+     "h": 14,
+     "signedPerHour": 5.57,
+     "matched": 0.54,
+     "good": 0.83
+    },
+    {
+     "h": 15,
+     "signedPerHour": 5.63,
      "matched": 0.56,
      "good": 0.8
     },
     {
-     "h": 11,
-     "signedPerHour": 8.45,
-     "matched": 0.67,
+     "h": 16,
+     "signedPerHour": 7.69,
+     "matched": 0.61,
      "good": 0.78
     },
     {
-     "h": 12,
-     "signedPerHour": 9.71,
-     "matched": 0.69,
-     "good": 0.82
-    },
-    {
-     "h": 13,
-     "signedPerHour": 9.69,
-     "matched": 0.69,
-     "good": 0.84
-    },
-    {
-     "h": 14,
-     "signedPerHour": 11.17,
-     "matched": 0.69,
-     "good": 0.82
-    },
-    {
-     "h": 15,
-     "signedPerHour": 11.62,
-     "matched": 0.72,
-     "good": 0.82
-    },
-    {
-     "h": 16,
-     "signedPerHour": 14.05,
-     "matched": 0.75,
-     "good": 0.87
-    },
-    {
      "h": 17,
-     "signedPerHour": 15.21,
-     "matched": 0.77,
-     "good": 0.82
+     "signedPerHour": 7.82,
+     "matched": 0.62,
+     "good": 0.81
     },
     {
      "h": 18,
-     "signedPerHour": 20.14,
-     "matched": 0.8,
+     "signedPerHour": 10.49,
+     "matched": 0.69,
      "good": 0.84
     },
     {
      "h": 19,
-     "signedPerHour": 22.36,
-     "matched": 0.81,
-     "good": 0.83
+     "signedPerHour": 10.86,
+     "matched": 0.69,
+     "good": 0.79
     },
     {
      "h": 20,
-     "signedPerHour": 26.24,
-     "matched": 0.84,
-     "good": 0.84
+     "signedPerHour": 12.87,
+     "matched": 0.74,
+     "good": 0.8
     },
     {
      "h": 21,
-     "signedPerHour": 24,
-     "matched": 0.82,
-     "good": 0.85
+     "signedPerHour": 12.39,
+     "matched": 0.74,
+     "good": 0.83
     },
     {
      "h": 22,
-     "signedPerHour": 14.6,
-     "matched": 0.75,
-     "good": 0.84
+     "signedPerHour": 7.26,
+     "matched": 0.61,
+     "good": 0.82
     },
     {
      "h": 23,
-     "signedPerHour": 4.67,
-     "matched": 0.51,
-     "good": 0.78
+     "signedPerHour": 2.76,
+     "matched": 0.44,
+     "good": 0.65
     }
    ]
   },
-  "1600": {
-   "matched": 0.83,
-   "good": 0.841,
+  "800": {
+   "matched": 0.727,
+   "good": 0.839,
    "hrs": [
     {
      "h": 0,
-     "signedPerHour": 47.05,
-     "matched": 0.9,
-     "good": 0.86
+     "signedPerHour": 24,
+     "matched": 0.83,
+     "good": 0.85
     },
     {
      "h": 1,
-     "signedPerHour": 9.69,
-     "matched": 0.64,
-     "good": 0.8
+     "signedPerHour": 5.19,
+     "matched": 0.56,
+     "good": 0.75
     },
     {
      "h": 2,
-     "signedPerHour": 6.14,
-     "matched": 0.6,
-     "good": 0.8
+     "signedPerHour": 2.83,
+     "matched": 0.41,
+     "good": 0.76
     },
     {
      "h": 3,
-     "signedPerHour": 4.02,
-     "matched": 0.5,
-     "good": 0.84
+     "signedPerHour": 2.05,
+     "matched": 0.33,
+     "good": 0.86
     },
     {
      "h": 4,
-     "signedPerHour": 2.98,
-     "matched": 0.4,
-     "good": 0.8
+     "signedPerHour": 1.5,
+     "matched": 0.22,
+     "good": 0.71
     },
     {
      "h": 5,
-     "signedPerHour": 3.07,
-     "matched": 0.43,
-     "good": 0.61
+     "signedPerHour": 1.21,
+     "matched": 0.24,
+     "good": 1
     },
     {
      "h": 6,
-     "signedPerHour": 3.26,
-     "matched": 0.37,
-     "good": 0.69
+     "signedPerHour": 2.05,
+     "matched": 0.22,
+     "good": 0.79
     },
     {
      "h": 7,
-     "signedPerHour": 5.14,
-     "matched": 0.54,
-     "good": 0.8
+     "signedPerHour": 2.88,
+     "matched": 0.44,
+     "good": 0.77
     },
     {
      "h": 8,
-     "signedPerHour": 9.31,
-     "matched": 0.65,
+     "signedPerHour": 4.81,
+     "matched": 0.48,
      "good": 0.79
     },
     {
      "h": 9,
-     "signedPerHour": 10.48,
-     "matched": 0.71,
-     "good": 0.76
+     "signedPerHour": 6.1,
+     "matched": 0.57,
+     "good": 0.84
     },
     {
      "h": 10,
-     "signedPerHour": 13.48,
-     "matched": 0.79,
-     "good": 0.85
+     "signedPerHour": 7.33,
+     "matched": 0.58,
+     "good": 0.79
     },
     {
      "h": 11,
-     "signedPerHour": 17.33,
-     "matched": 0.79,
-     "good": 0.82
+     "signedPerHour": 8.24,
+     "matched": 0.63,
+     "good": 0.83
     },
     {
      "h": 12,
-     "signedPerHour": 20.1,
-     "matched": 0.83,
-     "good": 0.84
+     "signedPerHour": 9.74,
+     "matched": 0.67,
+     "good": 0.83
     },
     {
      "h": 13,
-     "signedPerHour": 18.83,
-     "matched": 0.79,
-     "good": 0.84
+     "signedPerHour": 10.55,
+     "matched": 0.67,
+     "good": 0.86
     },
     {
      "h": 14,
-     "signedPerHour": 20.88,
-     "matched": 0.82,
-     "good": 0.81
+     "signedPerHour": 9.83,
+     "matched": 0.7,
+     "good": 0.86
     },
     {
      "h": 15,
-     "signedPerHour": 23.45,
-     "matched": 0.82,
-     "good": 0.8
+     "signedPerHour": 11.9,
+     "matched": 0.72,
+     "good": 0.84
     },
     {
      "h": 16,
-     "signedPerHour": 27.14,
-     "matched": 0.84,
+     "signedPerHour": 15.14,
+     "matched": 0.76,
      "good": 0.83
     },
     {
      "h": 17,
-     "signedPerHour": 33.52,
-     "matched": 0.87,
+     "signedPerHour": 16.31,
+     "matched": 0.78,
      "good": 0.86
     },
     {
      "h": 18,
-     "signedPerHour": 38.62,
-     "matched": 0.89,
-     "good": 0.88
+     "signedPerHour": 19.24,
+     "matched": 0.8,
+     "good": 0.85
     },
     {
      "h": 19,
-     "signedPerHour": 43.05,
-     "matched": 0.91,
-     "good": 0.86
+     "signedPerHour": 22.81,
+     "matched": 0.82,
+     "good": 0.88
     },
     {
      "h": 20,
-     "signedPerHour": 47.31,
-     "matched": 0.89,
+     "signedPerHour": 24.74,
+     "matched": 0.82,
      "good": 0.83
     },
     {
      "h": 21,
-     "signedPerHour": 48.14,
+     "signedPerHour": 24.29,
+     "matched": 0.84,
+     "good": 0.85
+    },
+    {
+     "h": 22,
+     "signedPerHour": 13.76,
+     "matched": 0.76,
+     "good": 0.79
+    },
+    {
+     "h": 23,
+     "signedPerHour": 5.12,
+     "matched": 0.52,
+     "good": 0.77
+    }
+   ]
+  },
+  "1600": {
+   "matched": 0.829,
+   "good": 0.842,
+   "hrs": [
+    {
+     "h": 0,
+     "signedPerHour": 49.76,
+     "matched": 0.91,
+     "good": 0.86
+    },
+    {
+     "h": 1,
+     "signedPerHour": 9.43,
+     "matched": 0.66,
+     "good": 0.8
+    },
+    {
+     "h": 2,
+     "signedPerHour": 5.86,
+     "matched": 0.55,
+     "good": 0.79
+    },
+    {
+     "h": 3,
+     "signedPerHour": 3.95,
+     "matched": 0.47,
+     "good": 0.85
+    },
+    {
+     "h": 4,
+     "signedPerHour": 3.29,
+     "matched": 0.41,
+     "good": 0.82
+    },
+    {
+     "h": 5,
+     "signedPerHour": 2.71,
+     "matched": 0.4,
+     "good": 0.65
+    },
+    {
+     "h": 6,
+     "signedPerHour": 4.17,
+     "matched": 0.57,
+     "good": 0.8
+    },
+    {
+     "h": 7,
+     "signedPerHour": 5.86,
+     "matched": 0.52,
+     "good": 0.7
+    },
+    {
+     "h": 8,
+     "signedPerHour": 8.57,
+     "matched": 0.63,
+     "good": 0.82
+    },
+    {
+     "h": 9,
+     "signedPerHour": 11.48,
+     "matched": 0.74,
+     "good": 0.83
+    },
+    {
+     "h": 10,
+     "signedPerHour": 14.48,
+     "matched": 0.79,
+     "good": 0.82
+    },
+    {
+     "h": 11,
+     "signedPerHour": 15.64,
+     "matched": 0.75,
+     "good": 0.79
+    },
+    {
+     "h": 12,
+     "signedPerHour": 19.45,
+     "matched": 0.8,
+     "good": 0.82
+    },
+    {
+     "h": 13,
+     "signedPerHour": 19.83,
+     "matched": 0.79,
+     "good": 0.82
+    },
+    {
+     "h": 14,
+     "signedPerHour": 21.24,
+     "matched": 0.83,
+     "good": 0.85
+    },
+    {
+     "h": 15,
+     "signedPerHour": 24.4,
+     "matched": 0.83,
+     "good": 0.83
+    },
+    {
+     "h": 16,
+     "signedPerHour": 28.31,
+     "matched": 0.85,
+     "good": 0.85
+    },
+    {
+     "h": 17,
+     "signedPerHour": 33.52,
+     "matched": 0.85,
+     "good": 0.83
+    },
+    {
+     "h": 18,
+     "signedPerHour": 37.48,
+     "matched": 0.88,
+     "good": 0.85
+    },
+    {
+     "h": 19,
+     "signedPerHour": 43.36,
+     "matched": 0.9,
+     "good": 0.85
+    },
+    {
+     "h": 20,
+     "signedPerHour": 46.14,
+     "matched": 0.9,
+     "good": 0.88
+    },
+    {
+     "h": 21,
+     "signedPerHour": 46.95,
      "matched": 0.9,
      "good": 0.86
     },
     {
      "h": 22,
-     "signedPerHour": 26.76,
-     "matched": 0.85,
-     "good": 0.83
+     "signedPerHour": 26.55,
+     "matched": 0.84,
+     "good": 0.86
     },
     {
      "h": 23,
-     "signedPerHour": 10.81,
-     "matched": 0.67,
-     "good": 0.85
+     "signedPerHour": 9.71,
+     "matched": 0.66,
+     "good": 0.82
     }
    ]
   }
@@ -2320,72 +2320,72 @@
  "small": {
   "as designed": {
    "50": {
-    "matched": 0.184,
-    "good": 0.785
+    "matched": 0.181,
+    "good": 0.797
    },
    "200": {
-    "matched": 0.437,
-    "good": 0.804
+    "matched": 0.446,
+    "good": 0.806
    }
   },
   "raids every 2nd hour": {
    "50": {
-    "matched": 0.255,
-    "good": 0.785
+    "matched": 0.26,
+    "good": 0.778
    },
    "200": {
-    "matched": 0.557,
-    "good": 0.814
+    "matched": 0.555,
+    "good": 0.831
    }
   },
   "raids every 3rd hour": {
    "50": {
-    "matched": 0.301,
-    "good": 0.803
+    "matched": 0.3,
+    "good": 0.768
    },
    "200": {
-    "matched": 0.593,
-    "good": 0.818
+    "matched": 0.614,
+    "good": 0.826
    }
   },
   "stage may differ by 1": {
    "50": {
-    "matched": 0.297,
-    "good": 0.421
+    "matched": 0.303,
+    "good": 0.401
    },
    "200": {
-    "matched": 0.609,
+    "matched": 0.614,
     "good": 0.375
    }
   },
   "skill up to 40 apart": {
    "50": {
-    "matched": 0.216,
-    "good": 0.695
+    "matched": 0.224,
+    "good": 0.683
    },
    "200": {
-    "matched": 0.496,
-    "good": 0.731
+    "matched": 0.493,
+    "good": 0.746
    }
   },
   "same pair after 2 days": {
    "50": {
-    "matched": 0.187,
-    "good": 0.79
+    "matched": 0.197,
+    "good": 0.794
    },
    "200": {
-    "matched": 0.45,
-    "good": 0.823
+    "matched": 0.46,
+    "good": 0.788
    }
   },
   "all four": {
    "50": {
-    "matched": 0.472,
-    "good": 0.361
+    "matched": 0.47,
+    "good": 0.372
    },
    "200": {
     "matched": 0.758,
-    "good": 0.351
+    "good": 0.343
    }
   }
  }

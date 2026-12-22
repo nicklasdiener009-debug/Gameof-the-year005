@@ -103,9 +103,12 @@ export function raidHour(teams, D, rnd, log = null) {
   return st.map((s) => { s.r.caught = s.ps.filter((p) => p.out).length; return s.r; });
 }
 
+// The part of the bonus a team gets: with half of it away `half`, with everybody away all of it, straight lines between.
+export const bonusShare = (out, n, half) => { const x = out / n; return x <= 0.5 ? half * x * 2 : half + (1 - half) * (x - 0.5) * 2; };
+
 // Hours of progress won or lost by one team. Zero means an hour in which nobody of the team did anything.
 export function payoff(r, team, D) {
   const S = D.sim, n = team.skills.length;
   return (r.part - r.partLost) * S.partHours + r.hours - r.sackLost + r.kills * S.kitHours * S.kitLootShare - (r.deaths + r.caught) * S.kitHours - r.homeDeaths * S.kitHoursHome
-    + (team.idle ? 0 : r.homeSeconds) / 3600 / n * S.guardBuildShare + S.leaveBonusHours * (team.idle ? 1 : (team.site + team.outer) / n);
+    + (team.idle ? 0 : r.homeSeconds) / 3600 / n * S.guardBuildShare + S.leaveBonusHours * (team.idle ? 1 : bonusShare(team.site + team.outer * (D.rules.opening.outerCountsPct ?? 100) / 100, n, (D.rules.opening.halfAwayPct ?? 50) / 100));
 }

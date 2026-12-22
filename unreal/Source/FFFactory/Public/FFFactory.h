@@ -88,6 +88,9 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UPointLightComponent>> Lights;
 
+	/** Items that were looked for and have no model, each told once. */
+	TSet<uint32> Unknown;
+
 	/** Every fire that burns, by its square. */
 	TMap<FIntPoint, TArray<FVector>> Burning;
 	FDelegateHandle Listening;

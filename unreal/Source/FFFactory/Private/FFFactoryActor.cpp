@@ -98,6 +98,10 @@ void AFFFactory::OnFrame(const FfFrame&)
 	{
 		Show(*Draw, Eye());
 	}
+	while (const char* Name = Link->Library().draw_missing(Link->Client()))
+	{
+		UE_LOG(LogFFFactory, Warning, TEXT("%s was built and has no model."), UTF8_TO_TCHAR(Name));
+	}
 #endif
 }
 
@@ -281,9 +285,14 @@ void AFFFactory::ShowGoods(const FfDraw& Draw)
 		if (!View.Copies)
 		{
 			const TObjectPtr<UStaticMesh>* Found = Models->Goods.Find(ItemName(Pile.item));
-			UStaticMesh* Mesh = Found ? Found->Get() : (Models->Models.IsEmpty() ? nullptr : Models->Models[0].Get());
+			UStaticMesh* Mesh = Found ? Found->Get() : nullptr;
 			if (!Mesh)
 			{
+				if (!Unknown.Contains(Pile.item))
+				{
+					Unknown.Add(Pile.item);
+					UE_LOG(LogFFFactory, Warning, TEXT("%s lies on a belt and has no model."), *ItemName(Pile.item));
+				}
 				continue;
 			}
 			View.Copies = NewCopies(Mesh, FVector::ZeroVector, 1);
