@@ -26,7 +26,7 @@ namespace FFCover
 	/// The order of FfTile.ground.
 	enum Kind { Grass, Forest, Heath, Rock, Sand, Road, Bed, Marsh, Flowers, PaleRock, RedRock, Snow, Kinds };
 	/// What a plant can like, each 0 to 1.
-	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Habitats };
+	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Trodden, Habitats };
 	/// The layers of the ground's material above the meadow. Damp is no layer: it darkens.
 	enum Layer { Litter, Earth, Stones, Damp, Cliff, White, Layers };
 
@@ -289,6 +289,7 @@ namespace FFCover
 				H[Bare] = Way * std::min(1.f, L[Cliff] * .8f + L[Stones]);
 				H[Bloom] = Own[Flowers] * Dry * Free;
 				H[Shore] = Own[Sand];
+				H[Trodden] = Own[Road] * Smooth(Above, .06f, .30f);
 			}
 		}
 		return Out;
