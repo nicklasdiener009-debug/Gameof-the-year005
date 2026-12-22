@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The build station: brings one version of the game to life in Unreal, on a computer that has the engine.
 
-    station.py --engine "<folder of Unreal>" --work <empty folder> [--ref origin/main] [--steps build,film]
+    station.py --engine "<folder of Unreal>" --work <empty folder> [--ref origin/main] [--steps compile,walk]
 
-Gets the version from git, builds our C++, makes levels and materials from our scripts, runs the tests and films the
-fixed walk. Everything lands in WORK/out/: result.json, one log per step, and the pictures of the walk in film/.
+Gets the version from git and calls the steps of its unreal/make.py: compile our C++, make levels and materials, run the
+tests, film the fixed walk. Everything lands in WORK/out/: result.json, one log per step, and the pictures in walk/.
 WORK/out/ holds the last run only. Nothing outside WORK is touched. A step that did not run is "not run", never "passed".
 """
 import argparse
@@ -18,39 +18,17 @@ import time
 from pathlib import Path
 
 REPOSITORY = "https://github.com/nicklasdiener009-debug/Gameof-the-year005.git"
-PROJECT = "unreal/FactoryFighter.uproject"
-FREE_BYTES = 15 * 10**9
-# Minutes per step. A step that takes longer is stopped and counts as failed.
-STEPS = {"build": 60, "generate": 40, "test": 20, "film": 30}
-NEEDS = {"generate": ("build",), "test": ("build", "generate"), "film": ("build", "generate")}
+# Minutes per step of unreal/make.py, in order. A step that takes longer is stopped and counts as failed.
+STEPS = {"space": 2, "models": 10, "library": 10, "compile": 60, "assets": 40, "test": 20, "walk": 30}
+NEEDS = {"models": ("space",), "library": ("space",), "compile": ("space", "library"), "assets": ("models", "compile"),
+         "test": ("compile", "assets"), "walk": ("compile", "assets")}
 
 
-def system():
-    return {"Darwin": "Mac", "Linux": "Linux", "Windows": "Win64"}[platform.system()]
-
-
-def programs(engine, kind):
-    """Where the engine keeps its build script, the editor without and the editor with a window."""
-    binaries = engine / "Engine/Binaries" / kind
-    batch = engine / "Engine/Build/BatchFiles"
-    if kind == "Win64":
-        return batch / "Build.bat", binaries / "UnrealEditor-Cmd.exe", binaries / "UnrealEditor.exe"
-    if kind == "Mac":
-        return batch / "Mac/Build.sh", binaries / "UnrealEditor-Cmd", binaries / "UnrealEditor.app/Contents/MacOS/UnrealEditor"
-    return batch / "Linux/Build.sh", binaries / "UnrealEditor-Cmd", binaries / "UnrealEditor"
-
-
-def commands(engine, code, out, kind):
-    build, quiet, editor = programs(engine, kind)
-    project = code / PROJECT
-    silent = ["-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"]
-    return {
-        "build": [build, "FactoryFighterEditor", kind, "Development", f"-project={project}", "-waitmutex"],
-        "generate": [quiet, project, "-run=pythonscript", f"-script={code / 'unreal/Tools/make_all.py'}", *silent],
-        "test": [sys.executable, code / "tools/unreal-check/run.py", "--project", project, "--engine", engine, "--out", out / "test"],
-        "film": [editor, project, "-game", "-FFWalk", f"-FFPictures={out / 'film'}", "-RenderOffscreen", "-windowed",
-                 "-ResX=1280", "-ResY=720", "-benchmark", "-fps=24", "-nosound", *silent],
-    }
+def commands(engine, code, out):
+    """unreal/make.py knows the engine; the station only calls it."""
+    make = [sys.executable, code / "unreal/make.py"]
+    return {name: [*make, name, f"--engine={engine}"] + ([f"--out={out / name}"] if name in ("test", "walk") else [])
+            for name in STEPS}
 
 
 def run(command, log, minutes, folder):
@@ -91,33 +69,29 @@ def fetch(work, repository, ref):
     return code
 
 
-def station(engine, work, repository=REPOSITORY, ref="origin/main", steps=tuple(STEPS), kind=None, table=commands, free=FREE_BYTES):
+def station(engine, work, repository=REPOSITORY, ref="origin/main", steps=tuple(STEPS), table=commands):
     work.mkdir(parents=True, exist_ok=True)
     out = work / "out"
     code = fetch(work, repository, ref)
     if out.exists():
         shutil.rmtree(out)
-    (out / "film").mkdir(parents=True)
-    kind = kind or system()
+    (out / "walk").mkdir(parents=True)
+    (out / "test").mkdir()
     result = {"version": git("rev-parse", "HEAD", folder=code), "machine": f"{platform.system()} {platform.machine()}",
               "engine": engine_version(engine), "start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "steps": {name: {"state": "not run", "why": "not asked for"} for name in STEPS}}
-    room = shutil.disk_usage(work).free
-    plan = table(engine, code, out, kind)
+    plan = table(engine, code, out)
     for name in STEPS:
         step = result["steps"][name]
         missing = [need for need in NEEDS.get(name, ()) if need in steps and result["steps"][need]["state"] != "passed"]
         if name not in steps:
-            continue
-        if room < free:
-            step["why"] = f"only {room / 1e9:.0f} GB free, {free / 1e9:.0f} GB needed"
             continue
         if missing:
             step["why"] = f"{missing[0]} did not pass"
             continue
         begin = time.monotonic()
         problem = run(plan[name], out / f"{name}.log", STEPS[name], code)
-        if name == "film" and not problem and not any((out / "film").iterdir()):
+        if name == "walk" and not problem and not any((out / "walk").glob("*.*")):
             problem = "no pictures were made"
         step.clear()
         step.update(state="failed" if problem else "passed", seconds=round(time.monotonic() - begin))

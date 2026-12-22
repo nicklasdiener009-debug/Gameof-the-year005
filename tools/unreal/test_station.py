@@ -17,12 +17,12 @@ def place(tmp_path):
                   ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
         subprocess.run(["git", *words], cwd=source, check=True)
 
-    def go(steps=tuple(station.STEPS), free=0, **programs):
-        def table(engine, code, out, kind):
-            picture = f"open({str(out / 'film' / '0001.jpg')!r}, 'w').write('x')"
-            return {name: [sys.executable, "-c", programs.get(name, picture if name == "film" else "print('fine')")]
+    def go(steps=tuple(station.STEPS), **programs):
+        def table(engine, code, out):
+            picture = f"open({str(out / 'walk' / '0001.jpg')!r}, 'w').write('x')"
+            return {name: [sys.executable, "-c", programs.get(name, picture if name == "walk" else "print('fine')")]
                     for name in station.STEPS}
-        result = station.station(tmp_path / "engine", tmp_path / "work", str(source), steps=steps, kind="Mac", table=table, free=free)
+        result = station.station(tmp_path / "engine", tmp_path / "work", str(source), steps=steps, table=table)
         assert result == json.loads((tmp_path / "work/out/result.json").read_text())
         return {name: step["state"] for name, step in result["steps"].items()}, result
     return go
@@ -31,41 +31,42 @@ def place(tmp_path):
 def test_all_steps_pass(place, tmp_path):
     states, result = place()
     assert set(states.values()) == {"passed"} and len(result["version"]) == 40 and result["engine"] == "unknown"
-    assert "fine" in (tmp_path / "work/out/build.log").read_text()
+    assert "fine" in (tmp_path / "work/out/compile.log").read_text()
 
 
-def test_after_a_failure_the_rest_is_not_run(place):
-    states, result = place(build="raise SystemExit(3)")
-    assert states == {"build": "failed", "generate": "not run", "test": "not run", "film": "not run"}
-    assert result["steps"]["build"]["why"] == "ended with code 3"
+def test_after_a_failure_what_needs_it_is_not_run(place):
+    states, result = place(compile="raise SystemExit(3)")
+    assert states == {"space": "passed", "models": "passed", "library": "passed", "compile": "failed",
+                      "assets": "not run", "test": "not run", "walk": "not run"}
+    assert result["steps"]["compile"]["why"] == "ended with code 3"
+
+
+def test_no_room_no_build(place):
+    states, _ = place(space="raise SystemExit(1)")
+    assert states.pop("space") == "failed" and set(states.values()) == {"not run"}
 
 
 def test_a_failed_test_does_not_stop_the_film(place):
-    assert place(test="raise SystemExit(1)")[0] == {"build": "passed", "generate": "passed", "test": "failed", "film": "passed"}
+    states, _ = place(test="raise SystemExit(1)")
+    assert states.pop("test") == "failed" and set(states.values()) == {"passed"}
 
 
 def test_a_film_without_pictures_failed(place):
-    assert place(film="pass")[0]["film"] == "failed"
+    assert place(walk="pass")[0]["walk"] == "failed"
 
 
 def test_too_slow_is_stopped(place, monkeypatch):
-    monkeypatch.setitem(station.STEPS, "build", 0.01)
-    states, result = place(build="import time; time.sleep(60)")
-    assert states["build"] == "failed" and result["steps"]["build"]["why"].startswith("stopped after")
+    monkeypatch.setitem(station.STEPS, "compile", 0.01)
+    states, result = place(compile="import time; time.sleep(60)")
+    assert states["compile"] == "failed" and result["steps"]["compile"]["why"].startswith("stopped after")
 
 
 def test_only_the_asked_steps_and_only_the_last_run(place, tmp_path):
     place()
-    states, _ = place(steps=("build",))
-    assert states == {"build": "passed", "generate": "not run", "test": "not run", "film": "not run"}
-    assert not (tmp_path / "work/out/film/0001.jpg").exists()
+    states, _ = place(steps=("compile",))
+    assert states.pop("compile") == "passed" and set(states.values()) == {"not run"}
+    assert not (tmp_path / "work/out/walk/0001.jpg").exists()
 
 
-def test_no_room_no_build(place):
-    states, result = place(free=10**18)
-    assert set(states.values()) == {"not run"} and "GB free" in result["steps"]["build"]["why"]
-
-
-@pytest.mark.parametrize("kind", ["Mac", "Linux", "Win64"])
-def test_every_system_has_all_commands(kind, tmp_path):
-    assert set(station.commands(tmp_path, tmp_path, tmp_path, kind)) == set(station.STEPS)
+def test_every_step_has_a_command(tmp_path):
+    assert set(station.commands(tmp_path, tmp_path, tmp_path)) == set(station.STEPS)
