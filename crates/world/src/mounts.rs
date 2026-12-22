@@ -41,24 +41,32 @@ impl World {
 
     /// Everything in it and the full cost must fit into the bag.
     pub(crate) fn remove_mount(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
-        let content = Arc::clone(&self.content);
-        let mount = self.animals.check_remove(&content, entity, who.team)?;
-        let pos = mount.pos;
-        if ff_animals::body(pos).distance(who.pos) > BUILD_REACH_MM {
-            return Err(Refusal::TooFar {});
-        }
-        let none = Amounts::new();
-        let cost = content.transport(mount.kind).map_or(&none, |t| &t.build_cost);
-        let back: Vec<Stack> = inside(mount).chain(stacks(cost)).collect();
-        let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
+        let (cost, mut back) = self.mount_back(who, entity)?;
+        back.extend(stacks(&cost));
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &back))?;
 
         self.set_bag(who, bag);
-        self.count(|b| &mut b.refunded, cost);
-        self.animals.remove(entity);
-        let site = self.map.site_at(pos.x, pos.z);
-        self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
+        self.count(|b| &mut b.refunded, &cost);
+        self.give_mount_back(who, entity);
         self.got(who, &back);
         Ok(())
+    }
+
+    /// What was paid for it and what is in it, if this player may give it back.
+    pub(crate) fn mount_back(&self, who: Who, entity: EntityId) -> Result<(Amounts, Vec<Stack>), Refusal> {
+        let mount = self.animals.check_remove(&self.content, entity, who.team)?;
+        if ff_animals::body(mount.pos).distance(who.pos) > BUILD_REACH_MM {
+            return Err(Refusal::TooFar {});
+        }
+        let cost = self.content.transport(mount.kind).map_or(Amounts::new(), |t| t.build_cost.clone());
+        Ok((cost, inside(mount).collect()))
+    }
+
+    /// Everything about it has been checked, and the goods are somewhere else already.
+    pub(crate) fn give_mount_back(&mut self, who: Who, entity: EntityId) {
+        let Some(pos) = self.animals.remove(entity).map(|m| m.pos) else { return };
+        let site = self.map.site_at(pos.x, pos.z);
+        self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
     }
 
     /// Its luggage, for somebody who may open it and stands close enough.

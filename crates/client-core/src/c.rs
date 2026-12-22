@@ -14,7 +14,7 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
@@ -754,6 +754,12 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetFilter { entity, port, filter }
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
+        39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let marked: Vec<EntityId> = marked.iter().map(|e| EntityId(*e as u32)).collect();
+            PlayerCommand::RemoveMany { entities: Marked::new(&marked)? }
+        }
         _ => return None,
     })
 }

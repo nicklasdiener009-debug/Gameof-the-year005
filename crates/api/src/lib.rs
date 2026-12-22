@@ -6,7 +6,7 @@ mod event;
 mod site;
 mod space;
 
-pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -150,9 +150,13 @@ mod tests {
                 &[2, 4, 3, 2, 1, 4, 3],
             ),
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
+            (
+                PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
+                &[39, 2, 7, 200, 1],
+            ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 35)]);
+        tags_with::<PlayerCommand>(18, &[(19, 35), (39, 39)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -174,6 +178,21 @@ mod tests {
         ]);
         golden(vec![(BuildKind::Vehicle { id: TransportId(200) }, &[4, 200, 1])]);
         tags::<BuildKind>(4);
+    }
+
+    #[test]
+    fn fifty_things_can_be_marked_and_none_twice() {
+        let first = |n: u32| (1..=n).map(EntityId).collect::<Vec<_>>();
+        let marked = Marked::new(&first(50)).unwrap();
+        assert_eq!(Marked::from_bytes(&marked.to_bytes()), Ok(marked));
+        assert_eq!((Marked::new(&first(51)), Marked::new(&[])), (None, None));
+        assert_eq!(Marked::new(&[EntityId(3), EntityId(1), EntityId(3)]), None);
+        let read = |all: &[u32]| Marked::from_bytes(&all.to_vec().to_bytes());
+        assert!(read(&[1, 2]).is_ok());
+        let many: Vec<u32> = (1..=51).collect();
+        for bad in [&[][..], &[1, 1], &[2, 1], &many] {
+            assert_eq!(read(bad), Err(Bad::Value), "{bad:?}");
+        }
     }
 
     #[test]
