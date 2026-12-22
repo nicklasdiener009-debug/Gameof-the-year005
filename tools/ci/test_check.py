@@ -118,23 +118,34 @@ class Checks(unittest.TestCase):
                 self.assertEqual(len(check.check_unreal(self.root)), count)
 
     def test_github_runs_every_step(self):
-        """checks.yml divides the steps over two machines: what one names, the other must leave out."""
-        for name in ("checks.yml", "nightly.yml"):
-            text = (check.ROOT / ".github/workflows" / name).read_text("utf-8")
-            only = re.findall(r"check\.py ((?!--).+)", text)
-            others = re.findall(r"check\.py --all-but (.+)", text)
-            self.assertEqual((len(only), only), (1, others), name)
-            self.assertLessEqual(set(only[0].split()), set(check.STEPS))
-        asked = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8").split("\n  fast:\n")[1]
-        for part in ("name: fast checks", "needs: [rust, rest]", "if: always()", '= "success success"'):
+        """The machines divide the steps: none forgotten, none twice, and GitHub starts them all."""
+        divided = [step for steps in check.MACHINES.values() for step in steps]
+        self.assertEqual(sorted(divided), sorted(check.STEPS))
+        text = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8")
+        self.assertIn(f"machine: [{', '.join(check.MACHINES)}]\n", text)
+        self.assertIn("check.py --machine ${{ matrix.machine }}\n", text)
+        asked = text.split("\n  fast:\n")[1]
+        for part in ("name: fast checks", "needs: machine", "if: always()", '= "success"'):
             self.assertIn(part, asked)
+        nightly = (check.ROOT / ".github/workflows/nightly.yml").read_text("utf-8")
+        run = re.findall(r"check\.py --machine (.+)", nightly)
+        self.assertEqual(sorted(" ".join(run).split()), sorted(check.MACHINES))
 
-    def test_all_but(self):
+    def test_one_machine_runs_only_its_steps(self):
         ran = []
         steps = {name: lambda name=name: ran.append(name) or [] for name in ("a", "b", "netsim")}
-        with mock.patch.object(check, "STEPS", steps), mock.patch("builtins.print"):
-            self.assertFalse(check.main(["--all-but", "a"]))
-        self.assertEqual(sorted(ran), ["b", "netsim"])
+        with mock.patch.object(check, "STEPS", steps), mock.patch.object(check, "MACHINES", {"x": ("a", "netsim"), "y": ("b",)}), \
+                mock.patch("builtins.print"):
+            self.assertFalse(check.main(["--machine", "x"]))
+        self.assertEqual(ran, ["a", "netsim"])
+
+    def test_every_test_program_of_the_server_runs(self):
+        programs = check.server_programs()
+        files = [f.stem if f.is_file() else f.name for f in (check.ROOT / "crates/server/tests").iterdir()
+                 if f.suffix == ".rs" or (f / "main.rs").exists()]
+        self.assertEqual(sorted(p[1] for p in programs if p[0] == "--test"), sorted(files))
+        for other in (["--lib"], ["--bins"], ["--doc"]):
+            self.assertIn(other, programs)
 
     def test_failing_command_is_red(self):
         self.assertEqual(check.run("git", "--version"), [])
