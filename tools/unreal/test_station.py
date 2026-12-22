@@ -8,6 +8,12 @@ import pytest
 import station
 
 
+def checks(out, *states):
+    """A program that leaves such results behind, as tools/unreal-check does."""
+    found = json.dumps({"checks": {str(number): {"state": state} for number, state in enumerate(states)}})
+    return f"import pathlib; f = pathlib.Path({str(out / 'check')!r}); f.mkdir(); (f / 'checks.json').write_text({found!r})"
+
+
 @pytest.fixture
 def place(tmp_path):
     source = tmp_path / "source"
@@ -20,7 +26,8 @@ def place(tmp_path):
     def go(steps=tuple(station.STEPS), **programs):
         def table(engine, code, out):
             picture = f"open({str(out / 'walk' / '0001.jpg')!r}, 'w').write('x')"
-            return {name: [sys.executable, "-c", programs.get(name, picture if name == "walk" else "print('fine')")]
+            usual = {"walk": picture, "test": checks(out, "passed")}
+            return {name: [sys.executable, "-c", programs.get(name, usual.get(name, "print('fine')"))]
                     for name in station.STEPS}
         result = station.station(tmp_path / "engine", tmp_path / "work", str(source), steps=steps, table=table)
         assert result == json.loads((tmp_path / "work/out/result.json").read_text())
@@ -76,3 +83,11 @@ def test_make_py_knows_the_folder_it_may_use(place, tmp_path):
     states, _ = place(space="import os; print(os.environ['FF_HOME'])")
     assert states["space"] == "passed"
     assert (tmp_path / "work/out/space.log").read_text().strip() == str(tmp_path / "work")
+
+
+@pytest.mark.parametrize("states, expected", [(("passed", "not measured"), "not measured"), (("not measured", "failed"), "failed"),
+                                              ((), "not measured"), (("passed", "passed"), "passed")])
+def test_only_measured_checks_count_as_passed(place, tmp_path, states, expected):
+    found, result = place(test=checks(tmp_path / "work/out", *states))
+    assert found["test"] == expected
+    assert len(result["checks"]) == len(states)
