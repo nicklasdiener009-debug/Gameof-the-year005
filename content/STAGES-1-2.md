@@ -240,7 +240,7 @@ A river gives more force than a horse and eats nothing. But it's where it is, so
 
 ### 1.12 Into the Saddle
 
-Your works have grown wide. A horse is twice as fast as your own feet, and its saddlebags hold what you need for a new line.
+Your works have grown wide. A horse is far faster than your own feet, and its saddlebags hold what you need for a new line.
 
 *"I rode from hall to hall that year, and in every yard someone held my horse. Nobody asked what I carried. I wish one of them had."*
 
@@ -249,7 +249,7 @@ Your works have grown wide. A horse is twice as fast as your own feet, and its s
 
 - **Costs:** 40 Linen Cloth, 60 Laid Rope, 60 Fodder Bale
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Trip Mill, 1 Joiner's Bench, 1 Weaving Shed (31 kW)
-- **Transport, Riding Horse:** 4 Linen Cloth, 8 Laid Rope, 2 Iron Strap, 10 Fodder Bale; 10 m a second, 12 places
+- **Transport, Riding Horse:** 4 Linen Cloth, 8 Laid Rope, 2 Iron Strap, 10 Fodder Bale; 14 m a second, 12 places
 
 ### 1.13 Strong Frames
 
