@@ -239,8 +239,17 @@ void SFFMenus::OnMouseLeave(const FPointerEvent& Event)
 	}
 }
 
+bool SFFMenus::Catch(const FKey& Key)
+{
+	return bOpen && Library->pressed(Running, TCHAR_TO_UTF8(*Key.ToString())) != 0;
+}
+
 FReply SFFMenus::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	if (Catch(Event.GetEffectingButton()))
+	{
+		return FReply::Handled();
+	}
 	Mouse(Geometry, Event);
 	Library->button(Running, ButtonOf(Event.GetEffectingButton()), 1);
 	// A lever goes on following the mouse outside the window.
@@ -274,6 +283,10 @@ FReply SFFMenus::Key(const FKeyEvent& Event, bool bDown)
 
 FReply SFFMenus::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	if (!Event.IsRepeat() && Catch(Event.GetKey()))
+	{
+		return FReply::Handled();
+	}
 	return Key(Event, true);
 }
 

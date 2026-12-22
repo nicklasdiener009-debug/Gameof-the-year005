@@ -77,6 +77,31 @@ def compared(rows):
     return "\n".join(text)
 
 
+def levels(costs, quality):
+    """The plan's settings with the game's quality levels as the whole sets."""
+    return dict(costs, whole=quality["levels"])
+
+
+def reached(rows, quality):
+    """Which level is fast enough on this computer: in every view, in some or in none."""
+    goal, text, good = quality["goal_ms"], [], []
+    for level in quality["levels"]:
+        took = {}
+        for r in rows:
+            if r["trial"] == level["name"]:
+                took.setdefault(r["view"], []).append(float(r["frame_ms"]))
+        middles = {view: sorted(all_)[len(all_) // 2] for view, all_ in took.items()}
+        if not middles:
+            continue
+        slow = [view for view, ms in middles.items() if ms > goal]
+        worst = max(middles, key=middles.get)
+        text.append(f"{level['name']}: {len(middles) - len(slow)} of {len(middles)} views within {goal} ms, the slowest {middles[worst]:.1f} ms ({worst}); meant for {level['for']}")
+        if not slow:
+            good.append(level["name"])
+    text.append(f"60 pictures a second here: {f'up to {good[-1]}' if good else 'no level yet'}")
+    return "\n".join(text) + "\n"
+
+
 def saved(rows):
     """Per view the normal time, how much it drifted, and what each trial saves (negative: costs)."""
     out = {}

@@ -379,11 +379,11 @@ def bucket():
     outer = [bucket_ring(h) for h in (-1, -.45, .15, 1)]
     inner = [bucket_ring(h, t) for h in (1, 0, -1)]
     loft("iron_forged", outer + inner, edge=0)
-    sweep("iron_forged", bucket_ring(1, -.0005), .0052, closed=True, round_=-2)
+    sweep("steel", bucket_ring(1, -.0005), .0068, closed=True, round_=-2)
     # wearing strip round the front
     a, b, c, d = bucket_ring(.80, -.0035), bucket_ring(.985, -.0035), bucket_ring(.985, .0005), bucket_ring(.80, .0005)
     use = range(6, len(a))
-    loft("iron_forged", [[a[i], b[i], c[i], d[i]] for i in use], edge=0)
+    loft("steel", [[a[i], b[i], c[i], d[i]] for i in use], edge=0)
     # straps: down the front, round the bottom
     front = lambda x, h, by: V((x, *bucket_ring(h, by)[11][1:]))
     for x in (-.107, .107):

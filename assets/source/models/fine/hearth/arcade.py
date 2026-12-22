@@ -11,7 +11,8 @@ from mathutils import noise
 from hearth.furnace import MIDDLE, EIGHTH, COLUMNS, BETWEEN, polar, coal, iron_ring, stud, wall_stud, facing
 
 SOOT = [((0, -.15, 2.35), .88, .85), ((0, -.15, .42), .56, 1.9)] + \
-       [((.93 * math.cos(a), .93 * math.sin(a) - .15, 1.98), .30, .55) for a in BETWEEN]
+       [((.93 * math.cos(a), .93 * math.sin(a) - .15, 1.98), .30, .55) for a in BETWEEN] + \
+       [((.80 * math.cos(a), .80 * math.sin(a) - .15, z), .26, 1) for a in BETWEEN for z in (1.52, 1.70, 1.86, 2.02)]      # smoke on the inside of the arches
 
 R = .95                                 # the piers' circle
 FOOT, SPRING, WALL_TOP, BED, TOP = .30, 1.345, 2.055, 2.130, 2.280
@@ -391,12 +392,14 @@ def ash_pan():
                 stud((.007, y, 0), towards((1, 0, 0)), .0055)
             sweep("iron_forged", [(.004 + .013 * math.sin(t), 0, .013 * math.cos(t)) for t in [pi * k / 8 for k in range(9)]], .0042, round_=0)
             sweep("iron_forged", [(.016 + .006 * (1 - math.cos(t)), .030 * math.sin(t), -.022 + .030 * math.cos(t)) for t in [2 * pi * k / 20 for k in range(20)]], .0045, closed=True, round_=0)
-    lathe("hot_red", [(.434, z + .080), (.36, z + .083), (.20, z + .085), (0, z + .086)], sides=32)
-    count = 120                                                        # dead coals on top, the glow shows between them
+    # a deep bed, heaped in the middle: it glows from within, dead coals lie round its edge
+    high = lambda r: .165 * (1 - (r / .43) ** 2) ** 1.3
+    lathe("fire", [(.434, z + .080)] + [(r, z + .082 + high(r) * .86) for r in (.38, .32, .25, .17, .09)] + [(0, z + .082 + high(0) * .86)], sides=32)
+    count = 190
     for i in range(count):
-        r, t = .405 * math.sqrt((i + .5) / count), i * 2.39996 + dice().uniform(-.05, .05)
-        kind = dice().choice(("hot_red", "slate", "slate", "slate") if r < .27 else ("slate",) * 12 + ("hot_red",))
-        coal(polar(r, t, z + .100 + dice().uniform(-.006, .010) - .022 * (r / .4) ** 2), dice().uniform(.034, .050), kind, dice().randrange(5))
+        r, t = .410 * math.sqrt((i + .5) / count), i * 2.39996 + dice().uniform(-.05, .05)
+        kind = dice().choice(("fire", "hot_red", "hot_red", "heart", "slate") if r < .20 else ("hot_red", "hot_red", "slate", "slate") if r < .31 else ("slate",) * 9 + ("hot_red",))
+        coal(polar(r, t, z + .094 + high(r) + dice().uniform(-.010, .010)), dice().uniform(.030, .052), kind, dice().randrange(5))
 
 
 # ---------------------------------------------------------------------------------------------- all
@@ -415,3 +418,4 @@ def make():
         ash_pan()
         whole()
         mark("light_ash", (0, 0, .75))
+        mark("fire_3", (0, 0, .56))

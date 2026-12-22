@@ -1,8 +1,9 @@
 //! One picture of one screen, without an engine and without a graphics card.
 //!
-//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 behind=yard.png game=file.json]
+//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 behind=yard.png game=file.json link=json new=1]
 //!
-//! The answers come from the sample game of `ff-screens`.
+//! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
+//! and with `new` the player has never played.
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::{Door, Menus, Painted, Screen};
@@ -145,6 +146,13 @@ fn main() {
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
     let mut door = Sample(ff_screens::Screens::new(all, game));
+    if option("new=").is_none() {
+        let start = std::fs::read_to_string(root.join("crates/screens/sample/start.json")).expect("the worlds");
+        door.0.start = serde_json::from_str(&start).expect("worlds");
+    }
+    if let Some(link) = option("link=") {
+        door.0.start.link = serde_json::from_str(link).expect("a line");
+    }
     let mut menus = Menus::new(&door);
     let machine = |id: &str| ("machine".to_owned(), id.to_owned());
     menus.play.slots = ["hearth", "shaping_bench", "joiner_bench"].map(machine).to_vec();
@@ -166,13 +174,17 @@ fn main() {
         ("build_menu", "B"),
         ("interact", "E"),
         ("build_place", "Left mouse"),
+        ("menu", "Escape"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
-    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60)] {
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60)] {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
+    let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
+    menus.set(menus.settings.clone(), keys);
     if let Some(s) = Screen::named(screen, about.parse().unwrap_or(0)) {
         menus.open(s);
     }
@@ -215,6 +227,7 @@ fn main() {
                 step(&mut menus, &mut door, vec![button(mouse, true)]);
                 step(&mut menus, &mut door, vec![button(mouse, false)]);
             }
+            "paste" => menus.paste(on),
             "type" => drop(step(&mut menus, &mut door, vec![Event::Text(on.to_owned())])),
             "wait" => {
                 for _ in 0..(on.parse::<f32>().expect("seconds") * 30.0) as usize {

@@ -25,7 +25,7 @@
 	"planner.fit": "Show all",
 	"planner.belts": "{n} × {belt}",
 	"planner.force": "Force",
-	"planner.force_peak": "{n} with everything running",
+	"planner.force_peak": "everything running",
 	"planner.force_mean": "{n} on average",
 	"planner.engines": "One of these gives enough:",
 	"planner.raw": "Raw materials a minute",

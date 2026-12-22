@@ -1,17 +1,14 @@
 //! Everything the team can build, by group. Picking one puts it into the player's hands.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next, Want};
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Ui, Vec2};
 use serde_json::{json, Value};
 
-const SIDE: f32 = 348.0;
-const LOWEST: f32 = 98.0;
-/// From this height a card also tells what the building does.
-const WITH_WORDS: f32 = 158.0;
-const HIGHEST: f32 = 262.0;
-
+const SIDE: f32 = 308.0;
+const CARD: Vec2 = vec2(194.0, 162.0);
 #[derive(Default)]
 pub struct Build {
     groups: Value,
@@ -36,7 +33,7 @@ impl Build {
     }
 
     pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
-        let w = kit.window(ui, &kit.say("build.title"), vec2(1200.0, 676.0));
+        let w = kit.window(ui, &kit.say("build.title"), vec2(1224.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         self.head(ui, kit, w.top);
         let words = self.search.trim().to_lowercase();
@@ -56,21 +53,18 @@ impl Build {
         }
         let mut shown = self.chosen;
         let mut take = None;
-        let columns = if entries.len() <= 4 { 2 } else { 3 };
+        room.max.x += 6.0;
+        let columns = 4;
         let rows = entries.len().div_ceil(columns);
-        let fits = (room.height() - 10.0 * (rows as f32 - 1.0) - 8.0) / rows as f32;
-        let height = fits.clamp(LOWEST, HIGHEST);
-        let wide = (room.width() - 12.0 * (columns as f32 - 1.0) - 16.0) / columns as f32;
+        let wide = (room.width() - 18.0 - 10.0 * (columns as f32 - 1.0)) / columns as f32;
+        let height = CARD.y;
         scrolled(ui, room, "cards", |ui| {
             let all = ui
-                .allocate_exact_size(
-                    vec2(room.width() - 12.0, 8.0 + rows as f32 * (height + 10.0) - 10.0),
-                    Sense::hover(),
-                )
+                .allocate_exact_size(vec2(room.width() - 14.0, rows as f32 * (height + 10.0) - 8.0), Sense::hover())
                 .0;
             for (i, e) in entries.iter().enumerate() {
-                let step = vec2((i % columns) as f32 * (wide + 12.0), (i / columns) as f32 * (height + 10.0));
-                let place = Rect::from_min_size(all.min + vec2(5.0, 5.0) + step, vec2(wide, height));
+                let step = vec2((i % columns) as f32 * (wide + 10.0), (i / columns) as f32 * (height + 10.0));
+                let place = Rect::from_min_size(all.min + vec2(1.0, 1.0) + step, vec2(wide, height));
                 let locked = !text_of(&e["locked_by"]).is_empty();
                 let kind = if i == self.chosen { Card::Chosen } else { Card::Plain };
                 let card = kit.card(ui, place, ui.scope_id().with(text_of(&e["id"])), &name(kit, e), kind);
@@ -83,7 +77,7 @@ impl Build {
                 if card.double_clicked() {
                     take = Some(i);
                 }
-                paint_card(ui, kit, place, e, &words, locked);
+                show_card(ui, kit, place, e, &words, locked);
             }
         });
         if about(ui, kit, side, &entries[shown]) {
@@ -106,52 +100,17 @@ impl Build {
 
     /// The groups as tabs, and the search.
     fn head(&mut self, ui: &mut Ui, kit: &Kit, mut top: Rect) {
-        let field = cut_right(&mut top, 232.0);
-        let mut x = top.left();
-        for g in list(&self.groups) {
-            let id = text_of(&g["id"]);
-            let words = kit.say(&format!("build.group.{id}"));
-            let galley = ui.painter().layout_no_wrap(words.clone(), Weight::Medium.font(BODY), TEXT);
-            let place = Rect::from_min_size(pos2(x, top.top()), vec2(galley.size().x + 50.0, top.height()));
-            let response = ui.interact(place, ui.scope_id().with(("group", id)), Sense::click());
-            let open = self.search.is_empty() && self.group == id;
-            let p = ui.painter();
-            let near = response.hovered() || response.has_focus();
-            kit.look.plate(
-                p,
-                if open {
-                    "slot_hot"
-                } else if near {
-                    "button_over"
-                } else {
-                    "button"
-                },
-                place.expand(if open { 4.0 } else { 3.0 }),
-            );
-            let first = &g["entries"][0];
-            let icon = format!("{}.{}", text_of(&first["text"]), text_of(&first["id"]));
-            kit.draw_icon(
-                p,
-                &icon,
-                Rect::from_center_size(pos2(x + 21.0, place.center().y), Vec2::splat(24.0)),
-                Color32::WHITE,
-            );
-            kit.write(p, pos2(x + 38.0, place.center().y), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Medium);
-            kit.speak(&response, &words, true);
-            if response.clicked() {
-                self.group = id.to_owned();
-                self.search.clear();
-                self.chosen = 0;
-            }
-            x = place.right() + 7.0;
+        let field = cut_right(&mut top, 240.0);
+        let ids: Vec<&str> = list(&self.groups).iter().map(|g| text_of(&g["id"])).collect();
+        let names: Vec<String> = ids.iter().map(|id| kit.say(&format!("build.group.{id}"))).collect();
+        let open = ids.iter().position(|id| self.search.is_empty() && self.group == *id);
+        if let Some(i) = kit.tabs(ui, top, &names, open) {
+            self.group = ids[i].to_owned();
+            self.search.clear();
+            self.chosen = 0;
         }
         kit.look.plate(ui.painter(), "sunk", field);
-        kit.draw_icon(
-            ui.painter(),
-            "ui.search",
-            Rect::from_center_size(field.left_center() + vec2(18.0, 0.0), Vec2::splat(20.0)),
-            Color32::WHITE,
-        );
+        fine::lens(ui.painter(), field.left_center() + vec2(18.0, 0.0));
         let empty = self.search.is_empty();
         let edit = egui::TextEdit::singleline(&mut self.search)
             .font(Weight::Regular.font(BODY))
@@ -229,41 +188,30 @@ fn product_that_fits(kit: &Kit, e: &Value, words: &str) -> Option<String> {
     .map(|(called, line)| kit.words.with(line, &[("name", &called)]))
 }
 
-fn paint_card(ui: &mut Ui, kit: &Kit, place: Rect, e: &Value, words: &str, locked: bool) {
-    let large = place.height() > 200.0;
-    let pad = if large { 14.0 } else { 9.0 };
-    let room = place.shrink(pad);
-    let side = if large { 84.0 } else { 50.0 };
-    let p = ui.painter().clone();
-    let picture = Rect::from_min_size(room.min, Vec2::splat(side));
-    kit.look.glow(&p, picture.center(), side * 0.62, EMBER.gamma_multiply(if locked { 0.0 } else { 0.16 }));
-    kit.draw_icon(&p, &icon(e), picture, if locked { Color32::from_white_alpha(90) } else { Color32::WHITE });
-    let beside = Rect::from_min_max(pos2(picture.right() + 10.0, room.top()), pos2(room.right(), picture.bottom()));
-    let short =
-        product_that_fits(kit, e, words).filter(|_| !words.is_empty()).unwrap_or_else(|| short(kit, &e["facts"]));
-    let size = if large { BIG } else { BODY };
-    let galley = p.layout(name(kit, e), Weight::Bold.font(size), TEXT, beside.width());
-    let below = if large { BODY } else { SMALL };
-    let top = beside.center().y - (galley.size().y + below + 4.0) / 2.0;
-    let under = top + galley.size().y;
-    p.galley(pos2(beside.left(), top), galley, TEXT);
-    kit.write_in(&p, pos2(beside.left(), under), beside.width(), &short, below, SOFT, Weight::Regular);
-    if place.height() >= WITH_WORDS {
-        let on =
-            Rect::from_min_max(pos2(room.left(), picture.bottom() + 8.0), pos2(room.right(), room.bottom() - 28.0));
-        let words = kit.words.text(text_of(&e["text"]), text_of(&e["id"]), "description");
-        let mut job = egui::text::LayoutJob::simple(words.to_owned(), Weight::Regular.font(below), TEXT, on.width());
-        job.wrap.max_rows = (on.height() / (below * 1.2)) as usize;
-        p.galley(on.min, p.layout_job(job), TEXT);
-    }
-    let foot = pos2(room.left(), room.bottom() - 22.0);
+/// The thing itself, its name and its price. What it does stands at the side.
+fn show_card(ui: &Ui, kit: &Kit, place: Rect, e: &Value, words: &str, locked: bool) {
+    let p = ui.painter();
+    let picture = Rect::from_min_size(pos2(place.center().x - 50.0, place.top() + 5.0), Vec2::splat(100.0));
+    fine::glow(p, picture.center(), vec2(place.width() * 0.46, 56.0), rgb(0x6D5A3D).gamma_multiply(0.33));
+    kit.draw_icon(p, &icon(e), picture, if locked { Color32::from_white_alpha(100) } else { Color32::WHITE });
+    let wide = place.width() - 20.0;
+    let left = place.left() + 11.0;
+    let title = p.layout(name(kit, e), Weight::Bold.font(BODY), Color32::PLACEHOLDER, wide);
+    // A second line of the name pushes the picture's foot, never the price.
+    let lines = title.rows.len();
+    let below = title.size().y;
+    let foot = place.bottom() - 32.0;
+    let top = if lines > 1 { foot - below - 1.0 } else { place.top() + 105.0 };
+    p.galley(pos2(left, top), title, if locked { SOFT } else { fine::NAME });
+    let found = product_that_fits(kit, e, words).filter(|_| !words.is_empty());
     if locked {
-        kit.draw_icon(&p, "ui.lock", Rect::from_min_size(foot, Vec2::splat(20.0)), Color32::WHITE);
-        let words =
-            kit.words.with("build.locked_card", &[("unlock", &kit.words.name("unlock", text_of(&e["locked_by"])))]);
-        kit.write_in(&p, foot + vec2(25.0, 2.0), room.width() - 25.0, &words, SMALL, SOFT, Weight::Medium);
+        let unlock = kit.words.name("unlock", text_of(&e["locked_by"]));
+        let words = kit.words.with("build.locked_card", &[("unlock", &unlock)]);
+        kit.write_in(p, pos2(left, foot + 3.0), wide, &words, SMALL, SOFT, Weight::Regular);
+    } else if let Some(found) = found {
+        kit.write_in(p, pos2(left, foot + 3.0), wide, &found, SMALL, HEAD, Weight::Medium);
     } else {
-        kit.price_row(&p, foot, list(&e["cost"]));
+        kit.price_row(p, pos2(left - 2.0, foot), list(&e["cost"]));
     }
 }
 
@@ -285,55 +233,30 @@ fn size(kit: &Kit, facts: &Value) -> Option<String> {
     facts["size_cm"].is_array().then(|| kit.words.with("build.size_value", &[("w", &m(0)), ("h", &m(1)), ("d", &m(2))]))
 }
 
-/// The most telling number, for the card.
-fn short(kit: &Kit, facts: &Value) -> String {
-    let w = &kit.words;
-    let (makes, digs) = (list(&facts["makes"]), list(&facts["digs"]));
-    let n = |what: &str| num(&facts[what]);
-    if makes.len() == 1 {
-        w.with("build.short.makes_one", &[("name", &w.name("recipe", text_of(&makes[0])))])
-    } else if makes.len() > 1 {
-        w.with("build.short.makes", &[("n", &makes.len().to_string())])
-    } else if let Some(first) = digs.first() {
-        w.with("build.short.digs", &[("rate", &w.per_min(text_of(first), n("per_min")))])
-    } else if n("gives_kw") > 0.0 {
-        w.with("build.short.gives", &[("force", &w.force(n("gives_kw")))])
-    } else if let Some(rate) = carries(kit, facts) {
-        w.with("build.short.carries", &[("rate", &rate)])
-    } else if n("slots") > 0.0 {
-        w.with("build.short.slots", &[("n", &w.number(n("slots"), 0))])
-    } else if n("tank_l") > 0.0 {
-        w.with("build.short.tank", &[("n", &w.with("number.litres", &[("n", &w.number(n("tank_l"), 0))]))])
-    } else if n("power_kw") > 0.0 {
-        w.with("build.short.uses", &[("force", &w.force(n("power_kw")))])
-    } else {
-        size(kit, facts).unwrap_or_default()
-    }
-}
-
 /// Everything about one building. True when the player wants to build it.
 fn about(ui: &mut Ui, kit: &Kit, place: Rect, e: &Value) -> bool {
     let w = &kit.words;
     let mut room = kit.hollow(ui.painter(), place);
+    room.min.x += 2.0;
     let facts = &e["facts"];
     let cost = list(&e["cost"]);
     let locked = text_of(&e["locked_by"]);
     let can = locked.is_empty() && yes(&e["can_pay"]);
     let reason = if can { 0.0 } else { 46.0 };
     let foot = cut_bottom(&mut room, 38.0 + cost.len() as f32 * 31.0 + reason + 48.0);
+    // Lower where the price is long, so that what it does stays in sight.
+    let niche = (room.height() - 150.0).clamp(130.0, 208.0);
     scrolled(ui, room, "about", |ui| {
-        ui.horizontal(|ui| {
-            let (at, _) = ui.allocate_exact_size(Vec2::splat(72.0), Sense::hover());
-            kit.look.glow(ui.painter(), at.center(), 52.0, EMBER.gamma_multiply(0.22));
-            kit.draw_icon(ui.painter(), &icon(e), at, Color32::WHITE);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.add_space(14.0);
-                kit.text(ui, name(kit, e), BIG, TEXT, Weight::Bold);
-                kit.text(ui, kit.say(&format!("build.kind.{}", text_of(&e["kind"]))), SMALL, SOFT, Weight::Regular);
-            });
-        });
-        kit.text(ui, w.text(text_of(&e["text"]), text_of(&e["id"]), "description"), BODY, TEXT, Weight::Regular);
+        let (at, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, niche), Sense::hover());
+        let metres = num(&facts["size_cm"][0]) / 100.0;
+        let stands = fine::niche(ui.painter(), at, metres as f32);
+        fine::glow(ui.painter(), stands.center_bottom(), vec2(62.0, 12.0), Color32::from_black_alpha(110));
+        kit.draw_icon(ui.painter(), &icon(e), stands, Color32::WHITE);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let kind = kit.say(&format!("build.kind.{}", text_of(&e["kind"])));
+        kit.text(ui, name(kit, e), 23.0, fine::NAME, Weight::Bold);
+        kit.text(ui, kind, SMALL, SOFT, Weight::Regular);
+        kit.text(ui, w.text(text_of(&e["text"]), text_of(&e["id"]), "description"), 16.0, TEXT, Weight::Regular);
         ui.spacing_mut().item_spacing.y = 3.0;
         for (what, value) in fact_table(kit, facts) {
             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), Sense::hover());

@@ -16,5 +16,8 @@
 	"refused.no_room": "There is no room for it.",
 	"refused.not_possible_here": "That can't be done here.",
 	"refused.busy": "Not now. Something else is going on.",
+	"refused.no_name": "First write down your name.",
+	"refused.no_world_name": "The world needs a name.",
+	"refused.bad_invitation": "That is not a whole invitation.",
 	"refused.other": "That didn't work."
 }

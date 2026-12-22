@@ -533,7 +533,7 @@ def pins():
             lathe("steel", [(0, FACE + .010), (PIN, FACE + .010), (PIN, FACE + .070), (PIN - .002, FACE + .0725), (0, FACE + .0725)], sides=20, edge=.0006)
 
 
-HIGH = .078                                 # of a numeral
+HIGH = .084                                 # of a numeral
 WIDTHS = {"I": .0262, "V": .0530, "X": .0550}
 
 
@@ -541,12 +541,12 @@ def letter(sign, x, z):
     """One raised letter with small feet, broad and fine strokes like a scribe's."""
     h, foot = HIGH / 2, .0060
     if sign == "I":
-        b, f = .0076, .0118
+        b, f = .0092, .0128
         line = [(-f, -h), (f, -h), (f, -h + foot * .6), (b, -h + foot * 1.6), (b, h - foot * 1.6), (f, h - foot * .6), (f, h), (-f, h), (-f, h - foot * .6), (-b, h - foot * 1.6), (-b, -h + foot * 1.6), (-f, -h + foot * .6)]
     elif sign == "V":
         line = [(-.0265, h), (-.0265, h - foot * .7), (-.0232, h - foot), (-.0022, -h), (.0058, -h), (.0222, h - foot), (.0255, h - foot * .7), (.0255, h), (.0100, h), (.0100, h - foot * .7), (.0136, h - foot), (.0050, -h * .36), (-.0068, h - foot), (-.0038, h - foot * .7), (-.0038, h)]
     else:
-        broad, fine, lean = .0082, .0044, .0168
+        broad, fine, lean = .0098, .0056, .0168
         up = h - foot                       # where the strokes meet the feet
         k = (broad + fine) / (2 * lean) * up            # the four inner corners of the crossing
         side_ = (broad - fine) / (2 * lean) * up
@@ -555,11 +555,11 @@ def letter(sign, x, z):
                 (lean - fine, up), (lean - fine - .003, h - foot * .4), (lean - fine - .003, h), (lean + fine + .003, h), (lean + fine + .003, h - foot * .4), (lean + fine, up), (right, side_)]
         line = line + [(-p, -q) for p, q in line]
         line = line[::-1]
-    plate("iron_forged", [(x + p, q) for p, q in line], .0055, (0, 0, z), edge=.0011, rounds=3)        # so round that no edge is rubbed bright: it must stay dark
+    plate("brass", [(x + p, q) for p, q in line], .0075, (0, 0, z + .001), edge=.0014, rounds=2)
 
 
 def number(word, z):
-    """The hour, raised dark on its bright plate."""
+    """The hour, raised bright on its dark plate: read from ten metres, also against the fire."""
     x = -sum(WIDTHS[c] for c in word) / 2
     for c in word:
         letter(c, x + WIDTHS[c] / 2, z)
@@ -567,14 +567,14 @@ def number(word, z):
 
 
 def hour_plate(i):
-    """A bright shield before the mould's end: its tail is nailed to the rim, its field carries the hour."""
+    """A dark shield with a bright edge before the mould's end: its tail is nailed to the rim, its field carries the hour."""
     def field(by):
         half = [(.081 - by, .518 + by), (.0885 - by, .530 + by * .6), (.0935 - by, .612 - by * .4), (.0885 - by, .621 - by)]
         top = [((.0885 - by) * math.cos(pi * k / 12), .621 - by + .010 * math.sin(pi * k / 12)) for k in range(1, 12)]
         return half + top + [(-x, y) for x, y in half[::-1]]
     shield = field(0) + [(-.050, .5135), (-.040, .503), (-.036, .480), (-.026, .458), (0, .444), (.026, .458), (.036, .480), (.040, .503), (.050, .5135)]
-    plate("brass", shield, .0075, (0, 0, .2546), edge=.0016)
-    plate("bronze", field(.0002), .0045, (0, 0, .2595), holes=[field(.0062)], edge=.0012)
+    plate("iron_cast", shield, .0075, (0, 0, .2546), edge=.0016)
+    plate("brass", field(.0002), .0055, (0, 0, .2600), holes=[field(.0070)], edge=.0012)
     with placed((0, .5725, 0)):
         number(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")[i], .2603)
     for x, y in ((0, .462), (-.024, .495), (.024, .495)):
@@ -679,7 +679,7 @@ def wheel():
     with moving("mould_wheel", (0, Y, Z), spin="y", ratio=-1 / 12, steps=12, overswing=1.5):
         with placed((0, 0, 0), FRONT):
             # axle, thicker where it carries; the wheel is held on it by a wedge through its nose
-            lathe("steel", [(0, .925 - Y), (.021, .925 - Y), (.026, .930 - Y), (.026, .952 - Y), (.030, .955 - Y), (.030, 1.231 - Y), (.036, 1.234 - Y), (.036, .262), (.0255, .266), (.0255, .318), (.022, .324), (0, .326)], sides=48, edge=.001)
+            lathe("iron_forged", [(0, .925 - Y), (.021, .925 - Y), (.026, .930 - Y), (.026, .952 - Y), (.030, .955 - Y), (.030, 1.231 - Y), (.036, 1.234 - Y), (.036, .262), (.0255, .266), (.0255, .318), (.022, .324), (0, .326)], sides=48, edge=.001)
             tube("iron_forged", (0, 0, .955 - Y), (0, 0, .973 - Y), .045, .0302, 40, edge=.0015)
             for z, front in ((-FACE, False), (FACE, True)):
                 rim(z, front)
@@ -704,15 +704,15 @@ def bars():
     """Six bars on their way down, each cooling from its edge: like the melt, orange, red, then only the middle glows, then dark. Each is a node round the
     same axle, so that the game can take it one step on and change its glow."""
     looks = ((("hot_red", 1), ("heart", 3), ("hot", END)),
-             (("hot_red", 4), ("heart", END)),                      # set: nothing runs out when the mould leans over
-             (("iron_forged", 1), ("hot_red", 6), ("heart", END)),
-             (("iron_forged", 3), ("hot_red", END)),
+             (("hot_red", 5), ("heart", END)),
+             (("iron_forged", 2), ("hot_red", END)),                 # set and shrunk: nothing runs out when the mould leans over
+             (("iron_forged", 4), ("hot_red", END)),
              (("iron_forged", 5), ("hot_red", END)),
              (("iron_forged", 7), ("hot_red", END)))
     for i, zones in enumerate(looks):
         with moving(f"bar_{i}", (0, Y, Z), spin="y", ratio=-1 / 12, steps=12, step=i, heat=round(1 - i / 6, 2)):
             with placed((0, 0, 0), FRONT @ turned(0, 0, -rad(30 * i)) @ Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))):
-                bar(zones, seed=i, level=.6070 if i else FILLING)
+                bar(zones, seed=i, level=.5990 if i else FILLING)
     with moving("bar_out", (0, 2.16, 1.0), slide="y", amount=.6, heat=.0):
         with placed((0, 0, .6075), Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1)))):
             bar(seed=9)
@@ -856,7 +856,7 @@ def anchor_line():
     def arm(side_, end):
         """Both edges of one arm, drawn along its middle line, from the axle outwards."""
         run = [(side_ * .0, .004), (side_ * .046, -.006)] + [spot(side_, f, middle(f)) for f in (.12 + (end - .12) * i / 7 for i in range(8))]
-        line = evenly([(x, y, 0) for x, y in curve(run, 5)], .022)
+        line = evenly([(x, y, 0) for x, y in curve(run, 9)], .009)
         outer, inner = [], []
         for i, p in enumerate(line):
             d = (line[min(len(line) - 1, i + 1)] - line[max(0, i - 1)]).normalized()
@@ -880,7 +880,7 @@ def anchor_line():
 def clock():
     with moving("anchor", (0, Y_ANCHOR, Z_ANCHOR), swing="y", amount=SWING, steps=12):
         with placed((0, 0, 0), FRONT):
-            plate("steel", anchor_line(), .012, holes=[circle(.0109, 20)], edge=.0018)
+            plate("iron_forged", anchor_line(), .012, holes=[circle(.0109, 20)], edge=.0018)
             lathe("bronze", [(.0109, -.014), (.022, -.014), (.024, -.012), (.024, .012), (.022, .014), (.0109, .014), (.0109, -.014)], sides=32, edge=.001)
             lathe("steel", [(0, 1.770 - Y_ANCHOR), (.009, 1.770 - Y_ANCHOR), (.011, 1.772 - Y_ANCHOR), (.011, 1.960 - Y_ANCHOR), (.007, 1.964 - Y_ANCHOR), (0, 1.965 - Y_ANCHOR)], sides=24, edge=.0006)
             box("steel", (.022, .0042, .004), (0, 0, 1.9592 - Y_ANCHOR), turned(0, 0, .5), edge=.0006)
@@ -905,8 +905,12 @@ def clock():
         low = -drop - .118
         lathe("steel", [(0, .004), (.0055, .004), (.0055, -.080), (0, -.080)], (0, 0, low), DOWN @ DOWN, sides=16, edge=.0004)
         lathe("bronze", [(0, -.052), (.012, -.052), (.0165, -.048), (.0165, -.036), (.012, -.032), (0, -.032)], (0, 0, low), sides=20, edge=.0008)
-        rings = [[(*polar(r, pi / 4 + k * pi / 2), low + z) for k in range(4)] for r, z in ((.0115, -.066), (.0150, -.078), (.0130, -.090), (.0060, -.130), (.0012, -.165))]
-        loft("steel", rings, edge=.0008)
+        # the hand: a broad leaf with a lancet cut in it, and a clear tip on the hour that lets go of its bar next
+        half = curve([(.0085, .182), (.0100, .196), (.0290, .236), (.0320, .262), (.0200, .312), (.0095, .350)], 6) + curve([(.0095, .350), (.0130, .366), (.0420, .384)], 4)[1:] + \
+            curve([(.0420, .384), (.0300, .420), (.0110, .465), (0, .512)], 5)[1:]
+        with placed((0, 0, -drop), FRONT):
+            hole = [(x, -y) for x, y in curve([(0, .222), (.0135, .250), (.0125, .272), (0, .306)], 6)]
+            plate("brass", [(x, -y) for x, y in half[::-1]] + [(-x, -y) for x, y in half[:-1]], .0075, holes=[hole + [(-x, y) for x, y in hole[-2:0:-1]]], edge=.0018)
 
 
 # ------------------------------------------------------------------------------------------------ stopper

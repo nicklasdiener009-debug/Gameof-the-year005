@@ -2,6 +2,7 @@
 //! where it falls short. All sums come from the core; this only lays them out.
 
 use super::sheet::{Sheet, Step};
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
@@ -9,7 +10,7 @@ use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Stroke, Ui, Vec2}
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const SIDE: f32 = 300.0;
+const SIDE: f32 = 284.0;
 const MOST: f64 = 100_000.0;
 /// So many looks at the core without a change from the player before a plan is asked for again.
 const REST: u32 = 12;
@@ -190,16 +191,14 @@ impl Planner {
     }
 
     pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
-        let w = kit.window(ui, &kit.say("planner.title"), vec2(1240.0, 690.0));
+        let w = kit.window(ui, &kit.say("planner.title"), vec2(1224.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
-        let mut x = w.top.left();
-        for (key, checking) in [("planner.new", false), ("planner.check", true)] {
-            let on = Rect::from_min_size(pos2(x, w.top.top()), vec2(178.0, w.top.height()));
-            if toggle(ui, kit, on, &kit.say(key), self.checking == checking).clicked() && self.checking != checking {
-                self.checking = checking;
+        let names = ["planner.new", "planner.check"].map(|key| kit.say(key));
+        if let Some(i) = kit.tabs(ui, w.top, &names, Some(usize::from(self.checking))) {
+            if self.checking != (i == 1) {
+                self.checking = i == 1;
                 next = self.change();
             }
-            x = on.right() + 8.0;
         }
         let mut room = w.room;
         let side = cut_right(&mut room, SIDE);
@@ -281,11 +280,16 @@ impl Planner {
         let mut next = Next::Stay;
         let product = text_of(&self.answer["product"]).to_owned();
         let p = ui.painter().clone();
-        let picture = Rect::from_center_size(on.left_center() + vec2(20.0, 0.0), Vec2::splat(40.0));
+        let picture = Rect::from_center_size(on.left_center() + vec2(22.0, 0.0), Vec2::splat(48.0));
         kit.draw_icon(&p, &format!("item.{product}"), picture, Color32::WHITE);
         let name = kit.words.name("item", &product);
-        let at = on.left_center() + vec2(50.0, 0.0);
-        let wide = kit.write(&p, at, Align2::LEFT_CENTER, &name, BIG, HEAD, Weight::Bold);
+        let at = on.left_center() + vec2(56.0, 0.0);
+        // What stands right of the name takes this much.
+        let room = on.width() - 56.0 - if self.checking { 480.0 } else { 512.0 };
+        let long = |size: f32| p.layout_no_wrap(name.clone(), Weight::Bold.font(size), fine::NAME).size();
+        let size = if long(23.0).x > room { 18.0 } else { 23.0 };
+        let wide = long(size).x.min(room);
+        kit.write_in(&p, at - vec2(0.0, long(size).y / 2.0 - 2.0), room, &name, size, fine::NAME, Weight::Bold);
         let mid = |x: f32, wide: f32| Rect::from_min_size(pos2(x, on.center().y - 17.0), vec2(wide, 34.0));
         if !self.checking {
             let words = kit.say("planner.change");
@@ -295,14 +299,14 @@ impl Planner {
             }
         }
         // The amount, from the right: drawing or list, a minute, more, field, less.
-        let mut x = on.right() - 84.0;
-        for (key, as_list, wide) in [("planner.list", true, 84.0), ("planner.drawing", false, 96.0)] {
+        let mut x = on.right() - 64.0;
+        for (key, as_list, wide) in [("planner.list", true, 64.0), ("planner.drawing", false, 86.0)] {
             if toggle(ui, kit, mid(x, wide), &kit.say(key), self.as_list == as_list).clicked() {
                 self.as_list = as_list;
             }
-            x -= 102.0;
+            x -= 86.0;
         }
-        x += 102.0 - 22.0;
+        x += 86.0 - 18.0;
         let words = kit.say("planner.per_min");
         x -= kit.write(&p, pos2(x, on.center().y), Align2::RIGHT_CENTER, &words, BODY, TEXT, Weight::Regular) + 42.0;
         let now = num(&self.answer[if self.checking { "wanted" } else { "per_min" }]);
@@ -312,8 +316,8 @@ impl Planner {
         if more.clicked() {
             set = Some(next_step(now, one, 1.0));
         }
-        let field = mid(x - 88.0, 82.0);
-        let less = kit.button_at(ui, mid(x - 128.0, 34.0), "−", Kind::Plain, true);
+        let field = mid(x - 70.0, 70.0);
+        let less = kit.button_at(ui, mid(x - 104.0, 34.0), "−", Kind::Plain, true);
         if less.clicked() {
             set = Some(next_step(now, one, -1.0));
         }
@@ -323,7 +327,7 @@ impl Planner {
         }
         if self.checking {
             let words = kit.say("planner.wanted");
-            let at = pos2(x - 140.0, on.center().y);
+            let at = pos2(x - 116.0, on.center().y);
             kit.write(&p, at, Align2::RIGHT_CENTER, &words, BODY, SOFT, Weight::Regular);
         }
         kit.look.plate(&p, "sunk", field);
@@ -446,8 +450,7 @@ impl Planner {
         }
         top.min.x += wide + 18.0;
         kit.look.plate(ui.painter(), "sunk", top);
-        let icon = Rect::from_center_size(top.left_center() + vec2(18.0, 0.0), Vec2::splat(20.0));
-        kit.draw_icon(ui.painter(), "ui.search", icon, Color32::WHITE);
+        fine::lens(ui.painter(), top.left_center() + vec2(18.0, 0.0));
         if self.search.is_empty() {
             let at = top.left_center() + vec2(36.0, 0.0);
             let words = kit.say("planner.search");
@@ -556,9 +559,7 @@ impl Planner {
         }
 
         title(ui, kit, &kit.say("planner.force"));
-        let line = |key: &str, what: &str| w.with(key, &[("n", &w.force(num(&a[what])))]);
-        kit.text(ui, line("planner.force_peak", "peak_kw"), BODY, TEXT, Weight::Bold);
-        kit.text(ui, line("planner.force_mean", "power_kw"), SMALL, SOFT, Weight::Regular);
+        self.force(ui, kit);
         let mut engines: Vec<&str> = vec![];
         for e in list(&a["engines"]) {
             let id = text_of(&e["machine"]);
@@ -602,6 +603,34 @@ impl Planner {
         asked
     }
 
+    /// The hand stands on what is used on average, the light mark on the peak.
+    fn force(&self, ui: &mut Ui, kit: &Kit) {
+        let (peak, mean) = (num(&self.answer["peak_kw"]), num(&self.answer["power_kw"]));
+        let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 92.0), Sense::hover());
+        let p = ui.painter();
+        // The scale ends a little above the peak, on a round number.
+        let round = 10f64.powf(peak.max(1.0).log10().floor());
+        let end = [1.2, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0].map(|n| n * round).into_iter().find(|n| *n > peak * 1.05);
+        let end = end.unwrap_or(peak * 1.2);
+        fine::gauge(p, on.min + vec2(50.0, 56.0), 40.0, (mean / end) as f32, (peak / end) as f32);
+        let left = on.left() + 112.0;
+        let wide = on.right() - left;
+        let first = p.layout(kit.words.force(peak), Weight::Bold.font(BODY), TEXT, wide);
+        let about = p.layout(kit.say("planner.force_peak"), Weight::Regular.font(SMALL), SOFT, wide);
+        let then = p.layout(
+            kit.words.with("planner.force_mean", &[("n", &kit.words.force(mean))]),
+            Weight::Regular.font(SMALL),
+            SOFT,
+            wide,
+        );
+        let top = on.top() + 6.0;
+        let middle = top + first.size().y;
+        let below = middle + about.size().y + 5.0;
+        p.galley(pos2(left, top), first, TEXT);
+        p.galley(pos2(left, middle), about, SOFT);
+        p.galley(pos2(left, below), then, SOFT);
+    }
+
     fn raw(&self, ui: &mut Ui, kit: &Kit) {
         let raw = list(&self.answer["raw"]);
         if !raw.is_empty() {
@@ -641,7 +670,7 @@ impl Planner {
             let used =
                 kit.write(ui.painter(), on.right_center(), Align2::RIGHT_CENTER, &words, SMALL, TEXT, Weight::Medium);
             let bar = Rect::from_min_max(on.min + vec2(0.0, 6.0), on.max - vec2(used + 12.0, 6.0));
-            kit.bar(ui.painter(), bar, step.load, GOOD);
+            kit.bar(ui.painter(), bar, step.load, GOLD);
         }
         pair(ui, kit, "planner.force_step", &w.force(num(&p["power_kw"]) * machines));
         for (side, key) in [("outputs", "planner.step_makes"), ("inputs", "planner.step_uses")] {
@@ -702,7 +731,7 @@ impl Planner {
         let narrow = list(&a["narrow"]);
         kit.text(ui, w.with("planner.makes_now", &[("n", &w.per_min(product, makes))]), BIG, HEAD, Weight::Bold);
         let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 14.0), Sense::hover());
-        let colour = if narrow.is_empty() { GOOD } else { BAD };
+        let colour = if narrow.is_empty() { GOLD } else { BAD };
         kit.bar(ui.painter(), on, (makes / wanted.max(0.001)) as f32, colour);
         if narrow.is_empty() {
             entry(ui, kit, "ui.tick", &kit.say("planner.enough"), "", TEXT);
@@ -802,11 +831,21 @@ fn entry(ui: &mut Ui, kit: &Kit, icon: &str, words: &str, value: &str, colour: C
     p.galley(on.right_center() + vec2(-number.size().x, 1.0 - number.size().y / 2.0), number, colour);
 }
 
-/// One of several choices beside each other.
+/// One half of a switch.
 fn toggle(ui: &Ui, kit: &Kit, on: Rect, words: &str, chosen: bool) -> Response {
-    let kind = if chosen { Card::Chosen } else { Card::Plain };
-    let r = kit.card(ui, on, ui.scope_id().with(words), words, kind);
-    kit.write(ui.painter(), on.center(), Align2::CENTER_CENTER, words, BODY, TEXT, Weight::Medium);
+    let r = ui.interact(on, ui.scope_id().with(words), Sense::click());
+    let near = r.hovered() || r.has_focus();
+    let plate = if chosen {
+        "slot_hot"
+    } else if near {
+        "button_over"
+    } else {
+        "button"
+    };
+    kit.look.plate(ui.painter(), plate, on.expand(if chosen { 4.0 } else { 3.0 }));
+    let colour = if chosen { fine::OPEN } else { SOFT };
+    kit.write(ui.painter(), on.center(), Align2::CENTER_CENTER, words, BODY, colour, Weight::Medium);
+    kit.speak(&r, words, true);
     r
 }
 
