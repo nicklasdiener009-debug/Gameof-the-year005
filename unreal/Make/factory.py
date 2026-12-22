@@ -287,6 +287,14 @@ def bring_in(file):
     return next(iter(found.values()))
 
 
+def without_nanite(mesh):
+    """The import turns it on by itself. It is still beta on Macs, can't draw see-through materials,
+    and would leave out our own four levels."""
+    settings = meshes.get_nanite_settings(mesh)
+    settings.set_editor_property("enabled", False)
+    meshes.set_nanite_settings(mesh, settings, True)
+
+
 def settle(mesh, level):
     settings = meshes.get_lod_build_settings(mesh, level)
     for key, value in dict(recompute_normals=False, recompute_tangents=False, use_mikk_t_space=False,
@@ -302,6 +310,7 @@ def make_mesh(name, levels, surfaces):
     what = what_is(name)
     parts = [bring_in(levels[str(n)]["file"]) for n in range(4)]
     mesh = files.duplicate_asset(f"{TO}/Parts/{parts[0].get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
+    without_nanite(mesh)
     for n in range(1, 4):
         if meshes.set_lod_from_static_mesh(mesh, n, parts[n], 0, True) != n:
             fail(f"{name}: level {n} did not go in")
@@ -323,6 +332,7 @@ def make_mesh(name, levels, surfaces):
 def make_effect(name, material):
     part = bring_in(name + ".glb")
     mesh = files.duplicate_asset(f"{TO}/Parts/{part.get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
+    without_nanite(mesh)
     settle(mesh, 0)
     mesh.set_material(0, material)
     return mesh
