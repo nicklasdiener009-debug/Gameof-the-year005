@@ -747,7 +747,8 @@ impl FfClient {
                 | Event::PartStolen { .. }
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
-                | Event::PartLost { .. } => return,
+                | Event::PartLost { .. }
+                | Event::AlarmRang { .. } => return,
             },
         }
         self.notes.push(new);
