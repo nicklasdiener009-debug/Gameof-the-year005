@@ -2,7 +2,7 @@
 
 **Done:** `crates/combat`: fights with swords between any number of fighters in teams. `Fight` decides on the server; `join` and `leave` are for who comes and goes. `step` with ghosts is for a client that shows its own fighter at once.
 
-**How it hangs together:** `strike.rs` holds the rules (phases, guard, stamina, feet), `contact.rs` moves blades and bodies and finds what they touch, `fight.rs` waits for slow connections, `numbers.rs` reads the balance data, `bytes.rs` saves a whole fight, `place.rs` (`Field`) puts players of the world into a fight and back, `walls.rs` stops bodies and blades at what is built.
+**How it hangs together:** `strike.rs` holds the rules (phases, guard, stamina, feet), `contact.rs` moves blades and bodies and finds what they touch, `fight.rs` waits for slow connections, `numbers.rs` reads the balance data, `bytes.rs` saves a whole fight, `place.rs` (`Field`) puts players of the world into a fight and back, `feet.rs` carries bodies over stairs, land and edges and stops them at walls, `walls.rs` stops blades.
 
 **In Unreal** (`unreal/Source/FFCombat`): `python3 unreal/make.py duel --out=FOLDER` shows the recorded duel `unreal/Data/duel.txt` with two fighters in armour. The models are in the pack `fighters` (`FF_FIGHTERS`). `Make/fighter_files.py` prepares them, `Make/fighters.py` brings them into Unreal, `Make/test_fighters.py` tests bodies and cloth without Unreal. It compiles; nobody has seen it run in Unreal yet.
 
@@ -15,7 +15,7 @@
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 
-Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; a fight in the open world takes its rules from `Field::rules`, which has 190 m. Run fights in the world with `Field::step`: it knows walls, stairs, floors and the land. The numbers of feet (stairs, gravity, steepness) are the same as in `ff-players`, written twice because areas don't use each other. Falling does no harm yet.
+Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; a fight in the open world takes its rules from `Field::rules`, which has 190 m. Run fights in the world with `Field::step`: it knows walls, stairs, floors and the land. `feet.rs` follows `walk.rs` of `ff-players`, written twice because areas don't use each other: a change there has to be made here too. Falling does no harm yet.
 
 `same_start_same_fight` holds a sum over a whole fight. If you changed a rule or a number on purpose, put in the new one. If you didn't, something else is wrong.
 

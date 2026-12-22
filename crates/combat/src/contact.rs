@@ -1,9 +1,10 @@
 //! Blades against blades and bodies, and one step for a pair of fighters.
+use crate::feet::{carry, Around};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::*;
-use crate::walls::{around, between, caught, chest, keep_out, Wall};
+use crate::walls::{around, between, caught, chest, Wall};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +124,7 @@ pub fn step(
     pairs: &mut Pairs,
     input: &[Input],
     ghosts: Option<&[Ghost]>,
-    walls: &[Wall],
+    place: &Around,
     out: &mut Vec<Contact>,
 ) {
     let live = if ghosts.is_some() { 1 } else { f.len() };
@@ -159,7 +160,7 @@ pub fn step(
     if pairs.first == 1 {
         meetings.reverse()
     }
-    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(walls, g, WALLS)).collect();
+    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(place.walls, g, WALLS)).collect();
     for group in groups(f.len(), &meetings) {
         let mut near: Vec<&mut Meeting> = meetings.iter_mut().filter(|m| group.contains(&m.a)).collect();
         for part in 0..PARTS {
@@ -181,7 +182,6 @@ pub fn step(
                     keep_apart(r, f, one.a, one.b, one.b < live)
                 }
                 for &i in group.iter().filter(|i| **i < live) {
-                    keep_out(r, &walls[i], &mut f[i]);
                     stay_inside(r, &mut f[i]);
                     if let Some(at) = strikes_wall(r, &walls[i], &mut f[i]) {
                         out.push(Contact { by: i, on: i, ..at });
@@ -204,6 +204,7 @@ pub fn step(
             g.x = x + dx * most / d;
             g.z = z + dz * most / d;
         }
+        carry(r, g, (x, z), place);
     }
     for one in meetings.iter().filter(|m| m.touching) {
         if one.clash > 1500 * MM && !pairs.bound.contains_key(&(one.a, one.b)) {
@@ -667,7 +668,7 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
     }
     let p0 = f[by].pose(r);
     let theirs = f[other].pose(r);
-    let mid = v(f[other].x, f[other].floor + 120_000, f[other].z);
+    let mid = v(f[other].x, f[other].feet() + 120_000, f[other].z);
     if {
         let (_, _, x, y) = closest(p0.hand, p0.tip, mid, mid + v(0, 1, 0));
         hyp(x.x - y.x, x.z - y.z)

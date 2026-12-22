@@ -2,11 +2,12 @@
 //!
 //! The world counts whole millimetres from the middle of the map, x to the east and z to the north. A fight counts
 //! 1/100 mm from its own middle, and x to the LEFT of somebody who looks along z. So x turns round on the way.
+use crate::feet::Around;
 use crate::fight::{Event, Fight};
-use crate::fighter::{Fighter, Input, HZ};
+use crate::fighter::{Fighter, Input};
 use crate::maths::{turn, v, MM, TURN, V3};
 use crate::numbers::Rules;
-use crate::walls::{Wall, STEP};
+use crate::walls::Wall;
 use ff_api::{Box3, Ground, Solids};
 use ff_base::Pos;
 use std::collections::BTreeSet;
@@ -18,25 +19,6 @@ const REACH: i64 = 190_000;
 
 /// Further out nothing of a fight can be: longer walls are cut there.
 const CUT: i64 = (REACH + 60_000) * MM;
-/// Half the width of what the feet of somebody need to stand on.
-const FOOT_MM: i32 = 250;
-/// Feet go up and down stairs by at most so much in a step, so that no blade jumps.
-const STAIRS: i64 = 60 * MM;
-/// The same as for walking, a second and a second.
-const GRAVITY: i64 = 15_000 * MM;
-const FASTEST_FALL: i64 = 50_000 * MM;
-
-/// Is this land that rises too steeply to walk on, more than 45 degrees, for somebody who comes from below?
-fn climbs(ground: &dyn Ground, at: Pos) -> bool {
-    let rise = ground.height(at.x, at.z).saturating_sub(at.y);
-    let h = |x: i32, z: i32| {
-        let p = at.plus(Pos::new(x, 0, z));
-        i64::from(ground.height(p.x, p.z))
-    };
-    let (x, z) = (h(100, 0) - h(-100, 0), h(0, 100) - h(0, -100));
-    rise > 0 && (i64::from(rise) * MM > STEP || i128::from(x).pow(2) + i128::from(z).pow(2) > 205i128.pow(2))
-}
-
 /// Where in the world a fight takes place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Field {
@@ -66,7 +48,7 @@ impl Field {
             return false;
         }
         let (x, z) = self.away(at);
-        (fighter.floor, fighter.fall) = ((i64::from(at.y) - i64::from(self.middle.y)) * MM, 0);
+        (fighter.floor, fighter.sunk, fighter.fall) = (self.up(at.y), 0, 0);
         fighter.x = -x * MM;
         fighter.z = z * MM;
         fighter.body = Self::angle(looks);
@@ -85,44 +67,16 @@ impl Field {
         solids: &dyn Solids,
         input: &[Input],
     ) -> Vec<Event> {
-        let before = fight.fighters.clone();
-        let walls = self.walls(solids, &before);
-        let events = fight.step(rules, &walls, input);
-        for (f, was) in fight.fighters.iter_mut().zip(&before) {
-            self.feet(f, was, ground, solids)
-        }
-        events
+        let walls = self.walls(solids, &fight.fighters);
+        let land = |x: i64, z: i64| {
+            let at = self.place(v(x, 0, z));
+            ground.inside(at.x, at.z).then(|| self.up(ground.height(at.x, at.z)))
+        };
+        fight.step(rules, &Around { walls: &walls, land: &land }, input)
     }
-    /// Puts the feet on what carries them, as in walking: up stairs, down again, and falling from an edge.
-    pub fn feet(&self, f: &mut Fighter, was: &Fighter, ground: &dyn Ground, solids: &dyn Solids) {
-        let mut at = self.stands(f).0;
-        if !ground.inside(at.x, at.z) || climbs(ground, at) {
-            (f.x, f.z) = (was.x, was.z);
-            at = self.stands(f).0;
-        }
-        let mut top = ground.height(at.x, at.z);
-        let highest = at.y.saturating_add((STEP / MM) as i32);
-        // deep enough for the fastest fall in one step
-        let low = Pos::new(-FOOT_MM, -1000, -FOOT_MM);
-        let area = Box3 { low: at.plus(low), high: Pos::new(FOOT_MM, 0, FOOT_MM).plus(Pos { y: highest, ..at }) };
-        solids.solids(&area, &mut |solid| {
-            if solid.high.y <= highest {
-                top = top.max(solid.high.y)
-            }
-        });
-        let top = ((i64::from(top) - i64::from(self.middle.y)) * MM).clamp(-REACH * MM, REACH * MM);
-        if top >= f.floor {
-            f.floor = top.min(f.floor + STAIRS);
-            f.fall = 0;
-        } else if f.fall == 0 && f.floor - top <= STEP {
-            f.floor = top.max(f.floor - STAIRS);
-        } else {
-            f.fall = (f.fall + GRAVITY / HZ).min(FASTEST_FALL);
-            f.floor -= f.fall / HZ;
-            if f.floor <= top {
-                (f.floor, f.fall) = (top, 0)
-            }
-        }
+    /// A height of the world in the fight. Nothing of a fight can be further away than the limit.
+    fn up(&self, y: i32) -> i64 {
+        ((i64::from(y) - i64::from(self.middle.y)) * MM).clamp(-CUT, CUT)
     }
     /// A place of the fight, such as where a blow landed, in the world.
     pub fn place(&self, p: V3) -> Pos {
@@ -136,7 +90,7 @@ impl Field {
         let mut found = BTreeSet::new();
         for f in fighters {
             let at = self.stands(f).0;
-            let area = Box3 { low: at.plus(Pos::new(-room.x, -1000, -room.z)), high: at.plus(room) };
+            let area = Box3 { low: at.plus(Pos::new(-room.x, -1500, -room.z)), high: at.plus(room) };
             solids.solids(&area, &mut |solid| {
                 found.extend(self.wall(solid));
             });
@@ -146,13 +100,12 @@ impl Field {
     /// Only the part near the fight, and nothing for a box without any room in it.
     fn wall(&self, solid: &Box3) -> Option<Wall> {
         let (low, high) = (self.away(solid.low), self.away(solid.high));
-        let up = |y: i32| (i64::from(y) - i64::from(self.middle.y)) * MM;
         let cut = |p: V3| {
             let near = |p: i64| p.clamp(-CUT, CUT);
             v(near(p.x), near(p.y), near(p.z))
         };
-        let low_corner = cut(v(-high.0 * MM, up(solid.low.y), low.1 * MM));
-        let high_corner = cut(v(-low.0 * MM, up(solid.high.y), high.1 * MM));
+        let low_corner = cut(v(-high.0 * MM, self.up(solid.low.y), low.1 * MM));
+        let high_corner = cut(v(-low.0 * MM, self.up(solid.high.y), high.1 * MM));
         let room = high_corner - low_corner;
         (room.x > 0 && room.y > 0 && room.z > 0).then_some(Wall { low: low_corner, high: high_corner })
     }

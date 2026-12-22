@@ -10,9 +10,6 @@ pub struct Wall {
     pub high: V3,
 }
 
-/// Feet step over what is lower, as in walking, and a head passes under what begins higher.
-pub(crate) const STEP: i64 = 500 * MM;
-const HEAD: i64 = 1800 * MM;
 /// No blade reaches higher.
 const TOP: i64 = 3200 * MM;
 /// The skin of a wall, so that standing or striking along it is not yet touching it.
@@ -55,43 +52,6 @@ impl Wall {
         }
         Some(a.lerp(b, first, ONE))
     }
-    /// Moves a body out of the wall, the shortest way.
-    fn push(&self, r: &Rules, f: &mut Fighter) {
-        let half = r.wall.body * MM;
-        let inside = |p: i64, low: i64, high: i64| p > low - half && p < high + half;
-        if self.high.y <= f.floor + STEP
-            || self.low.y >= f.floor + HEAD
-            || self.low.x > self.high.x
-            || self.low.z > self.high.z
-            || !inside(f.x, self.low.x, self.high.x)
-            || !inside(f.z, self.low.z, self.high.z)
-        {
-            return;
-        }
-        let (x, z) = (f.x.clamp(self.low.x, self.high.x), f.z.clamp(self.low.z, self.high.z));
-        let (dx, dz) = (f.x - x, f.z - z);
-        if (dx, dz) != (0, 0) {
-            // beside it or at a corner
-            let d = hyp(dx, dz);
-            if d < half {
-                f.x = x + dx * half / d.max(1);
-                f.z = z + dz * half / d.max(1);
-            }
-            return;
-        }
-        // the middle of the body is in the wall
-        let ways = [f.x - self.low.x, self.high.x - f.x, f.z - self.low.z, self.high.z - f.z];
-        let least = ways.into_iter().min();
-        if least == Some(ways[0]) {
-            f.x = self.low.x - half
-        } else if least == Some(ways[1]) {
-            f.x = self.high.x + half
-        } else if least == Some(ways[2]) {
-            f.z = self.low.z - half
-        } else {
-            f.z = self.high.z + half
-        }
-    }
 }
 
 /// The walls that somebody at this place can touch.
@@ -108,14 +68,8 @@ pub(crate) fn around(walls: &[Wall], f: &Fighter, room: i64) -> Vec<Wall> {
         .copied()
         .collect()
 }
-/// Keeps a body out of the walls. Twice, because leaving one may lead into the next in a corner.
-pub(crate) fn keep_out(r: &Rules, walls: &[Wall], f: &mut Fighter) {
-    for _ in 0..2 {
-        walls.iter().for_each(|w| w.push(r, f));
-    }
-}
 pub(crate) fn chest(r: &Rules, f: &Fighter) -> V3 {
-    v(f.x, f.floor + r.arms.shoulder_height * MM, f.z)
+    v(f.x, f.feet() + r.arms.shoulder_height * MM, f.z)
 }
 /// Where the arms or the blade of a fighter meet a wall. The last `end` mm of the blade don't count.
 pub(crate) fn caught(r: &Rules, walls: &[Wall], f: &Fighter, end: i64) -> Option<V3> {
