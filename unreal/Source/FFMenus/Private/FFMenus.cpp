@@ -86,7 +86,11 @@ void AFFMenus::BeginPlay()
 		return;
 	}
 	// The running game is closed after all actors are gone, so it outlives the menus.
-	FfmMenus* Menus = Root.IsEmpty() ? Loaded->open_game(FFM_VERSION, Game) : Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root));
+	// In front of the main menu there is nobody in a game yet, so its menus are those of the start.
+	FfStart* Start = Link && Link->IsMenu() ? Link->Starting() : nullptr;
+	FfmMenus* Menus = !Root.IsEmpty() ? Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root))
+		: Start                       ? Loaded->open_start(FFM_VERSION, Start)
+									  : Loaded->open_game(FFM_VERSION, Game);
 	if (!Menus)
 	{
 		UE_LOG(LogFFMenus, Error, TEXT("The menus don't start with %s"), Root.IsEmpty() ? TEXT("the running game") : *Root);
