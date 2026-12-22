@@ -1,8 +1,6 @@
 //! Players without a screen build together on a real server, through real connections.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_client_core::{Note, State};
 use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};

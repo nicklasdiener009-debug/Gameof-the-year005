@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{assert_busy, assert_conserved, bytes, content, nonsense, port, rebalanced, Maker};
+use common::{assert_busy, assert_conserved, bytes, content, nonsense, port, rebalanced, with_wide_tanks, Maker};
 use ff_api::*;
 use ff_base::{Bad, Reader, Rng, Wire};
 use ff_content::*;
@@ -40,7 +40,7 @@ fn change(c: &Content, m: &mut Maker, all: &mut [&mut Factory]) {
 
 #[test]
 fn loading_changes_nothing_that_follows() {
-    let c = content();
+    let c = with_wide_tanks();
     for seed in 0..8 {
         let (mut never, mut makers) = world(&c, seed, 30);
         let (mut often, mut mirror) = (never.clone(), never.clone());
@@ -81,7 +81,7 @@ fn loading_changes_nothing_that_follows() {
 
 #[test]
 fn the_order_of_building_does_not_show() {
-    let c = content();
+    let c = with_wide_tanks();
     for seed in 0..10 {
         let mut a = Factory::new(&c, 1);
         let mut log = vec![];
@@ -309,6 +309,8 @@ fn golden_site() {
         [vec![1, 3], id(belt.0), vec![1, 1, 2, 0, 30, 20, 2], id(oak.0), vec![6], id(oak.0), vec![0]].concat(),
         // No shafts, no networks, one item with what became of it: 5 put in.
         [vec![0, 0, 1], id(oak.0), vec![0, 0, 0, 0, 5, 0]].concat(),
+        // No pipes.
+        vec![0],
     ]
     .concat();
     assert_eq!(bytes(&f, 0), expected);
@@ -335,8 +337,9 @@ fn golden_machine() {
     ]
     .concat();
     let mut f = Factory::new(&c, 1);
+    // A save from before there were pipes. Now it ends with how many there are.
     load(&c, &mut f, 0, &expected);
-    assert_eq!(bytes(&f, 0), expected);
+    assert_eq!(bytes(&f, 0), [expected, vec![0]].concat());
     let stack = |item, amount| Stack { item, amount };
     let mut all = vec![stack(ore, 11), stack(bar, 1), stack(plank, 2)];
     all.sort();

@@ -27,6 +27,7 @@ wire_enum! {
         8 StageReached { stage: StageId },
         /// The team has made the last delivery of the last stage.
         9 Finished {},
+        10 DoorMoved { entity: EntityId, shut: bool, by: PlayerId },
         20 SignedUp { hour: u32, agreed: u8, needed: u8 },
         /// `enough`: the team is bound to the hour now.
         21 SignUpClosed { hour: u32, enough: bool },

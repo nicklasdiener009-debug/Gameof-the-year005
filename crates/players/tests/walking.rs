@@ -1,9 +1,9 @@
 mod common;
 
 use common::*;
-use ff_api::{Ground, PlayerId, Solids, TeamId};
+use ff_api::{Box3, Ground, PlayerId, Solids, TeamId};
 use ff_base::{Pos, Reader, Rng};
-use ff_players::{body, Input, Players};
+use ff_players::{body, walk, Input, Motion, Players};
 use std::collections::BTreeMap;
 
 const NORTH: Input = Input { right: 0, forward: 127, turn: 0, jump: false, sprint: false };
@@ -232,4 +232,65 @@ fn the_same_inputs_give_the_same_bytes() {
     for at in [0, 700, 1311] {
         assert_eq!(once, wander(1500, Some(at), |_, _, _| ()));
     }
+}
+
+struct List(Vec<Box3>);
+impl Solids for List {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
+    }
+}
+
+/// Whoever holds one direction gets on, or stands still: nobody trembles in one spot.
+#[test]
+fn nobody_trembles_at_a_corner() {
+    let flat = |low: (i32, i32), high: (i32, i32), top| Box3 {
+        low: Pos::new(low.0, 0, low.1),
+        high: Pos::new(high.0, top, high.1),
+    };
+    let mut rng = Rng::new(12, "corners");
+    let mut spots = 0;
+    for world in 0..3000 {
+        let mut boxes = vec![flat((0, 0), (4000, 200), 4000)];
+        // The end of a wall alone, with a slab beside it, or things at random.
+        match world % 3 {
+            0 => {}
+            1 => boxes.push(flat((-3000, 0), (-300 - rng.below(400) as i32, 3000), 4 + rng.below(300) as i32)),
+            _ => {
+                for _ in 0..4 {
+                    let (x, z) = (rng.below(4000) as i32 - 2500, rng.below(2500) as i32);
+                    let (w, d) = (100 + rng.below(1500) as i32, 100 + rng.below(1500) as i32);
+                    boxes.push(flat((x, z), (x + w, z + d), 50 + rng.below(900) as i32));
+                }
+            }
+        }
+        let boxes = List(boxes);
+        let input = Input {
+            right: 0,
+            forward: [127, 127, 90][world % 3],
+            turn: (rng.below(8000) as i32 - 4000) as i16 as u16,
+            jump: false,
+            sprint: rng.below(2) == 0,
+        };
+        let (mut pos, mut motion) = (Pos::new(-300 + rng.below(240) as i32, 0, -600), Motion::default());
+        let mut step = || {
+            walk(&mut pos, &mut motion, &input, &Slope(0), &boxes);
+            pos
+        };
+        let start = (0..600).map(|_| step()).last().unwrap();
+        let (mut way, mut far) = (0, 0);
+        let mut before = start;
+        for _ in 0..240 {
+            let now = step();
+            way += before.distance(now);
+            before = now;
+            far = far.max(start.distance(now));
+        }
+        // On the way all the time, and yet always here.
+        if way > 500 && far < 400 {
+            spots += 1;
+            println!("world {world}: {way} mm around {start:?}, {input:?} {:?}", boxes.0);
+        }
+    }
+    assert_eq!(spots, 0);
 }

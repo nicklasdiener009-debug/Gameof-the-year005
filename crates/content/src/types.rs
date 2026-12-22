@@ -129,6 +129,8 @@ pub struct Machine {
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
     pub slots: u16,
+    /// Room for one liquid, in litres.
+    pub tank_l: u32,
     pub tiers: Vec<Tier>,
 }
 
@@ -185,6 +187,8 @@ pub struct Structure {
     /// Lowest and highest corner of each solid part, from the middle of the floor and
     /// before turning. Empty: the whole size is one solid box.
     pub boxes: Vec<(Pos, Pos)>,
+    /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
+    pub leaf: Option<(Pos, Pos)>,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
