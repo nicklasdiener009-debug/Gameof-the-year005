@@ -7,8 +7,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
@@ -17,6 +19,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "PipelineStateCache.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFStage, Log, All);
@@ -34,6 +37,38 @@ namespace
 	FVector Place(const TArray<TSharedPtr<FJsonValue>>& V)
 	{
 		return FVector(-V[2]->AsNumber(), V[0]->AsNumber(), V[1]->AsNumber()) * 100.0;
+	}
+
+	/// How much is still coarse, a placeholder or on its way.
+	int32 Missing(const AActor* Of)
+	{
+		int32 Left = FAssetCompilingManager::Get().GetNumRemainingAssets() + int32(PipelineStateCache::NumActivePrecacheRequests());
+		TInlineComponentArray<UStaticMeshComponent*> Parts(Of);
+		for (UStaticMeshComponent* Part : Parts)
+		{
+			Left += Part->GetStaticMesh()->IsFullyStreamedIn() ? 0 : 1;
+			TArray<UTexture*> Used;
+			Part->GetUsedTextures(Used, EMaterialQualityLevel::High);
+			for (UTexture* One : Used)
+			{
+				Left += One && (One->IsDefaultTexture() || One->HasPendingInitOrStreaming()) ? 1 : 0;
+			}
+		}
+		return Left;
+	}
+
+	/// What the pictures were really drawn with.
+	FString Drawing()
+	{
+		FString Said;
+		for (const TCHAR* Name : {TEXT("r.DynamicGlobalIlluminationMethod"), TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.FinalGatherMethod"),
+				TEXT("r.ReflectionMethod"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.Shadow.Virtual.Enable"), TEXT("r.ScreenPercentage"),
+				TEXT("r.TextureStreaming")})
+		{
+			const IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(Name);
+			Said += FString::Printf(TEXT("%s %s\n"), Name, Found ? *Found->GetString() : TEXT("unknown"));
+		}
+		return Said;
 	}
 }
 
@@ -172,7 +207,7 @@ void AFFStage::Tick(float DeltaTime)
 		Eyes->SetViewTarget(Camera);
 	}
 	const double Time = FPlatformTime::Seconds();
-	const int32 Left = FAssetCompilingManager::Get().GetNumRemainingAssets();
+	const int32 Left = Missing(this);
 	if (Left > 0 && Drawn < Settle && Time - Started < Patience)
 	{
 		// New views need new shaders: begin again when they are there.
@@ -207,7 +242,7 @@ void AFFStage::Leave()
 {
 	SetActorTickEnabled(false);
 	// The last file: whoever waits knows that all pictures are there.
-	FFileHelper::SaveStringToFile(FString::Printf(TEXT("%sleft %d\n"), *Times, FAssetCompilingManager::Get().GetNumRemainingAssets()),
+	FFileHelper::SaveStringToFile(FString::Printf(TEXT("%sleft %d\nseconds %.1f\n%s"), *Times, Missing(this), FPlatformTime::Seconds() - Started, *Drawing()),
 		*(Folder / TEXT("times.txt")));
 	UKismetSystemLibrary::QuitGame(this, GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false);
 }

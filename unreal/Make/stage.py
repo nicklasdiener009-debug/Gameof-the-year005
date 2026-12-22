@@ -139,8 +139,8 @@ def written(target, name, pieces, head=None, body=b""):
 
 
 def ground(target, surface):
-    """80 metres of land. One picture is 4 metres wide."""
-    s = 40.0
+    """800 metres of land, so that its end is in the haze. One picture is 4 metres wide."""
+    s = 400.0
     places = np.array([[-s, 0, -s], [-s, 0, s], [s, 0, s], [s, 0, -s]], "<f4")
     piece = {"POSITION": places, "NORMAL": np.tile(np.array([0, 1, 0], "<f4"), (4, 1)), "TANGENT": np.tile(np.array([1, 0, 0, 1], "<f4"), (4, 1)),
              "TEXCOORD_0": places[:, [0, 2]] / 4.0, "COLOR_0": np.ones((4, 4), "<f4")}

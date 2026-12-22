@@ -112,7 +112,8 @@ class Make(unittest.TestCase):
             head, body = turn.read(target / "thing.glb")
             np.testing.assert_allclose(stage.table(head, body, 0)[:, [0, 2, 1]], [[0, 0, 1], [0, 2, 1], [-5, 0, 4]])
             light = json.loads((target / "light.json").read_text())
-            self.assertEqual((light["sun"]["lux"], light["sun"]["height"]), (3, 13))
+            ours = json.loads((UNREAL / "Data/light.json").read_text("utf-8"))
+            self.assertEqual(light, {**ours, "sun": {**ours["sun"], "lux": 3}})
 
     def test_the_plan_of_the_yard(self):
         plan = {"moves": {"mill": {"axis": "x", "turns": -0.4}}, "belts": [1], "lights": [2], "fx": [3]}

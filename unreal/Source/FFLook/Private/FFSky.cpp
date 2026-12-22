@@ -58,14 +58,30 @@ void AFFSky::BeginPlay()
 	const TSharedPtr<FJsonObject> S = Light->GetObjectField(TEXT("sun"));
 	// Light shines away from where the sun stands.
 	SetActorRotation(FRotator(-S->GetNumberField(TEXT("height")), S->GetNumberField(TEXT("from")) + 180.0, 0.0));
-	Sun->SetLightColor(Colour(S));
-	Sun->SetIntensity(S->GetNumberField(TEXT("lux")));
-	SkyLight->SetIntensity(Light->GetNumberField(TEXT("sky_light")));
+	// The air takes its part of the light, most of the blue. What light.json says is what arrives on things.
+	const FLinearColor Air = Sky->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Sun);
+	FLinearColor Sent = Colour(S);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Sent.Component(i) /= FMath::Max(Air.Component(i), 0.05f);
+	}
+	const float Most = FMath::Max3(Sent.R, Sent.G, Sent.B);
+	Sun->SetLightColor(Sent / Most);
+	Sun->SetIntensity(S->GetNumberField(TEXT("lux")) * Most);
+	UE_LOG(LogTemp, Display, TEXT("The air lets through %s of the sun"), *Air.ToString());
+	Sun->SetLightSourceAngle(S->GetNumberField(TEXT("wide")));
+	const TSharedPtr<FJsonObject> K = Light->GetObjectField(TEXT("sky"));
+	SkyLight->SetIntensity(K->GetNumberField(TEXT("light")));
+	SkyLight->SetLightColor(Colour(K));
+	const float Seen = K->GetNumberField(TEXT("seen"));
+	Sky->SetSkyLuminanceFactor(FLinearColor(Seen, Seen, Seen));
 
 	const TSharedPtr<FJsonObject> F = Light->GetObjectField(TEXT("fog"));
 	Fog->SetFogDensity(F->GetNumberField(TEXT("density")));
 	Fog->SetFogHeightFalloff(F->GetNumberField(TEXT("falloff")));
 	Fog->SetFogInscatteringColor(Colour(F));
+	Fog->SetStartDistance(F->GetNumberField(TEXT("start")) * 100.0);
+	Fog->SetFogMaxOpacity(F->GetNumberField(TEXT("most")));
 
 	FPostProcessSettings& P = Picture->Settings;
 	P.bOverride_AutoExposureMethod = true;
@@ -74,6 +90,9 @@ void AFFSky::BeginPlay()
 	P.AutoExposureApplyPhysicalCameraExposure = false;
 	P.bOverride_AutoExposureBias = true;
 	P.AutoExposureBias = Light->GetNumberField(TEXT("exposure"));
+	const float Contrast = Light->GetNumberField(TEXT("contrast"));
+	P.bOverride_ColorContrast = true;
+	P.ColorContrast = FVector4(1.0, 1.0, 1.0, Contrast);
 	P.bOverride_BloomIntensity = true;
 	P.BloomIntensity = Light->GetNumberField(TEXT("bloom"));
 	P.bOverride_VignetteIntensity = true;
