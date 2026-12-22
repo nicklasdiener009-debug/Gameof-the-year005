@@ -88,7 +88,7 @@ def offerings(level):
     mark("light", (-.2, 0, .25), glow="amber", watts=8)
     for s in (-1, 1):
         box("lime", (.14, .2, .02), (.2 + s * .072, 0, .03), turned(0, -s * .1, .25))
-    box("leather", (.31, .22, .014), (.2, 0, .008), turned(0, 0, .25))
+    face("leather", (.05, -.14, .006), (.37, -.06, .006), (.33, .14, .006), (.01, .06, .006))
 
 
 @piece(tris=(1600, 420, 30, 2))
