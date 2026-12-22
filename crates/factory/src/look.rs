@@ -7,7 +7,8 @@ use crate::View;
 use ff_api::EntityId;
 use ff_content::{Content, Flow, ItemId, PortKind, RecipeId};
 
-/// The port of a store that no belt can reach.
+/// The port of a store that no belt or pipe can reach, and of a tank, which gives and takes
+/// everywhere.
 pub const NO_PORT: u8 = u8::MAX;
 
 /// What a machine is doing, or the first thing that keeps it from working.
@@ -94,10 +95,13 @@ impl MachineLook<'_> {
     pub fn stores(&self, mut each: impl FnMut(Store)) {
         let Node { kind, what, .. } = self.node;
         let mut find = |flow: Flow, parts: &mut dyn Iterator<Item = &Part>| {
-            let ports = || (0u8..).zip(ports_of(self.content, *kind));
-            let mut open = ports().filter(|(_, p)| p.kind == PortKind::Belt && p.flow == flow).map(|p| p.0).cycle();
+            let open = |kind_of: PortKind| {
+                let ports = (0u8..).zip(ports_of(self.content, *kind));
+                ports.filter(move |(_, p)| p.kind == kind_of && p.flow == flow).map(|p| p.0).cycle()
+            };
+            let (mut belts, mut pipes) = (open(PortKind::Belt), open(PortKind::Pipe));
             for p in parts {
-                let port = open.next().unwrap_or(NO_PORT);
+                let port = if p.liquid { pipes.next() } else { belts.next() }.unwrap_or(NO_PORT);
                 each(Store { port, item: p.item, amount: p.have, most: p.limit });
             }
         };
@@ -115,7 +119,10 @@ impl MachineLook<'_> {
                     }
                 }
             }
-            What::Nothing | What::Junction(_) => {}
+            What::Tank(t) if t.have > 0 => {
+                each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
+            }
+            What::Nothing | What::Tank(_) | What::Junction(_) => {}
         }
     }
 }
@@ -154,7 +161,7 @@ impl Site {
                 let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1));
                 MachineLook { state, progress: all.and_then(|all| share(e.run.left(now), all)), ..look }
             }
-            What::Store(_) | What::Junction(_) | What::Nothing => look,
+            What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
         }
     }
 
@@ -181,7 +188,7 @@ impl Site {
                     let belt = &self.floor.belts[*at];
                     each(i, Seen::Belt(Goods { travel: belt.travel, belt, now: self.floor.clock.now }));
                 }
-                Built::Shaft { .. } => {}
+                Built::Shaft { .. } | Built::Pipe { .. } => {}
             }
         }
     }

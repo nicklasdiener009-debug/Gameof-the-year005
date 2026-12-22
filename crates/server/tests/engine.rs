@@ -90,6 +90,11 @@ fn what_is_near_is_all_of_one_tick() {
     s.act(ada, put);
     let middle = s.players[ada].client.me().feet;
     s.until(20, "goods on the belt", |s| s.players[ada].client.near(middle, 50_000.0).goods.len() > 3);
+    // A copy can't show what was before it came, and on a fast computer it is still that new.
+    s.until(5, "the tick of the copy", |s| {
+        let client = &s.players[ada].client;
+        client.mirrors()[0].shown_tick == Some(client.moment().0)
+    });
 
     let (mut before, mut moved) = ((0, 0.0), 0);
     for _ in 0..200 {

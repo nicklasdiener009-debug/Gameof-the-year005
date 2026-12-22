@@ -53,6 +53,8 @@ const BEHIND: usize = 0x8000;
 const NEW: u8 = u8::MAX;
 /// Goods make up for their way through a splitter on the belt behind it, within so many times that way.
 const MAKES_UP: f32 = 3.0;
+/// Steps of the liquid in the glass of a tank.
+const LEVELS: f32 = 64.0;
 const FIRST_LEG: f32 = 1.0;
 /// A belt this close to the ground needs none.
 const LOW: f32 = 0.4;
@@ -218,6 +220,10 @@ pub struct Scene {
     ends_of: Vec<Option<[u32; 2]>>,
     /// Those for its corners to the left and to the right: `belt_corner_left` and `belt_corner_right`.
     corners_of: Vec<Option<[u32; 2]>>,
+    /// What covers the bends of a pipe: `pipe_1_joint`, or `pipe_joint` for all.
+    joint_of: Vec<Option<u32>>,
+    /// The liquid in the glass of a tank, a metre high.
+    gauge: Option<u32>,
     /// Where belts begin and end and where machines have openings for them, by the [`mark`] of their [`cell`], and whose they are.
     tips: BTreeSet<(u32, u32)>,
     /// The ways out of machines, by the metre they are in.
@@ -228,6 +234,10 @@ pub struct Scene {
     now: f64,
     ticked: f64,
     sliding: Vec<Sliding>,
+    /// All pipes, with the colour of the liquid in them as 0xrrggbb, 0 for an empty one.
+    pipes: BTreeMap<u32, u32>,
+    /// How full the tanks near the player are, 0 to 1, and the colour of what is in them.
+    levels: BTreeMap<u32, (f32, u32)>,
     /// Splitters and mergers.
     junctions: BTreeSet<u32>,
     /// What left a belt at its end in this tick, and the belts behind junctions with the way of each good on them.
@@ -291,6 +301,13 @@ fn scatter(id: u32) -> f64 {
     (id as f64 * 0.618_033_988_749_895).fract()
 }
 
+impl Line {
+    fn data(&self, p: &Piece) -> [f32; 4] {
+        let behind = if self.shaft { 0.0 } else { p.far / BELT_CYCLE };
+        [(self.cycle.phase - behind).rem_euclid(1.0), self.cycle.rate, p.slant[0], p.slant[1]]
+    }
+}
+
 impl Scene {
     pub fn new(models: Vec<Model>) -> Self {
         let long = |m: &Model| models.iter().position(|l| l.name == format!("{}_x{LONG}", m.name));
@@ -309,7 +326,13 @@ impl Scene {
             Some([named(format!("{kind}_corner_left"))?, named(format!("{kind}_corner_right"))?])
         };
         let corners_of = models.iter().map(corners).collect();
-        Self { models, long, versions, ends_of, corners_of, ..Default::default() }
+        let joint = |m: &Model| {
+            let kind = m.name.rsplit_once('_')?.0;
+            named(format!("{}_joint", m.name)).or_else(|| named(format!("{kind}_joint")))
+        };
+        let joint_of = models.iter().map(joint).collect();
+        let gauge = named("gauge".into());
+        Self { models, long, versions, ends_of, corners_of, joint_of, gauge, ..Default::default() }
     }
 
     /// Where the eye is, for every picture. Without it nothing is far.
@@ -396,11 +419,52 @@ impl Scene {
             });
             out.extend(noses.filter_map(|(nose, model, n)| Some((key(Kind::Belt, model, nose?.at), part(n)))));
         }
-        if let Some(models) = self.corners_of.get(l.model as usize).copied().flatten() {
+        if let Some(joint) = self.joint_of.get(l.model as usize).copied().flatten() {
+            let bends = l.path.bends().map(|(i, at, _)| (key(Kind::Belt, joint, at), part(i + 1)));
+            out.extend(bends);
+        } else if let Some(models) = self.corners_of.get(l.model as usize).copied().flatten() {
             let corners = l.path.corners();
             out.extend(corners.map(|(i, c)| (key(Kind::Belt, models[usize::from(c.right)], c.at), part(i + 1))));
         }
         out
+    }
+
+    /// A pipe. It is empty until [`Self::pipe_state`].
+    pub fn build_pipe(&mut self, id: u32, model: u32, points: &[Vec3]) {
+        self.build_line(id, model, points, 0.0);
+        if self.lines.contains_key(&id) {
+            self.pipes.insert(id, 0);
+        }
+    }
+
+    /// The colour of the liquid in a pipe as 0xrrggbb, 0 for none, and how fast it runs, in metres per second.
+    pub fn pipe_state(&mut self, id: u32, colour: u32, speed: f32) {
+        let (Some(l), Some(now)) = (self.lines.get_mut(&id), self.pipes.get_mut(&id)) else { return };
+        if (*now, l.speed) != (colour, speed) {
+            (*now, l.speed) = (colour, speed);
+            self.set_rate(id, f64::from(speed / BELT_CYCLE));
+        }
+    }
+
+    /// How full a tank is, 0 to 1, and the colour of what is in it as 0xrrggbb.
+    pub fn tank_level(&mut self, id: u32, full: f32, colour: u32) {
+        // Steps that nobody sees would cost a new batch every second.
+        let full = (full.clamp(0.0, 1.0) * LEVELS).ceil() / LEVELS;
+        let Some(key) = self.machines.get(&id).and_then(|m| self.gauge_of(&m.is)) else { return };
+        if self.levels.insert(id, (full, colour)) != Some((full, colour)) {
+            self.changed.insert(key, true);
+        }
+    }
+
+    /// The numbers of a piece of pipe: like a machine that runs, and the colour of the liquid.
+    fn liquid(&self, id: u32, l: &Line, far: f32) -> [f32; 4] {
+        let phase = (l.cycle.phase - far / BELT_CYCLE).rem_euclid(1.0);
+        [phase, l.cycle.rate, 0.0, self.pipes.get(&id).map_or(0.0, |&c| c as f32)]
+    }
+
+    fn gauge_of(&self, is: &Machine) -> Option<Key> {
+        let (at, _) = self.models.get(is.model as usize)?.gauge?;
+        Some(key(Kind::Leg, self.gauge?, is.at + at.turned(is.turn)))
     }
 
     /// All batches of a belt or shaft without its legs.
@@ -611,6 +675,8 @@ impl Scene {
         self.take_legs(id);
         self.meet(id, false);
         self.junctions.remove(&id);
+        self.pipes.remove(&id);
+        self.levels.remove(&id);
         if let Some(m) = self.machines.remove(&id) {
             for (key, part) in self.places(id, &m.is) {
                 self.leave(key, part);
@@ -656,6 +722,7 @@ impl Scene {
             };
             out.push((key(kind, 0, is.at + at.turned(is.turn)), part(n as u16)));
         }
+        out.extend(self.gauge_of(is).map(|key| (key, part(0))));
         out
     }
 
@@ -924,6 +991,7 @@ impl Scene {
                 Kind::Belt if self.closes(key.model) => rows.extend(self.closing_row(part, far)),
                 Kind::Belt => self.belt_rows(part, far && long.is_some(), &mut rows, &mut longer),
                 Kind::Fire | Kind::Smoke | Kind::Light if far => {}
+                Kind::Leg if far && self.gauge == Some(key.model) => {}
                 _ => rows.extend(self.row(key.kind, part)),
             }
         }
@@ -940,6 +1008,7 @@ impl Scene {
     fn closes(&self, model: u32) -> bool {
         self.ends_of.iter().flatten().any(|e| e.contains(&model))
             || self.corners_of.iter().flatten().any(|c| c.contains(&model))
+            || self.joint_of.contains(&Some(model))
     }
 
     /// A corner, a round end of the belt beside it, or one that closes a belt where nothing else is. Far away nobody
@@ -966,6 +1035,10 @@ impl Scene {
             let n = l.path.noses(first & (BEFORE - 1))[usize::from(behind)]?;
             return Some(round(n.at, n.way, n.far, n.long, behind));
         }
+        if first > 1 && self.pipes.contains_key(&part.id) {
+            let (_, at, way) = l.path.bends().find(|b| b.0 + 1 == first).filter(|_| !far)?;
+            return Some(Row { at, facing: Facing::along(way), length: 1.0, data: self.liquid(part.id, l, 0.0) });
+        }
         if first > 1 {
             let c = l.path.corner(first - 1)?;
             let phase = (l.cycle.phase - c.far / BELT_CYCLE).rem_euclid(1.0);
@@ -983,9 +1056,7 @@ impl Scene {
     fn belt_rows(&self, part: &Part, far: bool, rows: &mut Vec<Row>, longer: &mut Vec<Row>) {
         let Some(l) = self.lines.get(&part.id) else { return };
         let row = |p: &Piece| {
-            let behind = if l.shaft { 0.0 } else { p.far / BELT_CYCLE };
-            let phase = (l.cycle.phase - behind).rem_euclid(1.0);
-            let data = [phase, l.cycle.rate, p.slant[0], p.slant[1]];
+            let data = if self.pipes.contains_key(&part.id) { self.liquid(part.id, l, p.far) } else { l.data(p) };
             Row { at: p.at, facing: p.facing, length: p.length, data }
         };
         let pieces = l.path.pieces().skip(part.first as usize).take(part.count as usize);
@@ -1009,6 +1080,9 @@ impl Scene {
     }
 
     fn row(&self, kind: Kind, part: &Part) -> Vec<Row> {
+        if kind == Kind::Leg && self.machines.contains_key(&part.id) {
+            return self.glass(part.id).into_iter().collect();
+        }
         if kind == Kind::Leg {
             let legs = self.lines.get(&part.id).map_or(&[][..], |l| &l.legs.1);
             let legs = legs.iter().skip(part.first as usize).take(part.count as usize);
@@ -1018,6 +1092,16 @@ impl Scene {
                 .collect();
         }
         self.standing(kind, part).into_iter().collect()
+    }
+
+    /// The liquid in the glass of a tank.
+    fn glass(&self, id: u32) -> Option<Row> {
+        let m = self.machines.get(&id)?;
+        let (foot, high) = self.models.get(m.is.model as usize)?.gauge?;
+        let &(full, colour) = self.levels.get(&id)?;
+        let at = m.is.at + foot.turned(m.is.turn) + Vec3::up(m.raised?);
+        let facing = Facing { turn: m.is.turn, rise: 0.0 };
+        (full > 0.0).then_some(Row { at, facing, length: full * high, data: [0.0, 0.0, 0.0, colour as f32] })
     }
 
     fn standing(&self, kind: Kind, part: &Part) -> Option<Row> {
@@ -1292,6 +1376,43 @@ model belt
         }
         (1..=4).for_each(|id| s.remove(id));
         assert!(s.batches.is_empty() && s.junctions.is_empty() && s.tips.is_empty());
+    }
+
+    #[test]
+    fn pipes_and_tanks_show_what_is_in_them() {
+        let models =
+            "model pipe_1\nmodel pipe_joint\nmodel cistern\ngauge_1 2 0.5 -3 high 4\nmodel gauge\nmodel belt_1\n";
+        let mut s = Scene::new(crate::marks::read(models).unwrap());
+        let at = |x, y, z| Vec3::new(x, y, z);
+        // Along, straight on, and up a slope.
+        s.build_pipe(2, 0, &[at(1.0, 2.5, 1.0), at(1.0, 2.5, 4.0), at(1.0, 2.5, 6.0), at(4.0, 4.5, 9.0)]);
+        s.build_machine(3, Machine { model: 2, at: at(20.0, 0.0, 20.0), turn: 0.0, speed: 0.0 });
+        let rows = |all: &[Batch], model| -> Vec<Row> {
+            all.iter().filter(|b| b.key.model == model).flat_map(|b| b.rows.clone()).collect()
+        };
+        let all = s.changes();
+        assert_eq!((rows(&all, 0).len(), rows(&all, 1).len(), rows(&all, 3).len()), (10, 1, 0));
+        assert_eq!(rows(&all, 1)[0].at, at(1.0, 2.5, 6.0));
+        assert!(rows(&all, 0).iter().all(|r| r.data[1..] == [0.0; 3]), "empty");
+
+        s.pipe_state(2, 0x3f_6f8f, 1.0);
+        s.tank_level(3, 0.5, 0x20_1810);
+        let all = s.changes();
+        let pipe = rows(&all, 0);
+        assert!(pipe.len() == 10 && pipe.iter().all(|r| r.data[1] == 0.25 && r.data[3] == 4_157_327.0), "{pipe:?}");
+        // The next metre shows what this one had before.
+        assert!((pipe[0].data[0] - pipe[1].data[0] - 0.25).rem_euclid(1.0) < 1e-4);
+        let glass = rows(&all, 3)[0];
+        assert_eq!((glass.at, glass.length), (at(22.0, 0.5, 17.0), 2.0));
+        // A few litres more change nothing, and the same news neither.
+        s.pipe_state(2, 0x3f_6f8f, 1.0);
+        s.tank_level(3, 0.499, 0x20_1810);
+        assert!(s.changes().is_empty());
+        s.tank_level(3, 0.0, 0);
+        assert!(rows(&s.changes(), 3).is_empty() && s.batches.len() > 3);
+        s.remove(2);
+        s.remove(3);
+        assert!(s.batches.is_empty());
     }
 
     #[test]

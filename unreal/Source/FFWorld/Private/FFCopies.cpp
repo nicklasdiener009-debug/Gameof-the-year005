@@ -7,6 +7,36 @@
 /// Further off, in cm, nobody sees the wind.
 static constexpr int32 Windless = 9000;
 
+static TAutoConsoleVariable<float> CVarPlants(TEXT("ff.Land.Plants"), 1.f, TEXT("Share of grass and small plants that is put up, 0 to 1."), ECVF_Scalability);
+static TAutoConsoleVariable<float> CVarReach(TEXT("ff.Land.Reach"), 1.f, TEXT("How far small plants are drawn, 1 as made."), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarPlantShadows(TEXT("ff.Land.PlantShadows"), 1, TEXT("0: ferns, reeds and other small plants throw no shadow."), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarPlainWater(TEXT("ff.Land.PlainWater"), 0, TEXT("1: water that can't be looked into."), ECVF_Scalability);
+
+FFFSpare FFFSpare::Now()
+{
+	FFFSpare Out;
+	Out.Plants = FMath::Clamp(CVarPlants.GetValueOnGameThread(), 0.f, 1.f);
+	Out.Reach = FMath::Clamp(CVarReach.GetValueOnGameThread(), .1f, 1.f);
+	Out.Shadows = CVarPlantShadows.GetValueOnGameThread() != 0;
+	Out.PlainWater = CVarPlainWater.GetValueOnGameThread() != 0;
+	return Out;
+}
+
+FConsoleVariableSinkHandle FFFSpare::Listen(FConsoleCommandDelegate Then)
+{
+	return IConsoleManager::Get().RegisterConsoleVariableSink_Handle(Then);
+}
+
+bool FFFSpare::Keeps(uint32 Number) const
+{
+	return float((Number * 2654435769u) >> 16) < Plants * 65536.f;
+}
+
+double FFFSpare::Size() const
+{
+	return FMath::Pow(FMath::Max(Plants, .1f), -.25f);
+}
+
 UInstancedStaticMeshComponent* FFFCopies::PutUp(AActor* Owner, UStaticMesh* Shape) const
 {
 	// Shapes with lighter versions need the kind of copies that picks one for each group by distance.
