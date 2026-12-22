@@ -298,9 +298,9 @@ def staged(job):
     import stage
     prepared = HERE / "Data/Made/stage"
     asked = stage.prepare(job, prepared, HERE / "Data/light.json")
-    more = {"FF_AREAS": "look"}
+    more = {"FF_AREAS": "sky,look"}
     if asked.get("style"):
-        more = {"FF_AREAS": "style,look", "FF_STYLE": str(style_of(asked["style"]))}
+        more = {"FF_AREAS": "style,sky,look", "FF_STYLE": str(style_of(asked["style"]))}
     assets(**more)
     return prepared
 

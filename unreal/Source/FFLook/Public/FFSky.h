@@ -8,7 +8,7 @@ class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
-class UVolumetricCloudComponent;
+class UStaticMeshComponent;
 
 /// Sun, sky, air and picture, from Data/light.json. A simple first version.
 UCLASS()
@@ -25,6 +25,6 @@ private:
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Sky;
 	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
-	UPROPERTY() TObjectPtr<UVolumetricCloudComponent> Clouds;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Clouds;
 	UPROPERTY() TObjectPtr<UPostProcessComponent> Picture;
 };
