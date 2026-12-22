@@ -168,7 +168,7 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, &[(10, 13)]);
+        tags_with::<ServerCommand>(3, &[(10, 14)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -244,8 +244,10 @@ mod tests {
             (Event::HorseUp { entity }, &[41, 172, 2]),
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
+            (Event::WallStands { structure: entity }, &[44, 172, 2]),
+            (Event::InSack { item: ItemId(3), amount: 4, room: 300 }, &[45, 3, 4, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 43)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -325,6 +327,7 @@ mod tests {
             ),
             (ServerCommand::NoRaid { team, hour: 7 }, &[12, 1, 7]),
             (ServerCommand::RaidCloses { raid, called_off: true }, &[13, 9, 1]),
+            (ServerCommand::MatchHere { hour: 7 }, &[14, 7]),
         ];
         for (command, bytes) in commands {
             assert_eq!(command.to_bytes(), bytes, "{command:?}");

@@ -115,6 +115,8 @@ wire_enum! {
         12 NoRaid { team: TeamId, hour: u32 },
         /// Called off: a server was down. Then it was as if there had been no raid.
         13 RaidCloses { raid: u64, called_off: bool },
+        /// This hour has begun and no lobby finds opponents: the world matches its own teams.
+        14 MatchHere { hour: u32 },
     }
 }
 

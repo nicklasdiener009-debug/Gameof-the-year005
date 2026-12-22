@@ -37,7 +37,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | From the server | Commands |
 |---|---|
 | Session | Started {epoch}, Join {name, team}, Leave {player} |
-| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, RoundEnds |
+| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, MatchHere {hour}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
 
 `Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
@@ -265,6 +265,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 - For extraction rounds the same holds between groups, with 70 ms* and then 120 ms*. A new team is offered worlds in the order of their delay.
 - A match has an id and both worlds must confirm it; otherwise both teams go back to waiting for another match. Repeating a message changes nothing. The lobby states start and end in real time, and each server turns them into the logged commands RaidOpens and RaidCloses. A server that is down at the start has the raid called off. One that goes down in between comes back within the same hour or the raid ends for both.
 - A match has a direction: this team may raid that one. In the same hour a team can be the raider in one match and the defender in another, against the same team or a different one*. So it can attack and be attacked at the same time. Players cross freely in both directions, as often as the balance allows*.
+- Until the lobby exists the server gives `MatchHere {hour}` at the full hour, and the world matches its own teams. Such raids need no trip and no ledger: the raided team's land is "the other side". Broken walls reach clients in the message `Doors`: something without a leaf that is open is broken, and shut means it stands again.
 - What happens to someone who is still on the other side at the end is a rule of the raids crate, not of the lobby.
 - Length: one hour*.
 

@@ -1014,6 +1014,8 @@ impl FfClient {
                 | Event::RaidEnded { .. }
                 | Event::WallAttacked { .. }
                 | Event::WallBroken { .. }
+                | Event::WallStands { .. }
+                | Event::InSack { .. }
                 | Event::PartStolen { .. }
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
