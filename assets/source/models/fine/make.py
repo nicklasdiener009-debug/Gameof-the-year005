@@ -2,7 +2,7 @@
 
     python make.py build OUT hearth/furnace hearth/drive ...     OUT/<area>.blend and what it weighs
     python make.py look OUT PICTURE.jpg AREA... [--eye x y z --on x y z --lens 35 --size 1280 800 --grey --rays 48 --evening]
-    python make.py job OUT FOLDER NAME AREA... [--tint]          one .glb with its pictures, as the Unreal project takes it
+    python make.py job OUT FOLDER NAME AREA... [--error m]        one .glb with its pictures, as the Unreal project takes it
 
 FF_SURFACES is the folder with NAME_colour.png, NAME_normal.png, NAME_orm.png and materials.json.
 Each corner carries: red worn edge, green shade in corners, blue soot, alpha damp and dirt. A second set of
@@ -26,6 +26,7 @@ from mathutils import Matrix, Vector
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kit  # noqa: E402
+import levels  # noqa: E402
 
 SURFACES = Path(os.environ.get("FF_SURFACES", "/tmp/mat"))
 GLOW = {"fire": ((1.0, .30, .05), 14), "hot": ((1.0, .42, .10), 22), "hot_red": ((1.0, .13, .02), 5), "heart": ((1.0, .55, .16), 9)}
@@ -83,13 +84,7 @@ def joined(name, things):
     thing = bpy.data.objects.new(name or "still", mesh)
     bpy.context.scene.collection.objects.link(thing)
     thing.matrix_world = place
-    mesh.shade_smooth()
-    mesh.set_sharp_from_angle(angle=math.radians(48))
-    even = thing.modifiers.new("even", "WEIGHTED_NORMAL")
-    even.mode, even.weight, even.keep_sharp = "FACE_AREA", 100, True
-    bpy.context.view_layer.objects.active = thing
-    with bpy.context.temp_override(object=thing, active_object=thing, selected_objects=[thing]):
-        bpy.ops.object.modifier_apply(modifier="even")
+    even(thing)
     return thing
 
 
@@ -221,6 +216,35 @@ def build(out, area):
     print(f"{area}: {len(kit.parts)} parts, {sum(weight.values())} triangles {weight}, from {[round(v, 2) for v in low]} to {[round(v, 2) for v in high]}, {time.time() - start:.0f} s")
 
 
+def even(thing):
+    """Large flat faces stay flat, small round edges take up the turn."""
+    thing.data.shade_smooth()
+    thing.data.set_sharp_from_angle(angle=math.radians(48))
+    weigh = thing.modifiers.new("even", "WEIGHTED_NORMAL")
+    weigh.mode, weigh.weight, weigh.keep_sharp = "FACE_AREA", 100, True
+    with bpy.context.temp_override(object=thing, active_object=thing, selected_objects=[thing]):
+        bpy.ops.object.modifier_apply(modifier="even")
+
+
+def light(things, error, smallest):
+    """The same things with fewer triangles, see levels.py."""
+    out = []
+    for thing in things:
+        if thing.type != "MESH":
+            out.append(thing)
+            continue
+        new = levels.lighter(thing, error, smallest=smallest, keep=GLOW)
+        name = thing.name
+        bpy.data.objects.remove(thing)
+        if new:
+            bpy.context.scene.collection.objects.link(new)
+            new.name = name
+            even(new)
+            out.append(new)
+    print("lighter:", sum(len(t.data.polygons) for t in out if t.type == "MESH"), "triangles")
+    return out
+
+
 def fetch(out, areas):
     """An empty scene with these areas in it."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -308,8 +332,10 @@ def surface(material, name, metres):
     tree.links.new(node("NormalMap", None, normal.outputs[0]).outputs[0], bsdf.inputs["Normal"])
 
 
-def look(out, target, areas, eye, on, lens, size, grey, rays, evening):
+def look(out, target, areas, eye, on, lens, size, grey, rays, evening, error, smallest):
     things = fetch(out, areas)
+    if error:
+        things = light(things, error, smallest)
     known = json.loads((SURFACES / "materials.json").read_text("utf-8"))
     for material in bpy.data.materials:
         name = material.name.split(".")[0]
@@ -390,39 +416,50 @@ def look(out, target, areas, eye, on, lens, size, grey, rays, evening):
 
 # ------------------------------------------------------------------------------------------------ Unreal
 
-def job(out, folder, name, areas, tint):
-    """folder/name.glb with the pictures it uses. --tint writes the masks as a plain colour to multiply with,
-    for viewers that don't know them."""
+# Our glowing surfaces and what the Unreal set calls them, with how strongly they shine there.
+MELT = {"hot": ("melt", 14), "hot_red": ("melt4", 3), "fire": ("coals", 5), "heart": ("melt3", 4.5)}
+
+
+def job(out, folder, name, areas, error, smallest):
+    """folder/name.glb as the Unreal project takes it. Colours of the corners: red worn edge, green how open the
+    place lies, blue soot, alpha the number of the piece; Unreal makes damp itself, from the height."""
     things = fetch(out, areas)
+    if error:
+        things = light(things, error, smallest)
     folder.mkdir(parents=True, exist_ok=True)
     known, used = json.loads((SURFACES / "materials.json").read_text("utf-8")), set()
+    one = {}
     for thing in things:
         if thing.type != "MESH":
             continue
         mesh = thing.data
-        for slot, material in enumerate(mesh.materials):
-            mesh.materials[slot] = bpy.data.materials[material.name.split(".")[0]] if material.name.split(".")[0] in bpy.data.materials else material
-        metres = np.array([known.get(m.name.split(".")[0], {}).get("metres", 1.0) for m in mesh.materials])
-        used |= {m.name.split(".")[0] for m in mesh.materials}
+        names = [m.name.split(".")[0] for m in mesh.materials]
+        used |= set(names)
+        for slot, surface_ in enumerate(names):
+            final = MELT.get(surface_, (surface_,))[0]
+            if final not in one:
+                one[final] = bpy.data.materials.new("unreal " + final)
+                one[final].use_nodes = True
+            mesh.materials[slot] = one[final]
+        metres = np.array([known.get(n, {}).get("metres", .5) for n in names])
         of, totals = np.empty(len(mesh.polygons), "i4"), np.empty(len(mesh.polygons), "i4")
         mesh.polygons.foreach_get("material_index", of)
         mesh.polygons.foreach_get("loop_total", totals)
         layer = mesh.uv_layers["UVMap"]
-        places = np.empty(len(mesh.loops) * 2, "f4")
+        places, piece, worn = np.empty(len(mesh.loops) * 2, "f4"), np.empty(len(mesh.loops) * 2, "f4"), np.empty(len(mesh.loops) * 4, "f4")
         layer.data.foreach_get("uv", places)
         layer.data.foreach_set("uv", (places.reshape(-1, 2) / np.repeat(metres[of], totals)[:, None]).astype("f4").ravel())
-        if tint:
-            worn = np.empty(len(mesh.loops) * 4, "f4")
-            mesh.color_attributes["masks"].data.foreach_get("color", worn)
-            r, g, b, a = worn.reshape(-1, 4).T
-            piece = np.empty(len(mesh.loops) * 2, "f4")
-            mesh.uv_layers["piece"].data.foreach_get("uv", piece)
-            tone = (.62 + .20 * piece[::2]) * (1 - .62 * g ** 1.5) * (1 - .85 * b) * (1 - .5 * a)
-            tone = np.maximum(tone, r * (1 - .8 * b))
-            mesh.color_attributes["masks"].data.foreach_set("color", np.stack([tone, tone * .985, tone * .97, np.ones_like(tone)], -1).astype("f4").ravel())
-    for surface_ in used & GLOW.keys():
-        material = bpy.data.materials[surface_]
-        surface(material, surface_, 1)
+        mesh.color_attributes["masks"].data.foreach_get("color", worn)
+        mesh.uv_layers["piece"].data.foreach_get("uv", piece)
+        worn = worn.reshape(-1, 4)
+        worn[:, 1], worn[:, 3] = 1 - worn[:, 1], piece[::2]
+        mesh.color_attributes["masks"].data.foreach_set("color", worn.ravel())
+        mesh.uv_layers.remove(mesh.uv_layers["piece"])
+    for material in list(bpy.data.materials):
+        if not material.name.startswith("unreal "):
+            bpy.data.materials.remove(material)
+    for final, material in one.items():
+        material.name = final
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
     for surface_ in used - GLOW.keys():
@@ -441,16 +478,18 @@ def main():
     ask.add_argument("--lens", type=float, default=35)
     ask.add_argument("--size", type=int, nargs=2, default=(1280, 800))
     ask.add_argument("--rays", type=int, default=48)
-    for flag in ("--grey", "--evening", "--tint"):
+    ask.add_argument("--error", type=float, default=0, help="metres a surface may move to save triangles")
+    ask.add_argument("--smallest", type=float, default=0, help="leave out parts smaller than this")
+    for flag in ("--grey", "--evening"):
         ask.add_argument(flag, action="store_true")
     a = ask.parse_args()
     if a.what == "build":
         for area in a.names:
             build(a.out, area)
     elif a.what == "look":
-        look(a.out, a.names[0], a.names[1:], a.eye, a.on, a.lens, a.size, a.grey, a.rays, a.evening)
+        look(a.out, a.names[0], a.names[1:], a.eye, a.on, a.lens, a.size, a.grey, a.rays, a.evening, a.error, a.smallest)
     else:
-        job(a.out, Path(a.names[0]), a.names[1], a.names[2:], a.tint)
+        job(a.out, Path(a.names[0]), a.names[1], a.names[2:], a.error, a.smallest)
 
 
 if __name__ == "__main__":
