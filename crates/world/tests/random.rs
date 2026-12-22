@@ -101,7 +101,8 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
 }
 
 /// Something this player could reasonably want now. `None` when nothing comes to mind.
-fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
+/// `swords`: in this game people fight. A game with fights builds less, so only every second one has them.
+fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<PlayerCommand> {
     let c = w.content();
     let me = w.players().get(id).filter(|p| p.here)?;
     let team = w.progress().team(me.team)?;
@@ -170,7 +171,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
 
     // Now and then somebody takes a sword and goes for the nearest enemy, or only waves it.
     if w.fights().is_armed(id) {
-        if rng.below(40) == 0 {
+        if !swords || rng.below(40) == 0 {
             return Some(PlayerCommand::Sheathe {});
         }
         let others = w.bodies().filter(|(_, p)| p.team != me.team).map(|(_, p)| p.pos);
@@ -186,7 +187,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             forward: Axis::new(if to.0.abs().max(to.1.abs()) > 1200 { 127 } else { 0 }),
         });
     }
-    if rng.below(300) == 0 {
+    if swords && rng.below(300) == 0 {
         return Some(PlayerCommand::Draw {});
     }
 
@@ -443,7 +444,8 @@ fn play(seed: u64, commands: usize) -> Played {
                 let player = PlayerId(1 + rng.below(7) as u32);
                 match w.players().get(player) {
                     Some(p) if !p.here => Some(join(&p.name, 0)),
-                    _ => sensible(&w, player, &mut rng).map(|command| Command::Player { player, command }),
+                    _ => sensible(&w, player, &mut rng, seed.is_multiple_of(2))
+                        .map(|command| Command::Player { player, command }),
                 }
             }
         });
@@ -531,7 +533,7 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in 34..46 {
+    for seed in 34..58 {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
@@ -539,7 +541,7 @@ fn whatever_players_do() {
             return;
         }
     }
-    panic!("in 12 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 24 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]
