@@ -106,6 +106,22 @@ impl Raids {
         self.raids.iter_mut().find_map(|(id, r)| r.visitors.get_mut(&player).map(|v| (*id, v)))
     }
 
+    /// Every visitor with the raid and the team they are raiding.
+    pub fn visitors(&self) -> impl Iterator<Item = (PlayerId, RaidId, TeamId)> + '_ {
+        self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
+    }
+
+    pub fn is_running(&self, raid: RaidId) -> bool {
+        self.raids.contains_key(&raid)
+    }
+
+    /// What still fits into this raider's sack, in value.
+    pub fn room_in_sack(&self, rules: &Rules, player: PlayerId) -> u64 {
+        let Some(raid) = self.raids.values().find(|r| r.visitors.contains_key(&player)) else { return 0 };
+        let limit = rules.sack_value[usize::from(raid.stage.clamp(1, 5)) - 1];
+        limit.saturating_sub(raid.sacks.get(&player).copied().unwrap_or(0))
+    }
+
     /// The raid this player is on as a visitor, while connected.
     pub(crate) fn raider(&mut self, now: u64, player: PlayerId) -> Result<(RaidId, &mut Raid), Refusal> {
         let (id, raid) =

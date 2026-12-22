@@ -83,6 +83,8 @@ struct Solid {
     leaf: Option<Box3>,
     /// New doors are open.
     shut: bool,
+    /// Raiders have broken through: nothing of it stops anybody until it stands again.
+    broken: bool,
 }
 
 impl Solid {
@@ -100,7 +102,7 @@ impl Solid {
 
     fn parts(&self) -> impl Iterator<Item = &Box3> {
         let parts = if self.parts.is_empty() { std::slice::from_ref(&self.whole) } else { &self.parts };
-        parts.iter().chain(self.leaf.as_ref().filter(|_| self.shut))
+        parts.iter().chain(self.leaf.as_ref().filter(|_| self.shut)).filter(|_| !self.broken)
     }
 }
 
@@ -157,6 +159,7 @@ fn solid(content: &Content, kind: &BuildKind, pos: Pos, size: Pos, turn: u8) -> 
         parts: structure.map_or(vec![], |s| s.boxes.iter().map(turned).collect()),
         leaf: structure.and_then(|s| s.leaf.as_ref()).map(turned),
         shut: false,
+        broken: false,
     }
 }
 
@@ -501,16 +504,46 @@ impl Building {
         self.all.get(&entity)?.solid.as_ref().map(|s| s.whole)
     }
 
-    /// Whether a door or gate is shut; `None` for everything without a leaf.
+    /// Whether a door or gate is shut; `None` for everything without a leaf. What is broken
+    /// counts as open, also a wall.
     pub fn shut(&self, entity: EntityId) -> Option<bool> {
         let solid = self.all.get(&entity)?.solid.as_ref()?;
+        if solid.broken {
+            return Some(false);
+        }
         solid.leaf.map(|_| solid.shut)
+    }
+
+    pub fn is_door(&self, entity: EntityId) -> bool {
+        self.all.get(&entity).and_then(|s| s.solid.as_ref()).is_some_and(|s| s.leaf.is_some())
+    }
+
+    pub fn is_broken(&self, entity: EntityId) -> bool {
+        self.all.get(&entity).and_then(|s| s.solid.as_ref()).is_some_and(|s| s.broken)
+    }
+
+    /// Opens a block for everybody, or puts it back as it was. False when nothing changed.
+    /// Not in the save: the world knows what is broken, and says it again after loading.
+    pub fn set_broken(&mut self, entity: EntityId, broken: bool) -> bool {
+        let solid = self.all.get_mut(&entity).and_then(|s| s.solid.as_mut());
+        solid.is_some_and(|s| std::mem::replace(&mut s.broken, broken) != broken)
+    }
+
+    /// Whether something broken can stand again without shutting anybody in.
+    pub fn may_stand_again(&self, entity: EntityId, bodies: &[Box3]) -> bool {
+        let Some(solid) = self.all.get(&entity).and_then(|s| s.solid.as_ref()) else { return false };
+        let whole = Solid { broken: false, ..solid.clone() };
+        let free = !whole.parts().any(|part| bodies.iter().any(|b| b.overlaps(part)));
+        free
     }
 
     /// Whether a door may be moved like this now, and if that changes anything. `bodies` are
     /// the players: nobody is ever shut in by a leaf, or pushed away by it.
     pub fn may_set_door(&self, entity: EntityId, shut: bool, bodies: &[Box3]) -> Result<bool, Refusal> {
         let solid = self.all.get(&entity).ok_or(Refusal::NoSuchThing {})?.solid.as_ref();
+        if solid.is_some_and(|s| s.broken) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let (leaf, old) = solid.and_then(|s| Some((s.leaf?, s.shut))).ok_or(Refusal::NotPossibleHere {})?;
         if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf)) {
             return Err(Refusal::Blocked {});

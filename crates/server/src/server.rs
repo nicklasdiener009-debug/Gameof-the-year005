@@ -273,6 +273,11 @@ impl Server {
         }) {
             let _ = self.carry_out(&Entry::Server { command })?;
         }
+        // No lobby yet, so nobody else can find an opponent.
+        let world = &self.game.world;
+        if let Some(hour) = world.raids().needs_match(world.tick()) {
+            let _ = self.carry_out(&Entry::Server { command: ServerCommand::MatchHere { hour } })?;
+        }
         Ok(())
     }
 

@@ -244,6 +244,21 @@ impl Raids {
         100 + bonus.map_or(0, |t| t.bonus_pct.into())
     }
 
+    /// Bound teams wait for an opponent, their hour has begun and nobody has opened a raid.
+    pub fn needs_match(&self, now: u64) -> Option<u32> {
+        let next = self.next.filter(|n| n.closed && now >= n.starts && self.opened.is_empty())?;
+        self.teams.values().any(|t| t.bound).then_some(next.hour)
+    }
+
+    pub fn bound_teams(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.teams.iter().filter(|(_, t)| t.bound).map(|(id, _)| *id)
+    }
+
+    /// Whether this team can be raided in this hour, after what it suffered lately.
+    pub fn can_be_raided(&self, rules: &Rules, team: TeamId, hour: u32) -> bool {
+        self.teams.get(&team).is_none_or(|t| t.raided.count(hour) < rules.suffered_per_day)
+    }
+
     /// The team played on one more day.
     pub fn day_played(&mut self, team: TeamId) {
         if let Some(team) = self.teams.get_mut(&team) {
