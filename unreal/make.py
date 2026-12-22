@@ -16,7 +16,8 @@ Steps:
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
     costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
-              --out=FOLDER, see Data/costs.json. About five minutes a view
+              --out=FOLDER, see Data/costs.json. About five minutes a view;
+              --compare measures the few whole sets of settings there instead, in turn, about two minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -324,6 +325,16 @@ def land():
     shutil.copyfile(shots / "times.txt", target / "times.txt")
 
 
+def condition():
+    """What makes a Mac slower: its battery, its saving of power and its heat."""
+    if SYSTEM != "Mac":
+        return "unknown"
+    said = [subprocess.run(["pmset", "-g", *which], capture_output=True, text=True).stdout for which in (["batt"], [], ["therm"])]
+    source = re.search(r"drawing from '([^']+)'", said[0])
+    lines = [line.strip() for line in said[1].splitlines() if "lowpowermode" in line] + [line.strip() for line in said[2].splitlines() if line.strip()]
+    return "; ".join([source[1] if source else "unknown power", *lines])
+
+
 def costs():
     sys.path.insert(0, str(HERE / "Make"))
     import costs as part
@@ -331,7 +342,8 @@ def costs():
     target = out()
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
-    plan = part.plan(about, name, HERE / "Data/Made")
+    compare = "--compare" in sys.argv
+    plan = part.plan(about, name, HERE / "Data/Made", compare)
     where = about["places"][name]
     shots = HERE / "Saved/Costs"
     shutil.rmtree(shots, ignore_errors=True)
@@ -342,6 +354,7 @@ def costs():
         more.append(f"-FFFactorySample={where['sample']}")
     if "light" in where:
         more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
+    before = condition()
     # With the game's own settings, and as fast as it can.
     game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFCosts={shots / 'plan.json'}", f"-FFCostsOut={shots}", *more,
          "-ExecCmds=r.VSync 0,t.MaxFPS 0", level=where.get("level", "/Game/Made/Maps/Yard"))
@@ -349,7 +362,8 @@ def costs():
         stop("nothing was measured")
     for shot, called in part.pictures(plan, shots).items():
         Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
-    text = part.table(part.read(shots / "costs.csv"))
+    rows = part.read(shots / "costs.csv")
+    text = (part.compared if compare else part.table)(rows) + f"\nbefore: {before}\nafter: {condition()}\n"
     (target / "costs.txt").write_text(text, "utf-8")
     print(text)
     for file in ("costs.csv", "settings.txt"):

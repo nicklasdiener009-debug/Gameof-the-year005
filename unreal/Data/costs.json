@@ -45,6 +45,20 @@
 		{ "name": "simplest smoothing of edges", "set": { "r.AntiAliasingMethod": 1 } },
 		{ "name": "no clouds and older smoothing and two shadow maps", "set": { "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Shadow.CSM.MaxCascades": 2, "r.Shadow.MaxCSMResolution": 1024 } }
 	],
+	"about_whole": "For make.py costs --compare: whole sets of settings, each naming the same ones, measured in turn forwards and backwards. A name that begins with and builds on the one before it.",
+	"rounds": 3,
+	"whole": [
+		{"name": "as it is", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 0, "r.Nanite": 1, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "ordinary shadows without Nanite", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 0, "r.Nanite": 0, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows without Nanite", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 0, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows and painted sky", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "and older smoothing", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 1}},
+		{"name": "and no soft far shadows", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and effects and shadows medium", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and no bounced light", "set": {"sg.GlobalIlluminationQuality": 0, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
+	],
 	"places": {
 		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json" },
 		"yard": { "views": [
