@@ -2,7 +2,8 @@
 
 use ff_drawing::{read, OnBelt, Row, Scene, Vec3, PERIOD, TICK};
 
-const GAP: f32 = 0.8;
+/// As in `crates/world`.
+const GAP: f32 = 0.6;
 
 /// As the finished models have them, with fewer places on the wheel.
 fn marks() -> String {

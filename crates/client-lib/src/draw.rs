@@ -4,7 +4,9 @@ use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
 use ff_content::{Content, Flow, Form, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
-use ff_drawing::{read, wrapped, Cycle, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
+use ff_drawing::{
+    read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
+};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Goods are drawn within this many metres of the player, every tick.
@@ -18,6 +20,8 @@ pub const SHAFT: f32 = 0.5;
 const WATER: u32 = 0x3f_6f8f;
 /// Between two goods on a full belt, as in `crates/world`.
 const GOODS_APART: f32 = 0.6;
+/// Metres within which a player loads a horse or a hand cart.
+const LOADS_WITHIN: f32 = 6.0;
 /// Millimetres; blocks are looked up by the squares they touch.
 const SQUARE: i32 = 8000;
 
@@ -29,6 +33,8 @@ pub struct Drawing {
     known: BTreeMap<EntityId, Known>,
     /// The blocks in each square of land, for the legs of belts.
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    /// The models of horses and carts, looked up once.
+    movers: BTreeMap<TransportId, Option<u32>>,
     /// `None` after a shaft was built or taken away.
     drives: Option<Drives>,
     tick: Option<u64>,
@@ -62,6 +68,7 @@ impl Drawing {
             told: 0,
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
+            movers: BTreeMap::new(),
             drives: None,
             tick: None,
             now: 0.0,
@@ -92,6 +99,9 @@ impl Drawing {
         // From far away it draws with fewer copies.
         let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
         self.scene.look(Vec3::new(x, y, z));
+        let movers = self.moving(client);
+        let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
+        self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
@@ -116,6 +126,75 @@ impl Drawing {
         let name = self.missing.get(self.told)?;
         self.told += 1;
         Some(name)
+    }
+
+    fn mover(&mut self, content: &Content, kind: TransportId) -> Option<u32> {
+        if let Some(&known) = self.movers.get(&kind) {
+            return known;
+        }
+        let name = &content.transport(kind)?.id;
+        let model = self.scene.model(name);
+        if model.is_none() && !self.missing.contains(name) {
+            self.missing.push(name.clone());
+        }
+        self.movers.insert(kind, model);
+        model
+    }
+
+    /// Horses, hand carts and horse carts, where they are in this picture.
+    fn moving(&mut self, client: &Client) -> Vec<Mover> {
+        let content = client.content();
+        let place = |feet: [f64; 3]| {
+            let [x, y, z] = feet.map(|mm| (mm / 1000.0) as f32);
+            Vec3::new(x, y, z)
+        };
+        let heading = |h: u16| f32::from(h) / 65536.0 * std::f32::consts::TAU;
+        let me = place(client.me().feet);
+        let mut out = vec![];
+        for v in client.vehicles() {
+            let Some(model) = self.mover(content, v.kind) else { continue };
+            let at = place(v.feet);
+            out.push(Mover {
+                id: v.entity.0,
+                what: match content.transport(v.kind).map(|t| t.kind) {
+                    Some(TransportKind::Mount) => What::Horse,
+                    _ => What::HandCart,
+                },
+                model,
+                at,
+                turn: heading(v.heading),
+                speed: v.speed as f32 / 1000.0,
+                down: v.down,
+                load: load(content, v.kind, v.luggage.as_ref().map(|l| l.iter().map(|s| (s.item, s.amount)))),
+                beside: Some(me).filter(|&me| (me - at).length() < LOADS_WITHIN),
+            });
+        }
+        if client.carts().is_empty() {
+            return out;
+        }
+        let horse = (0..).map(TransportId).zip(&content.transports).find(|(_, t)| t.kind == TransportKind::Mount);
+        let Some(horse) = horse.and_then(|(id, _)| self.mover(content, id)) else { return out };
+        for c in client.carts() {
+            let Some(model) = self.mover(content, c.kind) else { continue };
+            // At a stop goods come from the yard, or go there.
+            let stop = c.trip.as_ref().and_then(|t| client.routes().get(&t.route)?.get(usize::from(t.stop)));
+            let yard = stop.filter(|_| c.speed == 0.0).and_then(|s| match &client.building().get(s.yard)?.shape {
+                Shape::Block { pos, .. } => Some(metres(pos)),
+                Shape::Line { .. } => None,
+            });
+            out.push(Mover {
+                id: c.entity.0,
+                what: What::Cart { horse },
+                model,
+                at: place(c.feet),
+                turn: heading(c.heading),
+                speed: (c.speed / 1000.0) as f32,
+                down: false,
+                load: load(content, c.kind, c.trip.as_ref().map(|t| t.luggage.iter().copied())),
+                beside: yard,
+            });
+        }
+        out
     }
 
     fn take_away(&mut self, entity: EntityId) {
@@ -413,6 +492,18 @@ fn is_shaft(content: &Content, kind: TransportId) -> bool {
 }
 
 /// Metres per second.
+/// What lies on a horse or cart, as shares of its room. What isn't ours to know is hidden.
+fn load(content: &Content, kind: TransportId, goods: Option<impl Iterator<Item = (ItemId, u32)>>) -> Load {
+    const FULL: u32 = 1000;
+    let Some(goods) = goods else { return Load::Hidden };
+    let slots = content.transport(kind).map_or(1, |t| u64::from(t.slots)).max(1);
+    let share = |(item, amount): (ItemId, u32)| {
+        let room = slots * content.item(item).map_or(1, |i| u64::from(i.stack)).max(1);
+        (u32::from(item.0), (u64::from(amount) * u64::from(FULL)).div_ceil(room) as u32)
+    };
+    Load::Open(goods.map(share).collect(), FULL)
+}
+
 fn belt_speed(content: &Content, kind: TransportId) -> f32 {
     let gap = content.transport(kind).map_or(0, |t| t.gap_ticks).max(1);
     GOODS_APART / (gap as f32 * TICK as f32)

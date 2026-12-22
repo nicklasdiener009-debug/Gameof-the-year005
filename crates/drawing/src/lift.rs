@@ -20,6 +20,8 @@ const LEVEL: f32 = 0.36;
 /// Goods closer than this on the chain share a tray, each so far to its side.
 const SHARE: f32 = 0.5;
 const ASIDE: f32 = 0.2;
+/// Goods that queue behind the trays are not closer than this.
+const QUEUE: f32 = 0.35;
 
 /// The models of a lift.
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +60,8 @@ pub struct Lift {
     way: Vec<(f32, Vec3)>,
     /// Where goods wait for a tray.
     wait: f32,
+    /// Where they leave it. From here on they lie one behind the other.
+    leave: f32,
     /// A place on the way at which a tray is when the chain begins its round.
     tray: f32,
     /// Way of the chain for a metre of the simulation; below 0 when goods go down.
@@ -130,6 +134,9 @@ impl Lift {
         over.for_each(|p| go(&mut way, p));
         let total = way[way.len() - 1].0;
 
+        // The last place before its opening at which goods are level.
+        let last_comb = way.iter().rev().take_while(|w| (w.1.y - last.y).abs() < 1e-3).last().map_or(total, |w| w.0);
+
         let level = Facing { turn, rise: 0.0 };
         let copy = |model, at, facing, length| Copy { model, at, facing, length, belt: None };
         let mut copies = vec![copy(parts.foot.0, foot, level, 1.0), copy(parts.head.0, head, level, 1.0)];
@@ -142,6 +149,7 @@ impl Lift {
             run: belt,
             way,
             wait: comb,
+            leave: last_comb,
             tray: comb - LEVEL,
             // At the latest a tray comes after a metre.
             pace: (total + 1.0) / whole,
@@ -149,12 +157,10 @@ impl Lift {
             seats: vec![],
         };
         if down {
-            // Goods wait on the comb in the head, which is the last place before its opening at which they are level.
-            let comb =
-                lift.way.iter().rev().take_while(|w| (w.1.y - last.y).abs() < 1e-3).last().map_or(total, |w| w.0);
             lift.way = lift.way.iter().rev().map(|w| (total - w.0, w.1)).collect();
             lift.run = lift.run.and_then(|p| Path::new(&p.places().rev().collect::<Vec<_>>()));
-            (lift.wait, lift.tray, lift.pace) = (total - comb, total - lift.tray, -lift.pace);
+            (lift.wait, lift.leave) = (total - last_comb, total - comb);
+            (lift.tray, lift.pace) = (total - lift.tray, -lift.pace);
             lift.facing.turn += std::f32::consts::PI;
         }
         let pieces = lift.run.iter().flat_map(Path::pieces);
@@ -213,6 +219,7 @@ impl Lift {
                 None => before(goal).max(self.wait),
                 Some(far) if *moved <= 0.0 => far,
                 Some(far) if far < self.wait => goal.min(self.wait).max(far),
+                Some(far) if far > self.leave => far + (goal - far).clamp(0.0, 1.5 * ran),
                 Some(far) => {
                     // The tray it is on, or the next one if it fell behind.
                     let near = tray + (far + ran - tray).round();
@@ -220,7 +227,9 @@ impl Lift {
                     far + (mine - far).clamp(0.0, 2.5 * ran)
                 }
             };
-            seats.push(Seat { far: far.min(total), aside: 0.0 });
+            let first = seats.last().map_or(total, |s| s.far - QUEUE);
+            let far = if far > self.leave { far.min(first.max(self.leave)) } else { far };
+            seats.push(Seat { far: far.max(old.get(n + left).map_or(0.0, |s| s.far)).min(total), aside: 0.0 });
         }
         for n in 1..seats.len() {
             let apart = (seats[n - 1].far - seats[n].far).abs();
@@ -231,7 +240,7 @@ impl Lift {
         }
         for (n, seat) in seats.iter_mut().enumerate() {
             let was = old.get(n + left).map_or(0.0, |s| s.aside);
-            seat.aside = seat.aside.clamp(was - ran / 2.0, was + ran / 2.0);
+            seat.aside = seat.aside.clamp(was - ran, was + ran);
         }
         let out = seats.iter().zip(goods).zip(moved).enumerate().map(|(n, ((seat, g), &moved))| {
             let (at, facing) = self.shown(*seat);
