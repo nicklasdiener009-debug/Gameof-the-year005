@@ -224,18 +224,18 @@ impl Alone {
 /// Asks the factory itself, so this list can't fall behind it. The world adds rules of its own
 /// about where something stands; those are not in here.
 fn possible(c: &Content) -> Value {
-    let (site, entity) = (SiteId(0), EntityId(1));
+    let (site, entity, team) = (SiteId(0), EntityId(1), TeamId(0));
     let (mut recipes, mut resources) = (BTreeSet::new(), BTreeSet::new());
     for (kind, machine) in (0u16..).map(MachineId).zip(&c.machines) {
         for resource in machine.extracts.iter().filter_map(|r| c.resource(*r)) {
             let deposit = Some(Deposit { item: resource.item, purity_pct: 100 });
-            let add = SiteChange::AddMachine { entity, kind, deposit };
+            let add = SiteChange::AddMachine { entity, kind, deposit, team };
             if Factory::new(c, 1).check(c, site, &add).is_ok() {
                 resources.insert(&resource.id);
             }
         }
         let mut factory = Factory::new(c, 1);
-        if factory.change(c, site, &SiteChange::AddMachine { entity, kind, deposit: None }).is_err() {
+        if factory.change(c, site, &SiteChange::AddMachine { entity, kind, deposit: None, team }).is_err() {
             continue;
         }
         for (id, recipe) in (0u16..).map(RecipeId).zip(&c.recipes) {

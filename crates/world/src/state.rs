@@ -1,6 +1,6 @@
 //! How a world is written and read, and where every item went.
 
-use crate::{LoadError, World};
+use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
 use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
@@ -27,9 +27,11 @@ const ANIMALS: u32 = 7;
 const CARTS: u32 = 8;
 /// Raid hours, who was seen when, how long teams have played.
 const RAIDS: u32 = 9;
+/// Who fights whom, and who is hurt. Worlds from before that have none.
+const FIGHTS: u32 = 10;
 const VERSION: u16 = 1;
 /// In the order in which they are written; the sites follow.
-const BEFORE_SITES: [u32; 8] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS];
+const BEFORE_SITES: [u32; 9] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS, FIGHTS];
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -95,6 +97,7 @@ impl World {
             ANIMALS => self.animals.write(out),
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
+            FIGHTS => self.fights.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version: VERSION, bytes }
@@ -141,6 +144,10 @@ impl World {
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
         let new = world.hours.clone();
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
+        if let Ok(bytes) = part(FIGHTS, 0) {
+            world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
+        world.break_again();
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -159,6 +166,17 @@ impl World {
     fn fits_together(&self) -> Result<(), LoadError> {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
+        }
+        let at = |p| self.players.get(p).map(|p| p.pos);
+        if self.fights.everybody().any(|p| at(p).is_none()) || !self.fights.fits(at) {
+            return Err("fights: they don't fit to the players".into());
+        }
+        for team in self.players.all().map(|(_, p)| p.team) {
+            let news = SiteChange::Online { team, online: self.is_online(team) };
+            let known = |site| self.factory.check(&self.content, SiteId(site), &news).is_err();
+            if !(0..self.map.sites()).all(known) {
+                return Err("players: a site is wrong about who is online".into());
+            }
         }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));
@@ -183,6 +201,9 @@ impl World {
             return Err("players: it is not clear who is away since when".into());
         }
         self.raids_fit()?;
+        if !self.raiders_fit() {
+            return Err("raids: raiders, sacks or walls that can't be".into());
+        }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
                 return Err(format!("building {}: its number has not been given out yet", entity.0));
@@ -216,6 +237,7 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
         }

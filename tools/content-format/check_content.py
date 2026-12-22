@@ -429,8 +429,10 @@ def check_links(data, problems):
             ref(f"{where}.needs", "items", n["item"])
         ports_for(left, "out", "burnt fuels")
         ports_for({n["item"] for n in m.get("needs", ())}, "in", "running supplies")
-        if "needs" in m and m["kind"] != "generator":
-            problems.append(f"{where}: needs is for generators; other machines use recipes")
+        if "needs" in m and m.get("source") != "fuel":
+            problems.append(f"{where}: needs is for generators that burn fuel; other machines use recipes")
+        for item in {n["item"] for n in m.get("needs", ())} & {f["item"] for f in m.get("fuels", ())}:
+            problems.append(f"{where}: {item} is a fuel, so it can't be in needs too")
         if ("min_w" in m) != ("max_w" in m):
             problems.append(f"{where}: min_w and max_w go together")
         elif "min_w" in m and not m["min_w"] <= m.get("generates_w", -1) <= m["max_w"]:

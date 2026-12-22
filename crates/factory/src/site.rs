@@ -1,19 +1,26 @@
 //! One site: what is built on it, and how it changes.
 
 use crate::belt::{Belt, LONGEST_TRAVEL};
-use crate::node::{Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, NONE};
-use crate::pipes::Main;
-use crate::power::Net;
-use crate::slab::Slab;
-use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange, Stack};
-use ff_content::{
-    Content, Flow, Form, ItemId, Machine, MachineKind, Port, PortKind, RecipeId, Source, TransportId, TransportKind,
+use crate::look::rules;
+use crate::node::{
+    fastest, needed, Engine, Floor, Grade, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, MOST_EXITS,
+    MOST_SPEED, NONE, PARTS,
 };
-use std::collections::BTreeMap;
+use crate::pipes::Main;
+use crate::power::{Net, Pin};
+use crate::slab::Slab;
+use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, Stack, TeamId};
+use ff_content::{
+    Content, Flow, Form, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, Transport,
+    TransportId, TransportKind,
+};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Work of one extracted item: a tick at full power does 100 times the items per minute
-/// times the purity in percent.
-const ITEM_WORK: u64 = 1200 * 100 * 100;
+/// Power, speed and tier, all in percent.
+const FULL: u64 = 100 * 100 * 100;
+/// Work of one extracted item: a tick does `FULL` times the items per minute times the
+/// purity in percent.
+const ITEM_WORK: u64 = 1200 * 100 * FULL;
 /// No real deposit is richer than this.
 const RICHEST_PCT: u16 = 1000;
 
@@ -53,17 +60,39 @@ pub struct Site {
     /// The main of each opening that has a pipe. See `pipes.rs`.
     pub mains_at: BTreeMap<PortRef, u32>,
     pub floor: Floor,
+    /// Teams with somebody in the game.
+    pub online: BTreeSet<TeamId>,
 }
 
 /// A change that has been checked completely and can't fail any more.
 pub enum Plan {
     Node(EntityId, Box<Node>),
-    Belt { entity: EntityId, kind: TransportId, ends: [End; 2], travel: u32, gap: u32 },
-    Shaft { entity: EntityId, kind: TransportId, ends: [End; 2] },
-    Pipe { entity: EntityId, kind: TransportId, ends: [End; 2] },
+    Belt {
+        entity: EntityId,
+        kind: TransportId,
+        ends: [End; 2],
+        travel: u32,
+        gap: u32,
+    },
+    Shaft {
+        entity: EntityId,
+        kind: TransportId,
+        ends: [End; 2],
+    },
+    Pipe {
+        entity: EntityId,
+        kind: TransportId,
+        ends: [End; 2],
+    },
     Remove(EntityId),
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
+    Speed(u32, Box<Works>),
+    Grade(u32, Grade, Box<What>),
+    Pin(u32),
+    Online(TeamId, bool),
+    /// Node and number of the exit.
+    Filter(u32, usize, Filter),
     Take(u32, Stack),
     Put(u32, Stack),
 }
@@ -92,7 +121,7 @@ fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> 
             None => sums.push((*item, *n)),
         }
     }
-    sums.into_iter().map(|(item, n)| Part::new(content, item, n).lasting(ticks)).collect()
+    sums.into_iter().map(|(item, n)| Part::new(content, item, n).lasting(ticks, 1)).collect()
 }
 
 /// Without anything to do.
@@ -103,17 +132,24 @@ pub fn works(watts: u32) -> Works {
         inputs: vec![],
         outputs: vec![],
         work: 0,
-        speed: 0,
+        rate: 0,
+        gain: 100,
         watts,
+        draw: watts,
+        speed: 100,
         job: Job::Idle,
         run: Run::default(),
     }
 }
 
-/// What a new machine does. `NotPossibleHere` when it can't do it, also when it needs a
-/// second supply: nothing brings that yet.
+/// What a new machine does. `NotPossibleHere` when it can't do it: nothing brings a solid
+/// second supply yet, and nothing carries away what is left of a fuel.
 pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Deposit>) -> Result<What, Refusal> {
-    if !m.needs.is_empty() {
+    let liquid = |i: ItemId| flows_or_lies(content, i) && !is_solid(content, i);
+    if m.kind != MachineKind::Generator && !m.needs.is_empty() {
+        return Err(Refusal::NotPossibleHere {});
+    }
+    if m.needs.iter().any(|n| !liquid(n.0)) || m.fuels.iter().any(|f| !f.leaves.is_empty()) {
         return Err(Refusal::NotPossibleHere {});
     }
     Ok(match m.kind {
@@ -124,12 +160,23 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
             fuels.sort_by_key(|f| f.item);
             fuels.dedup_by_key(|f| f.item);
             fuels.truncate(usize::from(u8::MAX));
+            let hungriest = m.tiers.iter().map(|t| u64::from(t.power_pct)).fold(100, u64::max);
+            let times = || fuels.iter().map(|f| f.ticks.max(1));
+            let (shortest, longest) = (times().min().unwrap_or(1), times().max().unwrap_or(1));
+            let need = |(item, per_min): &(ItemId, u32)| {
+                let part = Part::new(content, *item, needed(*per_min, longest));
+                (part.lasting(u64::from(shortest) * 100, hungriest), *per_min)
+            };
             What::Engine(Engine {
                 watts: m.generates_w,
+                burns: 100,
+                needs: m.needs.iter().map(need).collect(),
                 free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
                 fuels: fuels
                     .iter()
-                    .map(|f| (Part::new(content, f.item, 1).lasting(f.ticks.into()), f.ticks.max(1)))
+                    .map(|f| {
+                        (Part::new(content, f.item, 1).lasting(u64::from(f.ticks) * 100, hungriest), f.ticks.max(1))
+                    })
                     .collect(),
                 burning: None,
                 run: Run::default(),
@@ -140,13 +187,29 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
     })
 }
 
+/// Would a factory take this machine? For whoever looks before asking for one; what lies
+/// under a machine that digs is for them to find.
+pub fn takes(content: &Content, id: MachineId) -> Result<(), Refusal> {
+    let m = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
+    match m.kind {
+        MachineKind::Extractor => Ok(()),
+        _ => machine(content, m, Kind::Machine(id), None).map(|_| ()),
+    }
+}
+
 /// The same for a machine in a save that can't do its work any more: it stands still.
 pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
     match m.kind {
         MachineKind::Extractor | MachineKind::Crafter => What::Works(Works { deposit, ..works(m.power_w) }),
-        MachineKind::Generator => {
-            What::Engine(Engine { watts: 0, free: false, fuels: vec![], burning: None, run: Run::default() })
-        }
+        MachineKind::Generator => What::Engine(Engine {
+            watts: 0,
+            burns: 100,
+            free: false,
+            fuels: vec![],
+            needs: vec![],
+            burning: None,
+            run: Run::default(),
+        }),
         MachineKind::Storage => storage(m),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
     }
@@ -159,9 +222,12 @@ fn storage(m: &Machine) -> What {
     }
 }
 
-pub fn junction(kind: TransportKind) -> Option<What> {
-    match kind {
-        TransportKind::Splitter | TransportKind::Merger => Some(What::Junction(Junction::default())),
+pub fn junction(t: &Transport) -> Option<What> {
+    match t.kind {
+        TransportKind::Splitter | TransportKind::Merger | TransportKind::Sorter => {
+            let exits = t.ports.iter().filter(|p| p.kind == PortKind::Belt && p.flow == Flow::Out).count();
+            (exits <= MOST_EXITS).then(|| What::Junction(Junction::new(exits, t.kind == TransportKind::Sorter)))
+        }
         TransportKind::Gearbox => Some(What::Nothing),
         // Like a tank without any room.
         TransportKind::PipeCross => Some(What::Tank(Tank::default())),
@@ -177,14 +243,21 @@ pub fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<
     if !fits || !known(&r.inputs) || !known(&r.outputs) {
         return Err(Refusal::NotPossibleHere {});
     }
+    let fastest = u64::from(MOST_SPEED) * u64::from(best_tier(machine));
+    let quickest = u64::from(r.ticks) * 100 * 100 / fastest;
     Ok(Works {
         recipe,
-        inputs: parts(content, &r.inputs, r.ticks.into()),
-        outputs: parts(content, &r.outputs, r.ticks.into()),
-        work: u64::from(r.ticks.max(1)) * 100,
-        speed: 1,
+        inputs: parts(content, &r.inputs, quickest),
+        outputs: parts(content, &r.outputs, quickest),
+        work: u64::from(r.ticks.max(1)) * FULL,
+        rate: 1,
         ..works(r.power_w.unwrap_or(machine.power_w))
     })
+}
+
+/// The speed of its best tier, in percent of the plain machine.
+fn best_tier(m: &Machine) -> u32 {
+    m.tiers.iter().map(|t| t.speed_pct).fold(100, u32::max)
 }
 
 fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<Works, Refusal> {
@@ -196,14 +269,17 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     if !known || !flows_or_lies(content, deposit.item) {
         return Err(Refusal::NotPossibleHere {});
     }
-    let speed = u64::from(machine.extract_per_min) * u64::from(deposit.purity_pct);
-    // As many items per run as needed for a run to last a tick; one for all real machines.
-    let per = (speed * 100).div_ceil(ITEM_WORK).max(1);
+    let rate = u64::from(machine.extract_per_min) * u64::from(deposit.purity_pct);
+    // As many items per run as needed for a run to last a tick even at the highest speed.
+    let fastest = u64::from(MOST_SPEED) * u64::from(best_tier(machine));
+    let per = (rate * 100 * fastest).div_ceil(ITEM_WORK).max(1);
     Ok(Works {
         deposit: Some(deposit),
-        outputs: vec![Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (speed * 100).max(1))],
+        outputs: vec![
+            Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (rate * 100 * fastest).max(1), 1)
+        ],
         work: per * ITEM_WORK,
-        speed,
+        rate,
         ..works(machine.power_w)
     })
 }
@@ -219,7 +295,7 @@ pub fn flows_or_lies(content: &Content, item: ItemId) -> bool {
 
 impl Site {
     pub fn tick(&mut self, content: &Content) {
-        self.settle();
+        self.settle(content);
         let list = self.floor.clock.begin();
         for &n in &list {
             if self.floor.clock.due(n) {
@@ -228,7 +304,7 @@ impl Site {
             }
         }
         self.floor.clock.end(list);
-        self.weigh_due();
+        self.weigh_due(content);
         self.share_out(content);
     }
 
@@ -289,7 +365,7 @@ impl Site {
     pub fn plan(&self, content: &Content, change: &SiteChange) -> Result<Plan, Refusal> {
         let unused = |e: &EntityId| if self.built.contains_key(e) { Err(Refusal::Invalid {}) } else { Ok(()) };
         match change {
-            SiteChange::AddMachine { entity, kind, deposit } => {
+            SiteChange::AddMachine { entity, kind, deposit, team } => {
                 unused(entity)?;
                 let m = content.machine(*kind).ok_or(Refusal::NoSuchThing {})?;
                 if deposit.is_some() && m.kind != MachineKind::Extractor {
@@ -297,14 +373,14 @@ impl Site {
                 }
                 let kind = Kind::Machine(*kind);
                 let what = machine(content, m, kind, *deposit)?;
-                Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, kind, what))))
+                Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, kind, *team, what))))
             }
-            SiteChange::AddJunction { entity, kind } => {
+            SiteChange::AddJunction { entity, kind, team } => {
                 unused(entity)?;
                 let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
                 // Sides with a rank don't work yet.
-                let what = junction(t.kind).filter(|_| !t.priority).ok_or(Refusal::NotPossibleHere {})?;
-                Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), what))))
+                let what = junction(t).filter(|_| !t.priority).ok_or(Refusal::NotPossibleHere {})?;
+                Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), *team, what))))
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
                 if content.transport(*kind).is_some_and(|t| t.gap_ticks != *gap) {
@@ -321,6 +397,9 @@ impl Site {
                     [self.end(content, *a, PortKind::Shaft, None)?, self.end(content, *b, PortKind::Shaft, None)?];
                 if a == b {
                     return Err(Refusal::WrongPort {});
+                }
+                if self.nodes[ends[0].node].team != self.nodes[ends[1].node].team {
+                    return Err(Refusal::NotYours {});
                 }
                 Ok(Plan::Shaft { entity: *entity, kind: *kind, ends })
             }
@@ -355,7 +434,12 @@ impl Site {
                 match kind {
                     Kind::Machine(id) => match content.machine(id) {
                         Some(m) if m.kind == MachineKind::Crafter => {
-                            Ok(Plan::Recipe(n, Box::new(crafter(content, m, kind, *recipe)?)))
+                            let mut new = crafter(content, m, kind, *recipe)?;
+                            if let What::Works(old) = &self.nodes[n].what {
+                                new.speed = old.speed;
+                                new.fit(content, m, self.nodes[n].grade);
+                            }
+                            Ok(Plan::Recipe(n, Box::new(new)))
                         }
                         _ => Err(Refusal::NotPossibleHere {}),
                     },
@@ -368,6 +452,75 @@ impl Site {
                     What::Works(_) | What::Engine(_) => Ok(Plan::Switch(n, *on)),
                     _ => Err(Refusal::NotPossibleHere {}),
                 }
+            }
+            SiteChange::SetSpeed { entity, speed } => {
+                let n = self.node(*entity)?;
+                let node = &self.nodes[n];
+                let (What::Works(works), Kind::Machine(id)) = (&node.what, node.kind) else {
+                    return Err(Refusal::NotPossibleHere {});
+                };
+                let most = fastest(content, node.kind, PARTS).ok_or(Refusal::NotPossibleHere {})?;
+                if !(1..=most).contains(speed) {
+                    return Err(Refusal::Invalid {});
+                }
+                let mut works = works.clone();
+                works.set_speed(content.machine(id).map_or(&[], |m| &m.speed_curve), *speed);
+                Ok(Plan::Speed(n, Box::new(works)))
+            }
+            SiteChange::Upgrade { entity } => {
+                let n = self.node(*entity)?;
+                let (node, m) = (&self.nodes[n], self.machine_at(content, n)?);
+                // One part at a time, or nobody could say which one is missing.
+                if node.grade.is_missing(m) {
+                    return Err(Refusal::NotEnoughItems {});
+                }
+                if usize::from(node.grade.tier) >= m.tiers.len() {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                self.graded(content, n, Grade { tier: node.grade.tier + 1, part: false })
+            }
+            SiteChange::KeyPart { entity, inside } => {
+                let n = self.node(*entity)?;
+                let (grade, m) = (self.nodes[n].grade, self.machine_at(content, n)?);
+                if grade.key_part(m).is_none() || grade.part == *inside {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                self.graded(content, n, Grade { part: *inside, ..grade })
+            }
+            SiteChange::ResetPin { entity } => {
+                let n = self.node(*entity)?;
+                let gearbox = matches!(self.nodes[n].kind, Kind::Junction(_));
+                if !(gearbox || matches!(self.nodes[n].what, What::Engine(_))) || !self.pin_is_broken(n) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                Ok(Plan::Pin(n))
+            }
+            SiteChange::Online { team, online } => match self.online.contains(team) == *online {
+                true => Err(Refusal::Invalid {}),
+                false => Ok(Plan::Online(*team, *online)),
+            },
+            SiteChange::SetFilter { entity, port, filter } => {
+                let n = self.node(*entity)?;
+                let kind = self.nodes[n].kind;
+                if !matches!(&self.nodes[n].what, What::Junction(j) if !j.filters.is_empty()) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                let at = usize::from(*port);
+                let is_exit = |p: &Port| p.kind == PortKind::Belt && p.flow == Flow::Out;
+                let ports = ports_of(content, kind);
+                if !ports.get(at).is_some_and(is_exit) {
+                    return Err(Refusal::WrongPort {});
+                }
+                if let Filter::Items { items } = filter {
+                    let most = rules(content, kind) as usize;
+                    if items.iter().any(|i| content.item(*i).is_none()) {
+                        return Err(Refusal::NoSuchThing {});
+                    }
+                    if !(1..=most).contains(&items.len()) || !items.iter().all(|i| is_solid(content, *i)) {
+                        return Err(Refusal::Invalid {});
+                    }
+                }
+                Ok(Plan::Filter(n, ports[..at].iter().filter(|p| is_exit(p)).count(), filter.clone()))
             }
             SiteChange::Take { entity, item, amount } => {
                 let n = self.node(*entity)?;
@@ -390,7 +543,7 @@ impl Site {
                 let part = |p: &Part| p.limit.saturating_sub(p.have);
                 let room = match &self.nodes[n].what {
                     What::Works(w) => w.inputs.iter().find(|p| p.item == *item).map(part),
-                    What::Engine(e) => e.fuels.iter().find(|(p, _)| p.item == *item).map(|(p, _)| part(p)),
+                    What::Engine(e) => e.parts().find(|p| p.item == *item).map(part),
                     What::Store(s) => Some(s.room(content, *item)),
                     _ => None,
                 };
@@ -400,6 +553,19 @@ impl Site {
                 Ok(Plan::Put(n, Stack { item: *item, amount: *amount }))
             }
         }
+    }
+
+    fn machine_at<'a>(&self, content: &'a Content, n: u32) -> Result<&'a Machine, Refusal> {
+        match self.nodes[n].kind {
+            Kind::Machine(id) => content.machine(id).ok_or(Refusal::NoSuchThing {}),
+            Kind::Junction(_) => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+
+    fn graded(&self, content: &Content, n: u32, grade: Grade) -> Result<Plan, Refusal> {
+        let mut node = Node { grade, ..self.nodes[n].clone() };
+        node.fit(content);
+        Ok(Plan::Grade(n, grade, Box::new(node.what)))
     }
 
     fn has_lines(&self, entity: EntityId) -> bool {
@@ -459,6 +625,42 @@ impl Site {
             Plan::Switch(n, on) => {
                 self.nodes[n].on = on;
                 self.repace(n);
+                // Weighed at once, or an engine switched on for that one tick in every second
+                // would give force all the time.
+                let net = self.nodes[n].net;
+                if net != NONE {
+                    self.touch(net);
+                }
+                self.floor.clock.call(n, next);
+                vec![]
+            }
+            Plan::Speed(n, works) => {
+                self.nodes[n].what = What::Works(*works);
+                self.repace(n);
+                vec![]
+            }
+            Plan::Grade(n, grade, what) => {
+                (self.nodes[n].grade, self.nodes[n].what) = (grade, *what);
+                self.repace(n);
+                self.floor.clock.call(n, next);
+                vec![]
+            }
+            Plan::Pin(n) => {
+                self.reset_pin(n);
+                vec![]
+            }
+            Plan::Online(team, online) => {
+                if online {
+                    self.online.insert(team);
+                } else {
+                    self.online.remove(&team);
+                }
+                vec![]
+            }
+            Plan::Filter(n, exit, filter) => {
+                if let What::Junction(j) = &mut self.nodes[n].what {
+                    j.filters[exit] = filter;
+                }
                 self.floor.clock.call(n, next);
                 vec![]
             }
@@ -539,12 +741,15 @@ impl Site {
     }
 }
 
-pub fn new_node(content: &Content, entity: EntityId, kind: Kind, what: What) -> Node {
+pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, what: What) -> Node {
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
+        grade: Grade::default(),
         entity,
         kind,
+        team,
         net: NONE,
+        pin: Pin::default(),
         on: true,
         ins: vec![NONE; count(Flow::In)],
         outs: vec![NONE; count(Flow::Out)],
@@ -580,10 +785,11 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
                 w.inputs.iter().for_each(|p| add(p.item, p.taken));
             }
         }
-        What::Engine(e) => e.fuels.iter().for_each(|(p, _)| add(p.item, p.have)),
+        What::Engine(e) => e.parts().for_each(|p| add(p.item, p.have)),
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
+        What::Junction(j) => j.held.iter().flatten().for_each(|i| add(*i, 1)),
         What::Tank(t) => add(t.item, t.have),
-        What::Nothing | What::Junction(_) => {}
+        What::Nothing => {}
     }
     sum
 }
@@ -604,21 +810,26 @@ fn take(node: &mut Node, stack: Stack) {
         What::Works(w) => {
             w.outputs.iter_mut().chain(&mut w.inputs).filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have))
         }
-        What::Engine(e) => {
-            e.fuels.iter_mut().filter(|(p, _)| p.item == stack.item).for_each(|(p, _)| from(&mut p.have))
-        }
+        What::Engine(e) => e.parts_mut().filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have)),
         What::Store(s) => {
             s.items.iter_mut().filter(|e| e.0 == stack.item).for_each(|e| from(&mut e.1));
             s.items.retain(|e| e.1 > 0);
         }
-        What::Nothing | What::Tank(_) | What::Junction(_) => {}
+        What::Junction(j) => {
+            for held in j.held.iter_mut().filter(|h| **h == Some(stack.item)) {
+                let mut one = 1;
+                from(&mut one);
+                held.take_if(|_| one == 0);
+            }
+        }
+        What::Nothing | What::Tank(_) => {}
     }
 }
 
 fn put(node: &mut Node, s: Stack) {
     match &mut node.what {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
-        What::Engine(e) => e.fuels.iter_mut().filter(|(p, _)| p.item == s.item).for_each(|(p, _)| p.have += s.amount),
+        What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
         What::Nothing | What::Tank(_) | What::Junction(_) => {}
     }

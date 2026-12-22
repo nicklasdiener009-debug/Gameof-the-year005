@@ -76,5 +76,10 @@ fn header_and_library_agree_in_every_field() {
         .arg(file)
         .output()
         .expect("a C++ compiler");
-    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    assert!(
+        done.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&done.stdout),
+        String::from_utf8_lossy(&done.stderr)
+    );
 }

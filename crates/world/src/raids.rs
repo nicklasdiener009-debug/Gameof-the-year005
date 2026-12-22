@@ -2,9 +2,11 @@
 //! here its questions are answered and its outcomes carried out.
 //!
 //! Teams sign up, are bound, get their raid opened and closed by the server, and earn what
-//! it brings. Nobody goes through a portal yet: that needs the trips between worlds.
+//! it brings. Raids between teams of this world are in `raiders.rs`. Nobody goes through a
+//! portal yet: that needs the trips between worlds.
 
 use crate::commands::Who;
+use crate::raiders::Raiders;
 use crate::{LoadError, World};
 use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
 use ff_base::{Bad, Reader, Wire, TICKS_PER_SECOND};
@@ -18,8 +20,9 @@ const DAY: u64 = 24 * HOUR;
 
 #[derive(Clone)]
 pub(crate) struct RaidHours {
-    rules: Rules,
-    raids: Raids,
+    pub(crate) rules: Rules,
+    pub(crate) raids: Raids,
+    pub(crate) raiders: Raiders,
     seen: Seen,
     /// Ticks in which at least one of the team was here.
     played: BTreeMap<TeamId, u64>,
@@ -61,6 +64,7 @@ impl RaidHours {
         Ok(Self {
             rules: Rules::read(content).map_err(|id| format!("balance: {id} is missing or makes no sense"))?,
             raids: Raids::new(),
+            raiders: Raiders::default(),
             seen: Seen::new(),
             played: BTreeMap::new(),
             today: BTreeSet::new(),
@@ -69,6 +73,7 @@ impl RaidHours {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         self.raids.write(out);
+        self.raiders.put(out);
         self.seen.put(out);
         self.played.put(out);
         self.today.put(out);
@@ -77,7 +82,8 @@ impl RaidHours {
     /// What `write` gave, with the rules of this new one.
     pub fn read(self, now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Raids::read(now, r)?;
-        let read = Self { raids, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
+        let raiders = Wire::get(r)?;
+        let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
@@ -184,33 +190,44 @@ impl World {
         }
     }
 
-    fn carry_out(&mut self, outcomes: Vec<Outcome>) {
+    pub(crate) fn carry_out(&mut self, outcomes: Vec<Outcome>) {
         for outcome in outcomes {
             let (team, event) = match outcome {
                 Outcome::SignUpClosed { team, hour, enough } => (team, Event::SignUpClosed { hour, enough }),
                 Outcome::NoRaid { team, hour } => (team, Event::NoRaid { hour }),
                 Outcome::RaidEnded { raid, team, counted } => (team, Event::RaidEnded { raid: raid.0, counted }),
-                // These come only from raiders inside this world, and none can come in yet.
+                Outcome::SentHome { raid, player } => {
+                    self.raider_is_out(raid, player, false);
+                    continue;
+                }
+                Outcome::WentHome { raid, player } => {
+                    self.raider_is_out(raid, player, true);
+                    continue;
+                }
+                Outcome::Attacked { raid, player } => {
+                    if let Some(m) = self.hours.raiders.matches.get(&raid.0) {
+                        self.hours.raids.attacked_there(RaidId(m.raiding), player);
+                    }
+                    continue;
+                }
+                // Key parts and tools can't be touched yet.
                 Outcome::PartPulled { .. }
                 | Outcome::PartDropped { .. }
                 | Outcome::PartBack { .. }
-                | Outcome::SentHome { .. }
-                | Outcome::Attacked { .. }
                 | Outcome::ToolBeaten { .. }
                 | Outcome::WasFalse { .. }
-                | Outcome::WasReal { .. }
-                | Outcome::WentHome { .. } => continue,
+                | Outcome::WasReal { .. } => continue,
             };
             self.tell_team(team, event);
         }
     }
 
-    fn tell_team(&mut self, team: TeamId, event: Event) {
+    pub(crate) fn tell_team(&mut self, team: TeamId, event: Event) {
         self.events.push((Audience::Team { team }, event));
     }
 
     /// 1 for the first stage.
-    fn raid_stage(&self, team: TeamId) -> Result<u32, Refusal> {
+    pub(crate) fn raid_stage(&self, team: TeamId) -> Result<u32, Refusal> {
         let team = self.progress.team(team).ok_or(Refusal::NoSuchThing {})?;
         self.content.stage(team.stage()).map(|s| s.order).ok_or(Refusal::NoSuchThing {})
     }
