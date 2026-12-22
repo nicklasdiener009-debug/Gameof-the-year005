@@ -77,7 +77,7 @@ const KEYS: [(&str, &[&str]); 3] = [
             "build_many",
         ],
     ),
-    ("settings.keys_open", &["interact", "bag", "planner", "stage", "health", "help", "menu"]),
+    ("settings.keys_open", &["interact", "bag", "map", "planner", "stage", "health", "help", "menu"]),
 ];
 
 /// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
