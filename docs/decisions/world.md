@@ -34,6 +34,8 @@
 
 **2026-12-22, the great wood is great.** Its trees are 1.6 times as tall and half as many, or no light reaches the ground.
 
+**2026-12-22, nobody gets stuck in the land.** The finished map had 807 places that a body could fall into and not walk out of, and 50 ore places too steep for a mine. The builder now walks the map by the simulation's own rule (down everywhere, up below 45 degrees), cuts paths until none is left, and refuses to write a map that fails. `crates/terrain/tests/playable.rs` checks the result with separate code. Under water the ground rises gently to the shore, because bodies walk on the bottom today. The town on its island is the one place without a dry way; it needs boats or bridges.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

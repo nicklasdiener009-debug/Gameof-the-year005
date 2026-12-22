@@ -5,8 +5,9 @@
 
 It runs the planning tool (docs/plan/world-art/map/tools), adds detail, carves rivers,
 lays roads, plants trees and writes the pack described in crates/terrain/PACK.md.
-Needs numpy and scipy. Takes about a minute. The pack is over 1 MB and never goes into
-git; `world/map.json` holds the hash of the one that everybody uses.
+Needs numpy and scipy. Takes four minutes, most of them to see that everybody gets
+everywhere and out again. The pack is over 1 MB and never goes into git; `world/map.json`
+holds the hash of the one that everybody uses.
 """
 import argparse
 import heapq
@@ -18,7 +19,7 @@ import sys
 import tempfile
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, label, minimum_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, label, minimum_filter, minimum_position
 from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -43,6 +44,8 @@ ROAD_HALF, ROAD_SHOULDER = 2.6, 11.0
 RIVER_HALF = 14.0
 FORD_DEPTH = .35
 FAR = 1e6
+# Sixteen directions: with eight, a path can't climb a steep hill in bends.
+WAYS_ON = [(a, b) for a in range(-2, 3) for b in range(-2, 3) if math.gcd(a, b) == 1]
 
 
 def smooth(a, b, v):
@@ -171,40 +174,138 @@ def between(a, step):
     return np.where(u >= v, low + (a[r, c + 1] - low) * u + (high - a[r, c + 1]) * v, low + (a[r + 1, c] - low) * v + (high - a[r + 1, c]) * u)
 
 
-def level_places(h, places):
-    """A level ledge under everything there is to discover: 9 m to all sides, then a slope."""
-    k = 13
+def level_places(h, places, water, flat=9, end=26, most=0):
+    """A level ledge under each place, `flat` metres to all sides, then a slope. Never under water.
+    Where the land differs less than `most` metres there, it stays as it is."""
+    k = end // CELL
     oz, ox = np.ogrid[-k:k + 1, -k:k + 1]
     d = np.hypot(oz, ox) * CELL
-    w = 1 - smooth(9, 26, d)
+    w = 1 - smooth(flat, end, d)
     h = h.copy()
     for r, c in zip(*index([(p["x"], p["z"]) for p in places])):
         around = np.s_[r - k:r + k + 1, c - k:c + k + 1]
-        h[around] = h[around] * (1 - w) + np.median(h[around][d < 9]) * w
+        here, top = h[around][d < flat], water[around][d < flat].max()
+        if np.ptp(here) > most or here.min() < top + .3:
+            h[around] = h[around] * (1 - w) + max(np.median(here), top + .8) * w
     return h
 
 
-def easy_ground(h, water):
-    """The largest land that a person can cross: not too steep and not deep under water."""
-    gz, gx = np.gradient(h, CELL)
-    easy = (np.hypot(gx, gz) < .95) & (h > water - 1.1)
-    parts, _ = label(easy, np.ones((3, 3)))
-    return parts == np.bincount(parts.ravel())[1:].argmax() + 1
+class Walks:
+    """Where a body gets to, by the rules of the simulation: down everywhere, up only on slopes below 45 degrees.
+    crates/terrain/tests/playable.rs checks the finished map by the same rules, with its trees and rocks."""
+    steepest = .97                                   # a little less, so that no rounding decides
+
+    def __init__(self, h, water):
+        h = np.round(h, 2)
+        rise = lambda a, b: a * a + b * b <= (self.steepest * CELL) ** 2
+        low, east, north, far = h[:-1, :-1], h[:-1, 1:], h[1:, :-1], h[1:, 1:]
+        right, left = np.zeros((2, N, N), bool)      # the two triangles of a square: is it gentle?
+        right[:-1, :-1] = rise(east - low, far - east)
+        left[:-1, :-1] = rise(far - north, north - low)
+        gentle = [right.copy(), left.copy(), right | left]
+        gentle[0][1:] |= left[:-1]
+        gentle[1][:, 1:] |= right[:, :-1]
+        self.ways = []                               # from a point, how far on in memory, is it free
+        for (r, c), easy in zip(((0, 1), (1, 0), (1, 1)), gentle):
+            there = np.full((N, N), -FAR, np.float32)
+            there[:N - r, :N - c] = h[r:, c:]
+            back = np.full((N, N), -FAR, np.float32)
+            back[r:, c:] = h[:N - r, :N - c]
+            before = np.zeros((N, N), bool)
+            before[r:, c:] = easy[:N - r, :N - c]
+            self.ways.append((r * N + c, ((easy | (there <= h)) & (there > -FAR)).ravel()))
+            self.ways.append((-r * N - c, ((before | (back <= h)) & (back > -FAR)).ravel()))
+        self.dry = (h > water - 1.05).ravel()
+
+    def reach(self, first, back=False, wade=False, taken=None):
+        """Everything that can be reached from a point, or from where that point can be reached."""
+        found = np.zeros(N * N, bool) if not wade else ~self.dry
+        if taken is not None:
+            found |= taken.ravel()
+        found[first] = True
+        at = np.array([first])
+        while len(at):
+            new = []
+            for step, free in self.ways:
+                to = at - step if back else at[free[at]] + step
+                if back:
+                    to = to[(to >= 0) & (to < N * N)]
+                    to = to[free[to]]
+                to = to[~found[to]]
+                found[to] = True
+                new.append(to)
+            at = np.concatenate(new)
+        if wade:
+            found &= self.dry
+        return found.reshape(N, N)
 
 
-def footpaths(h, places, water):
-    """Cuts a path, never steeper than 3 in 5, up to everything that crags or cliffs would cut off."""
+def gentle_beds(h, water):
+    """Under water the ground rises gently to the shore, so that nobody who falls in is caught there."""
+    top = np.minimum(h, water - 1)                   # what lies higher is shore and keeps its shape
+    wet = h < water - 1
+    for _ in range(200):
+        before = top
+        top = top.copy()
+        for a, b, far in ((0, 1, 1), (1, 0, 1), (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2))):
+            for s in (1, -1):
+                np.maximum(top, np.roll(before, (s * a, s * b), (0, 1)) - .6 * far * CELL, out=top)
+        if np.abs(top - before)[wet].max() < .01:
+            break
+    return np.where(wet, top, h)
+
+
+def ways_out(h, places, water, home):
+    """Changes the land until everything can be reached on foot and nobody is ever stuck."""
+    first = int(np.ravel_multi_index([int(v[0]) for v in index([home])], (N, N)))
+    cut = np.zeros((N, N), bool)
+    for turn in range(15):
+        walks = Walks(h, water)
+        main = walks.reach(first, wade=True) & walks.reach(first, back=True, wade=True)
+        held = walks.reach(first) & ~walks.reach(first, back=True)
+        groups, count = label(held, np.ones((3, 3)))
+        lowest = minimum_position(h, groups, np.arange(1, count + 1)) if count else []
+        lost = [(r, c) for r, c in zip(*(v.tolist() for v in index(places))) if not main[r, c]]
+        print(f"ways out, turn {turn}: {count} places hold a body, {len(lost)} are out of reach", file=sys.stderr)
+        if not count and not lost:
+            return h, cut
+        h, new = footpaths(h, lost + [tuple(map(int, p)) for p in lowest], water, main)
+        h = gentle_beds(h, water)                    # a causeway has sides under water
+        cut |= new
+    raise SystemExit("the land still has places where a body is caught or never gets to")
+
+
+def closes_the_way(h, water, props, home):
+    """Which trees and rocks have to go, because someone would be caught between them and a crag."""
+    first = int(np.ravel_multi_index([int(v[0]) for v in index([home])], (N, N)))
+    walks = Walks(h, water)
+    half = np.array([p[1] for p in pack.PROPS])[props[:, 0]] * props[:, 4] / 1e5 + .3
+    x, z = props[:, 1] / 100 / CELL, props[:, 2] / 100 / CELL
+    gone = np.zeros(len(props), bool)
+    for _ in range(9):
+        taken = np.zeros((N, N), bool)
+        for a, b in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 0), (0, 1), (1, -1), (1, 0), (1, 1)):
+            r, c = np.rint(z).astype(int) + a, np.rint(x).astype(int) + b
+            on = ~gone & (np.abs(r - z) * CELL <= half) & (np.abs(c - x) * CELL <= half) & (np.minimum(r, c) >= 0) & (np.maximum(r, c) < N)
+            taken[r[on], c[on]] = True
+        held = walks.reach(first, taken=taken) & ~walks.reach(first, back=True, taken=taken) & ~taken
+        if not held.any():
+            return gone
+        r, c = np.nonzero(held)
+        gone |= cKDTree(np.stack([c, r], 1)).query(np.stack([x, z], 1), distance_upper_bound=4 / CELL)[0] < FAR
+    raise SystemExit("someone is still caught between rocks")
+
+
+def footpaths(h, places, water, main):
+    """Cuts paths, never steeper than 3 in 5, from places (row, column) to the main land."""
     step = 4                                         # searches on squares of 8 m
     steepest = .6
     wanted = []
-    main = easy_ground(h, water)
     goals = minimum_filter(main, 3)[::step, ::step].copy()
-    for x, z in places:
-        r, c = (int(v[0]) for v in index([(x, z)]))
-        if main[r - 4:r + 5, c - 4:c + 5].any():
-            continue
-        low = h[::step, ::step]
-        deep = low < water[::step, ::step] - 1
+    low, level = h[::step, ::step], water[::step, ::step] + .5
+    deep = low < level - 1.5
+    low = np.where(deep, level, low)
+    for r, c in places:
         first = (r // step, c // step)
         best, before, queue, end = {first: 0.0}, {}, [(0.0, first)], None
         while queue:
@@ -214,22 +315,22 @@ def footpaths(h, places, water):
             if goals[at] and cost > 0:
                 end = at
                 break
-            for a, b in ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            for a, b in WAYS_ON:
                 to = (at[0] + a, at[1] + b)
-                if not (0 <= to[0] < len(low) and 0 <= to[1] < len(low)) or deep[to]:
+                if not (0 <= to[0] < len(low) and 0 <= to[1] < len(low)):
                     continue
                 far = math.hypot(a, b) * step * CELL
                 climb = abs(low[to] - low[at]) / far
-                new = cost + far * (1 + 45 * max(0, climb - steepest * .8))
+                # Through deep water only where nothing else leads there: a low causeway.
+                new = cost + far * (1 + 150 * max(0, climb - steepest * .8) + 40 * deep[to])
                 if new < best.get(to, FAR):
                     best[to], before[to] = new, at
                     heapq.heappush(queue, (new, to))
-        if end is None:
-            continue                                 # an island: only by boat
         way = [end]
         while way[-1] != first:
             way.append(before[way[-1]])
-        line = resampled_line([(q * step * CELL - SIZE / 2, p * step * CELL - SIZE / 2) for p, q in way], 1, 5)
+        line = resampled_line([(q * step * CELL - SIZE / 2, p * step * CELL - SIZE / 2) for p, q in way[:-1]]
+                              + [(c * CELL - SIZE / 2, r * CELL - SIZE / 2)], 1, 3)
         rr, cc = index(line)
         ground = h[rr, cc].astype(float)
         far = np.arange(len(ground)) * (np.hypot(*np.diff(line, axis=0).T).mean() if len(line) > 1 else 1)
@@ -245,13 +346,17 @@ def footpaths(h, places, water):
             wanted.append((q, p, level))
         for p, q in way:
             goals[p, q] = True
-        main[rr, cc] = True
+    near = np.full((N, N), FAR)
     if wanted:
         q, p, level = np.array(wanted).T
-        near, level = nearest(np.stack([q, p], 1), level, 24)
-        w = np.where(near < 24, 1 - smooth(3, 9, near), 0)
-        h = np.where(w > 0, h * (1 - w) + level * w, h)
-    return h
+        line = np.stack([q, p], 1)
+        rr, cc = np.nonzero(nearest(line, level, 14)[0] < FAR)
+        away, i = cKDTree(line).query(np.stack([cc, rr], 1) * float(CELL) - SIZE / 2)
+        w = 1 - smooth(3, 9, away)                   # exact, or the path itself gets steps
+        near[rr, cc] = away
+        h = h.copy()
+        h[rr, cc] = h[rr, cc] * (1 - w) + level[i] * w
+    return h, near < 4
 
 
 def in_yard(shaped, x, z):
@@ -336,7 +441,10 @@ def build(plan_dir):
     h = np.where(in_channel, np.minimum(h, channel), h)
 
     h = shape_yard(h, shaped, x, z, Noise(plan["seed"] + 3000))
-    h = level_places(h, plan["places"])
+    water = np.where(inland & (river_d < RIVER_HALF + 14), river_level, np.where(r < 960, LAKE, np.where(r > 3000, 0, -FAR)))
+    h = level_places(h, plan["places"], water)
+    # What digs or harvests is up to 16 m long, and a floor allows for 3.5 m of slope under it.
+    h = level_places(h, plan["veins"], water, 13, 32, 2)
     h, brook_d, brook_level = carve_brooks(h, shaped)
 
     # Roads: a level strip that follows the land, and a shallow ford at every river.
@@ -356,14 +464,16 @@ def build(plan_dir):
     w = np.where(road_d < 40, 1 - smooth(ROAD_HALF + 1, ROAD_SHOULDER, road_d), 0)
     w = np.where((river_d < 30) | (brook_d < 9), 0, w)
     h = np.where(w > 0, h * (1 - w) + road_h * w, h)
+    h = level_places(h, plan["veins"], water, 13, 32, 2)     # again, where a road passes close by
     ford = (road_d < 7) & (river_d < 30) & inland
     h = np.where(ford, np.maximum(h, river_level - FORD_DEPTH), h)
     h = np.where((road_d < 7) & (brook_d < 5), np.maximum(h, brook_level - FORD_DEPTH), h)
 
     # On foot everything can be reached, but for the town on its island.
-    water = np.where(inland & (river_d < RIVER_HALF + 14), river_level, np.where(r < 960, LAKE, np.where(r > 3000, 0, -FAR)))
-    for _ in range(2):                               # the second time where two paths cut into each other
-        h = footpaths(h, [(p["x"], p["z"]) for p in plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"]], water)
+    h = gentle_beds(h, water)
+    start = plan["sites"][0]["x"], plan["sites"][0]["z"]
+    goals = plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"] + plan["sites"] + plan["veins"]
+    h, cut = ways_out(h, [(p["x"], p["z"]) for p in goals], water, start)
 
     # Water levels, one every 8 m, a bit wider than the water so the shore is where they cross.
     sea = discs_grow((h < 0) & (r > 3000), 24)
@@ -450,7 +560,7 @@ def build(plan_dir):
     tx = ((px + rng.uniform(.1, .9, (m, m))) * grid).ravel()
     iz, ix = np.minimum(tz.astype(int), N - 1), np.minimum(tx.astype(int), N - 1)
     veins = [(v["x"], v["z"]) for v in plan["veins"]]
-    free = ~(wet | pad | (road_d < 6) | (river_d < 21) & inland | shore | (brook_d < 4.5))
+    free = ~(wet | pad | cut | (road_d < 6) | (river_d < 21) & inland | shore | (brook_d < 4.5))
     free &= ~discs(veins, 16) & ~discs([(p["x"], p["z"]) for p in plan["places"] + plan["raid_camps"]], 14)
     free &= ~discs([(g["x"], g["z"]) for g in plan["lands"]["visitor_gates"]], 28)
     free &= (h > 1.5) & (r < 4050)
@@ -483,6 +593,8 @@ def build(plan_dir):
     oaks = [[PROP["oak"], round((yard["x"] + a + SIZE / 2) * 100), round((yard["z"] - b + SIZE / 2) * 100), 40 + 90 * i, 165]
             for i, (a, b) in enumerate(yard["oaks"])]
     props = np.concatenate([props, np.array(oaks, np.int64)])
+
+    props = props[~closes_the_way(h, water, props, start)]
 
     site_no = {s["id"]: i for i, s in enumerate(plan["sites"])}
     kinds = list(dict.fromkeys(s["kind"] for s in plan["sites"]))
