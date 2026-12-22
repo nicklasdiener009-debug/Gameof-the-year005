@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, PlayerId, PortRef, TeamId};
+use crate::{DepositId, EntityId, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 
@@ -37,9 +37,6 @@ wire_enum! {
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
         /// Empties the queue of `CraftByHand`. What has been begun is still finished.
         15 StopCrafting {},
-        /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
-        /// somebody or a belt is in the way of its leaf.
-        16 SetDoor { entity: EntityId, shut: bool },
         /// Raiders whose team has a homing stone standing at home: back there, without loot.
         /// The server finishes it; moving or a hit stops it. Once in a raid.
         19 UseHomingStone {},
@@ -63,6 +60,20 @@ wire_enum! {
         /// Puts a defence tool of the raided team out of order with an item, which is used up.
         /// The server finishes it; moving or a hit stops it.
         29 BeatTool { structure: EntityId, item: ItemId },
+        /// Into the saddle of a horse, or to the handles of a hand cart. From then on `Move`
+        /// steers it, and the player is where it is.
+        30 Mount { entity: EntityId },
+        /// Off again, to a free place beside it.
+        31 Dismount {},
+        /// A round of stops for horse carts: a new one, or in place of an old one that has
+        /// no carts. `Remove` takes it away again. Given at one of its yards.
+        32 SetRoute { route: Option<EntityId>, stops: Vec<RouteStop> },
+        /// Puts one more cart on a route, at the nearest of its yards. `Remove` gives back
+        /// a cart with everything on it.
+        33 AssignCart { route: EntityId, kind: TransportId },
+        /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
+        /// somebody, a horse or a belt is in the way of its leaf.
+        34 SetDoor { entity: EntityId, shut: bool },
     }
 }
 
@@ -72,6 +83,8 @@ wire_enum! {
         /// A splitter, merger or gearbox. Lines go through `PlaceLine`.
         2 Junction { id: TransportId },
         3 Structure { id: StructureId },
+        /// A riding horse or a hand cart. Once it stands there it is no building any more.
+        4 Vehicle { id: TransportId },
     }
 }
 

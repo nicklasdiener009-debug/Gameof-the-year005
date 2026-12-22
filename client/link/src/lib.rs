@@ -64,6 +64,7 @@ fn names(content: &Content, kind: &BuildKind) -> (&'static str, String) {
     match kind {
         BuildKind::Machine { id } => ("machine", content.machine(*id).map(|m| m.id.clone())),
         BuildKind::Junction { id } => ("junction", content.transport(*id).map(|t| t.id.clone())),
+        BuildKind::Vehicle { id } => ("vehicle", content.transport(*id).map(|t| t.id.clone())),
         BuildKind::Structure { id } => ("structure", content.structure(*id).map(|s| s.id.clone())),
     }
     .into_named()
@@ -82,7 +83,7 @@ impl Named for (&'static str, Option<String>) {
 fn size(content: &Content, kind: &BuildKind) -> Vector3 {
     let size = match kind {
         BuildKind::Machine { id } => content.machine(*id).map(|m| m.size),
-        BuildKind::Junction { id } => content.transport(*id).map(|t| t.size),
+        BuildKind::Junction { id } | BuildKind::Vehicle { id } => content.transport(*id).map(|t| t.size),
         BuildKind::Structure { id } => content.structure(*id).map(|s| s.size),
     };
     let s = size.unwrap_or_default();
@@ -410,7 +411,7 @@ impl Running {
         let ports = match kind {
             BuildKind::Machine { id } => c.machine(*id).map(|m| &m.ports),
             BuildKind::Junction { id } => c.transport(*id).map(|t| &t.ports),
-            BuildKind::Structure { .. } => None,
+            BuildKind::Structure { .. } | BuildKind::Vehicle { .. } => None,
         };
         let one = |p: &ff_content::Port| {
             let mut d = way(p.kind, p.flow);

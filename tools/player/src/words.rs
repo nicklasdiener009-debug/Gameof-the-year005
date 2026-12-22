@@ -125,7 +125,7 @@ fn thing(client: &Client, entity: EntityId, shape: &Shape) -> Value {
         Shape::Block { kind, pos, turn } => {
             let name = match *kind {
                 BuildKind::Machine { id } => c.machine(id).map(|m| &m.id),
-                BuildKind::Junction { id } => c.transport(id).map(|t| &t.id),
+                BuildKind::Junction { id } | BuildKind::Vehicle { id } => c.transport(id).map(|t| &t.id),
                 BuildKind::Structure { id } => c.structure(id).map(|s| &s.id),
             };
             json!({"kind": name, "pos": place(*pos), "turn": turn})

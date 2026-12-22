@@ -118,7 +118,7 @@ fn flat_map(c: &Content) -> Map {
 
 /// Every team fills its site, by the same commands as players at home.
 fn build(c: &Arc<Content>, map: &Arc<Map>) -> Game {
-    let mut g = Game::new(c.clone(), map.clone(), 1);
+    let mut g = Game::new(c.clone(), map.clone(), 1).unwrap();
     g.world.apply(&Command::Server { command: ServerCommand::Started { epoch: 1 } }).unwrap();
     for team in 0..TEAMS as u16 {
         let name = format!("P{}", team * 4);

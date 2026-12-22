@@ -33,9 +33,9 @@ pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
 pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
-pub use view::{Me, Note, Other, State};
+pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
+use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
@@ -152,7 +152,7 @@ impl Client {
         }
         match &mut self.source {
             Source::Offline(s) => s.send(command),
-            Source::Online(s) => s.send(&self.view.walker.input, command),
+            Source::Online(s) => s.send(&mut self.view, command),
         }
     }
 
@@ -185,6 +185,21 @@ impl Client {
         &self.view.others
     }
 
+    /// Horses and hand carts in sight. The one the player rides is where the player is.
+    pub fn vehicles(&self) -> &[Vehicle] {
+        &self.view.vehicles
+    }
+
+    /// Horse carts on routes: all of the own team, and those of others in sight.
+    pub fn carts(&self) -> &[Cart] {
+        &self.view.carts
+    }
+
+    /// The own team's routes for them.
+    pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
+        &self.view.routes
+    }
+
     /// The own bag, slot by slot.
     pub fn slots(&self) -> &[Option<Stack>] {
         &self.view.slots
@@ -199,6 +214,10 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        let on_routes = matches!(command, PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. });
+        if on_routes && matches!(self.source, Source::Offline(_)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         self.view.can(command)
     }
 

@@ -3,16 +3,18 @@
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
+use ff_animals::carts::{self, Built as _};
 use ff_api::{
-    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, SiteId, Stack, TeamId,
+    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId, Stack,
+    TeamId,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
 use ff_hands::What;
-use ff_protocol::{JoinCode, Moving, TeamNews};
+use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
 use ff_terrain::Map;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 // The world has the last word on these; here they only let the ghost say it early. They
@@ -84,6 +86,49 @@ pub struct Me {
     pub on_ground: bool,
     /// 1/65536 of a turn, clockwise from north.
     pub turn: u16,
+    /// What the player rides or pushes. It is where the player is.
+    pub riding: Option<EntityId>,
+}
+
+/// A horse or a hand cart.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Vehicle {
+    pub entity: EntityId,
+    pub kind: TransportId,
+    pub team: TeamId,
+    /// Where to draw its feet or wheels right now, in millimetres.
+    pub feet: [f64; 3],
+    /// In the simulation, as far as we know.
+    pub pos: Pos,
+    /// 1/65536 of a turn, clockwise from north.
+    pub heading: u16,
+    /// Millimetres per second, below 0 when it goes back.
+    pub speed: i32,
+    pub rider: Option<PlayerId>,
+    /// The rider dropped out: a teammate may take it over.
+    pub rider_away: bool,
+    pub health_pct: u8,
+    /// It lies there. Everybody may open it, nobody can ride it.
+    pub down: bool,
+    /// `None` when it isn't ours to look into.
+    pub luggage: Option<Vec<Stack>>,
+}
+
+/// A horse cart on a route, with its driver and horse.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Cart {
+    pub entity: EntityId,
+    pub kind: TransportId,
+    pub team: TeamId,
+    /// Where to draw its wheels right now, in millimetres.
+    pub feet: [f64; 3],
+    pub heading: u16,
+    /// Millimetres per second.
+    pub speed: f64,
+    /// It stands longer than it has to.
+    pub waits: bool,
+    /// For the own team: route, stop and load.
+    pub trip: Option<CartTrip>,
 }
 
 /// Somebody else's body.
@@ -104,6 +149,11 @@ pub struct View {
     pub team: TeamId,
     pub walker: Walker,
     pub others: Vec<Other>,
+    /// All in sight, the own one included.
+    pub vehicles: Vec<Vehicle>,
+    pub carts: Vec<Cart>,
+    /// Of the own team.
+    pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
     pub building: Building,
     /// The same things to point at, and what the player holds.
     pub hands: Hands,
@@ -131,6 +181,9 @@ impl View {
             team: TeamId(0),
             walker: Walker::default(),
             others: vec![],
+            carts: vec![],
+            routes: BTreeMap::new(),
+            vehicles: vec![],
             building: Building::new(),
             hands: Hands::default(),
             index: Index::default(),
@@ -151,8 +204,12 @@ impl View {
             feet: w.feet(),
             pos: w.pos,
             speed: Pos::new(speed(w.before.x, w.pos.x), speed(w.before.y, w.pos.y), speed(w.before.z, w.pos.z)),
-            on_ground: w.motion.up == 0 && w.motion.y == 0,
+            on_ground: match &w.riding {
+                Some(r) => r.gait.up == 0 && r.gait.y == 0,
+                None => w.motion.up == 0 && w.motion.y == 0,
+            },
             turn: w.input.turn,
+            riding: w.riding.map(|r| r.entity),
         }
     }
 
@@ -208,11 +265,14 @@ impl View {
         }
     }
 
-    /// Everybody's body, as far as it is known here.
+    /// What nothing may be built into, as far as it is known here: everybody's body, and horses
+    /// and hand carts of the own team or with a rider.
     fn bodies(&self) -> Vec<Box3> {
         let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
         let others = self.others.iter().map(feet);
-        others.chain([self.walker.pos]).map(ff_players::body).collect()
+        let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
+        let vehicles = self.vehicles.iter().filter(ours).map(|v| ff_animals::body(v.pos));
+        others.chain([self.walker.pos]).map(ff_players::body).chain(vehicles).collect()
     }
 
     pub fn count(&self, item: ItemId) -> u32 {
@@ -258,6 +318,7 @@ impl View {
         let size = match *kind {
             BuildKind::Machine { id } => c.machine(id).map(|m| m.size),
             BuildKind::Junction { id } => c.transport(id).map(|t| t.size),
+            BuildKind::Vehicle { .. } => return Err(Refusal::NotPossibleHere {}),
             BuildKind::Structure { id } => c.structure(id).map(|s| s.size),
         };
         size.ok_or(Refusal::NoSuchThing {})
@@ -274,7 +335,7 @@ impl View {
                 }
                 self.may(|u| match kind {
                     BuildKind::Machine { id } => u.machines.contains(id),
-                    BuildKind::Junction { id } => u.transports.contains(id),
+                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => u.transports.contains(id),
                     BuildKind::Structure { id } => u.structures.contains(id),
                 })?;
                 let bodies = self.bodies();
@@ -300,6 +361,171 @@ impl View {
             }
             _ => Err(Refusal::Invalid {}),
         }
+    }
+
+    /// The own one is already where the player is.
+    pub fn add_vehicle(&mut self, mut v: Vehicle) {
+        match &self.walker.riding {
+            Some(r) if r.entity == v.entity => {
+                (v.feet, v.pos, v.rider) = (self.walker.feet(), self.walker.pos, self.player);
+                (v.heading, v.speed, v.rider_away) = (r.gait.heading, r.gait.mm_per_s(), false);
+            }
+            // Got off a moment ago.
+            _ if v.rider == self.player => v.rider = None,
+            _ => {}
+        }
+        self.vehicles.push(v);
+    }
+
+    pub fn vehicle(&self, entity: EntityId) -> Option<&Vehicle> {
+        self.vehicles.iter().find(|v| v.entity == entity)
+    }
+
+    /// Whether a horse or hand cart can be put here, and what it costs.
+    fn new_vehicle(&self, kind: TransportId, pos: Pos) -> Result<Amounts, Refusal> {
+        let known = self.content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+        if ff_animals::body(pos).distance(self.walker.pos) > BUILD_REACH_MM {
+            return Err(Refusal::TooFar {});
+        }
+        self.may(|u| u.transports.contains(&kind))?;
+        if !ff_animals::is_mount(&self.content, kind) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let space = ff_animals::body(pos);
+        let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
+        if !free
+            || !ff_animals::fits(pos, &*self.land, &(&*self.land, &self.building))
+            || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
+        {
+            return Err(Refusal::Blocked {});
+        }
+        Ok(known.build_cost.clone())
+    }
+
+    /// The same for something to do with one that is there. `None` if it is no such thing.
+    fn use_vehicle(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let (entity, reach) = match *command {
+            PlayerCommand::Mount { entity } => (entity, ff_animals::HOLD_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            PlayerCommand::Take { entity, .. } | PlayerCommand::Put { entity, .. } => (entity, HAND_REACH_MM),
+            _ => return None,
+        };
+        let mount = matches!(command, PlayerCommand::Mount { .. });
+        let Some(v) = self.vehicle(entity) else {
+            return mount.then_some(Err(Refusal::NoSuchThing {}));
+        };
+        let hands = matches!(command, PlayerCommand::Take { .. } | PlayerCommand::Put { .. });
+        let me = self.walker.pos;
+        let far = if mount { v.pos.distance(me) } else { ff_animals::body(v.pos).distance(me) };
+        Some(if v.team != self.team && !(hands && v.down) {
+            Err(Refusal::NotYours {})
+        } else if far > reach || mount && v.pos.y.abs_diff(me.y) > ff_animals::HOLD_HEIGHT_MM {
+            Err(Refusal::TooFar {})
+        } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
+            || mount && self.walker.riding.is_some()
+            || matches!(command, PlayerCommand::Remove { .. }) && v.health_pct < 100
+        {
+            Err(Refusal::Busy {})
+        } else {
+            match *command {
+                PlayerCommand::Put { item, amount, .. } => self.hold(item, amount),
+                PlayerCommand::Take { item, amount, .. } => {
+                    let inside = v.luggage.iter().flatten().find(|s| s.item == item).map_or(0, |s| s.amount);
+                    (inside >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
+                }
+                _ => Ok(()),
+            }
+        })
+    }
+
+    /// The load of a cart, if it is ours and near enough.
+    fn reach_cart(&self, cart: &Cart, reach: u64) -> Result<Vec<Stack>, Refusal> {
+        let trip = cart.trip.as_ref().ok_or(Refusal::NotYours {})?;
+        let [x, y, z] = cart.feet.map(|v| v as i32);
+        let feet = Pos::new(x, y, z);
+        // In a yard, the yard counts. News of leaving comes before it is seen.
+        let yard = self.routes.get(&trip.route).and_then(|r| r.get(usize::from(trip.stop)));
+        let far = match yard.filter(|s| cart.speed == 0.0 && carts::Built::distance(self, s.yard, feet) == 0) {
+            Some(stop) => carts::Built::distance(self, stop.yard, self.walker.pos),
+            None => feet.distance(self.walker.pos),
+        };
+        if far > reach {
+            return Err(Refusal::TooFar {});
+        }
+        Ok(trip.luggage.iter().map(|&(item, amount)| Stack { item, amount }).collect())
+    }
+
+    /// Whether all of this fits into the bag. Costs nothing.
+    fn room(&self, items: &[Stack]) -> Result<Amounts, Refusal> {
+        ff_players::Bag::with_slots(self.slots.clone()).add(&self.content, items).map(|_| vec![])
+    }
+
+    /// A limit from the balance.
+    fn most(&self, id: &str) -> usize {
+        self.content.balance.get(id).map_or(0, |n| *n as usize)
+    }
+
+    /// The same for horse carts and their routes. `None` if it is about something else.
+    fn use_carts(&self, command: &PlayerCommand) -> Option<Result<Amounts, Refusal>> {
+        let near = |stops: &[RouteStop]| {
+            let near = stops.iter().any(|s| carts::Built::distance(self, s.yard, self.walker.pos) <= BUILD_REACH_MM);
+            near.then_some(()).ok_or(Refusal::TooFar {})
+        };
+        let count = |route| self.carts.iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
+        let free = |route: &EntityId| {
+            self.routes.get(route).ok_or(Refusal::NoSuchThing {})?;
+            (count(*route) == 0).then_some(vec![]).ok_or(Refusal::Busy {})
+        };
+        Some(match command {
+            PlayerCommand::SetRoute { route, stops } => (|| {
+                if route.is_none() && self.routes.len() >= self.most("cart_routes_each_team") {
+                    return Err(Refusal::NoRoom {});
+                }
+                if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
+                    return Err(Refusal::NoSuchThing {});
+                }
+                route.iter().try_for_each(|r| free(r).map(|_| ()))?;
+                stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
+                near(stops)?;
+                carts::plan(stops, self, &*self.land, &(&*self.land, &self.building)).map(|_| vec![])
+            })(),
+            PlayerCommand::AssignCart { route, kind } => (|| {
+                let known = self.content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
+                if !carts::is_cart(&self.content, *kind) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                near(self.routes.get(route).ok_or(Refusal::NoSuchThing {})?)?;
+                if count(*route) >= self.most("carts_each_route") {
+                    return Err(Refusal::NoRoom {});
+                }
+                self.may(|u| u.transports.contains(kind))?;
+                known.build_cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
+                Ok(known.build_cost.clone())
+            })(),
+            PlayerCommand::Take { entity, item, amount } => {
+                let cart = self.carts.iter().find(|c| c.entity == *entity)?;
+                self.reach_cart(cart, HAND_REACH_MM).and_then(|load| {
+                    let inside = load.iter().find(|s| s.item == *item).map_or(0, |s| s.amount);
+                    if inside < *amount {
+                        return Err(Refusal::NotEnoughItems {});
+                    }
+                    self.room(&[Stack { item: *item, amount: *amount }])
+                })
+            }
+            PlayerCommand::Remove { entity } if self.routes.contains_key(entity) => free(entity),
+            PlayerCommand::Remove { entity } => {
+                if self.routes.values().flatten().any(|s| s.yard == *entity) {
+                    return Some(Err(Refusal::Busy {}));
+                }
+                let cart = self.carts.iter().find(|c| c.entity == *entity)?;
+                self.reach_cart(cart, BUILD_REACH_MM).and_then(|mut back| {
+                    let cost = self.content.transport(cart.kind).into_iter().flat_map(|t| &t.build_cost);
+                    back.extend(cost.map(|&(item, amount)| Stack { item, amount }));
+                    self.room(&back)
+                })
+            }
+            _ => return None,
+        })
     }
 
     /// Does a line hang on this port already?
@@ -346,6 +572,11 @@ impl View {
     /// Like `can` for something to build, but with the price also when it is refused, if
     /// it is known.
     pub fn ask(&self, command: &PlayerCommand) -> (Result<(), Refusal>, Option<Amounts>) {
+        if let PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, .. } = command {
+            let cost = self.content.transport(*id).map(|t| t.build_cost.clone());
+            let paid = |c: Amounts| c.iter().try_for_each(|(item, n)| self.hold(*item, *n));
+            return (self.new_vehicle(*id, *pos).and_then(paid), cost);
+        }
         match (self.plan(command), command) {
             (Ok(plan), _) => {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
@@ -354,7 +585,9 @@ impl View {
             (Err(why), PlayerCommand::Place { kind, .. }) => {
                 let cost = match *kind {
                     BuildKind::Machine { id } => self.content.machine(id).map(|m| m.build_cost.clone()),
-                    BuildKind::Junction { id } => self.content.transport(id).map(|t| t.build_cost.clone()),
+                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => {
+                        self.content.transport(id).map(|t| t.build_cost.clone())
+                    }
                     BuildKind::Structure { id } => self.content.structure(id).map(|s| s.build_cost.clone()),
                 };
                 (Err(why), cost)
@@ -364,7 +597,25 @@ impl View {
     }
 
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        if let Some(answer) = self.use_carts(command) {
+            return answer;
+        }
+        if let Some(answer) = self.use_vehicle(command) {
+            return answer.map(|()| vec![]);
+        }
         match command {
+            PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, .. } => {
+                let cost = self.new_vehicle(*id, *pos)?;
+                cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
+                return Ok(cost);
+            }
+            PlayerCommand::Dismount {} => {
+                return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
+            }
+            // Answered above.
+            PlayerCommand::Mount { .. } | PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. } => {
+                return Err(Refusal::NoSuchThing {});
+            }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
                 let (answer, cost) = self.ask(command);
                 return answer.map(|()| cost.unwrap_or_default());
@@ -421,6 +672,23 @@ impl View {
 
     pub fn site_of(&self, entity: EntityId) -> Option<SiteId> {
         self.building.get(entity).map(|b| b.site)
+    }
+}
+
+impl carts::Built for View {
+    fn yard(&self, entity: EntityId) -> Result<Pos, Refusal> {
+        let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != self.team {
+            return Err(Refusal::NotYours {});
+        }
+        let yard = self.content.find_machine(carts::YARD);
+        match built.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } if Some(id) == yard => Ok(pos),
+            _ => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+    fn distance(&self, entity: EntityId, from: Pos) -> u64 {
+        self.building.distance(&self.content, entity, from).unwrap_or(u64::MAX)
     }
 }
 

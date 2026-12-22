@@ -20,12 +20,6 @@
 
 **2026-12-21, hills break into crags, and footpaths lead through them.** Roads and brooks keep their gentle ground. `build_map.py` cuts a path to every camp and place that would be out of reach. Eight on the coast stay out of reach on foot, and the town is on an island.
 
-**2026-12-22, a site belongs to the first team that puts a machine, junction or line there,** until the last such thing is gone. Before, a stranger's chest on a site was enough to take the picture of the factory away from its owners. Walls and floors claim nothing, and anybody may put them anywhere. Whose site it is follows from what stands there, so it is not saved, and a save with two teams on one site is refused. A line must not lead over the site of another team either; one that was there before that team came stays.
-
-**2026-12-22, only an empty start site can lapse.** A site where something of its team stands stays theirs, however long nothing works there: otherwise two teams would share it, and somebody would see into the other's chests. So the 24 hours matter only where nothing stands, and that is the start site. It is kept that long after a machine last worked there, or after the team began. Then anybody may build there, the old team too. The last tick with a working machine, looked for every 10 s, is in the save. For a team that nobody has joined yet, its place is kept. Not solved: one chest holds a site for ever. Other way: let what stands idle be taken down by others, which is a rule for raids.
-
-**2026-12-22, five sites a team, the start among them.** `sites_per_team` and `site_lapse_hours` are balance numbers. Once an empty start has lapsed it doesn't count any more.
-
 **2026-12-22, one rule for all land instead of places dressed by hand.** The piece by the brook showed the level of detail; dressing 67 square kilometres like it by hand is out of the question. So cover and plants follow from the map alone (`FFCover.h`, `FFGrowth.h`). They are plain C++: the game runs them, the tests run them, and the test pictures run them, so a picture made without Unreal shows what the game will place. Other way: Unreal's own tools for scattering plants; they can't be tested or seen without the engine.
 
 **2026-12-22, three bands of plants.** 1 in 7 is seen up to 125 m, half up to 62 m, all up to 30 m. Each band has squares of its own size, so walking changes few of them. Turf comes in pieces of some twenty tufts: 8,000 to 24,000 copies stand around a player instead of 130,000.
@@ -39,6 +33,12 @@
 **2026-12-22, the bed of a brook follows the water as it is drawn.** Water has a level every 8 m; where a brook fell steeply its bed came out of the water between two levels.
 
 **2026-12-22, the great wood is great.** Its trees are 1.6 times as tall and half as many, or no light reaches the ground.
+
+**2026-12-22, a site belongs to the first team that puts a machine, junction or line there,** until the last such thing is gone. Before, a stranger's chest on a site was enough to take the picture of the factory away from its owners. Walls and floors claim nothing, and anybody may put them anywhere. Whose site it is follows from what stands there, so it is not saved, and a save with two teams on one site is refused. A line must not lead over the site of another team either; one that was there before that team came stays.
+
+**2026-12-22, only an empty start site can lapse.** A site where something of its team stands stays theirs, however long nothing works there: otherwise two teams would share it, and somebody would see into the other's chests. So the 24 hours matter only where nothing stands, and that is the start site. It is kept that long after a machine last worked there, or after the team began. Then anybody may build there, the old team too. The last tick with a working machine, looked for every 10 s, is in the save. For a team that nobody has joined yet, its place is kept. Not solved: one chest holds a site for ever. Other way: let what stands idle be taken down by others, which is a rule for raids.
+
+**2026-12-22, five sites a team, the start among them.** `sites_per_team` and `site_lapse_hours` are balance numbers. Once an empty start has lapsed it doesn't count any more.
 
 ## Measured on 2026-12-21
 

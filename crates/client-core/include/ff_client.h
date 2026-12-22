@@ -66,7 +66,8 @@ enum {
 /* What a player can wish. In brackets: the fields of FfWish that count. */
 enum {
     FF_MOVE = 1,         /* right, forward, turn, jump, sprint; holds until the next one */
-    FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters */
+    FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters;
+                          * a horse or hand cart is a transport and appears in FfFrame.vehicles */
     FF_PLACE_LINE = 3,   /* id (transport), from, to, via, via_count */
     FF_REMOVE = 4,       /* entity */
     FF_SET_RECIPE = 5,   /* entity, id (recipe, or -1 for none) */
@@ -80,8 +81,22 @@ enum {
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
-    FF_SET_DOOR = 16     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
+    FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
+    FF_DISMOUNT = 31,    /* nothing else */
+    FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
+    FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
+    FF_SET_DOOR = 34     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
 };
+
+/* One stop of a horse cart's round. */
+typedef struct FfStop {
+    uint32_t yard;    /* the entity of a cart yard */
+    uint32_t load;    /* 1: load here, 0: unload */
+    int32_t only;     /* only this item, or -1 for everything */
+    uint32_t reserved;
+    const FfPos *via; /* the road from here to the next stop; may be NULL when via_count is 0 */
+    size_t via_count;
+} FfStop;
 
 typedef struct FfWish {
     uint32_t size;
@@ -98,6 +113,8 @@ typedef struct FfWish {
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+    const FfStop *stops; /* only FF_SET_ROUTE */
+    size_t stop_count;
 } FfWish;
 
 /* Answers of ff_can and ff_machine, FfNote.why and FfLook.why. */
@@ -134,6 +151,42 @@ typedef struct FfBody {
     FfPoint feet;
 } FfBody;
 
+/* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
+typedef struct FfVehicle {
+    uint32_t entity;
+    uint32_t team;
+    int32_t id;          /* of the transport */
+    uint32_t heading;    /* 1/65536 of a turn */
+    float speed;         /* metres per second along the heading, below 0 when it goes back */
+    uint32_t health;     /* percent */
+    uint32_t down;       /* 1: it lies there. Everybody can open it, nobody can ride it. */
+    uint32_t rider_away; /* 1: the rider dropped out, a teammate can take it over */
+    int64_t rider;       /* the player, or -1 */
+    FfPoint feet;        /* where to draw it now; its rider is drawn at the same place */
+    FfPos pos;
+    uint32_t reserved;
+} FfVehicle;
+
+/* A horse cart that drives a route by itself. ff_machine gives its load. */
+typedef struct FfCart {
+    uint32_t entity;
+    uint32_t team;
+    int32_t id;       /* of the transport */
+    uint32_t heading; /* 1/65536 of a turn */
+    float speed;      /* metres per second */
+    uint32_t waits;   /* 1: it stands longer than it has to: a full yard, nothing to load, a blocked road */
+    uint32_t route;   /* 0 when it isn't ours */
+    uint32_t stop;    /* where it is, or to which it drives */
+    FfPoint feet;     /* the middle of its floor, now */
+} FfCart;
+
+typedef struct FfRoute {
+    uint32_t entity;
+    uint32_t reserved;
+    const FfStop *stops;
+    size_t stop_count;
+} FfRoute;
+
 /* Something that came into sight or was just built. */
 typedef struct FfBuilt {
     uint32_t entity;
@@ -159,8 +212,12 @@ enum {
     FF_UNLOCKED = 9,  /* item (the number of the unlock) */
     FF_STAGE_REACHED = 10, /* item (the number of the stage) */
     FF_FINISHED = 11,
-    FF_NOT_KNOWN = 12 /* number: nobody can say whether it was done, because the same player has
+    FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
+    FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
+    FF_HORSE_UP = 41,   /* entity */
+    FF_ROUTE_SET = 42,  /* entity (the route), player */
+    FF_ROUTE_GONE = 43  /* entity (the route), player */
 };
 
 typedef struct FfNote {
@@ -236,6 +293,14 @@ typedef struct FfFrame {
     float tick_part;      /* 0 to 1: the way to the next one */
     uint32_t reserved;
     const FfTeam *team;   /* never NULL */
+    const FfVehicle *vehicles; /* all in sight */
+    size_t vehicle_count;
+    uint32_t riding; /* the vehicle the player is on, or 0 */
+    uint32_t reserved2;
+    const FfCart *carts; /* all of the own team, others in sight */
+    size_t cart_count;
+    const FfRoute *routes; /* of the own team */
+    size_t route_count;
     const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
     size_t door_count;
 } FfFrame;
@@ -397,7 +462,7 @@ typedef struct FfFuel { int32_t item; uint32_t milliseconds; } FfFuel;
 enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
-    FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23,
+    FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -657,7 +722,7 @@ int32_t ff_swap(FfClient *client, uint32_t list, int32_t id);
  * ff_close. */
 const FfEyes *ff_eyes(FfClient *client, double seconds, double motion, uint32_t turn);
 
-/* A machine, chest or junction, and up to `room` stacks of what is inside. */
+/* A machine, chest, junction, horse or cart, and up to `room` stacks of what is inside. */
 int32_t ff_machine(FfClient *client, uint32_t entity, FfMachine *machine, FfStack *inside, size_t room, size_t *count);
 /* The items on a belt right now, from its end to its start. Writes up to `room` and gives
  * how many there are. */

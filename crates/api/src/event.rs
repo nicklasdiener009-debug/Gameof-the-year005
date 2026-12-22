@@ -46,5 +46,12 @@ wire_enum! {
         /// For the raided team, also for members in another world when the tool is that loud.
         /// Only a mirror tower knows the site and how many raiders it sees.
         31 AlarmRang { tool: EntityId, site: Option<SiteId>, raiders: Option<u8> },
+        /// It was hurt too much and lies down for a while. Until then anybody can open its
+        /// luggage. `thrown` rode it.
+        40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },
+        41 HorseUp { entity: EntityId },
+        /// A new route for horse carts, or new stops for an old one.
+        42 RouteSet { route: EntityId, by: PlayerId },
+        43 RouteGone { route: EntityId, by: PlayerId },
     }
 }

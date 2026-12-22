@@ -386,6 +386,7 @@ dependencies = [
 name = "ff-client-core"
 version = "0.1.0"
 dependencies = [
+ "ff-animals",
  "ff-api",
  "ff-base",
  "ff-building",
@@ -557,6 +558,7 @@ dependencies = [
 name = "ff-server"
 version = "0.1.0"
 dependencies = [
+ "ff-animals",
  "ff-api",
  "ff-base",
  "ff-building",

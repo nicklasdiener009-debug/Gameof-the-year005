@@ -3,6 +3,7 @@
 //! slows down who guesses join codes, `game.rs` what is
 //! saved, `run.rs` the clock, `program.rs` the command line.
 
+mod cart_news;
 mod files;
 mod game;
 mod guesses;

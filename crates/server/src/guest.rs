@@ -1,13 +1,16 @@
 //! One connection: what it may send, what it may see, and what it has been told already.
 
+use crate::cart_news::{glimpse, CartNews};
 use crate::game::{Game, KEPT_ANSWERS};
+use ff_animals::Gait;
 use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Built;
+use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, Delivery, MoveInbox, Moving, Numbered, Offer, OwnBody, Placed, ServerMessage, Shape,
-    TeamNews,
+    Answer, Answered, Body, CartSeen, Delivery, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OwnBody, Placed,
+    Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -25,6 +28,9 @@ const FIRST_LOOKS: u32 = 4;
 /// Commands a second, and how many may come at once.
 const COMMANDS_PER_SECOND: u64 = 40;
 const MOST_AT_ONCE: u64 = 40;
+/// Kilometres of road are looked at for a route, so there may be one a second, and never
+/// two at once.
+const ROUTE_COUNTS_AS: u64 = MOST_AT_ONCE;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// A command waits so long for the movement that came before it: movements get lost.
@@ -32,6 +38,11 @@ const WAIT_FOR_MOVE_STEPS: u64 = STEPS_PER_SECOND / 2;
 /// Ticks between two parts of a snapshot, so that other messages get in between. About
 /// 330 kB a second, and less on a line that is slower.
 const PART_EVERY_TICKS: u64 = 2;
+/// From so near one sees what is in the luggage of a stranger's horse that lies there. A
+/// little more than hands reach.
+const LOOK_INTO_MM: u64 = 10_000;
+/// Where a horse stands is told again so often although nothing changed.
+const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
 /// A site is sent anew at most this often.
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
 
@@ -40,6 +51,12 @@ struct Mirrored {
     /// Parts of the snapshot that still have to go out.
     parts: VecDeque<ServerMessage>,
     since: u64,
+}
+
+/// What this client knows of a horse or hand cart.
+struct Told {
+    place: MountPlace,
+    luggage: Option<Vec<(ItemId, u32)>>,
 }
 
 impl Mirrored {
@@ -61,6 +78,8 @@ pub struct News {
     first_looks: u32,
     /// How the teams of the guests are doing in this tick.
     teams: BTreeMap<TeamId, TeamNews>,
+    /// What everybody was told of horse carts, and what is new.
+    carts: CartNews,
 }
 
 impl News {
@@ -72,6 +91,7 @@ impl News {
         self.hashes.clear();
         self.first_looks = 0;
         self.teams.clear();
+        self.carts.forget();
     }
 
     fn team(&mut self, game: &Game, team: TeamId) -> &TeamNews {
@@ -121,6 +141,17 @@ pub struct Guest {
     own: BTreeMap<SiteId, u32>,
     /// From where it looked around the last time. `seen` is always what can be seen from there.
     looked: Option<Pos>,
+    /// The own team's cart yards. All of them are known, however far, because routes go far.
+    yards: BTreeSet<EntityId>,
+    /// The sites of those that are near enough to look into.
+    yard_sites: BTreeSet<SiteId>,
+    /// A yard came or went since the last look at them.
+    yards_new: bool,
+    mounts: BTreeMap<EntityId, Told>,
+    /// Its team's carts and routes have been told, so from now on only what is new.
+    knows_carts: bool,
+    /// Carts of other teams that it sees.
+    carts: BTreeMap<EntityId, CartSeen>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
@@ -169,6 +200,12 @@ impl Guest {
             seen: BTreeMap::new(),
             own: BTreeMap::new(),
             looked: None,
+            yards: BTreeSet::new(),
+            yard_sites: BTreeSet::new(),
+            yards_new: false,
+            mounts: BTreeMap::new(),
+            knows_carts: false,
+            carts: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
@@ -207,10 +244,14 @@ impl Guest {
     /// The next command that may be carried out in this step. `walked`: the number of the
     /// last movement that is inside the body already.
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
-        self.allowance.checked_sub(STEPS_PER_SECOND)?;
+        let counts = match self.waiting.front()?.1.command {
+            PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            _ => 1,
+        };
+        let allowance = self.allowance.checked_sub(counts * STEPS_PER_SECOND)?;
         let ready = |c: &mut (u64, Numbered)| c.1.after <= walked || step >= c.0 + WAIT_FOR_MOVE_STEPS;
         let (_, next) = self.waiting.pop_front_if(ready)?;
-        self.allowance -= STEPS_PER_SECOND;
+        self.allowance = allowance;
         Some((next.number, next.command))
     }
 
@@ -257,11 +298,17 @@ impl Guest {
         out.extend(ServerMessage::events(events.map(|(_, e)| e.clone()).collect()));
         let turn = (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS);
         out.extend(self.look(game, me, news, turn));
+        if turn || self.yards_new {
+            self.look_into_yards(game, me);
+        }
         self.mirror(game, news, tick, room, &mut out);
-        if self.bag.as_deref() != Some(me.bag.slots()) {
+        // The first bag also says: all that is in sight has been told.
+        if self.looked.is_some() && self.bag.as_deref() != Some(me.bag.slots()) {
             self.bag = Some(me.bag.slots().to_vec());
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
+        self.look_at_mounts(game, me, tick, &mut out);
+        self.look_at_carts(game, me, news, tick, &mut out);
         out.extend(self.bodies(game, me));
         out
     }
@@ -274,6 +321,10 @@ impl Guest {
             World {} => true,
             Place { pos } => {
                 let by = match event {
+                    Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
+                        let team = game.world.animals().get(*entity).map(|m| m.team);
+                        return self.sees(me, team.unwrap_or(TeamId(u16::MAX)), *pos, 0);
+                    }
                     Event::Placed { by, .. } | Event::Removed { by, .. } | Event::DoorMoved { by, .. } => {
                         game.world.players().get(*by)
                     }
@@ -300,6 +351,10 @@ impl Guest {
         } else if news.first_looks < FIRST_LOOKS {
             news.first_looks += 1;
             self.look_from(game, me.pos, &mut placed, &mut removed);
+            let team = self.team;
+            for (entity, _) in game.world.building().all().filter(|(_, b)| is_yard(game, b, team)) {
+                self.check(game, me.pos, entity, &mut placed, &mut removed);
+            }
         }
         // What a line hangs on is older than the line and comes first.
         placed.sort_unstable_by_key(|p| p.entity);
@@ -351,12 +406,16 @@ impl Guest {
         let building = game.world.building();
         let built = building.get(entity);
         let known = self.seen.contains_key(&entity);
+        let yard = built.is_some_and(|b| is_yard(game, b, self.team));
         let reach = |b: &Built| sight(b.team == self.team) + if known { MARGIN_MM } else { 0 };
         let distance = building.distance(game.world.content(), entity, from);
-        let visible = built.filter(|b| distance.is_some_and(|d| d <= reach(b)));
+        let visible = built.filter(|b| yard || distance.is_some_and(|d| d <= reach(b)));
         match visible {
             Some(b) if !known => {
-                let own = (b.team == self.team && has_factory_part(&b.shape)).then_some(b.site);
+                let own = (!yard && b.team == self.team && has_factory_part(&b.shape)).then_some(b.site);
+                if yard {
+                    self.yards_new |= self.yards.insert(entity);
+                }
                 if let Some(site) = own {
                     *self.own.entry(site).or_default() += 1;
                 }
@@ -364,6 +423,7 @@ impl Guest {
                 placed.push(shown(entity, b));
             }
             None if known => {
+                self.yards_new |= self.yards.remove(&entity);
                 if let Some(site) = self.seen.remove(&entity).flatten() {
                     if let Some(n) = self.own.get_mut(&site) {
                         *n -= 1;
@@ -376,10 +436,24 @@ impl Guest {
         }
     }
 
+    /// A yard far away is known, but nobody looks into it.
+    fn look_into_yards(&mut self, game: &Game, me: &Player) {
+        self.yards_new = false;
+        let building = game.world.building();
+        let before = std::mem::take(&mut self.yard_sites);
+        for (entity, site) in self.yards.iter().filter_map(|e| Some((*e, building.get(*e)?.site))) {
+            let far = OWN_SIGHT_MM + if before.contains(&site) { MARGIN_MM } else { 0 };
+            let near = || building.distance(game.world.content(), entity, me.pos).is_some_and(|d| d <= far);
+            if !self.yard_sites.contains(&site) && near() {
+                self.yard_sites.insert(site);
+            }
+        }
+    }
+
     /// Sites of the own team where this client sees something that belongs to the factory.
     /// The state of a site shows what is in every chest, so nobody else may ever get it.
     fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, room: bool, out: &mut Vec<ServerMessage>) {
-        let mut wanted: BTreeSet<SiteId> = self.own.keys().copied().collect();
+        let mut wanted: BTreeSet<SiteId> = self.own.keys().chain(&self.yard_sites).copied().collect();
         wanted.retain(|s| game.world.owner(*s) == Some(self.team));
         for site in self.sites.keys().filter(|s| !wanted.contains(s)) {
             out.push(ServerMessage::SiteLeft { site: *site });
@@ -405,6 +479,75 @@ impl Guest {
         }
     }
 
+    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
+    fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
+        let world = &game.world;
+        let (mut new, mut places) = (Vec::new(), Vec::new());
+        let mut before = std::mem::take(&mut self.mounts);
+        for (entity, m) in world.animals().all() {
+            let old = before.remove(&entity);
+            if !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let near = m.team == self.team || ff_animals::body(m.pos).distance(me.pos) <= LOOK_INTO_MM;
+            let open = near && world.animals().may_open(entity, self.team).is_ok();
+            let place = MountPlace {
+                entity,
+                pos: m.pos,
+                heading: m.gait.heading,
+                speed: m.gait.mm_per_s().clamp(i16::MIN.into(), i16::MAX.into()) as i16,
+                rider: m.rider,
+                rider_away: m.rider.and_then(|p| world.players().get(p)).is_some_and(|p| !p.here),
+                health_pct: world.animals().health_pct(world.content(), entity),
+                down: m.down > 0,
+            };
+            let told = Told { place, luggage: open.then(|| m.luggage.items().collect()) };
+            let again = (tick + u64::from(entity.0)).is_multiple_of(PLACE_AGAIN_TICKS);
+            let state = |t: &Told| (t.place.rider, t.place.rider_away, t.place.down);
+            if old.as_ref().is_none_or(|o| o.luggage != told.luggage || state(o) != state(&told)) {
+                new.push(Mount { kind: m.kind, team: m.team, place, luggage: told.luggage.clone() });
+            } else if again || old.is_some_and(|o| o.place != place) {
+                places.push(place);
+            }
+            self.mounts.insert(entity, told);
+        }
+        out.extend(ServerMessage::mounts(world.step(), new, before.into_keys().collect()));
+        out.extend(ServerMessage::rides(world.step(), places));
+    }
+
+    /// Horse carts on routes. A cart on the road is told once, with the whole trip; others
+    /// than its team get only the next few seconds of it, as long as they see it.
+    fn look_at_carts(&mut self, game: &Game, me: &Player, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
+        let (carts, news) = (game.world.carts(), news.carts.look(game, tick));
+        let first = !std::mem::replace(&mut self.knows_carts, true);
+        let routes = news.routes(self.team, first).map(|(entity, stops)| RouteSeen { entity, stops: stops.clone() });
+        let gone = news.gone_routes(self.team).filter(|_| !first).collect();
+        out.extend(ServerMessage::routes(routes.collect(), gone));
+
+        let mut new: Vec<CartSeen> = news.own(self.team, first).cloned().collect();
+        let mut gone = Vec::new();
+        for (entity, team) in news.gone() {
+            if self.carts.remove(entity).is_some() || *team == self.team && !first {
+                gone.push(*entity);
+            }
+        }
+        for &(entity, team, pos) in news.strangers(self.team) {
+            let more = if self.carts.contains_key(&entity) { MARGIN_MM } else { 0 };
+            if !self.sees(me, team, pos, more) {
+                gone.extend(self.carts.remove(&entity).map(|_| entity));
+                continue;
+            }
+            let Some(cart) = carts.get(entity) else { continue };
+            let seen = glimpse(carts, entity, cart, team, tick);
+            if self.carts.get(&entity) != Some(&seen) {
+                new.push(seen.clone());
+                self.carts.insert(entity, seen);
+            }
+        }
+        out.extend(ServerMessage::carts(new, gone));
+    }
+
     fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -422,9 +565,23 @@ impl Guest {
             Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving }
         };
         let m = players.motion(self.player).unwrap_or_default();
-        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up };
+        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
         ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
     }
+}
+
+fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
+    let animals = game.world.animals();
+    let entity = animals.held_by(player)?;
+    let mount = animals.get(entity)?;
+    let Gait { heading, speed, x, y, z, up } = mount.gait;
+    Some(Ride { entity, kind: mount.kind, heading, speed, rest: (x, y, z), up })
+}
+
+fn is_yard(game: &Game, built: &Built, team: TeamId) -> bool {
+    let yard = game.world.content().find_machine(ff_animals::carts::YARD);
+    matches!(built.shape, ff_building::Shape::Block { kind: BuildKind::Machine { id }, .. }
+        if built.team == team && Some(id) == yard)
 }
 
 fn shown(entity: EntityId, built: &Built) -> Placed {
@@ -453,9 +610,10 @@ mod tests {
         let kinds = [
             BuildKind::Machine { id: c.find_machine("chest").unwrap() },
             BuildKind::Structure { id: c.find_structure("timber_wall").unwrap() },
+            BuildKind::Machine { id: c.find_machine(ff_animals::carts::YARD).unwrap() },
         ];
         let c = Arc::new(c);
-        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
         for (name, team) in [("Ada", 0), ("Eve", 1)] {
             game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token: [0; 32], run: 1, code: None })
                 .unwrap();
@@ -474,7 +632,7 @@ mod tests {
                 let (x, z) = (pos.x + near(20_000), pos.z + near(20_000));
                 let command = match near(20) {
                     0..4 => {
-                        let kind = kinds[(near(9) & 1) as usize].clone();
+                        let kind = kinds[near(9).rem_euclid(3) as usize].clone();
                         let pos = Pos::new(x, game.world.map().height(x, z) + 300, z);
                         PlayerCommand::Place { kind, pos, turn: Default::default() }
                     }
@@ -515,9 +673,13 @@ mod tests {
             for (entity, b) in building.all() {
                 let far = building.distance(&c, entity, from).unwrap();
                 let sight = sight(b.team == TeamId(0));
+                // The own team's cart yards are known however far they are.
+                let yard = is_yard(&game, b, TeamId(0));
+                assert_eq!(guest.yards.contains(&entity), yard);
+                assert!(!yard || told.contains(&entity), "{entity:?} is missing, a yard");
                 assert!(far > sight || told.contains(&entity), "{entity:?} is missing, {far} mm away");
-                assert!(far <= sight + MARGIN_MM || !told.contains(&entity), "{entity:?} stays, {far} mm away");
-                if told.contains(&entity) && b.team == TeamId(0) && has_factory_part(&b.shape) {
+                assert!(yard || far <= sight + MARGIN_MM || !told.contains(&entity), "{entity:?} stays, {far} mm away");
+                if !yard && told.contains(&entity) && b.team == TeamId(0) && has_factory_part(&b.shape) {
                     *own.entry(b.site).or_insert(0) += 1;
                 }
                 looks += 1;
@@ -526,6 +688,152 @@ mod tests {
             assert!(told.iter().all(|e| building.get(*e).is_some()));
         }
         assert!(came > 1000 && went > 500 && looks > 100_000, "{came} came, {went} went, {looks} looks");
+    }
+
+    /// Two teams with as many carts as they may have, going to and fro beside their start.
+    fn many_carts(routes: usize, carts: usize) -> (Game, Vec<PlayerId>) {
+        let mut c = ff_client_core::content().unwrap();
+        c.unlocks.iter_mut().for_each(|u| u.how = ff_content::How::Start);
+        c.machines.iter_mut().for_each(|m| m.build_cost.clear());
+        c.transports.iter_mut().for_each(|t| t.build_cost.clear());
+        let yard = c.find_machine(ff_animals::carts::YARD).unwrap();
+        let cart = c.find_transport("cart").unwrap();
+        let c = Arc::new(c);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
+        let mut ids = vec![];
+        for (name, team) in [("Ada", 0), ("Eve", 1)] {
+            game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token: [0; 32], run: 1, code: None })
+                .unwrap();
+            let player = game.world.players().all().last().unwrap().0;
+            ids.push(player);
+            let at = game.world.players().get(player).unwrap().pos;
+            let mut act = |command| game.world.apply(&Command::Player { player, command }).unwrap();
+            for x in [-9000, 9000] {
+                let pos = Pos::new(at.x + x, at.y + 300, at.z + 14_000);
+                act(PlayerCommand::Place { kind: BuildKind::Machine { id: yard }, pos, turn: Default::default() });
+            }
+            let yards: Vec<EntityId> = game.world.building().all().map(|(e, _)| e).collect();
+            let stop = |yard, load| ff_api::RouteStop { yard, load, only: None, via: vec![] };
+            let stops = vec![stop(yards[yards.len() - 2], true), stop(yards[yards.len() - 1], false)];
+            let mut act = |command| game.world.apply(&Command::Player { player, command }).unwrap();
+            for _ in 0..routes {
+                act(PlayerCommand::SetRoute { route: None, stops: stops.clone() });
+            }
+            let team = |r: &ff_animals::carts::Route| r.team == TeamId(team);
+            let mine: Vec<EntityId> = game.world.carts().routes().filter(|(_, r)| team(r)).map(|(id, _)| id).collect();
+            for route in mine.iter().flat_map(|r| std::iter::repeat_n(*r, carts)) {
+                let command = PlayerCommand::AssignCart { route, kind: cart };
+                game.world.apply(&Command::Player { player, command }).unwrap();
+            }
+        }
+        (game, ids)
+    }
+
+    /// The own team knows at every tick exactly what looking at each cart would give, and
+    /// strangers know the next seconds of all they see.
+    #[test]
+    fn everybody_knows_the_carts_as_they_are() {
+        let (mut game, ids) = many_carts(4, 5);
+        let welcome = || ServerMessage::Pong { id: 0, step: 0 };
+        let mut news = News::default();
+        let mut guests: Vec<_> = vec![];
+        let mut told: Vec<(BTreeMap<EntityId, CartSeen>, BTreeSet<EntityId>)> = vec![];
+        let mut me = game.world.players().get(ids[1]).unwrap().clone();
+        let (east, west) = (me.pos, game.world.players().get(ids[0]).unwrap().pos);
+        let (mut strangers, mut removed) = (0, 0);
+        for tick in 1..3000u64 {
+            // Ada is there from the beginning, Eve comes and goes over, Ben is late.
+            for (when, name, player, team) in [(1, "Ada", 0, 0), (1, "Eve", 1, 1), (700, "Ben", 0, 0)] {
+                if tick == when {
+                    guests.push(Guest::new(&game, name.into(), ids[player], TeamId(team), welcome()));
+                    told.push(Default::default());
+                }
+            }
+            if tick % 500 == 250 {
+                let all =
+                    game.world.carts().all().find(|(_, c)| matches!(c.phase, ff_animals::carts::Phase::Stop { .. }));
+                if let Some((entity, cart)) = all {
+                    let team = game.world.carts().route(cart.route).unwrap().team;
+                    let command = PlayerCommand::Remove { entity };
+                    let done = game.world.apply(&Command::Player { player: ids[usize::from(team.0)], command });
+                    removed += usize::from(done.is_ok());
+                }
+            }
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            let now = game.world.step() / STEPS_PER_TICK;
+            me.pos = if (tick / 1000).is_multiple_of(2) { west } else { east };
+            for (guest, (carts, routes)) in guests.iter_mut().zip(&mut told) {
+                let mut out = vec![];
+                let team = guest.team;
+                let place = if team == TeamId(1) { &me } else { game.world.players().get(ids[0]).unwrap() };
+                guest.look_at_carts(&game, place, &mut news, now, &mut out);
+                for message in out {
+                    match message {
+                        ServerMessage::Carts { list, gone } => {
+                            assert!(gone.iter().all(|e| carts.remove(e).is_some()), "never told of it");
+                            carts.extend(list.into_iter().map(|c| (c.entity, c)));
+                        }
+                        ServerMessage::Routes { list, .. } => routes.extend(list.iter().map(|r| r.entity)),
+                        other => panic!("{other:?}"),
+                    }
+                }
+                let (all, mut left) = (game.world.carts(), carts.clone());
+                assert!(routes.iter().copied().eq(all.routes().filter(|(_, r)| r.team == team).map(|(e, _)| e)));
+                for (entity, cart) in all.all() {
+                    let theirs = all.route(cart.route).unwrap().team;
+                    let known = left.remove(&entity);
+                    if theirs == team {
+                        let trip = known.as_ref().and_then(|k| k.trip.clone()).expect("an own cart is missing");
+                        assert_eq!((trip.route, trip.stop), (cart.route, cart.stop));
+                        assert_eq!(trip.luggage, cart.luggage.items().collect::<Vec<_>>());
+                        let known = known.unwrap();
+                        assert_eq!((known.way, known.waits), (all.way(cart, 0, u64::MAX), all.waits(cart)));
+                        continue;
+                    }
+                    let at = all.place(cart, now, &**game.world.map());
+                    assert!(known.is_some() || !at.within(place.pos, SIGHT_MM) || tick % 1000 < 9 || tick < 9);
+                    let Some(known) = known else { continue };
+                    assert!(known.trip.is_none() && !known.waits);
+                    let ends = known.way.last().unwrap().0;
+                    match cart.phase {
+                        ff_animals::carts::Phase::Road { arrives, .. } => assert!(ends >= arrives.min(now + 20)),
+                        _ => assert_eq!(known.way.len(), 1),
+                    }
+                    strangers += 1;
+                }
+                assert!(left.is_empty(), "carts that are gone are still known");
+            }
+            news.forget();
+        }
+        assert!(strangers > 1000 && removed > 2, "{strangers} looks at the carts of others, {removed} removed");
+    }
+
+    /// cargo test --release -p ff-server many_carts_cost_little -- --ignored --nocapture
+    #[test]
+    #[ignore = "a measurement"]
+    fn many_carts_cost_little() {
+        let (mut game, ids) = many_carts(64, 16);
+        let guest = |n: usize| {
+            let welcome = ServerMessage::Pong { id: 0, step: 0 };
+            Guest::new(&game, "Ada".into(), ids[n % 2], TeamId(n as u16 % 2), welcome)
+        };
+        let mut guests: Vec<Guest> = (0..40).map(guest).collect();
+        let (mut news, mut times) = (News::default(), vec![]);
+        for _ in 0..2000 {
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            let start = std::time::Instant::now();
+            guests.iter_mut().for_each(|g| _ = g.tell(&game, &mut news, true));
+            times.push(start.elapsed());
+            news.forget();
+        }
+        times.sort_unstable();
+        println!(
+            "{} carts, 40 players: middle {:?}, 99% {:?}, worst {:?}",
+            game.world.carts().all().count(),
+            times[1000],
+            times[1980],
+            times[1999]
+        );
     }
 
     #[test]

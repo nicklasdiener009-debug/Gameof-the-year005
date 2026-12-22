@@ -163,7 +163,7 @@ fn nobody_who_is_away_blocks_a_door() {
 fn trees_and_rocks_stop_players() {
     let c = Arc::new(easy_content(true));
     let map = Arc::new(Map::from_pack(&c, include_bytes!("../../terrain/tests/golden.ffmap")).unwrap());
-    let mut w = World::new(c, map.clone(), 7);
+    let mut w = World::new(c, map.clone(), 7).unwrap();
     w.apply(&started(1)).unwrap();
     let me = w.apply(&join("Ada", 0)).unwrap().unwrap();
     let mut trees = vec![];

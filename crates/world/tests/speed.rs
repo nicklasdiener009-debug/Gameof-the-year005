@@ -148,7 +148,7 @@ fn measure(modules: i32) {
     // With the power that they really need.
     c.machines.iter_mut().zip(&real.machines).for_each(|(m, r)| m.power_w = r.power_w);
     let c = Arc::new(c);
-    let mut w = World::new(c.clone(), Arc::new(flat_map(&c)), 1);
+    let mut w = World::new(c.clone(), Arc::new(flat_map(&c)), 1).unwrap();
     w.apply(&started(1)).unwrap();
     let all =
         (0..PLAYERS as u16).map(|i| w.apply(&join(&format!("p{i}"), i / TEAM as u16)).unwrap().unwrap()).collect();
