@@ -47,7 +47,7 @@ FREE_GB = 60
 # Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
 FREE_MEMORY = 25
 WAIT_MINUTES = 20
-# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGame.ini.
+# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGameUserSettings.ini.
 BEST = ["r.ScreenPercentage=100", "r.Shadow.Virtual.Enable=1", "r.TextureStreaming=0", "sg.GlobalIlluminationQuality=3",
         "sg.ReflectionQuality=3", "sg.ShadowQuality=3", "sg.TextureQuality=3", "sg.PostProcessQuality=3", "sg.AntiAliasingQuality=3"]
 FIRST = ["models", "library", "compile", "assets"]
@@ -219,11 +219,11 @@ def test():
 
 
 def settings():
-    """An empty file for what the game keeps when it ends, so that a run at the best level doesn't change every later
-    one, and what the player has set doesn't change our pictures."""
+    """The levels of our own file, fresh for every run. The game keeps its settings when it ends, so a run at the
+    best level would otherwise change every later one, and what the player has set would change our pictures."""
     file = HERE / "Saved/Runs/GameUserSettings.ini"
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text("", "utf-8")
+    shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", file)
     return f"-GameUserSettingsINI={file}"
 
 
