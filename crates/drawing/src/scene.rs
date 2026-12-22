@@ -874,6 +874,18 @@ impl Scene {
         self.data_changed(id, false);
     }
 
+    /// How fast the wheels of a machine turn while it runs, in turns of the drive shaft per second. A player sets it
+    /// slower or faster.
+    pub fn machine_speed(&mut self, id: u32, speed: f32) {
+        let now = self.now;
+        let Some(m) = self.machines.get_mut(&id).filter(|m| m.is.speed != speed) else { return };
+        m.is.speed = speed;
+        if m.state == State::Running {
+            m.cycle = m.cycle.with_rate(now, f64::from(speed) / TURNS);
+            self.data_changed(id, false);
+        }
+    }
+
     /// How a machine moves right now, so that its sound can keep step with it.
     pub fn machine_cycle(&self, id: u32) -> Option<Cycle> {
         self.machines.get(&id).map(|m| m.cycle)
@@ -1324,6 +1336,22 @@ model belt
         assert!(data(&mut s).iter().any(|d| d[..2] == [0.5, 0.0]));
         s.stock(1, 0.501);
         assert!(data(&mut s).is_empty(), "too little to see");
+    }
+
+    #[test]
+    fn a_faster_machine_turns_faster() {
+        let mut s = scene();
+        s.build_machine(5, Machine { model: 0, at: Vec3::ZERO, turn: 0.0, speed: 0.5 });
+        s.machine_state(5, State::Running);
+        let rate = |s: &Scene| s.machine_cycle(5).expect("it is there").rate;
+        let normal = rate(&s);
+        s.machine_speed(5, 1.0);
+        assert!((rate(&s) - 2.0 * normal).abs() < 1e-3);
+        s.machine_state(5, State::Waiting);
+        s.machine_speed(5, 0.25);
+        assert_eq!(rate(&s), 0.0);
+        s.machine_state(5, State::Running);
+        assert!((rate(&s) - 0.5 * normal).abs() < 1e-3);
     }
 
     #[test]

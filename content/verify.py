@@ -88,7 +88,7 @@ for m in M.values():
     for f in m.get("fuels", []): use[f["item"]].add("fuel")
 for t in list(T.values())+list(ST.values()):
     for p in t["build_cost"]: use[p["item"]].add("build")
-for i in PARTS: use[i].add("machine slot")
+for i in [*PARTS, "speed_spring"]: use[i].add("machine slot")   # the speed part is written by extras.py
 for i, e in I.items():
     if e["category"] in ("treatment", "raid_tool"): use[i].add("players")
 for s in S.values():

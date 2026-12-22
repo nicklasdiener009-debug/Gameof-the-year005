@@ -59,7 +59,9 @@ for (m, slot), tier in SLOTS.items():
 # The parts the game can fit already: only those whose every effect it carries out.
 BUILT = {"speed_pct", "power_pct", "free_run_every", "max_setting_pct"}
 put("../data/parts/all.json", [{"id": p["id"], "slot": p["slot"], "fits": [{"machine": m, "from_tier": SLOTS[m, p["slot"]]} for m in p["fits"]], **p["effects"]}
-    for p in PARTS.values() if set(p["effects"]) <= BUILT and p["slot"] != "works"])
+    for p in PARTS.values() if set(p["effects"]) <= BUILT and p["slot"] != "works"]
+    # The speed part: each one raises the highest speed by the balance number speed_pct_per_part.
+    + [{"id": "speed_spring", "slot": "boost", "fits": [{"machine": m, "from_tier": 0} for m in M if M[m]["kind"] in ("crafter", "extractor")]}])
 put("machine_parts.json", {"note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
     "parts": [{k: v for k, v in p.items() if k != "price"} for p in PARTS.values()], "slots": slots})
 # --- stopped guild clocks in the home world ---------------------------------------------------------------

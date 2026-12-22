@@ -174,7 +174,7 @@ impl Listening {
             || ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32),
             |c| (c.phase, c.rate),
         );
-        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
+        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state, level: 0 }));
         self.known.insert(entity, Known { at, sounds: true });
     }
 
