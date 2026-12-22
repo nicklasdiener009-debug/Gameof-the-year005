@@ -2,7 +2,7 @@
 
 use ff_api::{BuildKind, DepositId, EntityId, Event, PlayerCommand, PortRef, QuarterTurn, Stack};
 use ff_base::Pos;
-use ff_client_core::{Client, Note, Shape, State};
+use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
 use serde_json::{json, Map, Value};
 
@@ -73,11 +73,11 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
     })
 }
 
-fn place(p: Pos) -> Value {
+pub fn place(p: Pos) -> Value {
     json!([p.x, p.y, p.z])
 }
 
-fn stacks<'a>(c: &Content, all: impl Iterator<Item = &'a Stack>) -> Value {
+pub fn stacks<'a>(c: &Content, all: impl Iterator<Item = &'a Stack>) -> Value {
     let mut sum = Map::new();
     for s in all {
         let name = c.item(s.item).map_or("?", |i| &i.id);
@@ -87,7 +87,7 @@ fn stacks<'a>(c: &Content, all: impl Iterator<Item = &'a Stack>) -> Value {
     Value::Object(sum)
 }
 
-fn event(c: &Content, e: &Event) -> Value {
+pub fn event(c: &Content, e: &Event) -> Value {
     let item = |i| c.item(i).map(|i| &i.id);
     match e {
         Event::Joined { player, name, team } => {
@@ -116,8 +116,8 @@ fn note(c: &Content, n: &Note) -> Option<Value> {
     })
 }
 
-fn thing(client: &Client, entity: EntityId, shape: &Shape) -> Value {
-    let c = client.content();
+/// `carries` is how many items are on a belt.
+pub fn thing(c: &Content, shape: &Shape, carries: usize, machine: Option<MachineView>) -> Value {
     let mut all = match shape {
         Shape::Block { kind, pos, turn } => {
             let name = match *kind {
@@ -131,16 +131,24 @@ fn thing(client: &Client, entity: EntityId, shape: &Shape) -> Value {
             "kind": c.transport(*kind).map(|t| &t.id),
             "from": [from.entity.0, from.port],
             "to": [to.entity.0, to.port],
-            "carries": client.belt(entity).len(),
+            "carries": carries,
         }),
     };
-    if let Some(m) = client.machine(entity) {
+    if let Some(m) = machine {
         all["recipe"] = json!(m.recipe.and_then(|r| c.recipe(r)).map(|r| &r.id));
         all["inside"] = stacks(c, m.inside.iter());
         all["works"] = json!(m.progress.is_some());
         all["power_pct"] = json!(m.power_pct);
     }
     all
+}
+
+pub fn deposits(c: &Content, land: &ff_terrain::Map) -> Vec<Value> {
+    let all = land.deposits().map(|(id, d)| {
+        let item = c.resource(d.resource).and_then(|r| c.item(r.item)).map(|i| &i.id);
+        json!({"id": id.0, "item": item, "pos": place(d.pos)})
+    });
+    all.collect()
 }
 
 pub fn look(client: &mut Client, arrived: bool) -> Value {
@@ -152,11 +160,10 @@ pub fn look(client: &mut Client, arrived: bool) -> Value {
         State::Playing => "playing",
         State::Ended(_) => "ended",
     };
-    let things = client.building().all().map(|(e, b)| (e.0.to_string(), thing(client, e, &b.shape)));
-    let deposits = client.land().deposits().map(|(id, d)| {
-        let item = c.resource(d.resource).and_then(|r| c.item(r.item)).map(|i| &i.id);
-        json!({"id": id.0, "item": item, "pos": place(d.pos)})
-    });
+    let things = client
+        .building()
+        .all()
+        .map(|(e, b)| (e.0.to_string(), thing(c, &b.shape, client.belt(e).len(), client.machine(e))));
     let sites =
         client.mirrors().into_iter().map(|m| json!({"site": m.site.0, "tick": m.shown_tick, "confirmed": m.confirmed}));
     json!({
@@ -168,7 +175,7 @@ pub fn look(client: &mut Client, arrived: bool) -> Value {
         "bag": stacks(c, client.slots().iter().flatten()),
         "others": client.others().iter().map(|o| json!({"player": o.player.0, "pos": o.feet})).collect::<Vec<_>>(),
         "things": things.collect::<Map<_, _>>(),
-        "deposits": deposits.collect::<Vec<_>>(),
+        "deposits": deposits(c, client.land()),
         "sites": sites.collect::<Vec<_>>(),
         "differences": client.differences(),
         "notes": notes.iter().filter_map(|n| note(c, n)).collect::<Vec<_>>(),

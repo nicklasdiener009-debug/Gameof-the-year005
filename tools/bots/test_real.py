@@ -3,6 +3,7 @@ import subprocess
 from collections import Counter
 from types import SimpleNamespace
 
+import alone
 import many
 import pytest
 import real
@@ -22,6 +23,18 @@ def test_the_same_on_a_bad_line(tmp_path, connection, seed):
 @pytest.mark.slow
 def test_25_players_drop_out_all_the_time(tmp_path):
     many.play(tmp_path, real.build())
+
+
+def test_one_player_opens_the_workshop_by_the_real_rules():
+    """Gathers, makes, builds, loads machines and pays, from an empty bag. Nothing is lost or comes from nowhere."""
+    hours, player = alone.play("weaving")
+    assert set(player.shop) == {"kiln", "joiner_bench"} and hours < 3
+
+
+@pytest.mark.slow
+def test_one_player_finishes_the_first_stage_by_the_real_rules():
+    hours, _ = alone.play(stage=True)
+    assert hours < 70
 
 
 @pytest.mark.parametrize("floors, wrong", [

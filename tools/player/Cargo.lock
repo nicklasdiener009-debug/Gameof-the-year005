@@ -176,6 +176,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-animals"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
 name = "ff-api"
 version = "0.1.0"
 dependencies = [
@@ -216,12 +225,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-combat"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
 name = "ff-content"
 version = "0.1.0"
 dependencies = [
  "ff-base",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ff-expeditions"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
 ]
 
 [[package]]
@@ -262,12 +289,23 @@ dependencies = [
  "ff-base",
  "ff-client-core",
  "ff-content",
+ "ff-progress",
  "ff-terrain",
+ "ff-world",
  "serde_json",
 ]
 
 [[package]]
 name = "ff-players"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
+name = "ff-progress"
 version = "0.1.0"
 dependencies = [
  "ff-api",
@@ -285,12 +323,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-raids"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
 name = "ff-terrain"
 version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
  "ff-content",
+]
+
+[[package]]
+name = "ff-trips"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
+name = "ff-world"
+version = "0.1.0"
+dependencies = [
+ "ff-animals",
+ "ff-api",
+ "ff-base",
+ "ff-building",
+ "ff-combat",
+ "ff-content",
+ "ff-expeditions",
+ "ff-factory",
+ "ff-players",
+ "ff-progress",
+ "ff-raids",
+ "ff-terrain",
+ "ff-trips",
 ]
 
 [[package]]

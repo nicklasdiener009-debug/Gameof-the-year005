@@ -17,6 +17,7 @@ Needs only Python, and pytest for the tests.
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
 | `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
+| `alone.py` | One player with a workshop in the real world of the server, without the server (`ff-alone` in `tools/player`): 53 hours of play in a quarter of a minute. |
 | `together.py` | Two players build one factory on the real server, drop out and come back while the server loses its power. |
 | `many.py` | 25 players on the real server over bad lines, who drop out all the time, and a count of every floor they laid. |
 | `record.py` | Records a game as its list of commands, and plays it again to the same end. |
@@ -45,6 +46,7 @@ Needs only Python, and pytest for the tests.
 ## On the real server (2026-12-22)
 
     python3 together.py                          under two minutes; needs Rust
+    python3 alone.py --stage                     the whole first stage by the real rules, 15 seconds; needs Rust
     python3 together.py --connection awful       the same over a bad line
 
 Every change plays this once on a direct line. It passes only if both players see the same factory, both see the floor the other one laid and stand on it, two wishes for one place gave one floor, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
@@ -56,6 +58,8 @@ On 2026-12-22 (60 s, seed 1) they dropped out 161 times, often right after a wis
 With `--calm --connections good` nobody drops out: each player then takes 48 kbit/s down and 49 up, packet addresses and joining included, and the server uses 7% of one core. There are floors in that world, but no factory yet.
 
 It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
+
+- By the real rules (2026-12-22, `alone.py --stage`), one player who automates nothing has all unlocks of stage 1 after 10.4 hours of game time and the full great delivery after 53.3. Seven of the unlocks are paid within 47 minutes with what hands make. Of the 53 hours, 31 are spent at a machine that is loaded and emptied by hand, 11 gathering, 6 walking and 5 making things by hand. No item was lost or came from nowhere. The land is the small test map, where every ore is within 220 m of the start.
 
 ## Limits
 
