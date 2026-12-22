@@ -3,6 +3,7 @@ use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::*;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -11,11 +12,12 @@ pub enum Kind {
     Slap,
     Block,
 }
-/// `by` = whose blade. For a clash `damage` is 0 and `part` 255.
+/// `by` = whose blade, `on` = against whom. For a clash `damage` is 0 and `part` 255.
 #[derive(Clone, Copy, Debug)]
 pub struct Contact {
     pub kind: Kind,
     pub by: usize,
+    pub on: usize,
     pub part: u8,
     pub pos: V3,
     pub dir: V3,
@@ -23,14 +25,18 @@ pub struct Contact {
     pub damage: i64,
 }
 
-/// Lasting facts about the pair that are needed between steps.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Pair {
-    pub bind: i64,
+/// Lasting facts about who meets whom that are needed between steps.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pairs {
+    /// Whose blade comes first changes every step.
     pub first: usize,
+    /// Two whose blades lie against each other, the smaller number first, and for how many steps more they count so.
+    pub bound: BTreeMap<(usize, usize), i64>,
+    /// For a client: whose strikes its guard has just met, and for how many steps more they count as the same strike.
+    pub stopped: BTreeMap<usize, i64>,
 }
 
-/// The other fighter when a client predicts: moves from .0 to .1 during the step and does not give way.
+/// Another fighter when a client predicts: moves from .0 to .1 during the step and does not give way.
 pub type Ghost = (Fighter, Fighter);
 
 /// Push model of one blade point along `n`: (how easily it gives way, share of yaw, share of pitch).
@@ -107,108 +113,76 @@ fn clamp_blade(r: &Rules, f: &mut Fighter) {
     }
 }
 
-/// One step for both. With a ghost only fighter 0 moves for real and nothing is wounded.
+/// One step for everybody; `input` needs one for each who moves, `ghosts` one for each but fighter 0. With ghosts only fighter 0 moves for real, the others follow them, and nothing is wounded.
 pub fn step(
     r: &Rules,
-    f: &mut [Fighter; 2],
-    pair: &mut Pair,
-    input: &[Input; 2],
-    ghost: Option<&Ghost>,
+    f: &mut [Fighter],
+    pairs: &mut Pairs,
+    input: &[Input],
+    ghosts: Option<&[Ghost]>,
     out: &mut Vec<Contact>,
 ) {
-    let live = if ghost.is_some() { 1 } else { 2 };
-    // whose blade comes first changes every step, so neither place in the list is the better one
-    pair.first = 1 - pair.first;
-    let start = [0, 1].map(|i| (f[i].x, f[i].z));
-    let mut plans = [Plan::default(); 2];
-    for i in 0..live {
-        plans[i] = decide(r, &mut f[i], &input[i]);
-        legs(r, &mut f[i], &input[i])
+    let live = if ghosts.is_some() { 1 } else { f.len() };
+    // whose blade comes first changes every step, so no place in the list is the better one
+    pairs.first = 1 - pairs.first;
+    let start: Vec<_> = f.iter().map(|g| (g.x, g.z)).collect();
+    let mut plans: Vec<Plan> = f
+        .iter_mut()
+        .zip(input)
+        .take(live)
+        .map(|(g, i)| {
+            let plan = decide(r, g, i);
+            legs(r, g, i);
+            plan
+        })
+        .collect();
+    for (g, ghost) in f.iter_mut().skip(1).zip(ghosts.into_iter().flatten()) {
+        *g = ghost.0
     }
-    if let Some(g) = ghost {
-        f[1] = g.0
+    for (i, plan) in plans.iter_mut().enumerate() {
+        for a in f.iter().filter(|a| a.team != f[i].team) {
+            meet(r, &f[i], a, plan)
+        }
     }
-    for (i, plan) in plans.iter_mut().enumerate().take(live) {
-        meet(r, f, i, plan)
+    let mut meetings: Vec<Meeting> = (0..live)
+        .flat_map(|a| (a + 1..f.len()).map(move |b| Meeting { a, b, touching: false, clash: 0 }))
+        .filter(|m| {
+            // too far apart for anything to happen within one step
+            hyp(f[m.a].x - f[m.b].x, f[m.a].z - f[m.b].z) < NEAR
+        })
+        .collect();
+    if pairs.first == 1 {
+        meetings.reverse()
     }
-    let mut clash = 0i64;
-    let mut touching = false;
-    for part in 0..PARTS {
-        for i in 0..live {
-            arms(r, &mut f[i], &plans[i])
-        }
-        let fast = |g: &Fighter| {
-            (g.wy.abs().max(g.turning.abs()) + g.wp.abs()) / 1000 * 1745 * 15 / 10
-                + g.wr.abs()
-                + g.vx.abs()
-                + g.vz.abs()
-                + g.kx.abs()
-                + g.kz.abs()
-        };
-        let sum = fast(&f[0])
-            + match ghost {
-                None => fast(&f[1]),
-                Some(g) => {
-                    ((g.1.yaw - g.0.yaw).abs() + (g.1.pitch - g.0.pitch).abs() + turn(g.1.body, g.0.body).abs()) * 60
-                        / 1000
-                        * 2600
-                        + (g.1.x - g.0.x).abs() * 60
+    for group in groups(f.len(), &meetings) {
+        let mut near: Vec<&mut Meeting> = meetings.iter_mut().filter(|m| group.contains(&m.a)).collect();
+        for part in 0..PARTS {
+            for &i in group.iter().filter(|i| **i < live) {
+                arms(r, &mut f[i], &plans[i])
+            }
+            // everything of a group moves in pieces so small that no blade passes through another
+            let fast = |i: usize| ghosts.filter(|_| i > 0).map_or_else(|| speed(&f[i]), |g| ghost_reach(&g[i - 1]));
+            let sum = near.iter().map(|m| fast(m.a) + fast(m.b)).max().unwrap_or(0);
+            let cut = (sum / (HZ * PARTS) / (25 * MM) + 1).min(12);
+            for m in 0..cut {
+                for &i in &group {
+                    match ghosts.filter(|_| i > 0).map(|g| &g[i - 1]) {
+                        Some(ghost) => f[i] = mix(&ghost.0, &ghost.1, part * cut + m + 1, PARTS * cut),
+                        None => fly(r, &mut f[i], HZ * PARTS * cut),
+                    }
                 }
-            };
-        let cut = (sum / (HZ * PARTS) / (25 * MM) + 1).min(12);
-        let d = HZ * PARTS * cut;
-        for m in 0..cut {
-            for g in f.iter_mut().take(live) {
-                g.x += (g.vx + g.kx) / d;
-                g.z += (g.vz + g.kz) / d;
-                g.body = turn(g.body + g.turning / d, 0);
-                g.yaw += g.wy / d;
-                g.pitch += g.wp / d;
-                g.reach += g.wr / d;
-                let (lo, hi) = (r.arms.pull_back * MM, r.arms.thrust * MM);
-                if g.reach < lo || g.reach > hi {
-                    g.reach = g.reach.clamp(lo, hi);
-                    g.wr = 0
+                for one in &near {
+                    keep_apart(r, f, one.a, one.b, one.b < live)
+                }
+                for &i in group.iter().filter(|i| **i < live) {
+                    stay_inside(r, &mut f[i])
+                }
+                for one in &mut near {
+                    touch(r, f, pairs, one, ghosts, out)
                 }
             }
-            if let Some(g) = ghost {
-                let e = PARTS * cut;
-                f[1] = mix(&g.0, &g.1, part * cut + m + 1, e)
-            }
-            keep_apart(r, f, live);
-            if !(f[0].alive && f[1].alive) {
-                continue;
-            }
-            let apart = hyp(f[0].x - f[1].x, f[0].z - f[1].z);
-            if apart > 330_000 {
-                continue;
-            }
-            guards(r, f, ghost, out);
-            for round in 0..8 {
-                let c = blades(r, f, pair, ghost, round == 0);
-                if c > 0 {
-                    touching = true;
-                    clash = clash.max(c)
-                }
-                let mut any = c > 0;
-                for by in [pair.first, 1 - pair.first] {
-                    any |= bodies(r, f, by, ghost, out)
-                }
-                if !any {
-                    break;
-                }
-            }
-        }
-        if touching && f[0].phase == SWING && f[1].phase == SWING && f[0].spent == 0 && f[1].spent == 0 {
-            for g in f.iter_mut().take(live) {
-                blocked(r, g, false)
-            }
-        }
-        if touching {
-            for g in f.iter_mut().take(live).filter(|g| g.phase != SWING) {
-                let k = 100 - r.contact.bind_drag_pct;
-                g.wy = g.wy * k / 100;
-                g.wp = g.wp * k / 100
+            for one in near.iter().filter(|m| m.touching) {
+                drag(r, f, one, live)
             }
         }
     }
@@ -220,33 +194,166 @@ pub fn step(
             g.z = z + dz * most / d;
         }
     }
-    if touching {
-        if clash > 1500 * MM && pair.bind <= 0 {
-            let (a, b) = (f[0].pose(r), f[1].pose(r));
+    for one in meetings.iter().filter(|m| m.touching) {
+        if one.clash > 1500 * MM && !pairs.bound.contains_key(&(one.a, one.b)) {
+            let (a, b) = (f[one.a].pose(r), f[one.b].pose(r));
             let (_, _, p, q) = closest(a.hand, a.tip, b.hand, b.tip);
-            for g in f.iter_mut().take(live) {
-                let c = &r.stamina;
-                let cost = (clash * 1000 * c.clash_max / (14_000 * MM)).clamp(c.clash_min * 1000, c.clash_max * 1000);
+            for i in [one.a, one.b].into_iter().filter(|i| *i < live) {
+                let (g, c) = (&mut f[i], &r.stamina);
+                let cost =
+                    (one.clash * 1000 * c.clash_max / (14_000 * MM)).clamp(c.clash_min * 1000, c.clash_max * 1000);
                 g.stamina = (g.stamina - cost).max(0);
                 g.rest = 0
             }
             out.push(Contact {
                 kind: Kind::Clash,
-                by: 0,
+                by: one.a,
+                on: one.b,
                 part: 255,
                 pos: p.lerp(q, 1, 2),
                 dir: (p - q).unit(),
-                speed: clash,
+                speed: one.clash,
                 damage: 0,
             });
         }
-        pair.bind = 6;
-    } else {
-        pair.bind -= 1;
-        if pair.bind < 0 {
-            pair.bind = 0
+        pairs.bound.insert((one.a, one.b), BOUND + 1);
+    }
+    pairs.stopped.retain(|_, steps| {
+        *steps -= 1;
+        *steps > 0
+    });
+    pairs.bound.retain(|_, steps| {
+        *steps -= 1;
+        *steps > 0
+    });
+}
+
+/// Who can come near whom, directly or through others: each such group is worked out by itself, so nobody notices
+/// anything of a fight elsewhere.
+fn groups(count: usize, meetings: &[Meeting]) -> Vec<Vec<usize>> {
+    let mut name: Vec<usize> = (0..count).collect();
+    for m in meetings {
+        let (a, b) = (name[m.a], name[m.b]);
+        for n in &mut name {
+            if *n == a.max(b) {
+                *n = a.min(b)
+            }
         }
     }
+    let mut groups = vec![vec![]; count];
+    for (i, n) in name.into_iter().enumerate() {
+        groups[n].push(i)
+    }
+    groups.retain(|g| !g.is_empty());
+    groups
+}
+/// Two enemies as they are now: guards, blades and bodies.
+fn touch(
+    r: &Rules,
+    f: &mut [Fighter],
+    pairs: &mut Pairs,
+    one: &mut Meeting,
+    ghosts: Option<&[Ghost]>,
+    out: &mut Vec<Contact>,
+) {
+    let mut two = [f[one.a], f[one.b]];
+    let apart = hyp(two[0].x - two[1].x, two[0].z - two[1].z);
+    if two[0].team == two[1].team || !(two[0].alive && two[1].alive) || apart > 330_000 {
+        return;
+    }
+    let ghost = ghosts.map(|g| &g[one.b - 1]);
+    let bound = pairs.bound.contains_key(&(one.a, one.b));
+    let mut found = vec![];
+    let mut stopped = pairs.stopped.get(&one.b).copied().unwrap_or(0);
+    let clash = cross(r, &mut two, pairs.first, bound, ghost, &mut stopped, &mut found);
+    if stopped > 0 {
+        pairs.stopped.insert(one.b, stopped);
+    }
+    one.touching |= clash > 0;
+    one.clash = one.clash.max(clash);
+    let who = [one.a, one.b];
+    out.extend(found.into_iter().map(|c| Contact { by: who[c.by], on: who[c.on], ..c }));
+    (f[one.a], f[one.b]) = (two[0], two[1]);
+}
+/// What blades that lie against each other do to the arms.
+fn drag(r: &Rules, f: &mut [Fighter], one: &Meeting, live: usize) {
+    let strikes = |g: &Fighter| g.phase == SWING && g.spent == 0;
+    let both = strikes(&f[one.a]) && strikes(&f[one.b]);
+    for i in [one.a, one.b].into_iter().filter(|i| *i < live) {
+        let g = &mut f[i];
+        if both {
+            blocked(r, g, false)
+        }
+        if g.phase != SWING {
+            let k = 100 - r.contact.bind_drag_pct;
+            g.wy = g.wy * k / 100;
+            g.wp = g.wp * k / 100
+        }
+    }
+}
+/// Two who are near each other during one step.
+struct Meeting {
+    a: usize,
+    b: usize,
+    touching: bool,
+    clash: i64,
+}
+/// Blades that touched count as lying against each other for so many steps more.
+const BOUND: i64 = 6;
+/// Further apart, two fighters can't reach each other within a step.
+const NEAR: i64 = 6000 * MM;
+
+/// How far any point of a fighter can get in a second at the speed they have now.
+fn speed(g: &Fighter) -> i64 {
+    (g.wy.abs().max(g.turning.abs()) + g.wp.abs()) / 1000 * 1745 * 15 / 10
+        + g.wr.abs()
+        + g.vx.abs()
+        + g.vz.abs()
+        + g.kx.abs()
+        + g.kz.abs()
+}
+fn ghost_reach(g: &Ghost) -> i64 {
+    ((g.1.yaw - g.0.yaw).abs() + (g.1.pitch - g.0.pitch).abs() + turn(g.1.body, g.0.body).abs()) * 60 / 1000 * 2600
+        + (g.1.x - g.0.x).abs() * 60
+}
+/// Moves on for 1/d second.
+fn fly(r: &Rules, g: &mut Fighter, d: i64) {
+    g.x += (g.vx + g.kx) / d;
+    g.z += (g.vz + g.kz) / d;
+    g.body = turn(g.body + g.turning / d, 0);
+    g.yaw += g.wy / d;
+    g.pitch += g.wp / d;
+    g.reach += g.wr / d;
+    let (lo, hi) = (r.arms.pull_back * MM, r.arms.thrust * MM);
+    if g.reach < lo || g.reach > hi {
+        g.reach = g.reach.clamp(lo, hi);
+        g.wr = 0
+    }
+}
+/// Blades and bodies of two enemies, as they are now. Gives the closing speed if the blades touch, or else 0.
+fn cross(
+    r: &Rules,
+    f: &mut [Fighter; 2],
+    first: usize,
+    bound: bool,
+    ghost: Option<&Ghost>,
+    stopped: &mut i64,
+    out: &mut Vec<Contact>,
+) -> i64 {
+    let mut clash = 0;
+    guards(r, f, ghost, stopped, out);
+    for round in 0..8 {
+        let c = blades(r, f, round == 0 && !bound, ghost);
+        clash = clash.max(c);
+        let mut any = c > 0;
+        for by in [first, 1 - first] {
+            any |= bodies(r, f, by, ghost, out)
+        }
+        if !any {
+            break;
+        }
+    }
+    clash
 }
 /// Room between a blade and the nearest part of a body.
 fn gap(r: &Rules, a: &Fighter, b: &Fighter) -> i64 {
@@ -262,9 +369,8 @@ fn gap(r: &Rules, a: &Fighter, b: &Fighter) -> i64 {
 }
 
 /// A guard in the right place goes to meet the coming blade, as a trained arm would. It decides nothing, it only makes the blades really cross.
-fn meet(r: &Rules, f: &[Fighter; 2], i: usize, plan: &mut Plan) {
-    let (d, a) = (&f[i], &f[1 - i]);
-    if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !covers(r, d, a.side, a.stab) {
+fn meet(r: &Rules, d: &Fighter, a: &Fighter, plan: &mut Plan) {
+    if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !stops(r, d, a) {
         return;
     }
     let (x, y) = (a.pose(r), d.pose(r));
@@ -322,27 +428,27 @@ fn arms(r: &Rules, f: &mut Fighter, i: &Plan) {
         ((i.lift - f.lift) / 18).clamp(-r.arms.lift_speed * MM / (HZ * PARTS), r.arms.lift_speed * MM / (HZ * PARTS));
     clamp_blade(r, f);
 }
-fn keep_apart(r: &Rules, f: &mut [Fighter; 2], live: usize) {
-    let (dx, dz) = (f[0].x - f[1].x, f[0].z - f[1].z);
+fn keep_apart(r: &Rules, f: &mut [Fighter], a: usize, b: usize, both: bool) {
+    let (dx, dz) = (f[a].x - f[b].x, f[a].z - f[b].z);
     let d = hyp(dx, dz);
     let g = r.mv.body_gap * MM;
-    if d < g && f[0].alive && f[1].alive {
+    if d < g && f[a].alive && f[b].alive {
         let (nx, nz) = if d == 0 { (0, -Q) } else { (dx * Q / d, dz * Q / d) };
-        let p = (g - d) / live as i64 + 1;
-        f[0].x += nx * p / Q;
-        f[0].z += nz * p / Q;
-        if live == 2 {
-            f[1].x -= nx * p / Q;
-            f[1].z -= nz * p / Q
+        let p = (g - d) / if both { 2 } else { 1 } + 1;
+        f[a].x += nx * p / Q;
+        f[a].z += nz * p / Q;
+        if both {
+            f[b].x -= nx * p / Q;
+            f[b].z -= nz * p / Q
         }
     }
-    for a in f.iter_mut().take(live) {
-        let d = hyp(a.x, a.z);
-        let l = r.mv.arena_radius * MM;
-        if d > l {
-            a.x = a.x * l / d;
-            a.z = a.z * l / d
-        }
+}
+fn stay_inside(r: &Rules, a: &mut Fighter) {
+    let d = hyp(a.x, a.z);
+    let l = r.mv.arena_radius * MM;
+    if d > l {
+        a.x = a.x * l / d;
+        a.z = a.z * l / d
     }
 }
 /// Speed of the other side's blade point when it is a ghost.
@@ -353,13 +459,15 @@ fn ghost_speed(r: &Rules, g: &Ghost, s: i64) -> V3 {
 
 /// A guard in the right place stops the strike, whatever the exact angle of the blades. The strike ends where it would
 /// have reached the guard, before it can touch the body.
-fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<Contact>) {
+fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut i64, out: &mut Vec<Contact>) {
     // two strikes at the same time from sides that meet: the blades crash together and nobody is hurt
     let ready = |a: &Fighter| a.phase == SWING && a.spent == 0 && a.t > r.strike.hang;
     if ready(&f[0])
         && ready(&f[1])
         && (f[0].t - f[1].t).abs() <= r.strike.together
         && turn(f[0].side, -f[1].side).abs() <= r.guard.width * 1000
+        && faces(r, &f[0], (f[1].x, f[1].z))
+        && faces(r, &f[1], (f[0].x, f[0].z))
         && (gap(r, &f[0], &f[1]).min(gap(r, &f[1], &f[0])) < 2 * r.guard.reach * MM)
     {
         let (x, y) = (f[0].pose(r), f[1].pose(r));
@@ -368,6 +476,7 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
         out.push(Contact {
             kind: Kind::Clash,
             by: 0,
+            on: 1,
             part: 255,
             pos: p.lerp(q, 1, 2),
             dir: way.unit(),
@@ -385,7 +494,7 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
     for by in 0..2 {
         let d = 1 - by;
         let a = &f[by];
-        if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !covers(r, &f[d], a.side, a.stab) {
+        if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !stops(r, &f[d], a) {
             continue;
         }
         let (x, y) = (a.pose(r), f[d].pose(r));
@@ -394,18 +503,19 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
             continue;
         }
         // a client keeps seeing the same strike until the server's answer comes: it counts once
-        if ghost.is_some() {
-            if f[d].stopped > 0 {
+        if ghost.is_some() && by == 1 {
+            if *stopped > 0 {
                 f[by].spent = 1;
                 continue;
             }
-            f[d].stopped = 30;
+            *stopped = 31;
         }
         let a = &f[by];
         let way = blade_speed(r, a, 50_000);
         out.push(Contact {
             kind: Kind::Block,
             by,
+            on: d,
             part: 255,
             pos: p.lerp(q, 1, 2),
             dir: way.unit(),
@@ -420,7 +530,8 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
     }
 }
 /// Blade against blade. Returns the closing speed (at least 1) if they touch.
-fn blades(r: &Rules, f: &mut [Fighter; 2], pair: &Pair, ghost: Option<&Ghost>, first: bool) -> i64 {
+/// `fresh`: they did not touch just before, so they may spring apart.
+fn blades(r: &Rules, f: &mut [Fighter; 2], fresh: bool, ghost: Option<&Ghost>) -> i64 {
     let (a, b) = (f[0].pose(r), f[1].pose(r));
     let (s, t, p, q) = closest(a.hand, a.tip, b.hand, b.tip);
     let gap = r.contact.blade_gap * MM;
@@ -439,7 +550,7 @@ fn blades(r: &Rules, f: &mut [Fighter; 2], pair: &Pair, ghost: Option<&Ghost>, f
     };
     let near = -(blade_speed(r, &f[0], s) - vb).along(n);
     if near > 0 {
-        let bounce = if first && pair.bind == 0 && near > 1500 * MM && f[0].phase != SWING && f[1].phase != SWING {
+        let bounce = if fresh && near > 1500 * MM && f[0].phase != SWING && f[1].phase != SWING {
             r.contact.bounce_pct
         } else {
             0
@@ -500,12 +611,13 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
         let speed = near.max(own.length() / 2);
         let (k, g) = (&r.strike, &f[by]);
         // a strike that touches the body counts, also when the blade lay there already; anything else is only a push
-        let real = g.phase == SWING && g.spent == 0 && g.t > k.hang + k.live && !covers(r, &f[other], g.side, g.stab);
+        let real = g.phase == SWING && g.spent == 0 && g.t > k.hang + k.live && !stops(r, &f[other], g);
         if real || near > 300 * MM && speed > 1200 * MM && g.phase != SWING && g.t % 20 == 0 {
             let damage = if real { damage(r, g, &f[other], i) } else { 0 };
             out.push(Contact {
                 kind: if real { Kind::Hit } else { Kind::Slap },
                 by,
+                on: other,
                 part: i as u8,
                 pos: q + n.mul(rad, Q),
                 dir: own.unit(),

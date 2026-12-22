@@ -18,6 +18,22 @@ extern "C"
 	/// The colours of a region: ground, rock, grass, leaf, needle.
 	const float* ff_look(int Region) { return LookOf(Region).Ground; }
 
+	/// The look of an ore: colour and stain, or nothing.
+	const float* ff_ore(const char* Name)
+	{
+		const FFOre::Look* One = FFOre::LookOf(Name);
+		return One ? One->Colour : nullptr;
+	}
+	/// The ledges of an ore place, 32 at most; how many there are.
+	int ff_ledges(uint32_t Place, uint32_t Purity, FFOre::Ledge* Out)
+	{
+		const int Many = std::min(FFOre::LedgesOf(Purity), 32);
+		for (int I = 0; I < Many; ++I) Out[I] = FFOre::LedgeAt(I, Place);
+		return Many;
+	}
+	/// Pitch and roll of what lies on a slope.
+	void ff_lean(float RiseNorth, float RiseEast, float Yaw, float* Out) { Lean(RiseNorth, RiseEast, Yaw, 1, Out[0], Out[1]); }
+
 	/// What lies on a tile. `Out` has room for Points * Points.
 	void ff_cover(const Tile* T, Point* Out)
 	{

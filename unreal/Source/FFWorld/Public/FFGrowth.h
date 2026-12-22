@@ -97,6 +97,15 @@ namespace FFGrowth
 		Up = A + (RiseNorth * V + RiseEast * U) * Cell;
 	}
 
+	/// Unreal's pitch and roll, in radians, of what is turned by Yaw degrees and follows so much of the ground's rise.
+	inline void Lean(float RiseNorth, float RiseEast, float Yaw, float Follows, float& Pitch, float& Roll)
+	{
+		// The slope as it is seen once turned: ahead, and to the right.
+		const float A = Yaw * .01745329f, Ahead = RiseNorth * std::cos(A) + RiseEast * std::sin(A), Aside = RiseEast * std::cos(A) - RiseNorth * std::sin(A);
+		Pitch = std::atan(Ahead * Follows);
+		Roll = -std::atan(Aside * Follows * std::cos(Pitch));
+	}
+
 	/// All that belongs to one square of a band. `Row` and `Column` count squares from the tile's corner.
 	inline void Grow(const Tile& T, const Point* Cover, int Band, int Row, int Column, std::vector<Sprout>& Out)
 	{
@@ -128,11 +137,10 @@ namespace FFGrowth
 				if (RiseNorth * RiseNorth + RiseEast * RiseEast > One.Steepest * One.Steepest) continue;
 				S.X = North * 100, S.Y = East * 100, S.Z = (Up - One.Sunk * S.Size) * 100;
 				S.Yaw = Turn * 360;
-				// The slope as the plant sees it once it is turned: ahead, and to its right.
-				const float A = S.Yaw * .01745329f, Ahead = RiseNorth * std::cos(A) + RiseEast * std::sin(A), Aside = RiseEast * std::cos(A) - RiseNorth * std::sin(A);
-				const float Leaned = std::atan(Ahead * One.Follows);
-				S.Pitch = (Leaned + (LeanA - .5f) * 3 * One.Leans) * 57.29578f;
-				S.Roll = -(std::atan(Aside * One.Follows * std::cos(Leaned)) + (LeanB - .5f) * 3 * One.Leans) * 57.29578f;
+				float Pitch, Roll;
+				Lean(RiseNorth, RiseEast, S.Yaw, One.Follows, Pitch, Roll);
+				S.Pitch = (Pitch + (LeanA - .5f) * 3 * One.Leans) * 57.29578f;
+				S.Roll = (Roll - (LeanB - .5f) * 3 * One.Leans) * 57.29578f;
 				for (int C = 0; C < 3; ++C)
 				{
 					float Tone = 0;
