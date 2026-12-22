@@ -31,6 +31,8 @@ The content is inside the library. A map pack is not: pass its bytes in `FfOpen.
     const FfNear *n = ff_near(c, &eye, 100.0);  /* states of machines, goods on belts */
     /* a good lies at along + (along_next - along) * f->tick_part metres of FfBuilt.points */
 
+With keys instead of single calls, `ff_hands` takes the place of `ff_look` and `ff_click`: give it the keys that are down, and it makes rows, takes away, keeps the ghost in place and sends the wishes. `ff_eyes` says where to put the camera, evened out over steps. [tests/cpp/build_with_keys.cpp](tests/cpp/build_with_keys.cpp) shows both.
+
 Ours is x east, y up, z north, in metres. In Unreal that is `FVector(z, x, y) * 100`, and a quarter turn is 90 degrees of yaw.
 
 [tests/cpp/build_a_belt.cpp](tests/cpp/build_a_belt.cpp) does all this without an engine. Costs with 2,100 machines and 20,300 goods in sight, measured by `src/speed.rs` on one core of a server: `ff_near` 0.4 ms, `ff_update` 0.002 ms.

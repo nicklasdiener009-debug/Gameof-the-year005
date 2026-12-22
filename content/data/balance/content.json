@@ -10,12 +10,12 @@
   {"id": "clock_new_bonus_pct", "value": 10, "unit": "percent_of_goods", "min": 0, "max": 100, "note": "What a team pays again to give a mended guild clock another bonus."},
   {"id": "weapon_dealt_pct_worn", "value": 100, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
   {"id": "weapon_taken_pct_worn", "value": 100, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
-  {"id": "weapon_dealt_pct_forged", "value": 105, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
-  {"id": "weapon_taken_pct_forged", "value": 96, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
-  {"id": "weapon_dealt_pct_fine", "value": 110, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
-  {"id": "weapon_taken_pct_fine", "value": 92, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
-  {"id": "weapon_dealt_pct_masterwork", "value": 115, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
-  {"id": "weapon_taken_pct_masterwork", "value": 88, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
-  {"id": "weapon_dealt_pct_royal", "value": 120, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
-  {"id": "weapon_taken_pct_royal", "value": 85, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."}
+  {"id": "weapon_dealt_pct_forged", "value": 104, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
+  {"id": "weapon_taken_pct_forged", "value": 97, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
+  {"id": "weapon_dealt_pct_fine", "value": 108, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
+  {"id": "weapon_taken_pct_fine", "value": 94, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
+  {"id": "weapon_dealt_pct_masterwork", "value": 112, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
+  {"id": "weapon_taken_pct_masterwork", "value": 91, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
+  {"id": "weapon_dealt_pct_royal", "value": 116, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
+  {"id": "weapon_taken_pct_royal", "value": 88, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."}
 ]

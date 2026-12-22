@@ -123,6 +123,11 @@ void SFFMenus::Tick(const FGeometry& Geometry, const double Now, const float Del
 	{
 		Holds.Emplace(UTF8_TO_TCHAR(Picture->holds[I].kind), UTF8_TO_TCHAR(Picture->holds[I].id));
 	}
+	TArray<FString> News;
+	while (const char* Next = Library->news(Running))
+	{
+		News.Emplace(UTF8_TO_TCHAR(Next));
+	}
 	if (bOpen != bWas && OnOpen)
 	{
 		OnOpen(bOpen);
@@ -132,6 +137,13 @@ void SFFMenus::Tick(const FGeometry& Geometry, const double Now, const float Del
 		if (OnHold)
 		{
 			OnHold(Hold.Key, Hold.Value);
+		}
+	}
+	for (const FString& Next : News)
+	{
+		if (OnNews)
+		{
+			OnNews(Next);
 		}
 	}
 }

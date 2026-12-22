@@ -2,7 +2,8 @@
  *
  * Once a frame: ff_send what the player wants, ff_update with the time that has passed,
  * then read ff_frame, and ff_near for the factories around the camera. ff_look and ff_click
- * build. ff_land, ff_tile and ff_catalogue are for the start. README.md shows a frame.
+ * build, or ff_hands does both from the keys, and ff_eyes moves the camera. ff_land, ff_tile
+ * and ff_catalogue are for the start. README.md shows a frame.
  * Nothing here waits for the network, and nothing calls back.
  *
  * Rules:
@@ -510,6 +511,72 @@ typedef struct FfLook {
     size_t marked_count;
 } FfLook;
 
+/* ---- The hands and the eyes, frame by frame ---- */
+
+/* The keys of building, for FfFingers. */
+enum {
+    FF_KEY_PLACE = 1,
+    FF_KEY_REMOVE = 2,     /* held: takes away what is looked at; pressed shortly: FF_KEY_PLACE does, held */
+    FF_KEY_MANY = 4,       /* while taking away: adds what is looked at to what goes together */
+    FF_KEY_TURN = 8, FF_KEY_TURN_BACK = 16, /* a quarter */
+    FF_KEY_GRID = 32,      /* the fine grid, on or off */
+    FF_KEY_BACK = 64,      /* one step back, at last with empty hands */
+    FF_KEY_KEEP = 128,     /* the ghost stays where it is, or follows the look again */
+    FF_KEY_SAME = 256,     /* takes the same in hand as what is looked at; while taking away: only that kind goes */
+    FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
+    FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192 /* move a kept ghost */
+};
+
+/* What the fingers do in this frame. */
+typedef struct FfFingers {
+    uint32_t size;
+    uint32_t held;    /* the sum of the keys that are down */
+    uint32_t pressed; /* and of those that went down since the last frame, even if they are up again */
+    int32_t raise;    /* notches higher or lower */
+    double seconds;   /* since the last frame */
+    uint32_t away;    /* 1 while a screen has the mouse: nothing goes on, and there is no ghost */
+    uint32_t reserved;
+} FfFingers;
+
+/* FfFelt.what: for sounds, movements and lines of text. */
+enum {
+    FF_FELT_HOLDS = 1,   /* something else is in hand now, or nothing: see FfHands */
+    FF_FELT_USES = 2,    /* entity: open it */
+    FF_FELT_STRIKES = 3, /* the tool comes down on something */
+    FF_FELT_TICKS = 4,   /* turned, raised, moved or kept */
+    FF_FELT_REFUSES = 5, /* why */
+    FF_FELT_FINE = 6,    /* on: the grid is fine now */
+    FF_FELT_ONLY_SAME = 7 /* on: only one kind is taken away now */
+};
+
+typedef struct FfFelt {
+    uint32_t what;
+    uint32_t entity;
+    int32_t why;
+    uint32_t on;
+} FfFelt;
+
+typedef struct FfHands {
+    uint32_t size;
+    uint32_t list; /* what is in hand, as for ff_hold */
+    int32_t id;
+    uint32_t kept; /* the ghost stays where it is */
+    uint32_t fine;
+    float removing; /* 0 to 1: how far taking away has come */
+    const FfLook *look; /* never NULL. Its ghost is gone for a moment after placing something */
+    const FfFelt *felt; /* in this frame, in order */
+    size_t felt_count;
+} FfHands;
+
+/* Where the eyes are: in one flowing line over steps and slopes. */
+typedef struct FfEyes {
+    uint32_t size;
+    float tilt;    /* the head leans to the left by this, in radians */
+    float haste;   /* 0 walking, 1 in a full run: for a wider view */
+    float jolt;    /* the view dips by this, in radians */
+    FfPoint place; /* metres */
+} FfEyes;
+
 /* The FF_CLIENT_VERSION the library was built with. */
 uint32_t ff_version(void);
 
@@ -561,6 +628,17 @@ const FfLook *ff_look(FfClient *client, const FfPoint *eye, const FfPoint *direc
  * Gives the number of the first wish, as ff_send does; the others of a row follow one by
  * one. 0 when it only set a point. */
 uint32_t ff_click(FfClient *client);
+
+/* Building with the keys, once a frame: it places, makes rows, takes away and sends the wishes
+ * itself. Use either this, or ff_rotate, ff_raise, ff_fine_grid, ff_back, ff_look and ff_click.
+ * ff_hold goes with both. Valid until the next ff_hands, ff_look or ff_close. */
+const FfHands *ff_hands(FfClient *client, const FfPoint *eye, const FfPoint *direction, const FfFingers *fingers);
+/* Like ff_hold, but puts away what is in hand already: for the number keys. */
+int32_t ff_swap(FfClient *client, uint32_t list, int32_t id);
+/* Once a frame, after ff_update. `motion`: 0 to 1, how much of the head's movement the player
+ * wants to see. `turn`: where they look, 1/65536 of a turn. Valid until the next ff_eyes or
+ * ff_close. */
+const FfEyes *ff_eyes(FfClient *client, double seconds, double motion, uint32_t turn);
 
 /* A machine, chest or junction, and up to `room` stacks of what is inside. */
 int32_t ff_machine(FfClient *client, uint32_t entity, FfMachine *machine, FfStack *inside, size_t room, size_t *count);

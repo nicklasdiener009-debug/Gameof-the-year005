@@ -6,7 +6,7 @@ mod event;
 mod site;
 mod space;
 
-pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, Refusal, ServerCommand};
+pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
 pub use site::{Deposit, PortRef, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -44,13 +44,18 @@ mod tests {
 
     /// The tags of an enum are 1 to `last` and nothing else, so a new one needs a case here.
     fn tags<T: Wire>(last: u8) {
+        tags_with::<T>(last, 0..0);
+    }
+
+    /// The same with a second group: areas have their own numbers.
+    fn tags_with<T: Wire>(last: u8, more: std::ops::Range<u8>) {
         for tag in 0..=u8::MAX {
             // What follows the tag may be wrong or missing, but only an unknown tag leaves
             // everything behind it.
             let bytes = [&[tag][..], &[0; 40]].concat();
             let mut r = Reader::new(&bytes);
             let known = T::get(&mut r).is_ok() || r.left() < 40;
-            assert_eq!(known, (1..=last).contains(&tag), "tag {tag}");
+            assert_eq!(known, (1..=last).contains(&tag) || more.contains(&tag), "tag {tag}");
         }
     }
 
@@ -99,9 +104,18 @@ mod tests {
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
+            (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
+            (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
+            (PlayerCommand::DropPart {}, &[24]),
+            (PlayerCommand::PickUpPart {}, &[25]),
+            (PlayerCommand::PlacePart { machine: EntityId(5), item: ItemId(6) }, &[26, 5, 6]),
+            (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
+            (PlayerCommand::Exit {}, &[28]),
         ];
         golden(cases);
-        tags::<PlayerCommand>(15);
+        tags_with::<PlayerCommand>(15, 20..29);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -115,7 +129,7 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags::<ServerCommand>(3);
+        tags_with::<ServerCommand>(3, 10..14);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -185,7 +199,7 @@ mod tests {
             (Event::StageReached { stage: StageId(2) }, &[8, 2]),
             (Event::Finished {}, &[9]),
         ]);
-        tags::<Event>(9);
+        tags_with::<Event>(9, 20..31);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -227,6 +241,43 @@ mod tests {
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
         ]);
         tags::<SiteChange>(9);
+    }
+
+    /// What the server says about raids, and for what clients hear of them.
+    #[test]
+    fn golden_raids() {
+        let (raid, team, raiders) = (9, TeamId(1), 4);
+        let commands: Vec<(ServerCommand, &[u8])> = vec![
+            (ServerCommand::HourAhead { hour: 7, in_ticks: 300 }, &[10, 7, 172, 2]),
+            (
+                ServerCommand::RaidOpens { raid, hour: 7, team, side: RaidSide::Raided {}, raiders },
+                &[11, 9, 7, 1, 2, 4],
+            ),
+            (ServerCommand::NoRaid { team, hour: 7 }, &[12, 1, 7]),
+            (ServerCommand::RaidCloses { raid, called_off: true }, &[13, 9, 1]),
+        ];
+        for (command, bytes) in commands {
+            assert_eq!(command.to_bytes(), bytes, "{command:?}");
+            assert_eq!(ServerCommand::from_bytes(bytes), Ok(command));
+        }
+        let (machine, structure, item) = (EntityId(5), EntityId(5), ItemId(6));
+        let events: Vec<(Event, &[u8])> = vec![
+            (Event::SignedUp { hour: 7, agreed: 1, needed: 2 }, &[20, 7, 1, 2]),
+            (Event::SignUpClosed { hour: 7, enough: true }, &[21, 7, 1]),
+            (Event::NoRaid { hour: 7 }, &[22, 7]),
+            (Event::RaidStarted { raid, side: RaidSide::Raiding {} }, &[23, 9, 1]),
+            (Event::RaidEnded { raid, counted: true }, &[24, 9, 1]),
+            (Event::WallAttacked { structure }, &[25, 5]),
+            (Event::WallBroken { structure }, &[26, 5]),
+            (Event::PartStolen { machine, item }, &[27, 5, 6]),
+            (Event::PartDropped { pos: Pos::new(1, -1, 2) }, &[28, 2, 1, 4]),
+            (Event::PartBack { machine }, &[29, 5]),
+            (Event::PartLost { machine, item }, &[30, 5, 6]),
+        ];
+        for (event, bytes) in events {
+            assert_eq!(event.to_bytes(), bytes, "{event:?}");
+            assert_eq!(Event::from_bytes(bytes), Ok(event));
+        }
     }
 
     #[test]

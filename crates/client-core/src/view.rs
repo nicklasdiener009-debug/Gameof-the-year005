@@ -181,7 +181,7 @@ impl View {
         if let Some(built) = self.building.get(entity) {
             self.index.remove(&self.content, entity, &built.shape);
             self.hands.scene.remove(entity);
-            self.hands.tool.forget(entity);
+            self.hands.grip.forget(entity);
         }
         if self.building.remove(&self.content, entity).is_some() {
             self.notes.push(Note::Gone { entity });
@@ -369,6 +369,16 @@ impl View {
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
+            // Raids are not part of the world yet.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }

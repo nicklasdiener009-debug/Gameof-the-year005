@@ -15,6 +15,8 @@ Steps:
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
+              --out=FOLDER, see Data/costs.json. About five minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -216,6 +218,15 @@ def test():
         stop("tests")
 
 
+def settings():
+    """The levels of our own file, fresh for every run. The game keeps its settings when it ends, so a run at the
+    best level would otherwise change every later one, and what the player has set would change our pictures."""
+    file = HERE / "Saved/Runs/GameUserSettings.ini"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", file)
+    return f"-GameUserSettingsINI={file}"
+
+
 def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
     run(editor(), PROJECT, level, *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
@@ -238,7 +249,7 @@ def walk():
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
@@ -250,7 +261,7 @@ def walk():
 
 
 def pictures():
-    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
+    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
 
 def style_of(branch):
@@ -285,7 +296,7 @@ def look(job=None, target=None):
     room()
     # Here the picture counts, not the speed: the best levels, and every picture on a surface loaded whole.
     # Without a window: exactly this size on every screen, and nobody is disturbed.
-    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
          f"-dpcvars={','.join(BEST)}")
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
@@ -305,12 +316,47 @@ def land():
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     room()
-    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
         Image.open(shot).convert("RGB").save(target / f"{shot.stem}.jpg", quality=92)
     shutil.copyfile(shots / "times.txt", target / "times.txt")
+
+
+def costs():
+    sys.path.insert(0, str(HERE / "Make"))
+    import costs as part
+    from PIL import Image
+    target = out()
+    name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
+    about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
+    plan = part.plan(about, name, HERE / "Data/Made")
+    where = about["places"][name]
+    shots = HERE / "Saved/Costs"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    (shots / "plan.json").write_text(json.dumps(plan), "utf-8")
+    more = ["-FFBare"] if where.get("bare") else []
+    if "sample" in where:
+        more.append(f"-FFFactorySample={where['sample']}")
+    if "light" in where:
+        more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
+    # With the game's own settings, and as fast as it can.
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFCosts={shots / 'plan.json'}", f"-FFCostsOut={shots}", *more,
+         "-ExecCmds=r.VSync 0,t.MaxFPS 0", level=where.get("level", "/Game/Made/Maps/Yard"))
+    if not (shots / "costs.csv").exists():
+        stop("nothing was measured")
+    for shot, called in part.pictures(plan, shots).items():
+        Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
+    text = part.table(part.read(shots / "costs.csv"))
+    (target / "costs.txt").write_text(text, "utf-8")
+    print(text)
+    for file in ("costs.csv", "settings.txt"):
+        if (shots / file).exists():
+            shutil.copyfile(shots / file, target / file)
+    if not (shots / "settings.txt").exists():
+        stop("the game ended before the last trial; costs.txt holds what it got to")
 
 
 def looks():
@@ -356,7 +402,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

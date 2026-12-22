@@ -1,4 +1,4 @@
-//! Placement, collision of buildings, walls and their upkeep.
+//! Placement, collision of buildings and walls. What walls eat is in the raids crate.
 //!
 //! Building happens in two halves: `plan_*` checks everything and says what it costs,
 //! `commit` carries out a plan and can't fail. Between the two the world takes the

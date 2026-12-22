@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 use crate::catalogue::{Catalogue, FfCatalogue};
+use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
@@ -26,7 +27,7 @@ use std::sync::Arc;
 const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
-const TURNS_BACK: i32 = 100;
+pub(crate) const TURNS_BACK: i32 = 100;
 const REMOVER: u32 = 100;
 /// More points than any line may have.
 const MOST_VIA: usize = 1024;
@@ -271,6 +272,8 @@ pub struct FfClient {
     near_face: FfNear,
     team: Team,
     look: Look,
+    hands: Hands,
+    eyes: Option<Box<FfEyes>>,
     /// Made when somebody asks for them.
     catalogue: Option<Catalogue>,
     land: Option<Land>,
@@ -506,7 +509,7 @@ fn port(p: &PortRef) -> FfPort {
 }
 
 /// `FF_MACHINE` and so on, and the number in that list.
-fn numbers(kind: &BuildKind) -> (u32, i32) {
+pub(crate) fn numbers(kind: &BuildKind) -> (u32, i32) {
     match kind {
         BuildKind::Machine { id } => (3, id.0.into()),
         BuildKind::Junction { id } => (4, id.0.into()),
@@ -525,7 +528,7 @@ fn metres(mm: [f64; 3]) -> FfPoint {
 }
 
 /// The numbers of the refusals are those of the encoding.
-fn code(why: &Refusal) -> i32 {
+pub(crate) fn code(why: &Refusal) -> i32 {
     why.to_bytes().first().map_or(BAD_CALL, |b| i32::from(*b))
 }
 
@@ -639,6 +642,8 @@ impl FfClient {
             near_face: near_face(&Near::default()),
             team: Team::default(),
             look: Look::default(),
+            hands: Hands::default(),
+            eyes: None,
             catalogue: None,
             land: None,
             tile: Tile::default(),
@@ -731,6 +736,18 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                // No world sends these yet. They get notes of their own together with the raids.
+                Event::SignedUp { .. }
+                | Event::SignUpClosed { .. }
+                | Event::NoRaid { .. }
+                | Event::RaidStarted { .. }
+                | Event::RaidEnded { .. }
+                | Event::WallAttacked { .. }
+                | Event::WallBroken { .. }
+                | Event::PartStolen { .. }
+                | Event::PartDropped { .. }
+                | Event::PartBack { .. }
+                | Event::PartLost { .. } => return,
             },
         }
         self.notes.push(new);
@@ -979,16 +996,71 @@ pub unsafe extern "C" fn ff_catalogue(client: *mut FfClient) -> *const FfCatalog
 pub unsafe extern "C" fn ff_hold(client: *mut FfClient, list: u32, id: i32) -> i32 {
     unsafe {
         with(client, 0, |c| {
-            let choice = match (list, u16::try_from(id)) {
-                (0, _) => Some(None),
-                (REMOVER, _) => Some(Some(Choice::Remove)),
-                (3, Ok(id)) => Some(Some(Choice::Block(BuildKind::Machine { id: MachineId(id) }))),
-                (4, Ok(id)) => Some(Some(c.client.choice_of(TransportId(id)))),
-                (5, Ok(id)) => Some(Some(Choice::Block(BuildKind::Structure { id: StructureId(id) }))),
-                _ => None,
-            };
+            let choice = choice(&c.client, list, id);
             let known = choice.is_some();
             (c.client.hold(choice.flatten()) && known).into()
+        })
+    }
+}
+
+/// `None` when there is no such thing, and `Some(None)` for empty hands.
+fn choice(client: &Client, list: u32, id: i32) -> Option<Option<Choice>> {
+    match (list, u16::try_from(id)) {
+        (0, _) => Some(None),
+        (REMOVER, _) => Some(Some(Choice::Remove)),
+        (3, Ok(id)) => Some(Some(Choice::Block(BuildKind::Machine { id: MachineId(id) }))),
+        (4, Ok(id)) => Some(Some(client.choice_of(TransportId(id)))),
+        (5, Ok(id)) => Some(Some(Choice::Block(BuildKind::Structure { id: StructureId(id) }))),
+        _ => None,
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_swap(client: *mut FfClient, list: u32, id: i32) -> i32 {
+    unsafe {
+        with(client, 0, |c| match choice(&c.client, list, id) {
+            Some(Some(choice)) => c.client.swap(choice).into(),
+            other => {
+                c.client.hold(None);
+                other.is_some().into()
+            }
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hands(
+    client: *mut FfClient,
+    eye: *const FfPoint,
+    direction: *const FfPoint,
+    fingers: *const FfFingers,
+) -> *const FfHands {
+    unsafe {
+        with(client, null(), |c| {
+            // SAFETY: the caller passes points and a struct that says how large it is, or null.
+            let (Some(eye), Some(d)) = (eye.as_ref(), direction.as_ref()) else { return null() };
+            let Some(fingers) = read_sized(fingers, size_of::<FfFingers>()) else { return null() };
+            let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
+            let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
+            c.look = Look::new(&sight);
+            c.hands.fill(c.client.grip(), &felt, &c.look.face)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_eyes(client: *mut FfClient, seconds: f64, motion: f64, turn: u32) -> *const FfEyes {
+    unsafe {
+        with(client, null(), |c| {
+            let (turn, feet) = (turn as u16, c.client.me().feet);
+            let new = eyes(c.client.eyes(seconds, motion, turn), feet, turn);
+            &**c.eyes.insert(Box::new(new)) as *const FfEyes
         })
     }
 }

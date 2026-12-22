@@ -38,6 +38,11 @@ fn an_engine_in_cpp_can_build_by_looking_and_clicking() {
     works("c++", &["-std=c++17", "-Wshadow", "-Wconversion", "-Wno-sign-conversion"], "cpp/build_a_belt.cpp");
 }
 
+#[test]
+fn an_engine_in_cpp_can_build_with_keys() {
+    works("c++", &["-std=c++17", "-Wshadow", "-Wconversion", "-Wno-sign-conversion"], "cpp/build_with_keys.cpp");
+}
+
 /// Every struct of the library has the size and offsets that a compiler of C++ finds in the
 /// header, as an engine would.
 #[test]
