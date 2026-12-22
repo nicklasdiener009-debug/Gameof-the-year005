@@ -13,6 +13,7 @@ import turn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "factory_parts"))
 import bake  # noqa: E402
+import fighter_files  # noqa: E402
 
 UNREAL = Path(__file__).resolve().parents[1]
 MADE = UNREAL / "Data/Made"
@@ -56,6 +57,15 @@ def factory():
         shutil.copyfile(picture, target / picture.name)
 
 
+def fighters():
+    """The suits of armour and the sword are in the pack `fighters`, or in the folder that FF_FIGHTERS names."""
+    source = Path(os.environ.get("FF_FIGHTERS") or UNREAL.parent / "assets/packs/fighters")
+    if source.exists():
+        fighter_files.make(source, MODELS / "fighters")
+    else:
+        print(f"no fighters: no models in {source}")
+
+
 def world():
     """The land: heights, pictures, trees and water, from the map."""
     script = UNREAL.parent / "world/unreal/make_files.py"
@@ -69,4 +79,5 @@ def world():
 if __name__ == "__main__":
     yard()
     factory()
+    fighters()
     world()
