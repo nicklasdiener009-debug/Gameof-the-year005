@@ -43,6 +43,8 @@
 
 **2026-12-22, the first walk on the Mac looked bare, for reasons of order.** Trees were put up one group per picture, so most of 2,000 groups never came within the film. While the game opens, the land now takes 0.4 s of each picture until everything near stands, the nearest first, and says so to `FFReady`; after that 4 ms. Nothing grows where a floor lies less than 1.5 m above the ground. Kinds of ground run into each other over 2 m, and beyond 30 m the meadow takes the colour of its blades. The brook was black because Unreal's water counts as opaque unless told otherwise.
 
+**2026-12-22, the extraction map is a second land.** The Sunken Abbey gets its own map pack from its plan, built and read by the same code as the big world, so walking, drawing and checks need nothing new. Cliffs close the valley instead of an invisible wall. The land has one height at a place, so the crypt lies as a hall beside the valley and stairs carry a body over; the raiding code has to do that, and send nobody the crypt's goods while they are above. The test holds the plan's own promises on the finished ground: 52 to 61 s from any start to the church, two ways out within 57 s, nobody stuck, nobody over the rim. How dark, wet and ruined it looks is not decided here.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
