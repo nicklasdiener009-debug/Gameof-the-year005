@@ -1,5 +1,5 @@
 {
-	"about": "What make.py costs tries out, one after the other, against the game's own settings. Levels of a group (sg.) must all come before single settings, which would hold on to theirs. Views are x east, y up, z south in metres; those of the yard, hearths and factory from the yard's middle. hide leaves out copies of models whose names begin like that, beyond so many metres.",
+	"about": "What make.py costs tries out, one after the other, against the game's own settings. Levels of a group (sg.) must all come before single settings, which would hold on to theirs. Views are x east, y up, z south in metres; those of the yard, hearths and factory from the yard's middle. hide leaves out copies of models whose names begin like that, beyond so many metres. always changes the normal settings of one place: with ordinary shadows a picture of the brook took half a second, which hides everything else.",
 	"settle": 30,
 	"measure": 40,
 	"normal_every": 4,
@@ -27,7 +27,9 @@
 		{ "name": "no trees", "only": ["brook"], "hide": ["oak", "fir"] },
 		{ "name": "leaves without holes", "set": { "r.Nanite.AllowMaskedMaterials": 0 } },
 		{ "name": "no shadows", "set": { "ShowFlag.DynamicShadows": 0 } },
-		{ "name": "virtual shadows", "set": { "r.Shadow.Virtual.Enable": 1 } },
+		{ "name": "virtual shadows", "only": ["yard", "hearths", "factory"], "set": { "r.Shadow.Virtual.Enable": 1 } },
+		{ "name": "ordinary shadows", "only": ["brook"], "set": { "r.Shadow.Virtual.Enable": 0 } },
+		{ "name": "ordinary shadows without grass and trees", "only": ["brook"], "set": { "r.Shadow.Virtual.Enable": 0 }, "hide": ["grass", "fern", "nettle", "celandine", "oak", "fir"] },
 		{ "name": "without Nanite", "set": { "r.Nanite": 0 } },
 		{ "name": "Nanite coarser", "set": { "r.Nanite.MaxPixelsPerEdge": 3 } },
 		{ "name": "no fog in the air", "set": { "r.VolumetricFog": 0 } },
@@ -43,7 +45,7 @@
 		{ "name": "no clouds and older smoothing and two shadow maps", "set": { "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Shadow.CSM.MaxCascades": 2, "r.Shadow.MaxCSMResolution": 1024 } }
 	],
 	"places": {
-		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "views": "brook/stage.json", "light": "brook/light.json" },
+		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json" },
 		"yard": { "views": [
 			{ "name": "yard-front", "eye": [-1.6, 1.7, 13.6], "on": [-1, 2.6, -3] },
 			{ "name": "yard-hearth", "eye": [-1.2, 1.7, 3.8], "on": [-7.6, 1.3, -2.8] }

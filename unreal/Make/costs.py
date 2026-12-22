@@ -30,6 +30,7 @@ def plan(costs, name, made):
     if isinstance(views, str):
         views, middle = json.loads((made / views).read_text("utf-8"))["views"], (0.0, 0.0, 0.0)
     single, trials = False, []
+    always = {k: str(v) for k, v in where.get("always", {}).items()}
     for i, trial in enumerate(t for t in costs["trials"] if name in t.get("only", costs["places"])):
         changes = trial.get("set", {})
         groups = {key.startswith("sg.") for key in changes}
@@ -37,11 +38,11 @@ def plan(costs, name, made):
             raise ValueError(f"{trial['name']}: levels of a group come before single settings")
         single = single or False in groups
         if i % costs["normal_every"] == 0:
-            trials.append({"name": NORMAL, "set": {}, "picture": i == 0})
-        trials.append({"name": trial["name"], "set": {k: str(v) for k, v in changes.items()}, "picture": True,
+            trials.append({"name": NORMAL, "set": always, "picture": i == 0})
+        trials.append({"name": trial["name"], "set": {**always, **{k: str(v) for k, v in changes.items()}}, "picture": True,
                        "hide": trial.get("hide", []), "beyond": 100 * trial.get("beyond", 0)})
-    trials.append({"name": NORMAL, "set": {}, "picture": False})
-    return {"settle": costs["settle"], "measure": costs["measure"], "trials": trials,
+    trials.append({"name": NORMAL, "set": always, "picture": False})
+    return {"settle": where.get("settle", costs["settle"]), "measure": where.get("measure", costs["measure"]), "trials": trials,
             "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
 
 

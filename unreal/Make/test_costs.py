@@ -27,7 +27,10 @@ class Costs(unittest.TestCase):
                 # The engine writes them into a table with commas and into names of files.
                 for one in (*plan["trials"], *plan["views"]):
                     self.assertRegex(one["name"], r"^[A-Za-z0-9 -]+$")
-            self.assertEqual(costs.plan(ABOUT, "brook", Path(made))["views"][0]["eye"], [-300, 100, 200])
+            brook = costs.plan(ABOUT, "brook", Path(made))
+            self.assertEqual(brook["views"][0]["eye"], [-300, 100, 200])
+            shadows = {t["name"]: t["set"].get("r.Shadow.Virtual.Enable") for t in brook["trials"]}
+            self.assertEqual((shadows["normal"], shadows["no clouds"], shadows["ordinary shadows"]), ("1", "1", "0"))
 
     def test_a_group_after_a_single_setting_is_refused(self):
         wrong = dict(ABOUT, trials=[{"name": "a", "set": {"r.Nanite": 0}}, {"name": "b", "set": {"sg.ShadowQuality": 0}}])
