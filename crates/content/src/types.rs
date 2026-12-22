@@ -105,6 +105,26 @@ pub struct Leftover {
     pub per_fuel: u32,
 }
 
+/// A machine has one slot of each of these: tool, drive and mount.
+pub const PART_SLOTS: usize = 3;
+
+/// A part for a slot. It gives something and takes something.
+#[derive(Clone, Debug)]
+pub struct SlotPart {
+    pub item: ItemId,
+    /// Below `PART_SLOTS`.
+    pub slot: u8,
+    /// The machines that take it, each from which tier on.
+    pub fits: Vec<(MachineId, u8)>,
+    /// Of the machine without it.
+    pub speed_pct: u32,
+    pub power_pct: u32,
+    /// Every so many runs one takes nothing. 0: never.
+    pub free_run_every: u8,
+    /// The speed setting can't go above this. 0: no limit.
+    pub max_setting_pct: u32,
+}
+
 /// A better version of a machine that stands already. The first one in `Machine::tiers`
 /// is the second tier, because the plain machine is the first.
 #[derive(Clone, Debug)]
@@ -328,6 +348,8 @@ pub struct Content {
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
+    /// What a player can put into the slots of a machine, by item.
+    pub parts: Vec<SlotPart>,
     /// The names for people of each list, by the name of its folder. See `title`.
     pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
@@ -345,6 +367,11 @@ macro_rules! lookup {
             }
         )*}
     };
+}
+impl Content {
+    pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
+        self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
+    }
 }
 lookup! {
     items, item, find_item, ItemId, Item;
