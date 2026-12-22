@@ -181,13 +181,20 @@ impl Duel {
             let struck = 1 - b.by;
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
-            // the one with the faster connection gets half of the extra time too, or a faked delay would pay
-            let extra = (longer - self.delay(rules, struck)) / 2;
-            if b.verdict.is_none() && (i64::from(self.seen[struck]) >= i64::from(b.at) + extra || late) {
-                let d = &self.fighters[struck];
-                let guarded = covers(rules, d, b.side, b.stab);
-                b.verdict =
-                    Some(Verdict { guarded, parry: guarded && d.beat > 0, near: self.near(rules, &b, extra as u32) });
+            let d = &self.fighters[struck];
+            let guarded = covers(rules, d, b.side, b.stab);
+            let parry = guarded && d.beat > 0;
+            let seen = i64::from(self.seen[struck]) - i64::from(b.at);
+            // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
+            let extra = (longer - self.delay(rules, struck)) * rules.net.share_pct / 100;
+            if let Some(verdict) = &mut b.verdict {
+                // that time can only help: a guard that held may be lowered again
+                if seen <= extra {
+                    verdict.guarded |= guarded;
+                    verdict.parry |= parry;
+                }
+            } else if seen >= 0 || late {
+                b.verdict = Some(Verdict { guarded, parry, near: self.near(rules, &b) });
                 self.fighters[struck].locked = (wait - waited).max(0);
             }
             let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
@@ -228,12 +235,12 @@ impl Duel {
     }
 
     /// Did the one who was struck stay within reach of the blade, as they saw it? Only their own steps since the blow
-    /// landed count, never how the blow itself shoved them, nor what they did in the `extra` time after they saw it.
-    fn near(&self, rules: &Rules, b: &Blow, extra: u32) -> bool {
+    /// landed count, never how the blow itself shoved them.
+    fn near(&self, rules: &Rules, b: &Blow) -> bool {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
         let mut body = landed[1 - b.by];
-        for then in (b.at + 1..=self.step.saturating_sub(extra)).filter_map(old) {
+        for then in (b.at + 1..=self.step).filter_map(old) {
             body.x += then[1 - b.by].vx / HZ;
             body.z += then[1 - b.by].vz / HZ;
         }

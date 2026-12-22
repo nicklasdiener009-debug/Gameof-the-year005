@@ -145,6 +145,7 @@ numbers! {
         wait_cap_steps,
         jitter_steps,
         evade_gap,
+        share_pct,
     }
 }
 

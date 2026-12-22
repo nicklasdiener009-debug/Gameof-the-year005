@@ -621,14 +621,14 @@ fn a_stopped_blow_never_vanishes() {
     let r = rules();
     for side in (-150..=150).step_by(15) {
         for mm in [1000, 1100, 1200] {
-            for late in [0u32, 2, 6, 15] {
+            for (slow, late) in [(0u32, 0u32), (6, 0), (15, 0), (0, 2), (0, 6), (0, 15)] {
                 let mut duel = Duel::new(&r);
                 (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
                 let (mut found, mut lower) = (None, false);
                 for n in 0..170u32 {
                     let (yaw, pitch) = hand(side * 1000);
                     let buttons = if (30..34).contains(&n) { POWER } else { 0 };
-                    let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
+                    let a = Input { yaw, pitch, buttons, seen: (n + 1).saturating_sub(slow), ..Input::default() };
                     let (yaw, pitch) = hand(-side * 1000);
                     let buttons = if lower { 0 } else { BRACE };
                     let seen = (n + 1).saturating_sub(late);
@@ -638,7 +638,7 @@ fn a_stopped_blow_never_vanishes() {
                     found = found.or(events.into_iter().map(|e| e.what).find(|w| *w != What::Clash));
                 }
                 let wanted = if late == 0 { What::Block } else { What::Wound };
-                assert_eq!(found, Some(wanted), "side {side} at {mm}, {late} late");
+                assert_eq!(found, Some(wanted), "side {side} at {mm}, {slow} and {late} late");
             }
         }
     }
