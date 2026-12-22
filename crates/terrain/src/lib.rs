@@ -2,6 +2,7 @@
 
 mod land;
 mod pack;
+mod test_map;
 
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
@@ -25,6 +26,12 @@ pub struct Map {
 }
 
 impl Map {
+    /// A small made-up map for tests and first play: gentle hills, a steep hill, flat
+    /// places, two sites, and every basic resource of the first stage near the start.
+    pub fn test_map(content: &Content) -> Self {
+        test_map::test_map(content)
+    }
+
     /// Joins a pack with the content. Refused when the content lacks one of its resources.
     pub fn new(content: &Content, pack: Pack) -> Result<Self, Bad> {
         let resources: Vec<_> =

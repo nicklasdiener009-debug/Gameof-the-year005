@@ -7,6 +7,7 @@ The person's own design. Only the person changes what is decided here. Part 1 wi
 ## Decided
 
 - A PC game.
+- The engine is Godot. Moving to Unreal later must stay possible.
 - Teams in the main world have at most 4 players.
 - Stealing one thing must not stop a whole factory. A stolen key part drops that machine one tier, and it keeps running.
 - There are two separate kinds of risk: raid hours against other teams' worlds, and an extraction mode on its own map, like Escape from Tarkov or Arc Raiders, where you find better tiers and machines.

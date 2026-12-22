@@ -1,36 +1,25 @@
 //! Movement, bags, interaction, riding.
 
-use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId};
-use ff_base::{Bad, Pos, Reader};
-use ff_content::{Amounts, Content, ItemId, RecipeId};
+mod bag;
+mod walk;
 
-/// Slots with one kind of item each, up to its stack size.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Bag {}
+pub use bag::Bag;
+pub use walk::{step as walk, Motion};
 
-impl Bag {
-    pub fn new(_slots: u16) -> Self {
-        todo!()
-    }
-    pub fn count(&self, _item: ItemId) -> u32 {
-        todo!()
-    }
-    pub fn slots(&self) -> &[Option<Stack>] {
-        todo!()
-    }
-    /// True when all of it fits at once.
-    pub fn fits(&self, _content: &Content, _items: &[Stack]) -> bool {
-        todo!()
-    }
-    /// Puts in all or nothing.
-    pub fn add(&mut self, _content: &Content, _items: &[Stack]) -> Result<(), Refusal> {
-        todo!()
-    }
-    /// Takes out all or nothing. An item may be named more than once.
-    pub fn take(&mut self, _items: &Amounts) -> Result<(), Refusal> {
-        todo!()
-    }
-}
+use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
+use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_content::{Amounts, Content, Form, ItemId, Recipe, RecipeId};
+use std::collections::{BTreeMap, VecDeque};
+
+/// Slots in the bag of a player (starting value).
+pub const BAG_SLOTS: u16 = 40;
+const TEAM_SIZE: usize = 4;
+/// Steps to gather one item by hand: a second (starting value).
+const MINE_STEPS: u8 = STEPS_PER_SECOND as u8;
+const MOST_TIMES: u16 = 100;
+const MOST_QUEUED: usize = 10;
+/// No recipe in the content takes longer than a day.
+const LONGEST_RUN: u32 = 24 * 3600 * STEPS_PER_SECOND as u32;
 
 /// What a player holds down. Stays until the next `Move`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -57,8 +46,17 @@ pub struct Player {
 /// Something finished in this step.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Done {
-    Mined { player: PlayerId, item: ItemId, amount: u32 },
-    Crafted { player: PlayerId, item: ItemId, amount: u32 },
+    Mined {
+        player: PlayerId,
+        item: ItemId,
+        amount: u32,
+    },
+    /// `used` left the bag when the run began, `made` has come into it now.
+    Crafted {
+        player: PlayerId,
+        used: Vec<Stack>,
+        made: Vec<Stack>,
+    },
 }
 
 /// Size of a body: a square of 600 mm, 1800 mm high.
@@ -66,64 +64,315 @@ pub fn body(pos: Pos) -> Box3 {
     Box3::standing(pos, Pos::new(600, 1800, 600), 0)
 }
 
-#[derive(Clone)]
-pub struct Players {}
+/// A player with everything only this crate needs to know.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Who {
+    player: Player,
+    motion: Motion,
+    /// What they gather, and the steps already spent on the next one.
+    mining: Option<(ItemId, u8)>,
+    /// What to make by hand, and how many times.
+    queue: VecDeque<(RecipeId, u16)>,
+    /// Steps left of the first run in the queue, once it has begun, and what has left the
+    /// bag for it. Its recipe may ask for something else by now.
+    working: Option<(u32, Vec<Stack>)>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Players {
+    all: BTreeMap<PlayerId, Who>,
+    /// Never 0: that number stands for the server.
+    next: u32,
+}
+
+fn good_name(name: &str) -> bool {
+    (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
+}
+
+/// Hands can make it, and all of it fits into a bag.
+fn by_hand(content: &Content, recipe: &Recipe) -> bool {
+    let mut parts = recipe.inputs.iter().chain(&recipe.outputs);
+    recipe.by_hand && parts.all(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid))
+}
+
+impl Input {
+    /// Neither walks nor jumps. Looking around is fine.
+    fn still(&self) -> bool {
+        self.right == 0 && self.forward == 0 && !self.jump
+    }
+}
+
+impl Who {
+    fn new(name: &str, team: TeamId, pos: Pos) -> Self {
+        Self {
+            player: Player {
+                name: name.to_string(),
+                team,
+                pos,
+                input: Input::default(),
+                here: true,
+                bag: Bag::new(BAG_SLOTS),
+            },
+            motion: Motion::default(),
+            mining: None,
+            queue: VecDeque::new(),
+            working: None,
+        }
+    }
+
+    fn mine(&mut self, content: &Content) -> Option<Stack> {
+        let (item, spent) = self.mining?;
+        if !self.player.input.still() {
+            self.mining = None;
+            return None;
+        }
+        if spent + 1 < MINE_STEPS {
+            self.mining = Some((item, spent + 1));
+            return None;
+        }
+        let one = Stack { item, amount: 1 };
+        let fits = self.player.bag.add(content, &[one]).is_ok();
+        self.mining = fits.then_some((item, 0));
+        fits.then_some(one)
+    }
+
+    /// Gives what was used and made by a run that ends in this step.
+    fn craft(&mut self, content: &Content) -> Option<(Vec<Stack>, Vec<Stack>)> {
+        let (recipe, times) = self.queue.front_mut()?;
+        let recipe = content.recipe(*recipe)?;
+        let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
+        if self.working.is_none() {
+            self.player.bag.take(&recipe.inputs).ok()?;
+            let steps_left = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            self.working = Some((steps_left, stacks(&recipe.inputs)));
+        }
+        let (steps_left, _) = self.working.as_mut()?;
+        *steps_left = steps_left.saturating_sub(1);
+        let made = stacks(&recipe.outputs);
+        if *steps_left > 0 || self.player.bag.add(content, &made).is_err() {
+            return None;
+        }
+        let (_, used) = self.working.take()?;
+        *times -= 1;
+        if *times == 0 {
+            self.queue.pop_front();
+        }
+        Some((used, made))
+    }
+
+    fn write(&self, out: &mut Vec<u8>) {
+        let Player { name, team, pos, input, here, bag } = &self.player;
+        (name.clone(), *team, *pos, *here).put(out);
+        (input.right, input.forward, input.turn).put(out);
+        (input.jump, input.sprint).put(out);
+        bag.write(out);
+        self.motion.put(out);
+        self.mining.put(out);
+        self.queue.put(out);
+        self.working.put(out);
+    }
+
+    fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
+        let (name, team, pos, here) = <(String, TeamId, Pos, bool)>::get(r)?;
+        let (right, forward, turn) = Wire::get(r)?;
+        let (jump, sprint) = Wire::get(r)?;
+        let input = Input { right, forward, turn, jump, sprint };
+        let bag = Bag::read(content, r, BAG_SLOTS)?;
+        let new = Self {
+            player: Player { name, team, pos, input, here, bag },
+            motion: Wire::get(r)?,
+            mining: Wire::get(r)?,
+            queue: Wire::get(r)?,
+            working: Wire::get(r)?,
+        };
+        let mining = new.mining.is_none_or(|(i, n)| content.item(i).is_some() && n < MINE_STEPS);
+        let away = here || (input == Input::default() && new.mining.is_none());
+        let times = |(r, n): &(RecipeId, u16)| content.recipe(*r).is_some() && (1..=MOST_TIMES).contains(n);
+        let queue = new.queue.len() <= MOST_QUEUED && new.queue.iter().all(times);
+        let known = |s: &Stack| s.amount > 0 && content.item(s.item).is_some();
+        let possible = |(left, taken): &(u32, Vec<Stack>)| *left <= LONGEST_RUN && taken.iter().all(known);
+        let working = new.working.as_ref().is_none_or(|r| possible(r) && !new.queue.is_empty());
+        let good = good_name(&new.player.name) && new.motion.possible() && mining && away && queue && working;
+        good.then_some(new).ok_or(Bad::Value)
+    }
+}
 
 impl Players {
     pub fn new() -> Self {
-        todo!()
+        Self { all: BTreeMap::new(), next: 1 }
+    }
+
+    /// Only players who are here can do something.
+    fn here(&mut self, player: PlayerId) -> Result<&mut Who, Refusal> {
+        self.all.get_mut(&player).filter(|w| w.player.here).ok_or(Refusal::NotInGame {})
     }
 
     /// A new player, or the same one again when the name is known in this team.
     /// Refused while a player of that name is here, or when the team has 4 members.
-    pub fn join(&mut self, _name: &str, _team: TeamId, _start: Pos) -> Result<PlayerId, Refusal> {
-        todo!()
+    pub fn join(&mut self, name: &str, team: TeamId, start: Pos) -> Result<PlayerId, Refusal> {
+        if !good_name(name) {
+            return Err(Refusal::Invalid {});
+        }
+        let mut members = 0;
+        for (id, who) in self.all.iter_mut().filter(|(_, w)| w.player.team == team) {
+            if who.player.name == name {
+                if who.player.here {
+                    return Err(Refusal::Busy {});
+                }
+                who.player.here = true;
+                return Ok(*id);
+            }
+            members += 1;
+        }
+        if members >= TEAM_SIZE {
+            return Err(Refusal::NoRoom {});
+        }
+        let id = PlayerId(self.next);
+        self.next = self.next.checked_add(1).ok_or(Refusal::NoRoom {})?;
+        self.all.insert(id, Who::new(name, team, start));
+        Ok(id)
     }
-    pub fn leave(&mut self, _player: PlayerId) -> Result<(), Refusal> {
-        todo!()
+
+    /// The body stays and stands still. What was being made waits for the return.
+    pub fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
+        let who = self.here(player)?;
+        who.player.here = false;
+        who.player.input = Input::default();
+        who.mining = None;
+        Ok(())
     }
-    pub fn get(&self, _player: PlayerId) -> Option<&Player> {
-        todo!()
+
+    pub fn get(&self, player: PlayerId) -> Option<&Player> {
+        self.all.get(&player).map(|w| &w.player)
     }
+
     pub fn all(&self) -> impl Iterator<Item = (PlayerId, &Player)> {
-        std::iter::empty()
+        self.all.iter().map(|(id, w)| (*id, &w.player))
     }
-    pub fn bag_mut(&mut self, _player: PlayerId) -> Option<&mut Bag> {
-        todo!()
+
+    /// What a client needs beside `pos` to walk on exactly as `step` does. See `walk`.
+    pub fn motion(&self, player: PlayerId) -> Option<Motion> {
+        self.all.get(&player).map(|w| w.motion)
     }
-    pub fn set_input(&mut self, _player: PlayerId, _input: Input) -> Result<(), Refusal> {
-        todo!()
+
+    pub fn bag_mut(&mut self, player: PlayerId) -> Option<&mut Bag> {
+        self.all.get_mut(&player).map(|w| &mut w.player.bag)
+    }
+
+    pub fn set_input(&mut self, player: PlayerId, input: Input) -> Result<(), Refusal> {
+        self.here(player)?.player.input = input;
+        Ok(())
     }
 
     /// Starts gathering by hand: 1 item a second (starting value) until the player walks
-    /// or does something else. The world has checked the reach.
-    pub fn mine(&mut self, _player: PlayerId, _item: ItemId) -> Result<(), Refusal> {
-        todo!()
+    /// or does something else. The world has checked the reach. `Busy` while walking.
+    /// Asking again for the same item doesn't start the second anew.
+    pub fn mine(&mut self, player: PlayerId, item: ItemId) -> Result<(), Refusal> {
+        let who = self.here(player)?;
+        if !who.player.input.still() {
+            return Err(Refusal::Busy {});
+        }
+        if who.mining.is_none_or(|(now, _)| now != item) {
+            who.mining = Some((item, 0));
+        }
+        Ok(())
+    }
+
+    /// For the world, when the player does something else with their hands.
+    pub fn stop_mining(&mut self, player: PlayerId) {
+        if let Some(who) = self.all.get_mut(&player) {
+            who.mining = None;
+        }
     }
 
     /// Queues a recipe to make by hand. Inputs leave the bag when each one starts;
-    /// outputs come in when it ends, and wait if the bag is full.
-    pub fn craft(
-        &mut self,
-        _content: &Content,
-        _player: PlayerId,
-        _recipe: RecipeId,
-        _times: u16,
-    ) -> Result<(), Refusal> {
-        todo!()
+    /// outputs come in when it ends, and wait if the bag is full. Ends gathering, which
+    /// may start again while the queue goes on.
+    pub fn craft(&mut self, content: &Content, player: PlayerId, recipe: RecipeId, times: u16) -> Result<(), Refusal> {
+        let who = self.here(player)?;
+        if !(1..=MOST_TIMES).contains(&times) {
+            return Err(Refusal::Invalid {});
+        }
+        if !by_hand(content, content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if who.queue.len() >= MOST_QUEUED {
+            return Err(Refusal::Busy {});
+        }
+        who.queue.push_back((recipe, times));
+        who.mining = None;
+        Ok(())
+    }
+
+    /// What a player still has to make, the current recipe first.
+    pub fn crafting(&self, player: PlayerId) -> impl Iterator<Item = (RecipeId, u16)> + '_ {
+        self.all.get(&player).into_iter().flat_map(|w| w.queue.iter().copied())
+    }
+
+    /// Empties the queue. A run that has begun is still finished.
+    pub fn stop_crafting(&mut self, player: PlayerId) {
+        if let Some(who) = self.all.get_mut(&player) {
+            who.queue.truncate(usize::from(who.working.is_some()));
+            who.queue.iter_mut().for_each(|(_, times)| *times = 1);
+        }
+    }
+
+    /// Inputs of all runs in progress: they are in no bag, but still in the world.
+    /// One entry per item, in rising order.
+    pub fn items_in_work(&self) -> Vec<Stack> {
+        let mut sum: BTreeMap<ItemId, u32> = BTreeMap::new();
+        for s in self.all.values().filter_map(|w| w.working.as_ref()).flat_map(|(_, taken)| taken) {
+            let all = sum.entry(s.item).or_default();
+            *all = all.saturating_add(s.amount);
+        }
+        sum.into_iter().map(|(item, amount)| Stack { item, amount }).collect()
     }
 
     /// One step (1/60 s): walking, falling, jumping, gathering, crafting.
-    pub fn step(&mut self, _content: &Content, _ground: &dyn Ground, _solids: &dyn Solids) -> Vec<Done> {
-        todo!()
+    pub fn step(&mut self, content: &Content, ground: &dyn Ground, solids: &dyn Solids) -> Vec<Done> {
+        let mut done = Vec::new();
+        for (&player, who) in &mut self.all {
+            walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
+            if !who.player.here {
+                continue;
+            }
+            let mined = who.mine(content);
+            done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
+            done.extend(who.craft(content).map(|(used, made)| Done::Crafted { player, used, made }));
+        }
+        done
     }
 
-    pub fn write(&self, _out: &mut Vec<u8>) {
-        todo!()
+    pub fn write(&self, out: &mut Vec<u8>) {
+        self.next.put(out);
+        (self.all.len() as u64).put(out);
+        for (id, who) in &self.all {
+            id.put(out);
+            who.write(out);
+        }
     }
+
     /// Bytes may come from a damaged file: they are checked and never cause a panic.
-    pub fn read(_content: &Content, _r: &mut Reader) -> Result<Self, Bad> {
-        todo!()
+    pub fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
+        let mut new = Self { all: BTreeMap::new(), next: u32::get(r)? };
+        if new.next == 0 {
+            return Err(Bad::Value);
+        }
+        let mut teams: BTreeMap<TeamId, Vec<String>> = BTreeMap::new();
+        for _ in 0..r.length()? {
+            let id = PlayerId::get(r)?;
+            if id.0 == 0 || id.0 >= new.next || new.all.last_key_value().is_some_and(|(last, _)| *last >= id) {
+                return Err(Bad::Value);
+            }
+            let who = Who::read(content, r)?;
+            let team = teams.entry(who.player.team).or_default();
+            if team.len() >= TEAM_SIZE || team.contains(&who.player.name) {
+                return Err(Bad::Value);
+            }
+            team.push(who.player.name.clone());
+            new.all.insert(id, who);
+        }
+        Ok(new)
     }
 }
 

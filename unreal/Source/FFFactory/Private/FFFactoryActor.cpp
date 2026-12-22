@@ -197,7 +197,7 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 		Fires.Reset();
 		for (uint32 i = 0; i < Batch.count; ++i)
 		{
-			if (Rows[i].data[2] == FF_RUNNING && Rows[i].length > 0.f)
+			if (Rows[i].data[2] == FF_DRAW_RUNNING && Rows[i].length > 0.f)
 			{
 				Fires.Add(Place(Rows[i].at));
 			}

@@ -47,7 +47,10 @@ impl Local {
 
     fn stand(&mut self, id: &str, x: i32, z: i32) -> Result<EntityId, String> {
         let kind = BuildKind::Machine { id: self.content.find_machine(id).ok_or(format!("no {id}"))? };
-        self.build(id, PlayerCommand::Place { kind, pos: MIDDLE.plus(Pos::new(x, 0, z)), turn: 0 })
+        self.build(
+            id,
+            PlayerCommand::Place { kind, pos: MIDDLE.plus(Pos::new(x, 0, z)), turn: ff_api::QuarterTurn::default() },
+        )
     }
 
     fn belt(&mut self, from: EntityId, to: EntityId, via: &[(i32, i32)]) -> Result<(), String> {

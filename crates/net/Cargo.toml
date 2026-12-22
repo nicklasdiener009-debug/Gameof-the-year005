@@ -7,6 +7,14 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The bad lines of this crate's tests, for tests of the server and the client core.
+relay = []
+
 [dependencies]
 ff-base = { path = "../base" }
 ff-protocol = { path = "../protocol" }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1.55", features = ["macros", "net", "rt", "sync", "time"] }
