@@ -102,11 +102,20 @@ pub fn page(ui: &mut Ui, kit: &Kit, place: Rect, link: &Value, play: bool) -> Op
     } else {
         trying(kit, link, "link.trying", "link.again")
     };
+    let mend = ended && yes(&link["mend"]);
+    let line = if mend { format!("{line}\n{}", kit.say("link.mend_about")) } else { line };
     let mut job = egui::text::LayoutJob::simple(line, Weight::Regular.font(BODY), TEXT, place.width() - 90.0);
     job.halign = egui::Align::Center;
     let galley = p.layout_job(job);
     p.galley(at + vec2(0.0, 28.0), galley, TEXT);
-    let button = Rect::from_center_size(pos2(place.center().x, place.bottom() - 56.0), vec2(220.0, 42.0));
+    let mut button = Rect::from_center_size(pos2(place.center().x, place.bottom() - 56.0), vec2(220.0, 42.0));
+    if mend {
+        let left = button.translate(vec2(-118.0, 0.0));
+        if kit.button_at(ui, left, &kit.say("link.mend"), Kind::Plain, true).clicked() {
+            return Some(Next::Wish(json!({"do": "play_world", "world": link["world"], "mend": true})));
+        }
+        button = button.translate(vec2(118.0, 0.0));
+    }
     let words = kit.say(match (ended, play) {
         (true, true) => "link.home",
         (true, false) => "link.fine",

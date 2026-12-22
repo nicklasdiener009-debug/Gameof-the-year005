@@ -56,6 +56,11 @@ const MAKES_UP: f32 = 3.0;
 /// Steps of the liquid in the glass of a tank.
 const LEVELS: f32 = 64.0;
 const FIRST_LEG: f32 = 1.0;
+/// States of a thing's own begin here, in the place of [`State`]: the first word in `states` of its model is 4. An
+/// open door is always the first and a shut one the second. motion.hlsl knows the same number.
+const OWN: f32 = 4.0;
+/// A movement that repeats would jump when its beginning is forgotten, so that waits for as long as the clock allows.
+const FORGET: f64 = 2000.0;
 /// A belt this close to the ground needs none.
 const LOW: f32 = 0.4;
 
@@ -117,7 +122,7 @@ struct Part {
 
 /// One copy of a model. `data` holds
 /// - for a machine, leg, fire, smoke or light: phase, cycles per second, state, and when it started or
-///   stopped (on the clock of [`Scene::clock`], negative when that is long ago);
+///   stopped (4 for an open door, 5 for a shut one or other states of its own, and when that began; on the clock of [`Scene::clock`], negative when that is long ago);
 /// - for a belt: phase, cycles per second, slant of its start, slant of its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
@@ -240,6 +245,8 @@ pub struct Scene {
     pipes: BTreeMap<u32, u32>,
     /// How full the tanks near the player are, 0 to 1, and the colour of what is in them.
     levels: BTreeMap<u32, (f32, u32)>,
+    /// What each door, trap or bell is: the number of the word in `states` of its model.
+    own: BTreeMap<u32, u8>,
     /// Splitters and mergers.
     junctions: BTreeSet<u32>,
     /// What left a belt at its end in this tick, and the belts behind junctions with the way of each good on them.
@@ -456,6 +463,47 @@ impl Scene {
         if self.levels.insert(id, (full, colour)) != Some((full, colour)) {
             self.changed.insert(key, true);
         }
+    }
+
+    /// How full a store is, 0 to 1, for a pointer on it. A store doesn't work, so its phase says that.
+    pub fn stock(&mut self, id: u32, full: f32) {
+        let full = (full.clamp(0.0, 1.0) * LEVELS).round() / LEVELS;
+        let Some(m) = self.machines.get_mut(&id) else { return };
+        let cycle = Cycle { phase: full, rate: 0.0 };
+        if m.cycle != cycle {
+            (m.cycle, m.is.speed) = (cycle, 0.0);
+            self.data_changed(id, false);
+        }
+    }
+
+    /// A door or gate opens or shuts. `at_once`: it stood so before anybody looked.
+    pub fn door(&mut self, id: u32, shut: bool, at_once: bool) {
+        self.own_state(id, shut.into(), (!at_once).then_some(self.now), 10.0);
+    }
+
+    /// Something gets into a state that its model names, such as a bell that rings, so many seconds `ago`, or `None`
+    /// for long ago. False when its model doesn't know the word.
+    pub fn becomes(&mut self, id: u32, state: &str, ago: Option<f64>) -> bool {
+        let Some(m) = self.machines.get(&id) else { return false };
+        let states = self.models.get(m.is.model as usize).map_or(&[][..], |m| &m.states);
+        let Some(n) = states.iter().position(|s| s == state) else { return false };
+        self.own_state(id, n as u8, ago.map(|ago| self.now - ago), FORGET);
+        true
+    }
+
+    fn own_state(&mut self, id: u32, n: u8, began: Option<f64>, forget: f64) {
+        let Some(m) = self.machines.get_mut(&id) else { return };
+        if self.own.insert(id, n) == Some(n) {
+            return;
+        }
+        match began.filter(|b| b + forget > self.now) {
+            None => m.switched = -1.0,
+            Some(began) => {
+                (m.switched, m.settles) = (wrapped(began) as f32, began + forget);
+                self.settling.insert(id);
+            }
+        }
+        self.data_changed(id, false);
     }
 
     /// The numbers of a piece of pipe: like a machine that runs, and the colour of the liquid.
@@ -721,6 +769,7 @@ impl Scene {
         self.junctions.remove(&id);
         self.pipes.remove(&id);
         self.levels.remove(&id);
+        self.own.remove(&id);
         if let Some(m) = self.machines.remove(&id) {
             for (key, part) in self.places(id, &m.is) {
                 self.leave(key, part);
@@ -1174,11 +1223,12 @@ impl Scene {
             Kind::Machine => Vec3::ZERO,
             _ => self.models.get(m.is.model as usize)?.effects.get(part.first as usize)?.1,
         };
+        let state = self.own.get(&part.id).map_or(m.state as u32 as f32, |&n| OWN + f32::from(n));
         Some(Row {
             at: m.is.at + from.turned(m.is.turn) + Vec3::up(m.raised.unwrap_or(0.0)),
             facing: Facing { turn: m.is.turn, rise: 0.0 },
             length: if m.raised.is_some() { 1.0 } else { 0.0 },
-            data: [m.cycle.phase, m.cycle.rate, m.state as u32 as f32, m.switched],
+            data: [m.cycle.phase, m.cycle.rate, state, m.switched],
         })
     }
 }
@@ -1235,6 +1285,44 @@ model belt
         let gone = s.changes();
         assert!(gone.len() == 3 && gone.iter().all(|b| b.moved && b.rows.is_empty()));
         assert!(s.batches.is_empty() && s.openings.is_empty());
+    }
+
+    #[test]
+    fn a_door_moves_once_and_then_rests() {
+        let mut s = scene();
+        s.build_structure(5, 0, Vec3::ZERO, 0.0);
+        s.door(5, true, true);
+        s.changes();
+        let data = |s: &mut Scene| -> Vec<[f32; 4]> {
+            let machines = |b: &Batch| b.key.kind == Kind::Machine;
+            s.changes().iter().filter(|b| machines(b)).flat_map(|b| b.rows.iter().map(|r| r.data)).collect()
+        };
+        s.tick(3.0);
+        s.door(5, true, false);
+        assert!(data(&mut s).is_empty(), "nothing new");
+        s.door(5, false, false);
+        assert!(data(&mut s).contains(&[0.0, 0.0, OWN, 3.0]));
+        s.tick(14.0);
+        assert!(data(&mut s).contains(&[0.0, 0.0, OWN, -1.0]));
+        s.stock(1, 0.5);
+        assert!(data(&mut s).iter().any(|d| d[..2] == [0.5, 0.0]));
+        s.stock(1, 0.501);
+        assert!(data(&mut s).is_empty(), "too little to see");
+    }
+
+    #[test]
+    fn a_bell_rings_until_it_hangs_still() {
+        let mut s = Scene::new(crate::marks::read("model alarm_bell\nstates ready ringing cut\n").expect("readable"));
+        s.build_structure(5, 0, Vec3::ZERO, 0.0);
+        let bell = |s: &mut Scene| s.changes().iter().flat_map(|b| b.rows.iter().map(|r| r.data)).next();
+        assert_eq!(bell(&mut s), Some([0.0, 0.0, 0.0, -1.0]));
+        s.tick(5.0);
+        assert!(s.becomes(5, "ringing", Some(2.0)) && !s.becomes(5, "flying", None) && !s.becomes(6, "ready", None));
+        assert_eq!(bell(&mut s), Some([0.0, 0.0, OWN + 1.0, 3.0]));
+        s.tick(600.0);
+        assert_eq!(bell(&mut s), None, "it rings on without news");
+        assert!(s.becomes(5, "cut", None));
+        assert_eq!(bell(&mut s), Some([0.0, 0.0, OWN + 2.0, -1.0]));
     }
 
     #[test]
