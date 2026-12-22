@@ -14,3 +14,6 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 - 2026-12-22: The ledger writes down what a request changes, not the request. Later versions with other rules then still read the same past.
 - 2026-12-22: The ledger writes one change at a time and waits for both disks. That allows some hundred changes a second, and a raid hour with a thousand players needs a few. Writing several at once is for later, if it is ever needed.
 - 2026-12-22: A no to a hand-over is remembered like a yes. The host may hear it late, and must not hear yes after it already acted on no.
+- 2026-12-22: A round tells the ledger when it takes nobody any more, and is deleted only when no trip is open to it. The simulation of whole trips showed why: a trip whose opening came late waited for ever for a round that was gone.
+- 2026-12-22: The ledger starts only when its two copies prove everything together. Two bad places in different entries mend each other. Two bad ends are refused, because one of them may have been answered already.
+- 2026-12-22: The tests of the ledger use the crates of trips and rounds. Only so the real parts are tested together. The programs still know nothing of each other.

@@ -8,7 +8,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
 | Messages | networking and server | `crates/protocol/` | 2 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
-| Trips and ledger | saving and loading | `crates/trips/`, `crates/ledger/` | 1 |
+| Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
 | Client core to engine | networking and server | `crates/client-core/include/` | 1 |
 | Map pack | world and terrain | `crates/terrain/` | 1 |
@@ -211,9 +211,9 @@ The ledger keeps one line per trip and never forgets what was brought:
 
     open ──► closed      with the items that come home
          ├─► cancelled   the host never let the player in; everything comes back
-         └─► void        the host is lost for good; what was brought comes back
+         └─► void        the host is lost for good; what the trip still owns comes back
 
-A line leaves `open` once and never changes again. A known id with other contents is refused.
+A line leaves `open` once and never changes again. A known id with other contents is refused, and so is a known hand-over number.
 
 1. **Depart.** The home world moves the items from the bag into the player's `departing` list. Once that is on disk, it asks the ledger to open the trip.
 2. **Arrive.** The host lets the player in with what the ledger lists, once per trip. What the client says about its items is never used. A group arrives in one go, when the trips of all its members are open.
@@ -222,7 +222,7 @@ A line leaves `open` once and never changes again. A known id with other content
 5. **Get out.** The host moves everything the player carries into an `outbox`. Once that is on disk, it has the trip closed with that list. The player sees "you are out" when the ledger confirms.
 6. **Die, or be left inside when time is up.** The same, with an empty list or whatever the rules let them keep. The things stay on the host and are its own from then on.
 7. **Come home.** The home world adds the list once and marks the trip settled in the same step. If the bags are full, the rest waits in a parcel. The next trip can start right after.
-8. **The host is gone.** Only an operator, after making sure that the machine is stopped and its disk unreadable, declares a host lost. All its open trips become void in one write. If it does return, it drops everything that visitors brought and keeps its own.
+8. **The host is gone.** Only an operator, after making sure that the machine is stopped and its disk unreadable, declares a host lost. All its open trips become void in one write. If it does return, it hears that its trips ended in another way, drops everything that visitors brought and keeps its own. A round of an extraction map is simply over then.
 
 **Stacks.** Brought and own goods are not mixed in one stack until the hand-over is done, so a returning host knows which are which. Things used up during a trip, such as bandages, come back if the host is lost. That is accepted.
 
@@ -232,7 +232,7 @@ A line leaves `open` once and never changes again. A known id with other content
 
 **Restoring an old backup of a home world** is an operator's action. For each trip the backup does not know, in order: remove what was brought, add what came home. For trips it hosted: remove what visitors took out, add what they left. What does not match is listed.
 
-**The ledger itself** (`crates/ledger/`) writes every change to two disks on different machines before it answers. Both copies are the same file; each entry proves everything before it. After a crash the copy that is behind is completed, one entry that nobody heard of is cut off, and anything worse is refused and waits for an operator. After a failed write it answers nobody until it is opened again. If it cannot be reached, nobody can cross; players inside keep playing, those who got out wait in the outbox, and no round is deleted before all its trips are settled. Before it is deleted a round is shut in the ledger, which opens no trip to it from then on and says how many are still open. Without that, a trip whose opening came late would wait for a round that is gone. It keeps lines for as long as the oldest backup of any world that took part, and at least 90 days.
+**The ledger itself** (`crates/ledger/`) writes every change to two disks on different machines before it answers. Both copies are the same file; each entry proves everything before it. An entry goes to the second disk only when it is safe on the first. After a crash the copies mend each other, one entry that nobody heard of is cut off, and anything worse is refused and waits for an operator. After a failed write it answers nobody until it is opened again. If it cannot be reached, nobody can cross; players inside keep playing, those who got out wait in the outbox, and no round is deleted before all its trips are settled. Before it is deleted a round is shut in the ledger, which opens no trip to it from then on and says how many are still open. Without that, a trip whose opening came late would wait for a round that is gone. It keeps lines for as long as the oldest backup of any world that took part, and at least 90 days.
 
 **Who may do what.** Every server has its own key. Only the home of a trip may open it, only its host may cancel or close it, only an operator may void it. This holds as long as all servers in the network are ours. A world that a player runs on their own computer can't take part in trips.
 
