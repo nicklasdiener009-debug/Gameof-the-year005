@@ -783,7 +783,10 @@ impl Slow {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let Some(m) = self.machine(n) else { return false };
                 let slot = usize::from(*slot);
-                if !matches!(m.kind, MachineKind::Extractor | MachineKind::Crafter) || slot > 2 || n.parts[slot] == *item {
+                if !matches!(m.kind, MachineKind::Extractor | MachineKind::Crafter)
+                    || slot > 2
+                    || n.parts[slot] == *item
+                {
                     return false;
                 }
                 let missing = n.tier > 0 && !n.part && m.tiers[n.tier - 1].key_part.is_some();

@@ -84,9 +84,11 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         }
         20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
         20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
-        20 if amount % 4 == 3 => {
-            PlayerCommand::SetPart { machine: entity, slot: (id % 4) as u8, item: (id % 5 != 0).then_some(item) }
-        }
+        20 if amount % 4 == 3 => PlayerCommand::SetPart {
+            machine: entity,
+            slot: (id % 4) as u8,
+            item: (!id.is_multiple_of(5)).then_some(item),
+        },
         20 => PlayerCommand::Dismount {},
         21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         22 => PlayerCommand::Fight {

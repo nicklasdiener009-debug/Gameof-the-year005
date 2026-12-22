@@ -511,7 +511,8 @@ impl World {
         let change = SiteChange::SetPart { entity, slot, item };
         self.factory.check(&self.content, site, &change)?;
         let old = self.factory.parts(entity).get(usize::from(slot)).copied().flatten();
-        let (put, got): (Vec<_>, Vec<_>) = (item.map(|i| (i, 1)).into_iter().collect(), old.map(|i| (i, 1)).into_iter().collect());
+        let (put, got): (Vec<_>, Vec<_>) =
+            (item.map(|i| (i, 1)).into_iter().collect(), old.map(|i| (i, 1)).into_iter().collect());
         let content = Arc::clone(&self.content);
         let bag = self.bag_with(who, |bag| {
             bag.take(&put)?;

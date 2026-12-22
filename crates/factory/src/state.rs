@@ -2,7 +2,7 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
-use crate::node::{fastest, fits, Slots, Grade, Job, Kind, Node, Part, What, Works, MOST_SPEED, NONE, PARTS};
+use crate::node::{fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SPEED, NONE, PARTS};
 use crate::power::Pin;
 use crate::site::{
     crafter, flows_or_lies, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site,
@@ -119,12 +119,16 @@ impl Site {
             }
         }
         // Then what is in the slots, only where there is something: sites without end here.
-        let slotted: Vec<_> = self.built.iter().filter_map(|(entity, b)| {
-            let Built::Node(n) = b else { return None };
-            let node = &self.nodes[*n];
-            let runs = if let What::Works(w) = &node.what { w.runs } else { 0 };
-            node.parts.iter().any(Option::is_some).then_some((*entity, node.parts, runs))
-        }).collect();
+        let slotted: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let node = &self.nodes[*n];
+                let runs = if let What::Works(w) = &node.what { w.runs } else { 0 };
+                node.parts.iter().any(Option::is_some).then_some((*entity, node.parts, runs))
+            })
+            .collect();
         if !slotted.is_empty() {
             (slotted.len() as u64).put(out);
             for (entity, parts, runs) in slotted {
@@ -388,10 +392,9 @@ impl Site {
                 check(left > 0)?;
                 // Only a crafter with a recipe takes anything, and its runs always do.
                 check(had_work || (inputs.is_empty() && outputs.is_empty() && job == Job::Idle))?;
-                match w.deposit {
-                    Some(d) => check(inputs.is_empty() && taken.is_empty() && outputs.keys().all(|i| *i == d.item))?,
-                    // Whether the run may have taken nothing is checked once the parts are read.
-                    None => {}
+                // Whether a run may have taken nothing is checked once the parts are read.
+                if let Some(d) = w.deposit {
+                    check(inputs.is_empty() && taken.is_empty() && outputs.keys().all(|i| *i == d.item))?;
                 }
                 if fits && all_in(&inputs, &w.inputs) && all_in(&taken, &w.inputs) && all_in(&outputs, &w.outputs) {
                     let amount = |from: &BTreeMap<ItemId, u32>, p: &Part| from.get(&p.item).copied().unwrap_or(0);
