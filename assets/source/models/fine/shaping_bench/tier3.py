@@ -3,7 +3,6 @@ from parts.upgrade import *
 
 
 def make():
-    ribs(1.0, -1.38, 1.38, 4.3, .8)
     for s in (-1, 1):
         for y in (-1.38, 1.38):
             kit.box("stone_cut", (.3, .3, .25), (s * 1.0, y, .12), edge=.02)

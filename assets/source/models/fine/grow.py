@@ -1,0 +1,68 @@
+"""Concept pictures of an upgraded machine: the built machine, made taller and with larger wheels.
+
+    python grow.py OUT PICTURE.jpg --lift 4.7 1.2 --swell rope_wheel 1.25 1 1.25 --on 0 0 3 --eye -12 -11 6
+                   AREA... [--plus AREA...]
+
+lift Z BY: everything above the height Z goes up by BY metres, so posts, ropes and rods that cross it get longer.
+swell NODE X Y Z: that moving part grows about its own axle. Areas after --plus are added as they are.
+This is for pictures only: the movement and the meshing of teeth are not worked out again.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make  # noqa: E402
+from mathutils import Vector  # noqa: E402  only there once bpy is
+
+
+def grown(things, plus, lift, swell):
+    for thing in things:
+        if thing.type != "MESH" or thing in plus:
+            continue
+        name = thing.name.split(".")[0]
+        here, back = thing.matrix_world.copy(), thing.matrix_world.inverted()
+        axle = here.translation
+        by = swell.get(name)
+        for v in thing.data.vertices:
+            p = here @ v.co
+            if by:
+                p = axle + Vector([(p[i] - axle[i]) * by[i] for i in range(3)])
+            for z, up in lift:
+                # a swollen wheel goes up whole, with its axle
+                if (axle.z if by else p.z) > z:
+                    p.z += up
+            v.co = back @ p
+    return things
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("out", type=Path)
+    ask.add_argument("picture", type=Path)
+    ask.add_argument("areas", nargs="+")
+    ask.add_argument("--plus", nargs="+", default=[])
+    ask.add_argument("--lift", nargs=2, type=float, action="append", default=[])
+    ask.add_argument("--swell", nargs=4, action="append", default=[])
+    ask.add_argument("--eye", nargs=3, type=float, required=True)
+    ask.add_argument("--on", nargs=3, type=float, required=True)
+    a = ask.parse_args()
+    plain = make.fetch
+
+    def fetch(out, areas):
+        # one call, because every call empties the scene; the added areas are told apart by their count of parts
+        parts = 0
+        for area in a.plus:
+            with make.bpy.data.libraries.load(str(out / (area.replace("/", "-") + ".blend"))) as (source, _):
+                parts += len(source.objects)
+        things = plain(out, a.areas + a.plus)
+        split = len(things) - parts
+        base, extra = things[:split], things[split:]
+        return grown(base, extra, a.lift, {n: [float(v) for v in f] for n, *f in a.swell}) + extra
+
+    make.fetch = fetch
+    make.look(a.out, a.picture, a.areas, a.eye, a.on, 38, (1000, 900), False, 16, False, None, 0.0)
+
+
+if __name__ == "__main__":
+    main()
