@@ -13,6 +13,8 @@ const SQUARE_MM: i32 = 8000;
 /// Higher, wider or further out than this is a mistake in the file.
 const FAR_MM: i32 = 5_000_000;
 const MOST: usize = 65_535;
+/// So many squares all blocks together may touch, or a forged file would fill the memory. The abbey has about 3,000.
+const MOST_SQUARES: i64 = 1_000_000;
 
 wire_struct! {
     #[derive(Copy)]
@@ -52,7 +54,13 @@ impl Blocks {
             let thick = b.low.x < b.high.x && b.low.y < b.high.y && b.low.z < b.high.z;
             thick && inside(&b.low) && inside(&b.high) && usize::from(b.kind) < kinds.len()
         };
-        if all.len() > MOST || !all.iter().all(right) || !spots.iter().all(|s| inside(&s.pos)) {
+        if all.len() > MOST
+            || !all.iter().all(right)
+            || !spots.iter().all(|s| inside(&s.pos) && (1..=5).contains(&s.tier))
+        {
+            return Err(Bad::Value);
+        }
+        if all.iter().map(|b| squares_of(&b.low, &b.high)).sum::<i64>() > MOST_SQUARES {
             return Err(Bad::Value);
         }
         let mut squares: BTreeMap<_, Vec<u32>> = BTreeMap::new();
@@ -102,11 +110,30 @@ impl Blocks {
 
 /// The squares between two edges; touching is not in.
 fn touched(low: i32, high: i32) -> std::ops::RangeInclusive<i32> {
-    low.div_euclid(SQUARE_MM)..=(high - 1).div_euclid(SQUARE_MM)
+    low.div_euclid(SQUARE_MM)..=high.saturating_sub(1).div_euclid(SQUARE_MM)
+}
+
+/// How many squares an area touches.
+fn squares_of(low: &Pos, high: &Pos) -> i64 {
+    let side = |low, high| {
+        let along = touched(low, high);
+        (i64::from(*along.end()) - i64::from(*along.start()) + 1).max(0)
+    };
+    side(low.x, high.x) * side(low.z, high.z)
 }
 
 impl Solids for Blocks {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let mut say = |b: &Block| {
+            let one = Box3 { low: b.low, high: b.high };
+            if one.overlaps(area) {
+                each(&one);
+            }
+        };
+        // Somebody may ask for the whole world: then the blocks are fewer than the squares.
+        if squares_of(&area.low, &area.high) > self.all.len() as i64 {
+            return self.all.iter().for_each(say);
+        }
         let mut found: Vec<u32> = vec![];
         for x in touched(area.low.x, area.high.x) {
             for z in touched(area.low.z, area.high.z) {
@@ -116,11 +143,7 @@ impl Solids for Blocks {
         found.sort_unstable();
         found.dedup();
         for i in found {
-            let b = self.all[i as usize];
-            let one = Box3 { low: b.low, high: b.high };
-            if one.overlaps(area) {
-                each(&one);
-            }
+            say(&self.all[i as usize]);
         }
     }
 }
@@ -147,6 +170,22 @@ mod tests {
         assert_eq!(count((-9000, 0, -9000), (9000, 4000, 9000)), 2);
         assert_eq!(count((500, 400, 500), (600, 600, 600)), 2);
         assert_eq!(count((1000, 500, 0), (2000, 900, 1000)), 0);
+        // The whole world at once, in no time, also where nothing stands.
+        let world = Box3 { low: Pos::new(i32::MIN, i32::MIN, i32::MIN), high: Pos::new(i32::MAX, i32::MAX, i32::MAX) };
+        let mut many = 0;
+        made.solids(&world, &mut |_| many += 1);
+        assert_eq!(many, 2);
+        Blocks::default().solids(&world, &mut |_| panic!("nothing stands here"));
+    }
+
+    #[test]
+    fn a_forged_file_cant_fill_the_memory() {
+        let wide = block((-5_000_000, 0, -5_000_000), (5_000_000, 1, 5_000_000));
+        assert!(Blocks::new(vec!["wall".into()], vec![wide; 2000], vec![]).is_err());
+        let spot = |tier| Spot { kind: "chest".into(), place: "mill".into(), tier, pos: Pos::default() };
+        assert!(
+            Blocks::new(vec![], vec![], vec![spot(0)]).is_err() && Blocks::new(vec![], vec![], vec![spot(5)]).is_ok()
+        );
     }
 
     #[test]
