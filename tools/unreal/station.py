@@ -4,7 +4,7 @@
     station.py --engine "<folder of Unreal>" --work <empty folder> [--ref origin/main] [--steps compile,walk]
 
 Gets the version from git and calls the steps of its unreal/make.py: compile our C++, make levels and materials, run the
-tests, film the fixed walk. Everything lands in WORK/out/: result.json, one log per step, and the pictures in walk/.
+checks of tools/unreal-check, film the fixed walk. Everything lands in WORK/out/: result.json, one log per step, and the pictures in walk/.
 WORK/out/ holds the last run only. Nothing outside WORK is touched. A step that did not run is "not run", never "passed".
 FF_HOME is set to WORK, so make.py keeps its rules for a computer that belongs to somebody.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 REPOSITORY = "https://github.com/nicklasdiener009-debug/Gameof-the-year005.git"
 # Minutes per step of unreal/make.py, in order. A step that takes longer is stopped and counts as failed.
 # The last four may first wait 20 minutes for enough free memory.
-STEPS = {"space": 2, "models": 10, "library": 10, "compile": 80, "assets": 60, "test": 40, "walk": 50}
+STEPS = {"space": 2, "models": 10, "library": 10, "compile": 80, "assets": 60, "test": 55, "walk": 50}
 NEEDS = {"models": ("space",), "library": ("space",), "compile": ("space", "library"), "assets": ("models", "compile"),
          "test": ("compile", "assets"), "walk": ("compile", "assets")}
 
@@ -29,8 +29,11 @@ NEEDS = {"models": ("space",), "library": ("space",), "compile": ("space", "libr
 def commands(engine, code, out):
     """unreal/make.py knows the engine; the station only calls it."""
     make = [sys.executable, code / "unreal/make.py"]
-    return {name: [*make, name, f"--engine={engine}"] + ([f"--out={out / name}"] if name == "walk" else [])
-            for name in STEPS}
+    calls = {name: [*make, name, f"--engine={engine}"] for name in STEPS}
+    calls["walk"].append(f"--out={out / 'walk'}")
+    calls["test"] = [sys.executable, code / "tools/unreal-check/check.py", f"--project={code / 'unreal'}", f"--engine={engine}",
+                     f"--out={out / 'check'}"]
+    return calls
 
 
 def run(command, log, minutes, folder, home):
