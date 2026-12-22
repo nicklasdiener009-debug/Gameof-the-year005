@@ -16,7 +16,7 @@
 //! and says how many steps that took. {"check": true} also gives what happened so far.
 
 use ff_api::{PlayerCommand, PlayerId, SiteId, TeamId};
-use ff_base::{Rng, StateHash, STEPS_PER_TICK};
+use ff_base::{Rng, StateHash, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_client_core::{Client, Note, State};
 use ff_content::Content;
 use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
@@ -38,6 +38,9 @@ const STEP: Duration = Duration::from_micros(STEP_US);
 const MINUTE: u64 = 3600;
 /// Nobody waits longer than this for an answer or for coming back.
 const PATIENCE: u64 = 10 * MINUTE;
+
+/// A client gives up a copy that is a minute behind. Less a second, which it may be behind anyway.
+const TOO_OLD: u64 = 59 * TICKS_PER_SECOND;
 
 struct Seat {
     name: String,
@@ -74,7 +77,10 @@ struct Stage {
     /// After so many of them everything could be compared with what was there before.
     compared: u32,
     steps_lost: u64,
-    differences: u64,
+    /// Copies of the factory that differed, and those that were only too old to go on with:
+    /// after more than a minute without a line the client asks for a new one.
+    wrong: u64,
+    late: u64,
 }
 
 /// The usual limits count real seconds, and here many game seconds go into one.
@@ -153,7 +159,8 @@ impl Stage {
             kills: 0,
             compared: 0,
             steps_lost: 0,
-            differences: 0,
+            wrong: 0,
+            late: 0,
             content,
             map,
             folder,
@@ -231,7 +238,7 @@ impl Stage {
                 let away = 300 + self.rng.below(MINUTE);
                 let next = some(&mut self.rng, self.drop_every);
                 let seat = &mut self.seats[i];
-                self.differences += seat.client.take().map_or(0, |c| c.differences());
+                seat.client = None;
                 (seat.back_at, seat.crash_at, seat.lives) = (now + away, now + away + next, seat.lives + 1);
                 self.drops += 1;
             }
@@ -245,7 +252,15 @@ impl Stage {
             } else {
                 waiting = true;
             }
+            let copies = client.mirrors().iter().filter_map(|m| m.shown_tick).min();
+            let before = client.differences();
             client.update(STEP_US);
+            let more = client.differences() - before;
+            if copies.is_some_and(|oldest| oldest + TOO_OLD < now / STEPS_PER_TICK) {
+                self.late += more;
+            } else {
+                self.wrong += more;
+            }
             for note in client.notes() {
                 match note {
                     Note::Done { number } => seat.answers.push((number, None)),
@@ -404,9 +419,10 @@ impl Stage {
             let world = &self.server().game().world;
             let name = |i| self.content.item(i).map(|i| &i.id);
             let wrong: Vec<Value> = world.imbalance().iter().map(|(i, n)| json!([name(*i), n.to_string()])).collect();
-            let seen: u64 = self.seats.iter().filter_map(|s| s.client.as_ref()).map(Client::differences).sum();
-            return Ok(json!({"wrong items": wrong, "wrong copies": self.differences + seen, "drops": self.drops,
-                             "kills": self.kills, "compared": self.compared, "steps lost": self.steps_lost}));
+            return Ok(
+                json!({"wrong items": wrong, "wrong copies": self.wrong, "copies too old": self.late, "drops": self.drops,
+                             "kills": self.kills, "compared": self.compared, "steps lost": self.steps_lost}),
+            );
         }
         let i = self.seat(&ask["player"])?;
         if let Some(what) = ask["send"].as_str() {
