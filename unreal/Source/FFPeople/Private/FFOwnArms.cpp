@@ -1,0 +1,89 @@
+// The own player's arms, seen from their eyes. There only while the hands do something.
+#include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "FFInside.h"
+#include "FFLinkSubsystem.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+
+using namespace FFPerson;
+
+namespace
+{
+	/// The hands work this far below the middle of the picture, in degrees.
+	constexpr float HandsAt = 20.f;
+	/// Arms are drawn as if through this lens, whatever the player has set for the world, and so much smaller.
+	constexpr float Lens = 70.f;
+	constexpr float Smaller = 0.6f;
+	/// They hang behind a turning view by this at most, in degrees.
+	constexpr double MostLate = 3.0;
+	/// From the feet to the eyes, in centimetres. Farther away the camera shows something else than what the player sees.
+	constexpr double EyesNear = 350.0;
+}
+
+void AFFPeople::DrawArms(const FfFrame& Frame, float Time)
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	UCameraComponent* Camera = Pawn && Player->GetViewTarget() == Pawn ? Pawn->FindComponentByClass<UCameraComponent>() : nullptr;
+	const bool bOwnEyes = Camera && Frame.me.player >= 0 && FVector::Dist(Camera->GetComponentLocation(), FFPlace::Vector(Frame.me.feet)) < EyesNear;
+	const Work Now = bOwnEyes ? In->Doings.Own(Frame) : Work{};
+	const bool bBusy = Now.What != Does::Nothing || Now.bCarries;
+	const float Before = In->ArmsUp;
+	In->ArmsUp = bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
+	Arms->SetVisibility(In->ArmsUp > 0.f);
+	if (In->ArmsUp <= 0.f)
+	{
+		ArmsTool->SetVisibility(false);
+		return;
+	}
+	const FRotator View = Camera->GetComponentRotation();
+	if (Eyes != Camera || Arms->GetAttachParent() != Camera)
+	{
+		Eyes = Camera;
+		Arms->AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
+		Camera->SetEnableFirstPersonFieldOfView(true);
+		Camera->SetFirstPersonFieldOfView(Lens);
+		Camera->SetEnableFirstPersonScale(true);
+		Camera->SetFirstPersonScale(Smaller);
+	}
+	if (Before <= 0.f)
+	{
+		In->Late = View;
+		In->ArmsPose->Reset();
+	}
+
+	// The body stands still here: the camera moves with every step already, and the arms with it.
+	Seen What;
+	What.Seconds = Time;
+	What.What = Now.What;
+	What.For = Now.For;
+	What.bCarries = Now.bCarries;
+	In->ArmsPose->Step(What);
+	if (UFFPersonBody* Shown = Cast<UFFPersonBody>(Arms->GetAnimInstance()))
+	{
+		In->ArmsSuit.Fill(In->ArmsPose->Now, Shown->Bones);
+	}
+	ArmsTool->SetRelativeTransform(FFPersonSpace::To(In->ArmsPose->Tool()));
+	ArmsTool->SetVisibility(Hammer && In->ArmsPose->HasHammer());
+
+	// Work is done at the height of the belt, which nobody sees who looks ahead: the arms are lifted into the picture.
+	if (bBusy)
+	{
+		const float Lift = FMath::Max(0.f, In->Below[int32(Now.What == Does::Nothing ? Does::Carrying : Now.What)] - HandsAt);
+		In->ArmsLift = Before <= 0.f ? Lift : FMath::FInterpTo(In->ArmsLift, Lift, Time, 8.f);
+	}
+	FRotator Behind = (In->Late - View).GetNormalized();
+	const double Fade = FMath::Exp(-16.0 * Time);
+	Behind.Pitch = FMath::Clamp(Behind.Pitch * Fade, -MostLate, MostLate);
+	Behind.Yaw = FMath::Clamp(Behind.Yaw * Fade, -MostLate, MostLate);
+	In->Late = FRotator(View.Pitch + Behind.Pitch, View.Yaw + Behind.Yaw, 0.0);
+
+	// The eyes of this body lie in the camera, wherever the clip moves the head.
+	const FVector Eye = FFPersonSpace::To(In->ArmsPose->Now[In->Moves.KeyBone[Head]].P + EyesAt);
+	const FQuat Turn = FRotator(In->ArmsLift + Behind.Pitch, Behind.Yaw, 0.0).Quaternion() * FFPersonSpace::Facing(0.0);
+	const float Down = 35.f * (1.f - FMath::SmoothStep(0.f, 1.f, In->ArmsUp));
+	Arms->SetRelativeLocationAndRotation(-Turn.RotateVector(Eye) - FVector(0.0, 0.0, Down), Turn);
+}
