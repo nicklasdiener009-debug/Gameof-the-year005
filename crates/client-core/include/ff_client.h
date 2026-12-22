@@ -91,7 +91,10 @@ enum {
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
-    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
+                          * offer this to players before the server tells clients about parcels. */
 };
 
 /* What an exit of a sorter lets through. */
@@ -130,7 +133,7 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
-    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
 } FfWish;
 
@@ -338,12 +341,16 @@ typedef struct FfFrame {
 /* What a machine is doing, or the first thing that keeps it from working. */
 enum {
     FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
-    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3,
+    FF_NO_POWER = 4, /* it hangs on shafts, but no generator there can run */
+    FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
     FF_SLOWED = 7, /* works with `power` percent of what it needs: a warning that the pin will break */
     /* The shaft network was overloaded. All of it stands still until somebody puts its safety
      * pin back: FF_RESET_PIN at any of its generators or gearboxes, which say this too. */
     FF_PIN_BROKEN = 8,
-    FF_NO_EXIT = 9 /* something has arrived at a sorter that none of its exits is for */
+    FF_NO_EXIT = 9, /* something has arrived at a sorter that none of its exits is for */
+    FF_NOT_CONNECTED = 10, /* it needs power and no shaft leads to it */
+    FF_NO_FUEL = 11 /* a generator without anything to burn */
 };
 
 /* A machine, chest, splitter, merger or gearbox. */
@@ -426,7 +433,8 @@ typedef struct FfExit {
     size_t item_count;
 } FfExit;
 
-/* What a player can set at a machine or junction, and has set. Grows only at its end. */
+/* For the window of a machine or junction: what a player can set and has set, how it does, and
+ * its power network. Grows only at its end. */
 typedef struct FfSettings {
     uint32_t size;
     uint32_t on;
@@ -440,6 +448,14 @@ typedef struct FfSettings {
     uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
     const FfExit *exits; /* of a sorter */
     size_t exit_count;
+    int32_t about;    /* the item it waits for (FF_WAITS_FOR_INPUT), has no room for (FF_OUTPUT_FULL) or
+                       * has no exit for (FF_NO_EXIT): the first if there are several. Else -1 */
+    int32_t worked;   /* percent of the last minute that it was at work, at whatever speed. Counts anew
+                       * after a new recipe and when its site is sent again. -1: nothing to say */
+    /* The shaft network it hangs on, in watts; all 0 without one. */
+    uint64_t supply;  /* what the generators can give now */
+    uint64_t demand;  /* what the machines at work ask for; more than `supply`: all of them slow down */
+    uint64_t most;    /* if all its machines worked at once, each at the speed that is set */
 } FfSettings;
 
 typedef struct FfOnBelt {

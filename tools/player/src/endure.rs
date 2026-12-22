@@ -1,6 +1,9 @@
 //! Many days of a growing factory by the rules of the server, without a clock.
 //!
 //!     ff-endure [--grow DAYS] [--hold DAYS] [--players N] [--modules N]
+//!     ff-endure --serve SECONDS [--players N] [--modules N] [--bad-lines]
+//!
+//! With `--serve` the factory is built once and then measured on the real server, see `serve.rs`.
 //!
 //! For the first days every player builds more modules a day: a lodge, two benches, a chest and a
 //! horse mill, joined by belts and shafts. For the other days the factory keeps its size, while
@@ -53,6 +56,8 @@ const PEGS: usize = 2;
 const CHEST: usize = 3;
 const MILL: usize = 4;
 
+mod serve;
+
 type Done<T = ()> = Result<T, String>;
 
 fn content() -> Done<Content> {
@@ -93,7 +98,7 @@ fn corner(players: i32, modules: i32) -> (i32, i32) {
     (-WIDE * players / 2, -LONG * modules / 2)
 }
 
-/// Flat land with a grove for each module, four sites for each player and one start.
+/// Flat land with a grove for each module, four sites for each player and a start for each player.
 fn flat_map(c: &Content, players: i32, modules: i32) -> Done<Map> {
     let (wide, long) = (WIDE * players, LONG * modules);
     let side = (wide.max(long) + 2 * LONG) / TILE_MM + 1;
@@ -105,7 +110,7 @@ fn flat_map(c: &Content, players: i32, modules: i32) -> Done<Map> {
     pack.site_kinds = vec!["ore".into()];
     pack.sites =
         (0..players * 4).map(|n| site(n, x0 + n % players * w + w / 2, z0 + n / players * l + l / 2)).collect();
-    pack.starts = vec![0];
+    pack.starts = vec![0; players as usize];
     pack.resources = vec!["oak_log_grove".into()];
     pack.deposits = (0..players * modules)
         .map(|n| {
@@ -430,6 +435,15 @@ fn play() -> Done {
     }
     let mut crew =
         Crew { world, corner: corner(size.0, size.1), all, took: Duration::ZERO, worst: Duration::ZERO, events: 0 };
+    // With `--serve SECONDS` the factory is only built, and then played on the real server.
+    let seconds = count("--serve", 0)?;
+    if seconds > 0 {
+        for module in 0..modules as usize {
+            crew.build(module)?;
+        }
+        let bad_lines = words.iter().any(|w| w == "--bad-lines");
+        return serve::serve(crew.world, players as usize, seconds, bad_lines);
+    }
     for day in 1..=grow + hold {
         crew.day(day, if day <= grow { modules as usize } else { 0 })?;
     }
