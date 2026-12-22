@@ -1,6 +1,8 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Stack};
+use ff_api::{
+    BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Stack,
+};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
