@@ -80,6 +80,9 @@ wire_enum! {
         /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
         /// somebody, a horse or a belt is in the way of its leaf.
         34 SetDoor { entity: EntityId, shut: bool },
+        /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
+        /// that in.
+        35 Upgrade { entity: EntityId },
     }
 }
 

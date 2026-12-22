@@ -78,6 +78,11 @@ wire_enum! {
         13 Online { team: TeamId, online: bool },
         /// Of the exit `port` of a sorter. What already waits at that exit still goes out there.
         14 SetFilter { entity: EntityId, port: u8, filter: Filter },
+        /// The machine becomes one tier better. If that tier asks for a key part, it goes on
+        /// like before until the part is in.
+        15 Upgrade { entity: EntityId },
+        /// The key part of its tier goes in, or comes out: a player's or a thief's.
+        16 KeyPart { entity: EntityId, inside: bool },
     }
 }
 
