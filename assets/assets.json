@@ -259,6 +259,126 @@
    "author": "this project",
    "licence": "own",
    "changes": "none"
+  },
+  {
+   "path": "crates/sound/data/instruments/bell.wav",
+   "sha256": "c93009ed5a9c2ba41fafa091672ddc11a8b40e075187b6a225197922f0cfe2ce",
+   "size": 336044,
+   "pack": "repository",
+   "source": "crates/sound/source/instruments.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "crates/sound/data/instruments/dulcimer.wav",
+   "sha256": "05f482a851b30956df7a1aac8ed18a0b1747819fedb356b1db11b6e8cff98a74",
+   "size": 483882,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/fiddle.wav",
+   "sha256": "6d53fe25abec5ea774775c159bce3fcd868a88d5036cba238dc981e4692e1f64",
+   "size": 370712,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/frame_drum.wav",
+   "sha256": "d9feb7bc0c8d068f00e0af2e87f7c68735612e9def403582a82c701333499190",
+   "size": 43244,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/great_drum.wav",
+   "sha256": "4110a304dc761d87040466190474edb70dbffde7e9a7b1036adcb36dfbd2ff5b",
+   "size": 76844,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/lute.wav",
+   "sha256": "4a67361f7ba994bcb2ed80bebabd4fb2e43de37b189029b24c864a67343509c8",
+   "size": 950436,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/pipe.wav",
+   "sha256": "01d19ce3cb8733aec2c354f07a308669efb274ec769e04a118a86ae925be4ddf",
+   "size": 113784,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/psaltery.wav",
+   "sha256": "5c8905e8249477942e296daebd33ce2942ef1d2d5934aa38a3e0af050f059f38",
+   "size": 823718,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/recorder.wav",
+   "sha256": "dfae5faef00a5173eeaa09307bed6306f2774d875107a613fd5f99d3f2677886",
+   "size": 149408,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/strings.wav",
+   "sha256": "38151182a5da9cda6a8d913ca668ca4eddabd7fd847b0f9a1e2cb7bcd96ef4a1",
+   "size": 569492,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/viol.wav",
+   "sha256": "fa04951b9e0e42c6884fbf912daea67c41ef43158a8acc68eb593cab96740378",
+   "size": 426650,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+  },
+  {
+   "path": "crates/sound/data/instruments/voices.wav",
+   "sha256": "5be4fd0a34ee8d836e043a9b0a9297451670ccda51c3cdd3e1a2264f892c3ad2",
+   "size": 663792,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
   }
  ]
 }
