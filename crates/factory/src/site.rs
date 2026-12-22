@@ -333,6 +333,9 @@ impl Site {
                     self.end(content, *from, PortKind::Pipe, Some(Flow::Out))?,
                     self.end(content, *to, PortKind::Pipe, Some(Flow::In))?,
                 ];
+                if from == to {
+                    return Err(Refusal::WrongPort {});
+                }
                 // Two tanks with different liquids never get together.
                 if let (Some(a), Some(b)) = (self.stored(*from), self.stored(*to)) {
                     if a != b {

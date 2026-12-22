@@ -41,6 +41,8 @@ pub struct Main {
     pipes: Vec<EntityId>,
     /// Openings of machines, and whole tanks. In rising order unless `stale`.
     spots: Vec<PortRef>,
+    /// The lowest of them, also while `stale`.
+    first: Option<PortRef>,
     /// Node and what it does here, in the order of `spots`.
     members: Vec<(u32, Role)>,
     stale: bool,
@@ -100,9 +102,7 @@ impl Site {
         let main = self.main_of(end);
         let moved = main.and_then(|m| m.moved).filter(|m| m.1 > 0);
         PipeView {
-            network: main
-                .and_then(|m| if m.stale { m.spots.iter().min() } else { m.spots.first() })
-                .map_or(end.entity, |s| s.entity),
+            network: main.and_then(|m| m.first).map_or(end.entity, |s| s.entity),
             liquid: moved.map(|m| m.0).or(main.and_then(|m| m.stored)),
             litres: moved.map_or(0, |m| m.1),
         }
@@ -123,12 +123,14 @@ impl Site {
                 gone.spots.iter().for_each(|s| _ = self.mains_at.insert(*s, large));
                 self.mains[large].spots.extend(gone.spots);
                 self.mains[large].pipes.extend(gone.pipes);
+                self.mains[large].first = self.mains[large].first.into_iter().chain(gone.first).min();
                 large
             }
         };
         for spot in ends {
             if self.mains_at.insert(spot, k).is_none() {
                 self.mains[k].spots.push(spot);
+                self.mains[k].first = Some(self.mains[k].first.map_or(spot, |f| f.min(spot)));
             }
         }
         self.mains[k].pipes.push(pipe);
@@ -181,7 +183,7 @@ impl Site {
                 self.mains[k].members = self.members(content, &spots);
                 (self.mains[k].spots, self.mains[k].stale) = (spots, false);
             }
-            if let Some(first) = self.mains[k].spots.first() {
+            if let Some(first) = &self.mains[k].first {
                 if u64::from(first.entity.0) % TICKS_PER_SECOND == phase {
                     due.push((*first, k));
                 }
@@ -219,14 +221,18 @@ impl Site {
             return Some(stored);
         }
         let any_tank = members.iter().any(|m| matches!(&self.nodes[m.0].what, What::Tank(t) if t.litres > 0));
+        // Asked once for each liquid: thousands may make what nobody needs.
+        let mut useless: Vec<ItemId> = vec![];
         for (n, role) in members {
             let Role::Out { slot, of } = role else { continue };
-            let ready: Vec<ItemId> = self.made(*n, *slot, *of).filter(|p| p.have > 0).map(|p| p.item).collect();
+            let ready = self.made(*n, *slot, *of).filter(|p| p.have > 0 && !useless.contains(&p.item));
+            let ready: Vec<ItemId> = ready.map(|p| p.item).collect();
             for item in ready {
                 let mut takers = members.iter().filter(|m| m.1 == Role::In);
                 if any_tank || takers.any(|m| self.used(m.0, item).is_some_and(|p| lacks(p) > 0)) {
                     return Some(item);
                 }
+                useless.push(item);
             }
         }
         None

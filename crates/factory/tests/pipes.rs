@@ -397,6 +397,12 @@ fn a_cross_sends_water_several_ways() {
     assert_eq!(l.pipe(50, (10, 2), (11, 0)), Err(Refusal::PortTaken {}));
     // With nobody who wants more, the water waits in the intake.
     l.run(20 * 1200);
+    let full = |l: &Lab| [1, 30, 31, 32].map(|e| l.count(e, "water"));
+    let before = full(&l);
+    l.run(1200);
+    assert!(before[0] > 0);
+    assert_eq!(full(&l), before);
+    assert_eq!(l.pipe(50, (10, 2), (10, 2)), Err(Refusal::WrongPort {}));
     assert_conserved(&l.f, "crosses");
 
     // A save holds the crosses, and the half that is cut off gets no more.
@@ -404,12 +410,26 @@ fn a_cross_sends_water_several_ways() {
     let mut again = Factory::new(&l.c, 1);
     again.read_site(&l.c, SiteId(0), &mut Reader::new(&saved)).unwrap();
     assert_eq!(bytes(&again, 0), saved);
+    again.tick(&l.c);
+    l.run(1);
+    assert_eq!(bytes(&again, 0), bytes(&l.f, 0));
     l.change(SiteChange::Remove { entity: EntityId(21) });
     let views = [40, 41, 42].map(|p| l.f.pipe_view(EntityId(p)).unwrap().network);
     assert!(views[0] != views[1] && views[1] == views[2], "{views:?}");
+    // New vats on both sides: one gets water, the other none.
+    for (vat, cross) in [(33, (10, 2)), (34, (11, 3))] {
+        l.machine(vat, "boiling_vat");
+        l.recipe(vat, &boil.id).unwrap();
+        let to = into(&l, vat, "boiling_vat");
+        l.pipe(vat + 10, cross, to).unwrap();
+    }
+    l.run(1200);
+    assert!(l.count(33, "water") > 0);
+    assert_eq!(l.count(34, "water"), 0);
+    assert_conserved(&l.f, "cut off");
 }
 
-/// Liquids of two makers meet at a cross. One flows, the other waits: they never mix.
+/// Liquids of two makers meet at a cross before a cistern. One flows, the other waits.
 #[test]
 fn two_liquids_never_mix_in_a_cross() {
     let mut l = Lab::new();

@@ -541,6 +541,7 @@ impl Slow {
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe)
                     && self.is_open(*from, PortKind::Pipe, Some(Flow::Out))
                     && self.is_open(*to, PortKind::Pipe, Some(Flow::In))
+                    && from != to
                     && self.stored(*from).zip(self.stored(*to)).is_none_or(|(a, b)| a == b)
             }
             SiteChange::Remove { entity } => {
