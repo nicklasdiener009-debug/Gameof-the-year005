@@ -183,13 +183,32 @@ def dyer(seed, kind, stalks=7):
     return h.done()
 
 
+def pool(seed, rings=5, round_=30):
+    """A pool of tar about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
+    rng = np.random.default_rng(seed)
+    a = np.arange(round_) * 2 * np.pi / round_
+    edge = 1 + sum(much * np.cos(k * a + rng.uniform(0, 6.3)) for k, much in ((2, .24), (3, .13), (5, .06)))
+    t = np.linspace(0, 1, rings + 1)[1:]
+    up = .030 - .075 * t ** 5
+    ring = np.stack([np.cos(a) * edge, np.zeros(round_), np.sin(a) * edge], 1)
+    p = np.concatenate([[[0, .03, 0]], *(ring * far + [0, high, 0] for far, high in zip(t, up))])
+    here, next_ = np.arange(round_), (np.arange(round_) + 1) % round_
+    tri = [np.stack([here * 0, 1 + next_, 1 + here], 1)]
+    for k in range(rings - 1):
+        one, two = 1 + k * round_, 1 + (k + 1) * round_
+        tri += [np.stack([one + here, one + next_, two + here], 1), np.stack([one + next_, two + next_, two + here], 1)]
+    n = trees.unit(np.concatenate([[[0, 1, 0]], *(ring * [1, 0, 1] * .30 * far ** 4 + [0, 1, 0] for far in t)]))
+    return {"Tar": dict(p=p, n=n, uv=p[:, [0, 2]], i=np.concatenate(tri), c=np.ones((len(p), 4)))}
+
+
 OWN = {
     "reed_1": lambda: reed(3), "reed_2": lambda: reed(4, 2, 58, 1.45), "heather_1": lambda: heather(5), "heather_2": lambda: heather(6, 105, .5),
     "weld": lambda: dyer(7, WELD), "woad": lambda: dyer(8, WOAD), "madder": lambda: dyer(9, MADDER),
+    "tar_1": lambda: pool(21), "tar_2": lambda: pool(22),
 }
 
-# The old trunk lies on three points of its own shape at this lean, and is let in by as much.
-LIES = (.714, .114, .30)
+# The old trunk lies on three points of its own shape at this roll and this rise.
+LIES = (.714, .114)
 
 SMALL_ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
 # For each plant of FFGrowth.h its shapes. What isn't made here comes from a scan or from trees.py.
@@ -198,16 +217,16 @@ SHAPES = {
     "nettle": ["nettle_plant_tall_a", "nettle_plant_tall_b", "nettle_plant_medium_a"], "celandine": [f"celandine_01_{k}" for k in "abcde"],
     "blossom": ["weld", "woad", "weld", "madder"], "heather": ["heather_1", "heather_2"], "reed": ["reed_1", "reed_2"], "shrub": ["shrub_02_a", "shrub_02_c", "shrub_02_d"],
     "sapling": ["fir_2_far1"], "pebble": SMALL_ROCKS, "rock": SMALL_ROCKS, "crag": [f"rock_moss_set_01_rock{k:02}" for k in range(1, 7)],
-    "branches": [f"dry_branches_medium_01_{k}" for k in "abc"], "log": ["log"], "stump": ["tree_stump_01"],
+    "branches": [f"dry_branches_medium_01_{k}" for k in "abc"], "log": ["log"], "tar": ["tar_1", "tar_2"], "stump": ["tree_stump_01"],
 }
 
 
 def log(part):
     """The fallen trunk as it comes to rest, so that it only has to follow the slope."""
     p, n, uv, i = part
-    (a, b), (c, d) = ((np.cos(t), np.sin(t)) for t in LIES[:2])
-    # About north, then about east; as patch.py lays it.
-    turn = np.array([[1, 0, 0], [0, a, b], [0, -b, a]]) @ np.array([[c, -d, 0], [d, c, 0], [0, 0, 1]])
+    (roll, up), (long, rise) = ((np.cos(t), np.sin(t)) for t in LIES[:2])
+    # First along its length, about north; then it rolls about east; as patch.py lays it.
+    turn = np.array([[roll, -up, 0], [up, roll, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, long, -rise], [0, rise, long]])
     p, n = p @ turn.T, n @ turn.T
     low = np.sort(p[:, 1])[len(p) // 200]
     return {"Scan": dict(p=p - [p[:, 0].mean(), low + .10, p[:, 2].mean()], n=n, uv=uv, i=i, c=np.ones((len(p), 4)))}

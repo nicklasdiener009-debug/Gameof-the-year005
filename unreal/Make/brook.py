@@ -192,6 +192,18 @@ def soil(names):
     return g.done()
 
 
+def tar():
+    """Black and thick, with a skin that mirrors the sky."""
+    g = Graph("M_Tar", TO)
+    for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
+        g.owner.set_editor_property(use, True)
+    colour, rough, mirrors = numbers.TAR
+    g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 1)), "BASE_COLOR")
+    g.end(g.node("Constant", r=rough), "ROUGHNESS")
+    g.end(g.node("Constant", r=mirrors), "SPECULAR")
+    return g.done()
+
+
 def water():
     g = Graph("M_BrookWater", TO)
     m = g.owner
@@ -281,9 +293,11 @@ def make():
         if kind not in parents:
             parents[kind] = scan(kind, got, plant, kind == "M_Plant")
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
-    looks["Bark"] = variant("MI_Bark", TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK, 1)}, pictures=pictures(about["bark"]))
+    for part, name in about["bark"].items():
+        looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=pictures(name))
+    looks["Tar"] = tar()
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
-    for part, name in {"Leaf": "M_OakLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
+    for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
     looks["Guild"] = stone(pictures(about["stone"]), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
     ground, looks["Water"] = soil(about["soil"]), water()
@@ -298,7 +312,7 @@ def make():
         mesh = shapes[name] = shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name))
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():

@@ -1,12 +1,14 @@
 # The game in Unreal
 
-Unreal 5.9. It draws the world and takes input; every rule is in the Rust library (`crates/client-core`).
+Unreal 5.9. It draws the world and takes input; every rule is in the Rust library (`crates/client-lib`).
 **State: written as text, not compiled yet.**
 
     python3 unreal/make.py            # models, library, compile, assets
     python3 unreal/make.py play
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
-    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land
+    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,
+                                                # --script=unreal/Data/factory.json for a running factory that stands there from the beginning
+    python3 unreal/make.py duel --out=FOLDER    # two fighters fight the recorded duel (Data/duel.txt); needs the pack `fighters`
 
 `make.py` says what each step does. Tests without Unreal: `python3 -m unittest -q test_make` in `unreal/Make`.
 
@@ -29,6 +31,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 | `FFFactory` | Machines, belts and goods |
 | `FFWorld`, `FFWorldEditor` | Land, trees, water |
 | `FFMenus` | Screens and the display during play |
+| `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
 | `FFCombat` | Fighting |
 | `FFTests` | Tests named `FactoryFighter.*` |
 
