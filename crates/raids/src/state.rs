@@ -60,6 +60,24 @@ pub enum Outcome {
         raid: RaidId,
         player: PlayerId,
     },
+    /// This defence tool is out of order until then.
+    ToolBeaten {
+        raid: RaidId,
+        player: PlayerId,
+        tool: EntityId,
+        until: u64,
+    },
+    /// What this raider pulled at was a false heart. There is nothing in their hands.
+    WasFalse {
+        raid: RaidId,
+        player: PlayerId,
+        machine: EntityId,
+    },
+    /// The homing stone took this visitor home, alive and with an empty sack.
+    WentHome {
+        raid: RaidId,
+        player: PlayerId,
+    },
     /// Nobody was found for this team, or the lobby never answered.
     NoRaid {
         team: TeamId,
@@ -122,13 +140,20 @@ wire_struct! {
 }
 
 wire_struct! {
+    /// `part` is missing when the machine is a false heart.
     #[derive(Copy)]
-    pub struct Pull { pub machine: EntityId, pub part: KeyPart, pub done: u64 }
+    pub struct Pull { pub machine: EntityId, pub part: Option<KeyPart>, pub done: u64 }
 }
 
 wire_struct! {
     #[derive(Copy)]
     pub struct LastBlow { pub wall: EntityId, pub at: u64 }
+}
+
+wire_struct! {
+    /// Busy with a defence tool. `lasts`: how long it is out of order, or until the end.
+    #[derive(Copy)]
+    pub struct Work { pub on: EntityId, pub done: u64, pub lasts: Option<u64> }
 }
 
 wire_struct! {
@@ -139,6 +164,9 @@ wire_struct! {
         pub gone: Option<u64>,
         pub pull: Option<Pull>,
         pub blow: Option<LastBlow>,
+        pub beating: Option<Work>,
+        /// When the homing stone brings them home.
+        pub homing: Option<u64>,
     }
 }
 
@@ -153,7 +181,7 @@ wire_enum! {
 wire_struct! {
     /// A part that is out of its machine and not yet out of the world.
     #[derive(Copy)]
-    pub struct Loose { pub part: KeyPart, pub machine: EntityId, pub at: At }
+    pub struct Loose { pub part: KeyPart, pub machine: EntityId, pub pulled: u64, pub at: At }
 }
 
 wire_struct! {
@@ -192,8 +220,33 @@ wire_struct! {
         pub walls: BTreeMap<EntityId, u64>,
         pub broken: BTreeSet<EntityId>,
         pub loose: Option<Loose>,
+        /// Defence tools that raiders have beaten, and until when.
+        pub beaten: BTreeMap<EntityId, u64>,
+        /// When each alarm last went off.
+        pub rang: BTreeMap<EntityId, u64>,
+        /// The raiders' homing stone is used up for this raid.
+        pub homed: bool,
         /// A key part may still leave during this raid.
         pub may_lose: bool,
+    }
+}
+
+impl Visitor {
+    /// Whatever the hands were busy with is broken off.
+    pub fn stop(&mut self) {
+        self.pull = None;
+        self.beating = None;
+        self.homing = None;
+    }
+}
+
+impl Raid {
+    /// Who has the loose key part in their hands.
+    pub fn carrier(&self) -> Option<PlayerId> {
+        match self.loose?.at {
+            At::Hands { player } => Some(player),
+            At::Ground { .. } => None,
+        }
     }
 }
 
@@ -267,6 +320,8 @@ impl Raids {
                 && raid.counted_to <= now
                 && raid.present <= LONGEST_RAID
                 && raid.skipped <= LONGEST_RAID
+                && raid.rang.values().all(|at| *at <= now)
+                && raid.beaten.values().all(|until| *until <= raid.ends)
                 && raid.broken.iter().all(|w| raid.walls.contains_key(w))
                 && (raided || (raid.visitors.is_empty() && raid.loose.is_none() && raid.walls.is_empty()))
                 && (!raided || raid.went.is_empty())

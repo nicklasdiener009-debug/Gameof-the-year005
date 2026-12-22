@@ -25,6 +25,8 @@
 
 2,000 fights per number, margin at most ±2.2 points.
 
+**Correction, measured in the game's own fight code:** there a guard counts when it held at any moment of the extra time, not only at its end. That is the better rule, because nobody should be hit for lowering the guard right after a block. But it makes the extra time worth more, and half of the difference is then too much: an honest 100 or 200 ms wins only 39 and 34% there, and 40% in this model with that rule. A share of 10 to 15% is being measured. The table and the text below hold for the older rule.
+
 **A faked delay wins nothing any more.** Before, it won 60%: whoever pretends to see late gets more time to react, and at 450 ms to contact a little time decides fights. Two changes together cure it. Longer strikes alone were not enough: weak fighters still won 62% by faking, and fists 75%. Strikes take 50 ms longer (fists 85), so extra time is worth little. And half of what a faker claims goes to the other one. Tried for five skills, three weapons and six ways to fight (`node cheat.mjs`, results in `cheat.txt`): faking wins 47 to 52% against the same kind of fighter. A fighter with a trick wins no more than 2 points extra by faking.
 
 The price is small. Players with a really slow connection win 45 to 53% with sword and axe, 44 to 45% with fists or when both are very good.

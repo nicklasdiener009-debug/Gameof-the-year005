@@ -49,6 +49,8 @@
 | Dogs, homing stone | add nothing measurable to a bell | marrow bone; any hit breaks the stone |
 | All nine | 8% | 17% |
 
+The model draws a chance for each tool. In the game there are no dice: each tool has a fixed reach and one thing that beats it (`docs/decisions/raids.md`), so these percentages are only a first guess.
+
 The bell, tower, dogs, portcullis, clockwork guard and false part had **no counter in the design**, so I invented the ones above. **A site should hold at most three defence tools**, or late raids die out. The grappling hook is not simulated: let it carry one person in, but never a key part out.
 
 ## 2. Walls (for the content data)

@@ -1,6 +1,6 @@
 # Handover: raiding and defence
 
-**Done:** the rules and their models (`docs/prototypes/combat-raiding/`), and `crates/raids`: signing up, opening and closing a raid, crossing, breaking walls, what walls eat, pulling out a key part, dropping, saving and carrying it out, protection, the bonus for going out. Its commands and events are in `crates/api`, its numbers in `content/data/balance/raids.json`. The crate is tested by itself; the game does not call it yet.
+**Done:** the rules and their models (`docs/prototypes/combat-raiding/`), and `crates/raids`: signing up, opening and closing a raid, crossing, breaking walls, what walls eat, pulling out a key part, dropping, saving and carrying it out, protection, the bonus for going out, alarms and defence tools. Its commands and events are in `crates/api`, its numbers in `content/data/balance/raids.json`. The crate is tested by itself; the game does not call it yet.
 
 **Needed before players can raid**
 - The world: asks this crate, checks reach, carries out every `Outcome`. A key part that comes back to a machine that is gone or full goes into the team's parcel.
@@ -14,10 +14,16 @@
 - `fill_sack` only knows a value. The world never lets a key part into a sack.
 - Goods in a sack go into the raided team's parcel when the raider is sent home (`SentHome`: died, gone too long, or the raid is over). Only `leave` takes them out.
 - `Outcome::Attacked` goes to the raider's home world over the line between the servers, which calls `attacked_there`. It has to arrive before that raid ends at home; sending it twice does no harm.
+- Alarms: the world calls `notice` when a raider walks through a wire, strikes a wall, or is within reach of geese or a mirror tower with nothing solid between. What comes back goes to the raided team; `across` also over the home line.
+- `beat`, `go_home`, `steal` and `steal_false` only start something. A step of the raider calls `stop_pulling`; a hit calls `hit`. The item for `beat` is taken at the start and only after the crate said yes.
+- A false heart looks like a real machine to clients, in what they see and in every answer, until `WasFalse` or a touchstone.
+- `WentHome`: the visitor is alive, their sack goes to the raided team's parcel, their trip ends as with `leave`.
+- A clockwork guard fights only while `works` says so. Dogs run after `scent`.
 - `disconnected` of the old connection comes before `connected` of the new one.
 
 **Open**
-- Alarms and the other defence tools: only their limit per site is here.
+- Alarms and defence tools need their commands and events in `crates/api`: beat a tool, use the homing stone, alarm rang.
+- How dogs and the clockwork guard move and fight.
 - The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
-- Fights: feints don't pay, and always striking from one side isn't punished. The cure for faked delay is proven in the model only.
+- Fights: feints don't pay, and always striking from one side isn't punished. The share of extra time for the faster fighter is being tuned in the game's fight code.
 - Fights of several people and carried-over wounds are guesses in the raid model.

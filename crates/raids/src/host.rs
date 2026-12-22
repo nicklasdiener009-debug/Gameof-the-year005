@@ -1,5 +1,5 @@
 use crate::state::{At, Away, LastBlow, Loose, Pull, Raid, Visitor};
-use crate::{KeyPart, Outcome, People, RaidId, Raids, Rules, Side};
+use crate::{KeyPart, Outcome, People, RaidId, Raids, Rules, Side, Standing, Tool};
 use ff_api::{EntityId, PlayerId, Refusal, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
 
@@ -22,7 +22,7 @@ pub struct Blow {
     pub breaks: bool,
 }
 
-fn since(now: u64, then: Option<u64>, wait: u64) -> bool {
+pub(crate) fn since(now: u64, then: Option<u64>, wait: u64) -> bool {
     then.is_none_or(|t| now >= t.saturating_add(wait))
 }
 
@@ -86,7 +86,7 @@ impl Raids {
         match self.visitor(player) {
             Some((_, v)) => {
                 v.hit = Some(now);
-                v.pull = None;
+                v.stop();
             }
             None => self.people.entry(player).or_default().hit = Some(now),
         }
@@ -109,7 +109,7 @@ impl Raids {
     }
 
     /// The raid this player is on as a visitor, while connected.
-    fn raider(&mut self, now: u64, player: PlayerId) -> Result<(RaidId, &mut Raid), Refusal> {
+    pub(crate) fn raider(&mut self, now: u64, player: PlayerId) -> Result<(RaidId, &mut Raid), Refusal> {
         let (id, raid) =
             self.raids.iter_mut().find(|(_, r)| r.visitors.contains_key(&player)).ok_or(Refusal::NotPossibleHere {})?;
         if now >= raid.ends || raid.visitors[&player].gone.is_some() {
@@ -158,7 +158,7 @@ impl Raids {
             return Err(Refusal::Busy {});
         }
         me.blow = Some(LastBlow { wall, at: now });
-        me.pull = None;
+        me.stop();
         let blows = raid.blows.entry(player).or_default();
         *blows = blows.saturating_add(1);
         // Two seconds, because everybody strikes once a second and rarely at the same moment.
@@ -206,7 +206,43 @@ impl Raids {
             return Err(Refusal::NotYours {});
         }
         let part = part.ok_or(Refusal::NoSuchThing {})?;
-        if u64::from(part.tier) < rules.steal_tier || !raid.may_lose {
+        if u64::from(part.tier) < rules.steal_tier {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.pull(rules, now, player, machine, Some(part), pull_pct)
+    }
+
+    /// The same at a false heart. Nothing may tell the raider before the time is over, so
+    /// every refusal is the one that a real machine would give.
+    pub fn steal_false(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        heart: Standing,
+        pull_pct: u16,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if raid.team != heart.owner {
+            return Err(Refusal::NotYours {});
+        }
+        if heart.tool != (Tool::FalseHeart {}) || !raid.works(now, heart.id) {
+            return Err(Refusal::NoSuchThing {});
+        }
+        self.pull(rules, now, player, heart.id, None, pull_pct)
+    }
+
+    fn pull(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        machine: EntityId,
+        part: Option<KeyPart>,
+        pull_pct: u16,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if !raid.may_lose {
             return Err(Refusal::NotPossibleHere {});
         }
         if raid.loose.is_some() {
@@ -217,6 +253,7 @@ impl Raids {
             return Err(Refusal::Busy {});
         }
         let time = rules.pull * u64::from(pull_pct).max(rules.pull_least_pct) / 100;
+        me.stop();
         me.pull = Some(Pull { machine, part, done: now.saturating_add(time.max(1)) });
         Ok(())
     }
@@ -224,7 +261,7 @@ impl Raids {
     /// The raider moved away or let go.
     pub fn stop_pulling(&mut self, player: PlayerId) {
         if let Some((_, v)) = self.visitor(player) {
-            v.pull = None;
+            v.stop();
         }
     }
 
@@ -247,7 +284,7 @@ impl Raids {
         let had = raid.sacks.get(&player).copied().unwrap_or(0);
         let sum = had.checked_add(value).filter(|s| *s <= limit).ok_or(Refusal::NoRoom {})?;
         raid.sacks.insert(player, sum);
-        raid.visitors.get_mut(&player).expect("raider() found it").pull = None;
+        raid.visitors.get_mut(&player).expect("raider() found it").stop();
         Ok(())
     }
 
@@ -270,7 +307,7 @@ impl Raids {
         }
         loose.at = At::Hands { player };
         let part = loose.part;
-        raid.visitors.get_mut(&player).expect("raider() found it").pull = None;
+        raid.visitors.get_mut(&player).expect("raider() found it").stop();
         Ok(part)
     }
 
@@ -317,7 +354,7 @@ impl Raids {
         let dropped = raid.let_go(*id, now, player, pos);
         let v = raid.visitors.get_mut(&player)?;
         v.gone.get_or_insert(now);
-        v.pull = None;
+        v.stop();
         dropped
     }
 
@@ -452,15 +489,21 @@ impl Raid {
         }
         done.sort_unstable_by_key(|(at, player, _)| (*at, *player));
         for (_, player, Pull { machine, part, .. }) in done {
+            let Some(part) = part else {
+                self.beaten.insert(machine, self.ends);
+                out.push(Outcome::WasFalse { raid: id, player, machine });
+                continue;
+            };
             if self.may_lose && self.loose.is_none() && part_in(machine) == Some(part) {
-                self.loose = Some(Loose { part, machine, at: At::Hands { player } });
-                self.visitors.values_mut().for_each(|v| v.pull = None);
+                self.loose = Some(Loose { part, machine, pulled: now, at: At::Hands { player } });
+                self.visitors.values_mut().for_each(|v| v.stop());
                 out.push(Outcome::PartPulled { raid: id, player, machine, part });
                 if self.attacked.insert(player) {
                     out.push(Outcome::Attacked { raid: id, player });
                 }
             }
         }
+        self.beat_tools(id, now, out);
         // Enough blows, or half a sack: whoever did that was not just standing outside.
         let sack = rules.sack_value[usize::from(self.stage.clamp(1, 5)) - 1];
         let blows = self.blows.iter().filter(|(_, n)| **n >= rules.base_blows).map(|(p, _)| *p);

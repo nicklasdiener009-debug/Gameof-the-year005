@@ -59,6 +59,17 @@ pub struct Rules {
     pub upkeep_points: [(u64, u64); 8],
     pub part_points: [u64; 3],
     pub tools_per_site: u64,
+    /// An alarm that went off is quiet for this long.
+    pub alarm_again: u64,
+    /// How long it takes to beat a defence tool.
+    pub beat: u64,
+    pub smoke: u64,
+    pub bait: u64,
+    pub portcullis: u64,
+    pub homing: u64,
+    pub geese_mm: u64,
+    pub geese_soft_mm: u64,
+    pub mirror_mm: u64,
 }
 
 /// Longest time a number may stand for: ten years. With this and `MOST`, no sum can overflow.
@@ -132,6 +143,15 @@ impl Rules {
             upkeep_points,
             part_points: list(|i| get(&format!("part_points_tier_{}", i + 2)))?,
             tools_per_site: get("tools_per_site")?,
+            alarm_again: time("alarm_again_seconds")?,
+            beat: time("beat_tool_seconds")?,
+            smoke: time("smoke_seconds")?,
+            bait: time("bait_seconds")?,
+            portcullis: time("portcullis_seconds")?,
+            homing: time("homing_seconds")?,
+            geese_mm: some("geese_metres")? * 1000,
+            geese_soft_mm: get("geese_soft_metres")? * 1000,
+            mirror_mm: some("mirror_metres")? * 1000,
         };
         if rules.length > LONGEST_RAID {
             return Err("raid_length_seconds".into());
