@@ -18,6 +18,22 @@ struct FFFWish
 	bool bSprint = false;
 };
 
+/// How the player likes to look around. Kept on this computer.
+struct FFPLAYER_API FFFLooking
+{
+	/// Degrees from left to right.
+	double View = 94.0;
+	/// Percent.
+	double Mouse = 100.0;
+	bool bUpsideDown = false;
+
+	void Load();
+	void Keep() const;
+};
+
+/// A key asks for a screen of the menus, by its name.
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
+
 /// Turns input into wishes and puts the eyes where the Rust library says they are.
 ///
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
@@ -42,6 +58,12 @@ public:
 	void SetInControl(bool bNow);
 	bool IsInControl() const { return bInControl; }
 
+	/// Uses it from now on and keeps it.
+	void SetLooking(const FFFLooking& New);
+	const FFFLooking& HowLooking() const { return Looking; }
+
+	FFFOnScreenWanted OnScreenWanted;
+
 	/// One line of help, for the menus to draw.
 	FString Hint;
 	/// How far taking away has come: 0 to 1.
@@ -53,6 +75,7 @@ private:
 	void PutEyes(const FVector& Place, const FRotator& Way);
 	UFFLinkSubsystem* Link() const;
 
+	FFFLooking Looking;
 	double ViewYaw = 0.0;
 	double ViewPitch = 0.0;
 	bool bInControl = true;
