@@ -1,0 +1,581 @@
+/* The client core for engines that don't speak Rust. See docs/plan/INTERFACES.md section 6.
+ *
+ * Once a frame: ff_send what the player wants, ff_update with the time that has passed,
+ * then read ff_frame, and ff_near for the factories around the camera. ff_look and ff_click
+ * build. ff_land, ff_tile and ff_catalogue are for the start. README.md shows a frame.
+ * Nothing here waits for the network, and nothing calls back.
+ *
+ * Rules:
+ * - A handle is used by one thread at a time.
+ * - What you pass in is only read during the call. You never free anything of ours, and
+ *   we never keep or free anything of yours.
+ * - Pointers in a frame are valid until the next ff_update or ff_close of that handle.
+ *   Other functions that give tables say how long theirs are valid.
+ * - Handles may be NULL: then nothing happens, and the answer is 0, NULL or FF_BAD_CALL.
+ * - Places are x east, y up, z north. Turns go clockwise from north.
+ * - Texts are UTF-8 and end with a zero.
+ * - Structs that begin with `size` can grow at their end. In those you pass in, set it to
+ *   sizeof before the call; what an older header doesn't have counts as 0.
+ *   All others change only together with FF_CLIENT_VERSION.
+ */
+#ifndef FF_CLIENT_H
+#define FF_CLIENT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define FF_CLIENT_VERSION 1
+
+typedef struct FfClient FfClient;
+
+/* How to start. Without an address it is played alone: everything is unlocked, and the bag
+ * never gets empty. */
+typedef struct FfOpen {
+    uint32_t size;
+    uint32_t team;
+    const char *address; /* "host:port#fingerprint", as the server prints it, or NULL */
+    const char *name;    /* of the player */
+    const char *token;   /* a secret of at least 16 letters that proves who the player is; keep it */
+    const uint8_t *map; /* the bytes of a map pack, the same as the server's; only read during
+                         * ff_open. NULL for a small made-up land */
+    size_t map_size;
+} FfOpen;
+
+/* A place in millimetres, exactly as in the simulation. */
+typedef struct FfPos { int32_t x, y, z; } FfPos;
+/* A place to draw at, in metres. */
+typedef struct FfPoint { double x, y, z; } FfPoint;
+typedef struct FfPort { uint32_t entity; uint32_t port; } FfPort;
+/* item is -1 for an empty slot. */
+typedef struct FfStack { int32_t item; uint32_t amount; } FfStack;
+
+/* What a number stands for. Numbers are the same for everybody with the same content. */
+enum {
+    FF_ITEM = 1, FF_RECIPE = 2, FF_MACHINE = 3, FF_TRANSPORT = 4, FF_STRUCTURE = 5, FF_RESOURCE = 6, FF_STAGE = 7,
+    FF_UNLOCK = 8
+};
+
+/* What a player can wish. In brackets: the fields of FfWish that count. */
+enum {
+    FF_MOVE = 1,         /* right, forward, turn, jump, sprint; holds until the next one */
+    FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters */
+    FF_PLACE_LINE = 3,   /* id (transport), from, to, via, via_count */
+    FF_REMOVE = 4,       /* entity */
+    FF_SET_RECIPE = 5,   /* entity, id (recipe, or -1 for none) */
+    FF_SET_SWITCH = 6,   /* entity, on */
+    FF_TAKE = 7,         /* entity, id (item), amount */
+    FF_PUT = 8,          /* entity, id (item), amount */
+    FF_MINE = 9,         /* id (ore place) */
+    FF_CRAFT = 10,       /* id (recipe), amount */
+    FF_GIVE_FOR_UNLOCK = 11, /* id (unlock), item, amount */
+    FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
+    FF_SELL = 13,        /* entity (a market hall), id (item), amount */
+    FF_BUY = 14,         /* entity (a market hall), id (item), amount */
+    FF_STOP_CRAFTING = 15 /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
+};
+
+typedef struct FfWish {
+    uint32_t size;
+    uint32_t what;
+    int32_t right, forward; /* -127 to 127 */
+    uint32_t turn;          /* 1/65536 of a turn for FF_MOVE, 0 to 3 for FF_PLACE */
+    uint32_t jump, sprint, on; /* 0 or 1 */
+    uint32_t entity;
+    uint32_t list;
+    int32_t id;
+    uint32_t amount;
+    FfPos pos;
+    FfPort from, to;
+    const FfPos *via; /* may be NULL when via_count is 0 */
+    size_t via_count;
+    int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+} FfWish;
+
+/* Answers of ff_can and ff_machine, FfNote.why and FfLook.why. */
+enum {
+    FF_OK = 0,
+    FF_NO_SUCH_THING = 1, FF_TOO_FAR = 2, FF_NOT_YOURS = 3, FF_NOT_UNLOCKED = 4, FF_NOT_ENOUGH_ITEMS = 5,
+    FF_NO_ROOM = 6, FF_BLOCKED = 7, FF_PORT_TAKEN = 8, FF_WRONG_PORT = 9, FF_TOO_LONG = 10, FF_TOO_STEEP = 11,
+    FF_ACROSS_SITES = 12, FF_NOT_POSSIBLE_HERE = 13, FF_BUSY = 14, FF_NOT_IN_GAME = 15, FF_INVALID = 16,
+    FF_TURNS_BACK = 100, /* only FfLook: the line would run back over itself */
+    FF_BAD_CALL = -1 /* a NULL handle, a wrong size, or a mistake inside the library */
+};
+
+/* FF_PLAYING: body, bag and what is near have arrived. */
+enum { FF_CONNECTING = 0, FF_PLAYING = 1, FF_ENDED = 2 };
+/* FfBody.moving is a sum of these. */
+enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
+
+typedef struct FfMe {
+    int64_t player; /* -1 until the server has let us in */
+    FfPoint feet;   /* where to draw them now */
+    FfPoint speed;  /* metres per second */
+    FfPos pos;      /* in the simulation, at the end of the last step */
+    uint32_t turn;
+    uint32_t on_ground;
+} FfMe;
+
+/* Somebody else. */
+typedef struct FfBody {
+    uint32_t player;
+    uint32_t turn;
+    uint32_t moving;
+    uint32_t reserved;
+    FfPoint feet;
+} FfBody;
+
+/* Something that came into sight or was just built. */
+typedef struct FfBuilt {
+    uint32_t entity;
+    uint32_t team;
+    uint32_t list; /* FF_MACHINE, FF_STRUCTURE or FF_TRANSPORT */
+    int32_t id;
+    uint32_t turn; /* quarters */
+    FfPos pos;     /* the middle of the floor */
+    FfPort from, to;     /* only lines */
+    const FfPos *points; /* only lines: the whole way, both ends included; else NULL */
+    size_t point_count;  /* 0 for everything that is no line */
+} FfBuilt;
+
+enum {
+    FF_DONE = 1,      /* number */
+    FF_REFUSED = 2,   /* number, why */
+    FF_JOINED = 3,    /* player, text (the name) */
+    FF_LEFT = 4,      /* player */
+    FF_WAS_PLACED = 5,  /* entity, player */
+    FF_WAS_REMOVED = 6, /* entity, player */
+    FF_GOT_ITEMS = 7, /* item, amount */
+    FF_CRAFTED = 8,   /* item, amount */
+    FF_UNLOCKED = 9,  /* item (the number of the unlock) */
+    FF_STAGE_REACHED = 10, /* item (the number of the stage) */
+    FF_FINISHED = 11
+};
+
+typedef struct FfNote {
+    uint32_t what;
+    uint32_t number; /* what ff_send gave */
+    int32_t why;
+    uint32_t player;
+    uint32_t entity;
+    int32_t item;
+    uint32_t amount;
+    uint32_t reserved;
+    const char *text; /* or NULL */
+} FfNote;
+
+/* What the big delivery that ends the stage asks for. */
+typedef struct FfDelivery { int32_t item; uint32_t all, missing; } FfDelivery;
+
+/* An unlock for which something was brought. For all others FfUnlock.cost is missing. */
+typedef struct FfBegun {
+    int32_t unlock;
+    uint32_t reserved;
+    const FfStack *missing;
+    size_t missing_count;
+} FfBegun;
+
+/* What the market sells to the team. */
+typedef struct FfOffer {
+    int32_t item;
+    uint32_t left;  /* pieces today */
+    uint64_t price; /* coins for one piece */
+} FfOffer;
+
+/* How the own team is doing. What it has unlocked is in FfCatalogue. */
+typedef struct FfTeam {
+    uint32_t size;
+    uint32_t team;
+    int32_t stage;     /* place in FfCatalogue.stages */
+    uint32_t finished; /* the last delivery of the last stage is made */
+    uint64_t coins;
+    const FfDelivery *delivery;
+    size_t delivery_count;
+    const FfBegun *begun;
+    size_t begun_count;
+    const FfOffer *offers;
+    size_t offer_count;
+} FfTeam;
+
+/* What there is to draw. Grows only at its end; `size` says how much is there. */
+typedef struct FfFrame {
+    uint32_t size;
+    int32_t state;     /* FF_CONNECTING, FF_PLAYING, FF_ENDED */
+    const char *ended; /* why, for a person to read; NULL while it goes on */
+    FfMe me;
+    const FfBody *bodies;
+    size_t body_count;
+    const FfBuilt *built; /* since the last ff_update; `gone` comes before `built` */
+    size_t built_count;
+    const uint32_t *gone;
+    size_t gone_count;
+    const FfNote *notes; /* since the last ff_update, in order */
+    size_t note_count;
+    const FfStack *slots; /* the whole own bag */
+    size_t slot_count;
+    uint64_t tick;        /* of 50 ms, that is drawn of all factories */
+    float tick_part;      /* 0 to 1: the way to the next one */
+    uint32_t reserved;
+    const FfTeam *team;   /* never NULL */
+} FfFrame;
+
+/* What a machine is doing, or the first thing that keeps it from working. */
+enum {
+    FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6
+};
+
+/* A machine, chest, splitter, merger or gearbox. */
+typedef struct FfNearMachine {
+    uint32_t entity;
+    uint32_t state;
+    int32_t progress; /* 0 to 1000, -1 when it isn't working */
+    uint32_t power;   /* percent */
+    int32_t recipe;   /* -1 for none */
+    uint32_t first_store, store_count; /* its part of FfNear.stores */
+} FfNearMachine;
+
+/* Goods that lie behind an opening: an ingredient, fuel or product. Several can share an
+ * opening. A chest shows at each exit what leaves next. */
+typedef struct FfNearStore {
+    uint32_t port; /* place in the list of ports; 255 when no belt reaches it */
+    int32_t item;
+    uint32_t amount;
+    uint32_t most; /* that can lie there; 0 when that depends on what else is inside */
+} FfNearStore;
+
+typedef struct FfNearBelt {
+    uint32_t entity;
+    uint32_t first_good, good_count; /* its part of FfNear.goods, from its end to its start */
+    float length; /* metres, along FfBuilt.points */
+} FfNearBelt;
+
+/* Lies along + (along_next - along) * tick_part metres behind the start of its belt. It
+ * gets on at 0 and is gone in the tick in which it reaches `length`. */
+typedef struct FfNearGood {
+    int32_t item;
+    float along, along_next;
+} FfNearGood;
+
+/* The factories around a place, all at the same tick. The tables change only with `tick`
+ * and when a player does something, so it is enough to hand them on once a tick, and to
+ * move the goods in between by FfFrame.tick_part. */
+typedef struct FfNear {
+    uint32_t size;
+    uint32_t waiting; /* so many sites stand still, because they are sent again */
+    uint64_t tick;
+    float tick_part;
+    uint32_t reserved;
+    const FfNearMachine *machines;
+    size_t machine_count;
+    const FfNearStore *stores;
+    size_t store_count;
+    const FfNearBelt *belts;
+    size_t belt_count;
+    const FfNearGood *goods;
+    size_t good_count;
+} FfNear;
+
+typedef struct FfMachine {
+    int32_t recipe;   /* -1 for none */
+    uint32_t on;
+    int32_t progress; /* 0 to 1000, -1 when it isn't working */
+    uint32_t power;   /* percent */
+    uint32_t state;   /* FF_RUNS and so on */
+} FfMachine;
+
+typedef struct FfOnBelt {
+    int32_t item;
+    float along; /* 0 at the start of the belt, 1 at its end */
+} FfOnBelt;
+
+/* ---- The land. It never changes. ---- */
+
+/* It is a square of `tiles` times `tiles` tiles, each FF_TILE metres wide. */
+#define FF_TILE 128
+#define FF_HEIGHTS 65 /* points along a side of a tile, one every 2 m */
+#define FF_WATERS 17  /* one every 8 m */
+#define FF_DRY (-100000.0f)
+
+/* FfTile.ground */
+enum {
+    FF_GRASS = 0, FF_FOREST = 1, FF_HEATH = 2, FF_ROCK = 3, FF_SAND = 4, FF_ROAD = 5, FF_BED = 6 /* under water */,
+    FF_MARSH = 7, FF_FLOWERS = 8, FF_PALE_ROCK = 9, FF_RED_ROCK = 10, FF_SNOW = 11
+};
+
+/* A sort of tree or rock. The box that stops a body is upright and unturned. */
+typedef struct FfThingKind {
+    const char *id;
+    float half_width, height; /* metres, of that box at scale 1 */
+} FfThingKind;
+
+/* A place where something can be dug out: by hand with FF_MINE, or by a machine on it. */
+typedef struct FfOre {
+    int32_t number; /* FfWish.id for FF_MINE, and FfLook.ore */
+    int32_t resource;
+    int32_t item;
+    uint32_t purity; /* percent */
+    uint32_t site;
+    FfPos pos;
+} FfOre;
+
+typedef struct FfLand {
+    uint32_t size;
+    uint32_t tiles; /* along one side */
+    double corner;  /* metres: x and also z of the south-west corner */
+    const FfThingKind *thing_kinds;
+    size_t thing_kind_count;
+    const FfOre *ores;
+    size_t ore_count;
+} FfLand;
+
+/* A tree or a rock. Its foot is on the ground. */
+typedef struct FfThing {
+    uint32_t kind; /* place in FfLand.thing_kinds */
+    float x, y, z; /* metres, in the world */
+    float turn;    /* 0 to 1 of a full turn, clockwise */
+    float scale;
+} FfThing;
+
+/* Rows go from south to north, points in a row from west to east:
+ * point (column, row) is at [row * FF_HEIGHTS + column]. The last column and row are the
+ * first ones of the neighbour, so tiles join without a gap. At the eastern and northern
+ * edge of the map they repeat the last point: nobody can go beyond it.
+ *
+ * Every square is two flat triangles, split from its south-west to its north-east corner.
+ * Draw exactly these, or feet sink in or hover. Water is split the same way on its own
+ * squares; a square with a dry corner has no water. */
+typedef struct FfTile {
+    uint32_t size;
+    uint32_t column, row;
+    uint32_t reserved;
+    const float *heights;  /* FF_HEIGHTS * FF_HEIGHTS, metres */
+    const uint8_t *ground; /* the same points, FF_GRASS and so on */
+    const float *water;    /* FF_WATERS * FF_WATERS, metres, or FF_DRY */
+    const FfThing *things;
+    size_t thing_count;
+} FfTile;
+
+/* ---- The catalogue ---- */
+
+/* What an opening is for. */
+enum { FF_FOR_BELT = 1, FF_FOR_PIPE = 2, FF_FOR_SHAFT = 3 };
+
+/* An opening, before the thing is turned. Its place in the list is FfPort.port. */
+typedef struct FfOpening {
+    uint32_t carries; /* FF_FOR_BELT and so on */
+    uint32_t out;     /* 1: goods come out here */
+    FfPos pos;        /* from the middle of the floor */
+    FfPos way;        /* a step of length 1 out of the thing */
+} FfOpening;
+
+typedef struct FfThingRef { uint32_t list; int32_t id; } FfThingRef;
+typedef struct FfFuel { int32_t item; uint32_t milliseconds; } FfFuel;
+
+/* FfBuildable.sort */
+enum {
+    FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
+    FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
+    FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23,
+    FF_WALLS_AND_FLOORS = 31
+};
+
+/* A machine, transport or structure. What doesn't apply is 0. */
+typedef struct FfBuildable {
+    uint32_t list; /* FF_MACHINE, FF_TRANSPORT or FF_STRUCTURE */
+    int32_t id;
+    const char *key;  /* the text id */
+    const char *name; /* for people */
+    uint32_t sort;
+    uint32_t unlocked;
+    int32_t stage;
+    FfPos extent; /* mm: east to west, height, south to north; 0 for lines */
+    const FfOpening *ports;
+    size_t port_count;
+    const FfStack *cost;
+    size_t cost_count;
+    uint32_t cost_per_mm; /* `cost` once for every started piece of this length; 0: once */
+    uint32_t max_length_mm;
+    uint32_t max_slope; /* percent */
+    uint32_t per_minute; /* items: carried, or dug out at 100% purity */
+    uint32_t power_w, gives_w;
+    uint32_t slots;
+    uint32_t health;
+    const int32_t *extracts; /* resources */
+    size_t extract_count;
+    const FfFuel *fuels;
+    size_t fuel_count;
+} FfBuildable;
+
+typedef struct FfItem {
+    const char *key, *name;
+    uint32_t form;  /* 0 solid, 1 liquid, 2 gas */
+    uint32_t stack; /* pieces in a slot */
+    int32_t stage;
+    uint32_t raw;
+    uint32_t value; /* coins that the market pays; 0: it doesn't take this */
+    uint32_t reserved;
+} FfItem;
+
+typedef struct FfRecipe {
+    const char *key, *name;
+    int32_t stage;
+    uint32_t unlocked;
+    uint32_t by_hand;
+    uint32_t milliseconds;
+    int32_t power_w; /* -1: that of the machine */
+    uint32_t reserved;
+    const int32_t *machines;
+    size_t machine_count;
+    const FfStack *inputs;
+    size_t input_count;
+    const FfStack *outputs;
+    size_t output_count;
+} FfRecipe;
+
+typedef struct FfResource { const char *key, *name; int32_t item; uint32_t reserved; } FfResource;
+
+typedef struct FfStage {
+    const char *key, *name;
+    uint32_t order;
+    uint32_t reserved;
+    const FfStack *delivery; /* for a full team; FfTeam.delivery is what counts */
+    size_t delivery_count;
+} FfStage;
+
+typedef struct FfUnlock {
+    const char *key, *name;
+    int32_t stage;
+    uint32_t how; /* 0 from the start, 1 milestone, 2 research, 3 found */
+    uint32_t order;
+    uint32_t state; /* 0 not yet possible, 1 goods can be brought, 2 the team has it */
+    const FfStack *cost;
+    size_t cost_count;
+    const int32_t *needs; /* other unlocks */
+    size_t need_count;
+    const FfThingRef *gives;
+    size_t give_count;
+} FfUnlock;
+
+/* Except for `buildables`, the place in a list is the number used everywhere else. */
+typedef struct FfCatalogue {
+    uint32_t size;
+    uint32_t reserved;
+    const FfBuildable *buildables; /* machines, then transports, then structures */
+    size_t buildable_count;
+    const FfItem *items;
+    size_t item_count;
+    const FfRecipe *recipes;
+    size_t recipe_count;
+    const FfResource *resources;
+    size_t resource_count;
+    const FfStage *stages; /* not in their order: see FfStage.order */
+    size_t stage_count;
+    const FfUnlock *unlocks;
+    size_t unlock_count;
+} FfCatalogue;
+
+/* ---- Looking and building ---- */
+
+/* For ff_hold, instead of a list: empty hands, and taking things away. */
+enum { FF_NOTHING = 0, FF_REMOVER = 100 };
+enum { FF_NO_GHOST = 0, FF_GHOST_BLOCK = 1, FF_GHOST_LINE = 2, FF_GHOST_MARK = 3 };
+
+/* What the player looks at, and what a click would do. */
+typedef struct FfLook {
+    uint32_t size;
+    uint32_t hit;     /* 0: only sky */
+    uint32_t entity;  /* 0: none, it is the land */
+    int32_t ore;      /* the ore place there, or -1 */
+    FfPoint point;    /* where the look ends */
+    double distance;  /* metres */
+    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away */
+    uint32_t list;    /* of a block or line */
+    int32_t id;
+    uint32_t turn;    /* quarters */
+    FfPos pos;        /* the middle of the floor; of a row that of the first */
+    FfPos extent;     /* before turning, as in FfBuildable */
+    const FfPos *points; /* of a line: the whole way so far. A single one is the opening where it would begin.
+                          * Of a block: the places of the whole row, one or more */
+    size_t point_count;
+    FfPort from, to;  /* the openings that a line has caught; entity 0 for none */
+    uint32_t ready;   /* 1: a click sends wishes. 0: it only sets a point of a line */
+    int32_t why;      /* FF_OK, or why it can't be done */
+    const FfStack *cost; /* of all of it, also when it can't be done */
+    size_t cost_count;
+    const uint32_t *marked;
+    size_t marked_count;
+} FfLook;
+
+/* The FF_CLIENT_VERSION the library was built with. */
+uint32_t ff_version(void);
+
+/* `version` is FF_CLIENT_VERSION. Gives NULL when it can't start, and writes the reason
+ * into `why` (may be NULL). Connecting goes on in the background, see FfFrame.state. */
+FfClient *ff_open(uint32_t version, const FfOpen *how, char *why, size_t why_size);
+/* Says goodbye and frees the handle. Everything it gave out is invalid afterwards. */
+void ff_close(FfClient *client);
+
+/* Queues a wish. Gives the number that FF_DONE or FF_REFUSED will carry; 0 for FF_MOVE
+ * and for a wish that can't be read. */
+uint32_t ff_send(FfClient *client, const FfWish *wish);
+/* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
+ * something to build the cost is also there when it is refused, if it is known. */
+int32_t ff_can(FfClient *client, const FfWish *wish, FfStack *cost, size_t room, size_t *count);
+
+/* Lets time pass, once a frame. */
+void ff_update(FfClient *client, uint64_t microseconds);
+const FfFrame *ff_frame(FfClient *client);
+
+/* Every machine and belt of the own team that reaches into the ball around `middle`.
+ * Valid until the next ff_near, ff_update or ff_close. */
+const FfNear *ff_near(FfClient *client, const FfPoint *middle, double metres);
+
+/* Valid until ff_close. */
+const FfLand *ff_land(FfClient *client);
+/* Column from the west, row from the south, both from 0. NULL when there is none. Valid
+ * until the next ff_tile or ff_close. */
+const FfTile *ff_tile(FfClient *client, uint32_t column, uint32_t row);
+/* Valid until ff_close; `unlocked` and FfUnlock.state change with ff_update. */
+const FfCatalogue *ff_catalogue(FfClient *client);
+
+/* Takes something in hand: a list with a number, FF_NOTHING or FF_REMOVER. A line for
+ * belts, lifts, pipes and shafts, else a block. 0 when that can't be built: then the hands
+ * are empty. */
+int32_t ff_hold(FfClient *client, uint32_t list, int32_t id);
+void ff_rotate(FfClient *client, int32_t quarters);
+/* Higher or lower by steps of the grid, for building in the air. */
+void ff_raise(FfClient *client, int32_t steps);
+/* 1: 10 cm. 0: 50 cm. */
+void ff_fine_grid(FfClient *client, uint32_t on);
+/* One step back: the last point of a line, its start, what is in hand. Gives whether
+ * something is still in hand. */
+int32_t ff_back(FfClient *client);
+/* Once a frame. The direction can have any length but 0. Valid until the next ff_look or
+ * ff_close. */
+const FfLook *ff_look(FfClient *client, const FfPoint *eye, const FfPoint *direction);
+/* Does what the last ff_look showed, also when it said why not: then the server answers.
+ * Gives the number of the first wish, as ff_send does; the others of a row follow one by
+ * one. 0 when it only set a point. */
+uint32_t ff_click(FfClient *client);
+
+/* A machine, chest or junction, and up to `room` stacks of what is inside. */
+int32_t ff_machine(FfClient *client, uint32_t entity, FfMachine *machine, FfStack *inside, size_t room, size_t *count);
+/* The items on a belt right now, from its end to its start. Writes up to `room` and gives
+ * how many there are. */
+size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);
+
+/* Height of the land in millimetres. */
+int32_t ff_height(FfClient *client, int32_t x, int32_t z);
+/* The number behind a text id such as "belt_1", or -1. */
+int32_t ff_find(FfClient *client, uint32_t list, const char *id);
+/* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */
+size_t ff_name(FfClient *client, uint32_t list, int32_t number, char *text, size_t size);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
