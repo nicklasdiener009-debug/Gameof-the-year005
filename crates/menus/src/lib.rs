@@ -11,7 +11,10 @@ pub mod words;
 use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
 use kit::Kit;
 use look::{Look, Weight};
-use screens::{build::Build, hud::Hud, machine::Machine};
+use screens::{
+    bag::Bag, build::Build, health::Health, hud::Hud, machine::Machine, notebook::Notebook, planner::Planner,
+    stage::Stage,
+};
 use serde_json::{json, Value};
 
 /// Where everything on the screens comes from: the questions and wishes of
@@ -35,6 +38,12 @@ pub enum Next {
     Stay,
     Close,
     Wish(Value),
+    /// One after the other, whatever the answers are.
+    Wishes(Vec<Value>),
+    /// A line that stays for a moment, by the key of its text.
+    Say(&'static str),
+    /// The screen needs another answer at once.
+    Ask,
     /// The reason, by its word in `ff-api`.
     Refused(String),
     Want(Want),
@@ -67,6 +76,13 @@ pub struct Painted {
 pub enum Screen {
     Build,
     Machine(u64),
+    Bag,
+    /// A chest or a tank, with the bag beside it.
+    Chest(u64),
+    Stage,
+    Health,
+    Notebook,
+    Planner,
 }
 
 impl Screen {
@@ -74,6 +90,12 @@ impl Screen {
         match name {
             "build_menu" => Some(Self::Build),
             "machine" => Some(Self::Machine(about)),
+            "bag" => Some(Self::Bag),
+            "stage" => Some(Self::Stage),
+            "health" => Some(Self::Health),
+            "notebook" => Some(Self::Notebook),
+            "planner" => Some(Self::Planner),
+            "chest" => Some(Self::Chest(about)),
             _ => None,
         }
     }
@@ -91,6 +113,11 @@ pub struct Menus {
     open: Option<Screen>,
     build: Build,
     machine: Machine,
+    bag: Bag,
+    stage: Stage,
+    health: Health,
+    notebook: Notebook,
+    planner: Planner,
     hud: Hud,
     asked: f64,
     now: f64,
@@ -111,6 +138,11 @@ impl Menus {
             open: None,
             build: Build::default(),
             machine: Machine::default(),
+            bag: Bag::default(),
+            stage: Stage::default(),
+            health: Health::default(),
+            notebook: Notebook::default(),
+            planner: Planner::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -125,6 +157,12 @@ impl Menus {
         match screen {
             Screen::Build => self.build.opened(),
             Screen::Machine(entity) => self.machine = Machine::about(entity),
+            Screen::Stage => self.stage = Stage::default(),
+            Screen::Health => self.health = Health::default(),
+            Screen::Notebook => self.notebook = Notebook::default(),
+            Screen::Planner => self.planner.opened(),
+            Screen::Bag => self.bag = Bag::about(None),
+            Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
         }
     }
 
@@ -189,6 +227,11 @@ impl Menus {
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),
             Some(Screen::Machine(_)) => self.machine.refresh(door),
+            Some(Screen::Bag | Screen::Chest(_)) => self.bag.refresh(door),
+            Some(Screen::Stage) => self.stage.refresh(door),
+            Some(Screen::Health) => self.health.refresh(door),
+            Some(Screen::Notebook) => self.notebook.refresh(door),
+            Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             None => self.hud.refresh(door, self.now),
         }
     }
@@ -197,6 +240,11 @@ impl Menus {
         let next = match self.open {
             Some(Screen::Build) => self.build.show(ui, &self.kit),
             Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
+            Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
+            Some(Screen::Stage) => self.stage.show(ui, &self.kit),
+            Some(Screen::Health) => self.health.show(ui, &self.kit),
+            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
@@ -234,8 +282,16 @@ impl Menus {
     fn follow(&mut self, door: &mut dyn Door, next: Next) {
         match next {
             Next::Stay => {}
+            Next::Ask => self.ask(door),
             Next::Close => self.close(),
             Next::Refused(why) => self.refuse(&why),
+            Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
+            Next::Wishes(wishes) => {
+                for wish in wishes {
+                    door.send(&wish);
+                }
+                self.ask(door);
+            }
             Next::Want(want) => {
                 self.wants.push(want);
                 self.close();
