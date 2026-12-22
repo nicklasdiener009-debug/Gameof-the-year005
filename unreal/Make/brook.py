@@ -18,7 +18,7 @@ LEVEL = TO + "/L_Brook"
 KINDS = unreal.MaterialSamplerType
 SHARED = unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS
 # Metres that a picture of each layer covers, its tint, and its turn, as in world/unreal/preview.py.
-SOIL = [(2.0, (.55, .58, .38), 0.0), (3.0, (.50, .41, .30), .7), (2.3, (.80, .74, .68), 1.4), (2.2, (.40, .39, .36), 2.1)]
+SOIL = [(2.0, (.55, .58, .38), 0.0), (3.0, (.33, .32, .27), .7), (2.3, (.80, .74, .68), 1.4), (2.2, (.40, .39, .36), 2.1)]
 TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), "fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60),
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50)}
 # Up to how many metres small growth is drawn.
@@ -62,7 +62,7 @@ for (int i = 0; i < 7; i++)
 	float k = 2.1 * pow(1.55, i);
 	float2 d = normalize(way + 1.3 * float2(cos(a), sin(a)));
 	float bend = sin(dot(q, float2(-d.y, d.x)) * k * .6 + a * 3);
-	slope += d * cos(dot(q, d) * k + bend * 1.6 - Time * sqrt(k) * 1.7 + a) * .035;
+	slope += d * cos(dot(q, d) * k + bend * 1.6 - Time * sqrt(k) * 1.7 + a) * .020;
 }
 return normalize(float3(-slope * saturate(1.2 - Far / 6000), 1));
 """
@@ -193,7 +193,7 @@ def water():
     inside = g.node("SingleLayerWaterMaterialOutput")
     # Per cm: a clear brook, brown-green from the peat it comes through.
     pins = [str(n) for n in unreal.MaterialEditingLibrary.get_material_expression_input_names(inside)]
-    for want, value in (("scatter", (.0004, .0006, .0003)), ("absor", (.0125, .0085, .0160))):
+    for want, value in (("scatter", (.0006, .0009, .0005)), ("absor", (.0030, .0019, .0042))):
         pin = next((n for n in pins if want in n.lower()), None) or fail(f"water has only {pins}")
         g.link(g.node("Constant3Vector", constant=unreal.LinearColor(*value, 1)), inside, pin)
     return g.done()

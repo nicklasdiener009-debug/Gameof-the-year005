@@ -14,7 +14,8 @@ Steps:
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
-    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
+              --fast takes them as the game itself draws, to see how long a picture takes
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -306,7 +307,7 @@ def land():
     shots.mkdir(parents=True)
     room()
     game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}",
-         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", f"-dpcvars={','.join(BEST)}", level=level)
+         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", *([] if "--fast" in sys.argv else [f"-dpcvars={','.join(BEST)}"]), level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
