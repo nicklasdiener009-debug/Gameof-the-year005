@@ -14,11 +14,14 @@ HOUR = 3600 * TICKS
 STAGES = ("settlement", "walls")
 
 
-def team_game(data, bots, stages=1, hours=150, crash_hours=0, seed=1, log=None):
+def team_game(data, bots, stages=1, hours=150, crash_hours=0, seed=1, log=None, habits=(), spread=1):
     """Plays until the stages are done. Bots drop out on average every `crash_hours`, stay away for
     up to ten minutes and forget everything. Gives the world, whether it was finished, and the crashes."""
-    world = World(data, test_map(data, 11, 200, True) if stages > 1 else None, strict=True)
-    team, chance, crashes = Team(), random.Random(seed), Counter()
+    places = test_map(data, 11, 200, True) if stages > 1 else test_map(data)
+    for place in places:
+        place["pos"] = [round(v * spread) for v in place["pos"]]
+    world = World(data, places, strict=True)
+    team, chance, crashes = Team(habits), random.Random(seed), Counter()
 
     def seat(name):
         while True:
@@ -47,8 +50,11 @@ if __name__ == "__main__":
     p.add_argument("--stages", type=int, choices=(1, 2), default=1)
     p.add_argument("--crash-hours", type=float, default=0)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--habits", default="", help="yard, horse and kit, joined by commas")
+    p.add_argument("--spread", type=float, default=1, help="how many times as far apart the ore places are")
     a = p.parse_args()
     say = lambda what, tick: print(f"{tick / HOUR:6.2f} h  {what}")
-    world, finished, crashes = team_game(tables(a.content), a.bots, a.stages, crash_hours=a.crash_hours, seed=a.seed, log=say)
+    world, finished, crashes = team_game(tables(a.content), a.bots, a.stages, crash_hours=a.crash_hours, seed=a.seed, log=say,
+                                         habits=filter(None, a.habits.split(",")), spread=a.spread)
     print(f"{'finished' if finished else 'NOT FINISHED'} after {world.tick / HOUR:.1f} hours, "
           f"{len(world.things)} things built, {sum(crashes.values())} drop-outs")
