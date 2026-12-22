@@ -63,6 +63,10 @@ pub fn body_of<'a>(content: &'a Content, kind: &BuildKind) -> Option<(Pos, &'a [
     }
 }
 
+pub fn size_of(content: &Content, kind: &BuildKind) -> Option<Pos> {
+    body_of(content, kind).map(|(size, _)| size)
+}
+
 pub(crate) fn mm(p: [f64; 3]) -> Pos {
     Pos::new(p[0].round() as i32, p[1].round() as i32, p[2].round() as i32)
 }

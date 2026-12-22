@@ -8,9 +8,11 @@ mod eyes;
 mod grip;
 mod route;
 mod scene;
+mod section;
 mod tool;
 
 pub use eyes::{Eyes, Step};
 pub use grip::{key, Felt, Fingers, Grip, Shown, Sight};
-pub use scene::{Hit, Scene, Socket, Thing, What};
+pub use scene::{size_of, Hit, Scene, Socket, Thing, What};
+pub use section::{End, Part, Run, Section, MOST_PIECES};
 pub use tool::{Choice, Ghost, Look, Proposal, Tool, MANY, REACH, ROW};

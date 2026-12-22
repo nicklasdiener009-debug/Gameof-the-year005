@@ -8,6 +8,7 @@ mod course;
 mod doorways;
 mod in_order;
 mod picture;
+mod plans;
 mod riding;
 mod together;
 mod wagons;

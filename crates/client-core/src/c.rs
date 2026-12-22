@@ -10,16 +10,16 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Shape,
-    Sight, State,
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
+    Run, Shape, Sight, State,
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, RouteStop,
-    Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
-use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::mem::{offset_of, MaybeUninit};
@@ -31,9 +31,12 @@ const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
-const REMOVER: u32 = 100;
+pub(crate) const REMOVER: u32 = 100;
+pub(crate) const COPIER: u32 = 101;
+pub(crate) const SECTION: u32 = 102;
 /// More points than any line may have.
 const MOST_VIA: usize = 1024;
+const MOST_ITEMS: usize = 1024;
 
 c_structs! {
     LAYOUT
@@ -139,6 +142,8 @@ c_structs! {
         pub item: i32,
         pub stops: *const FfStop,
         pub stop_count: usize,
+        pub items: *const i32,
+        pub item_count: usize,
     }
 
     #[derive(Default)]
@@ -277,6 +282,19 @@ c_structs! {
         pub cost_count: usize,
         pub marked: *const u32,
         pub marked_count: usize,
+        pub pieces: *const FfPiece,
+        pub piece_count: usize,
+    }
+
+    pub struct FfPiece {
+        pub list: u32,
+        pub id: i32,
+        pub turn: u32,
+        pub reserved: u32,
+        pub pos: FfPos,
+        pub extent: FfPos,
+        pub points: *const FfPos,
+        pub point_count: usize,
     }
 
     pub struct FfMachine {
@@ -306,8 +324,27 @@ c_structs! {
         pub belt_count: usize,
         pub goods: *const NearGood,
         pub good_count: usize,
+        pub speeds: *const u32,
         pub pipes: *const NearPipe,
         pub pipe_count: usize,
+    }
+
+    pub struct FfSettings {
+        pub size: u32,
+        pub on: u32,
+        pub speed: u32,
+        pub fastest: u32,
+        pub watts: u32,
+        pub most_items: u32,
+        pub exits: *const FfExit,
+        pub exit_count: usize,
+    }
+
+    pub struct FfExit {
+        pub port: u32,
+        pub lets: u32,
+        pub items: *const i32,
+        pub item_count: usize,
     }
 }
 
@@ -344,6 +381,7 @@ pub struct FfClient {
     slots: Vec<FfStack>,
     near: Near,
     near_face: FfNear,
+    settings: Option<Box<Settings>>,
     team: Team,
     look: Look,
     hands: Hands,
@@ -378,7 +416,44 @@ struct Look {
     points: Vec<FfPos>,
     cost: Vec<FfStack>,
     marked: Vec<u32>,
+    pieces: Pieces,
     face: FfLook,
+}
+
+/// A list of things to draw as ghosts.
+#[derive(Default)]
+pub(crate) struct Pieces {
+    /// Moving one of these lists doesn't move its points.
+    points: Vec<Vec<FfPos>>,
+    pub list: Vec<FfPiece>,
+}
+
+impl Pieces {
+    pub fn new(content: &Content, parts: &[Part], runs: &[Run]) -> Self {
+        let mut new = Self::default();
+        for part in parts {
+            let (list, id) = numbers(&part.kind);
+            let extent = ff_hands::size_of(content, &part.kind).unwrap_or_default();
+            let (pos, extent) = ((&part.pos).into(), (&extent).into());
+            let turn = part.turn.into();
+            new.list.push(FfPiece { list, id, turn, reserved: 0, pos, extent, points: null(), point_count: 0 });
+        }
+        for run in runs {
+            let points: Vec<FfPos> = run.points.iter().map(FfPos::from).collect();
+            new.list.push(FfPiece {
+                list: 4,
+                id: run.kind.0.into(),
+                turn: 0,
+                reserved: 0,
+                pos: points.first().copied().unwrap_or_default(),
+                extent: FfPos::default(),
+                points: points.as_ptr(),
+                point_count: points.len(),
+            });
+            new.points.push(points);
+        }
+        new
+    }
 }
 
 impl Default for Team {
@@ -471,13 +546,15 @@ impl Default for Look {
             cost_count: 0,
             marked: null(),
             marked_count: 0,
+            pieces: null(),
+            piece_count: 0,
         };
-        Self { points: vec![], cost: vec![], marked: vec![], face }
+        Self { points: vec![], cost: vec![], marked: vec![], pieces: Pieces::default(), face }
     }
 }
 
 impl Look {
-    fn new(sight: &Sight) -> Self {
+    fn new(content: &Content, sight: &Sight) -> Self {
         let mut new = Self::default();
         let f = &mut new.face;
         if let Some(hit) = &sight.hit {
@@ -499,9 +576,14 @@ impl Look {
                 (f.from, f.to) = (end(from), end(to));
                 new.points = points.iter().map(FfPos::from).collect();
             }
-            Ghost::Mark { entities } => {
+            Ghost::Mark { entities, area } => {
                 f.ghost = 3;
                 new.marked = entities.iter().map(|e| e.0).collect();
+                new.points = area.iter().flatten().map(FfPos::from).collect();
+            }
+            Ghost::Section { section, pos, turn } => {
+                (f.ghost, f.list, f.turn, f.pos) = (4, SECTION, (*turn).into(), pos.into());
+                new.pieces = Pieces::new(content, &section.parts, &section.runs);
             }
         }
         f.ready = plan.ready.into();
@@ -514,6 +596,7 @@ impl Look {
         (f.points, f.point_count) = (new.points.as_ptr(), new.points.len());
         (f.cost, f.cost_count) = (new.cost.as_ptr(), new.cost.len());
         (f.marked, f.marked_count) = (new.marked.as_ptr(), new.marked.len());
+        (f.pieces, f.piece_count) = (new.pieces.list.as_ptr(), new.pieces.list.len());
         new
     }
 }
@@ -633,7 +716,7 @@ pub(crate) fn code(why: &Refusal) -> i32 {
 
 unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand> {
     // SAFETY: the caller passes a wish whose first field says how large it is, or null.
-    let w = unsafe { read_sized(wish, size_of::<FfWish>()) }?;
+    let w = unsafe { read_sized(wish, offset_of!(FfWish, items)) }?;
     let entity = EntityId(w.entity);
     let id = u16::try_from(w.id);
     let item = |id: i32| u16::try_from(id).ok().map(ItemId);
@@ -683,6 +766,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        19 => PlayerCommand::UseHomingStone {},
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         32 => {
@@ -708,9 +792,41 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
+        17 => PlayerCommand::ResetPin { entity },
+        18 => {
+            let filter = match w.id {
+                1 => Filter::Nothing {},
+                2 => Filter::Anything {},
+                3 if !w.items.is_null() && w.item_count <= MOST_ITEMS => {
+                    // SAFETY: the caller has `item_count` numbers at `items`.
+                    let items = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+                    Filter::Items { items: items.iter().map(|i| item(*i)).collect::<Option<_>>()? }
+                }
+                4 => Filter::Unnamed {},
+                5 => Filter::Overflow {},
+                _ => return None,
+            };
+            let PortRef { entity, port } = port(&w.from)?;
+            PlayerCommand::SetFilter { entity, port, filter }
+        }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         _ => return None,
     })
+}
+
+/// The tables behind the pointers of `face`.
+struct Settings {
+    face: FfSettings,
+    _exits: Vec<FfExit>,
+    _items: Vec<Vec<i32>>,
+}
+
+fn named(filter: &Filter) -> Vec<i32> {
+    match filter {
+        Filter::Items { items } => items.iter().map(|i| i.0.into()).collect(),
+        _ => vec![],
+    }
 }
 
 fn near_face(near: &Near) -> FfNear {
@@ -728,6 +844,7 @@ fn near_face(near: &Near) -> FfNear {
         belt_count: near.belts.len(),
         goods: near.goods.as_ptr(),
         good_count: near.goods.len(),
+        speeds: near.speeds.as_ptr(),
         pipes: near.pipes.as_ptr(),
         pipe_count: near.pipes.len(),
     }
@@ -780,6 +897,7 @@ impl FfClient {
             slots: vec![],
             near: Near::default(),
             near_face: near_face(&Near::default()),
+            settings: None,
             team: Team::default(),
             look: Look::default(),
             hands: Hands::default(),
@@ -950,6 +1068,8 @@ impl FfClient {
                 | Event::RaidEnded { .. }
                 | Event::WallAttacked { .. }
                 | Event::WallBroken { .. }
+                | Event::WallStands { .. }
+                | Event::InSack { .. }
                 | Event::PartStolen { .. }
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
@@ -1172,6 +1292,39 @@ pub unsafe extern "C" fn ff_machine(
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
+    unsafe {
+        with(client, null(), |c| {
+            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
+            let exits = view.filters.iter().zip(&items);
+            let exits: Vec<FfExit> = exits
+                .map(|((port, filter), items)| FfExit {
+                    port: (*port).into(),
+                    // The numbers are those of the encoding.
+                    lets: filter.to_bytes()[0].into(),
+                    items: items.as_ptr(),
+                    item_count: items.len(),
+                })
+                .collect();
+            let face = FfSettings {
+                size: size_of::<FfSettings>() as u32,
+                on: view.on.into(),
+                speed: view.speed.into(),
+                fastest: view.fastest.unwrap_or(0).into(),
+                watts: view.watts,
+                most_items: view.most_items,
+                exits: exits.as_ptr(),
+                exit_count: exits.len(),
+            };
+            &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_belt(client: *mut FfClient, entity: u32, items: *mut FfOnBelt, room: usize) -> usize {
     unsafe {
         with(client, 0, |c| {
@@ -1240,6 +1393,7 @@ fn choice(client: &Client, list: u32, id: i32) -> Option<Option<Choice>> {
     match (list, u16::try_from(id)) {
         (0, _) => Some(None),
         (REMOVER, _) => Some(Some(Choice::Remove)),
+        (COPIER, _) => Some(Some(Choice::Copy)),
         (3, Ok(id)) => Some(Some(Choice::Block(BuildKind::Machine { id: MachineId(id) }))),
         (4, Ok(id)) => Some(Some(client.choice_of(TransportId(id)))),
         (5, Ok(id)) => Some(Some(Choice::Block(BuildKind::Structure { id: StructureId(id) }))),
@@ -1278,8 +1432,8 @@ pub unsafe extern "C" fn ff_hands(
             let Some(fingers) = read_sized(fingers, size_of::<FfFingers>()) else { return null() };
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
-            c.look = Look::new(&sight);
-            c.hands.fill(c.client.grip(), &felt, &c.look.face)
+            c.look = Look::new(c.client.content(), &sight);
+            c.hands.fill(&c.client, &felt, &c.look.face)
         })
     }
 }
@@ -1338,7 +1492,7 @@ pub unsafe extern "C" fn ff_look(
             // SAFETY: the caller passes points or null.
             let (Some(eye), Some(d)) = (eye.as_ref(), direction.as_ref()) else { return null() };
             let sight = c.client.look([eye.x, eye.y, eye.z].map(|v| v * 1000.0), [d.x, d.y, d.z]);
-            c.look = Look::new(&sight);
+            c.look = Look::new(c.client.content(), &sight);
             &c.look.face as *const FfLook
         })
     }

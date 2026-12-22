@@ -32,7 +32,7 @@ fn town() -> (Client, Factory) {
         let (x, z) = (start.x - 100_000 + (line % 35) as i32 * 6000, start.z - 100_000 + (line / 35) as i32 * 9000);
         let mut change = |change| factory.change(&content, SITE, &change).unwrap();
         for (n, id) in [(0, chest), (2, hearth), (4, chest)] {
-            change(SiteChange::AddMachine { entity: next(n), kind: id, deposit: None });
+            change(SiteChange::AddMachine { entity: next(n), kind: id, deposit: None, team: TeamId(0) });
             let shape = Shape::Block {
                 kind: BuildKind::Machine { id },
                 pos: Pos::new(x, start.y, z + n as i32 * 1500),

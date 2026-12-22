@@ -17,6 +17,7 @@ namespace
 			{TEXT("place"), FF_KEY_PLACE}, {TEXT("remove"), FF_KEY_REMOVE}, {TEXT("many"), FF_KEY_MANY},
 			{TEXT("turn"), FF_KEY_TURN}, {TEXT("turn_back"), FF_KEY_TURN_BACK}, {TEXT("grid"), FF_KEY_GRID},
 			{TEXT("back"), FF_KEY_BACK}, {TEXT("keep"), FF_KEY_KEEP}, {TEXT("same"), FF_KEY_SAME}, {TEXT("use"), FF_KEY_USE},
+			{TEXT("copy"), FF_KEY_COPY}, {TEXT("undo"), FF_KEY_UNDO}, {TEXT("redo"), FF_KEY_REDO},
 		};
 		const uint32* Found = Keys.Find(Name);
 		if (!Found && !Name.IsEmpty())
