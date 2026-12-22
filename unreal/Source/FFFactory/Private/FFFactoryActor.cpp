@@ -245,7 +245,8 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 			const FfRow& Row = Rows[i];
 			// Fire and smoke rise straight up, whichever way the machine faces.
 			const FQuat Turn = bEffect ? FQuat::Identity : Facing(Row.turn, Row.rise);
-			const FVector Size = Row.length > 0.f ? FVector(Row.length, 1.0, 1.0) : FVector::ZeroVector;
+			const FVector Whole = Batch.kind == FF_DRAW_LEG ? FVector(1.0, 1.0, Row.length) : FVector(Row.length, 1.0, 1.0);
+			const FVector Size = Row.length > 0.f ? Whole : FVector::ZeroVector;
 			Transforms.Emplace(Turn, Place(Row.at) - Corner, Size);
 		}
 		if (View.Copies->GetInstanceCount() == static_cast<int32>(Batch.count))

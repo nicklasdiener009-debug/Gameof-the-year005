@@ -97,14 +97,6 @@ fn form(content: &Content, kind: &BuildKind) -> Option<Form> {
     })
 }
 
-/// What to take in hand to build the same.
-fn alike(what: &What) -> Choice {
-    match what {
-        What::Block { kind, .. } => Choice::Block(kind.clone()),
-        What::Line { kind, .. } => Choice::Line(*kind),
-    }
-}
-
 #[derive(Default)]
 pub struct Tool {
     choice: Option<Choice>,
@@ -201,13 +193,13 @@ impl Tool {
     /// From now on only things like the one in view go, or everything again.
     pub fn only_same(&mut self, scene: &Scene, look: &Look) -> bool {
         let seen = look.hit.and_then(|h| h.entity).and_then(|e| scene.get(e));
-        self.only = if self.only.is_some() { None } else { seen.map(|t| alike(&t.what)) };
+        self.only = if self.only.is_some() { None } else { seen.map(|t| t.what.alike()) };
         self.only.is_some()
     }
 
     fn goes(&self, scene: &Scene, look: &Look) -> Option<EntityId> {
         let entity = look.hit?.entity?;
-        let what = alike(&scene.get(entity)?.what);
+        let what = scene.get(entity)?.what.alike();
         (self.only.is_none() || self.only == Some(what)).then_some(entity)
     }
 

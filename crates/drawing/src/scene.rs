@@ -24,6 +24,11 @@ pub const BELT_CYCLE: f32 = 4.0;
 const INSIDE_SPEED: f32 = 1.6;
 /// A belt that starts this close to an opening gets its goods from there.
 const JOINED: f32 = 0.5;
+/// Metres between the legs of a belt, and from its start to the first one.
+const LEGS: f32 = 3.0;
+const FIRST_LEG: f32 = 1.0;
+/// A belt this close to the ground needs none.
+const LOW: f32 = 0.4;
 
 /// A signal arm shows the same four states, so that nobody depends on colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,6 +63,8 @@ pub enum Kind {
     Fire = 2,
     Smoke = 3,
     Light = 4,
+    /// Made for a belt 1 m above the ground, and stretched to its height.
+    Leg = 5,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,7 +79,7 @@ pub struct Key {
 }
 
 /// One copy of a model. `data` holds
-/// - for a machine, fire, smoke or light: phase, cycles per second, state, and when it started or
+/// - for a machine, leg, fire, smoke or light: phase, cycles per second, state, and when it started or
 ///   stopped (on the clock of [`Scene::clock`], negative when that is long ago);
 /// - for a belt: phase, cycles per second, slant of its start, slant of its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,7 +87,7 @@ pub struct Key {
 pub struct Row {
     pub at: Vec3,
     pub facing: Facing,
-    /// Stretches the model along its way. 0 hides it.
+    /// Stretches the model along its way, a leg upwards. 0 hides it.
     pub length: f32,
     pub data: [f32; 4],
 }
@@ -120,6 +127,8 @@ struct Line {
     model: u32,
     speed: f32,
     pieces: Vec<Piece>,
+    /// Their model, and place on the ground, height and turn of each.
+    legs: (u32, Vec<(Vec3, f32, f32)>),
     cycle: Cycle,
     moving: bool,
     goods: Vec<OnBelt>,
@@ -218,6 +227,7 @@ impl Scene {
             model,
             speed,
             pieces,
+            legs: (0, vec![]),
             cycle: Cycle::default(),
             moving: false,
             goods: vec![],
@@ -228,7 +238,42 @@ impl Scene {
         self.lines.insert(id, new);
     }
 
+    /// Puts legs under a belt, again after the ground changed. `ground` gives the height of what is
+    /// below a place, or `None` where no leg may stand.
+    pub fn stand_line(&mut self, id: u32, model: u32, ground: impl Fn(Vec3) -> Option<f32>) {
+        self.take_legs(id);
+        let Some(l) = self.lines.get_mut(&id) else { return };
+        let mut far = FIRST_LEG.min(l.path.length() / 2.0);
+        while far < l.path.length() {
+            let (at, way) = l.path.at(far);
+            far += LEGS;
+            let facing = Facing::along(way);
+            // What is nearly upright is a lift, which stands by itself.
+            if facing.rise.abs() > std::f32::consts::FRAC_PI_4 {
+                continue;
+            }
+            if let Some(height) = ground(at).map(|g| at.y - g).filter(|&h| h > LOW) {
+                l.legs.1.push((at - Vec3::up(height), height, facing.turn));
+            }
+        }
+        l.legs.0 = model;
+        for (i, leg) in l.legs.1.iter().enumerate() {
+            let key = key(Kind::Leg, model, leg.0);
+            self.batches.entry(key).or_default().insert((id, i as u32));
+            self.changed.insert(key, true);
+        }
+    }
+
+    fn take_legs(&mut self, id: u32) {
+        let Some(l) = self.lines.get_mut(&id) else { return };
+        let (model, legs) = std::mem::take(&mut l.legs);
+        for (i, leg) in legs.iter().enumerate() {
+            self.leave(key(Kind::Leg, model, leg.0), (id, i as u32));
+        }
+    }
+
     pub fn remove(&mut self, id: u32) {
+        self.take_legs(id);
         if let Some(m) = self.machines.remove(&id) {
             for (key, n) in self.places(id, &m.is) {
                 self.leave(key, (id, n));
@@ -406,6 +451,10 @@ impl Scene {
             let data = [phase, l.cycle.rate, p.slant[0], p.slant[1]];
             return Some(Row { at: p.at, facing: p.facing, length: p.length, data });
         }
+        if kind == Kind::Leg {
+            let &(at, length, turn) = self.lines.get(&id)?.legs.1.get(n)?;
+            return Some(Row { at, facing: Facing { turn, rise: 0.0 }, length, data: [0.0, 0.0, 0.0, -1.0] });
+        }
         let m = self.machines.get(&id)?;
         let from = match kind {
             Kind::Machine => Vec3::ZERO,
@@ -472,6 +521,28 @@ model belt
         let gone = s.changes();
         assert!(gone.len() == 3 && gone.iter().all(|b| b.moved && b.rows.is_empty()));
         assert!(s.batches.is_empty() && s.openings.is_empty());
+    }
+
+    #[test]
+    fn a_belt_stands_on_the_ground_until_it_is_removed() {
+        let mut s = scene();
+        s.changes();
+        // The ground falls away, and something is in the way from 18 to 20 m.
+        s.stand_line(2, 4, |p| (!(18.0..20.0).contains(&p.z)).then_some((13.0 - p.z) * 0.1));
+        let legs = s.changes();
+        assert_eq!(legs.len(), 1);
+        assert_eq!((legs[0].key.kind, legs[0].key.model), (Kind::Leg, 4));
+        let found: Vec<_> = legs[0].rows.iter().map(|r| (r.at.z, r.length)).collect();
+        assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [13.5, 16.5]);
+        for r in &legs[0].rows {
+            assert!((r.at.y + r.length - 1.0).abs() < 1e-5, "{r:?}");
+        }
+        s.stand_line(2, 4, |_| Some(0.7));
+        assert!(s.changes().iter().all(|b| b.rows.is_empty()), "too low for legs");
+        s.stand_line(2, 4, |_| Some(0.0));
+        assert_eq!(s.changes()[0].rows.len(), 3);
+        s.remove(2);
+        assert!(s.changes().iter().all(|b| b.rows.is_empty()));
     }
 
     #[test]

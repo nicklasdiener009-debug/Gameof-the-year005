@@ -3,7 +3,7 @@
     python3 bake.py <folder with .glb files> <output folder>
 
 A machine is drawn as one mesh however many wheels it has, so every corner must know how it moves.
-This writes, per model and level of detail, `<id>_lod0.glb` to `_lod3.glb` with one mesh in which
+This writes, per model and level of detail, `<id>_level0.glb` to `_level3.glb` with one mesh in which
 the texture coordinates 3 to 6 hold that:
 
     3: pivot north, pivot east      5: axis north, axis east
@@ -27,6 +27,8 @@ KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
 LAID = re.compile(r"belt_\d+$")
+# Edges this close to the end of such a piece go up to it, or one would see through the joints.
+ENDS = 0.02
 MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
 COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -109,6 +111,11 @@ def motion(extras, turn):
     return kind + (phase if kind in (SWING, SLIDE) else 0.0), tuple(a * reach for a in axis), turns
 
 
+def closed(along):
+    """Where a corner of a laid piece goes, which reaches half a metre both ways."""
+    return math.copysign(0.5, along) if 0.5 - ENDS < abs(along) < 0.5 else along
+
+
 def bake(glb, level, shift=0.0):
     """One level as lists per material: every corner's numbers, and the triangles."""
     out = {}
@@ -129,7 +136,7 @@ def bake(glb, level, shift=0.0):
             first = len(to["at"])
             for v in glb.read(a["POSITION"]):
                 v = turned([c + o for c, o in zip(rotate(turn, v), at)])
-                to["at"].append((v[0] + shift, v[1], v[2]))
+                to["at"].append((closed(v[0]) + shift if shift else v[0], v[1], v[2]))
             count = len(to["at"]) - first
             to["normal"] += [turned(rotate(turn, n)) for n in glb.read(a["NORMAL"])]
             if "TANGENT" in a:
@@ -236,8 +243,9 @@ def make(source, target):
             if not level:
                 continue
             baked = bake(glb, node, 0.5 if LAID.match(name) else 0.0)
-            file = f"{name}_lod{level[1]}.glb"
-            write(target / file, f"{name}_lod{level[1]}", baked)
+            # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
+            file = f"{name}_level{level[1]}.glb"
+            write(target / file, f"{name}_level{level[1]}", baked)
             kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
             levels[level[1]] = {"file": file, "materials": list(baked), "kinds": kinds,
                                 "triangles": sum(len(m["index"]) for m in baked.values()) // 3}

@@ -2,7 +2,7 @@
 
 Meshes with four levels of detail, one material that also moves them, fire, smoke, and `Models`, the
 list that AFFFactory works with. `prepare.py` has put the models into Data/Made/models/factory.
-Written from the documentation of Unreal 5.9; not run in Unreal yet.
+Ran in Unreal 5.9 on a Mac on 2026-12-22.
 """
 import json
 import os
