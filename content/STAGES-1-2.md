@@ -183,7 +183,7 @@ A Joiner's Bench needs two different parts. Look at how much of each it uses a m
 
 ### 1.9 Splitting and Joining
 
-One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. End your lines side by side in one goods yard, and you'll fetch everything in one place.
+One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. Where two lines end near each other, let them share one Storehouse, and you'll save a walk.
 
 *"They asked me to divide a load fairly between five halls. It took me a morning to build the splitter, and all year to hear the complaints."*
 
