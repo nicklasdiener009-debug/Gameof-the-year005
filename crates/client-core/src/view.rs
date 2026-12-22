@@ -12,7 +12,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
 use ff_hands::What;
-use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
+use ff_protocol::{BodyNews, CartTrip, JoinCode, Moving, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -88,6 +88,10 @@ pub struct Me {
     pub turn: u16,
     /// What the player rides or pushes. It is where the player is.
     pub riding: Option<EntityId>,
+    /// Degrees, below 0 down: as others see it.
+    pub look_up: f32,
+    /// What others see the player do, at the same moment as theirs.
+    pub does: BodyNews,
 }
 
 /// A horse or a hand cart.
@@ -139,6 +143,10 @@ pub struct Other {
     pub feet: [f64; 3],
     pub turn: u16,
     pub moving: Moving,
+    /// Degrees, below 0 down.
+    pub look_up: f32,
+    /// What they do, hold and wear. `since` is a tick, never later than that of `Client::moment`.
+    pub does: BodyNews,
 }
 
 pub struct View {
@@ -148,6 +156,10 @@ pub struct View {
     pub player: Option<PlayerId>,
     pub team: TeamId,
     pub walker: Walker,
+    /// In steps of 3 degrees, as in `ff_protocol::Move`.
+    pub look_up: i8,
+    /// Of the own player.
+    pub does: BodyNews,
     pub others: Vec<Other>,
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
@@ -180,6 +192,8 @@ impl View {
             player: None,
             team: TeamId(0),
             walker: Walker::default(),
+            look_up: 0,
+            does: BodyNews::nothing(PlayerId(0)),
             others: vec![],
             carts: vec![],
             routes: BTreeMap::new(),
@@ -210,6 +224,8 @@ impl View {
             },
             turn: w.input.turn,
             riding: w.riding.map(|r| r.entity),
+            look_up: (self.look_up * LOOK_UP_DEGREES).into(),
+            does: self.does,
         }
     }
 

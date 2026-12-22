@@ -1,6 +1,7 @@
 //! A server connection: sends wishes, takes in news, and comes back by itself when the
 //! line breaks.
 
+use crate::doings::Doings;
 use crate::mirror::Mirror;
 use crate::times::Times;
 use crate::view::{Cart, Note, Other, State, Vehicle, View};
@@ -14,7 +15,7 @@ use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, JoinCode, Mount, MountPlace, Move, Numbered, Opening, OwnBody,
-    Placed, Reply, ServerMessage, Token, LAST_MOVES,
+    Placed, Reply, ServerMessage, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -35,6 +36,8 @@ const ASK_AGAIN_US: u64 = 11_000_000;
 const MOST_MOVES: usize = 300;
 /// Bodies remembered for each player, to draw in between.
 const MOST_PLACES: usize = 40;
+/// A body that wasn't heard of for so many steps is out of sight.
+const GONE_AFTER_STEPS: u64 = 60;
 
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`.
 pub struct Address {
@@ -88,11 +91,18 @@ struct Ahead {
 /// Something that others move.
 trait Moves {
     fn at(&self) -> (Pos, u16);
+    /// How far up it looks, as in `Body`.
+    fn look_up(&self) -> i8 {
+        0
+    }
 }
 
 impl Moves for Body {
     fn at(&self) -> (Pos, u16) {
         (self.pos, self.turn)
+    }
+    fn look_up(&self) -> i8 {
+        self.look_up
     }
 }
 
@@ -115,6 +125,8 @@ struct Seen<T> {
 struct Drawn<T> {
     feet: [f64; 3],
     turn: u16,
+    /// Degrees.
+    look_up: f32,
     /// The nearer of the two places it is between.
     is: T,
 }
@@ -178,6 +190,7 @@ pub struct Online {
     ahead: VecDeque<Ahead>,
     times: Times,
     others: BTreeMap<PlayerId, Seen<Body>>,
+    doings: Doings,
     vehicles: BTreeMap<EntityId, Known>,
     carts: BTreeMap<EntityId, CartSeen>,
     rules: Rules,
@@ -229,6 +242,7 @@ impl Online {
             ahead: VecDeque::new(),
             times: Times::default(),
             others: BTreeMap::new(),
+            doings: Doings::default(),
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
             rules: Rules::new(&view.content)?,
@@ -396,6 +410,12 @@ impl Online {
                     self.bodies(view, step, your_move, &you, list);
                 }
             }
+            ServerMessage::Doing { step, list } => {
+                if step.saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
+                list.into_iter().for_each(|news| self.doings.heard(step, news));
+            }
             ServerMessage::Mounts { step, list, gone } => {
                 gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
                 for what in list {
@@ -484,6 +504,7 @@ impl Online {
         self.ahead.clear();
         self.times.start(step);
         self.others.clear();
+        self.doings.clear();
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
@@ -574,7 +595,7 @@ impl Online {
             return;
         }
         for _ in 0..steps {
-            let View { walker, land, building, .. } = view;
+            let View { walker, land, building, look_up, .. } = view;
             let used = walker.step(land, building);
             self.held = used;
             let input = Move {
@@ -584,6 +605,7 @@ impl Online {
                 turn: used.turn,
                 jump: used.jump,
                 sprint: used.sprint,
+                look_up: *look_up,
             };
             self.next_move += 1;
             let ride = walker.riding.map(|r| (r.entity, r.gait));
@@ -632,7 +654,13 @@ impl Online {
 
         // Whoever hasn't been heard of for a while is out of sight.
         let last = self.times.last();
-        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(60) > last));
+        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(GONE_AFTER_STEPS) > last));
+        let (me, others) = (view.player, &self.others);
+        let there = |player| me == Some(player) || others.contains_key(&player);
+        self.doings.keep(last.saturating_sub(GONE_AFTER_STEPS), there);
+        if let Some(me) = me {
+            view.does = self.doings.show(me, now);
+        }
         view.others.clear();
         for seen in self.others.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -642,6 +670,8 @@ impl Online {
                 feet: d.feet,
                 turn: d.turn,
                 moving: d.is.moving,
+                look_up: d.look_up,
+                does: self.doings.show(d.is.player, now),
             });
         }
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
@@ -719,10 +749,12 @@ fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Dra
     let ((from, turn), (to, last)) = (a.at(), b.at());
     let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
     // The short way round.
+    let look_up = mix(a.look_up().into(), b.look_up().into()) as f32 * f32::from(LOOK_UP_DEGREES);
     let turned = f64::from(last.wrapping_sub(turn) as i16) * part;
     Some(Drawn {
         feet: [mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)],
         turn: turn.wrapping_add(turned as i16 as u16),
+        look_up,
         is: if part < 0.5 { *a } else { *b },
     })
 }

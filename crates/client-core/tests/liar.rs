@@ -57,7 +57,7 @@ fn after_done(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> State {
 
 fn bodies(step: u64, at: i32) -> ServerMessage {
     let pos = Pos::new(at, at, at);
-    let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS }];
+    let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS, look_up: 0 }];
     ServerMessage::Bodies { step, your_move: 0, you: OwnBody { pos, ..OwnBody::default() }, list }
 }
 

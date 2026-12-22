@@ -56,6 +56,37 @@ fn walks_with_the_real_legs() {
 }
 
 #[test]
+fn an_act_shows_for_a_second() {
+    let mut c = land();
+    let mut films = |acts: &[PlayerCommand]| {
+        let mut seen: Vec<(Doing, u64, u32)> = vec![];
+        for act in acts {
+            c.send(act.clone());
+            for _ in 0..30 {
+                c.update(FRAME);
+                let does = c.me().does;
+                assert!(does.since <= c.moment().0);
+                match seen.last_mut() {
+                    Some(last) if (last.0, last.1) == (does.doing, does.since) => last.2 += 1,
+                    _ => seen.push((does.doing, does.since, 1)),
+                }
+            }
+        }
+        (0..90).for_each(|_| _ = c.update(FRAME));
+        assert_eq!(c.me().does.doing, Doing::Idle {});
+        (seen, c.building().all().last().map(|(e, _)| e))
+    };
+    let here = land();
+    // Two chests within a second are one go.
+    let (seen, last) = films(&[chest(&here, 3000, 0), chest(&here, -3000, 0)]);
+    assert_eq!((seen.len(), seen[0].0, seen[0].2), (1, Doing::Building {}, 60));
+    let (seen, _) = films(&[PlayerCommand::Remove { entity: last.unwrap() }]);
+    assert_eq!((seen.len(), seen[0].0), (1, Doing::TakingAway {}));
+    let (seen, _) = films(&[PlayerCommand::Remove { entity: last.unwrap() }]);
+    assert_eq!((seen.len(), seen[0].0), (1, Doing::Idle {}), "refused");
+}
+
+#[test]
 fn a_line_is_built_carries_and_goes_again() {
     let mut c = land();
     assert!(c.can(&chest(&c, 0, 0)) == Err(Refusal::Blocked {}), "not where I stand");
