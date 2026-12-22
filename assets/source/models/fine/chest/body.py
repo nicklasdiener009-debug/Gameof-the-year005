@@ -179,7 +179,7 @@ def scale():
                 box("oak_dark", (long, .008, .003), (x + s * (.014 + long / 2), y, .0115), edge=0)
         for y in (a - .045, b + .045):
             rivet((x, y, .012), radius=.010)
-        with moving("gauge", (x, a + .03, .014), motion="level", axis="y", amplitude=round(b - a - .06, 4)):
+        with moving("gauge", (x, a + .03, .014), motion="level", axis="y", rise=round(b - a - .06, 4)):
             plate("iron_forged", [(-.078, 0), (-.050, -.014), (.050, -.014), (.078, 0), (.050, .014), (-.050, .014)], .007, (0, 0, .004), edge=.0012, rounds=1)
             lathe("bronze", [(0, .020), (.010, .018), (.014, .010), (.014, .006), (0, .006)][::-1], sides=16)
 

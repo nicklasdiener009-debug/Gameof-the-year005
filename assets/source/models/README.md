@@ -66,8 +66,8 @@ Every model is a short Python file that adds beams, stones, gears and roofs to a
 | scroll | axis, sign | the surface moves along U; U 1.0 = 4 m |
 | signal | axis, side | drawn level = waiting; up = working, down = blocked |
 
-| level | axis, amplitude | how full a store is, 0 to 1, times the amplitude |
-| open | axis, amplitude (degrees) | how far a door or lid stands open, 0 to 1, times the amplitude |
+| level | axis, amplitude (degrees) or rise (metres) | how full a store is, 0 to 1, times the amplitude as a turn, or times the rise as a way along the axis |
+| open | axis, amplitude (degrees) or rise (metres) | how far a door, lid or portcullis stands open, 0 to 1, times the amplitude or the rise |
 
 - The stroke is heavy: slowly up in the first 68% of a turn, falling until 84%, then at rest. With `even` = true it is 0.5 + 0.5 sin(360 x turn): for parts on a crank or a rigid rod, which must stay together.
 - Empty nodes: `port_<id>` (-Z looks outwards), `slot_tool`, `slot_drive`, `slot_mount`, `slot_key_part`, `smoke_1`, `fire_1`, `light_1` (a lamp; at most two).
