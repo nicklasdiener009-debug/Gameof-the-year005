@@ -106,7 +106,9 @@ impl Door for Real<'_> {
 fn invite(client: &Client) -> Value {
     let code = client.join_code().unwrap_or_default().to_owned();
     let line = Invitation { address: client.address().to_owned(), code }.to_string();
-    json!({"line": if client.address().is_empty() { "" } else { &line }})
+    // The lobby takes the address away when friends may not come in.
+    let line = if client.address().is_empty() { "" } else { &line };
+    json!({"online": client.join_code().is_some(), "line": line})
 }
 
 /// Of what a server says, in letters.

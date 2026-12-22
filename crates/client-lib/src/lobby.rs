@@ -34,8 +34,8 @@ struct Home {
     /// The player was in it.
     played: bool,
     stop: Stop,
-    /// Its address, once it listens.
-    ready: Receiver<String>,
+    /// Its address, once it listens, and whether the last minutes may have changed.
+    ready: Receiver<(String, bool)>,
     thread: Option<JoinHandle<Result<(), String>>>,
 }
 
@@ -48,27 +48,27 @@ impl Home {
         let id = world.id;
         let work = move || {
             drop(before);
-            let mut last = world.port;
-            let server = loop {
-                let new = (!ff_save::has_world(&folder)).then(random);
-                let port = free_port(last, id);
-                let listen = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
-                let options = Options {
-                    listen,
-                    new,
-                    name: world.name.clone(),
-                    one_team: !world.open,
-                    owner: Some(ff_base::hash32(world.token.as_bytes())),
-                    ..Options::default()
-                };
-                match Server::open(&folder, content.clone(), land.clone(), options) {
-                    // Another program was faster.
-                    Err(_) if port != 0 && !is_free(port) => last = 0,
-                    done => break done?,
+            let new = !ff_save::has_world(&folder);
+            let open = |anyway: bool| open_at_a_port(&folder, &content, &land, &world, new, anyway);
+            let (server, changed) = match open(false) {
+                // After a crash the log is played again. When the game was updated in between, that
+                // goes a little differently, which nobody at home can judge. The new rules check
+                // every command of it, so the world is a good one. The old one is kept beside it.
+                Err(why) if !new => {
+                    let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
+                    match open(true) {
+                        Ok(server) => (keep_copy(&folder, &copy).map(|()| server).map_err(|e| e.to_string())?, true),
+                        // Then it was something else.
+                        Err(_) => {
+                            let _ = fs::remove_dir_all(&copy);
+                            return Err(why);
+                        }
+                    }
                 }
+                done => (done?, false),
             };
             // Nobody waits any more: then it stops at once.
-            let _ = tell.send(server.invitation());
+            let _ = tell.send((server.invitation(), changed));
             run(server, Speed::Real, None, &theirs, None)
         };
         let thread = std::thread::Builder::new().name("own world".into()).spawn(work);
@@ -106,16 +106,81 @@ fn ended(text: &str) -> Value {
     json!({"state": "ended", "text": text})
 }
 
-/// The one of last time, or one that nobody uses. Each world begins to look at another one, so that
-/// friends who wait for one world don't knock at the next.
-fn free_port(last: u16, world: u64) -> u16 {
-    let near = (0..PORTS).map(|n| FIRST_PORT + ((world - 1 + u64::from(n)) % u64::from(PORTS)) as u16);
-    let first = Some(last).filter(|p| *p > 0);
-    first.into_iter().chain(near).find(|p| is_free(*p)).unwrap_or(0)
+/// Opens our own world, or makes it when it is `new`. `anyway`: also after an update of the game.
+/// Tries another port when another program was faster.
+fn open_at_a_port(
+    folder: &Path,
+    content: &Arc<Content>,
+    land: &Arc<Map>,
+    world: &World,
+    new: bool,
+    anyway: bool,
+) -> Result<Server, String> {
+    // Who plays alone can't be found in the network, and their system has nothing to ask them.
+    let ip = if world.friends { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let mut last = world.port;
+    loop {
+        let port = free_port(last, world.id, ip);
+        let options = Options {
+            listen: SocketAddr::from((ip, port)),
+            // The last try may have made the world already.
+            new: (new && !ff_save::has_world(folder)).then(random),
+            name: world.name.clone(),
+            one_team: !world.open,
+            owner: Some(ff_base::hash32(world.token.as_bytes())),
+            accept_other_build: anyway,
+            accept_difference: anyway,
+            ..Options::default()
+        };
+        match Server::open(folder, content.clone(), land.clone(), options) {
+            Err(_) if port != 0 && !is_free(ip, port) => last = 0,
+            done => return done,
+        }
+    }
 }
 
-fn is_free(port: u16) -> bool {
-    UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok()
+/// `worlds/7` to `worlds/7.new`, which it gives.
+fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
+    let copy = folder.with_extension("new");
+    remove_folder(&copy)?;
+    let mut how = fs::DirBuilder::new();
+    // The key of the server is in there.
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut how, 0o700);
+    how.create(&copy)?;
+    for file in fs::read_dir(folder)? {
+        let file = file?;
+        if file.file_type()?.is_file() {
+            fs::copy(file.path(), copy.join(file.file_name()))?;
+        }
+    }
+    Ok(copy)
+}
+
+/// As `worlds/7.before`, in the place of the one of last time.
+fn keep_copy(folder: &Path, copy: &Path) -> std::io::Result<()> {
+    let before = folder.with_extension("before");
+    remove_folder(&before)?;
+    fs::rename(copy, before)
+}
+
+fn remove_folder(folder: &Path) -> std::io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The one of last time, or one that nobody uses. Each world begins to look at another one, so that
+/// friends who wait for one world don't knock at the next.
+fn free_port(last: u16, world: u64, ip: Ipv4Addr) -> u16 {
+    let near = (0..PORTS).map(|n| FIRST_PORT + ((world - 1 + u64::from(n)) % u64::from(PORTS)) as u16);
+    let first = Some(last).filter(|p| *p > 0);
+    first.into_iter().chain(near).find(|p| is_free(ip, *p)).unwrap_or(0)
+}
+
+fn is_free(ip: Ipv4Addr, port: u16) -> bool {
+    UdpSocket::bind((ip, port)).is_ok()
 }
 
 /// Where others in the same network find this computer. Nothing is sent for it: the system only
@@ -305,7 +370,7 @@ impl Lobby {
         self.look_after_old_ones();
         let ready = self.home.as_ref().map(|home| home.ready.try_recv());
         match ready {
-            Some(Ok(address)) => self.at_home(&address),
+            Some(Ok((address, changed))) => self.at_home(&address, changed),
             // On the way in it is the reason; later `problem` tells.
             Some(Err(TryRecvError::Disconnected)) if !self.inside => {
                 if let Some(why) = self.home.as_mut().and_then(Home::ended) {
@@ -355,8 +420,8 @@ impl Lobby {
         }
     }
 
-    /// Our own world listens at `0.0.0.0:port#fingerprint`.
-    fn at_home(&mut self, address: &str) {
+    /// Our own world listens at `ip:port#fingerprint`.
+    fn at_home(&mut self, address: &str, changed: bool) {
         let Some((place, print)) = address.split_once('#') else { return };
         let port = place.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).unwrap_or(0);
         let Some(world) = self.entered() else { return };
@@ -364,7 +429,10 @@ impl Lobby {
         let world = world.clone();
         self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
         if let Some(client) = &mut self.client {
-            client.found_at(format!("{}:{port}#{print}", own_address()));
+            client.found_at(if world.friends { format!("{}:{port}#{print}", own_address()) } else { String::new() });
+            if changed {
+                client.remark("updated");
+            }
         }
     }
 

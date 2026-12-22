@@ -39,6 +39,7 @@ pub struct Start {
     /// The player's own name, once it came from the door.
     name: Option<String>,
     world: String,
+    friends: bool,
     open: bool,
     invitation: String,
     /// What the invitation says, and for which text.
@@ -239,7 +240,13 @@ impl Start {
             next = Next::Wish(json!({"do": "play_world", "world": self.chosen}));
         }
         // Our own worlds hold work of many hours: they are never thrown away here.
-        if !yes(&w["mine"]) {
+        if yes(&w["mine"]) {
+            let place = Rect::from_min_max(foot.min + vec2(0.0, 6.0), pos2(play.left() - 12.0, foot.max.y));
+            let friends = yes(&w["friends"]);
+            if inside(ui, place, "friends", |ui| kit.check(ui, &kit.say("start.friends"), friends)).clicked() {
+                next = Next::Wish(json!({"do": "let_friends_in", "world": self.chosen, "friends": !friends}));
+            }
+        } else {
             let sure = self.sure == self.chosen;
             let words = kit.say(if sure { "start.forget_sure" } else { "start.forget" });
             let place = Rect::from_min_size(foot.min, vec2(150.0, foot.height()));
@@ -262,13 +269,21 @@ impl Start {
         let entered = field(ui, kit, place, &mut self.world, "start.world_name_hint", LONGEST);
         room.min.y += 14.0;
         let tick = cut_top(&mut room, 30.0);
-        if inside(ui, tick, "open", |ui| kit.check(ui, &kit.say("start.open"), self.open)).clicked() {
+        if inside(ui, tick, "friends", |ui| kit.check(ui, &kit.say("start.friends"), self.friends)).clicked() {
+            self.friends = !self.friends;
+        }
+        room.min.y += 6.0;
+        let tick = cut_top(&mut room, 30.0);
+        if self.friends && inside(ui, tick, "open", |ui| kit.check(ui, &kit.say("start.open"), self.open)).clicked() {
             self.open = !self.open;
         }
         room.min.y += 14.0;
-        inside(ui, room, "about", |ui| kit.text(ui, kit.say("start.begin_about"), BODY, SOFT, Weight::Regular));
+        // Beside the button there is room for all of it.
+        let place = Rect::from_min_max(room.min, pos2(button.left() - 18.0, button.bottom()));
+        inside(ui, place, "about", |ui| kit.text(ui, kit.say("start.begin_about"), BODY, SOFT, Weight::Regular));
         if kit.button_at(ui, button, &kit.say("start.begin_now"), Kind::Main, true).clicked() || entered {
-            return self.go(json!({"do": "start_world", "name": self.world, "open": self.open}));
+            return self
+                .go(json!({"do": "start_world", "name": self.world, "friends": self.friends, "open": self.open}));
         }
         Next::Stay
     }

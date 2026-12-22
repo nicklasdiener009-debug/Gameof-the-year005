@@ -28,7 +28,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 8 m with buildings of the own team |
 | `start` | | before the game: `name` of the player, `worlds` [{id, name ("" for those of friends), mine, open (to other teams), host, days (since it was played, or null)}], the last played first |
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
-| `invite` | | `line`: the invitation into the own team for friends, or "" without a server |
+| `invite` | | `online`: there is a server; `line`: the invitation into the own team for friends, or "" when they may not come |
 | `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
@@ -41,7 +41,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 ## Wishes: `{"do": ...}`
 
 `set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}, `raid_agree` {yes}.
-Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, open}, `join_world` {invitation}, `play_world` {world}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
+Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, friends, open}, `let_friends_in` {world, friends; only our own}, `join_world` {invitation}, `play_world` {world}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
 
 **Tasks of lessons.** The conditions come from `content/extra/first_hour.json`. The core fills `Deeds`: what was made by hand, what was made since the lesson began, finished runs, which kinds of machine are joined, what lies in them. A done task goes into `ticked` and must be kept in the save, because goods that were asked for are spent later.

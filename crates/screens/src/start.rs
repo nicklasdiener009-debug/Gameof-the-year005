@@ -67,6 +67,8 @@ pub struct World {
     pub name: String,
     /// It runs on this computer.
     pub mine: bool,
+    /// In a world of our own: others may come in. Else nobody finds it, not even in the same house.
+    pub friends: bool,
     /// In a world of our own: other teams may begin here, too.
     pub open: bool,
     pub address: String,
@@ -178,7 +180,7 @@ impl Start {
                 let shown = worlds.iter().map(|w| {
                     let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
                     let host = w.address.split('#').next().unwrap_or_default();
-                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "host": host, "days": days})
+                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "host": host, "days": days})
                 });
                 Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
             }
@@ -217,14 +219,20 @@ impl Start {
                 self.book.worlds.remove(n);
                 Ok(None)
             }
+            "let_friends_in" => {
+                let Some(n) = known.filter(|n| self.book.worlds[*n].mine) else { return missing };
+                self.book.worlds[n].friends = wish["friends"].as_bool().unwrap_or(false);
+                Ok(None)
+            }
             "start_world" | "join_world" | "play_world" if self.book.name.is_empty() => Err("no_name"),
             "start_world" => {
                 let name = tidy(text("name"));
                 if name.is_empty() {
                     return Some(Err("no_world_name"));
                 }
-                let open = wish["open"].as_bool().unwrap_or(false);
-                Ok(Some(self.add(World { name, mine: true, open, token: secret(), ..World::default() })))
+                let friends = wish["friends"].as_bool().unwrap_or(false);
+                let open = friends && wish["open"].as_bool().unwrap_or(false);
+                Ok(Some(self.add(World { name, mine: true, friends, open, token: secret(), ..World::default() })))
             }
             "join_world" => match text("invitation").parse::<Invitation>() {
                 Err(()) => Err("bad_invitation"),
@@ -304,7 +312,7 @@ mod tests {
     #[test]
     fn a_world_is_started_joined_and_found_again() {
         let mut s = Start { now: 10 * 86_400, ..Start::default() };
-        let begin = json!({"do": "start_world", "name": "  Our   valley ", "open": true});
+        let begin = json!({"do": "start_world", "name": "  Our   valley ", "friends": true, "open": true});
         assert_eq!(send(&mut s, begin.clone()), Err("no_name"));
         send(&mut s, json!({"do": "rename_player", "name": "Ada"})).unwrap();
         assert_eq!(send(&mut s, json!({"do": "start_world", "name": " "})), Err("no_world_name"));
@@ -349,7 +357,10 @@ mod tests {
     fn many_invitations_never_push_out_a_world_of_our_own() {
         let mut s = Start::default();
         s.book.name = "Ada".into();
-        send(&mut s, json!({"do": "start_world", "name": "Home"})).unwrap();
+        // Where no friends come in, no other teams do either.
+        send(&mut s, json!({"do": "start_world", "name": "Home", "open": true})).unwrap();
+        let home = s.book.worlds.last().unwrap();
+        assert!(!home.open && !home.friends);
         for n in 1..=80 {
             // Each one is another world.
             let invitation = format!("host:4020#{n:064x}");

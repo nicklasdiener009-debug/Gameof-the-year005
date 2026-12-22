@@ -480,6 +480,8 @@ fn a_new_player_starts_a_world() {
     // Nobody comes in without a name, and nothing is lost by trying.
     p.click("Such as Copper Valley");
     p.frame(vec![Event::Text("Mill Brook".into())]);
+    assert!(p.menus.place_of("Other teams").is_none(), "nobody comes in yet");
+    p.click("Friends may come in");
     p.click("Other teams may begin here too");
     p.click("Begin");
     assert_eq!(p.door.0.start.book.worlds.len(), 0);
@@ -529,6 +531,10 @@ fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     p.click("Stop");
     p.click("My worlds");
     assert!(p.menus.place_of("Forget").is_none(), "our own work");
+    p.click("Friends may come in");
+    assert!(p.door.0.start.book.worlds[0].friends);
+    p.click("Friends may come in");
+    assert!(!p.door.0.start.book.worlds[0].friends);
     p.click("World of friends");
     p.click("Forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");

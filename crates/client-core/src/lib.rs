@@ -82,6 +82,8 @@ pub struct Client {
     source: Source,
     /// Where others find this server.
     address: String,
+    /// One word for the menus, about how this game began.
+    remark: Option<&'static str>,
 }
 
 enum Source {
@@ -100,7 +102,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new() }
+        Self { view, source, address: String::new(), remark: None }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -135,7 +137,7 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address })
+        Ok(Self { view, source, address, remark: None })
     }
 
     /// The own team.
@@ -166,6 +168,15 @@ impl Client {
     /// The server is on this computer, and others find it under another address.
     pub fn found_at(&mut self, address: String) {
         self.address = address;
+    }
+
+    /// The menus say `refused.<word>` once.
+    pub fn remark(&mut self, word: &'static str) {
+        self.remark = Some(word);
+    }
+
+    pub fn take_remark(&mut self) -> Option<&'static str> {
+        self.remark.take()
     }
 
     /// While the line is broken: seconds until the next try, or `None` while one runs.

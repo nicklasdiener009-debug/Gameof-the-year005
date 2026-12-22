@@ -204,7 +204,8 @@ pub struct Menus {
     before: bool,
     link: Link,
     /// The line that lets friends in.
-    invite: String,
+    /// Is there a server, and the line that lets friends in.
+    invite: (bool, String),
     hud: Hud,
     asked: f64,
     now: f64,
@@ -243,7 +244,7 @@ impl Menus {
             start: Start::default(),
             before: false,
             link: Link::default(),
-            invite: String::new(),
+            invite: Default::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -417,7 +418,8 @@ impl Menus {
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Settings) => {
-                self.invite = kit::text_of(&door.ask(&json!({"ask": "invite"}))["line"]).to_owned();
+                let about = door.ask(&json!({"ask": "invite"}));
+                self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
             }
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
@@ -450,7 +452,7 @@ impl Menus {
                 &self.play,
                 &self.names,
                 &mut self.waiting,
-                &self.invite,
+                (self.invite.0, &self.invite.1),
             ),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);

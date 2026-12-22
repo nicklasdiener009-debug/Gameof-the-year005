@@ -80,7 +80,8 @@ const KEYS: [(&str, &[&str]); 3] = [
     ("settings.keys_open", &["interact", "bag", "map", "planner", "stage", "health", "help", "menu"]),
 ];
 
-/// `invite` is the line that lets friends in, or "" without a server. `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
+/// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
+/// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
 pub fn show(
     ui: &mut Ui,
     kit: &Kit,
@@ -88,7 +89,7 @@ pub fn show(
     play: &Play,
     names: &BTreeMap<String, String>,
     waiting: &mut Option<String>,
-    invite: &str,
+    (online, invite): (bool, &str),
 ) -> Next {
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
@@ -96,7 +97,6 @@ pub fn show(
     left.max.x -= 14.0;
     room.min.x += 14.0;
     let mut foot = cut_bottom(&mut left, 38.0);
-    let online = !invite.is_empty();
     let row = if online { cut_bottom(&mut left, 38.0) } else { Rect::NOTHING };
     foot.max.x = foot.min.x + 190.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
@@ -124,7 +124,17 @@ pub fn show(
         if kit.button_at(ui, home, &kit.say("settings.home"), Kind::Plain, true).clicked() {
             next = Next::Want(Want::Home);
         }
-        if kit.button_at(ui, row, &kit.say("settings.invite"), Kind::Plain, true).clicked() {
+        if invite.is_empty() {
+            kit.write_in(
+                ui.painter(),
+                row.min + vec2(0.0, 10.0),
+                row.width(),
+                &kit.say("settings.alone"),
+                SMALL,
+                SOFT,
+                Weight::Regular,
+            );
+        } else if kit.button_at(ui, row, &kit.say("settings.invite"), Kind::Plain, true).clicked() {
             next = Next::Want(Want::Copy(invite.to_owned()));
         }
     }

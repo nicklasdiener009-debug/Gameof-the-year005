@@ -372,7 +372,10 @@ impl Door for GameDoor {
             NOT_KNOWN => Some("not_known"),
             _ => None,
         });
-        words.map(String::from).collect()
+        let mut remark = None;
+        // SAFETY: as in `open`.
+        unsafe { with(self.client, (), |c| remark = c.client.take_remark()) };
+        words.chain(remark).map(String::from).collect()
     }
 }
 
