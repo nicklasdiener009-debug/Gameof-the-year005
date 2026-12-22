@@ -1,0 +1,19 @@
+# Its own workspace, so that the simulation and the server never build engine code.
+[workspace]
+resolver = "2"
+members = ["view", "node", "bench/ext"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[workspace.dependencies]
+godot = "=0.5.6"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
