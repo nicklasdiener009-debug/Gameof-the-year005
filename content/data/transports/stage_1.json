@@ -7,5 +7,6 @@
   {"id": "merger", "name": "Goods Merger", "stage": "settlement", "kind": "merger", "build_cost": [{"item": "cog_wheel", "amount": 2}, {"item": "plank", "amount": 4}], "per_min": 1200},
   {"id": "shaft_1", "name": "Oak Driveshaft", "stage": "settlement", "kind": "shaft", "build_cost": [{"item": "plank", "amount": 2}, {"item": "peg", "amount": 1}], "max_power_w": 200000, "cost_per_cm": 400},
   {"id": "gearbox_1", "name": "Oak Shaft Coupling", "stage": "settlement", "kind": "gearbox", "build_cost": [{"item": "cog_wheel", "amount": 2}, {"item": "iron_axle", "amount": 1}], "max_power_w": 200000},
-  {"id": "cargo_rope", "name": "Hand Barrow", "stage": "settlement", "kind": "cart", "build_cost": [{"item": "plank", "amount": 6}, {"item": "iron_fitting", "amount": 2}], "speed_cm_per_s": 300, "slots": 8, "note": "Pushed by a player."}
+  {"id": "cargo_rope", "name": "Hand Cart", "stage": "settlement", "kind": "cart", "build_cost": [{"item": "plank", "amount": 10}, {"item": "peg", "amount": 4}, {"item": "iron_strap", "amount": 2}], "speed_cm_per_s": 400, "slots": 24, "note": "Pushed by a player. A chest on wheels."},
+  {"id": "riding_horse", "name": "Riding Horse", "stage": "settlement", "kind": "mount", "build_cost": [{"item": "linen_cloth", "amount": 4}, {"item": "rope", "amount": 8}, {"item": "iron_strap", "amount": 2}, {"item": "fodder", "amount": 10}], "speed_cm_per_s": 1000, "slots": 12, "note": "One player rides it. The places are its saddlebags. Riding costs no fodder."}
 ]

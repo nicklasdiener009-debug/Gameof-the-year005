@@ -7,12 +7,15 @@ To let the bots play on the real server, write one more class with the same four
 
 
 class LocalClient:
-    """Talks to a stand-in server in the same process, without a network. Used for long games."""
+    """Talks to a stand-in server in the same process, without a network. Used for long games.
+
+    A new one for the same name is a player who comes back: it knows nothing but the number of
+    the last command, as in the welcome of the real server."""
 
     def __init__(self, world, name):
         self.world, self.name = world, name
-        world.join(name)
-        self.number, self.answers, self.events = 0, {}, []
+        self.number = world.join(name)["last"]
+        self.answers, self.events = {}, []
 
     @property
     def view(self):

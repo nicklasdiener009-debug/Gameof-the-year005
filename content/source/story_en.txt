@@ -36,6 +36,7 @@ unlock.joinery.story | "Two pieces that fit need no nail. My master told me that
 unlock.splitting_and_joining.story | "They asked me to divide a load fairly between five halls. It took me a morning to build the splitter, and all year to hear the complaints."
 unlock.weaving.story | "The Meadow wove its secrets into cloth, where everybody could see them. Nobody ever asked. They simply thought it was a nice pattern."
 unlock.water_wheels.story | "The river turned our wheels for nothing and never wanted to know who was in charge. I was very fond of that river."
+unlock.into_the_saddle.story | "I rode from hall to hall that year, and in every yard someone held my horse. Nobody asked what I carried. I wish one of them had."
 unlock.strong_frames.story | "Oak from the Greatwood, iron from the Hills. Separately they bend or crack. The guild's oldest tower is made of both, and so was the guild."
 unlock.faster_belts.story | "Speed came later. At first they only wanted to make things well. Then one hall wanted to make them before the others did."
 unlock.choice_of_tools.story | "Every master swore by one tool and laughed at the rest. I borrowed all of them. They all laughed at me, and I got my work done."
