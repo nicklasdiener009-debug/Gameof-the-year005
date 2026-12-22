@@ -4,7 +4,7 @@ mod common;
 
 use common::Toy;
 use ff_base::{Rng, StateHash};
-use ff_save::{read_log, replay, Ending, Error, Head, Log, LogHead, LogWriter, Record, State, MAX_COMMAND};
+use ff_save::{read_log, replay, Ending, Error, Head, LogHead, LogWriter, Record, State, MAX_COMMAND};
 use std::path::PathBuf;
 
 fn head() -> LogHead {
@@ -26,45 +26,35 @@ fn small(name: &str) -> Vec<u8> {
     })
 }
 
-#[test]
-fn golden_log() {
-    let bytes = small("small.log");
-    let recorded = std::fs::read("tests/data/small.log").unwrap_or_default();
-    assert!(bytes == recorded, "another layout; today's is in {}/small.log", env!("CARGO_TARGET_TMPDIR"));
-    let log = read_log(&bytes).unwrap();
-    let records = vec![
-        Record::Hash { step: 600, hash: StateHash([5; 16]) },
-        Record::Command { step: 600, player: 7, bytes: &[1, 2, 3] },
-        Record::Command { step: 603, player: 0, bytes: &[] },
-        Record::Hash { step: 660, hash: StateHash([6; 16]) },
-        Record::End,
-    ];
-    assert_eq!(log, Log { head: head(), records, ending: Ending::Closed });
-}
+const HEADER: usize = 88;
 
-/// Where each record of `small` ends.
+/// Where each batch of `small` ends.
 fn ends(bytes: &[u8]) -> Vec<usize> {
-    let mut ends = vec![78];
+    let mut ends = vec![HEADER];
     while ends[ends.len() - 1] < bytes.len() {
         let at = ends[ends.len() - 1];
-        ends.push(at + 9 + bytes[at + 1] as usize);
+        ends.push(at + 20 + bytes[at + 4] as usize);
     }
     ends
 }
 
+/// How many records of `small` are in its first batches.
+const RECORDS: [usize; 4] = [0, 1, 3, 5];
+
 #[test]
-fn a_cut_ends_reading_at_the_last_whole_record() {
+fn a_cut_ends_reading_at_the_last_whole_batch() {
     let bytes = small("cut.log");
     let (whole, ends) = (read_log(&bytes).unwrap(), ends(&bytes));
+    assert_eq!((ends.len(), whole.records.len(), whole.ending), (4, 5, Ending::Closed));
     for at in 0..bytes.len() {
         let read = read_log(&bytes[..at]);
-        if at < 78 {
+        if at < HEADER {
             assert!(matches!(read, Err(Error::LogNeverStarted)), "{at}");
             continue;
         }
         let count = ends.iter().filter(|&&e| e <= at).count() - 1;
         let log = read.unwrap();
-        assert_eq!(log.records, whole.records[..count]);
+        assert_eq!(log.records, whole.records[..RECORDS[count]]);
         assert_eq!(log.ending, Ending::Cut { at: ends[count] as u64 });
     }
 }
@@ -73,7 +63,7 @@ fn a_cut_ends_reading_at_the_last_whole_record() {
 fn every_change_of_a_byte_is_noticed() {
     let bytes = small("changed.log");
     let (whole, ends) = (read_log(&bytes).unwrap(), ends(&bytes));
-    let last = ends[ends.len() - 2];
+    let last = ends[2];
     for at in 0..bytes.len() {
         for change in 1..=255 {
             let mut bad = bytes.clone();
@@ -85,7 +75,7 @@ fn every_change_of_a_byte_is_noticed() {
                 Err(e) => panic!("{at}: {e}"),
                 Ok(log) => {
                     assert!(at >= last, "{at}");
-                    assert_eq!(log.records, whole.records[..whole.records.len() - 1]);
+                    assert_eq!(log.records, whole.records[..3]);
                     assert_eq!(log.ending, Ending::Cut { at: last as u64 });
                 }
             }
@@ -93,14 +83,64 @@ fn every_change_of_a_byte_is_noticed() {
     }
 }
 
+/// After a power cut any part of the last batch may be missing, with good bytes behind it.
+#[test]
+fn a_gap_in_the_last_batch_is_a_cut_off_end() {
+    let bytes = written("gap.log", 600, &head(), |mut log| {
+        (0..300).for_each(|i| log.command(600 + i, 7, &[i as u8; 10]).unwrap());
+        log.flush(900).unwrap();
+    });
+    let start = ends(&bytes)[1];
+    for from in (start..bytes.len()).step_by(512) {
+        let mut bad = bytes.clone();
+        let to = bytes.len().min(from + 512);
+        bad[from..to].fill(0);
+        if bad == bytes {
+            continue;
+        }
+        let log = read_log(&bad).unwrap();
+        assert_eq!((log.records.len(), log.ending), (1, Ending::Cut { at: start as u64 }));
+    }
+}
+
+/// A player sends whole batches inside a command, of another log or even of this one.
+#[test]
+fn a_batch_inside_a_command_is_only_bytes() {
+    let other = small("other.log");
+    let first = written("first.log", 600, &head(), |mut log| log.flush(700).unwrap());
+    let evil = [&other[HEADER..], &first[HEADER..], &other[..]].concat().repeat(20);
+    let bytes = written("evil.log", 600, &head(), |mut log| {
+        log.command(700, 7, &evil).unwrap();
+        log.flush(701).unwrap();
+    });
+    let start = ends(&bytes)[1];
+    assert_eq!(read_log(&bytes).unwrap().records.len(), 3);
+    for at in start..start + 60 {
+        let mut bad = bytes.clone();
+        bad[at] ^= 1;
+        assert_eq!(read_log(&bad).unwrap().ending, Ending::Cut { at: start as u64 });
+    }
+}
+
+#[test]
+fn every_log_has_its_own_secret() {
+    assert_ne!(small("one.log")[76..84], small("two.log")[76..84]);
+}
+
+#[test]
+fn a_later_version_is_not_called_damaged() {
+    let mut bytes = small("newer.log");
+    bytes[4] = 2;
+    let crc = crc32fast::hash(&bytes[..84]);
+    bytes[84..88].copy_from_slice(&crc.to_le_bytes());
+    assert!(matches!(read_log(&bytes), Err(Error::Newer { found: 2, known: 1, .. })));
+}
+
 #[test]
 fn more_after_the_end_is_not_overlooked() {
     let bytes = small("after.log");
-    let last = ends(&bytes)[4];
     let rubbish = [&bytes[..], &[1, 2, 3]].concat();
     assert_eq!(read_log(&rubbish).unwrap().ending, Ending::Cut { at: bytes.len() as u64 });
-    let twice = [&bytes[..], &bytes[last..]].concat();
-    assert!(matches!(read_log(&twice), Err(Error::LogDamaged { .. })));
 }
 
 #[test]
@@ -183,4 +223,18 @@ fn replay_comes_to_the_same_state_and_finds_the_first_difference() {
 
     let other = Head { hash: StateHash([1; 16]), ..start.head() };
     assert!(matches!(replay(&mut start.clone(), &other, &log, None), Err(Error::OtherSave { .. })));
+}
+
+/// One log for every log version ever released.
+#[test]
+fn every_released_log_version_is_read() {
+    let mut count = 0;
+    for file in std::fs::read_dir("../../tests/saves/log").unwrap() {
+        let path = file.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        let log = read_log(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        assert_eq!((log.head, log.records.len(), log.ending), (head(), 5, Ending::Closed));
+        count += 1;
+    }
+    assert_eq!(count, usize::from(ff_save::LOG_VERSION));
 }

@@ -1,7 +1,7 @@
 //! How long a save takes: `cargo run --release -p ff-save --example measure [folder] [MB]`.
 
 use ff_base::{Rng, Section, Wire};
-use ff_save::{decode, encode, hash_sections, Head, LogHead, LogWriter, Store};
+use ff_save::{decode, encode, hash_sections, read_log, Head, LogHead, LogWriter, Store};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -69,5 +69,21 @@ fn main() {
         (0..40).for_each(|player| log.command(step, player, &[7; 10]).unwrap());
         log.flush(step).unwrap();
     });
+    let written = std::fs::metadata(folder.join("measure")).unwrap().len() as usize;
+    for (what, bytes) in [("batch marks", *b"FFLB"), ("commands", [1, 12, 0, 0])] {
+        let evil = bytes.repeat(1 << 18);
+        let path = folder.join(what);
+        let mut log = LogWriter::create(&path, &log_head, 0).unwrap();
+        (0..2).for_each(|_| log.command(1, 1, &evil).unwrap());
+        log.flush(1).unwrap();
+        let mut file = std::fs::read(path).unwrap();
+        measure(&format!("reading 2 MB full of {what}"), || read_log(&file).unwrap());
+        // The length of the batch is lost, so the reader looks at every byte of it.
+        let start = file.len() - 2 * (evil.len() + 17) - 20;
+        file[start + 4] ^= 1;
+        assert_eq!(read_log(&file).unwrap().records.len(), 1);
+        measure(&format!("the same, damaged at byte {start}"), || read_log(&file).unwrap());
+    }
+    println!("log after 840 commands of 10 bytes: {written} bytes");
     let _ = std::fs::remove_dir_all(&folder);
 }
