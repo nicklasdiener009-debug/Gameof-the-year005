@@ -26,17 +26,31 @@ pub struct Opening {
 
 impl Raids {
     /// The server says when the next full hour begins. Repeating it corrects the start,
-    /// until the first raid of that hour is open. The hour before must be over, see `tick`.
-    pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<(), Refusal> {
+    /// until the first raid of that hour is open. The hour before must be over, see `tick`,
+    /// or have passed without this world, because its server was down. Then its sign-ups are
+    /// void.
+    pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<Vec<Outcome>, Refusal> {
         if starts <= now || starts - now > LONGEST_AHEAD {
             return Err(Refusal::Invalid {});
         }
-        match &mut self.next {
-            Some(next) if next.hour == hour && self.opened.is_empty() => next.starts = starts,
-            Some(_) => return Err(Refusal::Busy {}),
-            None => self.next = Some(Hour { hour, starts, closed: false }),
+        let mut out = Vec::new();
+        match self.next {
+            Some(next) if next.hour > hour || !self.opened.is_empty() => return Err(Refusal::Busy {}),
+            Some(next) if next.hour == hour => {
+                self.next = Some(Hour { starts, ..next });
+                return Ok(out);
+            }
+            Some(next) => self.hour_is_over(next.hour, &mut out),
+            None => {}
         }
-        Ok(())
+        self.next = Some(Hour { hour, starts, closed: false });
+        Ok(out)
+    }
+
+    /// The hour for which teams can sign up, or raids can open now, and the tick at which it
+    /// starts.
+    pub fn next_hour(&self) -> Option<(u32, u64)> {
+        self.next.map(|n| (n.hour, n.starts))
     }
 
     /// The time in which a raid of this hour can open is over.

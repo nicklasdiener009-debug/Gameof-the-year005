@@ -119,7 +119,9 @@ impl World {
     pub(crate) fn hour_ahead(&mut self, hour: u32, in_ticks: u32) -> Result<(), Refusal> {
         let now = self.tick();
         let (_, raids, _) = self.hours.ask(&self.players, now);
-        raids.hour_ahead(now, hour, now.saturating_add(in_ticks.into()))
+        let outcomes = raids.hour_ahead(now, hour, now.saturating_add(in_ticks.into()))?;
+        self.carry_out(outcomes);
+        Ok(())
     }
 
     pub(crate) fn raid_opens(
