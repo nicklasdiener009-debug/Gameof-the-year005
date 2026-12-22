@@ -8,7 +8,8 @@
 //!
 //! The land of the extraction map is checked the same way, with FF_ABBEY for its file.
 
-use ff_api::{Ground, SiteId, TeamId};
+use ff_api::{Box3, Ground, SiteId, Solids, TeamId};
+use ff_base::Pos;
 use ff_content::{Content, MachineKind};
 use ff_terrain::{Land, Map, Pack, PackDeposit, Place, Site, CELL_MM, TILE_CELLS};
 use std::cmp::Reverse;
@@ -331,6 +332,123 @@ fn the_abbey_is_playable() {
     let worst = (0..valley.len()).filter(|i| valley[*i]).map(second).max().unwrap();
     assert!(worst <= 80, "{worst} seconds to the second way out");
     println!("{short} to {long} s to the church, at most {worst} s to the second way out");
+}
+
+/// Where a body can stand in and on the buildings of a map, on points half a metre apart.
+struct Climbs<'a> {
+    map: &'a Map,
+}
+
+/// A point on the grid and the height that a body stands at, in millimetres.
+type Stand = (i32, i32, i32);
+const GRID_MM: i32 = 500;
+const STAIR_MM: i32 = 500;
+/// A jump reaches 1.2 m; what needs all of that is not counted on.
+const JUMP_MM: i32 = 1150;
+const TALL_MM: i32 = 1800;
+
+impl Climbs<'_> {
+    fn free(&self, (c, r, y): Stand) -> bool {
+        let (x, z) = (c * GRID_MM, r * GRID_MM);
+        let body = Box3 {
+            low: Pos::new(x - HALF_BODY_MM, y, z - HALF_BODY_MM),
+            high: Pos::new(x + HALF_BODY_MM, y + TALL_MM, z + HALF_BODY_MM),
+        };
+        let mut free = true;
+        self.map.solids(&body, &mut |_| free = false);
+        free
+    }
+
+    fn steep(&self, c: i32, r: i32) -> bool {
+        self.map.land().slope(c * GRID_MM, r * GRID_MM) > STEEPEST
+    }
+
+    /// Where a body from `at` comes to stand on the next point. Nobody walks up a steep place or jumps from it.
+    fn stand(&self, at: Stand, c: i32, r: i32, jumps: bool) -> Option<Stand> {
+        let (x, z, y) = (c * GRID_MM, r * GRID_MM, at.2);
+        let on_land = y == self.map.height(at.0 * GRID_MM, at.1 * GRID_MM);
+        let jumps = jumps && !(on_land && self.steep(at.0, at.1));
+        let highest = y + if jumps { JUMP_MM } else { STAIR_MM };
+        let below = Box3 {
+            low: Pos::new(x - HALF_BODY_MM, y - 100_000, z - HALF_BODY_MM),
+            high: Pos::new(x + HALF_BODY_MM, highest, z + HALF_BODY_MM),
+        };
+        let land = self.map.height(x, z);
+        let mut floor = land;
+        self.map.solids(&below, &mut |b| {
+            if b.high.y <= highest {
+                floor = floor.max(b.high.y);
+            }
+        });
+        let climbs = land <= y || jumps || !self.steep(c, r);
+        (climbs && floor <= highest && self.free((c, r, floor))).then_some((c, r, floor))
+    }
+
+    /// Everything reached from `from`, and the ways there and back between all of it.
+    fn reach(&self, from: Stand, jumps: bool) -> (BTreeSet<Stand>, Vec<(Stand, Stand)>) {
+        let (mut found, mut next, mut ways) = (BTreeSet::from([from]), vec![from], vec![]);
+        // The crypt lies south of the valley.
+        let middle = if from.1 < -345_000 / GRID_MM { from.1 } else { 0 };
+        while let Some(at) = next.pop() {
+            for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                if let Some(to) = self.stand(at, at.0 + a, at.1 + b, jumps) {
+                    ways.push((to, at));
+                    let away = to.0.pow(2) + (to.1 - middle).pow(2);
+                    assert!(away < (400_000 / GRID_MM).pow(2), "somebody gets out at {to:?}");
+                    if found.insert(to) {
+                        next.push(to);
+                    }
+                }
+            }
+        }
+        (found, ways)
+    }
+}
+
+/// The buildings of the extraction map: a body gets to every chest and guard without a jump, and out again
+/// from everywhere it can jump to.
+#[test]
+#[ignore = "needs the map that world/build_abbey.py makes; see above"]
+fn the_abbeys_buildings_are_playable() {
+    let file = std::env::var("FF_ABBEY").expect("FF_ABBEY names the map pack");
+    let map = Map::from_pack(&content(), &std::fs::read(file).unwrap()).unwrap();
+    let (climbs, blocks) = (Climbs { map: &map }, map.blocks());
+    let on_grid = |p: &Place| {
+        let (c, r) = (p.x / GRID_MM, p.z / GRID_MM);
+        (c, r, map.height(c * GRID_MM, r * GRID_MM))
+    };
+    let first = |kind: &str| map.places().iter().find(|p| p.kind == kind).map(on_grid).unwrap();
+    let (mut walked, mut faults) = (BTreeSet::new(), vec![]);
+    for start in [first("entrance"), first("stairs_down")] {
+        walked.append(&mut climbs.reach(start, false).0);
+        let (found, mut ways) = climbs.reach(start, true);
+        ways.sort_unstable();
+        let (mut back, mut next) = (BTreeSet::from([start]), vec![start]);
+        while let Some(at) = next.pop() {
+            let i = ways.partition_point(|(to, _)| *to < at);
+            for (_, from) in ways[i..].iter().take_while(|(to, _)| *to == at) {
+                if back.insert(*from) {
+                    next.push(*from);
+                }
+            }
+        }
+        faults.extend(found.difference(&back).map(|s| format!("stuck at {s:?}")));
+    }
+    let near = |x: i32, y: i32, z: i32| {
+        let (c, r) = (x / GRID_MM, z / GRID_MM);
+        (-3..=3)
+            .any(|a| (-3..=3).any(|b| walked.range((c + a, r + b, y - 600)..=(c + a, r + b, y + 600)).next().is_some()))
+    };
+    for spot in blocks.spots.iter().filter(|s| s.kind != "lamp" && !near(s.pos.x, s.pos.y, s.pos.z)) {
+        faults.push(format!("no way to the {} in {} at {:?}", spot.kind, spot.place, spot.pos));
+    }
+    for place in map.places().iter().filter(|p| p.kind.starts_with("stairs") || p.kind.contains("ex")) {
+        if !walked.contains(&on_grid(place)) {
+            faults.push(format!("no way to {} at {}, {}", place.kind, place.x, place.z));
+        }
+    }
+    println!("{} boxes, {} spots, {} places to stand", blocks.all().len(), blocks.spots.len(), walked.len());
+    assert!(faults.is_empty(), "{} faults: {:#?}", faults.len(), &faults[..faults.len().min(40)]);
 }
 
 #[test]
