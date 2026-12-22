@@ -15,11 +15,12 @@ themselves, those first that show most for the fewest triangles: long ones as st
 others simplified. Of a row of equal thin bars only every second or third stays, and is that much wider: seen from
 afar the row covers the same share of what lies behind it. In the end the full model is baked onto everything at once.
 
-A machine's far_shapes.py holds
+A machine's far_shapes.py holds, or for a small piece a class in it that has the name of the piece in capitals,
     near(area, node, low, high, size) -> metres a part may move in level 0, or None to leave it out
     OWN      {node: triangles} that stay nodes of their own in level 1
     MARKS    {empty point in the model: its name in the file}, all others are left out
     POINTS   {name: (place, extras)} openings, the way of the goods, slots
+    SIZE, GRID   width of the pictures, 2048 unless told; how fine the rays lie that tell what can be seen, 1 for a machine
     LEVELS   {level: (draw(d), triangles in all, thinning of rows, how far a bar's middle line may move)}
 """
 import argparse
@@ -744,8 +745,9 @@ def near(full, seen, area_of, shapes):
             made[0]["was"] = node_of(thing)
             out.append(made[0])
     still = [t for t in out if not t["was"]]
-    with bpy.context.temp_override(active_object=still[0], object=still[0], selected_objects=still, selected_editable_objects=still):
-        bpy.ops.object.join()
+    if len(still) > 1:
+        with bpy.context.temp_override(active_object=still[0], object=still[0], selected_objects=still, selected_editable_objects=still):
+            bpy.ops.object.join()
     return still[:1] + [t for t in out if t not in still and t["was"]] if len(still) > 1 else out
 
 
@@ -785,7 +787,12 @@ def far(out, areas, name, folder, surfaces):
 
     def told(what):
         print(f"{time.time() - begin:5.0f} s  {what}", flush=True)
-    shapes_of = importlib.import_module(areas[0].split("/")[0] + ".far_shapes")
+    global SIZE
+    machine = areas[0].split("/")[0]
+    shapes_of = importlib.import_module(machine + ".far_shapes")
+    shapes_of = getattr(shapes_of, name.upper(), shapes_of)
+    SIZE = getattr(shapes_of, "SIZE", SIZE)
+    grid = getattr(shapes_of, "GRID", 1)
     things = make.fetch(out, areas)
     area_of, k = {}, 0
     for area in areas:                  # fetch gives them area by area
@@ -795,8 +802,8 @@ def far(out, areas, name, folder, surfaces):
             k += len(source.objects)
     marks = [t for t in things if t.type != "MESH"]
     full = Full(things)
-    afar = full.seen(.03, (.12, .6), 12)
-    close = full.seen(.014, (.9, 1.7, 3.2, 5.2), 14, near=True)
+    afar = full.seen(.03 * grid, (.12, .6), 12)
+    close = full.seen(.014 * grid, (.9, 1.7, 3.2, 5.2), 14, near=True)
     told(f"{len(full.parts)} parts, {len(full.tris)} triangles")
 
     drawings = {}
@@ -831,7 +838,7 @@ def far(out, areas, name, folder, surfaces):
     for thing in zero:
         thing.name = thing["was"] or "body"
         del thing["was"]
-    run = moves.Moves(areas[0].split("/")[0], zero, film=False)
+    run = moves.Moves(machine, zero, film=False)
     run.rest()
     extras = moves.for_game({t.name: (row, dict(t.items())) for t, row in run.rows.items()}, folder / f"{name}_moves")
     told(f"level 0: {sum(len(t.data.polygons) for t in zero)} triangles")
