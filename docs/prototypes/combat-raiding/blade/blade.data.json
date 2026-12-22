@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "note": "Every number of the steered-blade rules. Angles in 1/100 degree, lengths in mm, times in ms unless the name says otherwise. Starting values from bot fights, not from people.",
+  "tick_hz": 60,
+  "part_steps": 8,
+  "control": {
+    "yaw_limit": 11000, "pitch_min": -7000, "pitch_max": 8500,
+    "arm_back": 300, "arm_normal": 480, "arm_thrust": 720, "arm_speed": 2800, "arm_accel": 14000,
+    "soft_strength_pct": 55, "brake_pct": 250,
+    "guard_turn_ms": 130, "guard_center": 430, "guard_pitch_zero": -1500, "roll_speed": 110000,
+    "guard_accel_pct": 220, "guard_top_pct": 110, "guard_inertia_pct": 260,
+    "body_turn": 24000
+  },
+  "move": { "forward": 2600, "back": 1900, "side": 2200, "accel": 14000, "dodge_speed": 5200, "dodge_ms": 220, "dodge_cooldown_ms": 1100, "dodge_stamina": 15, "min_gap": 620 },
+  "contact": { "thickness": 40, "bounce_pct": 25, "rebound_pct": 20, "separate_speed": 250, "rearm_ms": 200, "flinch_ms": 260, "flinch_pct": 60, "caught_blow_min": 2500 },
+  "stamina": { "max": 100, "drain_per_s": 34, "drain_min_error": 500, "regen_per_s": 18, "regen_wait_ms": 600, "empty_strength_pct": 60, "stop_600dps": 8 },
+  "weapons": {
+    "sword": { "length": 950, "guard_length": 950, "walk_pct": 100, "inertia": 100, "accel": 150000, "top": 62000, "cut": 52, "thrust": 44, "min_speed": 3000, "full_speed": 11000, "blunt_pct": 0, "stamina_pct": 100, "two_hands": false },
+    "axe":   { "length": 950, "guard_length": 950, "walk_pct": 98, "inertia": 150, "accel": 148000, "top": 60000, "cut": 80, "thrust": 18, "min_speed": 3000, "full_speed": 11000, "blunt_pct": 60, "stamina_pct": 125, "two_hands": true },
+    "fists": { "length": 120, "guard_length": 800, "walk_pct": 115, "inertia": 80, "accel": 260000, "top": 80000, "cut": 40, "thrust": 44, "min_speed": 2000, "full_speed": 7000, "blunt_pct": 100, "stamina_pct": 60, "two_hands": false }
+  },
+  "thrust": { "min_speed": 1500, "full_speed": 4000 },
+  "parts": {
+    "head":    { "health": 70, "kills": true },
+    "chest":   { "health": 110, "kills": true },
+    "stomach": { "health": 58, "kills": false },
+    "arm":     { "health": 48, "kills": false },
+    "leg":     { "health": 40, "kills": false }
+  },
+  "wounds": {
+    "arm_weakest_pct": 50, "leg_slowest_pct": 40, "ruined_arm_pct": 25, "ruined_leg_pct": 30, "splinted_ruined_pct": 50, "splinted_broken_pct": 85, "tourniquet_pct": 60, "blood_back_per_s_milli": 400, "chest_regen_worst_pct": 50,
+    "bleed_from": 12, "deep_bleed_from": 24, "bleed_per_s_milli": 200, "deep_bleed_per_s_milli": 500, "stomach_bleed_pct": 160,
+    "blood": 100, "blood_weak_from": 60, "blood_weakest_pct": 60, "break_from": 20, "broken_pct": 60, "spill_pct": 60,
+    "dizzy_from": 10, "dizzy_ms": 900
+  },
+  "armour": {
+    "gap_end_permille": 110, "gap_leak_pct": 80,
+    "sets": {
+      "none":  { "head": [0,0], "chest": [0,0], "stomach": [0,0], "arm": [0,0], "leg": [0,0], "move_pct": 100, "swing_pct": 100 },
+      "mail":  { "head": [30,20], "chest": [35,20], "stomach": [35,20], "arm": [25,15], "leg": [20,12], "move_pct": 95, "swing_pct": 97 },
+      "plate": { "head": [55,45], "chest": [60,50], "stomach": [50,40], "arm": [50,40], "leg": [45,35], "move_pct": 86, "swing_pct": 92 }
+    }
+  },
+  "treatment": {
+    "friend_time_pct": 60, "friend_reach": 1500, "walk_pct": 35, "salve_hp_per_s_milli": 1500, "surgeon_health_pct": 40, "dirty_salve_pct": 50, "poppy_floor_pct": 80, "blur_shake_pct": 200, "wine_stamina": 30, "wine_flinch_pct": 50, "wine_again_s": 120, "drunk_shake_pct": 180,
+    "items": {
+      "linen_bandage":  { "seconds": 4, "lasts_s": 0, "after_s": 0 },
+      "boiled_bandage": { "seconds": 4, "lasts_s": 0, "after_s": 0 },
+      "tourniquet":     { "seconds": 2, "lasts_s": 0, "after_s": 0 },
+      "splint":         { "seconds": 7, "lasts_s": 0, "after_s": 0 },
+      "surgeon_kit":    { "seconds": 28, "lasts_s": 0, "after_s": 0 },
+      "herbal_salve":   { "seconds": 5, "lasts_s": 30, "after_s": 0 },
+      "poppy_brew":     { "seconds": 3, "lasts_s": 60, "after_s": 40 },
+      "strong_wine":    { "seconds": 2, "lasts_s": 25, "after_s": 30 }
+    }
+  },
+  "builds": {
+    "sword": {
+      "blades":  { "broad":  { "cut": 112, "thrust": 80, "inertia": 115, "accel": 94 }, "tapered": { "cut": 90, "thrust": 125 }, "long": { "length": 109, "inertia": 118, "accel": 87, "top": 97 }, "short": { "length": 90, "inertia": 88, "accel": 116, "top": 104 } },
+      "grips":   { "one_hand": {}, "long_grip": { "accel": 108, "stamina_pct": 88, "arm": 94 }, "corded": { "stamina_pct": 82, "top": 97 } },
+      "pommels": { "light": { "accel": 100, "top": 103, "inertia": 97 }, "heavy": { "accel": 103, "top": 97, "inertia": 108 }, "spiked": { "thrust": 108, "stamina_pct": 108 } }
+    },
+    "axe": {
+      "blades":  { "bearded": { "cut": 104, "inertia": 106, "accel": 97 }, "crescent": { "cut": 112, "inertia": 112, "accel": 94, "stamina_pct": 105 }, "narrow": { "cut": 90, "accel": 110, "inertia": 88 }, "beaked": { "cut": 88, "thrust": 260 } },
+      "grips":   { "short_haft": { "length": 92, "accel": 114, "stamina_pct": 95 }, "long_haft": { "length": 108, "accel": 88, "inertia": 108 }, "corded": { "stamina_pct": 85, "top": 97 } },
+      "pommels": { "plain": {}, "weighted": { "accel": 102, "top": 96, "inertia": 106 }, "light": { "accel": 101, "top": 104, "inertia": 97 } }
+    }
+  },
+  "tiers": { "worn": { "damage": 100, "soak": 100 }, "forged": { "damage": 108, "soak": 112 }, "fine": { "damage": 117, "soak": 124 }, "masterwork": { "damage": 126, "soak": 136 }, "royal": { "damage": 136, "soak": 148 } },
+  "network": { "hold_cap_ms": 200, "interp_ms": 33, "window_ticks": 8, "forgive": 20, "dodge_slack": 200, "extrapolate_ms": 0 }
+}
