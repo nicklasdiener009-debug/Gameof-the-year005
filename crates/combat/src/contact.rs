@@ -1,9 +1,10 @@
 //! Blades against blades and bodies, and one step for a pair of fighters.
+use crate::feet::{carry, Around};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::*;
-use crate::walls::{around, between, caught, chest, keep_out, Wall};
+use crate::walls::{around, between, caught, chest, Wall};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +124,7 @@ pub fn step(
     pairs: &mut Pairs,
     input: &[Input],
     ghosts: Option<&[Ghost]>,
-    walls: &[Wall],
+    place: &Around,
     out: &mut Vec<Contact>,
 ) {
     let live = if ghosts.is_some() { 1 } else { f.len() };
@@ -152,13 +153,14 @@ pub fn step(
         .flat_map(|a| (a + 1..f.len()).map(move |b| Meeting { a, b, touching: false, clash: 0 }))
         .filter(|m| {
             // too far apart for anything to happen within one step
-            hyp(f[m.a].x - f[m.b].x, f[m.a].z - f[m.b].z) < NEAR
+            let (a, b) = (&f[m.a], &f[m.b]);
+            hyp(a.x - b.x, a.z - b.z) < NEAR && (a.floor - b.floor).abs() < NEAR
         })
         .collect();
     if pairs.first == 1 {
         meetings.reverse()
     }
-    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(walls, g, WALLS)).collect();
+    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(place.walls, g, WALLS)).collect();
     for group in groups(f.len(), &meetings) {
         let mut near: Vec<&mut Meeting> = meetings.iter_mut().filter(|m| group.contains(&m.a)).collect();
         for part in 0..PARTS {
@@ -180,7 +182,6 @@ pub fn step(
                     keep_apart(r, f, one.a, one.b, one.b < live)
                 }
                 for &i in group.iter().filter(|i| **i < live) {
-                    keep_out(r, &walls[i], &mut f[i]);
                     stay_inside(r, &mut f[i]);
                     if let Some(at) = strikes_wall(r, &walls[i], &mut f[i]) {
                         out.push(Contact { by: i, on: i, ..at });
@@ -203,6 +204,7 @@ pub fn step(
             g.x = x + dx * most / d;
             g.z = z + dz * most / d;
         }
+        carry(r, g, (x, z), place);
     }
     for one in meetings.iter().filter(|m| m.touching) {
         if one.clash > 1500 * MM && !pairs.bound.contains_key(&(one.a, one.b)) {
@@ -353,6 +355,8 @@ pub(crate) const BOUND: i64 = 6;
 pub(crate) const STOPPED: i64 = 30;
 /// How far around somebody walls matter: arms, blade, and what they walk in a step.
 const WALLS: i64 = 3500 * MM;
+/// Whoever stands this much higher is above the other one, not beside.
+const TALL: i64 = 1700 * MM;
 /// Further apart, two fighters can't reach each other within a step.
 pub(crate) const NEAR: i64 = 6000 * MM;
 
@@ -490,7 +494,8 @@ fn keep_apart(r: &Rules, f: &mut [Fighter], a: usize, b: usize, both: bool) {
     let (dx, dz) = (f[a].x - f[b].x, f[a].z - f[b].z);
     let d = hyp(dx, dz);
     let g = r.mv.body_gap * MM;
-    if d < g && f[a].alive && f[b].alive {
+    let beside = (f[a].floor - f[b].floor).abs() < TALL;
+    if d < g && beside && f[a].alive && f[b].alive {
         let (nx, nz) = if d == 0 { (0, -Q) } else { (dx * Q / d, dz * Q / d) };
         let p = (g - d) / if both { 2 } else { 1 } + 1;
         f[a].x += nx * p / Q;
@@ -663,7 +668,7 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
     }
     let p0 = f[by].pose(r);
     let theirs = f[other].pose(r);
-    let mid = v(f[other].x, 120_000, f[other].z);
+    let mid = v(f[other].x, f[other].feet() + 120_000, f[other].z);
     if {
         let (_, _, x, y) = closest(p0.hand, p0.tip, mid, mid + v(0, 1, 0));
         hyp(x.x - y.x, x.z - y.z)

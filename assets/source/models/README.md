@@ -25,6 +25,14 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 - Triangles: the limits are in `docs/plan/DRAWING.md`. A machine near by has 60,000 to 80,000, at most 150,000.
 - The drive shaft turns -1 round its way: a shaft that runs from west to east turns -1 round +x, so its top moves north, the way the goods go. Every new model keeps to this.
 - Pieces that are laid one after the other (`belt_1`, `shaft_1`) reach from -0.5 to 0.5 along y. `belt_end` starts at 0. The sharp corner (`belt_corner_right`, `belt_corner_left`) has its rollers from half a metre before the corner point to half a metre behind it; a `belt_end` closes the belt on each side.
+- `belt_end` is where a belt stops. Where one begins lies `belt_start`, turned half round and driven forwards like everything else. An end that runs backwards leaves out one slat at the joint.
+- `splitter` and `merger` are 2 x 2 m with their middle at 0. T counts belt lengths as for the belts. Their table always turns clockwise and is as fast as the belt .34 m from its middle, where the goods run; the marks `way_in_...` and `way_out_...` follow that round. Openings are numbered in the order of the game's content: west, north, east for the ways out of a splitter, west, south, east for the ways into a merger.
+- A lift is `lift_1_foot` (2 m), as many `lift_1` as metres are missing, and `lift_1_head`, whose zero stands on them; its opening lies 1 m above that. `lift_1` lies like a metre of belt, its south side looks up. One tray hangs on each metre of chain, so four pass in 4 m; the chain has to run 1.25 times as fast as the belts, whose goods come .8 m apart. The chain goes up in the south, over the top and down in the north, so the head can't be turned against the foot.
+- `chest` has a lid that opens (`motion = "open"`) and a pointer on its brass scale that rises with what is inside (`motion = "level"`). Goods pass through leather strips in the arches.
+- The masks of a level are fitted to the full model, weighed by area (`levels.fitted`). With the value of the nearest point instead, a plank whose round edges are gone would look worn all over.
+- Pipes: `pipe_1` is laid like a belt, `pipe_1_joint` covers a bend in any direction, `pipe_leg` carries a pipe at height 2.5. The surface `liquid` in their windows has no pictures: the game gives it its colour and lets it run. `far_shapes.LIQUID` puts it into the levels too.
+- `pump_1` takes in at the south and gives out at the north, both at height 2.5. Its drive shaft comes from the south at height 1.5 (`port_drive`). A round of its crank lasts three turns of the shaft.
+- `copper_old` is made from the scanned `copper` by `old_copper.py`.
 - Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
 - The film and the table come from the same functions, so what you see in the film is what the game gets.
 
@@ -58,8 +66,8 @@ Every model is a short Python file that adds beams, stones, gears and roofs to a
 | scroll | axis, sign | the surface moves along U; U 1.0 = 4 m |
 | signal | axis, side | drawn level = waiting; up = working, down = blocked |
 
-| level | axis, amplitude | how full a store is, 0 to 1, times the amplitude |
-| open | axis, amplitude (degrees) | how far a door or lid stands open, 0 to 1, times the amplitude |
+| level | axis, amplitude (degrees) or rise (metres) | how full a store is, 0 to 1, times the amplitude as a turn, or times the rise as a way along the axis |
+| open | axis, amplitude (degrees) or rise (metres) | how far a door, lid or portcullis stands open, 0 to 1, times the amplitude or the rise |
 
 - The stroke is heavy: slowly up in the first 68% of a turn, falling until 84%, then at rest. With `even` = true it is 0.5 + 0.5 sin(360 x turn): for parts on a crank or a rigid rod, which must stay together.
 - Empty nodes: `port_<id>` (-Z looks outwards), `slot_tool`, `slot_drive`, `slot_mount`, `slot_key_part`, `smoke_1`, `fire_1`, `light_1` (a lamp; at most two).

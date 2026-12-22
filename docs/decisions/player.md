@@ -17,3 +17,7 @@
 **2026-12-22. X north, Y east, Z up in Unreal.** Then a simulation turn is the yaw, nothing is mirrored, and the landscape splits its squares as the simulation does. Our models are turned before Unreal imports them, not in every place that uses them.
 
 **2026-12-22. The Rust library is loaded while running, not linked.** The project compiles without it, and an old library gives a clear message.
+
+**2026-12-22. Corners let a body slip past.** Who runs into the end of a wall no more than 20 cm deep is led past it, half as fast as they ran, unless they clearly steer the other way. A body is a box, and before this one millimetre of a door frame stopped it dead. Other way: a round body, which is slower to compute exactly in whole numbers and rolls off edges.
+
+**2026-12-22. A ledge of 25 cm also helps in the air.** Before, a jump on stairs ended at the front of the next step. So a jump leads onto things 1.45 m high instead of 1.2 m; the lowest wall for defence is 4 m.

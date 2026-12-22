@@ -48,6 +48,12 @@ FAR = 1e6
 WAYS_ON = [(a, b) for a in range(-2, 3) for b in range(-2, 3) if math.gcd(a, b) == 1]
 
 
+def measure(metres):
+    """For another map than the big one: how long its sides are."""
+    global SIZE, N
+    SIZE, N = metres, metres // CELL
+
+
 def smooth(a, b, v):
     t = np.clip((v - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)

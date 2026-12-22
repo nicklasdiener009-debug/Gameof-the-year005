@@ -246,6 +246,22 @@ def traces_of_use(g, tone, orm, glow, place, numbers, time, what):
     g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what, P=place, Edge=(marks, "R")), "EMISSIVE_COLOR")
 
 
+def make_liquid(clock):
+    """What runs in pipes and stands in tanks."""
+    g = Graph("M_Liquid")
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
+                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    seen = g.custom("liquid", P=g.between(place), I=g.numbers(), Time=g.time(clock))
+    g.end(seen, "BASE_COLOR")
+    g.end(g.node("Constant", r=0.12), "ROUGHNESS")
+    # A little light of its own, or nobody could see it in the shade of a pipe.
+    faint = g.node("Multiply")
+    g.link(seen, faint, 0)
+    g.link(g.node("Constant", r=0.12), faint, 1)
+    g.end(faint, "EMISSIVE_COLOR")
+    return g.done()
+
+
 def make_puffs(clock, name, flame):
     g = Graph(name)
     g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -322,13 +338,15 @@ def make_pictures(assets):
 class Surfaces:
     """A variant of the material for every surface and use, made when it is first needed."""
 
-    def __init__(self, assets, painted, layered, pictures, used):
+    def __init__(self, assets, painted, layered, liquid, pictures, used):
         """`used`: the numbers of the scanned surfaces, for layers.py."""
-        self.assets = assets
+        self.assets, self.liquid = assets, liquid
         self.painted, self.layered, self.pictures, self.used, self.made = painted, layered, pictures, used, {}
         self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
 
     def get(self, surface, what):
+        if surface.removeprefix("plain_") == "liquid":
+            return self.liquid
         name = f"MI_{surface}_{what}"
         if name not in self.made:
             parent, numbers, colours = self.painted, {"What": WHAT[what]}, {}
@@ -482,7 +500,8 @@ def make():
     clock, pictures = assets.get("Clock", "", lambda _: make_clock()), make_pictures(assets)
     painted, layered = (assets.get(name, "", lambda _, on=on: make_surface(clock, pictures, on))
                         for name, on in (("M_Factory", False), ("M_Factory_layers", True)))
-    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, pictures, used), same)
+    liquid = assets.get("M_Liquid", "", lambda _: make_liquid(clock))
+    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, liquid, pictures, used), same)
     effects = {}
     for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke")):
         puffs = assets.get(material, "", lambda _: make_puffs(clock, material, name == "fire"))
