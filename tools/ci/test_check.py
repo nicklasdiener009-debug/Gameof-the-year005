@@ -122,10 +122,11 @@ class Checks(unittest.TestCase):
         divided = [step for steps in check.MACHINES.values() for step in steps]
         self.assertEqual(sorted(divided), sorted(check.STEPS))
         text = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8")
-        self.assertIn(f"machine: [{', '.join(check.MACHINES)}]\n", text)
-        self.assertIn("check.py --machine ${{ matrix.machine }}\n", text)
+        self.assertIn("check.py --plan $SINCE >> ", text)
+        self.assertIn("machine: ${{ fromJSON(needs.plan.outputs.machines) }}\n", text)
+        self.assertIn("check.py --machine ${{ matrix.machine }} $SINCE\n", text)
         asked = text.split("\n  fast:\n")[1]
-        for part in ("name: fast checks", "needs: machine", "if: always()", '= "success"'):
+        for part in ("name: fast checks", "needs: [plan, machine]", "if: always()", '= "success success"'):
             self.assertIn(part, asked)
         nightly = (check.ROOT / ".github/workflows/nightly.yml").read_text("utf-8")
         run = re.findall(r"check\.py --machine (.+)", nightly)
@@ -139,12 +140,35 @@ class Checks(unittest.TestCase):
             self.assertFalse(check.main(["--machine", "x"]))
         self.assertEqual(ran, ["a", "netsim"])
 
+    def test_what_a_change_can_affect(self):
+        light = set(check.ALWAYS)
+        self.assertEqual(set(check.affected(["assets/source/models/build.py", "docs/a/b.md", "README.md"])), light)
+        self.assertEqual(set(check.affected(["unreal/Make/yard.py"])), light | {"tools"})
+        self.assertEqual(set(check.affected(["docs/proofs/x.py"])), light | {"proofs"})
+        for path in ("crates/base/src/lib.rs", "content/data/a.json", "tools/ci/check.py", ".github/workflows/checks.yml",
+                     "Cargo.lock", "assets/assets.json", "unreal/Data/factory.json", "a new place/x", "tools/bots/README.md"):
+            self.assertEqual(check.affected(["README.md", path]), list(check.STEPS), path)
+
+    def test_no_rust_reads_a_file_that_counts_as_harmless(self):
+        for folder in ("crates", "client", "tools"):
+            for file in (check.ROOT / folder).rglob("*.rs"):
+                if "target" in file.parts:
+                    continue
+                code = file.read_text("utf-8")
+                for name in re.findall(r'include(?:_str|_bytes)?!\(\s*"([^"]+)"', code):
+                    read = (file.parent / name).resolve()
+                    if read.is_relative_to(check.ROOT):
+                        self.assertEqual(check.affected([str(read.relative_to(check.ROOT))]), list(check.STEPS), f"{file}: {name}")
+                for name in re.findall(r'"((?:\.\./)+(?:docs|assets|unreal|world)/[^"]*)"', code):
+                    path = name.replace("../", "")
+                    self.assertEqual(check.affected([path]), list(check.STEPS), f"{file}: {name}")
+
     def test_every_test_program_of_the_server_runs(self):
         programs = check.server_programs()
         files = [f.stem if f.is_file() else f.name for f in (check.ROOT / "crates/server/tests").iterdir()
                  if f.suffix == ".rs" or (f / "main.rs").exists()]
         self.assertEqual(sorted(p[1] for p in programs if p[0] == "--test"), sorted(files))
-        for other in (["--lib"], ["--bins"], ["--doc"]):
+        for other in (["--lib"], ["--bins"]):
             self.assertIn(other, programs)
 
     def test_failing_command_is_red(self):

@@ -95,8 +95,8 @@ fn rim(name: &str) -> f32 {
     }
 }
 
-/// The pieces of the painted look by their names, drawn anew. False: this one stays painted.
-pub fn plate(p: &Painter, name: &str, on: Rect) -> bool {
+/// The pieces of the menus by their names.
+pub fn plate(p: &Painter, name: &str, on: Rect) {
     let on = snap(p, on.shrink(rim(name)));
     let (top, bottom, edge) = match name {
         "card" => (rgb(0x25211C), rgb(0x1B1815), line(p, 0.38)),
@@ -113,14 +113,16 @@ pub fn plate(p: &Painter, name: &str, on: Rect) -> bool {
         "slot_bad" => (rgb(0x3B150E), rgb(0x2A100B), Stroke::new(hair(p), BAD)),
         "button_gold" => (rgb(0xF0B055), rgb(0xD28A2C), Stroke::NONE),
         "button_gold_over" => (rgb(0xFFC672), rgb(0xE09A3A), Stroke::NONE),
-        _ => return false,
+        // On the world itself, which shines through a little.
+        "leaf" => (rgb(0x1A1815).gamma_multiply(0.9), rgb(0x141210).gamma_multiply(0.9), line(p, 0.5)),
+        "ribbon_bad" => (rgb(0x3B150E), rgb(0x2A100B), Stroke::new(hair(p), BAD)),
+        _ => unreachable!("there is no piece {name}"),
     };
     plain(p, on, top, bottom);
     p.rect_stroke(on, 0.0, edge, StrokeKind::Inside);
     if name == "slot_hot" {
         p.rect_filled(Rect::from_min_max(pos2(on.left(), on.bottom() - 2.5), on.max), 0.0, GOLD);
     }
-    true
 }
 
 /// The window: one plate, two hairlines, and a pointed arch laid into every corner.
@@ -389,7 +391,7 @@ pub fn stitches(p: &Painter, way: &[Pos2], every: f32, long: f32, thick: f32, sh
     p.add(Shape::mesh(mesh));
 }
 
-/// The signs of the menus, by the names of their painted pictures. False: this one stays painted.
+/// The signs of the menus by their names. False: there is none.
 pub fn sign(p: &Painter, name: &str, on: Rect, tint: Color32) -> bool {
     let (middle, size) = (on.center(), on.width());
     let seen = f32::from(tint.a()) / 255.0;
@@ -449,6 +451,37 @@ pub fn sign(p: &Painter, name: &str, on: Rect, tint: Color32) -> bool {
             way(&[(-0.32, 0.4), (0.1, -0.14)], Stroke::new(stroke.width * 1.3, brass));
             let head = [at(-0.12, -0.32), at(0.02, -0.44), at(0.38, -0.12), at(0.27, 0.02)];
             p.add(Shape::closed_line(head.to_vec(), stroke));
+        }
+        "bag" => {
+            let side = [(-0.13, -0.2), (-0.36, 0.1), (-0.34, 0.38), (0.34, 0.38), (0.36, 0.1), (0.13, -0.2)];
+            p.add(Shape::closed_line(side.map(|(x, y)| at(x, y)).to_vec(), stroke));
+            way(&[(-0.17, -0.4), (-0.13, -0.2), (0.13, -0.2), (0.17, -0.4)], stroke);
+        }
+        "player" => {
+            p.circle_stroke(at(0.0, -0.22), size * 0.18, stroke);
+            way(&[(-0.34, 0.42), (-0.3, 0.2), (-0.16, 0.08), (0.16, 0.08), (0.3, 0.2), (0.34, 0.42)], stroke);
+            way(&[(-0.34, 0.42), (0.34, 0.42)], stroke);
+        }
+        "bleed" => {
+            let mut drop = vec![at(0.0, -0.44)];
+            drop.extend((0..=16).map(|i| {
+                let a = (0.12 + 0.76 * i as f32 / 16.0) * TAU;
+                at(0.0, 0.13) + vec2(a.sin(), -a.cos()) * size * 0.29
+            }));
+            let edge = Stroke::new(stroke.width * 0.7, BAD.gamma_multiply(seen));
+            p.add(PathShape { points: drop, closed: true, fill: WAX.gamma_multiply(seen), stroke: edge.into() });
+        }
+        "break" => {
+            let red = Stroke::new(stroke.width * 1.5, BAD.gamma_multiply(seen));
+            way(&[(-0.4, 0.34), (-0.1, 0.12), (-0.14, -0.02)], red);
+            way(&[(0.12, 0.04), (0.08, -0.1), (0.4, -0.34)], red);
+        }
+        "pain" => {
+            let amber = Stroke::new(stroke.width, GOLD.gamma_multiply(seen));
+            for i in 0..8 {
+                let a = Vec2::angled(i as f32 / 8.0 * TAU) * size;
+                p.line_segment([middle + a * 0.2, middle + a * if i % 2 == 0 { 0.44 } else { 0.32 }], amber);
+            }
         }
         "search" => {
             p.circle_stroke(at(-0.1, -0.1), size * 0.27, stroke);

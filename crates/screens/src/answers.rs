@@ -41,6 +41,8 @@ impl Screens {
                 Some(answer)
             }
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
+            "land" => Some(json!(self.game.land)),
+            "map" => Some(json!(self.game.around)),
             "wall_store" => self.wall_store(entity),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),
@@ -83,6 +85,7 @@ impl Screens {
         names("transport", all.transports.keys().collect());
         names("structure", all.structures.keys().collect());
         names("resource", all.resources.keys().collect());
+        names("region", all.regions.keys().collect());
         names("stage", all.stages.keys().collect());
         names("unlock", all.unlocks.keys().collect());
         for u in all.unlocks.values() {

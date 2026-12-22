@@ -104,10 +104,7 @@ def story(server, anna, bert, say):
     x, y, z = ore["pos"]
 
     def gather(who, place, item, n):
-        # On a bad line the wish can overtake the last steps, and the server still sees us walking.
-        while why := who.answer(who.send("Mine", deposit=place["id"])):
-            need(why == "Busy" and who.patience > 1, f"{who.name} may not mine: {why}")
-            say(f"{who.name} was told to stand still first")
+        who.do("Mine", deposit=place["id"])
         who.until(lambda s: s["bag"].get(item, 0) >= n, 5 + 2 * n, f"{n} {item}")
 
     def craft(who, recipe, times, n):
