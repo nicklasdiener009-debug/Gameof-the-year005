@@ -17,6 +17,8 @@ After every build, and every night, a second check with its own code looks at th
     python3 world/build_abbey.py abbey.ffmap
     FF_ABBEY=$PWD/abbey.ffmap cargo test --release -p ff-terrain --test playable -- --ignored abbey
 
+`build_extraction.py OUT_FOLDER` drafts the land of the three extraction maps at 2 x 2 km, with places, paths, cover and loot, draws them from above and checks that all of it is reached on foot. It writes no map pack; the game does not read it.
+
 ## The land in Unreal
 
 What a player sees is made from four things, and only the first is stored:
