@@ -473,6 +473,48 @@ fn a_cross_keeps_nothing_so_useless_water_blocks_nobody() {
     assert_conserved(&l.f, "useless water");
 }
 
+/// Force is there only while the engine is on, whenever someone flicks its switch: on for one
+/// tick in every second must not drive anything the rest of that second.
+#[test]
+fn a_flicked_switch_gives_no_free_force() {
+    let mut l = Lab::new();
+    l.machine(1, "horse_mill");
+    l.machine(2, "kiln");
+    l.recipe(2, "coke").unwrap();
+    l.machine(4, "cistern");
+    let power = at(&l, 1, "horse_mill", PortKind::Shaft, Flow::Out);
+    let to = drive(&l, 2, "kiln");
+    l.shaft(3, power, to).unwrap();
+    let (tar, tank) = (out(&l, 2, "kiln"), into(&l, 4, "cistern"));
+    l.pipe(5, tar, tank).unwrap();
+    l.put(1, "barley", 40).unwrap();
+    l.put(2, "coal", 40).unwrap();
+    l.run(100);
+    assert_eq!(state(&l, 2), State::Runs);
+    for flicked in [1, 2] {
+        for phase in 0..20 {
+            l.run(phase);
+            l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: true });
+            l.run(1);
+            l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: false });
+            for _ in 0..20 {
+                l.run(1);
+                let c = l.c.clone();
+                let seen = |e| l.f.view(&c, EntityId(e)).unwrap();
+                if flicked == 1 {
+                    assert_eq!(seen(2).power_pct, 0, "phase {phase}");
+                } else {
+                    // Nobody draws, so the horses rest and eat nothing.
+                    assert_eq!(seen(1).state, State::Rests, "phase {phase}");
+                }
+            }
+        }
+        l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: true });
+        l.run(40);
+        assert_eq!((state(&l, 1), state(&l, 2)), (State::Runs, State::Runs));
+    }
+}
+
 /// An engine burns only with water for the whole piece of fuel, and stops without.
 #[test]
 fn a_coal_engine_needs_water() {

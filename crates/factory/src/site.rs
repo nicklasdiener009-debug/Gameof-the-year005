@@ -7,7 +7,8 @@ use crate::power::Net;
 use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange, Stack};
 use ff_content::{
-    Content, Flow, Form, ItemId, Machine, MachineKind, Port, PortKind, RecipeId, Source, TransportId, TransportKind,
+    Content, Flow, Form, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, TransportId,
+    TransportKind,
 };
 use std::collections::BTreeMap;
 
@@ -148,6 +149,16 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
         MachineKind::Storage => storage(m),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
     })
+}
+
+/// Would a factory take this machine? For whoever looks before asking for one; what lies
+/// under a machine that digs is for them to find.
+pub fn takes(content: &Content, id: MachineId) -> Result<(), Refusal> {
+    let m = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
+    match m.kind {
+        MachineKind::Extractor => Ok(()),
+        _ => machine(content, m, Kind::Machine(id), None).map(|_| ()),
+    }
 }
 
 /// The same for a machine in a save that can't do its work any more: it stands still.
@@ -474,6 +485,12 @@ impl Site {
             Plan::Switch(n, on) => {
                 self.nodes[n].on = on;
                 self.repace(n);
+                // Weighed at once, or an engine switched on for that one tick in every second
+                // would give force all the time.
+                let net = self.nodes[n].net;
+                if net != NONE {
+                    self.nets[net].stale = true;
+                }
                 self.floor.clock.call(n, next);
                 vec![]
             }

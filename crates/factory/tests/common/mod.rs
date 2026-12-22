@@ -79,6 +79,12 @@ pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
             m.fuels.remove(0);
         }
         m.needs.iter_mut().for_each(|n| n.1 = 1 + rng.below(u64::from(n.1) * 2) as u32);
+        // Engines that need nothing any more, or another liquid.
+        match rng.below(3) {
+            0 => m.needs.clear(),
+            1 => m.needs.iter_mut().for_each(|n| n.0 = c.find_item("coal_tar").unwrap()),
+            _ => {}
+        }
     }
     new
 }

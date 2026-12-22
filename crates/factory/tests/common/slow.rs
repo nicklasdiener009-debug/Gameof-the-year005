@@ -689,7 +689,10 @@ impl Slow {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 *n = Node { machine: n.machine, recipe, on: n.on, net: n.net, ..Node::default() };
             }
-            SiteChange::SetSwitch { entity, on } => self.nodes.get_mut(&entity).unwrap().on = on,
+            SiteChange::SetSwitch { entity, on } => {
+                self.nodes.get_mut(&entity).unwrap().on = on;
+                self.touched.insert(entity);
+            }
             SiteChange::Take { entity, item, amount } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 let mut left = amount;
@@ -745,6 +748,11 @@ impl Slow {
     pub fn entities(&self) -> Vec<EntityId> {
         let lines = self.shafts.keys().chain(self.pipes.keys());
         self.nodes.keys().chain(self.belts.keys()).chain(lines).copied().collect()
+    }
+
+    /// Is this an engine that needs more than its fuel?
+    pub fn needs_more(&self, entity: EntityId) -> bool {
+        self.nodes.get(&entity).and_then(|n| self.machine(n)).is_some_and(|m| !m.needs.is_empty())
     }
 
     pub fn view(&self, entity: EntityId) -> Option<View> {

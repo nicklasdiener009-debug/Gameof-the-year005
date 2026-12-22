@@ -83,6 +83,24 @@ fn a_machine_says_what_it_waits_for() {
     assert_eq!(answer, json!({"refused": "not_possible_here"}));
 }
 
+/// Engines say which of the two they lack, and a mill that nobody uses isn't waiting.
+#[test]
+fn an_engine_says_what_it_waits_for() {
+    let mut g = Game::new();
+    let mill = g.put_up("windmill", 12_000);
+    let shown = g.ask(json!({"ask": "machine", "entity": mill.0}));
+    assert_eq!(shown["state"], "working", "{shown}");
+    let engine = g.put_up("coal_engine", -7000);
+    let see = |g: &mut Game| {
+        let shown = g.ask(json!({"ask": "machine", "entity": engine.0}));
+        (shown["state"].as_str().unwrap().to_owned(), shown["about"].as_str().unwrap_or_default().to_owned())
+    };
+    assert_eq!(see(&mut g), ("waiting".to_owned(), "coal".to_owned()));
+    let coal = json!({"do": "put", "entity": engine.0, "item": "coal", "amount": 3});
+    assert_eq!(g.send(coal), json!({"ok": true}));
+    assert_eq!(see(&mut g), ("waiting".to_owned(), "water".to_owned()));
+}
+
 #[test]
 fn stage_deliveries_and_unlocks_are_those_of_the_team() {
     let mut g = Game::new();

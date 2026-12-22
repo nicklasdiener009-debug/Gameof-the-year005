@@ -561,7 +561,7 @@ fn a_water_wheel_needs_a_brook() {
     let me = act(&mut w, &join("Ada", 0)).unwrap().unwrap();
     let mut g = Game { w, me };
     let c = g.w.content().clone();
-    for id in ["water_wheel", "shaping_bench"] {
+    for id in ["water_wheel", "windmill", "shaping_bench", "shaping_bench"] {
         let cost = &c.machine(c.find_machine(id).unwrap()).unwrap().build_cost;
         cost.iter().for_each(|(item, _)| g.conjure(&[&c.item(*item).unwrap().id]));
     }
@@ -579,10 +579,16 @@ fn a_water_wheel_needs_a_brook() {
     g.connect("shaft_1", port(wheel, shaft("water_wheel")), port(bench, shaft("shaping_bench")));
     // Its force gets there.
     g.run(120);
-    let power = |g: &Game| g.w.factory().view(&c, bench).unwrap().power_pct;
-    assert_eq!(power(&g), 100);
+    let power = |g: &Game, bench| g.w.factory().view(&c, bench).unwrap().power_pct;
+    assert_eq!(power(&g, bench), 100);
     g.act(PlayerCommand::Remove { entity: g.newest() });
     g.run(120);
-    assert_eq!(power(&g), 0);
+    assert_eq!(power(&g, bench), 0);
+    // Wind blows everywhere, also over dry land.
+    let mill = g.place("windmill", x + 1000, z + 14_000, 0);
+    let bench = g.place("shaping_bench", x - 12_000, z + 14_000, 0);
+    g.connect("shaft_1", port(mill, shaft("windmill")), port(bench, shaft("shaping_bench")));
+    g.run(120);
+    assert_eq!(power(&g, bench), 100);
     g.assert_balanced();
 }

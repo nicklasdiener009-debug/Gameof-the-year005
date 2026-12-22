@@ -343,6 +343,7 @@ impl View {
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
                 if let BuildKind::Machine { id } = kind {
+                    ff_factory::takes(content, *id)?;
                     let machine = content.machine(*id).ok_or(Refusal::NoSuchThing {})?;
                     if machine.source == Some(Source::Water) && !land.turns_a_wheel(&space) {
                         return Err(Refusal::NotPossibleHere {});

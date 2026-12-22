@@ -248,7 +248,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         _ if m.power_w > 0 && !shaft(Flow::In) => "a shaft port in, because it uses power",
         _ if m.generates_w > 0 && !shaft(Flow::Out) => "a shaft port out, because it makes power",
         _ if (m.source == Some(Source::Fuel)) == m.fuels.is_empty() => "fuels and source fuel together",
-        _ if m.kind != MachineKind::Generator && !m.needs.is_empty() => "to be a generator to have needs",
+        _ if m.source != Some(Source::Fuel) && !m.needs.is_empty() => "to burn fuel to have needs",
         _ => return Ok(()),
     };
     e.wrong(&format!("needs {missing}"))
@@ -578,7 +578,11 @@ impl Content {
                 if f.per_min == 0 {
                     return e.wrong("needs: per_min must be above 0");
                 }
-                needs.push((ItemId(n.find(&e.at, "items", &f.item)?), f.per_min));
+                let item = ItemId(n.find(&e.at, "items", &f.item)?);
+                if needs.iter().any(|(i, _)| *i == item) || fuels.iter().any(|f| f.item == item) {
+                    return e.wrong(&format!("needs: {} is there twice, or a fuel", f.item));
+                }
+                needs.push((item, f.per_min));
             }
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]

@@ -36,6 +36,8 @@ mod state;
 
 pub use look::{Goods, MachineLook, Seen, State, Store, NO_PORT};
 
+pub use site::takes;
+
 use ff_api::{EntityId, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
 use ff_content::{Content, ItemId, RecipeId};
