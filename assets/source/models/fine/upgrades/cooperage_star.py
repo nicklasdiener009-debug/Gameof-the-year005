@@ -72,3 +72,20 @@ def make():
     for s in (-1, 1):
         rod("brass", (s * 1.6, -5.3, 4.3), (s * 1.6, -5.3, 4.95), .02)
         glow(s * 1.6, -5.3, 4.2, .15)
+    # enamel panels on the cask roof, gilt rims at both heads, lit head windows, a sunburst over the door
+    def vault(y, deg, off=.2):
+        r = 2.98 + .24 * (1 - (y / 5.4) ** 2) + off
+        return V((r * math.cos(rad(deg)), y, 2.55 + r * math.sin(rad(deg))))
+
+    for side, bays in ((0, ((-5.05, -2.9), (-2.4, -.25), (.25, 2.4), (2.9, 5.05))), (1, ((.25, 2.4), (2.9, 5.05)))):
+        for a, b in bays:
+            for lo, hi in ((24, 48), (48, 74)):
+                d0, d1 = (180 - lo, 180 - hi) if side else (lo, hi)
+                panel([vault(a, d0, .2), vault(b, d0, .2), vault(b, d1, .2), vault(a, d1, .2)], -.14, .04, .07, 1)
+    for y in (-5.36, 5.36):
+        rim = [vault(y, a, .0) for a in range(0, 181, 9)]
+        for p, q in zip(rim, rim[1:]):
+            rod("brass", p, q, .14, sides=10)
+    for x in (-1.3, 1.3):
+        window((x, 5.37, 3.9), .75, 1.45)
+    sunburst((0, -5.22, 4.62), .95, lens=.05, rays=16)

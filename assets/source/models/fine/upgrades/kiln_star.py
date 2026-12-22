@@ -82,3 +82,25 @@ def make():
         glow(*spot(a, 2.36, 3.14), .12)
     rod("brass", (0, -1.7, 2.82), (0, -2.45, 2.82), .05)
     dial(0, -2.5, 2.82, .32)
+    # enamel sectors on every other side of the roof, lit roof windows, and a gilt flame crown round the chimney
+    def side(a, i):
+        return spot(a, RADII[i], HIPS[a][i])
+
+    for a in range(0, 360, 60):
+        b = (a + 30) % 360
+        for i, j in ((1, 3), (3, 5), (5, 7)):
+            if HIPS[a][i] and HIPS[b][i]:
+                panel([side(a, i), side(b, i), side(b, j), side(a, j)], -.14, .12, .06, 0)
+    for a in (195, 255, 315):
+        p = spot(a, 1.98, 4.1)
+        turn = turned(0, 0, rad(a + 90)) @ turned(rad(52))
+        window(p, .42, .75, turn)
+    for i in range(12):
+        a = 30 * i
+        tall = i % 2 == 0
+        p, q, t = spot(a, .34, 7.95), spot(a, .72, 8.3), spot(a, .9 if tall else .8, 8.92 if tall else 8.55)
+        beam("brass", p, q, .15, .07)
+        beam("brass", q, t, .11, .06)
+        ball(GLASS, t, .075 if tall else .06, 12)
+    ring("brass", (0, 0, 7.95), .4, .09)
+    ring("brass", spot(0, 0, 8.3), .72, .045)

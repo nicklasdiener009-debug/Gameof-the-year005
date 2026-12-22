@@ -71,3 +71,15 @@ def make():
         ball("brass", (2.12, 3.5 + dy, 1.1), .045)
     motif(2.45, 2.79, .9, .2)
     glow(2.45, 3.5, 1.58, .14)
+    # enamel roof panels, gilt ridge and verges, and the great gilt saw blade with lit windows in the south gable
+    z = lambda x: 5.4 - .47 * abs(x)
+    for s in (-1, 1):
+        for a, b in ((-4.5, -1.85), (1.85, 4.5)):
+            panel([(s * 3.25, a, z(3.25)), (s * 3.25, b, z(3.25)), (s * .5, b, z(.5)), (s * .5, a, z(.5))], -.04, .2, .09, 1)
+        panel([(s * 3.25, -1.55, z(3.25)), (s * 3.25, 1.55, z(3.25)), (s * 1.25, 1.55, z(1.25)), (s * 1.25, -1.55, z(1.25))], -.04, .2, .09, 1)
+        for y in (-4.8, 4.8):
+            gilt((0, y, 5.45), (s * 3.45, y, 3.83), .12)
+        window((s * 2.0, -4.86, 3.9), .55, .8)
+    gear("brass", 24, 1.74 / 24, .07, (0, -4.78, 4.98), X90, spokes=6, bore=.05)
+    ring("brass", (0, -4.82, 4.98), .66, .045, X90)
+    ball(GLASS, (0, -4.76, 4.98), .23, 24)

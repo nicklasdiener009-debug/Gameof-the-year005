@@ -74,3 +74,16 @@ def make():
         glow(x, -6.85, 7.75, .2)
         rod("brass", (x, -6.85, 7.95), (x, -6.85, 8.55), .03)
     motif(tx, y - .97, .36, .2)
+    # enamel roof panels on all three bays, heavy gilt ridges and verges, a star crown on each side ridge
+    for x0, x1, eave, ridge in ((-11.0, -3.8, 5.9, 8.7), (-3.8, 3.8, 6.9, 10.0), (3.8, 11.0, 5.9, 8.7)):
+        mid = (x0 + x1) / 2
+        for end in (x0, x1):
+            p = lambda f, y: (end + (mid - end) * f, y, eave + (ridge - eave) * f)
+            for a, b in ((-6.4, -2.4), (-1.9, 2.9), (3.4, 7.4)):
+                panel([p(.14, a), p(.14, b), p(.8, b), p(.8, a)], -.05, .24, .12, 1)
+            if abs(mid) > 1:
+                gilt((max(-10.75, min(10.75, end)), -6.95, eave + .05), (mid, -6.95, ridge - .22), .15)
+        gilt((mid, -6.8, ridge - .2), (mid, 7.7, ridge - .2), .13)
+    for x in (-7.4, 7.4):
+        sunburst((x, -6.95, 9.15), .82, lens=.38)
+        window((x, -6.95, 7.9), .65, .9)

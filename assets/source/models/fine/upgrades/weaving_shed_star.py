@@ -68,3 +68,16 @@ def make():
         rod("brass", (0, -3.66, 6.83), (s * 2.86, -3.66, 3.4), .045)
         glow(s * 1.38, y, 4.98, .14)
     motif(-1.38, y - .09, 3.3, .2)
+    # enamel roof bands, lit lucarnes, gilt verges, a great gilt shuttle on the ridge and a rose in the gable
+    z = lambda x: 6.70 - 1.19 * abs(x)
+    for s in (-1, 1):
+        for a, b in ((-3.4, -.7), (-.35, 2.35), (2.7, 5.4)):
+            panel([(s * 2.75, a, z(2.75)), (s * 2.75, b, z(2.75)), (s * 2.05, b, z(2.05)), (s * 2.05, a, z(2.05))], -.07, .17, .08, 2)
+        gilt((0, -3.68, 6.8), (s * 2.86, -3.68, 3.36), .12)
+        for yy in (-2.0, 0.0, 2.0, 4.0):
+            window((s * 1.97, yy, 4.95), .48, .8, turned(rad(90), 0, rad(s * 90)))
+    half = [(0, -1.75), (.2, -1.2), (.33, -.5), (.33, .5), (.2, 1.2), (0, 1.75)]
+    hull = half + [(-x, y) for x, y in half[-2:0:-1]]
+    plate("brass", hull, .2, (0, -1.6, 6.84), None, edge=.04)
+    plate(BLUE, [(x * .55, y * .55) for x, y in hull], .06, (0, -1.6, 6.95), None, edge=.01)
+    sunburst((0, -3.64, 5.75), .95, lens=.05, rays=16)

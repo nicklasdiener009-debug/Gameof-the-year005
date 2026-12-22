@@ -116,3 +116,62 @@ def dial(x, y, z, r):
         rod("brass", (x + math.sin(a) * r * .72, y - .045, z + math.cos(a) * r * .72), (x + math.sin(a) * r * .92, y - .045, z + math.cos(a) * r * .92), r * .03)
     beam("brass", (x, y - .075, z), (x + r * .4, y - .075, z + r * .45), r * .07, .02)
     ball("brass", (x, y - .075, z), r * .09, 12)
+
+
+# ------------------------------------------------------------------------------- big pieces that read from far
+
+def slab(quad, lo, hi, surface=BLUE):
+    """A thick sheet over a flat roof side; quad goes round it, lo and hi are measured along its upward normal."""
+    q = [V(p) for p in quad]
+    n = (q[1] - q[0]).cross(q[2] - q[0]).normalized()
+    if n.z < 0:
+        q.reverse()
+        n = -n
+    pts = [p + n * lo for p in q] + [p + n * hi for p in q]
+    faces = [(3, 2, 1, 0), (4, 5, 6, 7)] + [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)]
+    finish(raw(pts, faces), surface, None, .01, rounds=1)
+    return q, n
+
+
+def panel(quad, lo=-.02, hi=.12, frame=.075, lines=1):
+    """A dark blue enamel roof panel in a thick gilt frame; `lines` gilt bars run up it."""
+    q, n = slab(quad, lo, hi)
+    top = [p + n * hi for p in q]
+    for a, b in zip(top, top[1:] + top[:1]):
+        rod("brass", a, b, frame, sides=12)
+    for p in top:
+        ball("brass", p, frame * 1.25, 12)
+    for i in range(1, lines + 1):
+        f = i / (lines + 1)
+        rod("brass", top[0].lerp(top[1], f), top[3].lerp(top[2], f), frame * .45, sides=8)
+
+
+def gilt(a, b, r=.11):
+    """A heavy gilt ridge or edge with knobs at its ends."""
+    rod("brass", a, b, r, sides=14)
+    for p in (a, b):
+        ball("brass", p, r * 1.4, 14)
+
+
+def window(c, w, h, turn=X90):
+    """A tall glowing pointed window in a gilt frame; faces -y unless turned."""
+    s = h - w * .7
+    line = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, -h / 2 + s), (w * .3, h / 2 - w * .2), (0, h / 2), (-w * .3, h / 2 - w * .2), (-w / 2, -h / 2 + s)]
+    plate(GLASS, line, .08, c, turn, edge=.008)
+    m = turn
+    at_ = lambda x, y: V(c) + m @ V((x, y, 0))
+    pts = [at_(x, y) for x, y in line]
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        rod("brass", a, b, w * .09, sides=10)
+    rod("brass", pts[4], at_(0, -h / 2), w * .045, sides=8)
+    rod("brass", at_(-w / 2, -h / 2 + s * .65), at_(w / 2, -h / 2 + s * .65), w * .045, sides=8)
+
+
+def sunburst(c, r, turn=X90, rays=12, lens=.42):
+    """A gilt wheel of long rays round a glowing lens: a crown piece."""
+    star("brass", c, r, .07, rays, .55, turn)
+    ring("brass", c, r * .58, r * .07, turn)
+    n = turn @ V((0, 0, 1))
+    for s in (-1, 1):
+        ball(GLASS, V(c) + n * (s * .02), r * lens, 24)
+    ring("brass", V(c) + n * .02, r * lens * 1.03, r * .06, turn)

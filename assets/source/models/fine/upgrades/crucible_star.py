@@ -58,3 +58,26 @@ def make():
     beam("brass", (0, 3.15, 9.15), (0, 3.15, 9.6), .08)
     beam("brass", (0, 3.15, 9.15), (0, 3.5, 9.15), .08)
     dial(0, 3.08, 10.0, .65)
+    # great gilt coronets on the chimneys, lit chimney windows, and an enamel roof with gilt ridge over the lift
+    for s in (-1, 1):
+        cx = s * 1.55
+        for i in range(10):
+            a = pi * i / 5
+            p = V((cx + .52 * math.cos(a), 3.5 + .52 * math.sin(a), 11.0))
+            q = V((cx + .95 * math.cos(a), 3.5 + .95 * math.sin(a), 11.8))
+            beam("brass", p, q, .17, .08)
+            ball(GLASS, q, .12, 12)
+        for z, r in ((11.0, .56), (11.35, .7)):
+            ring("brass", (cx, 3.5, z), r, .09)
+        for i in range(4):
+            a = pi / 2 * i + pi / 4
+            rod("brass", (cx, 3.5, 11.0), (cx + .56 * math.cos(a), 3.5 + .56 * math.sin(a), 11.0), .05)
+        window((cx, 3.02, 9.5), .5, 1.25)
+    mid = 3.915
+    z = lambda x: 8.58 - 1.6 / 1.365 * abs(x - mid)
+    for s in (-1, 1):
+        e, t = mid + s * 1.27, mid + s * .18
+        panel([(e, -4.75, z(e)), (e, -.42, z(e)), (t, -.42, z(t)), (t, -4.75, z(t))], -.05, .2, .09, 2)
+    gilt((mid, -5.0, 8.75), (mid, -.3, 8.75), .15)
+    sunburst((mid, -4.95, 7.9), .72, lens=.45)
+    rod("brass", (mid, -4.9, 8.5), (mid, -4.9, 8.75), .08)

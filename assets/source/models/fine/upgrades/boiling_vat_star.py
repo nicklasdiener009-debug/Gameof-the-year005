@@ -59,3 +59,19 @@ def make():
         glow(s * 4.3, -7.82, 5.5, .14)
     beam("brass", (0, -7.25, 7.3), (0, -7.75, 7.3), .14)
     dial(0, -7.8, 7.3, .85)
+    # big enamel roof panels, a gilt ridge and verges, lit gable windows and the great glass retort on the ridge
+    z = lambda x: 9.8 - .96 * abs(x)
+    for s in (-1, 1):
+        for a, b in ((-7.5, -2.8), (-2.4, 2.4), (2.8, 7.5)):
+            panel([(s * 3.95, a, z(3.95)), (s * 3.95, b, z(3.95)), (s * 1.35, b, z(1.35)), (s * 1.35, a, z(1.35))], -.05, .2, .1, 1)
+        gilt((0, -7.78, 9.84), (s * 4.25, -7.78, 5.76), .14)
+        gilt((s * 4.25, -7.78, 5.72), (s * 4.25, 7.78, 5.72), .1)
+        window((s * 1.7, -7.75, 6.75), .8, 1.35)
+        rod("iron_forged", (s * 1.7, -7.75, 7.4), (s * 1.7, -7.75, 8.2), .05)
+    y = -7.2
+    lathe("copper", [(0, 0), (.36, .02), (.3, .3), (0, .32)], (0, y, 9.65), sides=24)
+    ball(GLASS, (0, y, 10.35), .5, 32)
+    for t in (X90, turned(0, rad(90), 0)):
+        ring("brass", (0, y, 10.35), .52, .05, t)
+    ring("brass", (0, y, 10.35), .52, .05)
+    pipe([(0, y, 10.75), (0, y, 10.86), (0, y + 1.3, 10.86), (0, y + 1.3, 9.7)], .07, "brass")
