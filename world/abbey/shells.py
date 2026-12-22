@@ -61,6 +61,10 @@ def big_and_road(big_map):
     return out
 
 
+def outward(x, y):
+    return ("E" if x > 0 else "W") if abs(x) > abs(y) else ("N" if y > 0 else "S")
+
+
 def mine_rooms():
     mine = json.loads((PLANS / "salt-mine.json").read_text("utf-8"))
     rooms = mine["rooms"]
@@ -76,6 +80,8 @@ def mine_rooms():
         doors = sorted(set(doors)) or ["N", "S"]
         if len(doors) < 2:                                      # never a dead end
             doors.append({"N": "S", "S": "N", "E": "W", "W": "E"}[doors[0]])
+        if key in mine["possible_exits"]:                       # the way out to daylight, on the side away from the shaft
+            doors = sorted(set(doors) | {outward(room["x"], room["z"])})
         out.append({"map": "salt_mine", "place": room["name"], "kind": "chamber", "x": room["x"], "y": room["z"], "w": 22, "d": 22,
                     "doors": doors, "level": room["level"]})
     return out

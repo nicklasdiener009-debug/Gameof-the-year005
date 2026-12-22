@@ -20,6 +20,7 @@ from shared import block, lantern  # noqa: E402
 from village import barrel, sack, spar  # noqa: E402
 
 PIECES = stage.PIECES
+HIGH = {"Winding hall": 13.0}                  # the headframe stands 12 m; every other chamber 6.6 to the ceiling
 
 
 def at(x, y, turn=0):
@@ -195,7 +196,7 @@ def chamber(shell):
         for k in range(n):
             u = (k + .5) / n
             x, y = (x0 + wide * u, (y0 + y1) / 2) if wide > deep else ((x0 + x1) / 2, y0 + deep * u)
-            high = 3.4 + d.random() * 1.6
+            high = HIGH.get(shell["place"], 6.6) + .8 + d.random() * .8
             crag(face_, (x, y, high / 2), (wide / n + .2 if wide > deep else 1.0, deep / n + .2 if deep >= wide else 1.0, high), 0, d.randrange(999))
             if k % 3 == 1:
                 crystals((x * .93, y * .93, 0), 0, d.randrange(999), 1.6)
@@ -205,11 +206,13 @@ def chamber(shell):
                 spar(DARK, (s * 1.15, -10.45, 0), (s * 1.05, -10.45, 3.0), .3, .3, 0, .02, out=(0, 1, 0))
             spar(DARK, (-1.45, -10.45, 3.1), (1.45, -10.45, 3.1), .3, .34, 0, .02)
             lantern((1.35, -10.1, 2.4), 1, watts=60)
+            top = HIGH.get(shell["place"], 6.6) + 1.2
+            crag(face_, (0, -11, (3.4 + top) / 2), (2.9, 1.0, top - 3.4), 0, d.randrange(999))
     ways(shell)
     for k, (thing, x, y, turn, *_) in enumerate(laid(shell)):
         with at(x, y, turn):
             THINGS[thing][3](k)
-    mark("light", (0, 0, 5.0), glow="amber", watts=900)
+    mark("light", (0, 0, 5.0), glow="amber", watts=900 if shell["level"] < 3 else 450)
 
 
 def chambers():

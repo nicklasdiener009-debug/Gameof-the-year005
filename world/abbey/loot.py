@@ -257,7 +257,7 @@ def spots(out, big_map=None, shells=()):
     road = json.loads((plans / "kings-road.json").read_text("utf-8"))
     mine = json.loads((plans / "salt-mine.json").read_text("utf-8"))
     where = {"kings_road": {p["name"]: (p["x"], p["z"], 24.0, 60.0, None) for p in road["places"]},
-             "salt_mine": {r["name"]: (r["x"], r["z"], 9.0, 14.0, r["level"]) for r in mine["rooms"].values()}}
+             "salt_mine": {r["name"]: (r["x"], r["z"], 8.0, 9.5, r["level"]) for r in mine["rooms"].values()}}
     if big_map:
         where["extraction"] = {p["name"]: (p["x"], p["y"], min(p["r"] * .7, 90.0), p["r"] * 1.3, None) for p in big_map["places"]}
     rows = []
