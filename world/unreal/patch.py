@@ -82,7 +82,8 @@ def ground():
     layers = np.stack([np.ones(shape), litter, np.maximum(mud, trod * .9), stones], -1).astype("f4")
     for k in range(3, 0, -1):
         layers[..., :k] *= (1 - layers[..., k:k + 1])
-    return dict(up=up.astype("f4"), layers=layers, shore=shore.astype("f4"), yard=yard.astype("f4"), oak=oak.astype("f4"), rough=rough, fine=fine, slope=slope.astype("f4"))
+    edge = np.maximum(abs(n - MIDDLE[0]), abs(e - MIDDLE[1]))
+    return dict(edge=edge.astype("f4"), up=up.astype("f4"), layers=layers, shore=shore.astype("f4"), yard=yard.astype("f4"), oak=oak.astype("f4"), rough=rough, fine=fine, slope=slope.astype("f4"))
 
 
 def the_oak():
@@ -145,7 +146,9 @@ class Strewer:
 
 def dress(g):
     s = Strewer(g)
-    dry = lambda at: smooth(at("shore"), .15, 1.0) * smooth(at("yard") + (at("rough") - .5) * 3, .8, 3.5)
+    # Towards the end of the piece the dense grass thins out; `beyond` takes over.
+    fade = lambda at: 1 - .8 * smooth(at("edge") + (at("rough") - .5) * 9, 17, 28)
+    dry = lambda at: fade(at) * smooth(at("shore"), .15, 1.0) * smooth(at("yard") + (at("rough") - .5) * 3, .8, 3.5)
     open_ = lambda at: smooth(at("oak"), 2.5, 7.5)
     short = {f"grass_medium_01_{k}": w for k, w in dict(small_a=1, mid_b=2, mid_a=2, large_b=2, large_a=2).items()}
     high = {f"grass_medium_01_{k}": w for k, w in dict(tall_a=2, tall_b=2, tall_c=1).items()} | {"grass_medium_02_c": 1, "grass_medium_02_d": 1.2, "grass_medium_02_e": .5}
@@ -181,6 +184,7 @@ def dress(g):
         for k, name in enumerate(kinds):
             s.out.setdefault(name, []).append(rows[k::len(kinds)])
 
+    beyond([f"grass_medium_01_{k}" for k in ("large_a", "large_b", "tall_a", "tall_b")], 34000, 28, 62, (1.5, 2.6), .02, .08)
     beyond(["grass_medium_02_e", "grass_medium_02_d"], 52000, 28, 115, (1.2, 2.6), .02, .08)
     beyond([f"fern_02_{k}" for k in "abcd"], 9000, 34, 120, (1.1, 2.3), .03, .08)
     beyond(["fir_2"], 700, 34, 170, (.07, .30), .1, .04)
