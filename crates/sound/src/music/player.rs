@@ -13,6 +13,8 @@ pub enum Layer {
     Home = 0,
     Danger = 1,
     Raid = 2,
+    /// Heard like a piece at home, but it does not fade with it.
+    Cue = 3,
 }
 
 /// A recorded note, already at its exact pitch and at the loudness of all others.
@@ -225,8 +227,8 @@ impl Player {
         });
     }
 
-    /// `gains`: of the three layers. `far` is what the hall gets.
-    pub fn add(&mut self, gains: [f32; 3], out: &mut [[f32; 2]; PART], far: &mut [f32; PART]) {
+    /// `gains`: of the four layers. `far` is what the hall gets.
+    pub fn add(&mut self, gains: [f32; 4], out: &mut [[f32; 2]; PART], far: &mut [f32; PART]) {
         const STEP: f32 = PART as f32 / RATE as f32;
         let mut raid = [[0.0f32; 2]; PART];
         for slot in &mut self.voices {
@@ -246,7 +248,8 @@ impl Player {
             let swing = ((v.age - begins) / 0.5).clamp(0.0, 1.0) * wide * (TAU * often * v.age).sin();
             let speed = f64::from(v.speed * (1.0 + swing));
             let slope = (goal - v.gain) / PART as f32;
-            let to = if v.layer == Layer::Home { &mut *out } else { &mut raid };
+            let clear = matches!(v.layer, Layer::Home | Layer::Cue);
+            let to = if clear { &mut *out } else { &mut raid };
             let first = std::mem::take(&mut v.late) as usize;
             let mut over = false;
             for (n, pair) in to.iter_mut().enumerate() {
@@ -268,7 +271,7 @@ impl Player {
                 v.level += (y.abs() - v.level) * 0.001;
                 pair[0] += y * i.sides[0];
                 pair[1] += y * i.sides[1];
-                if v.layer == Layer::Home {
+                if clear {
                     far[n] += y;
                 }
                 v.at += speed;

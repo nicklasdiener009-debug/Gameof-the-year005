@@ -98,9 +98,9 @@ impl Ends {
 }
 
 pub(crate) struct Lines {
-    reliable: mpsc::UnboundedReceiver<Vec<u8>>,
-    lossy: mpsc::Receiver<Vec<u8>>,
-    waiting: Arc<AtomicUsize>,
+    pub reliable: mpsc::UnboundedReceiver<Vec<u8>>,
+    pub lossy: mpsc::Receiver<Vec<u8>>,
+    pub waiting: Arc<AtomicUsize>,
 }
 
 /// Carries messages both ways until the connection ends, and says why it did.
@@ -115,7 +115,7 @@ pub(crate) async fn run(
     events: &(dyn Fn(Queued) + Send + Sync),
 ) -> Reason {
     let Lines { reliable, lossy, waiting } = lines;
-    let size = limits.queue_in.max(limits.largest_in + OVERHEAD).min(Semaphore::MAX_PERMITS.min(u32::MAX as usize));
+    let size = inbox_size(limits);
     let inbox = Inbox {
         events,
         room: Arc::new(Semaphore::new(size)),
@@ -131,18 +131,43 @@ pub(crate) async fn run(
         r = write_lossy(connection, lossy) => r,
         r = stays_silent(&inbox, first) => r,
     };
-    let code: u8 = match reason {
+    connection.close(code(reason).into(), reason.to_string().as_bytes());
+    in_the_end(reason, leaving.load(Ordering::Relaxed))
+}
+
+/// Room for messages that wait for `poll`.
+pub(crate) fn inbox_size(limits: &Limits) -> usize {
+    limits.queue_in.max(limits.largest_in + OVERHEAD).min(Semaphore::MAX_PERMITS.min(u32::MAX as usize))
+}
+
+/// How this side tells the other one why it ends the connection.
+pub(crate) fn code(reason: Reason) -> u8 {
+    match reason {
         Reason::TheirFault(Fault::NotReading) => 1,
         Reason::TheirFault(Fault::TooFast) => 2,
         Reason::TheirFault(Fault::BrokeRules) => 3,
         // The time for the goodbye was over, so something may be missing.
         Reason::ByUs => 4,
         _ => 0,
-    };
-    connection.close(code.into(), reason.to_string().as_bytes());
+    }
+}
+
+/// What a `code` of the other side means here.
+pub(crate) fn told(code: u64) -> Reason {
+    match code {
+        0 => Reason::ByThem,
+        1 => Reason::OurFault(Fault::NotReading),
+        2 => Reason::OurFault(Fault::TooFast),
+        3 => Reason::OurFault(Fault::BrokeRules),
+        _ => Reason::Lost,
+    }
+}
+
+/// What the game hears. `leaving`: this side had said goodbye.
+pub(crate) fn in_the_end(reason: Reason, leaving: bool) -> Reason {
     match reason {
         // It answered our goodbye.
-        Reason::ByThem if leaving.load(Ordering::Relaxed) => Reason::ByUs,
+        Reason::ByThem if leaving => Reason::ByUs,
         other => other,
     }
 }
@@ -151,13 +176,7 @@ pub(crate) fn why(error: &ConnectionError) -> Reason {
     match error {
         ConnectionError::TimedOut => Reason::Silent,
         ConnectionError::LocallyClosed => Reason::ByUs,
-        ConnectionError::ApplicationClosed(close) => match close.error_code.into_inner() {
-            0 => Reason::ByThem,
-            1 => Reason::OurFault(Fault::NotReading),
-            2 => Reason::OurFault(Fault::TooFast),
-            3 => Reason::OurFault(Fault::BrokeRules),
-            _ => Reason::Lost,
-        },
+        ConnectionError::ApplicationClosed(close) => told(close.error_code.into_inner()),
         ConnectionError::ConnectionClosed(close)
             if close.error_code == quinn::TransportErrorCode::CONNECTION_REFUSED =>
         {

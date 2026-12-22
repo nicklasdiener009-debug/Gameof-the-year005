@@ -8,13 +8,6 @@ NODES = {
                "in": {"P": "float3", "A": "float2", "B": "float2", "C": "float2", "D": "float2", "I": "float4",
                       "Time": "float", "What": "float", "Moves": "Texture2D"},
                "out": {"Turn": "float4", "Slide": "float"}},
-    "puffs": {"file": "puffs.hlsl",
-              "in": {"Corner": "float2", "Own": "float", "I": "float4", "Time": "float", "Flame": "float"},
-              "out": {"Old": "float", "Fade": "float", "Spark": "float"}},
-    "puff_colour": {"file": "puff_colour.hlsl",
-                    "in": {"Corner": "float2", "Own": "float", "Old": "float", "Fade": "float", "Spark": "float",
-                           "Flame": "float"},
-                    "out": {"Cover": "float"}},
     # The normal of a part that turned, still in the axes of the model.
     "turned": {"text": "return N + 2.0 * cross(Q.xyz, cross(Q.xyz, N) + Q.w * N);",
                "in": {"N": "float3", "Q": "float4"}, "out": {}},

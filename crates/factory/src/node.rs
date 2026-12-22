@@ -293,6 +293,21 @@ pub struct Engine {
     /// What is burning: place in `fuels`.
     pub burning: Option<u8>,
     pub run: Run,
+    /// What is left of the fuels, each item once. Belts take it away.
+    pub outputs: Vec<Part>,
+    pub leaves: Vec<Leaving>,
+}
+
+/// One fuel leaves this behind.
+#[derive(Clone)]
+pub struct Leaving {
+    /// Places in `fuels` and `outputs`.
+    pub fuel: u8,
+    pub output: u8,
+    pub amount: u32,
+    pub per_fuel: u32,
+    /// Pieces of the fuel that have burnt since the last time.
+    pub burnt: u32,
 }
 
 /// A chest.
@@ -423,7 +438,7 @@ impl Node {
             // Pipes fill and empty tanks: see `pipes.rs`.
             What::Nothing | What::Tank(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
-            What::Engine(e) => e.act(&self.ins, floor),
+            What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
             What::Junction(j) => j.act(&self.ins, &self.outs, floor),
         }
@@ -565,7 +580,15 @@ impl Engine {
     /// The first fuel that is there, with enough of everything else to burn all of it.
     fn ready(&self) -> Option<usize> {
         let enough = |ticks| self.needs.iter().all(|(p, per_min)| p.have >= needed(*per_min, ticks));
-        self.fuels.iter().position(|(p, ticks)| p.have > 0 && enough(*ticks))
+        let fuels = self.fuels.iter().enumerate();
+        fuels.into_iter().position(|(i, (p, ticks))| p.have > 0 && enough(*ticks) && self.has_room(i))
+    }
+    /// Is there room for all that the next piece of this fuel would leave?
+    fn has_room(&self, fuel: usize) -> bool {
+        self.leaves.iter().filter(|l| usize::from(l.fuel) == fuel && l.burnt + 1 >= l.per_fuel).all(|l| {
+            let p = &self.outputs[usize::from(l.output)];
+            p.have.saturating_add(l.amount) <= p.limit
+        })
     }
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.fuels.iter().chain(&self.needs).map(|(p, _)| p)
@@ -574,7 +597,7 @@ impl Engine {
         self.fuels.iter_mut().chain(&mut self.needs).map(|(p, _)| p)
     }
 
-    fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
+    fn act(&mut self, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
         // What the last piece lacked to the end of its last tick comes from the next ones.
         let mut lacked = 0;
@@ -594,6 +617,16 @@ impl Engine {
             p.have -= 1;
             let f = floor.flow(p.item);
             f.burnt = f.burnt.saturating_add(1);
+            for l in self.leaves.iter_mut().filter(|l| usize::from(l.fuel) == i) {
+                l.burnt += 1;
+                if l.burnt >= l.per_fuel {
+                    l.burnt = 0;
+                    let out = &mut self.outputs[usize::from(l.output)];
+                    out.have += l.amount;
+                    let f = floor.flow(out.item);
+                    f.made = f.made.saturating_add(l.amount.into());
+                }
+            }
             let heat = u64::from(*ticks) * 100;
             if heat > lacked {
                 self.run.start(now, heat - lacked);
@@ -609,8 +642,19 @@ impl Engine {
             }
             _ => false,
         });
+        let mut next = NEVER;
+        for (port, &belt) in outs.iter().enumerate() {
+            let waiting = self.outputs.iter_mut().skip(port).step_by(outs.len()).find(|p| p.have > 0);
+            if let Some(p) = waiting {
+                if floor.is_free(belt) {
+                    floor.put(belt, p.item);
+                    p.have -= 1;
+                }
+                next = next.min(floor.when_free(belt));
+            }
+        }
         let arrival = floor.next_arrival(ins, |i| self.fuels.iter().any(|(p, _)| p.item == i && p.wanted()));
-        arrival.min(match self.burning {
+        next.min(arrival).min(match self.burning {
             Some(_) => self.run.done,
             None if self.run.pace > 0 && self.fuelled() && !self.free => now + 1,
             None => NEVER,
