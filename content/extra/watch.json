@@ -3023,6 +3023,35 @@
     "poppy_brew"
    ]
   },
+  "wire_cutters": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.",
+   "in": [
+    "steel_bar",
+    "steel_spring"
+   ],
+   "out": [
+    "wire_cutters"
+   ]
+  },
+  "soft_boots": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "cut",
+   "line": "Leather is cut to a sole, wool goes round it and a needle runs along the edge.",
+   "in": [
+    "leather",
+    "wool_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "soft_boots"
+   ]
+  },
   "fill_rock_oil": {
    "machines": [
     "cooperage"
@@ -4709,6 +4738,62 @@
     "surgeon_kit"
    ]
   },
+  "clapper_felt": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Loose wool turns in hot water until it clings together, and thick grey felt is lifted out.",
+   "in": [
+    "wool",
+    "water"
+   ],
+   "out": [
+    "clapper_felt"
+   ]
+  },
+  "smoke_pot": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pitch and lampblack are poured into a jar, a cloth is tied over it and a wick pushed through.",
+   "in": [
+    "glass_jar",
+    "pitch",
+    "soot"
+   ],
+   "out": [
+    "smoke_pot"
+   ]
+  },
+  "drowsy_bait": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Strips of hide are lowered into poppy brew and come out dark and dripping.",
+   "in": [
+    "hide",
+    "poppy_brew"
+   ],
+   "out": [
+    "drowsy_bait"
+   ]
+  },
+  "iron_wedge": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "A glowing steel bar is beaten thin on one side and cut into short wedges.",
+   "in": [
+    "crucible_steel"
+   ],
+   "out": [
+    "iron_wedge"
+   ]
+  },
   "fill_varnish": {
    "machines": [
     "cooperage"
@@ -6125,6 +6210,33 @@
    ],
    "out": [
     "jewelled_drive"
+   ]
+  },
+  "winding_key": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.",
+   "in": [
+    "damask_pinion",
+    "brass_tube"
+   ],
+   "out": [
+    "winding_key"
+   ]
+  },
+  "touchstone": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "saw",
+   "line": "A slab is sawn into small flat stones and rubbed smooth on a wet wheel.",
+   "in": [
+    "marble_slab"
+   ],
+   "out": [
+    "touchstone"
    ]
   },
   "fill_kings_water": {

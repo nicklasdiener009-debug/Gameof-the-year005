@@ -162,6 +162,8 @@ reefed_sails | Reefed Sails | grand_workshop 40 | 5 sealed_canvas, 6 steel_sprin
 barley_mash | ~Barley Mash | boiling_vat 10 | 6 barley, 6 ~water | 5 ~barley_mash, 1 fodder
 strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 strong_wine
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
+wire_cutters | Wire Cutters | joiner_bench 12 | 2 steel_bar, 1 steel_spring | 1 wire_cutters
+soft_boots | Soft Boots | grand_workshop 20 | 2 leather, 1 wool_cloth, 2 linen_thread | 1 soft_boots
 ## stage 4
 gold_bar | Gold Bar | boiling_vat 8 | 5 gold_ore, 2 ~vitriol | 2 gold_bar, 2 ~dirty_water
 gold_leaf | Gold Leaf | mill 8 | 1 gold_bar | 6 gold_leaf
@@ -235,6 +237,10 @@ steel_needle | Fine Needle | shaping_bench 8 | 1 crucible_steel | 9 steel_needle
 silk_suture | Waxed Silk Thread | joiner_bench 12 | 2 reeled_silk, 1 rock_wax | 5 silk_suture
 surgeon_tools | Surgeon's Tools | grand_workshop 40 | 3 surgeon_blade, 5 steel_needle, 3 silk_suture, 1 brass_sheet | 1 surgeon_tools
 surgeon_kit | Surgeon's Kit | grand_workshop 50 | 1 surgeon_tools, 6 boiled_bandage, 2 herbal_salve, 2 poppy_brew | 1 surgeon_kit
+clapper_felt | Clapper Felt | boiling_vat 10 | 4 wool, 4 ~water | 2 clapper_felt
+smoke_pot | Smoke Pot | grand_workshop 16 | 1 glass_jar, 2 pitch, 1 soot | 2 smoke_pot
+drowsy_bait | Drowsy Bait | boiling_vat 10 | 2 hide, 1 poppy_brew | 3 drowsy_bait
+iron_wedge | Gate Wedge | mill 6 | 2 crucible_steel | 2 iron_wedge
 ## stage 5
 damask_steel | Damask Steel | blast_works 16 | 6 crucible_steel, 3 pig_iron, 1 silver_bar, 3 ~vitriol | 5 damask_steel, 2 slag
 kings_water | ~King's Water | still 10 | 3 rock_salt, 1 alum, 4 ~vitriol | 4 ~kings_water, 1 ~dirty_water
@@ -308,3 +314,5 @@ homing_core | Homing Core | grand_workshop 60 | 6 lodestone_needle, 2 amber, 2 e
 hollow_heart | Hollow Heart | grand_workshop 40 | 4 brass_sheet, 1 clock_gear, 2 red_glass, 1 brass_screw | 1 hollow_heart
 star_grinder | Star Grinder | grand_workshop 90 | 3 damask_steel, 6 jewel_bearing, 4 garnet_grit | 1 star_grinder
 jewelled_drive | Jewelled Drive | grand_workshop 90 | 8 jewel_bearing, 4 damask_pinion, 1 greased_drive | 1 jewelled_drive
+winding_key | Winding Key | grand_workshop 24 | 1 damask_pinion, 2 brass_tube | 1 winding_key
+touchstone | Touchstone | carving_shop 10 | 1 marble_slab | 4 touchstone

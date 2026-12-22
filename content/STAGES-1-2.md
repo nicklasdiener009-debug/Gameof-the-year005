@@ -45,11 +45,11 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **Machine, Shaping Bench:** built from 15 Plank, 5 Iron Bar; uses 3 kW
 - **Machine, Horse Mill:** built from 30 Plank, 20 Oak Peg; gives 20 kW; burns 10 Barley a minute; burns 15 Chaff a minute; burns 3 Fodder Bale a minute
 - **Transport, Oak Driveshaft:** 2 Plank, 1 Oak Peg per 4 m; carries 200 kW
-- **To build, Plank Floor:** 4 Plank, 4 Oak Peg; 800 health
-- **To build, Timber Stairs:** 6 Plank, 2 Timber Beam; 800 health
-- **To build, Timber Post:** 1 Timber Beam; 800 health
-- **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 700 health
-- **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 700 health
+- **To build, Plank Floor:** 4 Plank, 4 Oak Peg; 400 health
+- **To build, Timber Stairs:** 6 Plank, 2 Timber Beam; 400 health
+- **To build, Timber Post:** 1 Timber Beam; 400 health
+- **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 350 health
+- **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 350 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -335,7 +335,7 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 - **Machine, Market Hall:** built from 20 Braced Frame, 40 Brick, 10 Linen Cloth; uses 20 kW
 - **Machine, Expedition Gate:** built from 10 Braced Frame, 20 Dressed Stone, 10 Laid Rope
 - **Machine, Wall Store:** built from 8 Brick Panel, 10 Iron Fitting, 20 Dressed Stone; holds 24 places
-- **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 2,000 health; eats 1 Timber Beam a day
+- **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 1,200 health; eats 2 Timber Beam a day
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -409,12 +409,12 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 - **To pay in 20 minutes:** 5 Joiner's Bench, 4 Shaping Bench, 3 Draught Kiln, 1 Smelting Hearth (95 kW)
 - **Machine, Crucible Furnace:** built from 10 Brick Panel, 6 Braced Frame, 20 Iron Fitting; uses 24 kW
 - **Machine, Winch Mine Head:** built from 10 Braced Frame, 10 Steel Bar, 6 Windlass; uses 11 kW; 110 a minute on a normal vein
-- **To build, Mortared Wall:** 2 Brick Panel, 2 Iron Strap; 6,000 health; eats 4 Brick, 1 Iron Strap a day
-- **To build, Stone Floor:** 4 Dressed Stone, 1 Lime Mortar; 3,000 health
-- **To build, Stone Stairs:** 8 Dressed Stone, 2 Lime Mortar; 3,000 health
-- **To build, Stone Pillar:** 2 Dressed Stone, 1 Lime Mortar; 3,000 health
-- **To build, Workshop Wall:** 8 Brick, 2 Lime Mortar; 2,500 health
-- **To build, Workshop Door:** 8 Brick, 2 Lime Mortar, 2 Iron Fitting; 2,500 health
+- **To build, Mortared Wall:** 2 Brick Panel, 2 Iron Strap; 1,500 health; eats 6 Brick, 2 Iron Strap a day
+- **To build, Stone Floor:** 4 Dressed Stone, 1 Lime Mortar; 900 health
+- **To build, Stone Stairs:** 8 Dressed Stone, 2 Lime Mortar; 900 health
+- **To build, Stone Pillar:** 2 Dressed Stone, 1 Lime Mortar; 900 health
+- **To build, Workshop Wall:** 8 Brick, 2 Lime Mortar; 700 health
+- **To build, Workshop Door:** 8 Brick, 2 Lime Mortar, 2 Iron Fitting; 700 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

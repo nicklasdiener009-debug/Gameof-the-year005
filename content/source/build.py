@@ -121,6 +121,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
 PARTS = {c[0]: c for _, c, _ in rows("parts.txt")}   # parts for machine slots
+RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 recipes = []
 def recipe(i, name, st, mach, t, ins, outs, **k):
@@ -149,6 +150,7 @@ for l in FILL:
     items["barrel_of_"+l] = {"id":"barrel_of_"+l,"name":"Barrel of "+nm,"form":"solid","stage":SID[st-1],"category":"barrel","stack":50}
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
+for i in RAID: items[i].update(category="raid_tool", stack=20)
 found = []
 for sec, c, n in rows("alternates.txt"):
     name, mt, a, b = c; m, t = mt.split(); m, _, kw = m.partition("@"); ins, outs = parts(a), parts(b)
@@ -178,22 +180,22 @@ tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",spe
 tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_rope, 40 carved_oak",speed_cm_per_s=1000,slots=120,tank_l=60000)
 
 STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pieces share a 4 m storey and a 50 cm grid.
- "plank_floor": ("Plank Floor","floor",1,(400,20,400),800,"4 plank, 4 peg",{},""),
- "timber_stairs": ("Timber Stairs","stairs",1,(400,400,400),800,"6 plank, 2 timber_beam",{},"Rises one storey."),
- "timber_post": ("Timber Post","support",1,(40,400,40),800,"1 timber_beam",{},""),
- "timber_wall": ("Boarded Wall","wall",1,(400,400,20),700,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
- "timber_door": ("Boarded Door","gate",1,(400,400,60),700,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
- "stone_floor": ("Stone Floor","floor",2,(400,20,400),3000,"4 cut_stone, 1 mortar",{},""),
- "stone_stairs": ("Stone Stairs","stairs",2,(400,400,400),3000,"8 cut_stone, 2 mortar",{},"Rises one storey."),
- "stone_post": ("Stone Pillar","support",2,(40,400,40),3000,"2 cut_stone, 1 mortar",{},""),
- "stone_wall": ("Workshop Wall","wall",2,(400,400,20),2500,"8 brick, 2 mortar",{},"For buildings. Defence needs a thicker wall."),
- "stone_door": ("Workshop Door","gate",2,(400,400,60),2500,"8 brick, 2 mortar, 2 iron_fitting",{},"A wall with a door in it."),
- "palisade": ("Timber Palisade","wall",1,(400,400,60),2000,"6 timber_beam, 4 iron_strap",{'timber_beam': 1},"One 4 m piece."),
- "brick_wall": ("Mortared Wall","wall",2,(400,500,100),6000,"2 brick_panel, 2 iron_strap",{'brick': 4, 'iron_strap': 1},"One 4 m piece."),
- "bound_wall": ("Iron-Bound Wall","wall",3,(400,600,140),12000,"4 brick_panel, 3 steel_plate, 4 cut_stone",{'brick': 6, 'steel_plate': 1},"One 4 m piece."),
- "bastion_wall": ("Bastion Wall","wall",4,(400,800,200),20000,"6 brick_panel, 1 steel_frame, 2 crucible_steel",{'cut_stone': 6, 'crucible_steel': 1},"One 4 m piece."),
- "gravel_path": ("Gravel Path","floor",3,(400,10,400),1000,"12 slag, 4 mortar",{},"Steps on it can be heard."),
- "portcullis": ("Portcullis","gate",4,(400,500,60),15000,"4 iron_grate, 2 gearbox, 6 iron_chain",{'iron_bar': 2},""),
+ "plank_floor": ("Plank Floor","floor",1,(400,20,400),400,"4 plank, 4 peg",{},""),
+ "timber_stairs": ("Timber Stairs","stairs",1,(400,400,400),400,"6 plank, 2 timber_beam",{},"Rises one storey."),
+ "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
+ "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
+ "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
+ "stone_floor": ("Stone Floor","floor",2,(400,20,400),900,"4 cut_stone, 1 mortar",{},""),
+ "stone_stairs": ("Stone Stairs","stairs",2,(400,400,400),900,"8 cut_stone, 2 mortar",{},"Rises one storey."),
+ "stone_post": ("Stone Pillar","support",2,(40,400,40),900,"2 cut_stone, 1 mortar",{},""),
+ "stone_wall": ("Workshop Wall","wall",2,(400,400,20),700,"8 brick, 2 mortar",{},"For buildings. Defence needs a thicker wall."),
+ "stone_door": ("Workshop Door","gate",2,(400,400,60),700,"8 brick, 2 mortar, 2 iron_fitting",{},"A wall with a door in it."),
+ "palisade": ("Timber Palisade","wall",1,(400,400,60),1200,"6 timber_beam, 4 iron_strap",{'timber_beam': 2},"One 4 m piece."),
+ "brick_wall": ("Mortared Wall","wall",2,(400,500,100),1500,"2 brick_panel, 2 iron_strap",{'brick': 6, 'iron_strap': 2},"One 4 m piece."),
+ "bound_wall": ("Iron-Bound Wall","wall",3,(400,600,140),2400,"4 brick_panel, 3 steel_plate, 4 cut_stone",{'brick': 12, 'steel_plate': 3},"One 4 m piece."),
+ "bastion_wall": ("Bastion Wall","wall",4,(400,800,200),2800,"6 brick_panel, 1 steel_frame, 2 crucible_steel",{'cut_stone': 6, 'crucible_steel': 1},"One 4 m piece."),
+ "gravel_path": ("Gravel Path","floor",3,(400,10,400),500,"12 slag, 4 mortar",{},"Steps on it can be heard."),
+ "portcullis": ("Portcullis","gate",4,(400,500,60),2400,"4 iron_grate, 2 gearbox, 6 iron_chain",{'iron_bar': 2},""),
  "tripwire": ("Tripwire with Bells","alarm",3,(400,50,20),50,"1 tripwire_set",{},""),
  "alarm_bell": ("Great Alarm Bell","alarm",4,(500,1200,500),4000,"1 alarm_works, 6 steel_frame",{},"Can be heard on the other side of a Raid Gate."),
  "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
@@ -281,7 +283,7 @@ for i,e in items.items():
     assert i in val, f"no value for {i}"
     if e["form"]=="solid": e["value"]=max(1,val[i]//1000)
     elif e["category"]=="by_product": pass
-balance=[]
+balance=[]; rarities=[]
 balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max":72},
  {"id":"market_special_price_pct","value":400,"unit":"percent_of_value","min":200,"max":1000,"note":"The market always sells every special raw material, so no team gets stuck. Liquids are sold in barrels."},
  *({"id":f"market_special_per_day_stage_{n}","value":v,"unit":"items_per_team","min":v//4,"max":v*5,"note":"For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."} for n,v in ((3,3000),(4,6000),(5,20000))),
@@ -322,5 +324,11 @@ for kind,l in (("items",list(items.values())),("recipes",recipes),("machines",ma
         if kind=="recipes": 
             put(kind,f"stage_{n}",[e for e in sub if not e.get("alternate")]); put(kind,f"stage_{n}_alternates",[e for e in sub if e.get("alternate")])
         else: put(kind,f"stage_{n}",sub)
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+# The colours of weapons. What they do to a fight is small on purpose: royal against worn wins about three in four.
+for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("forged","Forged","#4f9a4a",105,96),("fine","Fine","#3a7bd5",110,92),("masterwork","Masterwork","#8b4fc4",115,88),("royal","Royal","#e0a526",120,85)),1):
+    rarities.append({"id":i,"name":nm,"order":n,"color":col})
+    balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
+              {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
+put("balance","raids",json.loads((H/"raids.json").read_text()))
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

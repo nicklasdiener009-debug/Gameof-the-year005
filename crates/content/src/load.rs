@@ -22,6 +22,19 @@ mod raw {
         _by_product: bool,
     }
 
+    impl Amount {
+        pub fn of(item: String, amount: u32) -> Self {
+            Self { item, amount, _by_product: false }
+        }
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct Upkeep {
+        pub item: String,
+        pub per_day: u32,
+    }
+
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     pub struct Port {
@@ -474,14 +487,17 @@ impl Content {
 
         let mut structures = Vec::new();
         for (id, mut e) in each("structures") {
+            let upkeep: Vec<raw::Upkeep> = e.or("upkeep")?;
+            let upkeep = upkeep.into_iter().map(|u| raw::Amount::of(u.item, u.per_day)).collect();
             structures.push(Structure {
                 id,
                 stage: stage(&mut e)?,
                 size: mm(e.need("size_cm")?, &e.at)?,
                 build_cost: amounts(&mut e, "build_cost")?,
                 health: e.or("health")?,
+                upkeep: n.amounts(&e.at, upkeep)?,
             });
-            e.skip(&["name", "description", "kind", "upkeep"]);
+            e.skip(&["name", "description", "kind"]);
             e.done()?;
         }
 
@@ -618,6 +634,9 @@ mod tests {
         assert_eq!(first.len(), 2);
         let clock = c.clock(c.find_clock("beacon_clock").unwrap()).unwrap();
         assert_eq!((c.clocks.len(), clock.x, clock.z, clock.reach_mm), (30, -544_000, 2_285_000, 350_000));
+        let wall = c.structure(c.find_structure("palisade").unwrap()).unwrap();
+        assert_eq!((wall.health, &wall.upkeep[..]), (1200, &[(c.find_item("timber_beam").unwrap(), 2)][..]));
+        assert_eq!((c.balance["raid_pull_seconds"], c.balance["weapon_dealt_pct_royal"]), (90, 120));
         let splitter = c.transport(c.find_transport("splitter").unwrap()).unwrap();
         assert_eq!(splitter.ports.iter().filter(|p| p.flow == Flow::Out).count(), 3);
     }

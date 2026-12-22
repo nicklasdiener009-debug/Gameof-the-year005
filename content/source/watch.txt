@@ -433,3 +433,11 @@ machine.coal_engine | drive | Coal slides in the fire, steam pushes the beam up 
 machine.oil_engine | drive | Oil drips in the fire, the flame roars, and two beams push the great wheel in turn.
 machine.great_engine | drive | Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below.
 machine.weight_tower | drive | Spare force winds a huge stone up the tower, and it sinks again when force is short.
+wire_cutters | fit | Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.
+soft_boots | cut | Leather is cut to a sole, wool goes round it and a needle runs along the edge.
+clapper_felt | stir | Loose wool turns in hot water until it clings together, and thick grey felt is lifted out.
+smoke_pot | fit | Pitch and lampblack are poured into a jar, a cloth is tied over it and a wick pushed through.
+drowsy_bait | dip | Strips of hide are lowered into poppy brew and come out dark and dripping.
+iron_wedge | hammer | A glowing steel bar is beaten thin on one side and cut into short wedges.
+winding_key | fit | Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.
+touchstone | saw | A slab is sawn into small flat stones and rubbed smooth on a wet wheel.

@@ -147,6 +147,8 @@ pub struct Structure {
     pub size: Pos,
     pub build_cost: Amounts,
     pub health: u32,
+    /// Pieces a day from the wall store, before the raid rules make them more or fewer.
+    pub upkeep: Amounts,
 }
 
 #[derive(Clone, Debug)]
