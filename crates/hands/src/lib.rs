@@ -4,9 +4,11 @@
 //! and a ghost to draw. It knows no rule. Whether something may be built, and what it
 //! costs, only the simulation says.
 
+mod eyes;
 mod route;
 mod scene;
 mod tool;
 
+pub use eyes::{Eyes, Step};
 pub use scene::{Hit, Scene, Socket, Thing, What};
 pub use tool::{Choice, Ghost, Look, Proposal, Tool, MANY, REACH, ROW};

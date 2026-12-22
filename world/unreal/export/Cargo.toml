@@ -1,0 +1,17 @@
+[package]
+name = "ff-land-export"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ff-base = { path = "../../../crates/base" }
+ff-terrain = { path = "../../../crates/terrain" }
+png = "0.17"
+serde_json = "1"
+
+[profile.dev]
+opt-level = 2
+
+# Not part of the simulation's workspace: it makes pictures and shapes, and uses fractions.
+[workspace]

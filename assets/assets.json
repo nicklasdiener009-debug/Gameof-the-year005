@@ -1,1 +1,264 @@
-{"files": []}
+{
+ "files": [
+  {
+   "path": "assets/style/tex/blade.png",
+   "sha256": "0749705b00bb554865680ee1a783bfce6a77845c8589f542116cb58f72526302",
+   "size": 8637,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/cloth_a.png",
+   "sha256": "8d0629d4e32b3b5a166bcf7f5d5fbd8ba48cf339f7a813b3355c546be185a41d",
+   "size": 92419,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/cloth_n.png",
+   "sha256": "eef2a714bfd47516a9015e32a5fee18587f3cf50943e0d9c07e8f477a8aaf594",
+   "size": 262621,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/cloth_o.png",
+   "sha256": "95191788721fc5d8885a4b7f25d27b612f9c8eef398b84ad92494024e8053be7",
+   "size": 1879,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/grass_a.png",
+   "sha256": "9bc3eb6372cc11fda7e77d2938f982ca980d9f2c0ef813d76a5a9d486be86c9c",
+   "size": 124209,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/grass_n.png",
+   "sha256": "940efb6e46226b4cff1c656ea4eb4039a3c39b45c11fa631f5deb38c9039bdc4",
+   "size": 252349,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/grass_o.png",
+   "sha256": "bb92cb73f6f228a45b423050d96c7f695e8918501ad72f2b03d9bbb2e78376fb",
+   "size": 1879,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/ground_a.png",
+   "sha256": "015bd4cfb723d712979ec366bd96e3894262f53c4c099bbc90480c8990df3644",
+   "size": 109290,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/ground_n.png",
+   "sha256": "09e324724cedeb917a5d3d09fe7582f478315e387d6bbb485b652ad68bc02cbd",
+   "size": 228597,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/ground_o.png",
+   "sha256": "989871c0a37f545a72978994c49595ea607246cf9ca206c535ec53705aa2b5f6",
+   "size": 1879,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/iron_a.png",
+   "sha256": "c7e410cd578a27eec2ed79dddf96d78646a2d2c7af99960efde93b1d4a957252",
+   "size": 113733,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/iron_n.png",
+   "sha256": "b22c3bbd5fb20660d85ee304333334160c091b308232785cdb2ec996cf3c0c07",
+   "size": 222122,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/iron_o.png",
+   "sha256": "b5ca95a5cef90c492e129e2b7e69e34beba6cc090fa43d5a14bd7b982ab4c71c",
+   "size": 53401,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/leaf.png",
+   "sha256": "e90ba8cbf85aa8dfffc94ab37f5e384034212430b4c35f5f7f7dc573e6059499",
+   "size": 16815,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/leather_a.png",
+   "sha256": "5dbeb7f7a50d9eec06bb9a74de6cc4791f88a260a8e70b09e1095cdd47c3acb3",
+   "size": 100189,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/leather_n.png",
+   "sha256": "627cdb6d333406a3ee4a5ddfd167990a4d5bb911750395a6ace905aeb185128c",
+   "size": 176106,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/leather_o.png",
+   "sha256": "8e0b81cd868c3a16a23bbafe36cc441f565da45f5f23a4f952ce5347d9c3785b",
+   "size": 48009,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/plaster_a.png",
+   "sha256": "c7e3c51c474db84ad97d07b57d02277b3902bbf0fffd9b9e22b36911d8958e88",
+   "size": 115702,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/plaster_n.png",
+   "sha256": "5bcdcc124243b565f493e11eaaac78b01151d499d2d70e1d73acc8161e1afbf2",
+   "size": 159567,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/plaster_o.png",
+   "sha256": "989871c0a37f545a72978994c49595ea607246cf9ca206c535ec53705aa2b5f6",
+   "size": 1879,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/stone_a.png",
+   "sha256": "4500231f859b70d689168d11b6ab879e7b3a1f3ce8811988d6fb97a69489e0a3",
+   "size": 113114,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/stone_n.png",
+   "sha256": "4cc934351d39d06b20ad92c41fd0bad6889724d3cb3a4c3d902e752f83af32d0",
+   "size": 198298,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/stone_o.png",
+   "sha256": "bc4d2b627459f582203ed88b58ef12e2f9eea9b10519645ffcb6b3100e69a52b",
+   "size": 37242,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/wood_a.png",
+   "sha256": "135899e39e813e0bb302c874085b06f349d7102729d872a408523988fb07fb54",
+   "size": 62445,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/wood_n.png",
+   "sha256": "ad0957744dd8cbbf2d284d3b3ee81464a4abcac0735d5192ce5c3b12366c2f70",
+   "size": 99304,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/style/tex/wood_o.png",
+   "sha256": "e62d710fc501a54c2e23af695b1d54f14b489fe90a3acb7a26df6b65e3908d67",
+   "size": 21301,
+   "pack": "repository",
+   "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  }
+ ]
+}
