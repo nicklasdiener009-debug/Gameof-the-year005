@@ -1,6 +1,6 @@
 //! Walking to a place with nothing but the keys a person has.
 
-use ff_api::PlayerCommand;
+use ff_api::{Axis, PlayerCommand};
 use ff_client_core::Client;
 use std::time::Duration;
 
@@ -29,7 +29,13 @@ impl Legs {
 
     pub fn step(&mut self, client: &mut Client, passed: Duration) {
         let me = client.me();
-        let still = PlayerCommand::Move { right: 0, forward: 0, turn: me.turn, jump: false, sprint: false };
+        let still = PlayerCommand::Move {
+            right: Axis::new(0),
+            forward: Axis::new(0),
+            turn: me.turn,
+            jump: false,
+            sprint: false,
+        };
         let Some(([x, z], near)) = self.goal else {
             client.send(still);
             return;
@@ -62,6 +68,6 @@ impl Legs {
         self.around = self.around.saturating_sub(passed);
         let turn = (straight + side).rem_euclid(65536.0) as u16;
         let jump = !self.around.is_zero() && me.on_ground;
-        client.send(PlayerCommand::Move { right: 0, forward: 127, turn, jump, sprint: true });
+        client.send(PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn, jump, sprint: true });
     }
 }

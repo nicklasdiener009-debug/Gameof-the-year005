@@ -1,6 +1,6 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, PlayerCommand, PortRef, Stack};
+use ff_api::{BuildKind, DepositId, EntityId, Event, PlayerCommand, PortRef, QuarterTurn, Stack};
 use ff_base::Pos;
 use ff_client_core::{Client, Note, Shape, State};
 use ff_content::Content;
@@ -41,7 +41,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             } else {
                 BuildKind::Structure { id: id!(find_structure "structure") }
             };
-            PlayerCommand::Place { kind, pos: pos(&from["pos"])?, turn: number(from, "turn")? }
+            PlayerCommand::Place { kind, pos: pos(&from["pos"])?, turn: QuarterTurn::new(number(from, "turn")?) }
         }
         "PlaceLine" => PlayerCommand::PlaceLine {
             kind: id!(find_transport "transport"),
