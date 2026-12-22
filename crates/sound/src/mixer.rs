@@ -19,6 +19,8 @@ const NEAR: f32 = 2.5;
 const NEAR_PEOPLE: f32 = 6.0;
 /// Seconds that sound needs from one ear to the other.
 const HEAD: f32 = 0.000_62;
+/// Of everything together, before the loudest moments are held down.
+const LOUDER: f32 = 2.5;
 /// What the ranks 1 to 3 leave of the rest: 12 dB less.
 const DUCKED: f32 = 0.25;
 /// And of its high part, where steps are heard: a one-pole filter at 700 Hz.
@@ -283,11 +285,12 @@ impl Mixer {
         self.beds.retain(|f| f.goal > 0.0 || f.gain > 0.001);
 
         self.echo.add(&far[..frames], out);
+        let all = self.volumes.all * LOUDER;
         for pair in out.chunks_exact_mut(2) {
-            let peak = pair[0].abs().max(pair[1].abs()) * self.volumes.all;
+            let peak = pair[0].abs().max(pair[1].abs()) * all;
             let wanted = if peak > 0.9 { 0.9 / peak } else { 1.0 };
             self.held = if wanted < self.held { wanted } else { self.held + (wanted - self.held) * 0.0002 };
-            pair.iter_mut().for_each(|x| *x *= self.volumes.all * self.held);
+            pair.iter_mut().for_each(|x| *x *= all * self.held);
         }
         self.played += frames as u64;
     }
