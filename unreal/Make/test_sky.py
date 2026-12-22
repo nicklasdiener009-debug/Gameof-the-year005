@@ -23,7 +23,7 @@ class Sky(unittest.TestCase):
                  **{name: "float" for name in sky.NUMBERS}}
         ins = ", ".join(f"{kind} {name}" for name, kind in kinds.items())
         call = ", ".join(f"({kind})X.x" for kind in kinds.values())
-        code = ("#define Texture2DSample(T, S, UV) T.Sample(S, UV)\nTexture2D Tex : register(t0);\nSamplerState TexSampler : register(s1);\n"
+        code = ("#define Texture2DSample(T, S, UV) T.Sample(S, UV)\n#define Texture2DSampleBias(T, S, UV, B) T.SampleBias(S, UV, B)\nTexture2D Tex : register(t0);\nSamplerState TexSampler : register(s1);\n"
                 f"float3 Node({ins})\n{{\n{sky.CODE}\n}}\nfloat4 main(float4 X : TEXCOORD0) : SV_Target\n{{\n  return float4(Node({call}), 1.0);\n}}\n")
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "sky.frag"

@@ -22,15 +22,21 @@ float thin = 1.0 - Cover;
 float here = Texture2DSample(Tex, TexSampler, low).r * 0.82 + edge;
 float body = smoothstep(thin, thin + 0.18, here);
 float2 way = ToSun.xy / max(length(ToSun.xy), 0.01) * 0.022;
+// How much cloud lies towards the sun, read from a coarser picture: its small puffs would leave dark spots.
 float between = 0.0;
-between += 0.5 * max(Texture2DSample(Tex, TexSampler, low + way).r * 0.82 + edge - thin, 0.0);
-between += 0.3 * max(Texture2DSample(Tex, TexSampler, low + way * 2.2).r * 0.82 + edge - thin, 0.0);
-between += 0.2 * max(Texture2DSample(Tex, TexSampler, low + way * 4.0).r * 0.82 + edge - thin, 0.0);
-float bright = exp(-9.0 * between) * (0.62 + 0.38 * smoothstep(0.0, 0.45, thin + 0.45 - here));
-float3 sun = SunLux * 0.26, cloud = Around * (0.80 + 0.4 * (1.0 - body)) + sun * bright * (0.55 + 1.6 * near * (1.0 - 0.7 * body));
-float veil = smoothstep(1.0 - High, 1.25 - 0.5 * High, Texture2DSample(Tex, TexSampler, high).b) * 0.40;
+between += 0.5 * max(Texture2DSampleBias(Tex, TexSampler, low + way, 3.0).r * 0.82 + 0.09 - thin, 0.0);
+between += 0.3 * max(Texture2DSampleBias(Tex, TexSampler, low + way * 2.2, 3.0).r * 0.82 + 0.09 - thin, 0.0);
+between += 0.2 * max(Texture2DSampleBias(Tex, TexSampler, low + way * 4.0, 3.0).r * 0.82 + 0.09 - thin, 0.0);
+float thick = max(here - thin, 0.0);
+float bright = exp(-7.0 * between) * (0.70 + 0.30 * smoothstep(0.0, 0.45, thin + 0.45 - here));
+// Near the sun a cloud glows through where it is thin.
+float3 sun = SunLux * 0.26, cloud = Around * (0.95 + 0.35 * (1.0 - body) - 0.25 * smoothstep(0.1, 0.5, thick))
+	+ sun * (bright * (0.55 + 0.5 * near) + near * (0.22 + 1.5 * exp(-9.0 * thick)));
+// High ice clouds: two readings that cross each other, so that neither one's edge nor its steps can be seen.
+float streaks = Texture2DSampleBias(Tex, TexSampler, high * 1.7, 1.0).b * 0.6 + Texture2DSampleBias(Tex, TexSampler, high.yx * 0.55 + 0.21, 2.0).b * 0.4;
+float veil = smoothstep(1.0 - High, 1.55 - 0.5 * High, streaks) * (0.35 + 0.65 * Texture2DSampleBias(Tex, TexSampler, high * 5.3 + 0.4, 1.0).g) * 0.8;
 float clear = smoothstep(0.0, 0.16, e.z);
-float3 c = lerp(Air, Around + sun * (0.40 + near), veil * clear);
+float3 c = lerp(Air, Around * 1.15 + sun * (0.16 + 0.55 * near), veil * clear);
 return lerp(c, cloud, body * clear);
 """
 
