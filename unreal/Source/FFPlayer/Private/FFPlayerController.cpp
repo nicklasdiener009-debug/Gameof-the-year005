@@ -1,12 +1,16 @@
 #include "FFPlayerController.h"
 
+#include "Camera/CameraComponent.h"
 #include "Engine/GameInstance.h"
+#include "FFBody.h"
+#include "FFKeys.h"
 #include "FFLinkSubsystem.h"
 #include "FFReady.h"
 #include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -19,6 +23,25 @@ namespace
 	constexpr double MouseSpeed = 0.126;
 	/// Seconds that the fixed walk waits for models and pictures at most.
 	constexpr double Patience = 180.0;
+	const TCHAR* const Kept = TEXT("FactoryFighter.Looking");
+}
+
+void FFFLooking::Load()
+{
+	GConfig->GetDouble(Kept, TEXT("View"), View, GGameUserSettingsIni);
+	GConfig->GetDouble(Kept, TEXT("Mouse"), Mouse, GGameUserSettingsIni);
+	GConfig->GetBool(Kept, TEXT("UpsideDown"), bUpsideDown, GGameUserSettingsIni);
+	// The file can hold anything.
+	View = FMath::Clamp(View, 70.0, 120.0);
+	Mouse = FMath::Clamp(Mouse, 20.0, 400.0);
+}
+
+void FFFLooking::Keep() const
+{
+	GConfig->SetDouble(Kept, TEXT("View"), View, GGameUserSettingsIni);
+	GConfig->SetDouble(Kept, TEXT("Mouse"), Mouse, GGameUserSettingsIni);
+	GConfig->SetBool(Kept, TEXT("UpsideDown"), bUpsideDown, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
 void AFFPlayerController::BeginPlay()
@@ -33,6 +56,17 @@ void AFFPlayerController::BeginPlay()
 		bWalking = false;
 	}
 	SetInControl(!bWalking);
+	// The fixed walk looks the same on every computer.
+	if (!bWalking)
+	{
+		Looking.Load();
+	}
+}
+
+void AFFPlayerController::SetLooking(const FFFLooking& New)
+{
+	Looking = New;
+	Looking.Keep();
 }
 
 void AFFPlayerController::SetInControl(bool bNow)
@@ -58,15 +92,16 @@ UFFLinkSubsystem* AFFPlayerController::Link() const
 FFFWish AFFPlayerController::FromKeys() const
 {
 	FFFWish Wish;
-	const auto Key = [this](const FKey& Which) { return IsInputKeyDown(Which) ? 1.0 : 0.0; };
-	Wish.Right = Key(EKeys::D) - Key(EKeys::A);
-	Wish.Forward = Key(EKeys::W) - Key(EKeys::S);
-	Wish.bJump = IsInputKeyDown(EKeys::SpaceBar);
-	Wish.bSprint = IsInputKeyDown(EKeys::LeftShift);
+	const auto Down = [this](const TCHAR* Action) { return IsInputKeyDown(FFKeys::Of(Action)); };
+	Wish.Right = double(Down(TEXT("move_right"))) - double(Down(TEXT("move_left")));
+	Wish.Forward = double(Down(TEXT("move_forward"))) - double(Down(TEXT("move_back")));
+	Wish.bJump = Down(TEXT("jump"));
+	Wish.bSprint = Down(TEXT("sprint"));
 	float X = 0.f, Y = 0.f;
 	GetInputMouseDelta(X, Y);
-	Wish.TurnRight = X * MouseSpeed;
-	Wish.TurnUp = Y * MouseSpeed;
+	const double Speed = MouseSpeed * Looking.Mouse / 100.0;
+	Wish.TurnRight = X * Speed;
+	Wish.TurnUp = Y * (Looking.bUpsideDown ? -Speed : Speed);
 	return Wish;
 }
 
@@ -100,6 +135,21 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	if (!bWalking)
 	{
 		Act(Held ? *Held : bInControl ? FromKeys() : FFFWish());
+	}
+	if (bInControl && !Held && !bWalking)
+	{
+		for (const FFFAction& Action : FFKeys::All())
+		{
+			if (Action.Screen && WasInputKeyJustPressed(Action.Key))
+			{
+				OnScreenWanted.Broadcast(Action.Screen);
+				break;
+			}
+		}
+	}
+	if (const AFFBody* Body = Cast<AFFBody>(GetPawn()))
+	{
+		Body->Camera->SetFieldOfView(float(Looking.View));
 	}
 	UFFLinkSubsystem* Game = Link();
 	if (Game)
