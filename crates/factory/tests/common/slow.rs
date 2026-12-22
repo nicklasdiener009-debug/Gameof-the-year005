@@ -50,6 +50,7 @@ struct Node {
     /// For each exit: when it got its last item, what waits there, and what it lets through.
     served: Vec<i64>,
     held: Vec<Option<ItemId>>,
+    post: bool,
     filters: Vec<Filter>,
     /// Percent of power, and whether anybody draws power; without a network `None`.
     net: Option<(u8, bool)>,
@@ -491,7 +492,9 @@ impl Slow {
             self.let_out(n, &outs);
             for i in (n.turn_in..ins.len()).chain(0..n.turn_in) {
                 let Some(item) = self.arrived(ins[i]) else { continue };
-                let open: Vec<usize> = (0..outs.len()).filter(|o| outs[*o].is_some() && n.held[*o].is_none()).collect();
+                let open: Vec<usize> = (0..outs.len())
+                    .filter(|o| outs[*o].is_some() && n.held[*o].is_none() && (!n.post || self.free(outs[*o])))
+                    .collect();
                 let gap = self.belts[&ins[i].unwrap()].gap;
                 let soon: Vec<usize> = open.iter().copied().filter(|o| self.free_within(outs[*o], gap)).collect();
                 if let Some(o) = Self::exit(n, item, &open, &soon) {
@@ -761,8 +764,9 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known =
-                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross) && !t.priority;
+                let known = |t: &Transport| {
+                    matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross) && !t.priority
+                };
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -970,6 +974,7 @@ impl Slow {
                     // At first the exits come in order.
                     served: (0..exits as i64).map(|o| o - 100).collect(),
                     held: vec![None; exits],
+                    post: t.kind == TransportKind::Post,
                     filters: vec![Filter::Anything {}; filters],
                     ..new
                 };
