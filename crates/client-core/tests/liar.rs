@@ -12,6 +12,10 @@ use std::time::{Duration, Instant};
 
 /// The client's state a second after it was told all this.
 fn after(step: u64, lies: Vec<ServerMessage>) -> State {
+    after_done(step, 0, lies)
+}
+
+fn after_done(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> State {
     let (tell, told) = mpsc::channel();
     std::thread::spawn(move || {
         let content = Arc::new(ff_client_core::content().unwrap());
@@ -32,7 +36,8 @@ fn after(step: u64, lies: Vec<ServerMessage>) -> State {
                     server.send(from, Channel::Reliable, reply.encode()).unwrap();
                 } else if done.is_none() {
                     let map = StateHash::of(&map.to_pack());
-                    let welcome = ServerMessage::Welcome { player: PlayerId(1), team: TeamId(0), step, done: 0, map };
+                    let welcome =
+                        ServerMessage::Welcome { player: PlayerId(1), team: TeamId(0), step, done: done_before, map };
                     for message in std::iter::once(&welcome).chain(&lies) {
                         let (channel, bytes) = message.encode().unwrap();
                         server.send(from, channel, bytes).unwrap();
@@ -71,7 +76,27 @@ fn a_site_from_long_ago() {
 #[test]
 fn a_hash_of_a_far_tick() {
     let hash = ServerMessage::SiteHash { site: SiteId(0), tick: FAR, hash: StateHash::of(&[]) };
-    assert!(!matches!(after(60, vec![snapshot(20), hash]), State::Ended(_)));
+    assert!(matches!(after(60, vec![snapshot(20), hash]), State::Ended(_)));
+}
+
+/// Each is only a minute on from the one before, but all of them are years.
+#[test]
+fn many_wrong_hashes() {
+    let hash = |n: u64| ServerMessage::SiteHash { site: SiteId(0), tick: 20 + n * 1200, hash: StateHash::of(&[]) };
+    let lies = std::iter::once(snapshot(20)).chain((1..9).map(hash)).collect();
+    assert!(!matches!(after(60, lies), State::Ended(_)));
+}
+
+#[test]
+fn a_site_that_the_map_has_not() {
+    let ServerMessage::SiteSnapshot { tick, part, parts, bytes, .. } = snapshot(20) else { unreachable!() };
+    let far = ServerMessage::SiteSnapshot { site: SiteId(60_000), tick, part, parts, bytes };
+    assert!(matches!(after(60, vec![far]), State::Ended(_)));
+}
+
+#[test]
+fn more_commands_done_than_anybody_can_give() {
+    assert!(matches!(after_done(60, u32::MAX, vec![]), State::Ended(_)));
 }
 
 #[test]
@@ -81,7 +106,8 @@ fn a_clock_that_starts_at_the_very_end() {
 
 #[test]
 fn a_clock_that_jumps() {
-    assert!(matches!(after(60, vec![bodies(u64::MAX, 0)]), State::Ended(_)));
+    // It could be us who slept, so we only come in again.
+    assert!(!matches!(after(60, vec![bodies(u64::MAX, 0)]), State::Ended(_)));
 }
 
 #[test]

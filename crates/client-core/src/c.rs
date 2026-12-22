@@ -251,7 +251,6 @@ impl FfFrame {
         (self.gone, self.gone_count) = (null(), 0);
         (self.notes, self.note_count) = (null(), 0);
         (self.slots, self.slot_count) = (null(), 0);
-        self.team = null();
     }
 }
 
@@ -438,6 +437,7 @@ unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut Ff
         c.ended = text("a mistake inside the client core");
         c.frame.ended = c.ended.as_ptr();
         c.frame.empty();
+        *c.team.face = *Team::default().face;
         bad
     })
 }

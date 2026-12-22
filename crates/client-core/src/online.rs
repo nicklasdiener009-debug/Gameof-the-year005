@@ -253,6 +253,9 @@ impl Online {
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
             ServerMessage::Welcome { player, team, step, done, map } => {
+                if done > u32::MAX / 2 {
+                    return self.impossible(view);
+                }
                 if map != self.map {
                     view.state = State::Ended("this server has another map than your game".into());
                     return;
@@ -281,25 +284,34 @@ impl Online {
                     return;
                 }
                 let motion = Motion { x: you.rest.0, y: you.rest.1, z: you.rest.2, up: you.up };
-                let sane = step.abs_diff(self.times.last()) <= MOST_JUMP && motion.possible();
-                if !sane || !view.in_the_world(you.pos) || !list.iter().all(|b| view.in_the_world(b.pos)) {
-                    view.state = State::Ended("the server sent something impossible".into());
+                if step.abs_diff(self.times.last()) > MOST_JUMP {
+                    // Perhaps we slept for long. `Welcome` sets the clock anew.
+                    return self.broken(view, Reason::Lost);
+                }
+                let places = list.iter().map(|b| b.pos).chain([you.pos]);
+                if !motion.possible() || !places.into_iter().all(|p| view.in_the_world(p)) {
+                    self.impossible(view);
                 } else {
                     self.bodies(view, step, your_move, &you, list);
                 }
             }
             ServerMessage::SiteSnapshot { site, tick, part, parts, bytes } => {
+                if site.0 >= view.land.sites() {
+                    return self.impossible(view);
+                }
                 self.sent_sites.insert(site);
                 let mirror = self.mirrors.entry(site).or_insert_with(|| Mirror::new(site));
                 let good = mirror.part(&view.content, tick, part, parts, bytes);
                 self.check(site, good);
             }
             ServerMessage::SiteChanges { site, list } => {
-                if let Some(mirror) = self.mirrors.get_mut(&site) {
-                    mirror.changes(list);
-                }
+                let good = self.mirrors.get_mut(&site).map_or(Ok(()), |m| m.changes(list));
+                self.check(site, good);
             }
             ServerMessage::SiteHash { site, tick, hash } => {
+                if tick.saturating_mul(STEPS_PER_TICK).saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
                 let mirror = self.mirrors.get_mut(&site);
                 let good = mirror.map_or(Ok(()), |m| m.hash(&view.content, tick, hash));
                 self.check(site, good);
@@ -311,6 +323,10 @@ impl Online {
             ServerMessage::Bye { reason, again: false } => view.state = State::Ended(reason),
             ServerMessage::Bye { again: true, .. } => {}
         }
+    }
+
+    fn impossible(&mut self, view: &mut View) {
+        view.state = State::Ended("the server sent something impossible".into());
     }
 
     /// Everything that was not answered is sent again with its old number. What the server
@@ -343,10 +359,12 @@ impl Online {
             ff_protocol::Shape::Block { kind, pos, turn } => Shape::Block { kind, pos, turn },
             ff_protocol::Shape::Line { kind, from, to, points } => Shape::Line { kind, from, to, points },
         };
-        // Nothing built ever changes, and ids are used once.
         self.old.remove(&p.entity);
-        if view.building.get(p.entity).is_none() {
-            view.show(p.entity, Built { team: p.team, site: p.site, shape });
+        // Nothing built ever changes. But a server that went back to an older save gives
+        // the same ids once more.
+        let built = Built { team: p.team, site: p.site, shape };
+        if view.building.get(p.entity) != Some(&built) {
+            view.show(p.entity, built);
         }
     }
 

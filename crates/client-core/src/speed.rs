@@ -134,7 +134,7 @@ fn a_town_in_sight() {
             for _ in 0..3 {
                 mirror.show(&content, tick + 3).unwrap();
             }
-            mirror.changes(vec![(tick, change)]);
+            mirror.changes(vec![(tick, change)]).unwrap();
             late.push(time(|| mirror.show(&content, tick + 3).unwrap()));
         }
     }
