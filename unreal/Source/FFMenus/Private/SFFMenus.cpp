@@ -183,7 +183,7 @@ int32 SFFMenus::OnPaint(const FPaintArgs& Arguments, const FGeometry& Geometry, 
 	FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
 {
 	const FVector2f Corner = FVector2f(Geometry.GetAbsolutePosition());
-	const FSlateRenderer* Renderer = FSlateApplication::Get().GetRenderer();
+	FSlateRenderer* Renderer = FSlateApplication::Get().GetRenderer();
 	for (const FPart& Part : Parts)
 	{
 		const TUniquePtr<FPicture>* Picture = Pictures.Find(Part.Texture);

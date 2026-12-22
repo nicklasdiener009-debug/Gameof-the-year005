@@ -19,11 +19,8 @@ AFFMenus::AFFMenus()
 
 AFFMenus* AFFMenus::Of(const UWorld* World)
 {
-	for (TActorIterator<AFFMenus> Found(World); Found; ++Found)
-	{
-		return *Found;
-	}
-	return nullptr;
+	const TActorIterator<AFFMenus> Found(World);
+	return Found ? *Found : nullptr;
 }
 
 void AFFMenus::BeginPlay()
