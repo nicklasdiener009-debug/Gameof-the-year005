@@ -417,7 +417,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
 #[test]
 fn whatever_players_do() {
     // A seed with which every kind of machine work happens. Not every one has all of it.
-    let worked = check(3, 30_000);
+    let worked = check(7, 30_000);
     assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 

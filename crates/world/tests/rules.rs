@@ -365,7 +365,11 @@ fn a_save_outlives_new_content() {
         "machines/new.json".into(),
         text(
             r#"[{"id": "aa", "name": "A", "stage": "settlement", "kind": "crafter", "size_cm": [100, 100, 100],
-                "ports": [], "build_cost": []}]"#,
+                "power_w": 100,
+                "ports": [{"id": "drive", "kind": "shaft", "flow": "in", "pos_cm": [-50, 50, 0], "facing": "west"},
+                    {"id": "in", "kind": "belt", "flow": "in", "pos_cm": [0, 50, -50], "facing": "south"},
+                    {"id": "out", "kind": "belt", "flow": "out", "pos_cm": [0, 50, 50], "facing": "north"}],
+                "build_cost": []}]"#,
         ),
     );
     more.insert(
