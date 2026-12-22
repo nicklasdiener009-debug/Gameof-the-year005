@@ -39,6 +39,37 @@ pub fn assert_busy(f: &Factory, least: u64) {
     assert!(done >= least, "only {done} pieces made");
 }
 
+/// Content after an update that changes the balance in many places.
+pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
+    let mut new = c.clone();
+    let solid: Vec<ItemId> =
+        (0..c.items.len() as u16).map(ItemId).filter(|i| c.item(*i).unwrap().form == Form::Solid).collect();
+    let crafters: Vec<MachineId> = (0..c.machines.len() as u16)
+        .map(MachineId)
+        .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Crafter)
+        .collect();
+    for r in &mut new.recipes {
+        let list = if rng.below(2) == 0 { &mut r.inputs } else { &mut r.outputs };
+        let other = solid[rng.below(solid.len() as u64) as usize];
+        match rng.below(12) {
+            0..=3 => list.iter_mut().for_each(|a| a.1 = 1 + rng.below(6) as u32),
+            4 if list.iter().all(|a| a.0 != other) => list[0].0 = other,
+            5 if list.iter().all(|a| a.0 != other) => list.push((other, 2)),
+            6 => r.machines = vec![crafters[rng.below(crafters.len() as u64) as usize]],
+            7 => r.ticks = 1 + rng.below(u64::from(r.ticks) * 2) as u32,
+            8 => r.power_w = Some(rng.below(30_000) as u32),
+            _ => {}
+        }
+    }
+    for m in new.machines.iter_mut().filter(|m| m.kind == MachineKind::Generator) {
+        m.fuels.iter_mut().for_each(|f| f.ticks = 1 + rng.below(u64::from(f.ticks) * 2) as u32);
+        if m.fuels.len() > 1 && rng.below(2) == 0 {
+            m.fuels.remove(0);
+        }
+    }
+    new
+}
+
 /// A change without any plan behind it, mostly impossible.
 pub fn nonsense(rng: &mut Rng) -> SiteChange {
     // Small numbers hit existing things; the others are extreme.
@@ -310,8 +341,63 @@ impl<'a> Maker<'a> {
         true
     }
 
-    /// Builds a factory of about `size` machines and junctions.
+    /// A mine with a chest and a crafter, both on a wheel: something that surely works,
+    /// whatever the content and the dice say.
+    fn heart(&mut self, f: &mut Factory, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
+        let (c, stage) = (self.c, self.stage);
+        let solid = |i: ItemId| c.item(i).unwrap().form == Form::Solid;
+        let find = |fits: &dyn Fn(&Machine) -> bool| {
+            let i = c.machines.iter().position(|m| m.stage == stage && m.needs.is_empty() && fits(m));
+            MachineId(i.unwrap() as u16)
+        };
+        let raw = |m: &Machine| m.extracts.iter().map(|r| c.resource(*r).unwrap().item).find(|i| solid(*i));
+        let mine = find(&|m| m.kind == MachineKind::Extractor && raw(m).is_some());
+        let deposit = raw(c.machine(mine).unwrap()).map(|item| Deposit { item, purity_pct: 100 });
+        let is_works = |r: &&Recipe| r.stage == stage && r.inputs.iter().chain(&r.outputs).all(|i| solid(i.0));
+        let recipe = c.recipes.iter().find(is_works).unwrap();
+        let wheel = find(&|m| m.kind == MachineKind::Generator && m.source != Some(Source::Fuel));
+        let chest = find(&|m| m.kind == MachineKind::Storage && m.ports.iter().any(|p| p.kind == PortKind::Belt));
+        let [w, g, m, k, b] = std::array::from_fn(|_| self.new_id());
+        let port = |entity, machine: MachineId, kind| {
+            let ports = &c.machine(machine).unwrap().ports;
+            PortRef { entity, port: ports.iter().position(|p| p.kind == kind).unwrap() as u8 }
+        };
+        let name = |name: &str| c.find_transport(name).unwrap();
+        let (shaft, belt) = (name("shaft_1"), name("belt_1"));
+        let gap = c.transport(belt).unwrap().gap_ticks;
+        let gear = |port| PortRef { entity: g, port };
+        let crafter = recipe.machines[0];
+        for change in [
+            SiteChange::AddMachine { entity: w, kind: wheel, deposit: None },
+            SiteChange::AddJunction { entity: g, kind: name("gearbox_1") },
+            SiteChange::AddMachine { entity: m, kind: mine, deposit },
+            SiteChange::AddMachine { entity: k, kind: crafter, deposit: None },
+            SiteChange::AddMachine { entity: b, kind: chest, deposit: None },
+            SiteChange::SetRecipe { entity: k, recipe: c.find_recipe(&recipe.id) },
+            SiteChange::AddShaft { entity: self.new_id(), kind: shaft, a: port(w, wheel, PortKind::Shaft), b: gear(0) },
+            SiteChange::AddShaft { entity: self.new_id(), kind: shaft, a: gear(1), b: port(m, mine, PortKind::Shaft) },
+            SiteChange::AddShaft {
+                entity: self.new_id(),
+                kind: shaft,
+                a: gear(2),
+                b: port(k, crafter, PortKind::Shaft),
+            },
+            SiteChange::AddBelt {
+                entity: self.new_id(),
+                kind: belt,
+                from: port(m, mine, PortKind::Belt),
+                to: port(b, chest, PortKind::Belt),
+                travel: 5 * gap,
+                gap,
+            },
+        ] {
+            assert!(self.apply(f, Some(change.clone()), each), "{change:?}");
+        }
+    }
+
+    /// Builds a factory of about `size` machines and junctions, with goods in them.
     pub fn build(&mut self, f: &mut Factory, size: usize, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
+        self.heart(f, each);
         for _ in 0..size {
             let c = self.add_machine();
             self.apply(f, Some(c.clone()), each);

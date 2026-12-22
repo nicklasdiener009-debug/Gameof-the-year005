@@ -45,7 +45,22 @@ impl Lab {
         let recipe = Some(self.c.find_recipe(name).unwrap());
         self.try_change(SiteChange::SetRecipe { entity: EntityId(e), recipe })
     }
-    fn belt(&mut self, e: u32, from: (u32, u8), to: (u32, u8), travel: u32, gap: u32) -> Result<Vec<Stack>, Refusal> {
+    fn gap(&self) -> u32 {
+        self.c.transport(self.c.find_transport("belt_1").unwrap()).unwrap().gap_ticks
+    }
+    /// So long that this many items and one more stand on it.
+    fn belt(&mut self, e: u32, from: (u32, u8), to: (u32, u8), places: u32) -> Result<Vec<Stack>, Refusal> {
+        let gap = self.gap();
+        self.any_belt(e, from, to, places * gap, gap)
+    }
+    fn any_belt(
+        &mut self,
+        e: u32,
+        from: (u32, u8),
+        to: (u32, u8),
+        travel: u32,
+        gap: u32,
+    ) -> Result<Vec<Stack>, Refusal> {
         let kind = self.c.find_transport("belt_1").unwrap();
         let (from, to) = (port(from.0, from.1), port(to.0, to.1));
         self.try_change(SiteChange::AddBelt { entity: EntityId(e), kind, from, to, travel, gap })
@@ -226,7 +241,7 @@ fn outputs_go_to_the_ports_in_turn() {
     l.put(1, "flax", 50).unwrap();
     for (chest, out) in [(4, 1), (5, 2)] {
         l.machine(chest, "chest");
-        l.belt(chest + 10, (1, out), (chest, 0), 10, 10).unwrap();
+        l.belt(chest + 10, (1, out), (chest, 0), 1).unwrap();
     }
     l.run(3000);
     assert_eq!((l.count(4, "flax_fibre"), l.count(4, "chaff")), (40, 0));
@@ -246,8 +261,8 @@ fn chests_hold_their_slots_and_give_the_lowest_item_first() {
     l.put(1, "iron_ore", 3).unwrap();
     assert_eq!(l.take(1, "iron_ore", 4), Err(Refusal::NotEnoughItems {}));
     l.machine(2, "chest");
-    l.belt(3, (1, 1), (2, 0), 200, 5).unwrap();
-    l.run(40);
+    l.belt(3, (1, 1), (2, 0), 10).unwrap();
+    l.run(7 * l.gap() + 1);
     let mut first = [l.item("plank"), l.item("iron_ore")];
     first.sort();
     let on_belt: Vec<_> = l.f.belt_items(EntityId(3)).iter().map(|i| i.0).collect();
@@ -266,20 +281,20 @@ fn splitters_and_mergers_take_turns() {
     l.junction(10, "splitter").unwrap();
     l.junction(11, "merger").unwrap();
     l.put(1, "plank", 90).unwrap();
-    l.belt(20, (1, 1), (10, 0), 5, 1).unwrap();
-    l.belt(21, (10, 1), (2, 0), 5, 1).unwrap();
-    l.belt(22, (10, 2), (3, 0), 5, 1).unwrap();
-    l.belt(23, (10, 3), (4, 0), 5, 1).unwrap();
-    l.run(200);
+    l.belt(20, (1, 1), (10, 0), 1).unwrap();
+    l.belt(21, (10, 1), (2, 0), 1).unwrap();
+    l.belt(22, (10, 2), (3, 0), 1).unwrap();
+    l.belt(23, (10, 3), (4, 0), 1).unwrap();
+    l.run(100 * l.gap());
     assert_eq!([2, 3, 4].map(|e| l.count(e, "plank")), [30, 30, 30]);
-    l.belt(24, (2, 1), (11, 1), 5, 1).unwrap();
-    l.belt(25, (3, 1), (11, 2), 5, 1).unwrap();
-    l.belt(26, (4, 1), (11, 3), 5, 1).unwrap();
-    l.belt(27, (11, 0), (5, 0), 5, 1).unwrap();
-    l.run(50);
+    l.belt(24, (2, 1), (11, 1), 1).unwrap();
+    l.belt(25, (3, 1), (11, 2), 1).unwrap();
+    l.belt(26, (4, 1), (11, 3), 1).unwrap();
+    l.belt(27, (11, 0), (5, 0), 1).unwrap();
+    l.run(50 * l.gap());
     let left = [2, 3, 4].map(|e| l.count(e, "plank"));
     assert!(left[0].abs_diff(left[2]) <= 1 && left[0].abs_diff(left[1]) <= 1, "{left:?}");
-    l.run(200);
+    l.run(60 * l.gap());
     assert_eq!(l.count(5, "plank"), 90);
 }
 
@@ -290,9 +305,10 @@ fn a_belt_waits_with_an_item_nobody_needs() {
     l.machine(2, "hearth");
     l.recipe(2, "iron_bar").unwrap();
     l.put(1, "copper_ore", 5).unwrap();
-    l.belt(3, (1, 1), (2, 0), 40, 20).unwrap();
+    let gap = l.gap();
+    l.belt(3, (1, 1), (2, 0), 2).unwrap();
     l.run(300);
-    assert_eq!(l.f.belt_items(EntityId(3)).iter().map(|i| i.1).collect::<Vec<_>>(), [40, 20, 0]);
+    assert_eq!(l.f.belt_items(EntityId(3)).iter().map(|i| i.1).collect::<Vec<_>>(), [2 * gap, gap, 0]);
     l.recipe(2, "copper_bar").unwrap();
     l.run(300);
     // All arrive: a belt fills up to two runs, 6 pieces.
@@ -308,22 +324,26 @@ fn a_belt_waits_with_an_item_nobody_needs() {
 fn nonsense_is_refused() {
     use Refusal::*;
     let mut l = Lab::new();
+    let gap = l.gap();
     l.machine(1, "chest");
     l.machine(2, "chest");
     l.machine(3, "hearth");
     l.junction(4, "gearbox_1").unwrap();
-    assert_eq!(l.belt(9, (1, 1), (2, 0), 10, 0), Err(Invalid {}));
-    assert_eq!(l.belt(9, (1, 1), (2, 0), 9, 10), Err(Invalid {}));
-    assert_eq!(l.belt(9, (1, 1), (2, 0), 100_001, 10), Err(Invalid {}));
-    assert_eq!(l.belt(9, (1, 0), (2, 0), 10, 10), Err(WrongPort {}));
-    assert_eq!(l.belt(9, (1, 1), (2, 1), 10, 10), Err(WrongPort {}));
-    assert_eq!(l.belt(9, (1, 7), (2, 0), 10, 10), Err(WrongPort {}));
-    assert_eq!(l.belt(9, (1, 1), (3, 2), 10, 10), Err(WrongPort {}));
-    assert_eq!(l.belt(9, (1, 1), (77, 0), 10, 10), Err(NoSuchThing {}));
-    assert_eq!(l.belt(2, (1, 1), (2, 0), 10, 10), Err(Invalid {}));
-    l.belt(5, (1, 1), (2, 0), 100_000, 1).unwrap();
-    assert_eq!(l.belt(9, (1, 1), (3, 0), 10, 10), Err(PortTaken {}));
-    assert_eq!(l.belt(9, (5, 0), (3, 0), 10, 10), Err(WrongPort {}));
+    assert_eq!(l.any_belt(9, (1, 1), (2, 0), gap, 0), Err(Invalid {}));
+    assert_eq!(l.any_belt(9, (1, 1), (2, 0), gap - 1, gap), Err(Invalid {}));
+    // The speed of another belt.
+    assert_eq!(l.any_belt(9, (1, 1), (2, 0), 10 * gap, gap - 1), Err(Invalid {}));
+    assert_eq!(l.any_belt(9, (1, 1), (2, 0), 10 * gap, gap + 1), Err(Invalid {}));
+    assert_eq!(l.any_belt(9, (1, 1), (2, 0), 100_001, gap), Err(Invalid {}));
+    assert_eq!(l.belt(9, (1, 0), (2, 0), 1), Err(WrongPort {}));
+    assert_eq!(l.belt(9, (1, 1), (2, 1), 1), Err(WrongPort {}));
+    assert_eq!(l.belt(9, (1, 7), (2, 0), 1), Err(WrongPort {}));
+    assert_eq!(l.belt(9, (1, 1), (3, 2), 1), Err(WrongPort {}));
+    assert_eq!(l.belt(9, (1, 1), (77, 0), 1), Err(NoSuchThing {}));
+    assert_eq!(l.belt(2, (1, 1), (2, 0), 1), Err(Invalid {}));
+    l.any_belt(5, (1, 1), (2, 0), 100_000, gap).unwrap();
+    assert_eq!(l.belt(9, (1, 1), (3, 0), 1), Err(PortTaken {}));
+    assert_eq!(l.belt(9, (5, 0), (3, 0), 1), Err(WrongPort {}));
     assert_eq!(l.try_change(SiteChange::Remove { entity: EntityId(1) }), Err(PortTaken {}));
     assert_eq!(l.shaft(9, (4, 0), (4, 0)), Err(WrongPort {}));
     assert_eq!(l.shaft(9, (4, 0), (1, 0)), Err(WrongPort {}));
@@ -361,4 +381,50 @@ fn recipes_with_liquids_have_to_wait() {
         assert_eq!(l.recipe(tried, &r.id), Err(Refusal::NotPossibleHere {}), "{}", r.id);
     }
     assert!(tried > 0);
+}
+
+#[test]
+fn what_cannot_work_yet_is_refused() {
+    let mut l = Lab::new();
+    let c = l.c.clone();
+    let refused = Err(Refusal::NotPossibleHere {});
+    let thirsty: Vec<u16> =
+        (0..c.machines.len() as u16).filter(|m| !c.machines[usize::from(*m)].needs.is_empty()).collect();
+    assert!(!thirsty.is_empty());
+    for m in thirsty {
+        let add = SiteChange::AddMachine { entity: EntityId(1), kind: MachineId(m), deposit: None };
+        assert_eq!(l.try_change(add), refused, "{}", c.machines[usize::from(m)].id);
+    }
+    assert_eq!(l.junction(1, "priority_merger"), refused);
+    l.junction(1, "merger").unwrap();
+}
+
+#[test]
+fn force_passes_through_machines() {
+    // A wheel, then hearths in a row, each on the shaft that comes out of the one before.
+    let mut l = Lab::new();
+    let hearth = l.c.machine(l.c.find_machine("hearth").unwrap()).unwrap();
+    let side = |x| hearth.ports.iter().position(|p| p.kind == PortKind::Shaft && p.out.x == x).unwrap() as u8;
+    let (west, east) = (side(-1), side(1));
+    l.machine(1, "water_wheel");
+    for e in [2, 3, 4] {
+        l.machine(e, "hearth");
+        l.recipe(e, "iron_bar").unwrap();
+        l.put(e, "iron_ore", 30).unwrap();
+    }
+    l.shaft(10, (1, 0), (2, west)).unwrap();
+    l.shaft(11, (2, east), (3, west)).unwrap();
+    // The other way round it is the same.
+    l.shaft(12, (3, east), (4, east)).unwrap();
+    l.run(50);
+    for e in [2, 3, 4] {
+        assert_eq!((l.pct(e), l.progress(e).is_some_and(|p| p > 0)), (100, true), "hearth {e}");
+    }
+    // Also through one that is switched off, but not through one that is cut off.
+    l.change(SiteChange::SetSwitch { entity: EntityId(2), on: false });
+    l.run(30);
+    assert_eq!([2, 3, 4].map(|e| l.pct(e)), [100, 100, 100]);
+    l.change(SiteChange::Remove { entity: EntityId(11) });
+    l.run(1);
+    assert_eq!([2, 3, 4].map(|e| l.pct(e)), [100, 0, 0]);
 }

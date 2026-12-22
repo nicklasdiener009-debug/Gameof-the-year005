@@ -216,3 +216,81 @@ fn a_full_world() {
         assert!(average < 3.0, "over the budget: {average} ms");
     }
 }
+
+/// Hearths in a row on one network, each on its own gearbox, and all of them at work.
+#[test]
+#[ignore = "a measurement, for release mode"]
+fn many_shafts_in_one_tick() {
+    const HEARTHS: u32 = 10_000;
+    let c = content();
+    let find = |name: &str| c.find_transport(name).unwrap();
+    let (gear, kind) = (find("gearbox_1"), find("shaft_1"));
+    let (hearth, wheel) = (c.find_machine("hearth").unwrap(), c.find_machine("water_wheel").unwrap());
+    let recipe = c.find_recipe("iron_bar");
+    let iron = c.find_item("iron_ore").unwrap();
+    let drive = c.machine(hearth).unwrap().ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8;
+    let mut f = Factory::new(&c, 1);
+    let mut next = 5 * HEARTHS;
+    let mut shaft = |a, b| {
+        next += 1;
+        SiteChange::AddShaft { entity: EntityId(next), kind, a, b }
+    };
+    let change = |f: &mut Factory, change: &SiteChange| {
+        f.change(&c, SiteId(0), change).unwrap_or_else(|e| panic!("{change:?}: {e:?}"));
+    };
+    // Gearbox 3i with hearth 3i+1 on it, on every second one a wheel 3i+2.
+    let mut spine = vec![];
+    for i in 0..HEARTHS {
+        let e = |n| EntityId(3 * i + n);
+        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear });
+        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None });
+        change(&mut f, &SiteChange::SetRecipe { entity: e(1), recipe });
+        change(&mut f, &SiteChange::Put { entity: e(1), item: iron, amount: 50 });
+        change(&mut f, &shaft(port(3 * i, 2), port(3 * i + 1, drive)));
+        if i % 2 == 0 {
+            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None });
+            change(&mut f, &shaft(port(3 * i, 3), port(3 * i + 2, 0)));
+        }
+        if i > 0 {
+            let line = shaft(port(3 * i - 3, 1), port(3 * i, 0));
+            change(&mut f, &line);
+            spine.push(line);
+        }
+    }
+    (0..50).for_each(|_| f.tick(&c));
+    let working = (0..HEARTHS).filter(|i| f.view(&c, EntityId(3 * i + 1)).unwrap().progress.is_some()).count();
+    assert_eq!(working, HEARTHS as usize);
+    let quiet: f64 = {
+        let t = Instant::now();
+        (0..20).for_each(|_| f.tick(&c));
+        t.elapsed().as_secs_f64() * 1e3 / 20.0
+    };
+    let mut times = vec![];
+    // Every tick cuts the spine at 100 places and mends the 100 places of the tick before.
+    let places = |round: usize| (0..100).map(move |i| i * 99 + round % 7);
+    for round in 0..40 {
+        let gone: Vec<_> = places(round).map(|p| &spine[p]).collect();
+        let back: Vec<_> = if round == 0 { vec![] } else { places(round - 1).map(|p| &spine[p]).collect() };
+        let t = Instant::now();
+        for line in back {
+            change(&mut f, line);
+        }
+        for line in gone {
+            let SiteChange::AddShaft { entity, .. } = line else { unreachable!() };
+            change(&mut f, &SiteChange::Remove { entity: *entity });
+        }
+        f.tick(&c);
+        if round > 0 {
+            times.push(t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+    let saved = bytes(&f, 0);
+    let mut fresh = Factory::new(&c, 1);
+    fresh.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&saved)).unwrap();
+    assert_eq!(bytes(&fresh, 0), saved);
+    times.sort_by(f64::total_cmp);
+    let (median, worst) = (times[times.len() / 2], times[times.len() - 1]);
+    println!("100 shafts added and 100 removed, {HEARTHS} hearths on one network:");
+    println!("  median {median:.2} ms, worst {worst:.2} ms; a tick without changes {quiet:.2} ms");
+    assert!(median < 10.0, "over the budget: {median} ms");
+}
