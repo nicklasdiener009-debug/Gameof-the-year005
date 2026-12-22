@@ -14,6 +14,7 @@ struct Seen {
     blocked: u64,
     changes: u64,
     full_belts: u64,
+    states: BTreeSet<String>,
 }
 
 fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
@@ -26,6 +27,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         seen.full_belts += u64::from(items.len() > 5);
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
+            seen.states.insert(format!("{:?}", v.state));
             seen.blocked += u64::from(v.progress == Some(1000));
         }
     }
@@ -78,4 +80,5 @@ fn equals_the_slow_reference() {
     );
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
+    assert_eq!(seen.states.len(), 7, "{:?}", seen.states);
 }

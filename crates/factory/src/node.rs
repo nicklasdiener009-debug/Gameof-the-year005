@@ -247,10 +247,10 @@ impl Node {
 }
 
 impl Works {
-    fn supplied(&self) -> bool {
+    pub fn supplied(&self) -> bool {
         self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
     }
-    fn has_room(&self) -> bool {
+    pub fn has_room(&self) -> bool {
         self.outputs.iter().all(|p| u64::from(p.have) + u64::from(p.per) <= u64::from(p.limit))
     }
 

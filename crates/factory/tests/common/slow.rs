@@ -4,7 +4,7 @@
 
 use ff_api::*;
 use ff_content::*;
-use ff_factory::{Flows, View};
+use ff_factory::{Flows, State, View};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Bag = BTreeMap<ItemId, u32>;
@@ -396,13 +396,43 @@ impl Slow {
             _ => 1,
         };
         let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
-        let watts = job.map_or(self.machine(n).map_or(0, |m| m.power_w), |j| j.4);
+        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| m.power_w), |j| j.4);
+        let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         Some(View {
             recipe: n.recipe,
             on: n.on,
             inside: bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect(),
             progress,
-            power_pct: if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) },
+            power_pct,
+            state: self.state(n, power_pct),
         })
+    }
+
+    fn state(&self, n: &Node, power_pct: u8) -> State {
+        let Some(m) = self.machine(n) else { return State::Rests };
+        let busy = n.left.is_some() || n.blocked;
+        match m.kind {
+            MachineKind::Crafter | MachineKind::Extractor => {
+                if !n.on {
+                    return State::SwitchedOff;
+                }
+                let Some((inputs, outputs, ..)) = self.job(n) else { return State::NoRecipe };
+                let room = |(i, per): &(ItemId, u32)| count(&n.output, *i) + per <= self.stack(*i).max(2 * per);
+                if n.blocked && !outputs.iter().all(room) {
+                    State::OutputFull
+                } else if power_pct == 0 {
+                    State::NoPower
+                } else if busy || inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per) {
+                    State::Runs
+                } else {
+                    State::WaitsForInput
+                }
+            }
+            MachineKind::Generator if !n.on => State::SwitchedOff,
+            MachineKind::Generator if m.fuels.is_empty() => State::Runs,
+            MachineKind::Generator if !busy && n.input.is_empty() => State::WaitsForInput,
+            MachineKind::Generator if n.net.is_some_and(|x| x.1) => State::Runs,
+            _ => State::Rests,
+        }
     }
 }
