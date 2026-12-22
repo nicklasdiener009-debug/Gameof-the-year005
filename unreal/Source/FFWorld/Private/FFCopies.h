@@ -17,8 +17,10 @@ struct FFFSpare
 	bool SimpleShades = false;
 	/// Water that nobody looks into, but that costs hardly more than ground.
 	bool PlainWater = false;
+	/// The small things that only make the land look lived in.
+	bool Clutter = true;
 
-	/// By ff.Land.Plants, ff.Land.Reach, ff.Land.PlantShadows, ff.Land.SimpleShades and
+	/// By ff.Land.Clutter, ff.Land.Plants, ff.Land.Reach, ff.Land.PlantShadows, ff.Land.SimpleShades and
 	/// ff.Land.PlainWater.
 	static FFFSpare Now();
 	/// Calls once after any setting changed.
