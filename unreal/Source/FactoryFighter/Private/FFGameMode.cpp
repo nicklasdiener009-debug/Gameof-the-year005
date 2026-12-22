@@ -46,10 +46,29 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 	Menus.OnOpen.AddWeakLambda(&Player, [&Player](bool bOpen) { Player.SetInControl(!bOpen); });
 	Player.OnScreenWanted.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen) { Menus.Show(Screen); });
 
+	Menus.OnHold.AddWeakLambda(&Player, [&Player](const FString& Kind, const FString& Id) { Player.Take(Kind, Id); });
+	if (AFFHands* Hands = Player.Hands())
+	{
+		const auto Show = [&Menus](const FFFHandsShown& Now)
+		{
+			FFFMenusPlay Play;
+			Play.Slots = Now.Slots;
+			Play.Held = Now.Held;
+			Play.Hint = Now.Hint;
+			Play.bHintIsBad = Now.bHintIsBad;
+			Play.TakingAway = Now.TakingAway;
+			Menus.SetPlay(Play);
+		};
+		Hands->OnShown.AddWeakLambda(&Menus, Show);
+		Hands->OnUse.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen, uint32 Entity) { Menus.Show(Screen, Entity); });
+		Show(Hands->Shown());
+	}
+
 	const FFFLooking& Looking = Player.HowLooking();
 	FFFMenusSettings Settings;
 	Settings.View = Looking.View;
 	Settings.Mouse = Looking.Mouse;
+	Settings.Camera = Looking.Camera;
 	Settings.UpsideDown = Looking.bUpsideDown;
 	Settings.Keys = FFKeys::Labels();
 	Menus.SetSettings(Settings);
@@ -58,6 +77,7 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		FFFLooking Now = Player.HowLooking();
 		Now.View = New.View.Get(Now.View);
 		Now.Mouse = New.Mouse.Get(Now.Mouse);
+		Now.Camera = New.Camera.Get(Now.Camera);
 		Now.bUpsideDown = New.UpsideDown.Get(Now.bUpsideDown);
 		Player.SetLooking(Now);
 	});

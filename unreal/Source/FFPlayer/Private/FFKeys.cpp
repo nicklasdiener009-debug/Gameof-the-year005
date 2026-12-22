@@ -18,6 +18,17 @@ TConstArrayView<FFFAction> FFKeys::All()
 		{TEXT("health"), EKeys::H, TEXT("health")},
 		{TEXT("help"), EKeys::F1, TEXT("notebook")},
 		{TEXT("menu"), EKeys::Escape, TEXT("settings")},
+		{TEXT("build_place"), EKeys::LeftMouseButton},
+		{TEXT("build_cancel"), EKeys::RightMouseButton},
+		{TEXT("build_rotate"), EKeys::R},
+		{TEXT("build_grid"), EKeys::G},
+		{TEXT("build_lock"), EKeys::C},
+		{TEXT("build_raise"), EKeys::PageUp},
+		{TEXT("build_lower"), EKeys::PageDown},
+		{TEXT("build_pick"), EKeys::MiddleMouseButton},
+		{TEXT("build_remove"), EKeys::X},
+		{TEXT("build_many"), EKeys::LeftControl},
+		{TEXT("interact"), EKeys::E},
 	};
 	return Actions;
 }

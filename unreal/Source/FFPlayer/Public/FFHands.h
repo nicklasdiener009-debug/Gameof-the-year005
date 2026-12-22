@@ -1,0 +1,115 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "FFLibrary.h"
+#include "GameFramework/Actor.h"
+#include "FFHands.generated.h"
+
+class UFFLinkSubsystem;
+class UInstancedStaticMeshComponent;
+
+/// What the fingers do in one frame. The keys are FF_KEY_PLACE and so on.
+struct FFFFingers
+{
+	uint32 Held = 0;
+	/// Of those that went down since the last frame, even if they are up again.
+	uint32 Pressed = 0;
+	int32 Raise = 0;
+	/// A number key that went down, from 0.
+	int32 Slot = INDEX_NONE;
+};
+
+/// What there is to read about the hands on the screen.
+struct FFFHandsShown
+{
+	/// What the number keys take in hand: kind and id, with the words of the menus.
+	TArray<TPair<FString, FString>> Slots;
+	TPair<FString, FString> Held;
+	/// One line of help, and whether it says that something can't be done.
+	FString Hint;
+	bool bHintIsBad = false;
+	/// How far taking away has come: 0 to 1.
+	float TakingAway = 0.f;
+
+	bool operator==(const FFFHandsShown&) const = default;
+};
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnHandsShown, const FFFHandsShown&);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnHandsUse, const TCHAR*, uint32);
+
+/// The building tool as one sees it: a sketch of light where something would stand, and a line
+/// of help. What fits where, rows, lines and taking away are worked out by the Rust library.
+UCLASS()
+class FFPLAYER_API AFFHands : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFFHands();
+	virtual void BeginPlay() override;
+
+	/// Once a frame, after the game's time has passed. `bAway`: a screen has the mouse.
+	void Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector& Way, const FFFFingers& Fingers, double Seconds, bool bAway);
+
+	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
+	/// "line" or "remove", and the id. Anything else empties the hands.
+	void Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& Id);
+
+	/// How many things stand that the player knows of.
+	int32 HowMany() const { return Standing.Num(); }
+	const FFFHandsShown& Shown() const { return Now; }
+	/// Only when something changed.
+	FFFOnHandsShown OnShown;
+	/// Open this: "machine" or "chest", and which one.
+	FFFOnHandsUse OnUse;
+
+private:
+	/// Something that stands in the world, as far as its outline needs it.
+	struct FStanding
+	{
+		uint32 List;
+		int32 Id;
+		uint32 Turn;
+		FVector Place;
+		TArray<FVector> Points;
+	};
+	/// Thin rods of light, in the actor's own space.
+	struct FSketch
+	{
+		TArray<FTransform> Rods;
+		TArray<float> Numbers;
+		FLinearColor Colour;
+
+		void Rod(const FVector& From, const FVector& To, double Thick);
+		void Box(const FTransform& Where, const FVector& Half);
+		void Line(TConstArrayView<FVector> Points, uint32 Sort);
+		void Arrow(const FVector& From, const FVector& Way);
+		void Ring(const FVector& Middle);
+	};
+
+	void Remember(UFFLinkSubsystem& Game, const FfFrame& Frame);
+	void Feel(const FfHands& Hands);
+	void Help(const FfHands& Hands);
+	void Say(const FString& Text, bool bBad);
+	void Draw(const FfLook& Look, double Seconds);
+	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
+	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
+	const FfBuildable* Buildable(uint32 List, int32 Id) const;
+	TPair<FString, FString> Words(uint32 List, int32 Id) const;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Rods;
+
+	/// By list and number. Its texts and tables live as long as the game.
+	TMap<TPair<uint32, int32>, const FfBuildable*> Kinds;
+	const FfClient* KindsOf = nullptr;
+	TMap<uint32, FStanding> Standing;
+
+	FFFHandsShown Now;
+	double Clock = 0.0;
+	double SaidUntil = 0.0;
+
+	/// The sketch glides from place to place instead of jumping along the grid.
+	bool bVisible = false;
+	/// What is drawn, to draw it again only when it changes.
+	TArray<float> Drawn;
+};
