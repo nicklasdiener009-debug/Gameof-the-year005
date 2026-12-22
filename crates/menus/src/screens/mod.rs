@@ -7,6 +7,7 @@ pub mod health;
 pub mod hud;
 pub mod link;
 pub mod machine;
+pub mod map;
 pub mod notebook;
 pub mod planner;
 pub mod raid;

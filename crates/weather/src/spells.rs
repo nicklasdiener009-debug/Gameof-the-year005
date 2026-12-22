@@ -96,10 +96,10 @@ pub(crate) fn at(seed: u64, tick: u64) -> Spell {
     }
 }
 
-/// Two mornings in three have mist in the low places, gone when the sun is up.
+/// Two mornings in three have mist in the low places, thickest at sunrise and gone by nine.
 pub(crate) fn morning_mist(seed: u64, day: u32, clock: i32) -> i32 {
     // The first morning is half over when the world begins.
-    if day == 0 || !dice(seed, "weather mist", day.into()).below(3) < 2 {
+    if day == 0 || dice(seed, "weather mist", day.into()).below(3) == 2 {
         return 0;
     }
     let hour = |h: i32, quarter: i32| i64::from(clock - (h * 60 + quarter * 15) * ALL);

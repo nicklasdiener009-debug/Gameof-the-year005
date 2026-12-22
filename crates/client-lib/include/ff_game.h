@@ -96,7 +96,8 @@ void ff_speaker_close(FfSpeaker *speaker);
 
 /* The sky at the moment that is drawn. It comes from the tick alone, so every player has the same.
  * Set `out->size` first. `held` is NULL in the game. For films it holds something still, or lets days pass faster:
- * "hour=18.5,rain=0.6" or "from=5,speed=60"; the names are those of FfWeather. FF_OK or FF_BAD_CALL. */
+ * "hour=18.5,rain=0.6" or "from=5,speed=60"; it knows hour, from, speed, cloud, rain, fog,
+ * wind, wind_to and wet. FF_OK or FF_BAD_CALL. */
 int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
 
 /* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the

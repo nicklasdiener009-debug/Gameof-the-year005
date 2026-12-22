@@ -19,6 +19,7 @@ use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
+use std::sync::Arc;
 
 const BAD_CALL: i32 = -1;
 const NO_SUCH_THING: i32 = 1;
@@ -343,6 +344,15 @@ impl Door for GameDoor {
         self.open(|door| door.ask(question))
     }
 
+    fn land(&self) -> Option<Arc<ff_menus::relief::Shape>> {
+        let mut land = None;
+        self.open(|door| {
+            land = door.land();
+            Value::Null
+        });
+        land
+    }
+
     fn send(&mut self, wish: &Value) -> Value {
         self.open(|door| door.send(wish))
     }
@@ -396,10 +406,11 @@ pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, 
     // SAFETY: the caller passes a text that ends with a zero, or null.
     let held = if held.is_null() { Ok("") } else { unsafe { CStr::from_ptr(held) }.to_str() };
     // SAFETY: the caller passes a place with its size filled in, or null.
-    let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
-    if out.size as usize != size_of::<FfWeather>() {
+    if out.is_null() || unsafe { (&raw const (*out).size).read() } as usize != size_of::<FfWeather>() {
         return BAD_CALL;
     }
+    // SAFETY: it is as large as it says.
+    let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
     // SAFETY: the caller passes a handle that is open, or null.
     let made = unsafe { with(client, None, |c| weather(c.client.moment().0, held).ok()) };
     made.map_or(BAD_CALL, |w| {

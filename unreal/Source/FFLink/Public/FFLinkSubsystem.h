@@ -29,7 +29,7 @@ public:
 	/// Null when there is no game. What it holds is valid until the next `Advance`.
 	const FfFrame* Frame() const;
 
-	/// Day, night and weather at this moment, the same for every player. Null in runs without a person that
+	/// Day, night and weather at this moment, the same for every player. Null until the player is in, and in runs without a person that
 	/// don't ask for weather, so that films and measurements keep the fixed light of Data/light.json.
 	const FfWeather* Weather() const { return bWeather ? &Sky : nullptr; }
 
@@ -46,7 +46,8 @@ public:
 	FFFOnFrame OnFrame;
 
 private:
-	void LookUp();
+	/// Gives false when -FFWeather can't be read.
+	bool LookUp();
 
 	FFFLibrary Lib;
 	FfClient* Running = nullptr;

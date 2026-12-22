@@ -1,6 +1,7 @@
 //! What the player's side knows of the running world, as far as screens need it.
 //! The client core fills this from its mirror. All ids are the text ids of the content.
 
+use crate::map::{Around, Land};
 use crate::{Catalogue, PerMin, Setup};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -261,6 +262,8 @@ pub struct Game {
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,
+    pub land: Land,
+    pub around: Around,
 }
 
 impl Game {

@@ -14,6 +14,7 @@ mod game;
 mod hint;
 mod lesson;
 mod line;
+pub mod map;
 mod plan;
 mod simplex;
 pub mod standin;

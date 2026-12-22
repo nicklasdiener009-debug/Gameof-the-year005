@@ -35,6 +35,8 @@ pub fn weather(tick: u64, held: &str) -> Result<FfWeather, String> {
         _ => return Err("hour holds the clock still, so it can't go with from or speed".into()),
     };
     let mut out = face(&at(0, tick));
+    let known = |name: &str| held.0.iter().find(|h| h.0 == name).map(|h| h.1);
+    let (rain, cloud, wet) = (known("rain"), known("cloud").is_some(), known("wet").is_some());
     for (name, value) in [
         ("cloud", &mut out.cloud),
         ("rain", &mut out.rain),
@@ -46,6 +48,11 @@ pub fn weather(tick: u64, held: &str) -> Result<FfWeather, String> {
         if let Some(wanted) = held.take(name) {
             *value = wanted;
         }
+    }
+    if let Some(rain) = rain {
+        // Not from a clear sky, nor onto dry ground.
+        out.cloud = if cloud { out.cloud } else { out.cloud.max(0.9) };
+        out.wet = if wet { out.wet } else { out.wet.max((rain * 2.0).min(1.0)) };
     }
     held.0.first().map_or(Ok(out), |(name, _)| Err(format!("{name} is not known")))
 }
@@ -104,7 +111,9 @@ mod tests {
     #[test]
     fn a_film_holds_what_it_wants() {
         let w = weather(5000, "hour=18.5, rain=0.6").expect("known words");
-        assert!((w.hour - 18.5).abs() < 0.01 && w.rain == 0.6, "{w:?}");
+        assert!((w.hour - 18.5).abs() < 0.01 && w.rain == 0.6 && w.cloud >= 0.9 && w.wet == 1.0, "{w:?}");
+        let w = weather(5000, "rain=0.2,cloud=0.3,wet=0").expect("known words");
+        assert_eq!((w.rain, w.cloud, w.wet), (0.2, 0.3, 0.0));
         assert_eq!(w.hour, weather(9000, "hour=18.5").expect("a known word").hour);
         let (a, b) = (weather(0, "from=5,speed=60"), weather(200, "from=5,speed=60"));
         let gone = b.expect("known words").hour - a.expect("known words").hour;
