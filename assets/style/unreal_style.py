@@ -2,7 +2,7 @@
 
     UnrealEditor-Cmd Project.uproject -run=pythonscript -script="<repository>/assets/style/unreal_style.py"
 
-Makes /Game/Style: the pictures, one material M_Painted, one instance per surface (MI_oak, MI_slate ...),
+Makes /Game/Made/Look: the pictures, one material M_Painted, one instance per surface (MI_oak, MI_slate ...),
 and M_Sky. `light("dusk")` or `light("greatwood")` sets sun, sky and fog in the level that is open.
 Running it again replaces everything it made; nothing here is meant to be edited by hand.
 The numbers part (`plan`) runs without Unreal: python3 unreal_style.py --plan
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TO = "/Game/Style"
+TO = "/Game/Made/Look"
 LOOKS = json.loads((HERE / "looks.json").read_text("utf-8"))
 SKY_PARTS = ("horizon", "middle", "top", "glow", "cloud_dark", "cloud_light")
 
