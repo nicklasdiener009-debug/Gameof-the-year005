@@ -17,7 +17,7 @@ Any other test named `FactoryFighter.*` appears under its own name. A check is "
 
 On a shared computer (`FF_HOME` is set) the engine starts only when `room()` of `unreal/make.py` agrees, which waits for enough free memory. If it does not, everything is "not measured".
 
-The tests are in `unreal/Source/FFTests`; the stopwatch there is started with `-FFMeasure=<file>`.
+The tests are in `unreal/Source/FFTests`; the stopwatch there is started with `-FFMeasure=<file>`. It writes the times of the frame, of three threads and of the graphics chip; a red result names the slowest part. `-FFProfileAt=30` puts the table of what the chip did into the log after 30 seconds. Every run gets a fresh copy of `Config/DefaultGameUserSettings.ini`, because the game keeps its settings when it ends.
 
 **State:** the judge is tested on made-up engines. The C++ and the engine's options have not run in the real one yet.
 
