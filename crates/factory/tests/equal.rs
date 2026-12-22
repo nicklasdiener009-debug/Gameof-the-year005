@@ -29,6 +29,8 @@ struct Seen {
     /// Liquids that came through a pipe, and how often a tank held some.
     piped: BTreeSet<ff_content::ItemId>,
     tanks: u64,
+    /// How often an engine ran that needs more than its fuel.
+    needy: u64,
 }
 
 /// The same change to both, which have to agree on whether it is allowed.
@@ -65,6 +67,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
             seen.states.insert(format!("{:?}", v.state));
             let liquid = |i: &Stack| m.c.item(i.item).unwrap().form == Form::Liquid;
             seen.tanks += u64::from(v.state == State::Rests && v.inside.iter().any(liquid));
+            seen.needy += u64::from(v.state == State::Runs && s.needs_more(e));
             seen.blocked += u64::from(v.progress == Some(1000));
         }
     }
@@ -136,7 +139,7 @@ fn equals_the_slow_reference() {
     // The comparison is worth nothing if little happened.
     println!(
         "{} items made, percents {:?}, {} burnt, {} blocked, {} changes, {} belts with over 5 items, \
-         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks",
+         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks, {} engines with water",
         seen.made.len(),
         seen.pct,
         seen.burnt,
@@ -147,9 +150,10 @@ fn equals_the_slow_reference() {
         seen.parked,
         seen.old_runs,
         seen.piped.len(),
-        seen.tanks
+        seen.tanks,
+        seen.needy
     );
-    assert!(seen.piped.len() >= 4 && seen.tanks > 1000);
+    assert!(seen.piped.len() >= 4 && seen.tanks > 1000 && seen.needy > 100);
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
     assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
