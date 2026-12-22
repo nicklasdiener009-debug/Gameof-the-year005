@@ -333,6 +333,33 @@ fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
     assert_eq!(g.ask(0, json!({"ask": "machine", "entity": gate.0}))["sorter"]["exits"][0]["rule"], "overflow");
 }
 
+#[test]
+fn a_cart_round_one_starts_is_the_others_too() {
+    let mut g = Game::new("menus-rounds");
+    let goods = ["braced_frame", "cut_stone", "gear_shaft", "goods_cart", "rope"];
+    (0..2).for_each(|_| g.stage.conjure(0, &goods));
+    let here = g.put_up("cart_stop", 11_000);
+    let there = g.put_up("cart_stop", -19_000);
+    g.run(30);
+    g.open(0, Screen::Chest(u64::from(here.0)));
+    g.click(0, "Cart rounds");
+    g.run(30);
+    g.click(0, "Bring to the yard 30 m");
+    g.run(120);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "chest", "entity": here.0}))["rounds"].clone();
+    let shown = see(&mut g, 1);
+    let route = &shown["routes"][0];
+    assert_eq!(route["stops"][1]["yard"], there.0, "{shown}");
+    let add = json!({"do": "add_cart", "route": route["route"], "kind": "cart"});
+    assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
+    let end = json!({"do": "end_round", "route": route["route"]});
+    g.send(1, end.clone());
+    g.run(60);
+    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)

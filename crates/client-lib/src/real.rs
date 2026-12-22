@@ -4,16 +4,18 @@
 //! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
 //! is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, SiteId, Stack};
+use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
+use ff_content::{
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
 use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Setup, Standing};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// `content/extra`: what only the screens need. The client core has the rest.
@@ -74,6 +76,11 @@ impl Door for Real<'_> {
         }
         look(&mut screens.game, self.client, question, &asked);
         let mut answer = screens.ask(question);
+        if question["ask"] == "chest" && answer["machine"] == YARD {
+            if let Some(here) = entity(question) {
+                answer["rounds"] = rounds(self.client, here);
+            }
+        }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
         }
@@ -453,6 +460,65 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
     Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
 }
 
+/// The machine at which carts load and unload.
+const YARD: &str = "cart_stop";
+
+/// The cart rounds that stop at this yard, the other yards of the team, and the carts it can build.
+fn rounds(client: &Client, here: EntityId) -> Value {
+    let content = client.content();
+    let yard = content.find_machine(YARD);
+    let yards: BTreeMap<EntityId, ff_base::Pos> = client
+        .building()
+        .all()
+        .filter_map(|(e, b)| match b.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. }
+                if b.team == client.team() && Some(id) == yard =>
+            {
+                Some((e, pos))
+            }
+            _ => None,
+        })
+        .collect();
+    let Some(from) = yards.get(&here).copied() else { return Value::Null };
+    let place = |e: EntityId| {
+        let to = yards.get(&e).copied().unwrap_or(from);
+        let (x, z) = (f64::from(to.x - from.x) / 1000.0, f64::from(to.z - from.z) / 1000.0);
+        let eighth = (x.atan2(z) / std::f64::consts::TAU * 8.0).round().rem_euclid(8.0) as usize;
+        let toward = ["n", "ne", "e", "se", "s", "sw", "w", "nw"][eighth % 8];
+        json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward})
+    };
+    let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
+    let routes: Vec<Value> = client
+        .routes()
+        .iter()
+        .filter(|(_, stops)| stops.iter().any(|s| s.yard == here))
+        .map(|(route, stops)| {
+            let stops: Vec<Value> = stops
+                .iter()
+                .map(|s| {
+                    let mut stop = place(s.yard);
+                    stop["load"] = json!(s.load);
+                    stop
+                })
+                .collect();
+            json!({"route": route.0, "stops": stops, "carts": driving(*route)})
+        })
+        .collect();
+    let unlocked = client.unlocks();
+    let mut kinds: Vec<&str> = unlocked
+        .iter()
+        .filter_map(|u| content.unlock(*u))
+        .flat_map(|u| &u.transports)
+        .filter_map(|t| content.transport(*t))
+        .filter(|t| t.kind == TransportKind::Cart)
+        .map(|t| t.id.as_str())
+        .collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
+    json!({"routes": routes, "yards": others, "kinds": kinds})
+}
+
 /// How rich the vein under a machine is that digs; 100 for every other.
 fn richness(client: &Client, machine: &Machine, pos: ff_base::Pos) -> f64 {
     let fits = client.land().deposits().filter(|(_, d)| machine.extracts.contains(&d.resource));
@@ -472,6 +538,10 @@ fn lacks(engine: &Machine, inside: impl Fn(ItemId) -> u32) -> Option<ItemId> {
 
 fn entity(from: &Value) -> Option<EntityId> {
     from["entity"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId)
+}
+
+fn route(wish: &Value) -> Result<EntityId, &'static str> {
+    wish["route"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")
 }
 
 fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'static str> {
@@ -516,6 +586,17 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             };
             PlayerCommand::SetFilter { entity: entity()?, port, filter }
         }
+        "new_round" => {
+            let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+            let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+            PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
+        }
+        "add_cart" => {
+            let kind = content.find_transport(text("kind")).ok_or("invalid")?;
+            PlayerCommand::AssignCart { route: route(wish)?, kind }
+        }
+        // A round goes the way a building goes.
+        "end_round" => PlayerCommand::Remove { entity: route(wish)? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;
