@@ -1,10 +1,17 @@
 //! A server and players in one thread: every call of `frame` lets one step pass for all.
+//!
+//! `Stage::new` connects through the real network. Its threads run in real time, so there a
+//! step takes `pace`, and on a busy machine the game and the line drift apart.
+//! `Stage::clocked` connects through `ff_net::clockwork`: the lines run on the game's clock,
+//! and every run is the same. Whoever measures time or way takes this one.
 #![allow(dead_code)] // each test program uses only a part
 
 use ff_api::*;
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND};
 use ff_client_core::{Client, Note, State, Vehicle};
 use ff_content::*;
+use ff_net::clockwork::{self, Relay};
+use ff_net::relay::PERFECT;
 use ff_server::{Options, Server};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
@@ -131,6 +138,8 @@ pub struct Stage {
     pub map: Arc<Map>,
     pub pace: Duration,
     next: Instant,
+    /// On the game's clock: the lines of those who come without a bad one.
+    near: Option<Vec<Relay>>,
     /// What the sites really were, tick by tick.
     truth: BTreeMap<(SiteId, u64), StateHash>,
 }
@@ -138,6 +147,13 @@ pub struct Stage {
 impl Stage {
     pub fn new(name: &str, pace: Duration) -> Self {
         Self::with(name, pace, easy_content())
+    }
+
+    /// Every player and every bad line has to come from `clockwork`.
+    pub fn clocked(name: &str) -> Self {
+        let mut new = Self::new(name, REAL);
+        new.near = Some(vec![]);
+        new
     }
 
     pub fn with(name: &str, pace: Duration, content: Content) -> Self {
@@ -151,6 +167,7 @@ impl Stage {
             map,
             pace,
             next: Instant::now(),
+            near: None,
             truth: BTreeMap::new(),
         };
         new.start(Options { new: Some(7), ..open() });
@@ -170,9 +187,20 @@ impl Stage {
         Client::connect(self.content.clone(), self.map.clone(), address, name, TeamId(team), &token).unwrap()
     }
 
+    /// Where one more comes in without a bad line.
+    pub fn invitation(&mut self) -> String {
+        let direct = self.server().invitation();
+        let at = self.server().address();
+        let Some(near) = &mut self.near else { return direct };
+        near.push(Relay::start(at, PERFECT, near.len() as u64));
+        let secret = direct.split_once('#').unwrap().1;
+        format!("{}#{secret}", near.last().unwrap().address)
+    }
+
     /// Lets a player in, and gives the number in `players`.
     pub fn join(&mut self, name: &str, team: u16) -> usize {
-        self.join_at(&self.server().invitation(), name, team)
+        let address = self.invitation();
+        self.join_at(&address, name, team)
     }
 
     pub fn join_at(&mut self, address: &str, name: &str, team: u16) -> usize {
@@ -201,6 +229,14 @@ impl Stage {
         for p in &mut self.players {
             p.client.update(STEP_US);
             p.notes.extend(p.client.notes());
+        }
+        self.wait();
+    }
+
+    /// Until the next step is due.
+    pub fn wait(&mut self) {
+        if self.near.is_some() {
+            return clockwork::pass(STEP_US);
         }
         self.next = (self.next + self.pace).max(Instant::now() - Duration::from_millis(50));
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
