@@ -1,0 +1,356 @@
+//! The screens and the quiet display during play, without an engine. They lay themselves out
+//! and come out as triangles with textures; whoever shows the game paints those and passes in
+//! the mouse, the keys and the size of the window. See README.md.
+
+pub mod c;
+pub mod kit;
+pub mod look;
+pub mod screens;
+pub mod words;
+
+use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
+use kit::Kit;
+use look::{Look, Weight};
+use screens::{
+    bag::Bag, build::Build, health::Health, hud::Hud, machine::Machine, notebook::Notebook, planner::Planner,
+    stage::Stage,
+};
+use serde_json::{json, Value};
+
+/// Where everything on the screens comes from: the questions and wishes of
+/// `crates/screens/README.md`.
+pub trait Door {
+    fn ask(&self, question: &Value) -> Value;
+    fn send(&mut self, wish: &Value) -> Value;
+}
+
+/// What the player wants outside of the menus.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Want {
+    /// Something to build comes into the hands: "machine", "junction", "structure", "line" or
+    /// "vehicle", and its id.
+    Hold { kind: String, id: String },
+    /// A setting was changed: its name in `Menus::settings`, and its new value.
+    Set { what: String, to: Value },
+    /// Out of the game.
+    Leave,
+}
+
+/// What a screen wants after a frame.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next {
+    Stay,
+    Close,
+    Wish(Value),
+    /// One after the other, whatever the answers are.
+    Wishes(Vec<Value>),
+    /// A line that stays for a moment, by the key of its text.
+    Say(&'static str),
+    /// The screen needs another answer at once.
+    Ask,
+    /// The reason, by its word in `ff-api`.
+    Refused(String),
+    Want(Want),
+}
+
+/// What the player's side knows and the display shows.
+#[derive(Clone, Debug, Default)]
+pub struct Play {
+    /// What the number keys take in hand: kind and id, as in `Want::Hold`.
+    pub slots: Vec<(String, String)>,
+    pub held: (String, String),
+    /// One line of help, and whether it says that something can't be done.
+    pub hint: String,
+    pub hint_is_bad: bool,
+    /// How far taking away is, 0 to 1.
+    pub taking: f32,
+    /// What is written on the key of each action, such as "bag": "I". `text/settings.json` names
+    /// the actions, as `settings.key.<action>`.
+    pub keys: std::collections::BTreeMap<String, String>,
+}
+
+/// A frame, ready to be painted in order. Places are in points: multiply by `pixels`.
+pub struct Painted {
+    pub shapes: Vec<egui::ClippedPrimitive>,
+    /// Textures that are new, changed or no longer used.
+    pub textures: egui::TexturesDelta,
+    pub pixels: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Screen {
+    Build,
+    Machine(u64),
+    Bag,
+    /// A chest or a tank, with the bag beside it.
+    Chest(u64),
+    Stage,
+    Health,
+    Notebook,
+    Planner,
+    Settings,
+}
+
+impl Screen {
+    pub fn named(name: &str, about: u64) -> Option<Self> {
+        match name {
+            "build_menu" => Some(Self::Build),
+            "machine" => Some(Self::Machine(about)),
+            "bag" => Some(Self::Bag),
+            "stage" => Some(Self::Stage),
+            "health" => Some(Self::Health),
+            "notebook" => Some(Self::Notebook),
+            "planner" => Some(Self::Planner),
+            "settings" => Some(Self::Settings),
+            "chest" => Some(Self::Chest(about)),
+            _ => None,
+        }
+    }
+}
+
+/// Seconds between two looks at the core.
+const PACE: f64 = 0.25;
+/// Seconds that a refusal stays.
+const NOTICE: f64 = 2.6;
+
+pub struct Menus {
+    pub play: Play,
+    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse"
+    /// and "camera" (percent), "upside_down" (true or false). The page shows only what is here.
+    pub settings: serde_json::Map<String, Value>,
+    ctx: egui::Context,
+    kit: Kit,
+    open: Option<Screen>,
+    build: Build,
+    machine: Machine,
+    bag: Bag,
+    stage: Stage,
+    health: Health,
+    notebook: Notebook,
+    planner: Planner,
+    hud: Hud,
+    asked: f64,
+    now: f64,
+    notice: (String, f64),
+    wants: Vec<Want>,
+}
+
+impl Menus {
+    pub fn new(door: &dyn Door) -> Self {
+        let ctx = egui::Context::default();
+        let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
+        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default() };
+        ctx.global_style_mut(style);
+        Self {
+            play: Play::default(),
+            settings: Default::default(),
+            ctx,
+            kit,
+            open: None,
+            build: Build::default(),
+            machine: Machine::default(),
+            bag: Bag::default(),
+            stage: Stage::default(),
+            health: Health::default(),
+            notebook: Notebook::default(),
+            planner: Planner::default(),
+            hud: Hud::default(),
+            asked: f64::NEG_INFINITY,
+            now: 0.0,
+            notice: (String::new(), 0.0),
+            wants: vec![],
+        }
+    }
+
+    pub fn open(&mut self, screen: Screen) {
+        self.open = Some(screen);
+        self.asked = f64::NEG_INFINITY;
+        match screen {
+            Screen::Build => self.build.opened(),
+            Screen::Machine(entity) => self.machine = Machine::about(entity),
+            Screen::Stage => self.stage = Stage::default(),
+            Screen::Health => self.health = Health::default(),
+            Screen::Notebook => self.notebook = Notebook::default(),
+            Screen::Planner => self.planner.opened(),
+            Screen::Settings => {}
+            Screen::Bag => self.bag = Bag::about(None),
+            Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
+        }
+    }
+
+    pub fn close(&mut self) {
+        self.open = None;
+        self.asked = f64::NEG_INFINITY;
+    }
+
+    /// The screen has the mouse; the player's body stands still.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// Says shortly why something didn't work, by a word of `Refusal`.
+    pub fn refuse(&mut self, why: &str) {
+        let key = format!("refused.{why}");
+        let key = if self.kit.words.knows(&key) { &key } else { "refused.other" };
+        self.notice = (self.kit.say(key), self.now + NOTICE);
+    }
+
+    /// Where in points the first thing lies that can be pressed and begins with these words.
+    pub fn place_of(&self, words: &str) -> Option<Rect> {
+        self.kit.spoken.borrow().iter().find(|(w, _, on)| *on && w.starts_with(words)).map(|(_, r, _)| *r)
+    }
+
+    pub fn wants(&mut self) -> Vec<Want> {
+        std::mem::take(&mut self.wants)
+    }
+
+    /// `size` in pixels, `now` in seconds since the start.
+    pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, events: Vec<egui::Event>) -> Painted {
+        let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5);
+        self.now = now;
+        if now - self.asked >= PACE {
+            self.ask(door);
+        }
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
+            time: Some(now),
+            focused: true,
+            max_texture_side: Some(8192),
+            events,
+            ..Default::default()
+        };
+        if let Some(v) = input.viewports.get_mut(&input.viewport_id) {
+            v.native_pixels_per_point = Some(pixels);
+        }
+        let ctx = self.ctx.clone();
+        self.kit.spoken.borrow_mut().clear();
+        let mut next = Next::Stay;
+        let out = ctx.run_ui(input, |ui| next = self.show(ui));
+        self.follow(door, next);
+        Painted {
+            shapes: ctx.tessellate(out.shapes, out.pixels_per_point),
+            textures: out.textures_delta,
+            pixels: out.pixels_per_point,
+        }
+    }
+
+    fn ask(&mut self, door: &dyn Door) {
+        self.asked = self.now;
+        match self.open {
+            Some(Screen::Build) => self.build.refresh(door),
+            Some(Screen::Machine(_)) => self.machine.refresh(door),
+            Some(Screen::Bag | Screen::Chest(_)) => self.bag.refresh(door),
+            Some(Screen::Stage) => self.stage.refresh(door),
+            Some(Screen::Health) => self.health.refresh(door),
+            Some(Screen::Notebook) => self.notebook.refresh(door),
+            Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
+            Some(Screen::Settings) => {}
+            None => self.hud.refresh(door, self.now),
+        }
+    }
+
+    fn show(&mut self, ui: &mut Ui) -> Next {
+        let next = match self.open {
+            Some(Screen::Build) => self.build.show(ui, &self.kit),
+            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
+            Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
+            Some(Screen::Stage) => self.stage.show(ui, &self.kit),
+            Some(Screen::Health) => self.health.show(ui, &self.kit),
+            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Planner) => self.planner.show(ui, &self.kit),
+            Some(Screen::Settings) => screens::settings::show(ui, &self.kit, &mut self.settings, &self.play),
+            None => {
+                self.hud.show(ui, &self.kit, &self.play, self.now);
+                Next::Stay
+            }
+        };
+        self.show_notice(ui);
+        if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            return Next::Close;
+        }
+        next
+    }
+
+    fn show_notice(&self, ui: &Ui) {
+        let left = (self.notice.1 - self.now) as f32;
+        if left <= 0.0 {
+            return;
+        }
+        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("notice")));
+        let seen = (left / 0.4).min(1.0);
+        let galley = p.layout_no_wrap(self.notice.0.clone(), Weight::Bold.font(look::BODY), look::TEXT);
+        let screen = ui.ctx().content_rect();
+        let on = Rect::from_center_size(screen.center_bottom() - vec2(0.0, 64.0), galley.size() + vec2(44.0, 24.0));
+        self.kit.look.tinted(&p, "ribbon_bad", on, Color32::WHITE.gamma_multiply(seen));
+        self.kit.write(
+            &p,
+            on.center(),
+            Align2::CENTER_CENTER,
+            &self.notice.0,
+            look::BODY,
+            look::TEXT.gamma_multiply(seen),
+            Weight::Bold,
+        );
+    }
+
+    fn follow(&mut self, door: &mut dyn Door, next: Next) {
+        match next {
+            Next::Stay => {}
+            Next::Ask => self.ask(door),
+            Next::Close => self.close(),
+            Next::Refused(why) => self.refuse(&why),
+            Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
+            Next::Wishes(wishes) => {
+                for wish in wishes {
+                    door.send(&wish);
+                }
+                self.ask(door);
+            }
+            Next::Want(want) => {
+                // Whoever sets something goes on looking at the settings.
+                if !matches!(want, Want::Set { .. }) {
+                    self.close();
+                }
+                self.wants.push(want);
+            }
+            Next::Wish(wish) => {
+                let answer = door.send(&wish);
+                if let Some(why) = answer["refused"].as_str() {
+                    self.refuse(why);
+                }
+                self.ask(door);
+            }
+        }
+    }
+}
+
+fn style(s: &mut egui::Style) {
+    s.animation_time = 0.08;
+    s.spacing.item_spacing = vec2(kit::GAP, kit::GAP);
+    s.spacing.scroll = egui::style::ScrollStyle::solid();
+    s.spacing.scroll.bar_width = 7.0;
+    s.spacing.scroll.bar_inner_margin = 5.0;
+    s.spacing.tooltip_width = 320.0;
+    let v = &mut s.visuals;
+    *v = egui::Visuals::dark();
+    v.panel_fill = Color32::TRANSPARENT;
+    v.window_fill = Color32::from_rgb(28, 21, 17);
+    v.window_stroke = egui::Stroke::new(1.0, Color32::from_rgb(150, 105, 50));
+    v.extreme_bg_color = Color32::from_rgb(20, 15, 12);
+    v.selection.bg_fill = Color32::from_rgb(130, 72, 24);
+    v.selection.stroke = egui::Stroke::new(1.0, look::TEXT);
+    v.text_cursor.stroke = egui::Stroke::new(2.0, look::GOLD);
+    for (w, tone) in [
+        (&mut v.widgets.inactive, 96),
+        (&mut v.widgets.hovered, 150),
+        (&mut v.widgets.active, 190),
+        (&mut v.widgets.noninteractive, 60),
+    ] {
+        let bar = Color32::from_rgb(tone, (f32::from(tone) * 0.72) as u8, (f32::from(tone) * 0.42) as u8);
+        w.bg_fill = bar;
+        w.weak_bg_fill = bar;
+        w.fg_stroke = egui::Stroke::new(1.0, bar);
+        w.bg_stroke = egui::Stroke::NONE;
+        w.corner_radius = egui::CornerRadius::same(4);
+    }
+}

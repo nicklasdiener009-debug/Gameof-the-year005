@@ -1,0 +1,243 @@
+//! One picture of one screen, without an engine and without a graphics card.
+//!
+//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 behind=yard.png game=file.json]
+//!
+//! The answers come from the sample game of `ff-screens`.
+
+use egui::{pos2, Event, PointerButton, Pos2, TextureId};
+use ff_menus::{Door, Menus, Painted, Screen};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::Path;
+
+struct Sample(ff_screens::Screens);
+
+impl Door for Sample {
+    fn ask(&self, q: &Value) -> Value {
+        self.0.ask(q)
+    }
+    fn send(&mut self, w: &Value) -> Value {
+        self.0.send(w)
+    }
+}
+
+struct Picture {
+    size: [usize; 2],
+    rgba: Vec<[f32; 4]>,
+}
+
+/// Paints triangles as a graphics card does: textures smooth, colours over each other.
+#[derive(Default)]
+struct Card {
+    textures: HashMap<TextureId, Picture>,
+}
+
+impl Card {
+    fn take(&mut self, delta: &mut egui::TexturesDelta) {
+        for (id, changes) in &delta.set {
+            for d in changes {
+                let size = d.image.resolution();
+                let egui::ImageData::Color(image) = &d.image;
+                let new: Vec<[f32; 4]> = image.pixels().iter().map(|c| c.to_array().map(f32::from)).collect();
+                match d.pos {
+                    None => drop(self.textures.insert(*id, Picture { size, rgba: new })),
+                    Some([x, y]) => {
+                        let old = self.textures.get_mut(id).expect("changed before it was made");
+                        for row in 0..size[1] {
+                            let to = (y + row) * old.size[0] + x;
+                            old.rgba[to..to + size[0]].copy_from_slice(&new[row * size[0]..(row + 1) * size[0]]);
+                        }
+                    }
+                }
+            }
+        }
+        delta.clear();
+    }
+
+    fn colour(t: &Picture, u: f32, v: f32) -> [f32; 4] {
+        let (x, y) = (u * t.size[0] as f32 - 0.5, v * t.size[1] as f32 - 0.5);
+        let (left, top) = (x.floor(), y.floor());
+        let at = |dx: f32, dy: f32| {
+            let cx = (left + dx).clamp(0.0, t.size[0] as f32 - 1.0) as usize;
+            let cy = (top + dy).clamp(0.0, t.size[1] as f32 - 1.0) as usize;
+            t.rgba[cy * t.size[0] + cx]
+        };
+        let (fx, fy) = (x - left, y - top);
+        let four = [
+            (at(0.0, 0.0), (1.0 - fx) * (1.0 - fy)),
+            (at(1.0, 0.0), fx * (1.0 - fy)),
+            (at(0.0, 1.0), (1.0 - fx) * fy),
+            (at(1.0, 1.0), fx * fy),
+        ];
+        std::array::from_fn(|i| four.iter().map(|(c, w)| c[i] * w).sum())
+    }
+
+    fn paint(&self, on: &mut Picture, frame: &Painted) {
+        for part in &frame.shapes {
+            let egui::epaint::Primitive::Mesh(mesh) = &part.primitive else { continue };
+            let Some(t) = self.textures.get(&mesh.texture_id) else { continue };
+            let clip = [part.clip_rect.min, part.clip_rect.max].map(|p| (p.to_vec2() * frame.pixels).round());
+            for three in mesh.indices.chunks_exact(3) {
+                let v = [0, 1, 2].map(|i| mesh.vertices[three[i] as usize]);
+                let p = v.map(|v| v.pos.to_vec2() * frame.pixels);
+                let area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+                if area.abs() < 1e-6 {
+                    continue;
+                }
+                let c = v.map(|v| v.color.to_array().map(f32::from));
+                let low = |f: fn(egui::Vec2) -> f32| p.iter().map(|q| f(*q)).fold(f32::MAX, f32::min);
+                let high = |f: fn(egui::Vec2) -> f32| p.iter().map(|q| f(*q)).fold(f32::MIN, f32::max);
+                let from = [low(|q| q.x).floor().max(clip[0].x).max(0.0), low(|q| q.y).floor().max(clip[0].y).max(0.0)];
+                let to = [
+                    high(|q| q.x).ceil().min(clip[1].x).min(on.size[0] as f32),
+                    high(|q| q.y).ceil().min(clip[1].y).min(on.size[1] as f32),
+                ];
+                for y in from[1] as usize..to[1].max(0.0) as usize {
+                    for x in from[0] as usize..to[0].max(0.0) as usize {
+                        let q = egui::vec2(x as f32 + 0.5, y as f32 + 0.5);
+                        let edge = |a: usize, b: usize| {
+                            ((p[b].x - p[a].x) * (q.y - p[a].y) - (q.x - p[a].x) * (p[b].y - p[a].y)) / area
+                        };
+                        let w = [edge(1, 2), edge(2, 0), edge(0, 1)];
+                        // An edge between two triangles belongs to one of them.
+                        let own = |i: usize| {
+                            let d = (p[(i + 2) % 3] - p[(i + 1) % 3]) * area.signum();
+                            w[i] > 0.0 || (w[i] == 0.0 && (d.y < 0.0 || (d.y == 0.0 && d.x > 0.0)))
+                        };
+                        if !(own(0) && own(1) && own(2)) {
+                            continue;
+                        }
+                        let mix = |f: &dyn Fn(usize) -> f32| w[0] * f(0) + w[1] * f(1) + w[2] * f(2);
+                        let tex = Self::colour(t, mix(&|i| v[i].uv.x), mix(&|i| v[i].uv.y));
+                        let src: [f32; 4] = std::array::from_fn(|k| tex[k] * mix(&|i| c[i][k]) / 255.0);
+                        let dst = &mut on.rgba[y * on.size[0] + x];
+                        for k in 0..4 {
+                            dst[k] = src[k] + dst[k] * (1.0 - src[3] / 255.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn load(path: &str, size: [usize; 2]) -> Picture {
+    let file = std::io::BufReader::new(std::fs::File::open(path).expect("the picture behind"));
+    let mut reader = png::Decoder::new(file).read_info().expect("a png");
+    let mut bytes = vec![0; reader.output_buffer_size().expect("a png")];
+    let info = reader.next_frame(&mut bytes).expect("a png");
+    let step = info.color_type.samples();
+    let rgba = (0..size[0] * size[1]).map(|i| {
+        let (x, y) = ((i % size[0]) * info.width as usize / size[0], (i / size[0]) * info.height as usize / size[1]);
+        let at = (y * info.width as usize + x) * step;
+        [f32::from(bytes[at]), f32::from(bytes[at + 1]), f32::from(bytes[at + 2]), 255.0]
+    });
+    Picture { size, rgba: rgba.collect() }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [size, out, screen, about, rest @ ..] = args.as_slice() else { panic!("see the top of this file") };
+    let size: Vec<u32> = size.split('x').map(|n| n.parse().expect("like 1280x720")).collect();
+    let option = |name: &str| rest.iter().find_map(|w| w.strip_prefix(name));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let game = option("game=").map_or(root.join("crates/screens/sample/game.json"), Into::into);
+    let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
+    let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
+    let mut door = Sample(ff_screens::Screens::new(all, game));
+    let mut menus = Menus::new(&door);
+    let machine = |id: &str| ("machine".to_owned(), id.to_owned());
+    menus.play.slots = ["hearth", "shaping_bench", "joiner_bench"].map(machine).to_vec();
+    menus.play.slots.extend(["belt_1", "shaft_1", "lift_1"].map(|id| ("line".to_owned(), id.to_owned())));
+    menus.play.slots.extend(
+        ["plank_floor", "timber_stairs", "timber_wall", "timber_door"]
+            .map(|id| ("structure".to_owned(), id.to_owned())),
+    );
+    menus.play.held = machine(option("held=").unwrap_or(""));
+    menus.play.hint = option("hint=").unwrap_or("").to_owned();
+    menus.play.hint_is_bad = option("bad=").is_some();
+    menus.play.taking = option("taking=").map_or(0.0, |n| n.parse().expect("0 to 1"));
+    menus.play.keys = [
+        ("help", "F1"),
+        ("stage", "N"),
+        ("health", "H"),
+        ("bag", "I"),
+        ("move_forward", "W"),
+        ("build_place", "Left mouse"),
+    ]
+    .map(|(a, k)| (a.to_owned(), k.to_owned()))
+    .into();
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60)] {
+        menus.settings.insert(what.into(), to.into());
+    }
+    menus.settings.insert("upside_down".into(), true.into());
+    if let Some(s) = Screen::named(screen, about.parse().unwrap_or(0)) {
+        menus.open(s);
+    }
+    let mut card = Card::default();
+    let mut now = 0.0;
+    let mut mouse = pos2(-10.0, -10.0);
+    let mut step = |menus: &mut Menus, door: &mut Sample, events: Vec<Event>| {
+        now += 1.0 / 30.0;
+        let mut frame = menus.frame(door, [size[0], size[1]], now, events);
+        card.take(&mut frame.textures);
+        frame
+    };
+    let to = |menus: &Menus, words: &str| -> Pos2 {
+        menus.place_of(words).unwrap_or_else(|| panic!("nothing to press says {words}")).center()
+    };
+    for _ in 0..3 {
+        step(&mut menus, &mut door, vec![]);
+    }
+    for word in rest {
+        let Some((what, on)) = word.split_once('=') else { continue };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        match what {
+            "click" | "over" => {
+                mouse = to(&menus, on);
+                step(&mut menus, &mut door, vec![Event::PointerMoved(mouse)]);
+                if what == "click" {
+                    step(&mut menus, &mut door, vec![button(mouse, true)]);
+                    step(&mut menus, &mut door, vec![button(mouse, false)]);
+                }
+            }
+            "at" => {
+                let (x, y) = on.split_once(',').expect("x,y");
+                mouse = pos2(x.parse().expect("x"), y.parse().expect("y"));
+                step(&mut menus, &mut door, vec![Event::PointerMoved(mouse)]);
+                step(&mut menus, &mut door, vec![button(mouse, true)]);
+                step(&mut menus, &mut door, vec![button(mouse, false)]);
+            }
+            "type" => drop(step(&mut menus, &mut door, vec![Event::Text(on.to_owned())])),
+            "wait" => {
+                for _ in 0..(on.parse::<f32>().expect("seconds") * 30.0) as usize {
+                    step(&mut menus, &mut door, vec![]);
+                }
+            }
+            _ => continue,
+        }
+        for _ in 0..10 {
+            step(&mut menus, &mut door, vec![]);
+        }
+    }
+    let frame = step(&mut menus, &mut door, vec![]);
+    let size = [size[0] as usize, size[1] as usize];
+    let mut picture = option("behind=")
+        .map_or_else(|| Picture { size, rgba: vec![[58.0, 52.0, 48.0, 255.0]; size[0] * size[1]] }, |b| load(b, size));
+    card.paint(&mut picture, &frame);
+    let bytes: Vec<u8> = picture.rgba.iter().flat_map(|c| [c[0], c[1], c[2]].map(|n| n.round() as u8)).collect();
+    let mut file = png::Encoder::new(std::fs::File::create(out).expect("the picture"), size[0] as u32, size[1] as u32);
+    file.set_color(png::ColorType::Rgb);
+    file.write_header().and_then(|mut w| w.write_image_data(&bytes)).expect("the picture");
+    let count: usize = frame
+        .shapes
+        .iter()
+        .map(|s| if let egui::epaint::Primitive::Mesh(m) = &s.primitive { m.indices.len() / 3 } else { 0 })
+        .sum();
+    println!("{} parts, {count} triangles; mouse at {mouse:?}, wants {:?}", frame.shapes.len(), menus.wants());
+}

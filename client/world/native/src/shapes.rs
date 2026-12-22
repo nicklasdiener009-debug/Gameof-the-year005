@@ -178,7 +178,7 @@ impl Shape {
     /// A stone cut by flat planes: `fine` 1 is 32 triangles, each more is four times as many.
     fn rock(&mut self, seed: u32, size: Vector3, fine: i32, skin: Skin) {
         let mut dice = Dice(seed);
-        let cuts: Vec<(Vector3, f32)> = (0..17).map(|_| (dice.way(), dice.between(0.66, 0.98))).collect();
+        let cuts: Vec<(Vector3, f32)> = (0..12).map(|_| (dice.way(), dice.between(0.58, 0.95))).collect();
         let n = 1 << fine;
         let cut = |d: Vector3| {
             let far = cuts.iter().filter(|c| d.dot(c.0) > 0.05).map(|c| c.1 / d.dot(c.0)).fold(1.25, f32::min);
@@ -230,8 +230,8 @@ pub fn of(name: &str) -> [Option<Shape>; 3] {
     };
     match name {
         "pine" => [
-            make(&|s| pine(s, 19, 6, true)),
-            make(&|s| pine(s, 9, 5, false)),
+            make(&|s| pine(s, 7, 9, true)),
+            make(&|s| pine(s, 5, 6, false)),
             make(&|s| s.picture(6.6, 9.8, Skin::FarPine)),
         ],
         "birch" => [
@@ -242,11 +242,7 @@ pub fn of(name: &str) -> [Option<Shape>; 3] {
         "dead_tree" => {
             [make(&|s| dead(s, true)), make(&|s| dead(s, false)), make(&|s| s.picture(7.6, 7.6, Skin::FarDead))]
         }
-        "boulder" => [
-            make(&|s| s.rock(11, v(1.35, 1.25, 1.15), 3, Skin::Stone)),
-            make(&|s| s.rock(11, v(1.35, 1.25, 1.15), 1, Skin::Stone)),
-            None,
-        ],
+        "boulder" => [make(&|s| crag(s, 3)), make(&|s| crag(s, 1)), None],
         "stone" => [
             make(&|s| s.rock(5, v(0.62, 0.45, 0.52), 2, Skin::Stone)),
             make(&|s| s.rock(5, v(0.62, 0.45, 0.52), 1, Skin::Stone)),
@@ -254,55 +250,87 @@ pub fn of(name: &str) -> [Option<Shape>; 3] {
         ],
         // Oak, and whatever is new and has no shape of its own yet.
         _ => [
-            make(&|s| oak(s, 18, 1.25, true)),
-            make(&|s| oak(s, 5, 2.3, false)),
+            make(&|s| oak(s, 18, 1.35, true)),
+            make(&|s| oak(s, 7, 2.1, false)),
             make(&|s| s.picture(8.6, 8.4, Skin::FarOak)),
         ],
     }
 }
 
+/// An old oak: a thick twisted trunk, heavy crooked limbs, leaves in flat clouds.
 fn oak(s: &mut Shape, cards: i32, size: f32, fine: bool) {
     let mut dice = Dice(7);
-    let crown = v(0.0, 4.4, 0.0);
-    let top = v(0.25, 3.2, -0.1);
-    let sides = if fine { 9 } else { 4 };
-    s.tube(
-        &[(v(0.0, -0.6, 0.0), 0.62), (v(0.0, 0.3, 0.0), 0.40), (v(0.12, 1.7, 0.05), 0.31), (top, 0.27)],
-        sides,
-        0.8,
-        Skin::Bark,
-    );
+    let crown = v(0.0, 4.0, 0.0);
+    let (sides, thin) = if fine { (10, 5) } else { (5, 3) };
+    let trunk = [
+        (v(0.0, -0.6, 0.0), 0.86),
+        (v(0.02, 0.25, 0.0), 0.56),
+        (v(0.22, 1.0, 0.10), 0.43),
+        (v(0.12, 1.8, 0.30), 0.42),
+        (v(-0.22, 2.6, 0.16), 0.36),
+        (v(-0.10, 3.3, -0.10), 0.27),
+    ];
+    s.tube(&trunk, sides, 0.8, Skin::Bark);
     if fine {
-        // Roots that run into the ground.
-        for i in 0..5 {
-            let a = i as f32 * TAU / 5.0 + 0.4;
-            let out = v(a.cos(), 0.0, a.sin());
+        // Roots like claws that run into the ground.
+        for i in 0..6 {
+            let a = i as f32 * TAU / 6.0 + dice.between(-0.3, 0.3);
+            let (out, long) = (v(a.cos(), 0.0, a.sin()), dice.between(0.9, 1.6));
+            let bend = v(-out.z, 0.0, out.x) * dice.between(-0.3, 0.3);
+            let root = [
+                (out * 0.2 + v(0.0, 0.75, 0.0), 0.2),
+                (out * 0.6 * long + v(0.0, 0.12, 0.0) + bend, 0.17),
+                (out * 1.35 * long - v(0.0, 0.3, 0.0), 0.05),
+            ];
+            s.tube(&root, 5, 0.70, Skin::Bark);
+        }
+        // Stubs of limbs lost long ago.
+        for (y, a, long) in [(1.5, 0.6_f32, 0.55), (2.3, 3.4, 0.7)] {
+            let out = v(a.cos(), 0.25, a.sin());
             s.tube(
                 &[
-                    (v(0.0, 0.55, 0.0) + out * 0.22, 0.17),
-                    (v(0.0, 0.1, 0.0) + out * 0.62, 0.13),
-                    (v(0.0, -0.35, 0.0) + out * 1.15, 0.05),
+                    (v(0.1, y, 0.2), 0.2),
+                    (v(0.1, y, 0.2) + out * long, 0.11),
+                    (v(0.1, y + 0.12, 0.2) + out * long * 1.25, 0.03),
                 ],
                 5,
-                0.72,
+                0.66,
                 Skin::Bark,
             );
         }
     }
-    for i in 0..9 {
-        let a = i as f32 * 2.4;
-        let out = if i == 8 { 0.2 } else { 1.35 + 0.65 * dice.next() };
-        let lump = v(a.cos() * out, if i == 8 { 6.4 } else { 4.1 + 1.7 * dice.next() }, a.sin() * out);
-        if fine || i % 2 == 0 {
-            let knee = top.lerp(lump, 0.5) + v(0.0, 0.25, 0.0);
-            s.tube(
-                &[(top - v(0.0, 0.5 * dice.next(), 0.0), 0.17), (knee, 0.10), (lump, 0.03)],
-                if fine { 5 } else { 3 },
-                0.72,
-                Skin::Bark,
-            );
-        }
-        s.leaves(&mut dice, lump, v(1.25, 0.95, 1.25), cards, size, crown, Skin::OakLeaves);
+    let limbs = [
+        (0.2, 2.3, 3.7, 2.2),
+        (1.35, 1.7, 4.6, 2.9),
+        (2.5, 2.7, 3.9, 2.4),
+        (3.6, 1.9, 5.0, 3.1),
+        (4.7, 2.5, 4.2, 2.6),
+        (5.6, 1.2, 5.9, 3.2),
+    ];
+    for (a, out, high, from) in limbs {
+        let way = v(f32::cos(a), 0.0, f32::sin(a));
+        let side = v(-way.z, 0.0, way.x);
+        let end = way * out + v(0.0, high, 0.0);
+        let start = v(-0.1, from, 0.1);
+        // Out, then sharply up, then out again.
+        let line = [
+            (start, 0.24),
+            (start.lerp(end, 0.35) + side * 0.28 - v(0.0, 0.22, 0.0), 0.17),
+            (start.lerp(end, 0.68) - side * 0.25 + v(0.0, 0.18, 0.0), 0.11),
+            (end, 0.04),
+        ];
+        s.tube(&line, thin, 0.74, Skin::Bark);
+        s.leaves(&mut dice, end + v(0.0, 0.35, 0.0), v(1.45, 0.62, 1.45), cards, size, crown, Skin::OakLeaves);
+        let low = start.lerp(end, 0.7) + side * 0.8;
+        s.leaves(
+            &mut dice,
+            low + v(0.0, 0.25, 0.0),
+            v(0.85, 0.42, 0.85),
+            cards / 2,
+            size * 0.85,
+            crown,
+            Skin::OakLeaves,
+        );
     }
 }
 
@@ -322,38 +350,48 @@ fn birch(s: &mut Shape, sides: i32, cards: i32, size: f32, fine: bool) {
     }
 }
 
-fn pine(s: &mut Shape, rows: i32, around: i32, fine: bool) {
+/// A fir as a stack of heavy skirts with ragged hems, each a little askew.
+fn pine(s: &mut Shape, skirts: i32, around: i32, fine: bool) {
     let mut dice = Dice(41);
-    let trunk =
-        [(v(0.0, -0.5, 0.0), 0.36), (v(0.0, 0.4, 0.0), 0.25), (v(0.06, 5.0, 0.0), 0.15), (v(0.0, 9.5, 0.0), 0.02)];
+    let trunk = [
+        (v(0.0, -0.5, 0.0), 0.44),
+        (v(0.0, 0.4, 0.0), 0.28),
+        (v(0.16, 3.2, 0.05), 0.21),
+        (v(-0.10, 6.2, -0.06), 0.13),
+        (v(0.42, 9.8, 0.10), 0.02),
+    ];
     s.tube(&trunk, if fine { 8 } else { 3 }, 0.8, Skin::Bark);
-    for row in 0..rows {
-        let t = row as f32 / (rows - 1) as f32;
-        let long = 2.75 * (1.0 - t).powf(0.8) + 0.45;
-        for k in 0..around {
-            let a = (k as f32 + row as f32 * 0.37 + dice.between(-0.12, 0.12)) / around as f32 * TAU;
+    for i in 0..skirts {
+        let t = i as f32 / (skirts - 1) as f32;
+        let wide = (2.55 * (1.0 - t).powf(0.85) + 0.42) * dice.between(0.88, 1.1);
+        let high = 2.5 - 0.9 * t;
+        let foot = 1.5 + 6.5 * t;
+        let lean = v(0.12 * (t * 7.0).sin() + 0.34 * t * t * t, 0.0, 0.08 * (t * 5.0).cos());
+        let tilt = (dice.between(-0.10, 0.10), dice.between(-0.10, 0.10));
+        let tint = 0.62 + 0.24 * t;
+        let mut ring = vec![];
+        for k in 0..=around * 2 {
+            let hem = k % (around * 2);
+            // Each skirt has its own hem; the first and last corner are the same one.
+            let ragged = ((hem as f32 * 12.9898 + i as f32 * 78.233).sin() * 43_758.547).fract().abs();
+            let point = hem % 2 == 0;
+            let a = (hem as f32 / (around * 2) as f32 + i as f32 * 0.13) * TAU;
+            let far = wide * if point { 0.94 + 0.16 * ragged } else { 0.70 + 0.10 * ragged };
             let out = v(a.cos(), 0.0, a.sin());
-            let side = v(-out.z, 0.0, out.x);
-            let from = v(0.0, 1.35 + 7.7 * t + dice.between(-0.15, 0.15), 0.0);
-            let reach = long * dice.between(0.82, 1.1);
-            let tip = from + out * reach + v(0.0, reach * (0.35 * t - 0.30), 0.0);
-            let wide = reach * if fine { 0.46 } else { 0.72 };
-            let droop = v(0.0, -wide * 0.38, 0.0);
-            let tint = 0.62 + 0.2 * t;
-            let light = |p: Vector3| (v(p.x, 0.0, p.z).normalized_or_zero() + v(0.0, 0.7, 0.0)).normalized_or_zero();
-            // A spray folded along its stem, like a roof.
-            let stem = [
-                s.corner(from, v(0.0, 1.0, 0.0), (0.0, 0.5), tint * 0.8, Skin::Needles),
-                s.corner(tip, light(tip), (1.0, 0.5), tint + 0.08, Skin::Needles),
-            ];
-            for (way, edge) in [(1.0, 0.0), (-1.0, 1.0)] {
-                let low = [from, tip].map(|p| p + side * way * wide + droop);
-                let c = [
-                    s.corner(low[0], light(low[0]), (0.0, edge), tint * 0.8, Skin::Needles),
-                    s.corner(low[1], light(low[1]), (1.0, edge), tint, Skin::Needles),
-                ];
-                s.corners.extend([stem[0], stem[1], c[1], stem[0], c[1], c[0]]);
-            }
+            let drop = if point { -0.28 - 0.30 * ragged } else { 0.10 };
+            let low = lean + out * far + v(0.0, foot + drop + far * (tilt.0 * a.cos() + tilt.1 * a.sin()), 0.0);
+            let mid = lean + out * wide * 0.42 + v(0.0, foot + high * 0.50, 0.0);
+            let light = (out + v(0.0, 0.55, 0.0)).normalized_or_zero();
+            let u = k as f32 / (around * 2) as f32 * 2.0;
+            ring.push([
+                s.corner(low, light, (u, 1.0), tint * if point { 1.12 } else { 0.8 }, Skin::Needles),
+                s.corner(mid, light, (u, 0.45), tint * 0.86, Skin::Needles),
+            ]);
+        }
+        let tip = s.corner(lean + v(0.0, foot + high, 0.0), Vector3::UP, (0.5, 0.0), tint * 0.7, Skin::Needles);
+        for pair in ring.windows(2) {
+            let ([a, b], [c, d]) = (pair[0], pair[1]);
+            s.corners.extend([a, b, c, c, b, d, b, tip, d]);
         }
     }
 }
@@ -387,10 +425,25 @@ fn dead(s: &mut Shape, fine: bool) {
     );
 }
 
+/// Three slabs that lean on each other, split by frost.
+fn crag(s: &mut Shape, fine: i32) {
+    for (seed, at, size, lean) in [
+        (11, v(0.0, 0.0, 0.0), v(0.85, 1.75, 0.75), v(0.22, 1.0, 0.05)),
+        (19, v(0.75, -0.1, 0.35), v(0.7, 1.0, 0.6), v(0.35, 1.0, -0.1)),
+        (31, v(-0.7, -0.15, -0.25), v(0.65, 0.75, 0.8), v(0.1, 1.0, 0.25)),
+    ] {
+        let first = s.points.len();
+        s.rock(seed, size, fine, Skin::Stone);
+        for p in &mut s.points[first..] {
+            *p = v(p.x + lean.x * p.y, p.y, p.z + lean.z * p.y) + at;
+        }
+    }
+}
+
 /// A lump of ore: stone with veins, whose colour comes from each one.
 pub fn ore(fine: i32) -> Shape {
     let mut s = Shape::default();
-    s.rock(29, v(1.25, 1.35, 1.1), fine, Skin::Ore);
+    s.rock(29, v(1.0, 1.75, 0.9), fine, Skin::Ore);
     s
 }
 

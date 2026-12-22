@@ -35,8 +35,9 @@ func _ready() -> void:
 	if "focus" in world:
 		world.set("focus", player.get("camera"))
 	var plain := preload("res://game/plain_view.tscn").instantiate()
-	plain.set("land", place != "yard" and not "draws_land" in world)
-	plain.set("things", not "draws_things" in factory)
+	plain.set("land", place != "yard")
+	if factory.has_method("draws"):
+		plain.set("drawn", factory.draws)
 	add_child(plain)
 
 	var hands: Node = player.get("hands")

@@ -167,7 +167,8 @@ transport.shaft_1.description | An oak shaft that carries force from a mill to y
 transport.shaft_2.description | A steel shaft for a whole workshop's worth of force.
 transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
 transport.gearbox_2.description | Corners and branches for steel shafts.
-transport.cargo_rope.description | One wheel, two handles, and you. Carries more than your arms can.
+transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.
+transport.riding_horse.description | Far faster than running, and it knows the way home. Room for a little luggage.
 transport.cart.description | A horse, a cart and a route. It goes back and forth without being asked.
 # ---- lessons, step by step
 unlock.first_camp.lesson | Welcome. Pick up ore and wood near the camp and make your first parts by hand. Open a recipe to see what it needs.
@@ -198,21 +199,25 @@ unlock.stone_and_lime.task_2 | Feed clay blocks and charcoal to a second kiln an
 unlock.joinery.lesson | A Joiner's Bench needs two different parts. Look at how much of each it uses a minute. If one side is short, the other side waits.
 unlock.joinery.task_1 | Build a Joiner's Bench and make wooden cogs from planks and pegs.
 unlock.joinery.task_2 | Count how many Shaping Benches one Joiner's Bench keeps busy.
-unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them to the next floor.
+unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. End your lines side by side in one goods yard, and you'll fetch everything in one place.
 unlock.splitting_and_joining.task_1 | Feed three machines from one belt with splitters.
 unlock.splitting_and_joining.task_2 | Bring their products together with a merger.
+unlock.splitting_and_joining.task_3 | Build a Storehouse and lead two lines into it.
 unlock.weaving.lesson | Cloth is a long chain: field, comb, spin, weave. Work back from the loom and count the machines each step needs.
 unlock.weaving.task_1 | Build a Weaving Shed and make linen cloth.
 unlock.weaving.task_2 | Add machines to the slowest step until the shed never waits.
 unlock.water_wheels.lesson | A river gives more force than a horse and eats nothing. But it's where it is, so either build beside it or bring the force to you with shafts.
 unlock.water_wheels.task_1 | Build a Water Wheel in a river.
 unlock.water_wheels.task_2 | Carry its force to your machines, and use a coupling at the corners.
+unlock.into_the_saddle.lesson | Your works have grown wide. A horse is far faster than your own feet, and its saddlebags hold what you need for a new line.
+unlock.into_the_saddle.task_1 | Bale fodder and weave cloth for a saddle.
+unlock.into_the_saddle.task_2 | Saddle a horse and ride to a place you haven't seen.
 unlock.strong_frames.lesson | For the first time, your wood line and your iron line have to meet. Leave room where they do, because you'll want more of these.
 unlock.strong_frames.task_1 | Make iron fittings and pegged frames on separate lines.
 unlock.strong_frames.task_2 | Bring both to one Joiner's Bench and make braced frames.
 unlock.faster_belts.lesson | A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded piece and leave the rest.
 unlock.faster_belts.task_1 | Find a belt that is always full and make it a Roller Belt.
-unlock.faster_belts.task_2 | Build a Storehouse at the end of your busiest line.
+unlock.faster_belts.task_2 | Build a line of Roller Belts from a mine to its hearths.
 unlock.choice_of_tools.lesson | Machines have a slot for a tool, and you choose what goes in. Nothing is best everywhere. Swap a tool whenever you like, you never lose it.
 unlock.choice_of_tools.task_1 | Put a Broad Cutter in a bench that holds up the rest.
 unlock.choice_of_tools.task_2 | Put a Fine Cutter in a bench where materials are short, and compare the two.
@@ -236,8 +241,8 @@ unlock.steel_shapes.task_2 | Upgrade your main ore line to Steel Belts.
 unlock.cooperage.lesson | A liquid in a barrel can ride a belt or a cart. The empty barrels have to come back, or you'll be making new ones forever.
 unlock.cooperage.task_1 | Fill barrels with water in a Cooper's Filling House.
 unlock.cooperage.task_2 | Empty them somewhere else and send the barrels back.
-unlock.carts_and_roads.lesson | The best veins are rarely next door. Set up a small outpost and let horse carts bring the goods home.
-unlock.carts_and_roads.task_1 | Build a Grand Workshop and make goods carts.
+unlock.carts_and_roads.lesson | Coal, tin, lead, hides and springs aren't at home. Set up a small outpost at your second site and let horse carts bring the goods. You set the route once.
+unlock.carts_and_roads.task_1 | Make spoked wheels and goods carts at a Joiner's Bench.
 unlock.carts_and_roads.task_2 | Build two Cart Yards and send a cart between them.
 unlock.tanning.lesson | Leather makes foul water. Settle it with lime, and most of it can go back into the vat. The lime comes back too, if you burn the sludge.
 unlock.tanning.task_1 | Boil tannin from oak bark and tan your first hides.

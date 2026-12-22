@@ -11,8 +11,8 @@ signal opened
 
 ## Colours in the order of the kinds of ground in the map pack (crates/terrain/PACK.md).
 const COLOURS: Array[Color] = [
-	Color("4d5a27"), Color("65502d"), Color("67663a"), Color("757169"), Color("a9936b"), Color("6b5b45"),
-	Color("302f27"), Color("3f3b24"), Color("52602a"), Color("a39c8b"), Color("75584a"), Color("dfe6f0"),
+	Color("4a5430"), Color("42352a"), Color("565030"), Color("5f5d5c"), Color("83704f"), Color("4e4438"),
+	Color("2f2f2b"), Color("2a271d"), Color("4c5532"), Color("726e66"), Color("5a3a2c"), Color("b4bfd2"),
 ]
 ## Which picture (LAND in make_textures.py) each kind of ground shows.
 const PICTURE: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 0, 8, 8, 9]
