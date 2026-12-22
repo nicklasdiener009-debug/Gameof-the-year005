@@ -168,6 +168,15 @@ impl Path {
         (1..self.points.len()).filter_map(|i| Some((i, self.corner(i)?)))
     }
 
+    /// The points where the way bends: which one, the place, and the way behind it.
+    pub fn bends(&self) -> impl Iterator<Item = (usize, Vec3, Vec3)> + '_ {
+        let bent = |a: Vec3, b: Vec3| (a * (1.0 / a.length()) - b * (1.0 / b.length())).length() > 0.03;
+        self.points.windows(3).enumerate().filter_map(move |(i, p)| {
+            let (a, b) = (p[1] - p[0], p[2] - p[1]);
+            bent(a, b).then_some((i + 1, p[1], b))
+        })
+    }
+
     pub fn length(&self) -> f32 {
         self.far.last().copied().unwrap_or(0.0)
     }

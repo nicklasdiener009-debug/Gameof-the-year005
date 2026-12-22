@@ -199,7 +199,7 @@ class Baked(unittest.TestCase):
 
     def test_what_runs_with_a_belt_is_drawn_like_one(self):
         kinds = {"belt": ("belt_1", "belt_2_x8", "belt_start", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
-                 "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
+                 "machine": ("pipe_1", "pipe_2_x8", "pipe_joint", "belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
         for kind, names in kinds.items():
             self.assertEqual({bake.what_is(name) for name in names}, {kind})
 
@@ -266,7 +266,18 @@ class StandIns(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
         import unreal_style
         used = {material.removeprefix("plain_") for levels, _ in self.pieces.values() for level in levels for material in level}
-        self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+        # The game gives liquids their colour, see make_liquid in factory.py.
+        self.assertLessEqual(used - {"liquid"}, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_tanks_have_a_gauge_and_pipes_a_slit(self):
+        for name in ("cistern", "great_cistern"):
+            levels, marks = self.pieces[name]
+            mark = [m for m in marks if m.startswith("gauge_1 ")]
+            self.assertEqual(len(mark), 1)
+            self.assertGreater(float(mark[0].split()[-1]), 2.0)
+        self.assertFalse([m for m in self.pieces["chest"][1] if m.startswith("gauge")])
+        self.assertEqual(["plain_liquid" in level for level in self.pieces["pipe_1"][0]], [True, True, True, False])
+        self.assertEqual({v[1] for m in self.pieces["gauge"][0][0].values() for v in m["at"]}, {0.0, 1.0})
 
     def test_stairs_that_rise_the_wrong_way_are_noticed(self):
         for level in self.pieces["timber_stairs"][0]:
