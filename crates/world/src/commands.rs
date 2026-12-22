@@ -210,6 +210,7 @@ impl World {
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
+            PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
@@ -500,6 +501,26 @@ impl World {
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.spent, &part);
+        self.change(site, change);
+        Ok(())
+    }
+
+    /// The new part leaves the bag and the old one comes into it, both or neither.
+    fn set_part(&mut self, who: Who, entity: EntityId, slot: u8, item: Option<ItemId>) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let change = SiteChange::SetPart { entity, slot, item };
+        self.factory.check(&self.content, site, &change)?;
+        let old = self.factory.parts(entity).get(usize::from(slot)).copied().flatten();
+        let (put, got): (Vec<_>, Vec<_>) = (item.map(|i| (i, 1)).into_iter().collect(), old.map(|i| (i, 1)).into_iter().collect());
+        let content = Arc::clone(&self.content);
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&put)?;
+            bag.add(&content, &stacks(&got).collect::<Vec<_>>())
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &put);
+        self.count(|b| &mut b.refunded, &got);
         self.change(site, change);
         Ok(())
     }

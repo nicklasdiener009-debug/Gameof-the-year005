@@ -703,6 +703,12 @@ impl View {
                 self.touch(*machine, HAND_REACH_MM)?;
                 self.hold(*item, 1)?;
             }
+            PlayerCommand::SetPart { machine, item, .. } => {
+                self.touch(*machine, HAND_REACH_MM)?;
+                if let Some(item) = item {
+                    self.hold(*item, 1)?;
+                }
+            }
             PlayerCommand::SetDoor { entity, shut } => {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.building.may_set_door(*entity, *shut, &self.bodies())?;

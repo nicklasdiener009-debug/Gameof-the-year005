@@ -1,7 +1,7 @@
 //! What there is to see of a site: what each machine does, and the goods on the belts.
 
 use crate::belt::Belt;
-use crate::node::{fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
+use crate::node::{effects, fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
 use crate::site::{held, ports_of, to_stacks, Built, Site};
 use crate::{PipeView, View};
 use ff_api::EntityId;
@@ -249,7 +249,13 @@ impl Site {
             What::Works(w) => w.draw,
             _ => watts(content, node.kind),
         };
-        let fastest = fastest(content, node.kind, PARTS);
+        let mut fastest = fastest(content, node.kind, PARTS);
+        if let Kind::Machine(id) = node.kind {
+            if let Some(m) = content.machine(id) {
+                let most = effects(content, id, m, node.grade, &node.parts).most_setting;
+                fastest = fastest.map(|f| f.min(most));
+            }
+        }
         let filters = match &node.what {
             What::Junction(j) => exits_of(content, node.kind).zip(j.filters.iter().cloned()).collect(),
             _ => vec![],

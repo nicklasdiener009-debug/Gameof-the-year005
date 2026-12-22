@@ -3,8 +3,8 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    fastest, needed, Engine, Floor, Grade, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, MOST_EXITS,
-    MOST_SPEED, NONE, PARTS,
+    effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Node, Part, Run, Slots, Store, Tank, What,
+    Works, MOST_EXITS, MOST_SPEED, NONE, PARTS,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -67,6 +67,7 @@ pub struct Site {
 /// A change that has been checked completely and can't fail any more.
 pub enum Plan {
     Node(EntityId, Box<Node>),
+    Part(u32, Slots, Box<What>),
     Belt {
         entity: EntityId,
         kind: TransportId,
@@ -134,6 +135,8 @@ pub fn works(watts: u32) -> Works {
         work: 0,
         rate: 0,
         gain: 100,
+        free_every: 0,
+        runs: 0,
         watts,
         draw: watts,
         speed: 100,
@@ -437,7 +440,7 @@ impl Site {
                             let mut new = crafter(content, m, kind, *recipe)?;
                             if let What::Works(old) = &self.nodes[n].what {
                                 new.speed = old.speed;
-                                new.fit(content, m, self.nodes[n].grade);
+                                new.fit(content, id, m, self.nodes[n].grade, &self.nodes[n].parts);
                             }
                             Ok(Plan::Recipe(n, Box::new(new)))
                         }
@@ -460,6 +463,8 @@ impl Site {
                     return Err(Refusal::NotPossibleHere {});
                 };
                 let most = fastest(content, node.kind, PARTS).ok_or(Refusal::NotPossibleHere {})?;
+                let m = self.machine_at(content, n)?;
+                let most = most.min(effects(content, id, m, node.grade, &node.parts).most_setting);
                 if !(1..=most).contains(speed) {
                     return Err(Refusal::Invalid {});
                 }
@@ -486,6 +491,28 @@ impl Site {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 self.graded(content, n, Grade { part: *inside, ..grade })
+            }
+            SiteChange::SetPart { entity, slot, item } => {
+                let n = self.node(*entity)?;
+                let node = &self.nodes[n];
+                let (What::Works(_), Kind::Machine(id)) = (&node.what, node.kind) else {
+                    return Err(Refusal::NotPossibleHere {});
+                };
+                let slot = usize::from(*slot);
+                if slot >= node.parts.len() || node.parts[slot] == *item {
+                    return Err(Refusal::Invalid {});
+                }
+                if let Some(item) = item {
+                    let tier = node.grade.tier - u8::from(node.grade.is_missing(self.machine_at(content, n)?));
+                    let part = content.part(*item).and_then(|p| fits(p, slot, id));
+                    if part.is_none_or(|from| from > tier) {
+                        return Err(Refusal::NotPossibleHere {});
+                    }
+                }
+                let mut new = node.clone();
+                new.parts[slot] = *item;
+                new.fit(content);
+                Ok(Plan::Part(n, new.parts, Box::new(new.what)))
             }
             SiteChange::ResetPin { entity } => {
                 let n = self.node(*entity)?;
@@ -639,6 +666,12 @@ impl Site {
                 self.repace(n);
                 vec![]
             }
+            Plan::Part(n, parts, what) => {
+                (self.nodes[n].parts, self.nodes[n].what) = (parts, *what);
+                self.repace(n);
+                self.floor.clock.call(n, next);
+                vec![]
+            }
             Plan::Grade(n, grade, what) => {
                 (self.nodes[n].grade, self.nodes[n].what) = (grade, *what);
                 self.repace(n);
@@ -745,6 +778,7 @@ pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, w
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
         grade: Grade::default(),
+        parts: Slots::default(),
         entity,
         kind,
         team,

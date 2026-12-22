@@ -256,6 +256,7 @@ impl Client {
         let cost = self.view.can(command)?;
         match *command {
             PlayerCommand::Upgrade { entity } => self.price_of_next_tier(entity),
+            PlayerCommand::SetPart { item, .. } => Ok(item.map(|i| (i, 1)).into_iter().collect()),
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
                 let fits = view.part_missing && view.key_part == Some(item);

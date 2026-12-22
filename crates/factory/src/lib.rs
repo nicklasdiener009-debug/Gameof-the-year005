@@ -48,7 +48,7 @@ pub use site::takes;
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
 use ff_content::{Amounts, Content, ItemId, Machine, RecipeId, Tier};
-use node::{Grade, Kind};
+use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -209,7 +209,7 @@ impl Factory {
     /// What the tiers of a machine have cost, with the key parts that are in it.
     pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
         let Some((m, grade)) = self.graded(content, entity) else { return vec![] };
-        let mut all = vec![];
+        let mut all: Amounts = self.parts(entity).into_iter().flatten().map(|part| (part, 1)).collect();
         for (i, tier) in m.tiers.iter().take(grade.tier.into()).enumerate() {
             all.extend(&tier.build_cost);
             if i + 1 < grade.tier.into() || grade.part {
@@ -217,6 +217,15 @@ impl Factory {
             }
         }
         all
+    }
+
+    /// What is in the slots of a machine: tool, drive and mount.
+    pub fn parts(&self, entity: EntityId) -> Slots {
+        let node = self.site_of(entity).and_then(|site| match site.built.get(&entity)? {
+            Built::Node(n) => Some(&site.nodes[*n]),
+            _ => None,
+        });
+        node.map_or_else(Slots::default, |n| n.parts)
     }
 
     /// The key part that the machine's tier asks for, whether it is in or not.
