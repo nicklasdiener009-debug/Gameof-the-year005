@@ -720,6 +720,9 @@ impl View {
             | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;
             }
+            PlayerCommand::Replace { entity, kind } => {
+                self.building.plan_relay(&self.content, *entity, *kind)?;
+            }
             PlayerCommand::PlacePart { machine, item } => {
                 self.touch(*machine, HAND_REACH_MM)?;
                 self.hold(*item, 1)?;

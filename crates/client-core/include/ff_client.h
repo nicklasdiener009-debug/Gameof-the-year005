@@ -94,7 +94,8 @@ enum {
     FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
-                          * offer this to players before the server tells clients about parcels. */
+                          * offer this to players before the server tells clients about parcels. */,
+    FF_REPLACE = 41       /* entity (a belt or lift), id (the transport to lay there instead) */
 };
 
 /* What an exit of a sorter lets through. */

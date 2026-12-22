@@ -217,6 +217,7 @@ impl World {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
+            PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
@@ -366,6 +367,51 @@ impl World {
         self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Lays a belt or lift of another kind in the place of one. The old price comes back and
+    /// the new one is paid in one go.
+    fn replace(&mut self, who: Who, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let old = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        if old.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        let plan = self.building.plan_relay(&content, entity, kind)?;
+        let Shape::Line { from, to, .. } = plan.built.shape else { return Err(Refusal::NotPossibleHere {}) };
+        let ends = [from, to].map(|end| self.building.port(&content, end).map(|p| p.pos));
+        let Some(near) = ends.into_iter().flatten().find(|p| p.within(who.pos, BUILD_REACH_MM)) else {
+            return Err(Refusal::TooFar {});
+        };
+        let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
+        let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
+        let (new, next) = self.new_entity()?;
+        let site = plan.built.site;
+        let change = SiteChange::Relay { entity, new, kind, travel, gap };
+        self.factory.check(&content, site, &change)?;
+        let refund = self.building.cost(&content, entity).unwrap_or_default();
+        let back: Vec<Stack> = stacks(&refund).collect();
+        let bag = self.bag_with(who, |bag| {
+            bag.add(&content, &back)?;
+            bag.take(&plan.cost)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &plan.cost);
+        self.next_entity = next;
+        self.change(site, change);
+        self.building.remove(&content, entity);
+        self.sites.remove(entity, site);
+        self.sites.add(new, &plan.built);
+        self.building.commit(new, plan);
+        self.events.push((Audience::Place { pos: near }, Event::Removed { entity, site, by: who.id }));
+        self.events.push((Audience::Place { pos: near }, Event::Placed { entity: new, site, by: who.id }));
         Ok(())
     }
 

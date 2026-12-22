@@ -185,6 +185,11 @@ impl<'a> Maker<'a> {
         }
     }
 
+    /// The belts, shafts and pipes that have been built and are still there.
+    pub fn lines(&self) -> &[EntityId] {
+        &self.lines
+    }
+
     pub fn pick<T: Copy>(&mut self, list: &[T]) -> Option<T> {
         if list.is_empty() {
             return None;
