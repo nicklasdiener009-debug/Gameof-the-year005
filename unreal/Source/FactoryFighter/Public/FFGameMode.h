@@ -14,6 +14,7 @@ class FACTORYFIGHTER_API AFFGameMode : public AGameModeBase
 
 public:
 	AFFGameMode();
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartPlay() override;
 
 	/// Actors that are there once, from Config/DefaultGame.ini. An area adds its line there,

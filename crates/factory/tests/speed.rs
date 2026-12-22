@@ -182,7 +182,9 @@ fn a_full_world() {
         let mut times = runs.concat();
         let average = times.iter().sum::<f64>() / times.len() as f64;
         times.sort_by(f64::total_cmp);
-        let steady = (0..2400).map(|i| runs.iter().map(|r| r[i]).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+        let mut best: Vec<f64> = (0..2400).map(|i| runs.iter().map(|r| r[i]).fold(f64::MAX, f64::min)).collect();
+        best.sort_by(f64::total_cmp);
+        let (steady, steady_most) = (best[best.len() - 1], best[best.len() * 99 / 100]);
 
         // Water wheels show no progress; they always run.
         let (mut working, mut crafters) = (0, 0);
@@ -213,7 +215,10 @@ fn a_full_world() {
         fresh.tick(&c);
         println!("  read all sites: {read:.1} ms, first tick after it {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
         assert_conserved(&b.f, "in the full world");
-        assert!(average < 3.0, "over the budget: {average} ms");
+        // The budgets of docs/plan/QUALITY.md: belts and machines 3 ms of a tick, the whole save 25 MB.
+        assert!(steady_most < 3.0, "over the budget: 99% of ticks under {steady_most} ms");
+        assert!(steady < 15.0, "over the budget: a tick of {steady} ms");
+        assert!(size < 10_000_000, "over the budget: the factories take {size} bytes of the save");
     }
 }
 

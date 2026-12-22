@@ -41,3 +41,10 @@
 **2026-12-22, engines that need water.** An engine takes the water for a whole piece of fuel together with that piece, rounded up to whole litres, and doesn't start one without. So nothing has to be weighed in between, and an engine never stops halfway. Fuel counts as burnt, the water as used. It waits when either is missing, and its network then has less force: whoever drives a water intake only with the engine that it feeds has to start it again with a wheel or a mill, as in reality. Engines that leave something behind, such as clinker, are still refused. A switch weighs its network anew in the next tick; when that waited for the second, an engine switched on for that one tick gave force all the time for a twentieth of the fuel (found by review).
 
 **2026-12-22, where wheels and windmills stand.** A water wheel stands where the water in its middle reaches above its floor and its axle stays dry; the map says so to the server and to the client alike. Whether the water runs isn't asked yet: the map doesn't know. The real map has some hundred thousand such places, the nearest 400 m from a start, so force comes home through a long shaft, or the machines go to the brook. Windmills stand anywhere and give their average all the time, until wind that swings is built.
+
+**2026-12-22, far-away factories stay computed every tick.** Measured with 40,040 machines and 54,340 belts on 20 sites
+(release build, one thread): 1.2 ms a tick on average, 99% under 1.5 ms, worst 4.3 ms, against a budget of 3 ms; saving
+all sites takes 4 MB. Long batches for far sites would save about three quarters of that, at the price of sites that
+lag and must catch up before anybody looks, saves or enters. Not worth it now. Build it when the speed test goes over
+half its budget again with bigger factories.
+
