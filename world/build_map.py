@@ -464,6 +464,9 @@ def build(plan_dir):
     wild = up[iz, ix] == 0
     kind = np.where(v < pines[iz, ix], PROP["pine"], np.where(rng.random(m * m) < .2, PROP["birch"], PROP["oak"]))
     kind = np.where(wild & (rng.random(m * m) < .16) & (h[iz, ix] < 150), PROP["dead_tree"], kind)
+    # Little that sheds its leaves lives long in the marsh. Its own numbers, so that all else stays as it was.
+    sour = (looks == 1 + regions.index("tar_marsh"))[iz, ix] & (kind != PROP["pine"])
+    kind = np.where(sour & (np.random.default_rng(plan["seed"] + 2100).random(m * m) < .5), PROP["dead_tree"], kind)
     kind = np.where(rock, np.where(v < .35, PROP["boulder"], PROP["stone"]), kind)
     use = np.flatnonzero(tree | rock)
     props = np.stack([kind[use], np.round(tx[use] * CELL * 100), np.round(tz[use] * CELL * 100),

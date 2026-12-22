@@ -157,14 +157,21 @@ def leafy(k, colour, much):
     k.join(k.b.outputs[0], both.inputs[1]), k.join(glow.outputs[0], both.inputs[2]), k.join(both.outputs[0], k.o.inputs[0])
 
 
-def bark():
-    k = Nodes("Bark")
-    name = about["bark"]
-    k.join(k.mix("MULTIPLY", 1.0, k.picture(f"{name}_colour.jpg").outputs[0], (*looks.BARK, 1)), k.b.inputs["Base Color"])
+def bark(part):
+    k = Nodes(part)
+    name = about["bark"][part]
+    k.join(k.mix("MULTIPLY", 1.0, k.picture(f"{name}_colour.jpg").outputs[0], (*looks.BARK[part], 1)), k.b.inputs["Base Color"])
     k.b.inputs["Roughness"].default_value = .88
     bump = k.add("Bump")
     bump.inputs["Distance"].default_value = .09
     k.join(k.picture(f"{name}_height.png", True).outputs[0], bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
+    return k.m
+
+
+def tar():
+    k = Nodes("Tar")
+    colour, k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = looks.TAR
+    k.b.inputs["Base Color"].default_value = (*colour, 1)
     return k.m
 
 
@@ -257,7 +264,7 @@ def look(part, shape):
     name = part.split(".")[0]
     key = name if name != "Scan" else f"scan {about['scans'][shape]}"
     if key not in made:
-        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark() if name == "Bark" else tones(name)
+        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else tar() if name == "Tar" else tones(name)
     return made[key]
 
 

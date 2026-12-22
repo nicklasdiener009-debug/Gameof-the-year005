@@ -25,13 +25,14 @@ HERE = Path(__file__).resolve().parent
 SCANS = HERE / "scans"
 OUT = HERE.parents[1] / "unreal/Data/Made/brook"
 sys.path.insert(0, str(HERE.parents[1] / "unreal/Make"))
+import land_numbers as numbers  # noqa: E402
 import stage  # noqa: E402  the reader of glTF tables, of the shared Unreal project
 from preview_views import VIEWS  # noqa: E402
 
 QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
 # The layers of the ground, from the meadow up: FFCover.h's, damp left out.
 SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles", "rock_face_03", "snow_02"]
-BARK, STONE = "jolcham_oak_bark_01", "mossy_rock"
+BARK, PINE, STONE = "jolcham_oak_bark_01", "pine_bark", "mossy_rock"
 CENTRED = ("rock", "bark", "dead", "dry", "tree")
 
 
@@ -125,7 +126,7 @@ def sheet(up, step, start, keep, colour):
 def places(data, file):
     """things.bin of version 2, see FFThingsFile.h. The old oak's shape is heavy and stands only once."""
     kinds = {k[2:]: list(data[k]) for k in data.files if k.startswith("s_")}
-    for kind, shapes, size in (("oak", ["oak_2", "oak_3"], .66), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
+    for kind, shapes, size in ((k, *numbers.LAND[k][:2]) for k in ("oak", "birch", "pine")):
         for i, (n, e, up, yaw, s) in enumerate(data["t_" + kind]):
             mine = np.hypot(n - data["oak"][0], e - data["oak"][1]) < .1
             kinds.setdefault("oak_1" if mine else shapes[i % len(shapes)], []).append(
@@ -144,9 +145,15 @@ def places(data, file):
     return {k: len(v) for k, v in sorted(kinds.items())}
 
 
+KINDS = {"oak": (trees.oak, trees.OAKS), "fir": (trees.fir, trees.FIRS), "birch": (trees.oak, trees.BIRCHES), "dead_oak": (trees.oak, trees.DEAD)}
+
+
 def tree(kind, which, step, to):
-    make, one = (trees.oak, trees.OAKS[which]) if kind == "oak" else (trees.fir, trees.FIRS[which])
-    return trees.write(make(one, step=step), to)
+    make, many = KINDS[kind]
+    parts = make(many[which], step=step)
+    if kind == "dead_oak":                  # its bark and lichen only
+        parts = {part: parts[part] for part in ("Bark", "Beard")}
+    return trees.write(parts, to)
 
 
 def main():
@@ -157,11 +164,12 @@ def main():
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
     about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM}
-    for name in (BARK, STONE):
+    for name in (BARK, PINE, STONE):
         pictures(name, OUT / "pictures")
     for name in SOIL:
         soil_pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
+    trees.make_birch(OUT / "pictures")
     grown = plants.main(OUT / "shapes", scanned)
     for name, (many, scan) in grown.items():
         about["shapes"][name] = many
@@ -190,21 +198,17 @@ def main():
     # Growing trees takes most of the time, so all cores do it at once.
     with ProcessPoolExecutor() as pool:
         jobs = {}
-        for kind, many in (("oak", trees.OAKS), ("fir", trees.FIRS)):
+        for kind, many in ((kind, one[1]) for kind, one in KINDS.items()):
             for k in range(len(many)):
                 name = f"{kind}_{k + 1}"
-                # The great oak stands only once and has no lighter versions.
-                every = [None] if name == "oak_1" else range(len(trees.FROM))
+                # The great oak stands only once and has no lighter versions; bare wood is left to Nanite.
+                every = [None] if name == "oak_1" or kind == "dead_oak" else range(len(trees.FROM))
                 jobs[name] = [pool.submit(tree, kind, k, step, OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in every]
         for name, many in jobs.items():
             many = [job.result() for job in many]
             about["shapes"][name] = many[0]
             if len(many) > 1:
                 about["steps"][name] = many
-
-    # A dead tree is an oak with its bark and lichen only.
-    bare = trees.oak(trees.OAKS[2])
-    about["shapes"]["dead_oak"] = trees.write({part: bare[part] for part in ("Bark", "Beard")}, OUT / "shapes/dead_oak.glb")
 
     wanted -= set(about["shapes"]) | {f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))}
     assert not wanted, f"no shape for {wanted}"
@@ -227,7 +231,7 @@ def main():
     trees.write({"Soil": sheet(high, 1.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
 
     about["things"] = places(data, OUT / "things.bin")
-    about["soil"], about["bark"], about["stone"] = SOIL, BARK, STONE
+    about["soil"], about["bark"], about["stone"] = SOIL, {"Bark": BARK, "Pine": PINE, "Birch": "birch"}, STONE
     (OUT / "patch.npz").unlink()
     # The views, for unreal/Source/FFLook's stage: x east, y up, z south.
     see = lambda v: [v[1], v[2] + 114, -v[0]]

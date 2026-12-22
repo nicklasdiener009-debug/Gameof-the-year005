@@ -442,6 +442,33 @@
    }
   }
  },
+ "pine_bark": {
+  "source": "https://polyhaven.com/a/pine_bark",
+  "licence": "CC0-1.0",
+  "size": "2k",
+  "files": {
+   "colour.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_diff_2k.jpg",
+    "md5": "d10980446d36a65a73081cf61bc84992",
+    "size": 3167561
+   },
+   "normal.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_nor_dx_2k.jpg",
+    "md5": "df0b191cb9b214ca3af649ff4c48e2f2",
+    "size": 4526173
+   },
+   "arm.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_arm_2k.jpg",
+    "md5": "e8a438551d14ac7dccbaee5cc2c5fe45",
+    "size": 3084928
+   },
+   "height.png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/pine_bark/pine_bark_disp_2k.png",
+    "md5": "7a63428effcf14a5cb4cbe7d62c8d94d",
+    "size": 6454207
+   }
+  }
+ },
  "rock_moss_set_01": {
   "source": "https://polyhaven.com/a/rock_moss_set_01",
   "licence": "CC0-1.0",
