@@ -14,7 +14,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{} sounds made in {:?}, {} MB", book.sounds.len(), start.elapsed(), bytes / 1_000_000);
     if let Some(out) = std::env::args().nth(1) {
         std::fs::create_dir_all(format!("{out}/places"))?;
+        std::fs::create_dir_all(format!("{out}/extraction"))?;
         std::fs::create_dir_all(format!("{out}/events"))?;
+        std::fs::create_dir_all(format!("{out}/speed"))?;
         for (name, all) in scenes(&book)? {
             std::fs::write(format!("{out}/{name}.wav"), wave(&all))?;
         }
@@ -30,6 +32,9 @@ const FPS: u32 = 60;
 
 /// The expedition places, among the lands.
 const PLACES: [&str; 3] = ["abbey", "salt_mine", "kings_road"];
+/// Single places inside those, where loot is taken.
+const EXTRACTION: [&str; 7] =
+    ["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"];
 
 /// A place with a listener, and what they hear.
 struct Scene {
@@ -55,7 +60,7 @@ impl Scene {
     fn put(&mut self, key: u64, name: &str, at: Place, state: State) -> Result<(), String> {
         let kind = self.book.find_kind(name).ok_or_else(|| format!("no machine {name}"))?;
         let rate = 0.5 / ff_sound::TURNS as f32;
-        self.ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate, state }));
+        self.ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate, state, level: 0 }));
         Ok(())
     }
 
@@ -111,8 +116,25 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
         for (when, night) in [("day", 0.0), ("night", 1.0)] {
             let mut s = Scene::new(book, n, Air { night, ..day() })?;
             s.seconds(40);
-            let folder = if PLACES.contains(&land.name.as_str()) { "places/" } else { "land_" };
+            let name = land.name.as_str();
+            let folder = match () {
+                _ if PLACES.contains(&name) => "places/",
+                _ if EXTRACTION.contains(&name) => "extraction/",
+                _ => "land_",
+            };
             all.push((format!("{folder}{}_{when}", land.name), s.all));
+        }
+    }
+
+    // The same machine alone: ordinary, slow, fast, and upgraded to the highest level.
+    for name in ["joiner_bench", "mill"] {
+        for (how, speed, level) in [("ordinary", 1.0, 0), ("slow", 0.4, 0), ("fast", 2.5, 0), ("high_level", 1.0, 4)] {
+            let mut s = Scene::new(book, 1, day())?;
+            let kind = book.find_kind(name).ok_or_else(|| format!("no machine {name}"))?;
+            let (at, rate) = ([0.0, 1.0, 4.0], speed * 0.5 / ff_sound::TURNS as f32);
+            s.ear.machine(1, Some(Machine { kind, at, phase: 0.0, rate, state: State::Running, level }));
+            s.seconds(12);
+            all.push((format!("speed/{name}_{how}"), s.all));
         }
     }
 
@@ -313,7 +335,8 @@ fn cost(book: &Arc<Book>) -> Result<(), Box<dyn std::error::Error>> {
         let at = [(n % 200) as f32 * 8.0 - 800.0, 1.0, (n / 200) as f32 * 8.0 - 800.0];
         let kind = n as usize % book.kinds.len();
         let rate = 0.5 / ff_sound::TURNS as f32;
-        ear.machine(n, Some(Machine { kind, at, phase: n as f32 * 0.618 % 1.0, rate, state: State::Running }));
+        let (phase, state) = (n as f32 * 0.618 % 1.0, State::Running);
+        ear.machine(n, Some(Machine { kind, at, phase, rate, state, level: 0 }));
     }
     println!("40,000 machines new: {:?}", start.elapsed());
     let (mut looks, mut fills, mut out) = (vec![], vec![], vec![0.0; 1600]);

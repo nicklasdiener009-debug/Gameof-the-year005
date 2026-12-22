@@ -34,7 +34,7 @@ impl Yard {
         let kind = book().find_kind(kind).unwrap();
         self.ear.machine(
             key,
-            Some(Machine { kind, at, phase: phase * 8.0 / TURNS as f32, rate: 0.5 / TURNS as f32, state }),
+            Some(Machine { kind, at, phase: phase * 8.0 / TURNS as f32, rate: 0.5 / TURNS as f32, state, level: 0 }),
         );
     }
 
@@ -419,6 +419,8 @@ fn every_land_has_its_own_voice() {
         .chain(regions.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()))
         // The expedition places come after the regions.
         .chain(["abbey", "salt_mine", "kings_road"])
+        // And after those, single places inside them.
+        .chain(["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"])
         .collect();
     assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
     let mut seen = BTreeSet::new();
@@ -539,5 +541,61 @@ fn every_fighting_style_can_be_heard() {
         for (n, a) in s.takes.iter().enumerate() {
             assert!(s.takes[n + 1..].iter().all(|b| a != b), "{name} repeats itself");
         }
+    }
+}
+
+/// Faster is busier and a little higher; a higher level is lower, more even, and iron instead of wood.
+#[test]
+fn speed_and_level_are_heard() {
+    let strikes = |speed: f32, level: u8| {
+        let mut y = Yard::new();
+        let kind = book().find_kind("joiner_bench").unwrap();
+        let rate = speed * 0.5 / TURNS as f32;
+        let m = Machine { kind, at: [0.0, 1.0, 4.0], phase: 0.0, rate, state: State::Running, level };
+        y.ear.machine(1, Some(m));
+        let mut all = vec![];
+        for f in 0..1200u32 {
+            y.ear.look(f64::from(f) / FPS, u64::from(f) * TICK as u64);
+            all.append(&mut y.ear.strikes);
+        }
+        all
+    };
+    let knock = |all: &[Strike], name: &str| {
+        let sound = book().find(name).unwrap();
+        let of: Vec<&Strike> = all.iter().filter(|s| s.sound == sound).collect();
+        let pitch = middle(of.iter().map(|s| s.pitch).chain([0.0]).collect());
+        (of.len(), pitch)
+    };
+    let (plain, fast, high) = (strikes(1.0, 0), strikes(2.5, 0), strikes(1.0, 3));
+    assert!(fast.len() > plain.len() * 2);
+    let up = knock(&fast, "knock").1 / knock(&plain, "knock").1;
+    assert!((1.04..1.12).contains(&up), "{up}");
+    assert_eq!((knock(&plain, "iron_knock").0, knock(&high, "knock").0), (0, 0));
+    assert_eq!(knock(&high, "iron_knock").0, knock(&plain, "knock").0);
+    let down = knock(&high, "iron_knock").1 / knock(&plain, "knock").1;
+    assert!((0.89..0.96).contains(&down), "{down}");
+}
+
+/// A whole factory that is fast and upgraded is no louder than a new one.
+#[test]
+fn an_upgraded_factory_is_no_louder() {
+    let loud = |speed: f32, level: u8| {
+        let mut y = Yard::new();
+        for n in 0..200u64 {
+            let kind = book().find_kind(["hearth", "mill", "joiner_bench", "cooperage"][n as usize % 4]).unwrap();
+            let at = [(n % 15) as f32 * 8.0 - 56.0, 1.5, (n / 15) as f32 * 8.0 - 50.0];
+            let (phase, rate) = (n as f32 * 0.618 % 1.0, speed * 0.5 / TURNS as f32);
+            y.ear.machine(n, Some(Machine { kind, at, phase, rate, state: State::Running, level }));
+        }
+        y.seconds(12.0);
+        let x = y.mono();
+        let x = &x[4 * RATE..];
+        (loudness(x), middle(band(x, 2000.0, 6000.0)) - loudness(x))
+    };
+    let plain = loud(1.0, 0).0;
+    for (speed, level) in [(2.5, 0), (1.0, 4), (3.0, 4)] {
+        let (all, sharp) = loud(speed, level);
+        assert!(all < plain + 1.5, "{speed} {level}: {all} dB against {plain} dB");
+        assert!(sharp < -12.0, "{speed} {level}: {sharp} dB");
     }
 }
