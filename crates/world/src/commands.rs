@@ -366,7 +366,7 @@ impl World {
         self.building.commit(entity, plan);
         self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
-        self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity, site, by: who.id }));
+        self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())
     }
 

@@ -359,7 +359,7 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
         ]);
-        tags::<SiteChange>(17);
+        tags::<SiteChange>(18);
         tags::<Filter>(5);
     }
 
