@@ -133,7 +133,7 @@ impl Offline {
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
-            PlayerCommand::Replace { entity, kind } => return self.replace(view, entity, kind),
+            PlayerCommand::Replace { entity, kind } => return self.relay(view, entity, kind),
             PlayerCommand::RemoveMany { entities } => {
                 // All have been looked at above. A line may have gone already with its machine.
                 for entity in entities.iter() {
@@ -343,7 +343,7 @@ impl Offline {
         Ok(())
     }
 
-    fn replace(&mut self, view: &mut View, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
+    fn relay(&mut self, view: &mut View, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
         let plan = view.building.plan_relay(&view.content, entity, kind)?;
         let gap = view.content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks.max(1);
         let new = EntityId(self.next_entity);
