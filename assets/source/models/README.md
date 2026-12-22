@@ -17,6 +17,7 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 | `kit.py` | timbers, plates, lathe shapes, gears, chains, bolts, all with small even bevels |
 | `parts/` | pieces that many models share: belts, shaft, walls, roof edge, railing, walkway |
 | `hearth/` | the Smelting Hearth, one file per area |
+| `melt.py` | the glow of iron that sets, coloured by its temperature |
 | `moves.py`, `*/moves.py` | where each moving part is at a given turn of the drive shaft |
 | `far.py`, `*/far_shapes.py` | the four levels: hand-written simple shapes, small parts chosen by how much they show |
 | `surfaces.json` | source and licence of every surface (all CC0 from ambientCG and Poly Haven). The pictures are not in the repository |

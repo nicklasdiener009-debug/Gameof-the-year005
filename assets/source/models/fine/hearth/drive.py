@@ -510,17 +510,19 @@ def leather(high, seam, seed, around=72):
     """Thin leather over hoops, laid in sharp pleats, its lower end at z 0. Every edge of a pleat runs over a thin hoop
     and is nailed to it; between two hoops the leather falls straight to a sharp inner line. The seam lies double."""
     d = random.Random(seed)
-    pitch, edge = high / FOLDS, .0065                            # an edge is as high as its hoop
-    outer = [(RIDGE + d.uniform(-.003, .003) * (0 < i < FOLDS), d.uniform(.001, .005) * (0 < i < FOLDS), d.random() * 2 * pi) for i in range(FOLDS + 1)]
-    inner = [(FOLD + d.uniform(-.006, .007), d.uniform(-.007, .007), d.uniform(.002, .005), d.random() * 2 * pi) for _ in range(FOLDS)]
+    edge = .0065                            # an edge is as high as its hoop
+    outer = [(RIDGE + d.uniform(-.016, .002) * (0 < i < FOLDS), d.uniform(.004, .011) * (0 < i < FOLDS), d.random() * 2 * pi) for i in range(FOLDS + 1)]
+    inner = [(FOLD + d.uniform(-.006, .016), d.uniform(-.010, .004), d.uniform(.003, .007), d.random() * 2 * pi) for _ in range(FOLDS)]
+    # its own weight presses the lower folds together and draws the upper ones out, no two alike
+    level = [high * (i / FOLDS) ** 1.16 + d.uniform(-.006, .006) * (0 < i < FOLDS) for i in range(FOLDS + 1)]
 
     def ridge(i, a):
         r, lean, p = outer[i]
-        return r + .0015 * math.sin(3 * a + p), pitch * i + lean * math.sin(a + p)
+        return r + .0015 * math.sin(3 * a + p), level[i] + lean * math.sin(a + p)
 
     def valley(i, a):
         r, z, wave, p = inner[i]
-        return r + wave * math.sin(2 * a + p) + .002 * math.sin(7 * a + p), pitch * (i + .5) + z + wave * .8 * math.sin(3 * a - p)
+        return r + wave * math.sin(2 * a + p) + .002 * math.sin(7 * a + p), (level[i] + level[i + 1]) / 2 + z + wave * .8 * math.sin(3 * a - p)
 
     # lines from below: edge of a hoop, two on the slope, the inner line, two on the slope, edge of the next hoop
     shares = (0, .34, .72, 1, .72, .34, 0)
@@ -533,7 +535,7 @@ def leather(high, seam, seed, around=72):
         (r0, z0), (r1, z1) = ridge(i + up, a), valley(i, a)
         z0 += -edge if up else edge
         off = abs((a - seam + pi) % (2 * pi) - pi) * .29
-        sag = .005 * math.sin(pi * k)                            # it hangs a little between hoop and inner line
+        sag = .011 * math.sin(pi * k)                            # it hangs a little between hoop and inner line
         return r0 + (r1 - r0) * k + .0035 * (1 - smooth(.017, .021, off)), z0 + (z1 - z0) * k - sag
 
     lines = []
