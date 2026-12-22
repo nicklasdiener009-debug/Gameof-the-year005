@@ -6,7 +6,7 @@ use common::*;
 use ff_api::*;
 use ff_base::Pos;
 use ff_client_core::{BodyNews, Doing, Other, State};
-use ff_content::{Content, Form, RecipeId};
+use ff_content::{Content, Form, Recipe, RecipeId};
 use ff_net::relay::{Relay, HOME};
 use ff_server::Options;
 use std::sync::atomic::Ordering;
@@ -18,8 +18,11 @@ fn slow_content() -> Content {
     let mut slow = c.recipe(c.find_recipe("~nail").unwrap()).unwrap().clone();
     (slow.id, slow.ticks, slow.outputs) = ("~~slow".into(), 200, vec![(nail, 1)]);
     let id = RecipeId(c.recipes.len() as u16);
-    c.recipes.push(slow);
-    c.unlocks.iter_mut().for_each(|u| u.recipes.push(id));
+    // And one of two seconds that needs a plank.
+    let plank = c.find_item("plank").unwrap();
+    let needy = Recipe { id: "~~needy".into(), ticks: 40, inputs: vec![(plank, 1)], ..slow.clone() };
+    c.recipes.extend([needy, slow]); // in the order of their names
+    c.unlocks.iter_mut().for_each(|u| u.recipes.extend([id, RecipeId(id.0 + 1)]));
     c
 }
 
@@ -154,6 +157,32 @@ fn bob_sees_what_ada_does() {
     let does = sees(&s, bob, ada).unwrap().does;
     assert_eq!(s.players[ada].client.me().does, does);
     assert_eq!((does.in_hand, does.worn.0), (None, [None; 7]));
+}
+
+/// Who has ordered something but lacks a plank for it isn't seen at work for ever.
+#[test]
+fn nobody_crafts_without_ingredients() {
+    let mut s = Stage::with("doings-needy", FAST, slow_content());
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    s.conjure(ada, &["plank", "peg", "nail"]);
+    s.run(60);
+    let planks = s.players[ada].has("plank");
+    let at = s.players[ada].client.me().pos;
+    let chest = s.players[ada].placing("chest", at.x + 4000, at.z);
+    let chest = s.build(ada, chest);
+    let left = s.players[ada].has("plank");
+    assert!(left < planks);
+    // All but one go into the chest, so of two only the first can be made.
+    let put = s.players[ada].put(chest, "plank", left - 1);
+    s.act(ada, put);
+    s.run(120);
+    let needy = s.content.find_recipe("~~needy").unwrap();
+    s.players[ada].client.send(PlayerCommand::CraftByHand { recipe: needy, times: 2 });
+    let seen = film(&mut s, bob, ada, 500);
+    // The second one shows for as long as it would take, and no longer.
+    assert_eq!(doings(&seen), [IDLE, (Doing::Crafting {}, None), IDLE]);
+    assert!((235..=250).contains(&seen[1].1), "{} frames", seen[1].1);
+    assert_eq!(s.server().game().world.players().crafting(PlayerId(1)).next(), Some((needy, 1)));
 }
 
 /// A full bag stops the gathering, and then nobody sees any more of it.

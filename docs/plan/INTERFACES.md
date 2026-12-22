@@ -6,11 +6,11 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 5 |
+| Messages | networking and server | `crates/protocol/` | 8 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | saving and loading | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
-| Client core to engine | networking and server | `crates/client-core/include/` | 1 |
+| Client core to engine | networking and server | `crates/client-core/include/` | 2 |
 | Map pack | world and terrain | `crates/terrain/` | 1 |
 
 **Changing one:** the owner opens a pull request that changes the version, the golden files and this table, and names every area that uses it. Each of those areas confirms before the merge. A golden file is a recorded example in bytes; a test fails when today's code writes or reads it differently, so nobody changes a format by accident.
@@ -66,7 +66,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Hello | reliable | name, team, access token or ticket, the random number of this run of the program, and the join code of the team. The first use of a name claims it for that token; team and code count only then |
 | server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team. Never the world seed: with it, loot could be calculated in advance |
 | client | Commands | reliable | number, number of the last move made before it, and body, several at once. The numbers of a player rise by one across all connections |
-| client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm |
+| client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
@@ -74,7 +74,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
 | server | SiteLeft | reliable | this site is no longer sent: out of sight, or no longer the team's |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, action |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, how they move, how far up they look |
+| server | Doing (24) | reliable | what the players in Bodies do, the own one too: idle, building, taking away, working, carrying, gathering or crafting, since which tick, at which thing, what is in the hand and what is worn. Once when a body comes into sight, also again, and once for each change; see below |
 | server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
 | server | Carts | reliable | horse carts that came into sight, left a yard, arrived or changed their load: where they are at which ticks from now on. The own team gets the whole way to the next yard with route and load, everybody else 3 s before now and up to 6 s after, and nothing about route, load or waiting |
@@ -89,6 +90,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 - **Mirror**, for the team that has the site (see section 1): the client receives the site once and then only the changes that came from outside, already decided by the server ("10 bars left chest 7 at tick 812"), and computes the belts itself with the same code. Traffic does not grow with the size of the factory. If a hash differs, the client asks for the site again and the difference is logged as a bug.
 - **View**, for everyone else: the server sends only what can be seen within 80 m (starting value). Contents of chests, routes and plans are never sent. Something built shows at once. What a player's own way brings into sight shows within half a second, because players take turns in looking around.
 - Bodies and events of other teams follow the same rule as View, with a small margin so that nobody pops up at a corner. This limits, but cannot fully prevent, seeing through walls near an edge.
+
+**What others do.** The server works it out beside the simulation, from commands that were carried out and from events, so it is in no log, save or hash. What was refused shows nothing. A single act shows for a second (20 ticks); the same kind again within that time keeps its beginning and only moves to the new thing. Gathering and crafting show while they go on. The thing is named only to those who were told of it before. Carrying, hand and clothes are always empty until there are raids and weapons; what is only in the bag is never told.
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
 
@@ -187,13 +190,14 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
     ff_update(handle, microseconds)           network, mirror, prediction
     ff_frame(handle) -> read-only tables      valid until the next ff_update
     ff_near(handle, middle, metres)           the factories around a place, at one tick
+    ff_look_up(handle, degrees) -> 1 or 0     where the player looks, for others to see
     ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
     ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
     ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. Each body, and `me`, also says how far up it looks, what it does, since when and at what, and what it holds and wears. That changes in step with the past moment in which others are drawn; only the own look is there at once. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

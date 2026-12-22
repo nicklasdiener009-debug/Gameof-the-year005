@@ -4,7 +4,7 @@
 
 use ff_api::{Audience, EntityId, Event, PlayerCommand, PlayerId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
-use ff_content::ItemId;
+use ff_content::{ItemId, RecipeId};
 use ff_protocol::{BodyNews, Doing, Worn, ONE_ACT_TICKS};
 use ff_world::World;
 use std::collections::BTreeMap;
@@ -16,8 +16,14 @@ struct One {
     /// They gather, and something must come into the bag up to this step, once a second. If
     /// not, it is full and the world has stopped it.
     gathers: Option<u64>,
+    /// What their hands have to make, as it was when it last changed, and the tick by which it
+    /// changes again. If not, it waits for ingredients or for room in the bag.
+    crafts: Option<(Queue, u64)>,
     shows: BodyNews,
 }
+
+/// The recipe in work, how often it is still to be made, and how many entries there are.
+type Queue = (RecipeId, u16, usize);
 
 #[derive(Default)]
 pub struct Doings {
@@ -39,9 +45,14 @@ fn outfit(_world: &World, _player: PlayerId) -> Outfit {
     Outfit::default()
 }
 
+fn queue(world: &World, player: PlayerId) -> Option<Queue> {
+    let mut all = world.players().crafting(player);
+    all.next().map(|(recipe, times)| (recipe, times, 1 + all.count()))
+}
+
 impl Doings {
     fn one(&mut self, player: PlayerId) -> &mut One {
-        let new = || One { look_up: 0, act: None, gathers: None, shows: BodyNews::nothing(player) };
+        let new = || One { look_up: 0, act: None, gathers: None, crafts: None, shows: BodyNews::nothing(player) };
         self.all.entry(player).or_insert_with(new)
     }
 
@@ -98,7 +109,7 @@ impl Doings {
     /// The connection is over: the body only stands there.
     pub fn left(&mut self, player: PlayerId) {
         let one = self.one(player);
-        (one.look_up, one.act, one.gathers) = (0, None, None);
+        (one.look_up, one.act, one.gathers, one.crafts) = (0, None, None, None);
     }
 
     /// Once at the end of each tick, before anybody is told.
@@ -109,6 +120,11 @@ impl Doings {
             let one = self.one(player);
             one.act = one.act.filter(|(_, _, until)| tick < *until);
             one.gathers = one.gathers.filter(|until| step <= *until);
+            let queue = queue(world, player).filter(|_| body.here);
+            if one.crafts.map(|(old, _)| old) != queue {
+                let ticks = |q: &Queue| world.content().recipe(q.0).map_or(0, |r| r.ticks.into());
+                one.crafts = queue.map(|q| (q, tick + ticks(&q)));
+            }
             let outfit = outfit(world, player);
             let (doing, at) = if !body.here {
                 (Doing::Idle {}, None)
@@ -118,7 +134,7 @@ impl Doings {
                 (Doing::Carrying {}, None)
             } else if one.gathers.is_some() {
                 (Doing::Gathering {}, None)
-            } else if world.players().crafting(player).next().is_some() {
+            } else if one.crafts.is_some_and(|(_, until)| tick <= until) {
                 (Doing::Crafting {}, None)
             } else {
                 (Doing::Idle {}, None)
