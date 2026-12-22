@@ -740,7 +740,8 @@ impl Slow {
                     m.needs.is_empty() || m.kind == MachineKind::Generator && m.needs.iter().all(|a| !self.solid(a.0));
                 new(entity) && place && needs && {
                     let out = m.ports.iter().any(|p| p.kind == PortKind::Belt && p.flow == Flow::Out);
-                    m.fuels.iter().flat_map(|f| &f.leaves).all(|l| out && self.solid(l.item))
+                    let burnt = |i: ItemId| m.fuels.iter().any(|f| f.item == i) || m.needs.iter().any(|a| a.0 == i);
+                    m.fuels.iter().flat_map(|f| &f.leaves).all(|l| out && self.solid(l.item) && !burnt(l.item))
                 }
             }
             SiteChange::AddJunction { entity, kind, .. } => {

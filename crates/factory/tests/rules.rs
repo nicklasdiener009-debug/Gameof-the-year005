@@ -894,3 +894,26 @@ fn an_engine_leaves_something_behind() {
     let two = vec![Stack { item: clinker, amount: 2 }];
     assert_eq!((inside(&l.f, &l.c), inside(&again, &l.c)), (two.clone(), two));
 }
+
+/// With no room for another clinker the great engine stops, and its cakes stay.
+#[test]
+fn an_engine_full_of_leftovers_stops() {
+    let mut l = Lab::new();
+    let great = l.c.find_machine("great_engine").unwrap();
+    l.c.machines[usize::from(great.0)].needs.clear();
+    let (cake, clinker) = (l.item("blackfire_cake"), l.item("clinker"));
+    l.c.items[usize::from(clinker.0)].stack = 2;
+    l.f = ff_factory::Factory::new(&l.c, 1);
+    l.machine(1, "great_engine");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 3), (2, 2)).unwrap();
+    l.put(2, "iron_ore", 100).unwrap();
+    l.put(1, "blackfire_cake", 16).unwrap();
+    l.run(65 * 30);
+    assert_eq!(l.f.flows()[&clinker].made, 2);
+    assert_eq!(l.f.flows()[&cake].burnt, 11);
+    l.take(1, "clinker", 2).unwrap();
+    l.run(65 * 10);
+    assert_eq!(l.f.flows()[&clinker].made, 4);
+}

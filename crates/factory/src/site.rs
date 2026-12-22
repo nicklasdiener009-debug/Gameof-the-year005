@@ -156,7 +156,10 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
     }
     // What a fuel leaves goes out over a belt.
     let belt_out = m.ports.iter().any(|p| p.kind == PortKind::Belt && p.flow == Flow::Out);
-    let carried = m.fuels.iter().flat_map(|f| &f.leaves).all(|l| belt_out && is_solid(content, l.item));
+    // Nor may it be something the engine burns itself: it is counted as one thing only.
+    let burnt = |i: ItemId| m.fuels.iter().any(|f| f.item == i) || m.needs.iter().any(|n| n.0 == i);
+    let mut left = m.fuels.iter().flat_map(|f| &f.leaves);
+    let carried = left.all(|l| belt_out && is_solid(content, l.item) && !burnt(l.item));
     if m.needs.iter().any(|n| !liquid(n.0)) || !carried {
         return Err(Refusal::NotPossibleHere {});
     }
@@ -182,6 +185,8 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
                         outputs.push(Part::new(content, l.item, l.amount));
                         outputs.len() - 1
                     });
+                    // Room for two loads of whichever fuel leaves the most.
+                    outputs[output].limit = outputs[output].limit.max(l.amount.saturating_mul(2));
                     let (fuel, output) = (i as u8, output as u8);
                     leaves.push(Leaving { fuel, output, amount: l.amount, per_fuel: l.per_fuel.max(1), burnt: 0 });
                 }
