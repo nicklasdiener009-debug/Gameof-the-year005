@@ -43,7 +43,7 @@ def joined(name, things):
     for thing in things:
         mesh = bpy.data.meshes.new_from_object(thing.evaluated_get(seen))
         size = thing.dimensions
-        if max(size) > GRID * 2:
+        if max(size) > GRID * 2 and not thing.get("coarse"):      # tiles and straw say so themselves
             fine = bmesh.new()
             fine.from_mesh(mesh)
             low = [min(v.co[i] for v in fine.verts) for i in range(3)]
