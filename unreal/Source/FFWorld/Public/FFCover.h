@@ -69,7 +69,7 @@ namespace FFCover
 		/// Metres: the south-west corner in the world.
 		double North, East;
 		RegionMap Where;
-		/// Places with ore, also those of its neighbours whose stain reaches it.
+		/// Places with something to dig or gather, also those of its neighbours that reach into it.
 		const FFOre::Lode* Lodes = nullptr;
 		size_t LodeCount = 0;
 	};
@@ -240,18 +240,19 @@ namespace FFCover
 				float Stones_ = std::max(From.Lies[Stones] * (.6f + .8f * Tiny), Smooth(Steep + (Tiny - .5f) * .6f, .55f, .95f) * .55f);
 				if (Covered && Above < -.05f) Stones_ = std::max(Stones_, .75f * Smooth(Tiny + Small, .5f, 1.1f));
 				const float Cliff_ = std::max(From.Lies[Cliff] * (.35f + 1.1f * Small), Smooth(Steep + (Patchy - .5f) * .45f, .72f, 1.10f));
-				float Lode = 0, Stain[3] = {1, 1, 1};
+				float Lode = 0, Bare_ = 0, Stony = 0, Wet = 0, Stain[3] = {1, 1, 1};
 				for (size_t K = 0; K < T.LodeCount; ++K)
 				{
 					const FFOre::Lode& One = T.Lodes[K];
 					const float Here = FFOre::Much(std::hypot(R * Cell - One.North, C * Cell - One.East), Patchy);
 					if (Here <= Lode) continue;
-					Lode = Here;
+					const FFOre::Skin& Skin = One.Ground;
+					Lode = Here, Bare_ = Skin.Earth, Stony = Skin.Stones, Wet = Skin.Damp;
 					// The ground's own pictures are about a fifth as light as white.
-					for (int I = 0; I < 3; ++I) Stain[I] = 1 + (std::pow(std::min(One.Colour[I] * 5, 1.9f), .75f) - 1) * One.Stain;
+					for (int I = 0; I < 3; ++I) Stain[I] = 1 + (std::pow(std::min(Skin.Colour[I] * 5, 1.9f), .75f) - 1) * Skin.Stain;
 				}
-				Earth_ = std::max(Earth_, Lode * .95f);
-				Stones_ = std::max(Stones_, Lode * (.25f + .5f * Tiny));
+				Earth_ = std::max(Earth_, Lode * Bare_);
+				Stones_ = std::max(Stones_, Lode * Stony * (.25f + .5f * Tiny));
 
 				float White_ = From.Lies[White] * Smooth(1.55f - Steep + (Patchy - .5f) * .6f, 0, .45f);
 
@@ -262,7 +263,7 @@ namespace FFCover
 				L[Stones] = std::min(Stones_, 1.f) * (1 - L[Cliff] - L[White]);
 				L[Earth] = std::min(Earth_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones]);
 				L[Litter] = std::min(Litter_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones] - L[Earth]);
-				L[Damp] = std::clamp(std::max(From.Lies[Damp], Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f) * (Above > 0 ? .35f + .65f * Hollow : 1.f)), 0.f, 1.f);
+				L[Damp] = std::clamp(std::max({From.Lies[Damp], Lode * Wet, Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f) * (Above > 0 ? .35f + .65f * Hollow : 1.f)}), 0.f, 1.f);
 
 				Shares(T.Where, North, East, P.Region);
 				const float Hard = std::min(1.f, L[Cliff] + L[Stones]);

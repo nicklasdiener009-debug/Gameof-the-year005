@@ -5,11 +5,13 @@ mod command;
 mod event;
 mod site;
 mod space;
+mod trip;
 
 pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
+pub use trip::TripId;
 
 /// No name of a player has more characters. One takes at most 4 bytes.
 pub const LONGEST_NAME: usize = 24;
