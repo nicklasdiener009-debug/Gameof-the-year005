@@ -1,0 +1,23 @@
+helper 0 1v2 17.3%  2v3 24.6%  3v4 28.5%  1v3 5.6%  2v4 10.6%
+helper 10 1v2 13.2%  2v3 20.4%  3v4 23.7%  1v3 2.7%  2v4 6.2%
+helper 20 1v2 9.1%  2v3 16.6%  3v4 20.2%  1v3 1.4%  2v4 3.1%
+helper 30 1v2 5.9%  2v3 13.5%  3v4 17.9%  1v3 0.6%  2v4 1.6%
+helper 45 1v2 2.9%  2v3 10.0%  3v4 14.3%  1v3 0.1%  2v4 0.7%
+helper 70 1v2 0.8%  2v3 5.8%  3v4 10.2%  1v3 0.0%  2v4 0.1%
+helper 100 1v2 0.2%  2v3 2.8%  3v4 6.3%  1v3 0.0%  2v4 0.0%
+helper 150 1v2 0.0%  2v3 0.8%  3v4 3.0%  1v3 0.0%  2v4 0.0%
+helper 200 1v2 0.0%  2v3 0.2%  3v4 1.2%  1v3 0.0%  2v4 0.0%
+helper points 18
+team of 2, none: base robbed with 0 at home 83%, 1 at home 22%
+team of 2, bell: base robbed with 0 at home 34%, 1 at home 9%
+team of 3, none: base robbed with 0 at home 80%, 1 at home 26%, 2 at home 19%
+team of 3, bell: base robbed with 0 at home 35%, 1 at home 12%, 2 at home 9%
+team of 4, none: base robbed with 0 at home 80%, 1 at home 30%, 2 at home 22%
+team of 4, bell: base robbed with 0 at home 38%, 1 at home 13%, 2 at home 11%
+helper points 200
+team of 2, none: base robbed with 0 at home 82%, 1 at home 25%
+team of 2, bell: base robbed with 0 at home 36%, 1 at home 9%
+team of 3, none: base robbed with 0 at home 80%, 1 at home 30%, 2 at home 23%
+team of 3, bell: base robbed with 0 at home 38%, 1 at home 13%, 2 at home 12%
+team of 4, none: base robbed with 0 at home 80%, 1 at home 36%, 2 at home 27%
+team of 4, bell: base robbed with 0 at home 40%, 1 at home 15%, 2 at home 15%

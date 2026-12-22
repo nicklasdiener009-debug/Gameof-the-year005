@@ -1,10 +1,11 @@
 //! One machine: what it does now, what goes in and comes out, its recipe, speed, parts and
 //! tier. Extractors and engines use the same window without the parts they don't have.
 
+use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
-use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Stroke, Ui, Vec2};
+use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Ui, Vec2};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -12,6 +13,8 @@ use std::collections::BTreeMap;
 const USUAL: f64 = 100.0;
 const LIST: f32 = 316.0;
 const SIDE: f32 = 306.0;
+/// Narrower than this, with large letters, the lists at the sides give way.
+const WIDE: f32 = 1100.0;
 
 #[derive(Default)]
 pub struct Machine {
@@ -29,12 +32,12 @@ pub struct Machine {
 /// The sign and the colour of a state; the words are in machine.json.
 fn sign(state: &str) -> (&'static str, Color32) {
     match state {
-        "waiting" => ("ui.clock", GOLD),
+        "waiting" => ("ui.clock", BRASS),
         "blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
         "off" => ("ui.minus", SOFT),
-        "no_recipe" => ("ui.hammer", CALM),
-        _ => ("ui.tick", GOOD),
+        "no_recipe" => ("ui.hammer", BRASS),
+        _ => ("ui.tick", GOLD),
     }
 }
 
@@ -84,9 +87,10 @@ impl Machine {
             say(self.picker(ui, kit, &a, &slot, room));
             return next;
         }
-        let side = cut_right(&mut room, SIDE);
+        let give = if crafts && room.width() < WIDE { 50.0 } else { 0.0 };
+        let side = cut_right(&mut room, SIDE - give);
         if !list(&a["choices"]).is_empty() {
-            let left = if a["now"].is_null() { room } else { cut_left(&mut room, LIST) };
+            let left = if a["now"].is_null() { room } else { cut_left(&mut room, LIST - give) };
             say(self.recipes(ui, kit, &a, left));
         }
         if !a["now"].is_null() {
@@ -108,11 +112,10 @@ impl Machine {
         let (icon, tint) = sign(state);
         let p = ui.painter().clone();
         kit.look.plate(&p, "card", place.expand(3.0));
-        let lamp = Rect::from_center_size(place.left_center() + vec2(42.0, 0.0), Vec2::splat(68.0));
-        kit.look.glow(&p, lamp.center(), 62.0, tint.gamma_multiply(0.5));
-        kit.look.plate(&p, "lamp", lamp);
-        kit.look.glow(&p, lamp.center(), 26.0, tint.gamma_multiply(0.7));
-        kit.draw_icon(&p, icon, Rect::from_center_size(lamp.center(), Vec2::splat(30.0)), Color32::WHITE);
+        let lamp = place.left_center() + vec2(44.0, 0.0);
+        fine::glow(&p, lamp, Vec2::splat(54.0), tint.gamma_multiply(0.22));
+        fine::dial(&p, lamp, 23.0, 3.0, 1.0, tint);
+        kit.draw_icon(&p, icon, Rect::from_center_size(lamp, Vec2::splat(24.0)), Color32::WHITE);
         let item = text_of(&a["about"]);
         let any = if item.is_empty() && matches!(state, "waiting" | "blocked") { ".any" } else { "" };
         let name = kit.words.name("item", item);
@@ -181,7 +184,7 @@ impl Machine {
                 let id = text_of(&c["recipe"]);
                 let chosen = a["work"] == id;
                 let step = vec2((i % columns) as f32 * (wide + 12.0), (i / columns) as f32 * 70.0);
-                let on = Rect::from_min_size(all.min + vec2(5.0, 6.0) + step, vec2(wide, 60.0));
+                let on = Rect::from_min_size(all.min + vec2(0.0, 1.0) + step, vec2(wide, 60.0));
                 let name = kit.words.name("recipe", id);
                 let card =
                     kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
@@ -250,8 +253,12 @@ impl Machine {
         );
         let about = kit.words.text("machine", text_of(&a["machine"]), "description");
         let galley = p.layout(about.to_owned(), Weight::Regular.font(SMALL), SOFT, room.width());
-        let foot = room.bottom() - galley.size().y;
-        p.galley(pos2(room.left(), foot), galley, SOFT);
+        // The goods and the dial come first when it is tight.
+        let tight = room.height() < 240.0;
+        let foot = room.bottom() - if tight { 0.0 } else { galley.size().y };
+        if !tight {
+            p.galley(pos2(room.left(), foot), galley, SOFT);
+        }
 
         let now = self.amounts(a);
         let (inputs, outputs) = (list(&now["inputs"]), list(&now["outputs"]));
@@ -259,10 +266,13 @@ impl Machine {
             .iter()
             .filter(|s| !inputs.iter().chain(outputs).any(|x| x["item"] == s["item"]))
             .collect();
-        let middle = pos2(room.center().x, (room.top() + 24.0 + foot - if rest.is_empty() { 0.0 } else { 52.0 }) / 2.0);
+        let middle = pos2(
+            room.center().x,
+            (room.top() + if tight { 14.0 } else { 24.0 } + foot - if rest.is_empty() { 0.0 } else { 52.0 }) / 2.0,
+        );
         let mut next = Next::Stay;
         // What comes in stands left of the dial, what goes out right of it.
-        let reach = 94.0;
+        let reach = if tight { 84.0 } else { 94.0 };
         let wide = room.width() / 2.0 - reach;
         let mut side = |ui: &mut Ui, amounts: &[Value], x: f32, goes_in: bool| {
             let step = if amounts.len() > 3 { 58.0 } else { 68.0 };
@@ -281,14 +291,13 @@ impl Machine {
             let item = text_of(&outputs.first().unwrap_or(&Value::Null)["item"]).to_owned();
             let on = Rect::from_center_size(pos2(room.left() + 29.0, middle.y), Vec2::splat(52.0));
             kit.draw_icon(&p, &format!("item.{item}"), on, Color32::WHITE);
-            two_lines(kit, &p, pos2(on.right() + 10.0, middle.y), wide - 70.0, &named, &kit.say("machine.source"));
+            two_lines(&p, pos2(on.right() + 10.0, middle.y), wide - 70.0, &named, &kit.say("machine.source"));
         }
         let gives = num(&a["now"]["gives_kw"]);
         if gives > 0.0 {
             let on = Rect::from_center_size(pos2(room.center().x + reach + 29.0, middle.y), Vec2::splat(52.0));
             kit.draw_icon(&p, "ui.power", on, Color32::WHITE);
             two_lines(
-                kit,
                 &p,
                 pos2(on.right() + 10.0, middle.y),
                 wide - 70.0,
@@ -296,27 +305,27 @@ impl Machine {
                 &kit.words.force(gives),
             );
         }
-        kit.arrow(&p, middle - vec2(76.0, 0.0), 20.0);
-        kit.arrow(&p, middle + vec2(74.0, 0.0), 20.0);
+        kit.arrow(&p, middle - vec2(reach - 18.0, 0.0), 20.0);
+        kit.arrow(&p, middle + vec2(reach - 20.0, 0.0), 20.0);
         let working = a["state"] == "working" || text_of(&a["state"]).is_empty();
         let done = num(&a["done_pct"]);
         let seconds = a["seconds"].as_f64();
         let tint = sign(text_of(&a["state"])).1;
         if kind == "generator" {
-            dial(kit, ui, middle, if working { 1.0 } else { 0.0 }, tint, working);
+            dial(ui, middle, reach, if working { 1.0 } else { 0.0 }, tint, working);
             kit.draw_icon(
                 &p,
                 &format!("machine.{}", text_of(&a["machine"])),
-                Rect::from_center_size(middle, Vec2::splat(52.0)),
+                Rect::from_center_size(middle, Vec2::splat(76.0)),
                 Color32::WHITE,
             );
         } else {
-            dial(kit, ui, middle, done as f32 / 100.0, tint, working);
+            dial(ui, middle, reach, done as f32 / 100.0, tint, working);
             kit.write(&p, middle, Align2::CENTER_CENTER, &percent(kit, done), BIG, TEXT, Weight::Bold);
         }
         if let Some(s) = seconds.filter(|_| self.lever.is_none()) {
             let words = kit.words.with("machine.one_run", &[("n", &kit.words.number(s, 1))]);
-            kit.write(&p, middle + vec2(0.0, 58.0), Align2::CENTER_TOP, &words, SMALL, SOFT, Weight::Regular);
+            kit.write(&p, middle + vec2(0.0, reach - 22.0), Align2::CENTER_TOP, &words, SMALL, SOFT, Weight::Regular);
         }
         if !rest.is_empty() {
             let line = Rect::from_min_size(pos2(room.left(), foot - 52.0), vec2(room.width(), 46.0));
@@ -352,8 +361,7 @@ impl Machine {
         });
         let p = ui.painter();
         let left = pos2(place.left() + 68.0, place.center().y - if stuck { 9.0 } else { 0.0 });
-        two_lines(
-            kit,
+        let end = two_lines(
             p,
             left,
             place.width() - 70.0,
@@ -362,7 +370,7 @@ impl Machine {
         );
         if stuck {
             let words = kit.say(if goes_in { "machine.missing" } else { "machine.full" });
-            kit.write(p, left + vec2(0.0, 27.0), Align2::LEFT_CENTER, &words, SMALL, BAD, Weight::Bold);
+            kit.write(p, pos2(left.x, end), Align2::LEFT_TOP, &words, SMALL, BAD, Weight::Bold);
         }
         self.move_goods(kit, slot, item, held, goes_in).unwrap_or(Next::Stay)
     }
@@ -415,35 +423,15 @@ impl Machine {
         let x_of = |s: f64| track.left() + track.width() * ((s - low) / (high - low)) as f32;
         let lever = ui.interact(track.expand2(vec2(12.0, 14.0)), ui.scope_id().with("lever"), Sense::click_and_drag());
         kit.speak(&lever, "speed", true);
-        kit.look.plate(&p, "track", track.expand2(vec2(3.0, 0.0)));
-        let groove = track.shrink2(vec2(0.0, 3.5));
-        let part =
-            |from: f64, to: f64| Rect::from_min_max(pos2(x_of(from), groove.top()), pos2(x_of(to), groove.bottom()));
-        // Cold up to the usual speed; above it the metal heats up.
-        p.rect_filled(part(low, speed(here).min(speed(usual))), 3.0, GOOD.gamma_multiply(0.75));
-        if here > usual {
-            let hot = part(speed(usual), speed(here));
-            kit.look.glow(&p, pos2(x_of(speed(here)), track.center().y), 40.0, EMBER.gamma_multiply(0.7));
-            let mut mesh = egui::Mesh::default();
-            for (at, colour) in
-                [(hot.left_top(), GOLD), (hot.right_top(), BAD), (hot.right_bottom(), BAD), (hot.left_bottom(), GOLD)]
-            {
-                mesh.colored_vertex(at, colour);
-            }
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
-            p.add(mesh);
-        }
+        let part = |s: f64| ((s - low) / (high - low)) as f32;
+        fine::marks(&p, pos2(track.left(), track.bottom()), track.width(), track.width() / 45.0, 5);
+        let near = lever.hovered() || lever.has_focus() || lever.is_pointer_button_down_on();
+        fine::lever(&p, track, part(speed(here)), part(speed(usual)), near);
         for s in [25.0, 50.0, 100.0, 150.0, 200.0, 250.0] {
             if s < low - 0.1 || s > high + 0.1 {
                 continue;
             }
             let strong = s == USUAL;
-            p.vline(
-                x_of(s),
-                track.bottom() + 2.0..=track.bottom() + 7.0,
-                Stroke::new(1.5, if strong { TEXT } else { SOFT }),
-            );
             let (colour, weight) = if strong { (TEXT, Weight::Bold) } else { (SOFT, Weight::Regular) };
             kit.write(
                 &p,
@@ -455,8 +443,6 @@ impl Machine {
                 weight,
             );
         }
-        kit.look.plate(&p, "knob", Rect::from_center_size(pos2(x_of(speed(here)), track.center().y), vec2(28.0, 39.0)));
-
         let usual_now = &speeds[usual];
         let shown = &speeds[here];
         let mut at = pos2(room.left(), track.bottom() + 36.0);
@@ -465,15 +451,11 @@ impl Machine {
         let compare = |at: egui::Pos2, icon: &str, value: String, before: String| {
             kit.draw_icon(&p, icon, Rect::from_min_size(at, Vec2::splat(34.0)), Color32::WHITE);
             let wide = kit.write(&p, at + vec2(43.0, 17.0), Align2::LEFT_CENTER, &value, BIG, TEXT, Weight::Bold);
-            kit.write(
-                &p,
-                at + vec2(53.0 + wide, 18.0),
-                Align2::LEFT_CENTER,
-                &at_usual(before),
-                SMALL,
-                SOFT,
-                Weight::Regular,
-            );
+            if room.width() > 480.0 {
+                let beside = at + vec2(53.0 + wide, 18.0);
+                let words = at_usual(before);
+                kit.write(&p, beside, Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
+            }
         };
         if let Some(out) = list(&shown["outputs"]).first() {
             let item = text_of(&out["item"]);
@@ -557,7 +539,7 @@ impl Machine {
         let (good, bad) = choice.map_or((vec![], vec![]), |c| effects(kit, &c["effects"]));
         let wide = ui.available_width() - 12.0;
         let comma = kit.say("machine.comma");
-        let lines: Vec<_> = [(good, "machine.gain_line", GOOD), (bad, "machine.price_line", BAD)]
+        let lines: Vec<_> = [(good, "machine.gain_line", NAME), (bad, "machine.price_line", BAD)]
             .into_iter()
             .filter(|(l, ..)| !l.is_empty())
             .map(|(l, key, colour)| {
@@ -571,7 +553,7 @@ impl Machine {
             .collect();
         let height = 54.0 + lines.iter().map(|g| g.size().y).sum::<f32>();
         let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), height + 4.0), Sense::hover());
-        let on = Rect::from_min_size(space.min + vec2(4.0, 3.0), vec2(wide, height));
+        let on = Rect::from_min_size(space.min + vec2(0.0, 1.0), vec2(wide, height));
         let kind = kit.say(&format!("machine.slot.{id}"));
         let card =
             kit.card(ui, on, ui.scope_id().with(("slot", id)), &kind, if open { Card::Plain } else { Card::Off });
@@ -674,7 +656,7 @@ impl Machine {
         kit.text(ui, w.with("machine.next_tier", &[("name", text_of(&up["name"]))]), SMALL, SOFT, Weight::Regular);
         let (good, bad) = effects(kit, &json!({"speed_pct": up["speed_pct"], "power_pct": up["power_pct"]}));
         let comma = kit.say("machine.comma");
-        for (l, key, colour) in [(good, "machine.gain_line", GOOD), (bad, "machine.price_line", BAD)] {
+        for (l, key, colour) in [(good, "machine.gain_line", NAME), (bad, "machine.price_line", BAD)] {
             if !l.is_empty() {
                 kit.text(ui, w.with(key, &[("list", &l.join(&comma))]), SMALL, colour, Weight::Regular);
             }
@@ -791,7 +773,7 @@ fn part_card(ui: &mut Ui, kit: &Kit, c: &Value, on: Rect, fitted: &str) -> Optio
         TEXT,
         Weight::Bold,
     );
-    let colour = if here || have > 0.0 { GOOD } else { SOFT };
+    let colour = if here || have > 0.0 { NAME } else { SOFT };
     kit.write(
         &p,
         room.min + vec2(60.0, 28.0),
@@ -804,7 +786,7 @@ fn part_card(ui: &mut Ui, kit: &Kit, c: &Value, on: Rect, fitted: &str) -> Optio
     let (good, bad) = effects(kit, &c["effects"]);
     let half = room.width() / 2.0 - 6.0;
     for (lines, key, x, colour) in
-        [(good, "machine.gains", room.left(), GOOD), (bad, "machine.gives_up", room.center().x + 6.0, BAD)]
+        [(good, "machine.gains", room.left(), NAME), (bad, "machine.gives_up", room.center().x + 6.0, BAD)]
     {
         kit.write(&p, pos2(x, room.top() + 60.0), Align2::LEFT_TOP, &kit.say(key), SMALL, colour, Weight::Bold);
         let (words, ink) = if lines.is_empty() { (kit.say("machine.nothing"), SOFT) } else { (lines.join("\n"), TEXT) };
@@ -828,9 +810,18 @@ fn tier(kit: &Kit, n: f64) -> String {
     kit.words.with("machine.tier", &[("n", &kit.words.number(n + 1.0, 0))])
 }
 
-fn two_lines(kit: &Kit, p: &egui::Painter, left: egui::Pos2, width: f32, name: &str, value: &str) {
-    kit.write_in(p, left - vec2(0.0, 19.0), width, name, SMALL, SOFT, Weight::Regular);
-    kit.write_in(p, left - vec2(0.0, 1.0), width, value, BODY, TEXT, Weight::Bold);
+/// A name, on two lines if it is long, with a value below it. Returns where that ends.
+fn two_lines(p: &egui::Painter, left: egui::Pos2, width: f32, name: &str, value: &str) -> f32 {
+    let mut job = egui::text::LayoutJob::simple(name.to_owned(), Weight::Regular.font(SMALL), SOFT, width);
+    job.wrap.max_rows = 2;
+    let name = p.layout_job(job);
+    let value = p.layout_no_wrap(value.to_owned(), Weight::Bold.font(BODY), TEXT);
+    let top = left.y - (name.size().y + value.size().y) / 2.0;
+    let below = top + name.size().y;
+    p.galley(pos2(left.x, top), name, SOFT);
+    let end = below + value.size().y;
+    p.galley(pos2(left.x, below), value, TEXT);
+    end
 }
 
 /// Returns how wide it was.
@@ -872,34 +863,13 @@ fn beat(time: f64) -> f32 {
     one(0.17).max(one(0.5) * 0.7)
 }
 
-/// A gear that fills up with light while the machine works, and turns a tooth at a time.
-fn dial(kit: &Kit, ui: &Ui, middle: egui::Pos2, done: f32, tint: Color32, working: bool) {
-    const TEETH: usize = 12;
+/// The dial of a run, with the light of the fire behind it while the machine works.
+fn dial(ui: &Ui, middle: egui::Pos2, reach: f32, done: f32, tint: Color32, working: bool) {
     let p = ui.painter();
-    let time = ui.input(|i| i.time);
-    let turn = if working {
-        ((time * 1.5).floor() + ((time * 1.5).fract() * 4.0).min(1.0)) as f32 / TEETH as f32
-    } else {
-        0.0
-    };
-    let around = |part: f32, radius: f32| middle + Vec2::angled((part - 0.25) * std::f32::consts::TAU) * radius;
     if working {
-        kit.look.glow(p, middle, 78.0, EMBER.gamma_multiply(0.22));
+        fine::glow(p, middle, Vec2::splat(96.0), EMBER.gamma_multiply(0.16));
     }
-    let brass = Color32::from_rgb(142, 98, 44);
-    for i in 0..TEETH {
-        let at = i as f32 / TEETH as f32 + turn / TEETH as f32 * 4.0;
-        let tooth =
-            [around(at - 0.021, 44.0), around(at - 0.013, 54.0), around(at + 0.013, 54.0), around(at + 0.021, 44.0)];
-        p.add(egui::Shape::convex_polygon(tooth.to_vec(), brass, Stroke::NONE));
-    }
-    p.circle(middle, 46.0, brass, Stroke::new(1.5, Color32::from_rgb(218, 164, 84)));
-    p.circle_filled(middle, 38.5, Color32::from_rgb(20, 15, 12));
-    let steps = (done.clamp(0.0, 1.0) * 60.0).ceil() as usize;
-    if steps > 0 {
-        let line = (0..=steps).map(|i| around((i as f32 / 60.0).min(done), 35.0)).collect();
-        p.add(egui::Shape::line(line, Stroke::new(6.0, tint)));
-    }
+    fine::dial(p, middle, reach - 44.0, 6.0, done, tint);
 }
 
 /// What a part gives and what it takes, in words.
