@@ -226,7 +226,7 @@ fn without_any_supply_no_pin_breaks() {
     l.put(2, "iron_ore", 30).unwrap();
     l.shaft(3, (1, 1), (2, 2)).unwrap();
     assert_eq!(l.breaks_after(2, 1000), None);
-    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::WaitsForInput));
+    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::NoFuel));
     // It starts again by itself.
     l.put(1, "barley", 1).unwrap();
     l.run(30);
@@ -259,7 +259,7 @@ fn networks_share_a_broken_pin() {
     // Who hangs on no shaft any more has no pin.
     l.change(SiteChange::Remove { entity: EntityId(333) });
     l.run(1);
-    assert_eq!(l.state(216), State::NoPower);
+    assert_eq!(l.state(216), State::NotConnected);
 }
 
 /// The pin that was about to break counts no longer, and the game can still be loaded.

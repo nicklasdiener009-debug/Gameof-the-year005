@@ -13,6 +13,7 @@ At most 48 sounds at once: 16 strikes of machines, 14 of people, 4 others, 14 be
 
 - The factory as a whole is held back over a fixed loudness: 2,000 machines are denser than ten, not louder.
 - A blow never uses the same take twice running, and is never quite as hard or as high.
+- A faster machine strikes more often, each blow softer, and a little higher. A higher `level` sounds a little lower and more even, with iron instead of wood. `client-lib` passes level 0 until the client tells the tier.
 - A machine that stops makes a hole in the noise of the others for a moment. It repeats itself ever more rarely, and at most six stopped machines speak at once. A net that fails is one sound, `blackout`, and one, `power_back`, when it returns.
 
 `cargo run --release -p ff-sound --example hear -- FOLDER` writes scenes: a walk, factories of 1 to 2,000 machines, every land by day and night, signals, a raid, a fight and tools, steps on every ground. It also measures the cost with 40,000 machines.

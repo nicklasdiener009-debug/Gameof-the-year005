@@ -187,7 +187,74 @@ fn two_players_look_at_the_same_machine() {
     assert!(!g.desks[1].menus.is_open());
 }
 
+#[test]
+fn a_part_and_the_speed_one_sets_show_for_the_other() {
+    let mut g = Game::new("menus-slots");
+    g.stage.conjure(0, &GOODS);
+    g.stage.conjure(0, &["broad_cutter"]);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "plank"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(30);
+    let slot = |machine: &Value| machine["slots"][0].clone();
+
+    let bare = see(&mut g, 1);
+    assert_eq!(slot(&bare)["slot"], "tool", "{bare}");
+    assert_eq!(slot(&bare)["part"], "");
+    // Only parts that the game carries out are offered.
+    let content = g.stage.content.clone();
+    for slot in bare["slots"].as_array().unwrap() {
+        for choice in slot["choices"].as_array().unwrap() {
+            let item = content.find_item(choice["part"].as_str().unwrap()).unwrap();
+            assert!(content.part(item).is_some(), "{choice}");
+        }
+    }
+
+    let put = |part: &str| json!({"do": "place_part", "entity": bench.0, "slot": "tool", "part": part});
+    assert_eq!(g.send(0, put("broad_cutter")), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(slot(&see(&mut g, 1))["part"], "broad_cutter");
+    assert_ne!(see(&mut g, 1)["speed_pct"], bare["speed_pct"], "it works faster");
+
+    // Bea takes it out again, and it comes into her bag.
+    assert_eq!(g.send(1, put("")), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(slot(&see(&mut g, 0))["part"], "");
+    let cutter = content.find_item("broad_cutter").unwrap();
+    assert_eq!(g.stage.players[1].client.bag().get(&cutter), Some(&1));
+
+    let speed = json!({"do": "set_speed", "entity": bench.0, "speed": 60});
+    assert_eq!(g.send(1, speed), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(see(&mut g, 0)["speed"], 60.0);
+}
+
+#[test]
+fn the_notebook_shows_the_factory_the_other_built() {
+    let mut g = Game::new("menus-factory");
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(120);
+    let shown = g.ask(1, json!({"ask": "factory"}));
+    assert_eq!((&shown["machines"], &shown["working"]), (&json!(1), &json!(0)), "{shown}");
+    assert_eq!(shown["troubles"][0]["about"], "plank", "{shown}");
+
+    g.open(1, Screen::Notebook);
+    g.click(1, "Your factory");
+    g.run(30);
+    assert!(g.sees(1, "1 × Shaping Bench: Waits for Plank"));
+}
+
 impl Game {
+    fn send(&mut self, who: usize, wish: Value) -> Value {
+        self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
+    }
+
     fn ask(&mut self, who: usize, question: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).ask(&question)
     }
@@ -260,8 +327,11 @@ fn a_machine_says_what_it_waits_for() {
     // Far away nothing is made up.
     assert_eq!(g.ask(0, json!({"ask": "machine", "entity": 99999})).get("state"), None);
     let wish = json!({"do": "set_speed", "entity": bench.0, "speed": 150});
-    let answer = g.desks[0].known.door(&mut g.stage.players[0].client).send(&wish);
-    assert_eq!(answer, json!({"refused": "not_possible_here"}));
+    assert_eq!(g.send(0, wish), json!({"ok": true}));
+    g.run(30);
+    assert_eq!(see(&mut g, 1)["speed"], 100.0, "without a speed part it goes no faster");
+    let lever = see(&mut g, 0)["speeds"].as_array().unwrap().clone();
+    assert_eq!(lever.last().unwrap()["speed"], 100.0, "and the lever says so");
 }
 
 /// Who may know it, and that nobody gets in without it, is tested at the server.

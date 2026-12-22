@@ -1,5 +1,6 @@
 """The first check with the real server, client core and network: two players, one factory."""
 import subprocess
+import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 import alone
 import endure
 import gaps
+import loop
 import many
 import pair
 import pytest
@@ -68,6 +70,11 @@ def test_a_factory_beats_the_workshop():
     """Extractors, long shafts, rows of machines: the whole delivery in half the time of a player without lines."""
     hours, _ = works.play()
     assert hours < 30
+
+
+@pytest.mark.slow
+def test_two_teams_go_through_build_raid_fight_and_rejoin():
+    loop.play(say=lambda what: None)
 
 
 @pytest.mark.slow
@@ -146,6 +153,13 @@ def test_a_workshop_survives_drop_outs_and_power_cuts_of_the_real_server():
 @pytest.mark.slow
 def test_a_world_stays_healthy_for_many_days():
     endure.play()
+
+
+@pytest.mark.slow
+def test_a_large_factory_stays_within_the_budgets_with_players_on_bad_lines():
+    served = f"{endure.program()} --serve 30 --players 20 --modules 23 --bad-lines"
+    budget = real.ROOT / "tools/budget"
+    subprocess.run([sys.executable, budget / "budget.py", "--limits", budget / "limits.json", "--new", served], check=True)
 
 
 def test_the_player_program_is_tidy():

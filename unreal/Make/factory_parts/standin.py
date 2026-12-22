@@ -18,9 +18,7 @@ ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
-MOVERS = ("cart", "hand_cart", "mount")
-# Nothing draws these yet.
-MOVING = ("rail", "boat")
+MOVERS = ("cart", "hand_cart", "mount", "rail", "boat")
 WHEEL = 0.55
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
@@ -198,6 +196,8 @@ def machine(one, level):
     w, h, d = size
     if one["id"] in GATES:
         return gate(size, ports, level)
+    if one["id"] in NEW:
+        return newcomer(one, level)
     if h <= 4.0:
         return coffer(size, ports, level)
     # A workshop on the ground takes at least 5 m up to the top of its openings.
@@ -211,6 +211,155 @@ def machine(one, level):
             p.box("bronze", (x - 0.14, at, z - 0.14), (x + 0.14, at + 0.12, z + 0.14))
         for side in (-0.11, 0.11) if level < 2 else ():
             p.box("bronze", (x - 0.02, up, z + side - 0.02), (x + 0.02, up + high, z + side + 0.02))
+    return p
+
+
+def only(p, states, names, kind=0, at=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 0.0), turns=0.0):
+    """What comes after this is seen only in the named states of `states`, and may turn; see bake.seen."""
+    p.part(kind + 32 * sum(1 << states.index(n) for n in names.split()), at, axis, turns)
+
+
+def ring(x, y, z, radius, sides):
+    return [(x + radius * math.cos(math.tau * i / sides), y, z + radius * math.sin(math.tau * i / sides)) for i in range(sides)]
+
+
+def wheel(p, x, y, z, radius, level, material="oak"):
+    """A wheel whose axle runs east, as spokes and a rim of short boards."""
+    for i in range((10, 8, 6, 4)[level]):
+        a = math.tau * i / (10, 8, 6, 4)[level]
+        for r, half in ((radius * 0.5, 0.12), (radius, 0.3)):
+            up, north = y + r * math.cos(a), z + r * math.sin(a)
+            p.box(material, (x - 0.15, up - half, north - half), (x + 0.15, up + half, north + half))
+    p.box("iron", (x - 0.3, y - 0.2, z - 0.2), (x + 0.3, y + 0.2, z + 0.2))
+
+
+# Which states each new machine has, the usual one first; docs/plan/DRAWING-MACHINES.md.
+STATED = {"charcoal_clamp": "banked burning drawn", "tunnel_oven": "cold warm hot", "waste_heat_forge": "alone heated",
+          "millpond_wheel": "filling surging", "treadwheel_crane": "idle lifting", "glasshouse": "bare sprouting grown",
+          "deep_shaft": "working flooded", "fractionating_tower": "first second third", "pattern_loom": "first second third"}
+NEW = (*STATED, "ore_washer", "rendering_vat", "clockwork_assembler")
+
+
+def newcomer(one, level):
+    """The plain piece of one of the new machines: a low house and on it what tells them apart."""
+    name, size, ports = one["id"], metres(one["size_cm"]), one["ports"]
+    w, h, d = size
+    states = STATED.get(name, "").split()
+    low = h * 0.55
+    if name == "charcoal_clamp":
+        p, sides = Piece(), (12, 10, 8, 6)[level]
+        half = min(w, d) / 2 - 0.1
+        rings = [ring(0.0, h * k, 0.0, half * r, sides) for k, r in ((0.0, 1.0), (0.35, 0.82), (0.55, 0.5))]
+        for a, b in zip(rings, rings[1:]):
+            p.solid("leather", a, b, ends=False)
+        only(p, states, "banked burning")
+        p.solid("straw", rings[-1], ring(0.0, h * 0.7, 0.0, half * 0.15, sides))
+        only(p, states, "drawn")
+        p.solid("coal", rings[-1], ring(0.0, h * 0.62, 0.0, half * 0.3, sides))
+        for port in ports:
+            opening(p, port, level)
+        return p
+    p = workshop((w, low, d), ports, one["kind"], level)
+    x, z = w / 2 - 0.5, d / 2 - 0.5
+    # Furthest away it is only a house.
+    if level == 3:
+        return p
+
+    def box(material, a, b, shade=1.0):
+        p.box(material, a, b, shade)
+
+    if name == "ore_washer":
+        p.part(1, (0.0, h * 0.8, 0.0), (0.0, 0.0, 1.0), 1.0)
+        p.rod("oak", (0.0, h * 0.8, -z), (0.0, h * 0.8, z), min(x, h * 0.18), (12, 8, 6, 4)[level])
+        p.rod("iron", (0.0, h * 0.8, -z - 0.2), (0.0, h * 0.8, z + 0.2), 0.2, 4)
+    elif name == "tunnel_oven":
+        arch = [(x * math.cos(math.pi * i / 6), low + x * 0.6 * math.sin(math.pi * i / 6)) for i in range(7)]
+        for (a, u), (b, v) in zip(arch, arch[1:]):
+            p.face("brick", [(a, u, -z), (b, v, -z), (b, v, z), (a, u, z)][::-1])
+        p.face("brick", [(a, u, z) for a, u in arch])
+        for names, glow in (("warm", 0.3), ("hot", 0.7)):
+            only(p, states, names)
+            box("bronze", (-x * glow, low, -z - 0.15), (x * glow, low + x * 0.4 * glow, -z - 0.05))
+    elif name == "waste_heat_forge":
+        box("brick", (-x, low, -z), (-x + 1.2, h, -z + 1.2))
+        for names, material in (("alone", "iron"), ("heated", "bronze")):
+            only(p, states, names)
+            box(material, (-w / 2, low * 0.7, -0.4), (-x + 0.3, low * 0.7 + 0.8, 0.4))
+    elif name == "rendering_vat":
+        r, sides = min(x, z) * 0.8, (12, 10, 8, 6)[level]
+        p.solid("oak", ring(0.0, low, 0.0, r, sides), ring(0.0, h * 0.8, 0.0, r, sides), ends=False)
+        p.face("black_wood", ring(0.0, h * 0.76, 0.0, r * 0.95, sides)[::-1])
+        p.part(1, (0.0, h * 0.8, 0.0), (0.0, 1.0, 0.0), 1.0)
+        box("dark_oak", (-r, h * 0.78, -0.2), (r, h * 0.84, 0.2))
+        box("iron", (-0.12, h * 0.7, -0.12), (0.12, h, 0.12))
+    elif name == "millpond_wheel":
+        r = min(h * 0.4, z)
+        p.part(1, (x, h - r, 0.0), (1.0, 0.0, 0.0), 1.0)
+        wheel(p, x, h - r, 0.0, r - 0.3, level)
+        p.part()
+        box("stone", (-x, low, -z), (0.2, low + 0.5, z))
+        box("black_wood", (-x + 0.3, low + 0.5, -z + 0.3), (-0.1, low + 0.6, z - 0.3))
+        for names, up in (("filling", 0.6), ("surging", 1.6)):
+            only(p, states, names)
+            box("oak", (0.2, low + up - 0.5, -0.8), (0.45, low + up + 0.5, 0.8))
+    elif name == "treadwheel_crane":
+        r = min(h * 0.22, z)
+        for names, kind, turns in (("idle", 0, 0.0), ("lifting", 1, 1.0)):
+            only(p, states, names, kind, (-x, low + r, 0.0), (1.0, 0.0, 0.0), turns)
+            wheel(p, -x, low + r, 0.0, r - 0.3, level)
+        p.part()
+        box("dark_oak", (0.3, low, -0.25), (0.8, h - 0.4, 0.25))
+        box("dark_oak", (0.3, h - 0.4, -0.2), (x, h, 0.2))
+        for names, up in (("idle", h - 1.4), ("lifting", low + 0.6)):
+            only(p, states, names)
+            box("oak", (x - 0.8, up, -0.4), (x, up + 0.8, 0.4))
+            box("iron", (x - 0.42, up + 0.8, -0.04), (x - 0.34, h - 0.4, 0.04))
+    elif name == "glasshouse":
+        ridge = [(-x, low), (0.0, h), (x, low)]
+        for at in spread(-z, z, max(2.0, d / 5) if level < 2 else d):
+            for (a, u), (b, v) in zip(ridge, ridge[1:]):
+                p.solid("oak", *([(a, u + k, at - 0.08), (b, v + k, at - 0.08), (b, v + k, at + 0.08), (a, u + k, at + 0.08)] for k in (-0.16, 0.0)))
+        for names, up in (("sprouting", 0.3), ("grown", 1.0)):
+            only(p, states, names)
+            for side in (-0.5, 0.5):
+                box("green_shingle", (side * x - 0.4, low, -z + 0.4), (side * x + 0.4, low + up, z - 0.4))
+    elif name == "deep_shaft":
+        for a in (-x * 0.6, x * 0.6):
+            box("dark_oak", (a - 0.18, low, -0.2), (a + 0.18, h - 0.3, 0.2))
+        box("dark_oak", (-x * 0.6 - 0.3, h - 0.5, -0.25), (x * 0.6 + 0.3, h - 0.2, 0.25))
+        p.part(1, (0.0, h - 0.6, 0.0), (0.0, 0.0, 1.0), 1.0)
+        box("iron", (-0.5, h - 0.7, -0.15), (0.5, h - 0.5, 0.15))
+        only(p, states, "working")
+        box("oak", (-0.5, low + 0.6, -0.5), (0.5, low + 1.4, 0.5))
+        only(p, states, "flooded")
+        box("black_wood", (-x * 0.55, low, -z * 0.55), (x * 0.55, low + 0.35, z * 0.55))
+    elif name == "fractionating_tower":
+        r, sides = min(x, z) * 0.45, (12, 8, 6, 4)[level]
+        p.solid("bronze", ring(0.0, low, 0.0, r, sides), ring(0.0, h, 0.0, r * 0.8, sides))
+        for i, state in enumerate(states):
+            up = low + (h - low) * (0.25 + 0.27 * i)
+            box("iron", (r * 0.7, up, -0.15), (r + 0.5, up + 0.3, 0.15))
+            only(p, states, state)
+            box("white_cloth", (r + 0.5, up - 0.1, -0.3), (r + 0.9, up + 0.5, 0.3))
+            p.part()
+    elif name == "pattern_loom":
+        for a in (-x * 0.7, x * 0.7):
+            box("oak", (a - 0.15, low, -0.3), (a + 0.15, h - 0.6, 0.3))
+        p.part(1, (0.0, h - 0.6, 0.0), (1.0, 0.0, 0.0), 1.0)
+        p.rod("dark_oak", (-x * 0.6, h - 0.6, 0.0), (x * 0.6, h - 0.6, 0.0), 0.5, (8, 6, 6, 4)[level])
+        for i, state in enumerate(states):
+            only(p, states, state)
+            for k in range(i + 1):
+                at = -x * 0.5 + k * 0.6
+                box("white_cloth", (at, low + 0.1, -z), (at + 0.35, low + 1.3, -z + 0.1))
+    elif name == "clockwork_assembler":
+        for i, side in enumerate((-1, 1)):
+            p.part(2, (side * x * 0.6, h - 0.8, 0.0), (0.0, 0.0, side * 0.6), 2.0, 0.5 * i)
+            box("iron", (side * x * 0.6 - 0.15, h - 2.0, -0.15), (side * x * 0.6 + 0.15, h - 0.8, 0.15))
+        p.part(1, (0.0, h - 0.8, -z), (0.0, 0.0, 1.0), 1.0)
+        for turn in ((0.9, 0.15), (0.15, 0.9)):
+            box("bronze", (-turn[0], h - 0.8 - turn[1], -z - 0.1), (turn[0], h - 0.8 + turn[1], -z + 0.1))
+    p.part()
     return p
 
 
@@ -519,6 +668,47 @@ def cart(level, pushed):
     return p
 
 
+def wagon(level):
+    """A rail cart: an iron bound box on four wheels."""
+    p = Piece()
+    p.box("dark_oak", (-0.62, 0.8, -1.55), (0.62, 0.95, 1.55))
+    for side in (-1, 1) if level < 3 else ():
+        a, b = sorted((side * 0.72, side * 0.66))
+        p.box("oak", (a, 0.95, -1.55), (b, 1.55, 1.55))
+    for end in (-0.95, 0.95):
+        for side in (-1, 1):
+            middle = (side * 0.6, WHEEL, end)
+            p.part(7, middle, (1.0, 0.0, 0.0), 1.0)
+            p.rod("iron", (middle[0] - 0.05, WHEEL, end), (middle[0] + 0.05, WHEEL, end), WHEEL, (16, 12, 8, 4)[level])
+            for across in ((0.45, 0.05), (0.05, 0.45)) if level < 2 else ():
+                p.box("pale_oak", (middle[0] - 0.065, WHEEL - across[0], end - across[1]),
+                      (middle[0] + 0.065, WHEEL + across[0], end + across[1]))
+    p.part(9, (0.0, 0.95, 0.0))
+    low = [(e, 1.5, n) for e, n in ((-0.66, -1.5), (0.66, -1.5), (0.66, 1.5), (-0.66, 1.5))]
+    p.solid("white_cloth", low, [(e * 0.6, 2.0, n * 0.85) for e, _, n in low])
+    return p
+
+
+def barge(level):
+    """A flat hull with a pointed bow; its bottom lies a little under the water."""
+    p = Piece()
+
+    def outline(wide, up, long):
+        return [(-wide, up, -long), (wide, up, -long), (wide, up, long), (-wide, up, long)]
+    p.solid("dark_oak", outline(1.1, -0.2, 3.6), outline(1.5, 0.45, 4.0))
+    p.solid("oak", [(-1.5, 0.1, 4.0), (1.5, 0.1, 4.0), (0.15, 0.1, 5.0), (-0.15, 0.1, 5.0)],
+            [(-1.5, 0.6, 4.0), (1.5, 0.6, 4.0), (0.15, 0.75, 5.2), (-0.15, 0.75, 5.2)])
+    for side in (-1, 1) if level < 3 else ():
+        a, b = sorted((side * 1.5, side * 1.4))
+        p.box("oak", (a, 0.45, -4.0), (b, 0.75, 4.0))
+    if level < 2:
+        p.box("oak", (-1.5, 0.45, -4.0), (1.5, 0.75, -3.9))
+        p.rod("dark_oak", (0.0, 0.45, -3.6), (0.0, 1.6, -3.6), 0.08, 6)
+    p.part(9, (0.0, 0.55, 0.0))
+    p.solid("white_cloth", outline(1.35, 0.6, 3.2), outline(0.8, 1.5, 2.8))
+    return p
+
+
 def horse(level):
     """Only its size and its steps; a real one takes its place."""
     p = Piece()
@@ -606,6 +796,19 @@ def marks_of_tank(one):
     return [f"gauge_1 {x:.4f} {up:.4f} {z:.4f} high {high:.4f}"]
 
 
+def marks_of_new(one):
+    """Its states, and where a burning one smokes and glows."""
+    if one["id"] not in NEW:
+        return []
+    w, h, d = metres(one["size_cm"])
+    lines = [f"states {STATED[one['id']]}"] if one["id"] in STATED else []
+    if one["id"] == "charcoal_clamp":
+        lines.append(f"smoke_1 0 {h * 0.72:.4f} 0")
+    if one["id"] == "tunnel_oven":
+        lines.append(f"fire_1 0 {h * 0.6:.4f} {-d / 2 + 0.6:.4f}")
+    return lines
+
+
 def all_of(data, finished):
     """What `finished` lacks. Pieces: {id: (four levels, its marks)}. Same: {id: id of what is drawn in
     its place}. Goods: {item: id of its piece}."""
@@ -616,7 +819,7 @@ def all_of(data, finished):
             pieces[name] = ([make(n).out for n in range(4)], list(marks))
 
     for one in read(data, "machines"):
-        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one))
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
@@ -636,8 +839,9 @@ def all_of(data, finished):
         elif kind in MOVERS:
             # The first stage has a cart that is pushed, whether the content has a word for it or not.
             pushed = kind == "hand_cart" or one["stage"] == "settlement"
-            add(one["id"], horse if kind == "mount" else lambda n, by=pushed: cart(n, by))
-        elif kind not in MOVING:
+            piece = {"mount": horse, "rail": wagon, "boat": barge}.get(kind)
+            add(one["id"], piece or (lambda n, by=pushed: cart(n, by)))
+        else:
             what = kind if kind in ("gearbox", "pump", "pipe_cross") else "crossing"
             drawn = first.setdefault(what, one["id"])
             if drawn == one["id"]:

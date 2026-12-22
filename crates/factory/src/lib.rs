@@ -37,6 +37,7 @@ mod look;
 mod node;
 mod pipes;
 mod power;
+mod share;
 mod site;
 mod slab;
 mod state;
@@ -80,6 +81,9 @@ pub struct View {
     pub recipe: Option<RecipeId>,
     pub on: bool,
     pub state: State,
+    /// What it waits for, what there is no room for, or what no exit is for: the first one if
+    /// there are several. Set with `WaitsForInput`, `OutputFull` and `NoExit` only.
+    pub about: Option<ItemId>,
     /// Everything inside, without what is being worked on.
     pub inside: Vec<Stack>,
     /// 0 to 1000; `None` when it isn't working.
@@ -108,6 +112,19 @@ pub struct BeltView {
     /// From the end to the start: item, ticks travelled so far, and ticks travelled one
     /// tick later if nothing leaves the belt until then.
     pub items: Vec<(ItemId, u32, u32)>,
+}
+
+/// The power network of a machine, in watts.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Power {
+    /// What its generators can give now: those that are switched on and have fuel.
+    pub supply: u64,
+    /// What the machines ask for that are at work now. If it is more than `supply`, all of them
+    /// slow down; behind a broken pin it is what they would ask for.
+    pub demand: u64,
+    /// If all its machines worked at once, each at the speed that is set. Also those that are
+    /// switched off or have no recipe.
+    pub most: u64,
 }
 
 /// What a pipe and all that hangs together with it does, to draw it.
@@ -189,6 +206,21 @@ impl Factory {
 
     pub fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         self.site_of(entity)?.view(content, entity)
+    }
+
+    /// How much of the last minute (60 to 70 seconds) a crafter or extractor has worked, in
+    /// percent, at whatever speed. A new recipe and loading start it anew, so it is the same on
+    /// the server and in a mirror only if both have run for that long: it is for showing, and
+    /// nothing may be decided by it. `None` without a recipe, before the first tick, and for
+    /// everything else.
+    pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        self.site_of(entity)?.worked(entity)
+    }
+
+    /// The power network that a machine or gearbox hangs on. `None` without one. Walks through
+    /// the whole network, so it is for one window and not for all machines in sight.
+    pub fn power(&self, entity: EntityId) -> Option<Power> {
+        self.site_of(entity)?.power(entity)
     }
 
     /// Looks at many things of one site at once: `each` gets every machine, junction and belt

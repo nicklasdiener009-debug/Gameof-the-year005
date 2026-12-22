@@ -3,6 +3,7 @@
 use crate::belt::Belt;
 use crate::clock::{Clock, NEVER};
 use crate::power::Pin;
+use crate::share::Share;
 use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
@@ -176,6 +177,9 @@ impl Part {
         }
         self
     }
+    fn has_room(&self) -> bool {
+        u64::from(self.have) + u64::from(self.per) <= u64::from(self.limit)
+    }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
         self.have < self.per.saturating_mul(2)
@@ -248,6 +252,7 @@ pub struct Works {
     pub speed: u8,
     pub job: Job,
     pub run: Run,
+    pub share: Share,
 }
 
 /// What a machine that draws `watts` at 100% draws at another speed, rounded up. Between
@@ -496,10 +501,23 @@ impl Works {
         }
     }
     pub fn supplied(&self) -> bool {
-        self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
+        self.work > 0 && self.missing().is_none()
     }
     pub fn has_room(&self) -> bool {
-        self.outputs.iter().all(|p| u64::from(p.have) + u64::from(p.per) <= u64::from(p.limit))
+        self.too_much().is_none()
+    }
+
+    /// The first thing that is missing for the next run.
+    pub fn missing(&self) -> Option<ItemId> {
+        self.inputs.iter().find(|p| p.have < p.per).map(|p| p.item)
+    }
+    /// The first product that has no room.
+    pub fn too_much(&self) -> Option<ItemId> {
+        self.outputs.iter().find(|p| !p.has_room()).map(|p| p.item)
+    }
+    /// After every change of `job` or of the pace.
+    pub fn note(&mut self, now: u64) {
+        self.share.set(now, self.job == Job::Working && self.run.pace > 0);
     }
 
     fn act(&mut self, may_start: bool, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
@@ -535,6 +553,7 @@ impl Works {
             self.run.start(now, self.work.saturating_sub(extra).max(1));
             self.job = Job::Working;
         }
+        self.note(now);
 
         let inputs = &mut self.inputs;
         floor.collect(ins, |item| match inputs.iter_mut().find(|p| p.item == item) {
