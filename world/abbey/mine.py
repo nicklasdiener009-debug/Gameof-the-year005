@@ -1,6 +1,7 @@
 """Concept pieces of the drowned salt mine (docs/plan/world-art/expeditions): what stands above its twelve adits and
 in its galleries. The stopped clock is here too: the winding wheel over the shaft is a clock's great wheel."""
 import math
+import random
 
 from church import cog
 from kit import box, beam, lathe, mark, pi, placed, turned
@@ -9,6 +10,25 @@ from stage import piece
 from village import barrel, blob, round_, spar
 
 DARK, PALE = "oak_dark", "oak"
+
+
+def crystals(at, level, seed, size=1.0):
+    """A cluster of six-sided salt crystals."""
+    d = random.Random(seed)
+    for _ in range((9, 5, 2, 0)[level]):
+        r, h = d.uniform(.05, .13) * size, d.uniform(.25, .75) * size
+        lathe("salt", [(r, -.1), (r * .9, h * .75), (0, h)], (at[0] + d.uniform(-.25, .25) * size, at[1] + d.uniform(-.25, .25) * size, at[2]),
+              turned(d.uniform(-.6, .6), d.uniform(-.6, .6), d.random() * 6), sides=6 if level < 2 else 4)
+
+
+def crag(surface, middle, size, level, seed):
+    """Rock built of tilted beds that stick out unevenly."""
+    d = random.Random(seed)
+    n = (7, 6, 3, 1)[level]
+    for k in range(n):
+        z = middle[2] - size[2] / 2 + size[2] * (k + .5) / n
+        blob(surface, (size[0] * d.uniform(.8, 1.05), size[1] * d.uniform(.75, 1.05), size[2] / n * 1.5), (middle[0] + d.uniform(-.12, .12), middle[1] + d.uniform(-.1, .1), z),
+             turned(d.uniform(-.07, .07), d.uniform(-.07, .07), d.uniform(-.2, .2)), level, square=.45, rough=.13, sides=((18, 7), (12, 5), (8, 4), (6, 3))[level])
 
 
 @piece(tris=(9000, 3000, 500, 60))
@@ -81,10 +101,10 @@ def winch_house(level):
 def adit(level):
     """One of the twelve ways in: a timbered mouth 2.6 m wide in a rock face, a bell and an amber lamp, a rail out."""
     for s in (-1, 1):
-        blob("rubble", (2.6, 2.6, 4.2), (s * 2.5, .9, 1.2), None, level, square=.6, rough=.16, sides=((18, 12), (12, 8), (8, 5), (6, 3))[level])
+        crag("rock", (s * 2.5, .9, 1.5), (2.4, 2.6, 3.6), level, 3 + s)
         for y in (0, .9, 1.8):
             spar(DARK, (s * 1.3, y, 0), (s * 1.12, y, 2.7), .24, .26, level, .02)
-    blob("rubble", (6.4, 3.0, 2.2), (0, 1.3, 3.9), None, level, square=.6, rough=.16, sides=((20, 12), (12, 8), (8, 5), (6, 3))[level])
+    crag("rock", (0, 1.3, 4.1), (6.4, 3.0, 2.2), level, 9)
     for y in (0, .9, 1.8):
         spar(DARK, (-1.45, y, 2.82), (1.45, y, 2.82), .26, .28, level, .02)
     face("oak_dark", (-1.2, 2.3, 0), (1.2, 2.3, 0), (1.2, 2.3, 2.7), (-1.2, 2.3, 2.7))
@@ -99,15 +119,17 @@ def adit(level):
     lantern((-1.05, -.02, 2.25), min(level, 1) if level < 2 else 2)
 
 
-@piece(tris=(3000, 900, 120, 24))
+@piece(tris=(9000, 3000, 500, 60))
 def gallery_set(level):
     """One 3 m length of a salt gallery, 3.4 m wide: timber frames, pale salt walls, a plank walk over the brine."""
     for s in (-1, 1):
-        blob("lime", (1.0, 3.3, 3.2), (s * 2.2, 0, 1.4), None, level, square=.7, rough=.1, sides=((14, 10), (10, 6), (6, 4), (6, 3))[level])
+        crag("salt", (s * 2.2, 0, 1.4), (1.1, 3.4, 3.2), level, 17 + s)
+        crystals((s * 1.65, .2 * s, .0), level, 5 + s), crystals((s * 1.75, -1.0 * s, .1), level, 8 + s, .7)
         for y in (-1.4, 1.4):
             spar(DARK, (s * 1.68, y, -.3), (s * 1.5, y, 2.6), .22, .24, level, .02)
             if level < 2:
                 spar(DARK, (s * 1.55, y, 1.95), (s * .9, y, 2.66), .12, .14, level)
+    crag("salt", (0, 0, 3.35), (4.6, 3.4, .8), level, 23)
     for y in (-1.4, 1.4):
         spar(DARK, (-1.85, y, 2.72), (1.85, y, 2.72), .26, .26, level, .02)
     for k in range(4 if level < 2 else 0):

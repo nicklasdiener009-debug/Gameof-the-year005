@@ -157,6 +157,21 @@ def thatch(name, metres, seed):
     save(name, colour, blur(h, .8), np.full((N, N, 3), (.5, .5, 1), "f4"), 0, metres, np.full((N, N), .93, "f4"))
 
 
+def strata(name, metres, tint, bands, rough, seed):
+    """Bare rock in beds: ledges that run level, each bed its own tone, no joints."""
+    y = 1 - np.mgrid[0:N, 0:N][0].astype("f4") / N
+    warp = (noise(5, seed) - .5) * .12 + (noise(23, seed + 1) - .5) * .03
+    at = ((y + warp) % 1) * bands
+    bed, part = at.astype(int) % bands, at % 1
+    own = np.random.default_rng(seed).normal(0, 1, (bands, 1))[bed] * np.array([.16, .14, .12])
+    c, n = linear(scan("stone_cut_colour")), scan("stone_cut_normal")
+    colour = c * np.array(tint) * (1 + own) * (.7 + .6 * noise(8, seed + 2))[..., None]
+    crack = np.clip(1 - np.abs(noise(14, seed + 3) - .5) * 70, 0, 1) * np.clip((noise(11, seed + 7) - .45) * 4, 0, 1)
+    colour *= (1 - .25 * crack)[..., None]
+    h = .05 * np.sqrt(part) + .07 * noise(9, seed + 4) + .025 * noise(40, seed + 5) - .02 * crack
+    save(name, colour, blur(h, 1.5), n, 1.0, metres, rough + .2 * noise(60, seed + 6))
+
+
 # name: (metres of the picture, made of, how)
 MADE = {
     "ashlar": (3.2, ["stone_cut", "lime"], lambda n, m: masonry(n, m, 10, (.13, .30), .006, .010, .13, (.76, .78, .76), .10, 11, .0015, moss=.35)),
@@ -165,6 +180,8 @@ MADE = {
     "slate_laid": (2.0, ["slate"], lambda n, m: roof(n, "slate", 1.1, m, 10, 10, .012, .14, (1.05, .98, .90), .0, 14, moss=.45)),
     "shingle_old": (2.0, ["oak_dark"], lambda n, m: roof(n, "oak_dark", 1.1, m, 8, 14, .016, .16, (1.25, 1.35, 1.40), .0, 15, moss=.6)),
     "thatch": (2.4, [], lambda n, m: thatch(n, m, 16)),
+    "rock": (3.2, ["stone_cut"], lambda n, m: strata(n, m, (.42, .39, .35), 7, .68, 31)),
+    "salt": (3.2, ["stone_cut"], lambda n, m: strata(n, m, (2.3, 2.0, 1.9), 11, .26, 41)),
 }
 
 

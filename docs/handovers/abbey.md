@@ -10,8 +10,12 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **Full and alive.** `dressing.py` lays flat litter, cold camps, dry vines, banners, hanging chains, candles and crows over every building. It still reads empty: waist-high clutter needs boxes from the plan (the terrain thread was asked).
 
-**Direction now.** The person wants concepts (designs, rough models, pictures) and nothing finished for Unreal yet. Extraction maps grow to about 2 x 2 km: keep the buildings, lay out nothing further on the 600 m map until the new plan of "Plan the world map and look" is there. Progress page: `corner/460`-`479` (471 onwards free).
+**Direction now.** The person wants concepts (designs, rough models, pictures) and nothing finished for Unreal yet. Extraction maps grow to about 2 x 2 km: keep the buildings, lay out nothing further on the 600 m map until the new plan of "Plan the world map and look" is there. Progress page: `corner/460`-`479` (476 onwards free).
 
 **Also concepts (no Unreal).** `clutter.py`: six cover sets for any extraction map, each filling one plan box (size in its first line). `mine.py`: the drowned salt mine's headframe, winch house, adit, gallery length and brine wheel. Picture them with `python look.py pieces OUT.jpg <names>`. Neither is placed on a map yet.
+
+**King's Road concepts.** `road.py`: guard wagon, inn, toll bridge with the keeper's hut. The salt mine now uses the laid surfaces `rock` and `salt` (run `surfaces.py FOLDER rock salt`).
+
+**From the terrain thread.** It moved the stairs off the west doors, added a fountain pillar, stall posts and cover clutter; all of that is held, not merged (patches and map files in the project files, `terrain/maps/abbey/held/`), because the layout waits for the 2 km plan. The abbey there is the centre district, about 340 m across, open on all four sides.
 
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
