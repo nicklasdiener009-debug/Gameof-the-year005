@@ -218,6 +218,7 @@ impl Play {
             self.crash_somebody();
         }
         self.in_rounds();
+        self.compare();
         self.send();
         self.deliver();
     }
@@ -353,6 +354,23 @@ impl Play {
             }
             if flush {
                 home.flush();
+            }
+        }
+    }
+
+    /// What a round holds back for a trip belongs to that trip in the ledger too.
+    fn compare(&self) {
+        let book = self.ledger.as_ref().unwrap().book();
+        for host in self.hosts.values().map(|h| &h.disk).filter(|h| h.round.to_ask().is_none()) {
+            let mut held: BTreeMap<(TripId, ItemId), u64> = BTreeMap::new();
+            for (_, pile) in host.round.piles() {
+                if let Some(of) = pile.of.filter(|of| host.round.to_settle().all(|(t, _)| t != *of)) {
+                    *held.entry((of, pile.item)).or_default() += u64::from(pile.amount);
+                }
+            }
+            for ((trip, item), n) in held {
+                let owns = self.know.numbered(&book.line(trip).unwrap().owns).find(|(i, _)| *i == item);
+                assert!(owns.is_some_and(|(_, m)| n <= m), "{trip:?} has {n} lying there and owns {owns:?}");
             }
         }
     }
@@ -501,7 +519,8 @@ impl Play {
                 break;
             }
         }
-        assert_eq!(self.hosts.len(), 0, "every round can end");
+        let stuck: Vec<_> = self.hosts.iter().map(|(id, h)| (id, h.disk.now, h.disk.since, &h.disk.round)).collect();
+        assert!(stuck.is_empty(), "every round can end: {stuck:?}");
         for home in self.homes.values_mut() {
             home.flush();
             assert!((1..=PLAYERS).all(|p| home.disk.trips.away(PlayerId(p)).is_none()), "everybody comes home");
@@ -546,7 +565,7 @@ impl Host {
         let arrival = Arrival { trip: line.trip, player, goods: goods.clone() };
         match self.round.arrive(&know.rules, self.now, &[arrival]) {
             Ok(()) => drop(self.bags.0.insert(player, goods)),
-            Err(ff_api::Refusal::Busy {}) => {}
+            // Changes nothing for a trip that came in before.
             Err(_) => drop(self.round.turn_away(line.trip)),
         }
     }

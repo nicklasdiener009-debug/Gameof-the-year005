@@ -63,6 +63,8 @@ impl Round {
     }
 
     /// A group comes in, all of it or nobody. The world puts the goods into the bags.
+    /// After a refusal the world calls `turn_away` for each of these trips, whatever the reason:
+    /// it does nothing to one that came in before, and any other would wait for ever.
     pub fn arrive(&mut self, rules: &Rules, now: u64, group: &[Arrival]) -> Result<(), Refusal> {
         if now >= self.ends || now > self.began.saturating_add(rules.arrive) {
             return Err(Refusal::NotPossibleHere {});
