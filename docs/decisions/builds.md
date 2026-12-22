@@ -13,3 +13,5 @@
 **2026-12-22, a pull request runs only the steps that its files can affect** (`AFFECTS` in `tools/ci/check.py`). Only places that no other step reads are listed there, any other place means everything, and a test looks for Rust that reads a file from a listed place. Main and the night always run everything, so a mistake in that list shows within minutes of the merge.
 
 **2026-12-22, numbers that must be unique are handed out**, not chosen: doors and pipes both had protocol 3. A gap in the numbers does no harm.
+
+**2026-12-22, assets under the MIT licence are allowed** when `assets.json` names the file with the whole licence text (`notice`). It lets us share and sell, as long as that text goes along, so the game has to show it too.
