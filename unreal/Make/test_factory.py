@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -298,6 +299,20 @@ class StandIns(unittest.TestCase):
         shut, opened = zip(*leaf("portcullis"))
         self.assertGreater(min(p[2] for p in opened), 2.6)
         self.assertLess(min(p[2] for p in shut), 0.1)
+
+    def test_parts_are_seen_in_their_states(self):
+        states = ["ready", "ringing", "cut"]
+        self.assertEqual(bake.seen({}, states), 0)
+        self.assertEqual(bake.seen({"state": "ready cut"}, states), 32 * 0b101)
+        self.assertEqual(bake.seen({"state": "ringing", "runs": "state", "once": True}, states), 64 + bake.BY_STATE + bake.ONCE)
+        with self.assertRaises(ValueError):
+            bake.seen({"state": "flying"}, states)
+        # The largest sum still has room for the phase, as the engine keeps it.
+        most = bake.seen({"state": "a b c d e f g h", "runs": "state", "once": True}, list("abcdefgh")) + bake.CLIMB + 0.99
+        self.assertAlmostEqual(struct.unpack("f", struct.pack("f", most))[0] % 1.0, 0.99, 2)
+        # A table that runs with the state counts its rounds a second, others the turns of the shaft for one.
+        table = {"motion": "table", "row": 0}
+        self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
 
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):

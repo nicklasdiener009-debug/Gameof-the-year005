@@ -20,17 +20,35 @@ bool bBelt = What > 0.5 && !bMover;
 float3 To = P;
 float3 Pivot = float3(A.x, A.y, B.x) * 100.0;
 float3 Axis = float3(C.x, C.y, D.x);
-int Kind = (int)floor(B.y + 0.0005);
-float Ahead = max(0.0, B.y - Kind);
+int Code = (int)floor(B.y + 0.0005);
+int Kind = Code & 31;
+float Ahead = max(0.0, B.y - Code);
+// Seconds since the state began. -1 is so long ago that everything has come to its end.
+float Since = I.w < 0.0 ? 2048.0 + Time : fmod(Time - I.w + 4096.0, 4096.0);
+int Among = (Code >> 5) & 255;
+if (Among != 0 && !bBelt && !bMover)
+{
+    // States of its own are 4 and more; without one a thing shows its usual state, the first.
+    int Now = (int)round(max(I.z, 4.0)) - 4;
+    if (((Among >> Now) & 1) == 0)
+    {
+        return Pivot;
+    }
+}
 float Cycle = frac(I.x + I.y * Time);
 float Awake = 1.0;
 if (!bBelt && !bMover)
 {
     // Down like something heavy that comes to rest, up like something that is wound.
-    float Since = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
-    Awake = I.z > 0.5 ? exp(-1.6 * Since) * (1.0 + 1.6 * Since) : smoothstep(0.0, 1.8, Since);
+    Awake = I.z > 3.5 ? 1.0 : I.z > 0.5 ? exp(-1.6 * Since) * (1.0 + 1.6 * Since) : smoothstep(0.0, 1.8, Since);
 }
 float Turns = 24.0 * Cycle * D.y;
+if ((Code & 8192) != 0)
+{
+    Turns = Since * D.y;
+    // The last of the 1024 steps of a table.
+    Turns = (Code & 16384) != 0 ? min(Turns, 1023.0 / 1024.0) : Turns;
+}
 // Between rest and its highest point: raised slowly, it falls by its own weight, and lies still for
 // a moment.
 float Moment = frac(Turns + Ahead);
@@ -55,12 +73,12 @@ else if (Kind == 4)
 }
 else if (Kind == 10 || Kind == 11)
 {
-    // A leaf. I.z is 4 when it stands open and 5 when it is shut; what has no door says something else.
-    float Went = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
+    // A leaf. I.z is 4 when it stands open, 5 when it is shut and more when it is held up otherwise, such as
+    // wedged. What has no door says something else.
     // Heavy: slow to begin. A gate is wound up and falls by its own weight.
-    float Way = Kind == 10 ? smoothstep(0.0, 1.0, pow(saturate(Went / 0.45), 1.3)) : saturate(Went / 1.1);
-    float Down = saturate(Went / 0.7);
-    float Opened = I.z > 4.5 ? 1.0 - (Kind == 10 ? Way : Down * Down) : I.z > 3.5 ? smoothstep(0.0, 1.0, Way) : 0.0;
+    float Way = Kind == 10 ? smoothstep(0.0, 1.0, pow(saturate(Since / 0.45), 1.3)) : saturate(Since / 1.1);
+    float Down = saturate(Since / 0.7);
+    float Opened = I.z > 5.5 ? 0.0 : I.z > 4.5 ? 1.0 - (Kind == 10 ? Way : Down * Down) : I.z > 3.5 ? smoothstep(0.0, 1.0, Way) : 0.0;
     Reach = max(length(Axis), 0.0001);
     Angle = Reach * Opened;
     if (Kind == 11)
