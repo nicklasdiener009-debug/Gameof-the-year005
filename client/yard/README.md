@@ -18,11 +18,11 @@ Build it once, and again after a change in `make/` (needs numpy, scipy and Pillo
 
 ## The fixed walk
 
-`res://game/walk.tscn` moves the eyes along the same path of 12 seconds and quits. It counts
+`res://game/walk.tscn` moves the eyes along the same path of 30 seconds, past the first line, and quits. It counts
 frames, not time. Made for Forward+; without a graphics card use Mesa's lavapipe:
 
     export VK_ICD_FILENAMES=<path>/lvp_icd.json
     xvfb-run -s "-screen 0 1280x720x24" godot --path client --audio-driver Dummy \
         --resolution 960x540 --fixed-fps 24 --write-movie walk.avi res://game/walk.tscn
 
-With `-- --pictures=FOLDER` and no `--write-movie` it saves seven fixed moments, in about a minute.
+With `-- --pictures=FOLDER` and no `--write-movie` it saves eight fixed moments.

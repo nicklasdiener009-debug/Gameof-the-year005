@@ -1,0 +1,9 @@
+{
+	"about": "Sun, sky and air of a late afternoon. Angles in degrees: height above the horizon, and where the sun stands, clockwise from north.",
+	"sun": { "height": 13, "from": 235, "colour": [1.0, 0.70, 0.44], "lux": 9 },
+	"sky_light": 1.0,
+	"fog": { "colour": [0.40, 0.36, 0.42], "density": 0.012, "falloff": 0.12 },
+	"exposure": 1.0,
+	"bloom": 0.5,
+	"vignette": 0.35
+}

@@ -1,5 +1,5 @@
 use crate::{body, Local, Shape};
-use ff_api::{Box3, BuildKind, PlayerCommand, PortRef, Refusal, Solids};
+use ff_api::{Box3, BuildKind, EntityId, PlayerCommand, PortRef, Refusal, Solids};
 use ff_base::Pos;
 use ff_content::{Amounts, Content, Flow, Port, PortKind, TransportKind};
 
@@ -95,6 +95,13 @@ impl Solids for Local {
 }
 
 impl Local {
+    pub(crate) fn ports_of(&self, entity: EntityId) -> &[Port] {
+        match self.built.get(&entity) {
+            Some(Shape::Block { kind, .. }) => ports(&self.content, kind),
+            _ => &[],
+        }
+    }
+
     fn port(&self, port: PortRef) -> Result<Port, Refusal> {
         let Some(Shape::Block { kind, pos, turn }) = self.built.get(&port.entity) else {
             return Err(Refusal::NoSuchThing {});
@@ -177,23 +184,35 @@ impl Local {
         Ok((shape, cost))
     }
 
-    /// Nothing solid and no land in the way of a piece of line, looked at every 25 cm.
+    /// Nothing solid and no land in the way of a piece of line.
     fn free(&self, a: Pos, b: Pos) -> Result<(), Refusal> {
-        let parts = (a.distance(b) / 250).max(1) as i32;
-        for i in 0..=parts {
-            let at = |p: i32, q: i32| p + ((i64::from(q) - i64::from(p)) * i64::from(i) / i64::from(parts)) as i32;
-            let p = Pos::new(at(a.x, b.x), at(a.y, b.y), at(a.z, b.z));
-            let mut hit = self.land.height(p.x, p.z) > p.y;
-            let spot = Box3 { low: p.plus(Pos::new(-100, 0, -100)), high: p.plus(Pos::new(100, 300, 100)) };
-            let inside = |b: &Box3| {
-                // Ports lie in the side of their machine: only deeper than that counts.
-                spot.low.x > b.low.x && spot.high.x < b.high.x && spot.low.z > b.low.z && spot.high.z < b.high.z
-            };
-            self.solids(&spot, &mut |b| hit |= inside(b));
-            if hit {
-                return Err(Refusal::Blocked {});
-            }
+        let long = a.distance(b);
+        let at = |i: i32, parts: i32| {
+            let part = |p: i32, q: i32| p + ((i64::from(q) - i64::from(p)) * i64::from(i) / i64::from(parts)) as i32;
+            Pos::new(part(a.x, b.x), part(a.y, b.y), part(a.z, b.z))
+        };
+        let parts = (long / 250).max(1) as i32;
+        let mut hit = (0..=parts).map(|i| at(i, parts)).any(|p| self.land.height(p.x, p.z) > p.y);
+        let around = Box3 {
+            low: Pos::new(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)),
+            high: Pos::new(a.x.max(b.x), a.y.max(b.y) + 300, a.z.max(b.z)),
+        };
+        // Ports lie in the side of their machine: only deeper than 4 cm counts. The thinnest
+        // wall is 20 cm, so steps of 5 cm can't jump over one.
+        let deep = |p: Pos, b: &Box3| {
+            p.x > b.low.x + 40
+                && p.x < b.high.x - 40
+                && p.z > b.low.z + 40
+                && p.z < b.high.z - 40
+                && p.y + 300 > b.low.y
+                && p.y < b.high.y
+        };
+        let fine = (long / 50).max(1) as i32;
+        self.solids(&around, &mut |solid| hit |= (0..=fine).any(|i| deep(at(i, fine), solid)));
+        if hit {
+            Err(Refusal::Blocked {})
+        } else {
+            Ok(())
         }
-        Ok(())
     }
 }
