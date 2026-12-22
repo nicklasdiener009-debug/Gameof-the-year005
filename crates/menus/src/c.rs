@@ -6,7 +6,8 @@
 
 use crate::{Door, Menus, Painted, Play, Screen, Want};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, TextureId};
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -150,6 +151,9 @@ pub struct FfmMenus {
     pixels: f32,
     with: Modifiers,
     kept: Kept,
+    /// What the engine hasn't been told yet, and the last it was told.
+    news: VecDeque<CString>,
+    told: CString,
     /// A mistake inside happened: from then on nothing is drawn, and the game goes on.
     broken: bool,
 }
@@ -205,6 +209,8 @@ fn start(version: u32, door: impl FnOnce() -> Option<Box<dyn Door>>) -> *mut Ffm
             pixels: 1.0,
             with: Modifiers::NONE,
             kept: Kept::default(),
+            news: VecDeque::new(),
+            told: CString::default(),
             broken: false,
         })
     }));
@@ -451,7 +457,54 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
             m.pixels = painted.pixels;
             let wants = m.menus.wants();
             m.kept = Kept::default();
-            m.kept.keep(painted, wants, m.menus.is_open())
+            let mut holds = vec![];
+            for want in wants {
+                match want {
+                    Want::Hold { kind, id } => holds.push([kind, id]),
+                    Want::Set { what, to } => m.tell(&json!({"set": what, "to": to})),
+                    Want::Leave => m.tell(&json!({"leave": true})),
+                }
+            }
+            m.kept.keep(painted, holds, m.menus.is_open())
+        })
+    }
+}
+
+impl FfmMenus {
+    fn tell(&mut self, news: &Value) {
+        self.news.extend(CString::new(news.to_string()));
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_settings(menus: *mut FfmMenus, settings: *const c_char) -> u32 {
+    unsafe {
+        with(menus, 0, |m| {
+            let given = read(settings).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
+            let (Some(values), Some(keys)) = (given["values"].as_object(), given["keys"].as_object()) else {
+                return 0;
+            };
+            m.menus.settings = values.clone();
+            let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+            m.menus.play.keys = keys.iter().map(|(action, key)| (action.clone(), text(key))).collect();
+            1
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_news(menus: *mut FfmMenus) -> *const c_char {
+    unsafe {
+        with(menus, null(), |m| match m.news.pop_front() {
+            Some(news) => {
+                m.told = news;
+                m.told.as_ptr()
+            }
+            None => null(),
         })
     }
 }
@@ -465,7 +518,7 @@ fn number(id: TextureId) -> u64 {
 }
 
 impl Kept {
-    fn keep(&mut self, mut painted: Painted, wants: Vec<Want>, open: bool) -> *const FfmPicture {
+    fn keep(&mut self, mut painted: Painted, holds: Vec<[String; 2]>, open: bool) -> *const FfmPicture {
         let pixels = painted.pixels;
         for (id, changes) in &painted.textures.set {
             for change in changes {
@@ -517,8 +570,8 @@ impl Kept {
             self.vertices.push(vertices);
             self.indices.push(mesh.indices);
         }
-        for Want::Hold { kind, id } in wants {
-            let [kind, id] = [kind, id].map(|t| CString::new(t).unwrap_or_default());
+        for hold in holds {
+            let [kind, id] = hold.map(|t| CString::new(t).unwrap_or_default());
             self.holds.push(FfmHold { kind: kind.as_ptr(), id: id.as_ptr() });
             self.texts.extend([kind, id]);
         }

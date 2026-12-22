@@ -1,0 +1,78 @@
+{
+ "about": "Colours of the land. Each kind of ground (order of crates/terrain/PACK.md) has a dark and a light tone, written as on the web; 'marks' says which brush: soft, blades or slabs, and 'size' how many metres one picture of it covers. A region changes what is named and leaves the rest. leaf: how the colour of broad leaves is multiplied; fir and grass likewise. snow: how much of the open land lies under it. tar: how much the water has turned to tar.",
+ "ground": {
+  "grass":     {"dark": "#363C20", "light": "#5A6136", "marks": "blades", "size": 3.6},
+  "forest":    {"dark": "#2C2219", "light": "#4E3C29", "marks": "blades", "size": 3.0},
+  "heath":     {"dark": "#423B22", "light": "#6B633C", "marks": "blades", "size": 3.6},
+  "rock":      {"dark": "#3F3F43", "light": "#7C7A78", "marks": "slabs", "size": 5.0},
+  "sand":      {"dark": "#665538", "light": "#94805C", "marks": "soft", "size": 4.6},
+  "road":      {"dark": "#382C22", "light": "#5E4D3B", "marks": "soft", "size": 3.4},
+  "bed":       {"dark": "#1E201D", "light": "#40423D", "marks": "slabs", "size": 1.8},
+  "marsh":     {"dark": "#1C1B14", "light": "#3A3824", "marks": "soft", "size": 3.8},
+  "flowers":   {"dark": "#3A4122", "light": "#636A3B", "marks": "blades", "size": 3.6},
+  "pale_rock": {"dark": "#6B675C", "light": "#A8A18E", "marks": "slabs", "size": 5.0},
+  "red_rock":  {"dark": "#40281F", "light": "#75493A", "marks": "slabs", "size": 5.0},
+  "snow":      {"dark": "#8E9BB0", "light": "#D5DEE8", "marks": "soft", "size": 5.5}
+ },
+ "cliff": {"dark": "#38383D", "light": "#7C7A78"},
+ "regions": {
+  "iron_hills": {
+   "ground": {
+    "grass": {"dark": "#3B4038", "light": "#6A6E60"},
+    "forest": {"dark": "#2A2826", "light": "#4A443F"},
+    "heath": {"dark": "#3E3B36", "light": "#6B675C"},
+    "rock": {"dark": "#2E333B", "light": "#5C6672"},
+    "flowers": {"dark": "#3B4038", "light": "#6A6E60"}
+   },
+   "cliff": {"dark": "#2A2E36", "light": "#5C6672"},
+   "leaf": [0.72, 0.60, 0.55], "fir": [0.85, 0.95, 1.10], "grass": [0.95, 0.92, 0.95], "snow": 0.85, "tar": 0.0
+  },
+  "stonevale": {
+   "ground": {
+    "grass": {"dark": "#3C4630", "light": "#6B7752"},
+    "forest": {"dark": "#343022", "light": "#5C5538"},
+    "heath": {"dark": "#4C4E30", "light": "#7C7E54"},
+    "rock": {"dark": "#6E6A5E", "light": "#B8B09C"},
+    "road": {"dark": "#4E4638", "light": "#7E735E"},
+    "pale_rock": {"dark": "#8A8474", "light": "#D8CFBB"}
+   },
+   "cliff": {"dark": "#6E6A5E", "light": "#C6BEAA"},
+   "leaf": [1.45, 0.92, 1.55], "fir": [1.10, 1.15, 0.95], "grass": [0.95, 1.18, 0.95], "snow": 0.0, "tar": 0.0
+  },
+  "dyers_meadow": {
+   "ground": {
+    "grass": {"dark": "#3C3D22", "light": "#67663C"},
+    "flowers": {"dark": "#4A3A26", "light": "#86643A"},
+    "heath": {"dark": "#55482A", "light": "#8C7844"},
+    "forest": {"dark": "#2E2A18", "light": "#544A2A"}
+   },
+   "cliff": {"dark": "#463A32", "light": "#8A7462"},
+   "leaf": [1.0, 1.12, 0.80], "fir": [1.0, 1.0, 0.85], "grass": [1.25, 1.10, 0.75], "snow": 0.0, "tar": 0.0
+  },
+  "tar_marsh": {
+   "ground": {
+    "grass": {"dark": "#24251A", "light": "#454830"},
+    "forest": {"dark": "#1C1712", "light": "#3A2F28"},
+    "heath": {"dark": "#2A2519", "light": "#4E4630"},
+    "marsh": {"dark": "#0F0E0B", "light": "#2B271B"},
+    "bed": {"dark": "#0B0A09", "light": "#1B1815"},
+    "road": {"dark": "#241D17", "light": "#453930"},
+    "sand": {"dark": "#2E271D", "light": "#544836"}
+   },
+   "cliff": {"dark": "#1D1A19", "light": "#453E3A"},
+   "leaf": [0.62, 0.55, 0.42], "fir": [0.75, 0.72, 0.62], "grass": [0.78, 0.74, 0.58], "snow": 0.0, "tar": 0.95
+  },
+  "greatwood": {
+   "ground": {
+    "grass": {"dark": "#3A3A1E", "light": "#665C32"},
+    "forest": {"dark": "#33231A", "light": "#66452C"},
+    "heath": {"dark": "#46351D", "light": "#7A5C30"},
+    "road": {"dark": "#35281C", "light": "#5C4631"}
+   },
+   "cliff": {"dark": "#33322F", "light": "#6E6A62"},
+   "leaf": [2.10, 0.95, 0.42], "fir": [0.95, 0.95, 0.85], "grass": [1.15, 0.92, 0.62], "snow": 0.0, "tar": 0.0
+  }
+ },
+ "yard": {"about": "Nothing grows inside bare, short grass inside mown. Metres from the middle of the map: north from, east from, north to, east to.",
+          "bare": [2027.0, 1755.6, 2056.0, 1784.1], "mown": [2006.0, 1737.0, 2064.0, 1801.0]}
+}

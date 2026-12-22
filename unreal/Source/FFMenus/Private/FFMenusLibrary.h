@@ -1,0 +1,32 @@
+#pragma once
+#include "CoreMinimal.h"
+
+THIRD_PARTY_INCLUDES_START
+#include "ff_menus.h"
+THIRD_PARTY_INCLUDES_END
+
+DECLARE_LOG_CATEGORY_EXTERN(LogFFMenus, Log, All);
+
+// Every function of ff_menus.h that is used here.
+#define FFM_FUNCTIONS(F) \
+	F(version) F(open) F(open_sample) F(close) F(show) F(hide) F(refuse) F(play) \
+	F(mouse) F(mouse_gone) F(button) F(wheel) F(key) F(text) F(frame)
+
+/// The library of crates/menus, loaded while running.
+struct FFFMenusLibrary
+{
+#define FFM_DECLARE(Name) decltype(&::ffm_##Name) Name = nullptr;
+	FFM_FUNCTIONS(FFM_DECLARE)
+#undef FFM_DECLARE
+
+	FFFMenusLibrary() = default;
+	FFFMenusLibrary(const FFFMenusLibrary&) = delete;
+	FFFMenusLibrary& operator=(const FFFMenusLibrary&) = delete;
+	~FFFMenusLibrary();
+
+	/// Gives an empty text, or for a person to read what is wrong.
+	FString Load();
+
+private:
+	void* Handle = nullptr;
+};

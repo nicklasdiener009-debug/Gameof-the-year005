@@ -14,6 +14,6 @@
 
 **Open**
 - Alarms and the other defence tools: only their limit per site is here.
-- Stores outside a wall need a much smaller sack limit than stores behind one. The model counts on it, the crate has one limit for both.
+- The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
 - Fights: faked steady delay pays (60%), feints don't, and always striking from one side isn't punished.
 - Fights of several people and carried-over wounds are guesses in the raid model.

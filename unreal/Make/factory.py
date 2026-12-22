@@ -1,0 +1,367 @@
+"""Everything the factory is drawn with, in /Game/Made/Factory. Runs inside Unreal's editor.
+
+Meshes with four levels of detail, one material that also moves them, fire, smoke, and `Models`, the
+list that AFFFactory works with. `prepare.py` has put the models into Data/Made/models/factory.
+Written from the documentation of Unreal 5.9; not run in Unreal yet.
+"""
+import json
+import os
+import sys
+
+import unreal
+
+import common
+from common import ASSETS as files
+from common import MATERIALS as lib
+from common import MODELS, create, fail, fresh, link, picture, save, variant
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STYLE = os.path.join(HERE, "../../assets/style")
+sys.path[:0] = [os.path.join(HERE, "factory_parts"), STYLE]
+import nodes  # noqa: E402
+import unreal_style  # noqa: E402
+
+TO = "/Game/Made/Factory"
+FROM = os.path.join(MODELS, "factory")
+# How much of the picture's height a thing fills when the next level takes over.
+SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "belt": [1.0, 0.06, 0.02, 0.006], "good": [1.0, 0.03, 0.012, 0.005]}
+WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0}
+
+meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+
+
+def what_is(name):
+    return "good" if name.startswith("item_") else "belt" if name.startswith("belt_") and name[5:].isdigit() else "machine"
+
+
+# ---- materials
+
+
+class Graph:
+    """Puts the nodes of one material together, and stops at the first one that doesn't fit."""
+
+    def __init__(self, name):
+        self.owner = common.material(name, TO)
+        self.owner.set_editor_property("used_with_instanced_static_meshes", True)
+        self.row = 0
+
+    def node(self, kind, **values):
+        self.row += 1
+        made = lib.create_material_expression(
+            self.owner, getattr(unreal, "MaterialExpression" + kind), -300 * (self.row % 6 + 1), 120 * self.row)
+        for key, value in values.items():
+            made.set_editor_property(key, value)
+        return made
+
+    def link(self, source, to, pin):
+        """`source` is a node or a node and the name of its output; `pin` a name or a number."""
+        made, out = source if isinstance(source, tuple) else (source, "")
+        if isinstance(pin, int):
+            pin = str(lib.get_material_expression_input_names(to)[pin])
+        link(made, out, to, pin)
+
+    def end(self, source, at):
+        made, out = source if isinstance(source, tuple) else (source, "")
+        common.ends(made, out, at)
+
+    def custom(self, name, **sources):
+        """A node with our own code, see nodes.py."""
+        plan = nodes.NODES[name]
+        if set(sources) != set(plan["in"]):
+            fail(f"{name} needs {sorted(plan['in'])}")
+        return self.code(nodes.code(plan), sources, plan["out"], name)
+
+    def code(self, text, sources, outs=(), name=""):
+        types = unreal.CustomMaterialOutputType
+        sizes = {"float": types.CMOT_FLOAT1, "float2": types.CMOT_FLOAT2, "float3": types.CMOT_FLOAT3,
+                 "float4": types.CMOT_FLOAT4}
+        ins, more = [], []
+        for pin in sources:
+            one = unreal.CustomInput()
+            one.set_editor_property("input_name", pin)
+            ins.append(one)
+        for pin in outs:
+            one = unreal.CustomOutput()
+            one.set_editor_property("output_name", pin)
+            one.set_editor_property("output_type", sizes[outs[pin]])
+            more.append(one)
+        made = self.node("Custom", description=name, code=text, output_type=types.CMOT_FLOAT3, inputs=ins,
+                         additional_outputs=more)
+        for pin, source in sources.items():
+            self.link(source, made, pin)
+        return made
+
+    def between(self, source):
+        """Worked out per corner, and handed on to the pixels."""
+        made = self.node("VertexInterpolator")
+        self.link(source, made, 0)
+        return made
+
+    def both(self, one, other):
+        made = self.node("AppendVector")
+        self.link(one, made, 0)
+        self.link(other, made, 1)
+        return made
+
+    def numbers(self):
+        """The four numbers that every copy has."""
+        n = [self.node("PerInstanceCustomData", data_index=i, const_default_value=-1.0 if i == 3 else 0.0)
+             for i in range(4)]
+        return self.both(self.both(self.both(n[0], n[1]), n[2]), n[3])
+
+    def time(self, clock):
+        """The factory's clock. For the picture before this one it is the clock of that one, or
+        everything that moves would leave a smear."""
+        now, before = (self.node("CollectionParameter", collection=clock, parameter_name=n) for n in ("Time", "Before"))
+        made = self.node("PreviousFrameSwitch")
+        self.link(now, made, 0)
+        self.link(before, made, 1)
+        return made
+
+    def coordinate(self, number):
+        return self.node("TextureCoordinate", coordinate_index=number)
+
+    def scalar(self, name, value):
+        return self.node("ScalarParameter", parameter_name=name, default_value=value)
+
+    def picture(self, name, start, kind, at):
+        made = self.node("TextureSampleParameter2D", parameter_name=name, texture=start,
+                         sampler_type=getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_" + kind))
+        self.link(at, made, 0)
+        return made
+
+    def turn(self, vector, source, to):
+        made = self.node("Transform",
+                         transform_source_type=getattr(unreal.MaterialVectorCoordTransformSource, "TRANSFORMSOURCE_" + source),
+                         transform_type=getattr(unreal.MaterialVectorCoordTransform, "TRANSFORM_" + to))
+        self.link(vector, made, 0)
+        return made
+
+    def minus(self, one, other):
+        made = self.node("Subtract")
+        self.link(one, made, 0)
+        self.link(other, made, 1)
+        return made
+
+    def done(self):
+        lib.recompile_material(self.owner)
+        return self.owner
+
+
+def make_clock():
+    clock = create("Clock", TO, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    values = []
+    for name in ("Time", "Before"):
+        one = unreal.CollectionScalarParameter()
+        one.set_editor_property("parameter_name", name)
+        values.append(one)
+    clock.set_editor_property("scalar_parameters", values)
+    return clock
+
+
+def make_surface(clock, pictures):
+    """One material for machines, belts and goods: the painted look of the world, and movement."""
+    look = unreal_style.LOOKS["surface"]
+    g = Graph("M_Factory")
+    what, numbers, time = g.scalar("What", 0.0), g.numbers(), g.time(clock)
+
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
+                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    motion = g.custom("motion", P=place, A=g.coordinate(3), B=g.coordinate(4), C=g.coordinate(5), D=g.coordinate(6),
+                      I=numbers, Time=time, What=what)
+    g.end(g.turn(g.minus(motion, place), "INSTANCE", "WORLD"), "WORLD_POSITION_OFFSET")
+
+    slide = g.node("AppendVector")
+    g.link(g.between((motion, "Slide")), slide, 0)
+    g.link(g.node("Constant", r=0.0), slide, 1)
+    at = g.node("Add")
+    g.link(g.coordinate(0), at, 0)
+    g.link(slide, at, 1)
+    tone = g.picture("Tone", pictures["wood_a"], "COLOR", at)
+    bump = g.picture("Bump", pictures["wood_n"], "NORMAL", at)
+    orm = g.picture("ORM", pictures["wood_o"], "MASKS", at)
+    glow = g.picture("Glow", pictures["none"], "COLOR", at)
+
+    g.owner.set_editor_property("tangent_space_normal", False)
+    normal = g.custom("turned", N=g.turn((bump, "RGB"), "TANGENT", "INSTANCE"), Q=g.between((motion, "Turn")))
+    normal = g.turn(normal, "INSTANCE", "WORLD")
+    g.end(normal, "NORMAL")
+
+    # Where the noise of the paint comes from must not move with the parts.
+    still = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    foot = g.node("TransformPosition",
+                  transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE,
+                  transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
+    g.link(g.node("Constant3Vector", constant=unreal.LinearColor(0, 0, 0, 0)), foot, 0)
+    tint = g.node("VectorParameter", parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
+    painted = g.code(unreal_style.PAINT, {
+        "T": (tone, "RGB"), "C": g.node("VertexColor"), "Tint": tint, "WP": still, "N": normal, "Foot": foot,
+        "E1": g.coordinate(1), "E2": g.coordinate(2), "Edges": g.scalar("Edges", 0.0), "Edge": g.scalar("Edge", look["edge"]),
+        "EdgeWidth": g.scalar("EdgeWidth", look["edge_width"]), "Shade": g.scalar("Shade", look["shade"]),
+        "Damp": g.scalar("Damp", look["damp"])}, name="paint")
+    g.end(painted, "BASE_COLOR")
+
+    rough = g.node("Multiply")
+    g.link((orm, "G"), rough, 0)
+    g.link(g.scalar("Rough", 1.0), rough, 1)
+    g.end(rough, "ROUGHNESS")
+    metal = g.node("Multiply")
+    g.link((orm, "B"), metal, 0)
+    g.link(g.scalar("Metal", 0.0), metal, 1)
+    g.end(metal, "METALLIC")
+    g.end((orm, "R"), "AMBIENT_OCCLUSION")
+    g.end(g.custom("glow", Sheet=(glow, "RGB"), I=numbers, Time=time, What=what), "EMISSIVE_COLOR")
+    return g.done()
+
+
+def make_puffs(clock, name, flame):
+    g = Graph(name)
+    g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    g.owner.set_editor_property("two_sided", True)
+    on = g.node("Constant", r=1.0 if flame else 0.0)
+    corner = g.code("return float3(UV * 2.0 - 1.0, 0.0);", {"UV": g.coordinate(0)}, name="corner")
+    flat = g.node("ComponentMask", r=True, g=True, b=False, a=False)
+    g.link(corner, flat, 0)
+    own = g.node("ComponentMask", r=True, g=False, b=False, a=False)
+    g.link(g.coordinate(1), own, 0)
+    puffs = g.custom("puffs", Corner=flat, Own=own, I=g.numbers(), Time=g.time(clock), Flame=on)
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
+                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    # These copies are never turned or resized, so their axes are those of the world.
+    g.end(g.minus(puffs, place), "WORLD_POSITION_OFFSET")
+    colour = g.custom("puff_colour", Corner=flat, Own=own, Flame=on,
+                      **{pin: g.between((puffs, pin)) for pin in ("Old", "Fade", "Spark")})
+    g.end(colour, "EMISSIVE_COLOR")
+    g.end((colour, "Cover"), "OPACITY")
+    return g.done()
+
+
+def make_pictures():
+    """The painted surfaces of the whole world, and the one sheet of the first models if it is there."""
+    kinds = {"a": "colour", "n": "normal", "o": "data", "colour": "colour", "normal": "normal", "orm": "data", "glow": "colour"}
+    out = {"none": files.load_asset("/Engine/EngineResources/Black")}
+    for folder in (os.path.join(STYLE, "tex"), FROM):
+        for file in sorted(os.listdir(folder)):
+            name, end = os.path.splitext(file)
+            kind = kinds.get(name.rsplit("_", 1)[-1])
+            if end == ".png" and kind:
+                out[name] = picture(os.path.join(folder, file), TO + "/Pictures", kind)
+    return out
+
+
+class Surfaces:
+    """A variant of the material for every surface and use, made when it is first needed."""
+
+    def __init__(self, parent, pictures):
+        self.parent, self.pictures, self.made = parent, pictures, {}
+        self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
+
+    def get(self, surface, what):
+        name = f"MI_{surface}_{what}"
+        if name not in self.made:
+            numbers, colours = {"What": WHAT[what]}, {}
+            if surface in self.style:
+                plan = self.style[surface]
+                pictures = dict(zip(("Tone", "Bump", "ORM"), plan["pictures"]))
+                colours["Tint"] = (*plan["tint"], 1.0)
+                numbers.update(Metal=plan["metal"], Rough=plan["rough"])
+            elif surface == "kit" and "kit_colour" in self.pictures:
+                pictures = {"Tone": "kit_colour", "Bump": "kit_normal", "ORM": "kit_orm", "Glow": "kit_glow"}
+                numbers["Metal"] = 1.0
+            else:
+                fail(f"nothing is known about the surface {surface}")
+            self.made[name] = variant(name, TO + "/Surfaces", self.parent, numbers, colours,
+                                      {slot: self.pictures[p] for slot, p in pictures.items()})
+        return self.made[name]
+
+
+# ---- meshes
+
+
+def bring_in(file):
+    """A .glb with one mesh, and nothing else that came with it."""
+    found = common.models(os.path.join(FROM, file), TO + "/Parts")
+    if len(found) != 1:
+        fail(f"{file} gave {len(found)} meshes instead of 1")
+    return next(iter(found.values()))
+
+
+def without_nanite(mesh):
+    """The import turns it on by itself. It is still beta on Macs, can't draw see-through materials,
+    and would leave out our own four levels."""
+    settings = meshes.get_nanite_settings(mesh)
+    settings.set_editor_property("enabled", False)
+    meshes.set_nanite_settings(mesh, settings, True)
+
+
+def settle(mesh, level):
+    settings = meshes.get_lod_build_settings(mesh, level)
+    for key, value in dict(recompute_normals=False, recompute_tangents=False, use_mikk_t_space=False,
+                           # Places and axes in there need more than the usual half numbers.
+                           use_full_precision_u_vs=True, generate_lightmap_u_vs=False,
+                           remove_degenerates=False).items():
+        settings.set_editor_property(key, value)
+    meshes.set_lod_build_settings(mesh, level, settings)
+
+
+def make_mesh(name, levels, surfaces):
+    """The four levels as one mesh. The first becomes the mesh, the others are put into it."""
+    what = what_is(name)
+    parts = [bring_in(levels[str(n)]["file"]) for n in range(4)]
+    mesh = files.duplicate_asset(f"{TO}/Parts/{parts[0].get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
+    without_nanite(mesh)
+    for n in range(1, 4):
+        if meshes.set_lod_from_static_mesh(mesh, n, parts[n], 0, True) != n:
+            fail(f"{name}: level {n} did not go in")
+    for n in range(4):
+        settle(mesh, n)
+        if meshes.get_num_uv_channels(mesh, n) != 7:
+            fail(f"{name}: level {n} lost the coordinates that hold its movement")
+    if not meshes.set_lod_screen_sizes(mesh, SCREEN_SIZES[what]):
+        fail(f"{name}: the screen sizes were refused")
+    for number, slot in enumerate(mesh.get_editor_property("static_materials")):
+        mesh.set_material(number, surfaces.get(str(slot.get_editor_property("material_slot_name")), what))
+    # Parts move out of the box around the mesh: hammers rise, belts are cut slanted.
+    reach = {"machine": 60.0, "belt": 20.0, "good": 5.0}[what]
+    for end in ("positive_bounds_extension", "negative_bounds_extension"):
+        mesh.set_editor_property(end, unreal.Vector(reach, reach, reach))
+    return mesh
+
+
+def make_effect(name, material):
+    part = bring_in(name + ".glb")
+    mesh = files.duplicate_asset(f"{TO}/Parts/{part.get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
+    without_nanite(mesh)
+    settle(mesh, 0)
+    mesh.set_material(0, material)
+    return mesh
+
+
+def make():
+    fresh(TO)
+    if not os.path.exists(os.path.join(FROM, "models.json")):
+        unreal.log_warning("Factory: no models, see factory() in Make/prepare.py. Nothing will be drawn.")
+        return
+    with open(os.path.join(FROM, "models.json"), encoding="utf-8") as file:
+        listed = json.load(file)
+    with open(os.path.join(FROM, "marks.txt"), encoding="utf-8") as file:
+        marks = file.read()
+    clock, pictures = make_clock(), make_pictures()
+    surfaces = Surfaces(make_surface(clock, pictures), pictures)
+    made = {name: make_mesh(name, levels, surfaces) for name, levels in listed.items()}
+    effects = {name: make_effect(name, make_puffs(clock, material, name == "fire"))
+               for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke"))}
+
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)
+    models = create("Models", TO, unreal.FFFactoryModels, factory)
+    # In the order of the marks, which begin with what has no model yet.
+    order = [line.split()[1] for line in marks.splitlines() if line.startswith("model ")]
+    missing = files.load_asset("/Engine/BasicShapes/Cube")
+    for key, value in {
+            "marks": marks, "models": [made.get(name, missing) for name in order], "clock": clock, **effects,
+            "goods": {name.removeprefix("item_"): mesh for name, mesh in made.items() if name.startswith("item_")}}.items():
+        models.set_editor_property(key, value)
+    save()
+    files.delete_directory(TO + "/Parts")

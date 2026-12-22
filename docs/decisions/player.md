@@ -11,3 +11,9 @@
 **2026-12-21. Taking away needs the key held for 0.45 s,** so nothing disappears by accident. Starting value.
 
 **2026-12-21. `client/link` is outside the Cargo workspace,** because Godot's Rust binding takes minutes to compile and the simulation doesn't need it.
+
+**2026-12-22. The Unreal project is text only, in `unreal/`.** C++ modules, one per area, and Python scripts that make every asset. Unreal's own binary files are results and stay out of git, so many can work at once without merging them. Areas don't know each other; the main module starts one actor for each from a list.
+
+**2026-12-22. X north, Y east, Z up in Unreal.** Then a simulation turn is the yaw, nothing is mirrored, and the landscape splits its squares as the simulation does. Our models are turned before Unreal imports them, not in every place that uses them.
+
+**2026-12-22. The Rust library is loaded while running, not linked.** The project compiles without it, and an old library gives a clear message.
