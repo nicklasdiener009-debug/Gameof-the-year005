@@ -86,7 +86,8 @@ fn parts(content: &Content, amounts: &[(ItemId, u32)]) -> Vec<Part> {
     sums.into_iter().map(|(item, n)| Part::new(content, item, n)).collect()
 }
 
-fn works(watts: u32) -> Works {
+/// Without anything to do.
+pub fn works(watts: u32) -> Works {
     Works {
         recipe: None,
         deposit: None,
@@ -100,11 +101,59 @@ fn works(watts: u32) -> Works {
     }
 }
 
-fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<RecipeId>) -> Result<Works, Refusal> {
+/// What a new machine does. `NotPossibleHere` when it can't do it, also when it needs a
+/// second supply: nothing brings that yet.
+pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Deposit>) -> Result<What, Refusal> {
+    if !m.needs.is_empty() {
+        return Err(Refusal::NotPossibleHere {});
+    }
+    Ok(match m.kind {
+        MachineKind::Extractor => What::Works(extractor(content, m, deposit.ok_or(Refusal::NotPossibleHere {})?)?),
+        MachineKind::Crafter => What::Works(crafter(content, m, kind, None)?),
+        MachineKind::Generator => {
+            let mut fuels: Vec<_> = m.fuels.iter().filter(|f| is_solid(content, f.item)).collect();
+            fuels.sort_by_key(|f| f.item);
+            fuels.dedup_by_key(|f| f.item);
+            fuels.truncate(usize::from(u8::MAX));
+            What::Engine(Engine {
+                watts: m.generates_w,
+                free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
+                fuels: fuels.iter().map(|f| (Part::new(content, f.item, 1), f.ticks.max(1))).collect(),
+                burning: None,
+                run: Run::default(),
+            })
+        }
+        MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
+        MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
+    })
+}
+
+/// The same for a machine in a save that can't do its work any more: it stands still.
+pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
+    match m.kind {
+        MachineKind::Extractor | MachineKind::Crafter => What::Works(Works { deposit, ..works(m.power_w) }),
+        MachineKind::Generator => {
+            What::Engine(Engine { watts: 0, free: false, fuels: vec![], burning: None, run: Run::default() })
+        }
+        MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
+        MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
+    }
+}
+
+pub fn junction(kind: TransportKind) -> Option<What> {
+    match kind {
+        TransportKind::Splitter | TransportKind::Merger => Some(What::Junction(Junction::default())),
+        TransportKind::Gearbox => Some(What::Nothing),
+        _ => None,
+    }
+}
+
+pub fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<RecipeId>) -> Result<Works, Refusal> {
     let Some(id) = recipe else { return Ok(works(machine.power_w)) };
     let r = content.recipe(id).ok_or(Refusal::NoSuchThing {})?;
     let solid = |list: &[(ItemId, u32)]| list.iter().all(|(i, _)| is_solid(content, *i));
-    if !r.machines.iter().any(|m| Kind::Machine(*m) == kind) || !solid(&r.inputs) || !solid(&r.outputs) {
+    let fits = r.machines.iter().any(|m| Kind::Machine(*m) == kind) && machine.needs.is_empty();
+    if !fits || !solid(&r.inputs) || !solid(&r.outputs) {
         return Err(Refusal::NotPossibleHere {});
     }
     Ok(Works {
@@ -138,12 +187,13 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     })
 }
 
-fn is_solid(content: &Content, item: ItemId) -> bool {
+pub fn is_solid(content: &Content, item: ItemId) -> bool {
     content.item(item).is_some_and(|i| i.form == Form::Solid)
 }
 
 impl Site {
     pub fn tick(&mut self, content: &Content) {
+        self.settle();
         let list = self.floor.clock.begin();
         for &n in &list {
             if self.floor.clock.due(n) {
@@ -182,17 +232,35 @@ impl Site {
         Ok(End { port, node, slot })
     }
 
+    /// A belt with any `gap`: one from a save keeps the speed it was built with.
+    pub fn belt(
+        &self,
+        content: &Content,
+        entity: EntityId,
+        kind: TransportId,
+        [from, to]: [PortRef; 2],
+        travel: u32,
+        gap: u32,
+    ) -> Result<Plan, Refusal> {
+        if !matches!(
+            content.transport(kind).ok_or(Refusal::NoSuchThing {})?.kind,
+            TransportKind::Belt | TransportKind::Lift
+        ) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if self.built.contains_key(&entity) || gap == 0 || travel < gap || travel > LONGEST_TRAVEL {
+            return Err(Refusal::Invalid {});
+        }
+        let ends = [
+            self.end(content, from, PortKind::Belt, Some(Flow::Out))?,
+            self.end(content, to, PortKind::Belt, Some(Flow::In))?,
+        ];
+        Ok(Plan::Belt { entity, kind, ends, travel, gap })
+    }
+
     /// Everything that can be wrong with a change is found here.
     pub fn plan(&self, content: &Content, change: &SiteChange) -> Result<Plan, Refusal> {
         let unused = |e: &EntityId| if self.built.contains_key(e) { Err(Refusal::Invalid {}) } else { Ok(()) };
-        let transport = |id: TransportId, wanted: &[TransportKind]| {
-            let kind = content.transport(id).ok_or(Refusal::NoSuchThing {})?.kind;
-            if wanted.contains(&kind) {
-                Ok(kind)
-            } else {
-                Err(Refusal::NotPossibleHere {})
-            }
-        };
         match change {
             SiteChange::AddMachine { entity, kind, deposit } => {
                 unused(entity)?;
@@ -201,55 +269,27 @@ impl Site {
                     return Err(Refusal::Invalid {});
                 }
                 let kind = Kind::Machine(*kind);
-                let what = match m.kind {
-                    MachineKind::Extractor => {
-                        What::Works(extractor(content, m, deposit.ok_or(Refusal::NotPossibleHere {})?)?)
-                    }
-                    MachineKind::Crafter => What::Works(crafter(content, m, kind, None)?),
-                    MachineKind::Generator => {
-                        let mut fuels: Vec<_> = m.fuels.iter().filter(|f| is_solid(content, f.item)).collect();
-                        fuels.sort_by_key(|f| f.item);
-                        fuels.dedup_by_key(|f| f.item);
-                        fuels.truncate(usize::from(u8::MAX));
-                        What::Engine(Engine {
-                            watts: m.generates_w,
-                            free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
-                            fuels: fuels.iter().map(|f| (Part::new(content, f.item, 1), f.ticks.max(1))).collect(),
-                            burning: None,
-                            run: Run::default(),
-                        })
-                    }
-                    MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
-                    MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
-                };
+                let what = machine(content, m, kind, *deposit)?;
                 Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, kind, what))))
             }
             SiteChange::AddJunction { entity, kind } => {
                 unused(entity)?;
-                let what = match transport(
-                    *kind,
-                    &[TransportKind::Splitter, TransportKind::Merger, TransportKind::Gearbox],
-                )? {
-                    TransportKind::Gearbox => What::Nothing,
-                    _ => What::Junction(Junction::default()),
-                };
+                let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
+                // Sides with a rank don't work yet.
+                let what = junction(t.kind).filter(|_| !t.priority).ok_or(Refusal::NotPossibleHere {})?;
                 Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), what))))
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
-                unused(entity)?;
-                transport(*kind, &[TransportKind::Belt, TransportKind::Lift])?;
-                if *gap == 0 || travel < gap || *travel > LONGEST_TRAVEL {
+                if content.transport(*kind).is_some_and(|t| t.gap_ticks != *gap) {
                     return Err(Refusal::Invalid {});
                 }
-                let ends = [
-                    self.end(content, *from, PortKind::Belt, Some(Flow::Out))?,
-                    self.end(content, *to, PortKind::Belt, Some(Flow::In))?,
-                ];
-                Ok(Plan::Belt { entity: *entity, kind: *kind, ends, travel: *travel, gap: *gap })
+                self.belt(content, *entity, *kind, [*from, *to], *travel, *gap)
             }
             SiteChange::AddShaft { entity, kind, a, b } => {
                 unused(entity)?;
-                transport(*kind, &[TransportKind::Shaft])?;
+                if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Shaft {
+                    return Err(Refusal::NotPossibleHere {});
+                }
                 let ends =
                     [self.end(content, *a, PortKind::Shaft, None)?, self.end(content, *b, PortKind::Shaft, None)?];
                 if a == b {
@@ -342,8 +382,10 @@ impl Site {
                 vec![]
             }
             Plan::Shaft { entity, kind, ends: [a, b] } => {
-                self.add_shaft(entity, kind, [a, b]);
-                self.rejoin([a.node, b.node]);
+                self.built.insert(entity, Built::Shaft { kind, a: a.port, b: b.port });
+                self.ports.insert(a.port, entity);
+                self.ports.insert(b.port, entity);
+                self.link(a.node, b.node);
                 vec![]
             }
             Plan::Remove(entity) => {
@@ -354,6 +396,7 @@ impl Site {
             Plan::Recipe(n, works) => {
                 let out = to_stacks(held(&self.nodes[n], true));
                 self.nodes[n].what = What::Works(*works);
+                self.nodes[n].parked.clear();
                 self.repace(n);
                 self.floor.clock.call(n, next);
                 out
@@ -384,20 +427,13 @@ impl Site {
         out
     }
 
-    /// Without looking at the power networks.
-    pub fn add_shaft(&mut self, entity: EntityId, kind: TransportId, ends: [End; 2]) {
-        self.built.insert(entity, Built::Shaft { kind, a: ends[0].port, b: ends[1].port });
-        for end in ends {
-            self.ports.insert(end.port, entity);
-        }
-    }
-
     fn remove(&mut self, entity: EntityId) {
         let next = self.floor.clock.now + 1;
         match self.built.remove(&entity) {
             None => {}
             Some(Built::Node(n)) => {
                 self.nodes.remove(n);
+                self.nodes[n].net = NONE;
             }
             Some(Built::Belt { at, from, to, .. }) => {
                 self.ports.remove(&from);
@@ -413,7 +449,7 @@ impl Site {
                 self.ports.remove(&a);
                 self.ports.remove(&b);
                 if let (Ok(a), Ok(b)) = (self.node(a.entity), self.node(b.entity)) {
-                    self.rejoin([a, b]);
+                    self.unlink(a, b);
                 }
             }
         }
@@ -466,7 +502,7 @@ impl Site {
     }
 }
 
-fn new_node(content: &Content, entity: EntityId, kind: Kind, what: What) -> Node {
+pub fn new_node(content: &Content, entity: EntityId, kind: Kind, what: What) -> Node {
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
         entity,
@@ -475,6 +511,8 @@ fn new_node(content: &Content, entity: EntityId, kind: Kind, what: What) -> Node
         on: true,
         ins: vec![NONE; count(Flow::In)],
         outs: vec![NONE; count(Flow::Out)],
+        links: vec![],
+        parked: BTreeMap::new(),
         what,
     }
 }
@@ -491,11 +529,12 @@ fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
             *sum.entry(item).or_default() += u64::from(n);
         }
     };
+    node.parked.iter().for_each(|(i, n)| add(*i, *n));
     match &node.what {
         What::Works(w) => {
             w.inputs.iter().chain(&w.outputs).for_each(|p| add(p.item, p.have));
-            if all && w.job != Job::Idle {
-                w.inputs.iter().for_each(|p| add(p.item, p.per));
+            if all {
+                w.inputs.iter().for_each(|p| add(p.item, p.taken));
             }
         }
         What::Engine(e) => e.fuels.iter().for_each(|(p, _)| add(p.item, p.have)),
@@ -505,7 +544,7 @@ fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
     sum
 }
 
-/// Products first, then inputs.
+/// Parked items first, then products, then inputs.
 fn take(node: &mut Node, stack: Stack) {
     let mut left = stack.amount;
     let mut from = |have: &mut u32| {
@@ -513,6 +552,10 @@ fn take(node: &mut Node, stack: Stack) {
         *have -= n;
         left -= n;
     };
+    if let Some(n) = node.parked.get_mut(&stack.item) {
+        from(n);
+        node.parked.retain(|_, n| *n > 0);
+    }
     match &mut node.what {
         What::Works(w) => {
             w.outputs.iter_mut().chain(&mut w.inputs).filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have))

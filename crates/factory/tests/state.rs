@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{assert_conserved, bytes, content, port, Maker};
+use common::{assert_busy, assert_conserved, bytes, content, nonsense, port, Maker};
 use ff_api::*;
 use ff_base::{Reader, Rng, Wire};
 use ff_content::*;
@@ -140,34 +140,6 @@ fn sites_are_independent() {
     assert!(whole.flows().values().map(|f| f.made).sum::<u64>() > 100);
 }
 
-fn random_change(rng: &mut Rng) -> SiteChange {
-    // Small numbers hit existing things; the others are extreme.
-    let mut n = |small: u64| match rng.below(6) {
-        0 => [0, 1, 255, 65535, u64::from(u32::MAX), 100_001][rng.below(6) as usize],
-        _ => rng.below(small),
-    };
-    let entity = EntityId(n(300) as u32);
-    let mut p = || PortRef { entity: EntityId(n(300) as u32), port: n(5) as u8 };
-    let (a, b) = (p(), p());
-    let (kind, amount) = (TransportId(n(40) as u16), n(100) as u32);
-    let item = ItemId(n(200) as u16);
-    match n(9) {
-        0 => SiteChange::AddMachine {
-            entity,
-            kind: MachineId(n(50) as u16),
-            deposit: (n(2) == 0).then(|| Deposit { item, purity_pct: n(300) as u16 }),
-        },
-        1 => SiteChange::AddJunction { entity, kind },
-        2 => SiteChange::AddBelt { entity, kind, from: a, to: b, travel: n(100) as u32, gap: n(20) as u32 },
-        3 => SiteChange::AddShaft { entity, kind, a, b },
-        4 => SiteChange::Remove { entity },
-        5 => SiteChange::SetRecipe { entity, recipe: Some(RecipeId(n(300) as u16)) },
-        6 => SiteChange::SetSwitch { entity, on: n(2) == 0 },
-        7 => SiteChange::Take { entity, item, amount },
-        _ => SiteChange::Put { entity, item, amount },
-    }
-}
-
 #[test]
 fn a_refused_change_leaves_no_trace() {
     let c = content();
@@ -179,7 +151,7 @@ fn a_refused_change_leaves_no_trace() {
         m.build(&mut f, 40, &mut |_, _| ());
         let mut before = bytes(&f, 0);
         for i in 0..6000 {
-            let change = if i % 4 == 0 { m.random(&f) } else { None }.unwrap_or_else(|| random_change(&mut m.rng));
+            let change = if i % 4 == 0 { m.random(&f) } else { None }.unwrap_or_else(|| nonsense(&mut m.rng));
             let checked = f.check(&c, SiteId(0), &change);
             let inside = match change {
                 SiteChange::Remove { entity } | SiteChange::SetRecipe { entity, .. } => Some(f.contents(&c, entity)),

@@ -12,9 +12,14 @@
 //! - Inputs count as inside until the products are there; `used` and `made` rise together.
 //!   Fuel is `burnt` when it is lit.
 //! - A machine that needs power starts only on a network. Each network is weighed once a
-//!   second, and at once when a shaft comes or goes. A switch works at once.
+//!   second, and at the start of the next tick when a shaft comes or goes. A switch works
+//!   at once.
+//! - After an update of the content, a machine whose items no longer fit its recipe loses
+//!   the recipe, and everything inside is parked: it waits for a player and hinders nothing.
+//!   A run goes on with what it took. A belt keeps the speed it was built with.
 //!
-//! Not there yet: pipes, liquids, carts, sorters, power storage, limits of shafts.
+//! Not there yet, and refused: pipes, liquids, carts, sorters, mergers with a priority,
+//! machines with a second supply. Power storage does nothing, and shafts have no limit.
 
 mod belt;
 mod clock;

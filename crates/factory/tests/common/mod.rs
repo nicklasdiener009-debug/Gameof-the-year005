@@ -32,6 +32,42 @@ pub fn assert_conserved(f: &Factory, when: &str) {
     assert!(inside.is_empty(), "{when}: out of nowhere: {inside:?}");
 }
 
+/// Has at least this much been made and mined? Otherwise a test of a random world proves
+/// nothing.
+pub fn assert_busy(f: &Factory, least: u64) {
+    let done: u64 = f.flows().values().map(|w| w.made + w.extracted).sum();
+    assert!(done >= least, "only {done} pieces made");
+}
+
+/// A change without any plan behind it, mostly impossible.
+pub fn nonsense(rng: &mut Rng) -> SiteChange {
+    // Small numbers hit existing things; the others are extreme.
+    let mut n = |small: u64| match rng.below(6) {
+        0 => [0, 1, 255, 65535, u64::from(u32::MAX), 100_001][rng.below(6) as usize],
+        _ => rng.below(small),
+    };
+    let entity = EntityId(n(300) as u32);
+    let mut p = || PortRef { entity: EntityId(n(300) as u32), port: n(5) as u8 };
+    let (a, b) = (p(), p());
+    let (kind, amount) = (TransportId(n(40) as u16), n(100) as u32);
+    let item = ItemId(n(200) as u16);
+    match n(9) {
+        0 => SiteChange::AddMachine {
+            entity,
+            kind: MachineId(n(50) as u16),
+            deposit: (n(2) == 0).then(|| Deposit { item, purity_pct: n(300) as u16 }),
+        },
+        1 => SiteChange::AddJunction { entity, kind },
+        2 => SiteChange::AddBelt { entity, kind, from: a, to: b, travel: n(100) as u32, gap: n(20) as u32 },
+        3 => SiteChange::AddShaft { entity, kind, a, b },
+        4 => SiteChange::Remove { entity },
+        5 => SiteChange::SetRecipe { entity, recipe: Some(RecipeId(n(300) as u16)) },
+        6 => SiteChange::SetSwitch { entity, on: n(2) == 0 },
+        7 => SiteChange::Take { entity, item, amount },
+        _ => SiteChange::Put { entity, item, amount },
+    }
+}
+
 /// Makes random changes that lead to factories which really work: belts mostly go where
 /// their items are needed, machines mostly hang on shafts.
 pub struct Maker<'a> {
@@ -178,9 +214,12 @@ impl<'a> Maker<'a> {
         if matches!(self.nodes[to.0].1, Kind::Junction(_)) {
             self.nodes[to.0].2.extend(carries);
         }
-        let gap = self.pick(&[1, 2, 3, 5, 10, 10, 20, 20])?;
+        let all = (0..self.c.transports.len() as u16).map(TransportId);
+        let is_belt =
+            |t: &TransportId| matches!(self.c.transport(*t).unwrap().kind, TransportKind::Belt | TransportKind::Lift);
+        let kind = self.pick(&all.filter(is_belt).collect::<Vec<_>>())?;
+        let gap = self.c.transport(kind)?.gap_ticks;
         let travel = gap + self.rng.below(self.pick_len()) as u32;
-        let kind = self.c.find_transport(self.pick(&["belt_1", "belt_2", "lift_1"])?)?;
         Some(SiteChange::AddBelt { entity: self.new_id(), kind, from, to: to.1, travel, gap })
     }
     fn pick_len(&self) -> u64 {
@@ -290,6 +329,18 @@ impl<'a> Maker<'a> {
             }
             let c = self.add_shaft(f);
             self.apply(f, c, each);
+        }
+        self.feed(f, each);
+    }
+
+    /// Fills every machine and burner, so that much happens whatever the content says.
+    pub fn feed(&mut self, f: &mut Factory, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
+        for n in 0..self.nodes.len() {
+            let entity = self.nodes[n].0;
+            for item in self.wants(f, n).unwrap_or_default() {
+                let amount = self.c.item(item).unwrap().stack;
+                self.apply(f, Some(SiteChange::Put { entity, item, amount }), each);
+            }
         }
     }
 }
