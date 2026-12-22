@@ -1,0 +1,235 @@
+use crate::state::{Hour, Raid, Team, LONGEST_AHEAD};
+use crate::{Outcome, People, RaidId, Raids, Rules, Side};
+use ff_api::{PlayerId, Refusal, TeamId};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The team of the player who signs up, as the world knows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Asking {
+    pub team: TeamId,
+    pub stage: u32,
+    pub played_hours: u32,
+    pub active: u8,
+}
+
+/// A raid as the lobby matched it and both worlds confirmed it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Opening {
+    pub raid: RaidId,
+    pub team: TeamId,
+    pub side: Side,
+    pub hour: u32,
+    /// Size of the raiding team.
+    pub raiders: u8,
+    pub stage: u32,
+}
+
+impl Raids {
+    /// The server says when the next full hour begins. Repeating it corrects the start,
+    /// until the first raid of that hour is open. The hour before must be over, see `tick`.
+    pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<(), Refusal> {
+        if starts <= now || starts - now > LONGEST_AHEAD {
+            return Err(Refusal::Invalid {});
+        }
+        match &mut self.next {
+            Some(next) if next.hour == hour && self.opened.is_empty() => next.starts = starts,
+            Some(_) => return Err(Refusal::Busy {}),
+            None => self.next = Some(Hour { hour, starts, closed: false }),
+        }
+        Ok(())
+    }
+
+    /// The time in which a raid of this hour can open is over.
+    fn hour_is_over(&mut self, hour: u32, out: &mut Vec<Outcome>) {
+        for (id, team) in self.teams.iter_mut().filter(|(_, t)| !t.agreed.is_empty()) {
+            team.agreed.clear();
+            team.bound = false;
+            if !self.raids.values().any(|r| r.team == *id) {
+                out.push(Outcome::NoRaid { team: *id, hour });
+            }
+        }
+        self.opened.clear();
+        self.next = None;
+    }
+
+    /// One member agrees. Returns how many have agreed, and how many must. A team that is in
+    /// a raid can't sign up for the hour right after it.
+    pub fn sign_up(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        hour: u32,
+        asking: Asking,
+    ) -> Result<(u8, u8), Refusal> {
+        let next = self.next.filter(|n| n.hour == hour).ok_or(Refusal::Invalid {})?;
+        if next.closed || now.saturating_add(rules.sign_up_closes) > next.starts {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if u64::from(asking.stage) < rules.first_stage || u64::from(asking.played_hours) < rules.first_played_hours {
+            return Err(Refusal::NotUnlocked {});
+        }
+        if self.raids.values().any(|r| r.team == asking.team) {
+            return Err(Refusal::Busy {});
+        }
+        if let Some(team) = self.teams.get(&asking.team) {
+            if team.banned_until > hour || team.raided.count(hour) >= rules.suffered_per_day {
+                return Err(Refusal::NotPossibleHere {});
+            }
+        }
+        let team = self.teams.entry(asking.team).or_default();
+        team.agreed.insert(player);
+        Ok((team.agreed.len().min(255) as u8, rules.quorum(asking.active)))
+    }
+
+    /// Takes the whole team's sign-up back, until sign-up closes.
+    pub fn cancel_sign_up(&mut self, rules: &Rules, now: u64, team: TeamId) -> Result<(), Refusal> {
+        let next = self.next.ok_or(Refusal::NoSuchThing {})?;
+        let team = self.teams.get_mut(&team).filter(|t| !t.agreed.is_empty()).ok_or(Refusal::NoSuchThing {})?;
+        if next.closed || now.saturating_add(rules.sign_up_closes) > next.starts {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        team.agreed.clear();
+        Ok(())
+    }
+
+    /// The end of sign-up. Whoever agreed but left or went offline doesn't count.
+    pub(crate) fn close_sign_up(&mut self, rules: &Rules, now: u64, people: &dyn People, out: &mut Vec<Outcome>) {
+        let Some(next) = &mut self.next else { return };
+        if now >= next.starts.saturating_add(rules.opens_within) {
+            let hour = next.hour;
+            self.hour_is_over(hour, out);
+            return;
+        }
+        if next.closed || now.saturating_add(rules.sign_up_closes) <= next.starts {
+            return;
+        }
+        next.closed = true;
+        for (id, team) in self.teams.iter_mut().filter(|(_, t)| !t.agreed.is_empty()) {
+            let there = team.agreed.iter().filter(|p| people.is_online(**p, *id)).count();
+            team.bound = there >= usize::from(rules.quorum(people.active(*id)));
+            if !team.bound {
+                team.agreed.clear();
+            }
+            out.push(Outcome::SignUpClosed { team: *id, hour: next.hour, enough: team.bound });
+        }
+    }
+
+    /// From signing up until the raid is over the team can't touch its key parts: no machine
+    /// with a place for one is taken down, none is put in, taken out or swapped, and none is
+    /// given away.
+    pub fn parts_locked(&self, team: TeamId) -> bool {
+        self.teams.get(&team).is_some_and(|t| !t.agreed.is_empty()) || self.raids.values().any(|r| r.team == team)
+    }
+
+    /// Both worlds confirmed. Repeating it is refused and changes nothing, also after the
+    /// raid was called off.
+    pub fn open(&mut self, rules: &Rules, now: u64, o: Opening, people: &dyn People) -> Result<(), Refusal> {
+        let next = self.next.filter(|n| n.closed && n.hour == o.hour).ok_or(Refusal::Invalid {})?;
+        if now < next.starts || now >= next.starts.saturating_add(rules.opens_within) {
+            return Err(Refusal::Invalid {});
+        }
+        let twice = |r: &Raid| r.team == o.team && r.side == o.side;
+        if self.opened.contains(&o.raid) || self.raids.contains_key(&o.raid) || self.raids.values().any(twice) {
+            return Err(Refusal::Busy {});
+        }
+        let team = self.teams.get_mut(&o.team).filter(|t| t.bound).ok_or(Refusal::NotPossibleHere {})?;
+        if o.side == (Side::Raided {}) && team.raided.count(o.hour) >= rules.suffered_per_day {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        team.unmatched = false;
+        let active = people.active(o.team).max(1);
+        let raid = Raid {
+            team: o.team,
+            side: o.side,
+            hour: o.hour,
+            ends: next.starts.saturating_add(rules.length),
+            stage: o.stage.clamp(1, 5) as u8,
+            active,
+            needed: rules.quorum(active),
+            present: 0,
+            counted_to: now,
+            skipped: 0,
+            went: BTreeSet::new(),
+            dead: BTreeSet::new(),
+            raiders: if o.side == (Side::Raided {}) { o.raiders } else { 0 },
+            visitors: BTreeMap::new(),
+            sacks: BTreeMap::new(),
+            walls: BTreeMap::new(),
+            broken: BTreeSet::new(),
+            loose: None,
+            may_lose: team.lost.count(o.hour) < rules.parts_per_day,
+        };
+        self.raids.insert(o.raid, raid);
+        self.opened.insert(o.raid);
+        Ok(())
+    }
+
+    /// The lobby found nobody. The first time in a row still counts as a raid hour, so
+    /// that nobody is punished for it, and signing up at empty hours brings nothing more.
+    pub fn no_raid(&mut self, rules: &Rules, team: TeamId, hour: u32) -> Result<(), Refusal> {
+        self.next.filter(|n| n.closed && n.hour == hour).ok_or(Refusal::Invalid {})?;
+        if self.raids.values().any(|r| r.team == team) {
+            return Err(Refusal::Busy {});
+        }
+        let team = self.teams.get_mut(&team).filter(|t| t.bound).ok_or(Refusal::NotPossibleHere {})?;
+        team.agreed.clear();
+        team.bound = false;
+        if !team.unmatched {
+            team.unmatched = true;
+            team.reward(rules, rules.leave_bonus_pct);
+        }
+        Ok(())
+    }
+
+    /// How fast machines of this tier run, in percent, thanks to going out on raids.
+    pub fn speed_pct(&self, rules: &Rules, team: TeamId, tier: u8) -> u64 {
+        let bonus = self.teams.get(&team).filter(|t| t.bonus_days > 0 && u64::from(tier) >= rules.leave_bonus_tier);
+        100 + bonus.map_or(0, |t| t.bonus_pct.into())
+    }
+
+    /// The team played on one more day.
+    pub fn day_played(&mut self, team: TeamId) {
+        if let Some(team) = self.teams.get_mut(&team) {
+            team.bonus_days = team.bonus_days.saturating_sub(1);
+        }
+    }
+
+    /// Ends a raid for this side's team. `time` is false when it was called off: then it was
+    /// as if there had been none.
+    pub(crate) fn account(&mut self, rules: &Rules, raid: &Raid, time: bool) -> bool {
+        let raiding = raid.side == Side::Raiding {};
+        let also_out = self.raids.values().any(|r| r.team == raid.team && r.side == Side::Raiding {});
+        let Some(team) = self.teams.get_mut(&raid.team) else { return false };
+        let counted = time && raid.present.saturating_add(raid.skipped) >= rules.present;
+        if time && raiding {
+            team.went_out = raid.hour;
+        } else if time {
+            team.raided.add(raid.hour);
+        }
+        if counted {
+            // Who stayed at home the whole hour earns nothing, unless there was nobody to raid.
+            if raiding {
+                let left = (raid.went.len() as u64).min(raid.active.into());
+                team.reward(rules, rules.leave_bonus_pct * left / u64::from(raid.active.max(1)));
+            } else if !also_out && team.went_out != raid.hour {
+                team.reward(rules, rules.leave_bonus_pct);
+            }
+        } else if time {
+            let until = raid.hour.saturating_add(1).saturating_add(rules.absent_ban_hours.min(u32::MAX.into()) as u32);
+            team.banned_until = team.banned_until.max(until);
+        }
+        counted
+    }
+}
+
+impl Team {
+    /// A smaller bonus never prolongs a bigger one.
+    fn reward(&mut self, rules: &Rules, pct: u64) {
+        let pct = pct.min(255) as u8;
+        if pct > 0 && (pct >= self.bonus_pct || self.bonus_days == 0) {
+            self.bonus_pct = pct;
+            self.bonus_days = rules.leave_bonus_days.min(255) as u8;
+        }
+    }
+}
