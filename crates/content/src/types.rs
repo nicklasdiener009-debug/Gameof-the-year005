@@ -188,6 +188,8 @@ pub enum TransportKind {
     HandCart,
     /// Joins pipes.
     PipeCross,
+    /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
+    Post,
 }
 
 #[derive(Clone, Debug)]

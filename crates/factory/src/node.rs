@@ -335,6 +335,8 @@ pub struct Junction {
     pub held: [Option<ItemId>; MOST_EXITS],
     /// Of each exit of a sorter; others have none.
     pub filters: Vec<Filter>,
+    /// A post holds no item of its own.
+    pub post: bool,
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -697,6 +699,7 @@ impl Junction {
             order: std::array::from_fn(|i| i as u8),
             held: [None; MOST_EXITS],
             filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+            post: false,
         }
     }
 
@@ -761,7 +764,8 @@ impl Junction {
             // The next item comes a gap later at the earliest: too late for some exits.
             let soon = |o: usize| floor.belts[outs[o]].free_within(from.gap, floor.clock.now);
             let Some(item) = from.first() else { continue };
-            let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
+            let open = |o| self.is_open(o, outs) && (!self.post || floor.is_free(outs[o]));
+            let Some(o) = self.exit_for(item, open, soon) else { continue };
             floor.take(entrance);
             if floor.is_free(outs[o]) {
                 floor.put(outs[o], item);
@@ -783,6 +787,11 @@ impl Junction {
             } else {
                 open |= belt != NONE;
             }
+        }
+        // A post waits for the belt behind it.
+        if self.post && open && !floor.is_free(outs[0]) {
+            next = next.min(floor.when_free(outs[0]));
+            open = false;
         }
         // What comes next can only go on if there is a place for it.
         if open {

@@ -256,6 +256,8 @@ pub fn junction(t: &Transport) -> Option<What> {
             let exits = t.ports.iter().filter(|p| p.kind == PortKind::Belt && p.flow == Flow::Out).count();
             (exits <= MOST_EXITS).then(|| What::Junction(Junction::new(exits, t.kind == TransportKind::Sorter)))
         }
+        // A junction with one way on, which keeps nothing: goods stay on the belts.
+        TransportKind::Post => Some(What::Junction(Junction { post: true, ..Junction::new(1, false) })),
         TransportKind::Gearbox => Some(What::Nothing),
         // Like a tank without any room.
         TransportKind::PipeCross => Some(What::Tank(Tank::default())),

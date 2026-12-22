@@ -917,3 +917,52 @@ fn an_engine_full_of_leftovers_stops() {
     l.run(65 * 10);
     assert_eq!(l.f.flows()[&clinker].made, 4);
 }
+
+/// Ten belts of ten places over nine posts, from one chest to whatever takes at the end.
+fn long_line(to: &str, recipe: Option<&str>, planks: u32) -> Lab {
+    let mut l = Lab::new();
+    l.machine(1, "chest");
+    l.machine(2, to);
+    if let Some(r) = recipe {
+        l.recipe(2, r).unwrap();
+    }
+    l.put(1, "plank", planks).unwrap();
+    (1..10).for_each(|post| {
+        l.junction(100 + post, "belt_post").unwrap();
+    });
+    for n in 0..10 {
+        let from = if n == 0 { (1, 1) } else { (100 + n, 1) };
+        let end = if n == 9 { (2, 0) } else { (101 + n, 0) };
+        l.belt(200 + n, from, end, 10).unwrap();
+    }
+    l
+}
+
+fn on_the_line(l: &Lab) -> Vec<usize> {
+    (200..210).map(|b| l.f.belt_items(EntityId(b)).len()).collect()
+}
+
+#[test]
+fn posts_make_a_line_long_and_add_no_pause() {
+    let mut l = long_line("chest", None, 200);
+    // The first one needs as long as on one belt of the whole length.
+    l.run(100 * l.gap());
+    assert_eq!(l.count(2, "plank"), 0);
+    l.run(2);
+    assert_eq!(l.count(2, "plank"), 1);
+    l.run(50 * l.gap());
+    assert_eq!(l.count(2, "plank"), 51);
+}
+
+#[test]
+fn a_blocked_line_fills_every_piece_and_the_posts_hold_nothing() {
+    let mut l = long_line("hearth", Some("iron_bar"), 200);
+    l.run(300 * l.gap());
+    assert_eq!(on_the_line(&l), vec![11; 10]);
+    assert_eq!(l.count(1, "plank"), 90);
+    // Whatever goes at the end, the line up to the last post keeps its goods.
+    l.change(SiteChange::Remove { entity: EntityId(2) });
+    l.change(SiteChange::Remove { entity: EntityId(209) });
+    assert_eq!(on_the_line(&l)[..9], [11; 9]);
+    assert_conserved(&l.f, "with an open end");
+}

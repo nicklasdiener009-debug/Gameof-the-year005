@@ -172,6 +172,7 @@ for n,(nm,st,r,cost) in enumerate(B,1):
     tr(f"lift_{n}",nm.replace("Belt","Lift"),st,"lift",cost,per_min=r,max_length_cm=4500,cost_per_cm=200)
 tr("splitter","Goods Splitter",1,"splitter","2 cog_wheel, 4 plank",per_min=1200)
 tr("merger","Goods Merger",1,"merger","2 cog_wheel, 4 plank",per_min=1200)
+tr("belt_post","Belt Post",1,"post","1 timber_beam, 1 plank",per_min=1200)
 tr("sorter","Sorting Gate",2,"sorter","2 gear_pair, 4 steel_plate, 1 bronze_bearing",per_min=1200,rules_per_exit=1,note="One rule per exit: a product, everything else, or only when the others are full.")
 tr("programmable_sorter","Clerk's Sorting Gate",3,"sorter","1 gearbox, 4 movable_type, 4 steel_spring",per_min=1200,rules_per_exit=24)
 tr("priority_merger","Toll Merger",3,"merger","1 gearbox, 4 steel_spring",per_min=1200,priority=True)

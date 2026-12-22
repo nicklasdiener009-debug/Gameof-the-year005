@@ -1328,6 +1328,8 @@
  "transport.belt_5.name": "Bronze-Link Belt",
  "transport.belt_6.description": "Damask steel on jewelled bearings. The fastest belt there is, and it hardly makes a sound.",
  "transport.belt_6.name": "Master Belt",
+ "transport.belt_post.description": "Carries a belt on. Put them in a row for a line as long as you like, or end a line on one.",
+ "transport.belt_post.name": "Belt Post",
  "transport.boat.description": "A slow giant for goods or liquids. It carries more than any cart, as long as there's water under it.",
  "transport.boat.name": "River Barge",
  "transport.cargo_rope.description": "Two wheels, two handles, and you. A chest you can take along.",

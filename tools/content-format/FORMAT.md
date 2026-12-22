@@ -56,6 +56,7 @@ Fields marked * are required.
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
 | pipe, pump | `litres_per_min` |
 | pipe_cross (joins up to four pipes, either way) | nothing |
+| post (one belt in, one out; carries a line further) | `per_min` |
 | shaft, gearbox | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
