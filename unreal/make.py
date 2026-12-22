@@ -238,17 +238,19 @@ def walk():
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
+    # Before the walk begins it stands still until everything is loaded.
+    found = found[-30 * json.loads((HERE / "Data/walk.json").read_text("utf-8"))["seconds"]:]
     for i, frame in enumerate(found):
         frame.replace(folder / f"{i:05d}{frame.suffix}")
     print(f"{len(found)} pictures in {folder}")
 
 
 def pictures():
-    game("-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
+    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
 
 def style_of(branch):

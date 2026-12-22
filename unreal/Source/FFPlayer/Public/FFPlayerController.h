@@ -21,6 +21,7 @@ struct FFFWish
 /// Turns input into wishes and puts the eyes where the Rust library says they are.
 ///
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
+///     -FFWalkFile=file      another path than Data/walk.json
 ///     -FFPictures=folder    with it: only save its fixed moments
 UCLASS()
 class FFPLAYER_API AFFPlayerController : public APlayerController
@@ -33,6 +34,9 @@ public:
 
 	/// The one way in for all input.
 	void Act(const FFFWish& Wish);
+
+	/// Every frame this instead of the keys, also while a screen is open. Nothing gives the keys back. For tests.
+	void Hold(TOptional<FFFWish> Wish) { Held = MoveTemp(Wish); }
 
 	/// False while a screen has the mouse. Then the body stands still.
 	void SetInControl(bool bNow);
@@ -52,10 +56,14 @@ private:
 	double ViewYaw = 0.0;
 	double ViewPitch = 0.0;
 	bool bInControl = true;
+	TOptional<FFFWish> Held;
 
 	bool bWalking = false;
 	FFFWalk Walk;
 	double WalkTime = 0.0;
+	/// The walk begins when everything is loaded, or after some patience.
+	bool bLoaded = false;
+	double Waiting = 0.0;
 	FString Pictures;
 	int32 NextPicture = 0;
 };

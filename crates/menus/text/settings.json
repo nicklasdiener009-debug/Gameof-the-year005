@@ -6,7 +6,6 @@
 	"settings.upside_down": "Turn mouse up and down around",
 	"settings.calm": "Calmer picture",
 	"settings.camera": "Camera movement while walking",
-	"settings.calm_drawing": "Show plans at once, without drawing them",
 	"settings.leave": "Leave the game",
 	"settings.degrees": "{n}°",
 	"settings.percent": "{n}%",
@@ -37,10 +36,5 @@
 	"settings.key.stage": "Stage and delivery",
 	"settings.key.health": "Health",
 	"settings.key.help": "Notebook",
-	"settings.key.menu": "Close, or settings",
-	"settings.mouse_1": "Left mouse",
-	"settings.mouse_2": "Right mouse",
-	"settings.mouse_3": "Middle mouse",
-	"settings.mouse_4": "Wheel up",
-	"settings.mouse_5": "Wheel down"
+	"settings.key.menu": "Close, or settings"
 }

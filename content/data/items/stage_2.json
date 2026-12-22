@@ -36,7 +36,7 @@
   {"id": "paper_pulp", "name": "Paper Pulp", "form": "liquid", "stage": "walls", "category": "liquid"},
   {"id": "paper", "name": "Rag Paper", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 3},
   {"id": "cart_wheel", "name": "Spoked Wheel", "form": "solid", "stage": "walls", "category": "part", "stack": 100, "value": 5},
-  {"id": "goods_cart", "name": "Goods Cart", "form": "solid", "stage": "walls", "category": "assembly", "stack": 50, "value": 97},
+  {"id": "goods_cart", "name": "Goods Cart", "form": "solid", "stage": "walls", "category": "part", "stack": 50, "value": 88},
   {"id": "leather_belting", "name": "Leather Belting", "form": "solid", "stage": "walls", "category": "part", "stack": 100, "value": 5},
   {"id": "iron_chain", "name": "Iron Chain", "form": "solid", "stage": "walls", "category": "part", "stack": 100, "value": 2},
   {"id": "roof_tile", "name": "Glazed Roof Tile", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},

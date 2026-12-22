@@ -137,6 +137,7 @@ SECRETS = {
     r"(?i)\b(password|passwd|secret|api_?key|access_?token)\b[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']": "a password or key",
     r"://[^/\s:@\"'`]+:[^/\s@\"'`]+@": "a password in an address",
     r"\b[\w.+-]+@(gmail|icloud|me|outlook|hotmail|live|yahoo|proton|protonmail)\.\w+": "a personal mail address",
+    r"\bSecurityToken\s*=": "a token that Unreal wrote into its settings",
     r"(?<![\w.])/(home|Users)/[A-Za-z0-9_.-]+/|(?<![\w.])/mnt/project[-]files|\b[A-Z]:\\Users\\": "a folder of someone's own machine",
 }
 

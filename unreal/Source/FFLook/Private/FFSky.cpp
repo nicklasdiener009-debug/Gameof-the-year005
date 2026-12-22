@@ -5,7 +5,9 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Dom/JsonObject.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -36,6 +38,9 @@ AFFSky::AFFSky()
 	SkyLight->bRealTimeCapture = true;
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(Sun);
+	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+	Clouds->SetupAttachment(Sun);
+	Clouds->SetVisibility(false);
 	Picture = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Picture"));
 	Picture->SetupAttachment(Sun);
 	Picture->bUnbound = true;
@@ -73,8 +78,26 @@ void AFFSky::BeginPlay()
 	const TSharedPtr<FJsonObject> K = Light->GetObjectField(TEXT("sky"));
 	SkyLight->SetIntensity(K->GetNumberField(TEXT("light")));
 	SkyLight->SetLightColor(Colour(K));
+	// Light that comes back from the land, also where the land isn't drawn.
+	const TArray<TSharedPtr<FJsonValue>>& B = K->GetArrayField(TEXT("below"));
+	SkyLight->bLowerHemisphereIsBlack = true;
+	SkyLight->SetLowerHemisphereColor(FLinearColor(B[0]->AsNumber(), B[1]->AsNumber(), B[2]->AsNumber()));
 	const float Seen = K->GetNumberField(TEXT("seen"));
 	Sky->SetSkyLuminanceFactor(FLinearColor(Seen, Seen, Seen));
+
+	if (K->GetBoolField(TEXT("clouds")))
+	{
+		// Unreal's own simple clouds, for now.
+		if (UMaterialInterface* Puffs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")))
+		{
+			Clouds->SetMaterial(Puffs);
+			Clouds->SetVisibility(true);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("No clouds: Unreal's own are not there."));
+		}
+	}
 
 	const TSharedPtr<FJsonObject> F = Light->GetObjectField(TEXT("fog"));
 	Fog->SetFogDensity(F->GetNumberField(TEXT("density")));

@@ -202,7 +202,7 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat"),
+                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
          "cost_per_cm": integer(1), "per_min": integer(1),
@@ -431,7 +431,8 @@ def check_links(data, problems):
     need_by_kind = {"belt": "per_min", "lift": "per_min", "splitter": "per_min",
                     "merger": "per_min", "sorter": "per_min", "pipe": "litres_per_min",
                     "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w",
-                    "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s"}
+                    "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s",
+                    "mount": "speed_cm_per_s"}
     for t in data["transports"].values():
         where = f"transports/{t['id']}"
         if need_by_kind[t["kind"]] not in t:

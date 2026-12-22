@@ -1,7 +1,7 @@
 {
-	"about": "Sun, sky and air of a late afternoon. Angles in degrees: height above the horizon, where the sun stands (clockwise from north), and how wide it looks. sun: colour and lux as they arrive on things, after the air. sky: its light on things, and how bright it is itself. fog: thin, begins `start` metres away, hides at most the share `most`.",
+	"about": "Sun, sky and air of a late afternoon. Angles in degrees: height above the horizon, where the sun stands (clockwise from north), and how wide it looks. sun: colour and lux as they arrive on things, after the air. sky: its light on things, how bright it is itself, and whether there are clouds, and what comes back from the land below. fog: thin, begins `start` metres away, hides at most the share `most`.",
 	"sun": { "height": 18, "from": 225, "wide": 0.54, "colour": [1.0, 0.80, 0.58], "lux": 18 },
-	"sky": { "light": 1.6, "colour": [1.0, 0.95, 0.88], "seen": 0.6 },
+	"sky": { "light": 1.6, "colour": [1.0, 0.95, 0.88], "seen": 0.6, "clouds": true, "below": [0.12, 0.10, 0.08] },
 	"fog": { "colour": [0.84, 0.81, 0.80], "density": 0.02, "falloff": 0.1, "start": 40, "most": 0.8 },
 	"exposure": -0.58,
 	"contrast": 1.05,

@@ -108,6 +108,9 @@ class Baked(unittest.TestCase):
             self.assertEqual(len(glb.read(attributes["POSITION"])), 20)
             self.assertEqual(glb.read(attributes["TEXCOORD_0"])[:4], [(0, 0), (1, 0), (1, 1), (0, 1)])
 
+    def test_laid_pieces_touch(self):
+        self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
+
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
             bake.motion({"motion": "wobble"}, (0, 0, 0, 1))

@@ -7,6 +7,7 @@ A job is a folder with models (.glb, our directions: x east, y up, z south, metr
     light    what is different from unreal/Data/light.json
     ground   a surface of assets/style, or false for none ("earth")
     lamps    [{"at": [x, y, z], "colour": [r, g, b], "candela": 40, "reach": 8}]
+    glow     how strongly pieces shine that have NAME_glow.png, 3 if not said: {"melt": 6}
     style    a branch of our repository: its assets/style is used instead of ours
 
 A piece called like a surface of assets/style gets that surface; one called NAME with NAME_colour.png,
@@ -168,7 +169,7 @@ def prepare(job, target, light):
     target.mkdir(parents=True)
     file = job / "job.json"
     asked = json.loads(file.read_text("utf-8")) if file.exists() else {}
-    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "style"}
+    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "glow", "style"}
     if unknown:
         raise ValueError(f"job.json: what is {sorted(unknown)}?")
     found = {}
@@ -204,7 +205,7 @@ def prepare(job, target, light):
     if asked.get("ground", "earth"):
         ground(target / "ground.glb", asked.get("ground", "earth"))
         things.append({"name": "ground", "at": [0, 0, 0], "turn": 0})
-    plan = {"things": things, "effects": effects, "lamps": asked.get("lamps", []),
+    plan = {"things": things, "effects": effects, "lamps": asked.get("lamps", []), "glow": asked.get("glow", {}),
             "views": asked.get("views") or views(np.min(whole, 0), np.max(whole, 0))}
     (target / "stage.json").write_text(json.dumps(plan, indent=1), "utf-8")
     base = json.loads(light.read_text("utf-8"))
