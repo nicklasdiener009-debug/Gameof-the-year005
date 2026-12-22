@@ -6,11 +6,12 @@ The model says where, in its vertex colours, each from 0 to 1:
     blue    soot from a fire close by
     alpha   a number that differs from piece to piece, so that no two beams or bricks are equal
 Damp climbs up from where the model stands. The numbers of a surface come from `layers` of a job, see LAYERS.
+`Cool` lets the glow fade at the edges and in the corners, which lose their heat first.
 Everything sits still on a piece that moves, because it counts from the model and not from the world.
 """
 # Colours are linear. A surface names only what differs.
 LAYERS = {
-    "Glow": 0.0, "Vary": 0.25, "Dirt": 0.7, "Soot": 1.0, "Damp": 0.0, "DampHeight": 0.5,
+    "Glow": 0.0, "Cool": 0.0, "Vary": 0.25, "Dirt": 0.7, "Soot": 1.0, "Damp": 0.0, "DampHeight": 0.5,
     "Wear": 0.6, "WearRough": 0.5, "WearMetal": 0.0, "WearWidth": 0.5, "Relief": 1.0,
     "WearColour": (0.30, 0.22, 0.14), "DirtColour": (0.035, 0.028, 0.022),
 }
@@ -69,7 +70,7 @@ def build(name, folder, start):
                  transform_type=spaces.TRANSFORMPOSSOURCE_INSTANCE)
     sources = {"C": (colour, "RGB"), "ORM": (orm, "RGB"), "V": marks, "Piece": (marks, "A"), "P": place}
     for key, value in LAYERS.items():
-        if key not in ("Glow", "Relief"):
+        if key not in ("Glow", "Cool", "Relief"):
             sources[key] = g.vector(key, value) if isinstance(value, tuple) else g.scalar(key, value)
     made = g.code(CODE, sources, ("Rough", "Metal", "Shade"), "Traces of use")
     g.end(made, "BASE_COLOR")
@@ -77,7 +78,9 @@ def build(name, folder, start):
         g.end((made, pin), end)
     flat = g.node("Constant3Vector", constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0))
     g.end(g.of("LinearInterpolate", flat, (relief, "RGB"), g.scalar("Relief", 1.0)), "NORMAL")
-    g.end(g.of("Multiply", (shine, "RGB"), g.scalar("Glow", 0.0)), "EMISSIVE_COLOR")
+    heat = g.code("return S * Glow * (1.0 - Cool * saturate(V.r * 0.8 + (1.0 - V.g) * 0.5));",
+                  {"S": (shine, "RGB"), "Glow": g.scalar("Glow", 0.0), "Cool": g.scalar("Cool", 0.0), "V": marks}, name="Heat")
+    g.end(heat, "EMISSIVE_COLOR")
     return g.done()
 
 
