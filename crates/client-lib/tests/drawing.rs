@@ -19,6 +19,7 @@ way_in_1_1 0 1 -1 wait
 way_in_1_2 0 1.1 0 at 0.4 hot 1
 port_belt_out_1 0 1 2.5
 fire_1 0 1.12 -0.95
+model timber_wall
 ";
 
 struct Game {
@@ -165,4 +166,27 @@ fn it_can_begin_later() {
     assert!(!rows.is_empty());
     assert_eq!(places(&rows), places(&g.rows));
     assert!(later.show(&g.client, &[a, b], &[]).batches.is_empty(), "told twice");
+}
+
+#[test]
+fn walls_stand_still_and_what_has_no_model_is_told_once() {
+    let mut g = Game::new();
+    let me = g.client.me().pos;
+    let mut place = |name: &str, east: i32| {
+        let id = g.client.content().find_structure(name).unwrap();
+        let (x, z) = (me.x + east, me.z);
+        let pos = Pos::new(x, g.client.land().height(x, z), z);
+        let kind = BuildKind::Structure { id };
+        g.send(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(1) }).expect("it is built")
+    };
+    let wall = place("timber_wall", 3000);
+    place("plank_floor", -4000);
+    place("plank_floor", -12_000);
+    let rows: Vec<_> = g.rows.values().flatten().collect();
+    let [row] = rows[..] else { panic!("{rows:?}") };
+    assert_eq!(row.data[1], 0.0, "no part of it turns");
+    assert!((row.facing.turn - std::f32::consts::FRAC_PI_2).abs() < 1e-3);
+    assert_eq!((g.drawing.missing().map(String::from), g.drawing.missing()), (Some("plank_floor".to_owned()), None));
+    g.send(PlayerCommand::Remove { entity: wall });
+    assert!(g.rows.is_empty());
 }

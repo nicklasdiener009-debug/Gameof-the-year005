@@ -34,6 +34,7 @@ int main(int argc, char **argv) {
     FETCH(ff_draw_models);
     FETCH(ff_draw);
     FETCH(ff_draw_raise);
+    FETCH(ff_draw_missing);
     FETCH(ff_close);
     FETCH(ffm_version);
     FETCH(ffm_open_sample);
@@ -97,7 +98,7 @@ int main(int argc, char **argv) {
     drawn = ff_draw(game);
     CHECK(drawn->batch_count == 1 && drawn->batches[0].model == 1 && drawn->batches[0].count == 1);
     CHECK(ff_draw_raise(game, f->built[0].entity, 0.5f) == FF_OK);
-    CHECK(ff_draw(game)->batch_count == 1);
+    CHECK(ff_draw(game)->batch_count == 1 && ff_draw_missing(game) == nullptr);
     std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
     CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
     ffm_close(menus);

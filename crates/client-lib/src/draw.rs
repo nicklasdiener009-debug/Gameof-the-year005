@@ -21,8 +21,9 @@ const SQUARE: i32 = 8000;
 
 pub struct Drawing {
     scene: Scene,
-    /// Numbers of the models by their names, which are the text ids of the content.
-    models: BTreeMap<String, u32>,
+    /// Text ids of what was built and has no model, and how many of them were told.
+    missing: Vec<String>,
+    told: usize,
     known: BTreeMap<EntityId, Known>,
     /// The blocks in each square of land, for the legs of belts.
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
@@ -42,11 +43,10 @@ struct Known {
 impl Drawing {
     /// `marks` is the text that `ff_drawing::read` explains.
     pub fn new(marks: &str) -> Result<Self, String> {
-        let list = read(marks)?;
-        let models = list.iter().zip(0..).map(|(m, n)| (m.name.clone(), n)).collect();
         Ok(Self {
-            scene: Scene::new(list),
-            models,
+            scene: Scene::new(read(marks)?),
+            missing: vec![],
+            told: 0,
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
             tick: None,
@@ -85,6 +85,13 @@ impl Drawing {
         self.scene.raise(entity.0, by);
     }
 
+    /// The next text id that was built and has no model. Each comes once.
+    pub fn missing(&mut self) -> Option<&str> {
+        let name = self.missing.get(self.told)?;
+        self.told += 1;
+        Some(name)
+    }
+
     fn take_away(&mut self, entity: EntityId) {
         let Some(known) = self.known.remove(&entity) else { return };
         if known.drawn {
@@ -113,12 +120,19 @@ impl Drawing {
             Shape::Block { kind: BuildKind::Structure { id }, .. } => content.structure(*id).map(|s| &s.id),
             Shape::Line { kind, .. } => content.transport(*kind).map(|t| &t.id),
         };
-        let model = name.and_then(|n| self.models.get(n)).copied();
+        let model = name.and_then(|n| self.scene.model(n));
+        if let Some(name) = name.filter(|n| model.is_none() && !self.missing.contains(n)) {
+            self.missing.push(name.clone());
+        }
         if let Some(model) = model {
             match shape {
-                Shape::Block { pos, turn, .. } => {
-                    let turn = f32::from(*turn) * std::f32::consts::FRAC_PI_2;
-                    self.scene.build_machine(entity.0, Machine { model, at: metres(pos), turn, speed: SHAFT });
+                Shape::Block { kind, pos, turn } => {
+                    let (at, turn) = (metres(pos), f32::from(*turn) * std::f32::consts::FRAC_PI_2);
+                    if matches!(kind, BuildKind::Structure { .. }) {
+                        self.scene.build_structure(entity.0, model, at, turn);
+                    } else {
+                        self.scene.build_machine(entity.0, Machine { model, at, turn, speed: SHAFT });
+                    }
                 }
                 Shape::Line { kind, points, .. } => {
                     let points: Vec<Vec3> = points.iter().map(metres).collect();
@@ -139,7 +153,7 @@ impl Drawing {
 
     fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {
         let belt = client.content().transport(kind).is_some_and(|t| t.kind == TransportKind::Belt);
-        let Some(&leg) = self.models.get("belt_leg").filter(|_| belt) else { return };
+        let Some(leg) = self.scene.model("belt_leg").filter(|_| belt) else { return };
         let Self { scene, blocks, known, .. } = self;
         scene.stand_line(line.0, leg, |at| {
             let [x, y, z] = [at.x, at.y, at.z].map(|m| (m * 1000.0) as i32);

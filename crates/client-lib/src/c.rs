@@ -7,7 +7,7 @@ use crate::draw::Drawing;
 use ff_api::EntityId;
 use ff_client_core::c::{ff_frame, with, FfClient};
 use ff_drawing::{BatchHead, Good, Pile, Row};
-use std::ffi::{c_char, CStr};
+use std::ffi::{c_char, CStr, CString};
 use std::ptr::null;
 
 const BAD_CALL: i32 = -1;
@@ -32,6 +32,7 @@ pub struct FfDraw {
 struct Guest {
     drawing: Drawing,
     face: FfDraw,
+    missing: CString,
 }
 
 fn guest(client: &mut FfClient) -> Option<&mut Guest> {
@@ -50,7 +51,7 @@ pub unsafe extern "C" fn ff_draw_models(client: *mut FfClient, marks: *const c_c
     // SAFETY: the caller passes a handle that is open, or null.
     unsafe {
         with(client, BAD_CALL, |c| {
-            c.guest = Some(Box::new(Guest { drawing, face: empty() }));
+            c.guest = Some(Box::new(Guest { drawing, face: empty(), missing: CString::default() }));
             0
         })
     }
@@ -110,6 +111,21 @@ pub unsafe extern "C" fn ff_draw_raise(client: *mut FfClient, entity: u32, metre
             let Some(g) = guest(c) else { return BAD_CALL };
             g.drawing.raise(EntityId(entity), (metres >= 0.0).then_some(metres));
             0
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_draw_missing(client: *mut FfClient) -> *const c_char {
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, null(), |c| {
+            let Some(g) = guest(c) else { return null() };
+            let Some(name) = g.drawing.missing().and_then(|n| CString::new(n).ok()) else { return null() };
+            g.missing = name;
+            g.missing.as_ptr()
         })
     }
 }
