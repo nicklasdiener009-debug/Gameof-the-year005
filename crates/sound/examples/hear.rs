@@ -28,6 +28,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (name, all) in styles(&book)? {
             std::fs::write(format!("{out}/styles/{name}.wav"), wave(&all))?;
         }
+        std::fs::create_dir_all(format!("{out}/gameevents"))?;
+        for (name, all) in game_events(&book)? {
+            std::fs::write(format!("{out}/gameevents/{name}.wav"), wave(&all))?;
+        }
     }
     cost(&book)
 }
@@ -363,6 +367,19 @@ fn styles(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
         all.push((style, s.all));
     }
     Ok(all)
+}
+
+/// The sounds of single game events (`data/events.json`), each alone, as they are made.
+fn game_events(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
+    let names = "player_joins player_leaves link_lost unlock stage_reached sign_up craft_done lever upgrade saddle \
+                 sword_draw sword_sheathe breath portal_cross part_pulled part_dropped part_set false_heart \
+                 wire_cut smoke_puff alarm_mirror portcullis_falls";
+    let one = |name| {
+        let sound = book.find(name).ok_or_else(|| format!("no sound {name}"))?;
+        let take = &book.sounds[sound].takes[0];
+        Ok((name, take.iter().flat_map(|&x| [ff_sound::value(x); 2]).collect()))
+    };
+    names.split_whitespace().map(one).collect()
 }
 
 /// 40 seconds: from the meadow into the yard, past hearths and hammers; one stops, one gets no power.

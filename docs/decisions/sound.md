@@ -21,3 +21,5 @@
 **2026-12-22, every sound measured, footsteps by ground and weight.** The fifteen weakest (takes too alike, harsh, mostly boom, or cut off) were remade. Grounds sound clearly different, heavier armour steps lower and louder, and there are jumping, landing and wading sounds. The game still passes armour 0. Nobody has listened yet.
 
 **2026-12-22, more life in each region, sounds kept as 16 bits.** Every region has more animals and small events that fit its one season; seasons don't change, since the clock is stopped. The made sounds had grown to 256 MB, so they are kept as whole numbers now, about 128 MB.
+
+**2026-12-22, every game event has a sound or says why not.** The list is `crates/sound/data/events.json`; a test reads the event lists in the other crates and fails when one is missing. Whoever adds an event may add its line there. Nothing plays from the list yet.
