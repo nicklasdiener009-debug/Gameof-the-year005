@@ -8,6 +8,7 @@ A job is a folder with models (.glb, our directions: x east, y up, z south, metr
     ground   a surface of assets/style, or false for none ("earth")
     lamps    [{"at": [x, y, z], "colour": [r, g, b], "candela": 40, "reach": 8}]
     glow     how strongly pieces shine that have NAME_glow.png, 3 if not said: {"melt": 6}
+    layers   {"oak": {"Wear": 0.5}}: vertex colours are wear, shade, soot and piece, see Make/layers.py ({} is enough)
     style    a branch of our repository: its assets/style is used instead of ours
 
 A piece called like a surface of assets/style gets that surface; one called NAME with NAME_colour.png,
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
+import layers
 import turn
 
 KINDS = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
@@ -169,7 +171,7 @@ def prepare(job, target, light):
     target.mkdir(parents=True)
     file = job / "job.json"
     asked = json.loads(file.read_text("utf-8")) if file.exists() else {}
-    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "glow", "style"}
+    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "glow", "layers", "style"}
     if unknown:
         raise ValueError(f"job.json: what is {sorted(unknown)}?")
     found = {}
@@ -205,6 +207,10 @@ def prepare(job, target, light):
     if asked.get("ground", "earth"):
         ground(target / "ground.glb", asked.get("ground", "earth"))
         things.append({"name": "ground", "at": [0, 0, 0], "turn": 0})
+    if "layers" in asked:
+        for numbers in asked["layers"].values():
+            layers.values(numbers)
+        (target / "layers.json").write_text(json.dumps(asked["layers"], indent=1), "utf-8")
     plan = {"things": things, "effects": effects, "lamps": asked.get("lamps", []), "glow": asked.get("glow", {}),
             "views": asked.get("views") or views(np.min(whole, 0), np.max(whole, 0))}
     (target / "stage.json").write_text(json.dumps(plan, indent=1), "utf-8")

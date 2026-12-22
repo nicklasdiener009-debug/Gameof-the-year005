@@ -5,10 +5,12 @@
 //! costs, only the simulation says.
 
 mod eyes;
+mod grip;
 mod route;
 mod scene;
 mod tool;
 
 pub use eyes::{Eyes, Step};
+pub use grip::{key, Felt, Fingers, Grip, Shown, Sight};
 pub use scene::{Hit, Scene, Socket, Thing, What};
 pub use tool::{Choice, Ghost, Look, Proposal, Tool, MANY, REACH, ROW};

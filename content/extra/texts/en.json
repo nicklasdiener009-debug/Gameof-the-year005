@@ -1794,7 +1794,7 @@
  "unlock.sky_iron.task_1": "Secure a steady supply of sky iron.",
  "unlock.sky_iron.task_2": "Make sky steel in a Great Blast Works.",
  "unlock.sky_iron.task_3": "Draw wire and make lodestone needles.",
- "unlock.splitting_and_joining.lesson": "One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. End your lines side by side in one goods yard, and you'll fetch everything in one place.",
+ "unlock.splitting_and_joining.lesson": "One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. Where two lines end near each other, let them share one Storehouse, and you'll save a walk.",
  "unlock.splitting_and_joining.name": "Splitting and Joining",
  "unlock.splitting_and_joining.story": "\"They asked me to divide a load fairly between five halls. It took me a morning to build the splitter, and all year to hear the complaints.\"",
  "unlock.splitting_and_joining.task_1": "Feed three machines from one belt with splitters.",
