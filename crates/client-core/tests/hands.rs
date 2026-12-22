@@ -74,7 +74,7 @@ fn a_belt_by_two_clicks() {
 
     // Taking it away again.
     c.hold(Some(Choice::Remove));
-    assert_eq!(look_at(&mut c, a).ghost.unwrap().ghost, Ghost::Mark { entity: a });
+    assert_eq!(look_at(&mut c, a).ghost.unwrap().ghost, Ghost::Mark { entities: vec![a] });
     assert!(c.click() > 0);
     c.update(FRAME);
     assert!(c.building().get(a).is_none() && c.building().get(line).is_none());
@@ -95,9 +95,9 @@ fn a_ghost_says_why_not_and_what_it_costs() {
     c.rotate(-1);
     c.raise(3);
     c.fine_grid(true);
-    let Ghost::Block { turn, pos, .. } = ghost(&mut c, 6000.0).ghost else { panic!() };
+    let Ghost::Block { turn, places, .. } = ghost(&mut c, 6000.0).ghost else { panic!() };
     assert_eq!(turn, 3);
-    assert!(pos.y > c.land().height(pos.x, pos.z) + 1000);
+    assert!(places[0].y > c.land().height(places[0].x, places[0].z) + 1000);
     assert!(!c.back() && look(&mut c, 0.0, 0.0, 6000.0).ghost.is_none());
 
     // What can't be held, and looks that are none.

@@ -7,7 +7,6 @@ use ff_api::{BuildKind, DepositId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, TransportId, TransportKind};
 use ff_hands::{Choice, Ghost, Hit, Look, Proposal, Scene, Tool, REACH};
-use std::collections::BTreeMap;
 
 /// An ore place this close to what is looked at is meant, too.
 const ORE_MM: u64 = 3000;
@@ -131,7 +130,7 @@ impl Client {
 
 fn planned(view: &View, p: &Proposal) -> Planned {
     let mut allowed = Ok(());
-    let mut cost = BTreeMap::new();
+    let mut cost: Amounts = vec![];
     // Of a row the first reason counts, and the price is for all of it.
     for command in &p.commands {
         let (answer, price) = match (command, &p.ghost) {
@@ -146,18 +145,19 @@ fn planned(view: &View, p: &Proposal) -> Planned {
             }
         };
         allowed = allowed.and(answer);
-        price.into_iter().for_each(|(item, n)| {
-            let sum: &mut u32 = cost.entry(item).or_default();
-            *sum = sum.saturating_add(n);
-        });
+        for (item, n) in price {
+            match cost.iter_mut().find(|(i, _)| *i == item) {
+                Some((_, sum)) => *sum = sum.saturating_add(n),
+                None => cost.push((item, n)),
+            }
+        }
     }
     if let (true, Ghost::Line { kind, points, .. }) = (p.commands.is_empty(), &p.ghost) {
-        cost.extend(view.line_price(*kind, points));
+        cost = view.line_price(*kind, points);
     }
     if allowed.is_ok() && p.commands.len() > 1 && cost.iter().any(|(item, n)| view.count(*item) < *n) {
         allowed = Err(Refusal::NotEnoughItems {});
     }
-    let cost = cost.into_iter().collect();
     Planned { ghost: p.ghost.clone(), ready: !p.commands.is_empty(), turns_back: p.folded, allowed, cost }
 }
 

@@ -64,6 +64,8 @@ fn a_machine_says_why_it_stands_still() {
     l.change(SiteChange::SetRecipe { entity, recipe: l.c.find_recipe("iron_bar") });
     assert_eq!(l.state(), State::NoPower);
     l.shaft();
+    // Shafts are joined at the start of the next tick.
+    l.f.tick(&l.c);
     assert_eq!(l.state(), State::WaitsForInput);
     l.put(3, "iron_ore", 100);
     l.f.tick(&l.c);
