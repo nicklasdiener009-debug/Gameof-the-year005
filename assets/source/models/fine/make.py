@@ -154,8 +154,8 @@ def shaded(things):
     return out
 
 
-def masks(things, soot):
-    """Writes the four masks. soot: [(point, reach, strength)] in the model's directions."""
+def masks(things, soot, ground=True):
+    """Writes the four masks. soot: [(point, reach, strength)] in the model's directions. ground: z 0 is damp earth."""
     light = shaded(things)
     for thing in things:
         mesh = thing.data
@@ -174,7 +174,7 @@ def masks(things, soot):
         for place, reach, strength in soot:
             far = np.linalg.norm(points - np.array(place), axis=-1) / reach
             black = np.maximum(black, np.clip(1 - far, 0, 1) ** .7 * strength * np.clip(.45 + noise(points, .33, 3) * 1.1, 0, 1))
-        damp = np.clip(1 - points[:, 2] / .7, 0, 1) * np.clip(noise(points, .4, 5) * 1.5 - .1, 0, 1)
+        damp = ground * np.clip(1 - points[:, 2] / .7, 0, 1) * np.clip(noise(points, .4, 5) * 1.5 - .1, 0, 1)
         dirt = np.clip(damp * .8 + np.clip(shut - .45, 0, 1) * noise(points, .12, 7) * 1.2, 0, 1)
         out = np.stack([worn, np.clip(shut, 0, 1), black, dirt], -1)[corner].astype("f4")
         wear = mesh.color_attributes.new("masks", "FLOAT_COLOR", "CORNER")
@@ -195,7 +195,7 @@ def build(out, area):
     for thing in list(bpy.data.objects):
         if thing not in things:
             bpy.data.objects.remove(thing)
-    masks(things, getattr(module, "SOOT", []))
+    masks(things, getattr(module, "SOOT", []), getattr(module, "GROUND", True))
     for name, (place, does) in kit.nodes.items():
         thing = bpy.data.objects.get(name)
         if thing:

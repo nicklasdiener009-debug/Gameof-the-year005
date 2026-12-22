@@ -434,3 +434,124 @@ def _bend(ride, bend, steps=4):
 SPLITTER = _junction({"south": -1, "west": 1, "north": 1, "east": 1})
 MERGER = _junction({"south": -1, "west": -1, "north": 1, "east": -1})
 SPLITTER.TABLE, MERGER.TABLE = "splitter_table", "merger_table"
+
+
+def _lift(piece):
+    """The parts of the lift, see lift.py. In level 1 trays, wheels and chains still move."""
+    from parts import lift as l
+    from mathutils import Matrix, Vector
+    laid = Matrix.Translation((0, -.5, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X") if piece == "mid" else Matrix()
+    p = lambda x, y, z: tuple(laid @ Vector((x, y, z)))
+    way = lambda x, y, z: tuple(laid.to_3x3() @ Vector((x, y, z)))
+    LOW, HIGH = {"foot": (0, 2), "mid": (0, 1), "head": (0, 1.98)}[piece]
+
+    def posts(d, sides):
+        for x in (-l.P, l.P):
+            for y in (-l.P, l.P):
+                d.bar([p(x, y, LOW), p(x, y, HIGH)], l.W, l.W, way(1, 0, 0), sides, reach=.03)
+
+    def beams(d, sides):
+        low = TOP - .175
+        rows = {"foot": [("ns", low), ("ns", 1.66), ("ew", 1.80)], "mid": [], "head": [("nsew", low), ("nsew", 1.93)]}[piece]
+        for faces, z in rows:
+            for f in faces:
+                s = 1 if f in "ne" else -1
+                ends = [(s * l.P, -l.P, z), (s * l.P, l.P, z)] if f in "ew" else [(-l.P, s * (l.P + .017), z), (l.P, s * (l.P + .017), z)]
+                d.bar([p(*q) for q in ends], .10, .06, way(0, 0, 1), sides, reach=.03)
+        axle = {"foot": l.FOOT, "head": l.HEAD}.get(piece)
+        for s in (-1, 1) if axle else ():
+            d.bar([p(s * .795, -l.P, axle - .105), p(s * .795, l.P, axle - .105)], .11, .08, way(0, 0, 1), sides, reach=.03)
+        for s in (-1, 1) if piece == "mid" else ():
+            for t in (-1, 1):
+                d.bar([p(s * l.P, -.80, .455 + t * .37), p(s * l.P, .80, .455 - t * .37)], .024, .017, way(0, 0, 1), 2, reach=.05, deep=.12)
+
+    def wheels(d, steps):
+        axle = {"foot": l.FOOT, "head": l.HEAD}.get(piece)
+        if not axle:
+            return
+        for s in (-1, 1):
+            ring = [p(s * l.CHAIN, .480 * math.sin(2 * math.pi * i / steps), axle + .480 * math.cos(2 * math.pi * i / steps)) for i in range(steps)]
+            d.bar(ring + ring[:1], .03, .062, (1, 0, 0), 3, reach=.04, deep=.10)
+            for t in (0, 1):
+                a = math.pi / 2 * t + math.pi / 8
+                y, z = .46 * math.sin(a), .46 * math.cos(a)
+                d.bar([p(s * l.CHAIN, -y, axle - z), p(s * l.CHAIN, y, axle + z)], .09, .02, way(0, math.cos(a), -math.sin(a)), 2, reach=.03, deep=.08)
+
+    def chains(d, wide):
+        a, b = {"foot": (l.FOOT, 2), "mid": (0, 1), "head": (0, l.HEAD)}[piece]
+        for s in (-1, 1):
+            for t in (-1, 1):
+                d.bar([p(s * l.CHAIN, t * l.WHEEL, a), p(s * l.CHAIN, t * l.WHEEL, b)], wide, wide, way(1, 0, 0), 3, reach=.03)
+
+    def comb(d):
+        a, b = {"foot": (-.97, -.22), "head": (.07, .80)}.get(piece, (0, 0))
+        if a != b:
+            d.face(p(-.23, a, TOP), p(.23, a, TOP), p(.23, b, TOP), p(-.23, b, TOP), reach=.02, deep=.09)
+            d.face(p(-.23, b, TOP - .05), p(.23, b, TOP - .05), p(.23, a, TOP - .05), p(-.23, a, TOP - .05), reach=.05, deep=.09)
+
+    def trays(d, sides):
+        for name, count, first in {"foot": (("foot", 4, 0),), "mid": (("up", 1, 0), ("down", 1, .7)), "head": (("head", 5, 0),)}[piece]:
+            for k in range(count):
+                x, y, z = l.way(name, k + first)
+                d.face(p(-.36, y - .325, z), p(.36, y - .325, z), p(.36, y + .338, z), p(-.36, y + .338, z), both=True, reach=.03, deep=.07)
+                for s in (-1, 1) if sides else ():
+                    d.bar([p(s * .352, y - .31, z), p(s * .352, y, z + l.HANG), p(s * .352, y + .31, z)], .034, .012, way(0, 0, 1), 2, reach=.05, deep=.12)
+
+    def roof(d, steps):
+        if piece != "head":
+            return
+        from parts import junction as j
+        t = [math.sin(math.pi / 2 * (2 * i / steps - 1)) for i in range(steps + 1)]
+        for i in range(2):
+            m = Matrix.Rotation(math.pi / 2 * i + math.pi / 4, 3, "Z")
+            d.bar([tuple(m @ Vector((0, (l.P * math.sqrt(2) - .06) * q, 1.985 + .435 * (j.low_arch(q) - j.SPRING) / (j.CROWN - j.SPRING) + .055 * (1 - abs(q) ** 1.5)))) for q in t], .034, .02, (0, 0, 1), 3, reach=.06, deep=.14)
+
+    names = {"foot": [f"lift_foot_tray_{k + 1}" for k in range(4)], "mid": ["lift_up_tray_1", "lift_down_tray_1"], "head": [f"lift_head_tray_{k + 1}" for k in range(5)]}[piece]
+    own = {n: 110 for n in names}
+    if piece != "mid":
+        own |= {f"lift_{piece}_wheels": 420}
+    own |= {f"lift_{piece}_{end}": 0 for end in ("up", "down")}
+    share = {"foot": 3600, "mid": 900, "head": 4600}[piece]
+
+    class Lift:
+        SIZE, GRID, MARKS, INSIDE, OWN = 1024, .4, {}, {}, own
+        POINTS = {} if piece == "mid" else l.points(piece)
+
+        @staticmethod
+        def near(area, node, low, high, size):
+            if size < 8e-6:
+                return None
+            if node.endswith(("_up", "_down", "_turn")):
+                return .0045
+            return (.0030 if "_tray" in node else .0020) if max(high - low) < .12 else .0040
+
+        def one(d):
+            posts(d, 4)
+            for end, s in (("up", -1), ("down", 1)):
+                d.node = f"lift_{piece}_{end}"
+                a, b = {"foot": (l.FOOT, 2), "mid": (0, 1), "head": (0, l.HEAD)}[piece]
+                for t in (-1, 1):
+                    d.bar([p(t * l.CHAIN, s * l.WHEEL, a), p(t * l.CHAIN, s * l.WHEEL, b)], .040, .034, way(1, 0, 0), 4, reach=.02)
+            d.node = f"lift_{piece}_wheels"
+            wheels(d, 16)
+            d.node = ""
+
+        def two(d):
+            posts(d, 4)
+            beams(d, 3)
+            wheels(d, 10)
+            chains(d, .036)
+            comb(d)
+            trays(d, True)
+            roof(d, 6)
+
+        def three(d):
+            posts(d, 3)
+            trays(d, False)
+            roof(d, 2)
+
+        LEVELS = {1: (one, share, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+    return Lift
+
+
+LIFT_1_FOOT, LIFT_1, LIFT_1_HEAD = _lift("foot"), _lift("mid"), _lift("head")
