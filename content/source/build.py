@@ -334,7 +334,7 @@ for l in (H/"guild_clocks.txt").read_text().splitlines():
     clocks.append({"id":i,"name":name,"region":region,"stage":SID[g["stage"]-1],"at_m":[int(v) for v in at.split()],"reach_m":g["reach_m"],"strength_pct":g["strength_pct"],"goods":[{"item":k,"amount":n} for n,k in goods]})
 balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percent_of_goods","min":0,"max":100,"note":"What a team pays again to give a mended guild clock another bonus."}]
 
-strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","fights","players","raids"}
+strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","expeditions","fights","players","raids"}
 if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no source: this script would delete it. Put it into source/ and name it below.")
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
