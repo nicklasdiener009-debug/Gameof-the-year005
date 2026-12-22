@@ -65,10 +65,9 @@ class Guest(unittest.TestCase):
 
     def test_a_run_neither_reads_nor_changes_the_kept_settings(self):
         file = Path(make.settings().removeprefix("-GameUserSettingsINI="))
-        default = UNREAL / "Config/DefaultGameUserSettings.ini"
         file.write_text("[ScalabilityGroups]\nsg.ShadowQuality=3\n", "utf-8")
         make.settings()
-        self.assertEqual(file.read_text("utf-8"), default.read_text("utf-8"))
+        self.assertEqual(file.read_text("utf-8"), "")
         # Only somebody who plays keeps what they set.
         text = (UNREAL / "make.py").read_text("utf-8")
         runs = re.findall(r"^    game\((.*)", text, re.M)

@@ -15,6 +15,8 @@ Steps:
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
+              --out=FOLDER, see Data/costs.json. About five minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -45,7 +47,7 @@ FREE_GB = 60
 # Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
 FREE_MEMORY = 25
 WAIT_MINUTES = 20
-# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGameUserSettings.ini.
+# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGame.ini.
 BEST = ["r.ScreenPercentage=100", "r.Shadow.Virtual.Enable=1", "r.TextureStreaming=0", "sg.GlobalIlluminationQuality=3",
         "sg.ReflectionQuality=3", "sg.ShadowQuality=3", "sg.TextureQuality=3", "sg.PostProcessQuality=3", "sg.AntiAliasingQuality=3"]
 FIRST = ["models", "library", "compile", "assets"]
@@ -217,11 +219,11 @@ def test():
 
 
 def settings():
-    """The levels of our own file, fresh for every run. The game keeps its settings when it ends, so a run at the
-    best level would otherwise change every later one, and what the player has set would change our pictures."""
+    """An empty file for what the game keeps when it ends, so that a run at the best level doesn't change every later
+    one, and what the player has set doesn't change our pictures."""
     file = HERE / "Saved/Runs/GameUserSettings.ini"
     file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", file)
+    file.write_text("", "utf-8")
     return f"-GameUserSettingsINI={file}"
 
 
@@ -322,6 +324,41 @@ def land():
     shutil.copyfile(shots / "times.txt", target / "times.txt")
 
 
+def costs():
+    sys.path.insert(0, str(HERE / "Make"))
+    import costs as part
+    from PIL import Image
+    target = out()
+    name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
+    about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
+    plan = part.plan(about, name, HERE / "Data/Made")
+    where = about["places"][name]
+    shots = HERE / "Saved/Costs"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    (shots / "plan.json").write_text(json.dumps(plan), "utf-8")
+    more = ["-FFBare"] if where.get("bare") else []
+    if "sample" in where:
+        more.append(f"-FFFactorySample={where['sample']}")
+    if "light" in where:
+        more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
+    # With the game's own settings, and as fast as it can.
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFCosts={shots / 'plan.json'}", f"-FFCostsOut={shots}", *more,
+         "-ExecCmds=r.VSync 0,t.MaxFPS 0", level=where.get("level", "/Game/Made/Maps/Yard"))
+    if not (shots / "costs.csv").exists():
+        stop("nothing was measured")
+    for shot, called in part.pictures(plan, shots).items():
+        Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
+    text = part.table(part.read(shots / "costs.csv"))
+    (target / "costs.txt").write_text(text, "utf-8")
+    print(text)
+    for file in ("costs.csv", "settings.txt"):
+        if (shots / file).exists():
+            shutil.copyfile(shots / file, target / file)
+    if not (shots / "settings.txt").exists():
+        stop("the game ended before the last trial; costs.txt holds what it got to")
+
+
 def looks():
     """One job after the other. A job is ready when it holds a file called `ready`, which is copied last."""
     if "FF_HOME" not in os.environ:
@@ -365,7 +402,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
