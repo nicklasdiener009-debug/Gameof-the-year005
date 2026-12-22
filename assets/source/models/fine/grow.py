@@ -5,6 +5,7 @@
 
 lift Z BY: everything above the height Z goes up by BY metres, so posts, ropes and rods that cross it get longer.
 swell NODE X Y Z: that moving part grows about its own axle. Areas after --plus are added as they are.
+Only straight members get longer; wheels, weights and curves keep their shape.
 This is for pictures only: the movement and the meshing of teeth are not worked out again.
 """
 import argparse
@@ -33,7 +34,30 @@ def painted(things, plus, paint):
     return things
 
 
+def islands(mesh):
+    """The loose pieces of a mesh, as lists of vertex numbers."""
+    root = list(range(len(mesh.vertices)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for edge in mesh.edges:
+        a, b = map(find, edge.vertices)
+        root[a] = b
+    out = {}
+    for i in range(len(root)):
+        out.setdefault(find(i), []).append(i)
+    return out
+
+
 def grown(things, plus, lift, swell):
+    """Longer only where a straight member crosses the height; everything else keeps its shape and moves whole.
+
+    Rungs, links and other small pieces that repeat up a member are repeated into the new stretch.
+    """
     for thing in things:
         if thing.type != "MESH" or thing in plus:
             continue
@@ -41,16 +65,58 @@ def grown(things, plus, lift, swell):
         here, back = thing.matrix_world.copy(), thing.matrix_world.inverted()
         axle = here.translation
         by = swell.get(name)
-        for v in thing.data.vertices:
-            p = here @ v.co
-            if by:
-                p = axle + Vector([(p[i] - axle[i]) * by[i] for i in range(3)])
-            for z, up in lift:
-                # a swollen wheel goes up whole, with its axle
-                if (axle.z if by else p.z) > z:
-                    p.z += up
+        at = [here @ v.co for v in thing.data.vertices]
+        if by:
+            at = [axle + Vector([(p[i] - axle[i]) * by[i] for i in range(3)]) for p in at]
+        pieces = islands(thing.data)
+        piece_of = {i: key for key, members in pieces.items() for i in members}
+        crossing = {key: [] for key in pieces}
+        for edge in thing.data.edges:
+            crossing[piece_of[edge.vertices[0]]].append(tuple(edge.vertices))
+        repeat = []
+        for z, up in sorted(lift, reverse=True):
+            series = {}
+            for key, members in pieces.items():
+                low, high = min(at[i].z for i in members), max(at[i].z for i in members)
+                middle = axle.z if by else (low + high) / 2
+                crosses = [(at[a], at[b]) for a, b in crossing[key] if (at[a].z - z) * (at[b].z - z) < 0]
+                straight = not by and high - low > 1.0 and crosses and all(abs(a.z - b.z) > .85 * (a - b).length for a, b in crosses)
+                if straight:
+                    for i in members:
+                        if at[i].z > z:
+                            at[i] = at[i] + Vector((0, 0, up))
+                    continue
+                if not by and high - low < .25:
+                    x = sum(at[i].x for i in members) / len(members)
+                    y = sum(at[i].y for i in members) / len(members)
+                    series.setdefault((len(members), round(x, 1), round(y, 1)), []).append((middle, key))
+                if middle > z:
+                    for i in members:
+                        at[i] = at[i] + Vector((0, 0, up))
+            for found in series.values():
+                heights = sorted(m for m, _ in found)
+                if len(found) >= 5 and heights[0] < z < heights[-1]:
+                    repeat += [(key, up) for m, key in found if z - up < m <= z]
+        for v, p in zip(thing.data.vertices, at):
             v.co = back @ p
+        if repeat:
+            copy_up(thing, [(pieces[key], up) for key, up in repeat], back.to_3x3() @ Vector((0, 0, 1)))
     return things
+
+
+def copy_up(thing, chosen, way):
+    """Adds a second copy of these pieces, moved along `way`."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(thing.data)
+    bm.verts.ensure_lookup_table()
+    jobs = [([bm.verts[i] for i in members], up) for members, up in chosen]
+    for verts, up in jobs:
+        faces = list({f for v in verts for f in v.link_faces})
+        made = bmesh.ops.duplicate(bm, geom=faces)["geom"]
+        bmesh.ops.translate(bm, verts=[g for g in made if isinstance(g, bmesh.types.BMVert)], vec=way * up)
+    bm.to_mesh(thing.data)
+    bm.free()
 
 
 def main():

@@ -41,3 +41,15 @@ def posts(xs, ys, heights, wide, deep, metal):
         for y in ys:
             for z in heights:
                 collar(x, y, z, wide, deep, metal)
+
+
+def drum(y, z0, z1, radius, hoop="iron_forged"):
+    """A new length of a furnace's stack: a riveted iron drum with a hoop at every half metre."""
+    lathe("iron_cast", [(0, z0), (radius, z0), (radius, z1), (0, z1)], (0, y, 0), sides=32)
+    count = max(2, round((z1 - z0) / .5) + 1)
+    for i in range(count):
+        z = z0 + (z1 - z0) * i / (count - 1)
+        lathe(hoop, [(radius, z - .045), (radius + .035, z - .035), (radius + .035, z + .035), (radius, z + .045)], (0, y, 0), sides=32)
+        for k in range(20):
+            a = 2 * pi * (k + .5 * (i % 2)) / 20
+            kit.rivet(((radius + .005) * math.cos(a), y + (radius + .005) * math.sin(a), z + .12), towards((math.cos(a), math.sin(a), 0)), .022)
