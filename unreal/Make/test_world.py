@@ -38,6 +38,15 @@ class World(unittest.TestCase):
         self.assertIn("LIGHT[60]", code)
         self.assertEqual(shaders.linear("#FFFFFF"), [1.0, 1.0, 1.0])
 
+    def test_the_things_at_the_start_stay_at_the_yard(self):
+        """FFCover.h writes the team start down once more; moving the yard must move it too."""
+        root = Path(__file__).resolve().parents[2]
+        yard = json.loads((root / "world" / "shaped.json").read_text())["yard"]
+        cover = (root / "unreal" / "Source" / "FFWorld" / "Public" / "FFCover.h").read_text()
+        for name, key in (("StartNorth", "z"), ("StartEast", "x")):
+            found = float(re.search(name + r"\s*=\s*([\d.]+)", cover).group(1))
+            self.assertLess(abs(found - yard[key]), 25, name)
+
     def test_growth_knows_every_plant(self):
         code = shaders.read("growth", ORDER)[0]
         self.assertIn(f"MANY[{12 * len(plan.PLANTS)}]", code)

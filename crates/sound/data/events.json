@@ -40,7 +40,6 @@
     "Place": {"silent": "heard as Event.Placed"},
     "PlaceLine": {"silent": "heard as Event.Placed"},
     "Remove": {"silent": "heard as Event.Removed"},
-    "RemoveMany": {"silent": "each removal is heard as Event.Removed"},
     "SetRecipe": {"silent": "heard as SiteChange.SetRecipe"},
     "SetSwitch": {"silent": "heard as SiteChange.SetSwitch"},
     "Take": {"silent": "heard as SiteChange.Take"},
