@@ -34,7 +34,7 @@ pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
-pub use hands::{Planned, Sight};
+pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
