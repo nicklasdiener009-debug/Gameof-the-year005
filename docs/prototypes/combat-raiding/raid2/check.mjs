@@ -1,0 +1,18 @@
+// Compares the results with targets.json. node check.mjs
+import fs from 'node:fs'; import { ring, perDay } from './walls.mjs';
+const J = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url))), T = J('./targets.json').bands, D = J('./raid2.data.json'), R = J('./results.json');
+const eq = fs.readFileSync(new URL('./eq.jsonl', import.meta.url), 'utf8').trim().split('\n').map(JSON.parse).filter((x) => x.counter), O = ['none', 'middle', 'bell', 'mirror', 'veryLate', 'all'], W = D.walls, b = R.bonus;
+eq.sort((a, b) => a.n - b.n || O.indexOf(a.level) - O.indexOf(b.level));
+const gate = (kind) => D.sim.sites.find((s) => s.kind === kind).gateRun, row = [], add = (k, v, what) => { const [lo, hi] = T[k], vs = [v].flat(); row.push([vs.every((x) => (lo === null || x >= lo) && (hi === null || x <= hi)) ? 'pass' : 'MISS', k, vs.map((x) => +x.toFixed(3)).join(' '), JSON.stringify(T[k]), what]); };
+for (const n of [1, 2, 3, 4]) { const e = eq.filter((x) => x.n === n); add('maxShareOneSplit', e.map((x) => Math.max(...x.away.map((a) => a.share))), `team of ${n}: none, middle, bell, mirror, best three tools, all nine tools`); }
+for (const n of [2, 3, 4]) add('gapToBestOtherSplitHours', eq.filter((x) => x.n === n).map((x) => { const s = x.away.map((a) => a.best).sort((p, q) => q - p); return s[0] - s[1]; }), `team of ${n}`);
+for (const n of [2, 3, 4]) add('raidSuccessEqualTeams', eq.filter((x) => x.n === n).map((x) => x.success), `team of ${n}`);
+add('noAlarmShareLeaving', eq.filter((x) => x.level === 'none' && x.n > 1).map((x) => x.away.reduce((a, y, i) => a + y.share * i / x.n, 0)), 'share of the players who leave without any alarm, teams of 2 to 4');
+const wall = (n, t) => W.types[t].health * 100 / W.ramStagePct[W.types[t].stage - 1] / (W.rammingHealthPerSecond[n] * W.fedDamagePct / 100), back = D.sim.sites.reduce((a, s) => a + s.weight * (s.gateRun + s.homeRide), 0) / D.sim.sites.reduce((a, s) => a + s.weight, 0) + 10;
+add('wallTimeOverReturnTime_lateAlarm', [2, 3, 4].map((n) => wall(n, 'bastion_wall') / back), 'raiders 2, 3, 4');
+for (const [k, n] of [['upkeepShareTeam4', 4], ['upkeepShareSolo', 1]]) add(k, [3, 4, 5].map((s) => 3 * ring(s, D.sim.wall.partsByStage[s - 1] * D.sim.sizeOutput[n - 1] / 3, n, D) / perDay(s, n, D)), 'spread over three sites, stages 3, 4, 5');
+add('upkeepOneBigOverSpread', [3, 4, 5].map((s) => { const p = D.sim.wall.partsByStage[s - 1]; return ring(s, p, 4, D) / (3 * ring(s, p / 3, 4, D)); }), 'team of 4');
+add('campingShareOfTeams', b.camping, 'with the bonus'); add('progressLostPeaceful_p50', 1 - b.peaceful[1], ''); add('progressLostAny_p95', 1 - b.progressPerHour[0], 'time spent raiding included'); add('progressLostSolo_p95', 1 - b.solo[0], 'time spent raiding included'); add('hopelessShare', b.hopeless, '');
+add('partsLostPerTeamWeek_p50', b.partsLostPerWeek[1], ''); add('partsLostPerTeamWeek_p95', b.partsLostPerWeek[2], ''); add('raidedOpenHoursShare', b.matched, 'sign-ups that found a match, 300 teams'); add('goodMatchShare', b.good, '300 teams');
+for (const r of row) console.log(r.join(' | ')); console.log(`${row.filter((r) => r[0] === 'pass').length} of ${row.length} checks pass`);
+console.log('wall seconds fed, stage 3, by 1-4 raiders', [1, 2, 3, 4].map((n) => Math.round(wall(n, 'bound_wall'))).join(' '), 'neglected', [1, 2, 3, 4].map((n) => Math.round(wall(n, 'bound_wall') * W.fedDamagePct / 100)).join(' '), 'stage 4+', [1, 2, 3, 4].map((n) => Math.round(wall(n, 'bastion_wall'))).join(' '), 'average way back', Math.round(back), 'from the gate itself', D.sim.sites.map((s) => s.kind + ' ' + (s.gateRun + s.homeRide + 10)).join(', '));
