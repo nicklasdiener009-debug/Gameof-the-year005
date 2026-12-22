@@ -41,3 +41,5 @@
 **2026-12-22, one list of mistakes for two programs.** The content is read by the full check (`tools/content-format`) and by the loader of the game (`crates/content`). Both must refuse everything in `tools/content-format/mistakes.json`, over 50 broken files so far, and their tests go through the same list. So a new rule starts with a line there. The loader now also refuses a field that appears twice (it kept the last one), sizes of nothing, a recipe without enough openings at one of its machines, machines without what their kind needs, belts without a speed, prices with liquids, and unknown fields in a fuel.
 
 **2026-12-22, tiers and leftovers are read.** `ff-content` gives a machine its tiers (speed, power, price, key part) and a fuel its leftovers. No rule uses them yet: the factory still runs every machine as the plain one, and fuel leaves nothing.
+
+**2026-12-22, depth.** Choices trade one thing for another and never add hours: guilds and machine parts for the factory, weapons, armour, meals and trades for fighting. Design and tasks: `depth.md`.
