@@ -108,6 +108,35 @@ Each is one small pull request with a two-player check.
 
 1, 2 and 4 can start now and in parallel.
 
+## One game: factory, world, raids, extraction
+The factory feeds everything, the world is where it stands, raids risk what it made, expeditions risk what you carry.
+
+| Addition | Factory | Main world | Raids | Extraction map |
+|---|---|---|---|---|
+| Guild | better machines and hand work | visible on machines | theft never takes it | does not act there |
+| Machine slots and new machines | more ways to build | take room and power | parts stay; only key parts go | parts and plans are found there |
+| Gear and styles | makes ammunition, reagents, repairs | carried and worn | what you carry can drop | what you carry is lost unless you get out |
+| Seasons and weather | change water, wind, crops | the same for everybody | smoke, night and mud help either side | change visibility and routes |
+| Regions | different materials | reason to travel and trade | different things worth taking | maps lie in regions |
+| Contracts | more demand for the lines | traded at the market | rewards can be taken on the way | some ask for a find |
+| Blueprint hunting | new machines | ruins to visit | a found plan is safe once learned | the main source |
+| Caravans | move goods | on the road | a raid on the road, with the same rules | none |
+| Animals | fodder is a product | mounts and carry | hounds guard | none are taken in |
+| Designed defences | made from products | built around the factory | slow raiders | none |
+| Maker's marks | your name on what you finish | shown to others | marked gear is worth taking | found marked gear counts once home |
+| Rare events | sudden demand | a great sight | raids pause during a plague | a one-off prize |
+
+Rules that keep it whole:
+- **Nothing learned is ever lost.** Recipes, plans and guild stay. Only things can be taken.
+- **A factory never stops because of one theft.** A stolen key part drops one tier.
+- **What is safe:** goods in your base outside raid hours. **What is at risk:** what you carry, sacks in raid hours, everything taken into an expedition. The free basic gear is always replaceable.
+- **One source of truth for ownership:** gear and finds move between world, raid and expedition only through the server's ledger, so nothing exists twice.
+
+To settle before building (not broken yet, but could be):
+- Caravan ambush is a second kind of raid. It must obey raid sign-up and hours, or it hurts people who never chose it.
+- Hounds and traps must not beat a raid without a player present, and each needs its counter.
+- A rare event's prize must not decide the race between teams on its own.
+
 ## Wider world (after everything above)
 In this order. Each is built only when the one before works with two players.
 
