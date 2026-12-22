@@ -1,6 +1,7 @@
 #include "FFLinkSubsystem.h"
 
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 
 DEFINE_LOG_CATEGORY(LogFFLink);
@@ -15,13 +16,20 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		return;
 	}
 
-	FString Server, Name = TEXT("player"), Token;
+	FString Server, Name = TEXT("player"), Token, Map;
 	uint32 Team = 0;
 	const TCHAR* Options = FCommandLine::Get();
 	FParse::Value(Options, TEXT("FFServer="), Server);
 	FParse::Value(Options, TEXT("FFName="), Name);
 	FParse::Value(Options, TEXT("FFToken="), Token);
 	FParse::Value(Options, TEXT("FFTeam="), Team);
+	TArray<uint8> Land;
+	if (FParse::Value(Options, TEXT("FFMap="), Map) && !FFileHelper::LoadFileToArray(Land, *Map))
+	{
+		Wrong = TEXT("The map can't be read: ") + Map;
+		UE_LOG(LogFFLink, Error, TEXT("%s"), *Wrong);
+		return;
+	}
 
 	const FTCHARToUTF8 ServerText(*Server), NameText(*Name), TokenText(*Token);
 	FfOpen How = {};
@@ -30,6 +38,8 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	How.address = Server.IsEmpty() ? nullptr : ServerText.Get();
 	How.name = NameText.Get();
 	How.token = Token.IsEmpty() ? nullptr : TokenText.Get();
+	How.map = Land.IsEmpty() ? nullptr : Land.GetData();
+	How.map_size = Land.Num();
 	ANSICHAR Why[512] = {};
 	Running = Lib.open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 	if (!Running)

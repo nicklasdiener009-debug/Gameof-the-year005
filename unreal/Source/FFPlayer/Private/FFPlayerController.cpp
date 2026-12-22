@@ -17,10 +17,12 @@
 
 namespace
 {
-	/// Of the eyes above the feet. The library will say this, evened out over steps.
+	/// Of the eyes above the feet, on the fixed walk.
 	constexpr double EyesUp = 166.0;
 	/// Degrees for each point the mouse moves.
 	constexpr double MouseSpeed = 0.126;
+	/// Degrees by which the view widens in a full run.
+	constexpr double Wider = 6.0;
 	/// Seconds that the fixed walk waits for models and pictures at most.
 	constexpr double Patience = 180.0;
 	const TCHAR* const Kept = TEXT("FactoryFighter.Looking");
@@ -30,16 +32,19 @@ void FFFLooking::Load()
 {
 	GConfig->GetDouble(Kept, TEXT("View"), View, GGameUserSettingsIni);
 	GConfig->GetDouble(Kept, TEXT("Mouse"), Mouse, GGameUserSettingsIni);
+	GConfig->GetDouble(Kept, TEXT("Camera"), Camera, GGameUserSettingsIni);
 	GConfig->GetBool(Kept, TEXT("UpsideDown"), bUpsideDown, GGameUserSettingsIni);
 	// The file can hold anything.
 	View = FMath::Clamp(View, 70.0, 120.0);
 	Mouse = FMath::Clamp(Mouse, 20.0, 400.0);
+	Camera = FMath::Clamp(Camera, 0.0, 100.0);
 }
 
 void FFFLooking::Keep() const
 {
 	GConfig->SetDouble(Kept, TEXT("View"), View, GGameUserSettingsIni);
 	GConfig->SetDouble(Kept, TEXT("Mouse"), Mouse, GGameUserSettingsIni);
+	GConfig->SetDouble(Kept, TEXT("Camera"), Camera, GGameUserSettingsIni);
 	GConfig->SetBool(Kept, TEXT("UpsideDown"), bUpsideDown, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
@@ -47,6 +52,7 @@ void FFFLooking::Keep() const
 void AFFPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	Tool = GetWorld()->SpawnActor<AFFHands>();
 	bWalking = FParse::Param(FCommandLine::Get(), TEXT("FFWalk"));
 	FParse::Value(FCommandLine::Get(), TEXT("FFPictures="), Pictures);
 	if (bWalking && !Walk.Load())
@@ -102,7 +108,56 @@ FFFWish AFFPlayerController::FromKeys() const
 	const double Speed = MouseSpeed * Looking.Mouse / 100.0;
 	Wish.TurnRight = X * Speed;
 	Wish.TurnUp = Y * (Looking.bUpsideDown ? -Speed : Speed);
+	Wish.Fingers = FingersFromKeys();
 	return Wish;
+}
+
+FFFFingers AFFPlayerController::FingersFromKeys() const
+{
+	FFFFingers Fingers;
+	const auto Key = [&](const FKey& Of, uint32 Means)
+	{
+		Fingers.Held |= IsInputKeyDown(Of) ? Means : 0;
+		Fingers.Pressed |= WasInputKeyJustPressed(Of) ? Means : 0;
+	};
+	Key(FFKeys::Of(TEXT("build_place")), FF_KEY_PLACE);
+	Key(FFKeys::Of(TEXT("build_remove")), FF_KEY_REMOVE);
+	Key(FFKeys::Of(TEXT("build_many")), FF_KEY_MANY);
+	Key(FFKeys::Of(TEXT("build_rotate")), IsInputKeyDown(FFKeys::Of(TEXT("sprint"))) ? FF_KEY_TURN_BACK : FF_KEY_TURN);
+	Key(FFKeys::Of(TEXT("build_grid")), FF_KEY_GRID);
+	Key(FFKeys::Of(TEXT("build_cancel")), FF_KEY_BACK);
+	Key(FFKeys::Of(TEXT("build_lock")), FF_KEY_KEEP);
+	Key(FFKeys::Of(TEXT("build_pick")), FF_KEY_SAME);
+	Key(FFKeys::Of(TEXT("interact")), FF_KEY_USE);
+	Key(EKeys::Right, FF_KEY_RIGHT);
+	Key(EKeys::Left, FF_KEY_LEFT);
+	Key(EKeys::Up, FF_KEY_AWAY);
+	Key(EKeys::Down, FF_KEY_NEAR);
+
+	const auto Notch = [this](const TCHAR* Action, const FKey& Wheel)
+	{
+		return int32(WasInputKeyJustPressed(FFKeys::Of(Action))) + int32(WasInputKeyJustPressed(Wheel));
+	};
+	Fingers.Raise = Notch(TEXT("build_raise"), EKeys::MouseScrollUp) - Notch(TEXT("build_lower"), EKeys::MouseScrollDown);
+
+	const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
+		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Numbers)); ++I)
+	{
+		if (WasInputKeyJustPressed(Numbers[I]))
+		{
+			Fingers.Slot = I;
+		}
+	}
+	return Fingers;
+}
+
+void AFFPlayerController::Take(const FString& Kind, const FString& Id)
+{
+	if (UFFLinkSubsystem* Game = Link(); Game && Tool)
+	{
+		Tool->Hold(*Game, Kind, Id);
+	}
 }
 
 void AFFPlayerController::Act(const FFFWish& Wish)
@@ -132,9 +187,11 @@ void AFFPlayerController::Act(const FFFWish& Wish)
 void AFFPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	FFFWish Wish;
 	if (!bWalking)
 	{
-		Act(Held ? *Held : bInControl ? FromKeys() : FFFWish());
+		Wish = Held ? *Held : bInControl ? FromKeys() : FFFWish();
+		Act(Wish);
 	}
 	if (bInControl && !Held && !bWalking)
 	{
@@ -147,10 +204,6 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
-	if (const AFFBody* Body = Cast<AFFBody>(GetPawn()))
-	{
-		Body->Camera->SetFieldOfView(float(Looking.View));
-	}
 	UFFLinkSubsystem* Game = Link();
 	if (Game)
 	{
@@ -160,9 +213,30 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	{
 		FollowWalk(DeltaTime);
 	}
-	else if (const FfFrame* Frame = Game ? Game->Frame() : nullptr)
+	else if (Game && Game->Frame())
 	{
-		PutEyes(FFPlace::Vector(Frame->me.feet) + FVector(0.0, 0.0, EyesUp), FRotator(ViewPitch, ViewYaw, 0.0));
+		FollowBody(*Game, Wish.Fingers, DeltaTime);
+	}
+}
+
+void AFFPlayerController::FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds)
+{
+	const FfEyes* Eyes = Game.Library().eyes(Game.Client(), Seconds, Looking.Camera / 100.0, FFPlace::Turn(ViewYaw));
+	if (!Eyes)
+	{
+		return;
+	}
+	const FVector Place = FFPlace::Vector(Eyes->place);
+	// Leaning to the left is a roll against the clock.
+	PutEyes(Place, FRotator(ViewPitch - FMath::RadiansToDegrees(Eyes->jolt), ViewYaw, -FMath::RadiansToDegrees(Eyes->tilt)));
+	if (const AFFBody* Body = Cast<AFFBody>(GetPawn()))
+	{
+		Body->Camera->SetFieldOfView(float(Looking.View + Wider * Eyes->haste));
+	}
+	if (Tool)
+	{
+		// Where the player aims, without the sway of the head.
+		Tool->Follow(Game, Place, FRotator(ViewPitch, ViewYaw, 0.0).Vector(), Fingers, Seconds, !bInControl && !Held);
 	}
 }
 

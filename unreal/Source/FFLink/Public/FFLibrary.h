@@ -8,7 +8,8 @@ THIRD_PARTY_INCLUDES_END
 
 // Every function of ff_client.h that is used here.
 #define FF_FUNCTIONS(F) \
-	F(version) F(open) F(close) F(send) F(can) F(update) F(frame) F(machine) F(belt) F(height) F(find) F(name)
+	F(version) F(open) F(close) F(send) F(can) F(update) F(frame) F(machine) F(belt) F(height) F(find) F(name) \
+	F(near) F(land) F(tile) F(catalogue) F(hold) F(swap) F(hands) F(eyes)
 
 /// The Rust library, loaded while running.
 struct FFLINK_API FFFLibrary

@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FFHands.h"
 #include "FFWalk.h"
 #include "GameFramework/PlayerController.h"
 #include "FFPlayerController.generated.h"
@@ -16,6 +17,7 @@ struct FFFWish
 	double TurnUp = 0.0;
 	bool bJump = false;
 	bool bSprint = false;
+	FFFFingers Fingers;
 };
 
 /// How the player likes to look around. Kept on this computer.
@@ -25,6 +27,8 @@ struct FFPLAYER_API FFFLooking
 	double View = 94.0;
 	/// Percent.
 	double Mouse = 100.0;
+	/// Percent of the head's movement while walking.
+	double Camera = 100.0;
 	bool bUpsideDown = false;
 
 	void Load();
@@ -64,16 +68,22 @@ public:
 
 	FFFOnScreenWanted OnScreenWanted;
 
-	/// One line of help, for the menus to draw.
-	FString Hint;
-	/// How far taking away has come: 0 to 1.
-	float TakingAway = 0.f;
+	/// What builds. Null before the game begins.
+	AFFHands* Hands() const { return Tool; }
+	/// Takes something in hand, see AFFHands::Hold.
+	void Take(const FString& Kind, const FString& Id);
 
 private:
 	FFFWish FromKeys() const;
+	FFFFingers FingersFromKeys() const;
+	/// Eyes and hands, where the library says they are now.
+	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
 	void FollowWalk(double DeltaTime);
 	void PutEyes(const FVector& Place, const FRotator& Way);
 	UFFLinkSubsystem* Link() const;
+
+	UPROPERTY()
+	TObjectPtr<AFFHands> Tool;
 
 	FFFLooking Looking;
 	double ViewYaw = 0.0;
