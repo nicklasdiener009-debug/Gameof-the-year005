@@ -1170,3 +1170,15 @@ fn goods_from_an_open_mine_are_no_attack_on_the_base() {
         assert_eq!(r.tick(rules(), START + 1, &all(), &machine).len(), usize::from(at_base));
     }
 }
+
+/// The server was down for hours. What was agreed before is void, and the next hour comes.
+#[test]
+fn an_hour_that_was_slept_through() {
+    let mut r = Raids::new();
+    r.hour_ahead(0, HOUR, START).unwrap();
+    r.sign_up(rules(), 0, member(US, 0), HOUR, asking()).unwrap();
+    assert_eq!(r.hour_ahead(10, HOUR + 5, 10 + START), Ok(vec![Outcome::NoRaid { team: US, hour: HOUR }]));
+    assert_eq!(r.next_hour(), Some((HOUR + 5, 10 + START)));
+    assert!(!r.parts_locked(US));
+    assert_eq!(r.hour_ahead(10, HOUR, 10 + START), Err(Refusal::Busy {}), "the clock was set back");
+}

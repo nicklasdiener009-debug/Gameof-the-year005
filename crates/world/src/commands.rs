@@ -56,11 +56,12 @@ impl World {
             }
             ServerCommand::Join { name, team } => self.join(name, *team).map(Some),
             ServerCommand::Leave { player } => self.leave(*player).map(|()| None),
-            // Raids are not part of the world yet.
-            ServerCommand::HourAhead { .. }
-            | ServerCommand::RaidOpens { .. }
-            | ServerCommand::NoRaid { .. }
-            | ServerCommand::RaidCloses { .. } => Err(Refusal::NotPossibleHere {}),
+            ServerCommand::HourAhead { hour, in_ticks } => self.hour_ahead(*hour, *in_ticks).map(|()| None),
+            ServerCommand::RaidOpens { raid, hour, team, side, raiders } => {
+                self.raid_opens(*raid, *hour, *team, *side, *raiders).map(|()| None)
+            }
+            ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
+            ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
         }
     }
 
@@ -173,10 +174,11 @@ impl World {
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
-            // Raids are not part of the world yet.
-            PlayerCommand::SignUp { .. }
-            | PlayerCommand::CancelSignUp {}
-            | PlayerCommand::Damage { .. }
+            // Words, not work: whatever the hands do goes on.
+            PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
+            PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
+            // Nobody can go to another world yet.
+            PlayerCommand::Damage { .. }
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Steal { .. }
@@ -225,8 +227,9 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         let site = self.map.site_at(pos.x, pos.z);
-        if !matches!(kind, BuildKind::Structure { .. }) {
-            self.may_claim(who.team, site)?;
+        match kind {
+            BuildKind::Structure { .. } => self.may_change_walls(who.team, site)?,
+            _ => self.may_claim(who.team, site)?,
         }
         let bodies = self.in_the_way(who.team);
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
@@ -351,6 +354,13 @@ impl World {
         if self.carts.stops_at(entity) {
             return Err(Refusal::Busy {}); // a route goes there
         }
+        let shape = self.building.get(entity).map(|b| &b.shape);
+        if matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. })) {
+            self.may_change_walls(who.team, site)?;
+        }
+        if self.factory.key_part(&self.content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
         let mut costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
@@ -433,6 +443,9 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.reached(&content, next.stage)) {
             return Err(Refusal::NotUnlocked {});
         }
+        if next.key_part.is_some() || self.factory.key_part(&content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
         let bag = self.bag_with(who, |bag| bag.take(&next.build_cost))?;
 
         self.set_bag(who, bag);
@@ -441,11 +454,20 @@ impl World {
         Ok(())
     }
 
+    /// From signing up for a raid until it is over, what raiders may take stays where it is.
+    fn may_touch_parts(&self, team: TeamId) -> Result<(), Refusal> {
+        if self.raids().parts_locked(team) {
+            return Err(Refusal::Busy {});
+        }
+        Ok(())
+    }
+
     fn place_part(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
         let site = self.own(who, entity, HAND_REACH_MM)?;
         if self.factory.key_part(&self.content, entity) != Some(item) {
             return Err(Refusal::NotPossibleHere {});
         }
+        self.may_touch_parts(who.team)?;
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let part = vec![(item, 1)];
