@@ -526,10 +526,7 @@ name = "ff-save"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
- "ff-api",
  "ff-base",
- "ff-content",
- "ff-world",
  "zstd",
 ]
 
