@@ -144,6 +144,13 @@ for sec, c, n in rows("recipes.txt"):
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
+# How a liquid looks in the slit of a pipe and on the gauge of a tank.
+COLOR = dict(x.split(":") for x in """water:3f7fa6 coal_tar:17120f tannin:7a3b17 dirty_water:6b6248 paper_pulp:d8cdb0 kings_water:c98a1c
+polishing_paste:a8543a amber_oil:e0962a star_varnish:5a5fc0 varnish:b5722b quicksilver:c5ccd2 gilding_amalgam:d9bf6a rock_oil:2b2118
+lamp_oil:d8b34a heavy_oil:3d2a14 vitriol:8fb0a0 madder_dye:9e2b25 woad_dye:27407f ink:15182b purple_dye:5e2a6e barley_mash:c2a05e""".split())
+for i in items.values():
+    if i["form"] == "liquid": i["color"] = "#" + COLOR.pop(i["id"])
+assert not COLOR, COLOR
 FILL = "water coal_tar tannin rock_oil lamp_oil heavy_oil vitriol madder_dye woad_dye ink varnish kings_water purple_dye quicksilver amber_oil".split()
 for l in FILL:
     st = max(2, SID.index(items[l]["stage"])+1); nm = items[l]["name"]
@@ -169,6 +176,7 @@ tr("sorter","Sorting Gate",2,"sorter","2 gear_pair, 4 steel_plate, 1 bronze_bear
 tr("programmable_sorter","Clerk's Sorting Gate",3,"sorter","1 gearbox, 4 movable_type, 4 steel_spring",per_min=1200,rules_per_exit=24)
 tr("priority_merger","Toll Merger",3,"merger","1 gearbox, 4 steel_spring",per_min=1200,priority=True)
 for n,(nm,st,r,cost) in enumerate([("Copper Pipe",2,3000,"2 copper_foil"),("Lead Pipe",3,6000,"2 lead_sheet, 1 bronze_bar")],1): tr(f"pipe_{n}",nm,st,"pipe",cost,litres_per_min=r,max_length_cm=5000,cost_per_cm=200)
+tr("pipe_cross","Pipe Cross",2,"pipe_cross","4 copper_foil",note="Joins up to four pipes. Liquid runs through it either way.")
 tr("pump_1","Bellows Pump",2,"pump","2 bellows, 4 copper_foil",litres_per_min=3000,power_w=4000,lift_cm=1500)
 tr("pump_2","Piston Lift Pump",3,"pump","2 piston_pump, 4 lead_sheet",litres_per_min=6000,power_w=8000,lift_cm=4000)
 for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg","2 cog_wheel, 1 iron_axle"),("Steel Driveshaft",2,2000000,"1 steel_shaft","4 gear_pair, 2 bronze_bearing"),("Line Driveshaft",4,20000000,"1 crucible_steel, 1 bronze_bearing","4 gearbox, 4 crucible_steel")],1):

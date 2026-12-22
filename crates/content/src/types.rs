@@ -18,6 +18,8 @@ pub struct Item {
     pub form: Form,
     /// Pieces in one slot; 0 for liquids and gases.
     pub stack: u32,
+    /// Of a liquid, 0xRRGGBB; otherwise 0.
+    pub color: u32,
     pub stage: StageId,
     pub raw: bool,
     /// What the market pays for one piece; 0 = it doesn't take this.
@@ -48,6 +50,15 @@ pub enum PortKind {
 pub enum Flow {
     In,
     Out,
+    /// Only on what joins pipes.
+    Both,
+}
+
+impl Flow {
+    /// Whether a line from an exit to an entrance can begin or end here.
+    pub fn fits(self, side: Self) -> bool {
+        self == side || self == Self::Both
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,6 +163,8 @@ pub enum TransportKind {
     Mount,
     /// A cart that a player pushes.
     HandCart,
+    /// Joins pipes.
+    PipeCross,
 }
 
 #[derive(Clone, Debug)]

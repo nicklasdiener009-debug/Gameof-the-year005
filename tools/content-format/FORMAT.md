@@ -29,7 +29,7 @@ Split a kind over as many files as you like (one per stage works well), so that 
 
 Fields marked * are required.
 
-**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
 
 **recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
 
@@ -55,6 +55,7 @@ Fields marked * are required.
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
 | pipe, pump | `litres_per_min` |
+| pipe_cross (joins up to four pipes, either way) | nothing |
 | shaft, gearbox | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
