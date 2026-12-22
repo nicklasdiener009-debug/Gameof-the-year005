@@ -5,6 +5,7 @@
 #include "FFTileShape.h"
 #include "FFLand.generated.h"
 
+struct FfFrame;
 class UFFLandLooks;
 class UFFLinkSubsystem;
 class UInstancedStaticMeshComponent;
@@ -23,10 +24,8 @@ class FFWORLD_API AFFLand : public AActor
 public:
 	AFFLand();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float Seconds) override;
-
-	/// Tiles that are still to be drawn or are drawn too coarsely for where the eyes are.
-	int32 Waiting() const { return Todo.Num(); }
 
 private:
 	struct FTile
@@ -61,8 +60,14 @@ private:
 	/// Lets one more square of plants grow, or takes one away. False when all is as it should be.
 	bool Grow(const FVector& Eyes);
 	UStaticMeshComponent* Build(const FFTileShape::Shape& Shape, FIntPoint At, UMaterialInterface* Material, const TCHAR* Slot);
-	/// Collects trees and rocks from some more tiles, or puts one group of them up. False when all stand.
-	bool Plant();
+	/// Collects trees and rocks from some more tiles, or puts up the nearest group of them that is at most so
+	/// many cm away. False when there is none left.
+	bool Plant(const FVector& Eyes, double Within);
+	/// Keeps in mind where something is built: nothing grows through a floor.
+	void OnFrame(const FfFrame& Frame);
+	/// Takes away the plants that stand where something was just built, or lets them grow again.
+	void Regrow(const FBox2D& Floor);
+	bool IsBuiltOver(const FVector& Foot) const;
 	/// Collects the ledges of some more ore places. False when there are none left.
 	bool Mine();
 
@@ -92,7 +97,11 @@ private:
 		TArray<FVector3f> Tints;
 	};
 	/// By the sort, which of its shapes, and the square of land.
-	TMap<TTuple<int32, int32, FIntPoint>, FGroup> Groups;
+	using FGroupKey = TTuple<int32, int32, FIntPoint>;
+	TMap<FGroupKey, FGroup> Groups;
+	/// Those still to be put up, the nearest last; sorted anew when the eyes are in another square.
+	TArray<FGroupKey> Order;
+	FIntPoint OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	TArray<FName> Sorts;
 	int32 NextTile = 0, NextOre = 0;
 	/// An ore place: metres from the south-west corner of the map.
@@ -103,5 +112,17 @@ private:
 		uint32 Number, Purity;
 	};
 	TArray<FOre> Ores;
-	bool Planted = false;
+	/// Until everything near the eyes is there for the first time.
+	bool Opening = true;
+
+	/// The floor of something built, in cm, and how high it lies.
+	struct FFloor
+	{
+		FBox2D Area;
+		double Low;
+	};
+	TMap<uint32, FFloor> Floors;
+	/// What stands in each square of FloorSquare cm.
+	TMap<FIntPoint, TArray<uint32>> FloorsIn;
+	FDelegateHandle Listening;
 };

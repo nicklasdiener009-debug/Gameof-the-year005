@@ -8,6 +8,7 @@ from pathlib import Path
 import costs
 
 HERE = Path(__file__).resolve().parent
+QUALITY = json.loads((HERE.parent / "Data/quality.json").read_text("utf-8"))
 ABOUT = json.loads((HERE.parent / "Data/costs.json").read_text("utf-8"))
 
 
@@ -40,6 +41,25 @@ class Costs(unittest.TestCase):
         self.assertIn("  12.0 ms  x (10.0, 12.0, 13.0)", costs.compared([row("x", 10), row("x", 12), row("x", 13)]))
         with self.assertRaises(ValueError):
             costs.turns({"rounds": 1, "whole": [{"name": "a", "set": {"r.Nanite": 0}}, {"name": "b", "set": {}}]})
+
+    def test_the_quality_levels(self):
+        plan = costs.plan(costs.levels(ABOUT, QUALITY), "yard", Path(), True)
+        self.assertEqual([t["name"] for t in plan["trials"]][:6], ["low", "middle", "high", "high", "middle", "low"])
+        # Groups first, because the engine takes them in this order and single settings would be lost otherwise.
+        for one in QUALITY["levels"]:
+            groups = [key.startswith("sg.") for key in one["set"]]
+            self.assertEqual(groups, sorted(groups, reverse=True))
+        # A higher level never draws less.
+        for key in QUALITY["levels"][0]["set"]:
+            if key.startswith("sg.") or key == "r.ScreenPercentage":
+                values = [one["set"][key] for one in QUALITY["levels"]]
+                self.assertEqual(values, sorted(values))
+        rows = [row(name, ms, view) for view, more in (("a", 0), ("b", 4)) for name, ms in (("low", 9), ("middle", 14), ("high", 30))
+                for ms in (ms + more, ms + more, 99)]
+        said = costs.reached(rows, QUALITY)
+        self.assertIn("middle: 1 of 2 views within 16.6 ms, the slowest 18.0 ms (b)", said)
+        self.assertIn("here: up to low", said)
+        self.assertIn("no level yet", costs.reached([row("low", 20)], QUALITY))
 
     def test_some_views_only(self):
         self.assertEqual([v["name"] for v in costs.plan(ABOUT, "yard", Path(), True, ["yard-hearth"])["views"]], ["yard-hearth"])

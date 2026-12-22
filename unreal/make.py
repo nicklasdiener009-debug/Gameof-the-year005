@@ -20,7 +20,8 @@ Steps:
     costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths, factory,
               or stage with --job=FOLDER, a folder as for look; --views=NAME,NAME takes only those;
               --out=FOLDER, see Data/costs.json. About five minutes a view;
-              --compare measures the few whole sets of settings there instead, in turn and walking, about two minutes a view
+              --compare measures the few whole sets of settings there instead, in turn and walking, about two minutes a view;
+              --levels does the same with low, middle and high of Data/quality.json, and says which reaches 60 here
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -195,10 +196,15 @@ def compile_():
         *(["-MaxParallelActions=4"] if others() else []))
 
 
+# Every change to a mesh would build its distance field again, one or two seconds each time, and an import changes
+# each mesh about twenty times. So the import does without, and they are built once, when first drawn.
+NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"
+
+
 def assets(**more):
     result = HERE / "Saved/assets.txt"
     result.unlink(missing_ok=True)
-    subprocess.run([str(editor()), str(PROJECT), *cache(), f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
+    subprocess.run([str(editor()), str(PROJECT), *cache(), NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
                     "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
@@ -370,7 +376,9 @@ def costs():
     target = out()
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
-    compare = "--compare" in sys.argv
+    quality = json.loads((HERE / "Data/quality.json").read_text("utf-8")) if "--levels" in sys.argv else None
+    compare = quality or "--compare" in sys.argv
+    about = part.levels(about, quality) if quality else about
     where = about["places"][name]
     if where.get("job"):
         staged(said("job"))
@@ -396,7 +404,10 @@ def costs():
     for shot, called in part.pictures(plan, shots).items():
         Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
     rows = part.read(shots / "costs.csv")
-    text = (part.compared if compare else part.table)(rows) + f"\nbefore: {before}\nafter: {condition()}\n"
+    text = (part.compared if compare else part.table)(rows) + (part.reached(rows, quality) if quality else "")
+    drew = shots / "settings.txt"
+    card = [line for line in drew.read_text("utf-8-sig").splitlines() if line.startswith(("card", "size"))] if drew.exists() else []
+    text += f"\n{'; '.join(card)}\nbefore: {before}\nafter: {condition()}\n"
     (target / "costs.txt").write_text(text, "utf-8")
     print(text)
     for file in ("costs.csv", "settings.txt"):

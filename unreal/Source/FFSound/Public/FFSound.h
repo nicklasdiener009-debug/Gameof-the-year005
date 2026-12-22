@@ -42,7 +42,7 @@ protected:
 /// Everything that is heard. What sounds when, where and how loud is decided in crates/sound.
 ///
 /// Silent in runs without a person (-unattended) and with -nosound; -FFSound makes the first ones
-/// heard too. `ff.Volume 0.5` on the console.
+/// heard too. `ff.Volume 0.5` or `ff.VolumeMachines 0.5` on the console, or the settings page.
 UCLASS()
 class FFSOUND_API AFFSound : public AActor
 {

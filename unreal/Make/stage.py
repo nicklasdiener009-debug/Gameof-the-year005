@@ -7,6 +7,8 @@ A job is a folder with models (.glb, our directions: x east, y up, z south, metr
     light    what is different from unreal/Data/light.json
     ground   a surface of assets/style, or false for none ("earth")
     lamps    [{"at": [x, y, z], "colour": [r, g, b], "candela": 40, "reach": 8}]
+    marks    {"fire": {"candela": 14, "reach": 4.5, "colour": [1, 0.36, 0.09]}, "light": {...}}: how the flames and lamps
+             inside the models shine; whatever is left out stays as it was
     glow     how strongly pieces shine that have NAME_glow.png, 3 if not said: {"melt": 6}
     layers   {"oak": {"Wear": 0.5}}: vertex colours are wear, shade, soot and piece, see Make/layers.py ({} is enough)
     style    a branch of our repository: its assets/style is used instead of ours
@@ -32,6 +34,8 @@ WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 KEEP = ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "TEXCOORD_2", "TEXCOORD_3", "COLOR_0")
 COARSE = re.compile(r"_lod[1-9]$")
 MARK = re.compile(r"(fire|smoke|light)(_|$)")
+# How the flames and lamps inside a model shine: candela, metres, colour.
+MARKS = {"fire": {"candela": 60, "reach": 9, "colour": [1, 0.44, 0.14]}, "light": {"candela": 12, "reach": 5, "colour": [1, 0.44, 0.14]}}
 
 
 def table(head, body, index):
@@ -171,9 +175,14 @@ def prepare(job, target, light):
     target.mkdir(parents=True)
     file = job / "job.json"
     asked = json.loads(file.read_text("utf-8")) if file.exists() else {}
-    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "glow", "layers", "style"}
+    unknown = asked.keys() - {"place", "views", "light", "ground", "lamps", "marks", "glow", "layers", "style"}
     if unknown:
         raise ValueError(f"job.json: what is {sorted(unknown)}?")
+    shine = {}
+    for kind, given in asked.get("marks", {}).items():
+        if kind not in MARKS or given.keys() - MARKS[kind].keys():
+            raise ValueError(f"job.json: marks can't say {kind} {sorted(given)}")
+        shine[kind] = {**MARKS[kind], **given}
     found = {}
     for source in sorted(job.glob("*.glb")):
         if not re.fullmatch(r"[a-z][a-z0-9_]*", source.stem) or source.stem == "ground":
@@ -202,7 +211,7 @@ def prepare(job, target, light):
         # Clockwise seen from above, from north.
         round_ = np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]])
         things.append({"name": name, "at": at.tolist(), "turn": one.get("turn", 0)})
-        effects += [{"kind": m["kind"], "at": (round_ @ m["at"] + at).tolist()} for m in marks]
+        effects += [{"kind": m["kind"], "at": (round_ @ m["at"] + at).tolist(), **{**MARKS, **shine}.get(m["kind"], {})} for m in marks]
         whole += [round_ @ [(low, high)[i][0], (low, high)[j][1], (low, high)[k][2]] + at for i in (0, 1) for j in (0, 1) for k in (0, 1)]
     if asked.get("ground", "earth"):
         ground(target / "ground.glb", asked.get("ground", "earth"))

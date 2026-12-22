@@ -1,7 +1,7 @@
 //! Uses the screens as a player does: with the mouse and the keyboard, on the sample game.
 
 use egui::{pos2, Event, Key, PointerButton, Pos2};
-use ff_menus::{Door, Menus, Screen, Want};
+use ff_menus::{Door, Keys, Menus, Screen, Want};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -20,6 +20,7 @@ struct Player {
     menus: Menus,
     door: Sample,
     now: f64,
+    size: [u32; 2],
 }
 
 impl Player {
@@ -33,14 +34,19 @@ impl Player {
         let game = std::fs::read_to_string(root.join(format!("crates/screens/sample/{name}.json"))).unwrap();
         let all = ff_screens::Catalogue::load(&root.join("content"), "en").unwrap();
         let door = Sample(ff_screens::Screens::new(all, serde_json::from_str(&game).unwrap()));
-        Self { menus: Menus::new(&door), door, now: 0.0 }
+        Self { menus: Menus::new(&door), door, now: 0.0, size: [1280, 720] }
     }
 
+    /// Returns how many triangles were painted.
     fn frame(&mut self, events: Vec<Event>) -> usize {
         self.now += 1.0 / 60.0;
-        let mut out = self.menus.frame(&mut self.door, [1280, 720], self.now, events);
+        let mut out = self.menus.frame(&mut self.door, self.size, self.now, events);
         out.textures.clear();
-        out.shapes.len()
+        let corners = |s: &egui::ClippedPrimitive| match &s.primitive {
+            egui::epaint::Primitive::Mesh(m) => m.indices.len(),
+            _ => 0,
+        };
+        out.shapes.iter().map(corners).sum::<usize>() / 3
     }
 
     fn open(&mut self, screen: Screen) {
@@ -160,9 +166,11 @@ fn a_press_takes_goods_out_and_a_stolen_heart_is_replaced() {
 #[test]
 fn every_machine_of_the_sample_has_a_window_and_the_display_shows() {
     let mut p = Player::new();
+    p.open(Screen::Machine(9999));
+    let empty = p.frame(vec![]);
     for entity in 101..=129 {
         p.open(Screen::Machine(entity));
-        assert!(p.frame(vec![]) > 10, "machine {entity}");
+        assert!(p.frame(vec![]) > empty, "machine {entity}");
     }
     p.open(Screen::Machine(9999));
     p.click("Close");
@@ -308,6 +316,298 @@ fn the_notebook_opens_any_page() {
     p.click("How it began");
     p.click("Close");
     assert!(!p.menus.is_open());
+}
+
+/// What is written on the keys, and their names in the engine.
+fn some_keys() -> Keys {
+    let all = |keys: [&str; 4]| {
+        ["bag", "jump", "sprint", "menu"].iter().zip(keys).map(|(a, k)| (a.to_string(), k.to_owned())).collect()
+    };
+    Keys {
+        labels: all(["Tab", "Space Bar", "Left Shift", "Esc"]),
+        names: all(["Tab", "SpaceBar", "LeftShift", "Escape"]),
+        taken: vec!["One".into()],
+    }
+}
+
+fn changed<const N: usize>(keys: [(&str, &str); N]) -> Vec<Want> {
+    vec![Want::Keys(keys.map(|(action, key)| (action.to_owned(), key.to_owned())).into())]
+}
+
+fn escape() -> Event {
+    Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
+}
+
+#[test]
+fn an_action_gets_the_next_key() {
+    let mut p = Player::new();
+    p.menus.set(Default::default(), some_keys());
+    p.open(Screen::Settings);
+    assert!(!p.menus.pressed("K"), "nothing waits for it");
+    p.click("Bag");
+    assert!(p.menus.pressed("K"));
+    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+    assert!(!p.menus.pressed("K"), "only the first one");
+    // Any mouse button too, also the one that chose the action.
+    p.click("Jump");
+    assert!(p.menus.pressed("LeftMouseButton"));
+    assert_eq!(p.menus.wants(), changed([("jump", "LeftMouseButton")]));
+    assert!(p.menus.is_open());
+}
+
+#[test]
+fn two_actions_swap_their_keys() {
+    let mut p = Player::new();
+    p.menus.set(Default::default(), some_keys());
+    p.open(Screen::Settings);
+    p.click("Bag");
+    assert!(p.menus.pressed("SpaceBar"));
+    assert_eq!(p.menus.wants(), changed([("bag", "SpaceBar"), ("jump", "Tab")]));
+    // Its own key again changes nothing, but is used up.
+    p.click("Bag");
+    assert!(p.menus.pressed("SpaceBar"));
+    assert_eq!(p.menus.wants(), vec![]);
+    // Whatever is pressed, no two actions ever have the same key and none is lost.
+    let mut keys = some_keys().names;
+    p.menus.set(Default::default(), some_keys());
+    p.rest();
+    let pool = ["Tab", "SpaceBar", "LeftShift", "K", "One", "Escape", "RightMouseButton"];
+    for turn in 0..200_usize {
+        p.click(["Bag", "Jump", "Run"][turn % 3]);
+        p.menus.pressed(pool[turn * turn % 11 % pool.len()]);
+        for want in p.menus.wants() {
+            let Want::Keys(new) = want else { panic!("{want:?}") };
+            keys.extend(new);
+        }
+        let different: std::collections::BTreeSet<_> = keys.values().collect();
+        assert_eq!((keys.len(), different.len()), (4, 4), "turn {turn}: {keys:?}");
+        assert_eq!(keys["menu"], "Escape");
+        // The answer of the engine ends the waiting, also after a key that can't be had.
+        p.menus.set(Default::default(), Keys { names: keys.clone(), ..some_keys() });
+        p.rest();
+    }
+}
+
+#[test]
+fn some_keys_stay_what_they_are() {
+    let mut p = Player::new();
+    p.menus.set(Default::default(), Keys { names: Default::default(), ..some_keys() });
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Bag").is_none(), "nobody would carry it out");
+    assert!(p.menus.place_of("Usual keys").is_none());
+
+    p.menus.set(Default::default(), some_keys());
+    p.rest();
+    assert!(p.menus.place_of("Close, or").is_none(), "Escape stays");
+    assert!(!p.menus.change_key("menu"));
+    // A number takes something in hand. It goes on waiting for a better one.
+    p.click("Bag");
+    assert!(p.menus.pressed("One"));
+    assert_eq!(p.menus.wants(), vec![]);
+    assert!(p.menus.pressed("K"));
+    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+
+    // Escape keeps the old key, and only the next one closes.
+    p.click("Bag");
+    assert!(!p.menus.pressed("Escape"), "the menus see it themselves");
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open());
+    assert!(!p.menus.pressed("K"), "nothing waits any more");
+    p.click("Usual keys");
+    assert_eq!(p.menus.wants(), vec![Want::UsualKeys]);
+    p.click("Bag");
+    p.menus.close();
+    assert!(!p.menus.pressed("K"), "closed is over");
+    p.open(Screen::Settings);
+    assert!(!p.menus.pressed("K"));
+    p.frame(vec![escape()]);
+    assert!(!p.menus.is_open());
+    assert_eq!(p.menus.wants(), vec![]);
+}
+
+/// The player before any world, with those of `crates/screens/sample/start.json`.
+fn at_the_start(known: bool) -> Player {
+    let mut p = Player::new();
+    if known {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../screens/sample/start.json");
+        p.door.0.start = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
+    }
+    p.open(Screen::Start);
+    p
+}
+
+const FRIENDS: &str = "friends.example:4020#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+impl Player {
+    fn line(&mut self, state: &str, before: bool, why: &str) {
+        let wait = if state == "connecting" { 3.0 } else { 0.0 };
+        self.door.0.start.link =
+            serde_json::from_value(json!({"state": state, "before": before, "why": why, "wait_s": wait})).unwrap();
+        self.wait(0.3);
+    }
+
+    fn wait(&mut self, seconds: f64) {
+        (0..(seconds * 60.0) as usize).for_each(|_| {
+            self.frame(vec![]);
+        });
+    }
+}
+
+#[test]
+fn a_new_player_starts_a_world() {
+    let mut p = at_the_start(false);
+    assert!(p.menus.is_open());
+    assert!(p.menus.place_of("Play on").is_none(), "there is none yet");
+    p.click("Start a world");
+    // Nobody comes in without a name, and nothing is lost by trying.
+    p.click("Such as Copper Valley");
+    p.frame(vec![Event::Text("Mill Brook".into())]);
+    p.click("Other teams may begin here too");
+    p.click("Begin");
+    assert_eq!(p.door.0.start.book.worlds.len(), 0);
+    p.click("How friends see you");
+    p.frame(vec![Event::Text("Ada".into())]);
+    p.click("Begin");
+    p.wait(0.3);
+    let start = &p.door.0.start;
+    let world = &start.book.worlds[0];
+    assert_eq!((start.book.name.as_str(), world.name.as_str(), world.open), ("Ada", "Mill Brook", true));
+    assert_eq!((start.link.state.as_str(), start.link.name.as_str()), ("connecting", "Mill Brook"));
+    p.click("Stop");
+    assert_eq!(p.door.0.start.link.state, "");
+    assert!(p.menus.place_of("Join friends").is_some());
+}
+
+#[test]
+fn an_invitation_brings_the_player_to_friends() {
+    let mut p = at_the_start(true);
+    p.click("Join friends");
+    assert!(p.menus.place_of("Join them").is_none(), "without an invitation");
+    p.click("Paste");
+    assert_eq!(p.menus.wants(), vec![Want::Paste]);
+    p.menus.paste("nothing useful");
+    p.rest();
+    assert!(p.menus.place_of("Join them").is_none());
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open(), "there is nothing behind the main menu");
+    p.click("Join friends");
+    p.menus.paste(&format!("Come and play!\n{FRIENDS}/ABCDEFGH"));
+    p.rest();
+    p.click("Join them");
+    p.wait(0.3);
+    let world = p.door.0.start.book.worlds.last().unwrap();
+    assert_eq!((world.address.as_str(), world.code.as_str()), (FRIENDS, "ABCDEFGH"));
+
+    p.line("ended", false, "code");
+    p.click("Back");
+    assert_eq!(p.door.0.start.link.state, "");
+}
+
+#[test]
+fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
+    let mut p = at_the_start(true);
+    p.click("Play on");
+    assert_eq!(p.door.0.start.link.name, "Copper Valley");
+    p.click("Stop");
+    p.click("My worlds");
+    assert!(p.menus.place_of("Forget").is_none(), "our own work");
+    p.click("World of friends");
+    p.click("Forget");
+    assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");
+    p.click("Really forget");
+    assert_eq!(p.door.0.start.book.worlds.len(), 2);
+    p.click("The old mill");
+    // Other settings than the world's are changed from here too, and lead back.
+    p.click("Settings");
+    p.click("Close");
+    assert!(p.menus.place_of("The old mill").is_some());
+    p.click("Leave");
+    assert_eq!(p.menus.wants(), vec![Want::Leave]);
+    assert!(p.menus.is_open());
+}
+
+#[test]
+fn a_lost_line_is_told_and_takes_nothing_away() {
+    let mut p = Player::new();
+    p.open(Screen::Bag);
+    p.line("playing", true, "");
+    let calm = p.frame(vec![]);
+    // A hiccup says nothing.
+    p.line("connecting", true, "");
+    assert_eq!(p.frame(vec![]), calm);
+    p.line("playing", true, "");
+    assert_eq!(p.frame(vec![]), calm);
+    p.line("connecting", true, "");
+    p.wait(1.5);
+    assert!(p.frame(vec![]) > calm);
+    assert!(p.menus.place_of("Close").is_some(), "the bag stays open");
+    p.line("playing", true, "");
+    assert!(p.frame(vec![]) > calm, "it is back");
+    p.wait(3.5);
+    assert_eq!(p.frame(vec![]), calm);
+
+    // Over is over, whatever is open, and also while walking.
+    p.menus.close();
+    p.line("ended", true, "closed");
+    assert!(p.menus.is_open());
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open());
+    assert!(p.menus.place_of("Close").is_none());
+    p.click("To the main menu");
+    assert_eq!(p.menus.wants(), vec![Want::Home]);
+}
+
+#[test]
+fn everything_stays_in_sight_at_every_size_of_text() {
+    let mut p = Player::new();
+    for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115), ([2560, 1080], 115)] {
+        p.size = size;
+        p.menus.settings.insert("text".into(), json!(text));
+        for (screen, words) in [
+            (Screen::Build, vec!["Close", "Walls"]),
+            (Screen::Planner, vec!["Close", "Check a line"]),
+            (Screen::Bag, vec!["Close", "Make once"]),
+            (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
+            (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),
+            (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
+            (Screen::Stage, vec!["Close"]),
+            (Screen::Health, vec!["Close"]),
+            (Screen::Notebook, vec!["Close"]),
+        ] {
+            p.open(screen);
+            let points = p.menus.points();
+            let seen = egui::Rect::from_min_size(Pos2::ZERO, points);
+            for word in words {
+                let on = p.menus.place_of(word).unwrap_or_else(|| panic!("{word} on {screen:?} at {text}"));
+                assert!(seen.contains_rect(on), "{word} on {screen:?} at {size:?}, {text}%: {on:?} in {points:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_start_fits_at_every_size_of_text() {
+    for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115), ([2560, 1080], 115)] {
+        let mut p = at_the_start(true);
+        p.size = size;
+        p.menus.settings.insert("text".into(), json!(text));
+        p.rest();
+        for (page, words) in [
+            ("My worlds", vec!["Play on", "Play", "Leave"]),
+            ("Start a world", vec!["Begin"]),
+            ("Join friends", vec!["Paste"]),
+        ] {
+            let at = p.menus.place_of(page).unwrap().center();
+            p.mouse(at, true);
+            p.mouse(at, false);
+            p.rest();
+            let seen = egui::Rect::from_min_size(Pos2::ZERO, p.menus.points());
+            for word in words {
+                let on = p.menus.place_of(word).unwrap_or_else(|| panic!("{word} on {page} at {text}"));
+                assert!(seen.contains_rect(on), "{word} on {page} at {size:?}, {text}%: {on:?} in {seen:?}");
+            }
+        }
+    }
 }
 
 #[test]

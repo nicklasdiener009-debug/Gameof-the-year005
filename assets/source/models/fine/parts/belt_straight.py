@@ -74,21 +74,21 @@ def straps(a, b, low):
         sweep("leather", [(s * STRAP, a, low + .0035), (s * STRAP, b, low + .0035)], rect(STRAP_WIDE, .007))
 
 
-def fish(y, way):
+def fish(y, way, sides=(-1, 1)):
     """Half of the iron that ties two cheeks together; the other half comes with the next piece."""
     shape = [(0, -.030), (.058, -.024), (.072, -.030), (.096, 0), (.072, .030), (.058, .024), (0, .030)]
-    for s in (-1, 1):
+    for s in sides:
         plate("iron_forged", [(way * p, q) for p, q in shape][::way], .006, (s * (OUT + .003), y, AXLE - .010), SIDE, edge=.0015, rounds=1)
         for p in (.026, .070):
             nail((s * (OUT + .006), y + way * p, AXLE - .010), (s, 0, 0), .013)
 
 
-def guard_post(y):
+def guard_post(y, sides=(-1, 1)):
     """Forged post: a leaf nailed on the cheek, a slim flat above it, a collar that holds the rail."""
     low = AXLE - .062
     line = [(0, 0), (.012, .016), (.019, .034), (.017, .056), (.0105, .074), (.0105, .092), (.0085, .110), (.0085, RAIL + .010 - low), (.0125, RAIL + .021 - low)]
     shape = line + [(-x, z) for x, z in line[:0:-1]]
-    for s in (-1, 1):
+    for s in sides:
         plate("iron_forged", shape, .008, (s * (OUT + .004), y, low), SIDE, edge=.002, rounds=1)
         for z in (.036, .083):
             nail((s * (OUT + .008), y, low + z), (s, 0, 0), .013)
