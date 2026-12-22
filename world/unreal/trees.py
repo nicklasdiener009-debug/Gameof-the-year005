@@ -323,10 +323,10 @@ def roots(rng, one):
 
 # From how many metres on the lighter versions stand in, for a tree of full size, and what stays of them:
 # the share of the leaves, the thinnest branch in metres, and the share of a fir's twigs.
-FROM = [0, 25, 60, 140]
-LEAVES = [.55, .32, .14, .08]
-THIN = [.009, .020, .036, .09]
-TWIGS = [1.0, 1.0, .70, .24]
+FROM = [0, 25, 60, 140, 260]
+LEAVES = [.55, .32, .14, .08, .025]
+THIN = [.009, .020, .036, .09, .22]
+TWIGS = [1.0, 1.0, .70, .24, .07]
 
 
 def oak(one, each=11, step=None):
