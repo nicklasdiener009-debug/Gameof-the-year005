@@ -8,13 +8,15 @@
 
 namespace FFThingsFile
 {
-	/// One thing: its place in cm, yaw in degrees, size, and a tint as light adds up.
+	/// One thing: its place in cm, yaw in degrees, size, and a tint as light adds up. Version 2
+	/// adds how far it leans, in degrees of pitch and roll; before that everything stood upright.
 	struct Thing
 	{
 		float X, Y, Z, Yaw, Size;
 		uint8_t Tint[4];
+		float Pitch = 0, Roll = 0;
 	};
-	static_assert(sizeof(Thing) == 24);
+	static_assert(sizeof(Thing) == 32);
 
 	struct Kind
 	{
@@ -35,16 +37,20 @@ namespace FFThingsFile
 		};
 		char Magic[4];
 		uint32_t Version = 0, Kinds = 0;
-		if (!Take(Magic, 4) || std::memcmp(Magic, "FFTH", 4) || !Take(&Version, 4) || Version != 1 || !Take(&Kinds, 4) || Kinds > 1000) return false;
+		if (!Take(Magic, 4) || std::memcmp(Magic, "FFTH", 4) || !Take(&Version, 4) || Version < 1 || Version > 2 || !Take(&Kinds, 4) || Kinds > 1000) return false;
+		const size_t Record = Version == 1 ? 24 : sizeof(Thing);
 		Out.assign(Kinds, {});
 		for (Kind& One : Out)
 		{
 			uint32_t Length = 0, Many = 0;
 			if (!Take(&Length, 4) || Length > 100) return false;
 			One.Name.resize(Length);
-			if (!Take(One.Name.data(), Length) || !Take(&Many, 4) || Many > (Size - At) / sizeof(Thing)) return false;
+			if (!Take(One.Name.data(), Length) || !Take(&Many, 4) || Many > (Size - At) / Record) return false;
 			One.Things.resize(Many);
-			if (!Take(One.Things.data(), Many * sizeof(Thing))) return false;
+			for (Thing& Each : One.Things)
+			{
+				if (!Take(&Each, Record)) return false;
+			}
 		}
 		return At == Size;
 	}

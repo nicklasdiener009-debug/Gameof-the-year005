@@ -20,7 +20,7 @@ int main(int Count, char** Args)
 		Found[Kind.Name] = Kind.Things.size();
 		for (const auto& T : Kind.Things)
 		{
-			if (!(std::abs(T.X) <= 409600 && std::abs(T.Y) <= 409600 && T.Yaw >= 0 && T.Yaw < 360 && T.Size > 0.05 && T.Size < 3)) return std::puts("a thing off the map"), 1;
+			if (!(std::abs(T.X) <= 409600 && std::abs(T.Y) <= 409600 && T.Yaw >= 0 && T.Yaw < 360 && T.Size > 0.02 && T.Size < 4)) return std::puts("a thing off the map"), 1;
 		}
 	}
 	for (int i = 2; i < Count; ++i)

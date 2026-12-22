@@ -14,6 +14,7 @@ Steps:
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
+    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -215,8 +216,8 @@ def test():
         stop("tests")
 
 
-def game(*more, wide=1920, high=1080):
-    run(editor(), PROJECT, "/Game/Made/Maps/Yard", *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
+def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
+    run(editor(), PROJECT, level, *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
 def said(option):
@@ -291,6 +292,25 @@ def look(job=None, target=None):
     shutil.copyfile(shots / "times.txt", target / "times.txt")
 
 
+def land():
+    """Pictures of the piece by the brook, from the views in its stage.json. Its assets must be there."""
+    from PIL import Image
+    level = next((w[8:] for w in sys.argv[1:] if w.startswith("--level=")), "/Game/Made/Brook/L_Brook")
+    target, stage = out(), HERE / "Data/Made/stage"
+    stage.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(HERE / "Data/Made/brook/stage.json", stage / "stage.json")
+    shots = HERE / "Saved/Look"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    room()
+    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    if not (shots / "times.txt").exists():
+        stop("the game ended before the last picture")
+    for shot in sorted(shots.glob("*.png")):
+        Image.open(shot).convert("RGB").save(target / f"{shot.stem}.jpg", quality=92)
+    shutil.copyfile(shots / "times.txt", target / "times.txt")
+
+
 def looks():
     """One job after the other. A job is ready when it holds a file called `ready`, which is copied last."""
     if "FF_HOME" not in os.environ:
@@ -334,7 +354,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

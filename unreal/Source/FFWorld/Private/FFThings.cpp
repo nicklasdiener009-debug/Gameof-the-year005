@@ -27,7 +27,7 @@ void AFFThings::BeginPlay()
 {
 	Super::BeginPlay();
 	const double Start = FPlatformTime::Seconds();
-	const FString Path = FPaths::ProjectDir() / TEXT("Data/Made/world/things.bin");
+	const FString Path = FPaths::ProjectDir() / TEXT("Data/Made") / Places;
 	TArray<uint8> Bytes;
 	std::vector<FFThingsFile::Kind> Kinds;
 	if (!FFileHelper::LoadFileToArray(Bytes, *Path) || !FFThingsFile::Read(Bytes.GetData(), Bytes.Num(), Kinds))
@@ -59,14 +59,18 @@ void AFFThings::BeginPlay()
 			Copies->SetCanEverAffectNavigation(false);
 			Copies->SetWorldPositionOffsetDisableDistance(Windless);
 			Copies->SetNumCustomDataFloats(3);
+			if (const float* Far = Reach.Find(FName(*Name)))
+			{
+				Copies->SetCullDistances(FMath::RoundToInt32(*Far * 0.7f), FMath::RoundToInt32(*Far));
+			}
 			Copies->SetupAttachment(RootComponent);
-			TArray<FTransform> Places;
-			Places.Reserve(Things.Num());
+			TArray<FTransform> Stand;
+			Stand.Reserve(Things.Num());
 			for (const FFThingsFile::Thing* Thing : Things)
 			{
-				Places.Emplace(FRotator(0.0, Thing->Yaw, 0.0), FVector(Thing->X, Thing->Y, Thing->Z), FVector(Thing->Size));
+				Stand.Emplace(FRotator(Thing->Pitch, Thing->Yaw, Thing->Roll), FVector(Thing->X, Thing->Y, Thing->Z), FVector(Thing->Size));
 			}
-			Copies->AddInstances(Places, false, true);
+			Copies->AddInstances(Stand, false, true);
 			for (int32 i = 0; i < Things.Num(); ++i)
 			{
 				const uint8* Tint = Things[i]->Tint;

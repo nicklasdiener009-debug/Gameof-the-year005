@@ -5,7 +5,7 @@
 
 class UStaticMesh;
 
-/// Trees, rocks and ore places of the whole map, put up once when the game starts. They stand
+/// Trees, rocks and ore places of a piece of land, put up once when the game starts. They stand
 /// as many copies of a few shapes, so the graphics card alone decides what is near enough.
 /// Nothing here stops a body: that is up to the simulation, which knows the same things.
 UCLASS()
@@ -20,4 +20,12 @@ public:
 	/// The shape of each kind of thing, by its name in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, TObjectPtr<UStaticMesh>> Shapes;
+
+	/// What is drawn only up to this many cm; everything else is drawn as far as it is seen.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<FName, float> Reach;
+
+	/// The places, in Data/Made.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	FString Places = TEXT("world/things.bin");
 };

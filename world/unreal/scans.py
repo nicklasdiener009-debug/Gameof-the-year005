@@ -31,7 +31,9 @@ def look_up(name, size):
     one = lambda f: {"url": f["url"], "md5": f["md5"], "size": f["size"]}
     if json.loads(get(f"https://api.polyhaven.com/info/{name}"))["type"] == 2:  # a model
         found = files["gltf"][size]["gltf"]
-        return {f"{name}.gltf": one(found), **{path: one(f) for path, f in found["include"].items()}}
+        # What is cut out of a leaf's picture comes apart from it.
+        cut = {"textures/alpha.png": one(files["Alpha"][size]["png"])} if "Alpha" in files else {}
+        return {f"{name}.gltf": one(found), **{path: one(f) for path, f in found["include"].items()}, **cut}
     return {f"{ours}.{kind}": one(files[theirs][size][kind])
             for theirs, ours in MAPS.items() if theirs in files
             for kind in ["png" if ours == "height" else "jpg"]}

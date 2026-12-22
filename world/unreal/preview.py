@@ -17,13 +17,8 @@ HERE = Path(__file__).resolve().parent
 SCANS = HERE / "scans"
 sys.path.insert(0, str(HERE))
 import patch  # noqa: E402
+from preview_views import VIEWS  # noqa: E402
 
-# Eye and target: north, east, metres above the ground of the map (114).
-VIEWS = {
-    "brook": ((2036.2, 1775.6, 1.65), (2049.0, 1788.4, 1.7), 24),
-    "bank": ((2043.2, 1777.2, 1.1), (2047.0, 1784.6, .2), 30),
-    "oak": ((2042.0, 1784.0, 1.65), (2047.6, 1786.7, 2.6), 24),
-}
 where, trees, view, out = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 width = int(sys.argv[5]) if len(sys.argv) > 5 else 960
 samples = int(sys.argv[6]) if len(sys.argv) > 6 else 48
@@ -309,6 +304,11 @@ for mat in bpy.data.materials:
             x = mat.node_tree.nodes.new("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1
             mat.node_tree.links.new(came[0].from_socket, x.inputs[6]); x.inputs[7].default_value = tint
             mat.node_tree.links.new(x.outputs[2], b.inputs["Base Color"])
+        cut = SCANS / next((k for k in TINT if mat.name.startswith(k)), "") / "textures/alpha.png"
+        if cut.is_file():
+            hole = mat.node_tree.nodes.new("ShaderNodeTexImage"); hole.image = bpy.data.images.load(str(cut), check_existing=True)
+            hole.image.colorspace_settings.name = "Non-Color"
+            mat.node_tree.links.new(hole.outputs[0], b.inputs["Alpha"])
 missing = []
 for key in data.files:
     if key.startswith("s_"):
