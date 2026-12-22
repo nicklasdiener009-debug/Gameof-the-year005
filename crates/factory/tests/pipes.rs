@@ -220,6 +220,88 @@ fn a_spring_never_blocks_what_comes_back() {
     assert_conserved(&l.f, "spring and barrels");
 }
 
+/// The second entrance of a wide cistern.
+fn second_way_in(l: &Lab, e: u32) -> (u32, u8) {
+    let ports = &l.c.machine(l.c.find_machine("cistern").unwrap()).unwrap().ports;
+    (e, ports.iter().rposition(|p| p.flow == Flow::In).unwrap() as u8)
+}
+fn wide() -> Lab {
+    let mut l = Lab::new();
+    l.c = with_wide_tanks();
+    l.f = Factory::new(&l.c, 1);
+    l
+}
+
+/// The tank was full before the machine that gives water back was joined to it.
+#[test]
+fn a_full_tank_makes_room_for_what_comes_back() {
+    let mut l = wide();
+    intake(&mut l, 1);
+    l.machine(10, "cistern");
+    let (a, b) = (out(&l, 1, "water_intake"), into(&l, 10, "cistern"));
+    l.pipe(30, a, b).unwrap();
+    l.run(20 * 1200);
+    let full = l.count(10, "water");
+    driven(&mut l, 20, "cooperage", "empty_water");
+    let (a, b) = (out(&l, 20, "cooperage"), second_way_in(&l, 10));
+    l.pipe(31, a, b).unwrap();
+    driven(&mut l, 40, "boiling_vat", "tannin");
+    let (a, b) = (out(&l, 10, "cistern"), into(&l, 40, "boiling_vat"));
+    l.pipe(32, a, b).unwrap();
+    let r = l.c.recipe(l.c.find_recipe("tannin").unwrap()).unwrap().clone();
+    l.machine(51, "cistern");
+    let (a, b) = (out(&l, 40, "boiling_vat"), into(&l, 51, "cistern"));
+    l.pipe(33, a, b).unwrap();
+    for _ in 0..full / 2 / litres(&l, "tannin", "water") + 5 {
+        let _ = l.put(40, "oak_bark", r.inputs[0].1);
+        l.run(r.ticks);
+    }
+    assert_eq!(l.count(10, "water"), full / 2);
+    assert_conserved(&l.f, "half empty");
+}
+
+/// Who could make a liquid but doesn't, keeps nobody else waiting.
+#[test]
+fn an_idle_machine_blocks_nobody() {
+    let mut l = wide();
+    l.machine(1, "kiln");
+    l.recipe(1, "coke").unwrap();
+    intake(&mut l, 5);
+    l.machine(10, "cistern");
+    let (a, b) = (out(&l, 1, "kiln"), into(&l, 10, "cistern"));
+    l.pipe(30, a, b).unwrap();
+    let (a, b) = (out(&l, 5, "water_intake"), second_way_in(&l, 10));
+    l.pipe(31, a, b).unwrap();
+    l.run(1200);
+    assert!(l.count(10, "water") > 0);
+}
+
+/// A save with more in the tanks than fits, as after an update that makes them smaller, and
+/// one in which the tank has become a chest.
+#[test]
+fn tanks_change_with_the_content() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    l.machine(10, "cistern");
+    let (a, b) = (out(&l, 1, "water_intake"), into(&l, 10, "cistern"));
+    l.pipe(30, a, b).unwrap();
+    l.run(1200);
+    let saved = bytes(&l.f, 0);
+    let cistern = usize::from(l.c.find_machine("cistern").unwrap().0);
+    let load = |c: &Content| {
+        let mut f = Factory::new(c, 1);
+        f.read_site(c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+        assert_conserved(&f, "after an update");
+        f.view(c, EntityId(10)).unwrap().inside
+    };
+    let mut small = l.c.clone();
+    small.machines[cistern].tank_l = 100;
+    assert_eq!(load(&small), [Stack { item: l.item("water"), amount: 100 }]);
+    let mut chest = l.c.clone();
+    (chest.machines[cistern].tank_l, chest.machines[cistern].slots) = (0, 10);
+    assert_eq!(load(&chest), []);
+}
+
 #[test]
 fn what_hangs_together_follows_from_the_pipes() {
     let mut l = Lab::new();

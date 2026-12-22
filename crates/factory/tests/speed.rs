@@ -374,7 +374,35 @@ fn many_thousands_of_pipes() {
             change(&mut f, &pipe(2 * i + 1, port(2 * i - 2, out), port(2 * i, into)));
         }
     }
-    let long = measure(&mut f, "2,000 cisterns in one row");
+    // Water in all of them, and only the ticks in which they share it.
+    change(&mut f, &add(2 * LONG, "water_intake"));
+    change(&mut f, &add(2 * LONG + 1, "water_wheel"));
+    change(
+        &mut f,
+        &SiteChange::AddShaft {
+            entity: EntityId(2 * LONG + 2),
+            kind: shaft,
+            a: port(2 * LONG + 1, 0),
+            b: port(2 * LONG, drives[0]),
+        },
+    );
+    change(&mut f, &pipe(2 * LONG + 3, port(2 * LONG, opening("water_intake", Flow::Out)), port(0, into)));
+    (0..6000).for_each(|_| f.tick(&c));
+    assert!(f.view(&c, EntityId(2 * LONG - 2)).unwrap().inside[0].amount > 0);
+    let mut due: Vec<f64> = (0..400)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    due.sort_by(f64::total_cmp);
+    let long = due[390];
+    println!("2,000 cisterns with water in one row: {long:.3} ms, once a second");
+    let saved = bytes(&f, 0);
+    let t = Instant::now();
+    fresh.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&saved)).unwrap();
+    println!("  read in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
     let t = Instant::now();
     for i in 1..=100 {
         let entity = 2 * (i * (LONG / 101)) + 1;
@@ -383,5 +411,5 @@ fn many_thousands_of_pipes() {
     }
     let each = t.elapsed().as_secs_f64() * 1e3 / 100.0;
     println!("  cutting it and joining it again: {each:.3} ms");
-    assert!(many < 2.0 && long < 1.0 && each < 5.0, "over the budget: {many} {long} {each}");
+    assert!(many < 2.0 && long < 2.0 && each < 5.0, "over the budget: {many} {long} {each}");
 }

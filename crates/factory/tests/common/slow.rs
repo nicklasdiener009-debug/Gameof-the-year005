@@ -265,7 +265,17 @@ impl Slow {
     /// One second of everything that hangs together.
     fn share_out(&mut self, main: &BTreeSet<PortRef>) {
         let stored = self.in_tanks(main).next().map(|t| t.0);
-        let Some(item) = stored.or_else(|| main.iter().find_map(|p| self.comes_out(*p))) else { return };
+        // With empty tanks: the first liquid that is there and can go somewhere.
+        let useful = |p: &PortRef| {
+            let item = self.comes_out(*p).filter(|i| count(&self.nodes[&p.entity].output, *i) > 0)?;
+            let goes = |q: &PortRef| {
+                let n = &self.nodes[&q.entity];
+                let port = self.machine(n).unwrap().ports[usize::from(q.port)];
+                self.is_tank(n) || (port.flow == Flow::In && self.lacks(q.entity, item) > 0)
+            };
+            main.iter().any(goes).then_some(item)
+        };
+        let Some(item) = stored.or_else(|| main.iter().find_map(useful)) else { return };
         let (mut takers, mut waste, mut wells, mut tanks) = (vec![], vec![], vec![], vec![]);
         for p in main {
             let n = &self.nodes[&p.entity];
@@ -284,15 +294,22 @@ impl Slow {
         let all_in_tanks: u32 = self.in_tanks(main).map(|t| t.1).sum();
         let room = |up_to: u32, level: u32| up_to.saturating_sub(level);
 
-        // Takers get waste first, then from wells, then from tanks. The rest goes into tanks.
-        let thirst = sum(&takers);
-        let used_waste = thirst.min(sum(&waste));
-        let used_wells = (thirst - used_waste).min(sum(&wells));
-        let used_tanks = (thirst - used_waste - used_wells).min(all_in_tanks);
+        // Takers get waste first, then what tanks have too much of, then from wells, then from
+        // tanks. The rest goes into tanks.
+        let up_to = if waste.is_empty() { sum(&tanks) } else { sum(&tanks) / 2 };
+        let mut thirst = sum(&takers);
+        let mut drink = |there: u32| {
+            let n = there.min(thirst);
+            thirst -= n;
+            n
+        };
+        let used_waste = drink(sum(&waste));
+        let too_much = drink(room(all_in_tanks, up_to));
+        let used_wells = drink(sum(&wells));
+        let used_tanks = too_much + drink(all_in_tanks - too_much);
         let mut level = all_in_tanks - used_tanks;
         let more_waste = (sum(&waste) - used_waste).min(room(sum(&tanks), level));
         level += more_waste;
-        let up_to = if waste.is_empty() { sum(&tanks) } else { sum(&tanks) / 2 };
         let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
         level += more_wells;
 

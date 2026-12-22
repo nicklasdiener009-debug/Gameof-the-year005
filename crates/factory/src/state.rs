@@ -335,10 +335,19 @@ impl Site {
                 let mut inside = read_amounts(content, r)?.into_iter();
                 if let Some((item, n)) = inside.next() {
                     check(!is_solid(content, item) && inside.next().is_none())?;
-                    (t.item, t.have) = (item, n);
+                    (t.item, t.have) = (item, n.min(t.litres));
+                    // The tank may have become smaller since.
+                    if n > t.have {
+                        park(&mut BTreeMap::new(), BTreeMap::from([(item, n - t.have)]))?;
+                    }
                 }
             }
-            What::Store(s) => read_solids(content, r)?.into_iter().for_each(|(item, n)| s.add(item, n)),
+            What::Store(s) => {
+                let mut inside = read_amounts(content, r)?;
+                // It was a tank before an update.
+                park(&mut BTreeMap::new(), inside.extract_if(.., |i, _| !is_solid(content, *i)).collect())?;
+                inside.into_iter().for_each(|(item, n)| s.add(item, n));
+            }
             What::Junction(j) => {
                 (j.turn_in, j.turn_out) = Wire::get(r)?;
                 check(usize::from(j.turn_in) < node.ins.len().max(1))?;

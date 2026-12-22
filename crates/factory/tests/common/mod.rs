@@ -138,8 +138,8 @@ impl<'a> Maker<'a> {
             rng: Rng::new(seed, "factory test"),
             site: SiteId(site),
             next: 1 + u32::from(site) * 100_000,
-            // Pipes come in the second stage.
-            stage: c.find_stage(if seed.is_multiple_of(2) { "settlement" } else { "walls" }).unwrap(),
+            // Pipes come in the second stage, machines with several liquids in the third.
+            stage: c.find_stage(["settlement", "walls", "settlement", "windows"][(seed % 4) as usize]).unwrap(),
             nodes: vec![],
             lines: vec![],
         }

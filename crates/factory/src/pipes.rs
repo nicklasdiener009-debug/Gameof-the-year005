@@ -5,11 +5,13 @@
 //! those of a machine don't. So everything about a main follows from the pipes and from what
 //! is inside machines and tanks, and nothing of it is saved.
 //!
-//! - A main carries what is in its tanks; if they are empty, what the first machine on it
-//!   makes. Anything else has to wait, so liquids never mix.
+//! - A main carries what is in its tanks. If they are empty, it carries what the first machine
+//!   has ready that somebody wants or a tank can keep. Anything else has to wait, so liquids
+//!   never mix.
 //! - By-products go first, then what comes out of the ground, then what is in tanks. What is
 //!   left over fills the tanks. Where by-products flow into them, water from a spring fills
 //!   them only to half, or the machines could not get rid of their waste and all would stop.
+//!   Tanks that are fuller than that are used before the spring.
 //! - Whoever lacks more gets more. Tanks on one main stand equally high.
 
 use crate::node::{Part, What};
@@ -41,6 +43,8 @@ pub struct Main {
     /// Node and what it does here, in the order of `spots`.
     members: Vec<(u32, Role)>,
     stale: bool,
+    /// The liquid in its tanks.
+    stored: Option<ItemId>,
     /// What went through in the last second, for the eye only.
     pub moved: Option<(ItemId, u32)>,
 }
@@ -78,19 +82,22 @@ impl Site {
 
     /// The liquid in the tanks that hang together with this opening.
     pub(crate) fn stored(&self, port: PortRef) -> Option<ItemId> {
-        let spot = self.spot(port);
-        let inside = |s: &PortRef| match &self.nodes[self.node(s.entity).ok()?].what {
+        match self.main_of(port) {
+            Some(main) => main.stored,
+            None => self.in_tank(self.node(port.entity).ok()?),
+        }
+    }
+
+    fn in_tank(&self, n: u32) -> Option<ItemId> {
+        match &self.nodes[n].what {
             What::Tank(t) if t.have > 0 => Some(t.item),
             _ => None,
-        };
-        match self.mains_at.get(&spot) {
-            Some(k) => self.mains[*k].spots.iter().filter(|s| s.port == WHOLE).find_map(inside),
-            None => inside(&spot).filter(|_| spot.port == WHOLE),
         }
     }
 
     pub(crate) fn link_pipe(&mut self, pipe: EntityId, a: PortRef, b: PortRef) {
         let ends = [self.spot(a), self.spot(b)];
+        let stored = self.stored(a).or(self.stored(b));
         let found = ends.map(|s| self.mains_at.get(&s).copied());
         let k = match found {
             [None, None] => self.mains.insert(Main::default()),
@@ -113,6 +120,7 @@ impl Site {
         }
         self.mains[k].pipes.push(pipe);
         self.mains[k].stale = true;
+        self.mains[k].stored = stored;
     }
 
     /// The pipe is gone from `built` already. What still hangs together is found anew.
@@ -171,6 +179,7 @@ impl Site {
         for (_, k) in due {
             let members = std::mem::take(&mut self.mains[k].members);
             self.mains[k].moved = self.share_one(&members);
+            self.mains[k].stored = members.iter().find_map(|m| self.in_tank(m.0));
             self.mains[k].members = members;
         }
     }
@@ -192,18 +201,26 @@ impl Site {
         }
     }
 
+    fn carries(&mut self, members: &[(u32, Role)]) -> Option<ItemId> {
+        if let Some(stored) = members.iter().find_map(|m| self.in_tank(m.0)) {
+            return Some(stored);
+        }
+        let any_tank = members.iter().any(|m| m.1 == Role::Tank);
+        for (n, role) in members {
+            let Role::Out { slot, of } = role else { continue };
+            let ready: Vec<ItemId> = self.made(*n, *slot, *of).filter(|p| p.have > 0).map(|p| p.item).collect();
+            for item in ready {
+                let mut takers = members.iter().filter(|m| m.1 == Role::In);
+                if any_tank || takers.any(|m| self.used(m.0, item).is_some_and(|p| lacks(p) > 0)) {
+                    return Some(item);
+                }
+            }
+        }
+        None
+    }
+
     fn share_one(&mut self, members: &[(u32, Role)]) -> Option<(ItemId, u32)> {
-        let in_tank = |n: u32| match &self.nodes[n].what {
-            What::Tank(t) if t.have > 0 => Some(t.item),
-            _ => None,
-        };
-        let stored = members.iter().filter(|m| m.1 == Role::Tank).find_map(|m| in_tank(m.0));
-        let item = stored.or_else(|| {
-            members.iter().find_map(|(n, role)| match role {
-                Role::Out { slot, of } => self.made(*n, *slot, *of).next().map(|p| p.item),
-                _ => None,
-            })
-        })?;
+        let item = self.carries(members)?;
 
         // What everybody has or lacks, each in the order of `members`.
         let (mut wants, mut waste, mut fresh, mut tanks, mut room) = (vec![], vec![], vec![], vec![], vec![]);
@@ -237,13 +254,14 @@ impl Site {
         let (want, level, size) = (sum(&wants), sum(&tanks), sum(&room));
         let (all_waste, all_fresh) = (sum(&waste), sum(&fresh));
 
+        let most = if has_waste { size / 2 } else { size };
         let first = all_waste.min(want);
-        let second = all_fresh.min(want - first);
-        let third = level.min(want - first - second);
+        let spare = level.saturating_sub(most).min(want - first);
+        let second = all_fresh.min(want - first - spare);
+        let third = spare + (level - spare).min(want - first - spare - second);
         let level = level - third;
         let kept_waste = (all_waste - first).min(size.saturating_sub(level));
         let level = level + kept_waste;
-        let most = if has_waste { size / 2 } else { size };
         let kept_fresh = (all_fresh - second).min(most.saturating_sub(level));
         let level = level + kept_fresh;
 
