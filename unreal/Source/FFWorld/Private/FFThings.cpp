@@ -1,6 +1,6 @@
 #include "FFThings.h"
 
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FFThingsFile.h"
@@ -52,7 +52,14 @@ void AFFThings::BeginPlay()
 		}
 		for (const auto& [Where, Things] : Squares)
 		{
-			UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this);
+			// Shapes with lighter versions need the kind of copies that picks one for each group by distance.
+			UHierarchicalInstancedStaticMeshComponent* Grouped =
+				(*Shape)->GetNumLODs() > 1 && !(*Shape)->HasValidNaniteData() ? NewObject<UHierarchicalInstancedStaticMeshComponent>(this) : nullptr;
+			UInstancedStaticMeshComponent* Copies = Grouped ? Grouped : NewObject<UInstancedStaticMeshComponent>(this);
+			if (Grouped)
+			{
+				Grouped->bAutoRebuildTreeOnInstanceChanges = false;
+			}
 			Copies->SetMobility(EComponentMobility::Static);
 			Copies->SetStaticMesh(*Shape);
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -76,6 +83,10 @@ void AFFThings::BeginPlay()
 				const uint8* Tint = Things[i]->Tint;
 				const float Numbers[] = {Tint[0] / 255.f, Tint[1] / 255.f, Tint[2] / 255.f};
 				Copies->SetCustomData(i, Numbers, false);
+			}
+			if (Grouped)
+			{
+				Grouped->BuildTreeIfOutdated(false, true);
 			}
 			// Registered last: everything reaches the graphics card in one go.
 			Copies->RegisterComponent();

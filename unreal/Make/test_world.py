@@ -62,6 +62,16 @@ class World(unittest.TestCase):
             one = make()
             self.assertTrue(np.isfinite(one["p"]).all() and np.isfinite(one["n"]).all(), name)
             self.assertGreater(inside(one["p"], one["i"]), .1, f"{name} is inside out")
+        for make, one in ((trees.oak, trees.OAKS[2]), (trees.fir, trees.FIRS[1])):
+            sizes = []
+            for step in range(len(trees.FROM)):
+                parts = make(one, step=step)
+                sizes.append(sum(len(part["i"]) for part in parts.values()))
+                for part in parts.values():
+                    self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
+                    self.assertLess(part["i"].max(), len(part["p"]))
+            for near, far in zip(sizes, sizes[1:]):
+                self.assertLess(far * 2, near, "a step further away must be much lighter")
         first, again = (trees.oak(trees.OAKS[2]) for _ in range(2))
         for part in first:
             self.assertTrue(np.isfinite(first[part]["p"]).all(), part)

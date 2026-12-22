@@ -130,7 +130,7 @@ def main():
         (OUT / folder).mkdir(parents=True)
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
-    about = {"scans": {}, "shapes": {}, "cut": []}
+    about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM}
     for name in SOIL + [BARK, STONE]:
         pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
@@ -153,7 +153,12 @@ def main():
         about["shapes"][name] = trees.write({"Guild": make()}, OUT / f"shapes/{name}.glb")
     for kind, make, many in (("oak", trees.oak, trees.OAKS), ("fir", trees.fir, trees.FIRS)):
         for k, one in enumerate(many, 1):
-            about["shapes"][f"{kind}_{k}"] = trees.write(make(one), OUT / f"shapes/{kind}_{k}.glb")
+            name = f"{kind}_{k}"
+            if name == "oak_1":
+                about["shapes"][name] = trees.write(make(one), OUT / f"shapes/{name}.glb")
+                continue
+            many = [trees.write(make(one, step=step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(len(trees.FROM))]
+            about["shapes"][name], about["steps"][name] = many[0], many
 
     wanted -= set(about["shapes"])
     assert not wanted, f"no shape for {wanted}"

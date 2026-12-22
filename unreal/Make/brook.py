@@ -225,6 +225,18 @@ def shape(name, fine):
     return meshes[0]
 
 
+def steps(mesh, lighter, start):
+    """One mesh with lighter versions of itself that stand in from `start` metres on."""
+    edit = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    for k, other in enumerate(lighter, 1):
+        if edit.set_lod_from_static_mesh(mesh, k, other, 0, True) != k:
+            fail(f"{mesh.get_name()} takes no step {k}")
+    if not unreal.FFLandBuilder.set_steps(mesh, [100.0 * far for far in start]):
+        fail(f"{mesh.get_name()} keeps its own distances")
+    if len(mesh.get_editor_property("static_materials")) > 2:
+        fail(f"{mesh.get_name()} has a material for each step")
+
+
 def make():
     if not os.path.exists(FROM + "/brook.json"):
         print("no brook: world/unreal/brook_files.py makes its files")
@@ -254,13 +266,17 @@ def make():
     looks["Soil"], looks["Water"] = soil(about["soil"]), water()
 
     shapes = {}
-    for name in [*about["shapes"], "ground", "far", "water"]:
-        mesh = shapes[name] = shape(name, name != "water")
+    lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
+    for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
+        # Loose leaves are what Nanite simplifies worst, so trees with steps of their own go without it.
+        mesh = shapes[name] = shape(name, name != "water" and name not in about["steps"] and name not in lighter)
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
             part = next((p for p in ("Scan", "Bark", "Leaf", "Needle", "Beard", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
+    for name, many in about["steps"].items():
+        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
     save()
 
     levels.new_level(LEVEL) or fail(f"{LEVEL} can't be made")
