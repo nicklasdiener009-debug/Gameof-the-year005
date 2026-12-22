@@ -105,6 +105,8 @@ struct Running {
     proposal: Option<Proposal>,
     look: Option<Look>,
     part: f64,
+    /// Nothing has been shown yet. What stands there then was not placed just now.
+    new: bool,
 }
 
 /// The client core, as Godot sees it. Used only by `res://game/core.gd`.
@@ -123,9 +125,14 @@ impl Link {
         match ff_standin::content() {
             Ok(content) => {
                 let land = if place == "yard" { Land::yard() } else { Land::default() };
-                let core = Local::on(content, land);
+                let mut core = Local::on(content, land);
+                if place == "yard" {
+                    if let Err(why) = core.first_line() {
+                        return GString::from(why.as_str());
+                    }
+                }
                 let (scene, tool) = (Scene::default(), Tool::default());
-                self.run = Some(Running { core, scene, tool, proposal: None, look: None, part: 0.0 });
+                self.run = Some(Running { core, scene, tool, proposal: None, look: None, part: 0.0, new: true });
                 GString::new()
             }
             Err(e) => GString::from(e.as_str()),
@@ -160,7 +167,9 @@ impl Link {
                         Shape::Line { kind, from, to, points } => What::Line { kind, from, to, points },
                     };
                     run.scene.add(&run.core.content, entity, what);
-                    events.push(&vdict! { "what" => "placed", "entity" => i64::from(entity.0) });
+                    if !run.new {
+                        events.push(&vdict! { "what" => "placed", "entity" => i64::from(entity.0) });
+                    }
                 }
                 Note::Gone { entity } => {
                     run.scene.remove(entity);
@@ -171,6 +180,7 @@ impl Link {
                 Note::Refused { why } => events.push(&vdict! { "what" => "refused", "why" => word(&why) }),
             }
         }
+        run.new = false;
         let body = &run.core.body;
         let feet = metres(run.core.before).lerp(metres(body.pos), run.part as f32);
         vdict! {

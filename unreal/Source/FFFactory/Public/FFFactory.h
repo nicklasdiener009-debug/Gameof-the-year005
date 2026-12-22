@@ -1,0 +1,96 @@
+#pragma once
+
+#include "GameFramework/Actor.h"
+#include "FFFactory.generated.h"
+
+class UFFFactoryModels;
+class UInstancedStaticMeshComponent;
+class UPointLightComponent;
+class UStaticMesh;
+struct FfBatch;
+struct FfDraw;
+struct FfFrame;
+struct FfRow;
+
+/** All copies of one model in one square of land. */
+USTRUCT()
+struct FFFBatchView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Copies;
+};
+
+/** All goods of one item. Has more copies than are used; those left over have size 0. */
+USTRUCT()
+struct FFFPileView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Copies;
+
+	TArray<FTransform> Now;
+	TArray<FTransform> Before;
+	/** The heat each copy was given last. */
+	TArray<float> Hot;
+	int32 Used = 0;
+};
+
+/**
+ * Draws a factory from the lists of the client core. It decides nothing: which model stands where,
+ * what moves and how is all in FfDraw. Machines and belts cost nothing here until they change,
+ * because their material moves them.
+ */
+UCLASS()
+class FFFACTORY_API AFFFactory : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFFFactory();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	/** Only runs with -FFFactorySample. */
+	virtual void Tick(float DeltaTime) override;
+
+	/** Once for every picture, with what ff_draw gave for it. */
+	void Show(const FfDraw& Draw, const FVector& From);
+
+	/** Fires that light up what is around them; the nearest ones. The others only glow. */
+	UPROPERTY(EditAnywhere, Category = "Factory")
+	int32 MostLights = 16;
+
+private:
+	void OnFrame(const FfFrame& Frame);
+	FVector Eye() const;
+	/** The text id behind the number of an item. */
+	FString ItemName(uint32 Item) const;
+	void ShowBatch(const FfBatch& Batch, const FfRow* Rows);
+	void ShowGoods(const FfDraw& Draw);
+	void ShowLights(const FVector& From, float Clock);
+	void SetClock(float Clock);
+	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
+	UStaticMesh* MeshOf(const FfBatch& Batch) const;
+
+	UPROPERTY()
+	TObjectPtr<UFFFactoryModels> Models;
+
+	/** By kind, model, and the square's place east and north, in one number. */
+	UPROPERTY()
+	TMap<uint64, FFFBatchView> Batches;
+
+	UPROPERTY()
+	TMap<uint32, FFFPileView> Piles;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> Lights;
+
+	/** Every fire that burns, by its square. */
+	TMap<FIntPoint, TArray<FVector>> Burning;
+	FDelegateHandle Listening;
+	float LastClock = 0.f;
+	double SampleTime = 0.0;
+};

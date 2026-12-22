@@ -31,7 +31,7 @@ The person wants to be able to move to another engine, such as Unreal, later. So
 - **Engine code only draws and takes input.** `client/` asks the client core what to show and hands it what was pressed. It holds no recipe, price, damage, speed or other rule, and never reads `content/data`.
 - **No engine physics or engine multiplayer** for anything that matters in the game. Loose effects, cloth and smoke are fine.
 - **Originals stay in formats that both engines import:** models and animations glTF (`.glb`, `.gltf`) or `.fbx`, pictures `.png` or `.exr`, sounds `.wav`, music `.wav` or `.ogg`, fonts `.ttf` or `.otf`. What an engine makes out of them can be thrown away and made again.
-- **Engine files** (scenes, materials, shaders) live only in `client/`. They are what a move costs: drawing code, screens, materials, effects and animation set-up are built again.
+- **Engine files** (scenes, materials, shaders) live only in `client/` (Godot, until Unreal does the same) and `unreal/`. In `unreal/` everything is text: C++, settings and scripts that make levels, materials and blueprints. What Unreal or a script makes is not in git; the few binary files that can't be made by a script are listed in `unreal/binary-files.json` with an owner and a reason. `check.py unreal` checks this, and that nothing of Epic's is in this public repository. They are what a move costs: drawing code, screens, materials, effects and animation set-up are built again.
 - The map pack is our own format, so the land moves too.
 
 `python3 tools/ci/check.py engine` checks what a program can check: no content, engine multiplayer or engine bodies in `client/`, no engine files elsewhere, and only these formats in the list of assets. The C test program of task F10 proves that something other than our engine can use the client core.
@@ -72,6 +72,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/client-core/` | connection, mirror, prediction, C interface | networking and server |
 | `crates/hands/` | what a player points at, snapping, the ghost of a building; client side, without an engine | player and controls |
 | `crates/lobby/` | matching teams for raid hours, and groups for extraction rounds | networking and server |
+| `crates/drawing/` | from what the simulation says to lists of things to draw, for any engine | rendering and performance |
 | `crates/save/` | save files, action log, upgrades of old saves | saving and loading |
 | `crates/trips/`, `crates/ledger/` | carrying items between worlds, exactly once | saving and loading |
 | `content/` | items, recipes, machines, numbers | content data |
@@ -82,7 +83,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `client/ui/` | screens, planner, help | UI |
 | `assets/` | list of assets with source and licence; not the large files | art and sound |
 | `tools/bots/`, `tools/content-checker/`, `tools/replay/`, `tools/netsim/`, `tools/bigfactory/`, `tools/check/` | bots, content check, same-result test, bad connections, test factory, the steps of the checks | test bots and tools |
-| `tools/ci/` (runs the steps, merges), `.github/`, `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` | checks, merging, shared set-up | builds and merging |
+| `tools/ci/` (runs the steps, merges), `tools/unreal/` (the build station), `.github/`, `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` | checks, merging, shared set-up | builds and merging |
 | `tests/replays/`, `tests/saves/` | recorded games, old saves | test bots and tools |
 | `docs/` | design, decisions, status page, handovers | builds and merging |
 

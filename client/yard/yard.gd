@@ -2,7 +2,7 @@ extends Node3D
 ## The forge yard: a place to stand in, not a factory yet. The wheel, gears, hammer and
 ## belts move by themselves here; nothing in it is known to the simulation.
 ##
-## `yard/make/` builds the models into `yard/made/`. Without them the yard stays empty.
+## `assets/yard/` builds the models into `yard/made/`. Without them the yard stays empty.
 
 const MODELS := "res://yard/made/yard.glb"
 const PLAN := "res://yard/made/yard.json"
@@ -10,7 +10,7 @@ const PLAN := "res://yard/made/yard.json"
 const SPEED := 1.15
 ## Of goods on belts, in metres a second, and the room each one takes.
 const BELT_SPEED := 0.9
-const GOODS_APART := {"ore": 0.62, "bars": 0.95, "gears": 0.8}
+const GOODS_APART := {"ore": 0.62, "bars": 0.95, "gears": 0.8, "bloom": 1.0}
 ## The hammer hangs this high before it falls, in radians.
 const LIFTED := 0.3
 const LAMP_SHADOWS := 2

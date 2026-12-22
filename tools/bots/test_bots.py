@@ -9,6 +9,7 @@ from net import NetServer
 from netsim import Relay, load_profile
 from record import Recorder, content_hash, record, replay, state_hash
 from standin import ASSUMED, TICKS, World
+from team import team_game
 from udp import play_one, serve
 
 HOUR = 3600 * TICKS
@@ -126,6 +127,30 @@ def test_the_first_two_stages(content):
     assert game["finished"]
     print(f"{game['end_tick'] / HOUR:.1f} hours, {len(game['commands'])} commands")
     assert state_hash(replay(content, game)) == game["end_state"]
+
+
+# ---- several bots, one factory ----
+def test_a_team_builds_together_and_drops_out(data):
+    world, finished, crashes = team_game(data, 3, hours=2.5, crash_hours=0.2)
+    assert not finished and set(crashes) == {"bot0", "bot1", "bot2"}
+    assert "moving_goods" in world.done
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("bots", [2, 4])
+def test_a_team_finishes_the_first_stage(data, bots):
+    alone = game(data, 40)[0].tick
+    assert team_game(data, bots)[0].tick < 0.85 * alone
+    world, finished, crashes = team_game(data, bots, crash_hours=0.3)
+    assert finished and sum(crashes.values()) > 20
+    print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
+
+
+@pytest.mark.slow
+def test_a_team_that_drops_out_all_the_time_finishes_two_stages(data):
+    world, finished, crashes = team_game(data, 3, stages=2, crash_hours=0.5, seed=7)
+    assert finished and sum(crashes.values()) > 100
+    print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
 
 
 # ---- dropping out ----

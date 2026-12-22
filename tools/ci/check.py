@@ -137,6 +137,7 @@ SECRETS = {
     r"(?i)\b(password|passwd|secret|api_?key|access_?token)\b[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']": "a password or key",
     r"://[^/\s:@\"'`]+:[^/\s@\"'`]+@": "a password in an address",
     r"\b[\w.+-]+@(gmail|icloud|me|outlook|hotmail|live|yahoo|proton|protonmail)\.\w+": "a personal mail address",
+    r"\bSecurityToken\s*=": "a token that Unreal wrote into its settings",
     r"(?<![\w.])/(home|Users)/[A-Za-z0-9_.-]+/|(?<![\w.])/mnt/project[-]files|\b[A-Z]:\\Users\\": "a folder of someone's own machine",
 }
 
@@ -177,7 +178,8 @@ ORIGINALS = {".glb", ".gltf", ".fbx", ".png", ".exr", ".wav", ".ogg", ".ttf", ".
 NOT_IN_CLIENT = {
     r"content/data": "the client must not read the content; ask the client core",
     r"@rpc\b|\bMultiplayer(API|Peer|Spawner|Synchronizer)\b|\bENetMultiplayerPeer\b": "engine multiplayer",
-    r"\b(RigidBody3D|CharacterBody3D|VehicleBody3D)\b": "engine physics decides movement; the client core does that",
+    r"\bDOREPLIFETIME|\bReplicated(Using)?\b|\bUFUNCTION\([^)]*\b(Server|Client|NetMulticast)\b": "engine multiplayer",
+    r"\b(RigidBody3D|CharacterBody3D|VehicleBody3D|U?CharacterMovementComponent)\b": "engine physics decides movement; the client core does that",
 }
 
 
@@ -188,9 +190,9 @@ def check_engine(root=ROOT):
         rel = file.relative_to(root)
         if rel.parts[0] in (".git", ".venv", "target", "docs") or not file.is_file():
             continue
-        if file.suffix in ENGINE_FILES and rel.parts[0] != "client":
-            problems.append(f"{rel}: engine files belong in client/")
-        if rel.parts[0] == "client" and file.suffix in (".gd", ".tscn", ".rs", ".cs", ".cpp", ".h"):
+        if file.suffix in ENGINE_FILES and rel.parts[0] not in ("client", "unreal"):
+            problems.append(f"{rel}: engine files belong in client/ or unreal/")
+        if rel.parts[0] in ("client", "unreal") and file.suffix in (".gd", ".tscn", ".rs", ".cs", ".cpp", ".h"):
             for number, line in enumerate(file.read_text("utf-8").splitlines(), 1):
                 for pattern, what in NOT_IN_CLIENT.items():
                     if re.search(pattern, line):
@@ -198,6 +200,47 @@ def check_engine(root=ROOT):
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
         if Path(entry.get("path", "")).suffix.lower() not in ORIGINALS:
             problems.append(f"assets.json: {entry.get('path')}: not a format every engine imports")
+    return problems
+
+
+# Unreal is not the place where work is stored: its own files are made by scripts, from text.
+UNREAL_BINARIES = {".uasset", ".umap", ".uexp", ".ubulk", ".uptnl", ".ucas", ".utoc", ".pak", ".upk", ".udk"}
+UNREAL_OUTPUT = {"Binaries", "Intermediate", "Saved", "DerivedDataCache", "Generated"}
+UNREAL_TEXT = {".h", ".hpp", ".c", ".cpp", ".mm", ".inl", ".cs", ".usf", ".ush", ".ini", ".py", ".sh", ".json",
+               ".uproject", ".uplugin", ".txt", ".md", ".toml", ".csv"}
+EPIC_LINE = re.compile("Copyright" + r".{0,40}\bEpic Games", re.I)
+EPIC_CONTENT = re.compile(r"(^|[/_ -])(StarterContent|Megascans|Quixel|Fab|MetaHumans?|Mannequins?|LevelPrototyping|EngineContent)([/_ .-]|$)", re.I)
+
+
+def check_unreal(root=ROOT):
+    """Text only in unreal/, and nothing of Epic's: this repository is public. Needs no engine."""
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root, capture_output=True, text=True)
+    if listed.returncode:
+        return ["git ls-files failed: " + listed.stderr.strip()]
+    names = sorted(name for name in listed.stdout.split("\0") if name and (root / name).is_file())
+    exceptions = root / "unreal/binary-files.json"
+    allowed = json.loads(exceptions.read_text("utf-8")) if exceptions.is_file() else {}
+    problems = [f"unreal/binary-files.json: {name}: {field} is missing" for name, entry in allowed.items()
+                for field in ("owner", "why") if not entry.get(field)]
+    problems += [f"unreal/binary-files.json: {name} does not exist" for name in allowed if name not in names]
+    for name in names:
+        path = Path(name)
+        inside = path.parts[0] == "unreal"
+        if path.suffix.lower() in UNREAL_BINARIES and name not in allowed:
+            problems.append(f"{name}: make this with a script; if that is impossible, list it in unreal/binary-files.json with owner and why")
+        if inside and UNREAL_OUTPUT & set(path.parts[:-1]):
+            problems.append(f"{name}: Unreal or a script made this; it does not belong in git")
+        if inside and EPIC_CONTENT.search(name):
+            problems.append(f"{name}: looks like content of Epic, which may not be shared here")
+        if inside and path.suffix.lower() in UNREAL_TEXT:
+            for number, line in enumerate((root / name).read_text("utf-8", errors="replace").splitlines(), 1):
+                if EPIC_LINE.search(line):
+                    problems.append(f"{name}:{number}: a file of Epic; if a template made it, write it yourself without this line")
+        if path.suffix == ".uproject":
+            try:
+                json.loads((root / name).read_text("utf-8"))
+            except ValueError as error:
+                problems.append(f"{name}: not valid JSON: {error}")
     return problems
 
 
@@ -217,11 +260,12 @@ def check_proofs(root=ROOT):
 
 
 def check_tools(root=ROOT):
-    """The test tools themselves: test factories and the bots."""
+    """The test tools themselves: test factories, the bots, and what runs around Unreal."""
     def tests(name):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
-        return sum(pool.map(tests, ("bigfactory", "bots")), [])
+        make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
+        return sum(pool.map(tests, ("bigfactory", "bots", "unreal", "unreal-check")), make.result())
 
 
 def check_netsim(root=ROOT):
@@ -245,7 +289,7 @@ def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
-STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
+STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
          "self": check_self, "rust": check_rust, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
          "screens": check_screens, "budget": check_budget}
 ALONE = ("netsim", "budget")

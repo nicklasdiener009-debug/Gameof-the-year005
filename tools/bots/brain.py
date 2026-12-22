@@ -16,6 +16,7 @@ HAND_LIMIT_S = 240          # more hand work than this for one product, and a li
 FIRST_LINES = ["plank", "peg", "nail", "timber_beam", "iron_strap", "rope"]     # needed for every building
 POWER_SHARE = 0.4           # power for this part of all machines, because they rarely all work
 GAP_CM = 200
+TIDY_AT = 34                 # full slots of 40 at which a bag is emptied
 AT_ONCE = 6                 # machines whose materials are fetched in one go
 CROWD_CM = 150              # every machine nearby makes a building site this much less attractive
 
@@ -24,18 +25,51 @@ class Stuck(Exception):
     pass
 
 
+class Job:
+    """A line under construction. Whoever carries on goes through the same steps, and gets the
+    results of those that are done already."""
+
+    def __init__(self, item, tree, owner):
+        self.item, self.tree, self.owner = item, tree, owner
+        self.done, self.at, self.trying = [], 0, None
+
+
+class Team:
+    """What the players of a team tell each other. It outlives a player who drops out."""
+
+    def __init__(self):
+        self.lines = {}                      # item -> chests at the end of its lines
+        self.booked = set()                  # ore places that a line under construction will use
+        self.jobs = []
+        self.power = None                    # who builds a power station
+        self.payer = None                    # who collects the price of the next unlock
+        self.home = None
+        self.players = set()
+        self.stores = []                     # chests for whatever fills somebody's bag
+
+    def left(self, name):
+        """Somebody is gone: others may carry on with what they were doing."""
+        for job in self.jobs:
+            if job.owner == name:
+                job.owner = None
+        self.payer = None if self.payer == name else self.payer
+        self.power = None if self.power == name else self.power
+
+
 class StageBot:
-    def __init__(self, client, data, stage, log=None):
+    def __init__(self, client, data, stage, log=None, team=None):
         self.c, self.d, self.stage = client, data, stage
         self.log = log or (lambda *a: None)
-        self.lines = {}                      # item -> chests at the end of its lines
-        self.reserved = set()                # chests that belong to a line, not for collecting
-        self.booked = set()                  # ore places that a line under construction will use
-        self.making = []                     # items whose line is being built right now
+        self.team = team or Team()
+        self.team.left(client.name)          # what I did before a crash is up for grabs
+        self.team.players.add(client.name)
+        self.lines, self.booked = self.team.lines, self.team.booked
+        self.making = []                     # items whose line I am building right now
+        self.job = None
         self.time = Counter()                # ticks spent on each kind of work
         self.refusals = Counter()
         self.raw = {r["item"]: r["id"] for r in data["resources"].values()}
-        self.depths = {}
+        self.depths, self.known = {}, None
 
     # ---- seeing and doing ----
     @property
@@ -95,6 +129,8 @@ class StageBot:
         return self.d["items"][item]["form"] != "solid"
 
     def depth(self, item):
+        if self.known != len(self.v["open"]):            # new recipes, perhaps bought by a teammate
+            self.known, self.depths = len(self.v["open"]), {}
         if item not in self.depths:
             r = None if item in self.raw else self.recipe(item)
             if r is None:
@@ -134,7 +170,12 @@ class StageBot:
         return None if None in parts else {"item": item, "machine": m, "recipe": r, "parts": parts}
 
     def can_line(self, item):
-        return self.is_open("transports", "belt_1") and self.is_open("machines", "chest") and item not in self.making and self.tree(item) is not None
+        return self.is_open("transports", "belt_1") and self.is_open("machines", "chest") and item not in self.making \
+            and not self.is_made(item) and self.tree(item) is not None
+
+    def is_made(self, item):
+        """Is somebody else building a line for it?"""
+        return any(j.item == item and j.owner for j in self.team.jobs)
 
     @staticmethod
     def nodes(tree):
@@ -162,10 +203,11 @@ class StageBot:
 
     def obtain(self, needs):
         """Gets everything into the bag at once, by whatever way is quickest."""
-        for _ in range(3000):
+        for _ in range(10000):
             short = self.missing(needs)
             if not short:
                 return
+            yield from self.tidy(needs)
             # The most complex first, because making it uses up the simple ones.
             for item in sorted(short, key=lambda i: (-self.depth(i), i)):
                 if (yield from self.get(item, short[item])):
@@ -175,8 +217,33 @@ class StageBot:
                 yield from self.wait(5 * TICKS, "waiting for lines")
         raise Stuck(f"could not get {needs}")
 
+    def full_slots(self):
+        return sum(-(-n // self.d["items"][i]["stack"]) for i, n in self.bag.items())
+
+    def tidy(self, keep):
+        """Puts away what is not needed now when the bag is nearly full. Somebody who drops out
+        often collects a lot of parts for work that others have finished."""
+        if self.full_slots() < TIDY_AT:
+            return
+        for item, n in sorted(self.bag.items(), key=lambda x: (x[0] not in self.lines, x)):
+            if item in keep or self.full_slots() < TIDY_AT - 8:
+                continue
+            for chest in [*self.lines.get(item, ()), *self.team.stores]:
+                yield from self.go(self.v["things"][chest]["pos"])
+                if (yield from self.do("Put", thing=chest, item=item, amount=n)):
+                    break
+            else:
+                cost = amounts(self.d["machines"]["chest"]["build_cost"])
+                if self.is_open("machines", "chest") and not self.missing(cost):
+                    self.team.stores.append((yield from self.build("chest", [self.home])))
+
     def get(self, item, n):
         """One step towards n more of an item. False when only waiting helps."""
+        for chest in self.team.stores:
+            if have := self.v["things"][chest]["store"].get(item, 0):
+                yield from self.go(self.v["things"][chest]["pos"])
+                if (yield from self.do("Take", thing=chest, item=item, amount=min(n, have))):
+                    return True
         chests = self.lines.get(item, [])
         stock = {c: self.v["things"][c]["store"].get(item, 0) for c in chests}
         if chests and sum(stock.values()) >= min(n, 50 * len(chests)):
@@ -192,6 +259,8 @@ class StageBot:
         if chests and (seconds is None or seconds > 60 * (n - sum(stock.values())) / self.per_minute(self.tree(item)) / len(chests)):
             return False
         if seconds is None:
+            if self.is_made(item) and item not in self.making:
+                return False
             raise Stuck(f"no way to get {item}")
         if item in self.raw:
             yield from self.gather(item, n)
@@ -237,10 +306,26 @@ class StageBot:
 
     def build(self, kind, ends=None, pos=None):
         spec = self.d["machines"][kind]
+        job = self.job
+        if job and job.trying:               # was it built just before somebody dropped out?
+            for i, t in self.v["things"].items():
+                if (t["kind"], t.get("pos")) == job.trying and kind == t["kind"] and pos in (None, t["pos"]):
+                    job.trying = None
+                    return i
         yield from self.obtain(amounts(spec["build_cost"]))
-        pos = pos or self.free_spot(spec, ends)
-        yield from self.go(pos)
-        return (yield from self.must("Place", kind=kind, pos=pos))["id"]
+        for _ in range(5):
+            spot = pos or self.free_spot(spec, ends)
+            yield from self.go(spot)
+            if job:
+                job.trying = (kind, spot)
+            done = yield from self.do("Place", kind=kind, pos=spot)
+            if job:
+                job.trying = None
+            if done:
+                return done["id"]
+            # A teammate took the spot, or the last planks: look again.
+            yield from self.obtain(amounts(spec["build_cost"]))
+        raise Stuck(f"could not place {kind}: {self.refusals}")
 
     def port_at(self, thing, port):
         t = self.v["things"][thing]
@@ -252,6 +337,8 @@ class StageBot:
 
     def lay(self, kind, a, b):
         spec = self.d["transports"][kind]
+        if any(t.get("ends") == [list(a), list(b)] for t in self.v["things"].values()):
+            return                           # laid just before somebody dropped out
         xa, xb = self.port_at(*a), self.port_at(*b)
         long = abs(xa[0] - xb[0]) + abs(xa[1] - xb[1])
         yield from self.obtain(amounts(spec["build_cost"], max(1, -(-long // spec["cost_per_cm"]))))
@@ -296,13 +383,32 @@ class StageBot:
     def capacity(self):
         """(power of all generators, power of all machines)"""
         have = use = 0
-        for t in self.v["things"].values():
+        joined = self.on_power()
+        for i, t in self.v["things"].items():
+            if i not in joined:
+                continue
             m = self.d["machines"].get(t["kind"], {})
             have += m.get("generates_w", 0) if t["kind"] != "coal_engine" else 0        # those run only now and then
             use += m.get("power_w", 0)
         return have, use
 
     def ensure_power(self, more):
+        """Only one of the team builds power at a time, else each starts a network of its own."""
+        while True:
+            have, use = self.capacity()
+            if have and have >= POWER_SHARE * (use + more):
+                return
+            if self.team.power is None:
+                self.team.power = self.c.name
+                yield from self.more_power(more)
+                self.team.power = None
+                return
+            if self.team.power == self.c.name:
+                yield from self.more_power(more)
+                return
+            yield from self.wait(5 * TICKS, "waiting for others")
+
+    def more_power(self, more):
         while True:
             have, use = self.capacity()
             if have and have >= POWER_SHARE * (use + more):
@@ -326,6 +432,7 @@ class StageBot:
         if not fields:
             raise Stuck("no barley field left for power")
         spot = min(fields, key=lambda p: (distance(p["pos"], self.home), p["id"]))
+        self.booked.add(spot["id"])
         first = not self.on_power()
         farm = yield from self.build("farmstead", pos=spot["pos"])
         mill = yield from self.build("horse_mill", [spot["pos"]])
@@ -375,23 +482,45 @@ class StageBot:
         self.booked |= set(best[1].values())
         return [self.v["places"][best[1][k]]["pos"] for k in range(len(leaves))]
 
+    def once(self, step):
+        """Does one step of the line, or gives its result if it was done before."""
+        job, k = self.job, self.job.at
+        job.at += 1
+        if k == len(job.done):
+            job.done.append((yield from step))
+        return job.done[k]
+
+    @staticmethod
+    def quick(decide):
+        """A decision as a step, so that it stays the same for whoever carries on."""
+        return decide()
+        yield
+
     def build_line(self, item):
         started = self.v["tick"]
+        job = next((j for j in self.team.jobs if j.item == item and not j.owner), None)
+        if job is None:
+            job = Job(item, self.tree(item), self.c.name)
+            self.team.jobs.append(job)
+        job.owner, job.at = self.c.name, 0
+        before, self.job = self.job, job
         self.making.append(item)
-        tree = self.tree(item)
+        tree = job.tree
         nodes = list(self.nodes(tree))
         yield from self.ensure_power(sum(n["machine"].get("power_w", 0) for n in nodes))
         yield from self.build_tree(tree)
-        chest = yield from self.build("chest", [self.port_at(*self.exit_of(tree))])
-        yield from self.belt(self.exit_of(tree), (chest, "belt_in_1"))
+        chest = yield from self.once(self.build("chest", [self.port_at(*self.exit_of(tree))]))
+        yield from self.once(self.belt(self.exit_of(tree), (chest, "belt_in_1")))
         self.lines.setdefault(item, []).append(chest)
+        self.team.jobs.remove(job)
         self.making.remove(item)
+        self.job = before
         self.log(f"line for {item}: {len(nodes)} machines, {self.per_minute(tree):.0f} a minute, built in {(self.v['tick'] - started) / TICKS / 60:.0f} min", self.v["tick"])
 
     def build_tree(self, tree):
         """Builds and joins all machines of a tree, with a way out for every by-product."""
         nodes = list(self.nodes(tree))
-        places = iter(self.choose_places(tree) if any(not n["recipe"] for n in nodes) else ())
+        places = iter((yield from self.once(self.quick(lambda: self.choose_places(tree) if any(not n["recipe"] for n in nodes) else []))))
         spot_of = {id(n): next(places) for n in nodes if not n["recipe"]}
         extras = []
         for k, n in enumerate(nodes):
@@ -399,105 +528,143 @@ class StageBot:
                 cost = Counter()
                 for m in nodes[k:k + AT_ONCE]:
                     cost.update(amounts(m["machine"]["build_cost"]))
-                yield from self.obtain(cost)
+                yield from self.once(self.obtain(cost))
             if n["recipe"]:
-                n["id"] = yield from self.build(n["machine"]["id"], [self.port_at(*self.exit_of(p)) for p in n["parts"] if "id" in p]
-                                             + ([self.port_at(*n["near"])] if "near" in n else []) or [self.home])
-                yield from self.must("SetRecipe", machine=n["id"], recipe=n["recipe"]["id"])
+                n["id"] = yield from self.once(self.build(n["machine"]["id"], [self.port_at(*self.exit_of(p)) for p in n["parts"] if "id" in p]
+                                             + ([self.port_at(*n["near"])] if "near" in n else []) or [self.home]))
+                if self.v["things"][n["id"]]["recipe"] != n["recipe"]["id"]:
+                    yield from self.go(self.v["things"][n["id"]]["pos"])
+                    yield from self.must("SetRecipe", machine=n["id"], recipe=n["recipe"]["id"])
                 entrances = {k: iter(self.ports(n["id"], k, "in")) for k in ("belt", "pipe")}
                 for part in n["parts"]:
                     port = next(entrances["pipe" if self.liquid(part["item"]) else "belt"])
                     if "comes" in part:
                         part["comes"] = (n["id"], port)          # whoever asked for this tree connects it
                     else:
-                        yield from self.carry(part["item"], self.exit_of(part), (n["id"], port))
+                        yield from self.once(self.carry(part["item"], self.exit_of(part), (n["id"], port)))
                 extras += [(n, o["item"]) for o in n["recipe"]["outputs"] if o["item"] != n["item"]]
             else:
-                n["id"] = yield from self.build(n["machine"]["id"], pos=spot_of[id(n)])
-            yield from self.join_power(n["id"])
+                n["id"] = yield from self.once(self.build(n["machine"]["id"], pos=spot_of[id(n)]))
+            yield from self.once(self.join_power(n["id"]))
         for n, item in extras:
             yield from self.get_rid(n, item)
 
     def get_rid(self, node, item):
         """A way out for a by-product, so that it never stops the line."""
         out = self.exit_of(node, item)
+        opened = yield from self.once(self.quick(lambda: frozenset(self.v["open"])))
         for by, more in (("coal_tar", "pitch"), ("dirty_water", "settled_water")):
             r = self.d["recipes"][more]
-            if item == by and self.is_open("recipes", more):
-                other = [self.tree(s["item"]) for s in r["inputs"] if s["item"] != by]
+            if item == by and f"recipes/{more}" in opened:
+                other = yield from self.once(self.quick(lambda r=r, by=by: [self.tree(s["item"]) for s in r["inputs"] if s["item"] != by]))
                 given = {"item": by, "comes": None, "recipe": None, "machine": None, "parts": []}
                 m = self.d["machines"][r["machines"][0]]
                 after = {"item": r["outputs"][0]["item"], "machine": m, "recipe": r, "parts": [*other, given], "near": out}
                 yield from self.ensure_power(m["power_w"])
                 yield from self.build_tree(after)
-                yield from self.carry(by, out, given["comes"])
+                yield from self.once(self.carry(by, out, given["comes"]))
                 yield from self.use_up(after)
                 return
         if self.liquid(item):
-            tank = yield from self.build("cistern", [self.port_at(*out)])
-            yield from self.carry(item, out, (tank, "pipe_in_1"))
-        elif self.is_open("machines", "market_hall") and "value" in self.d["items"][item]:
-            hall = yield from self.build("market_hall", [self.port_at(*out)])
-            yield from self.belt(out, (hall, "belt_in_1"))
-        elif burner := next((m for m in self.d["machines"].values() if self.is_open("machines", m["id"]) and not m.get("needs")
+            tank = yield from self.once(self.build("cistern", [self.port_at(*out)]))
+            yield from self.once(self.carry(item, out, (tank, "pipe_in_1")))
+        elif "machines/market_hall" in opened and "value" in self.d["items"][item]:
+            hall = yield from self.once(self.build("market_hall", [self.port_at(*out)]))
+            yield from self.once(self.belt(out, (hall, "belt_in_1")))
+        elif burner := next((m for m in self.d["machines"].values() if f"machines/{m['id']}" in opened and not m.get("needs")
                              and any(f["item"] == item for f in m.get("fuels", ()))), None):
-            mill = yield from self.build(burner["id"], [self.port_at(*out)])      # chaff feeds horses
-            yield from self.belt(out, (mill, "belt_in_1"))
-            yield from self.join_power(mill)
+            mill = yield from self.once(self.build(burner["id"], [self.port_at(*out)]))      # chaff feeds horses
+            yield from self.once(self.belt(out, (mill, "belt_in_1")))
+            yield from self.once(self.join_power(mill))
         else:
-            chest = yield from self.build("chest", [self.port_at(*out)])
-            yield from self.belt(out, (chest, "belt_in_1"))
+            chest = yield from self.once(self.build("chest", [self.port_at(*out)]))
+            yield from self.once(self.belt(out, (chest, "belt_in_1")))
 
     def use_up(self, node):
         """The end of a by-product's way: water drives an engine, the rest is sold."""
         if node["item"] != "water":
             yield from self.get_rid(node, node["item"])
             return
-        coal = self.tree("coal")
+        coal = yield from self.once(self.quick(lambda: self.tree("coal")))
         yield from self.ensure_power(coal["machine"]["power_w"])
         yield from self.build_tree(coal)
-        engine = yield from self.build("coal_engine", [self.port_at(*self.exit_of(coal)), self.port_at(*self.exit_of(node))])
-        yield from self.belt(self.exit_of(coal), (engine, "belt_in_1"))
-        yield from self.carry("water", self.exit_of(node), (engine, "pipe_in_1"))
-        yield from self.join_power(engine)
+        engine = yield from self.once(self.build("coal_engine", [self.port_at(*self.exit_of(coal)), self.port_at(*self.exit_of(node))]))
+        yield from self.once(self.belt(self.exit_of(coal), (engine, "belt_in_1")))
+        yield from self.once(self.carry("water", self.exit_of(node), (engine, "pipe_in_1")))
+        yield from self.once(self.join_power(engine))
 
     # ---- the plan ----
     def run(self):
-        self.home = list(self.v["me"]["pos"])
+        if self.team.home is None:
+            self.team.home = list(self.v["me"]["pos"])
+        self.home = self.team.home
+        while self.v["me"]["busy"] > self.v["tick"]:         # my hands still finish what I began before I dropped out
+            yield from self.wait(20, "hands")
         stage = self.d["stages"][self.stage]
         steps = sorted((u for u in self.d["unlocks"].values() if u["how"] == "milestone" and u["stage"] == self.stage), key=lambda u: u["order"])
         while left := [u for u in steps if u["id"] not in self.v["done"]]:
             u = next(u for u in left if all(n in self.v["done"] for n in u.get("needs", ())))
             yield from self.first_lines()
+            if self.team.payer not in (None, self.c.name):
+                yield from self.help(left)
+                continue
+            self.team.payer = self.c.name
             yield from self.obtain(amounts(u["cost"]))
-            yield from self.do("BuyUnlock", unlock=u["id"])
-            self.depths.clear()
-            self.log(f"unlocked {u['id']}", self.v["tick"])
+            if (yield from self.do("BuyUnlock", unlock=u["id"])) is not None:
+                self.log(f"unlocked {u['id']}", self.v["tick"])
+            self.team.payer = None
         want = amounts(stage["delivery"])
         while self.stage not in self.v["stages_done"]:
-            got = self.v["delivered"].get(self.stage, {})
-            short = {i: n - got.get(i, 0) for i, n in want.items() if n > got.get(i, 0)}
+            short = self.short(want)
             for item, n in short.items():
-                # Enough lines side by side to deliver everything in about six hours.
-                while len(self.lines.get(item, ())) < min(3, max(1, n / self.per_minute(self.tree(item)) / 60 / 6)):
+                # Enough lines side by side to deliver everything in about six hours, for a team in less.
+                hands = len(self.team.players)
+                while self.count_lines(item) < min(3 * hands, max(1, n / self.per_minute(self.tree(item)) / 60 / 6 * hands)):
                     yield from self.build_line(item)
-            yield from self.obtain({i: min(n, 50) for i, n in short.items()} if len(short) == 1 else dict([min(((i, min(n, 50)) for i, n in short.items()), key=lambda x: -self.stock(x[0]))]))
-            for item, n in short.items():
-                if have := self.bag.get(item, 0):
-                    yield from self.do("Deliver", stage=self.stage, item=item, amount=min(n, have))
+            short = self.short(want)
+            if not short:
+                continue
+            # Everybody carries what there is most of; a teammate may have brought the rest meanwhile.
+            item = max(short, key=lambda i: (self.stock(i) + self.bag.get(i, 0), i))
+            n = min(short[item], 50)
+            if self.bag.get(item, 0) < n and not (yield from self.get(item, n - self.bag.get(item, 0))):
+                yield from self.keep_going()
+                yield from self.wait(20 * TICKS, "waiting for lines")
+                continue
+            if have := self.bag.get(item, 0):
+                yield from self.do("Deliver", stage=self.stage, item=item, amount=min(short[item], have))
         self.log("stage finished", self.v["tick"])
 
+    def short(self, want):
+        got = self.v["delivered"].get(self.stage, {})
+        return {i: n - got.get(i, 0) for i, n in want.items() if n > got.get(i, 0)}
+
+    def count_lines(self, item):
+        """Lines that work, and those that somebody builds."""
+        return len(self.lines.get(item, ())) + sum(j.item == item and j.owner is not None for j in self.team.jobs)
+
+    def help(self, steps):
+        """What to do while a teammate collects the price of the next unlock: build lines for the ones after it."""
+        for u in steps:
+            for item, n in amounts(u["cost"]).items():
+                if item not in self.lines and self.can_line(item):
+                    seconds = self.hand_seconds(item, n)
+                    if seconds is None or seconds > HAND_LIMIT_S:
+                        yield from self.build_line(item)
+                        return
+        yield from self.keep_going()
+        yield from self.wait(5 * TICKS, "waiting for others")
+
     @classmethod
-    def through(cls, client, data, stages, log=None):
+    def through(cls, client, data, stages, log=None, team=None):
         """One player who plays these stages one after the other and keeps the lines."""
-        lines = {}
+        team = team or Team()
         for stage in stages:
-            bot = cls(client, data, stage, log)
-            bot.lines = lines
-            yield from bot.run()
+            if stage not in client.view["stages_done"]:
+                yield from cls(client, data, stage, log, team).run()
 
     def stock(self, item):
-        return sum(self.v["things"][c]["store"].get(item, 0) for c in self.lines[item])
+        return sum(self.v["things"][c]["store"].get(item, 0) for c in self.lines.get(item, ()))
 
     def first_lines(self):
         for item in FIRST_LINES:

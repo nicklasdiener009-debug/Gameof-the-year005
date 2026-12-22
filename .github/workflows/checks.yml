@@ -24,7 +24,10 @@ jobs:
             ~/.cargo/registry
             target
           key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+          # After a change of an outside library, start from the last build instead of from nothing.
+          restore-keys: |
+            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py

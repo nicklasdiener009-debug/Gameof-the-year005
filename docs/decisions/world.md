@@ -16,6 +16,10 @@
 
 **2026-12-21, all pictures of ground and plants are made by our own script** and lie next to the map, outside git. The style can change there without touching the land.
 
+**2026-12-21, the land is painted, not photographed.** `make_textures.py` goes over every picture with a flat brush, in the colour and in the height, so that light catches the strokes. Few large leaves, deep earthy colours, shapes a little stronger than real.
+
+**2026-12-21, hills break into crags, and footpaths lead through them.** Roads and brooks keep their gentle ground. `build_map.py` cuts a path to every camp and place that would be out of reach. Eight on the coast stay out of reach on foot, and the town is on an island.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
@@ -28,7 +32,7 @@
 | Following a rider at 10 m/s, with the detailed plants, per frame | 0.19 ms in the middle, 99% under 0.36, worst 1.7 |
 | The same over 2 km with the first simple shapes | 0.04 ms, 99% under 0.08, worst 1.6 |
 | Simple shapes at 40 m/s | 0.05 ms, 99% under 0.13, worst 0.7 |
-| Drawn in the yard of the ore valley, full renderer | 1.3 million triangles in 158 draw calls, and 0.6 million in 53 for the shadows |
+| Drawn in the yard of the ore valley, full renderer | 1.3 million triangles in 165 draw calls, and 0.6 million in 51 for the shadows |
 | Pictures on the graphics card in that view | 344 MB, not compressed yet |
 | Height at a place, for the simulation | 0.1 µs |
 | Trees and rocks around a body | 0.5 µs |

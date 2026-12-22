@@ -1,0 +1,333 @@
+//! What stays in sight during play: the lesson of now, what the hands hold, and wounds.
+//! Quiet on purpose: nothing shows unless it is of use at this moment.
+
+use crate::kit::*;
+use crate::look::*;
+use crate::{Door, Play};
+use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+const LEAF: f32 = 308.0;
+/// Seconds the lesson itself stays; it can be read again in the notebook.
+const READING: f64 = 45.0;
+const PEG: f32 = 54.0;
+/// The worst parts of the body that are named.
+const WOUNDS: usize = 3;
+
+#[derive(Default)]
+pub struct Hud {
+    lesson: Value,
+    body: Value,
+    since: f64,
+    /// When a task was seen done for the first time, so that its tick draws itself.
+    ticked: BTreeMap<usize, f64>,
+}
+
+impl Hud {
+    pub fn refresh(&mut self, door: &dyn Door, now: f64) {
+        let lesson = door.ask(&json!({"ask": "lesson"}));
+        let new = lesson["unlock"] != self.lesson["unlock"];
+        if new {
+            self.since = now;
+            self.ticked.clear();
+        }
+        for (n, task) in list(&lesson["tasks"]).iter().enumerate() {
+            if yes(&task["done"]) {
+                self.ticked.entry(n).or_insert(if new { now - 10.0 } else { now });
+            }
+        }
+        self.lesson = lesson;
+        self.body = door.ask(&json!({"ask": "body"}));
+    }
+
+    pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
+        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
+        let screen = ui.ctx().content_rect();
+        self.leaf(&p, kit, play, screen, now);
+        hands(&p, kit, play, screen);
+        self.wounds(&p, kit, play, screen);
+    }
+
+    /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
+    fn leaf(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect, now: f64) {
+        let l = &self.lesson;
+        let unlock = text_of(&l["unlock"]);
+        if unlock.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let seen = ((now - self.since) / 0.6).clamp(0.0, 1.0) as f32;
+        let mut p = p.clone();
+        p.multiply_opacity(seen);
+        let left = screen.right() - 16.0 - LEAF;
+        let inner = LEAF - 32.0;
+        let mut lines: Vec<Line> = vec![];
+        let mut y = 12.0;
+        let title = w.name("unlock", unlock);
+        let place = w.with("hud.lesson", &[("n", &w.number(num(&l["order"]), 0)), ("of", &w.number(num(&l["of"]), 0))]);
+        y += 34.0;
+        if now - self.since < READING && !yes(&l["done"]) {
+            put(&p, &mut lines, &mut y, inner, 0.0, w.text("unlock", unlock, "lesson"), SMALL, SOFT, Weight::Regular);
+            y += 6.0;
+        }
+        let mut marks = vec![];
+        for (n, task) in list(&l["tasks"]).iter().enumerate() {
+            let done = yes(&task["done"]);
+            marks.push((y, self.ticked.get(&n).copied()));
+            put(
+                &p,
+                &mut lines,
+                &mut y,
+                inner,
+                28.0,
+                w.text("unlock", unlock, &format!("task_{}", n + 1)),
+                BODY,
+                if done { SOFT } else { TEXT },
+                Weight::Regular,
+            );
+            let parts: Vec<&Value> = list(&task["parts"])
+                .iter()
+                .filter(|p| num(&p["need"]) > 1.0 || num(&p["have"]) < num(&p["need"]))
+                .collect();
+            if !done && !parts.is_empty() {
+                y += 2.0;
+                counts(
+                    kit,
+                    &p,
+                    &mut lines,
+                    &mut y,
+                    28.0,
+                    inner,
+                    parts.iter().map(|c| (text_of(&c["icon"]).to_owned(), num(&c["have"]), num(&c["need"]))),
+                );
+            }
+            y += 6.0;
+        }
+        let next = &l["next"];
+        let none = String::new();
+        let key = |what: &str| play.keys.get(what).unwrap_or(&none).as_str();
+        if yes(&l["done"]) && !next.is_null() {
+            let line =
+                w.with("hud.next", &[("name", &w.name("unlock", text_of(&next["unlock"]))), ("key", key("stage"))]);
+            let galley = p.layout(line, Weight::Bold.font(BODY), HEAD, inner);
+            let tall = galley.size().y;
+            lines.push(Line::Words(vec2(0.0, y), galley, HEAD));
+            y += tall + 2.0;
+            let cost = list(&next["cost"])
+                .iter()
+                .map(|c| (format!("item.{}", text_of(&c["item"])), num(&c["have"]), num(&c["need"])));
+            counts(kit, &p, &mut lines, &mut y, 0.0, inner, cost);
+            y += 4.0;
+        }
+        let foot = p.layout_no_wrap(w.with("hud.notebook", &[("key", key("help"))]), Weight::Regular.font(SMALL), SOFT);
+        lines.push(Line::Words(vec2(0.0, y), foot, SOFT));
+        y += 26.0;
+
+        // It slides in from the side.
+        let from = pos2(left + (1.0 - seen) * 24.0, screen.top() + 16.0);
+        kit.look.plate(&p, "leaf", Rect::from_min_size(from, vec2(LEAF, y)).expand(4.0));
+        let at = from + vec2(16.0, 0.0);
+        kit.write_in(&p, at + vec2(0.0, 9.0), inner - 50.0, &title, 27.0, HEAD, Weight::Title);
+        kit.write(&p, at + vec2(inner, 27.0), Align2::RIGHT_CENTER, &place, SMALL, SOFT, Weight::Regular);
+        for l in lines {
+            match l {
+                Line::Words(by, galley, colour) => p.galley(at + by, galley, colour),
+                Line::Icon(by, key) => {
+                    kit.draw_icon(&p, &key, Rect::from_min_size(at + by, Vec2::splat(23.0)), Color32::WHITE)
+                }
+            }
+        }
+        for (y, done) in marks {
+            tick(kit, &p, at + vec2(1.0, y + 2.0), done.map_or(0.0, |at| ((now - at) / 0.5) as f32));
+        }
+    }
+
+    /// Says where it hurts, and only when it does.
+    fn wounds(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
+        let share = |b: &Value| num(&b["health"]) / num(&b["most"]).max(1.0);
+        let mut hurt: Vec<&Value> =
+            list(&self.body["parts"]).iter().filter(|b| share(b) < 1.0 || !list(&b["wounds"]).is_empty()).collect();
+        if hurt.is_empty() {
+            return;
+        }
+        hurt.sort_by(|a, b| share(a).total_cmp(&share(b)));
+        hurt.truncate(WOUNDS);
+        let tall = hurt.len() as f32 * 26.0 + 40.0;
+        let place = Rect::from_min_size(pos2(screen.left() + 16.0, screen.bottom() - 16.0 - tall), vec2(252.0, tall));
+        kit.look.plate(p, "leaf", place.expand(4.0));
+        let mut at = place.min + vec2(14.0, 8.0);
+        for b in hurt {
+            kit.write(
+                p,
+                at + vec2(0.0, 12.0),
+                Align2::LEFT_CENTER,
+                &kit.say(&format!("health.part.{}", text_of(&b["id"]))),
+                SMALL,
+                TEXT,
+                Weight::Bold,
+            );
+            let part = share(b) as f32;
+            let bar = Rect::from_min_size(at + vec2(78.0, 6.0), vec2(84.0, 13.0));
+            kit.bar(p, bar, part, if part < 0.4 { BAD } else { Color32::from_rgb(222, 164, 82) });
+            let mut x = 168.0;
+            for wound in list(&b["wounds"]) {
+                kit.draw_icon(
+                    p,
+                    sign(text_of(wound)),
+                    Rect::from_min_size(at + vec2(x, 1.0), Vec2::splat(22.0)),
+                    Color32::WHITE,
+                );
+                x += 24.0;
+            }
+            at.y += 26.0;
+        }
+        let key = play.keys.get("health").map_or("", String::as_str);
+        kit.write(
+            p,
+            at + vec2(0.0, 12.0),
+            Align2::LEFT_CENTER,
+            &kit.words.with("hud.health", &[("key", key)]),
+            SMALL,
+            SOFT,
+            Weight::Regular,
+        );
+    }
+}
+
+enum Line {
+    Words(Vec2, std::sync::Arc<egui::Galley>, Color32),
+    Icon(Vec2, String),
+}
+
+/// Words that wrap, `x` in from the left.
+#[allow(clippy::too_many_arguments)]
+fn put(
+    p: &Painter,
+    lines: &mut Vec<Line>,
+    y: &mut f32,
+    width: f32,
+    x: f32,
+    words: &str,
+    size: f32,
+    colour: Color32,
+    weight: Weight,
+) {
+    let galley = p.layout(words.to_owned(), weight.font(size), colour, width - x);
+    let tall = galley.size().y;
+    lines.push(Line::Words(vec2(x, *y), galley, colour));
+    *y += tall;
+}
+
+/// Pictures with "3 of 10", as many in a row as fit.
+#[allow(clippy::too_many_arguments)]
+fn counts(
+    kit: &Kit,
+    p: &Painter,
+    lines: &mut Vec<Line>,
+    y: &mut f32,
+    left: f32,
+    right: f32,
+    of: impl Iterator<Item = (String, f64, f64)>,
+) {
+    let mut x = left;
+    for (icon, have, need) in of {
+        let colour = if have >= need { GOOD } else { TEXT };
+        let words = if need > 1.0 { kit.words.have_of_need(have, need) } else { String::new() };
+        let galley = p.layout_no_wrap(words, Weight::Bold.font(SMALL), colour);
+        let wide = 27.0 + galley.size().x;
+        if x > left && x + wide > right {
+            x = left;
+            *y += 26.0;
+        }
+        lines.push(Line::Icon(vec2(x, *y), icon));
+        lines.push(Line::Words(vec2(x + 27.0, *y + 3.5), galley, colour));
+        x += wide + 13.0;
+    }
+    *y += 25.0;
+}
+
+/// The sign of a wound; the words are in health.json.
+pub fn sign(wound: &str) -> &'static str {
+    match wound {
+        "bleeding" | "heavy_bleeding" => "ui.bleed",
+        "broken" | "splinted" => "ui.break",
+        "ruined" => "ui.cross",
+        _ => "ui.pain",
+    }
+}
+
+/// A box with a tick that a brush paints.
+fn tick(kit: &Kit, p: &Painter, at: Pos2, done: f32) {
+    kit.look.plate(p, "sunk", Rect::from_min_size(at, Vec2::splat(18.0)).expand(1.5));
+    let done = done.clamp(0.0, 1.0);
+    if done <= 0.0 {
+        return;
+    }
+    if done < 1.0 {
+        kit.look.glow(p, at + vec2(9.0, 9.0), 26.0 * done, EMBER.gamma_multiply(1.0 - done));
+    }
+    let pen = [at + vec2(3.0, 9.0), at + vec2(8.0, 15.0), at + vec2(18.0, 1.0)];
+    let stroke = Stroke::new(3.0, GOOD);
+    let first = pen[0].lerp(pen[1], (done * 3.0).min(1.0));
+    let mut line = vec![pen[0], first];
+    if done > 0.33 {
+        line.push(pen[1].lerp(pen[2], (done - 0.33) / 0.67));
+    }
+    p.add(egui::Shape::line(line, stroke));
+}
+
+/// The row of things a number key takes in hand, and one line of help above it.
+fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
+    let n = play.slots.len() as f32;
+    let wide = n * (PEG + 6.0) - 6.0;
+    let row =
+        Rect::from_center_size(pos2(screen.center().x, screen.bottom() - 14.0 - PEG / 2.0), vec2(wide.max(0.0), PEG));
+    let mut foot = row.top() - 12.0;
+    if play.slots.is_empty() {
+        foot = screen.bottom() - 22.0;
+    }
+    for (i, (kind, id)) in play.slots.iter().enumerate() {
+        let on = Rect::from_min_size(row.min + vec2(i as f32 * (PEG + 6.0), 0.0), Vec2::splat(PEG));
+        let held = !kind.is_empty() && play.held.0 == *kind && play.held.1 == *id;
+        let faint = Color32::WHITE.gamma_multiply(if id.is_empty() { 0.45 } else { 0.92 });
+        kit.look.tinted(p, if held { "slot_hot" } else { "leaf" }, on.expand(if held { 5.0 } else { 3.0 }), faint);
+        if !id.is_empty() {
+            kit.draw_icon(p, &icon_of(kind, id), on.shrink(8.0), Color32::WHITE);
+        }
+        let number = ((i + 1) % 10).to_string();
+        for by in [vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0)] {
+            kit.write(p, on.min + vec2(6.0, 2.0) + by, Align2::LEFT_TOP, &number, SMALL, COAL, Weight::Bold);
+        }
+        kit.write(
+            p,
+            on.min + vec2(6.0, 2.0),
+            Align2::LEFT_TOP,
+            &number,
+            SMALL,
+            if held { TEXT } else { SOFT },
+            Weight::Bold,
+        );
+    }
+    if !play.hint.is_empty() {
+        let galley = p.layout(play.hint.clone(), Weight::Medium.font(BODY), TEXT, 900.0);
+        let size = galley.size() + vec2(34.0, 14.0);
+        let on = Rect::from_min_size(pos2(screen.center().x - size.x / 2.0, foot - size.y), size);
+        kit.look.plate(p, if play.hint_is_bad { "ribbon_bad" } else { "leaf" }, on.expand(3.0));
+        p.galley(on.min + vec2(17.0, 8.5), galley, TEXT);
+        foot = on.top() - 10.0;
+    }
+    if play.taking > 0.0 {
+        let on = Rect::from_center_size(pos2(screen.center().x, foot - 8.0), vec2(190.0, 15.0));
+        kit.bar(p, on, play.taking, EMBER);
+    }
+}
+
+/// The icon of something from the build menu.
+pub fn icon_of(kind: &str, id: &str) -> String {
+    match kind {
+        "structure" => format!("structure.{id}"),
+        "line" | "junction" | "vehicle" => format!("transport.{id}"),
+        _ => format!("machine.{id}"),
+    }
+}
