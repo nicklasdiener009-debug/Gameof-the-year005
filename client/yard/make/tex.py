@@ -55,16 +55,3 @@ def blades(d,im):
 card('leaf',leaves); card('needle',needles); card('blade',blades)
 yy,xx=np.mgrid[-1:1:512j,-1:1:512j]; rr=np.hypot(xx,yy); n=sm(-1.6,1.8,noise(2,60,1.3)[:512,:512]); al=np.clip(1-rr,0,1)**1.4*n; Image.fromarray((np.dstack([np.ones((512,512,3))*.9*(.75+.25*n[...,None]),al])*255).astype(np.uint8)).save(f'{O}/smoke.png')
 v=(yy+1)/2; body=np.clip(1-np.abs(xx+.18*np.sin(v*9)*(1-v))/(.55*v**.7*(1.15-v**5)+1e-3),0,1)*sm(0,.3,v); Image.fromarray((np.dstack([np.ones_like(v),.35+.6*body*v,.06+.5*body**3*v,np.clip(body*1.5,0,1)])*255).clip(0,255).astype(np.uint8)).save(f'{O}/flame.png')
-# banners: three coats of arms
-def ban(n,A,B,G,k):
-    im=Image.new('RGB',(512,1024),A); d=ImageDraw.Draw(im)
-    if k==0: d.rectangle([256,0,512,1024],fill=B)
-    if k==1: [d.polygon([(0,y),(256,y+130),(512,y),(512,y+100),(256,y+230),(0,y+100)],fill=B) for y in(40,660)]
-    if k==2: [d.rectangle([(x)*128,y*128,x*128+128,y*128+128],fill=B) for x in range(4) for y in range(8) if (x+y)%2]; d.rectangle([60,300,452,720],fill=A)
-    c=(256,500)
-    if k!=1:
-        for i in range(12): t=i*np.pi/6; q=[(c[0]+r*np.cos(t+o),c[1]+r*np.sin(t+o)) for r,o in((120,-.13),(172,-.09),(172,.09),(120,.13))]; d.polygon(q,fill=G)
-        d.ellipse([c[0]-132,c[1]-132,c[0]+132,c[1]+132],fill=G); d.ellipse([c[0]-88,c[1]-88,c[0]+88,c[1]+88],fill=A); d.rectangle([c[0]-34,c[1]-46,c[0]+34,c[1]+56],fill=G); [d.rectangle([c[0]+x-10,c[1]-66,c[0]+x+10,c[1]-40],fill=G) for x in(-24,0,24)]
-    else: d.polygon([(256,330),(360,430),(360,560),(256,650),(152,560),(152,430)],fill=G); d.rectangle([236,360,276,620],fill=A); d.rectangle([180,440,332,480],fill=A)
-    d.rectangle([0,0,511,1023],outline=G,width=18); im.save(f'{O}/{n}.png')
-ban('ban0',(116,22,28),(78,14,20),(206,160,62),0); ban('ban1',(28,52,92),(206,200,182),(212,170,72),1); ban('ban2',(38,76,48),(196,186,156),(224,190,92),2)

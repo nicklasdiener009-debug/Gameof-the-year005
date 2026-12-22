@@ -1,36 +1,50 @@
-"""Builds the forge yard and the meadow around it: one glTF file, places for grass and trees,
-and heights and solid boxes for the stand-in. Everything comes from our own scripts.
+"""Builds the forge yard in the painted style: one glTF file with a part for everything that moves,
+and a plan with lights, belts and movements. Everything comes from our own scripts.
 
-    python3 tex.py ../made/textures && python3 yard.py ../made
+    python3 assets/yard/yard.py FOLDER
 
-First version of the scene: world and look area, for the style picture. x east, y up, z south.
+x east, y up, z south, in metres from the yard's middle. Second and third UV hold the distance to
+the nearest edges of a piece, for the worn edges of the painted material. Shapes: world and look area.
 """
 import json, math, sys
 from pathlib import Path
 import numpy as np
+import kit
+kit.ST.update(bevel=2.3, heavy=1.25, shingle=1.6)
+from guild import arch
 from kit import *
 from kit import BASE
 from gltf import Gltf
-OUT = Path(sys.argv[1])
-STANDIN = Path(__file__).resolve().parents[3] / "tools/standin/yard"
-BASE.update(paver=("stone", (.44, .42, .40)), oak=("wood", (.66, .60, .56)), pale=("wood", (.86, .78, .68)), dark=("wood", (.36, .31, .29)), shingle=("wood", (.36, .37, .40)), red_shingle=("wood", (.58, .31, .25)), stone=("stone", (.74, .72, .70)), ore=("stone", (.50, .24, .16)), brick=("stone", (.62, .33, .25)), plaster=("plaster", (.82, .78, .70)))
+OUT = Path(sys.argv[1]); CR = 1.
+BASE["iron"] = ("iron", (.50, .52, .58)); BASE.update(paver=("stone", (.44, .42, .40)), oak=("wood", (.50, .50, .51)), pale=("wood", (.66, .66, .64)), dark=("wood", (.30, .29, .29)), shingle=("stone", (.21, .285, .41)), red_shingle=("wood", (.36, .215, .20)), stone=("stone", (.62, .62, .66)), ore=("stone", (.40, .235, .18)), brick=("stone", (.47, .28, .235)), plaster=("plaster", (.82, .78, .70)))
 A = np.array; pi = math.pi
 G = Gltf(); H = {"lights": [], "fx": [], "belts": [], "moves": {}}
-def emit(name, M, dirt=.45, tile=9., pos=(0, 0, 0)):
+def crook(P):
+    """Old buildings lean and sag a little; everything in one place moves together, so joints stay closed."""
+    x, y, z = P.T; h = np.clip(y, 0, None); xc, hw = -8.3, 5.3; ins = np.clip(1-((x-xc)/hw)**2, 0, 1)*(z > -12); sag = .30*ins*np.clip((h-3.4)/3, 0, 1)*np.clip((8.2-h)/1, 0, 1)
+    top = np.clip(h-9.6, 0, None); tw = np.sin(x*.7+1)*(z < -14)
+    return np.stack([x+CR*(.10*np.sin(h*.55+z*.3)*np.clip(h/4, 0, 1)+.022*top**2*np.sign(tw)*(z < -14)+.05*np.clip(h-6, 0, None)**1.5*(z > -12)*(np.abs(x-xc) < 2)*(np.abs(z+4.4) < 1.8)), y-CR*sag+CR*.16*top*(z < -14), z+CR*.07*np.sin(h*.6+x*.45)*np.clip(h/4, 0, 1)], 1).astype(np.float32)
+def emit(name, M, dirt=.45, tile=9., pos=(0, 0, 0), warp=False):
     """Adds a mesh. A `tile` cuts it in squares, so that only what is in view is drawn."""
     parts = {}
     for m, P, Q, T, U, C, I in M.pack(dirt):
+        E = C[:, 3:] if C.shape[1] > 3 else np.full((len(C), 4), 9.); C = C[:, :3]
+        if m not in ("water", "glow", "fall"):
+            if name in ("forge", "drive"):
+                soot = .72*np.exp(-(((P[:, 0]+8.3)/2.3)**2+((P[:, 1]-3.2)/2.6)**2+((P[:, 2]+2.7)/1.9)**2)) + .55*np.exp(-(((P[:, 0]+8.3)/1.5)**2+((P[:, 1]-8.6)/1.1)**2+((P[:, 2]+4.4)/2.)**2))
+                C = C*(1-np.clip(soot, 0, .85))[:, None]
+            if tile:
+                n_ = .5+.5*np.sin(P[:, 0]*1.7+np.sin(P[:, 2]*2.1))*np.sin(P[:, 2]*1.3+P[:, 1]); w_ = np.clip(1-P[:, 1]/(.25+1.1*n_), 0, 1)*(.75 if m == "stone" else .45)*(P[:, 1] > .05); C = C*(1-w_[:, None])+C*A([.55, .72, .38])*w_[:, None]
+        P = crook(P) if warp else P
         C = np.c_[np.clip(C / 2, 0, 1), np.ones(len(C))]
         mid = P[I].mean(1); key = np.floor(mid[:, [0, 2]] / tile).astype(int) if tile else np.zeros((len(I), 2), int)
         for k in np.unique(key, axis=0):
             J = I[(key == k).all(1)]; used, J = np.unique(J, return_inverse=True); J = J.reshape(-1, 3)
-            parts.setdefault(tuple(k), []).append((m, P[used], Q[used], T[used], U[used], C[used], J))
+            parts.setdefault(tuple(k), []).append((m, P[used], Q[used], T[used], U[used], C[used], J, E[used]))
     for k, surfaces in parts.items(): G.node(name if not tile else f"{name}_{k[0]}_{k[1]}".replace("-", "m"), surfaces, pos)
     print(f"{name:14s} {M.tris():8d} triangles in {len(parts)}")
 def move(name, M, pos, axis, turns, dirt=None):
     emit(name, M, dirt=dirt, tile=0, pos=[float(v) for v in pos]); H["moves"][name] = {"axis": axis, "turns": turns}
-def xf(p, yaw=0, s=1.):
-    return np.c_[rot(0, yaw, 0) * s, p].ravel()      # 3x4 row-major
 AX = rot(0, 0, -pi/2); AZ = rot(pi/2)          # y-axis -> x ; y-axis -> z
 light = lambda p, c, e, r: H["lights"].append({"p": list(map(float, p)), "c": c, "e": e, "r": r})
 fx = lambda k, p, s, a=1., c=(1, 1, 1): H["fx"].append({"k": k, "p": list(map(float, p)), "s": s, "a": a})
@@ -48,14 +62,14 @@ for x in posts:
     B.box("iron", (.37, .09, .37), (x, .75, Z1)); B.box("iron", (.37, .09, .37), (x, 3.1, Z1))
     for s in (-1, 1):
         if X0 < x + s*.9 < X1: q = np.linspace(0, 1, 6); [B.beam("oak", (x + s*(.12+.95*(1-math.cos(u*pi/2))), 2.6+1.15*math.sin(u*pi/2), Z1), (x + s*(.12+.95*(1-math.cos(v*pi/2))), 2.6+1.15*math.sin(v*pi/2), Z1), .2, .2) for u, v in zip(q, q[1:])]
-B.box("oak", (X1-X0+.8, .34, .34), ((X0+X1)/2, ey, Z1), bevel=.03); B.box("oak", (X1-X0+.8, .3, .3), ((X0+X1)/2, ey, Z0), bevel=.03)
+[B.box("oak", ((X1-X0+.8)/8+.02,  .34, .34), ((X0+X1)/2+(k-3.5)*(X1-X0+.8)/8,  ey, Z1)) for k in range(8)]; B.box("oak", (X1-X0+.8, .3, .3), ((X0+X1)/2, ey, Z0), bevel=.03)
 for x in np.linspace(X0, X1, 5):
     B.box("oak", (.26, .30, Z1-Z0+1.), (x, ey+.2, zc)); B.box("oak", (.24, ry-ey-.3, .24), (x, (ry+ey)/2, zc))
-    for s in (-1, 1): B.beam("oak", (x, ey+.1, zc+s*4.75), (x, ry, zc), .2, .24); B.beam("oak", (x, ey+.5, zc+s*.2), (x, ey+1.5, zc+s*2.3), .15)
+    for s in (-1, 1): B.beam("oak", (x, ey-.12, zc+s*4.7), (x, ry-.26, zc), .2, .24); B.beam("oak", (x, ey+.5, zc+s*.2), (x, ey+1.5, zc+s*2.3), .15)
 for s in (-1, 1):
     d = A([0, -(ry-ey), s*4.75]); L = np.linalg.norm(d); d /= L; a, b = (X0-.6, ry+.18, zc), (X1+.6, ry+.18, zc)
-    c_ = A([(X0+X1)/2, ry+.14, zc]); B.beam("dark", c_, c_+d*L, X1-X0+1.15, .06); shingles(B, a, b, d, L+.2, "shingle")
-B.box("oak", (X1-X0+1.3, .16, .30), ((X0+X1)/2, ry+.30, zc))
+    c_ = A([(X0+X1)/2, ry+.14, zc]); [B.beam("dark", c_+A([o, -.12, 0]), c_+A([o, -.12, 0])+d*L, (X1-X0+1.15)/12+.01, .06) for o in ((np.arange(12)+.5)/12-.5)*(X1-X0+1.15)]; shingles(B, a, b, d, L+.2, "shingle")
+[B.box("oak", ((X1-X0+1.3)/8+.02,  .16, .30), ((X0+X1)/2+(k-3.5)*(X1-X0+1.3)/8,  ry+.30, zc)) for k in range(8)]
 masonry_gable = [B.box("plaster", (.18, .42, 2*4.3*(1-(k+1.0)/7.6)), (X1-.05, ey+.35+k*.44, zc)) for k in range(7)]
 for k in range(1, 6): B.beam("oak", (X1+.08, ey+.2, zc+(k-3)*1.35), (X1+.08, ey+.2+(ry-ey-.3)*(1-abs(k-3)*1.35/4.6), zc+(k-3)*1.35), .2, .16)
 B.box("oak", (.2, .24, 9), (X1+.08, ey+.2, zc))
@@ -65,7 +79,7 @@ mouth = lambda a, y: abs((a - pi/2 + pi) % (2*pi) - pi) < .40 and y < 1.62
 round_wall(B, F, 1.6, .7, 5.2, "brick", h=.20, w=.42, taper=.14, hole=mouth); B.lathe("darkstone", [(1.2, 1.9), (.8, 5.2), (.5, 5.2)], F, n=24); B.lathe("darkstone", [(1.0, .7), (1.0, 2)], F, n=20, arc=2*pi)
 round_wall(B, F, 1.02, 5.2, 8.5, "brick", h=.20, w=.40, taper=.05); round_wall(B, F, .98, 8.5, 8.85, "stone", h=.35, w=.5)
 for y, r in ((2.15, 1.41), (3.1, 1.28), (4.2, 1.13), (7.5, .93), (8.2, .90)): B.ring("iron", (F[0], y, F[2]), r+.02, .12, .05, n=40); [bolt(B, (F[0]+(r+.02)*math.cos(a), y, F[2]+(r+.02)*math.sin(a)), along((math.cos(a), 0, math.sin(a))) @ A([[0,1,0],[1,0,0],[0,0,-1.]]), .035) for a in np.arange(16)*pi/8]
-for k in range(9): a = pi*(k+.5)/9; B.box("stone", (.26, .34, .5), (F[0]+.72*math.cos(a), 1.32+.62*math.sin(a), F[2]+1.42), rot(0, 0, a-pi/2), bevel=.03)
+arch(B, "stone", 1.5, 1.15, 0, (F[0], 1.28, F[2]+1.45), .5, .30, n=6, legs=False, key="iron")
 for s in (-1, 1): [B.box("stone", (.3, .3, .5), (F[0]+s*.74, .85+.3*k, F[2]+1.45), bevel=.03) for k in range(2)]
 B.box("iron", (1.5, .08, .55), (F[0], .72, F[2]+1.75)); B.lathe("glow", [(0, .72), (.62, .74), (.55, .95), (.3, 1.12), (0, 1.18)], (F[0], 0, F[2]+.85), n=14); B.box("glow", (1.1, 1.0, .05), (F[0], 1.25, F[2]+.55))
 for _ in range(16): B.box("coal", rng.uniform(.12, .22, 3), (F[0]+rng.uniform(-.6, .6), .82+rng.uniform(0, .10), F[2]+1.35+rng.uniform(-.1, .35)), rot(*rng.uniform(0, 3, 3)), bevel=.04, jitter=.02)
@@ -79,7 +93,7 @@ B.rod("iron", (bx-.75, 1.05, -4.4), (bx-1.4, 1.0, -4.4), .07); [B.box("oak", (.1
 B.lathe("dark", [(.34, 0), (.31, .55), (0, .55)], (-10.6, 0, -1.6), n=20); B.box("iron", (.42, .12, .26), (-10.6, .61, -1.6)); B.box("iron", (.26, .14, .17), (-10.6, .74, -1.6)); B.box("steel", (.62, .15, .22), (-10.6, .88, -1.6), bevel=.02); B.lathe("steel", [(.10, 0), (.07, .2), (0, .42)], (-10.29, .89, -1.6), AX, 16, smooth=True)
 B.box("glow", (.40, .04, .05), (-10.55, .98, -1.6)); light((-10.5, 1.3, -1.4), [1, .5, .15], 1.2, 3); barrel(B, (-11.8, 0, -1.2), .7, .42)
 for k, x in enumerate(np.arange(-5.9, -4.0, .33)): B.rod("pale", (x, 1.9, Z0+.42), (x, 2.7, Z0+.42), .02, 8); B.box("iron", (.18, .12, .08) if k % 2 else (.05, .30, .05), (x, 2.75, Z0+.42))
-emit("forge", B)
+emit("forge", B, warp=True)
 
 # ---- drive: shaft along x at y=4.75,z=-2.2... wheel at x=9.6
 D = Mesh(); sy, sz = 4.6, -4.4; wx = 9.4
@@ -106,7 +120,6 @@ cy = sy-.8-.55-.13; S4 = Mesh(); S4.add(gear(.5, .26, 15, spokes=4), (0, 0, -.05
 S4.rod("iron", (0, 0, -1.2), (0, 0, 1.25), .09, 14); S4.lathe("oak", [(0, -.2), (.34, -.2), (.34, .2), (0, .2)], (0, 0, .72), AZ, 24); [S4.ring("iron", (0, 0, .72+s*.15), .36, .05, .03, AZ, 24) for s in (-1, 1)]
 for a in np.arange(4)*pi/2+.35: S4.box("iron", (.36, .16, .22), (math.cos(a)*.42, math.sin(a)*.42, .72), rot(0, 0, a), bevel=.03)
 move("camshaft", S4, (-.4, cy, 0), "z", -30/36*24/15)
-for z in (.25, 1.2): D.box("oak", (.24, cy+.15, .24), (-.95, (cy+.15)/2, z)) if False else None
 hx, hz = 1.9, .72; ha = .16; piv = A([.95, 1.62, hz])
 D.box("oak", (.3, 2.3, .28), [(.95, 1.15, hz-.42), (.95, 1.15, hz+.42)], jitter=.01); D.rod("iron", (.95, 1.62, hz-.62), (.95, 1.62, hz+.62), .07); D.box("oak", (.32, .26, 1.3), (.95, 2.35, hz)); D.beam("oak", (.95, .1, hz-1.3), (.95, 1.9, hz-.5), .2); D.beam("oak", (.95, .1, hz+1.3), (.95, 1.9, hz+.5), .2)
 S5 = Mesh(); piv0, piv, ha = piv, A([0., 0, 0]), 0.
@@ -127,7 +140,6 @@ for a in np.arange(28)*2*pi/28: W.box("pale", (.46, 1.20, .045), (math.cos(a)*(w
 for a in np.arange(8)*pi/4+pi/8: W.beam("dark", (math.cos(a)*.5, -.6, math.sin(a)*.5), (math.cos(a)*(wr-.4), .6, math.sin(a)*(wr-.4)), .09)
 S6 = Mesh(); S6.add(W, (0, 0, 0), AX); S6.add(gear(1.35, .26, 40, spokes=6), (-1.45, 0, 0), AX); S6.rod("oak", (-1.9, 0, 0), (1.5, 0, 0), .19, 18); move("mill", S6, (wx, wy, sz), "x", -16/40)
 S1.add(gear(.55, .26, 16, spokes=4), (wx-1.45, -.02, 0), AX @ rot(0, .18, 0)); move("main_shaft", S1, (0, sy, sz), "x", 1)
-masonry(D, -sz-3.9, -sz+3.9, -.6, wy-.35, 0, .6, R=sideR, o=(wx-1.0, 0, 0), h=.36, w=.75) if False else None
 for x in (wx-2.0, wx+1.45): masonry(D, x-.45, x+.45, -.6, wy-.32, sz, .9, h=.34); D.box("oak", (.8, .2, .9), (x, wy-.24, sz)); D.lathe("brass", [(.19, -.2), (.33, -.2), (.33, .2), (.19, .2)], (x, wy, sz), AX, 22)
 # flume
 fy = wy+wr+.18; q0, q1 = sz-9.5, sz-.3
@@ -135,26 +147,34 @@ D.box("oak", (1.3, .09, q1-q0), (wx, fy, (q0+q1)/2)); [D.box("oak", (.09, .52, q
 for z in np.arange(sz-9, sz-3.4, 2.7): [D.beam("oak", (wx+s*1.1, -.4, z), (wx+s*.6, fy, z), .22) for s in (-1, 1)]; D.beam("oak", (wx-1, 1.2, z), (wx+.75, fy-.6, z), .14); D.box("oak", (2.0, .2, .22), (wx, fy-.14, z))
 Q = Mesh()
 v, u = np.meshgrid(np.linspace(q0, q1, 30), np.linspace(-.6, .6, 6), indexing="ij"); Q.grid("water", np.stack([wx+u, fy+.27+0*u, v], 2), np.stack([u/3, v/3], 2))
-u, t = np.meshgrid(np.linspace(-.58, .58, 14), np.linspace(0, 1, 16)); Q.grid("fall", np.stack([wx+u*(1-.06*t), fy+.27-1.3*t**2-.05*t, q1+.95*t+.03*np.sin(u*20)], 2), np.stack([u*.6, t*.7], 2)); fx("mist", (wx-.1, fy-.85, q1+1.1), 1.2, .5); fx("mist", (wx-.4, .1, sz+3), 2.4, .5); fx("mist", (wx-.3, .2, sz+1.6), 2.0, .4)
+for k in range(17):
+    c0 = rng.uniform(-.54, .54); hw_ = rng.uniform(.05, .15); a0, a1 = rng.uniform(0, .25), rng.uniform(.65, 1.); u, t = np.meshgrid(np.linspace(-1, 1, 5), np.linspace(a0, a1, 14)); g_ = np.sin(np.pi*(t-a0)/(a1-a0+.02))**.5
+    Q.grid("fall", np.stack([wx+c0+u*hw_*g_, fy+.27-1.45*t**2-.05*t+.02*(1-u*u), q1+(.90+.02*k/4)*t+.05*(1-u*u)*g_], 2), np.stack([u*.2+k*.3, t*.9+k*.17], 2), np.array([1., 1.05, 1.08])*rng.uniform(.75, 1.1))
+fx("mist", (wx-.1, fy-.85, q1+1.1), 1.2, .5); fx("mist", (wx-.4, .1, sz+3), 2.4, .5); fx("mist", (wx-.3, .2, sz+1.6), 2.0, .4)
 emit("water", Q, dirt=None)
 emit("drive", D)
 
 # ---- belts: the goods on them move, so they are not in the mesh
 K = Mesh()
-def run(name, goods, *points):
-    for a, b in zip(points, points[1:]): belt(K, a, b, None)
+def run(goods, *points, **more):
+    for a, b in zip(points, points[1:]): belt(K, a, b, None, **more)
     H["belts"].append({"goods": goods, "points": [list(map(float, p)) for p in points]})
-run("ore", "ore", (11.6, 1., 5.4), (-2.45, 1., 5.4)); run("ore_in", "ore", (-3.2, 1., 4.75), (-8.0, 1., -1.6))
-run("bars", "bars", (3.2, 1.1, .72), (6.6, 1.1, .72), (16.5, 5.6, 2.6)); run("gears", "gears", (-11.6, .95, 8.6), (-6.4, .95, 6.4))
+def g_bloom(M, p, R): M.box("glow", (.46, .17, .24), p+R@A([0, .09, 0]), R, bevel=.03); M.box("coal", (.30, .03, .20), p+R@A([.03, .185, 0]), R, bevel=.01)
+# Ore into the furnace, glowing iron from the furnace to the hammer, bars away from it.
+run("ore", (16., 1., 5.4), (-2.45, 1., 5.4)); run("ore", (-3.2, 1., 4.75), (-8.2, 1., -1.6))
+run("bloom", (-6.75, 1., -2.55), (-4.55, 1., 1.75), w=.8); run("bloom", (-4., 1., 2.35), (2.35, 1., 2.35), w=.8)
+run("bars", (3.2, 1.1, .72), (6.6, 1.1, .72), (16.5, 5.6, 2.6)); run("gears", (-11.6, .95, 8.6), (-6.4, .95, 6.4))
 K.box("oak", (1.5, .3, 1.5), (-3.0, .85, 5.35)); K.lathe("iron", [(0, 0), (.62, 0), (.62, .06), (0, .06)], (-3.0, 1.0, 5.35), n=32)
+K.box("oak", (1.1, .3, 1.1), (-4.4, .85, 2.3)); K.lathe("iron", [(0, 0), (.5, 0), (.5, .06), (0, .06)], (-4.4, 1.0, 2.3), n=28); K.box("oak", (.9, .3, .9), (2.75, .85, 2.35)); K.box("iron", (.8, .05, 1.1), (2.95, 1.0, 1.75))
+[light(p, [1, .45, .14], 1.3, 3.2) for p in ((-5.6, 1.5, -.4), (-2.6, 1.5, 2.4), (.6, 1.5, 2.4))]; arch(K, "stone", 1.0, .75, .55, (-7.05, .55, -3.15), .35, .22, rot(0, .47, 0), n=5)
 emit("belts", K)
-for name, make in (("ore", g_ore), ("bars", g_bars), ("gears", g_gear)):
+for name, make in (("ore", g_ore), ("bars", g_bars), ("gears", g_gear), ("bloom", g_bloom)):
     for k in range(3 if name == "ore" else 1): N = Mesh(); make(N, A([0., 0, 0]), np.eye(3)); emit(f"goods_{name}_{k}", N, dirt=None, tile=0)
 
 # ---- props
 S = Mesh()
-for p in ((-5.2, 0, 1.6), (-4.4, 0, 1.3), (-4.9, 0, .75), (6.2, 0, 7.1), (5.4, 0, 7.5)): barrel(S, p, r=.34*rng.uniform(.95, 1.05))
-barrel(S, (-4.75, .97, 1.2), .8, .30); barrel(S, (4.55, .33, 7.35), .95, .34, rot(0, .5, 0) @ AX)
+for p in ((-11.9, 0, .9), (-12.6, 0, 1.2), (-12.2, 0, 1.75), (6.2, 0, 7.1), (5.4, 0, 7.5)): barrel(S, p, r=.34*rng.uniform(.95, 1.05))
+barrel(S, (-12.25, .97, 1.2), .8, .30); barrel(S, (4.55, .33, 7.35), .95, .34, rot(0, .5, 0) @ AX)
 for p, s, y in (((-12.3, 0, 2.0), .95, .1), ((-11.2, 0, 2.3), .85, -.2), ((-12.0, .95, 2.1), .75, .5), ((7.3, 0, 7.3), .85, .3), ((2.8, 0, -7.8), 1., .1), ((3.9, 0, -7.6), .9, .4), ((3.3, 1.0, -7.7), .8, -.3)): crate(S, p, s, y, "pale" if rng.random() < .5 else "oak")
 n = 420; a = rng.uniform(0, 2*pi, n); r = 1.55*np.sqrt(rng.random(n)); h = 1.05*(1-(r/1.6)**1.25); S.box("coal", rng.uniform(.10, .30, (n, 3)), np.stack([1.6+r*np.cos(a)*1.25, h*rng.uniform(.75, 1, n), -6.6+r*np.sin(a)*.9], 1), np.stack([rot(*q) for q in rng.uniform(0, 3, (n, 3))]), bevel=.05, jitter=.03, var=.35)
 n = 260; a = rng.uniform(0, 2*pi, n); r = 1.2*np.sqrt(rng.random(n)); h = .8*(1-(r/1.25)**1.25); S.box("ore", rng.uniform(.12, .32, (n, 3)), np.stack([11.6+r*np.cos(a), h*rng.uniform(.75, 1, n), 2.2+r*np.sin(a)*.9], 1), np.stack([rot(*q) for q in rng.uniform(0, 3, (n, 3))]), bevel=.05, jitter=.03, var=.35)
@@ -177,7 +197,7 @@ for tx in (gx-3.9, gx+3.9, -23., 23.):
 for i, x in enumerate((gx-3.9, gx+3.9)): cloth(C, "ban0", 1.55, 3.1, (x, 8.6, cz+2.25), None, .05, seed=i); C.rod("oak", (x-.95, 8.65, cz+2.22), (x+.95, 8.65, cz+2.22), .05)
 for i, x in enumerate((-15.5, -10.2, 11.5, 16.5)): cloth(C, "ban%d" % (1 if i % 2 else 0), 1.3, 2.6, (x, 5.8, cz+.62), None, .05, seed=i+4); C.rod("oak", (x-.8, 5.85, cz+.6), (x+.8, 5.85, cz+.6), .045)
 for x in (gx-1.6-.9, gx+1.6+.9): light((x, 3.0, cz+2.4), [1, .55, .2], 4, 7); fx("flame", (x, 3.1, cz+2.3), .55); C.rod("iron", (x, 2.2, cz+2.3), (x, 2.75, cz+2.3), .03); C.lathe("iron", [(.04, 0), (.15, .22)], (x, 2.7, cz+2.3), n=10)
-emit("castle", C)
+emit("castle", C, warp=True)
 
 # ---- paving, laid on the earth of the world
 Y = Mesh(); Pp, Sz, Rr = [], [], []
@@ -185,28 +205,40 @@ for gx_ in np.arange(-13, 15, .56):
     for gz_ in np.arange(-15, 12.5, .50):
         px, pz = gx_+rng.uniform(-.02, .02)+.28*(round(gz_/.5) % 2), gz_+rng.uniform(-.018, .018); d = math.hypot(px*.62, (pz+1)*.8)
         if abs(px-wx) < 3.25 and pz < .4 or rng.random() < np.clip((d-6.5)/4.2, .02, 1) and abs(px-1) > 1.9: continue
-        Pp.append((px, -.052+rng.uniform(-.006, .006), pz)); Sz.append((rng.uniform(.46, .52), .14, rng.uniform(.41, .46))); Rr.append(rot(rng.uniform(-.012, .012), rng.uniform(-.035, .035), rng.uniform(-.012, .012)))
+        Pp.append((px, -.052+rng.uniform(-.006, .006), pz)); Sz.append((rng.uniform(.51, .55), .14, rng.uniform(.45, .49))); Rr.append(rot(rng.uniform(-.012, .012), rng.uniform(-.035, .035), rng.uniform(-.012, .012)))
 Y.box("paver", Sz, Pp, np.stack(Rr), bevel=.045, jitter=.016, var=.26); emit("paving", Y, dirt=None, tile=7)
-V = Mesh(); [masonry(V, -sz-4.6, -sz+13., -.9, .28, 0, .5, R=sideR, o=(wx+s_*1.55, 0, 0), h=.34, w=.7) for s_ in (-1, 1)]
-# The land falls to the bed between 2 and 1 m from the middle of the wall: broad slabs lie over that.
-for s_ in (-1, 1):
-    for z in np.arange(-17.2, .2, 1.1): V.box("stone", (1.5, .22, 1.05), (wx+s_*2.45, -.075+rng.uniform(-.008, .008), z), rot(0, rng.uniform(-.015, .015), 0), bevel=.05, jitter=.02)
+# ---- stone sides of the two wheel channels. The land falls to the bed over 2 m on each side:
+# broad slabs lie over that. x of the middle, half width, from north to south
+V = Mesh(); SIDES = []
+for x, half, north, south in ((wx, 1.55, -17.2, .2), (31.4, 1.85, 23., 41.)):
+    for s_ in (-1, 1):
+        masonry(V, -south, -north, -.9, .28, 0, .5, R=sideR, o=(x+s_*half, 0, 0), h=.34, w=.7)
+        out = 3.2 - half - .25; mid = half + .25 + out/2
+        for z in np.arange(north+.5, south, 1.1): V.box("stone", (out, .22, 1.05), (x+s_*mid, -.075+rng.uniform(-.008, .008), z), rot(0, rng.uniform(-.015, .015), 0), bevel=.05, jitter=.02)
+        SIDES += [((x+s_*mid-out/2, -1, north), (x+s_*mid+out/2, .03, south)), ((x+s_*half-.25, -1, north), (x+s_*half+.25, .28, south))]
 emit("channel", V, dirt=None)
 
 # ---- what the player bumps into: low corner, high corner, in metres
 SOLID = [((X0-.3, 0, Z0-.3), (X1+.3, 4, Z0+.3)), ((X0-.3, 0, Z0), (X0+.3, 4, Z1-1.2)), ((X1-.3, 0, Z0), (X1+.3, 4, Z0+4.7))]
 SOLID += [((x-.32, 0, Z1-.32), (x+.32, 3.9, Z1+.32)) for x in posts] + [((F[0]-1.6, 0, F[2]-1.6), (F[0]+1.6, 9, F[2]+1.6)), ((-6.6, 0, -5), (-4.9, 1.8, -3.8))]
-SOLID += [((-11., 0, -1.9), (-10.2, 1, -1.3)), ((-12.25, 0, -1.65), (-11.35, .7, -.75)), ((-5.6, 0, .4), (-4.1, 1., 2.0))]
+SOLID += [((-11., 0, -1.9), (-10.2, 1, -1.3)), ((-12.25, 0, -1.65), (-11.35, .7, -.75)), ((-5.1, 0, 1.6), (-3.7, 1.1, 3.0)), ((2.3, 0, 1.2), (3.4, 1.1, 2.8)), ((-4.1, 0, 1.85), (2.4, 1.2, 2.85))]
+SOLID += [((-6.75+2.2*k/9-.6, 0, -2.55+4.3*k/9-.3), (-6.75+2.2*k/9+.6, 1.2, -2.55+4.3*k/9+.3)) for k in range(10)]
 SOLID += [((x-.15, 0, sz-1.2), (x+.15, sy, sz+1.2)) for x in (-2.6, 2.4, 6.4)] + [((x-.15, 0, sz-.25), (x+.15, sy-2, sz+.25)) for x in (3.2, 5.4)]
 SOLID += [((-.4+s_*.95-.2, 0, z-.2), (-.4+s_*.95+.2, 5, z+.2)) for s_ in (-1, 1) for z in (-2.45, -.35)]
-SOLID += [((.75, 0, hz-.6), (1.15, 2.5, hz+.6)), ((hp[0]-.45, 0, hz-.58), (hp[0]+.7, 1.0, hz+.58)), ((wx-2.5, -1, sz-3.3), (wx+2., 5.8, sz+3.3)), ((wx-1.8, -1, sz-13.6), (wx-1.3, .3, .3)), ((wx+1.3, -1, sz-13.6), (wx+1.8, .3, .3))]
-SOLID += [((wx+s_*2.45-.75, -1, -17.7), (wx+s_*2.45+.75, .03, .2)) for s_ in (-1, 1)]
+SOLID += [((.75, 0, hz-.6), (1.15, 2.5, hz+.6)), ((hp[0]-.45, 0, hz-.58), (hp[0]+.7, 1.0, hz+.58)), ((wx-2.5, -1, sz-3.3), (wx+2., 5.8, sz+3.3))]
+SOLID += SIDES
 SOLID += [((-3.7, 0, 4.75), (11.8, 1.12, 6.05)), ((3.1, 0, .05), (6.7, 1.2, 1.4))] + [((6.6+k, max(0, .3+.45*k-.4) if k > 4 else 0, .6+.19*k-.7), (7.6+k, 1.7+.45*k, .8+.19*k+.7)) for k in range(10)]
 SOLID += [((-3.2-k*.5-.65, 0, 4.75-k*.635-.7), (-3.2-k*.5+.15, 1.12, 4.75-k*.635+.1)) for k in range(10)] + [((-11.6+k*.52-.2, 0, 8.6-k*.22-.75), (-11.6+k*.52+.72, 1.1, 8.6-k*.22+.6)) for k in range(10)]
-SOLID += [((-12.9, 0, 1.4), (-10.7, 1.6, 2.8)), ((5.0, 0, 6.7), (7.8, .95, 7.9)), ((3.9, 0, 6.9), (5.1, .7, 7.8)), ((2.2, 0, -8.4), (4.4, 1.7, -7.1)), ((.2, 0, -7.6), (3.0, .7, -5.6)), ((10.7, 0, 1.4), (12.5, .55, 3.0)), ((-18.1, 0, -1.9), (-14.7, 1.3, .8))]
+SOLID += [((-13., 0, .5), (-10.7, 1.7, 2.8)), ((5.0, 0, 6.7), (7.8, .95, 7.9)), ((3.9, 0, 6.9), (5.1, .7, 7.8)), ((2.2, 0, -8.4), (4.4, 1.7, -7.1)), ((.2, 0, -7.6), (3.0, .7, -5.6)), ((10.7, 0, 1.4), (12.5, .55, 3.0)), ((-18.1, 0, -1.9), (-14.7, 1.3, .8))]
 SOLID += [((a, 0, cz-.6), (b, 7.4, cz+.6)) for a, b in ((-26, gx-2.1), (gx+2.1, 26))] + [((gx-2.1, 1.0, cz-.4), (gx+2.1, 7, cz+.4))] + [((tx-q, 0, cz-w), (tx+q, 15, cz+w)) for tx in (gx-3.9, gx+3.9, -23., 23.) for q, w in ((2.0, .9), (1.45, 1.45), (.9, 2.0))]
-STANDIN.mkdir(exist_ok=True, parents=True)
 # x east, y up, z north, whole millimetres
-(STANDIN / "solids.txt").write_text("".join("%d %d %d %d %d %d\n" % tuple(round(v*1000) for v in (a[0], a[1], -b[2], b[0], b[1], -a[2])) for a, b in SOLID))
+(Path(__file__).resolve().parents[2] / "tools/standin/yard/solids.txt").write_text("".join("%d %d %d %d %d %d\n" % tuple(round(v*1000) for v in (a[0], a[1], -b[2], b[0], b[1], -a[2])) for a, b in SOLID))
+
+# ---- fire and smoke for Unreal: loose squares that the material moves. The first coordinate is the corner,
+# the second a number of its own for each square. They stand where they will rise, for the size of the whole.
+for name, count, high, side in (("fire", 28, 1.6, .5), ("smoke", 22, 8.5, 4.)):
+    own = np.repeat((np.arange(count)+.5)/count, 4); corner = np.tile(A([[0., 0], [1, 0], [1, 1], [0, 1]]), (count, 1)); n = 4*count
+    P = np.c_[(corner[:, 0]*2-1)*side, own*high+corner[:, 1]*.2, (own-.5)*side]; I = (np.arange(count)[:, None, None]*4+A([[0, 1, 2], [0, 2, 3]])).reshape(-1, 3)
+    G.node("fx_"+name, [(name, P, np.tile([0., 0, 1], (n, 1)), np.tile([1., 0, 0, 1], (n, 1)), corner, np.ones((n, 4)), I, np.c_[own, np.zeros((n, 3))])])
 
 OUT.mkdir(exist_ok=True, parents=True); G.write(OUT / "yard.glb"); (OUT / "yard.json").write_text(json.dumps(H)); print(len(G.blob)/1e6, "MB")

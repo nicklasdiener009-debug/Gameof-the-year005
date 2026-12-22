@@ -4,6 +4,9 @@ class_name Shapes
 const WIDE := {"belt": 1.0, "lift": 1.0, "pipe": 0.5, "shaft": 0.25}
 const THICK := {"belt": 0.18, "lift": 0.18, "pipe": 0.5, "shaft": 0.25}
 
+## Finished models by id, from whoever draws them. A ghost then looks like the thing itself.
+static var real: Dictionary[String, Mesh] = {}
+
 
 ## The outline of something in `CoreFrame.built`, around its own middle, `grow` larger.
 static func of(thing: Dictionary, grow := 0.0) -> ArrayMesh:
@@ -17,16 +20,16 @@ static func of_many(things: Array[Dictionary], first: Dictionary, grow := 0.0) -
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mark: bool = first.kind == "mark"
 	for thing in things:
-		var piece := _piece(thing, grow)
-		if piece.get_surface_count() == 0:
-			continue
+		var piece: Mesh = real.get(thing.id) if thing.kind != "line" and real.has(thing.id) else _piece(thing, grow)
 		if thing.kind == "line":
-			tool.append_from(piece, 0, Transform3D.IDENTITY)
+			for i in piece.get_surface_count():
+				tool.append_from(piece, i, Transform3D.IDENTITY)
 			continue
 		var turned := Basis(Vector3.UP, thing.turn)
 		var home := Transform3D.IDENTITY if mark else Transform3D(turned, thing.pos).affine_inverse()
 		for place: Vector3 in thing.get("places", PackedVector3Array([thing.pos])):
-			tool.append_from(piece, 0, home * Transform3D(turned, place))
+			for i in piece.get_surface_count():
+				tool.append_from(piece, i, home * Transform3D(turned, place))
 	return tool.commit(whole)
 
 

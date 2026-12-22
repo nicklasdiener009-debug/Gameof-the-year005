@@ -32,15 +32,21 @@ for a1 in range(3):
 for x in (1, -1):
     for y in (1, -1):
         for z in (1, -1): tri(*[CI[((x, y, z), a)] for a in range(3)])
-TRI = np.array(TRI); CS = np.array([c[0] for c in C24], float); CN = np.zeros((24, 3)); CT = np.zeros((24, 3)); UAX = [c[3] for c in C24]; VAX = [c[4] for c in C24]
+NF = 12; TRI = np.array(TRI); TRI[NF:] += 24;      # the rounded edges use their own copy of the corners, marked as edge
+CS = np.array([c[0] for c in C24], float); CN = np.zeros((24, 3)); CT = np.zeros((24, 3)); UAX = [c[3] for c in C24]; VAX = [c[4] for c in C24]
 for i, c in enumerate(C24): CN[i, c[1]] = c[2]
+ST = {"bevel": 1., "heavy": 1., "shingle": 1.}      # style: rounder edges, thicker timber and iron, larger shingles
+FU = np.array([[(1 if c[0][c[3]] > 0 else -1), (1 if c[0][c[4]] > 0 else -1)] for c in C24])
 class Mesh:
     def __init__(s): s.d = {}
     def put(s, mat, P, Nn, T, UV, C, I):
+        if C.shape[1] == 3: C = np.c_[C, np.full((len(C), 4), 9.)]
         k = s.d.setdefault(mat, []); k.append((P.astype(np.float32), Nn.astype(np.float32), T.astype(np.float32), UV.astype(np.float32), C.astype(np.float32), I.astype(np.int32)))
     def tint(s, m, n, v=.13): base, col = BASE[m]; return base, np.clip(np.array(col)[None] * (1 + rng.uniform(-v, v, (n, 1))) * (1 + rng.uniform(-v * .25, v * .25, (n, 3))), 0, 4)
     def box(s, m, size, pos, R=None, bevel=.012, jitter=0., var=.13):
-        size = np.atleast_2d(np.asarray(size, float)); pos = np.atleast_2d(np.asarray(pos, float)); n = max(len(size), len(pos)); size = np.broadcast_to(size, (n, 3)); pos = np.broadcast_to(pos, (n, 3)); base, col = s.tint(m, n, var)
+        size = np.atleast_2d(np.array(size, float)); pos = np.atleast_2d(np.asarray(pos, float)); n = max(len(size), len(pos)); size = np.broadcast_to(size, (n, 3)); pos = np.broadcast_to(pos, (n, 3)); base, col = s.tint(m, n, var); bevel = bevel * ST["bevel"]
+        if ST["heavy"] != 1 and base in ("wood", "iron"):
+            so = np.sort(size, 1); g = (so[:, 2] > 2.6 * so[:, 1]) & (so[:, 1] > .07) & (so[:, 1] < .5); size = np.where(g[:, None] & (size < so[:, 2:] * .999), size * ST["heavy"], size)
         R = np.broadcast_to(np.eye(3) if R is None else np.asarray(R), (n, 3, 3)); hs = size / 2; b = np.minimum(bevel, hs.min(1) * .6)[:, None, None]
         L = CS[None] * hs[:, None] - CS[None] * b * (1 - np.abs(CN[None]))
         if jitter: 
@@ -50,20 +56,23 @@ class Mesh:
         ua, va = np.array(UAX), np.array(VAX); sw = va[None] == g[:, None]; U = np.where(sw, va[None], ua[None]); V = np.where(sw, ua[None], va[None])
         UV[..., 0] = np.take_along_axis(L, U[..., None], 2)[..., 0] / tl + np.repeat(off[..., 0], 4, 1); UV[..., 1] = np.take_along_axis(L, V[..., None], 2)[..., 0] / tl + np.repeat(off[..., 1], 4, 1)
         T[..., :3] = np.einsum("nij,nkj->nki", R, e[U]); T[..., 3] = 1
-        s.put(base, P.reshape(-1, 3), Nn.reshape(-1, 3), T.reshape(-1, 4), UV.reshape(-1, 2), np.repeat(col, 24, 0), (TRI[None] + 24 * np.arange(n)[:, None, None]).reshape(-1, 3)); return s
+        hu = (hs - b[:, 0])[:, ua] ; hv = (hs - b[:, 0])[:, va]; E = np.stack([hu * (1 + FU[:, 0]), hu * (1 - FU[:, 0]), hv * (1 + FU[:, 1]), hv * (1 - FU[:, 1])], 2); two = lambda a: np.concatenate([a, a], 1); C = np.concatenate([np.repeat(col[:, None], 48, 1), np.concatenate([E, E * 0], 1)], 2)
+        s.put(base, two(P).reshape(-1, 3), two(Nn).reshape(-1, 3), two(T).reshape(-1, 4), two(UV).reshape(-1, 2), C.reshape(-1, 7), (TRI[None] + 48 * np.arange(n)[:, None, None]).reshape(-1, 3)); return s
     def beam(s, m, a, b, w, h=None, **k): a, b = np.asarray(a, float), np.asarray(b, float); return s.box(m, (np.linalg.norm(b - a), h or w, w), (a + b) / 2, along(b - a), **k)
     def lathe(s, m, prof, pos=(0, 0, 0), R=None, n=24, squash=(1, 1), smooth=False, arc=2 * math.pi, var=.06):
         prof = np.array(prof, float); base, col = s.tint(m, 1, var); R = np.eye(3) if R is None else R; th = np.linspace(0, arc, n + 1); tl = TILE.get(base, .9); rows = []; seg = np.diff(prof, axis=0); L = np.r_[0, np.cumsum(np.hypot(*seg.T))]
         nr = np.stack([seg[:, 1], -seg[:, 0]], 1); nr /= np.maximum(np.linalg.norm(nr, axis=1), 1e-9)[:, None]
         if smooth: vn = np.r_[nr[:1], (nr[:-1] + nr[1:]), nr[-1:]]; vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-9)[:, None]; st = [(k, k + 1, vn[k], vn[k + 1]) for k in range(len(seg))]
         else: st = [(k, k + 1, nr[k], nr[k]) for k in range(len(seg))]
-        ou = rng.random(2); P, Q, T, U, I = [], [], [], [], []; c = 0; sx, sz = squash; rm = max(prof[:, 0].max(), .02); rep = max(1, round(arc * rm / tl)) / arc
+        ou = rng.random(2); P, Q, T, U, I = [], [], [], [], []; E = []; c = 0; sx, sz = squash; rm = max(prof[:, 0].max(), .02); rep = max(1, round(arc * rm / tl)) / arc
         for a, b, na, nb in st:
             for k, nn in ((a, na), (b, nb)):
-                r_, y = prof[k]; P.append(np.stack([r_ * np.cos(th) * sx, np.full(n + 1, y), r_ * np.sin(th) * sz], 1)); q = np.stack([nn[0] * np.cos(th) / sx, np.full(n + 1, nn[1]), nn[0] * np.sin(th) / sz], 1); Q.append(q / np.linalg.norm(q, axis=1)[:, None])
+                r_, y = prof[k]; ll = 9. if smooth else float(np.hypot(*(prof[b] - prof[a]))); e4 = [9., 9., 9., 9.]
+                if not smooth: e4[0] = (0. if k == a else ll) if prof[a][0] > .02 else 9.; e4[1] = (0. if k == b else ll) if prof[b][0] > .02 else 9.
+                E.append(np.tile(e4, (n + 1, 1))); P.append(np.stack([r_ * np.cos(th) * sx, np.full(n + 1, y), r_ * np.sin(th) * sz], 1)); q = np.stack([nn[0] * np.cos(th) / sx, np.full(n + 1, nn[1]), nn[0] * np.sin(th) / sz], 1); Q.append(q / np.linalg.norm(q, axis=1)[:, None])
                 T.append(np.stack([-np.sin(th), 0 * th, np.cos(th), 1 + 0 * th], 1)); U.append(np.stack([th * rep + ou[0], np.full(n + 1, L[k] / tl + ou[1])], 1))
             i = np.arange(n); A, B = c + i, c + n + 1 + i; I += [np.stack([A, A + 1, B], 1), np.stack([A + 1, B + 1, B], 1)]; c += 2 * (n + 1)
-        T = np.concatenate(T); T[:, :3] = T[:, :3] @ R.T; P = np.concatenate(P) @ R.T + np.asarray(pos, float); s.put(base, P, np.concatenate(Q) @ R.T, T, np.concatenate(U), np.repeat(col, len(P), 0), np.concatenate(I)); return s
+        T = np.concatenate(T); T[:, :3] = T[:, :3] @ R.T; P = np.concatenate(P) @ R.T + np.asarray(pos, float); s.put(base, P, np.concatenate(Q) @ R.T, T, np.concatenate(U), np.c_[np.repeat(col, len(P), 0), np.concatenate(E)], np.concatenate(I)); return s
     def rod(s, m, a, b, r, n=12, **k): a, b = np.asarray(a, float), np.asarray(b, float); L = np.linalg.norm(b - a); return s.lathe(m, [(0, 0), (r * .9, 0), (r, r * .1), (r, L - r * .1), (r * .9, L), (0, L)], a, along(b - a) @ np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1.]]), n, **k)
     def ring(s, m, c, r, w, t, R=None, n=28, **k): return s.lathe(m, [(r - t, -w/2), (r, -w/2), (r, w/2), (r - t, w/2), (r - t, -w/2)], c, R, n, **k)
     def tube(s, m, pts, r, n=8):
@@ -85,7 +94,7 @@ class Mesh:
             o = 0; I = []
             for q in l: I.append(q[5] + o); o += len(q[0])
             P, Q, T, U, C = (np.concatenate([q[k] for q in l]) for k in range(5))
-            if dirt is not None and m not in ("ground", "grass", "leaf", "needle", "blade", "water"): C = C * (1 - dirt * np.exp(-np.maximum(P[:, 1:2], 0) / .55))
+            if dirt is not None and m not in ("ground", "grass", "leaf", "needle", "blade", "water"): C = np.c_[C[:, :3] * (1 - dirt * np.exp(-np.maximum(P[:, 1:2], 0) / .55)), C[:, 3:]]
             out.append((m, P, Q, T, U, C, np.concatenate(I)))
         return out
 # ---- pieces
@@ -139,15 +148,15 @@ def round_wall(M, c, r, y0, y1, m="stone", h=.34, w=.6, taper=0., hole=None):
     M.box(m, S, Pp, np.stack(Rr), bevel=.03, jitter=.012, var=.17); M.lathe("darkstone", [(r - .08, y0), (r - .08 - taper * (y1 - y0), y1), (0, y1)], c, n=24) if not hole else None
 def shingles(M, a, b, down, L, m="shingle", w=.24, row=.27):
     """Covers a slope: ridge from a to b, `down` is the unit direction of the slope."""
-    a, b, down = (np.asarray(v, float) for v in (a, b, down)); u = b - a; W = np.linalg.norm(u); u /= W; n = np.cross(u, down); n = n if n[1] > 0 else -n; S, Pp, Rr = [], [], []
+    q_ = ST["shingle"]; w, row = w * q_, row * q_; a, b, down = (np.asarray(v, float) for v in (a, b, down)); u = b - a; W = np.linalg.norm(u); u /= W; n = np.cross(u, down); n = n if n[1] > 0 else -n; S, Pp, Rr = [], [], []
     for r in range(int(L / row) + 1):
         x = -rng.uniform(0, w)
         while x < W:
             ww = w * rng.uniform(.7, 1.25); c = x + ww / 2; x += ww
             if not -.05 < c < W + .05: continue
             tl = rng.uniform(-.03, .03); dd = down * math.cos(.10 + tl) + n * math.sin(.10 + tl) * -1 + 0 * n; dd = down * math.cos(.09) - n * -.0 ; q = np.stack([dd, np.cross(u, dd) * (1 if np.cross(u, dd)[1] > 0 else -1), u], 1); q[:, 2] = np.cross(q[:, 0], q[:, 1])
-            S.append((row * 1.75, .028, ww - .012)); Pp.append(a + u * c + down * (r * row + row * .55 + rng.uniform(-.025, .025)) + n * (.05 + rng.uniform(0, .018))); lift = rot(0, 0, .075 + tl * .5); Rr.append(q @ lift)
-    M.box(m, S, Pp, np.stack(Rr), bevel=.008, var=.24)
+            S.append((row * 1.75, .028 * q_ ** 1.3, ww - .012)); Pp.append(a + u * c + down * (r * row + row * .55 + rng.uniform(-.025, .025)) + n * (.05 + rng.uniform(0, .018))); lift = rot(0, 0, .075 + tl * .5); Rr.append(q @ lift)
+    M.box(m, S, Pp, np.stack(Rr), bevel=.010 * q_, jitter=.006 * (q_ - 1), var=.20)
 def belt(M, a, b, goods, w=1.0, feet=True):
     a, b = np.asarray(a, float), np.asarray(b, float); L = np.linalg.norm(b - a); d = (b - a) / L; R = along(d); side = R[:, 2]; up = R[:, 1]
     for s in (-1, 1): M.box("oak", (L, .24, .09), (a + b) / 2 + side * s * (w/2 + .10) + up * .03, R); [M.box("iron", (.10, .27, .11), a + d * t + side * s * (w/2 + .10) + up * .03, R, bevel=.006) for t in np.arange(.15, L, 1.6)]
