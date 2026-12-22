@@ -17,24 +17,19 @@ import bake  # noqa: E402
 UNREAL = Path(__file__).resolve().parents[1]
 MADE = UNREAL / "Data/Made"
 MODELS = MADE / "models"
-YARD = UNREAL.parent / "client/yard"
+YARD = UNREAL.parent / "assets/yard"
 
 
-def yard(again=False):
-    """The forge yard, from the scripts that also serve the Godot client."""
-    made = YARD / "made"
-    if again or not (made / "yard.glb").exists():
-        (made / "textures").mkdir(parents=True, exist_ok=True)
-        subprocess.run([sys.executable, str(YARD / "make/tex.py"), str(made / "textures")], check=True)
-        subprocess.run([sys.executable, str(YARD / "make/yard.py"), str(made)], check=True)
+def yard():
+    """The forge yard, from the scripts in assets/yard."""
+    made, pictures = MADE / "yard", MODELS / "yard"
+    subprocess.run([sys.executable, str(YARD / "yard.py"), str(made)], check=True)
+    shutil.rmtree(pictures, ignore_errors=True)
+    subprocess.run([sys.executable, str(YARD / "banners.py"), str(pictures)], check=True)
     places = turn.turn(made / "yard.glb", MODELS / "yard.glb")
     plan = json.loads((made / "yard.json").read_text("utf-8"))
-    MADE.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(made)
     (MADE / "yard.json").write_text(json.dumps(yard_plan(places, plan)), "utf-8")
-    pictures = MODELS / "yard"
-    pictures.mkdir(parents=True, exist_ok=True)
-    for picture in (made / "textures").glob("*.png"):
-        shutil.copyfile(picture, pictures / picture.name)
 
 
 def yard_plan(places, plan):
@@ -62,5 +57,5 @@ def factory():
 
 
 if __name__ == "__main__":
-    yard("--again" in sys.argv)
+    yard()
     factory()

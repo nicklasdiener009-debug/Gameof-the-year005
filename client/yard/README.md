@@ -8,7 +8,8 @@ Build it once, and again after a change in `make/` (needs numpy, scipy and Pillo
 
     mkdir -p client/yard/made/textures
     python3 client/yard/make/tex.py client/yard/made/textures
-    python3 client/yard/make/yard.py client/yard/made
+    python3 assets/yard/banners.py client/yard/made/textures
+    python3 assets/yard/yard.py client/yard/made
     python3 client/tools/build.py
     godot --headless --path client --import
 

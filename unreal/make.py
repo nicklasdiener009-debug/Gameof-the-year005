@@ -16,7 +16,7 @@ Steps:
 
     space     how much room we take, and stops when it is too much
 
-The engine is found by itself; UE_ROOT=<folder with Engine in it> says it outright.
+The engine is found by itself; --engine=<folder with Engine in it>, or UE_ROOT, says it outright.
 FF_CORE=<another checkout> takes the Rust library from there.
 FF_HOME=<folder> is where everything of ours lives on a shared computer: `space` measures it
 before each compile and each run of the editor.
@@ -53,6 +53,9 @@ def run(*command, **more):
 
 def engine():
     """The folder of the engine whose version the project asks for."""
+    for word in sys.argv[1:]:
+        if word.startswith("--engine="):
+            os.environ["UE_ROOT"] = word[9:]
     wanted = json.loads(PROJECT.read_text("utf-8"))["EngineAssociation"]
     places = [os.environ["UE_ROOT"]] if "UE_ROOT" in os.environ else [
         Path("/Users/Shared") / "Epic Games" / f"UE_{wanted}", f"/opt/UE_{wanted}",
