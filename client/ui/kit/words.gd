@@ -5,6 +5,7 @@ class_name Words
 static var _ours: Dictionary = {}
 static var _content: Dictionary = {}
 static var _items: Dictionary = {}
+static var _makes: Dictionary = {}
 static var stages: Array = []
 
 
@@ -17,6 +18,7 @@ static func start(door: UiDoor, language: String = "en") -> void:
 	var catalogue := door.ask({"ask": "catalogue"})
 	_content = catalogue.get("texts", {})
 	_items = catalogue.get("items", {})
+	_makes = catalogue.get("makes", {})
 	stages = catalogue.get("stages", [])
 
 
@@ -41,6 +43,11 @@ static func name_of(kind: String, id: String) -> String:
 ## Any other text of the content, such as text_of("machine", "kiln", "description"). Empty when there is none.
 static func text_of(kind: String, id: String, what: String) -> String:
 	return _content.get("%s.%s.%s" % [kind, id, what], "")
+
+
+## The first product of a recipe, for its picture.
+static func product_of(recipe: String) -> String:
+	return _makes.get(recipe, recipe)
 
 
 static func is_solid(item: String) -> bool:

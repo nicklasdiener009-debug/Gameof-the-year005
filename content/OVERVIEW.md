@@ -41,9 +41,12 @@ What changed for it:
 - **Belts fill up sooner.** Slower belts of our own mean more moments when a line has to be split or upgraded.
 - **Engines can be rebuilt.** Coal, oil and blackfire engines get better tiers from better materials: up to 3.4 times the force for 2.7 times the fuel. They have no key part, so a raid can never stop a whole factory.
 - **More products have several uses,** and later recipes ask for older ones again: cut gears and barrel staves come back in stage 5, soot goes into enamel, ink into dials.
-- **Stopped guild clocks in the home world.** 30 places to find, 6 in each region. A team mends one with a cartload of factory goods. It then runs again and helps everything within 300 m, with a bonus the team picks: more ore, less force, faster carts or cheaper walls. In `extra/guild_clocks.json`; the simulation doesn't know them yet.
+- **Stopped guild clocks in the home world.** 30 places to find, 6 in each region. Each has its own name, spot and price: the goods of its grade plus one local product. It then runs again, gives one of three drawings and helps everything within 350 to 700 m, with a bonus the team picks: more ore, less force, faster carts or cheaper walls. The better clocks stand further out. Every spot has ore in reach, and the five regions gain equally within 4%. Spots in `source/guild_clocks.txt`; the simulation doesn't know them yet.
 
 Still weaker than there: in stage 5 you rarely need much more of an older product, because most of what it asks is new. Growing the old lines there would add hours, and the estimate is above the plan already, so this waits for playtests.
+
+## What you see in the machines
+`extra/watch.json` says for every recipe what happens between the belt going in and the belt coming out, and with which motion. A machine needs one moving tool per motion. Every stage builds on the one before: in stages 2 to 5, a third to just over half of the recipes take a product of the stage just finished.
 
 ## The first hour
 
@@ -104,6 +107,9 @@ Eight treatments, made next to the main lines: linen bandage, splint and tourniq
 ## Expedition rewards and small teams (not confirmed)
 
 - **Rewards:** goods in crates are worth about a fifth of the same time in the factory. Maps and drawings, planned by the world area, bring most of the rest, so a typical team gets back about three quarters of its time, plus the fun. A skilled group can come out slightly ahead. Crates also hold treatments, machine parts, recipes and plans. Each expedition map has its own strength.
+- **What a bag brings:** on a usual run with six crates in the bag at most, at least 9 of 10 bags that get out hold more than goods. The abbey is best for recipes and treatments, the salt mine for key parts and machine parts, the king's road for weapons, rare materials and plans. Before leaving, each player picks one kind that becomes half as likely again.
+- **Weapons** come in five colours: worn, forged, fine, masterwork, royal. The edge of a map gives worn and forged ones; royal ones lie only in the two best kinds of place, about one in 40 to 100 deep trips. How much a colour helps in a fight belongs to the combat rules.
+- **The factory stays first:** goods, key parts and machine parts never pay back more than half the time away. Crates belong to the stage of the team that opens them. `trips.py` checks all of this by calculation; nobody has played it.
 - **Small teams:** one player delivers 30% of the full amount, two 55%, three 80%. They also build faster and pay less for ready-made plans. One switch turns it off.
 - **Ready-made plans:** 235 small ones, each a product and the machines that make its direct parts.
 - **Texts:** every item, machine, belt and lesson of all five stages has its English text in `source/texts_en.txt` and `source/texts_en_3_5.txt`. Later languages are extra files.
@@ -172,5 +178,5 @@ Floor, stairs, post, wall and door in timber from the first unlock and in stone 
 
 - Playtime: `source/scale.json`.
 - Regions and trade: `source/regions.json`.
-- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt`, `source/texts_en_3_5.txt` and `source/story_en.txt`.
+- Machine parts: `source/parts.txt`. Expedition rewards: `source/loot.json`. Guild clocks: `source/guild_clocks.json` and `source/guild_clocks.txt`. Small teams: `source/team_sizes.json`. English texts: `source/texts_en.txt`, `source/texts_en_3_5.txt` and `source/story_en.txt`.
 - After a change, run `check_all.sh` (builds and checks everything in about 25 seconds) and `guide.py`. Never edit `data/` by hand; the tables in `source/` are the original.

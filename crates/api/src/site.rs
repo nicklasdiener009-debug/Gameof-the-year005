@@ -30,9 +30,10 @@ wire_enum! {
         /// `travel` and `gap` in ticks: the way along the belt, and between two items.
         3 AddBelt { entity: EntityId, kind: TransportId, from: PortRef, to: PortRef, travel: u32, gap: u32 },
         4 AddShaft { entity: EntityId, kind: TransportId, a: PortRef, b: PortRef },
-        /// Takes it out, with the belts and shafts that hang on it. Everything inside comes back.
+        /// Takes it out. Refused with `PortTaken` while a belt or shaft still hangs on it.
+        /// Everything inside comes back, see `Factory::contents`.
         5 Remove { entity: EntityId },
-        /// What was inside for the old recipe comes back.
+        /// Everything inside comes back, also the inputs being worked on.
         6 SetRecipe { entity: EntityId, recipe: Option<RecipeId> },
         7 SetSwitch { entity: EntityId, on: bool },
         8 Take { entity: EntityId, item: ItemId, amount: u32 },

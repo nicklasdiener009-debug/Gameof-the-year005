@@ -4,9 +4,10 @@ import json
 import pytest
 from brain import StageBot
 from client import LocalClient, play
-from leavers import run, small_world, sweeps
+from leavers import crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
+from record import Recorder, content_hash, record, replay, state_hash
 from standin import ASSUMED, TICKS, World
 from udp import play_one, serve
 
@@ -68,7 +69,28 @@ def test_too_many_commands_in_a_second(data):
     assert sum("refused" in a for a in c.answers.values()) == 5
 
 
+def test_a_long_line_goes_over_posts(data):
+    w, c = world_with(data, {i: 500 for i in ("plank", "peg", "rope", "nail", "timber_beam")})
+    w.open.update(f"{k}/{i}" for k in ("machines", "transports") for i in data[k])
+    pos = w.players["a"]["pos"]
+    a = w.place_machine(w.players["a"], data["machines"]["chest"], pos)["id"]
+    b = w.new(kind="chest", pos=[7000, 0], box=(6850, 7150, -150, 150), recipe=None, busy=False, links={}, store={}, **{"in": {}, "out": {}})["id"]
+    ends = [[a, "belt_out_1"], [b, "belt_in_1"]]
+    for path, fine in ((ends, False), ([ends[0], [20, 0], ends[1]], False), ([ends[0], [3500, 0], ends[1]], True)):
+        n = c.send({"do": "Place", "kind": "belt_1", "path": path})
+        assert ("done" in c.answers[n]) == fine, c.answers[n]
+
+
 # ---- the bot that plays ----
+def test_no_machine_hoards_what_it_needs(data):
+    world, _, _ = game(data, 4)
+    for t in world.things.values():
+        r = data["recipes"].get(t.get("recipe") or "")
+        for item, n in t.get("in", {}).items():
+            most = next((s["amount"] for s in r["inputs"] if s["item"] == item), 0) * ASSUMED["input_room"] if r else 10
+            assert n <= most + 60, (t["kind"], item, n)          # and what may lie on a belt of 60 m
+
+
 def test_the_first_hours(data):
     world, bot, _ = game(data, 2)
     assert "moving_goods" in world.done and len(bot.lines) >= 3
@@ -80,11 +102,30 @@ def test_the_same_game_twice(data):
     assert a == b
 
 
+def test_a_recorded_game_ends_the_same(data, content):
+    world = Recorder(data)
+    play(world, [StageBot(LocalClient(world, "bot"), data, "settlement").run()], HOUR)
+    game = {"format": 1, "content": content_hash(content), "stages": 1, "players": ["bot"], "end_tick": world.tick, "commands": world.log}
+    assert state_hash(replay(content, game)) == state_hash(world)
+    assert state_hash(replay(content, game, every=777, look=lambda w: None)) == state_hash(world)
+    # And the comparison notices one missing command.
+    game["commands"] = game["commands"][:-1]
+    assert state_hash(replay(content, game)) != state_hash(world)
+
+
 @pytest.mark.slow
 def test_the_whole_first_stage(data):
     world, bot, finished = game(data, 40)
     assert finished and "settlement" in world.stages_done
     print(f"{world.tick / HOUR:.1f} hours, {len(world.things)} things built")
+
+
+@pytest.mark.slow
+def test_the_first_two_stages(content):
+    game = record(content, stages=2)              # checks that nothing was copied or lost
+    assert game["finished"]
+    print(f"{game['end_tick'] / HOUR:.1f} hours, {len(game['commands'])} commands")
+    assert state_hash(replay(content, game)) == game["end_state"]
 
 
 # ---- dropping out ----
@@ -93,6 +134,12 @@ def test_every_command_at_every_moment(content):
         assert not wrong, name
         assert numbers["lives"] == 2 * numbers["crashes planned"], name        # every planned crash happened
         assert numbers["slowest return (s)"] < 5, name
+
+
+@pytest.mark.slow
+def test_25_players_who_all_crash_six_times(content):
+    for name, (wrong, numbers) in sweeps(content, ["home", "mobile", "awful"], 1, crowd):
+        assert not wrong and numbers["back_s"] < 5, name
 
 
 CRASHES = [[("Place", 2, 0.06), ("Take", 1, 0.2)], [("Mine", 1, 0.06), ("Put", 1, 0.2)], [("Deliver", 1, 0.06)], [("CraftByHand", 1, 0.0)]]
@@ -116,8 +163,9 @@ def test_real_sockets_and_a_crash(data):
     async def go():
         world = small_world(data, 2, rounds=2, extra={"barley": 48, "oak_log": 24})
         server = NetServer(world, {"key0": "worker0", "key1": "worker1"})
-        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 47111), speed=5))
-        relay = Relay(("127.0.0.1", 47111), load_profile("good"), 1)
+        ready = asyncio.get_running_loop().create_future()
+        running = asyncio.create_task(serve(world, server, ("127.0.0.1", 0), 5, ready))         # any free port
+        relay = Relay(await ready, load_profile("good"), 1)
         address = await relay.start(("127.0.0.1", 0))
         other = asyncio.create_task(play_one(data, address, 1, 1))
         victim = asyncio.create_task(play_one(data, address, 0, 1))

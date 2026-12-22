@@ -29,10 +29,13 @@ class Socket(asyncio.DatagramProtocol):
         pass
 
 
-async def serve(world, server, listen, speed=1.0):
-    """Runs until cancelled. `speed` makes game time faster than the clock."""
+async def serve(world, server, listen, speed=1.0, ready=None):
+    """Runs until cancelled. `speed` makes game time faster than the clock. The future `ready`
+    gets the address, which is needed when `listen` leaves the choice of a port to the system (port 0)."""
     loop = asyncio.get_running_loop()
     transport, _ = await loop.create_datagram_endpoint(lambda: Socket(server), local_addr=listen)
+    if ready:
+        ready.set_result(transport.get_extra_info("sockname"))
     began, tick = loop.time(), world.tick
     try:
         while True:

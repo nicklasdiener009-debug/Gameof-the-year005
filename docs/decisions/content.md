@@ -9,3 +9,7 @@
 - 2026-12-21: Belts carry 60, 100, 150, 300, 400 and 600 a minute. Slower belts make players split and rebuild lines more often, goods stay readable, and fewer pieces move at once.
 - 2026-12-21: Engines get better tiers without a key part, so stealing one thing never takes the force from a whole factory.
 - 2026-12-21: A tier of an engine reads `speed_pct` as its force and `power_pct` as its use of fuel and water, both compared with the plain engine.
+- 2026-12-21: The 30 guild clocks stand on places to discover that have ore in reach. The five regions gain the same within 4%, measured as ore places in reach times strength. Moving a place on the world map needs `content/trips.py` to pass again.
+- 2026-12-21: An expedition crate belongs to the stage of the player who opens it, and goods, key parts and machine parts together never pay back more than half the time away.
+- 2026-12-21: Every recipe has one line on what you see happen in its machine, and one motion out of 18 (`content/source/watch.txt`). `extras.py` fails when a recipe has none, or when its machine has no tool for that motion. So a recipe can only sit in a machine that could really do it.
+- 2026-12-21: Recipes moved to machines that fit: metal is beaten to foil, sheet and plate in the Trip Mill, painted and gilded parts are made in the Grand Workshop instead of the Still, and thread is spun in the Weaving Shed when two fibres are mixed. A Planet Sphere now needs brass for its body.

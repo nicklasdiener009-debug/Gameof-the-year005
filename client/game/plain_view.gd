@@ -9,6 +9,8 @@ var land := true
 var things := true
 
 var _nodes: Dictionary[int, MeshInstance3D] = {}
+# Pieces on their way down: seconds until they land.
+var _falling: Dictionary[int, float] = {}
 var _paints: Dictionary[String, StandardMaterial3D] = {}
 
 
@@ -64,8 +66,22 @@ func _on_frame(frame: CoreFrame) -> void:
 		_nodes[thing.entity] = node
 	for entity in frame.gone:
 		if _nodes.has(entity):
-			_nodes[entity].queue_free()
+			_lift(_nodes[entity])
 			_nodes.erase(entity)
+			_falling.erase(entity)
+	_falling.merge(Settling.lands_after(frame), true)
+	for entity: int in _falling.keys():
+		_falling[entity] -= get_process_delta_time()
+		if _nodes.has(entity) and Core.things[entity].kind != "line":
+			_nodes[entity].position.y = (Core.things[entity].pos as Vector3).y + Settling.above(_falling[entity])
+		if _falling[entity] <= 0.0:
+			_falling.erase(entity)
+
+
+func _lift(node: MeshInstance3D) -> void:
+	var up := create_tween()
+	up.tween_property(node, "position:y", node.position.y + Settling.HEIGHT, Settling.LIFT)
+	up.tween_callback(node.queue_free)
 
 
 func _paint(thing: Dictionary) -> StandardMaterial3D:

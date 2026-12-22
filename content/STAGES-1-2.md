@@ -212,7 +212,7 @@ Cloth is a long chain: field, comb, spin, weave. Work back from the loom and cou
 |---|---|---|---|
 | Linen Cloth (also by hand) | Weaving Shed | 60 Linen Thread, 7.5 Oak Peg | 22.5 Linen Cloth |
 | Woven Belting | Weaving Shed | 15 Linen Cloth, 7.5 Laid Rope | 15 Woven Belting |
-| Copper Foil | Shaping Bench | 20 Copper Bar | 30 Copper Foil |
+| Copper Foil | Trip Mill | 20 Copper Bar | 30 Copper Foil |
 
 ### 1.11 Water Wheels
 
@@ -338,7 +338,7 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 
 Target: 13 hours for a team of 4. Ends with delivering 3,000 Foundation Course, 2,400 Vault Rib, 1,200 Leaded Roof Truss, 360 Tower Crane.
 
-Delivery made in 2 hours: 31 Joiner's Bench, 23 Shaping Bench, 10 Grand Workshop, 7 Draught Kiln, 7 Crucible Furnace, 4 Smelting Hearth, 1 Trip Mill, 1 Boiling Vat. Power 1,123 kW. Raw a minute: 225 Iron Ore, 211 Oak Log, 206 Limestone, 131 Clay, 54 Coal, 42 Sand, 34 Lead Ore, 30 Flax, 23 l Water, 14 Copper Ore, 3 Raw Hide, 3 Tin Ore.
+Delivery made in 2 hours: 31 Joiner's Bench, 21 Shaping Bench, 10 Grand Workshop, 7 Draught Kiln, 7 Crucible Furnace, 4 Smelting Hearth, 3 Trip Mill, 1 Boiling Vat. Power 1,129 kW. Raw a minute: 225 Iron Ore, 211 Oak Log, 206 Limestone, 131 Clay, 54 Coal, 42 Sand, 34 Lead Ore, 30 Flax, 23 l Water, 14 Copper Ore, 3 Raw Hide, 3 Tin Ore.
 
 ### 2.1 Coal and Coke
 
@@ -350,7 +350,7 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 2. Build a Coal Fire Engine and give it coal and water.
 
 - **Costs:** 200 Braced Frame, 120 Brick Panel, 80 Windlass, 400 Copper Foil
-- **To pay in 20 minutes:** 7 Joiner's Bench, 6 Shaping Bench, 2 Smelting Hearth, 1 Draught Kiln, 1 Trip Mill (124 kW)
+- **To pay in 20 minutes:** 7 Joiner's Bench, 6 Shaping Bench, 2 Smelting Hearth, 2 Trip Mill, 1 Draught Kiln (130 kW)
 - **Machine, Boiling Vat:** built from 10 Braced Frame, 30 Copper Foil, 8 Brick Panel; uses 26 kW
 - **Machine, Water Intake:** built from 10 Windlass, 20 Copper Foil, 8 Brick Panel; uses 15 kW; 1,000 a minute on a normal vein
 - **Machine, Coal Fire Engine:** built from 12 Brick Panel, 10 Braced Frame, 30 Copper Foil; gives 140 kW; burns 15 Coal a minute; burns 10.91 Hard Coke a minute; burns 20 Charcoal a minute; needs 300 l Water a minute
@@ -405,7 +405,7 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
-| Steel Plate | Shaping Bench | 30 Steel Bar | 22.5 Steel Plate |
+| Steel Plate | Trip Mill | 30 Steel Bar | 22.5 Steel Plate |
 | Steel Rod Shaft | Shaping Bench | 20 Steel Bar | 20 Steel Rod Shaft |
 | Cut Gear | Shaping Bench | 15 Steel Bar | 22.5 Cut Gear |
 | Meshed Gear Pair | Joiner's Bench | 20 Cut Gear, 5 Steel Rod Shaft | 10 Meshed Gear Pair |
@@ -420,7 +420,7 @@ A liquid in a barrel can ride a belt or a cart. The empty barrels have to come b
 2. Empty them somewhere else and send the barrels back.
 
 - **Costs:** 240 Steel Plate, 800 Plank, 120 Black Pitch
-- **To pay in 20 minutes:** 2 Shaping Bench, 2 Draught Kiln, 2 Crucible Furnace, 1 Boiling Vat (92 kW)
+- **To pay in 20 minutes:** 2 Draught Kiln, 2 Crucible Furnace, 1 Shaping Bench, 1 Trip Mill, 1 Boiling Vat (95 kW)
 - **Machine, Cooper's Filling House:** built from 10 Steel Plate, 30 Copper Foil, 20 Plank; uses 8 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -442,7 +442,7 @@ The best veins are rarely next door. Set up a small outpost and let horse carts 
 2. Build two Cart Yards and send a cart between them.
 
 - **Costs:** 160 Meshed Gear Pair, 300 Braced Frame, 200 Steel Plate
-- **To pay in 20 minutes:** 7 Joiner's Bench, 6 Shaping Bench, 3 Crucible Furnace, 2 Smelting Hearth, 1 Draught Kiln (190 kW)
+- **To pay in 20 minutes:** 7 Joiner's Bench, 6 Shaping Bench, 3 Crucible Furnace, 2 Smelting Hearth, 1 Draught Kiln, 1 Trip Mill (196 kW)
 - **Machine, Grand Workshop:** built from 20 Meshed Gear Pair, 20 Braced Frame, 20 Steel Plate, 10 Woven Belting; uses 42 kW
 - **Machine, Cart Yard:** built from 10 Braced Frame, 20 Dressed Stone, 4 Meshed Gear Pair; uses 10 kW
 - **Transport, Horse Cart:** 1 Goods Cart, 10 Laid Rope; 8 m a second, 40 places
@@ -462,7 +462,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 2. Clean the foul water and pipe it back to the start.
 
 - **Costs:** 200 Steel Rod Shaft, 200 Steel Plate, 600 Dressed Stone
-- **To pay in 20 minutes:** 3 Shaping Bench, 2 Crucible Furnace, 1 Draught Kiln (63 kW)
+- **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
 - **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute
 
@@ -487,7 +487,7 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 2. Mix two products on one belt and split them again with a Sorting Gate.
 
 - **Costs:** 500 Steel Plate, 200 Meshed Gear Pair, 400 Brick Panel
-- **To pay in 20 minutes:** 5 Draught Kiln, 5 Crucible Furnace, 4 Shaping Bench, 3 Joiner's Bench (198 kW)
+- **To pay in 20 minutes:** 5 Draught Kiln, 5 Crucible Furnace, 3 Joiner's Bench, 3 Shaping Bench, 2 Trip Mill (207 kW)
 - **Machine, Windmill:** built from 12 Linen Cloth, 6 Meshed Gear Pair, 20 Dressed Stone, 10 Braced Frame; gives 60 kW (20 to 100 with the wind)
 - **Transport, Sorting Gate:** 2 Meshed Gear Pair, 4 Steel Plate, 1 Bronze Bearing; 1,200 a minute
 
@@ -497,7 +497,7 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 | Lead Bar | Smelting Hearth | 45 Lead Ore | 30 Lead Bar |
 | Bronze Bar | Crucible Furnace | 60 Copper Bar, 10 Tin Bar | 60 Bronze Bar |
 | Bronze Bearing | Shaping Bench | 22.5 Bronze Bar | 15 Bronze Bearing |
-| Lead Sheet | Shaping Bench | 30 Lead Bar | 30 Lead Sheet |
+| Lead Sheet | Trip Mill | 30 Lead Bar | 30 Lead Sheet |
 | Glazed Roof Tile | Draught Kiln | 36 Clay, 6 Lead Bar | 48 Glazed Roof Tile |
 
 ### 2.8 Glass and Paper
@@ -510,7 +510,7 @@ Glass and paper both want potash, and there's never quite enough. Decide who goe
 2. Run a glass line and a paper line at the same time.
 
 - **Costs:** 120 Oak Barrel, 400 Steel Plate, 600 Linen Cloth
-- **To pay in 20 minutes:** 5 Shaping Bench, 3 Crucible Furnace, 2 Trip Mill, 2 Weaving Shed, 1 Draught Kiln, 1 Joiner's Bench, 1 Smelting Hearth (142 kW)
+- **To pay in 20 minutes:** 4 Shaping Bench, 3 Trip Mill, 3 Crucible Furnace, 2 Weaving Shed, 1 Draught Kiln, 1 Joiner's Bench, 1 Smelting Hearth (145 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -603,7 +603,7 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 2. Fit a Choke Plate to an engine that is short of coal.
 
 - **Costs:** 120 Forge Bellows, 120 Gear Case, 400 Copper Foil
-- **To pay in 20 minutes:** 3 Shaping Bench, 2 Crucible Furnace, 2 Grand Workshop, 2 Joiner's Bench, 1 Smelting Hearth, 1 Boiling Vat, 1 Draught Kiln, 1 Trip Mill (208 kW)
+- **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 2 Grand Workshop, 2 Joiner's Bench, 2 Trip Mill, 1 Smelting Hearth, 1 Boiling Vat, 1 Draught Kiln (211 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -631,7 +631,7 @@ A Geared Heart makes a machine better. It's also the first thing raiders will lo
 2. Think about where that machine stands, and who could reach it.
 
 - **Costs:** 160 Gear Case, 120 Steel-Bound Frame, 400 Clear Glass, 120 Forge Bellows
-- **To pay in 20 minutes:** 6 Shaping Bench, 5 Joiner's Bench, 4 Grand Workshop, 4 Crucible Furnace, 3 Draught Kiln, 2 Boiling Vat, 2 Smelting Hearth, 1 Trip Mill (428 kW)
+- **To pay in 20 minutes:** 5 Shaping Bench, 5 Joiner's Bench, 4 Grand Workshop, 4 Crucible Furnace, 3 Draught Kiln, 2 Trip Mill, 2 Boiling Vat, 2 Smelting Hearth (431 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

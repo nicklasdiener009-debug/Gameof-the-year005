@@ -6,6 +6,10 @@ extends Node3D
 signal held_changed(kind: String, id: String)
 ## The player presses the use key on something.
 signal used(entity: int)
+## A small sound in the hands: "turn" or "refuse".
+signal ticked(name_of: String)
+## The tool in my hand comes down: something is placed or started.
+signal struck
 
 const GOOD := Color(0.35, 0.75, 1.0, 0.42)
 const BAD := Color(1.0, 0.3, 0.2, 0.42)
@@ -22,6 +26,8 @@ const WHY := {
 
 ## Longer than this and letting go of the key ends taking away; a short press keeps it on.
 const SHORT := 0.25
+
+const CALM := 0.3
 
 ## What the number keys take in hand, until players can fill the bar themselves.
 const BAR: Array[Array] = [
@@ -44,6 +50,8 @@ var _locked := false
 # False after a screen closed, until the button has been let go: the click was for the screen.
 var _armed := false
 var _said_until := 0.0
+# After building, the next ghost waits a moment, so that one sees the piece land.
+var _calm := 0.0
 
 @onready var _ghost: MeshInstance3D = $Ghost
 @onready var _ports: Node3D = $Ports
@@ -94,10 +102,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _raise(steps: int) -> void:
+	if kind != "":
+		ticked.emit("turn")
 	if _locked:
 		Core.nudge(0, steps, 0, 0.0)
 	else:
 		Core.raise_held(steps)
+
+
+## True while something is being taken apart.
+func working() -> bool:
+	return _removing > 0.0
 
 
 func follow(camera: Camera3D, in_control: bool) -> void:
@@ -125,6 +140,8 @@ func _keys() -> void:
 				hold(BAR[i][0], BAR[i][1])
 	if Input.is_action_just_pressed("build_rotate"):
 		Core.rotate_held(-1 if Input.is_action_pressed("sprint") else 1)
+		if kind != "":
+			ticked.emit("turn")
 	if Input.is_action_just_pressed("build_grid"):
 		say("Fine grid" if Core.toggle_fine() else "Normal grid")
 	if Input.is_action_just_pressed("build_cancel") and kind != "":
@@ -134,6 +151,7 @@ func _keys() -> void:
 		_locked = false
 	if Input.is_action_just_pressed("build_lock") and kind not in ["", "line", "remove"]:
 		_locked = Core.lock()
+		ticked.emit("turn")
 
 
 func _mouse(ghost: Dictionary, entity: int, looking: float) -> void:
@@ -159,14 +177,18 @@ func _mouse(ghost: Dictionary, entity: int, looking: float) -> void:
 		for step: Array in [["nudge_right", 1, 0], ["nudge_left", -1, 0], ["nudge_away", 0, 1], ["nudge_near", 0, -1]]:
 			if Input.is_action_just_pressed(step[0]):
 				Core.nudge(step[1], 0, step[2], looking)
+				ticked.emit("turn")
 	_take_away(ghost)
 
 
 func _place(ghost: Dictionary) -> void:
 	if ghost.get("ok", false):
 		Core.click()
+		struck.emit()
 		_locked = false
+		_calm = CALM if kind not in ["line", "remove"] else 0.0
 	else:
+		ticked.emit("refuse")
 		say(WHY.get(ghost.get("why", ""), "Not possible here"))
 
 
@@ -204,7 +226,8 @@ func _take_away(ghost: Dictionary) -> void:
 
 
 func _draw_ghost(ghost: Dictionary) -> void:
-	_ghost.visible = not ghost.is_empty()
+	_calm = maxf(0.0, _calm - get_process_delta_time())
+	_ghost.visible = not ghost.is_empty() and _calm == 0.0
 	_ports.visible = _ghost.visible
 	if ghost.is_empty():
 		_shown = ""

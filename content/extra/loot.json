@@ -1,32 +1,87 @@
 {
  "note": "Not confirmed. How much a crate is worth, in player-minutes of factory work at the average pace of the stage. A loot tier is the loot_tier of a building on the expedition map. Goods pay about a third of factory time; the world area's survey maps and drawings carry the rest.",
  "bag_crates": 6,
+ "crates_per_place": {
+  "1": 3,
+  "2": 4,
+  "3": 4,
+  "4": 5,
+  "5": 6
+ },
  "maps": {
   "note": "Each expedition map has its own strength. A chance is multiplied by this, in percent; what is not named stays at 100.",
   "abbey": {
    "recipe": 200,
    "treatment": 150,
    "special_raw": 50,
-   "machine_part": 50
+   "machine_part": 50,
+   "paper": 130,
+   "weapon": 100
   },
   "salt_mine": {
    "key_part": 250,
    "special_raw": 150,
    "machine_part": 150,
-   "recipe": 50
+   "recipe": 50,
+   "paper": 100,
+   "weapon": 80
   },
   "kings_road": {
    "special_raw": 250,
    "plan": 250,
    "treatment": 100,
    "key_part": 0,
-   "recipe": 50
+   "recipe": 50,
+   "paper": 80,
+   "weapon": 150
   }
+ },
+ "wagons": [
+  {
+   "name": "first",
+   "tier": 5,
+   "crates": 4,
+   "sure": "paper"
+  },
+  {
+   "name": "second",
+   "tier": 5,
+   "crates": 4,
+   "sure": "weapon",
+   "key_part_chance_pct": 12
+  },
+  {
+   "name": "third",
+   "tier": 5,
+   "crates": 4,
+   "sure": "special_raw"
+  }
+ ],
+ "commission": {
+  "note": "Picked before leaving: one kind of thing is this much more likely in every crate this player opens.",
+  "kinds": [
+   "recipe",
+   "plan",
+   "key_part",
+   "machine_part",
+   "special_raw",
+   "treatment",
+   "paper",
+   "weapon"
+  ],
+  "chance_pct": 150
+ },
+ "weapon_kinds_pct": {
+  "sword": 55,
+  "axe": 45
  },
  "rules": [
   "Only products whose recipe the team has unlocked.",
   "Never a product that a stage delivery asks for.",
-  "A recipe is one the team does not have yet."
+  "A recipe is one the team does not have yet. When none is left for its stage, the crate gives a survey map or a drawing.",
+  "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.",
+  "Goods are always in the crate. What does not fit the bag stays behind.",
+  "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."
  ],
  "crates": [
   {
@@ -69,6 +124,17 @@
     ],
     "amount": 2,
     "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -119,6 +185,17 @@
     ],
     "amount": 1,
     "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -169,6 +246,17 @@
     ],
     "amount": 1,
     "chance_pct": 5
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
    }
   },
   {
@@ -219,6 +307,17 @@
     ],
     "amount": 1,
     "chance_pct": 10
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
    }
   },
   {
@@ -269,6 +368,17 @@
     ],
     "amount": 1,
     "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
    }
   },
   {
@@ -303,17 +413,6 @@
     }
    ],
    "recipe_chance_pct": 0,
-   "or_special_raw": {
-    "amount": 200,
-    "items": [
-     "brimstone",
-     "madder",
-     "rock_oil",
-     "silk_cocoon",
-     "woad",
-     "wool"
-    ]
-   },
    "treatment": {
     "items": [
      "boiled_bandage",
@@ -323,6 +422,17 @@
     ],
     "amount": 2,
     "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -357,7 +467,8 @@
     }
    ],
    "recipe_chance_pct": 2,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 15,
     "amount": 300,
     "items": [
      "brimstone",
@@ -394,6 +505,17 @@
     ],
     "amount": 1,
     "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -428,7 +550,8 @@
     }
    ],
    "recipe_chance_pct": 6,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 20,
     "amount": 400,
     "items": [
      "brimstone",
@@ -465,6 +588,17 @@
     ],
     "amount": 1,
     "chance_pct": 5
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
    }
   },
   {
@@ -499,6 +633,18 @@
     }
    ],
    "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "treatment": {
     "items": [
      "boiled_bandage",
@@ -525,6 +671,17 @@
     ],
     "amount": 1,
     "chance_pct": 10
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
    }
   },
   {
@@ -559,6 +716,18 @@
     }
    ],
    "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "rare": {
     "item": "workshop_heart",
     "amount": 1,
@@ -590,6 +759,17 @@
     ],
     "amount": 1,
     "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
    }
   },
   {
@@ -624,17 +804,6 @@
     }
    ],
    "recipe_chance_pct": 0,
-   "or_special_raw": {
-    "amount": 200,
-    "items": [
-     "brimstone",
-     "madder",
-     "rock_oil",
-     "silk_cocoon",
-     "woad",
-     "wool"
-    ]
-   },
    "treatment": {
     "items": [
      "poppy_brew",
@@ -644,6 +813,17 @@
     ],
     "amount": 2,
     "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -678,7 +858,8 @@
     }
    ],
    "recipe_chance_pct": 2,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 15,
     "amount": 300,
     "items": [
      "brimstone",
@@ -712,6 +893,17 @@
     ],
     "amount": 1,
     "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -746,7 +938,8 @@
     }
    ],
    "recipe_chance_pct": 6,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 20,
     "amount": 400,
     "items": [
      "brimstone",
@@ -790,6 +983,17 @@
      "plan_tripwire"
     ],
     "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
    }
   },
   {
@@ -824,6 +1028,18 @@
     }
    ],
    "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "treatment": {
     "items": [
      "poppy_brew",
@@ -857,6 +1073,17 @@
      "plan_tripwire"
     ],
     "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
    }
   },
   {
@@ -891,6 +1118,18 @@
     }
    ],
    "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "rare": {
     "item": "pumped_heart",
     "amount": 1,
@@ -929,6 +1168,17 @@
      "plan_tripwire"
     ],
     "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
    }
   },
   {
@@ -963,21 +1213,6 @@
     }
    ],
    "recipe_chance_pct": 0,
-   "or_special_raw": {
-    "amount": 200,
-    "items": [
-     "brimstone",
-     "calamine",
-     "cinnabar",
-     "gold_ore",
-     "madder",
-     "marble",
-     "rock_oil",
-     "silk_cocoon",
-     "woad",
-     "wool"
-    ]
-   },
    "treatment": {
     "items": [
      "surgeon_kit",
@@ -987,6 +1222,17 @@
     ],
     "amount": 2,
     "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -1021,7 +1267,8 @@
     }
    ],
    "recipe_chance_pct": 2,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 15,
     "amount": 300,
     "items": [
      "brimstone",
@@ -1056,6 +1303,17 @@
     ],
     "amount": 1,
     "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
@@ -1090,7 +1348,8 @@
     }
    ],
    "recipe_chance_pct": 6,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 20,
     "amount": 400,
     "items": [
      "brimstone",
@@ -1136,6 +1395,17 @@
      "plan_racing_gears"
     ],
     "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
    }
   },
   {
@@ -1170,6 +1440,22 @@
     }
    ],
    "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "treatment": {
     "items": [
      "surgeon_kit",
@@ -1201,6 +1487,17 @@
      "plan_racing_gears"
     ],
     "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
    }
   },
   {
@@ -1235,6 +1532,22 @@
     }
    ],
    "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
    "rare": {
     "item": "striking_heart",
     "amount": 1,
@@ -1271,13 +1584,24 @@
      "plan_racing_gears"
     ],
     "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
    }
   },
   {
    "id": "crate_heavens_1",
    "stage": "heavens",
    "tier": 1,
-   "worth": 1229,
+   "worth": 1234,
    "one_of": [
     {
      "item": "balance_rod",
@@ -1292,38 +1616,19 @@
      "amount": 25
     },
     {
+     "item": "red_star",
+     "amount": 25
+    },
+    {
      "item": "silk_robe",
      "amount": 25
     },
     {
      "item": "cam_stack",
      "amount": 30
-    },
-    {
-     "item": "deferent_arm",
-     "amount": 30
     }
    ],
    "recipe_chance_pct": 0,
-   "or_special_raw": {
-    "amount": 200,
-    "items": [
-     "amber",
-     "brimstone",
-     "calamine",
-     "cinnabar",
-     "gold_ore",
-     "madder",
-     "marble",
-     "rock_oil",
-     "rock_salt",
-     "rough_garnet",
-     "silk_cocoon",
-     "sky_iron",
-     "woad",
-     "wool"
-    ]
-   },
    "treatment": {
     "items": [
      "surgeon_kit",
@@ -1333,13 +1638,24 @@
     ],
     "amount": 2,
     "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
    "id": "crate_heavens_2",
    "stage": "heavens",
    "tier": 2,
-   "worth": 2457,
+   "worth": 2468,
    "one_of": [
     {
      "item": "even_force_drive",
@@ -1367,7 +1683,8 @@
     }
    ],
    "recipe_chance_pct": 2,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 15,
     "amount": 300,
     "items": [
      "amber",
@@ -1403,13 +1720,24 @@
     ],
     "amount": 1,
     "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
    }
   },
   {
    "id": "crate_heavens_3",
    "stage": "heavens",
    "tier": 3,
-   "worth": 3686,
+   "worth": 3702,
    "one_of": [
     {
      "item": "observatory_frame",
@@ -1432,12 +1760,13 @@
      "amount": 35
     },
     {
-     "item": "calendar_wheel",
-     "amount": 16
+     "item": "planet_arm",
+     "amount": 35
     }
    ],
    "recipe_chance_pct": 6,
-   "or_special_raw": {
+   "special_raw": {
+    "chance_pct": 20,
     "amount": 400,
     "items": [
      "amber",
@@ -1481,21 +1810,32 @@
      "plan_homing_stone"
     ],
     "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
    }
   },
   {
    "id": "crate_heavens_4",
    "stage": "heavens",
    "tier": 4,
-   "worth": 6143,
+   "worth": 6169,
    "one_of": [
-    {
-     "item": "calendar_wheel",
-     "amount": 25
-    },
     {
      "item": "starry_vault",
      "amount": 25
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 30
     },
     {
      "item": "observatory_frame",
@@ -1510,11 +1850,31 @@
      "amount": 55
     },
     {
-     "item": "month_ring",
+     "item": "moon_dial",
      "amount": 55
     }
    ],
    "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
    "treatment": {
     "items": [
      "surgeon_kit",
@@ -1540,13 +1900,24 @@
      "plan_homing_stone"
     ],
     "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
    }
   },
   {
    "id": "crate_heavens_5",
    "stage": "heavens",
    "tier": 5,
-   "worth": 8600,
+   "worth": 8637,
    "one_of": [
     {
      "item": "starry_vault",
@@ -1574,6 +1945,26 @@
     }
    ],
    "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
    "rare": {
     "item": "star_heart",
     "amount": 1,
@@ -1604,6 +1995,17 @@
      "plan_homing_stone"
     ],
     "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
    }
   }
  ]

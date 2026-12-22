@@ -20,6 +20,8 @@
     {"item": "foundation_course", "amount": 35},
     {"item": "brick_panel", "amount": 16},
     {"item": "copper_foil", "amount": 40},
+    {"item": "workshop_heart", "amount": 2},
+    {"item": "steel_frame", "amount": 2},
     {"item": "fine_cutter", "amount": 1},
     {"item": "broad_cutter", "amount": 2},
     {"item": "brisk_gears", "amount": 1},
