@@ -1,0 +1,104 @@
+{
+ "marble": {
+  "metres": 2.4,
+  "sources": [
+   {
+    "name": "marble_01",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/marble_01",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "gold": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface brass by more_surfaces.py: colour, contrast and roughness"
+ },
+ "lead": {
+  "metres": 0.8,
+  "sources": [
+   {
+    "name": "Metal009",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal009",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface steel by more_surfaces.py: colour, contrast and roughness"
+ },
+ "enamel_blue": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface brass by more_surfaces.py: colour, contrast and roughness"
+ },
+ "enamel_white": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface brass by more_surfaces.py: colour, contrast and roughness"
+ },
+ "paper": {
+  "metres": 1.2,
+  "sources": [
+   {
+    "name": "grey_plaster_02",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/grey_plaster_02",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface lime by more_surfaces.py: colour, contrast and roughness"
+ },
+ "glass": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_red": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_blue": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_gold": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_green": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_clear": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
+ }
+}

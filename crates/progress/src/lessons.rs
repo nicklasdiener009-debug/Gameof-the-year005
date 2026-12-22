@@ -13,6 +13,17 @@ pub enum Work {
     Hand { recipe: RecipeId, runs: u32 },
 }
 
+/// How far a team is with one lesson.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LessonLook {
+    pub unlock: UnlockId,
+    /// One bit per task.
+    pub done: u32,
+    /// For each condition of the open tasks, in order: how many were made, or runs finished,
+    /// since the lesson began. Never more than it takes. 0 for what isn't counted like that.
+    pub have: Vec<u32>,
+}
+
 /// One lesson of a team.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 struct Lesson {
@@ -36,7 +47,12 @@ fn all(tasks: usize) -> u32 {
 
 impl Lesson {
     fn counted(&self, c: &Condition) -> Option<bool> {
-        let reached = |have: Option<&u32>, want: u32| Some(have.copied().unwrap_or(0) >= want);
+        self.count(c).map(|(have, want)| have >= want)
+    }
+
+    /// How many there are since the lesson began, and how many it takes.
+    fn count(&self, c: &Condition) -> Option<(u32, u32)> {
+        let reached = |have: Option<&u32>, want: u32| Some((have.copied().unwrap_or(0), want));
         match c {
             Condition::Make { item, amount } => reached(self.made.get(item), *amount),
             Condition::ByHand { item, amount } => reached(self.by_hand.get(item), *amount),
@@ -72,6 +88,20 @@ impl Lessons {
     ) -> impl Iterator<Item = (UnlockId, &'a mut Lesson, &'a [Vec<Condition>])> {
         let known = self.0.iter_mut().filter_map(|(u, l)| Some((*u, l, content.unlock(*u)?.tasks.as_slice())));
         known.filter(|(_, l, tasks)| l.done != all(tasks.len()))
+    }
+
+    pub fn is_open(&self, content: &Content) -> bool {
+        let tasks = |u: &UnlockId| content.unlock(*u).map_or(0, |u| u.tasks.len());
+        self.0.iter().any(|(u, l)| l.done != all(tasks(u)))
+    }
+
+    pub fn look_at<'a>(&'a self, content: &'a Content) -> impl Iterator<Item = LessonLook> + 'a {
+        self.0.iter().filter_map(|(unlock, l)| {
+            let tasks = &content.unlock(*unlock)?.tasks;
+            let open = tasks.iter().enumerate().filter(|(i, _)| l.done & (1 << i) == 0).flat_map(|(_, t)| t);
+            let have = open.map(|c| l.count(c).map_or(0, |(have, want)| have.min(want)));
+            Some(LessonLook { unlock: *unlock, done: l.done, have: have.collect() })
+        })
     }
 
     pub fn begin(&mut self, content: &Content, unlock: UnlockId) {

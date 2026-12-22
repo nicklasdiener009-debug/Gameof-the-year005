@@ -11,6 +11,8 @@ VIEWS = {
 LANDS = {
     "bank": ((2040, 1792, 1.7), (2012, 1800, .4), 24),
     "wood": ((1958, 1668, 1.7), (1985, 1705, 2), 24),
+    # Stones, roots, dead wood and an ant hill on the floor of the wood.
+    "wildlife": ((1933.0, 1670.0, 1.7), (1938.0, 1676.0, .1), 24),
     "moor": ((1771, 1907, 1.7), (1797, 1938, 3), 24),
     "crags": ((2035, 1601, 1.7), (2049, 1639, 2.5), 24),
     "above": ((2110, 1912, 1.8), (2030, 1765, 0), 28),
@@ -32,6 +34,11 @@ LANDS = {
     "hides": ((1392, -409, 1.7), (1392, -398, 0), 24),
     "silk": ((-800, -2746, 1.7), (-800, -2731, .5), 24),
     "spring": ((1719, -393, 1.7), (1719, -379, 0), 24),
+    # The yard valley, where a team starts.
+    "yard_south": ((2046, 1770, 1.7), (2000, 1775, .8), 22),
+    "yard_north": ((2030, 1770, 1.7), (2080, 1755, 1.0), 22),
+    "yard_air": ((1968, 1700, 34), (2040, 1775, 0), 26),
+    "yard_west": ((2022, 1751, 2.6), (2036, 1732, 1.0), 24),
     # The Sunken Abbey, after make_files.py with its map: over the green to the church, inside it, and from the air.
     "abbey_green": ((112, 14, 1.7), (76, 0, 5), 20),
     "abbey_church": ((62, 0, 1.7), (20, 0, 4), 18),

@@ -9,6 +9,7 @@
 #include "ff_client.h"
 #include "ff_draw.h"
 #include "ff_menus.h"
+#include "ff_weather.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,6 +61,42 @@ const char *ff_draw_missing(FfClient *client);
  * NULL when `version` is not FFM_VERSION. */
 FfmMenus *ffm_open_game(uint32_t version, FfClient *client);
 
+/* What comes before the game: the player's worlds, the way into one, and the server of a world of
+ * their own, which runs inside this library. All from one thread. In this order:
+ *   start = ff_start_open(...); menus = ffm_open_start(..., start);
+ *   once a picture: ff_start_update. When it gives a game, close the menus and play: open new ones
+ *   with ffm_open_game. When those tell {"home": true}: close them, then ff_close the game,
+ *   then ff_start_leave, and open the menus of the start again.
+ * In the end the same, with ff_start_close instead of ff_start_leave. */
+typedef struct FfStart FfStart;
+
+typedef struct FfStartHow {
+    uint32_t size;
+    const char *folder; /* of the player: their worlds, and the secrets that prove who they are */
+    const uint8_t *map; /* as in FfOpen */
+    size_t map_size;
+} FfStartHow;
+
+/* `version` is FF_CLIENT_VERSION. NULL, and then `why` (may be NULL) says for a person what is wrong. */
+FfStart *ff_start_open(uint32_t version, const FfStartHow *how, char *why, size_t why_size);
+
+/* The menus of the start. `version` is FFM_VERSION. */
+FfmMenus *ffm_open_start(uint32_t version, FfStart *start);
+
+/* Lets time pass. Once the player is in a world: its game, which the caller closes. Else NULL.
+ * What stands around the player is told as FfFrame.built of the first ff_update, as always.
+ * Go on calling it during the game: it does nothing then. */
+FfClient *ff_start_update(FfStart *start, uint64_t microseconds);
+
+/* During the game: 1 when the player's own world has stopped by itself, and then `why` says for a
+ * person what happened; only once. Else 0, or FF_BAD_CALL. After the game the menus say it. */
+int32_t ff_start_problem(FfStart *start, char *why, size_t why_size);
+
+/* Out of the world. The player's own is saved and stops in the background. Only ff_start_close waits
+ * for that, which can take a few seconds. */
+void ff_start_leave(FfStart *start);
+void ff_start_close(FfStart *start);
+
 /* Sound. Two handles, because two threads need them: FfSound belongs to the thread of the game,
  * FfSpeaker to the one that fills the sound card. Neither waits for the other.
  * All sounds are made when it opens, which takes about a second: open it beside loading. */
@@ -92,6 +129,26 @@ void ff_speaker_fill(FfSpeaker *speaker, float *samples, uint32_t frames);
 void ff_sound_close(FfSound *sound);
 /* Only when the sound card has stopped asking. */
 void ff_speaker_close(FfSpeaker *speaker);
+
+/* The sky at the moment that is drawn. It comes from the tick alone, so every player has the same.
+ * Set `out->size` first. `held` is NULL in the game. For films it holds something still, or lets days pass faster:
+ * "hour=18.5,rain=0.6" or "from=5,speed=60"; it knows hour, from, speed, cloud, rain, fog,
+ * wind, wind_to and wet. FF_OK or FF_BAD_CALL. */
+int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
+
+/* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
+ * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first
+ * the southernmost row, each from west to east. For the eye only; the game's rules don't know it. */
+typedef struct FfCover {
+    uint32_t size;
+    int32_t east, north; /* the south-west corner in millimetres */
+    int32_t cell;
+    uint32_t cells;
+    float trees; /* comes back: the share of it that is forest */
+} FfCover;
+
+/* Fill in everything but `trees` first. Buildings count from the first ff_draw on. FF_OK or FF_BAD_CALL. */
+int32_t ff_cover(FfClient *client, FfCover *about, float *heights);
 
 #ifdef __cplusplus
 }

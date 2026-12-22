@@ -5,7 +5,7 @@
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
-use ff_base::{wire_struct, TICKS_PER_SECOND};
+use ff_base::{wire_struct, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
 use ff_players::{body, Bag, Player};
@@ -243,6 +243,22 @@ impl World {
         self.stand_free(player);
     }
 
+    /// A blade has wounded somebody: a raider can't go out and back in for a while.
+    pub(crate) fn hit_in_raid(&mut self, player: PlayerId) {
+        let now = self.tick();
+        self.hours.raids.hit(now, player);
+    }
+
+    /// The step at which somebody who falls now may stand up again: late for those who defend,
+    /// or a raid would never end. A raider is sent home and can defend there.
+    pub(crate) fn back_after_raid(&self, player: PlayerId) -> u64 {
+        if self.hours.raids.visitors().any(|(visitor, ..)| visitor == player) {
+            return self.step;
+        }
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return self.step };
+        self.hours.raids.back_on_feet(&self.hours.rules, self.tick(), team) * STEPS_PER_TICK
+    }
+
     /// A raider who falls is out of the raid at once: the sack stays, however the raid goes on.
     pub(crate) fn raider_fell(&mut self, player: PlayerId) {
         let now = self.tick();
@@ -412,8 +428,13 @@ impl World {
         Ok(())
     }
 
+    /// Raids between teams of this world, what was taken in them and the walls that lie open.
+    pub fn raiders(&self) -> &Raiders {
+        &self.hours.raiders
+    }
+
     /// Everything that belongs to raids and is in no bag or store.
-    pub(crate) fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
+    pub fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
         self.hours.raiders.goods()
     }
 

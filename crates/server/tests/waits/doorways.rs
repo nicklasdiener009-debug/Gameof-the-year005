@@ -5,10 +5,10 @@ use ff_api::*;
 use ff_base::{Pos, Rng};
 use ff_client_core::Note;
 use ff_content::StructureId;
-use ff_net::relay::{Profile, Relay, AWFUL, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, MOBILE};
 use ff_server::Options;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 /// 3 m north of the place where the team starts, on a height that fits the land there.
 fn placing(s: &Stage, id: &str, from: Pos, north: i32) -> PlayerCommand {
@@ -50,10 +50,10 @@ fn go(s: &mut Stage, who: usize, forward: i8, what: &str, so: impl Fn(i32) -> bo
 }
 
 /// Ada and Bob of one team and Eve of another at one door.
-fn at_a_door(name: &str, pace: Duration, line: Option<Profile>) {
-    let mut s = Stage::new(name, pace);
+fn at_a_door(name: &str, line: Option<Profile>) {
+    let mut s = Stage::clocked(name);
     let relay = line.map(|p| Relay::start(s.server().address(), p, 11));
-    let direct = s.server().invitation();
+    let direct = s.invitation();
     let secret = direct.split_once('#').unwrap().1.to_string();
     let ada = s.join("Ada", 0);
     let bob = s.join_at(&relay.as_ref().map_or(direct, |r| format!("{}#{secret}", r.address)), "Bob", 0);
@@ -103,17 +103,17 @@ fn at_a_door(name: &str, pace: Duration, line: Option<Profile>) {
 
 #[test]
 fn two_at_a_door() {
-    at_a_door("door", FAST, None);
+    at_a_door("door", None);
 }
 
 #[test]
 fn two_at_a_door_over_a_mobile_line() {
-    at_a_door("door-mobile", REAL, Some(MOBILE));
+    at_a_door("door-mobile", Some(MOBILE));
 }
 
 #[test]
 fn two_at_a_door_over_an_awful_line() {
-    at_a_door("door-awful", REAL, Some(AWFUL));
+    at_a_door("door-awful", Some(AWFUL));
 }
 
 /// One player opens and shuts as fast as possible while the other runs to and fro through
@@ -121,7 +121,7 @@ fn two_at_a_door_over_an_awful_line() {
 /// never jumps upwards.
 #[test]
 fn running_through_a_slamming_door() {
-    let mut s = Stage::new("slam", REAL);
+    let mut s = Stage::clocked("slam");
     let relay = Relay::start(s.server().address(), MOBILE, 12);
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let ada = s.join("Ada", 0);

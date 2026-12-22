@@ -9,7 +9,7 @@
 
 **In short:** what is built behaves as players expect: belts, splitters, mergers, machines and mines. What is missing is mostly around it: belts longer than one piece, replacing in place, liquids and transport.
 
-**Since then (2026-12-22):** tasks 4, 9 and the sorters of task 10 are built. Their rows say so.
+**Since then (2026-12-22):** tasks 4, 9, the sorters of task 10 and the simulation part of task 3 are built. Their rows say so.
 
 ## Rules that should change
 
@@ -32,8 +32,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | When the end is blocked, goods queue up touching each other and the stop travels back | Exact (`a_blocked_belt_fills_up_with_items_touching`) | same | |
 | Room at the end: the queue moves on by itself | Same test | same | |
 | A product the machine doesn't use blocks the belt | `a_belt_waits_with_an_item_nobody_needs` | same | |
-| Pieces have a longest length and are joined at poles without limit | 50 m a piece. Both ends need a port of a machine or junction, and there is no post. **Longer lines work only by misusing a merger or splitter** | missing | 2 |
-| A belt may end in the open; goods wait at its end | Refused: both ends need a port | missing, solved with posts | 2 |
+| Pieces have a longest length and are joined at poles without limit | 50 m a piece, joined on Belt Posts without limit and without a pause | same | |
+| A belt may end in the open; goods wait at its end | Ends on a Belt Post; goods wait before it | same | |
 | Slopes up to about 35 degrees | 65%, about 33 degrees | same | |
 | Lifts go straight up, reach nearly 50 m, can be chained, and pass floors through a hole | 45 m; at least as much up as sideways; no chaining, no hole | missing | 2, 7 |
 | A better belt is drawn over the old one; the old cost comes back | Remove and build anew; the goods end up in the bag | missing | 5 |
@@ -72,7 +72,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Uneven recipes run at a steady rate; too little input means pauses, not loss | `uneven_recipes_keep_a_steady_rate`, `a_starved_machine_uses_all_that_the_belt_brings` | same | |
 | A new recipe hands back what is inside | `SetRecipe`, `a_crafter_works_at_the_speed_of_its_recipe` | same | |
 | Switch a machine off and on | `SetSwitch`; the run goes on where it was | same | |
-| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` has progress, contents and power percent; no reason and no share of time | missing | 3 |
+| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window doesn't show them yet | same, but for the window | 3 |
 | Copy recipe and speed from one machine to the next | Nothing | missing | 12 |
 | A chest gives the last thing in its last place first | The lowest item number first (`chests_hold_their_slots_and_give_the_lowest_item_first`) | on purpose: the same on every computer. It matters only for mixed chests | |
 
@@ -98,7 +98,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Somebody finds a pole or generator, pulls the lever, and it runs again; without less load or more supply it fails again | `ResetPin` at any generator or gearbox of the network, free of charge (`a_player_puts_the_pin_back`) | same | |
 | A network without any generator just stands still and needs no repair | Stands still | same | |
 | Cutting a line stops what hangs behind it at once | `a_cut_shaft_stops_at_once` | same | |
-| A window shows supply, use now, and the most that all machines could use | Only the percent | missing | 3 |
+| A window shows supply, use now, and the most that all machines could use | `Factory::power` has all three (`a_network_says_what_it_gives_and_needs`). The window doesn't show them yet | same, but for the window | 3 |
 | An idle machine still draws a little | Nothing | on purpose: too small to matter | |
 | The first generator burns in step with its load; the others burn at full rate even when nobody needs it | Burns nothing without load, everything at any load | change: all in step with the load. Kinder, and one rule for all | 11 |
 | Some generators need a second supply such as water, some leave waste | A coal engine takes its water with each piece of fuel. Engines that leave waste are refused | waste: missing | 11 |
@@ -177,7 +177,7 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | Dismantling gives back the full cost and the contents | Exact (`what_is_paid_comes_back_exactly`, `Factory::contents`) | same | |
 | If the bag is full, the rest lies in a crate | Players only refuse what doesn't fit; the world has no rule yet | missing | 6 |
 | Mark many things and remove them at once | One at a time | missing | 6 |
-| When a machine goes, its belts stay | They go with it (`Building::removal`), up to 50 m of belt | change: with posts only the last piece goes | 2 |
+| When a machine goes, its belts stay | They go with it (`Building::removal`), up to 50 m of belt | same: only the piece at the machine goes | 2 |
 | The first floor touches the ground, later ones attach to it, nothing falls down | Above 3 m something must stand right under a floor (`where_blocks_may_stand`). **No bridge or overhang** | change | 7 |
 | Machines never overlap; belts, pipes and poles may, with a warning | Blocks never overlap. A block may stand on an existing belt without a word | change for walls and machines | 7 |
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
@@ -197,12 +197,12 @@ Goal: one distance between goods for all belts (1 m); the world works out `trave
 Files: `crates/world`, `crates/content/src`, `plan` in `crates/factory/src/site.rs`, `content/source`.
 Tests: a 50 m belt of each kind holds the same number of goods when blocked; a wrong `gap` is refused; a second mine at the same place is refused; the unfinished things are refused by name.
 
-**2. Belt posts** (simulation core, building, content data)
+**2. Belt posts: built.** (simulation core, building, content data)
 Goal: lines of any length, open ends, chained lifts. A post has one way in and one way out and adds no pause.
 Files: `crates/factory/src/{node,site}.rs`, `crates/building/src/lib.rs`, `crates/content`, `content/source`, content format.
 Tests: 500 m over ten posts carry the full number for each kind; blocked, goods touch across a post; when a machine goes, the line up to the last post stays with its goods; 85,000 belts with posts stay in the budget.
 
-**3. Why does it stand still?** (simulation core, UI)
+**3. Why does it stand still? The simulation and the C interface are built; the window is open.** (simulation core, UI)
 Goal: each machine says one of: working, waiting for a named product, output full with a named product, no recipe, switched off, not connected, too little power, pin broken. Also its share of working time over the last minutes. A network says supply, use now and the most possible.
 Files: `View` in `crates/factory/src/lib.rs`, `power.rs`, `crates/client-core`, `client/ui`.
 Tests: one small factory per reason; the share of time equals that of the slow reference; the numbers of a network equal sums made by hand.
@@ -216,7 +216,7 @@ Goal: a better belt, lift or mine over the old one, both ways; a splitter, merge
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.
 
-**6. Remove many, and a parcel for what doesn't fit** (building, players)
+**6. Remove many, and a parcel for what doesn't fit: built in the world. Open: telling clients about parcels.** (building, players)
 Goal: up to 50 things in one command; what the bag can't hold waits in a parcel on the spot. Files: `crates/api`, `crates/world`, `crates/players`.
 Tests: removing a random factory with a full bag loses nothing; two players removing the same thing get it once.
 

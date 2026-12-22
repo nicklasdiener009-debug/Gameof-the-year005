@@ -1,6 +1,7 @@
 use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use std::collections::BTreeSet;
 
 wire_enum! {
     /// Everything that reaches the simulation from outside. All of it is logged.
@@ -83,6 +84,9 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
+        /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
+        /// takes it out into the bag.
+        40 SetPart { machine: EntityId, slot: u8, item: Option<ItemId> },
         /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
         36 Draw {},
         /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
@@ -94,6 +98,10 @@ wire_enum! {
         /// for hands held close. `buttons`: 1 strike, 2 guard, 4 step aside. `seen` is the step in
         /// which the others were as the player's screen shows them now.
         38 Fight { seen: u64, yaw: i32, pitch: i32, turn: u16, reach: i8, buttons: u8, right: Axis, forward: Axis },
+        /// Takes all of them down together, each with the lines that hang on it, or none.
+        /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
+        /// empties it. Horses and hand carts too, but no carts on routes and no routes.
+        39 RemoveMany { entities: Marked },
     }
 }
 
@@ -212,5 +220,38 @@ impl Wire for QuarterTurn {
     }
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(u8::get(r)?).filter(|n| *n < 4).map(Self).ok_or(Bad::Value)
+    }
+}
+
+/// Things that one command takes down together: 1 to `Marked::MOST`, none twice. Written in
+/// rising order, so the order in which they were marked can't matter. Other bytes are refused.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Marked(BTreeSet<EntityId>);
+
+impl Marked {
+    pub const MOST: usize = 50;
+
+    /// `None` when there is nothing, too much, or something twice.
+    pub fn new(entities: &[EntityId]) -> Option<Self> {
+        let set: BTreeSet<EntityId> = entities.iter().take(Self::MOST + 1).copied().collect();
+        (set.len() == entities.len()).then_some(Self(set)).filter(Self::good)
+    }
+
+    fn good(&self) -> bool {
+        (1..=Self::MOST).contains(&self.0.len())
+    }
+
+    /// In rising order.
+    pub fn iter(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.0.iter().copied()
+    }
+}
+
+impl Wire for Marked {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
 }

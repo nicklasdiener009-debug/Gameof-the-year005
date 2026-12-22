@@ -4,15 +4,18 @@
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
-use egui::{pos2, vec2, Align2, Rect, Sense, Stroke, Ui};
+use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 
 /// How the page is found that tells how a stage began.
 const STAGE: &str = "stage:";
+/// The page that the builder of today writes: the factory as it stands.
+const FACTORY: &str = "factory";
 
 #[derive(Default)]
 pub struct Notebook {
     pages: Value,
+    factory: Value,
     stage: String,
     chosen: String,
     seen: bool,
@@ -29,6 +32,9 @@ impl Notebook {
             let newest = list(&self.pages).last().map_or("", |p| text_of(&p["unlock"]));
             let now = text_of(&lesson["unlock"]);
             self.chosen = if now.is_empty() { newest } else { now }.to_owned();
+        }
+        if self.chosen == FACTORY {
+            self.factory = door.ask(&json!({"ask": "factory"}));
         }
     }
 
@@ -51,6 +57,10 @@ impl Notebook {
 
     fn contents(&mut self, ui: &mut Ui, kit: &Kit, place: Rect) {
         let mut chosen = None;
+        let mut place = place;
+        // Stays in sight however far the pages are turned.
+        let mut head = ui.new_child(egui::UiBuilder::new().max_rect(cut_top(&mut place, 37.0)));
+        self.row(&mut head, kit, FACTORY, &kit.say("notebook.factory"), &mut chosen);
         scrolled(ui, place, "pages", |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let mut stage = "";
@@ -86,7 +96,7 @@ impl Notebook {
         let weight = if hot { Weight::Bold } else { Weight::Regular };
         kit.write_in(p, on.min + vec2(13.0, 5.0), on.width() - 18.0, words, BODY, TEXT, weight);
         kit.speak(&r, words, true);
-        if hot && !self.seen {
+        if hot && !self.seen && id != FACTORY {
             r.scroll_to_me(Some(egui::Align::Center));
         }
         if r.clicked() {
@@ -97,6 +107,10 @@ impl Notebook {
     fn page(&self, ui: &mut Ui, kit: &Kit, place: Rect) {
         // Each page starts at its own top.
         scrolled(ui, place, &format!("page {}", self.chosen), |ui| {
+            if self.chosen == FACTORY {
+                self.factory(ui, kit);
+                return;
+            }
             if self.chosen.is_empty() {
                 kit.text(ui, kit.say("notebook.empty"), BODY, SOFT, Weight::Regular);
                 return;
@@ -131,5 +145,52 @@ impl Notebook {
             ui.add_space(12.0);
             story(ui, kit.words.text("unlock", &self.chosen, "story"));
         });
+    }
+
+    fn factory(&self, ui: &mut Ui, kit: &Kit) {
+        let a = &self.factory;
+        let line = |ui: &mut Ui, icon: &str, words: &str, colour| {
+            let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 6.0, 27.0), Sense::hover());
+            let p = ui.painter();
+            kit.draw_icon(p, icon, Rect::from_min_size(on.min + vec2(0.0, 2.0), Vec2::splat(23.0)), Color32::WHITE);
+            kit.write_in(p, on.min + vec2(32.0, 3.0), on.width() - 34.0, words, BODY, colour, Weight::Regular);
+            kit.speak(&r, words, true);
+        };
+        kit.heading(ui, &kit.say("notebook.factory"));
+        let (all, working) = (num(&a["machines"]), num(&a["working"]));
+        if all < 1.0 {
+            kit.text(ui, kit.say("notebook.no_machines"), BODY, SOFT, Weight::Regular);
+            return;
+        }
+        let count = |n: f64| kit.words.number(n, 0);
+        let sum = kit.words.with("notebook.running", &[("working", &count(working)), ("all", &count(all))]);
+        kit.text(ui, sum, BODY, TEXT, Weight::Bold);
+        for t in list(&a["troubles"]) {
+            let (machine, state, about) = (text_of(&t["machine"]), text_of(&t["state"]), text_of(&t["about"]));
+            let any = if about.is_empty() && matches!(state, "waiting" | "blocked") { ".any" } else { "" };
+            let item = kit.words.name("item", about);
+            let words = kit.words.with(&format!("machine.state.{state}{any}"), &[("item", &item)]);
+            let name = kit.words.name("machine", machine);
+            let count = count(num(&t["count"]));
+            let words = kit.words.with("notebook.trouble", &[("count", &count), ("machine", &name), ("state", &words)]);
+            line(ui, "ui.warning", &words, BAD);
+        }
+        ui.add_space(8.0);
+        kit.heading(ui, &kit.say("notebook.per_min"));
+        for i in list(&a["items"]) {
+            let item = text_of(&i["item"]);
+            let (made, used) = (num(&i["made"]), num(&i["used"]));
+            let short = yes(&i["short"]);
+            let key = if short { "notebook.flow_short" } else { "notebook.flow" };
+            let gaps = [
+                ("item", kit.words.name("item", item)),
+                ("made", kit.words.per_min(item, made)),
+                ("used", kit.words.per_min(item, used)),
+                ("can", kit.words.per_min(item, num(&i["could_make"]))),
+                ("want", kit.words.per_min(item, num(&i["could_use"]))),
+            ];
+            let gaps: Vec<(&str, &str)> = gaps.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            line(ui, &format!("item.{item}"), &kit.words.with(key, &gaps), if short { BAD } else { TEXT });
+        }
     }
 }

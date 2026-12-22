@@ -29,7 +29,7 @@ fn open(map: Option<&[u8]>) -> Result<*mut FfClient, String> {
     if let Some(map) = map {
         (how.map, how.map_size) = (map.as_ptr(), map.len());
     }
-    let client = unsafe { ff_open(1, &how, why.as_mut_ptr(), why.len()) };
+    let client = unsafe { ff_open(ff_version(), &how, why.as_mut_ptr(), why.len()) };
     if client.is_null() {
         return Err(text(why.as_ptr()).into());
     }
@@ -201,7 +201,7 @@ fn an_older_header_still_works() {
         [(offset_of!(FfOpen, map), true), (offset_of!(FfOpen, map) - 8, false), (4000, false), (0, false)]
     {
         how.size = size as u32;
-        let client = unsafe { ff_open(1, &how, std::ptr::null_mut(), 0) };
+        let client = unsafe { ff_open(ff_version(), &how, std::ptr::null_mut(), 0) };
         assert_eq!(!client.is_null(), good, "{size}");
         unsafe { ff_close(client) };
     }
@@ -253,9 +253,10 @@ fn the_header_names_everything_by_its_number() {
 
     // The compiler asks for a new state here, and then it belongs into the list too.
     let last = |s| match s {
-        State::NoExit => true,
+        State::NoFuel => true,
         State::Rests | State::Runs | State::WaitsForInput | State::OutputFull | State::NoPower => false,
         State::SwitchedOff | State::NoRecipe | State::Slowed | State::PinBroken => false,
+        State::NoExit | State::NotConnected => false,
     };
     let states = [
         State::Rests,
@@ -268,9 +269,11 @@ fn the_header_names_everything_by_its_number() {
         State::Slowed,
         State::PinBroken,
         State::NoExit,
+        State::NotConnected,
+        State::NoFuel,
     ];
     (0..).zip(states).for_each(|(number, s)| {
-        assert_eq!((s as i32, last(s)), (number, number == 9));
+        assert_eq!((s as i32, last(s)), (number, number == 11));
         says(constant("FF", &s), number);
     });
 }

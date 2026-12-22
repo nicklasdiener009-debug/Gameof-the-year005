@@ -3,18 +3,21 @@
 use crate::belt::Belt;
 use crate::clock::{Clock, NEVER};
 use crate::power::Pin;
+use crate::share::Share;
 use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, TransportId};
+use ff_content::{
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
-/// Speed parts in a machine. There are none yet; when there are, this becomes a number of
-/// each machine.
-pub const PARTS: u32 = 0;
+/// What is in the slots of a machine: tool, drive and mount.
+pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
+
 /// No junction can have more.
 pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
@@ -57,12 +60,59 @@ impl Grade {
     }
 }
 
+/// The part, if it fits this machine at all: from which tier on.
+pub fn fits(part: &SlotPart, slot: usize, machine: MachineId) -> Option<u8> {
+    part.fits
+        .iter()
+        .find(|(m, _)| *m == machine && usize::from(part.slot) == slot.min(PART_SLOTS))
+        .map(|(_, tier)| *tier)
+}
+
+/// How many speed parts are in.
+pub fn boosts(parts: &Slots) -> u32 {
+    parts[PART_SLOTS..].iter().flatten().count() as u32
+}
+
+/// What the grade and the parts make of a machine.
+pub struct Effects {
+    /// Both in percent of the plain machine.
+    pub speed: u32,
+    pub power: u32,
+    /// Every so many runs one takes nothing. 0: never.
+    pub free_every: u8,
+    /// The speed setting can't go above this.
+    pub most_setting: u8,
+}
+
+/// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
+pub fn effects(content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) -> Effects {
+    let (speed, power) = grade.percent(m);
+    let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
+    let mut e = Effects { speed, power, free_every: 0, most_setting: u8::MAX };
+    for (slot, item) in parts.iter().enumerate() {
+        let Some(part) = item.and_then(|i| content.part(i)) else { continue };
+        if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
+            continue;
+        }
+        e.speed = (u64::from(e.speed) * u64::from(part.speed_pct) / 100).clamp(1, 10_000) as u32;
+        e.power = percent(e.power, part.power_pct);
+        if part.free_run_every > 0 && (e.free_every == 0 || part.free_run_every < e.free_every) {
+            e.free_every = part.free_run_every;
+        }
+        if part.max_setting_pct > 0 {
+            e.most_setting = e.most_setting.min(u8::try_from(part.max_setting_pct).unwrap_or(u8::MAX));
+        }
+    }
+    e
+}
+
 #[derive(Clone, Default)]
 pub struct Node {
     pub entity: EntityId,
     pub kind: Kind,
     /// Of a machine.
     pub grade: Grade,
+    pub parts: Slots,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -123,6 +173,9 @@ impl Part {
             self.limit = self.limit.max(self.per.saturating_mul(u32::try_from(runs).unwrap_or(u32::MAX)));
         }
         self
+    }
+    fn has_room(&self) -> bool {
+        u64::from(self.have) + u64::from(self.per) <= u64::from(self.limit)
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
@@ -186,6 +239,9 @@ pub struct Works {
     pub rate: u64,
     /// How fast its tier is, in percent of the plain machine.
     pub gain: u32,
+    /// Of its parts: every so many runs one takes nothing, and how many have begun since.
+    pub free_every: u8,
+    pub runs: u8,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -193,6 +249,7 @@ pub struct Works {
     pub speed: u8,
     pub job: Job,
     pub run: Run,
+    pub share: Share,
 }
 
 /// What a machine that draws `watts` at 100% draws at another speed, rounded up. Between
@@ -212,12 +269,12 @@ fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
 }
 
 /// The highest speed that can be set, in percent. `None` when there is nothing to set.
-pub fn fastest(content: &Content, kind: Kind, parts: u32) -> Option<u8> {
+pub fn fastest(content: &Content, kind: Kind, boosts: u32) -> Option<u8> {
     let Kind::Machine(id) = kind else { return None };
     let machine = content.machine(id)?;
     let number = |name, without: u32| balance(content, name).unwrap_or(without);
     let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
-    let with_parts = number("speed_pct_per_part", 0).saturating_mul(parts);
+    let with_parts = number("speed_pct_per_part", 0).saturating_mul(boosts);
     let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
     matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
 }
@@ -243,6 +300,21 @@ pub struct Engine {
     /// What is burning: place in `fuels`.
     pub burning: Option<u8>,
     pub run: Run,
+    /// What is left of the fuels, each item once. Belts take it away.
+    pub outputs: Vec<Part>,
+    pub leaves: Vec<Leaving>,
+}
+
+/// One fuel leaves this behind.
+#[derive(Clone)]
+pub struct Leaving {
+    /// Places in `fuels` and `outputs`.
+    pub fuel: u8,
+    pub output: u8,
+    pub amount: u32,
+    pub per_fuel: u32,
+    /// Pieces of the fuel that have burnt since the last time.
+    pub burnt: u32,
 }
 
 /// A chest.
@@ -275,6 +347,8 @@ pub struct Junction {
     pub held: [Option<ItemId>; MOST_EXITS],
     /// Of each exit of a sorter; others have none.
     pub filters: Vec<Filter>,
+    /// A post holds no item of its own.
+    pub post: bool,
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -283,6 +357,8 @@ pub struct Floor {
     pub belts: Slab<Belt>,
     pub clock: Clock,
     pub flows: Vec<Flows>,
+    /// The recipe of a run that the node acting now has finished.
+    pub finished: Option<RecipeId>,
 }
 
 impl Floor {
@@ -352,13 +428,22 @@ impl Node {
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, m, self.grade),
+            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
                 (e.watts, e.burns) = (percent(m.generates_w, speed), power);
             }
             _ => {}
+        }
+    }
+
+    /// A setting above what its speed parts allow comes down to that.
+    pub fn slow_down(&mut self, content: &Content) {
+        let Kind::Machine(id) = self.kind else { return };
+        let most = fastest(content, self.kind, boosts(&self.parts));
+        if let (What::Works(w), Some(most), Some(m)) = (&mut self.what, most, content.machine(id)) {
+            w.set_speed(&m.speed_curve, w.speed.min(most));
         }
     }
 
@@ -371,7 +456,7 @@ impl Node {
             // Pipes fill and empty tanks: see `pipes.rs`.
             What::Nothing | What::Tank(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
-            What::Engine(e) => e.act(&self.ins, floor),
+            What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
             What::Junction(j) => j.act(&self.ins, &self.outs, floor),
         }
@@ -385,23 +470,49 @@ fn percent(of: u32, pct: u32) -> u32 {
 
 impl Works {
     /// See `Node::fit`.
-    pub fn fit(&mut self, content: &Content, m: &Machine, grade: Grade) {
-        let (speed, power) = grade.percent(m);
+    pub fn fit(&mut self, content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) {
+        let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
+        self.free_every = free_every;
+        self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
         let recipe = self.recipe.and_then(|r| content.recipe(r));
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
-        self.set_speed(&m.speed_curve, self.speed);
+        self.set_speed(&m.speed_curve, self.speed.min(most_setting));
     }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
     pub fn set_speed(&mut self, curve: &[(u32, u32)], speed: u8) {
         (self.speed, self.draw) = (speed, power_at(curve, self.watts, speed));
     }
+    /// A crafter's run for which nothing left its inputs: only a part gives such a run.
+    pub fn runs_for_free(&self) -> bool {
+        let nothing = !self.inputs.is_empty() && self.inputs.iter().all(|p| p.taken == 0);
+        self.deposit.is_none() && self.job != Job::Idle && nothing
+    }
+    /// Without such a part the run ends. Nothing goes with it, since nothing was taken.
+    pub fn drop_free_run(&mut self) {
+        if self.free_every == 0 && self.runs_for_free() {
+            self.job = Job::Idle;
+        }
+    }
     pub fn supplied(&self) -> bool {
-        self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
+        self.work > 0 && self.missing().is_none()
     }
     pub fn has_room(&self) -> bool {
-        self.outputs.iter().all(|p| u64::from(p.have) + u64::from(p.per) <= u64::from(p.limit))
+        self.too_much().is_none()
+    }
+
+    /// The first thing that is missing for the next run.
+    pub fn missing(&self) -> Option<ItemId> {
+        self.inputs.iter().find(|p| p.have < p.per).map(|p| p.item)
+    }
+    /// The first product that has no room.
+    pub fn too_much(&self) -> Option<ItemId> {
+        self.outputs.iter().find(|p| !p.has_room()).map(|p| p.item)
+    }
+    /// After every change of `job` or of the pace.
+    pub fn note(&mut self, now: u64) {
+        self.share.set(now, self.job == Job::Working && self.run.pace > 0);
     }
 
     fn act(&mut self, may_start: bool, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
@@ -424,15 +535,20 @@ impl Works {
                 *count = count.saturating_add(u64::from(p.per));
             }
             self.job = Job::Idle;
+            floor.finished = self.recipe;
         }
         if self.job == Job::Idle && may_start && self.supplied() {
+            // The run that a part gives for free needs its inputs there, but leaves them.
+            let free = self.free_every > 0 && self.runs + 1 >= self.free_every;
+            self.runs = if free || self.free_every == 0 { 0 } else { self.runs + 1 };
             for p in &mut self.inputs {
-                p.have -= p.per;
-                p.taken = p.per;
+                p.taken = if free { 0 } else { p.per };
+                p.have -= p.taken;
             }
             self.run.start(now, self.work.saturating_sub(extra).max(1));
             self.job = Job::Working;
         }
+        self.note(now);
 
         let inputs = &mut self.inputs;
         floor.collect(ins, |item| match inputs.iter_mut().find(|p| p.item == item) {
@@ -482,7 +598,15 @@ impl Engine {
     /// The first fuel that is there, with enough of everything else to burn all of it.
     fn ready(&self) -> Option<usize> {
         let enough = |ticks| self.needs.iter().all(|(p, per_min)| p.have >= needed(*per_min, ticks));
-        self.fuels.iter().position(|(p, ticks)| p.have > 0 && enough(*ticks))
+        let fuels = self.fuels.iter().enumerate();
+        fuels.into_iter().position(|(i, (p, ticks))| p.have > 0 && enough(*ticks) && self.has_room(i))
+    }
+    /// Is there room for all that the next piece of this fuel would leave?
+    fn has_room(&self, fuel: usize) -> bool {
+        self.leaves.iter().filter(|l| usize::from(l.fuel) == fuel && l.burnt + 1 >= l.per_fuel).all(|l| {
+            let p = &self.outputs[usize::from(l.output)];
+            p.have.saturating_add(l.amount) <= p.limit
+        })
     }
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.fuels.iter().chain(&self.needs).map(|(p, _)| p)
@@ -491,7 +615,7 @@ impl Engine {
         self.fuels.iter_mut().chain(&mut self.needs).map(|(p, _)| p)
     }
 
-    fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
+    fn act(&mut self, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
         // What the last piece lacked to the end of its last tick comes from the next ones.
         let mut lacked = 0;
@@ -511,6 +635,16 @@ impl Engine {
             p.have -= 1;
             let f = floor.flow(p.item);
             f.burnt = f.burnt.saturating_add(1);
+            for l in self.leaves.iter_mut().filter(|l| usize::from(l.fuel) == i) {
+                l.burnt += 1;
+                if l.burnt >= l.per_fuel {
+                    l.burnt = 0;
+                    let out = &mut self.outputs[usize::from(l.output)];
+                    out.have += l.amount;
+                    let f = floor.flow(out.item);
+                    f.made = f.made.saturating_add(l.amount.into());
+                }
+            }
             let heat = u64::from(*ticks) * 100;
             if heat > lacked {
                 self.run.start(now, heat - lacked);
@@ -526,8 +660,19 @@ impl Engine {
             }
             _ => false,
         });
+        let mut next = NEVER;
+        for (port, &belt) in outs.iter().enumerate() {
+            let waiting = self.outputs.iter_mut().skip(port).step_by(outs.len()).find(|p| p.have > 0);
+            if let Some(p) = waiting {
+                if floor.is_free(belt) {
+                    floor.put(belt, p.item);
+                    p.have -= 1;
+                }
+                next = next.min(floor.when_free(belt));
+            }
+        }
         let arrival = floor.next_arrival(ins, |i| self.fuels.iter().any(|(p, _)| p.item == i && p.wanted()));
-        arrival.min(match self.burning {
+        next.min(arrival).min(match self.burning {
             Some(_) => self.run.done,
             None if self.run.pace > 0 && self.fuelled() && !self.free => now + 1,
             None => NEVER,
@@ -589,6 +734,7 @@ impl Junction {
             order: std::array::from_fn(|i| i as u8),
             held: [None; MOST_EXITS],
             filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+            post: false,
         }
     }
 
@@ -653,7 +799,8 @@ impl Junction {
             // The next item comes a gap later at the earliest: too late for some exits.
             let soon = |o: usize| floor.belts[outs[o]].free_within(from.gap, floor.clock.now);
             let Some(item) = from.first() else { continue };
-            let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
+            let open = |o| self.is_open(o, outs) && (!self.post || floor.is_free(outs[o]));
+            let Some(o) = self.exit_for(item, open, soon) else { continue };
             floor.take(entrance);
             if floor.is_free(outs[o]) {
                 floor.put(outs[o], item);
@@ -675,6 +822,11 @@ impl Junction {
             } else {
                 open |= belt != NONE;
             }
+        }
+        // A post waits for the belt behind it.
+        if self.post && open && !floor.is_free(outs[0]) {
+            next = next.min(floor.when_free(outs[0]));
+            open = false;
         }
         // What comes next can only go on if there is a place for it.
         if open {

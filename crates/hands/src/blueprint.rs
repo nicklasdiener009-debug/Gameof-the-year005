@@ -125,13 +125,13 @@ fn place(words: &[&str]) -> Option<Pos> {
 }
 
 fn block(content: &Content, word: &str, id: &str, rest: &[&str], bad: Unread) -> Result<Part, Unread> {
-    use TransportKind::{Gearbox, Merger, Sorter, Splitter};
+    use TransportKind::{Gearbox, Merger, Post, Sorter, Splitter};
     let unknown = || Unread::Unknown(id.to_owned());
     let kind = match word {
         "machine" => BuildKind::Machine { id: content.find_machine(id).ok_or_else(unknown)? },
         "junction" => {
             let id: TransportId = content.find_transport(id).ok_or_else(unknown)?;
-            if !content.transport(id).is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Gearbox)) {
+            if !content.transport(id).is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox)) {
                 return Err(bad);
             }
             BuildKind::Junction { id }

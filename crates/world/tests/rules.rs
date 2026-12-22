@@ -270,6 +270,20 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+#[test]
+fn a_line_goes_on_over_a_post() {
+    let Yard { mut g, x, z, chest, .. } = yard();
+    let post = g.place("goods_post", x + 1000, z + 6000, 0);
+    let far = g.place("chest", x - 4000, z + 8000, 0);
+    g.connect("belt_1", port(chest, 1), port(post, 0));
+    g.connect("belt_1", port(post, 1), port(far, 0));
+    let item = g.item("peg");
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(3000);
+    assert_eq!(g.w.factory().view(g.w.content(), far).unwrap().inside[0].amount, 10);
+    g.assert_balanced();
+}
+
 /// A better machine: paid from the bag, its key part put in by hand, and all of it comes
 /// back when the machine goes.
 #[test]
@@ -310,6 +324,37 @@ fn a_machine_gets_better() {
 
     g.act(PlayerCommand::Remove { entity: machine });
     assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+/// Two players of a team and one part slot: who fits pays, whoever swaps gets the old one.
+#[test]
+fn a_part_goes_into_a_slot_and_comes_back() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "iron_bar", "broad_cutter", "fine_cutter"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let (broad, fine) = (g.item("broad_cutter"), g.item("fine_cutter"));
+    let bag = |g: &Game| ["broad_cutter", "fine_cutter"].map(|i| g.has(i));
+    let before = bag(&g);
+    let fit = |item| PlayerCommand::SetPart { machine, slot: 0, item };
+
+    g.act(fit(Some(broad)));
+    assert_eq!(bag(&g), [before[0] - 1, before[1]]);
+    assert_eq!(g.w.factory().parts(machine)[0], Some(broad));
+    // A stranger can't touch it, and a teammate without the part has nothing to fit.
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, fit(None)).is_err());
+    let friend = g.join("Cy", 0);
+    assert!(g.try_as(friend, fit(Some(fine))).is_err());
+    g.act(fit(Some(fine)));
+    assert_eq!(bag(&g), [before[0], before[1] - 1]);
+    g.try_as(friend, fit(None)).unwrap();
+    assert_eq!(g.w.factory().parts(machine), [None; 6]);
+    g.assert_balanced();
+    g.act(fit(Some(broad)));
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g)[0], before[0]);
     g.assert_balanced();
 }
 
