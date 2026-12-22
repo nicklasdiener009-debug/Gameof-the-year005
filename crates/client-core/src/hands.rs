@@ -7,6 +7,7 @@ use ff_api::{BuildKind, DepositId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, TransportId, TransportKind};
 use ff_hands::{Choice, Ghost, Hit, Look, Proposal, Scene, Tool, REACH};
+use std::collections::BTreeMap;
 
 /// An ore place this close to what is looked at is meant, too.
 const ORE_MM: u64 = 3000;
@@ -117,34 +118,47 @@ impl Client {
         Sight { hit, ore, ghost }
     }
 
-    /// Does what the last look showed. Gives the number of the wish, or 0 when it only set
-    /// a point or did nothing. Every click needs a look of its own.
+    /// Does what the last look showed. Gives the number of the first wish; those of a row
+    /// follow it one by one. 0 when it only set a point or did nothing. Every click needs a look of its own.
     pub fn click(&mut self) -> u32 {
         let hands = &mut self.view.hands;
         let Some(proposal) = hands.proposal.take() else { return 0 };
-        hands.tool.click(&proposal).map_or(0, |command| self.send(command))
+        let commands = hands.tool.click(&proposal);
+        let numbers: Vec<u32> = commands.into_iter().map(|c| self.send(c)).collect();
+        numbers.first().copied().unwrap_or(0)
     }
 }
 
 fn planned(view: &View, p: &Proposal) -> Planned {
-    let (allowed, cost) = match (&p.command, &p.ghost) {
-        (Some(PlayerCommand::Remove { .. }), _) | (_, Ghost::Mark { .. }) => {
-            let allowed = p.command.as_ref().map_or(Ok(()), |c| view.can(c).map(|_| ()));
-            (allowed, vec![])
-        }
-        (Some(command), Ghost::Line { kind, points, .. }) => {
-            let (allowed, cost) = view.ask(command);
-            (allowed, cost.unwrap_or_else(|| view.line_price(*kind, points)))
-        }
-        (Some(command), Ghost::Block { .. }) => {
-            let (allowed, cost) = view.ask(command);
-            (allowed, cost.unwrap_or_default())
-        }
-        // Only a point on the way: nothing to refuse yet.
-        (None, Ghost::Line { kind, points, .. }) => (Ok(()), view.line_price(*kind, points)),
-        (None, Ghost::Block { .. }) => (Ok(()), vec![]),
-    };
-    Planned { ghost: p.ghost.clone(), ready: p.command.is_some(), turns_back: p.folded, allowed, cost }
+    let mut allowed = Ok(());
+    let mut cost = BTreeMap::new();
+    // Of a row the first reason counts, and the price is for all of it.
+    for command in &p.commands {
+        let (answer, price) = match (command, &p.ghost) {
+            (PlayerCommand::Remove { .. }, _) => (view.can(command).map(|_| ()), vec![]),
+            (_, Ghost::Line { kind, points, .. }) => {
+                let (answer, price) = view.ask(command);
+                (answer, price.unwrap_or_else(|| view.line_price(*kind, points)))
+            }
+            _ => {
+                let (answer, price) = view.ask(command);
+                (answer, price.unwrap_or_default())
+            }
+        };
+        allowed = allowed.and(answer);
+        price.into_iter().for_each(|(item, n)| {
+            let sum: &mut u32 = cost.entry(item).or_default();
+            *sum = sum.saturating_add(n);
+        });
+    }
+    if let (true, Ghost::Line { kind, points, .. }) = (p.commands.is_empty(), &p.ghost) {
+        cost.extend(view.line_price(*kind, points));
+    }
+    if allowed.is_ok() && p.commands.len() > 1 && cost.iter().any(|(item, n)| view.count(*item) < *n) {
+        allowed = Err(Refusal::NotEnoughItems {});
+    }
+    let cost = cost.into_iter().collect();
+    Planned { ghost: p.ghost.clone(), ready: !p.commands.is_empty(), turns_back: p.folded, allowed, cost }
 }
 
 fn ore_at(view: &View, point: [f64; 3]) -> Option<DepositId> {

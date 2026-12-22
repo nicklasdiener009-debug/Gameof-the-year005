@@ -44,7 +44,13 @@ impl Looks {
         let kind = |k| {
             let smoke: Vec<_> = parts::chimneys(k).collect();
             let lights: Vec<_> = smoke.iter().take(1).map(|_| Vector3::new(0.0, 1.5, k.size.z / 2.0)).collect();
-            Model { levels: ALL.map(|d| parts::machine(k, d, triangles)), smoke, fires: lights.clone(), lights }
+            Model {
+                levels: ALL.map(|d| parts::machine(k, d, triangles)),
+                smoke,
+                fires: lights.clone(),
+                lights,
+                ways: Default::default(),
+            }
         };
         Self {
             sheet: None,

@@ -28,7 +28,7 @@
   {"id": "rope", "name": "Laid Rope", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 4},
   {"id": "linen_cloth", "name": "Linen Cloth", "form": "solid", "stage": "settlement", "category": "textile", "stack": 100, "value": 4},
   {"id": "woven_belting", "name": "Woven Belting", "form": "solid", "stage": "settlement", "category": "textile", "stack": 100, "value": 8},
-  {"id": "copper_foil", "name": "Copper Foil", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 1},
+  {"id": "copper_foil", "name": "Copper Foil", "form": "solid", "stage": "settlement", "category": "material", "stack": 100, "value": 1},
   {"id": "cog_wheel", "name": "Wooden Cog", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 4},
   {"id": "pulley", "name": "Rope Pulley", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 7},
   {"id": "timber_frame", "name": "Pegged Frame", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 7},

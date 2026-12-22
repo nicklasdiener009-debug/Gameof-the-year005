@@ -209,6 +209,8 @@ c_structs! {
         pub why: i32,
         pub cost: *const FfStack,
         pub cost_count: usize,
+        pub marked: *const u32,
+        pub marked_count: usize,
     }
 
     pub struct FfMachine {
@@ -280,6 +282,7 @@ struct Team {
 struct Look {
     points: Vec<FfPos>,
     cost: Vec<FfStack>,
+    marked: Vec<u32>,
     face: FfLook,
 }
 
@@ -360,8 +363,10 @@ impl Default for Look {
             why: 0,
             cost: null(),
             cost_count: 0,
+            marked: null(),
+            marked_count: 0,
         };
-        Self { points: vec![], cost: vec![], face }
+        Self { points: vec![], cost: vec![], marked: vec![], face }
     }
 }
 
@@ -376,9 +381,11 @@ impl Look {
         f.ore = sight.ore.map_or(-1, |o| o.0.into());
         let Some(plan) = &sight.ghost else { return new };
         match &plan.ghost {
-            Ghost::Block { kind, pos, turn, size } => {
+            Ghost::Block { kind, places, turn, size } => {
                 (f.list, f.id) = numbers(kind);
-                (f.ghost, f.pos, f.turn, f.extent) = (1, pos.into(), (*turn).into(), size.into());
+                (f.ghost, f.turn, f.extent) = (1, (*turn).into(), size.into());
+                f.pos = places.first().map_or(FfPos::default(), FfPos::from);
+                new.points = places.iter().map(FfPos::from).collect();
             }
             Ghost::Line { kind, points, from, to } => {
                 (f.ghost, f.list, f.id) = (2, 4, kind.0.into());
@@ -386,9 +393,9 @@ impl Look {
                 (f.from, f.to) = (end(from), end(to));
                 new.points = points.iter().map(FfPos::from).collect();
             }
-            Ghost::Mark { entity } => {
+            Ghost::Mark { entities } => {
                 f.ghost = 3;
-                f.entity = entity.0;
+                new.marked = entities.iter().map(|e| e.0).collect();
             }
         }
         f.ready = plan.ready.into();
@@ -400,6 +407,7 @@ impl Look {
         new.cost = plan.cost.iter().map(amount).collect();
         (f.points, f.point_count) = (new.points.as_ptr(), new.points.len());
         (f.cost, f.cost_count) = (new.cost.as_ptr(), new.cost.len());
+        (f.marked, f.marked_count) = (new.marked.as_ptr(), new.marked.len());
         new
     }
 }

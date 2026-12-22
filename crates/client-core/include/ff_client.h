@@ -492,19 +492,22 @@ typedef struct FfLook {
     int32_t ore;      /* the ore place there, or -1 */
     FfPoint point;    /* where the look ends */
     double distance;  /* metres */
-    uint32_t ghost;   /* FF_GHOST_MARK: `entity` would be taken away */
+    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away */
     uint32_t list;    /* of a block or line */
     int32_t id;
     uint32_t turn;    /* quarters */
-    FfPos pos;        /* the middle of the floor */
+    FfPos pos;        /* the middle of the floor; of a row that of the first */
     FfPos extent;     /* before turning, as in FfBuildable */
-    const FfPos *points; /* of a line: the whole way so far. A single one is the opening where it would begin */
+    const FfPos *points; /* of a line: the whole way so far. A single one is the opening where it would begin.
+                          * Of a block: the places of the whole row, one or more */
     size_t point_count;
     FfPort from, to;  /* the openings that a line has caught; entity 0 for none */
-    uint32_t ready;   /* 1: a click sends a wish. 0: it only sets a point of a line */
+    uint32_t ready;   /* 1: a click sends wishes. 0: it only sets a point of a line */
     int32_t why;      /* FF_OK, or why it can't be done */
-    const FfStack *cost; /* also when it can't be done */
+    const FfStack *cost; /* of all of it, also when it can't be done */
     size_t cost_count;
+    const uint32_t *marked;
+    size_t marked_count;
 } FfLook;
 
 /* The FF_CLIENT_VERSION the library was built with. */
@@ -555,7 +558,8 @@ int32_t ff_back(FfClient *client);
  * ff_close. */
 const FfLook *ff_look(FfClient *client, const FfPoint *eye, const FfPoint *direction);
 /* Does what the last ff_look showed, also when it said why not: then the server answers.
- * Gives the number of the wish, as ff_send does, or 0 when it only set a point. */
+ * Gives the number of the first wish, as ff_send does; the others of a row follow one by
+ * one. 0 when it only set a point. */
 uint32_t ff_click(FfClient *client);
 
 /* A machine, chest or junction, and up to `room` stacks of what is inside. */
