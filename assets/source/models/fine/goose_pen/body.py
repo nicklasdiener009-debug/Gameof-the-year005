@@ -35,7 +35,7 @@ def house():
     wide = (X1 - X0) / 6
     for i in range(6):                                       # six pointed doors in a row
         x = X0 + wide * (i + .5)
-        with placed((0, Y0 + .03, 0)):
+        with placed((0, Y0 + .03, 0), X90):
             pointed_frame_flat("oak", .30, FLOOR + .04, FLOOR + .28, .045, .05, x, .9)
         line = [(-.15, 0), (.15, 0)] + pointed(.30, .24, 8, .9)[::-1]
         plate("oak_dark", line, .02, (x, Y0 + .085, FLOOR + .045), X90, edge=.003)
