@@ -410,22 +410,6 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
-        let fine = matches!(
-            self.open,
-            Some(
-                Screen::Build
-                    | Screen::Planner
-                    | Screen::Bag
-                    | Screen::Chest(_)
-                    | Screen::Machine(_)
-                    | Screen::Settings
-                    | Screen::Start
-            )
-        );
-        self.kit.look.fine.set(fine);
-        if fine {
-            ui.spacing_mut().scroll.bar_width = 3.0;
-        }
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
@@ -468,21 +452,13 @@ impl Menus {
         if left <= 0.0 {
             return;
         }
-        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("notice")));
-        let seen = (left / 0.4).min(1.0);
+        let mut p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("notice")));
+        p.multiply_opacity((left / 0.4).min(1.0));
         let galley = p.layout_no_wrap(self.notice.0.clone(), Weight::Bold.font(look::BODY), look::TEXT);
         let screen = ui.ctx().content_rect();
         let on = Rect::from_center_size(screen.center_bottom() - vec2(0.0, 64.0), galley.size() + vec2(44.0, 24.0));
-        self.kit.look.tinted(&p, "ribbon_bad", on, Color32::WHITE.gamma_multiply(seen));
-        self.kit.write(
-            &p,
-            on.center(),
-            Align2::CENTER_CENTER,
-            &self.notice.0,
-            look::BODY,
-            look::TEXT.gamma_multiply(seen),
-            Weight::Bold,
-        );
+        self.kit.look.plate(&p, "ribbon_bad", on);
+        self.kit.write(&p, on.center(), Align2::CENTER_CENTER, &self.notice.0, look::BODY, look::TEXT, Weight::Bold);
     }
 
     fn follow(&mut self, door: &mut dyn Door, next: Next) {
@@ -528,7 +504,7 @@ fn style(s: &mut egui::Style) {
     s.animation_time = 0.08;
     s.spacing.item_spacing = vec2(kit::GAP, kit::GAP);
     s.spacing.scroll = egui::style::ScrollStyle::solid();
-    s.spacing.scroll.bar_width = 7.0;
+    s.spacing.scroll.bar_width = 3.0;
     s.spacing.scroll.bar_inner_margin = 5.0;
     s.spacing.tooltip_width = 320.0;
     let v = &mut s.visuals;

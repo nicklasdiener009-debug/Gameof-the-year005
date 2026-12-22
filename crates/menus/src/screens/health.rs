@@ -1,5 +1,6 @@
 //! The body of the player: seven parts, their wounds, and what carried treatments do for them.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
@@ -143,16 +144,15 @@ impl Health {
             .map(|p| kit.say(&format!("health.part.{}", text_of(&p["id"]))))
             .collect();
         let hurt = parts.iter().any(|p| condition(p) != Condition::Well);
-        let (icon, colour, key) = if !bleeding.is_empty() {
-            ("ui.bleed", BAD, "health.you_bleed")
+        let (icon, key) = if !bleeding.is_empty() {
+            ("ui.bleed", "health.you_bleed")
         } else if hurt {
-            ("ui.pain", GOLD, "health.you_hurt")
+            ("ui.pain", "health.you_hurt")
         } else {
-            ("ui.tick", GOOD, "health.all_well")
+            ("ui.tick", "health.all_well")
         };
         kit.look.plate(p, "sunk", on);
         let lamp = on.left_center() + vec2(42.0, 0.0);
-        kit.look.glow(p, lamp, 44.0, colour.gamma_multiply(0.45));
         kit.draw_icon(p, icon, Rect::from_center_size(lamp, Vec2::splat(42.0)), Color32::WHITE);
         let more = kit.words.with(&format!("{key}.more"), &[("parts", &bleeding.join(&kit.say("health.and")))]);
         kit.write(p, on.min + vec2(82.0, 10.0), Align2::LEFT_TOP, &kit.say(key), 25.0, TEXT, Weight::Bold);
@@ -164,7 +164,6 @@ impl Health {
         let grow = ((room.width() - 2.0 * CARD.x - 20.0) / PAPER.x).min(room.height() / PAPER.y);
         let to = |p: Pos2| room.center() + (p - (PAPER / 2.0).to_pos2()) * grow;
         let p = ui.painter().clone();
-        kit.look.glow(&p, room.center(), room.height() * 0.42, EMBER.gamma_multiply(0.10));
 
         // The figure can be pressed as well as the cards.
         let figure = Rect::from_center_size(room.center(), PAPER * grow);
@@ -219,7 +218,7 @@ fn condition(part: &Value) -> Condition {
 
 fn colour(part: &Value) -> Color32 {
     match condition(part) {
-        Condition::Well => GOOD,
+        Condition::Well => fine::BRASS,
         Condition::Hurt => GOLD,
         Condition::Bad => BAD,
         Condition::Gone => rgb(0x7A6C60),
@@ -312,7 +311,7 @@ fn draw_part(p: &Painter, place: &Place, to: &impl Fn(Pos2) -> Pos2, colour: Col
     left.extend(right);
     p.add(Shape::mesh(mesh));
     if hot {
-        p.add(Shape::closed_line(left.clone(), Stroke::new(6.0, EMBER.gamma_multiply(0.35))));
+        p.add(Shape::closed_line(left.clone(), Stroke::new(6.0, GOLD.gamma_multiply(0.3))));
     }
     let line = if hot { Stroke::new(2.0, GOLD) } else { Stroke::new(1.3, colour.gamma_multiply(0.9)) };
     p.add(Shape::closed_line(left, line));
