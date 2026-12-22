@@ -10,14 +10,17 @@ use serde_json::Value;
 /// The room of one step: its dial, and three lines below it.
 const CARD: Vec2 = vec2(136.0, 142.0);
 /// From one step to the next, in columns and rows.
-const PITCH: Vec2 = vec2(140.0, 160.0);
+const PITCH: Vec2 = vec2(140.0, 172.0);
 /// The middle of the dial inside of the room of a step.
 const HUB: Vec2 = vec2(68.0, 44.0);
 const RING: f32 = 33.0;
 /// Where belts begin and end beside a dial.
 const EDGE: f32 = 44.0;
-/// A belt that passes other steps runs this far below the dials of its own row.
-const LANE: f32 = 112.0;
+/// How far a dial reaches with its rim.
+const RIM: f32 = 42.0;
+/// A belt that passes other steps runs this far below the dials of its own row, clear of the words
+/// there.
+const LANE: f32 = 108.0;
 const CLOSEST: f32 = 1.3;
 /// Smaller would make the names unreadable.
 const FARTHEST: f32 = 0.5;
@@ -148,31 +151,33 @@ impl Sheet {
                 let on = focus.is_some_and(|f| way.from == f || way.to == f);
                 if on == lit {
                     let flow = &flows[way.flow];
-                    let middle = self.belt(kit, &p, way, flow, on, focus.is_some() && !on, time);
+                    self.belt(kit, &p, way, flow, on, focus.is_some() && !on, time);
                     if on && way.from == main_maker(flow) {
                         let taken = list(&flow["to"]).iter().find(|b| num(&b["step"]) as usize == way.to);
-                        tags.push((middle, flow, taken.map_or(0.0, |b| num(&b["per_min"]))));
+                        tags.push((way, flow, taken.map_or(0.0, |b| num(&b["per_min"]))));
                     }
                 }
             }
         }
+        // Where no label may lie: on dials, on words and on each other.
+        let mut full: Vec<Rect> = vec![];
         for (i, step) in steps.iter().enumerate() {
             if boxes[i].intersects(room) {
-                self.step(kit, &p, boxes[i], step, chosen == Some(i), over == Some(i));
+                full.push(Rect::from_center_size(boxes[i].min + HUB * self.zoom, Vec2::splat(2.0 * RIM * self.zoom)));
+                self.step(kit, &p, boxes[i], step, chosen == Some(i), over == Some(i), &mut full);
                 let part = ui.interact(boxes[i].intersect(room), ui.scope_id().with(("step", i)), Sense::hover());
                 kit.speak(&part, &step.title, true);
             }
         }
-        for (at, flow, per_min) in tags {
-            tag(kit, &p, at, flow, per_min);
+        for (way, flow, per_min) in tags {
+            self.tag(kit, &p, room, &mut full, way, flow, per_min);
         }
         r.clicked().then_some(over)
     }
 
-    /// A belt has two brass edges and goods on it; what is liquid runs in a full pipe. Returns the
-    /// middle of its longest straight piece.
+    /// A belt has two brass edges and goods on it; what is liquid runs in a full pipe.
     #[allow(clippy::too_many_arguments)]
-    fn belt(&self, kit: &Kit, p: &Painter, way: &Way, flow: &Value, on: bool, dim: bool, time: f64) -> Pos2 {
+    fn belt(&self, kit: &Kit, p: &Painter, way: &Way, flow: &Value, on: bool, dim: bool, time: f64) {
         let z = self.zoom;
         let straight: Vec<Pos2> = way.points.iter().map(|at| self.to(*at)).collect();
         let points = fine::rounded(&straight, 10.0 * z);
@@ -200,11 +205,48 @@ impl Sheet {
         let back = tip - vec2(7.5 * z, 0.0);
         let side = vec2(0.0, 4.5 * z);
         p.add(Shape::convex_polygon(vec![tip, back - side, back + side], edge, Stroke::NONE));
-        let longest = straight.windows(2).max_by(|a, b| a[0].distance(a[1]).total_cmp(&b[0].distance(b[1])));
-        longest.map_or(tip, |w| w[0].lerp(w[1], 0.5))
     }
 
-    fn step(&self, kit: &Kit, p: &Painter, on: Rect, s: &Step, chosen: bool, near: bool) {
+    /// How much runs on a belt, or how many belts it takes: on the middle of its longest free
+    /// stretch, or nowhere if it would cover something. The numbers stand beside the plan too.
+    #[allow(clippy::too_many_arguments)]
+    fn tag(&self, kit: &Kit, p: &Painter, room: Rect, full: &mut Vec<Rect>, way: &Way, flow: &Value, per_min: f64) {
+        let lanes = num(&flow["lanes"]);
+        let words = if lanes > 1.0 {
+            let belt = kit.words.name("transport", text_of(&flow["carrier"]));
+            kit.words.with("planner.belts", &[("n", &kit.words.number(lanes, 1)), ("belt", &belt)])
+        } else {
+            kit.words.per_min(text_of(&flow["item"]), per_min)
+        };
+        let galley = p.layout_no_wrap(words, Weight::Bold.font(SMALL), TEXT);
+        let size = galley.size() + vec2(12.0, 3.0);
+        let free = |at: Pos2| {
+            let on = Rect::from_center_size(at, size);
+            room.contains_rect(on) && !full.iter().any(|f| f.intersects(on))
+        };
+        let mut best: (usize, Option<Pos2>) = (0, None);
+        for piece in way.points.windows(2) {
+            let (from, to) = (self.to(piece[0]), self.to(piece[1]));
+            let steps = (from.distance(to) / 4.0).ceil().max(1.0) as usize;
+            let mut run = 0;
+            for i in 0..=steps {
+                run = if free(from.lerp(to, i as f32 / steps as f32)) { run + 1 } else { 0 };
+                if run > best.0 {
+                    let middle = i as f32 - (run - 1) as f32 / 2.0;
+                    best = (run, Some(from.lerp(to, middle / steps as f32)));
+                }
+            }
+        }
+        let Some(at) = best.1 else { return };
+        let on = Rect::from_center_size(at, size);
+        full.push(on);
+        p.rect(on, 0.0, fine::DEEP, Stroke::new(1.0, GOLD), egui::StrokeKind::Inside);
+        p.galley(on.min + vec2(6.0, 2.5), galley, TEXT);
+    }
+
+    /// Adds the places of its words to `full`.
+    #[allow(clippy::too_many_arguments)]
+    fn step(&self, kit: &Kit, p: &Painter, on: Rect, s: &Step, chosen: bool, near: bool, full: &mut Vec<Rect>) {
         let z = self.zoom;
         let hub = on.min + HUB * z;
         if chosen || near {
@@ -223,13 +265,14 @@ impl Sheet {
             fine::glow(p, small.center(), Vec2::splat(18.0 * z), rgb(0x0F0E0C));
             kit.draw_icon(p, &s.icon, small, Color32::WHITE);
         }
-        let line = |y: f32, words: &str, size: f32, colour: Color32, weight: Weight| {
+        let mut line = |y: f32, words: &str, size: f32, colour: Color32, weight: Weight| {
             let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), weight.font(size * z), colour);
             job.wrap = egui::text::TextWrapping::truncate_at_width(on.width());
             let galley = p.layout_job(job);
             let at = pos2(hub.x - galley.size().x / 2.0, on.top() + y * z);
             // Dark behind the letters, where a belt passes.
             let back = Rect::from_min_size(at, galley.size()).shrink2(vec2(-2.0, 2.0) * z);
+            full.push(back);
             p.rect_filled(back, 3.0 * z, rgb(0x0F0E0C).gamma_multiply(0.8));
             p.galley(at, galley, colour);
         };
@@ -244,21 +287,6 @@ impl Sheet {
             p.galley(at, words, BAD);
         }
     }
-}
-
-/// How much runs on a belt, or how many belts it takes.
-fn tag(kit: &Kit, p: &Painter, at: Pos2, flow: &Value, per_min: f64) {
-    let lanes = num(&flow["lanes"]);
-    let words = if lanes > 1.0 {
-        let belt = kit.words.name("transport", text_of(&flow["carrier"]));
-        kit.words.with("planner.belts", &[("n", &kit.words.number(lanes, 1)), ("belt", &belt)])
-    } else {
-        kit.words.per_min(text_of(&flow["item"]), per_min)
-    };
-    let galley = p.layout_no_wrap(words, Weight::Bold.font(SMALL), TEXT);
-    let on = Rect::from_center_size(at, galley.size() + vec2(12.0, 3.0));
-    p.rect(on, 0.0, fine::DEEP, Stroke::new(1.0, GOLD), egui::StrokeKind::Inside);
-    p.galley(on.min + vec2(6.0, 2.5), galley, TEXT);
 }
 
 /// The maker that gives most of a flow: only its line carries the number.
@@ -411,7 +439,7 @@ fn ways(spots: &[Spot], flows: &[Value]) -> Vec<Way> {
             let known = lanes.iter().find(|l| l.0 == gap && l.1 == *flow).map(|l| l.2);
             let lane = known.unwrap_or_else(|| {
                 let n = lanes.iter().filter(|l| l.0 == gap).count();
-                let by = [0.0, -7.0, 7.0][n % 3];
+                let by = [0.0, 9.0, 18.0][n % 3];
                 lanes.push((gap, *flow, by));
                 by
             });

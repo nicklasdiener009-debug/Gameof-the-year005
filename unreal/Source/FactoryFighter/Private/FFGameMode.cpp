@@ -78,13 +78,17 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Settings.Camera = Looking.Camera;
 		Settings.UpsideDown = Looking.bUpsideDown;
 		Settings.Keys = FFKeys::Labels();
-		Settings.bKeysChange = true;
+		for (const FFFAction& Action : FFKeys::All())
+		{
+			Settings.Changeable.Add(Action.Name, Action.Key);
+		}
+		Settings.Taken = FFKeys::Fixed();
 		Menus.SetSettings(Settings);
 	};
 	ShowSettings();
-	Menus.OnKey.AddWeakLambda(&Player, [ShowSettings](const FString& Action, const FKey& Key)
+	Menus.OnKeys.AddWeakLambda(&Player, [ShowSettings](const FFFChangedKeys& Changed)
 	{
-		FFKeys::Set(*Action, Key);
+		FFKeys::Change(Changed);
 		ShowSettings();
 	});
 	Menus.OnUsualKeys.AddWeakLambda(&Player, [ShowSettings]
@@ -101,8 +105,8 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Now.bUpsideDown = New.UpsideDown.Get(Now.bUpsideDown);
 		Player.SetLooking(Now);
 	});
-	Menus.OnLeave.AddWeakLambda(&Player, [&Player]
-	{
-		UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false);
-	});
+	const auto Quit = [&Player] { UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false); };
+	Menus.OnLeave.AddWeakLambda(&Player, Quit);
+	// Until there is a level for the main menu.
+	Menus.OnHome.AddWeakLambda(&Player, Quit);
 }

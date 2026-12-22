@@ -5,12 +5,12 @@
 //! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, Stack};
-use ff_client_core::{Client, Shape};
+use ff_client_core::{Client, Shape, State};
 use ff_content::{Content, ItemId, MachineKind};
 use ff_menus::Door;
 use ff_screens::{Catalogue, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 /// `content/extra`: what only the screens need. The client core has the rest.
@@ -21,6 +21,8 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
+    /// The player was in the world already, so a broken line is one that was lost.
+    before: Cell<bool>,
 }
 
 impl Known {
@@ -29,7 +31,7 @@ impl Known {
         let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
         let files: Files = data.chain(extra).collect();
         let screens = Screens::new(Catalogue::from_files(&files, language)?, Game::default());
-        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new() })
+        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new(), before: Cell::new(false) })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -55,6 +57,9 @@ pub struct Real<'a> {
 
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
+        if question["ask"] == "link" {
+            return link(self.client.state(), &self.known.before);
+        }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
         look(&mut screens.game, self.client, question, &asked);
@@ -75,6 +80,18 @@ impl Door for Real<'_> {
             Err(why) => json!({"refused": why}),
         }
     }
+}
+
+/// How the line to the world is doing. The core doesn't tell yet when it tries again, nor the kind
+/// of an end, only words for a person.
+fn link(state: &State, before: &Cell<bool>) -> Value {
+    let (state, text) = match state {
+        State::Connecting => ("connecting", ""),
+        State::Playing => ("playing", ""),
+        State::Ended(why) => ("ended", why.as_str()),
+    };
+    before.set(before.get() || state == "playing");
+    json!({"state": state, "before": before.get(), "text": text})
 }
 
 /// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
