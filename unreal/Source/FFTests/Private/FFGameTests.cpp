@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FFHands.h"
 #include "FFLinkSubsystem.h"
 #include "FFPlayerController.h"
 #include "Materials/Material.h"
@@ -64,6 +65,47 @@ namespace
 		double Seconds;
 		TFunction<bool()> So;
 	};
+
+	/// Holds a wish for exactly one frame of the game, as a key that goes down, then lets go of everything.
+	/// A held wish counts anew in every frame, so holding it longer would press the key many times.
+	class FOneFrame : public IAutomationLatentCommand
+	{
+	public:
+		explicit FOneFrame(const FFFWish& InWish) : Wish(InWish) {}
+
+		virtual bool Update() override
+		{
+			AFFPlayerController* Who = Player();
+			if (!Who)
+			{
+				return true;
+			}
+			if (Began == 0)
+			{
+				Began = GFrameCounter;
+				Who->Hold(Wish);
+				return false;
+			}
+			if (GFrameCounter == Began)
+			{
+				return false;
+			}
+			Who->Hold(FFFWish());
+			return true;
+		}
+
+	private:
+		FFFWish Wish;
+		uint64 Began = 0;
+	};
+
+	FFFWish Fingers(uint32 Held, uint32 Pressed = 0)
+	{
+		FFFWish Wish;
+		Wish.Fingers.Held = Held;
+		Wish.Fingers.Pressed = Pressed;
+		return Wish;
+	}
 
 	bool Playing()
 	{
@@ -159,6 +201,73 @@ bool FFFWalks::RunTest(const FString&)
 	{
 		if (AFFPlayerController* Who = Player())
 		{
+			Who->Hold({});
+		}
+		return true;
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFFBuilds, "FactoryFighter.Game.Builds", Flags)
+bool FFFBuilds::RunTest(const FString&)
+{
+	const TSharedRef<int32> Before = MakeShared<int32>(0);
+	const TSharedRef<int32> Frames = MakeShared<int32>(0);
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("running game with hands"), Patience, []
+	{
+		if (!Playing() || !Player()->Hands())
+		{
+			return false;
+		}
+		Player()->Hold(FFFWish());
+		return true;
+	}));
+
+	// The seventh number key is the plank floor.
+	FFFWish Floor;
+	Floor.Fingers.Slot = 6;
+	Floor.TurnUp = -35.0;
+	ADD_LATENT_AUTOMATION_COMMAND(FOneFrame(Floor));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("plank floor in the hands"), 2.0, []
+	{
+		const TPair<FString, FString>& Held = Player()->Hands()->Shown().Held;
+		return Held.Key == TEXT("structure") && Held.Value == TEXT("plank_floor");
+	}));
+
+	// The yard is full of things, so look around for a free place: a twelfth of a turn every half a second or so.
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("free place for a floor"), 15.0, [Before, Frames]
+	{
+		const FFFHandsShown& Shown = Player()->Hands()->Shown();
+		if (*Frames > 5 && !Shown.Hint.IsEmpty() && !Shown.bHintIsBad)
+		{
+			Player()->Hold(FFFWish());
+			*Before = Player()->Hands()->HowMany();
+			return true;
+		}
+		FFFWish Look;
+		Look.TurnRight = ++*Frames % 30 == 0 ? 30.0 : 0.0;
+		Player()->Hold(Look);
+		return false;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FOneFrame(Fingers(FF_KEY_PLACE, FF_KEY_PLACE)));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("floor that stands"), 2.0, [Before]
+	{
+		return Player()->Hands()->HowMany() == *Before + 1;
+	}));
+
+	// The view hasn't moved, so it aims at the new floor.
+	ADD_LATENT_AUTOMATION_COMMAND(FOneFrame(Fingers(FF_KEY_REMOVE, FF_KEY_REMOVE)));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("floor taken away"), 5.0, [Before]
+	{
+		Player()->Hold(Fingers(FF_KEY_REMOVE));
+		return Player()->Hands()->HowMany() == *Before;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]
+	{
+		if (AFFPlayerController* Who = Player())
+		{
+			// Empty hands for the next test.
+			Who->Take(FString(), FString());
 			Who->Hold({});
 		}
 		return true;
