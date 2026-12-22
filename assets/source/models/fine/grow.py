@@ -16,6 +16,23 @@ import make  # noqa: E402
 from mathutils import Vector  # noqa: E402  only there once bpy is
 
 
+def painted(things, plus, paint):
+    """(old, new, z): every face of the old surface above z gets the new one, such as a better roof."""
+    for thing in things:
+        if thing.type != "MESH" or thing in plus:
+            continue
+        for old, new, above in paint:
+            for slot, material in enumerate(list(thing.data.materials)):
+                if material and material.name.split(".")[0] == old:
+                    other = make.bpy.data.materials.get(new) or make.bpy.data.materials.new(new)
+                    thing.data.materials.append(other)
+                    last = len(thing.data.materials) - 1
+                    for face in thing.data.polygons:
+                        if face.material_index == slot and (thing.matrix_world @ face.center).z > above:
+                            face.material_index = last
+    return things
+
+
 def grown(things, plus, lift, swell):
     for thing in things:
         if thing.type != "MESH" or thing in plus:
@@ -44,6 +61,7 @@ def main():
     ask.add_argument("--plus", nargs="+", default=[])
     ask.add_argument("--lift", nargs=2, type=float, action="append", default=[])
     ask.add_argument("--swell", nargs=4, action="append", default=[])
+    ask.add_argument("--paint", nargs=3, action="append", default=[])
     ask.add_argument("--eye", nargs=3, type=float, required=True)
     ask.add_argument("--on", nargs=3, type=float, required=True)
     a = ask.parse_args()
@@ -58,6 +76,7 @@ def main():
         things = plain(out, a.areas + a.plus)
         split = len(things) - parts
         base, extra = things[:split], things[split:]
+        base = painted(base, extra, [(o, n, float(z)) for o, n, z in a.paint])
         return grown(base, extra, a.lift, {n: [float(v) for v in f] for n, *f in a.swell}) + extra
 
     make.fetch = fetch

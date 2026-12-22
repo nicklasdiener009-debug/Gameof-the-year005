@@ -1,69 +1,43 @@
-"""What a machine gets when it is upgraded, for any machine: build the base, then these on top of it.
+"""What a machine gets when it is upgraded. Nothing stands beside the machine: every piece sits on its own timbers.
 
-Level 2 (steel, iron straps, brick panels): panel, braces, heart. Level 3 adds bronze: ribs and pipe.
+Pictures are made with grow.py, which makes the machine taller and repaints its roof. Level 2 adds forged collars on
+the posts and the key part hung in front. Level 3 turns the collars to bronze, doubles them and crowns the roof.
 """
 from parts.machine import *
 
 
-def panel(x, y, wide, high=1.1, turn=0.0, z=0.0):
-    """A brick wall under a pointed arch of stone, bound with iron, facing -y before it is turned."""
-    with placed((x, y, z), turned(0, 0, turn)):
-        kit.box("stone_cut", (wide + .16, .24, .16), (0, 0, .08), edge=.012)
-        kit.flat_wall("brick_fire", wide, high, .14, .085, .25, (0, 0, .16))
-        kit.pointed_stones("stone_cut", wide - .10, .0, .11, .18, (0, 0, .16 + high), sharp=.9, stones=5)
-        for s in (-1, 1):
-            kit.box("iron_forged", (.06, .19, high + .06), (s * (wide / 2 + .02), 0, .16 + high / 2), edge=.006)
-            for q in (.3, .8):
-                kit.rivet((s * (wide / 2 + .02), -.10, .16 + high * q), towards((0, -1, 0)), .018)
+def collar(x, y, z, wide, deep, metal):
+    """A band round a post with a lip above and below and a rivet on the two long faces."""
+    kit.box(metal, (wide + .045, deep + .045, .16), (x, y, z), edge=.008)
+    for dz in (-.095, .095):
+        kit.box(metal, (wide + .075, deep + .075, .035), (x, y, z + dz), edge=.006)
+    for s in (-1, 1):
+        kit.rivet((x, y + s * (deep / 2 + .023), z), towards((0, s, 0)), .03, "bronze" if metal != "bronze" else "iron_forged")
 
 
-def braces(a, b, c, d, thick=.016):
-    """Two crossed steel rods over the four corners a, b (bottom) and c, d (top), with a ring where they cross."""
-    a, b, c, d = map(V, (a, b, c, d))
-    for p, q in ((a, c), (b, d)):
-        rod("steel", p, q, thick, 10, edge=.002)
-    middle = (a + b + c + d) / 4
-    way = (b - a).cross(d - a).normalized()
-    lathe("iron_forged", [(.045, -.03), (.085, -.03), (.085, .03), (.045, .03), (.045, -.03)], middle, towards(way), 20)
-    for p in (a, b, c, d):
-        kit.box("iron_forged", (.11, .11, .11), p, edge=.02)
-
-
-def heart(place, size=1.0):
-    """The key part in its cage: a glowing core in three bronze hoops on a forged foot."""
+def hung_heart(x, y, z, size, face, metal="iron_forged"):
+    """The key part, hung from a forged arm that comes out of the frame behind it. face: how far back the frame is."""
     s = size
-    with placed(place):
-        lathe("iron_forged", [(0, -.42 * s), (.14 * s, -.42 * s), (.13 * s, -.38 * s), (.045 * s, -.32 * s), (.035 * s, -.20 * s), (.07 * s, -.18 * s), (0, -.17 * s)], sides=24)
-        lathe("heart", [(0, -.10 * s), (.07 * s, -.075 * s), (.10 * s, 0), (.07 * s, .075 * s), (0, .10 * s)], sides=16)
-        for turn in (Matrix(), Y90, X90):
-            tube("bronze", (turn @ V((0, 0, -.012 * s))), (turn @ V((0, 0, .012 * s))), .19 * s, .165 * s, 40, .003)
-        lathe("bronze", [(0, .18 * s), (.035 * s, .19 * s), (.02 * s, .23 * s), (.045 * s, .26 * s), (0, .33 * s)], sides=16)
+    top = z + .55 * s
+    rod(metal, (x, y + face, top), (x, y - .02, top), .035 * s, 10, edge=.002)
+    kit.sweep(metal, [(x, y + face, top - .42 * s), (x, y + face * .45, top - .3 * s), (x, y + .03, top - .02)], .022 * s)
+    rod(metal, (x, y, top), (x, y, z + .2 * s), .014 * s, 8, edge=0)
+    lathe("heart", [(0, -.12 * s), (.085 * s, -.09 * s), (.12 * s, 0), (.085 * s, .09 * s), (0, .12 * s)], (x, y, z), sides=16)
+    for turn in (Matrix(), Y90, X90):
+        tube("bronze", V((x, y, z)) + turn @ V((0, 0, -.016 * s)), V((x, y, z)) + turn @ V((0, 0, .016 * s)), .23 * s, .19 * s, 40, .003)
+    lathe("bronze", [(0, -.34 * s), (.03 * s, -.28 * s), (.015 * s, -.23 * s), (0, -.22 * s)], (x, y, z), sides=12)
 
 
-def ribs(x, y0, y1, z, rise=.7, thick=.035):
-    """Bronze ribs of a vault: pointed arches from x to -x at y0 and y1, two crossing ones between them."""
-    def arch(p, q):
-        p, q = V(p), V(q)
-        points = [p.lerp(q, t / 20) + V((0, 0, rise * (1 - abs(2 * t / 20 - 1) ** 1.8))) for t in range(21)]
-        kit.sweep("bronze", points, thick, edge=0)
-    for y in (y0, y1):
-        arch((-x, y, z), (x, y, z))
-    arch((-x, y0, z), (x, y1, z))
-    arch((x, y0, z), (-x, y1, z))
-    for y in (y0, y1):
-        for s in (-1, 1):
-            lathe("bronze", [(0, -.14), (.03, -.11), (.065, -.02), (.065, .02), (.03, .06), (0, .16)], (s * x, y, z), sides=14)
+def spire(x, y, z, size=1.0):
+    """A bronze finial with a wheel, for the end of a ridge."""
+    s = size
+    lathe("bronze", [(.11 * s, 0), (.05 * s, .12 * s), (.035 * s, .34 * s), (.08 * s, .4 * s), (.02 * s, .46 * s), (.012 * s, .9 * s), (0, .92 * s)], (x, y, z), sides=12)
+    gear("bronze", 16, .024 * s, .035 * s, (x, y, z + .66 * s), X90, spokes=6, bore=.02 * s)
+    lathe("brass", [(0, -.045 * s), (.045 * s, 0), (0, .045 * s)], (x, y, z + .95 * s), sides=10)
 
 
-def pipe(points, radius=.055):
-    """A copper pipe along the points, with bronze collars and a valve wheel half way."""
-    points = [V(p) for p in points]
-    for a, b in zip(points, points[1:]):
-        rod("copper_old", a, b, radius, 16, edge=0)
-        way = (b - a).normalized()
-        lathe("bronze", [(radius, -.04), (radius + .03, -.04), (radius + .03, .04), (radius, .04)], a, towards(way), 20)
-    a, b = points[len(points) // 2 - 1], points[len(points) // 2]
-    middle, way = (a + b) / 2, (b - a).normalized()
-    out = way.orthogonal().normalized()
-    rod("iron_forged", middle, middle + out * (radius + .14), .018, 8, edge=0)
-    lathe("bronze", [(.10, -.015), (.13, -.015), (.13, .015), (.10, .015), (.10, -.015)], middle + out * (radius + .14), towards(out), 24)
+def posts(xs, ys, heights, wide, deep, metal):
+    for x in xs:
+        for y in ys:
+            for z in heights:
+                collar(x, y, z, wide, deep, metal)

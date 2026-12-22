@@ -1,12 +1,9 @@
-"""Level 3 of this machine, on top of the levels before it. See parts/upgrade.py."""
+"""Level 3, drawn onto the grown machine (lifted by 2.4 m above 4.7 m). See parts/upgrade.py."""
 from parts.upgrade import *
 
 
 def make():
-    for s in (-1, 1):
-        pipe([(s * 2.2, -1.9, 1.7), (s * 1.5, -2.6, 1.7), (s * 1.5, -2.6, 4.2), (s * .60, -1.90, 4.6)])
-        for y in (-2.7, 1.2):
-            rod("iron_forged", (s * 1.5, y, 0), (s * 1.5, y, 3.6), .045, 12)
-            kit.box("stone_cut", (.3, .3, .3), (s * 1.5, y, .15), edge=.02)
-    heart((-2.2, -1.9, 2.0), 1.3)
-    kit.box("stone_cut", (.45, .45, 1.45), (-2.2, -1.9, .72), edge=.02)
+    posts((-1.69, 1.69), (-1.90, -.50), (1.5, 2.6, 4.0, 5.3, 6.9), .18, .15, "bronze")
+    hung_heart(0, -2.45, 8.2, 1.6, .52, "bronze")
+    for y in (-1.9, -.5):
+        spire(0, y, 10.55, 1.2)

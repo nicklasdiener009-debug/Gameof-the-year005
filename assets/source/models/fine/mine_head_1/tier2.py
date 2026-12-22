@@ -1,10 +1,7 @@
-"""Level 2 of this machine, on top of the levels before it. See parts/upgrade.py."""
+"""Level 2, drawn onto the grown machine (lifted by 1.2 m above 4.7 m). See parts/upgrade.py."""
 from parts.upgrade import *
 
 
 def make():
-    for s in (-1, 1):
-        braces((s * .60, -1.90, .7), (s * .60, -.50, .7), (s * .60, -.50, 2.3), (s * .60, -1.90, 2.3))
-        braces((s * .60, -1.90, 2.45), (s * .60, -.50, 2.45), (s * .60, -.50, 4.5), (s * .60, -1.90, 4.5))
-    heart((2.2, -1.9, 2.0), 1.3)
-    kit.box("stone_cut", (.45, .45, 1.45), (2.2, -1.9, .72), edge=.02)
+    posts((-1.69, 1.69), (-1.90, -.50), (1.5, 4.0, 5.9), .18, .15, "iron_forged")
+    hung_heart(0, -2.35, 7.0, 1.2, .42)
