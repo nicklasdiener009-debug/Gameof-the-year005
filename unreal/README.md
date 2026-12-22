@@ -29,6 +29,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 | `FFFactory` | Machines, belts and goods |
 | `FFWorld`, `FFWorldEditor` | Land, trees, water |
 | `FFMenus` | Screens and the display during play |
+| `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
 | `FFCombat` | Fighting |
 | `FFTests` | Tests named `FactoryFighter.*` |
 
