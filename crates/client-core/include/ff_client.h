@@ -820,6 +820,14 @@ int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */
 size_t ff_name(FfClient *client, uint32_t list, int32_t number, char *text, size_t size);
 
+/* The copy in hand (FF_SECTION) as text, to keep or to share: cut to `size`. Gives its full
+ * length, 0 when no copy is in hand. */
+size_t ff_blueprint(FfClient *client, char *text, size_t size);
+/* Takes in hand what such a text describes. 1 when it worked. Otherwise the hands stay as they
+ * are: 0 for no blueprint (then `line`, if not NULL, is the bad line from 1, or 0), -1 when it comes
+ * from a newer game, -2 when it is too large, -3 when it holds something this game doesn't know. */
+int32_t ff_hold_blueprint(FfClient *client, const char *text, uint32_t *line);
+
 #ifdef __cplusplus
 }
 #endif

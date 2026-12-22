@@ -8,7 +8,9 @@ use crate::Client;
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
-use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, REACH};
+use ff_hands::{
+    key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
+};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -229,6 +231,21 @@ impl Client {
     /// Takes the last step back, or does it again. False when there is none.
     pub fn undo(&mut self, again: bool) -> bool {
         self.view.hands.work.back(again)
+    }
+
+    /// The copy in hand as text. `None` when there is none in hand.
+    pub fn blueprint(&self) -> Option<String> {
+        match self.view.hands.grip.choice() {
+            Some(Choice::Section(section)) => section.text(&self.view.content),
+            _ => None,
+        }
+    }
+
+    /// Takes in hand what such a text describes. When it can't, the hands stay as they are.
+    pub fn hold_blueprint(&mut self, text: &str) -> Result<(), Unread> {
+        let section = Section::from_text(&self.view.content, text)?;
+        self.hold(Some(Choice::Section(Arc::new(section))));
+        Ok(())
     }
 
     /// Puts what is in hand already away, and takes everything else: for the number keys.
