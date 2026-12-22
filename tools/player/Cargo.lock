@@ -301,6 +301,7 @@ dependencies = [
  "ff-base",
  "ff-building",
  "ff-client-core",
+ "ff-combat",
  "ff-content",
  "ff-factory",
  "ff-net",
