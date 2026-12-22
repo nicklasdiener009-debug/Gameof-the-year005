@@ -18,7 +18,9 @@ NODES = {
     # The normal of a part that turned, still in the axes of the model.
     "turned": {"text": "return N + 2.0 * cross(Q.xyz, cross(Q.xyz, N) + Q.w * N);",
                "in": {"N": "float3", "Q": "float4"}, "out": {}},
-    # A fire that is not fed only smoulders. A good from the fire is orange, then dark red.
+    # A fire that is not fed only smoulders. A good from the fire is orange, then dark red. Its edges and a crust of
+    # scale lose their heat first, and it is no brighter than the picture can show, or it would be one flat yellow.
+    # P: centimetres from the middle of the good. Edge: 1 where its surface has an edge.
     "glow": {"text": """
 if (What > 2.5)
 {
@@ -26,10 +28,25 @@ if (What > 2.5)
 }
 if (What > 1.5)
 {
-    return lerp(float3(0.6, 0.02, 0.0), float3(1.15, 0.26, 0.01), I.x) * I.x * I.x * 3.0;
+    float crust = 0.0;
+    for (int k = 0; k < 2; k++)
+    {
+        float3 x = P * (k == 0 ? 0.16 : 0.45) + 60.0;
+        float3 p = floor(x), f = frac(x);
+        f = f * f * (3.0 - 2.0 * f);
+        for (int i = 0; i < 8; i++)
+        {
+            float3 o = float3(i & 1, (i >> 1) & 1, (i >> 2) & 1), w = lerp(1.0 - f, f, o);
+            float3 q = frac((p + o) * 0.3183099 + 0.1) * 17.0;
+            crust += frac(q.x * q.y * q.z * (q.x + q.y + q.z)) * w.x * w.y * w.z * (k == 0 ? 0.62 : 0.38);
+        }
+    }
+    crust = smoothstep(0.42, 0.72, crust);
+    float heat = saturate(I.x * (1.0 - 0.42 * crust - 0.30 * saturate(Edge)) - 0.10 * (1.0 - I.x) * crust);
+    return lerp(float3(0.55, 0.015, 0.0), float3(1.10, 0.22, 0.015), heat) * heat * heat * 1.9;
 }
 return Sheet * (What > 0.5 ? 0.0 : 3.0) * (I.z > 0.5 ? 0.12 : 1.0) * (0.85 + 0.15 * sin(Time * 9.0 + I.x * 50.0));
-""", "in": {"Sheet": "float3", "I": "float4", "Time": "float", "What": "float"}, "out": {}},
+""", "in": {"Sheet": "float3", "I": "float4", "Time": "float", "What": "float", "P": "float3", "Edge": "float"}, "out": {}},
 }
 
 
