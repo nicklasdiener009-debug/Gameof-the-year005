@@ -23,7 +23,7 @@ pub struct MoveInbox {
 impl MoveInbox {
     /// 100 ms: enough for the wobble of a usual connection.
     pub const MOST_WAITING: usize = 6;
-    /// Half a second. A player whose game runs slow must not fall further back than that.
+    /// Half a second, so that a silent line is not counted for ever.
     pub const MOST_HELD: u32 = 30;
 
     pub fn receive(&mut self, moves: &[Move]) {
@@ -54,6 +54,9 @@ impl MoveInbox {
         // A step was walked already for each one that never came.
         self.held = self.held.saturating_sub(number - self.done - 1);
         self.done = number;
+        // Only movements that are waiting here can be the late ones of held steps. A game
+        // that stood still or runs slow never sends any for them.
+        self.held = self.held.min(self.waiting.len() as u32);
         Some(next)
     }
 
