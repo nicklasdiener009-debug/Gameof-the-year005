@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 5 |
+| Messages | networking and server | `crates/protocol/` | 11 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -25,11 +25,11 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|
 | Movement | Move {right, forward, turn, jump, sprint}, one per step; right and forward from -127 to 127 |
 | Building | Place {kind, position, 0 to 3 quarter turns}, PlaceLine {kind, from, to, path}, Remove, Upgrade, PlaceMany (blueprint) |
-| Machines | SetRecipe, SetSpeed {entity, percent}, SetFilter {entity, exit, filter}, SetSwitch, ResetPin {generator or gearbox}, PlacePart |
+| Machines | SetRecipe, SetSpeed {entity, percent}, SetFilter {entity, exit, filter}, SetSwitch, ResetPin {generator or gearbox}, Upgrade {entity}, PlacePart {machine, item} |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. Remove takes away a cart or a route without carts |
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
-| Combat | Swing {direction}, Block {direction}, Dodge, Equip |
+| Combat | Draw, Sheathe, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone |
 | Trips | Depart {place, items}, Exit |
 | Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
@@ -52,7 +52,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Hit, Blocked, Died. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages

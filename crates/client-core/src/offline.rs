@@ -123,6 +123,17 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetFilter { entity, port, filter })
             }
+            PlayerCommand::Upgrade { entity } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::Upgrade { entity })
+            }
+            PlayerCommand::PlacePart { machine, item } => {
+                let (site, entity) = one(view, machine)?;
+                if self.factory.key_part(&view.content, entity) != Some(item) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                (site, SiteChange::KeyPart { entity, inside: true })
+            }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
                 return Ok(());
@@ -150,11 +161,14 @@ impl Offline {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Nor is there anybody to fight.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}

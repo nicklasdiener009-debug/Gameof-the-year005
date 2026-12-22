@@ -114,6 +114,7 @@ mod tests {
             (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
             (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
             (PlayerCommand::UseHomingStone {}, &[19]),
+            (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -151,9 +152,24 @@ mod tests {
                 &[2, 4, 3, 2, 1, 4, 3],
             ),
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
+            (PlayerCommand::Draw {}, &[36]),
+            (PlayerCommand::Sheathe {}, &[37]),
+            (
+                PlayerCommand::Fight {
+                    seen: 300,
+                    yaw: -70_000,
+                    pitch: 100,
+                    turn: 300,
+                    reach: -1,
+                    buttons: 3,
+                    right: Axis::new(-1),
+                    forward: Axis::new(127),
+                },
+                &[38, 172, 2, 223, 197, 8, 200, 1, 172, 2, 1, 3, 1, 254, 1],
+            ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 34)]);
+        tags_with::<PlayerCommand>(18, &[(19, 38)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -228,6 +244,7 @@ mod tests {
     #[test]
     fn golden_events() {
         let (entity, site, by) = (EntityId(300), SiteId(2), PlayerId(4));
+        let (who, pos) = (PlayerId(5), Pos::new(1, -1, 2));
         golden(vec![
             (Event::Joined { player: by, name: "Al".into(), team: TeamId(1) }, &[1, 4, 2, 65, 108, 1]),
             (Event::Left { player: by }, &[2, 4]),
@@ -245,8 +262,14 @@ mod tests {
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
             (Event::WallStands { structure: entity }, &[44, 172, 2]),
             (Event::InSack { item: ItemId(3), amount: 4, room: 300 }, &[45, 3, 4, 172, 2]),
+            (Event::Struck { by, who, part: 6, damage: 300, pos }, &[50, 4, 5, 6, 172, 2, 2, 1, 4]),
+            (Event::Blocked { by, who, parry: true, pos }, &[51, 4, 5, 1, 2, 1, 4]),
+            (Event::Clashed { by, pos }, &[52, 4, 2, 1, 4]),
+            (Event::Fell { who, by }, &[53, 5, 4]),
+            (Event::GotUp { who }, &[54, 5]),
+            (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -307,8 +330,10 @@ mod tests {
                 },
                 &[14, 172, 2, 1, 3, 2, 2, 7],
             ),
+            (SiteChange::Upgrade { entity }, &[15, 172, 2]),
+            (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
         ]);
-        tags::<SiteChange>(14);
+        tags::<SiteChange>(16);
         tags::<Filter>(5);
     }
 

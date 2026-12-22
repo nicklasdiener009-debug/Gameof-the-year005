@@ -253,7 +253,32 @@ impl Client {
         if on_routes && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.view.can(command)
+        let cost = self.view.can(command)?;
+        match *command {
+            PlayerCommand::Upgrade { entity } => self.price_of_next_tier(entity),
+            PlayerCommand::PlacePart { machine, item } => {
+                let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
+                let fits = view.part_missing && view.key_part == Some(item);
+                fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
+            }
+            _ => Ok(cost),
+        }
+    }
+
+    fn price_of_next_tier(&self, entity: EntityId) -> Result<Amounts, Refusal> {
+        let content = &self.view.content;
+        let (factory, _) = self.factory(entity).ok_or(Refusal::NoSuchThing {})?;
+        let next = factory.next_tier(content, entity).ok_or(Refusal::NotPossibleHere {})?;
+        if factory.view(content, entity).is_some_and(|v| v.part_missing) {
+            return Err(Refusal::NotEnoughItems {});
+        }
+        // Without unlocks nothing is locked, as on the made-up land.
+        let order = |stage| content.stage(stage).map_or(0, |s| s.order);
+        if self.view.unlocks.is_some() && order(next.stage) > order(self.view.progress.stage) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        next.build_cost.iter().try_for_each(|(item, n)| self.view.hold(*item, *n))?;
+        Ok(next.build_cost.clone())
     }
 
     /// Coins, stage, deliveries and what the market offers.

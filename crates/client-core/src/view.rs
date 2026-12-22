@@ -572,7 +572,7 @@ impl View {
         Ok(Some(Deposit { item, purity_pct: ore.purity_pct }))
     }
 
-    fn hold(&self, item: ItemId, amount: u32) -> Result<(), Refusal> {
+    pub(crate) fn hold(&self, item: ItemId, amount: u32) -> Result<(), Refusal> {
         (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 
@@ -695,8 +695,13 @@ impl View {
             | PlayerCommand::SetSpeed { entity, .. }
             | PlayerCommand::ResetPin { entity }
             | PlayerCommand::SetFilter { entity, .. }
-            | PlayerCommand::Take { entity, .. } => {
+            | PlayerCommand::Take { entity, .. }
+            | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;
+            }
+            PlayerCommand::PlacePart { machine, item } => {
+                self.touch(*machine, HAND_REACH_MM)?;
+                self.hold(*item, 1)?;
             }
             PlayerCommand::SetDoor { entity, shut } => {
                 self.touch(*entity, HAND_REACH_MM)?;
@@ -727,11 +732,14 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Swords come with a step of their own.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }

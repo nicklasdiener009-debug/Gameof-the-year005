@@ -21,6 +21,8 @@ struct Seen {
     full_belts: u64,
     states: BTreeSet<String>,
     speeds: BTreeSet<u8>,
+    /// The tier of machines at work, and whether the key part was missing.
+    grades: BTreeSet<(u8, bool)>,
     refused: u64,
     parked: u64,
     old_runs: u64,
@@ -59,6 +61,9 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.speeds.insert(v.speed);
+            if v.progress.is_some() {
+                seen.grades.insert((v.tier, v.part_missing));
+            }
             seen.states.insert(format!("{:?}", v.state));
             let liquid = |i: &Stack| m.c.item(i.item).unwrap().form == Form::Liquid;
             seen.tanks += u64::from(v.state == State::Rests && v.inside.iter().any(liquid));
@@ -78,9 +83,9 @@ fn equals_the_slow_reference() {
     let mut updates = [rebalanced(&c, &mut rng), rebalanced(&c, &mut rng)];
     // The second one slows down what is too fast now.
     updates[1].balance.insert("speed_pct_without_parts".into(), 120);
-    // In game 1 the few machines are torn down before they have made anything. The last one
+    // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
-    for seed in (0..17).filter(|seed| *seed != 1).chain([102]) {
+    for seed in (1..18).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
@@ -153,6 +158,7 @@ fn equals_the_slow_reference() {
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
     assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
     assert!(seen.speeds.len() > 12, "{:?}", seen.speeds);
+    assert!(seen.grades.len() > 4, "{:?}", seen.grades);
     assert!(seen.refused > 1000 && seen.parked > 100 && seen.old_runs > 5);
 }
 

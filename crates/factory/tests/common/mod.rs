@@ -66,16 +66,27 @@ pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
         .map(MachineId)
         .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Crafter)
         .collect();
+    // The pipe works that every made factory starts with stay buildable.
+    let vat = c.find_machine("boiling_vat").unwrap();
     for r in &mut new.recipes {
+        let needed = r.id == "coke" || r.machines.contains(&vat);
         let list = if rng.below(2) == 0 { &mut r.inputs } else { &mut r.outputs };
         let other = solid[rng.below(solid.len() as u64) as usize];
         match rng.below(12) {
             0..=3 => list.iter_mut().for_each(|a| a.1 = 1 + rng.below(6) as u32),
             4 if list.iter().all(|a| a.0 != other) => list[0].0 = other,
             5 if list.iter().all(|a| a.0 != other) => list.push((other, 2)),
-            6 => r.machines = vec![crafters[rng.below(crafters.len() as u64) as usize]],
+            6 if !needed => r.machines = vec![crafters[rng.below(crafters.len() as u64) as usize]],
             7 => r.ticks = 1 + rng.below(u64::from(r.ticks) * 2) as u32,
             8 => r.power_w = Some(rng.below(30_000) as u32),
+            _ => {}
+        }
+    }
+    for m in &mut new.machines {
+        match rng.below(6) {
+            0 => m.tiers.truncate(1),
+            1 => m.tiers.iter_mut().for_each(|t| t.speed_pct += 7),
+            2 => m.tiers.iter_mut().for_each(|t| t.key_part = None),
             _ => {}
         }
     }
@@ -108,7 +119,7 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
     let (kind, amount) = (TransportId(n(40) as u16), n(100) as u32);
     let item = ItemId(n(200) as u16);
     let team = TeamId(n(3) as u16);
-    match n(14) {
+    match n(16) {
         0 => SiteChange::AddMachine {
             entity,
             kind: MachineId(n(50) as u16),
@@ -133,6 +144,8 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
                 many => Filter::Items { items: (0..many.min(50)).map(|_| ItemId(n(200) as u16)).collect() },
             },
         },
+        13 => SiteChange::Upgrade { entity },
+        14 => SiteChange::KeyPart { entity, inside: n(2) == 0 },
         10 => SiteChange::Online { team: TeamId(n(4) as u16), online: n(2) == 0 },
         12 => SiteChange::AddPipe { entity, kind, from: a, to: b },
         _ => SiteChange::Put { entity, item, amount },
@@ -383,7 +396,7 @@ impl<'a> Maker<'a> {
         if self.pipes() && self.rng.below(60) == 0 {
             return self.add_pipe(f);
         }
-        Some(match self.rng.below(35) {
+        Some(match self.rng.below(38) {
             0 => self.add_machine(),
             1 | 2 => self.add_belt(f)?,
             3 | 4 => self.add_shaft(f)?,
@@ -396,6 +409,8 @@ impl<'a> Maker<'a> {
                 entity,
                 speed: self.pick(&[1, 25, 33, 37, 50, 77, 100, 100, 101, 133, 150, 199, 250])?,
             },
+            35 => SiteChange::Upgrade { entity },
+            36 | 37 => SiteChange::KeyPart { entity, inside: self.rng.below(3) > 0 },
             12..=15 => {
                 let s = self.pick(&inside)?;
                 SiteChange::Take {
