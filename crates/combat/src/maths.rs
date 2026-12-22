@@ -52,7 +52,7 @@ pub fn hyp(a: i64, b: i64) -> i64 {
     ((a * a + b * b) as u64).isqrt() as i64
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct V3 {
     pub x: i64,
     pub y: i64,

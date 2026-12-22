@@ -50,6 +50,11 @@ pub enum Note {
     Gone {
         entity: EntityId,
     },
+    /// A door or gate has moved. New ones are open.
+    Door {
+        entity: EntityId,
+        shut: bool,
+    },
     /// The wish with this number was carried out.
     Done {
         number: u32,
@@ -267,6 +272,22 @@ impl View {
         }
     }
 
+    pub fn set_door(&mut self, entity: EntityId, shut: bool) {
+        if self.building.set_door(entity, shut) {
+            self.notes.push(Note::Door { entity, shut });
+        }
+    }
+
+    /// What nothing may be built into, as far as it is known here: everybody's body, and horses
+    /// and hand carts of the own team or with a rider.
+    fn bodies(&self) -> Vec<Box3> {
+        let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
+        let others = self.others.iter().map(feet);
+        let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
+        let vehicles = self.vehicles.iter().filter(ours).map(|v| ff_animals::body(v.pos));
+        others.chain([self.walker.pos]).map(ff_players::body).chain(vehicles).collect()
+    }
+
     pub fn count(&self, item: ItemId) -> u32 {
         self.slots.iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum()
     }
@@ -330,11 +351,7 @@ impl View {
                     BuildKind::Junction { id } | BuildKind::Vehicle { id } => u.transports.contains(id),
                     BuildKind::Structure { id } => u.structures.contains(id),
                 })?;
-                let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
-                let mut bodies: Vec<Box3> = self.others.iter().map(|o| ff_players::body(feet(o))).collect();
-                bodies.push(ff_players::body(self.walker.pos));
-                let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
-                bodies.extend(self.vehicles.iter().filter(ours).map(|v| ff_animals::body(v.pos)));
+                let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
@@ -627,6 +644,10 @@ impl View {
             }
             PlayerCommand::SetSwitch { entity, .. } | PlayerCommand::Take { entity, .. } => {
                 self.touch(*entity, HAND_REACH_MM)?;
+            }
+            PlayerCommand::SetDoor { entity, shut } => {
+                self.touch(*entity, HAND_REACH_MM)?;
+                self.building.may_set_door(*entity, *shut, &self.bodies())?;
             }
             PlayerCommand::Buy { market, .. } => {
                 self.touch(*market, HAND_REACH_MM)?;

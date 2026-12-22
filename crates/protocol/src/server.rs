@@ -57,6 +57,9 @@ messages! {
         13 SiteLeft { site: SiteId } Reliable 8;
         /// How the own team is doing, whenever that changes.
         14 Team { news: TeamNews } Reliable 32 * 1024;
+        /// Whether doors and gates are shut now: all that came into sight, right after
+        /// `Buildings`, and those that have moved.
+        15 Doors { list: Vec<(EntityId, bool)> } Reliable LIST_BYTES;
         /// The answer to `Ask`. Strangers can ask, too, so it holds no names of players. `teams`
         /// are those that were founded, at most `MOST_TEAMS_TOLD`.
         16 World { name: String, teams: Vec<TeamCount> } Reliable 512;
@@ -323,6 +326,10 @@ impl ServerMessage {
             .chain(new.map(|placed| Self::Buildings { placed, removed: Vec::new() }))
     }
 
+    pub fn doors(list: Vec<(EntityId, bool)>) -> impl Iterator<Item = Self> {
+        split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Doors { list })
+    }
+
     /// Always at least one, because of the own body.
     pub fn bodies(step: u64, your_move: u32, you: OwnBody, list: Vec<Body>) -> impl Iterator<Item = Self> {
         let mut pieces = split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
@@ -408,6 +415,7 @@ impl ServerMessage {
                 list.len() <= MOST_ENTRIES
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME_BYTES))
             }
+            Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let lists = [news.delivery.len(), news.begun.len(), news.offers.len()];

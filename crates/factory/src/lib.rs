@@ -18,13 +18,17 @@
 //!   the recipe, and everything inside is parked: it waits for a player and hinders nothing.
 //!   A run goes on with what it took. A belt keeps the speed it was built with.
 //!
-//! Not there yet, and refused: pipes, liquids, carts, sorters, mergers with a priority,
+//! - Liquids count in litres and never leave a machine by hand. How pipes work is in
+//!   `pipes.rs`. Whoever takes down a machine or changes its recipe loses the liquid in it.
+//!
+//! Not there yet, and refused: gases, pumps, pipes that branch, carts, sorters, mergers with a priority,
 //! machines with a second supply. Power storage does nothing, and shafts have no limit.
 
 mod belt;
 mod clock;
 mod look;
 mod node;
+mod pipes;
 mod power;
 mod site;
 mod slab;
@@ -76,6 +80,14 @@ pub struct BeltView {
     pub items: Vec<(ItemId, u32, u32)>,
 }
 
+/// What went through all pipes that hang together in the last second, to draw it. Unknown
+/// (`None`) right after loading or building.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PipeView {
+    pub item: ItemId,
+    pub litres: u32,
+}
+
 #[derive(Clone)]
 pub struct Factory {
     sites: Vec<Site>,
@@ -96,6 +108,7 @@ impl Factory {
             | SiteChange::AddJunction { entity, .. }
             | SiteChange::AddBelt { entity, .. }
             | SiteChange::AddShaft { entity, .. }
+            | SiteChange::AddPipe { entity, .. }
                 if self.site_of(*entity).is_some() =>
             {
                 Err(Refusal::Invalid {})
@@ -118,7 +131,7 @@ impl Factory {
     pub fn change(&mut self, content: &Content, site: SiteId, change: &SiteChange) -> Result<Vec<Stack>, Refusal> {
         let plan = self.plan(content, site, change)?;
         self.totals.take();
-        Ok(self.sites[usize::from(site.0)].apply(plan))
+        Ok(self.sites[usize::from(site.0)].apply(content, plan))
     }
 
     /// Computes one tick (50 ms) of every site.
@@ -155,8 +168,11 @@ impl Factory {
 
     /// What `Remove` or a new recipe would hand back right now: everything inside, the
     /// inputs of the run being worked on included. One entry per item, in rising order.
-    pub fn contents(&self, _content: &Content, entity: EntityId) -> Vec<Stack> {
-        self.site_of(entity).map_or(vec![], |s| s.stacks(entity, true))
+    /// Liquids are lost and not in it.
+    pub fn contents(&self, content: &Content, entity: EntityId) -> Vec<Stack> {
+        let mut all = self.site_of(entity).map_or(vec![], |s| s.stacks(entity, true));
+        all.retain(|s| site::is_solid(content, s.item));
+        all
     }
 
     /// Items on a belt from its end to its start: item, and ticks travelled so far.
@@ -175,6 +191,13 @@ impl Factory {
         let (belt, now) = (&site.floor.belts[*at], site.floor.clock.now);
         let items = belt.items(now).zip(belt.items(now + 1)).map(|((item, a), (_, b))| (item, a, b)).collect();
         Some(BeltView { travel: belt.travel, items })
+    }
+
+    pub fn pipe_view(&self, entity: EntityId) -> Option<PipeView> {
+        let site = self.site_of(entity)?;
+        let Built::Pipe { from, .. } = site.built.get(&entity)? else { return None };
+        let (item, litres) = site.main_of(*from)?.moved?;
+        Some(PipeView { item, litres })
     }
 
     /// Is something connected to this port?
