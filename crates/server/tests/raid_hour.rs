@@ -3,8 +3,10 @@
 mod common;
 
 use common::*;
-use ff_api::{PlayerCommand, Refusal, TeamId};
+use ff_api::*;
+use ff_base::Pos;
 use ff_server::Options;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const HOUR: u32 = 500_000;
@@ -42,4 +44,95 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     let ada = s.join("Ada", 0);
     assert_eq!(s.attempt(ada, sign_up), Err(Refusal::Busy {}));
     s.act(ada, PlayerCommand::CancelSignUp {});
+}
+
+/// Milliseconds since 1970, as the test wants them.
+static NOW: AtomicU64 = AtomicU64::new(0);
+fn set_by_hand() -> Duration {
+    Duration::from_millis(NOW.load(Ordering::Relaxed))
+}
+/// Like `Stage::until`, while the clock goes on with the world.
+fn until(s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
+    for _ in 0..60 * 120 {
+        if so(s) {
+            return;
+        }
+        NOW.fetch_add(STEP_US / 1000 + 1, Ordering::Relaxed);
+        s.frame();
+    }
+    panic!("no {what} within two minutes");
+}
+fn structure(s: &Stage, who: usize, id: &str, x: i32, z: i32) -> PlayerCommand {
+    let id = s.content.find_structure(id).unwrap();
+    let pos = Pos::new(x, s.players[who].client.me().pos.y, z);
+    PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: QuarterTurn::default() }
+}
+
+/// Without a lobby the server lets the teams of its world raid each other. A broken wall and
+/// a broken door are the same to the server and to everybody who looks on.
+#[test]
+fn a_raid_inside_the_world() {
+    let mut content = easy_content();
+    for (id, value) in [
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("raid_sign_up_closes_seconds", 5),
+        ("raid_length_seconds", 90),
+        ("raid_present_seconds", 30),
+        ("raid_ram_health_1", 400),
+    ] {
+        content.balance.insert(id.into(), value);
+    }
+    let mut s = Stage::with("raid-here", FAST, content);
+    s.server.take();
+    let hour = u64::from(HOUR) * 3_600_000;
+    NOW.store(hour - 60_000, Ordering::Relaxed);
+    s.start(Options { clock: set_by_hand, ..open() });
+    let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
+    let world = |s: &Stage| s.server().game().world.raids().next_hour().is_some();
+    until(&mut s, "hour ahead", world);
+    s.conjure(ada, &["plank", "peg", "iron_bar"]);
+    let at = s.players[ada].client.me().pos;
+    let wall = structure(&s, ada, "timber_wall", at.x + 2000, at.z + 3000);
+    let wall = s.build(ada, wall);
+    let door = structure(&s, ada, "timber_door", at.x + 2000, at.z - 3000);
+    let door = s.build(ada, door);
+    s.act(ada, PlayerCommand::SetDoor { entity: door, shut: true });
+    [ada, eve].into_iter().for_each(|p| s.act(p, PlayerCommand::SignUp { hour: HOUR }));
+
+    until(&mut s, "raid", |s| s.server().game().world.raids().is_raided(TeamId(0)));
+    s.players[eve].client.send(walk(-127, 0));
+    until(&mut s, "way there", |s| s.players[eve].client.me().pos.x < at.x + 2000);
+    s.players[eve].client.send(walk(0, 0));
+    until(&mut s, "a raider", |s| s.server().game().world.raids().visitors().count() == 1);
+
+    let inside = |s: &Stage, who: Option<usize>| {
+        let building = match who {
+            Some(who) => s.players[who].client.building(),
+            None => s.server().game().world.building(),
+        };
+        let mut all = vec![];
+        let area = Box3::standing(Pos::new(at.x + 2000, at.y, at.z), Pos::new(9000, 6000, 9000), 0);
+        building.solids(&area, &mut |b: &Box3| all.push(*b));
+        all.sort_unstable_by_key(|b| (b.low.x, b.low.y, b.low.z));
+        all
+    };
+    let whole = inside(&s, None);
+    assert_eq!((inside(&s, Some(ada)), whole.len()), (whole.clone(), 5));
+    for (thing, left) in [(wall, 4), (door, 3)] {
+        while !s.server().game().world.raids().is_broken(thing) {
+            s.act(eve, PlayerCommand::Damage { structure: thing });
+            let next = NOW.load(Ordering::Relaxed) + 1100;
+            until(&mut s, "next blow", |_| NOW.load(Ordering::Relaxed) >= next);
+        }
+        let now = inside(&s, None);
+        assert_eq!(now.len(), left);
+        assert_eq!([inside(&s, Some(ada)), inside(&s, Some(eve))], [now.clone(), now]);
+    }
+    assert_eq!(s.attempt(ada, PlayerCommand::SetDoor { entity: door, shut: true }), Err(Refusal::NotPossibleHere {}));
+    until(&mut s, "end", |s| !s.server().game().world.raids().is_raided(TeamId(0)));
+    until(&mut s, "wall that stands", |s| inside(s, None) == whole);
+    s.run(30);
+    assert_eq!(inside(&s, Some(ada)), whole);
+    assert!(s.players[eve].client.me().pos.x > 0, "who stays too long is sent home");
 }
