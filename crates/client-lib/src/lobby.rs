@@ -34,14 +34,21 @@ struct Home {
     /// The player was in it.
     played: bool,
     stop: Stop,
-    /// Its address, once it listens, and whether the last minutes may have changed.
-    ready: Receiver<(String, bool)>,
+    /// Its address, once it listens, and a word for the player about how it opened.
+    ready: Receiver<(String, Option<&'static str>)>,
     thread: Option<JoinHandle<Result<(), String>>>,
 }
 
 impl Home {
-    /// `before` is the same world, still being saved.
-    fn start(folder: PathBuf, content: Arc<Content>, land: Arc<Map>, world: &World, before: Option<Self>) -> Self {
+    /// `before` is the same world, still being saved. `mend`: the player goes back to its last good moment.
+    fn start(
+        folder: PathBuf,
+        content: Arc<Content>,
+        land: Arc<Map>,
+        world: &World,
+        before: Option<Self>,
+        mend: bool,
+    ) -> Self {
         let stop = Stop::default();
         let (tell, ready) = channel();
         let (theirs, world) = (stop.clone(), world.clone());
@@ -49,16 +56,17 @@ impl Home {
         let work = move || {
             drop(before);
             let new = !ff_save::has_world(&folder);
-            let open = |anyway: bool| open_at_a_port(&folder, &content, &land, &world, new, anyway);
-            let (server, changed) = match open(false) {
+            let open = |how: How| open_at_a_port(&folder, &content, &land, &world, new, how);
+            let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
+            let (server, remark) = match open(How::Strict) {
                 // After a crash the log is played again. When the game was updated in between, that
                 // goes a little differently, which nobody at home can judge. The new rules check
                 // every command of it, so the world is a good one. The old one is kept beside it.
                 Err(why) if !new => {
                     let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
-                    match open(true) {
+                    match open(second) {
                         Ok(server) => {
-                            (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, true)
+                            (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, Some(word))
                         }
                         // Then it was something else.
                         Err(_) => {
@@ -67,10 +75,10 @@ impl Home {
                         }
                     }
                 }
-                done => (done?, false),
+                done => (done?, None),
             };
             // Nobody waits any more: then it stops at once.
-            let _ = tell.send((server.invitation(), changed));
+            let _ = tell.send((server.invitation(), remark));
             run(server, Speed::Real, None, &theirs, None)
         };
         let thread = std::thread::Builder::new().name("own world".into()).spawn(work);
@@ -108,7 +116,18 @@ fn ended(text: &str) -> Value {
     json!({"state": "ended", "text": text})
 }
 
-/// Opens our own world, or makes it when it is `new`. `anyway`: also after an update of the game.
+/// How a world is opened after a crash.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// Only if everything comes out as it was.
+    Strict,
+    /// By the rules of the game as it is now.
+    Updated,
+    /// As far as it is whole. The rest is given up.
+    Mend,
+}
+
+/// Opens our own world, or makes it when it is `new`.
 /// Tries another port when another program was faster.
 fn open_at_a_port(
     folder: &Path,
@@ -116,7 +135,7 @@ fn open_at_a_port(
     land: &Arc<Map>,
     world: &World,
     new: bool,
-    anyway: bool,
+    how: How,
 ) -> Result<Server, String> {
     // Who plays alone can't be found in the network, and their system has nothing to ask them.
     let ip = if world.friends { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
@@ -130,8 +149,9 @@ fn open_at_a_port(
             name: world.name.clone(),
             one_team: !world.open,
             owner: Some(ff_base::hash32(world.token.as_bytes())),
-            accept_other_build: anyway,
-            accept_difference: anyway,
+            accept_other_build: how != How::Strict,
+            accept_difference: how != How::Strict,
+            recover_to: (how == How::Mend).then_some(u64::MAX),
             ..Options::default()
         };
         match Server::open(folder, content.clone(), land.clone(), options) {
@@ -266,6 +286,8 @@ pub struct Lobby {
     start: Start,
     /// Where we are going or are.
     world: Option<u64>,
+    /// The player chose to go back to the last good moment of a damaged one.
+    mending: bool,
     home: Option<Home>,
     /// Being saved and stopped.
     old: Vec<Home>,
@@ -296,6 +318,7 @@ impl Lobby {
             screens,
             start,
             world: None,
+            mending: false,
             home: None,
             old: vec![],
             client: None,
@@ -317,14 +340,19 @@ impl Lobby {
         self.start.book.worlds.iter_mut().find(|w| w.id == id)
     }
 
+    /// The folder of a world of our own.
+    fn place(&self, world: u64) -> PathBuf {
+        self.folder.join(WORLDS).join(world.to_string())
+    }
+
     fn enter(&mut self, enter: &Enter) {
         self.leave();
         self.world = Some(enter.world);
         let Some(world) = self.entered().cloned() else { return };
         if world.mine {
-            let folder = self.folder.join(WORLDS).join(world.id.to_string());
+            let (folder, mend) = (self.place(world.id), self.mending);
             let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
-            self.home = Some(Home::start(folder, self.content.clone(), self.land.clone(), &world, before));
+            self.home = Some(Home::start(folder, self.content.clone(), self.land.clone(), &world, before, mend));
         } else {
             let new = Invitation { address: world.address.clone(), code: world.code.clone() };
             let Invitation { address, code } = world.offered.clone().unwrap_or(new);
@@ -374,11 +402,15 @@ impl Lobby {
         self.look_after_old_ones();
         let ready = self.home.as_ref().map(|home| home.ready.try_recv());
         match ready {
-            Some(Ok((address, changed))) => self.at_home(&address, changed),
+            Some(Ok((address, remark))) => self.at_home(&address, remark),
             // On the way in it is the reason; later `problem` tells.
             Some(Err(TryRecvError::Disconnected)) if !self.inside => {
                 if let Some(why) = self.home.as_mut().and_then(Home::ended) {
-                    self.end(ended(&why));
+                    // Going back is the player's choice. Whoever tried it already is told what is wrong.
+                    let mut link = ended(&why);
+                    link["mend"] =
+                        json!(!self.mending && self.world.is_some_and(|id| ff_save::has_world(&self.place(id))));
+                    self.end(link);
                 }
             }
             _ => {}
@@ -425,7 +457,7 @@ impl Lobby {
     }
 
     /// Our own world listens at `ip:port#fingerprint`.
-    fn at_home(&mut self, address: &str, changed: bool) {
+    fn at_home(&mut self, address: &str, remark: Option<&'static str>) {
         let Some((place, print)) = address.split_once('#') else { return };
         let port = place.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).unwrap_or(0);
         let Some(world) = self.entered() else { return };
@@ -434,8 +466,8 @@ impl Lobby {
         self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
         if let Some(client) = &mut self.client {
             client.found_at(if world.friends { format!("{}:{port}#{print}", own_address()) } else { String::new() });
-            if changed {
-                client.remark("updated");
+            if let Some(word) = remark {
+                client.remark(word);
             }
         }
     }
@@ -453,6 +485,7 @@ impl Lobby {
             _ => return json!(self.start.link),
         };
         let world = self.start.book.worlds.iter().find(|w| Some(w.id) == self.world);
+        link["world"] = json!(self.world);
         link["name"] = json!(world.map_or("", |w| w.name.as_str()));
         link
     }
@@ -476,6 +509,7 @@ impl Door for Lobby {
             // A world that isn't in the book would be lost, and so would who we are in it.
             self.keep()?;
             if let Some(enter) = enter {
+                self.mending = wish["mend"] == true;
                 self.enter(&enter);
             }
             Ok(())

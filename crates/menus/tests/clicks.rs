@@ -524,6 +524,23 @@ fn an_invitation_brings_the_player_to_friends() {
 }
 
 #[test]
+fn a_damaged_world_goes_back_only_when_asked() {
+    let mut p = at_the_start(true);
+    let link = json!({"state": "ended", "text": "7.log is damaged.", "world": 1, "mend": true});
+    p.door.0.start.link = serde_json::from_value(link.clone()).unwrap();
+    p.wait(0.3);
+    p.click("Back");
+    assert_eq!(p.door.0.start.link.state, "");
+    p.door.0.start.link = serde_json::from_value(link).unwrap();
+    p.wait(0.3);
+    p.click("Rescue the world");
+    assert_eq!(p.door.0.start.link.name, "Copper Valley");
+    // Nobody else's world offers that.
+    p.line("ended", false, "closed");
+    assert!(p.menus.place_of("Rescue the world").is_none());
+}
+
+#[test]
 fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     let mut p = at_the_start(true);
     p.click("Play on");

@@ -131,6 +131,10 @@ pub struct Link {
     pub text: String,
     /// The world, for a person.
     pub name: String,
+    /// Its number in the list.
+    pub world: u64,
+    /// It is our own and damaged, and the player may go back to its last good moment.
+    pub mend: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

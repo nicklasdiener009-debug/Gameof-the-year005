@@ -4,6 +4,7 @@
 mod common;
 
 use common::Folder;
+use ff_api::{Axis, PlayerCommand};
 use ff_client_core::{Client, State};
 use ff_game::{Known, Lobby};
 use ff_menus::{Door, Menus, Screen};
@@ -386,4 +387,69 @@ fn a_world_opens_after_a_crash_and_an_update() {
     ada.send(play);
     until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
     assert_eq!(ada.game.as_mut().unwrap().take_remark(), None);
+}
+
+#[test]
+fn a_damaged_world_goes_back_to_its_last_good_moment() {
+    let folder = Folder::new("lobby-mend");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+    let world = folder.0.join("Ada/worlds/1");
+    let crashed = folder.0.join("crashed");
+    // Damage at the very end is taken for a crash while writing, so more has to follow.
+    let length = || std::fs::metadata(world.join("0000000001.log")).unwrap().len();
+    let first = length();
+    for forward in [100, 50, 0] {
+        let before = length();
+        let (right, forward) = (Axis::new(0), Axis::new(forward));
+        ada.game.as_mut().unwrap().send(PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false });
+        until(&mut [&mut ada], "it is in the log", |_| length() > before);
+    }
+    copy(&world, &crashed);
+    ada.leave();
+    drop(ada);
+    // Ada had come in, and after that a few bytes went bad on the disk.
+    let log = crashed.join("0000000001.log");
+    let mut bytes = std::fs::read(&log).unwrap();
+    let middle = usize::try_from(first).unwrap() - 1;
+    bytes[middle] ^= 0xff;
+    std::fs::write(&log, &bytes).unwrap();
+    copy(&crashed, &world);
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    let link = ada.link();
+    assert_eq!((&link["mend"], &link["world"], &link["before"]), (&json!(true), &json!(1), &Value::Null));
+    assert!(link["text"].as_str().unwrap().contains("damaged"), "{link}");
+    assert!(!folder.0.join("Ada/worlds/1.before").exists());
+    assert_eq!(std::fs::read(world.join("0000000001.log")).unwrap(), bytes, "nothing happens by itself");
+
+    ada.send(json!({"do": "play_world", "world": 1, "mend": true}));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("mended"));
+    assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before/0000000001.log")).unwrap(), bytes);
+}
+
+/// Where nothing is left to go back to, it says so and doesn't offer it again.
+#[test]
+fn a_world_beyond_help_is_not_offered_twice() {
+    let folder = Folder::new("lobby-gone");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    let world = folder.0.join("Ada/worlds/1");
+    for file in std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+        std::fs::write(file, b"nothing").unwrap();
+    }
+    for (mend, offered) in [(false, true), (true, false)] {
+        ada.send(json!({"do": "play_world", "world": 1, "mend": mend}));
+        until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+        assert_eq!(ada.link()["mend"], offered);
+    }
+    assert!(!folder.0.join("Ada/worlds/1.before").exists() && !folder.0.join("Ada/worlds/1.new").exists());
 }
