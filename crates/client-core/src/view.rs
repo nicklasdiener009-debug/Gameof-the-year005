@@ -642,8 +642,17 @@ impl View {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
-            PlayerCommand::SetSwitch { entity, .. } | PlayerCommand::Take { entity, .. } => {
+            PlayerCommand::SetSwitch { entity, .. }
+            | PlayerCommand::SetSpeed { entity, .. }
+            | PlayerCommand::ResetPin { entity }
+            | PlayerCommand::SetFilter { entity, .. }
+            | PlayerCommand::Take { entity, .. }
+            | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;
+            }
+            PlayerCommand::PlacePart { machine, item } => {
+                self.touch(*machine, HAND_REACH_MM)?;
+                self.hold(*item, 1)?;
             }
             PlayerCommand::SetDoor { entity, shut } => {
                 self.touch(*entity, HAND_REACH_MM)?;
@@ -674,7 +683,6 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }

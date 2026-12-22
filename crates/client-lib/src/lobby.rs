@@ -57,7 +57,9 @@ impl Home {
                 Err(why) if !new => {
                     let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
                     match open(true) {
-                        Ok(server) => (keep_copy(&folder, &copy).map(|()| server).map_err(|e| e.to_string())?, true),
+                        Ok(server) => {
+                            (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, true)
+                        }
                         // Then it was something else.
                         Err(_) => {
                             let _ = fs::remove_dir_all(&copy);
@@ -157,8 +159,10 @@ fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
     Ok(copy)
 }
 
-/// As `worlds/7.before`, in the place of the one of last time.
-fn keep_copy(folder: &Path, copy: &Path) -> std::io::Result<()> {
+/// As `worlds/7.before`, in the place of the one of last time. Why it was needed stands beside the
+/// world: with the same build it is a fault of ours, not an update.
+fn keep_copy(folder: &Path, copy: &Path, why: &str) -> std::io::Result<()> {
+    fs::write(copy.join("why.txt"), why)?;
     let before = folder.with_extension("before");
     remove_folder(&before)?;
     fs::rename(copy, before)

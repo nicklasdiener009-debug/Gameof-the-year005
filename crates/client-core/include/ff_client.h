@@ -81,11 +81,26 @@ enum {
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
+    FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
+    FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
+    FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
+    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
-    FF_SET_DOOR = 34     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
+    FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
+    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
+};
+
+/* What an exit of a sorter lets through. */
+enum {
+    FF_LETS_NOTHING = 1,
+    FF_LETS_ANYTHING = 2,
+    FF_LETS_ITEMS = 3,   /* the named ones: at least one, at most FfSettings.most_items */
+    FF_LETS_UNNAMED = 4, /* what no exit of the sorter names */
+    FF_LETS_OVERFLOW = 5 /* what no other exit has room for */
 };
 
 /* One stop of a horse cart's round. */
@@ -115,6 +130,8 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
+    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    size_t item_count;
 } FfWish;
 
 /* Answers of ff_can and ff_machine, FfNote.why and FfLook.why. */
@@ -321,7 +338,12 @@ typedef struct FfFrame {
 /* What a machine is doing, or the first thing that keeps it from working. */
 enum {
     FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
-    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
+    FF_SLOWED = 7, /* works with `power` percent of what it needs: a warning that the pin will break */
+    /* The shaft network was overloaded. All of it stands still until somebody puts its safety
+     * pin back: FF_RESET_PIN at any of its generators or gearboxes, which say this too. */
+    FF_PIN_BROKEN = 8,
+    FF_NO_EXIT = 9 /* something has arrived at a sorter that none of its exits is for */
 };
 
 /* A machine, chest, splitter, merger or gearbox. */
@@ -335,7 +357,8 @@ typedef struct FfNearMachine {
 } FfNearMachine;
 
 /* Goods that lie behind an opening: an ingredient, fuel or product. Several can share an
- * opening. A chest shows at each exit what leaves next. */
+ * opening. A chest shows at each exit what leaves next, a splitter, merger or sorter what
+ * waits there for room on the belt. */
 typedef struct FfNearStore {
     uint32_t port; /* place in the list of ports; 255 when no belt reaches it */
     int32_t item;
@@ -373,6 +396,7 @@ typedef struct FfNear {
     size_t belt_count;
     const FfNearGood *goods;
     size_t good_count;
+    const uint32_t *speeds; /* one for each of `machines`: the speed that is set, in percent */
 } FfNear;
 
 typedef struct FfMachine {
@@ -382,6 +406,30 @@ typedef struct FfMachine {
     uint32_t power;   /* percent */
     uint32_t state;   /* FF_RUNS and so on */
 } FfMachine;
+
+/* An exit of a sorter. */
+typedef struct FfExit {
+    uint32_t port;  /* place in the list of openings, as for FF_SET_FILTER */
+    uint32_t lets;  /* FF_LETS_NOTHING and so on */
+    const int32_t *items; /* with FF_LETS_ITEMS */
+    size_t item_count;
+} FfExit;
+
+/* What a player can set at a machine or junction, and has set. Grows only at its end. */
+typedef struct FfSettings {
+    uint32_t size;
+    uint32_t on;
+    uint32_t speed;   /* percent */
+    uint32_t fastest; /* the highest speed for FF_SET_SPEED; the lowest is 1. 0: it has only one speed */
+    uint32_t watts;   /* what it draws while it works, at this speed */
+    uint32_t most_items; /* that an exit can name with FF_LETS_ITEMS. 0: it is no sorter */
+    uint32_t tier;    /* how often it was improved; 0: the plain machine */
+    uint32_t tiers;   /* how often it can be */
+    int32_t key_part; /* the item its tier asks for, or -1 */
+    uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
+    const FfExit *exits; /* of a sorter */
+    size_t exit_count;
+} FfSettings;
 
 typedef struct FfOnBelt {
     int32_t item;
@@ -737,6 +785,8 @@ const FfEyes *ff_eyes(FfClient *client, double seconds, double motion, uint32_t 
 
 /* A machine, chest, junction, horse or cart, and up to `room` stacks of what is inside. */
 int32_t ff_machine(FfClient *client, uint32_t entity, FfMachine *machine, FfStack *inside, size_t room, size_t *count);
+/* NULL when there is no such thing. Valid until the next ff_settings or ff_close. */
+const FfSettings *ff_settings(FfClient *client, uint32_t entity);
 /* The items on a belt right now, from its end to its start. Writes up to `room` and gives
  * how many there are. */
 size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);

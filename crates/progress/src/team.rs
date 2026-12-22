@@ -175,7 +175,7 @@ impl TeamProgress {
     }
 
     /// How far the content's stage is behind or ahead: true when the team has reached it.
-    fn reached(&self, content: &Content, stage: StageId) -> bool {
+    pub fn reached(&self, content: &Content, stage: StageId) -> bool {
         let order = |s| content.stage(s).map(|s| s.order);
         order(stage).is_some_and(|o| order(self.stage).is_some_and(|mine| o <= mine))
     }

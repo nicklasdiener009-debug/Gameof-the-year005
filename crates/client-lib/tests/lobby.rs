@@ -379,6 +379,8 @@ fn a_world_opens_after_a_crash_and_an_update() {
         assert!(now == then, "{} has changed", file.display());
     }
     assert!(!worlds.join("1.new").exists());
+    let why = std::fs::read_to_string(worlds.join("1.before/why.txt")).unwrap();
+    assert!(why.contains("other content"), "{why}");
     // Afterwards it is a world like all others.
     ada.leave();
     ada.send(play);

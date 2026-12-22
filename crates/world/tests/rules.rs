@@ -30,6 +30,44 @@ fn yard() -> Yard {
     Yard { g, x, z, chest, bench }
 }
 
+#[test]
+fn sites_know_which_teams_are_online() {
+    let mut w = common::world(common::easy_content(true));
+    let known = |w: &World, team: u16| {
+        let says = |site, online| {
+            let news = SiteChange::Online { team: TeamId(team), online };
+            w.factory().check(w.content(), SiteId(site), &news).is_err()
+        };
+        let online = says(0, true);
+        assert!((0..w.map().sites()).all(|site| says(site, true) == online && says(site, false) != online));
+        online
+    };
+    w.apply(&common::started(1)).unwrap();
+    let ada = w.apply(&common::join("Ada", 0)).unwrap().unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, false]);
+    let cleo = w.apply(&common::join("Cleo", 0)).unwrap().unwrap();
+    w.apply(&common::join("Bob", 1)).unwrap();
+    // Somebody who is there already can't come twice, and that tells the sites nothing.
+    let before = w.sections();
+    assert_eq!(w.apply(&common::join("Ada", 0)), Err(Refusal::Busy {}));
+    assert!(w.sections() == before);
+    let leave = |player| Command::Server { command: ServerCommand::Leave { player } };
+    w.apply(&leave(ada)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, true], "Cleo is still there");
+    let before = w.sections();
+    w.apply(&leave(cleo)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, true]);
+    // A save in which players and sites don't agree.
+    let mut mixed = w.sections();
+    assert!(common::loaded(&w, &mixed).is_ok());
+    let sites = mixed.len() - usize::from(w.map().sites());
+    mixed[sites..].clone_from_slice(&before[sites..]);
+    assert!(common::loaded(&w, &mixed).is_err());
+    // After a restart nobody is there.
+    w.apply(&common::started(2)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, false]);
+}
+
 /// `Game::act` and `attempt` compare all state bytes around each refusal.
 #[test]
 fn refusals_change_nothing() {
@@ -81,6 +119,17 @@ fn refusals_change_nothing() {
         (bob, SetRecipe { entity: bench, recipe }, Refusal::NotYours {}),
         (me, SetSwitch { entity: chest, on: false }, Refusal::NotPossibleHere {}),
         (bob, SetSwitch { entity: bench, on: false }, Refusal::NotYours {}),
+        (bob, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotYours {}),
+        (me, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotPossibleHere {}),
+        (bob, ResetPin { entity: bench }, Refusal::NotYours {}),
+        (me, ResetPin { entity: bench }, Refusal::NotPossibleHere {}),
+        (bob, SetSpeed { entity: bench, speed: 50 }, Refusal::NotYours {}),
+        (me, SetSpeed { entity: bench, speed: 101 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: bench, speed: 0 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: chest, speed: 50 }, Refusal::NotPossibleHere {}),
+        (me, SetSpeed { entity: gone, speed: 50 }, Refusal::NoSuchThing {}),
+        (me, ResetPin { entity: gone }, Refusal::NoSuchThing {}),
+        (me, SetFilter { entity: gone, port: 255, filter: Filter::Anything {} }, Refusal::NoSuchThing {}),
         (me, Take { entity: chest, item, amount }, Refusal::NotEnoughItems {}),
         (me, Take { entity: chest, item, amount: 0 }, Refusal::Invalid {}),
         (bob, Take { entity: chest, item, amount }, Refusal::NotYours {}),
@@ -112,6 +161,10 @@ fn refusals_change_nothing() {
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(ResetPin { entity: bench }), Err(Refusal::TooFar {}));
+    let nothing = Filter::Nothing {};
+    assert_eq!(g.attempt(SetFilter { entity: bench, port: 1, filter: nothing }), Err(Refusal::TooFar {}));
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));
@@ -214,6 +267,53 @@ fn removing_hands_back_everything() {
     let chest_cost = [10, 10, 0, 0, 0];
     assert_eq!(bag(&g), std::array::from_fn(|i| before[i] + chest_cost[i]));
     g.assert_balanced();
+}
+
+/// A better machine: paid from the bag, its key part put in by hand, and all of it comes
+/// back when the machine goes.
+#[test]
+fn a_machine_gets_better() {
+    let mut c = easy_content(true);
+    let bench = c.find_machine("shaping_bench").unwrap();
+    let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+    c.machines[usize::from(bench.0)].tiers[0].stage = StageId(first as u16);
+    let part = c.item(tiers_part(&c, bench)).unwrap().id.clone();
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let bag = |g: &Game| ["steel_frame", "iron_strap", "brick_panel", &part].map(|i| g.has(i));
+    let before = bag(&g);
+    let item = g.item(&part);
+    let put = PlayerCommand::PlacePart { machine, item };
+    assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}));
+
+    g.act(PlayerCommand::Upgrade { entity: machine });
+    let paid = |i: usize| before[i] - [2, 20, 10, 0][i];
+    assert_eq!(bag(&g), std::array::from_fn(paid));
+    let view = |g: &Game| g.w.factory().view(g.w.content(), machine).unwrap();
+    assert_eq!((view(&g).tier, view(&g).part_missing), (1, true));
+    // One after the other, and only the right part.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotEnoughItems {}));
+    let wrong = PlayerCommand::PlacePart { machine, item: g.item("plank") };
+    assert_eq!(g.attempt(wrong), Err(Refusal::NotPossibleHere {}));
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, put.clone()).is_err());
+    g.act(put.clone());
+    assert_eq!(bag(&g)[3], before[3] - 1);
+    assert!(!view(&g).part_missing);
+    assert!(g.attempt(put).is_err());
+    // The next tier belongs to a later stage.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotUnlocked {}));
+    g.assert_balanced();
+
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+fn tiers_part(c: &Content, machine: MachineId) -> ItemId {
+    c.machine(machine).unwrap().tiers[0].key_part.unwrap()
 }
 
 #[test]
@@ -540,4 +640,34 @@ fn a_body_is_put_away_and_comes_back() {
     let mut inside = 0;
     g.w.building().solids(&ff_players::body(now), &mut |_| inside += 1);
     assert_eq!(inside, 0);
+}
+
+/// One player alone delivers less for a stage than a whole team.
+#[test]
+fn small_teams_deliver_less() {
+    let mut c = easy_content(true);
+    for (members, pct) in [(1, 30), (2, 55)] {
+        c.balance.insert(format!("team_delivery_pct_{members}"), pct);
+    }
+    c.balance.remove("team_delivery_pct_3");
+    let mut w = world(c);
+    let first = w.content().stages.iter().min_by_key(|s| s.order).unwrap();
+    let full: Vec<u32> = first.delivery.iter().map(|(_, n)| *n).collect();
+    assert!(full.iter().any(|n| *n > 1));
+    let asked = |w: &World| {
+        let team = w.progress().team(TeamId(0)).unwrap();
+        team.delivery(w.content()).iter().map(|(_, all, _)| *all).collect::<Vec<_>>()
+    };
+    let part = |pct: u32| full.iter().map(|n| (n * pct).div_ceil(100)).collect::<Vec<_>>();
+    let ada = act(&mut w, &join("Ada", 0)).unwrap().unwrap();
+    assert_eq!(asked(&w), part(30));
+    act(&mut w, &join("Bob", 0)).unwrap();
+    act(&mut w, &join("Eve", 1)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    // Going away or coming back changes nothing.
+    w.apply(&Command::Server { command: ServerCommand::Leave { player: ada } }).unwrap();
+    act(&mut w, &join("Ada", 0)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    act(&mut w, &join("Cem", 0)).unwrap();
+    assert_eq!(asked(&w), full);
 }

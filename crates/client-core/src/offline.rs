@@ -44,7 +44,12 @@ impl Offline {
         view.unlocks = None;
         let first = (0u16..).zip(&view.content.stages).min_by_key(|(_, s)| s.order);
         view.progress.stage = ff_content::StageId(first.map_or(0, |(i, _)| i));
-        let factory = Factory::new(&view.content, view.land.sites());
+        let mut factory = Factory::new(&view.content, view.land.sites());
+        for site in (0..view.land.sites()).map(SiteId) {
+            let online = SiteChange::Online { team: view.team, online: true };
+            // Nobody else has said so before.
+            let _ = factory.change(&view.content, site, &online);
+        }
         let animals = Rules::new(&view.content).ok().map(Animals::new);
         Self { factory, animals, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
     }
@@ -106,6 +111,29 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
             }
+            PlayerCommand::SetSpeed { entity, speed } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::SetSpeed { entity, speed })
+            }
+            PlayerCommand::ResetPin { entity } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::ResetPin { entity })
+            }
+            PlayerCommand::SetFilter { entity, port, filter } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::SetFilter { entity, port, filter })
+            }
+            PlayerCommand::Upgrade { entity } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::Upgrade { entity })
+            }
+            PlayerCommand::PlacePart { machine, item } => {
+                let (site, entity) = one(view, machine)?;
+                if self.factory.key_part(&view.content, entity) != Some(item) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                (site, SiteChange::KeyPart { entity, inside: true })
+            }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
                 return Ok(());
@@ -133,7 +161,6 @@ impl Offline {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
@@ -243,10 +270,10 @@ impl Offline {
             Shape::Block { kind: BuildKind::Machine { id }, pos, turn } => {
                 let size = content.machine(*id).ok_or(Refusal::NoSuchThing {})?.size;
                 let deposit = view.deposit(&BuildKind::Machine { id: *id }, &Box3::standing(*pos, size, *turn))?;
-                Some(SiteChange::AddMachine { entity, kind: *id, deposit })
+                Some(SiteChange::AddMachine { entity, kind: *id, deposit, team: plan.built.team })
             }
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {
-                Some(SiteChange::AddJunction { entity, kind: *id })
+                Some(SiteChange::AddJunction { entity, kind: *id, team: plan.built.team })
             }
             Shape::Block { kind: BuildKind::Structure { .. } | BuildKind::Vehicle { .. }, .. } => None,
             Shape::Line { kind, from, to, .. } => {

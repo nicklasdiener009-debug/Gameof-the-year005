@@ -87,9 +87,21 @@ pub struct Players {
     next: u32,
 }
 
-/// What a player can be called.
+/// What a player can be called. So nobody looks like somebody else by a space at the end or
+/// a sign that can't be seen.
 pub fn good_name(name: &str) -> bool {
-    (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
+    (1..=LONGEST_NAME).contains(&name.chars().count())
+        && name.split(' ').all(|word| !word.is_empty())
+        && !name.chars().any(|c| c.is_control() || (c.is_whitespace() && c != ' ') || is_unseen(c))
+}
+
+/// Signs without a picture of their own: fillers, joiners, and those that turn the way of
+/// writing round.
+fn is_unseen(c: char) -> bool {
+    matches!(u32::from(c),
+        0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f
+        | 0x202a..=0x202e | 0x2060..=0x206f | 0x2800 | 0x3164 | 0xe000..=0xf8ff | 0xfe00..=0xfe0f | 0xfeff | 0xffa0
+        | 0xfff0..=0xfffb | 0x1d173..=0x1d17a | 0xe0000..=0x10ffff)
 }
 
 /// Hands can make it, and all of it fits into a bag.
