@@ -81,6 +81,7 @@ numbers! {
         wind,
         wind_next,
         wind_answer,
+        wind_redirect,
         hang,
         cut,
         recover,
@@ -109,7 +110,9 @@ numbers! {
         width,
         width_stab,
         up,
-        parry,
+        beat,
+        beat_miss,
+        beat_cost,
         again,
         turn_per_step,
         reach,
@@ -132,12 +135,15 @@ numbers! {
         body_gap,
         knock_mm_s,
         knock_keep_pct,
+        knock_top,
+        most_per_step,
         arena_radius,
         start_gap,
     }
     /// What is allowed for a slow connection, in steps and mm.
     Net "net" {
         wait_cap_steps,
+        jitter_steps,
         evade_gap,
     }
 }

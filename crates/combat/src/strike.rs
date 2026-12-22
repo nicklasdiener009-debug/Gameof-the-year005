@@ -31,23 +31,44 @@ pub fn guard_pose(r: &Rules, side: i64) -> [i64; 2] {
 /// The one question of every defence. `strike` is seen from the striker, so it is mirrored for the one who guards.
 pub fn covers(r: &Rules, d: &Fighter, side: i64, stab: bool) -> bool {
     let w = if stab { r.guard.width_stab } else { r.guard.width } * 1000;
-    d.alive && d.phase == FREE && d.guard >= r.guard.up && d.stamina > 0 && turn(d.guard_side, -side).abs() <= w
+    d.alive
+        && d.phase == FREE
+        && d.guard >= r.guard.up
+        && d.beat <= r.guard.beat
+        && d.stamina > 0
+        && turn(d.guard_side, -side).abs() <= w
 }
 /// A strike was stopped by a guard.
 pub fn blocked(r: &Rules, f: &mut Fighter, parry: bool) {
+    if parry {
+        f.enter(OPEN);
+        f.t = r.strike.broken - r.strike.open;
+    } else {
+        f.enter(RECOVER);
+    }
+    f.spent = 1;
+}
+/// The blade springs back from a guard. What follows is decided later, by the server.
+pub fn catch(r: &Rules, f: &mut Fighter) {
     f.wy = -f.wy / 4;
     f.wp = -f.wp / 4;
     f.spent = 1;
-    f.later(r, if parry { LAID_OPEN } else { BACK }, f.lag)
+    f.caught = r.net.wait_cap_steps + r.net.jitter_steps;
 }
+/// The guard did its work.
 pub fn held(r: &Rules, f: &mut Fighter, parry: bool) {
     if parry {
         f.stamina = (f.stamina + r.guard.parry_gain * 1000).min(100_000);
-        f.later(r, ANSWER, f.lag)
+        f.quick = r.guard.answer;
+        if f.phase == WIND {
+            f.spent = f.spent.max(-r.strike.wind_answer);
+        }
     } else {
         f.stamina = (f.stamina - r.guard.cost * 1000).max(0);
         f.rest = 0;
-        f.later(r, if f.stamina == 0 { BROKEN } else { READY }, f.lag)
+        if f.stamina == 0 {
+            f.enter(OPEN);
+        }
     }
 }
 /// What the arms are to do in this step.
@@ -70,15 +91,15 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
         let weak = r.strength_pct.light;
         return Plan { yaw: f.yaw, pitch: r.limits.pitch_low * 1000, reach: 0, accel: weak, top: weak, lift: 0 };
     }
-    if f.fate != 0 {
-        f.due -= 1;
-        if f.due <= 0 {
-            f.arrive(r);
+    if f.caught > 0 {
+        f.caught -= 1;
+        if f.caught == 0 {
+            blocked(r, f, false);
         }
+    } else {
+        f.t = (f.t + 1).min(1_000_000);
     }
-    if !caught(f) {
-        f.t += 1;
-    }
+    f.locked = (f.locked - 1).max(0);
     f.stopped = (f.stopped - 1).max(0);
     f.quick = (f.quick - 1).max(0);
     let side = side_of(i64::from(i.yaw), i64::from(i.pitch));
@@ -103,11 +124,6 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
     plan
 }
 
-/// The strike was stopped, but what follows has not started yet.
-fn caught(f: &Fighter) -> bool {
-    f.phase == SWING && (f.fate == BACK || f.fate == LAID_OPEN)
-}
-
 fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let k = &r.strike;
     let (hit, guard) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
@@ -126,7 +142,7 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
                 f.stamina -= k.cost_redirect * 1000;
                 f.rest = 0;
                 f.enter(WIND);
-                f.spent = -k.wind;
+                f.spent = -k.wind_redirect;
             } else if !hit && f.t >= -f.spent {
                 // the commitment: from here on the side can't change
                 f.stamina = (f.stamina - k.cost * 1000).max(0);
@@ -168,7 +184,7 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
 /// Starts a strike, if the player wants one and can. During the wind-up `spent` holds minus its length.
 fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     let k = &r.strike;
-    if i.buttons & POWER == 0 || i.buttons & BRACE != 0 || f.fate != 0 || f.stamina < k.cost * 1000 {
+    if i.buttons & POWER == 0 || i.buttons & BRACE != 0 || f.locked > 0 || f.stamina < k.cost * 1000 {
         return false;
     }
     let chained = f.phase == RECOVER;
@@ -191,15 +207,29 @@ fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     true
 }
 
-/// `guard` counts the steps a guard is up. Below zero it was let go too recently to parry.
+/// A guard that was down for a moment starts where the hand is; before that it turns there from its last place.
+/// Pressing strike while the guard is up beats the coming blade away: a parry if the blow lands within `beat` steps.
+/// Too early, and the guard is out of place for `beat_miss` steps.
 fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let g = &r.guard;
+    let hit = i.buttons & POWER != 0;
     if f.phase == FREE && i.buttons & BRACE != 0 {
-        if f.guard > 0 {
-            f.guard += 1;
-        } else {
+        if f.guard == 0 {
             f.guard_side = side.unwrap_or(f.guard_side);
-            f.guard = if f.guard < 0 { g.parry + 1 } else { 1 };
+        }
+        if f.guard <= 0 {
+            f.guard = 0;
+            f.beat = if hit { -1 } else { 0 };
+        }
+        f.guard = (f.guard + 1).min(1_000_000);
+        if f.beat == 0 && hit && f.guard >= g.up {
+            f.beat = 1;
+            f.stamina = (f.stamina - g.beat_cost * 1000).max(0);
+            f.rest = 0;
+        } else if f.beat > g.beat + g.beat_miss || f.beat < 0 {
+            f.beat = -i64::from(hit);
+        } else if f.beat > 0 {
+            f.beat += 1;
         }
         if let Some(x) = side {
             let most = g.turn_per_step * 1000;
@@ -207,6 +237,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
         }
     } else if f.guard > 0 {
         f.guard = -g.again;
+        f.beat = 0;
     } else if f.guard < 0 {
         f.guard += 1;
     }
@@ -214,7 +245,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
 
 /// Where the blade and the hands go in this part of the strike.
 fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
-    let (k, arms) = (&r.strike, &r.arms);
+    let (k, g, arms) = (&r.strike, &r.guard, &r.arms);
     let (weak, strong) = (r.strength_pct.light, r.strength_pct.power);
     let wish = [i64::from(i.yaw), i64::from(i.pitch)];
     let (load, end) = (load_pose(f.side, f.stab), end_pose(f.side, f.stab));
@@ -238,7 +269,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
             let reach = if f.stab { arms.pull_back } else { arms.pull_back / 2 };
             plan(f.path(load, speed, -f.spent), reach, strong, lift)
         }
-        SWING if caught(f) => plan([f.aim_y, f.aim_p], 0, weak, f.lift),
+        SWING if f.caught > 0 => plan([f.aim_y, f.aim_p], 0, weak, f.lift),
         SWING => {
             let adjust = [0, 1].map(|x| (wish[x] - f.at_commit[x]).clamp(-k.adjust * 1000, k.adjust * 1000));
             let deep = [0, 1].map(|x| load[x] - (end[x] - load[x]) / 14);
@@ -269,7 +300,12 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
         }
         _ if f.guard > 0 => {
             let lift = height(r.guard.lift, r.guard.sink, f.guard_side);
-            plan(guard_pose(r, f.guard_side), at_ease(r, i), strong, lift)
+            let pose = guard_pose(r, f.guard_side);
+            if f.beat > g.beat {
+                // swept past the blade it was meant for
+                return plan([pose[0] * 7 / 4, pose[1] * 2 / 3], arms.cut, strong, lift);
+            }
+            plan(pose, if f.beat > 0 { arms.cut } else { at_ease(r, i) }, strong, lift)
         }
         _ => plan(if f.t < 8 { f.path(wish, [0, 0], 8) } else { wish }, at_ease(r, i), weak, 0),
     }
@@ -301,7 +337,8 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         l = l * 100 / h;
         w = w * 100 / h
     }
-    if i.buttons & DODGE != 0 && f.dodge == 0 && f.stamina >= r.stamina.dodge * 1000 {
+    let still = f.phase != WIND && f.phase != SWING;
+    if i.buttons & DODGE != 0 && still && f.dodge == 0 && f.stamina >= r.stamina.dodge * 1000 {
         let (dl, dw) = if h < 20 { (0, -100) } else { (l * 100 / h.min(100), w * 100 / h.min(100)) };
         f.dodge = m.dodge_steps;
         f.dodge_x = dl;
@@ -356,13 +393,19 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     } else if f.guard > 0 {
         f.rest = f.rest.min(r.stamina.back_after_steps - 12)
     }
-    f.rest += 1;
+    f.rest = (f.rest + 1).min(1_000_000);
     if f.rest > r.stamina.back_after_steps && f.guard <= 0 {
         f.stamina = (f.stamina + r.stamina.back_per_s * 1000 / HZ).min(100_000)
     }
 }
 pub fn toward(a: i64, b: i64, by: i64) -> i64 {
     a + (b - a).clamp(-by, by)
+}
+/// What a blow of `by` on this part takes, in hundredths of a point.
+pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+    let k = &r.strike;
+    let open = if struck.is_open() { k.open_pct } else { 100 };
+    r.weapon.full_damage * r.part_pct[part] / 100 * open / 100 * if by.stab { k.stab_pct } else { 100 }
 }
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.
@@ -374,8 +417,7 @@ pub fn wound(r: &Rules, f: &mut Fighter, part: usize, damage: i64, d: V3) -> boo
     f.life = (f.life - damage * 10).max(0);
     let k = r.mv.knock_mm_s * MM * damage / (r.weapon.full_damage * 100);
     let h = hyp(d.x, d.z).max(1);
-    f.kx += d.x * k / h;
-    f.kz += d.z * k / h;
+    f.push(r, d.x * k / h, d.z * k / h);
     f.rest = 0;
     // a blow breaks off a wind-up, but never a strike that is already committed: that would reward the faster connection
     if f.phase == WIND || f.phase == FREE {

@@ -3,7 +3,7 @@ use crate::contact::{step, Kind, Pair};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::strike::{blocked, covers, held, wound};
+use crate::strike::{blocked, covers, damage, held, wound};
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -21,6 +21,9 @@ pub enum What {
     Parry,
     Death,
 }
+
+/// The place in `PARTS_OF_BODY`.
+const CHEST: usize = 1;
 
 /// `who` was hit, blocked or died. `None` for a clash.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,8 +48,17 @@ struct Blow {
     way: V3,
     side: i64,
     stab: bool,
-    /// The guard when it landed on the defender's screen: whether it held, and whether that was a parry.
-    seen: Option<(bool, bool)>,
+    /// The blades met before it reached the body.
+    met: bool,
+    verdict: Option<Verdict>,
+}
+
+/// How things stood when the blow landed on the defender's own screen.
+#[derive(Clone, Copy)]
+struct Verdict {
+    guarded: bool,
+    parry: bool,
+    near: bool,
 }
 
 #[derive(Clone)]
@@ -57,9 +69,15 @@ pub struct Duel {
     past: VecDeque<[Fighter; 2]>,
     blows: Vec<Blow>,
     seen: [u32; 2],
-    /// How many hundredths of a step each player sees a strike late, smoothed.
-    late: [i64; 2],
+    /// The least delay of each player, in steps, in this half minute and in the one before.
+    /// The least and not the average, or a player could gain by being slow now and then.
+    delay: [[Option<i64>; 2]; 2],
+    /// When each one died. A blow that landed before still counts.
+    died: [Option<u32>; 2],
 }
+
+/// Steps after which the least delay is measured anew.
+const HALF_MINUTE: u32 = 1800;
 
 impl Duel {
     pub fn new(rules: &Rules) -> Self {
@@ -71,18 +89,14 @@ impl Duel {
             past: VecDeque::from([fighters]),
             blows: vec![],
             seen: [0; 2],
-            late: [0; 2],
+            delay: [[None; 2]; 2],
+            died: [None; 2],
         }
     }
 
     /// One step of 1/60 s. Whatever the inputs say, they are forced into the allowed range.
     pub fn step(&mut self, rules: &Rules, input: &[Input; 2]) -> Vec<Event> {
-        let mut input = input.map(|i| i.clean(rules));
-        for (i, seen) in input.iter_mut().zip(&mut self.seen) {
-            // nobody has seen the future, and nobody sees the past again
-            *seen = i.seen.min(self.step + 1).max(*seen);
-            i.seen = *seen;
-        }
+        let input = input.map(|i| i.clean(rules));
         self.measure(rules, &input);
         let mut contacts = vec![];
         step(rules, &mut self.fighters, &mut self.pair, &input, None, &mut contacts);
@@ -102,74 +116,73 @@ impl Duel {
             match c.kind {
                 Kind::Clash => say(What::Clash, None),
                 Kind::Slap => say(What::Slap, Some(struck)),
-                Kind::Hit => self.blows.push(Blow {
-                    by: c.by,
-                    part: usize::from(c.part),
-                    damage: c.damage,
-                    at: self.step,
-                    place: c.pos,
-                    way: c.dir,
-                    side: self.fighters[c.by].side,
-                    stab: self.fighters[c.by].stab,
-                    seen: None,
-                }),
-                Kind::Block => {
-                    // the timing counts as the defender saw it
-                    let late = i64::from(self.step.saturating_sub(input[struck].seen)).min(rules.net.wait_cap_steps);
-                    let d = &mut self.fighters[struck];
-                    let parry = d.alive && d.guard > 0 && d.guard + late <= rules.guard.parry;
-                    if parry {
-                        // `step` took it for an ordinary block: undo that
-                        d.stamina += rules.guard.cost * 1000;
-                        if d.phase == OPEN {
-                            d.phase = FREE;
-                        }
-                        held(rules, d, true);
-                        let a = &mut self.fighters[c.by];
-                        (a.wy, a.wp) = (-a.wy * 4, -a.wp * 4);
-                        blocked(rules, a, true);
-                    }
-                    say(if parry { What::Parry } else { What::Block }, Some(struck));
+                Kind::Hit | Kind::Block => {
+                    let met = c.kind == Kind::Block;
+                    let by = &self.fighters[c.by];
+                    let part = if met { CHEST } else { usize::from(c.part) };
+                    let damage = if met { damage(rules, by, &self.fighters[struck], part) } else { c.damage };
+                    self.blows.push(Blow {
+                        by: c.by,
+                        part,
+                        damage,
+                        at: self.step,
+                        place: c.pos,
+                        way: c.dir,
+                        side: by.side,
+                        stab: by.stab,
+                        met,
+                        verdict: None,
+                    });
                 }
             }
         }
-        self.judge(rules, &input, &mut events);
+        self.judge(rules, &mut events);
         events
     }
 
-    /// What follows from a blow starts for both at the same step: after the longer of the two delays.
+    /// The usual delay of a player, in steps.
+    pub fn delay(&self, who: usize) -> i64 {
+        self.delay[who].iter().flatten().min().copied().unwrap_or(0)
+    }
+
+    /// What each player has seen, and how slow their connections are.
     fn measure(&mut self, rules: &Rules, input: &[Input; 2]) {
-        for (who, late) in self.late.iter_mut().enumerate() {
-            let other = &self.fighters[1 - who];
-            if other.phase == SWING && other.t > rules.strike.hang {
-                let now = i64::from((self.step + 1).saturating_sub(input[who].seen).min(60)) * 100;
-                *late += (now - *late) / 16;
+        let next = i64::from(self.step) + 1;
+        for (who, i) in input.iter().enumerate() {
+            // nobody has seen the future, and nobody sees the past again
+            let mut seen = i64::from(i.seen).min(next).max(i64::from(self.seen[who]));
+            if self.step.is_multiple_of(HALF_MINUTE) && self.step > 0 {
+                self.delay[who] = [None, self.delay[who][0]];
             }
-        }
-        let lag = ((self.late[0].max(self.late[1]) + 99) / 100).clamp(0, rules.net.wait_cap_steps);
-        for f in self.fighters.iter_mut().filter(|f| f.fate == 0) {
-            f.lag = lag;
+            if seen > 0 {
+                let least = &mut self.delay[who][0];
+                *least = Some(least.map_or(next - seen, |old| old.min(next - seen)));
+                // a player who suddenly claims to see less than usual gains nothing by it
+                seen = seen.max(next - self.delay(who) - rules.net.jitter_steps);
+            }
+            self.seen[who] = seen as u32;
         }
     }
 
-    fn judge(&mut self, rules: &Rules, input: &[Input; 2], events: &mut Vec<Event>) {
-        // blows that land at the same moment both count, whoever comes first in the list
-        let stood = [self.fighters[0].alive, self.fighters[1].alive];
-        let mut fell = [u32::MAX; 2];
+    /// What follows from a blow starts for both at the same step: after the longer of the two delays.
+    fn judge(&mut self, rules: &Rules, events: &mut Vec<Event>) {
+        let wait = (self.delay(0).max(self.delay(1)) + 1).min(rules.net.wait_cap_steps);
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
         for mut b in blows {
             let struck = 1 - b.by;
-            let landed = input[struck].seen >= b.at;
-            let d = &self.fighters[struck];
-            if landed && b.seen.is_none() {
-                b.seen = Some((covers(rules, d, b.side, b.stab), d.guard <= rules.guard.parry));
-            }
             let waited = i64::from(self.step - b.at);
-            if waited < d.lag || !landed && waited < rules.net.wait_cap_steps {
+            let late = waited >= rules.net.wait_cap_steps;
+            if b.verdict.is_none() && (self.seen[struck] >= b.at || late) {
+                let d = &self.fighters[struck];
+                let guarded = covers(rules, d, b.side, b.stab);
+                b.verdict = Some(Verdict { guarded, parry: guarded && d.beat > 0, near: self.near(rules, &b) });
+                self.fighters[struck].locked = (wait - waited).max(0);
+            }
+            let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
                 self.blows.push(b);
                 continue;
-            }
+            };
             let event = |what, damage| Event {
                 what,
                 who: Some(struck),
@@ -179,43 +192,49 @@ impl Duel {
                 way: b.way,
                 damage,
             };
-            if let Some((true, parry)) = b.seen {
-                // both have already waited
-                let lag = self.fighters[0].lag;
-                self.fighters.iter_mut().for_each(|f| f.lag = 0);
-                if self.fighters[b.by].alive {
-                    blocked(rules, &mut self.fighters[b.by], parry);
-                }
-                held(rules, &mut self.fighters[struck], parry);
-                self.fighters.iter_mut().for_each(|f| f.lag = lag);
-                events.push(Event { part: None, ..event(if parry { What::Parry } else { What::Block }, 0) });
-            } else if landed && !self.near(rules, &b) {
+            // a blow that landed before its owner died still counts, and so does nothing on the dead
+            let in_time = |died: Option<u32>| died.is_none_or(|at| b.at <= at);
+            if !in_time(self.died[b.by]) || !self.fighters[struck].alive {
+                continue;
+            }
+            if verdict.guarded || b.met {
+                blocked(rules, &mut self.fighters[b.by], verdict.parry);
+            }
+            if verdict.guarded {
+                held(rules, &mut self.fighters[struck], verdict.parry);
+                let what = if verdict.parry { What::Parry } else { What::Block };
+                events.push(Event { part: None, ..event(what, 0) });
+            } else if !verdict.near {
                 events.push(event(What::Missed, 0));
-            } else if self.fighters[struck].alive && stood[b.by] && fell[b.by] >= b.at {
-                let dead = wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way);
+            } else {
                 events.push(event(What::Wound, b.damage));
-                if dead {
-                    fell[struck] = b.at;
+                if wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way) {
+                    self.died[struck] = Some(b.at);
                     events.push(event(What::Death, 0));
                 }
             }
         }
     }
 
-    /// Is the body still where the blade passed on the defender's screen?
+    /// Did the one who was struck stay within reach of the blade, as they saw it? Only their own steps since the blow
+    /// landed count, never how the blow itself shoved them.
     fn near(&self, rules: &Rules, b: &Blow) -> bool {
-        let body = &self.fighters[1 - b.by];
-        let gap = (b.at.saturating_sub(2)..=b.at + 1)
-            .filter_map(|s| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(s)? as usize)?))
-            .map(|old| {
-                let blade = old[b.by].pose(rules);
-                (0..7).fold(i64::MAX, |least, i| {
-                    let (from, to, radius) = body.part(rules, i);
-                    let (_, _, x, y) = closest(blade.hand, blade.tip, from, to);
-                    least.min((x - y).length() - radius * MM)
-                })
+        let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
+        let Some(landed) = old(b.at) else { return true };
+        let mut body = landed[1 - b.by];
+        for then in (b.at + 1..=self.step).filter_map(old) {
+            body.x += then[1 - b.by].vx / HZ;
+            body.z += then[1 - b.by].vz / HZ;
+        }
+        // a blade that met a guard was stopped that much before the body
+        let most = rules.net.evade_gap + if b.met { rules.guard.reach } else { 0 };
+        (b.at.saturating_sub(2)..=b.at + 1).filter_map(old).any(|then| {
+            let blade = then[b.by].pose(rules);
+            (0..7).any(|i| {
+                let (from, to, radius) = body.part(rules, i);
+                let (_, _, x, y) = closest(blade.hand, blade.tip, from, to);
+                (x - y).length() - radius * MM < most * MM
             })
-            .min();
-        gap.is_none_or(|gap| gap < rules.net.evade_gap * MM)
+        })
     }
 }

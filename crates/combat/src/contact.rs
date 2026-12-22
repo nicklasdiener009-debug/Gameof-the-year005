@@ -27,6 +27,7 @@ pub struct Contact {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pair {
     pub bind: i64,
+    pub first: usize,
 }
 
 /// The other fighter when a client predicts: moves from .0 to .1 during the step and does not give way.
@@ -85,13 +86,12 @@ fn give(r: &Rules, f: &mut Fighter, l: &Lever, n: V3, amount: i64, k: i64, speed
     if speed {
         f.wy += dy;
         f.wp += dp;
-        f.kx += (n.x * b) >> 20;
-        f.kz += (n.z * b) >> 20
+        f.push(r, n.x * b / Q, n.z * b / Q)
     } else {
         f.yaw += dy;
         f.pitch += dp;
-        f.x += (n.x * b) >> 20;
-        f.z += (n.z * b) >> 20
+        f.x += n.x * b / Q;
+        f.z += n.z * b / Q
     }
 }
 fn clamp_blade(r: &Rules, f: &mut Fighter) {
@@ -117,6 +117,9 @@ pub fn step(
     out: &mut Vec<Contact>,
 ) {
     let live = if ghost.is_some() { 1 } else { 2 };
+    // whose blade comes first changes every step, so neither place in the list is the better one
+    pair.first = 1 - pair.first;
+    let start = [0, 1].map(|i| (f[i].x, f[i].z));
     let mut plans = [Plan::default(); 2];
     for i in 0..live {
         plans[i] = decide(r, &mut f[i], &input[i]);
@@ -188,7 +191,7 @@ pub fn step(
                     clash = clash.max(c)
                 }
                 let mut any = c > 0;
-                for by in 0..2 {
+                for by in [pair.first, 1 - pair.first] {
                     any |= bodies(r, f, by, ghost, out)
                 }
                 if !any {
@@ -207,6 +210,14 @@ pub fn step(
                 g.wy = g.wy * k / 100;
                 g.wp = g.wp * k / 100
             }
+        }
+    }
+    for (g, (x, z)) in f.iter_mut().zip(start).take(live) {
+        let (dx, dz, most) = (g.x - x, g.z - z, r.mv.most_per_step * MM);
+        let d = hyp(dx, dz);
+        if d > most {
+            g.x = x + dx * most / d;
+            g.z = z + dz * most / d;
         }
     }
     if touching {
@@ -318,11 +329,11 @@ fn keep_apart(r: &Rules, f: &mut [Fighter; 2], live: usize) {
     if d < g && f[0].alive && f[1].alive {
         let (nx, nz) = if d == 0 { (0, -Q) } else { (dx * Q / d, dz * Q / d) };
         let p = (g - d) / live as i64 + 1;
-        f[0].x += (nx * p) >> 20;
-        f[0].z += (nz * p) >> 20;
+        f[0].x += nx * p / Q;
+        f[0].z += nz * p / Q;
         if live == 2 {
-            f[1].x -= (nx * p) >> 20;
-            f[1].z -= (nz * p) >> 20
+            f[1].x -= nx * p / Q;
+            f[1].z -= nz * p / Q
         }
     }
     for a in f.iter_mut().take(live) {
@@ -383,11 +394,13 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
             continue;
         }
         // a client keeps seeing the same strike until the server's answer comes: it counts once
-        if f[d].stopped > 0 {
-            f[by].spent = 1;
-            continue;
+        if ghost.is_some() {
+            if f[d].stopped > 0 {
+                f[by].spent = 1;
+                continue;
+            }
+            f[d].stopped = 30;
         }
-        f[d].stopped = 30;
         let a = &f[by];
         let way = blade_speed(r, a, 50_000);
         out.push(Contact {
@@ -400,12 +413,9 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
             damage: 0,
         });
         if ghost.is_none() || by == 0 {
-            blocked(r, &mut f[by], false)
+            catch(r, &mut f[by])
         } else {
             f[by].spent = 1
-        }
-        if ghost.is_none() || d == 0 {
-            held(r, &mut f[d], false)
         }
     }
 }
@@ -494,12 +504,7 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
             let real =
                 g.phase == SWING && g.spent == 0 && g.t > k.hang + k.live && !covers(r, &f[other], g.side, g.stab); // anything else is only a push
             if real || speed > 1200 * MM && g.phase != SWING && g.t % 20 == 0 {
-                let damage = if real {
-                    r.weapon.full_damage * r.part_pct[i] / 100 * if f[other].is_open() { k.open_pct } else { 100 } / 100
-                        * if g.stab { k.stab_pct } else { 100 }
-                } else {
-                    0
-                };
+                let damage = if real { damage(r, g, &f[other], i) } else { 0 };
                 out.push(Contact {
                     kind: if real { Kind::Hit } else { Kind::Slap },
                     by,
@@ -539,8 +544,8 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
         pose = f[by].pose(r);
         if give_other {
             let b = (rad - d + 20) * kb / k;
-            f[other].x -= (n.x * b) >> 20;
-            f[other].z -= (n.z * b) >> 20
+            f[other].x -= n.x * b / Q;
+            f[other].z -= n.z * b / Q
         }
     }
     any

@@ -6,16 +6,15 @@
 mod contact;
 mod duel;
 mod fighter;
-mod maths;
+pub mod maths;
 mod numbers;
 mod strike;
 
 pub use contact::{step, Contact, Ghost, Kind, Pair};
 pub use duel::{Duel, Event, What};
 pub use fighter::{blend, side_of, Fighter, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
-pub use maths::{v, V3};
 pub use numbers::{Rules, PARTS_OF_BODY};
-pub use strike::covers;
+pub use strike::{covers, guard_pose};
 
 #[cfg(test)]
 mod tests;

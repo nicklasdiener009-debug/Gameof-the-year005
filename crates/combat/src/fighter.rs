@@ -1,6 +1,7 @@
 //! One fighter: what is known about it, and where its blade and body are.
 use crate::maths::*;
 use crate::numbers::Rules;
+use ff_base::{Bad, Reader, Wire};
 
 pub const HZ: i64 = 60;
 pub const PARTS: i64 = 4;
@@ -34,60 +35,89 @@ impl Input {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Fighter {
-    pub x: i64,
-    pub z: i64,
-    pub vx: i64,
-    pub vz: i64,
-    pub kx: i64,
-    pub kz: i64, // place, own speed, knock speed (u, u/s)
-    pub body: i64,
-    pub turning: i64, // facing, turn speed
-    pub yaw: i64,
-    pub pitch: i64,
-    pub wy: i64,
-    pub wp: i64, // blade direction from the body, and speeds
-    pub aim_y: i64,
-    pub aim_p: i64,
-    pub aim_vy: i64,
-    pub aim_vp: i64, // where the hand wants the blade, and how fast that place moves
-    pub reach: i64,
-    pub wr: i64,
-    pub lift: i64, // hands further out, and higher
-    pub stamina: i64,
-    pub rest: i64,        // 1/1000 points; steps without effort
-    pub health: [i64; 7], // 1/100 points
-    pub dodge: i64,
-    pub dodge_x: i64,
-    pub dodge_z: i64, // >0 dodging, <0 resting
-    pub spent: i64,   // 1: this strike has already met something
-    pub phase: i64,
-    pub t: i64,
-    pub side: i64,
-    pub stab: bool, // part of the strike, steps in it, where it comes from
-    pub from: [i64; 4],
-    pub at_commit: [i64; 2], // hand path: start place and speed; the wish when it was committed
-    pub guard: i64,
-    pub guard_side: i64,
-    pub quick: i64,
-    pub life: i64,
-    pub stopped: i64, // steps the guard is up (<0: just let go); short wind-up left; life
-    /// What a stopped strike leads to starts for both sides at the same step: `lag` steps after the blades met, the
-    /// longer of the two delays, set by the server. Until then `fate` waits here and `due` counts down.
-    pub fate: i64,
-    pub due: i64,
-    pub lag: i64,
-    pub braced: bool,
-    pub power: bool,
-    pub alive: bool,
+macro_rules! fighter {
+    ($($(#[$doc:meta])* $field:ident),* ; $($(#[$list_doc:meta])* $list:ident $n:literal),* ; $($(#[$flag_doc:meta])* $flag:ident),*) => {
+        /// Places in 1/100 mm, angles in 1/1000 degree, speeds in these a second, points in thousandths, time in steps.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub struct Fighter {
+            $($(#[$doc])* pub $field: i64,)*
+            $($(#[$list_doc])* pub $list: [i64; $n],)*
+            $($(#[$flag_doc])* pub $flag: bool,)*
+        }
+        impl Wire for Fighter {
+            fn put(&self, out: &mut Vec<u8>) {
+                $(self.$field.put(out);)*
+                $(self.$list.iter().for_each(|n| n.put(out));)*
+                $(self.$flag.put(out);)*
+            }
+            /// Bytes may come from a damaged file: numbers so large that sums could overflow are refused.
+            fn get(r: &mut Reader) -> Result<Self, Bad> {
+                let mut f = Self::default();
+                $(f.$field = small(r)?;)*
+                $(for n in &mut f.$list { *n = small(r)?; })*
+                $(f.$flag = bool::get(r)?;)*
+                if (FREE..=OPEN).contains(&f.phase) { Ok(f) } else { Err(Bad::Value) }
+            }
+        }
+    };
 }
-/// Fates: thrown back, laid open after a parry, own guard broken, free for a quick answer, free again.
-pub const BACK: i64 = 1;
-pub const LAID_OPEN: i64 = 2;
-pub const BROKEN: i64 = 3;
-pub const ANSWER: i64 = 4;
-pub const READY: i64 = 5;
+
+/// No number of a fighter ever comes near this.
+const LARGEST: i64 = 20_000_000;
+
+fn small(r: &mut Reader) -> Result<i64, Bad> {
+    let n = i64::get(r)?;
+    if n.abs() <= LARGEST {
+        Ok(n)
+    } else {
+        Err(Bad::Value)
+    }
+}
+
+fighter! {
+    /// Place, own speed, and the speed of being pushed.
+    x, z, vx, vz, kx, kz,
+    /// Where the body faces, and how fast it turns.
+    body, turning,
+    /// Where the blade points, seen from the body, and how fast that changes.
+    yaw, pitch, wy, wp,
+    /// Where the hand wants the blade, and how fast that place moves.
+    aim_y, aim_p, aim_vy, aim_vp,
+    /// Hands further out, how fast, and higher.
+    reach, wr, lift,
+    stamina,
+    /// Steps without effort.
+    rest,
+    life,
+    /// Above 0 while dodging, below 0 while resting from it; and the way, in percent.
+    dodge, dodge_x, dodge_z,
+    /// Which part of a strike this is, for how many steps, and from where on the clock it comes.
+    phase, t, side,
+    /// 1 once this strike has met something. During the wind-up: minus its length.
+    spent,
+    /// Steps left in which a stopped blade waits to hear what became of it.
+    caught,
+    /// Steps left in which no strike can begin, because the other one is still waiting.
+    locked,
+    /// Steps the guard is up. Below 0 it was let go a moment ago.
+    guard, guard_side,
+    /// Steps since the guard began to beat the coming blade away. Below 0 until the button is let go.
+    beat,
+    /// Steps left for a quick answer after a parry.
+    quick,
+    /// A client keeps seeing the same strike until the server's answer comes: it counts once.
+    stopped;
+    /// What is left of each part of the body, in hundredths of a point.
+    health 7,
+    /// Where the path of the hand began, and how fast it was there.
+    from 4,
+    /// The wish when the strike was committed.
+    at_commit 2;
+    /// A thrust, not a cut.
+    stab, braced, power, alive
+}
+
+/// The phases of a fighter.
 pub const FREE: i64 = 0;
 pub const WIND: i64 = 1;
 pub const SWING: i64 = 2;
@@ -103,43 +133,23 @@ pub fn side_of(yaw: i64, pitch: i64) -> Option<i64> {
     }
 }
 impl Fighter {
-    pub fn later(&mut self, r: &Rules, fate: i64, wait: i64) {
-        self.fate = fate;
-        self.due = wait;
-        if wait <= 0 {
-            self.arrive(r)
-        }
-    }
-    /// The waiting result takes effect.
-    pub(crate) fn arrive(&mut self, r: &Rules) {
-        match self.fate {
-            BACK => {
-                self.enter(RECOVER);
-                self.spent = 1
-            }
-            LAID_OPEN => {
-                self.enter(OPEN);
-                self.t = r.strike.broken - r.strike.open;
-                self.spent = 1
-            }
-            BROKEN => self.enter(OPEN),
-            ANSWER => {
-                self.quick = r.guard.answer;
-                if self.phase == WIND {
-                    self.spent = self.spent.max(-r.strike.wind_answer)
-                }
-            }
-            _ => {}
-        }
-        self.fate = 0;
-        self.due = 0;
-    }
     pub(crate) fn enter(&mut self, phase: i64) {
         self.phase = phase;
         self.t = 0;
+        self.caught = 0;
         self.from = [self.aim_y, self.aim_p, self.aim_vy / HZ, self.aim_vp / HZ];
         if phase != FREE {
             self.guard = self.guard.min(0)
+        }
+    }
+    /// Adds to the speed of being pushed, which has a limit.
+    pub(crate) fn push(&mut self, r: &Rules, x: i64, z: i64) {
+        self.kx += x;
+        self.kz += z;
+        let (h, top) = (hyp(self.kx, self.kz), r.mv.knock_top * MM);
+        if h > top {
+            self.kx = self.kx * top / h;
+            self.kz = self.kz * top / h;
         }
     }
     /// Can be hurt more: beaten back, exhausted, or after a heavy miss.
