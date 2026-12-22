@@ -1,9 +1,9 @@
-//! The server's side of a duel: also fair when one of the two has a slow connection.
-use crate::contact::{step, Contact, Kind, Pair};
+//! The server's side of a fight: also fair between two of whom one has a slow connection.
+use crate::contact::{step, Contact, Kind, Pairs};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::strike::{blocked, covers, held, wound};
+use crate::strike::{blocked, covers, faces, held, wound};
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -22,10 +22,11 @@ pub enum What {
     Death,
 }
 
-/// `who` was hit, blocked or died. `None` for a clash.
+/// `who` was hit, blocked or died. `None` for a clash. `by` is whose blade did it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Event {
     pub what: What,
+    pub by: usize,
     pub who: Option<usize>,
     pub part: Option<usize>,
     pub step: u32,
@@ -38,11 +39,14 @@ pub struct Event {
 #[derive(Clone)]
 struct Blow {
     by: usize,
+    on: usize,
     part: usize,
     damage: i64,
     at: u32,
     place: V3,
     way: V3,
+    /// Where the striker stood.
+    stood: (i64, i64),
     side: i64,
     stab: bool,
     /// The blades met before it reached the body.
@@ -60,19 +64,31 @@ struct Verdict {
     near: bool,
 }
 
-#[derive(Clone)]
-pub struct Duel {
-    pub fighters: [Fighter; 2],
-    pub pair: Pair,
-    pub step: u32,
-    past: VecDeque<[Fighter; 2]>,
-    blows: Vec<Blow>,
-    seen: [u32; 2],
-    /// The least delay of each player, in steps, in this half minute and in the one before.
+/// What the server knows about the player behind a fighter.
+#[derive(Clone, Default)]
+struct Player {
+    /// The newest step they have seen.
+    seen: u32,
+    /// Their least delay, in steps, in this half minute and in the one before.
     /// The least and not the average, or a player could gain by being slow now and then.
-    delay: [[Option<i64>; 2]; 2],
-    /// When each one died. A blow that landed before still counts.
-    died: [Option<u32>; 2],
+    delay: [Option<i64>; 2],
+    /// When they came.
+    since: u32,
+    /// When their fighter died. A blow that landed before still counts.
+    died: Option<u32>,
+    /// When they left. Their place in the list is given to somebody else later.
+    left: Option<u32>,
+}
+
+/// All fighters who may meet each other. A fighter keeps its place in the list until it leaves.
+#[derive(Clone, Default)]
+pub struct Fight {
+    pub fighters: Vec<Fighter>,
+    pub pairs: Pairs,
+    pub step: u32,
+    past: VecDeque<Vec<Fighter>>,
+    blows: Vec<Blow>,
+    players: Vec<Player>,
 }
 
 /// Steps after which the least delay is measured anew.
@@ -80,40 +96,66 @@ const HALF_MINUTE: u32 = 1800;
 /// Whoever has not said by then what they see is treated as if they saw everything at once.
 const PATIENCE: u32 = 60;
 
-impl Duel {
-    pub fn new(rules: &Rules) -> Self {
-        let fighters = [Fighter::new(rules, 0), Fighter::new(rules, 1)];
-        Self {
-            fighters,
-            pair: Pair::default(),
-            step: 0,
-            past: VecDeque::from([fighters]),
-            blows: vec![],
-            seen: [0; 2],
-            delay: [[None; 2]; 2],
-            died: [None; 2],
+impl Fight {
+    /// Two fighters against each other.
+    pub fn duel(rules: &Rules) -> Self {
+        let mut fight = Self::default();
+        fight.join(Fighter::new(rules, 0));
+        fight.join(Fighter::new(rules, 1));
+        fight.past = VecDeque::from([fight.fighters.clone()]);
+        fight
+    }
+
+    /// Somebody comes. Gives their place in the list.
+    pub fn join(&mut self, fighter: Fighter) -> usize {
+        let player = Player { since: self.step, ..Player::default() };
+        // a place is free once nothing remembers who had it
+        let free = |p: &Player| p.left.is_some_and(|at| self.step - at > KEEP as u32);
+        if let Some(who) = self.players.iter().position(free) {
+            self.fighters[who] = fighter;
+            self.players[who] = player;
+            return who;
+        }
+        self.fighters.push(fighter);
+        self.players.push(player);
+        self.fighters.len() - 1
+    }
+
+    /// Somebody leaves. What they did before still counts; nothing can happen to them any more.
+    pub fn leave(&mut self, who: usize) {
+        if self.players[who].left.is_none() {
+            self.players[who].left = Some(self.step);
+            self.players[who].died.get_or_insert(self.step);
+            self.fighters[who].alive = false;
         }
     }
 
+    /// Is this place in the list taken?
+    pub fn is_here(&self, who: usize) -> bool {
+        self.players.get(who).is_some_and(|p| p.left.is_none())
+    }
+
     /// One step of 1/60 s. Whatever the inputs say, they are forced into the allowed range.
-    pub fn step(&mut self, rules: &Rules, input: &[Input; 2]) -> Vec<Event> {
-        let input = input.map(|i| i.clean(rules));
+    /// `input` is in the order of the fighters; one that is missing does nothing.
+    pub fn step(&mut self, rules: &Rules, input: &[Input]) -> Vec<Event> {
+        let input: Vec<Input> =
+            (0..self.fighters.len()).map(|i| input.get(i).copied().unwrap_or_default().clean(rules)).collect();
         self.measure(rules, &input);
-        let before = self.fighters;
+        let before = self.fighters.clone();
         let mut contacts = vec![];
-        step(rules, &mut self.fighters, &mut self.pair, &input, None, &mut contacts);
+        step(rules, &mut self.fighters, &mut self.pairs, &input, None, &mut contacts);
         self.step += 1;
-        self.past.push_back(self.fighters);
+        self.past.push_back(self.fighters.clone());
         if self.past.len() > KEEP {
             self.past.pop_front();
         }
 
         let mut events = vec![];
         for c in contacts {
-            let struck = 1 - c.by;
+            let struck = c.on;
             let mut say = |what, who| {
                 let part = (c.part < 7).then_some(usize::from(c.part));
-                events.push(Event { what, who, part, step: self.step, place: c.pos, way: c.dir, damage: 0 });
+                events.push(Event { what, by: c.by, who, part, step: self.step, place: c.pos, way: c.dir, damage: 0 });
             };
             match c.kind {
                 Kind::Clash => say(What::Clash, None),
@@ -122,16 +164,18 @@ impl Duel {
                     let met = c.kind == Kind::Block;
                     let by = &self.fighters[c.by];
                     // what it would do if the guard turns out to be gone
-                    let on = met.then(|| goes_on(rules, before, self.pair, &input, c.by)).flatten();
+                    let on = met.then(|| goes_on(rules, &before, self.pairs.first, &input, &c)).flatten();
                     let (part, damage) =
                         on.map_or((usize::from(c.part).min(6), c.damage), |on| (usize::from(on.part), on.damage));
                     self.blows.push(Blow {
                         by: c.by,
+                        on: c.on,
                         part,
                         damage,
                         at: self.step,
                         place: c.pos,
                         way: c.dir,
+                        stood: (by.x, by.z),
                         side: by.side,
                         stab: by.stab,
                         met,
@@ -148,46 +192,49 @@ impl Duel {
     /// The usual delay of a player, in steps. One who has not said yet what they see counts as the slowest there is.
     pub fn delay(&self, rules: &Rules, who: usize) -> i64 {
         let most = rules.net.wait_cap_steps - rules.net.jitter_steps;
-        self.delay[who].iter().flatten().min().map_or(most, |least| most.min(*least))
+        self.players[who].delay.iter().flatten().min().map_or(most, |least| most.min(*least))
     }
 
     /// What each player has seen, and how slow their connections are.
-    fn measure(&mut self, rules: &Rules, input: &[Input; 2]) {
+    fn measure(&mut self, rules: &Rules, input: &[Input]) {
         let next = i64::from(self.step) + 1;
         for (who, i) in input.iter().enumerate() {
+            let player = &mut self.players[who];
             // nobody has seen the future, and nobody sees the past again
-            let mut seen = i64::from(i.seen).min(next).max(i64::from(self.seen[who]));
-            if seen == 0 && self.step >= PATIENCE {
+            let mut seen = i64::from(i.seen).min(next).max(i64::from(player.seen));
+            if seen == 0 && self.step - player.since >= PATIENCE {
                 seen = next;
             }
             if self.step.is_multiple_of(HALF_MINUTE) && self.step > 0 {
-                self.delay[who] = [None, self.delay[who][0]];
+                player.delay = [None, player.delay[0]];
             }
             if seen > 0 {
-                let least = &mut self.delay[who][0];
+                let least = &mut player.delay[0];
                 *least = Some(least.map_or(next - seen, |old| old.min(next - seen)));
                 // a player who suddenly claims to see less than usual gains nothing by it
                 seen = seen.max(next - self.delay(rules, who) - rules.net.jitter_steps);
             }
-            self.seen[who] = seen as u32;
+            self.players[who].seen = seen as u32;
         }
     }
 
-    /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then every
-    /// screen has shown it, so all blows are settled in the order in which they landed.
+    /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then both
+    /// screens have shown it. A blow also waits for earlier ones on either of the two, or the dead could still kill;
+    /// that never takes longer than the longest wait there is.
     fn judge(&mut self, rules: &Rules, events: &mut Vec<Event>) {
-        let longer = self.delay(rules, 0).max(self.delay(rules, 1));
-        let wait = longer + rules.net.jitter_steps;
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
+        let mut settled = vec![];
         for mut b in blows {
-            let struck = 1 - b.by;
+            let struck = b.on;
+            let longer = self.delay(rules, b.by).max(self.delay(rules, struck));
+            let wait = longer + rules.net.jitter_steps;
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
             let d = &self.fighters[struck];
-            let guarded = covers(rules, d, b.side, b.stab);
+            let guarded = covers(rules, d, b.side, b.stab) && faces(rules, d, b.stood);
             let parry = guarded && d.beat > 0;
-            let seen = i64::from(self.seen[struck]) - i64::from(b.at);
+            let seen = i64::from(self.players[struck].seen) - i64::from(b.at);
             // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
             let extra = (longer - self.delay(rules, struck)) * rules.net.share_pct / 100;
             if let Some(verdict) = &mut b.verdict {
@@ -199,14 +246,19 @@ impl Duel {
             } else if seen >= 0 || late {
                 b.verdict =
                     Some(Verdict { guarded, parry, near: if b.met { b.reaches } else { self.near(rules, &b) } });
-                self.fighters[struck].locked = (wait - waited).max(0);
+                let locked = &mut self.fighters[struck].locked;
+                *locked = (wait - waited).max(*locked);
             }
-            let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
+            // the blows are in the order in which they landed: an earlier one may have killed one of the two before
+            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck);
+            let settles = waited >= wait && !self.blows.iter().any(earlier);
+            let Some(verdict) = b.verdict.filter(|_| settles) else {
                 self.blows.push(b);
                 continue;
             };
             let event = |what, damage| Event {
                 what,
+                by: b.by,
                 who: Some(struck),
                 part: Some(b.part),
                 step: b.at,
@@ -214,10 +266,17 @@ impl Duel {
                 way: b.way,
                 damage,
             };
-            self.fighters[struck].locked = 0;
+            settled.push(struck);
             // a blow that landed before its owner died still counts, and so does nothing on the dead
             let in_time = |died: Option<u32>| died.is_none_or(|at| b.at <= at);
-            if !in_time(self.died[b.by]) || !self.fighters[struck].alive {
+            if !in_time(self.players[b.by].died) {
+                continue;
+            }
+            if !self.fighters[struck].alive {
+                // fallen or gone in the meantime: the blade that was stopped is free again
+                if b.met {
+                    blocked(rules, &mut self.fighters[b.by], false);
+                }
                 continue;
             }
             if verdict.guarded || b.met {
@@ -232,10 +291,24 @@ impl Duel {
             } else {
                 events.push(event(What::Wound, b.damage));
                 if wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way) {
-                    self.died[struck] = Some(b.at);
+                    self.players[struck].died = Some(b.at);
                     events.push(event(What::Death, 0));
                 }
             }
+        }
+        // free to strike again, unless another blow on the same fighter is still waiting
+        for who in settled {
+            let waits = |b: &Blow| {
+                let longer = self.delay(rules, b.by).max(self.delay(rules, who));
+                longer + rules.net.jitter_steps - i64::from(self.step - b.at)
+            };
+            let still = self.blows.iter().filter(|b| b.on == who && b.verdict.is_some()).map(waits).max();
+            self.fighters[who].locked = still.unwrap_or(0);
+        }
+        // a blow that waits for an earlier one longer than by itself still holds the next strike back
+        for b in self.blows.iter().filter(|b| b.verdict.is_some()) {
+            let locked = &mut self.fighters[b.on].locked;
+            *locked = (*locked).max(2);
         }
     }
 
@@ -244,13 +317,13 @@ impl Duel {
     fn near(&self, rules: &Rules, b: &Blow) -> bool {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
-        let mut body = landed[1 - b.by];
+        let mut body = landed[b.on];
         for then in (b.at + 1..=self.step).filter_map(old) {
-            body.x += then[1 - b.by].vx / HZ;
-            body.z += then[1 - b.by].vz / HZ;
+            body.x += then[b.on].vx / HZ;
+            body.z += then[b.on].vz / HZ;
         }
-        (b.at.saturating_sub(2)..=b.at + 1).filter_map(old).any(|then| {
-            let blade = then[b.by].pose(rules);
+        (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).any(|striker| {
+            let blade = striker.pose(rules);
             (0..7).any(|i| {
                 let (from, to, radius) = body.part(rules, i);
                 let (_, _, x, y) = closest(blade.hand, blade.tip, from, to);
@@ -260,15 +333,18 @@ impl Duel {
     }
 }
 
-/// What this strike would have hit if the other one had not held a guard. Lets it run on without.
-fn goes_on(rules: &Rules, before: [Fighter; 2], mut pair: Pair, input: &[Input; 2], by: usize) -> Option<Contact> {
-    let mut fighters = before;
-    let mut input = *input;
-    input[1 - by].buttons &= !(BRACE | POWER);
-    fighters[1 - by].guard = 0;
+/// What this strike would have hit if the other one had not held a guard. Lets the two run on without.
+fn goes_on(rules: &Rules, before: &[Fighter], first: usize, input: &[Input], c: &Contact) -> Option<Contact> {
+    let who = [c.by.min(c.on), c.by.max(c.on)];
+    let (by, on) = if c.by < c.on { (0, 1) } else { (1, 0) };
+    let mut fighters = who.map(|i| before[i]);
+    let mut input = who.map(|i| input[i]);
+    let mut pairs = Pairs { first, ..Pairs::default() };
+    input[on].buttons &= !(BRACE | POWER);
+    fighters[on].guard = 0;
     while fighters[by].phase == SWING && fighters[by].spent == 0 {
         let mut contacts = vec![];
-        step(rules, &mut fighters, &mut pair, &input, None, &mut contacts);
+        step(rules, &mut fighters, &mut pairs, &input, None, &mut contacts);
         let hit = contacts.into_iter().find(|c| c.by == by && c.kind == Kind::Hit);
         if hit.is_some() {
             return hit;

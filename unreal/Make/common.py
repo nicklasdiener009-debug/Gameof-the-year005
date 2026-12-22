@@ -58,7 +58,7 @@ def models(file, folder, keep=False):
 
 
 def picture(file, folder, kind="colour"):
-    """`kind` is colour, normal (green up, as in glTF) or data."""
+    """`kind` is colour, normal (green up, as in glTF), data, or table: numbers that must stay as they are."""
     name = "T_" + os.path.splitext(os.path.basename(file))[0]
     bring(file, folder, name)
     texture = ASSETS.load_asset(f"{folder}/{name}") or fail(f"{file} gave no picture")
@@ -68,6 +68,12 @@ def picture(file, folder, kind="colour"):
         texture.set_editor_property("flip_green_channel", True)
     elif kind == "data":
         texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    elif kind == "table":
+        for key, value in {"compression_settings": unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP,
+                           "mip_gen_settings": unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS,
+                           "filter": unreal.TextureFilter.TF_NEAREST, "never_stream": True,
+                           "virtual_texture_streaming": False}.items():
+            texture.set_editor_property(key, value)
     return texture
 
 

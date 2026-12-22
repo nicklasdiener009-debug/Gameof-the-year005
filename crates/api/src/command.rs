@@ -37,6 +37,9 @@ wire_enum! {
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
         /// Empties the queue of `CraftByHand`. What has been begun is still finished.
         15 StopCrafting {},
+        /// Raiders whose team has a homing stone standing at home: back there, without loot.
+        /// The server finishes it; moving or a hit stops it. Once in a raid.
+        19 UseHomingStone {},
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },
@@ -54,6 +57,9 @@ wire_enum! {
         27 Cross { raid: u64 },
         /// Out again, alive and with everything carried.
         28 Exit {},
+        /// Puts a defence tool of the raided team out of order with an item, which is used up.
+        /// The server finishes it; moving or a hit stops it.
+        29 BeatTool { structure: EntityId, item: ItemId },
         /// Into the saddle of a horse, or to the handles of a hand cart. From then on `Move`
         /// steers it, and the player is where it is.
         30 Mount { entity: EntityId },

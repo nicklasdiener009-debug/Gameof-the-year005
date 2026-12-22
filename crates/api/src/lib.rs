@@ -108,6 +108,7 @@ mod tests {
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -117,6 +118,7 @@ mod tests {
             (PlayerCommand::PlacePart { machine: EntityId(5), item: ItemId(6) }, &[26, 5, 6]),
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
+            (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
             (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
             (PlayerCommand::Dismount {}, &[31]),
             (
@@ -145,7 +147,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, &[(20, 28), (30, 33)]);
+        tags_with::<PlayerCommand>(15, &[(19, 33)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -235,7 +237,7 @@ mod tests {
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
         ]);
-        tags_with::<Event>(9, &[(20, 30), (40, 43)]);
+        tags_with::<Event>(9, &[(20, 31), (40, 43)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -309,6 +311,8 @@ mod tests {
             (Event::PartDropped { pos: Pos::new(1, -1, 2) }, &[28, 2, 1, 4]),
             (Event::PartBack { machine }, &[29, 5]),
             (Event::PartLost { machine, item }, &[30, 5, 6]),
+            (Event::AlarmRang { tool: structure, site: Some(SiteId(4)), raiders: Some(3) }, &[31, 5, 1, 4, 1, 3]),
+            (Event::AlarmRang { tool: structure, site: None, raiders: None }, &[31, 5, 0, 0]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

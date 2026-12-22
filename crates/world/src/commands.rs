@@ -158,7 +158,9 @@ impl World {
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::Exit {}
+            | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::UseHomingStone {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),

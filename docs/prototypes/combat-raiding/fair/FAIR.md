@@ -25,7 +25,7 @@
 
 2,000 fights per number, margin at most ±2.2 points.
 
-**Correction, measured in the game's own fight code:** there a guard counts when it held at any moment of the extra time, not only at its end. That is the better rule, because nobody should be hit for lowering the guard right after a block. But it makes the extra time worth more, and half of the difference is then too much: an honest 100 or 200 ms wins only 39 and 34% there, and 40% in this model with that rule. A share of 10 to 15% is being measured. The table and the text below hold for the older rule.
+**Correction, measured in the game's own fight code:** there a guard counts when it held at any moment of the extra time, not only at its end. That is the better rule, because nobody should be hit for lowering the guard right after a block. But it makes the extra time worth more, and half of the difference is then too much: an honest 100 or 200 ms wins only 39 and 34% there, and 40% in this model with that rule. The cure found there is another one: the extra time also has to count for stepping out of a blow, with a share of 90% (`docs/decisions/raids.md`). The table and the text below hold for the older rule.
 
 **The delay must not change within the rhythm of a fight.** The review of this model found a cheat: claim a slow line only while the other one strikes, and drop the claim for the own strikes. That won 58 to 62% for weak fighters, 56% a little above them and 52% for all others. Whoever holds on to the highest delay for three seconds or more ends it (47 to 53% in 12 pairings of 2,000 fights). The game's fight code uses the least delay of at least half a minute instead, so a claim has to be kept up that long; this cheat was not yet tried against it.
 

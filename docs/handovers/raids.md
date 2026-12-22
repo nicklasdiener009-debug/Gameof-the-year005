@@ -17,6 +17,7 @@
 - `fill_sack` wants to know whether the store is at the base: any site with a machine that holds a key part raiders may take.
 - Alarms: the world calls `notice` when a raider walks through a wire, strikes a wall, or is within reach of geese or a mirror tower with nothing solid between. What comes back goes to the raided team; `across` also over the home line.
 - `beat`, `go_home`, `steal` and `steal_false` only start something. A step of the raider calls `stop_pulling`; a hit calls `hit`. The item for `beat` is taken at the start and only after the crate said yes.
+- `PlayerCommand::BeatTool` becomes `beat`: the world finds the tool's kind from the structure or machine and the `Trick` from the item (`clapper_felt`, `drowsy_bait` and so on). `UseHomingStone` becomes `go_home`, and an `Alarm` the event `AlarmRang` for the raided team.
 - `go_home` only when the raider's team really has a homing stone standing at home.
 - A touchstone on a real machine goes to `beat` as `RealHeart`, never to a refusal of the world's own.
 - A false heart looks like a real machine to clients, in what they see and in every answer, until `WasFalse` or `ToolBeaten`.
@@ -25,8 +26,8 @@
 - `disconnected` of the old connection comes before `connected` of the new one.
 
 **Open**
-- Alarms and defence tools need their commands and events in `crates/api`: beat a tool, use the homing stone, alarm rang.
+- The raider has to learn what came of `beat`, `steal_false` and `go_home` (`ToolBeaten`, `WasFalse`, `WasReal`, `WentHome`). `crates/api` has no event for that yet.
 - How dogs and the clockwork guard move and fight.
 - The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
-- Fights: feints don't pay, and always striking from one side isn't punished. The share of extra time for the faster fighter is being tuned in the game's fight code.
+- Fights: feints don't pay, and always striking from one side isn't punished. An honest slow connection still loses often (28 to 38% against a fast one). The cure is matching by connection, which belongs to the lobby and the choice of world.
 - Fights of several people and carried-over wounds are guesses in the raid model.

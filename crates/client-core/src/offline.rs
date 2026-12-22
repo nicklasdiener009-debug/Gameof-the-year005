@@ -131,7 +131,9 @@ impl Offline {
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::Exit {}
+            | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}
