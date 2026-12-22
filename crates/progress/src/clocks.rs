@@ -47,13 +47,18 @@ pub struct Mended {
     pub bonus: Option<Bonus>,
 }
 
+/// A found unlock that gives only recipes. Plans for machines come from expeditions.
+pub(crate) fn is_drawing(content: &Content, unlock: UnlockId) -> bool {
+    content.unlock(unlock).is_some_and(|u| {
+        u.how == How::Found && u.machines.is_empty() && u.transports.is_empty() && u.structures.is_empty()
+    })
+}
+
 /// Three drawings, or fewer when fewer are left. Always the same for the same clock and
 /// team, so leaving and coming back gives no new choice.
 pub(crate) fn draw(content: &Content, clock: ClockId, may_get: impl Fn(UnlockId) -> bool) -> Vec<UnlockId> {
-    let ids = content.unlocks.iter().enumerate().filter(|(_, u)| {
-        u.how == How::Found && u.machines.is_empty() && u.transports.is_empty() && u.structures.is_empty()
-    });
-    let open: Vec<UnlockId> = ids.map(|(i, _)| UnlockId(i as u16)).filter(|u| may_get(*u)).collect();
+    let ids = (0..content.unlocks.len()).map(|i| UnlockId(i as u16));
+    let open: Vec<UnlockId> = ids.filter(|u| is_drawing(content, *u) && may_get(*u)).collect();
     let want = content.balance.get("alternate_choices_per_find").copied().unwrap_or(3).clamp(1, 10) as usize;
     let n = want.min(open.len());
     let mut picks: Vec<_> =
@@ -145,8 +150,27 @@ impl Progress {
         near.map(|c| c.strength_pct).max().unwrap_or(0)
     }
 
+    /// Reads the clocks. Two that became one in new content: the first one stays, unless
+    /// only the second has a bonus. The other one is paid out.
+    pub(crate) fn read_clocks(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        for _ in 0..u32::get(r)? {
+            let id = ClockId::get(r)?;
+            let mut lost = Mended { team: Wire::get(r)?, bonus: Wire::get(r)? };
+            let Some(kept) = self.clocks.get_mut(&id) else {
+                self.clocks.insert(id, lost);
+                continue;
+            };
+            if kept.bonus.is_none() && lost.bonus.is_some() {
+                std::mem::swap(kept, &mut lost);
+            }
+            let goods = content.clock(id).ok_or(Bad::Value)?.goods.iter().copied().collect();
+            self.teams.get_mut(&lost.team).ok_or(Bad::Value)?.pay_out(content, &goods);
+        }
+        self.settle_clocks(content)
+    }
+
     /// Fits what was read to the content as it is now.
-    pub(crate) fn settle_clocks(&mut self, content: &Content) -> Result<(), Bad> {
+    fn settle_clocks(&mut self, content: &Content) -> Result<(), Bad> {
         for (id, m) in &self.clocks {
             if content.clock(*id).is_none() || !self.teams.contains_key(&m.team) {
                 return Err(Bad::Value);

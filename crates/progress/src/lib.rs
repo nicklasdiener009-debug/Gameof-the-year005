@@ -237,14 +237,8 @@ impl Progress {
             team.settle(content, now)?;
             teams.insert(id, team);
         }
-        let mut clocks = BTreeMap::new();
-        for _ in 0..u32::get(r)? {
-            let id = ClockId::get(r)?;
-            // Of two clocks that became one in new content, the first stays.
-            clocks.entry(id).or_insert(Mended { team: Wire::get(r)?, bonus: Wire::get(r)? });
-        }
-        let mut progress = Self { teams, clocks };
-        progress.settle_clocks(content)?;
+        let mut progress = Self { teams, clocks: BTreeMap::new() };
+        progress.read_clocks(content, r)?;
         Ok(progress)
     }
 }

@@ -184,7 +184,7 @@ pub struct Unlock {
     pub transports: Vec<TransportId>,
     pub structures: Vec<StructureId>,
     /// The tasks of its lesson, at most 32. Each is done when all its conditions are true
-    /// at the same moment.
+    /// at the same moment. New ones may only be added at the end, see `FORMAT.md`.
     pub tasks: Vec<Vec<Condition>>,
 }
 
@@ -239,6 +239,8 @@ pub enum Condition {
 #[derive(Clone, Debug)]
 pub struct Clock {
     pub id: String,
+    /// How far a team usually is when it can make the goods. Not a rule: goods from trade
+    /// or an expedition mend it earlier.
     pub stage: StageId,
     /// Millimetres in the world. The height comes from the ground there.
     pub x: i32,

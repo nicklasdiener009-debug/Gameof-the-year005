@@ -303,6 +303,11 @@ fn random_clocks_and_lessons() {
     let c = content();
     for seed in 0..30 {
         let (mut rng, mut p, mut mended, mut ticked) = (Rng::new(seed, "test"), two_teams(), 0, 0);
+        let value = |goods: &Amounts| -> u64 {
+            goods.iter().map(|(i, n)| u64::from(c.item(*i).unwrap().value) * u64::from(*n)).sum()
+        };
+        // Everything brought for clocks, minus what the clocks used up.
+        let mut brought = 0;
         for step in 0..1500 {
             let team = TeamId(1 + rng.below(3) as u16);
             let id = ClockId(rng.below(8) as u16 + 23 * (rng.below(20) == 0) as u16);
@@ -317,7 +322,20 @@ fn random_clocks_and_lessons() {
                     let part = 1 + rng.below(3) as u32;
                     let wants = p.wants(c, team, goal).unwrap_or_default();
                     let items = wants.iter().map(|(i, n)| (*i, n.div_ceil(part))).collect();
+                    let price = match goal {
+                        Goal::Clock(id) => c.clock(id).map_or(0, |k| value(&k.goods)),
+                        Goal::Bonus(id, _) if p.clock(id).is_some_and(|m| m.bonus.is_some()) => {
+                            c.clock(id).unwrap().goods.iter().map(|(i, n)| value(&vec![(*i, n.div_ceil(10))])).sum()
+                        }
+                        _ => 0,
+                    };
                     let done = p.give(c, team, goal, &items);
+                    if done.is_ok() && matches!(goal, Goal::Clock(_) | Goal::Bonus(..)) {
+                        brought += value(&items);
+                    }
+                    if matches!(done, Ok(Some(Done::Mended(_) | Done::BonusSet(_)))) {
+                        brought -= price;
+                    }
                     mended += matches!(done, Ok(Some(Done::Mended(_)))) as u32;
                     done.is_ok()
                 }
@@ -340,10 +358,176 @@ fn random_clocks_and_lessons() {
                 }
             };
             assert!(ok || p == before, "a refusal changed something");
+            let held =
+                p.teams.values().flat_map(|t| t.clock_paid.values()).map(|m| value(&m.clone().into_iter().collect()));
+            let paid_out: u64 = p.teams.values().map(|t| t.coins()).sum();
+            assert_eq!(held.sum::<u64>() + paid_out, brought, "goods were lost or made");
             if step % 50 == 0 {
                 assert_eq!(reload(c, &p), p);
             }
         }
         assert!(mended >= 5 && ticked > 5, "seed {seed} hardly got anywhere: {mended}, {ticked}");
     }
+}
+
+/// Reads a save as if one id had been renamed to another that exists too.
+fn after_merging(p: &Progress, c: &Content, gone: &str, into: &str) -> Progress {
+    let mut names = content().names();
+    names.values_mut().flatten().filter(|n| *n == gone).for_each(|n| *n = into.into());
+    let table = c.renumber(&names);
+    Progress::read(c, 0, &mut Reader::renumbered(&bytes(p), &table)).unwrap()
+}
+
+#[test]
+fn two_mended_clocks_become_one() {
+    let (c, a, b) = (content(), clock("beacon_clock"), clock("masons_clock"));
+    let worth = |id| -> u64 {
+        let goods = &c.clock(id).unwrap().goods;
+        goods.iter().map(|(i, n)| u64::from(c.item(*i).unwrap().value) * u64::from(*n)).sum()
+    };
+    // Different teams, both without a bonus: the first keeps it, the other is paid.
+    let mut p = two_teams();
+    mend(&mut p, T, a);
+    mend(&mut p, OTHER, b);
+    let q = after_merging(&p, c, "masons_clock", "beacon_clock");
+    assert_eq!(q.clock(a), Some(Mended { team: T, bonus: None }));
+    assert_eq!((q.team(T).unwrap().coins(), q.team(OTHER).unwrap().coins()), (0, worth(a)));
+    assert!(q.drawings(OTHER, a).is_empty() && q.drawings(T, a).len() == 3);
+    // A chosen bonus is never lost, whichever comes first.
+    for (with, without) in [(a, b), (b, a)] {
+        let mut p = two_teams();
+        mend(&mut p, T, with);
+        mend(&mut p, T, without);
+        choose(&mut p, T, with, Bonus::LongWatch).unwrap();
+        let q = after_merging(&p, c, "masons_clock", "beacon_clock");
+        assert_eq!(q.clock(a), Some(Mended { team: T, bonus: Some(Bonus::LongWatch) }));
+        assert_eq!(q.team(T).unwrap().coins(), worth(a));
+    }
+    // Parts brought for both are added up.
+    let mut p = two_teams();
+    let (i, _) = c.clock(a).unwrap().goods[0];
+    for id in [a, b] {
+        p.give(c, T, Goal::Clock(id), &vec![(i, 5)]).unwrap();
+    }
+    let q = after_merging(&p, c, "masons_clock", "beacon_clock");
+    assert_eq!(q.wants(c, T, Goal::Clock(a)).unwrap()[0].1, c.clock(a).unwrap().goods[0].1 - 10);
+}
+
+#[test]
+fn counts_of_things_that_become_one_are_added_up() {
+    let old = content();
+    let mut c = old.clone();
+    let camp = unlock("first_camp");
+    let (plank, bar) = (item("plank"), item("iron_bar"));
+    let bench = |r: &str| Condition::Run { machine: machine("shaping_bench"), recipe: recipe(r), runs: 9 };
+    let hand = |item| Condition::ByHand { item, amount: u32::MAX };
+    let make = |item| Condition::Make { item, amount: u32::MAX };
+    let tasks = vec![vec![hand(plank), hand(bar)], vec![make(plank), make(bar)], vec![bench("plank"), bench("nail")]];
+    c.unlocks[usize::from(camp.0)].tasks = tasks;
+    let mut p = reload(&c, &start());
+    for r in ["plank", "nail"] {
+        p.note(&c, T, Work::Machine { machine: machine("shaping_bench"), recipe: recipe(r), runs: 5 }).unwrap();
+    }
+    for r in ["plank", "iron_bar"] {
+        p.note(&c, T, Work::Hand { recipe: recipe(r), runs: u32::MAX }).unwrap();
+        p.note(&c, T, Work::Hand { recipe: recipe(r), runs: 0 }).unwrap();
+    }
+    assert_eq!(reload(&c, &p), p);
+    // Two items with as many pieces as can be: the save still opens.
+    let q = after_merging(&p, &c, "iron_bar", "plank");
+    assert_ne!(q, p);
+    c.unlocks[usize::from(camp.0)].tasks[0] = vec![hand(plank)];
+    c.unlocks[usize::from(camp.0)].tasks[1] = vec![make(plank)];
+    c.unlocks[usize::from(camp.0)].tasks[2] = vec![bench("plank")];
+    let mut q = after_merging(&p, &c, "nail", "plank");
+    assert_eq!(q.look(&c, T, |_| false).unwrap().len(), 3);
+}
+
+#[test]
+fn done_tasks_of_lessons_that_become_one_are_kept() {
+    let c = content();
+    let (mut p, camp, tools) = (start(), unlock("first_camp"), unlock("first_tools"));
+    complete(&mut p, Goal::Unlock(tools));
+    p.look(c, T, |c| matches!(c, Condition::Hold { .. })).unwrap();
+    assert!(p.task_is_done(T, camp, 0) && !p.task_is_done(T, tools, 0));
+    let q = after_merging(&p, c, "first_tools", "first_camp");
+    assert!(q.task_is_done(T, camp, 0));
+    p.note(c, T, Work::Hand { recipe: recipe("plank"), runs: 50 }).unwrap();
+    p.note(c, T, Work::Hand { recipe: recipe("iron_bar"), runs: 50 }).unwrap();
+    p.look(c, T, |_| false).unwrap();
+    let q = after_merging(&p, c, "first_tools", "first_camp");
+    assert!(q.task_is_done(T, camp, 0) && q.task_is_done(T, camp, 1));
+}
+
+#[test]
+fn a_team_gets_lessons_that_are_new() {
+    // Saved while the unlock had no tasks. Now it has: the lesson begins.
+    let c = content();
+    let (mut old, camp) = (c.clone(), unlock("first_camp"));
+    old.unlocks.iter_mut().for_each(|u| u.tasks.clear());
+    let mut p = Progress::new();
+    p.add_team(&old, T, 100).unwrap();
+    assert_eq!(p.look(&old, T, |_| true).unwrap(), []);
+    let mut q = reload(c, &p);
+    assert_eq!(q.look(c, T, |_| true).unwrap(), [Done::Task { unlock: camp, task: 0 }]);
+}
+
+#[test]
+fn drawings_fit_new_content() {
+    let (old, beacon, mut p) = (content(), clock("beacon_clock"), start());
+    mend(&mut p, T, beacon);
+    let three = p.drawings(T, beacon).to_vec();
+    let mut sorted = three.clone();
+    sorted.sort();
+    assert_eq!(three, sorted);
+    let name = |u: UnlockId| old.unlock(u).unwrap().id.clone();
+    let q = after_merging(&p, old, &name(three[0]), &name(three[1]));
+    assert_eq!(q.drawings(T, beacon), &three[1..]);
+    // One of them gives more than recipes now, or is no find any more.
+    let changes: [fn(&mut ff_content::Unlock); 4] = [
+        |u| u.machines.push(ff_content::MachineId(0)),
+        |u| u.transports.push(ff_content::TransportId(0)),
+        |u| u.structures.push(ff_content::StructureId(0)),
+        |u| u.how = How::Research,
+    ];
+    for change in changes {
+        let mut c = old.clone();
+        change(&mut c.unlocks[usize::from(three[0].0)]);
+        assert_eq!(reload(&c, &p).drawings(T, beacon), &three[1..]);
+        for u in &three[1..] {
+            change(&mut c.unlocks[usize::from(u.0)]);
+        }
+        let q = reload(&c, &p);
+        assert!(!q.drawings(T, beacon).is_empty() && three.iter().all(|u| !q.drawings(T, beacon).contains(u)));
+    }
+    // Another clock offers something else.
+    let other = clock("wreckers_clock");
+    mend(&mut p, T, other);
+    assert_ne!(p.drawings(T, other), three);
+}
+
+#[test]
+fn a_waiting_gift_sees_what_is_new_from_the_start() {
+    let (old, beacon) = (content(), clock("beacon_clock"));
+    let mut p = start();
+    while play_stage(&mut p) != Done::Finished {}
+    mend(&mut p, T, beacon);
+    for i in 0..old.unlocks.len() {
+        let _ = p.find(old, T, UnlockId(i as u16));
+    }
+    assert!(p.drawings(T, beacon).is_empty());
+    // A new stage, something new from the start, and finds that need it.
+    let mut c = old.clone();
+    let mut stage = c.stages[0].clone();
+    (stage.id, stage.order) = ("more".into(), 6);
+    c.stages.push(stage);
+    let mut camp = c.unlock(unlock("first_camp")).unwrap().clone();
+    camp.id = "zz0".into();
+    let base = UnlockId(c.unlocks.len() as u16);
+    c.unlocks.push(camp);
+    let find = c.unlocks.iter().find(|u| u.how == How::Found && u.machines.is_empty()).unwrap().clone();
+    for (n, needs) in [(1, vec![]), (2, vec![base]), (3, vec![base]), (4, vec![base])] {
+        c.unlocks.push(ff_content::Unlock { id: format!("zz{n}"), needs, ..find.clone() });
+    }
+    assert_eq!(reload(&c, &p).drawings(T, beacon).len(), 3);
 }

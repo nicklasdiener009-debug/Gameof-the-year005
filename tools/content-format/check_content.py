@@ -297,6 +297,24 @@ def load(root, problems):
     return data
 
 
+def possible(c, data):
+    """Whether a condition of a task can come true at all. What doesn't exist is reported elsewhere."""
+    recipes = data["recipes"].values()
+    made = lambda rs: any(p["item"] == c["item"] for r in rs for p in r["outputs"])
+    if c["kind"] == "make":
+        return made(recipes)
+    if c["kind"] == "by_hand":
+        return made(r for r in recipes if r.get("by_hand"))
+    machine = data["machines"].get(c.get("machine"), {})
+    if c["kind"] == "run" and c["recipe"] in data["recipes"]:
+        return c["machine"] in data["recipes"][c["recipe"]]["machines"]
+    if c["kind"] == "feed" and machine:
+        eats = {f["item"] for f in [*machine.get("fuels", ()), *machine.get("needs", ())]}
+        eats |= {p["item"] for r in recipes if c["machine"] in r["machines"] for p in r["inputs"]}
+        return c["item"] in eats
+    return True
+
+
 def check_links(data, problems):
     def ref(where, kind, target):
         if target not in data[kind]:
@@ -474,6 +492,8 @@ def check_links(data, problems):
                         ref(f"{where}.tasks {i}", kind, c[field])
                 for target in c.get("to", ()):
                     ref(f"{where}.tasks {i}", "machines", target)
+                if not possible(c, data):
+                    problems.append(f"{where}.tasks {i}: {c} can never come true")
         if u["how"] == "start" and ("cost" in u or "needs" in u):
             problems.append(f"{where}: a start unlock has no cost and needs nothing")
         if (u["how"] == "milestone") != ("order" in u):

@@ -207,8 +207,9 @@ impl TeamProgress {
     pub(crate) fn renew_gifts(&mut self, content: &Content) {
         let mut gifts = std::mem::take(&mut self.gifts);
         for (clock, drawings) in &mut gifts {
-            let found = |u: &UnlockId| content.unlock(*u).is_some_and(|u| u.how == How::Found);
-            drawings.retain(|u| found(u) && self.may_get(content, *u).is_ok());
+            drawings.sort_unstable();
+            drawings.dedup();
+            drawings.retain(|u| clocks::is_drawing(content, *u) && self.may_get(content, *u).is_ok());
             if drawings.is_empty() {
                 *drawings = clocks::draw(content, *clock, |u| self.may_get(content, u).is_ok());
             }
@@ -275,6 +276,8 @@ impl TeamProgress {
         if !PCT.contains(&self.delivery_pct) || !PCT.contains(&self.next_pct) {
             return Err(Bad::Value);
         }
+        // Without what is there from the start a team could be stuck for ever.
+        self.unlocked.extend(from_start(content));
         if self.finished {
             if let Some(next) = next_stage(content, order) {
                 self.finished = false;
@@ -282,8 +285,6 @@ impl TeamProgress {
             }
         }
 
-        // Without what is there from the start a team could be stuck for ever.
-        self.unlocked.extend(from_start(content));
         self.may = May::default();
         for u in &self.unlocked {
             self.may.add(content.unlock(*u).ok_or(Bad::Value)?);

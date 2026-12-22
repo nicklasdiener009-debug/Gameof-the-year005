@@ -120,6 +120,9 @@ impl Names {
             Raw::ByHand { item: i, amount } => Condition::ByHand { item: item(&i)?, amount: some(amount)? },
             Raw::Build { machine: m, amount } => Condition::Build { machine: machine(&m)?, amount: some(amount)? },
             Raw::Join { from, to } => {
+                if to.is_empty() || to.iter().collect::<BTreeSet<_>>().len() < to.len() {
+                    return Err(format!("{at}: tasks: to is empty or names a machine twice"));
+                }
                 Condition::Join { from: machine(&from)?, to: self.all(at, "machines", to, MachineId)? }
             }
             Raw::Run { machine: m, recipe, runs } => Condition::Run {
@@ -646,6 +649,21 @@ mod tests {
     }
 
     #[test]
+    fn a_lesson_has_at_most_32_tasks() {
+        let with = |n: usize| {
+            let mut files = example();
+            let list = files.get_mut("unlocks/basics.json").unwrap();
+            let task = r#"[{"kind": "hold", "item": "log", "amount": 1}]"#;
+            let text = String::from_utf8(list.clone()).unwrap();
+            let start = text.find("\"tasks\": [").unwrap();
+            *list = format!("{}\"tasks\": [{}]}}]", &text[..start], vec![task; n].join(",")).into_bytes();
+            Content::from_files(&files)
+        };
+        assert_eq!(with(32).unwrap().unlocks.iter().map(|u| u.tasks.len()).max(), Some(32));
+        assert!(with(33).unwrap_err().contains("at most 32"));
+    }
+
+    #[test]
     fn mistakes_are_refused() {
         for (file, from, to, expected) in [
             ("recipes", "\"duration_ms\": 6000", "\"duration_ms\": 6010", "multiple of 50"),
@@ -667,6 +685,14 @@ mod tests {
             ("unlocks", "\"kind\": \"hold\"", "\"kind\": \"own\"", "tasks"),
             ("unlocks", "\"amount\": 5}", "\"amount\": 0}", "0 is out of range"),
             ("unlocks", "\"from\": \"smelter\"", "\"from\": \"smeltr\"", "smeltr is not in machines"),
+            ("unlocks", "[\"water_hammer\", \"chest\"]", "[]", "to is empty"),
+            ("unlocks", "[\"water_hammer\", \"chest\"]", "[\"chest\", \"chest\"]", "twice"),
+            ("unlocks", "\"amount\": 5}", "\"amount\": 1000001}", "1000001 is out of range"),
+            ("unlocks", "\"tasks\": [", "\"tasks\": [[], ", "at most 32"),
+            ("clocks", "\"strength_pct\": 10", "\"strength_pct\": 1001", "reach or strength"),
+            ("clocks", "\"reach_m\": 300", "\"reach_m\": 10001", "reach or strength"),
+            ("clocks", "[120, -40]", "[200000, -40]", "a place in the world"),
+            ("clocks", "{\"item\": \"iron_bar\", \"amount\": 20}", "", "needs goods"),
             ("clocks", "\"reach_m\": 300", "\"reach_m\": 0", "reach or strength"),
             ("clocks", "[120, -40]", "[120, -400000]", "a place in the world"),
             ("clocks", "\"woodland\"", "\"moon\"", "moon is not in regions"),

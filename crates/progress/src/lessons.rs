@@ -1,9 +1,9 @@
 //! The tasks of the lessons. A done task stays done, also when the goods are spent.
 
-use crate::team::{read_counts, Counts};
+use crate::team::Counts;
 use crate::Done;
 use ff_base::{Bad, Reader, Wire};
-use ff_content::{Condition, Content, MachineId, RecipeId, UnlockId};
+use ff_content::{Condition, Content, ItemId, MachineId, RecipeId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Runs of a recipe that just finished.
@@ -16,7 +16,7 @@ pub enum Work {
 /// One lesson of a team.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 struct Lesson {
-    /// One bit per task.
+    /// One bit per task, by its place in the list: content may only add tasks at the end.
     done: u32,
     /// Since the lesson began. Empty once all its tasks are done.
     made: Counts,
@@ -82,6 +82,9 @@ impl Lessons {
 
     pub fn note(&mut self, content: &Content, work: Work) {
         let (Work::Machine { recipe, runs, .. } | Work::Hand { recipe, runs }) = work;
+        if runs == 0 {
+            return;
+        }
         let Some(made) = content.recipe(recipe).map(|r| &r.outputs) else { return };
         for (_, lesson, tasks) in self.open(content) {
             for (item, n) in made {
@@ -140,8 +143,11 @@ impl Lessons {
         for _ in 0..u32::get(r)? {
             let lesson = all.entry(UnlockId::get(r)?).or_default();
             lesson.done |= u32::get(r)?;
-            read_counts(r)?.into_iter().for_each(|(i, n)| add(&mut lesson.made, i, n));
-            read_counts(r)?.into_iter().for_each(|(i, n)| add(&mut lesson.by_hand, i, n));
+            for counts in [&mut lesson.made, &mut lesson.by_hand] {
+                for (item, n) in Vec::<(ItemId, u32)>::get(r)? {
+                    add(counts, item, n);
+                }
+            }
             for (key, n) in Vec::<((MachineId, RecipeId), u32)>::get(r)? {
                 add(&mut lesson.runs, key, n);
             }
