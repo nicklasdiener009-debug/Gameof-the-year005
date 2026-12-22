@@ -1,3 +1,4 @@
+use crate::doing::good_look;
 use crate::kinds::{messages, rising, split, HEAD};
 use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
@@ -28,7 +29,8 @@ messages! {
         /// and is not carried out again.
         /// `PlayerCommand::Move` is refused here: it goes through `Moves`.
         2 Commands { list: Vec<Numbered> } Reliable 32 * 1024;
-        /// The last few movement inputs, oldest first. See `MoveInbox`.
+        /// The last few movement inputs, oldest first. See `MoveInbox`. The largest one has
+        /// 92 bytes.
         3 Moves { list: Vec<Move> } Lossy 128;
         /// "My copy of this site differs."
         4 RequestSite { site: SiteId } Reliable 8;
@@ -64,6 +66,9 @@ wire_struct! {
         pub turn: u16,
         pub jump: bool,
         pub sprint: bool,
+        /// How far up the player looks, in steps of 3 degrees, -30 to 30. Only for others to
+        /// see: it is no part of the command, so it is in no log and no save.
+        pub look_up: i8,
     }
 }
 
@@ -118,7 +123,7 @@ impl ClientMessage {
             Self::Moves { list } => {
                 (1..=LAST_MOVES).contains(&list.len())
                     && rising(list.iter().map(|m| m.number))
-                    && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN)
+                    && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN && good_look(m.look_up))
             }
             Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} | Self::Ask {} => true,
         }
