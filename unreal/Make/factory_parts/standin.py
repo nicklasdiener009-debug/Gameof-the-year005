@@ -406,19 +406,33 @@ def marks_of_lift(end):
     return [f"port_belt_{flow}_1 0 1 {z}", *(f"way_{flow}_1_{n} 0 {up:.4f} {north:.4f}" for n, (up, north) in enumerate(way, 1))]
 
 
-def joint(level):
+def joint(level, high=0.0, wide=0.29):
     """A ball that covers the bend of a pipe."""
     p, sides = Piece(), (12, 8, 6, 4)[level]
     tall = (6, 4, 2, 2)[level]
     rings = []
     for k in range(tall + 1):
         turn = math.pi * (k / tall - 0.5) * 0.92
-        r, up = 0.29 * math.cos(turn), 0.29 * math.sin(turn)
+        r, up = wide * math.cos(turn), high + wide * math.sin(turn)
         rings.append([(r * math.cos(math.tau * i / sides), up, r * math.sin(math.tau * i / sides)) for i in range(sides)])
     for low, high in zip(rings, rings[1:]):
         p.solid("bronze", low, high, ends=False)
     p.face("bronze", rings[-1])
     p.face("bronze", rings[0][::-1])
+    return p
+
+
+def pipe_cross(level):
+    """Two pipes through each other a metre above the ground, on a stone foot; its openings are 2 m apart."""
+    p, sides = joint(level, 1.0, 0.42), (12, 8, 6, 4)[level]
+    p.box("stone", (-0.45, 0.0, -0.45), (0.45, 0.25, 0.45))
+    p.box("dark_oak", (-0.2, 0.25, -0.2), (0.2, 0.7, 0.2))
+    p.rod("bronze", (-1.0, 1.0, 0.0), (1.0, 1.0, 0.0), 0.2, sides)
+    p.rod("bronze", (0.0, 1.0, -1.0), (0.0, 1.0, 1.0), 0.2, sides)
+    for side in (-1, 1) if level < 2 else ():
+        a, b = sorted((side * 0.9, side * 1.0))
+        p.rod("bronze", (a, 1.0, 0.0), (b, 1.0, 0.0), 0.27, sides)
+        p.rod("bronze", (0.0, 1.0, a), (0.0, 1.0, b), 0.27, sides)
     return p
 
 
@@ -624,10 +638,10 @@ def all_of(data, finished):
             pushed = kind == "hand_cart" or one["stage"] == "settlement"
             add(one["id"], horse if kind == "mount" else lambda n, by=pushed: cart(n, by))
         elif kind not in MOVING:
-            what = kind if kind in ("gearbox", "pump") else "crossing"
+            what = kind if kind in ("gearbox", "pump", "pipe_cross") else "crossing"
             drawn = first.setdefault(what, one["id"])
             if drawn == one["id"]:
-                add(drawn, lambda n, k=kind: crossing(k, n))
+                add(drawn, pipe_cross if kind == "pipe_cross" else lambda n, k=kind: crossing(k, n))
             elif one["id"] not in finished:
                 same[one["id"]] = drawn
     for file in sorted((data / "items").glob("*.json")):

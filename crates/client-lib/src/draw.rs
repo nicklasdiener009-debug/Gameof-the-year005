@@ -3,11 +3,9 @@
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
-use ff_content::{
-    Content, Flow, Form, Item, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind,
-};
+use ff_content::{Content, Flow, Form, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use ff_drawing::{
-    liquids, read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
+    read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -18,8 +16,6 @@ const STATES_WITHIN: f64 = 220.0;
 const STATES_EVERY: u64 = 10;
 /// Turns of the drive shaft per second.
 pub const SHAFT: f32 = 0.5;
-/// 0xrrggbb, for a liquid without a colour of its own.
-const WATER: u32 = 0x3f_6f8f;
 /// Litres per second that are drawn at full speed, and that speed in metres per second.
 const FULL_FLOW: (f32, f32) = (50.0, 2.0);
 /// Ticks for which an empty pipe is still drawn full, because machines that take a little now and
@@ -42,9 +38,7 @@ pub struct Drawing {
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Doors and gates.
     doors: BTreeSet<EntityId>,
-    pipes: BTreeMap<EntityId, Flowing>,
-    /// 0xrrggbb, by the text ids of the liquids.
-    colours: BTreeMap<String, u32>,
+    pipes: BTreeMap<u32, Flowing>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
     /// `None` after a shaft was built or taken away.
@@ -64,12 +58,13 @@ struct Drives {
     shafts: Vec<Vec<(EntityId, bool)>>,
 }
 
+/// What a pipe shows.
+#[derive(Default)]
 struct Flowing {
-    /// Its middle, in metres.
-    middle: Vec3,
     /// Metres per second.
     speed: f32,
-    colour: u32,
+    /// 0xrrggbb, 0 while it is empty.
+    color: u32,
     /// The last tick with something in it.
     seen: u64,
 }
@@ -92,7 +87,6 @@ impl Drawing {
             blocks: BTreeMap::new(),
             doors: BTreeSet::new(),
             pipes: BTreeMap::new(),
-            colours: liquids(marks)?,
             movers: BTreeMap::new(),
             drives: None,
             tick: None,
@@ -120,7 +114,6 @@ impl Drawing {
             for &door in &self.doors {
                 self.scene.door(door.0, client.building().shut(door) == Some(true), false);
             }
-            self.flow(client, tick);
             self.look(client, tick, first);
             self.tick = Some(tick);
         }
@@ -233,7 +226,7 @@ impl Drawing {
             self.drives = None;
         }
         self.doors.remove(&entity);
-        self.pipes.remove(&entity);
+        self.pipes.remove(&entity.0);
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -291,8 +284,7 @@ impl Drawing {
                         self.scene.build_shaft(entity.0, model, &points);
                     } else if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe) {
                         self.scene.build_pipe(entity.0, model, &points);
-                        let middle = (points[0] + points[points.len() - 1]) * 0.5;
-                        self.pipes.insert(entity, Flowing { middle, speed: 0.0, colour: 0, seen: 0 });
+                        self.pipes.insert(entity.0, Flowing::default());
                     } else {
                         let speed = belt_speed(content, *kind);
                         if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Lift) {
@@ -345,32 +337,22 @@ impl Drawing {
         });
     }
 
-    /// What runs through pipes. Each is looked up twice a second, not all in one tick.
-    fn flow(&mut self, client: &Client, tick: u64) {
-        let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
-        let me = Vec3::new(x, y, z);
-        for (&entity, pipe) in &mut self.pipes {
-            if !(tick + u64::from(entity.0)).is_multiple_of(STATES_EVERY)
-                || (pipe.middle - me).length() > STATES_WITHIN as f32
-            {
-                continue;
+    /// What runs through the pipes nearby.
+    fn flow(&mut self, content: &Content, near: &Near) {
+        for p in &near.pipes {
+            let Some(pipe) = self.pipes.get_mut(&p.entity) else { continue };
+            if let Some(color) = color(content, p.liquid) {
+                (pipe.color, pipe.seen) = (color, near.tick);
             }
-            let litres = match client.pipe(entity) {
-                Some((item, litres)) => {
-                    pipe.colour = client.content().item(item).map_or(0, |i| colour(&self.colours, i));
-                    pipe.seen = tick;
-                    litres as f32
-                }
-                None => 0.0,
-            };
             // Liquid is shared out once a second and unevenly, and it is heavy: it gains speed slowly.
-            pipe.speed += ((litres / FULL_FLOW.0).min(1.0) * FULL_FLOW.1 - pipe.speed) * 0.3;
-            if tick.saturating_sub(pipe.seen) > DRAINS {
-                (pipe.colour, pipe.speed) = (0, 0.0);
+            let goal = (p.litres as f32 / FULL_FLOW.0).min(1.0) * FULL_FLOW.1;
+            pipe.speed += (goal - pipe.speed) * 0.3;
+            if near.tick.saturating_sub(pipe.seen) > DRAINS {
+                (pipe.color, pipe.speed) = (0, 0.0);
             }
             // In steps, because each change is sent to the engine. Even a little is seen to run.
             let speed = if pipe.speed < 0.01 { 0.0 } else { (pipe.speed * 5.0).ceil() / 5.0 };
-            self.scene.pipe_state(entity.0, pipe.colour, speed);
+            self.scene.pipe_state(p.entity, pipe.color, speed);
         }
     }
 
@@ -381,6 +363,7 @@ impl Drawing {
             let near = client.near(middle, STATES_WITHIN * 1000.0);
             self.states(client.content(), &near);
             self.shafts(client.content(), &near);
+            self.flow(client.content(), &near);
         }
         let near = client.near(middle, GOODS_WITHIN * 1000.0);
         self.states(client.content(), &near);
@@ -404,12 +387,9 @@ impl Drawing {
             self.scene.machine_state(m.entity, state(kind, m));
             if kind == Some(MachineKind::Storage) {
                 let stores = &near.stores[m.first_store as usize..][..m.store_count as usize];
-                let item = |s: &NearStore| {
-                    content.item(ItemId(u16::try_from(s.item).ok()?)).filter(|i| i.form == Form::Liquid)
-                };
-                let liquid = stores.iter().find(|s| s.most > 0 && item(s).is_some());
-                let full = liquid.map_or(0.0, |s| s.amount as f32 / s.most as f32);
-                self.scene.tank_level(m.entity, full, liquid.and_then(item).map_or(0, |i| colour(&self.colours, i)));
+                let liquid = stores.iter().filter(|s| s.most > 0).find_map(|s| Some((s, color(content, s.item)?)));
+                let (full, color) = liquid.map_or((0.0, 0), |(s, color)| (s.amount as f32 / s.most as f32, color));
+                self.scene.tank_level(m.entity, full, color);
                 // Chests have slots for anything.
                 let slots = self.machine(m.entity).and_then(|id| content.machine(id)).map_or(1, |m| m.slots);
                 let stack = |s: &NearStore| {
@@ -559,8 +539,9 @@ fn metres(p: &Pos) -> Vec3 {
     Vec3::new(m(p.x), m(p.y), m(p.z))
 }
 
-fn colour(colours: &BTreeMap<String, u32>, item: &Item) -> u32 {
-    colours.get(&item.id).copied().unwrap_or(WATER)
+/// 0xrrggbb. `None` for what is no liquid, or for nothing.
+fn color(content: &Content, item: i32) -> Option<u32> {
+    content.item(ItemId(u16::try_from(item).ok()?)).filter(|i| i.form == Form::Liquid).map(|i| i.color)
 }
 
 fn is_gearbox(content: &Content, kind: TransportId) -> bool {

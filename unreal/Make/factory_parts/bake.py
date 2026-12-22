@@ -337,17 +337,11 @@ def lengthened(piece):
     return out
 
 
-def liquids():
-    """The colour of every liquid, for the marks."""
-    colours = json.loads((Path(__file__).parents[2] / "Data/liquids.json").read_text("utf-8"))
-    return [f"liquid {name} {colour}" for name, colour in colours.items() if name != "about"]
-
-
 def make(sources, target, content=None):
     """Bakes every model in the folders, of two with one name the later, and plain pieces for the rest of the content. Gives what is in models.json."""
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
-    text, listed, last, moves = liquids(), {}, {}, Moves()
+    text, listed, last, moves = [], {}, {}, Moves()
 
     def put(name, number, baked):
         # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.

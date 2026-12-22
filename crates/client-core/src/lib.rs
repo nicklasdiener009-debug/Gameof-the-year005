@@ -311,12 +311,6 @@ impl Client {
         belt.items.iter().map(|&(item, a, b)| OnBelt { item, along: along(a, b).min(1.0) }).collect()
     }
 
-    /// The liquid in a pipe, and the litres that went through all pipes that hang together with
-    /// it in the last second. `None` for an empty one.
-    pub fn pipe(&self, entity: EntityId) -> Option<(ItemId, u32)> {
-        self.factory(entity)?.0.pipe_view(entity).map(|p| (p.item, p.litres))
-    }
-
     pub fn content(&self) -> &Arc<Content> {
         &self.view.content
     }

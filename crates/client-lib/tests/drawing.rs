@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const FRAME: u64 = 16_667;
-const MARKS: &str = "liquid coal_tar 17120f
-model belt_1
+const MARKS: &str = "model belt_1
 model chest
 model belt_leg
 model hearth
