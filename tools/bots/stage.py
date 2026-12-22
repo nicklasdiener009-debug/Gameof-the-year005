@@ -45,6 +45,10 @@ class Stubborn(Partner):
                 break
             body["amount"] = missing
             why = self.wish(what, **body)
+        end = self.w.step + 300 * SECOND
+        while why == "Blocked" and what == "Place" and self.w.step < end:
+            self.w.wait(10 * SECOND)        # the other one may stand there; what was built twice stays in the way
+            why = self.wish(what, **body)
         if why:
             raise Broken(f"{self.name}: {what} {body} was refused: {why}, standing at {self.look()['pos']}")
 
