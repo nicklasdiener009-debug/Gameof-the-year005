@@ -293,3 +293,19 @@ fn the_sound_knows_friends_from_strangers() {
     assert_eq!(friends(&g, ada).iter().filter(|f| **f).count(), 1);
     assert!(friends(&g, carl).iter().all(|f| !f));
 }
+
+#[test]
+fn the_settings_copy_an_invitation() {
+    let mut g = Game::new("menus-invite");
+    g.run(30);
+    g.open(1, Screen::Settings);
+    g.click(1, "Copy an invitation for friends");
+    let line = match &g.desks[1].menus.wants()[..] {
+        [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
+    assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
+    g.click(1, "Main menu");
+    assert_eq!(g.desks[1].menus.wants(), vec![Want::Home]);
+}

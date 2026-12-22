@@ -58,6 +58,40 @@ const char *ff_draw_missing(FfClient *client);
  * NULL when `version` is not FFM_VERSION. */
 FfmMenus *ffm_open_game(uint32_t version, FfClient *client);
 
+/* What comes before the game: the player's worlds, the way into one, and the server of a world of
+ * their own, which runs inside this library. All from one thread. In this order:
+ *   start = ff_start_open(...); menus = ffm_open_start(..., start);
+ *   once a picture: ff_start_update. When it gives a game, close the menus and play: open new ones
+ *   with ffm_open_game. When those tell {"home": true}: close them, then ff_close the game,
+ *   then ff_start_leave, and open the menus of the start again.
+ * In the end the same, with ff_start_close instead of ff_start_leave. */
+typedef struct FfStart FfStart;
+
+typedef struct FfStartHow {
+    uint32_t size;
+    const char *folder; /* of the player: their worlds, and the secrets that prove who they are */
+    const uint8_t *map; /* as in FfOpen */
+    size_t map_size;
+} FfStartHow;
+
+/* `version` is FF_CLIENT_VERSION. NULL, and then `why` (may be NULL) says for a person what is wrong. */
+FfStart *ff_start_open(uint32_t version, const FfStartHow *how, char *why, size_t why_size);
+
+/* The menus of the start. `version` is FFM_VERSION. */
+FfmMenus *ffm_open_start(uint32_t version, FfStart *start);
+
+/* Lets time pass. Once the player is in a world: its game, which the caller closes. Else NULL.
+ * Go on calling it during the game: it does nothing then. */
+FfClient *ff_start_update(FfStart *start, uint64_t microseconds);
+
+/* During the game: 1 when the player's own world has stopped by itself, and then `why` says for a
+ * person what happened; only once. Else 0, or FF_BAD_CALL. */
+int32_t ff_start_problem(FfStart *start, char *why, size_t why_size);
+
+/* Out of the world. The player's own is saved and stops, which can take a moment. */
+void ff_start_leave(FfStart *start);
+void ff_start_close(FfStart *start);
+
 /* Sound. Two handles, because two threads need them: FfSound belongs to the thread of the game,
  * FfSpeaker to the one that fills the sound card. Neither waits for the other.
  * All sounds are made when it opens, which takes about a second: open it beside loading. */

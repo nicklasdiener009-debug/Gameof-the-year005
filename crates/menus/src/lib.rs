@@ -203,6 +203,8 @@ pub struct Menus {
     /// No world runs: whatever closes, the main menu is there again.
     before: bool,
     link: Link,
+    /// The line that lets friends in.
+    invite: String,
     hud: Hud,
     asked: f64,
     now: f64,
@@ -241,6 +243,7 @@ impl Menus {
             start: Start::default(),
             before: false,
             link: Link::default(),
+            invite: String::new(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -413,7 +416,9 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
-            Some(Screen::Settings) => {}
+            Some(Screen::Settings) => {
+                self.invite = kit::text_of(&door.ask(&json!({"ask": "invite"}))["line"]).to_owned();
+            }
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
@@ -438,9 +443,15 @@ impl Menus {
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
-            Some(Screen::Settings) => {
-                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &self.names, &mut self.waiting)
-            }
+            Some(Screen::Settings) => screens::settings::show(
+                ui,
+                &self.kit,
+                &mut self.settings,
+                &self.play,
+                &self.names,
+                &mut self.waiting,
+                &self.invite,
+            ),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
@@ -500,6 +511,9 @@ impl Menus {
                 // Whoever sets something goes on looking at the settings.
                 if matches!(want, Want::Hold { .. } | Want::Leave | Want::Home) {
                     self.close();
+                }
+                if matches!(want, Want::Copy(_)) {
+                    self.notice = (self.kit.say("settings.copied"), self.now + NOTICE);
                 }
                 self.wants.push(want);
             }

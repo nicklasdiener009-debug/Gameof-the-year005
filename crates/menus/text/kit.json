@@ -19,6 +19,7 @@
 	"refused.no_name": "First write down your name.",
 	"refused.no_world_name": "The world needs a name.",
 	"refused.bad_invitation": "That is not a whole invitation.",
+	"refused.not_kept": "Your worlds can't be saved. Is the disk full?",
 	"refused.not_known": "Nobody can say if that worked. Look first, then try again.",
 	"refused.other": "That didn't work."
 }

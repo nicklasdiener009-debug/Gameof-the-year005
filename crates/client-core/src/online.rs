@@ -240,6 +240,12 @@ impl Online {
         })
     }
 
+    /// Seconds until the next try to connect. `None` while one runs or the line stands.
+    pub fn wait_s(&self) -> Option<f32> {
+        let left = self.try_at_us.checked_sub(self.now_us).filter(|left| *left > 0 && self.line.is_none());
+        left.map(|us| us as f32 / 1e6)
+    }
+
     pub fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
         let ticket = self.next_ticket;
         self.next_ticket += 1;

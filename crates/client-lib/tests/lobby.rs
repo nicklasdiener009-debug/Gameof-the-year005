@@ -1,0 +1,218 @@
+//! From the main menu into a world, with real servers and a player's own files.
+
+#[path = "../../server/tests/common/mod.rs"]
+mod common;
+
+use common::Folder;
+use ff_client_core::{Client, State};
+use ff_game::{Known, Lobby};
+use ff_menus::{Door, Menus, Screen};
+use ff_terrain::Map;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const PICTURE_US: u64 = 5_000;
+
+/// The computer of one player.
+struct Home {
+    lobby: Lobby,
+    game: Option<Client>,
+}
+
+fn lobby(folder: PathBuf) -> Lobby {
+    let content = Arc::new(ff_client_core::content().unwrap());
+    let land = Arc::new(Map::test_map(&content));
+    Lobby::new(folder, content, land).unwrap()
+}
+
+impl Home {
+    fn new(folder: &Folder, who: &str) -> Self {
+        let mut home = Self { lobby: lobby(folder.0.join(who)), game: None };
+        assert_eq!(home.send(json!({"do": "rename_player", "name": who})), json!({"ok": true}));
+        home
+    }
+
+    fn send(&mut self, wish: Value) -> Value {
+        self.lobby.send(&wish)
+    }
+
+    fn link(&self) -> Value {
+        self.lobby.ask(&json!({"ask": "link"}))
+    }
+
+    fn worlds(&self) -> Vec<Value> {
+        self.lobby.ask(&json!({"ask": "start"}))["worlds"].as_array().unwrap().clone()
+    }
+
+    fn picture(&mut self) {
+        if let Some(game) = self.lobby.update(PICTURE_US) {
+            assert!(self.game.replace(game).is_none());
+        }
+        if let Some(game) = &mut self.game {
+            game.update(PICTURE_US);
+        }
+    }
+
+    fn game(&self) -> &Client {
+        self.game.as_ref().unwrap()
+    }
+
+    /// The line that this player gives to friends, as the settings copy it.
+    fn invitation(&mut self) -> String {
+        let mut known = Known::new("en").unwrap();
+        let door = known.door(self.game.as_mut().unwrap());
+        door.ask(&json!({"ask": "invite"}))["line"].as_str().unwrap().to_owned()
+    }
+
+    fn leave(&mut self) {
+        self.game = None;
+        self.lobby.leave();
+    }
+}
+
+/// Lets time pass for all until it is so.
+#[track_caller]
+fn until(homes: &mut [&mut Home], what: &str, so: impl Fn(&[&mut Home]) -> bool) {
+    let start = Instant::now();
+    while !so(homes) {
+        assert!(start.elapsed() < Duration::from_secs(30), "never: {what}. {}", homes[homes.len() - 1].link());
+        homes.iter_mut().for_each(|h| h.picture());
+        std::thread::sleep(Duration::from_micros(PICTURE_US));
+    }
+}
+
+fn new_world(name: &str, open: bool) -> Value {
+    json!({"do": "start_world", "name": name, "open": open})
+}
+
+/// The host finds this computer in its own network; for a test the way inside is enough.
+fn nearby(line: &str) -> String {
+    format!("127.0.0.1:{}", line.split_once(':').unwrap().1)
+}
+
+#[test]
+fn friends_play_in_a_world_of_our_own() {
+    let folder = Folder::new("lobby-friends");
+    let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
+    assert_eq!(ada.send(new_world("Mill valley", false)), json!({"ok": true}));
+    assert_eq!((ada.link()["state"].clone(), ada.link()["name"].clone()), (json!("connecting"), json!("Mill valley")));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    until(&mut [&mut ada], "a code", |h| h[0].game().join_code().is_some());
+
+    let line = ada.invitation();
+    let join = |line: &str| json!({"do": "join_world", "invitation": line});
+    // Without the code there is no place in a world for one team.
+    let no_code = nearby(line.rsplit_once('/').unwrap().0);
+    assert_eq!(bob.send(join(&no_code)), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "Bob is told", |h| h[1].link()["state"] == "ended");
+    let why = bob.link()["text"].as_str().unwrap().to_owned();
+    assert!(why.contains("join code"), "{why}");
+
+    // The whole line lets Bob into the same team, and the world is in the list only once.
+    assert_eq!(bob.send(join(&nearby(&line))), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "both see each other", |h| {
+        h[1].game.is_some() && (0..2).all(|n| h[n].game().others().len() == 1)
+    });
+    assert_eq!(ada.game().team(), bob.game().team());
+    assert_eq!(bob.worlds().len(), 1);
+
+    // Ada goes home, and so does the world. Bob's game says so and keeps trying.
+    ada.leave();
+    assert_eq!(ada.link()["state"], "");
+    until(&mut [&mut bob], "Bob's line is broken", |h| *h[0].game().state() == State::Connecting);
+    until(&mut [&mut bob], "it says when it tries again", |h| h[0].game().next_try_s().is_some());
+
+    // It comes back at the same address, so Bob is in it again without doing anything.
+    let id = ada.worlds()[0]["id"].clone();
+    assert_eq!(ada.send(json!({"do": "play_world", "world": id})), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "both play again", |h| {
+        h.iter().all(|h| h.game.as_ref().is_some_and(|g| *g.state() == State::Playing && g.others().len() == 1))
+    });
+    assert_eq!(ada.invitation(), line);
+    assert!(ada.lobby.problem().is_none());
+
+    // After a restart of Bob's computer the list still knows the world and who Bob is in it.
+    drop(bob);
+    let mut bob = Home { lobby: lobby(folder.0.join("Bob")), game: None };
+    let id = bob.worlds()[0]["id"].clone();
+    assert_eq!(bob.send(json!({"do": "play_world", "world": id})), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "Bob is back", |h| h[1].game.is_some());
+    assert_eq!(ada.game().team(), bob.game().team());
+}
+
+#[test]
+fn others_found_a_team_in_an_open_world() {
+    let folder = Folder::new("lobby-open");
+    let (mut ada, mut eve) = (Home::new(&folder, "Ada"), Home::new(&folder, "Eve"));
+    ada.send(new_world("Fair", true));
+    until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+    let line = nearby(&ada.invitation());
+    eve.send(json!({"do": "join_world", "invitation": line.rsplit_once('/').unwrap().0}));
+    until(&mut [&mut ada, &mut eve], "Eve plays", |h| h[1].game.is_some());
+    assert_ne!(ada.game().team(), eve.game().team());
+}
+
+#[test]
+fn a_way_in_can_be_given_up() {
+    let folder = Folder::new("lobby-stop");
+    let mut ada = Home::new(&folder, "Ada");
+    // Nobody listens there.
+    let line = format!("127.0.0.1:9#{}", "ab".repeat(32));
+    assert_eq!(ada.send(json!({"do": "join_world", "invitation": line})), json!({"ok": true}));
+    until(&mut [&mut ada], "it waits for the next try", |h| h[0].link()["wait_s"].as_f64() > Some(0.0));
+    assert_eq!(ada.send(json!({"do": "stop_joining"})), json!({"ok": true}));
+    assert_eq!(ada.link()["state"], "");
+    // Our own as well, even while it opens; and it is there afterwards.
+    ada.send(new_world("Mill", false));
+    ada.send(json!({"do": "stop_joining"}));
+    let id = ada.worlds().iter().find(|w| w["name"] == "Mill").unwrap()["id"].clone();
+    ada.send(json!({"do": "play_world", "world": id}));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+}
+
+#[test]
+fn damaged_files_are_told_and_kept() {
+    let folder = Folder::new("lobby-damage");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    let world = folder.0.join("Ada/worlds").join(ada.worlds()[0]["id"].to_string());
+    for file in std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+        std::fs::write(file, b"nothing").unwrap();
+    }
+    ada.send(json!({"do": "play_world", "world": ada.worlds()[0]["id"]}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert_ne!(ada.link()["text"], "");
+
+    let book = folder.0.join("Ada/worlds.json");
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&book.metadata().unwrap().permissions()) & 0o777, 0o600);
+    std::fs::write(&book, b"{").unwrap();
+    let content = Arc::new(ff_client_core::content().unwrap());
+    let land = Arc::new(Map::test_map(&content));
+    assert!(Lobby::new(folder.0.join("Ada"), content, land).is_err());
+    assert_eq!(std::fs::read(&book).unwrap(), b"{", "nobody wrote over it");
+}
+
+#[test]
+fn the_main_menu_draws_with_it() {
+    let folder = Folder::new("lobby-menu");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill valley", false));
+    ada.send(json!({"do": "stop_joining"}));
+    let mut menus = Menus::new(&ada.lobby);
+    menus.open(Screen::Start);
+    let mut draw = |menus: &mut Menus, events| menus.frame(&mut ada.lobby, [1280, 720], 1.0, events).textures.clear();
+    (0..6).for_each(|_| draw(&mut menus, vec![]));
+    let pos = menus.place_of("My worlds").unwrap().center();
+    draw(&mut menus, vec![egui::Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        let (button, modifiers) = (egui::PointerButton::Primary, egui::Modifiers::NONE);
+        draw(&mut menus, vec![egui::Event::PointerButton { pos, button, pressed, modifiers }]);
+    }
+    (0..6).for_each(|_| draw(&mut menus, vec![]));
+    assert!(menus.place_of("Mill valley").is_some());
+}

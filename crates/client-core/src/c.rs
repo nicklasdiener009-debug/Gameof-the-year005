@@ -26,7 +26,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -550,7 +550,7 @@ pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
 
 /// Reads a struct that begins with its size. A shorter one comes from an engine built with
 /// an older header: what it doesn't have is 0. `least` is its size in the first version.
-unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+pub unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     // SAFETY: the caller passes a struct whose first field says how large it is, or null.
     let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
     if !(least..=size_of::<T>()).contains(&size) {
@@ -565,7 +565,7 @@ unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     }
 }
 
-unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+pub unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
     // SAFETY: the caller passes a text that ends with a zero, or null.
     (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
 }
@@ -719,7 +719,7 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,

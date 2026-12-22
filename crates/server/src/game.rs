@@ -65,6 +65,7 @@ pub enum No {
     UnknownTeam,
     NeedsCode,
     WrongCode,
+    TeamsTaken,
     TeamFull,
     TooManyPlayers,
 }
@@ -77,6 +78,7 @@ impl No {
             No::UnknownTeam => "This team does not exist here.",
             No::NeedsCode => "This team has members already. Ask one of them for the join code.",
             No::WrongCode => "This join code is wrong.",
+            No::TeamsTaken => "Every team here has members already. Ask one of them for their join code.",
             No::TeamFull => "This team has no place left.",
             No::TooManyPlayers => "This world has no place for new players.",
         }
@@ -146,6 +148,16 @@ impl Game {
     /// What lets others into a team. `None` before its first member.
     pub fn code(&self, team: TeamId) -> Option<&JoinCode> {
         self.codes.get(&team)
+    }
+
+    /// The team that a new player means who names none: the one of the code, or without a
+    /// code one that nobody has founded. With `one_team` only the first can be founded.
+    pub fn find_team(&self, code: &JoinCode, one_team: bool) -> Result<TeamId, No> {
+        if !code.is_empty() {
+            return self.codes.iter().find(|(_, c)| *c == code).map(|(team, _)| *team).ok_or(No::WrongCode);
+        }
+        let teams = if one_team { 1 } else { self.world.map().starts().max(1) };
+        (0..teams).map(TeamId).find(|t| !self.codes.contains_key(t)).ok_or(No::TeamsTaken)
     }
 
     pub fn person(&self, name: &str) -> Option<&Person> {

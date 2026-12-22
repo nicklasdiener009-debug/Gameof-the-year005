@@ -9,6 +9,7 @@ use ff_client_core::{Client, Shape, State};
 use ff_content::{Content, ItemId, MachineKind};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
+use ff_screens::start::Invitation;
 use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -29,11 +30,7 @@ pub struct Known {
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
-        let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
-        let files: Files = data.chain(extra).collect();
-        let screens = Screens::new(Catalogue::from_files(&files, language)?, Game::default());
-        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new(), before: Cell::new(false) })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), before: Cell::new(false) })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -60,7 +57,10 @@ pub struct Real<'a> {
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
         if question["ask"] == "link" {
-            return link(self.client.state(), &self.known.before);
+            return link(self.client, &self.known.before);
+        }
+        if question["ask"] == "invite" {
+            return invite(self.client);
         }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
@@ -104,20 +104,34 @@ impl Door for Real<'_> {
     }
 }
 
-/// How the line to the world is doing. The core doesn't tell yet when it tries again, nor the kind
-/// of an end, only words for a person.
-fn link(state: &State, before: &Cell<bool>) -> Value {
-    let (state, text) = match state {
+/// What a friend needs to come into the own team, as one line. Empty without a server.
+fn invite(client: &Client) -> Value {
+    let code = client.join_code().unwrap_or_default().to_owned();
+    let line = Invitation { address: client.address().to_owned(), code }.to_string();
+    json!({"line": if client.address().is_empty() { "" } else { &line }})
+}
+
+/// How the line to the world is doing. The core doesn't tell the kind of an end, only words for a person.
+pub(crate) fn link(client: &Client, before: &Cell<bool>) -> Value {
+    let (state, text) = match client.state() {
         State::Connecting => ("connecting", ""),
         State::Playing => ("playing", ""),
         State::Ended(why) => ("ended", why.as_str()),
     };
     before.set(before.get() || state == "playing");
-    json!({"state": state, "before": before.get(), "text": text})
+    json!({"state": state, "before": before.get(), "text": text, "wait_s": client.next_try_s().unwrap_or(0.0)})
 }
 
 fn metres(mm: i32) -> f64 {
     f64::from(mm) / 1000.0
+}
+
+/// The screens with the content of this library.
+pub(crate) fn screens(language: &str) -> Result<Screens, String> {
+    let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
+    let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
+    let files: Files = data.chain(extra).collect();
+    Ok(Screens::new(Catalogue::from_files(&files, language)?, Game::default()))
 }
 
 /// What never moves on the map.
@@ -138,10 +152,16 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
-/// The player and what the team built. The core doesn't tell yet who of the others is of the
-/// team, and strangers must never be seen here, so nobody else is shown.
+/// The player, those of the team that are in sight, and what the team built. Strangers must never
+/// be seen here. The core doesn't tell the names of others, nor where they are farther away.
 fn around(client: &Client) -> map::Around {
     let me = client.me();
+    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
+        name: String::new(),
+        x: feet[0] / 1000.0,
+        z: feet[2] / 1000.0,
+        turn: f64::from(turn) / 65536.0,
+    };
     let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
     let mut built = BTreeSet::new();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
@@ -152,13 +172,8 @@ fn around(client: &Client) -> map::Around {
     }
     let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
     map::Around {
-        me: map::Somebody {
-            name: String::new(),
-            x: me.feet[0] / 1000.0,
-            z: me.feet[2] / 1000.0,
-            turn: f64::from(me.turn) / 65536.0,
-        },
-        team: vec![],
+        me: somebody(me.feet, me.turn),
+        team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
     }
 }

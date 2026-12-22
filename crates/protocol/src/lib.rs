@@ -16,7 +16,7 @@ mod opening;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Numbered, Token, LAST_MOVES, MOST_COMMANDS};
+pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
 pub use code::JoinCode;
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};

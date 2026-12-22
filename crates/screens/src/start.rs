@@ -71,6 +71,8 @@ pub struct World {
     /// Proves to this one world that we are who we were. Never the same for two worlds, or the
     /// owner of one could play as us in the other. Never leaves this computer otherwise.
     pub token: String,
+    /// In a world of our own: where it listened last, so that friends find it there again, or 0.
+    pub port: u16,
     /// Seconds since 1970 of the last time in it, or 0.
     pub played: u64,
 }
@@ -121,6 +123,12 @@ pub struct Start {
     pub now: u64,
 }
 
+/// A computer at home gets a new address now and then. The fingerprint stays, and nobody else can have it.
+fn same_world(a: &str, b: &str) -> bool {
+    let print = |address: &str| address.split_once('#').map(|(_, print)| print.to_ascii_lowercase());
+    print(a) == print(b)
+}
+
 fn tidy(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     words.join(" ").chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect()
@@ -142,7 +150,8 @@ impl Start {
             }
             "invitation" => {
                 let read = question["text"].as_str().unwrap_or_default().parse::<Invitation>();
-                let known = |i: &Invitation| self.book.worlds.iter().any(|w| !w.mine && w.address == i.address);
+                let known =
+                    |i: &Invitation| self.book.worlds.iter().any(|w| !w.mine && same_world(&w.address, &i.address));
                 Some(match read {
                     Ok(i) => json!({"ok": true, "team": !i.code.is_empty(), "known": known(&i)}),
                     Err(()) => json!({"ok": false}),
@@ -185,9 +194,10 @@ impl Start {
             }
             "join_world" => match text("invitation").parse::<Invitation>() {
                 Err(()) => Err("bad_invitation"),
-                Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && w.address == i.address) {
-                    // The same person as before, now with the code of a team.
+                Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && same_world(&w.address, &i.address)) {
+                    // The same person as before, now with the code of a team, or in another place.
                     Some(world) => {
+                        world.address = i.address;
                         if !i.code.is_empty() {
                             world.code = i.code;
                         }
@@ -267,6 +277,11 @@ mod tests {
         assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         // The code comes later: still the same person in the same world.
         assert_eq!(send(&mut s, join("/ABCDEFGH")), Ok(Some(Enter { world: 2, new: false })));
+        // It moved.
+        let moved = json!({"do": "join_world", "invitation": format!("10.0.0.7:4021#{PRINT}")});
+        assert_eq!(send(&mut s, moved), Ok(Some(Enter { world: 2, new: false })));
+        assert_eq!(s.book.worlds[1].address, format!("10.0.0.7:4021#{PRINT}"));
+        assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         let [ours, theirs] = &s.book.worlds[..] else { panic!() };
         assert_eq!((ours.name.as_str(), ours.open, ours.mine), ("Our valley", true, true));
         assert_eq!((theirs.code.as_str(), theirs.token.as_str()), ("ABCDEFGH", "secret 1"));

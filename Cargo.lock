@@ -410,6 +410,7 @@ dependencies = [
  "ff-content",
  "ff-drawing",
  "ff-menus",
+ "ff-protocol",
  "ff-save",
  "ff-screens",
  "ff-server",

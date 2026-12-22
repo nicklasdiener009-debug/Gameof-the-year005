@@ -9,6 +9,9 @@ pub const MOST_COMMANDS: usize = 64;
 pub const LAST_MOVES: usize = 6;
 const LONGEST_TOKEN: usize = 512;
 
+/// In `Hello`: the team that the join code belongs to, or without a code one that nobody has founded.
+pub const ANY_TEAM: TeamId = TeamId(u16::MAX - 1);
+
 messages! {
     /// From client to server. Nothing in here is believed, it is only what somebody wants.
     pub enum ClientMessage {
@@ -16,6 +19,7 @@ messages! {
         /// belong together. `run` is a random number that this program made when it started:
         /// two programs of one player must not take each other's answers for their own.
         /// `code` is for a new player in a team that has members already, else empty.
+        /// `team` may be `ANY_TEAM`.
         1 Hello { name: String, team: TeamId, token: Token, run: u64, code: JoinCode } Reliable 1024;
         /// Wishes, each with its number. The numbers of a player rise by one, across all
         /// connections: the first new one comes after `Welcome::done`. Whoever comes back

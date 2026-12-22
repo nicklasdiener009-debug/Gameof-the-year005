@@ -21,10 +21,11 @@ ff-screens = { path = "../screens" }
 ff-api = { path = "../api" }
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
+ff-protocol = { path = "../protocol" }
+ff-server = { path = "../server" }
+ff-terrain = { path = "../terrain" }
 serde_json = "1"
 
 [dev-dependencies]
-ff-server = { path = "../server" }
-ff-terrain = { path = "../terrain" }
 ff-save = { path = "../save" }
 egui = { version = "0.38", default-features = false }

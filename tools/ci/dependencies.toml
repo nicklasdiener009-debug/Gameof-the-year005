@@ -31,7 +31,7 @@ server = ["base", "content", "api", "players", "building", "animals", "world", "
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
 # It also runs the server, for a world on the player's own computer.
-client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api", "server", "terrain", "save"]
+client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api", "protocol", "server", "terrain", "save"]
 # The client core walks, collides and checks a place to build with the server's own code.
 client-core = ["base", "content", "api", "factory", "players", "building", "animals", "terrain", "protocol", "net", "hands", "screens"]
 

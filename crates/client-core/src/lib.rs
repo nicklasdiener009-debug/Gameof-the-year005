@@ -80,6 +80,8 @@ pub struct MirrorReport {
 pub struct Client {
     view: View,
     source: Source,
+    /// Where others find this server.
+    address: String,
 }
 
 enum Source {
@@ -98,7 +100,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source }
+        Self { view, source, address: String::new() }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -131,14 +133,32 @@ impl Client {
         code: &str,
     ) -> Result<Self, String> {
         let view = View::new(content, land);
-        let address: Address = address.parse()?;
-        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token, code)?));
-        Ok(Self { view, source })
+        let (place, address): (Address, _) = (address.parse()?, address.to_owned());
+        let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
+        Ok(Self { view, source, address })
     }
 
     /// The own team.
     pub fn team(&self) -> TeamId {
         self.view.team
+    }
+
+    /// `host:port#fingerprint`, for friends who want to come, too. Empty without a server.
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    /// The server is on this computer, and others find it under another address.
+    pub fn found_at(&mut self, address: String) {
+        self.address = address;
+    }
+
+    /// While the line is broken: seconds until the next try, or `None` while one runs.
+    pub fn next_try_s(&self) -> Option<f32> {
+        match &self.source {
+            Source::Offline(_) => None,
+            Source::Online(s) => s.wait_s(),
+        }
     }
 
     /// Eight letters that let others into the own team. `None` without a server, and until

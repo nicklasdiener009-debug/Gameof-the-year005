@@ -15,7 +15,7 @@ use std::sync::Arc;
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
               [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
-              [--save-every TICKS] [--open-teams] [--accept-difference]
+              [--save-every TICKS] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
 ff-server hash SAVE
@@ -24,6 +24,7 @@ ff-server check SAVE [--content DIR] [--map FILE]
 `run` listens on 127.0.0.1 unless --listen names another address. Its first line on the
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
 The first player of a team founds it and gets a join code, which others need to come in.
+With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
 For a world that refuses to start; make a copy of its folder first:
@@ -118,7 +119,7 @@ fn serve(words: &[String]) -> Done {
         "save-every",
         "recover-to",
     ];
-    let words = Words::read(words, &known, &["open-teams", "accept-difference", "accept-other-build"], 0)?;
+    let words = Words::read(words, &known, &["open-teams", "one-team", "accept-difference", "accept-other-build"], 0)?;
     let folder: PathBuf = words.get("world")?.ok_or(wrong_use("--world is missing"))?;
     let ticks = |name| -> Done<Option<u64>> { Ok(words.get::<u64>(name)?.map(|n| n.saturating_mul(STEPS_PER_TICK))) };
     let speed = match words.options.get("speed").map(String::as_str) {
@@ -131,6 +132,7 @@ fn serve(words: &[String]) -> Done {
     options.hash_every_steps = ticks("hash-every")?.unwrap_or(options.hash_every_steps).max(1);
     options.save_every_steps = ticks("save-every")?.unwrap_or(options.save_every_steps).max(1);
     options.open_teams = words.options.contains_key("open-teams");
+    options.one_team = words.options.contains_key("one-team");
     options.accept_difference = words.options.contains_key("accept-difference");
     options.accept_other_build = words.options.contains_key("accept-other-build");
     options.recover_to = match words.options.get("recover-to").map(String::as_str) {

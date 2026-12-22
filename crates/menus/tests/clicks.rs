@@ -454,7 +454,7 @@ fn at_the_start(known: bool) -> Player {
     p
 }
 
-const FRIENDS: &str = "friends.example:4020#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const FRIENDS: &str = "friends.example:4020#fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 impl Player {
     fn line(&mut self, state: &str, before: bool, why: &str) {
@@ -721,4 +721,11 @@ fn walls_are_fed_from_the_bag() {
     assert_eq!((brick(&p)["inside"].clone(), brick(&p)["carried"].clone()), (json!(440), json!(0)));
     p.click("Look inside");
     assert!(p.menus.place_of("Take all").is_some(), "the store opens as a chest");
+}
+
+#[test]
+fn without_a_server_nobody_can_be_invited() {
+    let mut p = at_the_start(true);
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Copy an invitation for friends").is_none());
 }

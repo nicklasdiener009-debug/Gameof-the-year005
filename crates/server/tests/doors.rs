@@ -80,6 +80,45 @@ fn only_members_let_others_in() {
     assert_eq!((code(&s, bob), team(&s, "Bob")), (ours, 0));
 }
 
+/// The menus know the code of a friend, but not the number of the team.
+#[test]
+fn a_code_finds_its_team() {
+    const ANY: u16 = ff_protocol::ANY_TEAM.0;
+    let mut s = closed("doors-any", easy_content());
+    let ada = try_in(&mut s, "Ada", ANY, "").unwrap();
+    let eve = try_in(&mut s, "Eve", ANY, "").unwrap();
+    let team = |s: &Stage, who: usize| s.players[who].client.team().0;
+    assert_eq!((team(&s, ada), team(&s, eve)), (0, 1), "each founds one");
+    let no_place = try_in(&mut s, "Bob", ANY, "").unwrap_err();
+    assert!(no_place.starts_with("Every team here has members"), "{no_place}");
+    let theirs = code(&s, eve);
+    assert_eq!(try_in(&mut s, "Bob", ANY, "ABCDEFGH").unwrap_err(), "This join code is wrong.");
+    assert!(try_in(&mut s, "Bob", ANY, &theirs).unwrap_err().contains("Try again"), "guessing costs time here, too");
+    s.run(70);
+    let bob = try_in(&mut s, "Bob", ANY, &theirs).unwrap();
+    assert_eq!(team(&s, bob), 1);
+    // Who is known comes back without anything, and not into another team.
+    s.players.clear();
+    s.run(5);
+    for code in ["", "ABCDEFGH"] {
+        let bob = try_in(&mut s, "Bob", ANY, code).unwrap();
+        assert_eq!(team(&s, bob), 1);
+    }
+}
+
+#[test]
+fn a_world_for_one_team() {
+    let mut s = closed("doors-one", easy_content());
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { one_team: true, ..Options::default() });
+    let ada = try_in(&mut s, "Ada", ff_protocol::ANY_TEAM.0, "").unwrap();
+    let ours = code(&s, ada);
+    for team in [ff_protocol::ANY_TEAM.0, 1] {
+        assert!(try_in(&mut s, "Eve", team, "").is_err());
+    }
+    assert!(try_in(&mut s, "Bob", ff_protocol::ANY_TEAM.0, &ours).is_ok());
+}
+
 /// The number of players a team can have is in the balance files.
 #[test]
 fn a_team_of_two() {

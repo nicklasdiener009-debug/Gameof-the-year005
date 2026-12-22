@@ -367,6 +367,9 @@ impl Map {
             let at = view.at(on.x, on.y);
             needle(p, at, num(&one["turn"]) as f32, CALM);
             let name = text_of(&one["name"]);
+            if name.is_empty() {
+                continue;
+            }
             let wide = p.layout_no_wrap(name.to_owned(), Weight::Medium.font(SMALL), CALM).size().x;
             let plate = Rect::from_min_size(at + vec2(13.0, -10.0), vec2(wide + 10.0, 20.0));
             p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));

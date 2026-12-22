@@ -28,6 +28,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 8 m with buildings of the own team |
 | `start` | | before the game: `name` of the player, `worlds` [{id, name ("" for those of friends), mine, open (to other teams), host, days (since it was played, or null)}], the last played first |
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
+| `invite` | | `line`: the invitation into the own team for friends, or "" without a server |
 | `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).

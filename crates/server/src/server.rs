@@ -11,7 +11,7 @@ use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
 use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
-use ff_protocol::{ClientMessage, JoinCode, Opening, ServerMessage, Token};
+use ff_protocol::{ClientMessage, JoinCode, Opening, ServerMessage, Token, ANY_TEAM};
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
@@ -51,6 +51,8 @@ pub struct Options {
     /// Everybody may join every team with a free place, and there are as many teams as
     /// anybody asks for. For tests, bots and playing at home.
     pub open_teams: bool,
+    /// Only the first player founds a team; everybody else needs its join code.
+    pub one_team: bool,
     pub limits: Limits,
 }
 
@@ -66,6 +68,7 @@ impl Default for Options {
             accept_other_build: false,
             recover_to: None,
             open_teams: false,
+            one_team: false,
             limits: Limits::server(),
         }
     }
@@ -482,7 +485,19 @@ impl Server {
             self.part(id, &format!("Too many wrong join codes. Try again in {seconds} seconds."), false);
             return Ok(());
         }
-        if let Err(no) = self.game.may_join(&name, team, &hash, (!self.options.open_teams).then_some(code)) {
+        let known = self.game.person(&name).is_some();
+        let team = match team {
+            // Whoever is known stays in their team.
+            _ if known || self.options.open_teams && team != ANY_TEAM => Ok(team),
+            ANY_TEAM if self.options.open_teams => Ok(TeamId(0)),
+            ANY_TEAM => self.game.find_team(code, self.options.one_team),
+            _ if self.options.one_team && team.0 != 0 => Err(No::UnknownTeam),
+            _ => Ok(team),
+        };
+        let asked = (!self.options.open_teams).then_some(code);
+        let may = team.and_then(|team| self.game.may_join(&name, team, &hash, asked).map(|()| team));
+        let team = may.as_ref().copied().unwrap_or(ANY_TEAM);
+        if let Err(no) = may {
             if let (No::WrongCode, Some(from)) = (no, from) {
                 self.guesses.wrong(from, step);
             }
