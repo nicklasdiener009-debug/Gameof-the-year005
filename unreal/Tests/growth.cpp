@@ -218,6 +218,34 @@ int main()
 		}
 		if (Own < 6) return std::printf("only %d grow at %s\n", Own, Look.Name), 1;
 	}
+	// What a team leaves about its start lies there, on the road and beside it, and nowhere else.
+	{
+		Field Level(0, 0, Where);
+		std::fill(Level.Heights.begin(), Level.Heights.end(), 70.f);
+		std::fill(Level.Levels.begin(), Level.Levels.end(), -100000.f);
+		Level.Table.TreeCount = Level.Table.LodeCount = 0;
+		for (size_t I = 0; I < Level.Ground.size(); ++I) Level.Ground[I] = uint8_t(I % Wide >= 20 && I % Wide < 44 ? Road : Grass);
+		for (const bool bThere : {true, false})
+		{
+			Level.Table.North = bThere ? StartNorth - 64 : 0, Level.Table.East = bThere ? StartEast - 64 : 0;
+			const std::vector<Point> There = Of(Level.Table);
+			std::vector<Sprout> All;
+			for (int Band = 0; Band < Bands; ++Band)
+			{
+				const int Side = int(TileSide / Square[Band]);
+				for (int Q = 0; Q < Side * Side; ++Q) Grow(Level.Table, There.data(), Band, Q / Side, Q % Side, All);
+			}
+			int Left = 0;
+			for (const Sprout& S : All)
+			{
+				const Plant& P = Plants[S.Plant];
+				if (P.Likes[Used] + P.Likes[Verge] == 0) continue;
+				++Left, ++Seen[S.Plant];
+				CHECK(std::hypot(S.X / 100 - 64, S.Y / 100 - 64) < StartReach + StartFade + 2);
+			}
+			CHECK(bThere ? Left > 100 : Left == 0);
+		}
+	}
 	for (int K = 0; K < PlantCount; ++K)
 	{
 		if (!Seen[K]) return std::printf("no %s grows anywhere\n", Plants[K].Name), 1;

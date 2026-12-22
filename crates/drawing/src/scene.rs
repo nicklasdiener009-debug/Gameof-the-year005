@@ -7,6 +7,7 @@
 //!
 //! Squares beyond [`FAR`] look the same and cost less: nothing moves that far away, so belts that stop
 //! are not told, fires are left out, and eight straight pieces of a belt are one copy of a longer model.
+//! Beyond [`SMALL_GONE`] only machines and buildings are given, and beyond [`ALL_GONE`] nothing.
 
 pub use crate::belt::BELT_CYCLE;
 use crate::belt::{moved, OnBelt, Path, Piece, Source, NOSE, ROUND};
@@ -23,6 +24,10 @@ pub const SQUARE: f32 = 64.0;
 /// From this many metres on, a square is far. The engine has to end movement, fire and smoke, and show
 /// the last level of detail of a belt, before that.
 pub const FAR: f32 = 260.0;
+/// From here on belts, pipes, their legs and everything else that is thin is too small to see.
+pub const SMALL_GONE: f32 = 600.0;
+/// From here on nothing built in a square is given.
+pub const ALL_GONE: f32 = 1200.0;
 /// A near square becomes far only this much further, so that nobody walks to and fro over the border.
 const FAR_AGAIN: f32 = 40.0;
 /// Pieces of a belt in one longer model, called like the piece with `_x8` behind it.
@@ -218,8 +223,9 @@ pub struct Scene {
     changed: BTreeMap<Key, bool>,
     /// What the engine has rows of.
     given: BTreeSet<Key>,
-    /// Every square in which something was built, and whether it is far.
-    squares: BTreeMap<(i32, i32), bool>,
+    /// Every square in which something was built, and behind how many of [`FAR`], [`SMALL_GONE`] and
+    /// [`ALL_GONE`] it lies.
+    squares: BTreeMap<(i32, i32), u8>,
     eye: Option<Vec3>,
     /// Machines that forget soon that they switched.
     settling: BTreeSet<u32>,
@@ -308,6 +314,12 @@ fn distance(eye: Vec3, square: (i32, i32)) -> f32 {
     beside(eye.x, square.0).hypot(beside(eye.z, square.1))
 }
 
+/// Behind how many borders a square is, that was behind `was` of them: going away takes [`FAR_AGAIN`] longer.
+fn step(away: f32, was: u8) -> u8 {
+    let borders = [FAR, SMALL_GONE, ALL_GONE].into_iter().enumerate();
+    borders.filter(|&(n, at)| away > at + if usize::from(was) > n { 0.0 } else { FAR_AGAIN }).count() as u8
+}
+
 /// An even spread between 0 and 1, so that machines beside each other don't move in step.
 fn scatter(id: u32) -> f64 {
     (id as f64 * 0.618_033_988_749_895).fract()
@@ -353,8 +365,11 @@ impl Scene {
             return;
         }
         let mut turns: Vec<_> = (self.squares.iter())
-            .map(|(&square, &far)| (distance(eye, square), square, far))
-            .filter(|&(away, _, far)| if far { away < FAR } else { away > FAR + FAR_AGAIN })
+            .map(|(&square, &was)| {
+                let away = distance(eye, square);
+                (away, square, was, step(away, was))
+            })
+            .filter(|&(_, _, was, is)| was != is)
             .collect();
         turns.sort_by(|a, b| a.0.total_cmp(&b.0));
         let all = self.eye.is_none();
@@ -362,24 +377,26 @@ impl Scene {
             // Otherwise the rest follows with the next picture.
             self.eye = Some(eye);
         }
-        for (_, square, far) in turns.into_iter().take(if all { usize::MAX } else { SQUARES_AT_ONCE }) {
-            self.squares.insert(square, !far);
+        for (_, square, was, is) in turns.into_iter().take(if all { usize::MAX } else { SQUARES_AT_ONCE }) {
+            self.squares.insert(square, is);
             let first = Key { east: square.0, north: square.1, kind: Kind::Machine, model: 0 };
             let here = self.batches.range(first..).map(|b| *b.0).take_while(|k| (k.east, k.north) == square);
             // Machines and legs are the same near and far.
-            let here = here.filter(|k| !matches!(k.kind, Kind::Machine | Kind::Leg));
+            let gone = was.max(is) > 1;
+            let here = here.filter(|k| gone || !matches!(k.kind, Kind::Machine | Kind::Leg));
             self.changed.extend(here.map(|k| (k, true)));
         }
     }
 
     fn is_far(&self, key: &Key) -> bool {
-        self.squares.get(&(key.east, key.north)).is_some_and(|&far| far)
+        self.squares.get(&(key.east, key.north)).is_some_and(|&step| step > 0)
     }
 
     fn join(&mut self, key: Key, part: Part) {
         let square = (key.east, key.north);
         let eye = self.eye;
-        self.squares.entry(square).or_insert_with(|| eye.is_some_and(|e| distance(e, square) > FAR));
+        // As if it came from farthest away, so that it starts exactly by the borders.
+        self.squares.entry(square).or_insert_with(|| eye.map_or(0, |e| step(distance(e, square), 3)));
         self.batches.entry(key).or_default().insert(part);
         self.changed.insert(key, true);
     }
@@ -926,7 +943,7 @@ impl Scene {
         l.cycle = l.cycle.with_rate(now, rate);
         for (key, _) in self.pieces(id) {
             // Nobody sees it move there; it is told when the square comes near.
-            if self.squares.get(&(key.east, key.north)) != Some(&true) {
+            if !self.is_far(&key) {
                 self.changed.entry(key).or_default();
             }
         }
@@ -1109,7 +1126,9 @@ impl Scene {
         let far = self.is_far(&key);
         let long = if key.kind == Kind::Belt { self.long.get(key.model as usize).copied().flatten() } else { None };
         let (mut rows, mut longer) = (vec![], vec![]);
-        for part in self.batches.get(&key).into_iter().flatten() {
+        let step = self.squares.get(&(key.east, key.north)).copied().unwrap_or(0);
+        let gone = step > 2 || (step > 1 && key.kind != Kind::Machine);
+        for part in self.batches.get(&key).filter(|_| !gone).into_iter().flatten() {
             match key.kind {
                 Kind::Belt if self.closes(key.model) => rows.extend(self.closing_row(part, far)),
                 Kind::Belt => self.belt_rows(part, far && long.is_some(), &mut rows, &mut longer),
@@ -1293,6 +1312,24 @@ model belt
     }
 
     #[test]
+    fn belts_go_first_then_machines_and_both_come_back() {
+        let mut s = scene();
+        s.look(Vec3::ZERO);
+        let mut engine = BTreeMap::new();
+        copy(&mut engine, &mut s);
+        let kinds = |engine: &BTreeMap<Key, Vec<Row>>| {
+            (engine.keys().any(|k| k.kind == Kind::Machine), engine.keys().any(|k| k.kind == Kind::Belt))
+        };
+        for (away, seen) in
+            [(SMALL_GONE + 100.0, (true, false)), (ALL_GONE + 100.0, (false, false)), (0.0, (true, true))]
+        {
+            s.look(Vec3::new(10.0, 0.0, -away));
+            copy(&mut engine, &mut s);
+            assert_eq!(kinds(&engine), seen, "from {away} m");
+        }
+    }
+
+    #[test]
     fn a_batch_comes_once_and_again_when_it_changes() {
         let mut s = scene();
         let all = s.changes();
@@ -1454,7 +1491,7 @@ model belt
         // They run and stop with the belt, are still there far away, and go with it.
         s.line_state(2, true);
         assert!(rows(&mut s).iter().all(|(_, r)| r[0].data[1] > 0.29));
-        s.look(at(0.0, 3000.0));
+        s.look(at(0.0, FAR + 200.0));
         assert_eq!(rows(&mut s).len(), 2);
         s.remove(2);
         assert!(rows(&mut s).iter().all(|(_, r)| r.is_empty()) && s.batches.is_empty());
@@ -1471,7 +1508,7 @@ model belt
             s.stand_line(2, 4, 1.0, |_| Some(0.0));
             s.line_state(2, true);
             // They stay when the belt is far away: without them there would be a gap.
-            s.look(at(0.0, 3000.0));
+            s.look(at(0.0, FAR + 200.0));
             let all = s.changes();
             let rows = |model| all.iter().filter(move |b| b.key.model == model).flat_map(|b| b.rows.clone());
             let on = |r: &Row| (r.at.z - 5.0).abs() < 1e-3 && r.facing.turn.sin().abs() > 0.9;

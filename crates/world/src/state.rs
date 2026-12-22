@@ -31,9 +31,24 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
-const VERSION: u16 = 1;
-/// In the order in which they are written; the sites follow, and then the parcels.
-const BEFORE_SITES: [u32; 9] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS, FIGHTS];
+/// Each section with the version of its layout, in the order in which they are written; one
+/// for each site where `SITE` stands, and then the parcels. To change a layout raise only
+/// its own version here, and tell `ff-save` how the old bytes become the new ones: see
+/// `tests/saves/README.md`.
+const LAYOUTS: [(u32, u16); 11] = [
+    (CORE, 1),
+    (NAMES, 1),
+    (PLAYERS, 1),
+    (PROGRESS, 1),
+    (BUILDING, 1),
+    (ANIMALS, 1),
+    (CARTS, 1),
+    (RAIDS, 1),
+    (FIGHTS, 1),
+    (SITE, 1),
+    (PARCELS, 1),
+];
+const SITES_FROM: usize = LAYOUTS.len() - 2;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -81,18 +96,19 @@ impl World {
 
     /// The place behind the sites.
     fn parcels_at(&self) -> usize {
-        BEFORE_SITES.len() + usize::from(self.map.sites())
+        SITES_FROM + usize::from(self.map.sites())
     }
 
     /// One of `sections`, by its place. So several threads can share the writing.
     pub fn section(&self, place: usize) -> Section {
         let mut bytes = Vec::new();
         let out = &mut bytes;
-        let (id, site) = match BEFORE_SITES.get(place) {
-            Some(id) => (*id, 0),
-            None if place >= self.parcels_at() => (PARCELS, 0),
-            None => (SITE, (place - BEFORE_SITES.len()) as u16),
+        let (entry, site) = if place >= self.parcels_at() {
+            (SITES_FROM + 1, 0)
+        } else {
+            (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
         };
+        let (id, version) = LAYOUTS[entry];
         match id {
             CORE => {
                 (self.seed, self.epoch, self.step, self.next_entity).put(out);
@@ -111,7 +127,7 @@ impl World {
             PARCELS => self.parcels.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
-        Section { id, instance: site.into(), version: VERSION, bytes }
+        Section { id, instance: site.into(), version, bytes }
     }
 
     /// Reads what `sections` gave, also when the content has changed in between. Bytes may
@@ -119,7 +135,9 @@ impl World {
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, sections: &[Section]) -> Result<Self, LoadError> {
         let mut parts = BTreeMap::new();
         for s in sections {
-            if s.version != VERSION {
+            // An id that nobody knows is told below. Old versions never come here: `ff-save`
+            // has brought them to today's.
+            if LAYOUTS.iter().any(|(id, version)| *id == s.id && *version != s.version) {
                 return Err(format!("section {}/{} has the unknown version {}", s.id, s.instance, s.version));
             }
             if parts.insert((s.id, s.instance), s.bytes.as_slice()).is_some() {

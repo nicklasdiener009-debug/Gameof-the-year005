@@ -188,6 +188,37 @@ impl Screens {
                 self.game.unlocked.insert(u.id);
                 self.game.deeds.made.clear();
             }
+            "sell" => {
+                let value = self.all.items.get(&item).and_then(|i| i.value).ok_or("not_possible_here")?;
+                if self.game.carries(&item) < amount || amount == 0 {
+                    return Err("not_enough_items");
+                }
+                take(&mut self.game.bag, &item, amount);
+                self.game.coins += value as u64 * u64::from(amount);
+            }
+            "buy" => {
+                let offer = self.game.offers.iter_mut().find(|o| o.item == item).ok_or("not_possible_here")?;
+                let price = offer.price * u64::from(amount);
+                if amount > offer.left {
+                    return Err("busy");
+                }
+                if price > self.game.coins {
+                    return Err("not_enough_items");
+                }
+                offer.left -= amount;
+                if self.put_in_bag(&item, amount) < amount {
+                    return Err("no_room");
+                }
+                self.game.coins -= price;
+            }
+            "stop_crafting" => {}
+            "reset_pin" => {
+                let machine = self.standing(entity).ok_or("no_such_thing")?;
+                if machine.state != "pin_broken" {
+                    return Err("not_possible_here");
+                }
+                "working".clone_into(&mut machine.state);
+            }
             "deliver" => {
                 let stage = self.all.stages.get(&self.game.stage).ok_or("invalid")?;
                 let need = stage.delivery.iter().find(|d| d.item == item).ok_or("invalid")?.amount as u32;
