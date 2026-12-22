@@ -1,4 +1,4 @@
-"""Concept pictures of the better tiers: python3 power/tiers.py OUT PICTURE_FOLDER machine "eye x y z" "on x y z"
+"""Concept pictures of the better tiers: python3 power/tiers.py OUT PICTURE_FOLDER machine
 (OUT holds the built machine). Run from fine/, FF_SURFACES set. New surfaces here are flat colours, for pictures only."""
 import os
 import sys
@@ -31,7 +31,7 @@ def material(name):
 
 
 def main():
-    out, pictures, machine, eye, on = sys.argv[1:6]
+    out, pictures, machine = sys.argv[1:4]
     out, pictures = Path(out), Path(pictures)
     skip = {"__init__", "moves", "sizes", "horse", "cover", "far_shapes", "shapes", "parts"}
     areas = [f"{machine}/{p.stem}" for p in sorted(Path(machine).glob("*.py")) if p.stem not in skip]
@@ -40,17 +40,22 @@ def main():
     low = [min(p[i] for p in points) for i in range(3)]
     high = [max(p[i] for p in points) for i in range(3)]
     os.environ["BOX"] = f"{low[0]} {low[1]} {high[0]} {high[1]} {high[2]}"
+    os.environ["MACHINE"] = machine
+    mx, my = (low[0] + high[0]) / 2, (low[1] + high[1]) / 2
+    reach = max((high[0] - low[0]) * 1.45, (high[1] - low[1]) * 1.45, high[2] * 2.2)
+    on = (mx, my, high[2] * .85)
+    eye = (mx - reach * .92, my - reach * 1.02, high[2] * .85 + reach * .55)
     plain_fetch, plain_surface = make.fetch, make.surface
     make.surface = lambda m, name, metres: material(name) if name in FLAT else plain_surface(m, name, metres)
     for tier in (2, 3, 4, 5):
         os.environ["TIER"] = str(tier)
-        sys.modules.pop("power.crown", None)
-        make.build(out, "power/crown")
+        sys.modules.pop("power.grow", None)
+        make.build(out, "power/grow")
 
         def fetch(where, names, swap=SWAP[tier]):
             found = plain_fetch(where, names)
-            for thing in found:
-                if thing.type != "MESH" or "crown" in thing.name:
+            for thing in found[:len(things)]:          # the added parts choose their own
+                if thing.type != "MESH":
                     continue
                 for slot in thing.material_slots:
                     old = slot.material.name.split(".")[0] if slot.material else ""
@@ -60,8 +65,8 @@ def main():
                 material(name)
             return found
         make.fetch = fetch
-        make.look(out, str(pictures / f"{machine}_tier{tier}.jpg"), areas + ["power/crown"],
-                  [float(v) for v in eye.split()], [float(v) for v in on.split()], 35, (640, 520), False, 12, False, 0, 0)
+        make.look(out, str(pictures / f"{machine}_tier{tier}.jpg"), areas + ["power/grow"],
+                  eye, on, 35, (640, 520), False, 12, False, 0, 0)
         make.fetch = plain_fetch
 
 

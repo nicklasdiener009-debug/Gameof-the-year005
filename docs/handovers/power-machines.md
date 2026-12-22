@@ -28,5 +28,6 @@ Fix real crossings (water intake first), then far levels and game files.
 - Real crossings fixed in the water intake and oil engine; what `clash.py` still reports was only sampled and looked like
   pins, bearings and gear teeth. Coal engine linkage not looked at closely. Every machine was filmed (2 turns, 24 frames)
   and checked from still frames.
-- `power/tiers.py` draws concept pictures of tiers 2 to 5 (`power/crown.py` adds one common frame around any machine);
-  drawn for the coal engine, water intake and Blackfire engine. Concept only, not built for the game.
+- `power/tiers.py` draws concept pictures of tiers 2 to 5 for all fourteen machines; `power/grow.py` holds what each
+  machine gains at each level. Concept only: additions stand roughly in place (not checked for crossings or for fitting
+  the machine's footprint in `content/`), and the blue enamel and glass are flat picture-only surfaces.
