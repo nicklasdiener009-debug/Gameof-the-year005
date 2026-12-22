@@ -80,4 +80,4 @@ Agreed with the drawing side:
 
 ## State of the work (2026-12-22)
 
-Shapes and movements in work, no model is finished, judged or made for the game yet: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop. Not begun: blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower.
+All fifteen have rough shapes and movement, as concepts: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop, blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower. None is judged, has far levels or is made for the game. Known weak: the shut portal does not fill its way; blast works, masters hall and mirror tower use far more than 8 surfaces.
