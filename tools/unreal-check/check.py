@@ -81,21 +81,23 @@ def judge_frames(file, graphics_card):
     """The budget holds for a real graphics card only."""
     if not file.exists():
         return judged("failed", "the game left no times")
-    rows = [tuple(map(float, line.split(","))) for line in file.read_text("utf-8").splitlines()[1:]]
+    names, *rows = (line.split(",") for line in file.read_text("utf-8").splitlines())
     passed_ms, frames = 0, []
-    for frame, game in rows:
-        passed_ms += frame
+    for row in rows:
+        row = tuple(map(float, row))
+        passed_ms += row[0]
         if passed_ms > WARM_UP_S * 1000:
-            frames.append((frame, game))
+            frames.append(row)
     if len(frames) < LEAST_FRAMES:
         return judged("failed", f"only {len(frames)} frames after the warm-up")
-    whole, game = zip(*frames)
+    whole, *others = zip(*frames)
+    parts = {name: round(part(times, .5), 2) for name, times in zip(names[1:], others)}
     numbers = {"frames": len(frames), "middle_ms": round(part(whole, .5), 2), "slowest_1_pct_ms": round(part(whole, .99), 2),
-               "longest_ms": round(max(whole), 2), "game_thread_ms": round(part(game, .5), 2)}
+               "longest_ms": round(max(whole), 2), **parts}
     if not graphics_card:
         return judged("not measured", "no real graphics card, so the times say nothing about players", **numbers)
     slow = numbers["middle_ms"] > MIDDLE_MS or numbers["slowest_1_pct_ms"] > SLOWEST_MS
-    why = f"the limit is {MIDDLE_MS} ms in the middle and {SLOWEST_MS} ms for 99 of 100" if slow else None
+    why = f"the limit is {MIDDLE_MS} ms in the middle and {SLOWEST_MS} ms for 99 of 100; most time goes to {max(parts, key=parts.get)}" if slow else None
     return judged("failed" if slow else "passed", why, **numbers)
 
 
@@ -143,9 +145,19 @@ def no_room(project):
     return None
 
 
+def settings(project, out):
+    """A fresh copy of our own levels for every run. The game writes its settings when it ends, so without this
+    a check would measure whatever the last run, or the player, had set."""
+    own = project / "Config/DefaultGameUserSettings.ini"
+    if not own.exists():
+        return []
+    shutil.copyfile(own, out / "settings.ini")
+    return [f"-GameUserSettingsINI={out / 'settings.ini'}"]
+
+
 def check(project, engine, out, frames=True, graphics_card=platform.system() == "Darwin", minutes=MINUTES):
     if out.exists():
-        for old in ("report", "tests.log", "frames.log", "frames.csv", "checks.json"):
+        for old in ("report", "tests.log", "frames.log", "frames.csv", "settings.ini", "checks.json"):
             shutil.rmtree(out / old) if (out / old).is_dir() else (out / old).unlink(missing_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     result = {"format": 1, "machine": f"{platform.system()} {platform.machine()}",
@@ -156,7 +168,7 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
         result["checks"] = {name: judged("not measured", why) for name in (*TESTS, "nothing broken in the log", "frame time")}
         return written(result, out)
     # The null renderer needs no graphics card and opens no window.
-    ended = run([*start, "-nullrhi", "-ExecCmds=Automation RunTests FactoryFighter;Quit", f"-ReportExportPath={out / 'report'}"],
+    ended = run([*start, *settings(project, out), "-nullrhi", "-ExecCmds=Automation RunTests FactoryFighter;Quit", f"-ReportExportPath={out / 'report'}"],
                 out / "tests.log", minutes)
     result["checks"] = judge_tests(out / "report/index.json", ended)
     result["checks"]["nothing broken in the log"] = judge_log((out / "tests.log").read_text("utf-8", "replace"))
@@ -167,7 +179,7 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
     elif why := no_room(project):
         result["checks"]["frame time"] = judged("not measured", why)
     else:
-        run([*start, "-FFWalk", f"-FFMeasure={out / 'frames.csv'}", "-windowed", "-ResX=1920", "-ResY=1080",
+        run([*start, *settings(project, out), "-FFWalk", f"-FFMeasure={out / 'frames.csv'}", "-windowed", "-ResX=1920", "-ResY=1080",
              "-ExecCmds=r.VSync 0,t.MaxFPS 0"], out / "frames.log", minutes)
         result["checks"]["frame time"] = judge_frames(out / "frames.csv", graphics_card)
     return written(result, out)
