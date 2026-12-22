@@ -928,7 +928,7 @@ fn long_line(to: &str, recipe: Option<&str>, planks: u32) -> Lab {
     }
     l.put(1, "plank", planks).unwrap();
     (1..10).for_each(|post| {
-        l.junction(100 + post, "belt_post").unwrap();
+        l.junction(100 + post, "goods_post").unwrap();
     });
     for n in 0..10 {
         let from = if n == 0 { (1, 1) } else { (100 + n, 1) };

@@ -5,7 +5,7 @@
   {"id": "lift_2", "name": "Roller Lift", "stage": "settlement", "kind": "lift", "build_cost": [{"item": "belt_roller", "amount": 1}, {"item": "woven_belting", "amount": 1}], "per_min": 100, "max_length_cm": 4500, "cost_per_cm": 200},
   {"id": "splitter", "name": "Goods Splitter", "stage": "settlement", "kind": "splitter", "build_cost": [{"item": "cog_wheel", "amount": 2}, {"item": "plank", "amount": 4}], "per_min": 1200},
   {"id": "merger", "name": "Goods Merger", "stage": "settlement", "kind": "merger", "build_cost": [{"item": "cog_wheel", "amount": 2}, {"item": "plank", "amount": 4}], "per_min": 1200},
-  {"id": "belt_post", "name": "Belt Post", "stage": "settlement", "kind": "post", "build_cost": [{"item": "timber_beam", "amount": 1}, {"item": "plank", "amount": 1}], "per_min": 1200},
+  {"id": "goods_post", "name": "Belt Post", "stage": "settlement", "kind": "post", "build_cost": [{"item": "timber_beam", "amount": 1}, {"item": "plank", "amount": 1}], "per_min": 1200},
   {"id": "shaft_1", "name": "Oak Driveshaft", "stage": "settlement", "kind": "shaft", "build_cost": [{"item": "plank", "amount": 2}, {"item": "peg", "amount": 1}], "max_power_w": 200000, "cost_per_cm": 400},
   {"id": "gearbox_1", "name": "Oak Shaft Coupling", "stage": "settlement", "kind": "gearbox", "build_cost": [{"item": "cog_wheel", "amount": 2}, {"item": "iron_axle", "amount": 1}], "max_power_w": 200000},
   {"id": "cargo_rope", "name": "Hand Cart", "stage": "settlement", "kind": "hand_cart", "build_cost": [{"item": "plank", "amount": 10}, {"item": "peg", "amount": 4}, {"item": "iron_strap", "amount": 2}], "speed_cm_per_s": 400, "slots": 24, "note": "Pushed by a player. A chest on wheels."},

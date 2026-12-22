@@ -760,8 +760,9 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known =
-                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross) && !t.priority;
+                let known = |t: &Transport| {
+                    matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross) && !t.priority
+                };
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {

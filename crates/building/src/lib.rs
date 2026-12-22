@@ -146,7 +146,9 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
             use TransportKind::{Gearbox, Merger, PipeCross, Post, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
             match t.kind {
-                Splitter | Merger | Sorter | Post | Gearbox | PipeCross => Ok((t.size, &t.build_cost, t.ports.as_slice())),
+                Splitter | Merger | Sorter | Post | Gearbox | PipeCross => {
+                    Ok((t.size, &t.build_cost, t.ports.as_slice()))
+                }
                 _ => Err(Refusal::NotPossibleHere {}),
             }
         }

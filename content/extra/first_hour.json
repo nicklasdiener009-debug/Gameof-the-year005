@@ -325,7 +325,7 @@
     ],
     "transports": [
      "belt_1",
-     "belt_post"
+     "goods_post"
     ]
    },
    "tasks": [
@@ -583,8 +583,8 @@
   ],
   "transports": [
    "belt_1",
-   "belt_post",
    "cargo_rope",
+   "goods_post",
    "shaft_1"
   ],
   "structures": [
