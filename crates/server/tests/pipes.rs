@@ -18,7 +18,7 @@ fn pipe(s: &Stage, from: (EntityId, &str), to: (EntityId, &str)) -> PlayerComman
     PlayerCommand::PlaceLine { kind, from: port(from, Flow::Out), to: port(to, Flow::In), via: vec![] }
 }
 
-/// Ada burns coke, and Bob lays the pipe that takes away the tar.
+/// Ada burns coke, and Bob lays the pipes that take away the tar, through a cross.
 #[test]
 fn two_players_make_coke_and_store_the_tar() {
     let mut s = Stage::new("pipes", FAST);
@@ -35,8 +35,20 @@ fn two_players_make_coke_and_store_the_tar() {
     s.until(60, "tar in the kiln", |s| s.players[bob].inside(kiln, "coal_tar") > 0);
 
     s.conjure(bob, &["copper_foil"]);
-    let line = pipe(&s, (kiln, "kiln"), (cistern, "cistern"));
-    s.act(bob, line);
+    s.conjure(ada, &["copper_foil"]);
+    let cross = {
+        let id = s.content.find_transport("pipe_cross").unwrap();
+        let PlayerCommand::Place { pos, turn, .. } = s.players[bob].placing("cistern", at.x + 6000, at.z + 7000) else {
+            unreachable!()
+        };
+        s.build(bob, PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn })
+    };
+    // Any opening of the cross will do, whichever way the liquid runs.
+    let straight = pipe(&s, (kiln, "kiln"), (cistern, "cistern"));
+    let PlayerCommand::PlaceLine { kind, from, to, .. } = straight else { unreachable!() };
+    let side = |port| PortRef { entity: cross, port };
+    s.act(bob, PlayerCommand::PlaceLine { kind, from, to: side(0), via: vec![] });
+    s.act(ada, PlayerCommand::PlaceLine { kind, from: side(2), to, via: vec![] });
     s.until(60, "tar in the cistern", |s| [ada, bob].iter().all(|p| s.players[*p].inside(cistern, "coal_tar") > 0));
     // Nobody carries tar in the hands.
     let tar = s.players[ada].item("coal_tar");
