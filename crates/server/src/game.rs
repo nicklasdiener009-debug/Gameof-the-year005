@@ -5,7 +5,7 @@
 use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId};
 use ff_base::{hash32, wire_enum, wire_struct, Section, Wire};
 use ff_content::Content;
-use ff_protocol::{Answer, Answered, JoinCode, Token};
+use ff_protocol::{Answer, Answered, End, JoinCode, Token};
 use ff_save::State;
 use ff_terrain::Map;
 use ff_world::World;
@@ -65,11 +65,24 @@ pub enum No {
     UnknownTeam,
     NeedsCode,
     WrongCode,
+    TeamsTaken,
     TeamFull,
     TooManyPlayers,
 }
 
 impl No {
+    pub fn end(self) -> End {
+        match self {
+            No::NotYou => End::NotYou {},
+            No::BadName => End::BadName {},
+            No::UnknownTeam => End::NoSuchTeam {},
+            No::NeedsCode | No::TeamsTaken => End::NeedsCode {},
+            No::WrongCode => End::WrongCode {},
+            No::TeamFull => End::TeamFull {},
+            No::TooManyPlayers => End::WorldFull {},
+        }
+    }
+
     pub fn text(self) -> &'static str {
         match self {
             No::NotYou => "This name belongs to somebody else, or your token is not valid.",
@@ -77,6 +90,7 @@ impl No {
             No::UnknownTeam => "This team does not exist here.",
             No::NeedsCode => "This team has members already. Ask one of them for the join code.",
             No::WrongCode => "This join code is wrong.",
+            No::TeamsTaken => "Every team here has members already. Ask one of them for their join code.",
             No::TeamFull => "This team has no place left.",
             No::TooManyPlayers => "This world has no place for new players.",
         }
@@ -134,7 +148,7 @@ impl Game {
                 _ => {}
             }
         }
-        if self.world.players().all().filter(|(_, p)| p.team == team).count() >= self.world.most_players() {
+        if self.members(team) >= self.world.most_players() {
             return Err(No::TeamFull);
         }
         if self.people.len() >= MOST_PEOPLE {
@@ -146,6 +160,25 @@ impl Game {
     /// What lets others into a team. `None` before its first member.
     pub fn code(&self, team: TeamId) -> Option<&JoinCode> {
         self.codes.get(&team)
+    }
+
+    /// The team that a new player means who names none: the one of the code, or without a
+    /// code one that nobody has founded. With `one_team` only the first can be founded.
+    pub fn find_team(&self, code: &JoinCode, one_team: bool) -> Result<TeamId, No> {
+        if !code.is_empty() {
+            return self.codes.iter().find(|(_, c)| *c == code).map(|(team, _)| *team).ok_or(No::WrongCode);
+        }
+        let teams = if one_team { 1 } else { self.world.map().starts().max(1) };
+        (0..teams).map(TeamId).find(|t| !self.codes.contains_key(t)).ok_or(No::TeamsTaken)
+    }
+
+    /// The founded teams, and how many places each has.
+    pub fn teams(&self) -> (impl Iterator<Item = TeamId> + '_, usize) {
+        (self.codes.keys().copied(), self.world.most_players())
+    }
+
+    pub fn members(&self, team: TeamId) -> usize {
+        self.world.players().all().filter(|(_, p)| p.team == team).count()
     }
 
     pub fn person(&self, name: &str) -> Option<&Person> {

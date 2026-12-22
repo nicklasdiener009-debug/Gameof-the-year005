@@ -55,6 +55,7 @@ pub enum Done {
     /// `used` left the bag when the run began, `made` has come into it now.
     Crafted {
         player: PlayerId,
+        recipe: RecipeId,
         used: Vec<Stack>,
         made: Vec<Stack>,
     },
@@ -152,9 +153,10 @@ impl Who {
     }
 
     /// Gives what was used and made by a run that ends in this step.
-    fn craft(&mut self, content: &Content) -> Option<(Vec<Stack>, Vec<Stack>)> {
-        let (recipe, times) = self.queue.front_mut()?;
-        let recipe = content.recipe(*recipe)?;
+    fn craft(&mut self, content: &Content) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
+        let (id, times) = self.queue.front_mut()?;
+        let id = *id;
+        let recipe = content.recipe(id)?;
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
@@ -172,7 +174,7 @@ impl Who {
         if *times == 0 {
             self.queue.pop_front();
         }
-        Some((used, made))
+        Some((id, used, made))
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -385,7 +387,7 @@ impl Players {
             }
             let mined = who.mine(content);
             done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
-            done.extend(who.craft(content).map(|(used, made)| Done::Crafted { player, used, made }));
+            done.extend(who.craft(content).map(|(recipe, used, made)| Done::Crafted { player, recipe, used, made }));
         }
         done
     }
