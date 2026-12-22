@@ -17,6 +17,7 @@ struct Field
 	std::vector<float> Heights, Levels;
 	std::vector<uint8_t> Ground;
 	std::vector<Tree> Trees;
+	std::vector<FFOre::Lode> Lodes;
 	Tile Table{};
 
 	Field(int Row, int Column, const RegionMap& Where)
@@ -33,6 +34,10 @@ struct Field
 			if (std::max(std::abs(North - 64), std::abs(East - 64)) < 64 + Shed) Trees.push_back({North, East, I % 3 ? 1.f : .8f});
 		}
 		Table = {Heights.data(), Ground.data(), Levels.data(), -99999.f, Trees.data(), Trees.size(), Row * double(TileSide), Column * double(TileSide), Where};
+		// One ore place beside the edge of the first two tiles, one in a corner.
+		for (const auto& [North, East] : {std::pair{40.f, 125.f}, std::pair{130.f, 60.f}}) Lodes.push_back({North - Row * TileSide, East - Column * TileSide, {.2f, .05f, .02f}, 1});
+		Table.Lodes = Lodes.data();
+		Table.LodeCount = Lodes.size();
 	}
 };
 
@@ -68,6 +73,23 @@ int main()
 		const Point &E = A[I * Points + Points - 1], &F = B[I * Points], &G = A[(Points - 1) * Points + I], &H = C[I];
 		for (int K = 0; K < Layers; ++K) CHECK(std::abs(E.Lies[K] - F.Lies[K]) < 1e-3f && std::abs(G.Lies[K] - H.Lies[K]) < 1e-3f);
 		for (int K = 0; K < 3; ++K) CHECK(std::abs(E.Tint[K] - F.Tint[K]) < 1e-3f && std::abs(G.Tint[K] - H.Tint[K]) < 1e-3f);
+	}
+
+	// An ore place is bare and has the colour of its ore; the tests above show that its stain runs on in the next tile.
+	const Point &Ore = A[20 * Points + 62], &Beside = B[20 * Points + 1];
+	for (const Point* One : {&Ore, &Beside})
+	{
+		CHECK(One->Lies[Earth] + One->Lies[Stones] + One->Lies[Cliff] > .8f && One->Likes[Meadow] < .1f);
+		CHECK(One->Tint[0] > 2 * One->Tint[1]);
+	}
+	for (const uint32_t Purity : {50u, 100u, 200u, 300u})
+	{
+		CHECK(FFOre::LedgesOf(Purity) <= 32);
+		for (int I = 0; I < FFOre::LedgesOf(Purity); ++I)
+		{
+			const FFOre::Ledge One = FFOre::LedgeAt(I, Purity * 7 + 3);
+			CHECK(std::hypot(One.North, One.East) + One.Size < FFOre::Reach && One.Size > .15f && One.Size < 2.3f);
+		}
 	}
 
 	int Seen[PlantCount] = {}, Leaning = 0;

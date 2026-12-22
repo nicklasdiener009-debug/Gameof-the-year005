@@ -232,6 +232,17 @@ def log(part):
     return {"Scan": dict(p=p - [p[:, 0].mean(), low + .10, p[:, 2].mean()], n=n, uv=uv, i=i, c=np.ones((len(p), 4)))}
 
 
+def ledge(part, seed, high=.31):
+    """A rock pressed flat, with ore along its cracks: red at a corner says how much."""
+    p, n, uv, i = part
+    q = p * 2.1 + seed
+    # Thin sheets through the rock where two soft fields cross zero, wider in some places than in others.
+    near = np.minimum(abs(trees.wobble(q, seed)), abs(trees.wobble(q * 1.7, seed + 1)) * 1.3)
+    much = np.clip(1.5 - near / (.035 + .065 * np.clip(trees.wobble(p, seed + 2) + .5, 0, 1)), 0, 1)
+    p, n = p * [1.15, high / p[:, 1].max(), 1.15], unit(n * [1, 1.8, 1])
+    return {"Ore": dict(p=p, n=n, uv=uv, i=i, c=np.stack([much, np.ones(len(p)), np.ones(len(p)), np.ones(len(p))], 1))}
+
+
 def main(to, scanned):
     """`scanned(name)` gives the parts of a scan. Returns {shape: (triangles, scan or None)}."""
     made = {}
@@ -241,6 +252,9 @@ def main(to, scanned):
     for name, make in OWN.items():
         made[name] = trees.write(make(), to / f"{name}.glb"), None
     made["log"] = trees.write(log(scanned("dead_tree_trunk_02")["dead_tree_trunk_02"]), to / "log.glb"), "dead_tree_trunk_02"
+    rocks = scanned("rock_moss_set_02")
+    for k, name in enumerate(("rock07", "rock12", "rock10"), 1):
+        made[f"ore_{k}"] = trees.write(ledge(rocks[f"rock_moss_set_02_{name}"], 50 + k), to / f"ore_{k}.glb"), "rock_moss_set_02"
     return made
 
 
