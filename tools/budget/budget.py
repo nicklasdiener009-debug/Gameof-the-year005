@@ -100,13 +100,24 @@ class Comparison:
         return False
 
     def judge(self, rounds=10, again=5):
+        """What is over its limit. On a shared machine a run meets a fast or a slow phase, and now and then
+        one side meets most of the slow ones. So noisy numbers are red only when a second, fresh
+        measurement says so too. A program that is really slower is caught both times."""
+        first = self.measured(rounds, again)
+        if not any(self.limits[name].get("noisy") for name, _ in first):
+            return [sentence for _, sentence in first]
+        self.runs = {side: [] for side in self.commands}
+        names = {name for name, _ in first}
+        return [sentence for name, sentence in self.measured(rounds, again) if name in names or not self.limits[name].get("noisy")]
+
+    def measured(self, rounds, again):
         """Measures, and measures again as long as it is unclear."""
         self.add(rounds)
         for _ in range(again):
             if not self.unclear():
                 break
             self.add(rounds)
-        return [sentence for _, sentence in self.too_high()]
+        return self.too_high()
 
 
 def main():
