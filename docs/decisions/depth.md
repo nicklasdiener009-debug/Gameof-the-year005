@@ -107,6 +107,15 @@ Every style can win, and each has a clear answer to it.
 - **One meal and one drink**, made by the factory, for 30 minutes: e.g. rye bread = more breath, slower healing; strong ale = steadier, slower turn.
 - Wounds and treatments stay as planned (bandages, splints, surgeon's kit).
 
+## Game first
+Decided 2026-12-22: the game is made complete and playable with plain stand-in shapes before the final art.
+
+1. **The loop works end to end for two players:** build and automate, fight, raid, go on an expedition, come home, save, rejoin.
+2. **Depth:** the build tasks below and the factory gaps above.
+3. **Wider world.**
+
+New machines need only a stand-in shape for now.
+
 ## Build tasks, in order
 Each is one small pull request with a two-player check.
 
