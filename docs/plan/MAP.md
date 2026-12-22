@@ -20,7 +20,7 @@ commands (`crates/api`), in fixed steps.
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
-| Land and maps | `world/build_map.py`, `crates/terrain`; draft extraction maps: `world/build_extraction.py` |
+| Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
 
 ## Crates
 

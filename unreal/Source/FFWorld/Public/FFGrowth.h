@@ -6,6 +6,8 @@
 // near by; each band has squares of its own size, so that few squares change as one walks.
 #include "FFCover.h"
 
+#include <cstring>
+
 namespace FFGrowth
 {
 	using namespace FFCover;
@@ -114,6 +116,8 @@ namespace FFGrowth
 		{"embers", .020f, {0, .4f, .6f}, .8f, 1.1f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .3f}, 13, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"hoofprints", .10f, {.6f, .4f, 0}, .9f, 1.1f, 0, 1, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .2f}, 9, .48f, .72f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"litter", .45f, {.6f, .4f, 0}, .7f, 1.3f, .0f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .8f}, 5, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		// Laid along the ways of the start, not sown: see Ruts.
+		{"rut", 0, {0, 1, 0}, 1, 1, 0, 1, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0}, 5, 0, 1, {1, 1, 1, 1, 1}, AsWood, .35f},
 		{"weed", 2.4f, {.6f, .4f, 0}, .55f, 1.0f, .02f, 1, .06f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 4, .30f, .62f, {1, 1, 1, 1, 1}, AsGrass, .35f, 0, FFOre::Nothing, true},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
@@ -183,6 +187,46 @@ namespace FFGrowth
 		return Most;
 	}
 
+	/// The ways carts have worn through the team's start, `paths` of the yard in world/shaped.json and one
+	/// through its middle: from and to, metres north and east in the world.
+	constexpr double Ways[][4] = {
+		{2027, 1770.6, 2056, 1770.6}, {2056, 1770.6, 2070, 1770.6}, {2070, 1770.6, 2092, 1766.6}, {2092, 1766.6, 2124, 1755.6},
+		{2027, 1770.6, 1992, 1770.6}, {1992, 1770.6, 1962, 1763.6}, {1962, 1763.6, 1930, 1729.6},
+		{2028, 1778.6, 2016, 1778.6}, {2027, 1770.6, 2028, 1778.6}};
+	/// Metres of one piece of rut.
+	constexpr double RutLong = 1.2;
+
+	/// The pieces of rut that lie in one square: end to end along the ways, wavering, here and there grown over.
+	inline void Ruts(const Tile& T, const Point* Cover, int Kind_, float Side, int Row, int Column, std::vector<Sprout>& Out)
+	{
+		for (const auto& Way : Ways)
+		{
+			const double Dn = Way[2] - Way[0], De = Way[3] - Way[1], Long = std::hypot(Dn, De);
+			for (int I = 0; (I + .5) * RutLong < Long; ++I)
+			{
+				const double Along = (I + .5) * RutLong / Long, N = Way[0] + Dn * Along, E = Way[1] + De * Along;
+				const float Aside = (Noise(N, E, 9, 71) - .5f) * .7f;
+				const float North = float(N - T.North - Aside * De / Long), East = float(E - T.East + Aside * Dn / Long);
+				if (North < Row * Side || North >= (Row + 1) * Side || East < Column * Side || East >= (Column + 1) * Side) continue;
+				// They end where the rest of what a team leaves ends.
+				if (std::hypot(N - StartNorth, E - StartEast) > StartReach + StartFade || At(Cover, North, East).Likes[Trodden] < .25f || Noise(N, E, 6, 72) < .12f) continue;
+				Sprout S{};
+				S.Plant = uint16_t(Kind_);
+				S.Pick = uint16_t(Mix(uint32_t(int32_t(N * 4)), uint32_t(int32_t(E * 4))) & 0xffff);
+				S.Size = 1;
+				float Up, RiseNorth, RiseEast;
+				Stand(T.Heights, North, East, Up, RiseNorth, RiseEast);
+				S.X = North * 100, S.Y = East * 100, S.Z = Up * 100;
+				S.Yaw = float(std::atan2(De, Dn) * 57.29578);
+				float Pitch, Roll;
+				Lean(RiseNorth, RiseEast, S.Yaw, 1, Pitch, Roll);
+				S.Pitch = Pitch * 57.29578f, S.Roll = Roll * 57.29578f;
+				for (float& Tone : S.Tint) Tone = .8f + .3f * Noise(N, E, 3, 73);
+				Out.push_back(S);
+			}
+		}
+	}
+
 	/// All that belongs to one square of a band. `Row` and `Column` count squares from the tile's corner.
 	inline void Grow(const Tile& T, const Point* Cover, int Band, int Row, int Column, std::vector<Sprout>& Out)
 	{
@@ -191,6 +235,7 @@ namespace FFGrowth
 		for (int K = 0; K < PlantCount; ++K)
 		{
 			const Plant& One = Plants[K];
+			if (One.Share[Band] > 0 && !std::strcmp(One.Name, "rut")) Ruts(T, Cover, K, Side, Row, Column, Out);
 			if (One.Of != FFOre::Nothing && !Reaches(T, One.Of, Row * Side, Column * Side, Side)) continue;
 			Dice Any{Mix(Seed, K)};
 			const int Tries = int(One.Many * One.Share[Band] * Side * Side + Any.Roll());

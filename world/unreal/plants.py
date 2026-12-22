@@ -714,6 +714,22 @@ def litter(seed):
     return h.done()
 
 
+def rut(seed, long=1.3, apart=.62):
+    """Two wheel furrows a cart's width apart, along x: flat ragged bands of wet soil, clods and stones beside them."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    x = np.linspace(-long / 2, long / 2, 7)
+    for side in (-apart, apart):
+        middle = side + rng.normal(0, .014, 7)
+        left, right = (np.stack([x, np.full(7, .004), middle + s * rng.uniform(.045, .085, 7)], 1) for s in (-1, 1))
+        for k in range(6):
+            h.add(np.array([left[k], left[k + 1], right[k + 1], right[k]]), np.tile([0, 1, 0], (4, 1)), [(0, 2, 1), (0, 3, 2)],
+                  BROWN, rng.uniform(.32, .46))
+        for _ in range(26):
+            h.lump([rng.uniform(-long / 2, long / 2), -.006, side + rng.choice((-1, 1)) * rng.uniform(.07, .2)],
+                   rng.uniform(.012, .032), BROWN if rng.random() < .75 else STONE, rng.uniform(.3, .6))
+    return h.done()
+
+
 def pool(seed, rings=5, round_=30, of="Tar"):
     """A pool of tar or water about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
     rng = np.random.default_rng(seed)
@@ -751,6 +767,7 @@ OWN = {
     "woodpile_1": lambda: woodpile(87), "woodpile_2": lambda: woodpile(88), "chopping": lambda: chopping(89), "bucket_1": lambda: bucket(91), "bucket_2": lambda: bucket(92),
     "rope": lambda: rope(93), "staves_1": lambda: staves(95), "staves_2": lambda: staves(96), "scrap_1": lambda: scrap(97), "scrap_2": lambda: scrap(98),
     "embers": lambda: embers(99), "hoofprints": lambda: hoofprints(101), "litter_1": lambda: litter(103), "litter_2": lambda: litter(104),
+    "rut_1": lambda: rut(105), "rut_2": lambda: rut(106),
 }
 
 # The old trunk lies on three points of its own shape at this roll and this rise.
@@ -775,7 +792,7 @@ SHAPES = {
     "weed": ["turf_high_1", "turf_high_2"],
     "wheel": ["wheel"], "sacks": ["sacks_1", "sacks_2"], "crate": ["crate"], "woodpile": ["woodpile_1", "woodpile_2"], "chopping": ["chopping"], "bucket": ["bucket_1", "bucket_2"], "rope": ["rope"], "staves": ["staves_1", "staves_2"], "scrap": ["scrap_1", "scrap_2"], "embers": ["embers"], "hoofprints": ["hoofprints"], "litter": ["litter_1", "litter_2"],
     "anthill": ["anthill"], "burrow": ["burrow"], "bones": ["bones"], "feathers": ["feathers_1", "feathers_2"], "nest": ["nest"],
-    "spring": ["spring_1", "spring_2"], "spring_reed": ["reed_1", "reed_2"], "seep": ["tar_1", "tar_2"],
+    "rut": ["rut_1", "rut_2"], "spring": ["spring_1", "spring_2"], "spring_reed": ["reed_1", "reed_2"], "seep": ["tar_1", "tar_2"],
 }
 
 
