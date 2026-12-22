@@ -56,6 +56,17 @@ def factory():
         shutil.copyfile(picture, target / picture.name)
 
 
+def world():
+    """The land: heights, pictures, trees and water, from the map."""
+    script = UNREAL.parent / "world/unreal/make_files.py"
+    if shutil.which("cargo") and (UNREAL.parent / "client/world/maps/world.ffmap").exists():
+        subprocess.run([sys.executable, str(script)], check=True)
+    else:
+        ready = (MADE / "world/land.json").exists()
+        print("no Rust or no map here: " + ("the ready land is used" if ready else "no land is made"))
+
+
 if __name__ == "__main__":
     yard()
     factory()
+    world()
