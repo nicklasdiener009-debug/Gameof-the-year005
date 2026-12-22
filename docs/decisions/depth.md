@@ -13,21 +13,39 @@ Two goals: teams and players don't all play the same, and the factory is at leas
 
 ## Factory (the main thing)
 Two factories at the same stage should look and run differently.
-- **A guild per team.** Picked at stage 2, changed only for a large delivery. Each is better at one craft and worse at another. Every team can still make everything, so trade pays.
+- **A guild per player.** Picked at stage 2, changed only for a large delivery. It helps what that player makes by hand and the machines that player builds or tunes. A machine shows whose craft it carries and keeps it when they are away. Outside your own craft there is no bonus and no penalty, so every player can still build everything.
 
-| Guild | Better at | Worse at |
-|---|---|---|
-| Smiths | furnaces: faster | looms and vats use more power |
-| Weavers | cloth and dyes: fewer inputs | furnaces slower |
-| Millwrights | more force from wheels and engines | parts cost more to make |
-| Carters | carts and belts carry more | machines slightly slower |
-| Alchemists | by-products become useful goods | each run is slower |
+| Guild | Its machines and hand work |
+|---|---|
+| Smiths | furnaces faster |
+| Weavers | looms and vats need fewer inputs |
+| Millwrights | wheels and engines give more force |
+| Carters | carts and belts carry more |
+| Alchemists | by-products become useful goods |
 
 - **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.
 - **Power:** brook wheels (free, only by water), windmills, horse mill (eats fodder), coal engine (water in, tar out). Each shapes where and how you build.
 - **Moving goods:** belts, lifts, horse carts, pipes; later flow limits and pumps, so liquids need planning.
 - **Already there:** speed setting, tiers with key parts, by-products.
+
+## New machines
+Each does its job in a way no machine does yet. They are other ways to make things, never a required step, so hours stay the same.
+
+| Machine | What it does differently | Stage | Model by |
+|---|---|---|---|
+| Charcoal Clamp | huge slow batches, needs no force | 1 | Workshop machines |
+| Ore Washer | more metal from the same ore, needs water, leaves mud | 2 | Power and liquid machines |
+| Tunnel Oven | warms up: gets faster while fed, cools when starved | 2 | Workshop machines |
+| Waste-Heat Forge | faster when built against a burning furnace | 2 | Workshop machines |
+| Rendering Vat | turns slag, tar and dirty water into useful goods | 2 | Power and liquid machines |
+| Millpond Wheel | saves water and gives a surge when the line needs it | 2 | Power and liquid machines |
+| Treadwheel Crane | a player or ox drives it; moves whole loads at once | 1 | Farm and storage buildings |
+| Glasshouse | grows crops anywhere if it gets water and heat | 3 | Farm and storage buildings |
+| Deep Shaft | richer ore, but stops unless water is pumped out | 3 | Power and liquid machines |
+| Fractionating Tower | you choose which of its products it makes more of | 3 | Late-stage machines |
+| Pattern Loom | works through up to three recipes in turn | 4 | Late-stage machines |
+| Clockwork Assembler | many parts at once, only as fast as the slowest one arrives | 4 | Late-stage machines |
 
 ## Ways to play
 Each is a full way to help the team; nobody is locked into one.
@@ -36,20 +54,25 @@ Each is a full way to help the team; nobody is locked into one.
 - **Explorer:** brings back recipes, parts and fittings.
 - **Raider or defender:** takes and protects key parts and sacks.
 
-## Weapons
-| Weapon | Damage | Good at | Weak at |
-|---|---|---|---|
-| Longsword (today) | cut, thrust | all round | plate |
-| Axe | cut, some blunt | hooking a guard or shield aside | slow to recover |
-| Mace | blunt | staggering through plate | short |
-| Spear | thrust | reach | useless once the other is inside it |
-| Dagger | thrust | armour gaps, very fast | reach, guard |
-| Shield + short sword | cut | wider guard | slow, less damage |
-| Fists | blunt | carrying, always there | everything else |
+## Fighting styles
+Every style can win, and each has a clear answer to it.
 
-- Every team has the grey set of all of them. Expeditions give better colours (already in the loot) and **fittings**.
-- Fittings: blade or head, grip, counterweight. Each trades one number for another (weight for stagger, length for speed).
-- Colour is a small edge: at most +10% damage from grey to gold. It takes a fitting slot more at Fine and Royal.
+| Style | Wins by | Beaten by | From the factory | Ships |
+|---|---|---|---|---|
+| Longsword (today), axe, mace, dagger | cut, thrust or blunt to fit the armour | reach, a fitting armour | repair kits, fittings | 1st |
+| Fists and grappling | fast, throws, takes a weapon away up close | keeping distance | wraps, gauntlets | 1st |
+| Sword and shield | wide guard, stops arrows | axe hook, grappling | shields, boards | 2nd |
+| Spear, great weapons | reach or heavy stagger | getting inside, dodging | shafts, heads | 2nd |
+| Bow, crossbow, thrown | from far, before the other arrives | shield, cover, rushing the slow reload | arrows, bolts, strings | 3rd |
+| Alchemy and traps | holds ground: fire, smoke, snares | spotting them, going round | flasks, powders, springs | 4th |
+| Sorcery | area, push, slow | hitting the caster: casts are slow, seen and broken by any blow | reagents used up per cast | 5th |
+| Mounted | speed and weight of the charge | spears, walls, narrow places | saddles, barding | 5th |
+
+- The basic weapons stay free for every team, so nobody is left without a fight. The factory makes what they use up and the better gear.
+- Ammunition and reagents are ordinary goods, so the server counts them like any other item.
+- No kill from one blow, arrow or spell. A spell or shot can always be seen coming.
+- Fittings (blade or head, grip, counterweight) trade one number for another. Colour is at most +10% damage.
+- You carry two styles at most, chosen at home.
 
 ## Armour
 - Three parts: head, body (chest and belly), limbs. Each takes its own piece.
@@ -70,18 +93,20 @@ Each is one small pull request with a two-player check.
 | # | Owner | Task | Done when |
 |---|---|---|---|
 | 1 | Content (factory) | Machine slots: put in, take out, effects in whole numbers | two players see one part change a line; old saves load |
-| 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild finishes within 10% of the same hours |
-| 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two teams differ |
-| 4 | Sword fighting | Weapon profile per fighter; damage kinds; armour per part | same replay with no gear; duel table from fight bots |
-| 5 | Server and saving | Gear and guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
+| 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild alone finishes within 10% of the same hours |
+| 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two players' machines differ |
+| 4 | Sword fighting | Weapon profile per fighter (axe, mace, dagger, fists with grappling); damage kinds; armour per part | same replay with no gear; duel table from fight bots |
+| 5 | Server and saving | Gear and each player's guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
 | 6 | Menus | Machine parts, recipe choice, guild and loadout screens | both players can change everything |
-| 7 | Sword fighting | Shield, spear, mace, axe hook | each beats something in the duel table |
+| 7 | Sword fighting | Second wave: shield, spear, great weapons | each beats something in the duel table |
+| 7b | Sword fighting | Third wave: arrows and bolts in the simulation, predicted and server-checked | two players, on a slow line |
 | 8 | Raids and expeditions | Recipes, parts and gear drop; what is lost on death; trades outside fights | counted in the playtime check |
 | 9 | Models and characters | Fitted parts on machines; weapons and armour on the body | clip |
 | 10 | Content (factory) | Pumps and flow limits | a line that needs them runs for two players |
-| 11 | Sword fighting | Bind and wind, shove, half-swording, kick | judged on a clip |
+| 12 | Content | New machines, one at a time: data, then the rule it needs; models follow from the table | each runs for two players; playtime check unchanged |
+| 11 | Sword fighting | Bind and wind, shove, half-swording, kick; later alchemy, sorcery, mounted | judged on a clip |
 
 1, 2 and 4 can start now and in parallel.
 
 ## Architecture
-No rebuild needed. Two new things. Each team gets a guild that the factory rules read. **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
+No rebuild needed. Flying things (arrows, flasks, spells) and fighting from horseback are new parts of the fight code, the largest work here. Two new things. Each player has a guild, and each machine remembers the guild it was tuned with (one small number in the save). **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
