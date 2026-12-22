@@ -1,6 +1,6 @@
 """Everything the factory is drawn with, in /Game/Made/Factory. Runs inside Unreal's editor.
 
-Meshes with four levels of detail, one material that also moves them, fire, smoke, and `Models`, the
+Meshes with four levels of detail, one material that also moves them, and `Models`, the
 list that AFFFactory works with. `prepare.py` has put the models into Data/Made/models/factory.
 Ran in Unreal 5.9 on a Mac on 2026-12-22.
 
@@ -282,29 +282,6 @@ def make_glass(clock, pictures):
     return g.done()
 
 
-def make_puffs(clock, name, flame):
-    g = Graph(name)
-    g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    g.owner.set_editor_property("two_sided", True)
-    on = g.node("Constant", r=1.0 if flame else 0.0)
-    corner = g.code("return float3(UV * 2.0 - 1.0, 0.0);", {"UV": g.coordinate(0)}, name="corner")
-    flat = g.node("ComponentMask", r=True, g=True, b=False, a=False)
-    g.link(corner, flat, 0)
-    own = g.node("ComponentMask", r=True, g=False, b=False, a=False)
-    g.link(g.coordinate(1), own, 0)
-    puffs = g.custom("puffs", Corner=flat, Own=own, I=g.numbers(), Time=g.time(clock), Flame=on)
-    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
-                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
-    # These copies are never turned or resized, so their axes are those of the world.
-    g.end(g.minus(puffs, place), "WORLD_POSITION_OFFSET")
-    colour = g.custom("puff_colour", Corner=flat, Own=own, Flame=on,
-                      **{pin: g.between((puffs, pin)) for pin in ("Old", "Fade", "Spark")})
-    g.end(colour, "EMISSIVE_COLOR")
-    g.end((colour, "Cover"), "OPACITY")
-    return g.done()
-
-
 class Assets:
     """Loads what is still good, and makes the rest."""
 
@@ -453,15 +430,6 @@ def make_mesh(name, levels, surfaces, what):
     return mesh
 
 
-def make_effect(name, material):
-    part = bring_in(name + ".glb")
-    mesh = files.duplicate_asset(f"{TO}/Parts/{part.get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
-    without_nanite(mesh)
-    settle(mesh, 0)
-    mesh.set_material(0, material)
-    return mesh
-
-
 def make_meshes(assets, listed, surfaces, same):
     """Those that FF_ONLY names, or all. Of the others it takes what is there."""
     only = [name.strip() for name in os.environ.get("FF_ONLY", "").split(",") if name.strip()]
@@ -493,7 +461,7 @@ def make_meshes(assets, listed, surfaces, same):
         made[name] = assets.get(path, kept.mark(what, *(Path(FROM, level["file"]) for level in levels.values())), new)
     # What was made for models that are gone now.
     for path in [p for p in assets.kept.marks if p.startswith("Models/")]:
-        if path.removeprefix("Models/") not in {*listed, "fire", "smoke"}:
+        if path.removeprefix("Models/") not in listed:
             files.delete_asset(f"{TO}/{path}")
             assets.kept.forget(path)
     missing = sorted(set(listed) - set(made))
@@ -525,15 +493,6 @@ def make():
     liquid = assets.get("M_Liquid", "", lambda _: make_liquid(clock))
     glass = assets.get("M_Glass", "", lambda _: make_glass(clock, pictures))
     made = make_meshes(assets, listed, Surfaces(assets, painted, layered, liquid, glass, pictures, used), same)
-    effects = {}
-    for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke")):
-        puffs = assets.get(material, "", lambda _: make_puffs(clock, material, name == "fire"))
-
-        def effect(old):
-            if old:
-                files.delete_asset(f"{TO}/Models/{name}")
-            return make_effect(name, puffs)
-        effects[name] = assets.get(f"Models/{name}", kept.mark(Path(FROM, name + ".glb")), effect)
 
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)
@@ -544,8 +503,7 @@ def make():
     # In the order of the marks. What is missing leaves a gap, so that the numbers stay right.
     order = [line.split()[1] for line in marks.splitlines() if line.startswith("model ")]
     for key, value in {
-            "marks": marks, "models": [made.get(name) for name in order], "clock": clock, **effects,
-            "goods": goods}.items():
+            "marks": marks, "models": [made.get(name) for name in order], "clock": clock, "goods": goods}.items():
         models.set_editor_property(key, value)
     files.delete_directory(TO + "/Parts")
     save()

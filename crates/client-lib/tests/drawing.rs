@@ -5,7 +5,7 @@ use ff_base::Pos;
 use ff_client_core::{content, Client, Note};
 use ff_content::{Flow, PortKind};
 use ff_drawing::{Kind, Table, Vec3};
-use ff_game::{Drawing, Hears, Listening};
+use ff_game::{cover, Drawing, FfCover, Hears, Listening};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -381,6 +381,57 @@ fn a_hearth_is_heard_while_it_works() {
     let works: f32 = listen(hearth(40), 20)[10..].iter().sum();
     println!("nothing {quiet}, waits {waits}, works {works}");
     assert!(works > waits * 1.5 && waits > quiet * 2.0, "nothing {quiet}, waits {waits}, works {works}");
+}
+
+#[test]
+fn rain_stops_at_what_was_built() {
+    let mut g = Game::new();
+    let look = |g: &Game, cell: i32, east: i32, north: i32| {
+        let me = g.client.me().pos;
+        let mut about = FfCover { size: 0, east: me.x + east, north: me.z + north, cell, cells: 64, trees: -1.0 };
+        let mut heights = vec![0.0; 64 * 64];
+        cover(&g.drawing, &g.client, &mut about, &mut heights);
+        assert!((0.0..=1.0).contains(&about.trees));
+        heights
+    };
+    let bare = look(&g, 250, -5000, -8000);
+    let chest = g.machine("chest", 0);
+    let solid = g.client.building().solid(chest).unwrap();
+    let me = g.client.me().pos;
+    let with = look(&g, 250, -5000, -8000);
+    let mut under = 0;
+    for (i, (&now, &before)) in with.iter().zip(&bare).enumerate() {
+        let (x, z) = (me.x - 5000 + 125 + 250 * (i % 64) as i32, me.z - 8000 + 125 + 250 * (i / 64) as i32);
+        let on = (solid.low.x..=solid.high.x).contains(&x) && (solid.low.z..=solid.high.z).contains(&z);
+        under += usize::from(on);
+        assert_eq!(now, if on { before.max(solid.high.y as f32 / 1000.0) } else { before }, "{x} {z}");
+    }
+    assert!(under >= 4, "{under}");
+    // Cut off at every side of the chest, and far outside.
+    for (east, north) in [(3000, 0), (3000 - 63 * 250, 0), (3000, -63 * 250), (90_000, 90_000)] {
+        look(&g, 250, east, north);
+    }
+    g.send(PlayerCommand::Remove { entity: chest });
+    assert_eq!(look(&g, 250, -5000, -8000), bare);
+}
+
+/// It is made anew a few times a second while it rains, so it must not be felt.
+#[test]
+fn looking_for_roofs_takes_no_time() {
+    let mut g = Game::new();
+    for north in -2..=2 {
+        g.machine("chest", north * 6000);
+    }
+    let me = g.client.me().pos;
+    let mut heights = vec![0.0; 64 * 64];
+    let mut about = FfCover { size: 0, east: me.x - 16_000, north: me.z - 16_000, cell: 500, cells: 64, trees: 0.0 };
+    let start = std::time::Instant::now();
+    for _ in 0..200 {
+        cover(&g.drawing, &g.client, &mut about, &mut heights);
+    }
+    let each = start.elapsed().as_secs_f64() * 1000.0 / 200.0;
+    println!("{each:.3} ms");
+    assert!(each < 20.0, "{each} ms");
 }
 
 /// A kiln burns coke, and its tar runs through a pipe into a cistern.

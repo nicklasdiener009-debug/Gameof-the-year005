@@ -5,6 +5,7 @@
 
 class UFFFactoryModels;
 class UInstancedStaticMeshComponent;
+class UMaterialParameterCollection;
 class UPointLightComponent;
 class UStaticMesh;
 struct FfBatch;
@@ -93,6 +94,14 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UFFFactoryModels> Models;
+
+	/** What machines give off, by its FF_DRAW_ number. Made by Make/effects.py. */
+	UPROPERTY()
+	TMap<uint32, TObjectPtr<UStaticMesh>> Effects;
+
+	/** Numbers for all effects; this one keeps the clock of the machines in it. */
+	UPROPERTY()
+	TObjectPtr<UMaterialParameterCollection> Air;
 
 	/** By kind, model, and the square's place east and north, in one number. */
 	UPROPERTY()

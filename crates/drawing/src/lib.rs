@@ -17,7 +17,7 @@ mod vec3;
 pub use belt::{Corner, OnBelt, Path, Piece, Source};
 pub use clock::{wrapped, Cycle, PERIOD};
 pub use inside::{Carried, Inside, Stop, Store, Way, Ways, Work};
-pub use marks::{read, EffectKind, Model};
+pub use marks::{read, Effect, EffectKind, Model};
 pub use moving::{Load, Moved, Mover, What, SEEN, WHEEL};
 pub use scene::*;
 pub use table::{BatchHead, Pile, Table};
