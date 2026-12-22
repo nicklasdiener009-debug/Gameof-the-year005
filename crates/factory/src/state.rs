@@ -317,7 +317,7 @@ impl Site {
         // before.
         for n in 0..site.nodes.len() {
             site.nodes[n].slow_down(content);
-            site.repace(n as u32);
+            site.repace(n);
         }
         // Only now is it known which runs a part may have given for free.
         for node in (0..site.nodes.len()).map(|n| &site.nodes[n]) {
