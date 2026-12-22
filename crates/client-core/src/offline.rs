@@ -137,7 +137,11 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Nor is there anybody to fight.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}

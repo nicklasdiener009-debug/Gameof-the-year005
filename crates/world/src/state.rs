@@ -1,6 +1,6 @@
 //! How a world is written and read, and where every item went.
 
-use crate::{LoadError, World};
+use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
 use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
@@ -25,9 +25,11 @@ pub const SITE: u32 = 6;
 const ANIMALS: u32 = 7;
 /// Horse carts and their routes.
 const CARTS: u32 = 8;
+/// Who fights whom, and who is hurt. Worlds from before that have none.
+const FIGHTS: u32 = 10;
 const VERSION: u16 = 1;
 /// In the order in which they are written; the sites follow.
-const BEFORE_SITES: [u32; 7] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS];
+const BEFORE_SITES: [u32; 8] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, FIGHTS];
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -92,6 +94,7 @@ impl World {
             BUILDING => self.building.write(out),
             ANIMALS => self.animals.write(out),
             CARTS => self.carts.write(out),
+            FIGHTS => self.fights.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version: VERSION, bytes }
@@ -136,6 +139,9 @@ impl World {
         let rules = Rules::new(&c)?;
         world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
+        if let Ok(bytes) = part(FIGHTS, 0) {
+            world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -154,6 +160,9 @@ impl World {
     fn fits_together(&self) -> Result<(), LoadError> {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
+        }
+        if self.fights.everybody().any(|p| self.players.get(p).is_none()) {
+            return Err("fights: somebody is not in the world".into());
         }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));

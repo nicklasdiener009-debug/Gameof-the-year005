@@ -86,6 +86,7 @@ impl Field {
         rules: &Rules,
         ground: &dyn Ground,
         solids: &dyn Solids,
+        wounds: &dyn Fn(usize, usize) -> bool,
         input: &[Input],
     ) -> Vec<Event> {
         let walls = self.walls(solids, &fight.fighters);
@@ -93,7 +94,7 @@ impl Field {
             let at = self.place(v(x, 0, z));
             (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))
         };
-        fight.step(rules, &Around { walls: &walls, land: &land }, input)
+        fight.step(rules, &Around { walls: &walls, land: &land, wounds }, input)
     }
     /// A height of the world in the fight. Nothing of a fight can be further away than the limit.
     fn up(&self, y: i32) -> i64 {

@@ -89,7 +89,7 @@ impl World {
 
     /// Something may have been built where a body was put away or a new one appears. Then
     /// it stands on top.
-    fn stand_free(&mut self, player: PlayerId) {
+    pub(crate) fn stand_free(&mut self, player: PlayerId) {
         let Some(old) = self.players.get(player).map(|p| p.pos) else { return };
         let mut pos = old;
         loop {
@@ -115,7 +115,23 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, Sheathe, SignUp, StopCrafting};
+        let needs_hands = match command {
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Draw {} | Sheathe {} => self.fights.has_fallen(id),
+            _ => self.fights.has_fallen(id) || self.fights.is_armed(id),
+        };
+        if needs_hands {
+            return Err(Refusal::Busy {});
+        }
         match *command {
+            PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Sheathe {} => self.sheathe(who),
+            PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
+                self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
+            }
+            // `Fight` moves them
+            PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });

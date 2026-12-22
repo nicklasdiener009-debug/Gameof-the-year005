@@ -263,7 +263,7 @@ impl Fight {
                 }
             }
         }
-        self.judge(rules, &mut events);
+        self.judge(rules, place, &mut events);
         events
     }
 
@@ -299,7 +299,7 @@ impl Fight {
     /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then both
     /// screens have shown it. A blow also waits for earlier ones on either of the two, or the dead could still kill;
     /// that never takes longer than the longest wait there is.
-    fn judge(&mut self, rules: &Rules, events: &mut Vec<Event>) {
+    fn judge(&mut self, rules: &Rules, place: &Around, events: &mut Vec<Event>) {
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
         let mut settled = vec![];
@@ -397,8 +397,9 @@ impl Fight {
             } else if !verdict.near {
                 events.push(event(What::Missed, 0));
             } else {
-                events.push(event(What::Wound, b.damage));
-                if wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way) {
+                let damage = if (place.wounds)(b.by, struck) { b.damage } else { 0 };
+                events.push(event(What::Wound, damage));
+                if wound(rules, &mut self.fighters[struck], b.part, damage, b.way) {
                     self.players[struck].died = Some(b.at);
                     events.push(event(What::Death, 0));
                     breaths.push(Event { who: Some(b.by), part: None, ..event(What::Breath, 0) });

@@ -1,0 +1,510 @@
+//! Players who fight: taking a sword in the hand, who is near enough to whom, life and wounds, and getting up again.
+//! What a blade does is decided in `ff-combat`.
+//!
+//! Everybody near a drawn sword is in one fight with it, also without a sword of their own: anybody can be struck. Who
+//! has none in the hand walks as always and only shows the fight where they are.
+
+use crate::commands::Who;
+use crate::{LoadError, World};
+use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
+use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
+use ff_combat::{Field, Fight, Fighter, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_content::Content;
+use ff_players::Player;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
+/// from there to within reach before the next look around.
+const NEAR_MM: u32 = 12_000;
+/// Everybody looks around for others this often.
+const LOOK_STEPS: u64 = 10;
+/// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
+const WIDE_MM: u32 = 120_000;
+const FAR_MM: u32 = 130_000;
+/// Before a clock of a fight has counted so far, all swords are put away once. That is after half a year without any
+/// quiet moment.
+const LONGEST: u64 = 1 << 30;
+
+wire_struct! {
+    /// How somebody is who is not whole: life in thousandths, parts in hundredths of a point.
+    pub struct Hurt {
+        pub life: i64,
+        pub parts: Vec<i64>,
+        /// The step of the last blow.
+        pub since: u64,
+    }
+}
+
+wire_struct! {
+    /// What a player with a sword in the hand wants: the last `Fight`.
+    #[derive(Copy, Default)]
+    pub struct Wish {
+        pub seen: u64,
+        pub yaw: i32,
+        pub pitch: i32,
+        pub turn: u16,
+        pub reach: i8,
+        pub buttons: u8,
+        pub right: Axis,
+        pub forward: Axis,
+    }
+}
+
+impl Wish {
+    /// The world counts to the right, a fight to the left.
+    fn input(&self, began: u64) -> Input {
+        let axis = |a: Axis| (i32::from(a.get()) * 100 / 127) as i8;
+        Input {
+            seen: u32::try_from(self.seen.saturating_sub(began)).unwrap_or(u32::MAX),
+            yaw: self.yaw.saturating_neg(),
+            pitch: self.pitch,
+            face: Field::angle(self.turn) as i32,
+            reach: self.reach,
+            buttons: self.buttons,
+            left: -axis(self.right),
+            forward: axis(self.forward),
+        }
+    }
+}
+
+/// Some players who are near each other. `who` stands in rising order, and the fighters in the same.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Group {
+    pub field: Field,
+    pub who: Vec<PlayerId>,
+    pub fight: Fight,
+}
+
+/// Where a player is in the list of groups, and there in the list of fighters.
+type Place = (usize, usize);
+
+#[derive(Clone)]
+pub struct Fights {
+    rules: Rules,
+    /// The step of the world at which the clock of all fights stood at 0.
+    began: u64,
+    groups: Vec<Group>,
+    wishes: BTreeMap<PlayerId, Wish>,
+    hurt: BTreeMap<PlayerId, Hurt>,
+    /// Who lies on the ground, and the step at which they get up.
+    fallen: BTreeMap<PlayerId, u64>,
+}
+
+impl Fights {
+    pub(crate) fn new(content: &Content) -> Result<Self, LoadError> {
+        Ok(Self {
+            rules: Field::rules(Rules::new(content)?),
+            began: 0,
+            groups: vec![],
+            wishes: BTreeMap::new(),
+            hurt: BTreeMap::new(),
+            fallen: BTreeMap::new(),
+        })
+    }
+
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+    /// The step of the world at which the clock of all fights stood at 0.
+    pub fn began(&self) -> u64 {
+        self.began
+    }
+    /// How somebody is who is not whole.
+    pub fn hurt(&self, player: PlayerId) -> Option<&Hurt> {
+        self.hurt.get(&player)
+    }
+    pub fn has_fallen(&self, player: PlayerId) -> bool {
+        self.fallen.contains_key(&player)
+    }
+    /// Has this player a sword in the hand?
+    pub fn is_armed(&self, player: PlayerId) -> bool {
+        self.fighter(player).is_some_and(|f| !f.bare)
+    }
+    /// The fighter of somebody who is near a drawn sword.
+    pub fn fighter(&self, player: PlayerId) -> Option<&Fighter> {
+        self.place(player).map(|(g, i)| &self.groups[g].fight.fighters[i])
+    }
+
+    fn place(&self, player: PlayerId) -> Option<Place> {
+        self.groups.iter().enumerate().find_map(|(g, group)| Some((g, group.who.binary_search(&player).ok()?)))
+    }
+
+    /// Something else than their legs decides where these are.
+    pub(crate) fn held(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        let armed = |g: &Group| {
+            let all = g.who.iter().zip(&g.fight.fighters);
+            all.filter(|(_, f)| !f.bare).map(|(id, _)| *id).collect::<Vec<_>>()
+        };
+        self.groups.iter().flat_map(armed).chain(self.fallen.keys().copied())
+    }
+
+    /// Makes groups of those who are near each other, with at least one drawn sword in each. `bodies` are all who stand
+    /// in the world and don't ride. `draws` is about to take a sword in the hand.
+    fn look_around(&mut self, step: u64, bodies: &BTreeMap<PlayerId, &Player>, draws: Option<PlayerId>) {
+        let old = std::mem::take(&mut self.groups);
+        if old.is_empty() {
+            self.began = step;
+        }
+        let place: BTreeMap<PlayerId, Place> = old
+            .iter()
+            .enumerate()
+            .flat_map(|(g, group)| group.who.iter().enumerate().map(move |(i, id)| (*id, (g, i))))
+            .collect();
+        // who holds everybody near them in a fight: a drawn sword, or a blow whose end is still open
+        let holds = |id: PlayerId| {
+            draws == Some(id)
+                || place.get(&id).is_some_and(|&(g, i)| {
+                    let f = &old[g].fight.fighters[i];
+                    f.alive && !f.bare || old[g].fight.is_open(i)
+                })
+        };
+        let armed: BTreeSet<PlayerId> = bodies.keys().copied().filter(|id| holds(*id)).collect();
+        let mut free: BTreeMap<PlayerId, Pos> = bodies.iter().map(|(id, p)| (*id, p.pos)).collect();
+        for first in &armed {
+            let Some(middle) = free.remove(first) else { continue };
+            let mut who = vec![(*first, middle)];
+            let mut next = 0;
+            while let Some(&(id, pos)) = who.get(next) {
+                next += 1;
+                let joins = |(other, at): &(&PlayerId, &Pos)| {
+                    within(pos, **at, NEAR_MM)
+                        && within(middle, **at, WIDE_MM)
+                        && (armed.contains(&id) || armed.contains(other))
+                };
+                let room = MOST_FIGHTERS - who.len();
+                let come: Vec<_> = free.iter().filter(joins).take(room).map(|(id, at)| (*id, *at)).collect();
+                free.retain(|id, _| come.iter().all(|(other, _)| other != id));
+                who.extend(come);
+            }
+            who.sort_unstable_by_key(|(id, _)| *id);
+            let ids: Vec<PlayerId> = who.iter().map(|(id, _)| *id).collect();
+            // the same people as before, and still near the middle: nothing changes
+            let same = place.get(first).map(|(g, _)| &old[*g]).filter(|g| g.who == ids);
+            if let Some(same) = same.filter(|g| who.iter().all(|(_, at)| within(g.field.middle, *at, FAR_MM))) {
+                self.groups.push(same.clone());
+                continue;
+            }
+            let field = Field { middle };
+            let clock = (step - self.began) as u32;
+            // whoever is new comes from a fight of their own
+            let alone = |id: PlayerId| {
+                let mut fight = Fight::at(clock);
+                fight.join(self.newcomer(id, bodies[&id], &field));
+                fight
+            };
+            let new: BTreeMap<PlayerId, Fight> =
+                ids.iter().filter(|id| !place.contains_key(id)).map(|id| (*id, alone(*id))).collect();
+            let whom: Vec<_> = ids
+                .iter()
+                .map(|id| match place.get(id) {
+                    Some((g, i)) => (&old[*g].fight, *i, old[*g].field.shift(&field)),
+                    None => (&new[id], 0, Default::default()),
+                })
+                .collect();
+            let fight = Fight::gather(clock, &whom);
+            self.groups.push(Group { field, who: ids, fight });
+        }
+        let groups = &self.groups;
+        self.wishes.retain(|id, _| groups.iter().any(|g| g.who.binary_search(id).is_ok()));
+    }
+
+    /// Somebody without a sword in the hand, as they stand there.
+    fn newcomer(&self, id: PlayerId, player: &Player, field: &Field) -> Fighter {
+        let mut f = Fighter::new(&self.rules, 0);
+        f.team = i64::from(player.team.0);
+        f.bare = true;
+        f.alive = !self.fallen.contains_key(&id);
+        // always within reach of the middle: the groups are made that way
+        let _ = field.put(&mut f, player.pos, player.input.turn);
+        if let Some(hurt) = self.hurt.get(&id) {
+            f.life = hurt.life;
+            f.health.copy_from_slice(&hurt.parts);
+        }
+        f
+    }
+
+    /// Rest closes wounds, but only with the sword put away.
+    fn heal(&mut self, step: u64, after: u64, whole: u64) {
+        let life = self.rules.life * 1000;
+        let part = |i: usize| self.rules.health[i] * 100;
+        // once a second
+        let share = |all: i64| all / whole.max(1) as i64 + 1;
+        let mut healed = vec![];
+        for (id, hurt) in &mut self.hurt {
+            let fighter = self.groups.iter_mut().find_map(|g| {
+                let i = g.who.binary_search(id).ok()?;
+                g.fight.fighters.get_mut(i)
+            });
+            let rests = fighter.as_ref().is_none_or(|f| f.bare) && !self.fallen.contains_key(id);
+            if !rests || step < hurt.since + after * STEPS_PER_SECOND {
+                continue;
+            }
+            hurt.life = (hurt.life + share(life)).min(life);
+            hurt.parts.iter_mut().enumerate().for_each(|(i, p)| *p = (*p + share(part(i))).min(part(i)));
+            if let Some(f) = fighter {
+                f.life = hurt.life;
+                f.health.copy_from_slice(&hurt.parts);
+            }
+            if hurt.life == life && hurt.parts.iter().enumerate().all(|(i, p)| *p == part(i)) {
+                healed.push(*id);
+            }
+        }
+        healed.iter().for_each(|id| drop(self.hurt.remove(id)));
+    }
+
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.began.put(out);
+        (self.groups.len() as u64).put(out);
+        for g in &self.groups {
+            g.field.middle.put(out);
+            g.who.put(out);
+            g.fight.put(out);
+        }
+        self.wishes.put(out);
+        self.hurt.put(out);
+        self.fallen.put(out);
+    }
+
+    /// Bytes may come from a damaged file: they are checked and never cause a panic. `step` is the world's.
+    pub(crate) fn read(content: &Content, step: u64, r: &mut Reader) -> Result<Self, Bad> {
+        let rules = Field::rules(Rules::new(content).map_err(|_| Bad::Value)?);
+        let mut new = Self {
+            rules,
+            began: Wire::get(r)?,
+            groups: vec![],
+            wishes: <_>::default(),
+            hurt: <_>::default(),
+            fallen: <_>::default(),
+        };
+        let mut seen = BTreeSet::new();
+        for _ in 0..r.length()? {
+            let field = Field { middle: Wire::get(r)? };
+            let group = Group { field, who: Wire::get(r)?, fight: Wire::get(r)? };
+            let good = !group.who.is_empty()
+                && group.who.is_sorted()
+                && group.who.iter().all(|id| seen.insert(*id))
+                && group.who.len() == group.fight.fighters.len()
+                && new.began.checked_add(group.fight.step.into()) == Some(step);
+            if !good {
+                return Err(Bad::Value);
+            }
+            new.groups.push(group);
+        }
+        (new.wishes, new.hurt, new.fallen) = Wire::get(r)?;
+        let within = |n: i64, most: i64| (0..=most).contains(&n);
+        let possible = |h: &Hurt| {
+            let parts = h.parts.len() == PARTS_OF_BODY.len()
+                && h.parts.iter().zip(new.rules.health).all(|(p, most)| within(*p, most.max(1) * 100));
+            within(h.life, new.rules.life * 1000) && parts && h.since <= step
+        };
+        let longest = step.saturating_add(3600 * STEPS_PER_SECOND);
+        let good = new.hurt.values().all(possible) && new.fallen.values().all(|until| *until <= longest);
+        good.then_some(new).ok_or(Bad::Value)
+    }
+
+    /// Everybody of whom something is known here.
+    pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys());
+        self.groups.iter().flat_map(|g| &g.who).chain(known).copied()
+    }
+}
+
+/// Not further away than this to any side.
+fn within(a: Pos, b: Pos, mm: u32) -> bool {
+    a.x.abs_diff(b.x) <= mm && a.y.abs_diff(b.y) <= mm && a.z.abs_diff(b.z) <= mm
+}
+
+impl World {
+    /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
+    fn look_around(&mut self, draws: Option<PlayerId>) {
+        let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let there = |(id, p): &(PlayerId, &Player)| !p.put_away && !riders.contains(id);
+        let bodies: BTreeMap<PlayerId, &Player> = self.players.all().filter(there).collect();
+        self.fights.look_around(self.step, &bodies, draws);
+    }
+
+    pub(crate) fn draw(&mut self, who: Who) -> Result<(), Refusal> {
+        if self.fights.is_armed(who.id) {
+            return Err(Refusal::Busy {});
+        }
+        if self.animals.all().any(|(_, m)| m.rider == Some(who.id)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.look_around(Some(who.id));
+        if let Some((g, i)) = self.fights.place(who.id) {
+            self.fights.groups[g].fight.fighters[i].draw();
+        }
+        let turn = self.players.get(who.id).map_or(0, |p| p.input.turn);
+        self.fights.wishes.insert(who.id, Wish { turn, pitch: 50_000, ..Wish::default() });
+        self.players.stop_mining(who.id);
+        Ok(())
+    }
+
+    pub(crate) fn sheathe(&mut self, who: Who) -> Result<(), Refusal> {
+        let (g, i) = self.fights.place(who.id).ok_or(Refusal::NotPossibleHere {})?;
+        let fight = &mut self.fights.groups[g].fight;
+        if fight.fighters[i].bare {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if !fight.sheathe(i) {
+            return Err(Refusal::Busy {});
+        }
+        self.fights.wishes.remove(&who.id);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn wish(
+        &mut self,
+        who: Who,
+        (seen, turn): (u64, u16),
+        (yaw, pitch): (i32, i32),
+        (reach, buttons): (i8, u8),
+        (right, forward): (Axis, Axis),
+    ) -> Result<(), Refusal> {
+        if !self.fights.is_armed(who.id) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.fights.wishes.insert(who.id, Wish { seen, yaw, pitch, turn, reach, buttons, right, forward });
+        Ok(())
+    }
+
+    /// One step of all fights, after everybody has walked.
+    pub(crate) fn fight(&mut self) {
+        self.get_up();
+        let fights = &self.fights;
+        if fights.groups.is_empty() && fights.hurt.is_empty() {
+            return;
+        }
+        if !fights.groups.is_empty() && self.step.is_multiple_of(LOOK_STEPS) {
+            self.put_away_swords();
+            self.look_around(None);
+        }
+        let mut fights = std::mem::take(&mut self.fights.groups);
+        let began = self.fights.began;
+        for g in &mut fights {
+            self.fight_in(began, g);
+        }
+        self.fights.groups = fights;
+        if self.step.is_multiple_of(STEPS_PER_SECOND) {
+            let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
+            self.fights.heal(self.step, after, whole);
+        }
+    }
+
+    /// Whoever has left puts the sword away as soon as the fight lets them.
+    fn put_away_swords(&mut self) {
+        let long = self.step - self.fights.began > LONGEST;
+        for g in &mut self.fights.groups {
+            for (i, id) in g.who.iter().enumerate() {
+                if long || self.players.get(*id).is_none_or(|p| !p.here) {
+                    g.fight.sheathe(i);
+                }
+            }
+        }
+        if long {
+            self.fights.groups.clear();
+        }
+    }
+
+    fn fight_in(&mut self, began: u64, g: &mut Group) {
+        for (id, f) in g.who.iter().zip(&mut g.fight.fighters).filter(|(_, f)| f.bare) {
+            if let Some(p) = self.players.get(*id) {
+                g.field.follow(f, p.pos, p.input.turn);
+            }
+        }
+        let wishes = &self.fights.wishes;
+        let input: Vec<Input> = g
+            .who
+            .iter()
+            .map(|id| {
+                let here = self.players.get(*id).is_some_and(|p| p.here);
+                let last = wishes.get(id).copied().unwrap_or_default();
+                // somebody who is gone holds the sword and does nothing
+                let wish = if here { last } else { Wish { turn: last.turn, pitch: 50_000, ..Wish::default() } };
+                wish.input(began)
+            })
+            .collect();
+        let who = &g.who;
+        let wounds = |a: usize, b: usize| self.may_hurt(who[a], who[b]);
+        let solids = (&*self.map, &self.building);
+        let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
+        for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
+            let (pos, turn) = g.field.stands(f);
+            self.players.carry_to(*id, pos);
+            if self.players.get(*id).is_some_and(|p| p.here) {
+                // only who has left can't look around any more
+                let _ = self.players.set_input(*id, ff_players::Input { turn, ..ff_players::Input::default() });
+            }
+        }
+        for e in events {
+            let pos = g.field.place(e.place);
+            let (by, who) = (g.who[e.by], e.who.map(|i| g.who[i]));
+            let damage = u32::try_from(e.damage).unwrap_or(0);
+            let event = match (e.what, who) {
+                (What::Wound, Some(who)) => {
+                    self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
+                    Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
+                }
+                (What::Block, Some(who)) => Event::Blocked { by, who, parry: false, pos },
+                (What::Parry, Some(who)) => Event::Blocked { by, who, parry: true, pos },
+                (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
+                (What::Death, Some(who)) => {
+                    self.fall(who);
+                    Event::Fell { who, by }
+                }
+                (What::Breath, _) => {
+                    self.fights.note(by, &g.fight.fighters[e.by], self.step);
+                    Event::NewBreath { who: by, life: damage }
+                }
+                _ => continue,
+            };
+            self.events.push((Audience::Place { pos }, event));
+        }
+    }
+
+    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
+    /// at the factory. Raids and expeditions put their own rules in here.
+    pub fn may_hurt(&self, by: PlayerId, who: PlayerId) -> bool {
+        by != who && self.number("fight_wounds_at_home", 0) > 0
+    }
+
+    /// Somebody has no life left. Everything that follows from it begins here.
+    fn fall(&mut self, who: PlayerId) {
+        let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
+        self.fights.fallen.insert(who, self.step + lies);
+        self.players.stop_mining(who);
+    }
+
+    /// Whoever has lain there long enough stands at the start of their team again, whole.
+    fn get_up(&mut self) {
+        let ready = |(id, until): (&PlayerId, &u64)| (*until <= self.step).then_some(*id);
+        let ready: Vec<PlayerId> = self.fights.fallen.iter().filter_map(ready).collect();
+        for id in ready {
+            self.fights.fallen.remove(&id);
+            self.fights.hurt.remove(&id);
+            self.fights.wishes.remove(&id);
+            let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
+            self.players.carry_to(id, self.map.start(team));
+            self.stand_free(id);
+            if let (Some((g, i)), Some(player)) = (self.fights.place(id), self.players.get(id)) {
+                let field = self.fights.groups[g].field;
+                let whole = self.fights.newcomer(id, player, &field);
+                self.fights.groups[g].fight.fighters[i] = whole;
+            }
+            let pos = self.players.get(id).map_or_else(Pos::default, |p| p.pos);
+            self.events.push((Audience::Place { pos }, Event::GotUp { who: id }));
+        }
+    }
+}
+
+impl Fights {
+    /// Remembers how somebody is after a blow.
+    fn note(&mut self, id: PlayerId, f: &Fighter, step: u64) {
+        let since = self.hurt.get(&id).map_or(step, |h| h.since);
+        self.hurt.insert(id, Hurt { life: f.life, parts: f.health.to_vec(), since: since.max(step) });
+    }
+}

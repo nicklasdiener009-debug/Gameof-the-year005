@@ -74,6 +74,17 @@ wire_enum! {
         /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
         /// somebody, a horse or a belt is in the way of its leaf.
         34 SetDoor { entity: EntityId, shut: bool },
+        /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
+        36 Draw {},
+        /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
+        /// open.
+        37 Sheathe {},
+        /// What somebody with a sword in the hand wants in one step. Holds until the next one.
+        /// Angles in 1/1000 degree: where the hand points, `yaw` to the right and `pitch` up as
+        /// seen from the body. `turn` is where the body wants to face. `reach` 1 for a thrust, -1
+        /// for hands held close. `buttons`: 1 strike, 2 guard, 4 step aside. `seen` is the step in
+        /// which the others were as the player's screen shows them now.
+        38 Fight { seen: u64, yaw: i32, pitch: i32, turn: u16, reach: i8, buttons: u8, right: Axis, forward: Axis },
     }
 }
 

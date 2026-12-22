@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(20) {
+    match r.below(22) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -81,6 +81,18 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         }
         17 => PlayerCommand::Dismount {},
         18 => PlayerCommand::SetDoor { entity, shut: id > 100 },
+        19 => PlayerCommand::Fight {
+            seen: [0, 1, u64::MAX, u64::from(amount)][r.below(4) as usize],
+            yaw: coordinate(r),
+            pitch: coordinate(r),
+            turn: r.next_u64() as u16,
+            reach: r.next_u64() as i8,
+            buttons: r.next_u64() as u8,
+            right: Axis::new(r.next_u64() as i8),
+            forward: Axis::new(r.next_u64() as i8),
+        },
+        20 if id > 280 => PlayerCommand::Draw {},
+        20 => PlayerCommand::Sheathe {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -152,6 +164,28 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         let pos = floor(w, size(c, &kind)?, x, z, turn);
         Some(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })
     };
+
+    // Now and then somebody takes a sword and goes for the nearest enemy, or only waves it.
+    if w.fights().is_armed(id) {
+        if rng.below(40) == 0 {
+            return Some(PlayerCommand::Sheathe {});
+        }
+        let others = w.bodies().filter(|(_, p)| p.team != me.team).map(|(_, p)| p.pos);
+        let to = others.min_by_key(|p| p.distance2(me.pos)).map_or((0, 1), |p| (p.x - me.pos.x, p.z - me.pos.z));
+        return Some(PlayerCommand::Fight {
+            seen: w.step().saturating_sub(rng.below(20)),
+            yaw: rng.below(220_000) as i32 - 110_000,
+            pitch: rng.below(180_000) as i32 - 70_000,
+            turn: ff_combat::Field::looks(ff_combat::maths::atan2(i64::from(-to.0), i64::from(to.1))),
+            reach: rng.below(3) as i8 - 1,
+            buttons: [0, 0, 1, 1, 2, 4][rng.below(6) as usize],
+            right: Axis::default(),
+            forward: Axis::new(if to.0.abs().max(to.1.abs()) > 1200 { 127 } else { 0 }),
+        });
+    }
+    if rng.below(300) == 0 {
+        return Some(PlayerCommand::Draw {});
+    }
 
     // A full bag goes into a chest.
     let free = me.bag.slots().iter().filter(|s| s.is_none()).count();
@@ -473,7 +507,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 21 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 24 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

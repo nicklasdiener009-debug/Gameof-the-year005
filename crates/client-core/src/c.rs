@@ -937,6 +937,13 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // Engines learn about fights together with the fighters.
+                Event::Struck { .. }
+                | Event::Blocked { .. }
+                | Event::Clashed { .. }
+                | Event::Fell { .. }
+                | Event::GotUp { .. }
+                | Event::NewBreath { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }
