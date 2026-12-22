@@ -98,7 +98,9 @@ fn strangers_leave_no_trace() {
     let mut s = closed("doors-names", easy_content());
     let ada = try_in(&mut s, "Ada", 0, "").unwrap();
     try_in(&mut s, "Eve", 1, "").unwrap();
-    s.run(120); // by then the world has noted that these two play
+    // By then the world has noted that these two play, and what it counts in ticks is past
+    // 127: a count takes a second byte there, and several would at once under the measurement.
+    s.run(480);
     let size = |s: &Stage| ff_save::State::sections(s.server().game()).iter().map(|x| x.bytes.len()).sum::<usize>();
     let before = size(&s);
     let mut waits = 0;
