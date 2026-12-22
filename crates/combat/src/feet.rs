@@ -7,6 +7,8 @@ use crate::walls::Wall;
 
 /// Height of a stair.
 const STEP: i64 = 500 * MM;
+/// Height of a stair that a falling body still gets onto.
+const LEDGE: i64 = 250 * MM;
 const TALL: i64 = 1800 * MM;
 /// The slope of the land is measured this far to each side.
 const SLOPE: i64 = 100 * MM;
@@ -21,11 +23,13 @@ pub struct Around<'a> {
     pub walls: &'a [Wall],
     /// The height of the land at x and z, and whether that is on the map.
     pub land: &'a dyn Fn(i64, i64) -> (i64, bool),
+    /// Does a blade of the first fighter in the list wound the second one? If not, a hit only pushes.
+    pub wounds: &'a dyn Fn(usize, usize) -> bool,
 }
 impl<'a> Around<'a> {
     /// Level land with these walls on it.
     pub fn level(walls: &'a [Wall]) -> Self {
-        Self { walls, land: &|_, _| (0, true) }
+        Self { walls, land: &|_, _| (0, true), wounds: &|_, _| true }
     }
 }
 
@@ -67,8 +71,7 @@ impl Near<'_> {
         let there = v(to.x, to.y.max(land), to.z);
         let Some(top) = self.blocked(there) else { return Some(there) };
         let stair = v(to.x, top, to.z);
-        let good = standing
-            && top - from.y <= STEP
+        let good = top - from.y <= if standing { STEP } else { LEDGE }
             && self.blocked(stair).is_none()
             && self.blocked(v(from.x, top, from.z)).is_none();
         good.then_some(stair)

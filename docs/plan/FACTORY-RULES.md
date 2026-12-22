@@ -101,7 +101,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | A window shows supply, use now, and the most that all machines could use | Only the percent | missing | 3 |
 | An idle machine still draws a little | Nothing | on purpose: too small to matter | |
 | The first generator burns in step with its load; the others burn at full rate even when nobody needs it | Burns nothing without load, everything at any load | change: all in step with the load. Kinder, and one rule for all | 11 |
-| Some generators need a second supply such as water, some leave waste | In the content; the loader skips both. A coal engine **would run without water** | missing | 1, 11 |
+| Some generators need a second supply such as water, some leave waste | A coal engine takes its water with each piece of fuel. Engines that leave waste are refused | waste: missing | 11 |
 | Some sources swing up and down | Windmill `min_w`, `max_w` in the content; the code uses the average | missing | 14 |
 | Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | The weight tower can be placed and does nothing | missing. Its output is limited too, on purpose: a weight falls only so fast | 14 |
 | Switches cut a network in two; ranked ones drop the least important part first | No clutch. Workaround: remove a shaft | missing | 14 |
@@ -120,7 +120,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Height, flow limits, pumps, branches and machines with a second supply are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height, flow limits and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
@@ -182,9 +182,9 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | Machines never overlap; belts, pipes and poles may, with a warning | Blocks never overlap. A block may stand on an existing belt without a word | change for walls and machines | 7 |
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
 | Most things in one world *(not confirmed)* | The budget is 40,000 machines ([QUALITY.md](QUALITY.md)); no limit for players | open: a limit per team, before others can join | |
-| Lines snap to openings and floors; holding the ghost still and nudging it | Not in these crates | client work | 12 |
-| Build up to ten in a row with one click | Nothing | missing | 12 |
-| Copy something that stands, with its settings | Nothing | missing | 12 |
+| Lines snap to openings and floors; holding the ghost still and nudging it | `crates/hands` | same | |
+| Build up to ten in a row with one click | Pull: an area of floors, walls or machines, up to ten each way (`crates/hands`) | wider | |
+| Copy something that stands, with its settings | One machine with its recipe, or an area with its lines, up to 400 pieces; steps back and forth (`crates/client-core/src/work.rs`) | wider | |
 | Save a part of a factory and place it as one, also remove it as one | `PlaceMany` planned; 235 ready-made plans in `content/extra` | missing | 12 |
 | Hovering near power to build high up | Nothing | on purpose no flying: it would pass over every wall in a raid. Instead a building view | 12 |
 

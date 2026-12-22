@@ -379,6 +379,15 @@ typedef struct FfNearGood {
     float along, along_next;
 } FfNearGood;
 
+/* A pipe with what runs through its network: all pipes and tanks that hang together. It is
+ * counted once a second. Right after loading or building nothing is known for a second. */
+typedef struct FfNearPipe {
+    uint32_t entity;
+    uint32_t network; /* the same for all pipes that hang together; changes with building */
+    int32_t liquid;   /* -1 when nothing ran through or waits in a tank */
+    uint32_t litres;  /* in the last second, through the whole network */
+} FfNearPipe;
+
 /* The factories around a place, all at the same tick. The tables change only with `tick`
  * and when a player does something, so it is enough to hand them on once a tick, and to
  * move the goods in between by FfFrame.tick_part. */
@@ -397,6 +406,8 @@ typedef struct FfNear {
     const FfNearGood *goods;
     size_t good_count;
     const uint32_t *speeds; /* one for each of `machines`: the speed that is set, in percent */
+    const FfNearPipe *pipes;
+    size_t pipe_count;
 } FfNear;
 
 typedef struct FfMachine {
@@ -511,7 +522,7 @@ enum { FF_FOR_BELT = 1, FF_FOR_PIPE = 2, FF_FOR_SHAFT = 3 };
 /* An opening, before the thing is turned. Its place in the list is FfPort.port. */
 typedef struct FfOpening {
     uint32_t carries; /* FF_FOR_BELT and so on */
-    uint32_t out;     /* 1: goods come out here */
+    uint32_t out;     /* 1: goods come out here, 2: both ways, on a pipe cross */
     FfPos pos;        /* from the middle of the floor */
     FfPos way;        /* a step of length 1 out of the thing */
 } FfOpening;
@@ -524,6 +535,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
+    FF_PIPE_CROSS = 25,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -561,7 +573,7 @@ typedef struct FfItem {
     int32_t stage;
     uint32_t raw;
     uint32_t value; /* coins that the market pays; 0: it doesn't take this */
-    uint32_t reserved;
+    uint32_t color; /* of a liquid, 0xRRGGBB; 0 for the others */
 } FfItem;
 
 typedef struct FfRecipe {
@@ -624,9 +636,22 @@ typedef struct FfCatalogue {
 
 /* ---- Looking and building ---- */
 
-/* For ff_hold, instead of a list: empty hands, and taking things away. */
-enum { FF_NOTHING = 0, FF_REMOVER = 100 };
-enum { FF_NO_GHOST = 0, FF_GHOST_BLOCK = 1, FF_GHOST_LINE = 2, FF_GHOST_MARK = 3 };
+/* For ff_hold, instead of a list: empty hands, taking things away, and choosing what to
+ * copy. FF_SECTION is a copy in hand; only FfHands and FfLook say so. */
+enum { FF_NOTHING = 0, FF_REMOVER = 100, FF_COPIER = 101, FF_SECTION = 102 };
+enum { FF_NO_GHOST = 0, FF_GHOST_BLOCK = 1, FF_GHOST_LINE = 2, FF_GHOST_MARK = 3, FF_GHOST_SECTION = 4 };
+
+/* A thing or a line that is planned, to be drawn as a ghost. */
+typedef struct FfPiece {
+    uint32_t list;
+    int32_t id;
+    uint32_t turn;    /* quarters */
+    uint32_t reserved;
+    FfPos pos;        /* the middle of the floor; of a line its start */
+    FfPos extent;     /* before turning; 0 for lines */
+    const FfPos *points; /* of a line: the whole way */
+    size_t point_count;
+} FfPiece;
 
 /* What the player looks at, and what a click would do. */
 typedef struct FfLook {
@@ -636,14 +661,15 @@ typedef struct FfLook {
     int32_t ore;      /* the ore place there, or -1 */
     FfPoint point;    /* where the look ends */
     double distance;  /* metres */
-    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away */
+    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away or copied */
     uint32_t list;    /* of a block or line */
     int32_t id;
     uint32_t turn;    /* quarters */
     FfPos pos;        /* the middle of the floor; of a row that of the first */
     FfPos extent;     /* before turning, as in FfBuildable */
     const FfPos *points; /* of a line: the whole way so far. A single one is the opening where it would begin.
-                          * Of a block: the places of the whole row, one or more */
+                          * Of a block: the places of the whole row or area, one or more.
+                          * Of FF_GHOST_MARK: two corners of the area that is being copied, or none */
     size_t point_count;
     FfPort from, to;  /* the openings that a line has caught; entity 0 for none */
     uint32_t ready;   /* 1: a click sends wishes. 0: it only sets a point of a line */
@@ -652,6 +678,8 @@ typedef struct FfLook {
     size_t cost_count;
     const uint32_t *marked;
     size_t marked_count;
+    const FfPiece *pieces; /* of FF_GHOST_SECTION: where everything would stand. `pos` and `turn` are its middle */
+    size_t piece_count;
 } FfLook;
 
 /* ---- The hands and the eyes, frame by frame ---- */
@@ -667,7 +695,9 @@ enum {
     FF_KEY_KEEP = 128,     /* the ghost stays where it is, or follows the look again */
     FF_KEY_SAME = 256,     /* takes the same in hand as what is looked at; while taking away: only that kind goes */
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
-    FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192 /* move a kept ghost */
+    FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
+    FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
+    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536 /* the last step of building or taking away */
 };
 
 /* What the fingers do in this frame. */
@@ -689,7 +719,9 @@ enum {
     FF_FELT_TICKS = 4,   /* turned, raised, moved or kept */
     FF_FELT_REFUSES = 5, /* why */
     FF_FELT_FINE = 6,    /* on: the grid is fine now */
-    FF_FELT_ONLY_SAME = 7 /* on: only one kind is taken away now */
+    FF_FELT_ONLY_SAME = 7, /* on: only one kind is taken away now */
+    FF_FELT_COPIED = 8,  /* on: how many pieces are in hand now */
+    FF_FELT_UNDONE = 9, FF_FELT_REDONE = 10 /* on: 0 when there was no step */
 };
 
 typedef struct FfFelt {
@@ -709,6 +741,15 @@ typedef struct FfHands {
     const FfLook *look; /* never NULL. Its ghost is gone for a moment after placing something */
     const FfFelt *felt; /* in this frame, in order */
     size_t felt_count;
+    /* Large plans are built piece by piece: what is still to come, and what is still to go.
+     * It goes on by itself when the player is near enough and has the materials.
+     * FF_KEY_BACK with empty hands leaves the rest. */
+    const FfPiece *left;
+    size_t left_count;
+    const uint32_t *going;
+    size_t going_count;
+    int32_t left_why; /* what most of it waits for, or FF_OK */
+    uint32_t reserved;
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */
@@ -797,6 +838,14 @@ int32_t ff_height(FfClient *client, int32_t x, int32_t z);
 int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */
 size_t ff_name(FfClient *client, uint32_t list, int32_t number, char *text, size_t size);
+
+/* The copy in hand (FF_SECTION) as text, to keep or to share: cut to `size`. Gives its full
+ * length, 0 when no copy is in hand. */
+size_t ff_blueprint(FfClient *client, char *text, size_t size);
+/* Takes in hand what such a text describes. 1 when it worked. Otherwise the hands stay as they
+ * are: 0 for no blueprint (then `line`, if not NULL, is the bad line from 1, or 0), -1 when it comes
+ * from a newer game, -2 when it is too large, -3 when it holds something this game doesn't know. */
+int32_t ff_hold_blueprint(FfClient *client, const char *text, uint32_t *line);
 
 #ifdef __cplusplus
 }

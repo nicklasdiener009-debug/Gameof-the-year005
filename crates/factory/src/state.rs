@@ -149,7 +149,7 @@ impl Site {
             }
             What::Engine(e) => {
                 node.on.put(out);
-                have(e.fuels.iter().map(|f| &f.0)).put(out);
+                have(e.parts()).put(out);
                 node.parked.put(out);
                 let burning = e.burning.and_then(|i| e.fuels.get(usize::from(i)));
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
@@ -280,6 +280,8 @@ impl Site {
             // The content may have fewer tiers than before.
             let most = m.tiers.len().min(usize::from(u8::MAX)) as u8;
             let grade = if tier > most { Grade { tier: most, part: true } } else { Grade { tier, part } };
+            // A part is only in where the content has a place for one.
+            let grade = Grade { part: grade.part && grade.key_part(m).is_some(), ..grade };
             let deposit = if m.kind == MachineKind::Extractor { Some(Deposit::get(r)?) } else { None };
             let what = match machine(content, m, kind, deposit) {
                 Err(Refusal::NotPossibleHere {}) => idle_machine(m, deposit),
@@ -349,10 +351,10 @@ impl Site {
             }
             What::Engine(e) => {
                 node.on = bool::get(r)?;
-                let mut fuels = read_amounts(content, r)?;
+                let mut inside = read_amounts(content, r)?;
                 node.parked = read_solids(content, r)?;
-                e.fuels.iter_mut().for_each(|(p, _)| p.have = fuels.remove(&p.item).unwrap_or(0));
-                park(&mut node.parked, fuels)?;
+                e.parts_mut().for_each(|p| p.have = inside.remove(&p.item).unwrap_or(0));
+                park(&mut node.parked, inside)?;
                 if let Some(item) = Option::<ItemId>::get(r)? {
                     check(content.item(item).is_some())?;
                     let left = u64::get(r)?;

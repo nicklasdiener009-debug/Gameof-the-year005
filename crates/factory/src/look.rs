@@ -3,7 +3,7 @@
 use crate::belt::Belt;
 use crate::node::{fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
 use crate::site::{held, ports_of, to_stacks, Built, Site};
-use crate::View;
+use crate::{PipeView, View};
 use ff_api::EntityId;
 use ff_content::{Content, Flow, ItemId, PortKind, RecipeId};
 
@@ -73,6 +73,7 @@ pub struct Goods<'a> {
 pub enum Seen<'a> {
     Machine(MachineLook<'a>),
     Belt(Goods<'a>),
+    Pipe(PipeView),
 }
 
 impl Goods<'_> {
@@ -148,7 +149,7 @@ impl MachineLook<'_> {
                 find(Flow::In, &mut w.inputs.iter());
                 find(Flow::Out, &mut w.outputs.iter());
             }
-            What::Engine(e) => find(Flow::In, &mut e.fuels.iter().map(|(p, _)| p)),
+            What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
                 let Some(&(item, amount)) = s.items.first() else { return };
                 exits_of(self.content, *kind).for_each(|port| each(Store { port, item, amount, most: 0 }));
@@ -235,7 +236,8 @@ impl Site {
                     let belt = &self.floor.belts[*at];
                     each(i, Seen::Belt(Goods { travel: belt.travel, belt, now: self.floor.clock.now }));
                 }
-                Built::Shaft { .. } | Built::Pipe { .. } => {}
+                Built::Pipe { from, .. } => each(i, Seen::Pipe(self.pipe_view(*from))),
+                Built::Shaft { .. } => {}
             }
         }
     }

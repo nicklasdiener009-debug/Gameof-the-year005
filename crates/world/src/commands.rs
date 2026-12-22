@@ -62,6 +62,7 @@ impl World {
             }
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
+            ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
     }
 
@@ -79,6 +80,7 @@ impl World {
         let first = !self.is_online(team);
         let player = self.players.join(name, team, self.map.start(team), self.most_players())?;
         self.left.remove(&player);
+        self.raider_is_back(player);
         self.stand_free(player);
         if let Some(progress) = new_team {
             self.progress = progress;
@@ -111,7 +113,7 @@ impl World {
 
     /// Something may have been built where a body was put away or a new one appears. Then
     /// it stands on top.
-    fn stand_free(&mut self, player: PlayerId) {
+    pub(crate) fn stand_free(&mut self, player: PlayerId) {
         let Some(old) = self.players.get(player).map(|p| p.pos) else { return };
         let mut pos = old;
         loop {
@@ -132,7 +134,9 @@ impl World {
         if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
             self.tell_sites(team, false);
         }
+        self.let_go(player);
         self.left.insert(player, self.step);
+        self.raider_is_gone(player);
         self.events.push((Audience::World {}, Event::Left { player }));
         Ok(())
     }
@@ -140,7 +144,25 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        let needs_hands = match command {
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Draw {} | Sheathe {} => self.fights.has_fallen(id),
+            // riders are in no fight, so that would be a way out of a blow that has landed
+            Mount { .. } if self.fights.is_open(id) => true,
+            _ => self.fights.has_fallen(id) || self.fights.is_armed(id),
+        };
+        if needs_hands {
+            return Err(Refusal::Busy {});
+        }
         match *command {
+            PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Sheathe {} => self.sheathe(who),
+            PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
+                self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
+            }
+            // `Fight` moves them
+            PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
@@ -177,9 +199,9 @@ impl World {
             // Words, not work: whatever the hands do goes on.
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
+            PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             // Nobody can go to another world yet.
-            PlayerCommand::Damage { .. }
-            | PlayerCommand::UseHomingStone {}
+            PlayerCommand::UseHomingStone {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
@@ -237,8 +259,9 @@ impl World {
         let change = match *kind {
             BuildKind::Machine { id } => {
                 let machine = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
-                if matches!(machine.source, Some(Source::Water | Source::Wind)) {
-                    return Err(Refusal::NotPossibleHere {}); // the map doesn't know rivers and wind yet
+                // Wind blows everywhere.
+                if machine.source == Some(Source::Water) && !self.map.turns_a_wheel(&space) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let deposit = match machine.kind {
                     MachineKind::Extractor => {
@@ -381,6 +404,7 @@ impl World {
                 self.change(site, SiteChange::Remove { entity });
             }
             self.building.remove(&content, entity);
+            self.hours.raiders.broken.remove(&entity);
             self.sites.remove(entity, site);
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }
@@ -389,7 +413,7 @@ impl World {
     }
 
     /// What this team can't build into or shut a door on.
-    fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
+    pub(crate) fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
         let people = self.bodies().map(|(_, p)| body(p.pos));
         people.chain(self.animals.in_the_way(team)).collect()
     }
@@ -410,7 +434,8 @@ impl World {
     }
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {
-        let site = self.own(who, entity, HAND_REACH_MM)?;
+        // Part of building: a copied row of machines gets its recipes from where it was built.
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
         if let Some(recipe) = recipe {
             self.may_make(who, recipe)?;
         }
@@ -480,6 +505,9 @@ impl World {
     }
 
     fn take(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.raids_at(who, entity) {
+            return self.fill_sack(who, entity, stack);
+        }
         if self.animals.get(entity).is_some() {
             return self.unload(who, entity, stack);
         }

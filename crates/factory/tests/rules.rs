@@ -497,10 +497,11 @@ fn what_cannot_work_yet_is_refused() {
     let mut l = Lab::new();
     let c = l.c.clone();
     let refused = Err(Refusal::NotPossibleHere {});
-    let thirsty: Vec<u16> =
-        (0..c.machines.len() as u16).filter(|m| !c.machines[usize::from(*m)].needs.is_empty()).collect();
-    assert!(!thirsty.is_empty());
-    for m in thirsty {
+    // Nothing carries away what is left of a fuel yet.
+    let leaves = |m: &Machine| m.fuels.iter().any(|f| !f.leaves.is_empty());
+    let dirty: Vec<u16> = (0..c.machines.len() as u16).filter(|m| leaves(&c.machines[usize::from(*m)])).collect();
+    assert!(!dirty.is_empty());
+    for m in dirty {
         let add = SiteChange::AddMachine { entity: EntityId(1), kind: MachineId(m), deposit: None, team: TeamId(0) };
         assert_eq!(l.try_change(add), refused, "{}", c.machines[usize::from(m)].id);
     }
@@ -736,4 +737,44 @@ fn a_better_generator_burns_faster() {
     assert_eq!((plain.0, better.0), (76, 100));
     // Barley lasts 120 ticks, and then 120 / 1.4.
     assert_eq!((plain.1, better.1), (10, 14));
+}
+
+#[test]
+fn quick_fuel_burns_to_the_drop() {
+    let mut l = Lab::new();
+    let engine = usize::from(l.c.find_machine("oil_engine").unwrap().0);
+    let oil = l.item("heavy_oil");
+    // So that it can be put in by hand.
+    l.c.items[usize::from(oil.0)].form = Form::Solid;
+    let ticks = l.c.machines[engine].fuels.iter().find(|f| f.item == oil).unwrap().ticks;
+    l.c.machines[engine].fuels.retain(|f| f.item == oil);
+    let tiers = l.c.machines[engine].tiers.clone();
+    l.machine(1, "oil_engine");
+    l.machine(2, "hearth");
+    l.c.recipes.iter_mut().for_each(|r| r.ticks = 1_000_000);
+    l.recipe(2, "iron_bar").unwrap();
+    let shaft = |c: &Content, id: &str| {
+        let m = c.machine(c.find_machine(id).unwrap()).unwrap();
+        m.ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8
+    };
+    l.shaft(3, (1, shaft(&l.c, "oil_engine")), (2, shaft(&l.c, "hearth"))).unwrap();
+    for tier in &tiers {
+        l.change(SiteChange::Upgrade { entity: EntityId(1) });
+        if tier.key_part.is_some() {
+            l.change(SiteChange::KeyPart { entity: EntityId(1), inside: true });
+        }
+    }
+    let ore = l.item("iron_ore");
+    l.change(SiteChange::Put { entity: EntityId(2), item: ore, amount: 50 });
+    let hand = |l: &mut Lab, n: u32| {
+        for _ in 0..n {
+            while l.put(1, "heavy_oil", 1).is_ok() {}
+            l.f.tick(&l.c);
+        }
+        l.f.flows()[&oil].burnt
+    };
+    let before = hand(&mut l, 100);
+    let burnt = hand(&mut l, 2000) - before;
+    let right = 2000 * u64::from(tiers.last().unwrap().power_pct) / (100 * u64::from(ticks));
+    assert!(burnt.abs_diff(right) <= 1, "{burnt} of {right}");
 }

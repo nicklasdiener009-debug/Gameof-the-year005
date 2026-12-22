@@ -83,6 +83,17 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
+        /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
+        36 Draw {},
+        /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
+        /// open.
+        37 Sheathe {},
+        /// What somebody with a sword in the hand wants in one step. Holds until the next one.
+        /// Angles in 1/1000 degree: where the hand points, `yaw` to the right and `pitch` up as
+        /// seen from the body. `turn` is where the body wants to face. `reach` 1 for a thrust, -1
+        /// for hands held close. `buttons`: 1 strike, 2 guard, 4 step aside. `seen` is the step in
+        /// which the others were as the player's screen shows them now.
+        38 Fight { seen: u64, yaw: i32, pitch: i32, turn: u16, reach: i8, buttons: u8, right: Axis, forward: Axis },
     }
 }
 
@@ -115,6 +126,8 @@ wire_enum! {
         12 NoRaid { team: TeamId, hour: u32 },
         /// Called off: a server was down. Then it was as if there had been no raid.
         13 RaidCloses { raid: u64, called_off: bool },
+        /// This hour has begun and no lobby finds opponents: the world matches its own teams.
+        14 MatchHere { hour: u32 },
     }
 }
 

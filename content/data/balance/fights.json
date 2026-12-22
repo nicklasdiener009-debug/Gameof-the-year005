@@ -93,7 +93,7 @@
   {"id": "fight_move_knock_mm_s", "value": 1700, "unit": "mm_per_s", "min": 850, "max": 3400},
   {"id": "fight_move_knock_keep_pct", "value": 88, "unit": "percent", "min": 44, "max": 98},
   {"id": "fight_move_knock_top", "value": 3000, "unit": "mm_per_s", "min": 1700, "max": 6000, "note": "The fastest anyone can be pushed."},
-  {"id": "fight_move_most_per_step", "value": 140, "unit": "mm", "min": 80, "max": 200, "note": "Nobody moves further than this in one step, whatever pushes."},
+  {"id": "fight_move_most_per_step", "value": 116, "unit": "mm", "min": 80, "max": 200, "note": "Nobody moves further than this in one step, whatever pushes: no faster than running outside of a fight."},
   {"id": "fight_move_arena_radius", "value": 9000, "unit": "mm", "min": 4500, "max": 18000},
   {"id": "fight_move_start_gap", "value": 3200, "unit": "mm", "min": 1600, "max": 6400},
   {"id": "fight_net_wait_cap_steps", "value": 20, "unit": "steps", "min": 12, "max": 30, "note": "The longest delay a result waits for, the same for both fighters."},
@@ -141,5 +141,9 @@
   {"id": "fight_pose_300_yaw", "value": -40, "unit": "degrees", "min": -110, "max": 110},
   {"id": "fight_pose_300_pitch", "value": 42, "unit": "degrees", "min": -110, "max": 110},
   {"id": "fight_pose_330_yaw", "value": -55, "unit": "degrees", "min": -110, "max": 110},
-  {"id": "fight_pose_330_pitch", "value": 32, "unit": "degrees", "min": -110, "max": 110}
+  {"id": "fight_pose_330_pitch", "value": 32, "unit": "degrees", "min": -110, "max": 110},
+  {"id": "fight_wounds_at_home", "value": 0, "unit": "yes_no", "min": 0, "max": 1, "note": "0: outside of raids and expeditions a hit only pushes, so nobody is killed at the factory."},
+  {"id": "fight_lie_s", "value": 8, "unit": "seconds", "min": 3, "max": 30, "note": "So long somebody who fell lies there before standing at the start of the team again."},
+  {"id": "fight_heal_after_s", "value": 10, "unit": "seconds", "min": 5, "max": 60, "note": "After the last blow, with the sword put away."},
+  {"id": "fight_heal_s", "value": 60, "unit": "seconds", "min": 10, "max": 600, "note": "From nothing to whole again, until there are bandages."}
 ]

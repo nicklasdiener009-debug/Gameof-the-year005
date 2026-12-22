@@ -362,13 +362,17 @@ impl Guest {
         placed.sort_unstable_by_key(|p| p.entity);
         let building = game.world.building();
         let moved = news.events.iter().filter_map(|(_, event)| match event {
-            Event::DoorMoved { entity, .. } => Some(*entity).filter(|e| self.seen.contains_key(e)),
+            Event::DoorMoved { entity, .. }
+            | Event::WallBroken { structure: entity }
+            | Event::WallStands { structure: entity } => Some(*entity).filter(|e| self.seen.contains_key(e)),
             _ => None,
         });
         let new = placed.iter().map(|p| p.entity).filter(|e| building.shut(*e).is_some());
         // Each once, as it is now.
         let doors: BTreeSet<EntityId> = moved.chain(new).collect();
-        let doors = doors.into_iter().filter_map(|e| Some((e, building.shut(e)?))).collect();
+        // A wall without a door that is back in place counts as shut.
+        let doors = doors.into_iter().filter(|e| building.get(*e).is_some());
+        let doors = doors.map(|e| (e, building.shut(e).unwrap_or(true))).collect();
         ServerMessage::buildings(placed, removed).chain(ServerMessage::doors(doors))
     }
 

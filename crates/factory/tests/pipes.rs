@@ -96,7 +96,7 @@ fn a_kiln_stops_when_its_tar_has_nowhere_to_go() {
     assert_eq!(state(&l, 1), State::Runs);
     assert!(l.count(10, "coal_tar") >= full);
     let seen = l.f.pipe_view(EntityId(11)).unwrap();
-    assert_eq!(seen.item, l.item("coal_tar"));
+    assert_eq!((seen.liquid, seen.network), (Some(l.item("coal_tar")), EntityId(1)));
 
     // Until that is full too.
     let room = l.c.machine(l.c.find_machine("cistern").unwrap()).unwrap().tank_l;
@@ -363,4 +363,207 @@ fn only_pipes_carry_liquids() {
     assert!(l.belt(9, a, b, 3).is_err(), "a belt between openings for pipes");
     assert_eq!(l.put(3, "water", 1), REFUSED, "water in a chest");
     l.try_change(add("pipe_1", a, b)).unwrap();
+}
+
+/// One intake gives water to three vats through two crosses, without any tank.
+#[test]
+fn a_cross_sends_water_several_ways() {
+    let mut l = Lab::new();
+    let c = l.c.clone();
+    let (water, vat) = (l.item("water"), c.find_machine("boiling_vat").unwrap());
+    let boil = c.recipes.iter().find(|r| r.machines.contains(&vat) && r.inputs.iter().any(|i| i.0 == water)).unwrap();
+    intake(&mut l, 1);
+    l.junction(10, "pipe_cross").unwrap();
+    l.junction(11, "pipe_cross").unwrap();
+    let from = out(&l, 1, "water_intake");
+    l.pipe(20, from, (10, 3)).unwrap();
+    // It makes no difference which way the pipe between the crosses was drawn.
+    l.pipe(21, (11, 0), (10, 0)).unwrap();
+    for (vat, cross) in [(30, (10, 1)), (31, (11, 1)), (32, (11, 2))] {
+        l.machine(vat, "boiling_vat");
+        l.recipe(vat, &boil.id).unwrap();
+        let to = into(&l, vat, "boiling_vat");
+        l.pipe(vat + 10, cross, to).unwrap();
+    }
+    l.run(1200);
+    let got = [30, 31, 32].map(|v| l.count(v, "water"));
+    assert!(got[0] > 0 && got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "{got:?}");
+    // A cross holds nothing, so nothing is poured into it and nothing comes back.
+    assert_eq!((l.count(10, "water"), l.count(11, "water")), (0, 0));
+    assert_eq!(l.put(10, "water", 1), REFUSED);
+    // Pipes go first, and each opening holds one.
+    assert_eq!(l.try_change(SiteChange::Remove { entity: EntityId(11) }), Err(Refusal::PortTaken {}));
+    assert_eq!(l.pipe(50, from, (10, 2)), Err(Refusal::PortTaken {}));
+    assert_eq!(l.pipe(50, (10, 2), (11, 0)), Err(Refusal::PortTaken {}));
+    // With nobody who wants more, the water waits in the intake.
+    l.run(20 * 1200);
+    let full = |l: &Lab| [1, 30, 31, 32].map(|e| l.count(e, "water"));
+    let before = full(&l);
+    l.run(1200);
+    assert!(before[0] > 0);
+    assert_eq!(full(&l), before);
+    assert_eq!(l.pipe(50, (10, 2), (10, 2)), Err(Refusal::WrongPort {}));
+    assert_conserved(&l.f, "crosses");
+
+    // A save holds the crosses, and the half that is cut off gets no more.
+    let saved = bytes(&l.f, 0);
+    let mut again = Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+    assert_eq!(bytes(&again, 0), saved);
+    again.tick(&l.c);
+    l.run(1);
+    assert_eq!(bytes(&again, 0), bytes(&l.f, 0));
+    l.change(SiteChange::Remove { entity: EntityId(21) });
+    let views = [40, 41, 42].map(|p| l.f.pipe_view(EntityId(p)).unwrap().network);
+    assert!(views[0] != views[1] && views[1] == views[2], "{views:?}");
+    // New vats on both sides: one gets water, the other none.
+    for (vat, cross) in [(33, (10, 2)), (34, (11, 3))] {
+        l.machine(vat, "boiling_vat");
+        l.recipe(vat, &boil.id).unwrap();
+        let to = into(&l, vat, "boiling_vat");
+        l.pipe(vat + 10, cross, to).unwrap();
+    }
+    l.run(1200);
+    assert!(l.count(33, "water") > 0);
+    assert_eq!(l.count(34, "water"), 0);
+    assert_conserved(&l.f, "cut off");
+}
+
+/// Liquids of two makers meet at a cross before a cistern. One flows, the other waits.
+#[test]
+fn two_liquids_never_mix_in_a_cross() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    driven(&mut l, 20, "cooperage", "empty_coal_tar");
+    for (item, amount) in l.c.recipe(l.c.find_recipe("empty_coal_tar").unwrap()).unwrap().inputs.clone() {
+        l.change(SiteChange::Put { entity: EntityId(20), item, amount });
+    }
+    l.junction(10, "pipe_cross").unwrap();
+    l.machine(11, "cistern");
+    let (water, tar, tank) = (out(&l, 1, "water_intake"), out(&l, 20, "cooperage"), into(&l, 11, "cistern"));
+    l.pipe(30, water, (10, 0)).unwrap();
+    l.pipe(31, tar, (10, 1)).unwrap();
+    l.pipe(32, (10, 2), tank).unwrap();
+    l.run(1200);
+    assert!(l.count(11, "water") > 0);
+    assert_eq!(l.count(11, "coal_tar"), 0);
+    assert_eq!(l.count(20, "coal_tar"), litres(&l, "empty_coal_tar", "coal_tar"));
+    assert_conserved(&l.f, "two liquids at a cross");
+}
+
+/// Water that nobody on the pipes can use, and no tank can keep, doesn't hold up the tar.
+#[test]
+fn a_cross_keeps_nothing_so_useless_water_blocks_nobody() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    driven(&mut l, 20, "cooperage", "empty_coal_tar");
+    for (item, amount) in l.c.recipe(l.c.find_recipe("empty_coal_tar").unwrap()).unwrap().inputs.clone() {
+        l.change(SiteChange::Put { entity: EntityId(20), item, amount });
+    }
+    l.junction(10, "pipe_cross").unwrap();
+    l.machine(11, "boiling_vat");
+    l.recipe(11, "pitch").unwrap();
+    let (water, tar, vat) = (out(&l, 1, "water_intake"), out(&l, 20, "cooperage"), into(&l, 11, "boiling_vat"));
+    l.pipe(30, water, (10, 0)).unwrap();
+    l.pipe(31, tar, (10, 1)).unwrap();
+    l.pipe(32, (10, 2), vat).unwrap();
+    l.run(1200);
+    assert!(l.count(1, "water") > 0);
+    assert_eq!(l.count(11, "coal_tar"), litres(&l, "empty_coal_tar", "coal_tar"));
+    assert_conserved(&l.f, "useless water");
+}
+
+/// Force is there only while the engine is on, whenever someone flicks its switch: on for one
+/// tick in every second must not drive anything the rest of that second.
+#[test]
+fn a_flicked_switch_gives_no_free_force() {
+    let mut l = Lab::new();
+    l.machine(1, "horse_mill");
+    l.machine(2, "kiln");
+    l.recipe(2, "coke").unwrap();
+    l.machine(4, "cistern");
+    let power = at(&l, 1, "horse_mill", PortKind::Shaft, Flow::Out);
+    let to = drive(&l, 2, "kiln");
+    l.shaft(3, power, to).unwrap();
+    let (tar, tank) = (out(&l, 2, "kiln"), into(&l, 4, "cistern"));
+    l.pipe(5, tar, tank).unwrap();
+    l.put(1, "barley", 40).unwrap();
+    l.put(2, "coal", 40).unwrap();
+    l.run(100);
+    assert_eq!(state(&l, 2), State::Runs);
+    for flicked in [1, 2] {
+        for phase in 0..20 {
+            l.run(phase);
+            l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: true });
+            l.run(1);
+            l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: false });
+            for _ in 0..20 {
+                l.run(1);
+                let c = l.c.clone();
+                let seen = |e| l.f.view(&c, EntityId(e)).unwrap();
+                if flicked == 1 {
+                    assert_eq!(seen(2).power_pct, 0, "phase {phase}");
+                } else {
+                    // Nobody draws, so the horses rest and eat nothing.
+                    assert_eq!(seen(1).state, State::Rests, "phase {phase}");
+                }
+            }
+        }
+        l.change(SiteChange::SetSwitch { entity: EntityId(flicked), on: true });
+        l.run(40);
+        assert_eq!((state(&l, 1), state(&l, 2)), (State::Runs, State::Runs));
+    }
+}
+
+/// An engine burns only with water for the whole piece of fuel, and stops without.
+#[test]
+fn a_coal_engine_needs_water() {
+    let mut l = Lab::new();
+    let c = l.c.clone();
+    let m = c.machine(c.find_machine("coal_engine").unwrap()).unwrap().clone();
+    let (water, per_min) = m.needs[0];
+    let fuel = m.fuels.iter().find(|f| f.item == l.item("coal")).unwrap();
+    let per = (per_min * fuel.ticks).div_ceil(1200);
+    // It drives a kiln, alone.
+    l.machine(1, "coal_engine");
+    l.machine(2, "kiln");
+    l.recipe(2, "coke").unwrap();
+    let power = at(&l, 1, "coal_engine", PortKind::Shaft, Flow::Out);
+    let to = drive(&l, 2, "kiln");
+    l.shaft(3, power, to).unwrap();
+    l.machine(4, "cistern");
+    let (tar, tank) = (out(&l, 2, "kiln"), into(&l, 4, "cistern"));
+    l.pipe(5, tar, tank).unwrap();
+    l.put(1, "coal", 10).unwrap();
+    l.put(2, "coal", 40).unwrap();
+    l.run(200);
+    assert_eq!((state(&l, 1), state(&l, 2), l.count(1, "coal")), (State::WaitsForInput, State::NoPower, 10));
+    assert_eq!(l.put(1, "water", 1), REFUSED);
+
+    // Water from an intake with a wheel of its own.
+    intake(&mut l, 10);
+    let (from, to) = (out(&l, 10, "water_intake"), into(&l, 1, "coal_engine"));
+    l.pipe(20, from, to).unwrap();
+    l.run(300);
+    assert_eq!((state(&l, 1), state(&l, 2)), (State::Runs, State::Runs));
+    l.run(10 * fuel.ticks);
+    let flows = l.f.flows();
+    let burnt = flows[&l.item("coal")].burnt;
+    assert!(burnt >= 5, "{burnt}");
+    assert_eq!(flows[&water].used, burnt * u64::from(per));
+    assert_conserved(&l.f, "with water");
+
+    // Cut off, it uses what it has and stops with less than one piece needs.
+    let _ = l.put(1, "coal", 50);
+    l.change(SiteChange::Remove { entity: EntityId(20) });
+    for _ in 0..20 {
+        let _ = l.put(2, "coal", 20);
+        l.run(3 * fuel.ticks);
+    }
+    assert!(l.count(1, "water") < per && l.count(1, "coal") > 0, "{} {}", l.count(1, "water"), l.count(1, "coal"));
+    assert_eq!((state(&l, 1), state(&l, 2)), (State::WaitsForInput, State::NoPower));
+    let saved = bytes(&l.f, 0);
+    let mut again = Factory::new(&c, 1);
+    again.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+    assert_eq!(bytes(&again, 0), saved);
 }
