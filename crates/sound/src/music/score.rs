@@ -62,18 +62,21 @@ pub struct Piece {
     pub name: String,
     pub region: u8,
     pub night: bool,
+    /// Where it belongs, as in [`super::Mood::scene`].
+    pub scene: u8,
+    /// It ends with the call of the great clock.
+    pub clock: bool,
     pub tempo: f32,
     pub bar: f32,
     /// Orders of the sections.
     pub forms: Vec<Vec<usize>>,
     pub sections: Vec<Section>,
-    /// The last section is the call of the great clock, and no form names it.
     pub endless: bool,
 }
 
 impl Piece {
     pub fn places(&self, form: usize) -> usize {
-        self.forms[form].len() + usize::from(!self.endless)
+        self.forms[form].len() + usize::from(self.clock)
     }
 
     pub fn index(&self, form: usize, place: usize) -> Option<usize> {
@@ -88,6 +91,10 @@ impl Piece {
 pub struct Score {
     pub pieces: Vec<Piece>,
     pub raid: Piece,
+    /// In the order of [`super::Mood::cue`], from 1 on.
+    pub cues: Vec<Piece>,
+    /// Seconds of the pause after entering the menu or an expedition, and between their pieces.
+    scenes: [[[f32; 2]; 2]; 2],
     pub first_rest: [f32; 2],
     pub rest: [f32; 2],
     pub rest_after_raid: f32,
@@ -388,22 +395,46 @@ impl Reader<'_> {
     }
 }
 
+/// The scenes beyond the world, by their number.
+const SCENES: [&str; 2] = ["menu", "expedition"];
+
 impl Score {
+    /// Seconds of the first pause and of those between pieces.
+    pub fn scene(&self, scene: u8) -> [[f32; 2]; 2] {
+        let elsewhere = usize::from(scene).checked_sub(1).and_then(|n| self.scenes.get(n));
+        elsewhere.copied().unwrap_or([self.first_rest, self.rest])
+    }
+
     pub fn new() -> Result<Self, String> {
         let text: Value = serde_json::from_str(TEXT).map_err(|e| format!("music: {e}"))?;
         let names: Vec<&str> = text["instruments"].as_object().into_iter().flatten().map(|(n, _)| n.as_str()).collect();
-        let piece = |p: &Value, endless: bool| {
+        let piece = |p: &Value, clock: bool| {
             let name = p["name"].as_str().unwrap_or_default().to_owned();
-            read(p, &names, (!endless).then_some(&text["clock"])).map_err(|e| format!("music: {name}: {e}"))
+            read(p, &names, clock.then_some(&text["clock"])).map_err(|e| format!("music: {name}: {e}"))
         };
+        let mut raid = piece(&text["raid"], false)?;
+        raid.endless = true;
+        let mut cues = vec![];
+        for c in text["cues"].as_array().ok_or("music: no cues")? {
+            let mut cue = piece(c, false)?;
+            cue.sections.iter_mut().flat_map(|s| &mut s.parts).for_each(|p| p.layer = Layer::Cue);
+            cues.push(cue);
+        }
+        let mut scenes = [[[0.0; 2]; 2]; 2];
+        for (scene, name) in scenes.iter_mut().zip(SCENES) {
+            let of = &text["scenes"][name];
+            *scene = [span(&of["first_rest"])?, span(&of["rest"])?];
+        }
         Ok(Self {
+            cues,
+            scenes,
             pieces: text["pieces"]
                 .as_array()
                 .ok_or("music: no pieces")?
                 .iter()
-                .map(|p| piece(p, false))
+                .map(|p| piece(p, true))
                 .collect::<Result<_, _>>()?,
-            raid: piece(&text["raid"], true)?,
+            raid,
             first_rest: span(&text["first_rest"])?,
             rest: span(&text["rest"])?,
             rest_after_raid: number(&text, "rest_after_raid", 60.0),
@@ -437,10 +468,12 @@ fn read(p: &Value, names: &[&str], clock: Option<&Value>) -> Result<Piece, Strin
         name: p["name"].as_str().unwrap_or_default().to_owned(),
         region: number(p, "region", 0.0) as u8,
         night: p["night"] == true,
+        scene: SCENES.iter().position(|s| Some(*s) == p["scene"].as_str()).map_or(0, |n| n as u8 + 1),
+        clock: clock.is_some(),
         tempo: number(p, "tempo", 60.0),
         bar,
         forms,
         sections,
-        endless: clock.is_none(),
+        endless: false,
     })
 }

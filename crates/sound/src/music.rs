@@ -1,7 +1,9 @@
 //! The music: a small band that plays from a score, `data/music.json`, on recorded instruments.
 //!
 //! At home there is a piece now and then and nothing between them. Danger starts a drone and a slow
-//! heartbeat at the next bar line, a raid adds drums and low strings to them. Every piece ends with
+//! heartbeat at the next bar line, a raid adds drums and low strings to them. The main menu and
+//! expeditions have pieces of their own; short cues mark a finished stage and the end of a raid.
+//! Every piece, but no cue, ends with
 //! the call of the great clock: twelve strokes, of which the twelfth is only heard in the fifth stage.
 //!
 //! Everything is read and worked out by [`Band::new`]. After that nothing waits or takes memory.
@@ -35,11 +37,16 @@ pub struct Mood {
     pub region: u8,
     /// A fight is on: players need their ears.
     pub silent: bool,
+    /// 0 the world, 1 the main menu, 2 an expedition.
+    pub scene: u8,
+    /// 1 a stage is finished, 2 a raid is won, 3 a raid is lost. Played once when it changes to
+    /// that, so set it back to 0 before the same cue can come again.
+    pub cue: u8,
 }
 
 impl Default for Mood {
     fn default() -> Self {
-        Self { tension: 0.0, night: 0.0, stage: 1, region: 0, silent: false }
+        Self { tension: 0.0, night: 0.0, stage: 1, region: 0, silent: false, scene: 0, cue: 0 }
     }
 }
 
@@ -49,6 +56,8 @@ pub struct Heard {
     /// Its place in the score.
     pub piece: Option<usize>,
     pub raid: bool,
+    /// The cue that plays, as in [`Mood::cue`]; 0: none.
+    pub cue: u8,
     /// The order of its sections, by its place in the score.
     pub form: usize,
     /// Notes that sound now.
@@ -105,6 +114,9 @@ pub struct Band {
     mood: Mood,
     home: Option<Going>,
     raid: Option<Going>,
+    cue: Option<Going>,
+    /// A cue that waits until it can be heard.
+    asked: u8,
     /// The home piece, danger, raid; and everything, for a fight.
     fades: [Fade; 3],
     open: Fade,
@@ -131,6 +143,8 @@ impl Band {
             mood: Mood::default(),
             home: None,
             raid: None,
+            cue: None,
+            asked: 0,
             fades: [Fade::new(1.0), Fade::new(0.0), Fade::new(0.0)],
             open: Fade::new(1.0),
             now: 0,
@@ -145,7 +159,19 @@ impl Band {
     }
 
     pub fn mood(&mut self, mood: Mood) {
+        if mood.cue != self.mood.cue && (1..=self.score.cues.len()).contains(&usize::from(mood.cue)) {
+            self.asked = mood.cue;
+        }
+        let elsewhere = mood.scene != self.mood.scene;
         self.mood = mood;
+        if elsewhere {
+            let [first, _] = self.score.scene(mood.scene);
+            self.wait = self.rest(first);
+            if let Some(home) = self.home {
+                let stays = self.score.pieces[home.piece].scene == mood.scene;
+                self.fades[0].to(if stays { 1.0 } else { 0.0 }, 2.0);
+            }
+        }
     }
 
     pub fn heard(&self) -> Heard {
@@ -201,7 +227,16 @@ impl Band {
                 self.fades[2].to(if danger > 1 { 1.0 } else { 0.0 }, 2.5);
             }
         }
-        if danger == 0 && self.raid.is_none() && self.home.is_none() && self.now >= self.wait && !self.mood.silent {
+        if self.asked > 0 && !self.mood.silent {
+            let n = usize::from(self.asked - 1);
+            self.player.stop(Layer::Cue);
+            self.cue = Some(begin(&self.score.cues[n], n, None, &self.mood, 1.0, &mut self.dice));
+            (self.heard.cue, self.asked) = (self.asked, 0);
+            // It takes the place of the piece that plays.
+            self.fades[0].to(0.0, 1.0);
+        }
+        let free = self.raid.is_none() && self.home.is_none() && self.cue.is_none();
+        if danger == 0 && free && self.now >= self.wait && !self.mood.silent {
             self.choose();
         }
 
@@ -210,8 +245,11 @@ impl Band {
             fade.step();
         }
         if self.home.is_some() && (self.fades[0].is <= 0.0 || open <= 0.0) {
+            // After a change of scene the wait is set already.
+            if self.home.is_some_and(|h| self.score.pieces[h.piece].scene == self.mood.scene) {
+                self.wait = self.now + (self.score.rest_after_fight * PARTS) as u64;
+            }
             self.home = None;
-            self.wait = self.now + (self.score.rest_after_fight * PARTS) as u64;
             self.player.stop(Layer::Home);
         }
         let quiet = self.fades[1].is <= 0.0 && self.fades[1].goal <= 0.0 && self.fades[2].is <= 0.0;
@@ -224,10 +262,23 @@ impl Band {
 
         if let Some(mut going) = self.home.take() {
             let piece = &self.score.pieces[going.piece];
+            let piece_scene = piece.scene;
             let on = advance(&mut going, piece, &self.mood, &mut self.player, &mut self.dice, &mut self.heard);
             self.home = on.then_some(going);
             if !on {
-                self.wait = self.rest(self.score.rest);
+                let [_, between] = self.score.scene(piece_scene);
+                self.wait = self.rest(between);
+            }
+        }
+        if let Some(mut going) = self.cue.take() {
+            let piece = &self.score.cues[going.piece];
+            if advance(&mut going, piece, &self.mood, &mut self.player, &mut self.dice, &mut self.heard) {
+                self.cue = Some(going);
+            } else {
+                self.heard.cue = 0;
+                if self.mood.scene == 0 {
+                    self.wait = self.wait.max(self.now + (self.score.rest_after_fight * PARTS) as u64);
+                }
             }
         }
         if let Some(mut going) = self.raid.take() {
@@ -240,7 +291,8 @@ impl Band {
         self.ready = [[0.0; 2]; PART];
         let mut far = [0.0; PART];
         // Below the factory and the voices of the world.
-        let gains = self.fades.map(|f| f.is * open * QUIET);
+        let [home, danger, raid] = self.fades.map(|f| f.is * open * QUIET);
+        let gains = [home, danger, raid, open * QUIET];
         self.player.add(gains, &mut self.ready, &mut far);
         self.hall.add(&far, &mut self.ready);
     }
@@ -248,13 +300,16 @@ impl Band {
     fn choose(&mut self) {
         let mood = self.mood;
         // At night every second piece is the one that belongs to the night.
-        let night = mood.night > 0.5 && self.dice.share() < 0.5;
+        let night = mood.scene == 0 && mood.night > 0.5 && self.dice.share() < 0.5;
         let pieces = &self.score.pieces;
-        let fits = |p: &Piece| if night { p.night } else { !p.night && p.region == mood.region };
-        let found = pieces.iter().position(fits).or_else(|| pieces.iter().position(|p| !p.night));
+        let fits = |p: &Piece| {
+            p.scene == mood.scene
+                && (mood.scene != 0 || if night { p.night } else { !p.night && p.region == mood.region })
+        };
+        let found = pieces.iter().position(fits).or_else(|| pieces.iter().position(|p| p.scene == 0 && !p.night));
         let Some(piece) = found else { return };
         // Slower in the dark.
-        let pace = if mood.night > 0.5 && !night { 0.9 } else { 1.0 };
+        let pace = if mood.scene == 0 && mood.night > 0.5 && !night { 0.9 } else { 1.0 };
         self.heard.stroke = 0;
         self.fades[0] = Fade::new(1.0);
         let last = self.last.get(piece).copied().flatten();
@@ -378,7 +433,8 @@ mod tests {
     /// Where a tune lands on the first and third beat, it belongs to the chord, or it would sound wrong.
     #[test]
     fn tunes_fit_their_chords() {
-        for piece in score().pieces {
+        let score = score();
+        for piece in score.pieces.into_iter().chain(score.cues) {
             for section in piece.sections.iter().filter(|s| !s.chords.is_empty()) {
                 for (n, part) in section.parts.iter().enumerate() {
                     let (mut fit, mut all) = (0, 0);
@@ -402,7 +458,7 @@ mod tests {
     fn instruments_reach_their_notes() {
         let player = Player::new().unwrap();
         let score = score();
-        for piece in score.pieces.iter().chain([&score.raid]) {
+        for piece in score.pieces.iter().chain(&score.cues).chain([&score.raid]) {
             for section in &piece.sections {
                 assert!(section.parts.len() <= score::PARTS);
                 for e in &section.events {

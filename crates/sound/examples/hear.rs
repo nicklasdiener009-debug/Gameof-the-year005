@@ -1,5 +1,5 @@
 //! Writes scenes as sound files, to listen to and to measure: a walk through a yard, factories of 1 to
-//! 2,000 machines, every land by day and night, signals, a raid, a fight, steps on every ground.
+//! 2,000 machines, every land by day and night, signals, a raid, a fight, the fighting styles, steps on every ground.
 //! `cargo run --release -p ff-sound --example hear -- FOLDER`. After it, how much time the ear and the mixer need with 40,000 machines.
 
 use ff_sound::*;
@@ -13,14 +13,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bytes: usize = book.sounds.iter().flat_map(|s| &s.takes).map(|t| t.len() * 4).sum();
     println!("{} sounds made in {:?}, {} MB", book.sounds.len(), start.elapsed(), bytes / 1_000_000);
     if let Some(out) = std::env::args().nth(1) {
+        std::fs::create_dir_all(format!("{out}/places"))?;
+        std::fs::create_dir_all(format!("{out}/extraction"))?;
+        std::fs::create_dir_all(format!("{out}/events"))?;
+        std::fs::create_dir_all(format!("{out}/speed"))?;
         for (name, all) in scenes(&book)? {
             std::fs::write(format!("{out}/{name}.wav"), wave(&all))?;
+        }
+        std::fs::create_dir_all(format!("{out}/styles"))?;
+        for (name, all) in styles(&book)? {
+            std::fs::write(format!("{out}/styles/{name}.wav"), wave(&all))?;
         }
     }
     cost(&book)
 }
 
 const FPS: u32 = 60;
+
+/// The expedition places, among the lands.
+const PLACES: [&str; 3] = ["abbey", "salt_mine", "kings_road"];
+/// Single places inside those, where loot is taken.
+const EXTRACTION: [&str; 7] =
+    ["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"];
 
 /// A place with a listener, and what they hear.
 struct Scene {
@@ -46,7 +60,7 @@ impl Scene {
     fn put(&mut self, key: u64, name: &str, at: Place, state: State) -> Result<(), String> {
         let kind = self.book.find_kind(name).ok_or_else(|| format!("no machine {name}"))?;
         let rate = 0.5 / ff_sound::TURNS as f32;
-        self.ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate, state }));
+        self.ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate, state, level: 0 }));
         Ok(())
     }
 
@@ -102,7 +116,25 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
         for (when, night) in [("day", 0.0), ("night", 1.0)] {
             let mut s = Scene::new(book, n, Air { night, ..day() })?;
             s.seconds(40);
-            all.push((format!("land_{}_{when}", land.name), s.all));
+            let name = land.name.as_str();
+            let folder = match () {
+                _ if PLACES.contains(&name) => "places/",
+                _ if EXTRACTION.contains(&name) => "extraction/",
+                _ => "land_",
+            };
+            all.push((format!("{folder}{}_{when}", land.name), s.all));
+        }
+    }
+
+    // The same machine alone: ordinary, slow, fast, and upgraded to the highest level.
+    for name in ["joiner_bench", "mill"] {
+        for (how, speed, level) in [("ordinary", 1.0, 0), ("slow", 0.4, 0), ("fast", 2.5, 0), ("high_level", 1.0, 4)] {
+            let mut s = Scene::new(book, 1, day())?;
+            let kind = book.find_kind(name).ok_or_else(|| format!("no machine {name}"))?;
+            let (at, rate) = ([0.0, 1.0, 4.0], speed * 0.5 / ff_sound::TURNS as f32);
+            s.ear.machine(1, Some(Machine { kind, at, phase: 0.0, rate, state: State::Running, level }));
+            s.seconds(12);
+            all.push((format!("speed/{name}_{how}"), s.all));
         }
     }
 
@@ -175,6 +207,93 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
         }
     }
     all.push(("steps".into(), s.all));
+
+    // Each rare event: its announcement, then twice round its bed.
+    for event in ["fair", "plague", "siege"] {
+        for (part, rounds) in [("", 1), ("_bed", 2)] {
+            let name = format!("event_{event}{part}");
+            let sound = book.find(&name).ok_or_else(|| format!("no sound {name}"))?;
+            let take = book.sounds[sound].takes[0].repeat(rounds);
+            all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [x, x]).collect()));
+        }
+    }
+    Ok(all)
+}
+
+/// One exchange after the other for each fighting style: the attack, its warning, then hit, block or
+/// miss, with the seconds that pass after each sound.
+fn styles(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
+    type Beats = &'static [(&'static str, f32)];
+    let styles: [(&str, Beats); 4] = [
+        (
+            "fists",
+            &[
+                ("fists_warn", 0.4),
+                ("fists_swing", 0.15),
+                ("hit_fist", 1.0),
+                ("fists_warn", 0.4),
+                ("fists_swing", 0.15),
+                ("fists_block", 1.0),
+                ("fists_warn", 0.4),
+                ("fists_miss", 1.0),
+            ],
+        ),
+        (
+            "bow",
+            &[
+                ("bow_draw", 1.0),
+                ("bow_loose", 0.12),
+                ("arrow_flies", 0.45),
+                ("hit_arrow", 1.2),
+                ("bow_draw", 1.0),
+                ("bow_loose", 0.12),
+                ("arrow_flies", 0.45),
+                ("arrow_on_shield", 1.2),
+                ("crossbow_span", 1.5),
+                ("crossbow_loose", 0.12),
+                ("arrow_miss", 1.2),
+            ],
+        ),
+        (
+            "alchemy",
+            &[
+                ("alchemy_throw", 0.15),
+                ("alchemy_fuse", 1.0),
+                ("hit_flask", 1.6),
+                ("alchemy_throw", 0.15),
+                ("alchemy_fuse", 0.8),
+                ("alchemy_blocked", 1.2),
+                ("alchemy_throw", 0.6),
+                ("alchemy_miss", 1.4),
+                ("snare_set", 1.5),
+                ("snare_creak", 0.35),
+                ("hit_snare", 1.2),
+            ],
+        ),
+        (
+            "sorcery",
+            &[
+                ("sorcery_cast", 1.0),
+                ("sorcery_warn", 1.1),
+                ("hit_spell", 1.8),
+                ("sorcery_cast", 0.9),
+                ("sorcery_broken", 1.5),
+                ("sorcery_cast", 1.0),
+                ("sorcery_warn", 1.1),
+                ("sorcery_miss", 1.2),
+            ],
+        ),
+    ];
+    let mut all = vec![];
+    for (style, beats) in styles {
+        let mut s = Scene::new(book, 1, day())?;
+        s.seconds(1);
+        for &(name, wait) in beats {
+            s.play(name, Some([0.5, 1.4, 2.5]))?;
+            (0..(wait * FPS as f32) as u32).for_each(|_| s.frame(&[]));
+        }
+        all.push((style, s.all));
+    }
     Ok(all)
 }
 
@@ -216,7 +335,8 @@ fn cost(book: &Arc<Book>) -> Result<(), Box<dyn std::error::Error>> {
         let at = [(n % 200) as f32 * 8.0 - 800.0, 1.0, (n / 200) as f32 * 8.0 - 800.0];
         let kind = n as usize % book.kinds.len();
         let rate = 0.5 / ff_sound::TURNS as f32;
-        ear.machine(n, Some(Machine { kind, at, phase: n as f32 * 0.618 % 1.0, rate, state: State::Running }));
+        let (phase, state) = (n as f32 * 0.618 % 1.0, State::Running);
+        ear.machine(n, Some(Machine { kind, at, phase, rate, state, level: 0 }));
     }
     println!("40,000 machines new: {:?}", start.elapsed());
     let (mut looks, mut fills, mut out) = (vec![], vec![], vec![0.0; 1600]);
