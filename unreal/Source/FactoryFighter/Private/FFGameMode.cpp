@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "FFBody.h"
 #include "FFPlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 AFFGameMode::AFFGameMode()
 {
@@ -12,7 +14,9 @@ AFFGameMode::AFFGameMode()
 
 void AFFGameMode::StartPlay()
 {
-	for (const FSoftClassPath& Part : Parts)
+	FString Folder;
+	const bool bStage = FParse::Value(FCommandLine::Get(), TEXT("FFStage="), Folder);
+	for (const FSoftClassPath& Part : bStage ? StageParts : Parts)
 	{
 		if (UClass* Class = Part.TryLoadClass<AActor>())
 		{

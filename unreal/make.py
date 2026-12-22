@@ -13,6 +13,8 @@ Steps:
     assets    materials, meshes and levels, with every area's script in Make/
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
+    look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
+    looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
 
@@ -182,11 +184,11 @@ def compile_():
         *(["-MaxParallelActions=4"] if others() else []))
 
 
-def assets():
+def assets(**more):
     result = HERE / "Saved/assets.txt"
     result.unlink(missing_ok=True)
     subprocess.run([str(editor()), str(PROJECT), *cache(), f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
-                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"])
+                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
     if "failed" in text:
@@ -212,13 +214,17 @@ def game(*more, wide=1920, high=1080):
     run(editor(), PROJECT, "/Game/Made/Maps/Yard", *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
-def out():
+def said(option):
     for word in sys.argv[1:]:
-        if word.startswith("--out="):
-            folder = Path(word[6:]).resolve()
-            folder.mkdir(parents=True, exist_ok=True)
-            return folder
-    stop("where to? --out=FOLDER")
+        if word.startswith(f"--{option}="):
+            return Path(word.split("=", 1)[1]).resolve()
+    stop(f"which folder? --{option}=FOLDER")
+
+
+def out():
+    folder = said("out")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def walk():
@@ -239,6 +245,80 @@ def pictures():
     game("-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
 
+def style_of(branch):
+    """The assets/style of another branch of our repository, to try it out."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]*", branch):
+        stop(f"{branch!r} is no branch")
+    folder = HERE / "Data/Made/style_try"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    run("git", "fetch", "-q", "--depth=1", "origin", branch, cwd=ROOT)
+    pack = folder / "style.tar"
+    run("git", "archive", f"--output={pack}", "FETCH_HEAD", "assets/style", cwd=ROOT)
+    run("tar", "-xf", pack, "-C", folder)
+    return folder / "assets/style"
+
+
+def look(job=None, target=None):
+    """A few minutes: brings the models in, and takes a picture from every view."""
+    sys.path.insert(0, str(HERE / "Make"))
+    import stage
+    from PIL import Image
+    job, target = job or said("job"), target or out()
+    prepared = HERE / "Data/Made/stage"
+    asked = stage.prepare(job, prepared, HERE / "Data/light.json")
+    more = {"FF_AREAS": "look"}
+    if asked.get("style"):
+        more = {"FF_AREAS": "style,look", "FF_STYLE": str(style_of(asked["style"]))}
+    assets(**more)
+    shots = HERE / "Saved/Look"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    room()
+    # Here the picture counts, not the speed.
+    game("-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
+         "-dpcvars=r.ScreenPercentage=100,r.Shadow.Virtual.Enable=1")
+    if not (shots / "times.txt").exists():
+        stop("the game ended before the last picture")
+    for shot in sorted(shots.glob("*.png")):
+        Image.open(shot).convert("RGB").save(target / f"{shot.stem}.jpg", quality=92)
+    shutil.copyfile(shots / "times.txt", target / "times.txt")
+
+
+def looks():
+    """One job after the other. A job is ready when it holds a file called `ready`, which is copied last."""
+    if "FF_HOME" not in os.environ:
+        stop("needs FF_HOME")
+    base = Path(os.environ["FF_HOME"]).resolve() / "looks"
+    inside, outside = base / "in", base / "out"
+    inside.mkdir(parents=True, exist_ok=True)
+    outside.mkdir(exist_ok=True)
+    print(f"waiting for jobs in {inside}", flush=True)
+    last = time.monotonic()
+    # Doesn't stay around for ever on somebody's computer.
+    while time.monotonic() - last < 3 * 3600 and not (base / "stop").exists():
+        ready = sorted(inside.glob("*/ready"), key=lambda f: f.stat().st_mtime)
+        if not ready:
+            time.sleep(5)
+            continue
+        job = ready[0].parent
+        target = outside / job.name
+        shutil.rmtree(target, ignore_errors=True)
+        target.mkdir()
+        start = time.monotonic()
+        # In a process of its own, so that one bad job doesn't end the waiting.
+        with open(target / "log.txt", "wb") as log:
+            code = subprocess.run([sys.executable, str(HERE / "make.py"), "look", f"--job={job}", f"--out={target}"],
+                                  stdout=log, stderr=subprocess.STDOUT).returncode
+        shutil.rmtree(job)
+        (target / "done").write_text(f"{'failed' if code else 'good'} after {time.monotonic() - start:.0f} s\n", "utf-8")
+        print(f"{job.name}: {(target / 'done').read_text('utf-8').strip()}", flush=True)
+        for old in sorted(outside.iterdir(), key=lambda f: f.stat().st_mtime)[:-20]:
+            shutil.rmtree(old)
+        last = time.monotonic()
+    (base / "stop").unlink(missing_ok=True)
+
+
 def play():
     game()
 
@@ -248,7 +328,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
@@ -256,9 +336,9 @@ if __name__ == "__main__":
     if unknown:
         stop(f"unknown: {' '.join(unknown)}; there are {' '.join(STEPS)}")
     for step in chosen:
-        if step not in ("space", "models"):
+        if step not in ("space", "models", "looks"):
             space()
-        if step not in ("space", "models", "library"):
+        if step not in ("space", "models", "library", "looks"):
             room()
         start = time.monotonic()
         STEPS[step]()

@@ -6,7 +6,9 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -42,12 +44,15 @@ AFFSky::AFFSky()
 void AFFSky::BeginPlay()
 {
 	Super::BeginPlay();
+	// -FFLight=file tries other light without touching the game's own.
+	FString File = FPaths::ProjectDir() / TEXT("Data/light.json");
+	FParse::Value(FCommandLine::Get(), TEXT("FFLight="), File);
 	FString Text;
 	TSharedPtr<FJsonObject> Light;
-	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/light.json")))
+	if (!FFileHelper::LoadFileToString(Text, *File)
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Light) || !Light)
 	{
-		UE_LOG(LogTemp, Error, TEXT("Data/light.json can't be read."));
+		UE_LOG(LogTemp, Error, TEXT("%s can't be read."), *File);
 		return;
 	}
 	const TSharedPtr<FJsonObject> S = Light->GetObjectField(TEXT("sun"));

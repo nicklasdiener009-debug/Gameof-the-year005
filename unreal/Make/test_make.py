@@ -12,6 +12,7 @@ from unittest import mock
 import numpy as np
 
 import prepare
+import stage
 import turn
 
 UNREAL = Path(__file__).resolve().parents[1]
@@ -90,6 +91,28 @@ class Make(unittest.TestCase):
             np.testing.assert_allclose(got[:3][:, [0, 2, 1]], [[0, 0, 0], [0, 2, 0], [-5, 0, 3]])
             np.testing.assert_allclose(got[3:][:, [0, 2, 1]], [[-1, 0, 0]] * 3)
             self.assertEqual(head["accessors"][0]["min"], [-5, 0, 0])
+
+    def test_a_stage_holds_what_is_seen_at_its_place(self):
+        with tempfile.TemporaryDirectory() as folder:
+            job, target = Path(folder) / "job", Path(folder) / "stage"
+            job.mkdir()
+            small_model(job / "thing.glb")
+            head, body = turn.read(job / "thing.glb")
+            head["nodes"] = [
+                {"name": "thing_lod0", "children": [1, 2], "translation": [0, 1, 0]}, {"name": "body", "mesh": 0},
+                {"name": "fire_1", "translation": [0, 0, 2]}, {"name": "body_lod1", "mesh": 0, "translation": [50, 0, 0]}]
+            turn.write(job / "thing.glb", head, body)
+            (job / "job.json").write_text(json.dumps({"place": [{"model": "thing.glb", "at": [10, 0, 0], "turn": 90}], "light": {"sun": {"lux": 3}}}))
+            stage.prepare(job, target, UNREAL / "Data/light.json")
+            plan = json.loads((target / "stage.json").read_text())
+            self.assertEqual([t["name"] for t in plan["things"]], ["thing", "ground"])
+            # South of the model, a quarter clockwise, is west.
+            np.testing.assert_allclose(plan["effects"][0]["at"], [8, 1, 0], atol=1e-9)
+            self.assertEqual(len(plan["views"]), 5)
+            head, body = turn.read(target / "thing.glb")
+            np.testing.assert_allclose(stage.table(head, body, 0)[:, [0, 2, 1]], [[0, 0, 1], [0, 2, 1], [-5, 0, 4]])
+            light = json.loads((target / "light.json").read_text())
+            self.assertEqual((light["sun"]["lux"], light["sun"]["height"]), (3, 13))
 
     def test_the_plan_of_the_yard(self):
         plan = {"moves": {"mill": {"axis": "x", "turns": -0.4}}, "belts": [1], "lights": [2], "fx": [3]}

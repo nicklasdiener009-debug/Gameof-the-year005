@@ -39,18 +39,21 @@ def fresh(folder):
     ASSETS.make_directory(folder)
 
 
-def models(file, folder):
-    """Imports a model file that Make/turn.py has turned. Gives {name: static mesh}, all in `folder`."""
-    bring(file, folder + "/_in")
+def models(file, folder, keep=False):
+    """Imports a model file that Make/turn.py has turned. Gives {name: static mesh}, all in `folder`.
+    `keep` leaves the materials and pictures that came with it."""
+    inside = folder + "/_in" + (os.path.splitext(os.path.basename(file))[0] if keep else "")
+    bring(file, inside)
     found = {}
-    for path in ASSETS.list_assets(folder + "/_in", recursive=True):
+    for path in ASSETS.list_assets(inside, recursive=True):
         thing = ASSETS.load_asset(path)
         if isinstance(thing, unreal.StaticMesh):
             name = thing.get_name()
             if not ASSETS.rename_asset(path, f"{folder}/{name}"):
                 fail(f"{path} can't be moved")
             found[name] = ASSETS.load_asset(f"{folder}/{name}")
-    ASSETS.delete_directory(folder + "/_in")
+    if not keep:
+        ASSETS.delete_directory(inside)
     return found or fail(f"no models in {file}")
 
 

@@ -47,3 +47,13 @@ material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, s
 - `-FFFactorySample` shows a made-up line of hearths south of the yard, without the client core; `-FFFactorySample=40000` so many of them, to measure.
 - `stat FFFactory` on the console shows what it costs.
 - Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.
+
+## Looking at a model
+
+    python3 unreal/make.py look --job=FOLDER --out=FOLDER
+
+brings the `.glb` files of a folder into Unreal and takes five pictures in the light of the game, without the
+rest of the game. What else the folder may hold (places, views, light, lamps, pictures, a style from another
+branch) stands at the top of `Make/stage.py`. On the shared Mac `make.py looks` waits for such folders in
+`FF_HOME/looks/in/NAME/` and starts when a file called `ready` is there, so copy that one last. The pictures,
+`log.txt` and `times.txt` land in `FF_HOME/looks/out/NAME/`, and `done` comes last. Only the newest 20 are kept.
