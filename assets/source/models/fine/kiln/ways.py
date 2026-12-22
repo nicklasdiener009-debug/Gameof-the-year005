@@ -5,7 +5,7 @@ door at 240 or 300 degrees. The rollers are free: the belt pushes the row. Out: 
 the turning floor over the north sill onto the start of the belt.
 """
 from kiln.const import *
-from parts import belt_end, belt_trestle, pipe_leg
+from parts import belt_end, belt_trestle
 from hearth import props, dial
 
 SOOT = [(tuple(polar(2.0, math.radians(a), 1.0)), .5, .6) for a in (240, 300, 90)]
@@ -127,8 +127,17 @@ def tar():
     lug = [(-.030, r + .020), (.030, r + .020), (.026, r + .050), (.012, r + .066), (-.012, r + .066), (-.026, r + .050)]
     plate("iron_forged", lug, .014, (x, 2.982, 2.5), X90, edge=.002)
     lathe("iron_forged", [(r, y0 + .035), (r + .006, y0 + .035), (r + .006, y0 + .065), (r, y0 + .065)], (x, 0, 2.5), turn, sides=40)
-    with placed((x, 2.80, 0)):
-        pipe_leg.make()
+    # two brackets from the north-western wall carry it: an arm under it, a tie from the brick above and a strap round it
+    for y, a in ((2.56, 126), (2.86, 116)):
+        low, high = polar(2.0, math.radians(a), 2.50 - r - .045), polar(2.0, math.radians(a), 3.12)
+        seat, crown = V((x, y, 2.50 - r - .030)), V((x, y, 2.50 + r + .018))
+        forged([low, seat + V((0, 0, -.012)), V((x - r + .03, y, seat.z + .045))], (0, 1, 0), .060, .030)
+        forged([high, crown], (1, 0, 0), .034, .022)
+        for p in (low, high):
+            u_ = (p - polar(0, 0, p.z)).normalized()
+            with placed(p, towards(u_)):
+                lathe("iron_forged", [(0, -.01), (.065, -.01), (.065, .018), (0, .026)], sides=8)
+        lathe("iron_forged", [(r, -.022), (r + .012, -.022), (r + .012, .022), (r, .022)], (x, y, 2.5), turn, sides=32)
     # funnel under the gutter, a swan neck, a cock of bronze
     top = polar(2.545, math.radians(120.0))
     line = drive.bent([(top.x, top.y, 3.36), (top.x, top.y, 3.12), (x, 2.60, 2.98), (x, 2.60, 2.69)], .10, 7)
@@ -154,17 +163,6 @@ def heart_():
             ps.nail((-.008, 0, z), (-1, 0, 0), .016)
     p = polar(2.3775 + .175, b, 1.895)
     dial.lantern(p)
-
-
-def rake(foot, head):
-    """The long iron with which the burner draws ash out of the undercroft."""
-    foot, head = V(foot), V(head)
-    d = (head - foot).normalized()
-    x = d.cross(UP).normalized()
-    with placed(foot, Matrix((x, d.cross(x), d)).transposed().to_4x4()):
-        plate("iron_forged", [(-.13, 0), (.13, 0), (.12, .075), (-.12, .075)], .006, (0, 0, 0), X90, edge=.001)
-        lathe("iron_forged", [(0, .04), (.008, .04), (.008, .9), (.014, .92), (.016, 1.02), (.012, 1.04), (0, 1.04)], sides=10)
-        rod("oak", (0, 0, .98), (0, 0, (head - foot).length), .0145, 10, 0)
 
 
 def green_bricks():
@@ -200,6 +198,4 @@ def make():
     heart_()
     green_bricks()
     props.tub((-2.44, -1.30, 0))
-    a = CORNERS[8]
-    rake((-.40, -2.62, .012), (-.505, -2.18, 1.42))
-    props.mound((.18, -2.52, 0), .26, .17, .085, .3, "stone_cut", 5)
+    thrift()

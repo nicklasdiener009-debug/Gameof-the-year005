@@ -1,4 +1,4 @@
-"""What all parts of the Draught Kiln share: its measures, its twelve sides, the wave of the cam ring.
+"""What all parts of the Draught Kiln share: its measures, its twelve sides, the oven's motion.
 
 The chapter house: twelve sides round the point C, which lies .25 north of the middle, so that the ways from the two belts
 (x -1.5 and 1.5) have room for their soft bend of 30 degrees into the doors at 240 and 300 degrees. Way out at 90 degrees.
@@ -6,13 +6,17 @@ The chapter house: twelve sides round the point C, which lies .25 north of the m
 Changed from the first design, and why:
 - The shaft is not lifted but lowered: a fire can't have a shaft through its middle, and over the vault it would be 5 m up. So
   the two pairs of 36-tooth wheels stand upside down: they take the force into the undercroft (z .55), under the turning floor, and
-  up again in the east. There it also drives the floor (pinion 12 on crown wheel 144) and, on the west side, an upright shaft
-  that turns the cam ring (pinion 12 on 288 teeth). Both low shafts at the edges turn -1, the one in between +1.
-- The shutters rise in a slot inside the wall, like a portcullis, so that the carved frames stay free. Each has a stem with a
-  roller that rides on the cam ring outside: a round gallery of forged lancets that swells to a wave .78 m high.
+  up again in the east. There it drives the floor (pinion 12 on crown wheel 144) and, through a mitre pair, a shaft to the south
+  that works the oven: a crank wheel (14 on 42), a rocking lever with the pusher ram, and a beam that lifts the fire door.
+- No lifting shutters and no cam ring: they hid the work, and the cam rail read as a stair to nowhere. The bays in front stand
+  open, the south one wide; iron leaves stay at the back; the gallery is flat.
 - Slate on the vault, for the roof colour tells the kind of machine; the chimney above it is of moulded brick.
 - The cowl is a smoke jack: the draught turns a fan of twelve vanes.
 """
+from contextlib import contextmanager
+
+import kit
+
 from workshops.shared import *
 from parts import shared as ps
 
@@ -22,7 +26,9 @@ C = V((0, YC, 0))
 SIDES = [pi / 6 * k for k in range(12)]             # middles of the sides, counted from the east
 CORNERS = [pi / 6 * (k + .5) for k in range(12)]
 INS, OUTS = (240, 300), (90,)                       # degrees
-SHUT = [k for k in range(12) if k * 30 not in INS + OUTS]
+SHUT = [1, 2, 4, 5]                 # fixed iron leaves, at the back only
+WIDE = 9                            # the open bay in the south
+WIDE_HALF, WIDE_SPRING = .43, 1.55
 T15, C15 = math.tan(pi / 12), math.cos(pi / 12)
 
 A = 2.0                             # face of the brick wall, from the middle of the kiln to the middle of a side
@@ -38,32 +44,29 @@ GAP = math.hypot(YC, SHAFT - LOW)   # between the shafts of a pair of wheels
 SLANT = math.atan2(YC, SHAFT - LOW)
 WHEEL = 2.560                       # x of the pairs
 FRAME = 2.425                       # x of the forged portal
-UPRIGHT = 2.2 * (1 + 12 / 288)      # the upright shaft stands this far west of the middle
+RING_Z = 2.372                      # middle of the gallery's floor ring
+RAIL = 2.118                        # radius of its hand rail
 
-RING = 2.2                          # pitch radius of the cam ring
-RING_Z = 2.372                      # middle of its toothed rim
-RAIL = 2.118                        # radius of the wave, where the rollers run
-ROLLER, REST, LIFT = .034, 2.556, .78
-CREST, RISE = math.radians(12), math.radians(54)    # half of the flat top, and how long the wave rises
-CREST_AT = math.radians(270)        # where the crest stands at rest
-
-
-def soft(t):
-    t = min(1, max(0, t))
-    return t * t * (3 - 2 * t)
+# the oven: places in y (north) and z
+CRANK_Y, CRANK_Z, CRANK, DOOR_CRANK = -2.45, .998, .135, .060
+PIVOT_Z, RAM_Z = .30, 1.75          # of the rocking lever; height of the ram
+BEAM_Y, BEAM_Z, BEAM_OUT, BEAM_IN = -1.75, 2.10, .70, 1.34
+PULL = BEAM_Z - CRANK_Z             # length of the pull rod
+DOOR_Y = YC - .66
 
 
-def wave(a):
-    """How far a roller is lifted, 0 to 1, a radians away from the middle of the crest."""
-    a = abs((a + pi) % (2 * pi) - pi)
-    return 1 - soft((a - CREST) / RISE)
-
-
-def rail(a):
-    """Upper face of the rail there: a roller's radius below its axis, square to the slope."""
-    d = .002
-    slope = (wave(a + d) - wave(a - d)) * LIFT / (2 * d * RAIL)
-    return REST + LIFT * wave(a) - ROLLER * math.sqrt(1 + slope * slope)
+def oven(u):
+    """The oven after u of the crank wheel's turn (3 turns of the shaft): angle of the pin, lean of the lever, where the
+    lower and upper end of the pull rod are (y, z), and the tilt of the beam (positive: its inner end is up)."""
+    a = pi - 2 * pi * u
+    lean = math.atan2(CRANK * math.cos(a), CRANK_Z - PIVOT_Z + CRANK * math.sin(a))
+    low = (CRANK_Y + DOOR_CRANK * math.cos(a - pi / 2), CRANK_Z + DOOR_CRANK * math.sin(a - pi / 2))
+    end = lambda g: (BEAM_Y - BEAM_OUT * math.cos(g), BEAM_Z - BEAM_OUT * math.sin(g))
+    g0, g1 = -.5, .5            # the further the inner end is up, the lower the outer one
+    for _ in range(40):
+        g = (g0 + g1) / 2
+        g0, g1 = (g, g1) if math.dist(end(g), low) > PULL else (g0, g)
+    return a, lean, low, end(g), g
 
 
 def polar(r, a, z=0):
@@ -123,3 +126,20 @@ def only(thing, keep):
     shape.to_mesh(thing.data)
     shape.free()
     return thing
+
+
+@contextmanager
+def whole(name, origin, **does):
+    """A moving part that turns about origin, its pieces given in the machine's own places."""
+    with moving(name, origin, **does), placed(tuple(-c for c in origin)):
+        yield
+
+
+def thrift(least=.0055):
+    """At the end of an area's make(): every round edge in one step, and none where it is too small to see."""
+    for thing, _ in kit.parts:
+        for edge in [m for m in thing.modifiers if m.type == "BEVEL"]:
+            if edge.width < least:
+                thing.modifiers.remove(edge)
+            else:
+                edge.segments = 1

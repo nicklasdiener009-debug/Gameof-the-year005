@@ -25,11 +25,11 @@ TAIL = 1.02                     # from the pivot to the box of stones
 ON_ANVIL = 1.070                # lower face of the hammer when it is down
 
 # the striking wheel
-PINS, PIN_R, PIN = 4, .42, .022     # number, their circle, their own radius
+PINS, PIN_R, PIN = 4, .50, .026     # number, their circle, their own radius
 WHEEL_X = .310                  # east of the helve: from the south-west one looks at its pins
-FROM, UNTIL = rad(30), rad(82)      # a pin takes the helve along between these angles
+FROM, UNTIL = rad(25), rad(80)      # a pin takes the helve along between these angles
 SHOE = HIGH + PIN_R * math.sin(FROM) + PIN      # lower face of the lifting shoe when the hammer is down
-START = .40                     # share of a blow that is gone at T 0: the hammer is half up
+START = .52                     # share of a blow that is gone at T 0: the hammer is nearly at the top
 
 
 def spread(y, z, a):

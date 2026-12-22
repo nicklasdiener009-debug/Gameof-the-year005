@@ -16,10 +16,10 @@ def roller(name, x, y, along, sign, half=IN - .010):
     """One driven oak roller with iron tyres. along: a turn whose x is its axis."""
     with moving(name, (x, y, TOP - ROLL), along, spin="x", ratio=sign * 3.0):
         r = ROLL
-        lathe("oak", [(0, -half + .012), (r - .004, -half + .012), (r, -half + .016), (r, half - .016), (r - .004, half - .012), (0, half - .012)], turn=Y90, sides=20, rounds=1)
+        lathe("oak", [(0, -half + .012), (r - .004, -half + .012), (r, -half + .016), (r, half - .016), (r - .004, half - .012), (0, half - .012)], turn=Y90, sides=14, rounds=1)
         for s in (-1, 1):
             p = s * (half - .045)
-            lathe("iron_forged", [(r - .002, p - .014), (r + .0012, p - .012), (r + .0012, p + .012), (r - .002, p + .014)], turn=Y90, sides=20)
+            lathe("iron_forged", [(r - .002, p - .014), (r + .0012, p - .012), (r + .0012, p + .012), (r - .002, p + .014)], turn=Y90, sides=14)
         rod("iron_forged", (-half - .030, 0, 0), (half + .030, 0, 0), .010, 10, edge=0)
 
 
@@ -39,8 +39,6 @@ def bed(name, s):
                 y = .55 + .1 * i
                 plate("bronze", circle(.019, 12), .006, (q * (OUT + .002), y, TOP - ROLL), SIDE, edge=0)
                 nail((q * (OUT + .004), y, TOP - ROLL), (q, 0, 0), .010)
-            for y in (.60, 1.0, 1.40):
-                guard_post(y + .0, (q,))
         fish(b, -1)
         # the band with its two drums
         z = TOP - 2 * ROLL - .0045
@@ -69,15 +67,22 @@ def slide():
         for y in (-2.835, -2.735, -2.635):
             nail((x + s * .018, y, TOP - ROLL), (s, 0, 0), .014)
         plate("iron_forged", [(-.028, -.052), (0, -.066), (.028, -.052), (.028, .052), (0, .066), (-.028, .052)], .006, (x + s * .021, -2.60 + .035, AXLE - .005), SIDE, edge=.0015, rounds=1)
-        # guides, forged from flat iron and rolled at their mouth
-        line = [(s * (.374 - .018 * hearth_smooth(i / 12)), -2.865 + .44 * i / 12, 1.070) for i in range(13)]
-        line = scroll(line[0], (0, -1, 0), (s, 0, 0), .020, .85, 9, .5)[:0:-1] + line
-        sweep("iron_forged", line, rect(.007, .026), edge=0)
-        for y in (-2.80, -2.56):
-            timber("iron_forged", (s * (.376 if y < -2.7 else .366), y, .930), (s * (.376 if y < -2.7 else .366), y, 1.084), .020, .007, 0, edge=.0015)
-            box("iron_forged", (.062, .020, .008), (s * .348, y, .948), edge=0)
-            nail((s * (.380 if y < -2.7 else .370), y, .955), (s, 0, 0), .012)
+    # the chute: two flared cheeks of brass that lead into the striking place
+    for s in (-1, 1):
+        shape = [(s * .355, .930), (s * .390, .930), (s * .385, 1.120), (s * .575, 1.415), (s * .553, 1.430), (s * .357, 1.130)]
+        plate("brass", shape if s > 0 else shape[::-1], .620, (0, -2.800, 0), X90, edge=.003)
+        for y in (-3.09, -2.80, -2.51):
+            timber("iron_forged", (s * .400, y, .905), (s * .400, y, 1.090), .028, .010, 0, edge=.0015)
     timber("iron_forged", (-.31, -2.58, .915), (.31, -2.58, .915), .030, .012, 0, edge=.002)
+
+
+def tray(s):
+    """Where the struck piece leaves the anvil: a shallow brass tray round the first rollers, its lips rolled."""
+    for q in (-1, 1):
+        y = Y + q * .372
+        shape = [(s * .50, .930), (s * 1.46, .930), (s * 1.46, 1.085), (s * .50, 1.085)]
+        plate("brass", shape if s > 0 else shape[::-1], .014, (0, y, 0), X90, edge=.003)
+        sweep("brass", [(s * .50, y, 1.090), (s * 1.47, y, 1.090)], .018, round_=0)
 
 
 def corner(name, s):
@@ -97,6 +102,7 @@ def make():
     slide()
     for s, side in ((-1, "west"), (1, "east")):
         bed(f"to_{side}", s)
+        tray(s)
         corner(f"corner_{side}", s)
         with placed((s * 2.0, 0, 0)):
             with placed((0, -.5, 0), turned(0, 0, pi)):

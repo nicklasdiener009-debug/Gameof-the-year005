@@ -241,3 +241,4 @@ def make():
     gutter()
     chimney()
     jack()
+    thrift()

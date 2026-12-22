@@ -51,44 +51,35 @@ def hoop(s, long=.046, thick=.008, nails=True):
 
 
 def hammer():
-    """The head hangs upright when it is down. Cast body, a steel die in a dovetail below."""
+    """A short head on a forged neck, so that there is air between it and the open anvil. Steel, bright against the tower."""
     low = ON_ANVIL
     with placed((0, Y, 0)):
-        stack("steel", [(.012, low), (0, low + .014), (0, low + .085), (.030, low + .118)], .400, .380, edge=.004)
-        stack("iron_cast", [(.004, low + .112), (.004, low + .150), (0, low + .165), (0, low + .215), (.008, low + .228), (.050, low + .300), (.058, low + .325)], .400, .380, edge=.005)
-        for s in (-1, 1):                        # the key that holds the die in its dovetail
-            key((s * .125, -.186, low + .128), (0, 1, 0), (0, 0, 1), .115, .030, .014)
-        w, d = .270, .256
-        body = stack("iron_cast", [(-.008, low + .322), (0, low + .335), (0, 1.885), (-.010, 1.900), (-.010, 1.925), (-.030, 1.955)], w, d, edge=.006, sharp=12)
-        # a pointed panel sunk into each side
-        high, foot = 1.60, low + .385
-        tools = [plate("iron_cast", [(-.080, foot)] + pointed(.160, high, 9) + [(.080, foot)], .036, (0, q * d / 2, 0), X90, edge=0) for q in (-1, 1)]
-        tools += [plate("iron_cast", [(-.074, foot)] + pointed(.148, high, 9) + [(.074, foot)], .036, (q * w / 2, 0, 0), turned(0, 0, pi / 2) @ X90, edge=0) for q in (-1, 1)]
-        cut(body, *tools)
+        stack("steel", [(.012, low), (0, low + .014), (0, low + .075), (.030, low + .100)], .360, .320, edge=.004)
+        stack("steel", [(.010, low + .095), (0, low + .115), (0, low + .300), (.012, low + .315), (.085, low + .390)], .360, .320, edge=.006)
+        for z in (low + .130, low + .275):
+            plate("brass", rect(.376, .336), .028, (0, 0, z), holes=[rect(.359, .319)], edge=.002)
+        stack("steel", [(.004, low + .385), (0, low + .400), (0, 1.945)], .115, .135, edge=.006)
+        for z in (low + .410, 1.900):
+            stack("brass", [(0, z - .022), (0, z + .022)], .150, .170, edge=.004)
+        with placed((0, -.163, low + .205), X90):        # the guild's gear on the front
+            plate("brass", [(q * math.cos(a), q * math.sin(a)) for i in range(12) for f, q in ((-.3, .045), (-.17, .060), (.17, .060), (.3, .045)) for a in (2 * pi * (i + f) / 12,)], .010, holes=[circle(.012, 10)], edge=.0015)
+        for s in (-1, 1):                        # ears that run on the two curved guides
+            forged([(s * .05, .03, GUIDE_Z), (s * .15, .22, GUIDE_Z), (s * GUIDE_X, GUIDE_Y - .085, GUIDE_Z)], (0, 0, 1), .050, .022, "brass")
+            for q in (-1, 1):
+                box("brass", (.030, .130, .140), (s * GUIDE_X + q * .064, GUIDE_Y, GUIDE_Z), edge=.004)
+            box("brass", (.145, .030, .140), (s * GUIDE_X, GUIDE_Y - .078, GUIDE_Z), edge=.004)
         # the eye round the helve
         for s in (-1, 1):
-            plate("iron_cast", [(-.195, 1.950), (.195, 1.950), (.205, 1.985), (.205, 2.300), (.180, 2.345), (-.180, 2.345), (-.205, 2.300), (-.205, 1.985)], .070, (s * .1235, 0, 0), YZ, edge=.006)
-        stack("iron_cast", [(.010, 1.940), (0, 1.955), (0, 1.992), (.020, 2.020)], .318, .410, edge=.005)
-        stack("iron_cast", [(.012, 2.275), (0, 2.290), (0, 2.362), (.010, 2.378), (.060, 2.392), (.085, 2.420), (.100, 2.424)], .318, .410, edge=.005)
-        lathe("iron_forged", [(.050, 2.420), (.050, 2.434), (.030, 2.442), (.020, 2.458), (.030, 2.474), (.030, 2.490), (.014, 2.520), (0, 2.545)], sides=24)
+            plate("steel", [(-.195, 1.950), (.195, 1.950), (.205, 1.985), (.205, 2.300), (.180, 2.345), (-.180, 2.345), (-.205, 2.300), (-.205, 1.985)], .070, (s * .1235, 0, 0), YZ, edge=.006)
+        stack("steel", [(.010, 1.940), (0, 1.955), (0, 1.992), (.020, 2.020)], .318, .410, edge=.005)
+        stack("steel", [(.012, 2.275), (0, 2.290), (0, 2.362), (.010, 2.378), (.060, 2.392), (.085, 2.420), (.100, 2.424)], .318, .410, edge=.005)
+        lathe("brass", [(.050, 2.420), (.050, 2.434), (.030, 2.442), (.020, 2.458), (.030, 2.474), (.030, 2.490), (.014, 2.520), (0, 2.545)], sides=24)
         for z in (1.972, 2.325):                 # two hoops hold the eye together
-            plate("iron_forged", rect(.346, .438), .034, (0, 0, z), holes=[rect(.317, .409)], edge=.002)
+            plate("brass", rect(.346, .438), .034, (0, 0, z), holes=[rect(.317, .409)], edge=.002)
             for s in (-1, 1):
                 for q in (-.115, .115):
                     rivet((s * .173, q, z), towards((s, 0, 0)), .011)
                 rivet((s * .10, -.219, z), towards((0, -1, 0)), .011)
-        # each cheek: a drawn strap with a pointed leaf up and down, clenched through the eye, and a raised edge
-        for s in (-1, 1):
-            leaf = [(-.030, 2.010), (0, 1.990), (.030, 2.010), (.022, 2.060), (.022, 2.110), (.050, 2.128), (.135, 2.128), (.158, 2.150), (.135, 2.172), (.050, 2.172), (.022, 2.190), (.022, 2.240), (.030, 2.290), (0, 2.310),
-                    (-.030, 2.290), (-.022, 2.240), (-.022, 2.190), (-.050, 2.172), (-.135, 2.172), (-.158, 2.150), (-.135, 2.128), (-.050, 2.128), (-.022, 2.110), (-.022, 2.060)]
-            plate("iron_forged", leaf, .011, (s * .164, 0, 0), YZ, edge=.0025)
-            for q, z in ((0, 2.150), (-.125, 2.150), (.125, 2.150), (0, 2.022), (0, 2.278)):
-                nut((s * .169, q, z), towards((s, 0, 0)), .026 if q or z != 2.150 else .036)
-        # the guild's gear on the front
-        with placed((0, -d / 2 + .018, 1.47), X90):
-            plate("brass", [(q * math.cos(a), q * math.sin(a)) for i in range(12) for f, q in ((-.3, .045), (-.17, .058), (.17, .058), (.3, .045)) for a in (2 * pi * (i + f) / 12,)], .008, (0, 0, .004), holes=[circle(.009, 12)], edge=.0015)
-            tube("brass", (0, 0, .006), (0, 0, .011), .036, .028, 24, .001)
-            nail((0, 0, .008), None, .020)
     # wedges over and under the helve, and the one through its nose
     for s in (-.055, .055):
         key(on(HEAD_S - .215, .098, s), WAY, (1, 0, 0), .17, .030, .036)
@@ -96,6 +87,23 @@ def hammer():
         box("oak_dark", (.176, .395, high), on(HEAD_S, u), turned(S), edge=.004, grain=1)
     box("oak_dark", (.045, .040, .330), on(HEAD_S - .295), towards(OVER), edge=.004)
     box("iron_forged", (.17, .012, .20), on(HEAD_S - .262), towards(OVER), edge=.002)
+
+
+GUIDE_X, GUIDE_Y, GUIDE_Z = .265, .42, 1.74        # of an ear when the hammer is down, from the anvil's middle
+
+
+def guides():
+    """Two bright rods bent round the journals of the helve: the ears of the head run up them."""
+    for s in (-1, 1):
+        x = s * GUIDE_X
+        line = [spread(Y + GUIDE_Y, GUIDE_Z, -.16 + (TOP + .27) * i / 10) for i in range(11)]
+        pts = [V((x, line[0][0], .10)), V((x, line[0][0], line[0][1] - .12))] + [V((x, p, q)) for p, q in line]
+        sweep("oak", pts, rect(.085, .085), round_=0)
+        with placed((x, line[0][0], 0)):
+            stack("stone_cut", [(0, 0), (0, .085), (.014, .105)], .17, .17, edge=.005)
+        box("brass", (.105, .105, .055), tuple(pts[-1]), edge=.008)
+    y = spread(Y + GUIDE_Y, GUIDE_Z, -.16)[0]
+    rod("iron_forged", (-GUIDE_X, y, .80), (GUIDE_X, y, .80), .016, 10, .001)
 
 
 def shoe_stand():
@@ -240,11 +248,10 @@ def striking_wheel():
     """Forged ring with four hardened pins; 0, 0, 0 is the axis of the upper shaft, x along it."""
     outer, inner = PIN_R + .052, PIN_R - .062
     with placed((WHEEL_X, 0, 0), Y90):                   # its z looks east
-        tube("bronze", (0, 0, -.025), (0, 0, .025), outer, inner, 72, .003)
+        tube("brass", (0, 0, -.032), (0, 0, .032), outer, inner, 40, .003)
         for s in (-1, 1):
-            tube("brass", (0, 0, s * .026 - .002), (0, 0, s * .026 + .002), outer - .004, outer - .016, 72, .001)
-            tube("brass", (0, 0, s * .026 - .002), (0, 0, s * .026 + .002), inner + .018, inner + .006, 72, .001)
-        curved_spokes(8, .070, inner + .012, .018, bend=.34, slim=.026, wide=(.046, .080))
+            tube("iron_forged", (0, 0, s * .034 - .002), (0, 0, s * .034 + .002), inner + .020, inner + .006, 40, .001)
+        curved_spokes(4, .070, inner + .012, .036, bend=.20, slim=.050, wide=(.070, .100))
         lathe("iron_forged", [(.044, -.058), (.074, -.058), (.082, -.050), (.082, .050), (.074, .058), (.044, .058), (.044, -.058)], sides=32)
         wedge((0, .058, 0), (0, 0, 1), (0, 1, 0), .140, .022, .013)
         for i in range(24):                      # the scale of a clock: marks between the pins
@@ -254,7 +261,7 @@ def striking_wheel():
     for i in range(PINS):
         a = PIN_0 + 2 * pi * i / PINS
         with placed((WHEEL_X, PIN_R * math.cos(a), PIN_R * math.sin(a)), turned(0, -pi / 2)):
-            lathe("steel", [(0, -.050), (.017, -.050), (.020, -.046), (.020, -.024), (.034, -.024), (.034, .032), (.028, .040), (PIN, .040), (PIN, .134), (PIN - .004, .138), (0, .138)], sides=24)
+            lathe("steel", [(0, -.050), (.017, -.050), (.020, -.046), (.020, -.024), (.034, -.024), (.034, .032), (.028, .040), (PIN, .040), (PIN, .116), (PIN - .004, .120), (0, .120)], sides=24)
             wedge((0, 0, -.040), (1, 0, 0), (0, 0, 1), .060, .012, .006)
 
 
@@ -298,7 +305,7 @@ def grate(top):
         box("iron_forged", (rim, GN - GS, h), (s * (GX - rim / 2), (GN + GS) / 2, z), edge=.003)
     for y in (GS + rim / 2, GN - rim / 2):
         box("iron_forged", (2 * GX - 2 * rim, rim, h), (0, y, z), edge=.003)
-    tube("iron_forged", (0, 0, z - h / 2), (0, 0, z + h / 2), .322, .296, 56, .003)
+    tube("brass", (0, 0, z - h / 2), (0, 0, z + h / 2 + .001), .334, .292, 40, .003)
     many_bars, step = [], .046
     for i in range(-10, 11):
         x = i * step
@@ -322,4 +329,5 @@ def make():
     stone_box()
     helve_stand()
     anvil()
+    guides()
     lighten()

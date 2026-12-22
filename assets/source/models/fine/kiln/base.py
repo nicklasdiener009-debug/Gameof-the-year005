@@ -11,19 +11,19 @@ MOULD = [(0, -.078), (0, -.028), (.016, -.016), (.022, .010), (.033, .023), (.04
          (.070, .001), (.086, .010), (.098, .038), (JAMB - .008, .041), (JAMB, .030), (JAMB, -.060)]
 
 
-def frame_stone(line, tip_=False, mirror=1):
+def frame_stone(line, tip_=False, mirror=1, slim=1.0):
     """One stone of a door frame. line: [(x, z, nx, nz)] points of the opening and the way outwards from there."""
-    rings("stone_cut", [[(mirror * min(x + nx * o, -.002) if tip_ else mirror * (x + nx * o), -d, z + nz * o) for o, d in MOULD] for x, z, nx, nz in line])
+    rings("stone_cut", [[(mirror * min(x + nx * o, -.002) if tip_ else mirror * (x + nx * o), -d, z + nz * o) for o, d in [(o * slim, d) for o, d in MOULD]] for x, z, nx, nz in line])
 
 
-def door_frame():
+def door_frame(HALF=HALF, SPRING=SPRING, slim=1.0):
     gap = .0025
-    cuts = [SILL, 1.13, 1.36, SPRING]
+    cuts = [SILL, 1.13, 1.34, SPRING]
     r = 2 * HALF
     top = math.acos(.5)
     for m in (-1, 1):
         for a, b in zip(cuts, cuts[1:]):
-            frame_stone([(-HALF, a + gap, -1, 0), (-HALF, b - gap, -1, 0)], mirror=m)
+            frame_stone([(-HALF, a + gap, -1, 0), (-HALF, b - gap, -1, 0)], mirror=m, slim=slim)
         n = 5
         for i in range(n):
             turns = [top * (i + q / 2) / n for q in range(3)]
@@ -32,15 +32,15 @@ def door_frame():
             line = [(HALF - r * math.cos(t), SPRING + r * math.sin(t), -math.cos(t), math.sin(t)) for t in turns]
             if i == n - 1:              # the last one ends in the middle, also outside
                 line.append((0, SPRING + r * math.sin(top) + 0, -.001, 1.155))
-            frame_stone(line, tip_=i == n - 1, mirror=m)
+            frame_stone(line, tip_=i == n - 1, mirror=m, slim=slim)
     # a sill with a nose, two stones
     for m in (-1, 1):
         shape = [(-.078, SILL - .075), (.030, SILL - .075), (.052, SILL - .062), (.058, SILL - .035), (.050, SILL - .016), (.020, SILL), (-.078, SILL)]
-        length = HALF + JAMB + .012
+        length = HALF + JAMB * slim + (.012 if slim == 1 else .004)
         rings("stone_cut", [[(m * x, -o, z) for o, z in shape] for x in (.0015, length)], .003)
 
 
-def outside(z, slot):
+def outside(z, slot, HALF=HALF, SPRING=SPRING, JAMB=JAMB):
     """Half the width that the bricks leave free at height z."""
     if z <= SPRING:
         return HALF + JAMB
@@ -52,7 +52,7 @@ def outside(z, slot):
     return max(0, w)
 
 
-def bricks(slot):
+def bricks(slot, door=(HALF, SPRING, JAMB)):
     """The outer skin: each brick on its own, cut to the arch where it meets it."""
     course, long, joint, deep = .0745, .238, .006, .062
     half = A * T15
@@ -60,7 +60,7 @@ def bricks(slot):
     course = (WALL_TOP - SILL) / rows
     for row in range(rows):
         z0, z1 = SILL + row * course + joint / 2, SILL + (row + 1) * course - joint / 2
-        w0, w1 = outside(z0, slot), outside(z1, slot)
+        w0, w1 = outside(z0, slot, *door), outside(z1, slot, *door)
         if min(w0, w1) == 0 and row * course + SILL < SLOT[0] - .1:
             w0 = w1 = max(w0, w1)
         # joints alternate; the last brick at a corner is a half
@@ -88,21 +88,24 @@ def bricks(slot):
 
 
 def wall(k):
-    slot = k in SHUT
+    slot = False
+    wide = k == WIDE
+    half_o, spring_o, slim = (WIDE_HALF, WIDE_SPRING, .75) if wide else (HALF, SPRING, 1.0)
     with placed(turn=side(SIDES[k], A)):
-        door_frame()
-        bricks(slot)
+        door_frame(half_o, spring_o, slim)
+        bricks(slot, (half_o, spring_o, JAMB * slim))
         half = A * T15 - .002
-        door = [(-HALF - .10, SILL - .06)] + [(x, z) for x, z in outward(pointed(2 * HALF, SPRING, 8), .10)] + [(HALF + .10, SILL - .06)]
+        rim = .07 if wide else .10
+        door = [(-half_o - rim, SILL - .06)] + [(x, z) for x, z in outward(pointed(2 * half_o, spring_o, 8), rim)] + [(half_o + rim, SILL - .06)]
         slit = [(-.028, SLOT[0]), (.028, SLOT[0]), (.028, SLOT[1] - .06), (0, SLOT[1] - .015), (-.028, SLOT[1] - .06)]
         box_ = [(-half, SILL - .07), (half, SILL - .07), (half, WALL_TOP + .05), (-half, WALL_TOP + .05)]
-        ring = [box_[0], (-HALF - .10, SILL - .07)] + door[1:-1] + [(HALF + .10, SILL - .07), *box_[1:]]
+        ring = [box_[0], (-half_o - rim, SILL - .07)] + door[1:-1] + [(half_o + rim, SILL - .07), *box_[1:]]
         only(plate("lime", ring, .014, (0, .0135, 0), X90, holes=[slit] if slot else (), edge=0), lambda n, m: n.z > .5)
         # inner skin
         half = 1.88 * T15 - .001
         inner = [(-half, .80), (-HALF, .80), (-HALF, SPRING)] + pointed(2 * HALF, SPRING, 10)[1:-1] + [(HALF, SPRING), (HALF, .80), (half, .80), (half, WALL_TOP), (-half, WALL_TOP)]
         only(plate("brick_fire", ps.flat(inner), .10, (0, A - 1.825, 0), X90, edge=0), lambda n, m: n.z < .5 and abs(m.x) < half - .01)
-        if not slot:                # over the three open doors a fixed leaf, so that the goods pass and the glow stays in
+        if k not in SHUT and not wide:              # over the three open doors a fixed leaf, so that the goods pass and the glow stays in
             half_ = HALF + .03
             leaf = [(-half_, 1.665)] + [q for q in pointed(2 * half_, SPRING, 9) if q[1] > 1.67] + [(half_, 1.665)]
             holes = [[(x + dx, y) for x, y in ps.arch_outline(.085, 1.725, 1.83 + (0 if dx else .11), 1.0, 5)] for dx in (-.15, 0, .15)]
@@ -193,3 +196,4 @@ def make():
         wall(k)
         buttress(CORNERS[k], k in (8, 9))
     cornice()
+    thrift()

@@ -5,7 +5,7 @@ import bpy
 import kit
 
 
-def lighten(small=.10, slight=.0016, keep=()):
+def lighten(small=.30, slight=.004, keep=()):
     bpy.context.view_layer.update()
     for thing, node in kit.parts:
         size = max(thing.dimensions)
