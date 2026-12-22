@@ -7,7 +7,7 @@
 /// The other players as plain shapes until the characters have their bodies here: a trunk, a head
 /// and a nose that shows where they look, in the colour of their team.
 UCLASS()
-class AFFOthers : public AActor
+class FFPLAYER_API AFFOthers : public AActor
 {
 	GENERATED_BODY()
 
