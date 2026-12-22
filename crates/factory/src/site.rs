@@ -4,7 +4,7 @@ use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
     boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
-    Store, Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE,
+    Store, Tank, What, Works, MOST_EXITS, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -95,7 +95,12 @@ pub enum Plan {
     Pin(u32),
     Online(TeamId, bool),
     /// Node and number of the exit.
-    Filter(u32, usize, Filter),
+    Filter {
+        node: u32,
+        exit: usize,
+        filter: Filter,
+        splits: bool,
+    },
     Take(u32, Stack),
     Put(u32, Stack),
 }
@@ -566,7 +571,13 @@ impl Site {
             SiteChange::SetFilter { entity, port, filter } => {
                 let n = self.node(*entity)?;
                 let kind = self.nodes[n].kind;
-                if !matches!(&self.nodes[n].what, What::Junction(j) if !j.filters.is_empty()) {
+                let transport = match kind {
+                    Kind::Junction(id) => content.transport(id).map(|t| t.kind),
+                    Kind::Machine(_) => None,
+                };
+                let splits = transport == Some(TransportKind::Splitter);
+                let sorts = matches!(&self.nodes[n].what, What::Junction(j) if !j.filters.is_empty()) && !splits;
+                if !(splits || sorts) || !matches!(self.nodes[n].what, What::Junction(_)) {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 let at = usize::from(*port);
@@ -575,16 +586,24 @@ impl Site {
                 if !ports.get(at).is_some_and(is_exit) {
                     return Err(Refusal::WrongPort {});
                 }
-                if let Filter::Items { items } = filter {
-                    let most = rules(content, kind) as usize;
-                    if items.iter().any(|i| content.item(*i).is_none()) {
-                        return Err(Refusal::NoSuchThing {});
+                match filter {
+                    Filter::Share { parts } if splits && (1..=MOST_SHARE).contains(parts) => {}
+                    Filter::Anything {} => {}
+                    _ if splits => return Err(Refusal::Invalid {}),
+                    Filter::Share { .. } => return Err(Refusal::Invalid {}),
+                    Filter::Items { items } => {
+                        let most = rules(content, kind) as usize;
+                        if items.iter().any(|i| content.item(*i).is_none()) {
+                            return Err(Refusal::NoSuchThing {});
+                        }
+                        if !(1..=most).contains(&items.len()) || !items.iter().all(|i| is_solid(content, *i)) {
+                            return Err(Refusal::Invalid {});
+                        }
                     }
-                    if !(1..=most).contains(&items.len()) || !items.iter().all(|i| is_solid(content, *i)) {
-                        return Err(Refusal::Invalid {});
-                    }
+                    _ => {}
                 }
-                Ok(Plan::Filter(n, ports[..at].iter().filter(|p| is_exit(p)).count(), filter.clone()))
+                let exit = ports[..at].iter().filter(|p| is_exit(p)).count();
+                Ok(Plan::Filter { node: n, exit, filter: filter.clone(), splits })
             }
             SiteChange::Take { entity, item, amount } => {
                 let n = self.node(*entity)?;
@@ -730,9 +749,17 @@ impl Site {
                 }
                 vec![]
             }
-            Plan::Filter(n, exit, filter) => {
+            Plan::Filter { node: n, exit, filter, splits } => {
                 if let What::Junction(j) = &mut self.nodes[n].what {
+                    if j.filters.is_empty() {
+                        j.filters = vec![Filter::Anything {}; usize::from(j.exits)];
+                    }
                     j.filters[exit] = filter;
+                    // A new round, and a splitter without shares is a plain one again.
+                    j.given = [0; MOST_EXITS];
+                    if splits && !j.has_shares() {
+                        j.filters.clear();
+                    }
                 }
                 self.floor.clock.call(n, next);
                 vec![]

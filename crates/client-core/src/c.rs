@@ -817,6 +817,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 }
                 4 => Filter::Unnamed {},
                 5 => Filter::Overflow {},
+                6 => Filter::Share { parts: w.amount.try_into().ok()? },
                 _ => return None,
             };
             let PortRef { entity, port } = port(&w.from)?;
@@ -837,6 +838,8 @@ struct Settings {
 fn named(filter: &Filter) -> Vec<i32> {
     match filter {
         Filter::Items { items } => items.iter().map(|i| i.0.into()).collect(),
+        // Not an item: how many of each round.
+        Filter::Share { parts } => vec![(*parts).into()],
         _ => vec![],
     }
 }

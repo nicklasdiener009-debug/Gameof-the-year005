@@ -51,6 +51,7 @@ struct Node {
     served: Vec<i64>,
     held: Vec<Option<ItemId>>,
     filters: Vec<Filter>,
+    given: Vec<u8>,
     /// Percent of power, and whether anybody draws power; without a network `None`.
     net: Option<(u8, bool)>,
     team: TeamId,
@@ -491,6 +492,13 @@ impl Slow {
                 let soon: Vec<usize> = open.iter().copied().filter(|o| self.free_within(outs[*o], gap)).collect();
                 if let Some(o) = Self::exit(n, item, &open, &soon) {
                     self.pop(ins[i]);
+                    if n.filters.iter().any(|f| matches!(f, Filter::Share { .. })) {
+                        n.given.resize(outs.len(), 0);
+                        if n.given[o] >= Self::share(n, o) {
+                            n.given = vec![0; outs.len()];
+                        }
+                        n.given[o] += 1;
+                    }
                     n.held[o] = Some(item);
                     n.served[o] = self.now as i64;
                     n.turn_in = if first { 0 } else { (i + 1) % ins.len() };
@@ -629,6 +637,10 @@ impl Slow {
         if n.filters.is_empty() {
             return longest(&|_| true);
         }
+        if n.filters.iter().any(|f| matches!(f, Filter::Share { .. })) {
+            let done = |o: usize| n.given.get(o).copied().unwrap_or(0) >= Self::share(n, o);
+            return longest(&|o| !done(o)).or_else(|| longest(&|_| true));
+        }
         let names = |o: usize| matches!(&n.filters[o], Filter::Items { items } if items.contains(&item));
         let named = (0..n.filters.len()).any(names);
         longest(&|o| match n.filters[o] {
@@ -637,6 +649,13 @@ impl Slow {
             _ => n.filters[o] == Filter::Anything {},
         })
         .or(longest(&|o| n.filters[o] == Filter::Overflow {}))
+    }
+
+    fn share(n: &Node, exit: usize) -> u8 {
+        match n.filters.get(exit) {
+            Some(Filter::Share { parts }) => *parts,
+            _ => 1,
+        }
     }
 
     fn room(&self, n: &Node, item: ItemId) -> u32 {
@@ -840,6 +859,10 @@ impl Slow {
                 let Some(t) = self.nodes.get(entity).and_then(|n| c.transport(n.transport?)) else { return false };
                 let exit = t.ports.get(usize::from(*port)).is_some_and(|p| p.flow == Flow::Out);
                 let fits = match filter {
+                    Filter::Share { parts } => {
+                        return t.kind == TransportKind::Splitter && exit && (1..=8).contains(parts)
+                    }
+                    Filter::Anything {} if t.kind == TransportKind::Splitter => return exit,
                     Filter::Items { items } => {
                         let known = |i: &ItemId| c.item(*i).is_some_and(|i| i.form == Form::Solid);
                         !items.is_empty() && items.len() <= t.rules_per_exit as usize && items.iter().all(known)
@@ -1034,7 +1057,12 @@ impl Slow {
             SiteChange::SetFilter { entity, port, filter } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 let t = self.content.transport(n.transport.unwrap()).unwrap();
+                n.filters.resize(outs(t).count(), Filter::Anything {});
                 n.filters[outs(t).position(|p| p == port).unwrap()] = filter;
+                n.given.clear();
+                if t.kind == TransportKind::Splitter && n.filters.iter().all(|f| *f == Filter::Anything {}) {
+                    n.filters.clear();
+                }
             }
             SiteChange::Online { team, online: true } => drop(self.online.insert(team)),
             SiteChange::Online { team, online: false } => drop(self.online.remove(&team)),

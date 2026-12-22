@@ -18,6 +18,9 @@ pub const MOST_SPEED: u32 = 250;
 pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
 
 /// No junction can have more.
+/// The largest share an exit of a splitter can have.
+pub const MOST_SHARE: u8 = 8;
+
 pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
 pub const NONE: u32 = u32::MAX;
@@ -342,8 +345,10 @@ pub struct Junction {
     /// An item for each exit that waits for room on its belt. So a slow belt always finds
     /// its next item, also when goods come in seldom.
     pub held: [Option<ItemId>; MOST_EXITS],
-    /// Of each exit of a sorter; others have none.
+    /// Of each exit of a sorter, and of a splitter with shares; others have none.
     pub filters: Vec<Filter>,
+    /// With shares: what each exit has got in this round.
+    pub given: [u8; MOST_EXITS],
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -716,12 +721,25 @@ impl Junction {
             order: std::array::from_fn(|i| i as u8),
             held: [None; MOST_EXITS],
             filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+            given: [0; MOST_EXITS],
         }
     }
 
     /// All exits, first the one that has got nothing for the longest time.
     pub fn order(&self) -> &[u8] {
         &self.order[..usize::from(self.exits)]
+    }
+
+    pub fn has_shares(&self) -> bool {
+        self.filters.iter().any(|f| matches!(f, Filter::Share { .. }))
+    }
+
+    /// How many items this exit gets in each round.
+    pub fn share(&self, exit: usize) -> u8 {
+        match self.filters.get(exit) {
+            Some(Filter::Share { parts }) => *parts,
+            _ => 1,
+        }
     }
 
     /// The first exit in `order` that is `open` and lets this item through. Those that are
@@ -734,12 +752,18 @@ impl Junction {
             let good = self.exits == 1 || soon(first);
             return if good { Some(first) } else { all.find(|o| soon(*o)).or(Some(first)) };
         }
+        if self.has_shares() {
+            // One that still has something to get in this round; if none that is open has,
+            // the next round begins.
+            let rank = |o: &usize| (self.given[*o] >= self.share(*o), !soon(*o));
+            return self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o)).min_by_key(rank);
+        }
         let names = |f: &Filter| matches!(f, Filter::Items { items } if items.contains(&item));
         let named = self.filters.iter().any(names);
         let mut best = None;
         for o in self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o)) {
             let fits = match self.filters.get(o) {
-                None | Some(Filter::Anything {} | Filter::Overflow {}) => true,
+                None | Some(Filter::Anything {} | Filter::Overflow {} | Filter::Share { .. }) => true,
                 Some(Filter::Nothing {}) => false,
                 Some(f @ Filter::Items { .. }) => names(f),
                 Some(Filter::Unnamed {}) => !named,
@@ -782,6 +806,12 @@ impl Junction {
             let Some(item) = from.first() else { continue };
             let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
             floor.take(entrance);
+            if self.has_shares() {
+                if self.given[o] >= self.share(o) {
+                    self.given = [0; MOST_EXITS];
+                }
+                self.given[o] += 1;
+            }
             if floor.is_free(outs[o]) {
                 floor.put(outs[o], item);
             } else {

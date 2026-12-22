@@ -424,6 +424,37 @@ fn splitters_and_mergers_take_turns() {
 }
 
 #[test]
+fn a_splitter_shares_out_exactly() {
+    let mut l = Lab::new();
+    for chest in [1, 2, 3] {
+        l.machine(chest, "chest");
+    }
+    l.junction(10, "splitter").unwrap();
+    l.put(1, "plank", 80).unwrap();
+    l.belt(20, (1, 1), (10, 0), 1).unwrap();
+    l.belt(21, (10, 1), (2, 0), 1).unwrap();
+    l.belt(22, (10, 2), (3, 0), 1).unwrap();
+    let entity = EntityId(10);
+    let share = |port, filter| SiteChange::SetFilter { entity, port, filter };
+    l.change(share(1, Filter::Share { parts: 3 }));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters.len(), 3);
+    l.run(40 * l.gap());
+    // Saved and read back in the middle of a round, it goes on alike.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    l.run(80 * l.gap());
+    assert_eq!([2, 3].map(|e| l.count(e, "plank")), [60, 20]);
+    // Without shares it is a plain splitter again.
+    l.change(share(1, Filter::Anything {}));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters, vec![]);
+}
+
+#[test]
 fn a_priority_merger_serves_its_first_entrance_first() {
     let mut l = Lab::new();
     for chest in [1, 2, 3] {
