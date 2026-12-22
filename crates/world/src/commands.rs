@@ -293,6 +293,7 @@ impl World {
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
             TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
+            TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
             _ => return Err(Refusal::NotPossibleHere {}),
         };
         self.factory.check(&content, site, &change)?;

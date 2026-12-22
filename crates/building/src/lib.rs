@@ -153,6 +153,10 @@ fn fits(kind: &Transport, from: &Port, to: &Port) -> Result<(), Refusal> {
             let belts = from.kind == PortKind::Belt && to.kind == PortKind::Belt;
             belts && from.flow == Flow::Out && to.flow == Flow::In
         }
+        TransportKind::Pipe => {
+            let pipes = from.kind == PortKind::Pipe && to.kind == PortKind::Pipe;
+            pipes && from.flow == Flow::Out && to.flow == Flow::In
+        }
         // A shaft turns both ends, so its direction doesn't matter.
         TransportKind::Shaft => from.kind == PortKind::Shaft && to.kind == PortKind::Shaft,
         _ => return Err(Refusal::NotPossibleHere {}),
