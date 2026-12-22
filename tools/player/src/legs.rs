@@ -1,7 +1,7 @@
 //! Walking to a place with nothing but the keys a person has.
 
 use ff_api::{Axis, PlayerCommand};
-use ff_client_core::Client;
+use ff_base::Pos;
 use std::time::Duration;
 
 /// No nearer after this long means that something is in the way.
@@ -27,25 +27,18 @@ impl Legs {
         self.goal.is_none()
     }
 
-    pub fn step(&mut self, client: &mut Client, passed: Duration) {
-        let me = client.me();
-        let still = PlayerCommand::Move {
-            right: Axis::new(0),
-            forward: Axis::new(0),
-            turn: me.turn,
-            jump: false,
-            sprint: false,
-        };
+    /// The keys to hold now, for somebody who stands at `pos` and looks towards `turn`.
+    pub fn step(&mut self, pos: Pos, turn: u16, on_ground: bool, passed: Duration) -> PlayerCommand {
+        let still =
+            PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(0), turn, jump: false, sprint: false };
         let Some(([x, z], near)) = self.goal else {
-            client.send(still);
-            return;
+            return still;
         };
-        let (dx, dz) = (x - f64::from(me.pos.x), z - f64::from(me.pos.z));
+        let (dx, dz) = (x - f64::from(pos.x), z - f64::from(pos.z));
         let far = dx.hypot(dz);
         if far <= near {
             *self = Self::default();
-            client.send(still);
-            return;
+            return still;
         }
         if far < self.nearest - 100.0 {
             (self.nearest, self.lost, self.tries) = (far, Duration::ZERO, 0);
@@ -67,7 +60,7 @@ impl Legs {
         };
         self.around = self.around.saturating_sub(passed);
         let turn = (straight + side).rem_euclid(65536.0) as u16;
-        let jump = !self.around.is_zero() && me.on_ground;
-        client.send(PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn, jump, sprint: true });
+        let jump = !self.around.is_zero() && on_ground;
+        PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn, jump, sprint: true }
     }
 }

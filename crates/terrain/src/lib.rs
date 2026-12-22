@@ -1,9 +1,11 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
 
+mod blocks;
 mod land;
 mod pack;
 mod test_map;
 
+pub use blocks::{Block, Blocks, Spot};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 
@@ -76,6 +78,11 @@ impl Map {
         &self.pack.places
     }
 
+    /// Buildings that stand from the start, and the spots in them.
+    pub fn blocks(&self) -> &Blocks {
+        &self.pack.blocks
+    }
+
     pub fn sites(&self) -> u16 {
         self.pack.sites.len() as u16
     }
@@ -97,6 +104,14 @@ impl Map {
 
     pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {
         (0u16..).map(DepositId).zip(&self.deposits)
+    }
+
+    /// Does a water wheel that fills this space turn? The water in its middle reaches above
+    /// its floor, and its axle stays dry.
+    pub fn turns_a_wheel(&self, space: &Box3) -> bool {
+        let half = |low: i32, high: i32| low + (high - low) / 2;
+        let water = self.pack.land.water(half(space.low.x, space.high.x), half(space.low.z, space.high.z));
+        water.is_some_and(|w| space.low.y < w && w < half(space.low.y, space.high.y))
     }
 
     /// How many teams can begin here.
@@ -125,9 +140,10 @@ impl Ground for Map {
     }
 }
 
-/// Trees and rocks.
+/// Trees and rocks, then buildings that stand from the start.
 impl Solids for Map {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.land.solids(area, each);
+        self.pack.blocks.solids(area, each);
     }
 }

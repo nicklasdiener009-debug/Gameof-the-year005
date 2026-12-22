@@ -366,7 +366,7 @@ impl Link {
         for (i, t) in c.transports.iter().enumerate() {
             use TransportKind::*;
             match t.kind {
-                Splitter | Merger | Sorter | Gearbox => {
+                Splitter | Merger | Sorter | Gearbox | PipeCross => {
                     block(BuildKind::Junction { id: ff_content::TransportId(i as u16) }, t.stage, &t.build_cost);
                 }
                 _ => {}
@@ -473,7 +473,9 @@ impl Running {
                 }
                 d
             }
-            Ghost::Mark { entities } => {
+            // Nobody can take one in the hand in this client; it only says that it is one.
+            Ghost::Section { .. } => vdict! { "kind" => "section" },
+            Ghost::Mark { entities, .. } => {
                 let list: Vec<i64> = entities.iter().map(|e| i64::from(e.0)).collect();
                 vdict! { "kind" => "mark", "entities" => &PackedInt64Array::from(list) }
             }

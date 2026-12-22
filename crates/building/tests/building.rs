@@ -239,6 +239,7 @@ fn belts_have_the_right_length_cost_and_ends() {
     assert_eq!(s.line("belt_1", into, out(2), &[]), wrong);
     assert_eq!(s.line("belt_1", out(0), into, &[]), wrong);
     assert_eq!(s.line("shaft_1", out(2), into, &[]), wrong);
+    assert_eq!(s.line("pipe_1", out(2), into, &[]), wrong);
     assert_eq!(s.line("belt_1", out(9), into, &[]), wrong);
     assert_eq!(s.line("belt_1", out(2), s.port(b, PortKind::Shaft, Flow::In), &[]), wrong);
     // Nonsense.
@@ -252,7 +253,7 @@ fn belts_have_the_right_length_cost_and_ends() {
             assert_eq!(s.line("belt_1", out(2), into, &[p]), Err(Refusal::NotPossibleHere {}));
         }
     }
-    for id in ["pipe_1", "cart", "splitter"] {
+    for id in ["cart", "splitter"] {
         assert_eq!(s.line(id, out(2), into, &[]), Err(Refusal::NotPossibleHere {}));
     }
     // Something in the way, and the land.
@@ -445,6 +446,118 @@ fn bodies_meet_only_the_solid_parts() {
     assert_eq!(s.b.solid(EntityId(2)).unwrap().high, Pos::new(2000, 4000, 2000));
 }
 
+/// A pipe runs from an exit to an entrance, and to and from a cross either way.
+#[test]
+fn a_pipe_cross_joins_pipes_either_way() {
+    let mut s = Site::new();
+    let cross = junction(&s.c, "pipe_cross");
+    let a = s.put(cross.clone(), 0, 0, 0, 0);
+    let b = s.put(cross, 0, 0, 10_000, 0);
+    let vat = s.put(machine(&s.c, "boiling_vat"), 0, 0, 30_000, 0);
+    let port = |entity, port| PortRef { entity, port };
+    let length = |s: &Site, from, to| s.line("pipe_1", from, to, &[]).map(|p| p.length_mm);
+    assert_eq!(length(&s, port(a, 2), port(b, 0)), Ok(8000));
+    assert_eq!(length(&s, port(b, 0), port(a, 2)), Ok(8000));
+    let (into, out) = (s.port(vat, PortKind::Pipe, Flow::In), s.port(vat, PortKind::Pipe, Flow::Out));
+    let wrong = Some(Refusal::WrongPort {});
+    assert_ne!(length(&s, port(b, 2), into).err(), wrong);
+    assert_eq!(length(&s, into, port(b, 2)).err(), wrong);
+    assert_ne!(length(&s, out, port(b, 2)).err(), wrong);
+    assert_eq!(length(&s, port(b, 2), out).err(), wrong);
+    assert_eq!(s.line("belt_1", port(a, 2), port(b, 0), &[]).err(), wrong);
+}
+
+/// The walls stand on the edges of a square of 4 m, as thick as they are.
+#[test]
+fn walls_meet_at_corners() {
+    let mut s = Site::new();
+    let [wall, door, bench] = [structure(&s.c, "timber_wall"), structure(&s.c, "timber_door"), machine(&s.c, "chest")];
+    s.put(wall.clone(), 0, 0, 2000, 0);
+    s.put(wall.clone(), 2000, 0, 0, 1);
+    s.put(door.clone(), 0, 0, -2000, 0);
+    s.put(door.clone(), -2000, 0, 0, 1);
+    let may = |kind: &BuildKind, x, z, turn| s.plan(kind, Pos::new(x, 0, z), turn).map(|_| ());
+    let no = Err(Refusal::Blocked {});
+    // Another room beside it, and a wall that ends in the middle of one.
+    assert_eq!((may(&wall, 4000, 2000, 0), may(&wall, 0, 4000, 1)), (Ok(()), Ok(())));
+    // Deeper than half the thickness (20 cm), crosswise, or twice the same: no.
+    assert_eq!(
+        (may(&wall, 0, 3999, 1), may(&wall, 0, 2000, 1), may(&wall, 0, 2000, 0)),
+        (no.clone(), no.clone(), no.clone())
+    );
+    // A gable stands on the edge of a roof, and a roof fits in after its gable.
+    for (roof, gable) in [("shingle_roof", "timber_gable_half"), ("tile_ridge", "stone_gable")] {
+        let mut s = Site::new();
+        let (roof, gable) = (structure(&s.c, roof), structure(&s.c, gable));
+        s.put(gable.clone(), 2000, 0, 0, 1);
+        s.put(roof, 0, 0, 0, 0);
+        s.put(gable.clone(), -2000, 0, 0, 1);
+        assert_eq!(s.plan(&gable, Pos::new(-1899, 0, 0), 1).map(|_| ()), Err(Refusal::Blocked {}));
+    }
+    // Nothing stands in a doorway, whichever comes first, and no post inside a thick wall.
+    let [post, thick] = [structure(&s.c, "timber_post"), structure(&s.c, "bastion_wall")];
+    assert_eq!(may(&post, 0, -2200, 0), no);
+    assert_eq!(may(&post, 0, -2500, 0), Ok(()), "before it");
+    let mut t = Site::new();
+    t.put(post.clone(), 0, 0, 200, 0);
+    t.put(thick, 20_000, 0, 0, 0);
+    let on = |kind: &BuildKind, x, z| t.plan(kind, Pos::new(x, 0, z), 0).map(|_| ());
+    assert_eq!((on(&door, 0, 0), on(&door, 0, 500)), (no.clone(), no.clone()));
+    assert_eq!(
+        (on(&post, 20_000, 0), on(&post, 20_000, 1000), on(&post, 20_000, 799)),
+        (no.clone(), Ok(()), no.clone())
+    );
+    // What is not a wall touches at most.
+    let half = s.c.machine(s.c.find_machine("chest").unwrap()).unwrap().size.x / 2;
+    assert_eq!((may(&bench, 1900 - half, 0, 0), may(&bench, 1901 - half, 0, 0)), (Ok(()), no));
+}
+
+#[test]
+fn doors_open_and_shut() {
+    let mut s = Site::new();
+    let (door, wall) = (structure(&s.c, "timber_door"), structure(&s.c, "timber_wall"));
+    let (door, wall) = (s.put(door, 0, 0, 0, 1), s.put(wall, 0, 0, 9000, 0));
+    let person = |x, z| Box3::standing(Pos::new(x, 0, z), Pos::new(600, 1800, 600), 0);
+    let middle = person(0, 0);
+    let old = s.bytes();
+    assert_eq!((s.b.shut(door), s.b.shut(wall), s.b.shut(EntityId(99))), (Some(false), None, None));
+    assert_eq!(s.b.may_set_door(EntityId(99), true, &[]), Err(Refusal::NoSuchThing {}));
+    assert_eq!(s.b.may_set_door(wall, true, &[]), Err(Refusal::NotPossibleHere {}));
+    // The leaf is 10 cm thick, turned with the door. Touching it is not being in it.
+    for (x, z, free) in [(0, 0, false), (349, 0, false), (350, 0, true), (-350, 0, true), (0, 300, false)] {
+        let may = s.b.may_set_door(door, true, &[person(9000, 0), person(x, z)]);
+        assert_eq!(may, if free { Ok(true) } else { Err(Refusal::Blocked {}) }, "{x} {z}");
+    }
+    assert_eq!(s.b.may_set_door(door, false, &[middle]), Ok(false), "it is open already");
+    assert!(boxes(&s.b, &middle).is_empty());
+
+    assert!(s.b.set_door(door, true) && !s.b.set_door(door, true) && !s.b.set_door(wall, true));
+    assert_eq!(boxes(&s.b, &middle), [Box3 { low: Pos::new(-50, 0, -600), high: Pos::new(50, 2500, 600) }]);
+    assert_eq!((s.b.may_set_door(door, true, &[]), s.b.may_set_door(door, false, &[])), (Ok(false), Ok(true)));
+    let shut = s.bytes();
+    s.b = read(&s.c, &shut).unwrap();
+    assert_eq!((s.b.shut(door), s.bytes()), (Some(true), shut));
+    assert_eq!(boxes(&s.b, &middle).len(), 1);
+    // Opened again it is saved exactly as doors were before they could move.
+    s.b.set_door(door, false);
+    assert!(boxes(&s.b, &middle).is_empty() && s.bytes() == old);
+}
+
+#[test]
+fn a_door_does_not_shut_on_a_belt() {
+    let (mut s, from, to) = two_splitters();
+    let kind = structure(&s.c, "timber_door");
+    let door = s.put(kind, 0, 0, 10_000, 0);
+    let belt = s.line("belt_1", from, to, &[]).unwrap();
+    let belt = s.commit(belt);
+    assert_eq!(s.b.may_set_door(door, true, &[]), Err(Refusal::Blocked {}));
+    s.b.remove(&s.c, belt).unwrap();
+    assert_eq!(s.b.may_set_door(door, true, &[]), Ok(true));
+    // And no belt goes through a shut one.
+    s.b.set_door(door, true);
+    assert_eq!(s.line("belt_1", from, to, &[]).map(|_| ()), Err(Refusal::Blocked {}));
+}
+
 #[test]
 fn lines_stay_in_one_site_and_team() {
     let mut s = Site::new();
@@ -476,10 +589,10 @@ fn way(s: &Site, from: PortRef, to: PortRef) -> Vec<Pos> {
 }
 
 fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
-    let all = ["splitter", "merger", "gearbox_1"];
+    let all = ["splitter", "merger", "gearbox_1", "pipe_cross"];
     match rng.below(4) {
         0 => BuildKind::Machine { id: ff_content::MachineId(rng.below(c.machines.len() as u64) as u16) },
-        1 => junction(c, all[rng.below(3) as usize]),
+        1 => junction(c, all[rng.below(4) as usize]),
         _ => BuildKind::Structure { id: ff_content::StructureId(rng.below(c.structures.len() as u64) as u16) },
     }
 }
@@ -501,6 +614,9 @@ fn random_site(seed: u64, tries: u32) -> Site {
         let turn = rng.below(4) as u8;
         if let Ok(plan) = s.b.plan_block(&s.c, &ground, &[], US, HERE, &kind, pos, turn) {
             last = s.commit(plan);
+            if i % 2 == 0 && s.b.may_set_door(last, true, &[]) == Ok(true) {
+                s.b.set_door(last, true);
+            }
         }
         let newest = u64::from(s.next);
         let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(newest) as u32 + 1), port: rng.below(4) as u8 };
@@ -520,14 +636,25 @@ fn random_site(seed: u64, tries: u32) -> Site {
     s
 }
 
+fn is_structure(shape: &Shape) -> bool {
+    matches!(shape, Shape::Block { kind: BuildKind::Structure { .. }, .. })
+}
+
 #[test]
 fn random_building_never_overlaps_and_the_grid_misses_nothing() {
     let s = random_site(5, 3000);
-    let solid: Vec<Box3> = s.b.all().filter_map(|(e, _)| s.b.solid(e)).collect();
+    let blocks: Vec<(Box3, bool)> =
+        s.b.all().filter_map(|(e, b)| Some((s.b.solid(e)?, is_structure(&b.shape)))).collect();
+    let solid: Vec<Box3> = blocks.iter().map(|(b, _)| *b).collect();
     let lines = s.b.all().filter(|(_, b)| matches!(b.shape, Shape::Line { .. })).count();
     assert!(solid.len() > 250 && lines > 20, "{} blocks, {lines} lines", solid.len());
-    for (i, a) in solid.iter().enumerate() {
-        assert!(solid[..i].iter().all(|b| !a.overlaps(b)), "{a:?}");
+    // Only structures reach into each other, and no deeper than half of the thickest wall.
+    let deep = |a: &Box3, b: &Box3| {
+        (a.high.x.min(b.high.x) - a.low.x.max(b.low.x)).min(a.high.z.min(b.high.z) - a.low.z.max(b.low.z))
+    };
+    for (i, (a, structure)) in blocks.iter().enumerate() {
+        let fine = |(b, other): &(Box3, bool)| !a.overlaps(b) || (*structure && *other && deep(a, b) <= 1000);
+        assert!(blocks[..i].iter().all(fine), "{a:?}");
     }
     // No line goes through anything solid, whichever of the two came first. Through a doorway
     // or under a roof it may.
@@ -620,6 +747,9 @@ fn use_it(c: &Content, mut b: Building) {
             b.port(c, PortRef { entity, port });
         }
         b.distance(c, entity, Pos::new(i32::MAX, i32::MIN, 0)).unwrap();
+        if let Ok(moves) = b.may_set_door(entity, true, &[]) {
+            assert_eq!(b.set_door(entity, true), moves);
+        }
         for kind in ["belt_1", "lift_1", "shaft_1"].map(|k| c.find_transport(k).unwrap()) {
             let _ = b.plan_line(c, &FLAT, US, kind, end, PortRef { entity, port: 0 }, &[]);
         }
@@ -633,9 +763,10 @@ fn use_it(c: &Content, mut b: Building) {
 
 #[test]
 fn damaged_bytes_never_panic() {
-    let s = random_site(9, 90);
+    let s = random_site(10, 90);
     let whole = s.bytes();
     assert!(s.b.all().any(|(_, b)| matches!(b.shape, Shape::Line { .. })));
+    assert!(s.b.all().any(|(e, _)| s.b.shut(e) == Some(true)));
     for n in 0..whole.len() {
         assert!(read(&s.c, &whole[..n]).is_err());
     }
@@ -665,4 +796,18 @@ fn damaged_bytes_never_panic() {
             use_it(&s.c, b);
         }
     }
+}
+
+/// A ladder is solid like any piece, and the walk hears that it is one.
+#[test]
+fn a_ladder_is_named_as_one() {
+    let mut s = Site::new();
+    let ladder = structure(&s.c, "timber_ladder");
+    let wall = structure(&s.c, "timber_wall");
+    s.put(wall, 0, 0, 0, 0);
+    let entity = s.put(ladder, 0, 0, -200, 0);
+    let all = Box3 { low: Pos::new(-10_000, 0, -10_000), high: Pos::new(10_000, 10_000, 10_000) };
+    let mut found = vec![];
+    ff_api::Solids::ladders(&s.b, &all, &mut |b| found.push(*b));
+    assert_eq!(found, [s.b.solid(entity).unwrap()]);
 }

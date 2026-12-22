@@ -21,7 +21,7 @@ impl Line {
         let mut l = Self { f: Factory::new(&c, 1), c };
         for (e, name) in [(1, "chest"), (3, "hearth"), (5, "chest"), (6, "water_wheel")] {
             let kind = l.c.find_machine(name).unwrap();
-            l.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None });
+            l.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None, team: TeamId(0) });
         }
         let kind = l.c.find_transport("belt_1").unwrap();
         let gap = l.c.transport(kind).unwrap().gap_ticks;
@@ -62,7 +62,7 @@ fn a_machine_says_why_it_stands_still() {
     let entity = EntityId(3);
     assert_eq!(l.state(), State::NoRecipe);
     l.change(SiteChange::SetRecipe { entity, recipe: l.c.find_recipe("iron_bar") });
-    assert_eq!(l.state(), State::NoPower);
+    assert_eq!(l.state(), State::NotConnected);
     l.shaft();
     // Shafts are joined at the start of the next tick.
     l.f.tick(&l.c);

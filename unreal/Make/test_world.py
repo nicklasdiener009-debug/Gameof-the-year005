@@ -38,6 +38,15 @@ class World(unittest.TestCase):
         self.assertIn("LIGHT[60]", code)
         self.assertEqual(shaders.linear("#FFFFFF"), [1.0, 1.0, 1.0])
 
+    def test_the_things_at_the_start_stay_at_the_yard(self):
+        """FFCover.h writes the team start down once more; moving the yard must move it too."""
+        root = Path(__file__).resolve().parents[2]
+        yard = json.loads((root / "world" / "shaped.json").read_text())["yard"]
+        cover = (root / "unreal" / "Source" / "FFWorld" / "Public" / "FFCover.h").read_text()
+        for name, key in (("StartNorth", "z"), ("StartEast", "x")):
+            found = float(re.search(name + r"\s*=\s*([\d.]+)", cover).group(1))
+            self.assertLess(abs(found - yard[key]), 25, name)
+
     def test_growth_knows_every_plant(self):
         code = shaders.read("growth", ORDER)[0]
         self.assertIn(f"MANY[{12 * len(plan.PLANTS)}]", code)
@@ -111,9 +120,31 @@ class World(unittest.TestCase):
             self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
 
     def test_every_ore_has_its_look(self):
-        looks = set(re.findall(r'^\t\t\{"(\w+)", \{', (UNREAL / "Source/FFWorld/Public/FFOre.h").read_text("utf-8"), re.M))
+        looks = set(re.findall(r'^\t\t\{"(\w+)", \{\{', (UNREAL / "Source/FFWorld/Public/FFOre.h").read_text("utf-8"), re.M))
         dug = {ore for file in (UNREAL.parent / "content/data/machines").glob("*.json") for one in json.loads(file.read_text("utf-8")) for ore in one.get("extracts", [])}
-        self.assertEqual({ore for ore in dug if ore.endswith("_vein")}, looks)
+        self.assertEqual({ore for ore in dug if not ore.endswith("_grove")}, looks)
+
+    def test_the_game_reads_the_abbeys_buildings(self):
+        sys.path.insert(0, str(UNREAL.parent / "world"))
+        import abbey_blocks
+        plan_ = json.loads((UNREAL.parent / "docs/plan/world-art/map/expedition.json").read_text("utf-8"))
+        data, blocks, spots = abbey_blocks.build(plan_, lambda x, z: 40.0, 20.0, -480)
+        look = (UNREAL / "Source/FFWorld/Private/FFBlocks.cpp").read_text("utf-8")
+        import land_numbers
+        found = {kind: (timber == "true", tuple(float(v.rstrip("f")) for v in tint.split(", ")))
+                 for kind, timber, tint in re.findall(r'\{TEXT\("(\w+)"\), (true|false), FVector3f\(([^)]+)\)', look)}
+        self.assertEqual(found, land_numbers.BOXES)
+        self.assertEqual(set(found), set(abbey_blocks.KINDS))
+        with tempfile.TemporaryDirectory() as folder:
+            program, file = Path(folder) / "blocks", Path(folder) / "abbey.ffblocks"
+            file.write_bytes(data)
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", f"-I{UNREAL / 'Source/FFWorld/Public'}",
+                            str(UNREAL / "Tests/blocks.cpp"), "-o", str(program)], check=True)
+            sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+            import blocks as reader
+            again, places = reader.read(data)
+            self.assertEqual((len(again), len(places)), (len(blocks), len(spots)))
+            subprocess.run([str(program), str(file), *map(str, (len(abbey_blocks.KINDS), len(blocks), len(spots)))], check=True)
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
     def test_the_game_reads_all_things(self):

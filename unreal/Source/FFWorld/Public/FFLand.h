@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "FFGrowth.h"
 #include "FFTileShape.h"
+#include "HAL/IConsoleManager.h"
 #include "FFLand.generated.h"
 
 struct FfFrame;
@@ -45,6 +46,7 @@ private:
 	{
 		TArray<float> Heights, Levels;
 		TArray<uint8> Kinds;
+		TArray<FFOre::Lode> Lodes;
 		std::vector<FFCover::Point> Cover;
 		FFCover::Tile Table{};
 	};
@@ -68,6 +70,11 @@ private:
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
 	void Regrow(const FBox2D& Floor);
 	bool IsBuiltOver(const FVector& Foot) const;
+	/// What the settings in ff.Land leave away, and the water they choose, applied to all that stands.
+	void Spare();
+	UMaterialInterface* WaterLook() const;
+	/// How far the plants of a band are put up, in metres.
+	double ReachOf(int32 Band) const;
 	/// Collects the ledges of some more ore places. False when there are none left.
 	bool Mine();
 
@@ -104,7 +111,7 @@ private:
 	FIntPoint OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	TArray<FName> Sorts;
 	int32 NextTile = 0, NextOre = 0;
-	/// An ore place: metres from the south-west corner of the map.
+	/// A place with something to dig or gather: metres from the south-west corner of the map.
 	struct FOre
 	{
 		double North, East;
@@ -125,4 +132,5 @@ private:
 	/// What stands in each square of FloorSquare cm.
 	TMap<FIntPoint, TArray<uint32>> FloorsIn;
 	FDelegateHandle Listening;
+	FConsoleVariableSinkHandle Settings;
 };

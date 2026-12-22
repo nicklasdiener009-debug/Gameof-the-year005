@@ -1,5 +1,6 @@
 //! Where the team stands: the stages, the great delivery of this one, and its unlocks as a path.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
@@ -46,6 +47,7 @@ impl Stage {
         let mut left = cut_left(&mut room, 356.0);
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
+        self.invite(ui, kit, &mut left);
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for d in list(&self.about["delivery"]) {
@@ -66,6 +68,23 @@ impl Stage {
             }
         }
         next
+    }
+
+    /// The letters that let others into the team, in two halves, as they are read out.
+    fn invite(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) {
+        let code = text_of(&self.about["join_code"]);
+        if code.is_empty() {
+            return;
+        }
+        let half = code.char_indices().nth(code.chars().count() / 2).map_or(0, |(at, _)| at);
+        let foot = cut_bottom(left, 52.0);
+        let foot = Rect::from_min_max(foot.min + vec2(0.0, 6.0), foot.max - vec2(19.0, 0.0));
+        let p = ui.painter();
+        kit.look.plate(p, "sunk", foot);
+        let (from, to) = (foot.left_center() + vec2(14.0, 0.0), foot.right_center() - vec2(14.0, 0.0));
+        let words = format!("{} {}", &code[..half], &code[half..]);
+        kit.write(p, to, Align2::RIGHT_CENTER, &words, BIG, HEAD, Weight::Bold);
+        kit.write(p, from, Align2::LEFT_CENTER, &kit.say("stage.invite"), BODY, TEXT, Weight::Regular);
     }
 
     fn stages(&self, p: &Painter, kit: &Kit, on: Rect) {
@@ -130,7 +149,7 @@ impl Stage {
                 let colour = match state {
                     _ if ready => GOLD,
                     "locked" => SOFT,
-                    _ => GOOD,
+                    _ => HEAD,
                 };
                 let side = pos2(on.right() - 9.0, on.center().y);
                 let wide = kit.write(p, side, Align2::RIGHT_CENTER, &kit.say(&word), SMALL, colour, Weight::Medium);
@@ -243,7 +262,7 @@ fn road(p: &Painter, from: Pos2, to: Pos2, walked: bool) {
 /// Done, open or locked, by its picture as well as its colour.
 fn mark(kit: &Kit, p: &Painter, at: Pos2, state: &str) {
     if state == "open" {
-        kit.look.glow(p, at, 24.0, EMBER.gamma_multiply(0.7));
+        fine::glow(p, at, Vec2::splat(24.0), EMBER.gamma_multiply(0.4));
     }
     p.circle_filled(at, 12.0, COAL);
     let rim = match state {
@@ -276,7 +295,7 @@ fn delivery(ui: &mut Ui, kit: &Kit, d: &Value) -> bool {
     let name = kit.words.name("item", item);
     kit.write_in(&p, pos2(left, on.top() + 8.0), right - wide - left - 8.0, &name, BODY, HEAD, Weight::Bold);
     let bar = Rect::from_min_max(pos2(left, on.top() + 33.0), pos2(right, on.top() + 45.0));
-    kit.bar(&p, bar, (done / need.max(1.0)) as f32, GOOD);
+    kit.bar(&p, bar, (done / need.max(1.0)) as f32, GOLD);
 
     let small = |y: f32| Rect::from_center_size(pos2(on.left() + 19.0, on.top() + y), Vec2::splat(18.0));
     let fact = |y: f32, icon: &str, words: &str, room: f32| {

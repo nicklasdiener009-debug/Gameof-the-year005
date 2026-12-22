@@ -63,7 +63,9 @@ fn the_team_knows_how_it_is_doing() {
     assert_eq!(shown, offers.iter().map(|o| (o.item, o.price, o.left)).collect::<Vec<_>>());
 
     assert_eq!((news(&s, eve).coins, news(&s, eve).begun.len()), (0, 0));
-    assert_eq!(news(&s, eve).delivery[0].missing, asked.missing, "not of the other team");
+    let hers = news(&s, eve).delivery[0];
+    assert_eq!(hers.missing, hers.all, "not of the other team");
+    assert!(hers.all < asked.all, "alone she delivers less than two");
     s.players.pop();
     s.players.pop();
     s.run(30);
@@ -90,6 +92,11 @@ fn what_is_near_is_all_of_one_tick() {
     s.act(ada, put);
     let middle = s.players[ada].client.me().feet;
     s.until(20, "goods on the belt", |s| s.players[ada].client.near(middle, 50_000.0).goods.len() > 3);
+    // A copy can't show what was before it came, and on a fast computer it is still that new.
+    s.until(5, "the tick of the copy", |s| {
+        let client = &s.players[ada].client;
+        client.mirrors()[0].shown_tick == Some(client.moment().0)
+    });
 
     let (mut before, mut moved) = ((0, 0.0), 0);
     for _ in 0..200 {

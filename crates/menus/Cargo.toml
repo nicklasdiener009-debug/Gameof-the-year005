@@ -17,3 +17,7 @@ png = "0.18"
 serde_json = "1"
 # The made-up game of `ffm_open_sample`.
 ff-screens = { path = "../screens" }
+
+[dev-dependencies]
+# The real land for the picture of the map.
+ff-terrain = { path = "../terrain" }

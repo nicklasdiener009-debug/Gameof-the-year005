@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -164,13 +165,14 @@ class Baked(unittest.TestCase):
 
     def test_written_files_can_be_read_again(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder) / "fire.glb"
-            puffs = bake.puffs(5, 0.5, 2.0)
-            bake.write(file, "fire", {"fire": puffs})
+            file = Path(folder) / "part.glb"
+            _, corners = small_glb(file, {"motion": "still"}, (0.0, 0.0, 0.0))
             glb = bake.Glb(file)
             attributes = glb.json["meshes"][0]["primitives"][0]["attributes"]
-            self.assertEqual(len(glb.read(attributes["POSITION"])), 20)
-            self.assertEqual(glb.read(attributes["TEXCOORD_0"])[:4], [(0, 0), (1, 0), (1, 1), (0, 1)])
+            for got, want in zip(glb.read(attributes["POSITION"]), corners, strict=True):
+                for a, b in zip(got, want, strict=True):
+                    self.assertAlmostEqual(a, b, places=6)
+            self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
@@ -199,7 +201,7 @@ class Baked(unittest.TestCase):
 
     def test_what_runs_with_a_belt_is_drawn_like_one(self):
         kinds = {"belt": ("belt_1", "belt_2_x8", "belt_start", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
-                 "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
+                 "machine": ("pipe_1", "pipe_2_x8", "pipe_joint", "belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
         for kind, names in kinds.items():
             self.assertEqual({bake.what_is(name) for name in names}, {kind})
 
@@ -221,8 +223,7 @@ class StandIns(unittest.TestCase):
         drawn = {*self.pieces, *self.same, "hearth"}
         for folder in ("machines", "structures", "transports"):
             for one in standin.read(self.data, folder):
-                if one["kind"] not in standin.MOVING or folder == "machines":
-                    self.assertIn(one["id"], drawn)
+                self.assertIn(one["id"], drawn)
         self.assertTrue(set(self.same.values()) | set(self.goods.values()) <= set(self.pieces))
         self.assertEqual((self.goods["iron_bar"], "iron_ore" in self.goods, "water" in self.goods), ("item_any_bar", False, False))
         self.assertNotIn("hearth", self.pieces)
@@ -239,8 +240,8 @@ class StandIns(unittest.TestCase):
 
     def test_horses_and_carts_have_moving_parts(self):
         movers = standin.movers(self.data)
-        self.assertEqual({"riding_horse", "cargo_rope", "cart"}, set(movers))
-        for name in movers:
+        self.assertEqual({"riding_horse", "cargo_rope", "cart", "rail_cart", "boat"}, set(movers))
+        for name in ("riding_horse", "cargo_rope", "cart"):
             for level in self.pieces[name][0]:
                 kinds = {int(uv[1]) for m in level.values() for uv in m["uv"][4]}
                 self.assertEqual(kinds, {0, bake.STRIDE} if name == "riding_horse" else {0, bake.ROLL, bake.COVER})
@@ -248,6 +249,14 @@ class StandIns(unittest.TestCase):
                 # The road is only checked for 1.4 m, and everything stands on the ground.
                 self.assertLessEqual(max(abs(v[2]) for v in corners), 0.7)
                 self.assertAlmostEqual(min(v[1] for v in corners), 0.0, delta=0.08)
+
+    def test_rail_cart_turns_its_wheels_and_the_barge_floats(self):
+        for name, turns in (("rail_cart", {0, bake.ROLL, bake.COVER}), ("boat", {0, bake.COVER})):
+            for level in self.pieces[name][0]:
+                self.assertEqual({int(uv[1]) for m in level.values() for uv in m["uv"][4]}, turns, name)
+                low = min(v[1] for m in level.values() for v in m["at"])
+                # Wheels stand on the ground, a hull dips a little into the water.
+                self.assertAlmostEqual(low, -0.2 if name == "boat" else 0.0, delta=0.08)
 
     def test_solids_are_closed_and_face_outwards(self):
         p = standin.Piece()
@@ -266,7 +275,76 @@ class StandIns(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
         import unreal_style
         used = {material.removeprefix("plain_") for levels, _ in self.pieces.values() for level in levels for material in level}
-        self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+        # The game gives liquids their colour, see make_liquid in factory.py.
+        self.assertLessEqual(used - {"liquid"}, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_a_lift_has_a_foot_and_a_head_where_goods_ride(self):
+        for end, port in (("foot", "port_belt_in_1 0 1 -1.0"), ("head", "port_belt_out_1 0 1 1.0")):
+            levels, marks = self.pieces[f"lift_1_{end}"]
+            self.assertEqual((len(levels), marks[0]), (4, port))
+            self.assertEqual(bake.what_is(f"lift_1_{end}"), "belt")
+            self.assertGreater(len(marks), 3)
+        self.assertEqual(self.same["lift_2"], "lift_1")
+
+    def test_a_door_opens_to_the_north_and_a_grate_goes_up(self):
+        def leaf(name):
+            """Its corners in the engine's axes, and where they are when it is open, as in motion.hlsl."""
+            out = []
+            for m in self.pieces[name][0][0].values():
+                for at, a, b, c, d in zip(m["at"], *(m["uv"][n] for n in (3, 4, 5, 6))):
+                    axis, pivot = (c[0], c[1], d[0]), (a[0], a[1], b[0])
+                    if int(b[1]) == bake.OPEN:
+                        moved = turned([p - o for p, o in zip(imported(at), pivot)], around([v / math.pi * 2 for v in axis], math.pi / 2))
+                        out.append((imported(at), [p + o for p, o in zip(moved, pivot)]))
+                    elif int(b[1]) == bake.RAISE:
+                        out.append((imported(at), [p + o for p, o in zip(imported(at), axis)]))
+            return out
+        shut, opened = zip(*leaf("timber_door"))
+        for (north, east, up), after in zip(shut, opened):
+            self.assertAlmostEqual(after[0], east + 0.6)
+            self.assertAlmostEqual(after[1], -0.6 - north)
+            self.assertAlmostEqual(after[2], up)
+        shut, opened = zip(*leaf("portcullis"))
+        self.assertGreater(min(p[2] for p in opened), 2.6)
+        self.assertLess(min(p[2] for p in shut), 0.1)
+
+    def test_parts_are_seen_in_their_states(self):
+        states = ["ready", "ringing", "cut"]
+        self.assertEqual(bake.seen({}, states), 0)
+        self.assertEqual(bake.seen({"state": "ready cut"}, states), 32 * 0b101)
+        self.assertEqual(bake.seen({"state": "ringing", "runs": "state", "once": True}, states), 64 + bake.BY_STATE + bake.ONCE)
+        with self.assertRaises(ValueError):
+            bake.seen({"state": "flying"}, states)
+        # The largest sum still has room for the phase, as the engine keeps it.
+        most = bake.seen({"state": "a b c d e f g h", "runs": "state", "once": True}, list("abcdefgh")) + bake.CLIMB + 0.99
+        self.assertAlmostEqual(struct.unpack("f", struct.pack("f", most))[0] % 1.0, 0.99, 2)
+        # A table that runs with the state counts its rounds a second, others the turns of the shaft for one.
+        table = {"motion": "table", "row": 0}
+        self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
+
+    def test_new_machines_have_their_states(self):
+        for name in standin.NEW:
+            one = {"id": name, "kind": "crafter", "size_cm": [800, 800, 1000],
+                   "ports": [{"kind": "belt", "flow": "in", "pos_cm": [0, 100, -500], "facing": "south"}]}
+            states = standin.STATED.get(name, "").split()
+            levels = [standin.machine(one, n).out for n in range(4)]
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+            masks = [int(v[1]) // 32 & 255 for m in levels[0].values() for v in m["uv"][4]]
+            for i, state in enumerate(states):
+                self.assertTrue(not i or any(mask >> i & 1 for mask in masks), (name, state))
+            self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
+            self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
+
+    def test_tanks_have_a_gauge_and_pipes_a_slit(self):
+        for name in ("cistern", "great_cistern"):
+            levels, marks = self.pieces[name]
+            mark = [m for m in marks if m.startswith("gauge_1 ")]
+            self.assertEqual(len(mark), 1)
+            self.assertGreater(float(mark[0].split()[-1]), 2.0)
+        self.assertFalse([m for m in self.pieces["chest"][1] if m.startswith("gauge")])
+        self.assertEqual(["plain_liquid" in level for level in self.pieces["pipe_1"][0]], [True, True, True, False])
+        self.assertEqual({v[1] for m in self.pieces["gauge"][0][0].values() for v in m["at"]}, {0.0, 1.0})
 
     def test_stairs_that_rise_the_wrong_way_are_noticed(self):
         for level in self.pieces["timber_stairs"][0]:
@@ -351,7 +429,7 @@ class Script(unittest.TestCase):
                       mock.patch.object(factory.common, "models", return_value={"a": part})):
                     plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
                     first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
-                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first)
                     few = given(engine)
                     self.assertEqual(len(few["models"]), marks.count("model "))
                     self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
@@ -369,7 +447,7 @@ class Script(unittest.TestCase):
                     disk.discard("/Game/Made/Factory/Models/mill")
                     self.assertEqual(again(), ["mill"])
                     engine.SystemLibrary.get_engine_version.return_value = "newer"
-                    self.assertEqual(len(again()), len(listed) + 2)
+                    self.assertEqual(len(again()), len(listed))
                     with self.assertRaises(RuntimeError):
                         again(FF_ONLY="heart")
         self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))

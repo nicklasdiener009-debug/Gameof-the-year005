@@ -1,6 +1,6 @@
 """Everything the factory is drawn with, in /Game/Made/Factory. Runs inside Unreal's editor.
 
-Meshes with four levels of detail, one material that also moves them, fire, smoke, and `Models`, the
+Meshes with four levels of detail, one material that also moves them, and `Models`, the
 list that AFFFactory works with. `prepare.py` has put the models into Data/Made/models/factory.
 Ran in Unreal 5.9 on a Mac on 2026-12-22.
 
@@ -246,26 +246,39 @@ def traces_of_use(g, tone, orm, glow, place, numbers, time, what):
     g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what, P=place, Edge=(marks, "R")), "EMISSIVE_COLOR")
 
 
-def make_puffs(clock, name, flame):
-    g = Graph(name)
-    g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    g.owner.set_editor_property("two_sided", True)
-    on = g.node("Constant", r=1.0 if flame else 0.0)
-    corner = g.code("return float3(UV * 2.0 - 1.0, 0.0);", {"UV": g.coordinate(0)}, name="corner")
-    flat = g.node("ComponentMask", r=True, g=True, b=False, a=False)
-    g.link(corner, flat, 0)
-    own = g.node("ComponentMask", r=True, g=False, b=False, a=False)
-    g.link(g.coordinate(1), own, 0)
-    puffs = g.custom("puffs", Corner=flat, Own=own, I=g.numbers(), Time=g.time(clock), Flame=on)
+def make_liquid(clock):
+    """What runs in pipes and stands in tanks."""
+    g = Graph("M_Liquid")
     place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
                    local_origin=unreal.LocalPositionOrigin.INSTANCE)
-    # These copies are never turned or resized, so their axes are those of the world.
-    g.end(g.minus(puffs, place), "WORLD_POSITION_OFFSET")
-    colour = g.custom("puff_colour", Corner=flat, Own=own, Flame=on,
-                      **{pin: g.between((puffs, pin)) for pin in ("Old", "Fade", "Spark")})
-    g.end(colour, "EMISSIVE_COLOR")
-    g.end((colour, "Cover"), "OPACITY")
+    seen = g.custom("liquid", P=g.between(place), I=g.numbers(), Time=g.time(clock))
+    g.end(seen, "BASE_COLOR")
+    g.end(g.node("Constant", r=0.12), "ROUGHNESS")
+    # A little light of its own, or nobody could see it in the shade of a pipe.
+    faint = g.node("Multiply")
+    g.link(seen, faint, 0)
+    g.link(g.node("Constant", r=0.12), faint, 1)
+    g.end(faint, "EMISSIVE_COLOR")
+    return g.done()
+
+
+def make_glass(clock, pictures):
+    """Glass one looks through, the surface `glass_clear`. It costs as much as smoke, so only the nearest level of a model
+    may have it."""
+    g = Graph("M_Glass")
+    g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    g.owner.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
+                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    moves = g.node("TextureObject", texture=pictures["moves"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    motion = g.custom("motion", P=place, A=g.coordinate(3), B=g.coordinate(4), C=g.coordinate(5), D=g.coordinate(6),
+                      I=g.numbers(), Time=g.time(clock), What=g.node("Constant", r=0.0), Moves=moves)
+    g.end(g.turn(g.minus(motion, place), "INSTANCE", "WORLD"), "WORLD_POSITION_OFFSET")
+    # Old glass: a little green, and thicker to the eye at its edges.
+    g.end(g.node("Constant3Vector", constant=unreal.LinearColor(0.10, 0.16, 0.12, 0.0)), "BASE_COLOR")
+    g.end(g.node("Constant", r=0.08), "ROUGHNESS")
+    rim = g.node("Fresnel", exponent=2.5, base_reflect_fraction=0.16)
+    g.end(rim, "OPACITY")
     return g.done()
 
 
@@ -322,13 +335,17 @@ def make_pictures(assets):
 class Surfaces:
     """A variant of the material for every surface and use, made when it is first needed."""
 
-    def __init__(self, assets, painted, layered, pictures, used):
+    def __init__(self, assets, painted, layered, liquid, glass, pictures, used):
         """`used`: the numbers of the scanned surfaces, for layers.py."""
-        self.assets = assets
+        self.assets, self.liquid, self.glass = assets, liquid, glass
         self.painted, self.layered, self.pictures, self.used, self.made = painted, layered, pictures, used, {}
         self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
 
     def get(self, surface, what):
+        if surface.removeprefix("plain_") == "liquid":
+            return self.liquid
+        if surface == "glass_clear":
+            return self.glass
         name = f"MI_{surface}_{what}"
         if name not in self.made:
             parent, numbers, colours = self.painted, {"What": WHAT[what]}, {}
@@ -413,15 +430,6 @@ def make_mesh(name, levels, surfaces, what):
     return mesh
 
 
-def make_effect(name, material):
-    part = bring_in(name + ".glb")
-    mesh = files.duplicate_asset(f"{TO}/Parts/{part.get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
-    without_nanite(mesh)
-    settle(mesh, 0)
-    mesh.set_material(0, material)
-    return mesh
-
-
 def make_meshes(assets, listed, surfaces, same):
     """Those that FF_ONLY names, or all. Of the others it takes what is there."""
     only = [name.strip() for name in os.environ.get("FF_ONLY", "").split(",") if name.strip()]
@@ -453,7 +461,7 @@ def make_meshes(assets, listed, surfaces, same):
         made[name] = assets.get(path, kept.mark(what, *(Path(FROM, level["file"]) for level in levels.values())), new)
     # What was made for models that are gone now.
     for path in [p for p in assets.kept.marks if p.startswith("Models/")]:
-        if path.removeprefix("Models/") not in {*listed, "fire", "smoke"}:
+        if path.removeprefix("Models/") not in listed:
             files.delete_asset(f"{TO}/{path}")
             assets.kept.forget(path)
     missing = sorted(set(listed) - set(made))
@@ -482,16 +490,9 @@ def make():
     clock, pictures = assets.get("Clock", "", lambda _: make_clock()), make_pictures(assets)
     painted, layered = (assets.get(name, "", lambda _, on=on: make_surface(clock, pictures, on))
                         for name, on in (("M_Factory", False), ("M_Factory_layers", True)))
-    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, pictures, used), same)
-    effects = {}
-    for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke")):
-        puffs = assets.get(material, "", lambda _: make_puffs(clock, material, name == "fire"))
-
-        def effect(old):
-            if old:
-                files.delete_asset(f"{TO}/Models/{name}")
-            return make_effect(name, puffs)
-        effects[name] = assets.get(f"Models/{name}", kept.mark(Path(FROM, name + ".glb")), effect)
+    liquid = assets.get("M_Liquid", "", lambda _: make_liquid(clock))
+    glass = assets.get("M_Glass", "", lambda _: make_glass(clock, pictures))
+    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, liquid, glass, pictures, used), same)
 
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)
@@ -502,8 +503,7 @@ def make():
     # In the order of the marks. What is missing leaves a gap, so that the numbers stay right.
     order = [line.split()[1] for line in marks.splitlines() if line.startswith("model ")]
     for key, value in {
-            "marks": marks, "models": [made.get(name) for name in order], "clock": clock, **effects,
-            "goods": goods}.items():
+            "marks": marks, "models": [made.get(name) for name in order], "clock": clock, "goods": goods}.items():
         models.set_editor_property(key, value)
     files.delete_directory(TO + "/Parts")
     save()

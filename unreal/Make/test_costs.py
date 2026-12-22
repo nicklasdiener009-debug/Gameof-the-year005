@@ -34,6 +34,10 @@ class Costs(unittest.TestCase):
             shadows = {t["name"]: t["set"].get("r.Shadow.Virtual.Enable") for t in brook["trials"]}
             self.assertEqual((shadows["normal"], shadows["no brook"], shadows["ordinary shadows"]), ("1", "1", "0"))
 
+    def test_a_place_may_have_whole_sets_of_its_own(self):
+        own = {one["name"] for one in costs.turns(ABOUT, ABOUT["places"]["brook"])}
+        self.assertTrue({"as it is", "light", "lighter", "lightest"} <= own)
+
     def test_whole_sets_are_measured_there_and_back(self):
         names = [t["name"] for t in costs.plan(ABOUT, "yard", Path(), True)["trials"]]
         once = [one["name"] for one in ABOUT["whole"]]

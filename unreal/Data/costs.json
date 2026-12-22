@@ -40,7 +40,7 @@
 		{ "name": "older smoothing of edges", "set": { "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1 } },
 		{ "name": "simplest smoothing of edges", "set": { "r.AntiAliasingMethod": 1 } }
 	],
-	"about_whole": "For make.py costs --compare: whole sets of settings, each naming the same ones, measured in turn forwards and backwards. A name that begins with and builds on the one before it. step is how many centimetres the eye walks to the side with every picture.",
+	"about_whole": "For make.py costs --compare: whole sets of settings, of a place where it has its own, each naming the same ones, measured in turn forwards and backwards. A name that begins with and builds on the one before it. step is how many centimetres the eye walks to the side with every picture.",
 	"step": 2.5,
 	"rounds": 3,
 	"whole": [
@@ -54,7 +54,18 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"places": {
-		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json" },
+		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json", "whole": [
+			{"name": "as it is", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "no clutter", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 0, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "lighter trees", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 0.5, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "simpler shadows of trees", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "fewer plants", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 0.65, "ff.Land.Reach": 0.7, "ff.Land.PlantShadows": 0, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "plain water", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 1, "r.Water.SingleLayer": 1}},
+			{"name": "no water at all", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 0}},
+			{"name": "light", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "lighter", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 2, "foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
+			{"name": "lightest", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 3, "foliage.LODDistanceScale": 0.3, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.35, "ff.Land.Reach": 0.45, "ff.Land.PlantShadows": 0, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 1, "r.Water.SingleLayer": 1}}
+		] },
 		"stage": { "job": true, "bare": true, "views": "stage/stage.json", "light": "stage/light.json" },
 		"yard": { "views": [
 			{ "name": "yard-front", "eye": [-1.6, 1.7, 13.6], "on": [-1, 2.6, -3] },

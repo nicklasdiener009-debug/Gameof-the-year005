@@ -8,16 +8,19 @@ NODES = {
                "in": {"P": "float3", "A": "float2", "B": "float2", "C": "float2", "D": "float2", "I": "float4",
                       "Time": "float", "What": "float", "Moves": "Texture2D"},
                "out": {"Turn": "float4", "Slide": "float"}},
-    "puffs": {"file": "puffs.hlsl",
-              "in": {"Corner": "float2", "Own": "float", "I": "float4", "Time": "float", "Flame": "float"},
-              "out": {"Old": "float", "Fade": "float", "Spark": "float"}},
-    "puff_colour": {"file": "puff_colour.hlsl",
-                    "in": {"Corner": "float2", "Own": "float", "Old": "float", "Fade": "float", "Spark": "float",
-                           "Flame": "float"},
-                    "out": {"Cover": "float"}},
     # The normal of a part that turned, still in the axes of the model.
     "turned": {"text": "return N + 2.0 * cross(Q.xyz, cross(Q.xyz, N) + Q.w * N);",
                "in": {"N": "float3", "Q": "float4"}, "out": {}},
+    # What is seen in the slit of a pipe or the glass of a tank. The colour is one number, 0xrrggbb; 0 is empty. Its
+    # streaks run with the liquid, 4 m in a cycle as on belts, so they meet from piece to piece.
+    "liquid": {"text": """
+float n = I.w + 0.5;
+float3 c = float3(floor(n / 65536.0), fmod(floor(n / 256.0), 256.0), floor(fmod(n, 256.0))) / 255.0;
+c *= c;
+float u = 6.2831853 * (P.x / 400.0 - frac(I.x + I.y * Time));
+float streaks = sin(u * 9.0 + P.z * 0.6 + 1.4 * sin(u * 4.0)) * 0.5 + sin(u * 23.0 - P.z * 1.1 + 2.0 * sin(u * 7.0)) * 0.3;
+return I.w > 0.5 ? c * (1.0 + 0.45 * streaks) + 0.02 * saturate(streaks) : float3(0.012, 0.011, 0.010);
+""", "in": {"P": "float3", "I": "float4", "Time": "float"}, "out": {}},
     # A fire that is not fed only smoulders. A good from the fire is orange, then dark red. Its edges and a crust of
     # scale lose their heat first, and it is no brighter than the picture can show, or it would be one flat yellow.
     # P: centimetres from the middle of the good. Edge: 1 where its surface has an edge.
@@ -45,7 +48,7 @@ if (What > 1.5)
     float heat = saturate(I.x * (1.0 - 0.42 * crust - 0.30 * saturate(Edge)) - 0.10 * (1.0 - I.x) * crust);
     return lerp(float3(0.55, 0.015, 0.0), float3(1.10, 0.22, 0.015), heat) * heat * heat * 1.9;
 }
-return Sheet * (What > 0.5 ? 0.0 : 3.0) * (I.z > 0.5 ? 0.12 : 1.0) * (0.85 + 0.15 * sin(Time * 9.0 + I.x * 50.0));
+return Sheet * (What > 0.5 ? 0.0 : 3.0) * (I.z > 0.5 && I.z < 3.5 ? 0.12 : 1.0) * (0.85 + 0.15 * sin(Time * 9.0 + I.x * 50.0));
 """, "in": {"Sheet": "float3", "I": "float4", "Time": "float", "What": "float", "P": "float3", "Edge": "float"}, "out": {}},
 }
 

@@ -3,7 +3,8 @@
 
     python3 tools/ci/check.py            run everything
     python3 tools/ci/check.py rust deps  run only these
-    python3 tools/ci/check.py --all-but rust deps   run the others
+    python3 tools/ci/check.py --machine rust   run what GitHub runs on that machine
+    python3 tools/ci/check.py --since origin/main   run only what the committed changes since then can affect
     python3 tools/ci/check.py --setup    install what the content check needs, in .venv
 
 Exit code 0 when all are green. Prints the time of each step.
@@ -24,7 +25,7 @@ LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
 # Everything that must give the same result on every computer.
 SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
-              "expeditions", "animals", "terrain", "progress", "trips", "world")
+              "expeditions", "animals", "terrain", "progress", "trips", "world", "weather")
 FORBIDDEN = {
     r"\bf(32|64)\b": "floating point",
     r"(?<![\w.])\d[\d_]*\.\d": "a number with a decimal point",
@@ -51,10 +52,38 @@ def without_comments_and_text(code):
     return re.sub(r"//[^\n]*", "", code)
 
 
-def check_rust(root=ROOT):
+def check_lint(root=ROOT):
     return (run("cargo", "fmt", "--all", "--check", folder=root)
-            or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root)
-            or run("cargo", "test", "--workspace", "--quiet", folder=root))
+            or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root))
+
+
+def check_rust(root=ROOT):
+    """The tests of all crates but the server, whose tests are the step below."""
+    return run("cargo", "test", "--workspace", "--exclude", "ff-server", "--quiet", folder=root)
+
+
+def server_programs(root=ROOT):
+    """What to ask cargo for, one for each test program of the server: with the examples in its documentation everything `cargo test` runs."""
+    said = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root, check=True, text=True, capture_output=True)
+    targets = next(p["targets"] for p in json.loads(said.stdout)["packages"] if p["name"] == "ff-server")
+    return [["--lib"], ["--bins"], *(["--test", t["name"]] for t in targets if t["kind"] == ["test"])]
+
+
+def check_server(root=ROOT):
+    """Real servers and players. They mostly wait for a clock, so these programs run side by side."""
+    # The examples in the documentation are compiled when they run, and that would disturb those who keep time.
+    problems = (run("cargo", "test", "-p", "ff-server", "--no-run", "--quiet", folder=root)
+                or run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root))
+    if problems:
+        return problems
+    def one_by_one(programs, *how):
+        return sum((run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", *how, folder=root) for which in programs), [])
+    programs = server_programs(root)
+    # `waits` is as long as all others together, and more of its tests run at once than there are cores, because
+    # they mostly wait. No more than two programs side by side: they measure time, and a busy machine disturbs them.
+    with ThreadPoolExecutor() as pool:
+        waits = pool.submit(one_by_one, [p for p in programs if p[-1] == "waits"], "--test-threads=8")
+        return one_by_one([p for p in programs if p[-1] != "waits"]) + waits.result()
 
 
 def check_client_rust(root=ROOT):
@@ -160,7 +189,8 @@ def check_secrets(root=ROOT):
 
 
 def check_assets(root=ROOT):
-    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text."""
+    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text.
+    MIT lets us share and sell too, as long as its notice goes along: `notice` names that file in this repository."""
     allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
     problems = []
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
@@ -168,7 +198,11 @@ def check_assets(root=ROOT):
             if not entry.get(field):
                 problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
         font = Path(entry.get("path", "")).suffix in (".ttf", ".otf")
-        if entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
+        if entry.get("licence") == "MIT":
+            notice = root / (entry.get("notice") or "?")
+            if not (notice.is_file() and "permission notice shall be included" in " ".join(notice.read_text("utf-8").split())):
+                problems.append(f"assets.json: {entry.get('path', '?')}: MIT needs `notice`, a file with the whole licence text")
+        elif entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
             problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
     return problems
 
@@ -261,12 +295,17 @@ def check_proofs(root=ROOT):
 
 
 def check_tools(root=ROOT):
-    """The test tools themselves: test factories, the bots, and what runs around Unreal."""
+    """The test tools themselves: test factories, and what runs around Unreal. No Rust."""
     def tests(name):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
         make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
-        return sum(pool.map(tests, ("bigfactory", "bots", "unreal", "unreal-check")), make.result())
+        return sum(pool.map(tests, ("bigfactory", "unreal", "unreal-check")), make.result())
+
+
+def check_bots(root=ROOT):
+    """Bots play, also on the real server."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/bots")
 
 
 def check_netsim(root=ROOT):
@@ -291,9 +330,44 @@ def check_self(root=ROOT):
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
-         "self": check_self, "rust": check_rust, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
+         "self": check_self, "lint": check_lint, "rust": check_rust, "server": check_server, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "bots": check_bots, "netsim": check_netsim,
          "screens": check_screens, "budget": check_budget}
 ALONE = ("netsim", "budget")
+# These read every file, take seconds, and run on every change.
+ALWAYS = ("files", "secrets", "deps", "simulation", "assets", "engine", "unreal", "self")
+# GitHub divides the steps over these machines, side by side. Each step is on exactly one (test_check.py).
+MACHINES = {
+    "quick": (*ALWAYS, "content", "proofs", "tools"),   # needs no Rust
+    "lint": ("lint", "screens", "client-rust", "netsim", "budget"),
+    "rust": ("rust",),
+    "server": ("server",),
+    "bots": ("bots",),
+}
+# What a change in these places can affect, besides ALWAYS; the first line that fits counts. Any other
+# place means everything, and so does a push to main and the night. test_check.py looks for Rust that reads
+# files from here.
+AFFECTS = (
+    (r"docs/proofs/", ("proofs",)),
+    (r"docs/.*|[^/]*\.md$", ()),
+    (r"assets/source/", ()),            # model scripts; nothing that is checked reads them
+    (r"assets/(?!assets\.json)", ("tools",)),
+    (r"unreal/(?!Data/)", ("tools",)),   # its C++ is compiled by hand before merging
+    (r"world/", ("tools",)),
+)
+
+
+def affected(paths):
+    """The steps that a change of these files can turn red."""
+    steps = set(ALWAYS)
+    for path in paths:
+        fits = [more for pattern, more in AFFECTS if re.match(pattern, path)]
+        steps |= set(fits[0] if fits else STEPS)
+    return [name for name in STEPS if name in steps]
+
+
+def changed_since(commit):
+    said = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", commit, "HEAD"], cwd=ROOT, check=True, text=True, capture_output=True)
+    return list(filter(None, said.stdout.split("\0")))
 
 
 def setup():
@@ -303,8 +377,16 @@ def setup():
 
 
 def main(names):
-    others = names[:1] == ["--all-but"]
-    names = names[1:] if others else names
+    wanted = list(STEPS)
+    if "--since" in names:
+        at = names.index("--since")
+        wanted = affected(changed_since(names[at + 1]))
+        names = names[:at] + names[at + 2:]
+    if names == ["--plan"]:   # for GitHub: the machines that have something to do
+        print("machines=" + json.dumps([m for m, steps in MACHINES.items() if set(steps) & set(wanted)]))
+        return False
+    if names[:1] == ["--machine"]:
+        names = [step for machine in names[1:] for step in MACHINES[machine]]
     unknown = [n for n in names if n not in STEPS]
     if unknown:
         sys.exit(f"unknown step {unknown[0]}; there are {', '.join(STEPS)}")
@@ -315,7 +397,7 @@ def main(names):
         return name, STEPS[name](), time.monotonic() - begin
 
     # The steps don't depend on each other, so they run side by side, except those that measure time.
-    names = [n for n in STEPS if n not in names] if others else list(names or STEPS)
+    names = [n for n in names or STEPS if n in wanted]
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(timed, [n for n in names if n not in ALONE]))
     results += [timed(n) for n in names if n in ALONE]

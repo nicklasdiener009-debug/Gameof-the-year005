@@ -19,14 +19,17 @@ class Broken(Exception):
 
 
 def environment():
-    """Both programs are compiled in one folder, so that they share what they have in common."""
-    return dict(os.environ, CARGO_TARGET_DIR=os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")))
+    """The programs of tools/player and the server with them get a folder of their own. In that
+    of the main workspace, which the check compiles at the same time, one would overwrite the
+    crates of the other."""
+    folder = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "player"
+    return dict(os.environ, CARGO_TARGET_DIR=str(folder))
 
 
 def build():
-    """Compiles both programs. Gives the folder they are in."""
-    for words in (["-p", "ff-server"], ["--manifest-path", "tools/player/Cargo.toml", "--locked"]):
-        subprocess.run(["cargo", "build", "--quiet", *words], cwd=ROOT, env=environment(), check=True)
+    """Compiles the server and the players. Gives the folder they are in."""
+    words = ["--manifest-path", "tools/player/Cargo.toml", "--locked", "-p", "ff-player", "-p", "ff-server"]
+    subprocess.run(["cargo", "build", "--quiet", *words], cwd=ROOT, env=environment(), check=True)
     return Path(environment()["CARGO_TARGET_DIR"]) / "debug"
 
 

@@ -12,7 +12,9 @@
 #include "FFReady.h"
 #include "GameFramework/PlayerController.h"
 #include "MeshDescription.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
 
@@ -81,7 +83,12 @@ void AFFLand::BeginPlay()
 		return;
 	}
 	// Written by world/unreal/export. Without it all land looks like that of the first region.
-	const FString Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	FString Map, Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	if (FParse::Value(FCommandLine::Get(), TEXT("FFMap="), Map) && FPaths::FileExists(FPaths::ChangeExtension(Map, TEXT("regions"))))
+	{
+		// Another map than the big one brings its own.
+		Path = FPaths::ChangeExtension(Map, TEXT("regions"));
+	}
 	const bool Read = FFileHelper::LoadFileToArray(Regions, *Path);
 	const int32 Side = FMath::FloorToInt32(FMath::Sqrt(Regions.Num() / 4.f));
 	if (Read && Side > 0 && Side * Side * 4 == Regions.Num())
@@ -94,12 +101,21 @@ void AFFLand::BeginPlay()
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
 	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
+	Settings = FFFSpare::Listen(FConsoleCommandDelegate::CreateWeakLambda(this, [this, Was = FFFSpare::Now()]() mutable
+	{
+		if (const FFFSpare Now = FFFSpare::Now(); Now != Was)
+		{
+			Was = Now;
+			Spare();
+		}
+	}));
 	FFReady::Wait(this, 1);
 }
 
 void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
 {
 	FFReady::Wait(this, 0);
+	IConsoleManager::Get().UnregisterConsoleVariableSink_Handle(Settings);
 	if (Link)
 	{
 		Link->OnFrame.Remove(Listening);
@@ -391,13 +407,12 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Out->Heights.SetNumZeroed(W * W);
 	Out->Levels.SetNumZeroed(V * V);
 	TArray<FFCover::Tree> Trees;
-	TArray<FFOre::Lode> Lodes;
 	for (const FOre& Ore : Ores)
 	{
 		const float North = float(Ore.North - double(At.Y) * FF_TILE), East = float(Ore.East - double(At.X) * FF_TILE);
 		if (FMath::Max(FMath::Abs(North - FF_TILE / 2), FMath::Abs(East - FF_TILE / 2)) < FF_TILE / 2 + FFOre::Reach)
 		{
-			Lodes.Add({North, East, {Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]}, Ore.Look->Stain});
+			Out->Lodes.Add({North, East, Ore.Look->Ground});
 		}
 	}
 	// First the tile itself, then the row that each neighbour adds. At the edge of the map the last one goes on.
@@ -455,13 +470,11 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Table.North = Corner / 100.0 + double(At.Y) * FF_TILE;
 	Table.East = Corner / 100.0 + double(At.X) * FF_TILE;
 	Table.Where = Where;
-	Table.Lodes = Lodes.GetData();
-	Table.LodeCount = size_t(Lodes.Num());
+	Table.Lodes = Out->Lodes.GetData();
+	Table.LodeCount = size_t(Out->Lodes.Num());
 	Out->Cover = FFCover::Of(Table);
 	Table.Trees = nullptr;
 	Table.TreeCount = 0;
-	Table.Lodes = nullptr;
-	Table.LodeCount = 0;
 	if (FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y)) <= 1)
 	{
 		Near.Add(At, Out);
@@ -482,7 +495,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 	for (auto One = Grown.CreateIterator(); One; ++One)
 	{
 		// A little further than they are put up, so that a step back costs nothing.
-		if (Away(One.Key()) > Reach[One.Key().Z] + 8.0)
+		if (Away(One.Key()) > ReachOf(One.Key().Z) + 8.0)
 		{
 			for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : One.Value())
 			{
@@ -499,17 +512,17 @@ bool AFFLand::Grow(const FVector& Eyes)
 	double Best = MAX_dbl;
 	for (int32 Band = 0; Band < Bands; ++Band)
 	{
-		const double Side = Square[Band];
+		const double Side = Square[Band], Far = ReachOf(Band);
 		const int32 All = FMath::RoundToInt32(double(Tiles) * FF_TILE / Side);
-		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Reach[Band]) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Reach[Band]) / Side)); ++Row)
+		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Far) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Far) / Side)); ++Row)
 		{
-			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Reach[Band]) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Reach[Band]) / Side)); ++Column)
+			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Far) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Far) / Side)); ++Column)
 			{
 				const FIntVector One(Column, Row, Band);
-				const double Far = Away(One);
-				if (Far < Reach[Band] && Far < Best && !Grown.Contains(One))
+				const double Here = Away(One);
+				if (Here < Far && Here < Best && !Grown.Contains(One))
 				{
-					Best = Far;
+					Best = Here;
 					Next = One;
 				}
 			}
@@ -530,24 +543,26 @@ bool AFFLand::Grow(const FVector& Eyes)
 	std::vector<Sprout> Sprouts;
 	FFGrowth::Grow(Tile->Table, Tile->Cover.data(), Next.Z, Next.Y % Every, Next.X % Every, Sprouts);
 	const FVector Foot(Corner + double(At.Y) * FF_TILE * 100, Corner + double(At.X) * FF_TILE * 100, 0.0);
+	const FFFSpare Less = FFFSpare::Now();
+	uint32 Number = 0;
 	TMap<UStaticMesh*, FFFCopies> Shapes;
 	for (const Sprout& One : Sprouts)
 	{
 		const FFFGrowthLook* Look = Looks->Growth.Find(FName(UTF8_TO_TCHAR(Plants[One.Plant].Name)));
 		UStaticMesh* Shape = Look && Look->Shapes.Num() ? Look->Shapes[One.Pick % Look->Shapes.Num()].Get() : nullptr;
-		if (!Shape)
+		if (!Shape || (Plants[One.Plant].Clutter && !Less.Clutter))
 		{
 			continue;
 		}
 		const FVector Place = Foot + FVector(One.X, One.Y, One.Z);
-		if (IsBuiltOver(Place))
+		if (!Less.Keeps(Number++) || IsBuiltOver(Place))
 		{
 			continue;
 		}
 		FFFCopies& Copies = Shapes.FindOrAdd(Shape);
-		Copies.Reach = Reach[Next.Z] * 100.f;
-		Copies.Shadow = Look->Shadow;
-		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size));
+		Copies.Reach = float(ReachOf(Next.Z) * 100.0);
+		Copies.Shadow = Look->Shadow && Less.Shadows;
+		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size * Less.Size()));
 		Copies.Tints.Emplace(One.Tint[0], One.Tint[1], One.Tint[2]);
 	}
 	for (const auto& [Shape, Copies] : Shapes)
@@ -555,6 +570,42 @@ bool AFFLand::Grow(const FVector& Eyes)
 		Parts.Add(Copies.PutUp(this, Shape));
 	}
 	return true;
+}
+
+double AFFLand::ReachOf(int32 Band) const
+{
+	return FFGrowth::Reach[Band] * FFFSpare::Now().Reach;
+}
+
+UMaterialInterface* AFFLand::WaterLook() const
+{
+	return FFFSpare::Now().PlainWater && Looks->PlainWater ? Looks->PlainWater : Looks->Water;
+}
+
+void AFFLand::Spare()
+{
+	for (const auto& [At, Parts] : Grown)
+	{
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : Parts)
+		{
+			if (Part.IsValid())
+			{
+				Part->DestroyComponent();
+			}
+		}
+	}
+	Grown.Reset();
+	FFFCopies::SwitchShades(this, FFFSpare::Now().SimpleShades);
+	for (const auto& [At, Tile] : Drawn)
+	{
+		if (UStaticMeshComponent* Pool = Tile.Water.Get())
+		{
+			Pool->SetMaterial(0, WaterLook());
+		}
+	}
+	// Whoever measures or films waits until it has grown again.
+	Opening = true;
+	FFReady::Wait(this, 1);
 }
 
 void AFFLand::Draw(FIntPoint At, int32 Step)
@@ -579,7 +630,7 @@ void AFFLand::Draw(FIntPoint At, int32 Step)
 		const FFTileShape::Shape Water = FFTileShape::Water(Levels.GetData(), FF_DRY + 1.f);
 		if (!Water.Triangles.empty())
 		{
-			UStaticMeshComponent* Pool = Build(Water, At, Looks->Water, TEXT("Water"));
+			UStaticMeshComponent* Pool = Build(Water, At, WaterLook(), TEXT("Water"));
 			Pool->SetCastShadow(false);
 			Tile.Water = Pool;
 		}
@@ -595,6 +646,10 @@ bool AFFLand::Mine()
 		return false;
 	}
 	const FOre& Ore = Ores[NextOre++];
+	if (Ore.Look->Ground.Of != FFOre::Nothing)
+	{
+		return true;
+	}
 	// Metres up, on the two flat triangles of a square.
 	const auto Up = [this](double North, double East) -> TOptional<float>
 	{
@@ -626,7 +681,8 @@ bool AFFLand::Mine()
 		const FIntPoint Square(FMath::FloorToInt32(Place.X / FFFCopies::Square), FMath::FloorToInt32(Place.Y / FFFCopies::Square));
 		FGroup& Group = Groups.FindOrAdd(MakeTuple(-1, int32(One.Pick % uint32(Look->Shapes.Num())), Square));
 		Group.Places.Emplace(FRotator(FMath::RadiansToDegrees(Pitch), One.Yaw, FMath::RadiansToDegrees(Roll)), Place, FVector(Size));
-		Group.Tints.Emplace(Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]);
+		const float* Colour = Ore.Look->Ground.Colour;
+		Group.Tints.Emplace(Colour[0], Colour[1], Colour[2]);
 	}
 	return true;
 }
@@ -688,6 +744,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		FFFCopies Copies;
 		Copies.Places = MoveTemp(Group.Places);
 		Copies.Tints = MoveTemp(Group.Tints);
+		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
 		Copies.PutUp(this, Shape);
 	}
 	return true;
@@ -707,6 +764,9 @@ void AFFLand::Regrow(const FBox2D&) {}
 bool AFFLand::IsBuiltOver(const FVector&) const { return false; }
 bool AFFLand::Mine() { return false; }
 bool AFFLand::Grow(const FVector&) { return false; }
+double AFFLand::ReachOf(int32) const { return 0.0; }
+UMaterialInterface* AFFLand::WaterLook() const { return nullptr; }
+void AFFLand::Spare() {}
 TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint) { return nullptr; }
 
 #endif

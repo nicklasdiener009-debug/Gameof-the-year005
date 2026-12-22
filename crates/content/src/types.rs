@@ -18,6 +18,8 @@ pub struct Item {
     pub form: Form,
     /// Pieces in one slot; 0 for liquids and gases.
     pub stack: u32,
+    /// Of a liquid, 0xRRGGBB; otherwise 0.
+    pub color: u32,
     pub stage: StageId,
     pub raw: bool,
     /// What the market pays for one piece; 0 = it doesn't take this.
@@ -48,6 +50,15 @@ pub enum PortKind {
 pub enum Flow {
     In,
     Out,
+    /// Only on what joins pipes.
+    Both,
+}
+
+impl Flow {
+    /// Whether a line from an exit to an entrance can begin or end here.
+    pub fn fits(self, side: Self) -> bool {
+        self == side || self == Self::Both
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,6 +105,28 @@ pub struct Leftover {
     pub per_fuel: u32,
 }
 
+/// A machine has one slot of each of these: tool, drive and mount.
+pub const PART_SLOTS: usize = 3;
+/// Then slots for speed parts, each of which raises the highest speed that can be set.
+pub const BOOST_SLOTS: usize = 3;
+
+/// A part for a slot. It gives something and takes something.
+#[derive(Clone, Debug)]
+pub struct SlotPart {
+    pub item: ItemId,
+    /// Below `PART_SLOTS`, or `PART_SLOTS` itself for a speed part.
+    pub slot: u8,
+    /// The machines that take it, each from which tier on.
+    pub fits: Vec<(MachineId, u8)>,
+    /// Of the machine without it.
+    pub speed_pct: u32,
+    pub power_pct: u32,
+    /// Every so many runs one takes nothing. 0: never.
+    pub free_run_every: u8,
+    /// The speed setting can't go above this. 0: no limit.
+    pub max_setting_pct: u32,
+}
+
 /// A better version of a machine that stands already. The first one in `Machine::tiers`
 /// is the second tier, because the plain machine is the first.
 #[derive(Clone, Debug)]
@@ -128,7 +161,12 @@ pub struct Machine {
     pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
+    /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
+    /// them. In between it goes in straight lines. Empty: it has only one speed.
+    pub speed_curve: Vec<(u32, u32)>,
     pub slots: u16,
+    /// Room for one liquid, in litres.
+    pub tank_l: u32,
     pub tiers: Vec<Tier>,
 }
 
@@ -150,6 +188,10 @@ pub enum TransportKind {
     Mount,
     /// A cart that a player pushes.
     HandCart,
+    /// Joins pipes.
+    PipeCross,
+    /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
+    Post,
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +207,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Of a sorter: how many items can be named for one exit.
+    pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.
     pub speed_mm_per_s: u32,
     /// Room for goods, in stacks.
@@ -185,6 +229,10 @@ pub struct Structure {
     /// Lowest and highest corner of each solid part, from the middle of the floor and
     /// before turning. Empty: the whole size is one solid box.
     pub boxes: Vec<(Pos, Pos)>,
+    /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
+    pub leaf: Option<(Pos, Pos)>,
+    /// A ladder: who walks against it climbs it.
+    pub climb: bool,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
@@ -306,6 +354,8 @@ pub struct Content {
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
+    /// What a player can put into the slots of a machine, by item.
+    pub parts: Vec<SlotPart>,
     /// The names for people of each list, by the name of its folder. See `title`.
     pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
@@ -323,6 +373,11 @@ macro_rules! lookup {
             }
         )*}
     };
+}
+impl Content {
+    pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
+        self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
+    }
 }
 lookup! {
     items, item, find_item, ItemId, Item;
