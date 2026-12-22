@@ -1,0 +1,536 @@
+//! Horse carts that drive a fixed route by themselves.
+//!
+//! A route goes round through two to eight stops, each at a yard where carts load or
+//! unload. A yard is a store of the factory, so belts fill and empty it all the time, and
+//! the whole load changes hands at the end of a short stop.
+//!
+//! Nothing here asks whether a player is near. A cart on the road has only the tick at
+//! which it arrives, so it costs nothing until then, and a trip takes as long as it says.
+//! Two yards are always at least `LEAST_TICKS` apart, so that later each site can be
+//! computed that far ahead of the others.
+
+use crate::{gait, Luggage};
+use ff_api::{EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId};
+use ff_base::{wire_enum, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
+use ff_content::{Amounts, Content, ItemId, TransportId, TransportKind};
+use std::collections::BTreeMap;
+
+/// The shortest way between two yards takes 20 seconds. See docs/plan/SIMULATION.md.
+pub const LEAST_TICKS: u64 = 20 * TICKS_PER_SECOND;
+/// A cart that waits looks this often whether it can go on.
+const LOOK_TICKS: u64 = TICKS_PER_SECOND;
+/// One that finds its road blocked looks less often, because that costs more. All carts
+/// that wait at a stop look in the same tick, so one look is enough for them.
+const ROAD_TICKS: u64 = 10 * TICKS_PER_SECOND;
+pub const MOST_STOPS: usize = 8;
+/// Points between two yards.
+pub const MOST_VIA: usize = 16;
+/// All the way round.
+pub const LONGEST_MM: u64 = 10_000_000;
+/// The road is checked this often. Less than the length of a cart, so nothing is missed.
+const LOOK_MM: u64 = 1000;
+/// The machine at which carts load and unload.
+pub const YARD: &str = "cart_stop";
+/// Around a yard nothing is in the way: carts find their place there.
+const YARD_ROOM_MM: u64 = 3000;
+
+/// What was built, for those who plan or check a road.
+pub trait Built {
+    /// Where a yard of the asking team stands, or why it can't be used.
+    fn yard(&self, entity: EntityId) -> Result<Pos, Refusal>;
+    fn distance(&self, entity: EntityId, from: Pos) -> u64;
+}
+
+/// The numbers from the content's balance.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Rules {
+    routes_each_team: usize,
+    each_route: usize,
+    stop_ticks: u64,
+    wait_ticks: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Route {
+    pub team: TeamId,
+    pub stops: Vec<RouteStop>,
+    /// From each stop to the next: the yard, the points between, the next yard.
+    pub roads: Vec<Vec<Pos>>,
+}
+
+wire_enum! {
+    /// All times are ticks since the world began.
+    #[derive(Copy)]
+    pub enum Phase {
+        /// On the way to its stop.
+        1 Road { left: u64, arrives: u64 },
+        /// At its stop. `next` is when it does something again.
+        2 Stop { since: u64, next: u64, done: bool },
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Cart {
+    pub kind: TransportId,
+    pub route: EntityId,
+    /// The stop where it is, or to which it drives.
+    pub stop: u8,
+    pub phase: Phase,
+    pub luggage: Luggage,
+}
+
+/// What a cart needs of the factories. The world gives it.
+pub trait Yards {
+    /// Its slots and what is in it. `None` when this team has no such yard.
+    fn look(&self, yard: EntityId, team: TeamId) -> Option<(u16, Vec<Stack>)>;
+    /// Take out or put in. All or nothing: `false` when nothing happened.
+    fn take(&mut self, yard: EntityId, stack: Stack) -> bool;
+    fn put(&mut self, yard: EntityId, stack: Stack) -> bool;
+    /// Whether a cart gets from one yard to the other today.
+    fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool;
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Carts {
+    rules: Rules,
+    routes: BTreeMap<EntityId, Route>,
+    all: BTreeMap<EntityId, Cart>,
+}
+
+pub fn is_cart(content: &Content, kind: TransportId) -> bool {
+    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Cart)
+}
+
+fn length(road: &[Pos]) -> u64 {
+    road.windows(2).map(|p| p[0].distance(p[1])).sum()
+}
+
+/// The place this far along a road, and the way it points there.
+fn along(road: &[Pos], mut mm: u64) -> (Pos, Pos) {
+    for p in road.windows(2) {
+        let long = p[0].distance(p[1]);
+        let way = |a: i32, b: i32| i64::from(b) - i64::from(a);
+        let (x, y, z) = (way(p[0].x, p[1].x), way(p[0].y, p[1].y), way(p[0].z, p[1].z));
+        if mm <= long && long > 0 {
+            let part = |a: i32, d: i64| (i64::from(a) + d * mm as i64 / long as i64) as i32;
+            let there = Pos::new(part(p[0].x, x), part(p[0].y, y), part(p[0].z, z));
+            return (there, Pos::new(x as i32, y as i32, z as i32));
+        }
+        mm = mm.saturating_sub(long);
+    }
+    (road.last().copied().unwrap_or_default(), Pos::default())
+}
+
+/// Whether carts get along the road between two yards: inside the map, not too steep, and
+/// past everything that is built.
+pub fn road_free(
+    road: &[Pos],
+    ends: [EntityId; 2],
+    built: &dyn Built,
+    ground: &dyn Ground,
+    solids: &dyn Solids,
+) -> bool {
+    let skip = |p| ends.iter().any(|e| built.distance(*e, p) <= YARD_ROOM_MM);
+    let mut before: Option<Pos> = None;
+    let long = length(road);
+    (0..=long.div_ceil(LOOK_MM)).all(|k| {
+        let (p, _) = along(road, (k * LOOK_MM).min(long));
+        if !ground.inside(p.x, p.z) {
+            return false;
+        }
+        let here = Pos { y: ground.height(p.x, p.z), ..p };
+        // As steep as a horse still goes: about 40 degrees.
+        let flat = before.is_none_or(|b| {
+            let far = Pos { y: 0, ..b }.distance(Pos { y: 0, ..here }).max(LOOK_MM / 2);
+            u64::from(b.y.abs_diff(here.y)) * 100 <= far * 84
+        });
+        before = Some(here);
+        // Kerbs and floors that lie on the ground don't stop it.
+        flat && (skip(here) || gait::room(Pos { y: here.y.saturating_add(gait::STAIR_MM), ..here }, solids))
+    })
+}
+
+/// Checks a round of stops and gives it with its roads. The points of its roads lie on the
+/// land, whatever height was sent.
+pub fn plan(
+    stops: &[RouteStop],
+    built: &dyn Built,
+    ground: &dyn Ground,
+    solids: &dyn Solids,
+) -> Result<(Vec<RouteStop>, Vec<Vec<Pos>>), Refusal> {
+    let mut stops = stops.to_vec();
+    if stops.len() > MOST_STOPS || stops.iter().any(|s| s.via.len() > MOST_VIA) {
+        return Err(Refusal::Invalid {});
+    }
+    for p in stops.iter_mut().flat_map(|s| &mut s.via) {
+        if !ground.inside(p.x, p.z) {
+            return Err(Refusal::Blocked {});
+        }
+        p.y = ground.height(p.x, p.z);
+    }
+    let roads = Carts::roads(&stops, &|yard| built.yard(yard))?;
+    let ends = |i: usize| [stops[i].yard, stops[(i + 1) % stops.len()].yard];
+    if !roads.iter().enumerate().all(|(i, road)| road_free(road, ends(i), built, ground, solids)) {
+        return Err(Refusal::Blocked {});
+    }
+    Ok((stops, roads))
+}
+
+impl Carts {
+    /// Names the first number that is missing or impossible.
+    pub fn new(content: &Content) -> Result<Self, String> {
+        let number = |id: &str, least: u64, most: u64| {
+            let value = content.balance.get(id).ok_or(format!("balance: {id} is missing"))?;
+            u64::try_from(*value)
+                .ok()
+                .filter(|v| (least..=most).contains(v))
+                .ok_or(format!("balance: {id} is out of range"))
+        };
+        let rules = Rules {
+            routes_each_team: number("cart_routes_each_team", 1, 1000)? as usize,
+            each_route: number("carts_each_route", 1, 100)? as usize,
+            stop_ticks: number("cart_stop_seconds", 1, 600)? * TICKS_PER_SECOND,
+            wait_ticks: number("cart_wait_seconds", 0, 3600)? * TICKS_PER_SECOND,
+        };
+        Ok(Self { rules, routes: BTreeMap::new(), all: BTreeMap::new() })
+    }
+
+    /// All of them, leaving none behind, so that they can `step` while the world gives them
+    /// its yards.
+    pub fn take_out(&mut self) -> Self {
+        let (routes, all) = (std::mem::take(&mut self.routes), std::mem::take(&mut self.all));
+        Self { rules: self.rules.clone(), routes, all }
+    }
+
+    pub fn route(&self, route: EntityId) -> Option<&Route> {
+        self.routes.get(&route)
+    }
+    pub fn routes(&self) -> impl Iterator<Item = (EntityId, &Route)> {
+        self.routes.iter().map(|(id, r)| (*id, r))
+    }
+    pub fn get(&self, cart: EntityId) -> Option<&Cart> {
+        self.all.get(&cart)
+    }
+    pub fn all(&self) -> impl Iterator<Item = (EntityId, &Cart)> {
+        self.all.iter().map(|(id, c)| (*id, c))
+    }
+    /// Whether a route stops at this yard. Such a yard stays.
+    pub fn stops_at(&self, yard: EntityId) -> bool {
+        self.routes.values().any(|r| r.stops.iter().any(|s| s.yard == yard))
+    }
+    fn on(&self, route: EntityId) -> usize {
+        self.all.values().filter(|c| c.route == route).count()
+    }
+
+    /// The roads of a route through these stops, with a yard's place from `place`.
+    fn roads(stops: &[RouteStop], place: &dyn Fn(EntityId) -> Result<Pos, Refusal>) -> Result<Vec<Vec<Pos>>, Refusal> {
+        if !(2..=MOST_STOPS).contains(&stops.len()) || stops.iter().any(|s| s.via.len() > MOST_VIA) {
+            return Err(Refusal::Invalid {});
+        }
+        // Without both, a cart would only ever fill up or stay empty.
+        if stops.iter().all(|s| s.load) || !stops.iter().any(|s| s.load) {
+            return Err(Refusal::Invalid {});
+        }
+        let next = stops.iter().cycle().skip(1);
+        let mut roads = Vec::new();
+        for (stop, next) in stops.iter().zip(next) {
+            let (from, to) = (place(stop.yard)?, place(next.yard)?);
+            // Two stops at one yard: unload one thing, then load another.
+            let stays = stop.yard == next.yard;
+            if stays && !stop.via.is_empty() {
+                return Err(Refusal::Invalid {});
+            }
+            let ends = if stays { vec![from] } else { vec![to] };
+            roads.push([from].into_iter().filter(|_| !stays).chain(stop.via.iter().copied()).chain(ends).collect());
+        }
+        if roads.iter().all(|r: &Vec<Pos>| r.len() == 1) {
+            return Err(Refusal::Invalid {});
+        }
+        if roads.iter().map(|r| length(r)).sum::<u64>() > LONGEST_MM {
+            return Err(Refusal::TooLong {});
+        }
+        Ok(roads)
+    }
+
+    /// Whether a team can have this route, new or in place of an old one.
+    pub fn check_route(&self, id: Option<EntityId>, team: TeamId) -> Result<(), Refusal> {
+        match id {
+            None if self.routes.values().filter(|r| r.team == team).count() >= self.rules.routes_each_team => {
+                Err(Refusal::NoRoom {})
+            }
+            None => Ok(()),
+            // While carts are on it, it stays as it is.
+            Some(id) => self.check_remove_route(id, team),
+        }
+    }
+    pub fn check_remove_route(&self, id: EntityId, team: TeamId) -> Result<(), Refusal> {
+        let route = self.routes.get(&id).ok_or(Refusal::NoSuchThing {})?;
+        if route.team != team {
+            return Err(Refusal::NotYours {});
+        }
+        (self.on(id) == 0).then_some(()).ok_or(Refusal::Busy {})
+    }
+    pub fn set_route(&mut self, id: EntityId, route: Route) {
+        self.routes.insert(id, route);
+    }
+    pub fn remove_route(&mut self, id: EntityId) {
+        self.routes.remove(&id);
+    }
+
+    pub fn check_add(
+        &self,
+        content: &Content,
+        route: EntityId,
+        kind: TransportId,
+        team: TeamId,
+    ) -> Result<&Route, Refusal> {
+        content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+        if !is_cart(content, kind) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let there = self.routes.get(&route).ok_or(Refusal::NoSuchThing {})?;
+        if there.team != team {
+            return Err(Refusal::NotYours {});
+        }
+        (self.on(route) < self.rules.each_route).then_some(there).ok_or(Refusal::NoRoom {})
+    }
+    /// A new cart begins at this stop. The caller has checked and paid.
+    pub fn add(&mut self, content: &Content, id: EntityId, route: EntityId, kind: TransportId, stop: u8, now: u64) {
+        let slots = content.transport(kind).map_or(0, |t| t.slots);
+        let phase = Phase::Stop { since: now, next: now + self.rules.stop_ticks, done: false };
+        self.all.insert(id, Cart { kind, route, stop, phase, luggage: Luggage::new(slots) });
+    }
+    pub fn check_remove(&self, id: EntityId, team: TeamId) -> Result<&Cart, Refusal> {
+        let cart = self.all.get(&id).ok_or(Refusal::NoSuchThing {})?;
+        let yours = self.routes.get(&cart.route).is_some_and(|r| r.team == team);
+        yours.then_some(cart).ok_or(Refusal::NotYours {})
+    }
+    /// Takes something off a cart by hand. The caller has checked whose it is.
+    pub fn unload(&mut self, id: EntityId, items: &Amounts) -> Result<(), Refusal> {
+        self.all.get_mut(&id).ok_or(Refusal::NoSuchThing {})?.luggage.take(items)
+    }
+    pub fn remove(&mut self, id: EntityId) -> Option<Cart> {
+        self.all.remove(&id)
+    }
+
+    /// Where a cart stands or drives at this tick, on the land.
+    pub fn place(&self, cart: &Cart, now: u64, ground: &dyn Ground) -> Pos {
+        let p = self.on_line(cart, now);
+        Pos { y: ground.height(p.x, p.z), ..p }
+    }
+
+    /// The same on the straight lines between the points of its road.
+    fn on_line(&self, cart: &Cart, now: u64) -> Pos {
+        let Some(route) = self.routes.get(&cart.route) else { return Pos::default() };
+        let at = usize::from(cart.stop);
+        match cart.phase {
+            Phase::Stop { .. } => route.roads.get(at).and_then(|r| r.first()).copied().unwrap_or_default(),
+            Phase::Road { left, arrives } => {
+                let Some(road) = self.road_to(cart) else { return Pos::default() };
+                let (gone, all) = (now.saturating_sub(left).min(arrives - left), (arrives - left).max(1));
+                along(road, length(road) * gone / all).0
+            }
+        }
+    }
+
+    /// Where a cart is and will be: ticks and places, with straight lines in between. Cut to
+    /// what lies between two ticks, so that others don't learn where it goes.
+    pub fn way(&self, cart: &Cart, from: u64, to: u64) -> Vec<(u64, Pos)> {
+        let (left, arrives) = match cart.phase {
+            Phase::Stop { since, .. } => return vec![(since.max(from), self.on_line(cart, since))],
+            Phase::Road { left, arrives } => (left, arrives),
+        };
+        let (from, to) = (from.clamp(left, arrives), to.clamp(left, arrives));
+        let Some(road) = self.road_to(cart) else { return vec![] };
+        let (long, mut gone) = (length(road).max(1), 0);
+        let mut way = vec![(from, self.on_line(cart, from))];
+        for p in road.windows(2) {
+            gone += p[0].distance(p[1]);
+            let tick = left + gone * (arrives - left) / long;
+            if tick > from && tick < to {
+                way.push((tick, p[1]));
+            }
+        }
+        if to > from {
+            way.push((to, self.on_line(cart, to)));
+        }
+        way
+    }
+
+    /// The road that ends at the stop to which it drives.
+    fn road_to(&self, cart: &Cart) -> Option<&Vec<Pos>> {
+        let roads = &self.routes.get(&cart.route)?.roads;
+        roads.get(usize::from(cart.stop).checked_sub(1).unwrap_or(roads.len().checked_sub(1)?))
+    }
+
+    /// Whether it stands longer than it has to: a full yard, nothing to load, a blocked road.
+    pub fn waits(&self, cart: &Cart) -> bool {
+        matches!(cart.phase, Phase::Stop { since, next, .. } if next > since + self.rules.stop_ticks)
+    }
+
+    /// One tick. Gives the carts whose phase or load has changed.
+    pub fn step(&mut self, content: &Content, now: u64, yards: &mut dyn Yards) -> Vec<EntityId> {
+        let mut changed = Vec::new();
+        // For each road that was wanted in this tick: is it free, and how many carts took it.
+        let mut wanted: BTreeMap<(EntityId, usize), (bool, u64)> = BTreeMap::new();
+        for (&id, cart) in &mut self.all {
+            let Some(route) = self.routes.get(&cart.route) else { continue };
+            let before = cart.phase;
+            match cart.phase {
+                Phase::Road { arrives, .. } if arrives <= now => {
+                    cart.phase = Phase::Stop { since: now, next: now + self.rules.stop_ticks, done: false };
+                }
+                Phase::Stop { since, next, done } if next <= now => {
+                    let at = usize::from(cart.stop);
+                    let Some((stop, road)) = route.stops.get(at).zip(route.roads.get(at)) else { continue };
+                    let mut moved = false;
+                    let ready = done || {
+                        let (any, ready) = trade(content, cart, stop, route.team, yards);
+                        moved = any;
+                        ready || stop.load && now - since >= self.rules.stop_ticks + self.rules.wait_ticks
+                    };
+                    let ends = [stop.yard, route.stops[(at + 1) % route.stops.len()].yard];
+                    // Different routes look in different ticks. When a road is free, one cart
+                    // after the other leaves, a second apart.
+                    let mut wait = None;
+                    if ready {
+                        let look = || (yards.road_free(road, ends), 0);
+                        let (free, before) = wanted.entry((cart.route, at)).or_insert_with(look);
+                        let turn = (now + u64::from(cart.route.0)) % ROAD_TICKS;
+                        wait = match (*free, *before) {
+                            (false, _) => Some(ROAD_TICKS - turn),
+                            (true, 0) => None,
+                            (true, n) => Some(n * TICKS_PER_SECOND),
+                        };
+                        *before += 1;
+                    }
+                    cart.phase = if !ready {
+                        Phase::Stop { since, next: now + LOOK_TICKS, done: false }
+                    } else if let Some(wait) = wait {
+                        Phase::Stop { since, next: now + wait, done: true }
+                    } else {
+                        cart.stop = ((at + 1) % route.stops.len()) as u8;
+                        leave(content, cart.kind, road, now, self.rules.stop_ticks)
+                    };
+                    if moved {
+                        changed.push(id);
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+            let same_wait =
+                matches!((before, cart.phase), (Phase::Stop { done: a, .. }, Phase::Stop { done: b, .. }) if a == b);
+            if before != cart.phase && !same_wait {
+                changed.push(id);
+            }
+        }
+        changed
+    }
+
+    /// Everything on all carts, for the proof that no item appears or vanishes.
+    pub fn inside(&self) -> BTreeMap<ItemId, u64> {
+        let mut sum = BTreeMap::new();
+        for (item, n) in self.all.values().flat_map(|c| c.luggage.items()) {
+            *sum.entry(item).or_default() += u64::from(n);
+        }
+        sum
+    }
+
+    pub fn write(&self, out: &mut Vec<u8>) {
+        (self.routes.len() as u64).put(out);
+        for (id, r) in &self.routes {
+            (*id, r.team).put(out);
+            (r.stops.clone(), r.roads.clone()).put(out);
+        }
+        (self.all.len() as u64).put(out);
+        for (id, c) in &self.all {
+            (*id, c.kind, c.route).put(out);
+            (c.stop, c.phase).put(out);
+            c.luggage.write(out);
+        }
+    }
+
+    /// Bytes may come from a damaged file: they are checked and never cause a panic.
+    /// `next` is the id that the world gives out next, `now` its tick.
+    pub fn read(content: &Content, next: u32, now: u64, r: &mut Reader) -> Result<Self, Bad> {
+        let mut new = Self::new(content).map_err(|_| Bad::Value)?;
+        let good = |yes: bool| yes.then_some(()).ok_or(Bad::Value);
+        for _ in 0..r.length()? {
+            let (id, team) = <(EntityId, TeamId)>::get(r)?;
+            let (stops, roads) = <(Vec<RouteStop>, Vec<Vec<Pos>>)>::get(r)?;
+            good(new.routes.last_key_value().is_none_or(|(before, _)| *before < id) && id.0 < next)?;
+            // The same roads as when it was made, with the places of the yards they begin at.
+            let begins = |yard| stops.iter().zip(&roads).find(|(s, _)| s.yard == yard).and_then(|(_, r)| r.first());
+            good(Self::roads(&stops, &|yard| begins(yard).copied().ok_or(Refusal::Invalid {})).as_ref() == Ok(&roads))?;
+            good(stops.iter().all(|s| s.only.is_none_or(|i| content.item(i).is_some())))?;
+            new.routes.insert(id, Route { team, stops, roads });
+        }
+        for _ in 0..r.length()? {
+            let (id, kind, route) = <(EntityId, TransportId, EntityId)>::get(r)?;
+            let (stop, phase) = <(u8, Phase)>::get(r)?;
+            let slots = content.transport(kind).filter(|_| is_cart(content, kind)).ok_or(Bad::Value)?.slots;
+            let luggage = Luggage::read(content, slots, r)?;
+            good(new.all.last_key_value().is_none_or(|(before, _)| *before < id) && id.0 < next)?;
+            good(new.routes.get(&route).is_some_and(|r| usize::from(stop) < r.stops.len()))?;
+            // No trip or wait is longer than this, so nothing hangs because of a wrong number.
+            let soon = now + LONGEST_MM;
+            good(match phase {
+                Phase::Road { left, arrives } => {
+                    left <= now && left <= arrives && arrives <= soon && arrives - left <= LONGEST_MM
+                }
+                Phase::Stop { since, next, .. } => since <= now && since <= next && next <= soon,
+            })?;
+            new.all.insert(id, Cart { kind, route, stop, phase, luggage });
+        }
+        Ok(new)
+    }
+}
+
+/// On the way along this road, or straight on to the next stop at the same yard.
+fn leave(content: &Content, kind: TransportId, road: &[Pos], now: u64, stop_ticks: u64) -> Phase {
+    if road.len() < 2 {
+        return Phase::Stop { since: now, next: now + stop_ticks, done: false };
+    }
+    let speed = u64::from(content.transport(kind).map_or(1, |t| t.speed_mm_per_s).max(1));
+    let ticks = (length(road) * TICKS_PER_SECOND).div_ceil(speed).max(LEAST_TICKS);
+    Phase::Road { left: now, arrives: now + ticks }
+}
+
+/// Moves as much as possible between a cart and the yard. Tells whether anything moved,
+/// and whether the cart has done here what it came for.
+fn trade(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yards: &mut dyn Yards) -> (bool, bool) {
+    let Some((slots, inside)) = yards.look(stop.yard, team) else { return (false, false) };
+    let mut yard = Luggage::new(slots);
+    for s in &inside {
+        yard.lay(s.item, s.amount);
+    }
+    let wanted = |item: ItemId| stop.only.is_none_or(|only| only == item);
+    let mut moved = false;
+    let (from, to) = if stop.load { (&yard, &cart.luggage) } else { (&cart.luggage, &yard) };
+    let (mut to, mut left_over) = (to.clone(), false);
+    let items: Vec<(ItemId, u32)> = from.items().filter(|(i, _)| wanted(*i)).collect();
+    for (item, there) in items {
+        let amount = there.min(to.room(content, item));
+        left_over |= amount < there;
+        if amount == 0 {
+            continue;
+        }
+        let stack = Stack { item, amount };
+        let mut luggage = cart.luggage.clone();
+        let done = if stop.load {
+            luggage.put(content, &vec![(item, amount)]).is_ok() && yards.take(stop.yard, stack)
+        } else {
+            luggage.take(&vec![(item, amount)]).is_ok() && yards.put(stop.yard, stack)
+        };
+        if done {
+            cart.luggage = luggage;
+            to.lay(item, amount);
+            moved = true;
+        } else {
+            left_over = true;
+        }
+    }
+    // A cart leaves full, and an unloaded one leaves when nothing of it is left to unload.
+    (moved, if stop.load { left_over || cart.luggage.full(content) } else { !left_over })
+}

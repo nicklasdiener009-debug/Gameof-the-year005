@@ -263,7 +263,7 @@ Goal: the table above. Start with a proof of flow limits and height, because flo
 Tests: equal to a slow reference; nothing above the push gets liquid; waste water never jams while a use for it runs; two liquids never meet.
 
 **17. Horse carts** (simulation core, world and terrain)
-Goal: stops that load or unload, routes, several carts, belts that keep running. Files: `crates/factory` (a new `route.rs`), `crates/api` (`SetRoute`, `AssignCart`, letters), `crates/world`.
+Goal: stops that load or unload, routes, several carts, belts that keep running. Files: `crates/animals` (`carts.rs`), `crates/api` (`SetRoute`, `AssignCart`), `crates/world`. Built; how it works is in `docs/decisions/animals.md`.
 Tests: as in flow-proof, near and far give the same state; a cart on the road is in the save; goods per hour equal load divided by round trip.
 
 **18. Machine parts** (content data, simulation core)

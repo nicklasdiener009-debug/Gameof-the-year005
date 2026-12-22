@@ -148,6 +148,8 @@ pub enum TransportKind {
     Boat,
     /// An animal that a player rides.
     Mount,
+    /// A cart that a player pushes.
+    HandCart,
 }
 
 #[derive(Clone, Debug)]
@@ -163,6 +165,10 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Of what moves by itself; 0 for the rest.
+    pub speed_mm_per_s: u32,
+    /// Room for goods, in stacks.
+    pub slots: u16,
     /// Prefers one of its sides.
     pub priority: bool,
     /// Junctions without ports in the data get the usual ones: see `load.rs`.

@@ -1,7 +1,7 @@
 //! Builds something before the first picture, from a list of steps: to film and to test, where nobody
 //! can build by hand. Every step is an ordinary wish, checked like that of a player.
 
-use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
+use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
 use ff_base::Pos;
 use ff_client_core::{Client, Note, Shape, State};
 use serde_json::Value;
@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 const FRAME: u64 = 16_667;
 /// Seconds that the game may run ahead.
 const MOST_AHEAD: f64 = 600.0;
+/// Pictures that a way may take, and how close to its end is there.
+const LONGEST_WAY: u32 = 20 * 60;
+const THERE_MM: i64 = 150;
 
 /// `text` is what `ff_prepare` in `include/ff_game.h` explains.
 pub fn prepare(client: &mut Client, text: &str) -> Result<(), String> {
@@ -46,6 +49,9 @@ impl Work<'_> {
     fn step(&mut self, step: &Value) -> Result<(), String> {
         let content = self.client.content().clone();
         let unknown = |id: &str| format!("there is no {id}");
+        if step["go"] == true {
+            return self.go(step);
+        }
         let command = if let Some(id) = step["build"].as_str() {
             let machine = content.find_machine(id).map(|id| BuildKind::Machine { id });
             let structure = || content.find_structure(id).map(|id| BuildKind::Structure { id });
@@ -67,7 +73,7 @@ impl Work<'_> {
             let amount = step["amount"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("\"amount\" is missing")?;
             PlayerCommand::Put { entity: self.named(text(step, "in")?)?, item, amount }
         } else {
-            return Err("it is no build, line, recipe or put".into());
+            return Err("it is no build, line, recipe, put or go".into());
         };
         let built = self.send(command)?;
         if let (Some(name), Some(entity)) = (step["as"].as_str(), built) {
@@ -93,6 +99,29 @@ impl Work<'_> {
         let place = port.parse().ok().filter(|&n: &u8| usize::from(n) < machine.ports.len());
         let port = place.ok_or_else(|| format!("{thing} has no opening {port}"))?;
         Ok(PortRef { entity, port })
+    }
+
+    /// Walks there in a straight line, as a player would, to reach something.
+    fn go(&mut self, step: &Value) -> Result<(), String> {
+        let mm = |field: &str| (step[field].as_f64().unwrap_or(0.0) * 1000.0).round() as i32;
+        let (x, z) = (self.middle.x + mm("east"), self.middle.z + mm("north"));
+        let stand = |forward: i8, turn: u16| {
+            let (right, forward) = (Axis::new(0), Axis::new(forward));
+            PlayerCommand::Move { right, forward, turn, jump: false, sprint: false }
+        };
+        for _ in 0..LONGEST_WAY {
+            let at = self.client.me().pos;
+            let (east, north) = (i64::from(x - at.x), i64::from(z - at.z));
+            if east.pow(2) + north.pow(2) < THERE_MM.pow(2) {
+                self.client.send(stand(0, 0));
+                self.client.update(FRAME);
+                return Ok(());
+            }
+            let turn = (east as f64).atan2(north as f64).rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU;
+            self.client.send(stand(127, (turn * 65536.0) as u16));
+            self.client.update(FRAME);
+        }
+        Err("something is in the way".into())
     }
 
     /// Without a server every wish is answered in the next step.

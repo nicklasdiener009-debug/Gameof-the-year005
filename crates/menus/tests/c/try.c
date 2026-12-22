@@ -119,12 +119,16 @@ int main(int argc, char **argv) {
     const char *news = ffm_news(m);
     CHECK(news != NULL && strstr(news, "\"set\":\"upside_down\"") != NULL && strstr(news, "true") != NULL);
     CHECK(ffm_news(m) == NULL);
-    CHECK(ffm_settings(m, "{\"values\": {}, \"keys\": {\"bag\": \"I\"}, \"keys_change\": true}") == 1);
+    CHECK(ffm_settings(m, "{\"values\": {}, \"keys\": {\"bag\": \"I\"}, \"names\": {\"bag\": \"Tab\"}}") == 1);
     ffm_play(m, &play); /* leaves the keys as they are */
     click(m, 800, 163); /* the only action */
     CHECK(rest(m) != NULL);
+    CHECK(ffm_pressed(m, "Escape") == 0 && ffm_pressed(m, NULL) == 0);
+    CHECK(ffm_pressed(m, "LeftShift") == 1 && ffm_pressed(m, "LeftShift") == 0);
+    CHECK(ffm_change_key(m, "bag") == 1 && ffm_change_key(m, "jump") == 0);
+    CHECK(rest(m) != NULL);
     news = ffm_news(m);
-    CHECK(news != NULL && strcmp(news, "{\"key\":\"bag\"}") == 0);
+    CHECK(news != NULL && strcmp(news, "{\"keys\":{\"bag\":\"LeftShift\"}}") == 0);
     ffm_hide(m);
     ffm_refuse(m, "no_room");
     ffm_mouse_gone(m);

@@ -47,11 +47,12 @@ struct Line {
 /// Room in one of the two pools.
 struct Place {
     _room: OwnedSemaphorePermit,
+    from: IpAddr,
     admitted: bool,
 }
 
 enum News {
-    New(ConnectionId, Handle, OwnedSemaphorePermit),
+    New(ConnectionId, IpAddr, Handle, OwnedSemaphorePermit),
     Other(ConnectionId, Queued),
 }
 
@@ -122,9 +123,9 @@ impl Listener {
         let (mut out, mut rooms) = (std::mem::take(&mut self.old_news), Vec::new());
         while let Ok(news) = self.events.try_recv() {
             match news {
-                News::New(id, handle, room) => {
+                News::New(id, from, handle, room) => {
                     self.clients.insert(id, handle);
-                    self.places.insert(id, Place { _room: room, admitted: false });
+                    self.places.insert(id, Place { _room: room, from, admitted: false });
                     out.push((id, Event::Connected));
                 }
                 News::Other(id, (event, room)) => {
@@ -159,13 +160,20 @@ impl Listener {
             let older = older.and_then(|older| self.places.get_mut(&older)).filter(|p| p.admitted);
             if let Some(older) = older {
                 std::mem::swap(older, &mut place);
+                std::mem::swap(&mut older.from, &mut place.from);
             } else if let Ok(room) = self.players.clone().try_acquire_owned() {
-                place = Place { _room: room, admitted: true };
+                place = Place { _room: room, admitted: true, ..place };
             }
         }
         let admitted = place.admitted;
         self.places.insert(id, place);
         admitted
+    }
+
+    /// Where a connection comes from: with IPv6 the /56 network, as in `Limits::per_address`.
+    /// `None` when it is over.
+    pub fn from(&self, id: ConnectionId) -> Option<IpAddr> {
+        self.places.get(&id).map(|p| p.from)
     }
 
     /// Puts a message into the queue of a client. Never waits.
@@ -342,7 +350,7 @@ impl Guest {
         let events = self.events;
         // The simulation keeps the room until it has seen the end. So clients that come and
         // go can't fill the queue of events.
-        let _ = events.send(News::New(id, handle, self.room));
+        let _ = events.send(News::New(id, self.seat.0, handle, self.room));
         let reason = attend(&connection, ends, &self.limits, &|queued| {
             let _ = events.send(News::Other(id, queued));
         })

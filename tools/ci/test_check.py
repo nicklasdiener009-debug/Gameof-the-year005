@@ -1,9 +1,11 @@
 """Each check must turn red on a deliberate mistake, and stay quiet without one."""
 import json
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import check
 
@@ -114,6 +116,25 @@ class Checks(unittest.TestCase):
             with self.subTest(entry):
                 self.write("unreal/binary-files.json", json.dumps({"unreal/Content/Rig.uasset": entry}))
                 self.assertEqual(len(check.check_unreal(self.root)), count)
+
+    def test_github_runs_every_step(self):
+        """checks.yml divides the steps over two machines: what one names, the other must leave out."""
+        for name in ("checks.yml", "nightly.yml"):
+            text = (check.ROOT / ".github/workflows" / name).read_text("utf-8")
+            only = re.findall(r"check\.py ((?!--).+)", text)
+            others = re.findall(r"check\.py --all-but (.+)", text)
+            self.assertEqual((len(only), only), (1, others), name)
+            self.assertLessEqual(set(only[0].split()), set(check.STEPS))
+        asked = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8").split("\n  fast:\n")[1]
+        for part in ("name: fast checks", "needs: [rust, rest]", "if: always()", '= "success success"'):
+            self.assertIn(part, asked)
+
+    def test_all_but(self):
+        ran = []
+        steps = {name: lambda name=name: ran.append(name) or [] for name in ("a", "b", "netsim")}
+        with mock.patch.object(check, "STEPS", steps), mock.patch("builtins.print"):
+            self.assertFalse(check.main(["--all-but", "a"]))
+        self.assertEqual(sorted(ran), ["b", "netsim"])
 
     def test_failing_command_is_red(self):
         self.assertEqual(check.run("git", "--version"), [])

@@ -38,7 +38,7 @@ BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
 LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
 # What closes a belt or takes it round a corner runs with it, but stands where it is.
-BELONGS = re.compile(r"(belt|lift)_(end|corner_left|corner_right)$")
+BELONGS = re.compile(r"(belt|lift)_(start|end|corner_left|corner_right)$")
 # Far away a belt is drawn in lengths of so many pieces; crates/drawing has the same number.
 LONG = 8
 # `plank_floor_2` is another look of `plank_floor`; crates/drawing chooses one by the place.

@@ -24,8 +24,8 @@ struct Field
 	{
 		for (int R = -1; R <= Points; ++R)
 			for (int C = -1; C <= Points; ++C) Heights.push_back(High(Row * 64 + R, Column * 64 + C));
-		for (int R = 0; R < Points; ++R)
-			for (int C = 0; C < Points; ++C) Ground.push_back(KindAt(Row * 64 + R, Column * 64 + C));
+		for (int R = -1; R <= Points; ++R)
+			for (int C = -1; C <= Points; ++C) Ground.push_back(KindAt(Row * 64 + R, Column * 64 + C));
 		for (int R = -1; R <= Waters; ++R)
 			for (int C = -1; C <= Waters; ++C) Levels.push_back(Column * 16 + C > 20 ? -100000.f : 58.f);
 		for (int I = 0; I < 900; ++I)
@@ -73,6 +73,24 @@ int main()
 		const Point &E = A[I * Points + Points - 1], &F = B[I * Points], &G = A[(Points - 1) * Points + I], &H = C[I];
 		for (int K = 0; K < Layers; ++K) CHECK(std::abs(E.Lies[K] - F.Lies[K]) < 1e-3f && std::abs(G.Lies[K] - H.Lies[K]) < 1e-3f);
 		for (int K = 0; K < 3; ++K) CHECK(std::abs(E.Tint[K] - F.Tint[K]) < 1e-3f && std::abs(G.Tint[K] - H.Tint[K]) < 1e-3f);
+	}
+
+	// A road runs into the grass beside it instead of ending in a line.
+	{
+		Field Plain(0, 0, Where);
+		std::fill(Plain.Heights.begin(), Plain.Heights.end(), 70.f);
+		std::fill(Plain.Levels.begin(), Plain.Levels.end(), -100000.f);
+		Plain.Table.TreeCount = Plain.Table.LodeCount = 0;
+		for (size_t I = 0; I < Plain.Ground.size(); ++I) Plain.Ground[I] = uint8_t(I % Wide >= 30 && I % Wide < 36 ? Road : Grass);
+		const std::vector<Point> All = Of(Plain.Table);
+		float Step = 0, Middle = 0, Sides = 0;
+		for (int R = 0; R < Points; ++R)
+		{
+			for (int C = 24; C < 40; ++C) Step += std::abs(All[R * Points + C + 1].Lies[Earth] - All[R * Points + C].Lies[Earth]) > .6f;
+			Middle += All[R * Points + 32].Lies[Earth] / Points, Sides += All[R * Points + 29].Lies[Earth] / Points;
+			CHECK(All[R * Points + 32].Likes[Meadow] == 0);
+		}
+		CHECK(Step < Points / 4 && Middle > .7f && Sides > .1f && Sides < .7f);
 	}
 
 	// An ore place is bare and has the colour of its ore; the tests above show that its stain runs on in the next tile.

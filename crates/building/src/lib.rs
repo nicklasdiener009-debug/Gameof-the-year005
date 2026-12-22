@@ -6,12 +6,15 @@
 
 mod grid;
 mod line;
+mod patch;
 mod record;
 
 use ff_api::{Box3, BuildKind, EntityId, Ground, PortRef, Refusal, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Amounts, Content, Flow, Port, PortKind, Transport, TransportId, TransportKind};
 use grid::Grid;
+pub use patch::Patch;
+use patch::Patches;
 use record::Record;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,6 +104,7 @@ pub struct Building {
     /// each block.
     grid: Grid,
     line_grid: Grid,
+    patches: Patches,
     lines: BTreeMap<EntityId, BTreeSet<EntityId>>,
 }
 
@@ -114,6 +118,7 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         BuildKind::Structure { id } => {
             content.structure(*id).map(|s| (s.size, &s.build_cost, [].as_slice())).ok_or(unknown)
         }
+        BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
             use TransportKind::{Gearbox, Merger, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
@@ -166,7 +171,13 @@ fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
 
 impl Building {
     pub fn new() -> Self {
-        Self { all: BTreeMap::new(), grid: Grid::default(), line_grid: Grid::default(), lines: BTreeMap::new() }
+        Self {
+            all: BTreeMap::new(),
+            grid: Grid::default(),
+            line_grid: Grid::default(),
+            patches: Patches::default(),
+            lines: BTreeMap::new(),
+        }
     }
 
     /// `bodies` are the players, who must not be built in.
@@ -358,9 +369,13 @@ impl Building {
         self.take_out(entity);
         if let Some(solid) = &new.solid {
             self.grid.add(entity, solid.whole);
+            self.patches.add(entity, &solid.whole);
         }
         if let Shape::Line { from, to, points, .. } = &new.built.shape {
-            line::stretches(points).into_iter().for_each(|b| self.line_grid.add(entity, b));
+            for space in line::stretches(points) {
+                self.line_grid.add(entity, space);
+                self.patches.add(entity, &space);
+            }
             for end in [from, to] {
                 self.lines.entry(end.entity).or_default().insert(entity);
             }
@@ -372,9 +387,13 @@ impl Building {
         let old = self.all.remove(&entity)?;
         if let Some(solid) = &old.solid {
             self.grid.remove(entity, solid.whole);
+            self.patches.remove(entity, &solid.whole);
         }
         if let Shape::Line { from, to, points, .. } = &old.built.shape {
-            line::stretches(points).into_iter().for_each(|b| self.line_grid.remove(entity, b));
+            for space in line::stretches(points) {
+                self.line_grid.remove(entity, space);
+                self.patches.remove(entity, &space);
+            }
             for end in [from.entity, to.entity] {
                 if let Some(hanging) = self.lines.get_mut(&end) {
                     hanging.remove(&entity);
@@ -419,6 +438,12 @@ impl Building {
 
     pub fn all(&self) -> impl Iterator<Item = (EntityId, &Built)> {
         self.all.iter().map(|(e, s)| (*e, &s.built))
+    }
+
+    /// The pieces of land around a place, with what is built there. Holds everything that is
+    /// at most `reach_mm` away, some of it more than once, and some that is farther.
+    pub fn around(&self, middle: Pos, reach_mm: u64) -> impl Iterator<Item = &Patch> {
+        self.patches.around(middle, reach_mm)
     }
 
     /// The whole space something takes; `None` for lines, which nobody bumps into. Bodies
@@ -513,5 +538,28 @@ impl Default for Building {
 impl Solids for Building {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.blocks_in(area, |_, b| each(b));
+    }
+}
+
+/// Only what one team has built.
+pub struct OfTeam<'a> {
+    building: &'a Building,
+    team: TeamId,
+}
+
+impl Building {
+    pub fn of(&self, team: TeamId) -> OfTeam<'_> {
+        OfTeam { building: self, team }
+    }
+}
+
+impl Solids for OfTeam<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let own = |e| self.building.get(e).is_some_and(|b| b.team == self.team);
+        self.building.blocks_in(area, |e, b| {
+            if own(e) {
+                each(b);
+            }
+        });
     }
 }
