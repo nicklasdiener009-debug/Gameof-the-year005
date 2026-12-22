@@ -27,7 +27,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -218,6 +218,10 @@ c_structs! {
         pub route_count: usize,
         pub doors: *const FfDoor,
         pub door_count: usize,
+        pub end: u32,
+        pub came_in: u32,
+        pub next_try: f32,
+        pub reserved3: u32,
     }
 
     pub struct FfDoor {
@@ -372,6 +376,8 @@ pub struct FfClient {
     pub client: Client,
     /// What the library around this one keeps with the handle. Goes with it.
     pub guest: Option<Box<dyn std::any::Any>>,
+    /// What happened before the engine had the handle: news of its first update.
+    early: Vec<Note>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -649,7 +655,7 @@ pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
 
 /// Reads a struct that begins with its size. A shorter one comes from an engine built with
 /// an older header: what it doesn't have is 0. `least` is its size in the first version.
-unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+pub unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     // SAFETY: the caller passes a struct whose first field says how large it is, or null.
     let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
     if !(least..=size_of::<T>()).contains(&size) {
@@ -664,7 +670,7 @@ unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     }
 }
 
-unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+pub unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
     // SAFETY: the caller passes a text that ends with a zero, or null.
     (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
 }
@@ -857,7 +863,7 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,
@@ -887,10 +893,15 @@ impl FfClient {
             route_count: 0,
             doors: null(),
             door_count: 0,
+            end: 0,
+            came_in: 0,
+            next_try: 0.0,
+            reserved3: 0,
         };
         let mut new = Self {
             client,
             guest: None,
+            early: vec![],
             frame,
             ended: CString::default(),
             bodies: vec![],
@@ -922,6 +933,13 @@ impl FfClient {
         new
     }
 
+    /// For a client that has run already. What came into sight meanwhile isn't lost: it is told
+    /// with the first `ff_update`.
+    pub fn running(mut client: Client) -> Self {
+        let early = client.notes();
+        Self { early, ..Self::new(client) }
+    }
+
     /// Makes the frame anew.
     fn fill(&mut self) {
         self.built.clear();
@@ -930,7 +948,7 @@ impl FfClient {
         self.doors.clear();
         self.notes.clear();
         self.texts.clear();
-        for note in self.client.notes() {
+        for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {
@@ -1015,6 +1033,9 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        f.end = self.client.end().map_or(0, |end| end.number().into());
+        f.came_in = self.client.came_in().into();
+        f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());

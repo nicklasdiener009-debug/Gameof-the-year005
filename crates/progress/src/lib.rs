@@ -10,7 +10,7 @@ mod market;
 mod team;
 
 pub use clocks::{Bonus, Mended};
-pub use lessons::Work;
+pub use lessons::{LessonLook, Work};
 pub use market::{Offer, TICKS_PER_DAY};
 pub use team::TeamProgress;
 
@@ -162,6 +162,20 @@ impl Progress {
         holds: impl FnMut(&Condition) -> bool,
     ) -> Result<Vec<Done>, Refusal> {
         Ok(self.change(team)?.lessons.look(content, holds))
+    }
+
+    pub fn teams(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.teams.keys().copied()
+    }
+
+    /// Whether this team has a task that is not done yet.
+    pub fn learns(&self, content: &Content, team: TeamId) -> bool {
+        self.teams.get(&team).is_some_and(|t| t.lessons.is_open(content))
+    }
+
+    /// The lessons this team has begun, for showing them.
+    pub fn lessons<'a>(&'a self, content: &'a Content, team: TeamId) -> impl Iterator<Item = LessonLook> + 'a {
+        self.teams.get(&team).into_iter().flat_map(|t| t.lessons.look_at(content))
     }
 
     /// Whether this task, counted from 0, is ticked off.
