@@ -1,7 +1,7 @@
 //! Uses the screens as a player does: with the mouse and the keyboard, on the sample game.
 
 use egui::{pos2, Event, Key, PointerButton, Pos2};
-use ff_menus::{Door, Menus, Screen, Want};
+use ff_menus::{Door, Keys, Menus, Screen, Want};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -318,36 +318,111 @@ fn the_notebook_opens_any_page() {
     assert!(!p.menus.is_open());
 }
 
+/// What is written on the keys, and their names in the engine.
+fn some_keys() -> Keys {
+    let all = |keys: [&str; 4]| {
+        ["bag", "jump", "sprint", "menu"].iter().zip(keys).map(|(a, k)| (a.to_string(), k.to_owned())).collect()
+    };
+    Keys {
+        labels: all(["Tab", "Space Bar", "Left Shift", "Esc"]),
+        names: all(["Tab", "SpaceBar", "LeftShift", "Escape"]),
+        taken: vec!["One".into()],
+    }
+}
+
+fn changed<const N: usize>(keys: [(&str, &str); N]) -> Vec<Want> {
+    vec![Want::Keys(keys.map(|(action, key)| (action.to_owned(), key.to_owned())).into())]
+}
+
+fn escape() -> Event {
+    Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
+}
+
 #[test]
 fn an_action_gets_the_next_key() {
     let mut p = Player::new();
-    let keys = |bag: &str| [("bag", bag), ("menu", "Esc")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
-    p.menus.set(Default::default(), keys("I"), false);
+    p.menus.set(Default::default(), some_keys());
     p.open(Screen::Settings);
-    assert!(p.menus.place_of("Bag").is_none(), "nobody would listen");
+    assert!(!p.menus.pressed("K"), "nothing waits for it");
+    p.click("Bag");
+    assert!(p.menus.pressed("K"));
+    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+    assert!(!p.menus.pressed("K"), "only the first one");
+    // Any mouse button too, also the one that chose the action.
+    p.click("Jump");
+    assert!(p.menus.pressed("LeftMouseButton"));
+    assert_eq!(p.menus.wants(), changed([("jump", "LeftMouseButton")]));
+    assert!(p.menus.is_open());
+}
 
-    p.menus.set(Default::default(), keys("I"), true);
+#[test]
+fn two_actions_swap_their_keys() {
+    let mut p = Player::new();
+    p.menus.set(Default::default(), some_keys());
+    p.open(Screen::Settings);
+    p.click("Bag");
+    assert!(p.menus.pressed("SpaceBar"));
+    assert_eq!(p.menus.wants(), changed([("bag", "SpaceBar"), ("jump", "Tab")]));
+    // Its own key again changes nothing, but is used up.
+    p.click("Bag");
+    assert!(p.menus.pressed("SpaceBar"));
+    assert_eq!(p.menus.wants(), vec![]);
+    // Whatever is pressed, no two actions ever have the same key and none is lost.
+    let mut keys = some_keys().names;
+    p.menus.set(Default::default(), some_keys());
+    p.rest();
+    let pool = ["Tab", "SpaceBar", "LeftShift", "K", "One", "Escape", "RightMouseButton"];
+    for turn in 0..200_usize {
+        p.click(["Bag", "Jump", "Run"][turn % 3]);
+        p.menus.pressed(pool[turn * turn % 11 % pool.len()]);
+        for want in p.menus.wants() {
+            let Want::Keys(new) = want else { panic!("{want:?}") };
+            keys.extend(new);
+        }
+        let different: std::collections::BTreeSet<_> = keys.values().collect();
+        assert_eq!((keys.len(), different.len()), (4, 4), "turn {turn}: {keys:?}");
+        assert_eq!(keys["menu"], "Escape");
+        // The answer of the engine ends the waiting, also after a key that can't be had.
+        p.menus.set(Default::default(), Keys { names: keys.clone(), ..some_keys() });
+        p.rest();
+    }
+}
+
+#[test]
+fn some_keys_stay_what_they_are() {
+    let mut p = Player::new();
+    p.menus.set(Default::default(), Keys { names: Default::default(), ..some_keys() });
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Bag").is_none(), "nobody would carry it out");
+    assert!(p.menus.place_of("Usual keys").is_none());
+
+    p.menus.set(Default::default(), some_keys());
     p.rest();
     assert!(p.menus.place_of("Close, or").is_none(), "Escape stays");
+    assert!(!p.menus.change_key("menu"));
+    // A number takes something in hand. It goes on waiting for a better one.
     p.click("Bag");
-    assert_eq!(p.menus.wants(), vec![Want::Key("bag".into())]);
-    // The new key arrives, and Escape closes again.
-    p.menus.set(Default::default(), keys("K"), true);
+    assert!(p.menus.pressed("One"));
+    assert_eq!(p.menus.wants(), vec![]);
+    assert!(p.menus.pressed("K"));
+    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+
+    // Escape keeps the old key, and only the next one closes.
     p.click("Bag");
-    p.menus.wants();
-    let escape = Event::Key {
-        key: Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Default::default(),
-    };
-    p.frame(vec![escape.clone()]);
-    assert!(p.menus.is_open(), "the first one only keeps the old key");
+    assert!(!p.menus.pressed("Escape"), "the menus see it themselves");
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open());
+    assert!(!p.menus.pressed("K"), "nothing waits any more");
     p.click("Usual keys");
     assert_eq!(p.menus.wants(), vec![Want::UsualKeys]);
-    p.frame(vec![escape]);
+    p.click("Bag");
+    p.menus.close();
+    assert!(!p.menus.pressed("K"), "closed is over");
+    p.open(Screen::Settings);
+    assert!(!p.menus.pressed("K"));
+    p.frame(vec![escape()]);
     assert!(!p.menus.is_open());
+    assert_eq!(p.menus.wants(), vec![]);
 }
 
 #[test]

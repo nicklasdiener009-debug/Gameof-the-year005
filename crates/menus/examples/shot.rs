@@ -166,7 +166,7 @@ fn main() {
         ("build_menu", "B"),
         ("interact", "E"),
         ("build_place", "Left mouse"),
-        ("menu", "Esc"),
+        ("menu", "Escape"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
@@ -175,7 +175,8 @@ fn main() {
     }
     menus.settings.insert("upside_down".into(), true.into());
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
-    menus.play.keys_change = true;
+    let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
+    menus.set(menus.settings.clone(), keys);
     if let Some(s) = Screen::named(screen, about.parse().unwrap_or(0)) {
         menus.open(s);
     }

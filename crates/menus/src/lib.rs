@@ -46,14 +46,27 @@ pub enum Want {
     Hold { kind: String, id: String },
     /// A setting was changed: its name in `Menus::settings`, and its new value.
     Set { what: String, to: Value },
-    /// The next key that is pressed belongs to this action. `Play::keys` then holds the new
-    /// names; Escape goes to the menus as always, and nothing changes.
-    Key(String),
+    /// These actions got another key: the action, and the name of its key as in `Menus::set`.
+    Keys(BTreeMap<String, String>),
     /// Every action gets back the key that it had at first.
     UsualKeys,
     /// Out of the game.
     Leave,
 }
+
+/// The key of each action. The actions are the `settings.key.*` of `text/settings.json`.
+#[derive(Clone, Debug, Default)]
+pub struct Keys {
+    /// What is written on it, for people.
+    pub labels: BTreeMap<String, String>,
+    /// The engine's own name for it. Only an action that stands here can get another key.
+    pub names: BTreeMap<String, String>,
+    /// Keys that do something fixed and can't be given to an action, by those names.
+    pub taken: Vec<String>,
+}
+
+/// Always closes a screen, or nobody could get back to the settings.
+const ESCAPE: &str = "Escape";
 
 /// What a screen wants after a frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,8 +101,6 @@ pub struct Play {
     /// What is written on the key of each action, such as "bag": "I". `text/settings.json` names
     /// the actions, as `settings.key.<action>`.
     pub keys: BTreeMap<String, String>,
-    /// Whoever shows the game carries out `Want::Key` and `Want::UsualKeys`.
-    pub keys_change: bool,
 }
 
 /// A frame, ready to be painted in order. Places are in points: multiply by `pixels`.
@@ -148,6 +159,8 @@ pub struct Menus {
     /// "camera", "sound", "machines" (percent), "upside_down" (true or false), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
+    names: BTreeMap<String, String>,
+    taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
     /// The size of everything, once the player lets go of its knob.
@@ -181,6 +194,8 @@ impl Menus {
         Self {
             play: Play::default(),
             settings: Default::default(),
+            names: BTreeMap::new(),
+            taken: vec![],
             waiting: None,
             scale: 1.0,
             ctx,
@@ -246,12 +261,51 @@ impl Menus {
         self.kit.spoken.borrow().iter().find(|(w, _, on)| *on && w.starts_with(words)).map(|(_, r, _)| *r)
     }
 
-    /// What the player can set and the names on the keys, as they are now.
-    pub fn set(&mut self, settings: serde_json::Map<String, Value>, keys: BTreeMap<String, String>, change: bool) {
+    /// What the player can set and the keys, as they are now.
+    pub fn set(&mut self, settings: serde_json::Map<String, Value>, keys: Keys) {
         self.settings = settings;
-        self.play.keys = keys;
-        self.play.keys_change = change;
+        self.play.keys = keys.labels;
+        self.names = keys.names;
+        self.taken = keys.taken;
         self.waiting = None;
+    }
+
+    /// The next key is for this action, as if the player had clicked on it. False when it has none
+    /// that can be changed.
+    pub fn change_key(&mut self, action: &str) -> bool {
+        let can = self.open == Some(Screen::Settings) && self.names.get(action).is_some_and(|key| key != ESCAPE);
+        if can {
+            self.waiting = Some(action.to_owned());
+        }
+        can
+    }
+
+    /// Tells of a key or mouse button that went down, by the engine's name for it. True: it was
+    /// waited for and is used up, so nothing else may happen with it.
+    pub fn pressed(&mut self, key: &str) -> bool {
+        if key == ESCAPE || self.open != Some(Screen::Settings) {
+            return false;
+        }
+        let Some(action) = self.waiting.clone() else { return false };
+        if self.taken.iter().any(|t| t == key) {
+            self.notice = (self.kit.say("settings.taken_key"), self.now + NOTICE);
+            return true;
+        }
+        self.waiting = None;
+        let old = self.names.insert(action.clone(), key.to_owned()).unwrap_or_default();
+        if old == key {
+            return true;
+        }
+        // Two actions never share a key: the other one gets the old key of this one.
+        let mut changed = BTreeMap::from([(action.clone(), key.to_owned())]);
+        for (other, its) in &mut self.names {
+            if *its == key && *other != action {
+                its.clone_from(&old);
+                changed.insert(other.clone(), old.clone());
+            }
+        }
+        self.wants.push(Want::Keys(changed));
+        true
     }
 
     /// How large the window is in points.
@@ -344,7 +398,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
             Some(Screen::Settings) => {
-                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &mut self.waiting)
+                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &self.names, &mut self.waiting)
             }
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);

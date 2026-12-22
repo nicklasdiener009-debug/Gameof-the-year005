@@ -96,7 +96,6 @@ void AFFMenus::BeginPlay()
 	Widget->OnOpen = [this](bool bOpen) { OnOpen.Broadcast(bOpen); };
 	Widget->OnHold = [this](const FString& Kind, const FString& Id) { OnHold.Broadcast(Kind, Id); };
 	Widget->OnNews = [this](const FString& News) { Hear(News); };
-	Widget->OnKey = [this](const FString& Action, const FKey& Key) { OnKey.Broadcast(Action, Key); };
 	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
 
 	for (const FOwn& One : Owns)
@@ -129,7 +128,6 @@ void AFFMenus::EndPlay(const EEndPlayReason::Type Why)
 		Widget->OnOpen = nullptr;
 		Widget->OnHold = nullptr;
 		Widget->OnNews = nullptr;
-		Widget->OnKey = nullptr;
 		if (UGameViewportClient* Window = GetWorld()->GetGameViewport())
 		{
 			Window->RemoveViewportWidgetContent(Widget.ToSharedRef());
@@ -200,10 +198,26 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	const TSharedRef<FJsonObject> All = MakeShared<FJsonObject>();
 	All->SetObjectField(TEXT("values"), Values);
 	All->SetObjectField(TEXT("keys"), Keys);
-	All->SetBoolField(TEXT("keys_change"), Settings.bKeysChange);
+	const TSharedRef<FJsonObject> Names = MakeShared<FJsonObject>();
+	for (const TPair<FString, FKey>& Key : Settings.Changeable)
+	{
+		Names->SetStringField(Key.Key, Key.Value.ToString());
+	}
+	All->SetObjectField(TEXT("names"), Names);
+	TArray<TSharedPtr<FJsonValue>> Taken;
+	for (const FKey& Key : Settings.Taken)
+	{
+		Taken.Add(MakeShared<FJsonValueString>(Key.ToString()));
+	}
+	All->SetArrayField(TEXT("taken"), Taken);
 	FString Text;
 	FJsonSerializer::Serialize(All, TJsonWriterFactory<>::Create(&Text));
 	Library->settings(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+}
+
+bool AFFMenus::ChangeKey(const FString& Action)
+{
+	return Widget && Library->change_key(Widget->Menus(), TCHAR_TO_UTF8(*Action)) != 0;
 }
 
 void AFFMenus::Hear(const FString& News)
@@ -222,16 +236,21 @@ void AFFMenus::Hear(const FString& News)
 	bool bUsual = false;
 	if (Said->TryGetBoolField(TEXT("usual_keys"), bUsual) && bUsual)
 	{
-		Widget->CatchFor(FString());
 		OnUsualKeys.Broadcast();
 		return;
 	}
-	FString What;
-	if (Said->TryGetStringField(TEXT("key"), What))
+	const TSharedPtr<FJsonObject>* Keys = nullptr;
+	if (Said->TryGetObjectField(TEXT("keys"), Keys))
 	{
-		Widget->CatchFor(What);
+		FFFChangedKeys Changed;
+		for (const auto& Key : (*Keys)->Values)
+		{
+			Changed.Add(FString(*Key.Key), FKey(*Key.Value->AsString()));
+		}
+		OnKeys.Broadcast(Changed);
 		return;
 	}
+	FString What;
 	if (!Said->TryGetStringField(TEXT("set"), What))
 	{
 		return;

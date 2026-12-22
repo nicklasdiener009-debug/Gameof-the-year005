@@ -4,9 +4,9 @@
 //! The only place with unsafe code. Callers promise what the header says about pointers.
 #![allow(unsafe_code)]
 
-use crate::{Door, Menus, Painted, Play, Screen, Want};
+use crate::{Door, Keys, Menus, Painted, Play, Screen, Want};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, TextureId};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -306,7 +306,6 @@ pub unsafe extern "C" fn ffm_play(menus: *mut FfmMenus, play: *const FfmPlay) {
                 hint_is_bad: p.hint_is_bad != 0,
                 taking: if p.taking.is_finite() { p.taking.clamp(0.0, 1.0) } else { 0.0 },
                 keys: std::mem::take(&mut m.menus.play.keys),
-                keys_change: m.menus.play.keys_change,
             };
         });
     }
@@ -468,7 +467,7 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
                 match want {
                     Want::Hold { kind, id } => holds.push([kind, id]),
                     Want::Set { what, to } => m.tell(&json!({"set": what, "to": to})),
-                    Want::Key(action) => m.tell(&json!({"key": action})),
+                    Want::Keys(changed) => m.tell(&json!({"keys": changed})),
                     Want::UsualKeys => m.tell(&json!({"usual_keys": true})),
                     Want::Leave => m.tell(&json!({"leave": true})),
                 }
@@ -495,11 +494,32 @@ pub unsafe extern "C" fn ffm_settings(menus: *mut FfmMenus, settings: *const c_c
                 return 0;
             };
             let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
-            let keys = keys.iter().map(|(action, key)| (action.clone(), text(key))).collect();
-            m.menus.set(values.clone(), keys, given["keys_change"] == true);
+            let all = |keys: &Map<String, Value>| keys.iter().map(|(a, key)| (a.clone(), text(key))).collect();
+            m.menus.set(
+                values.clone(),
+                Keys {
+                    labels: all(keys),
+                    names: given["names"].as_object().map(all).unwrap_or_default(),
+                    taken: given["taken"].as_array().into_iter().flatten().map(text).collect(),
+                },
+            );
             1
         })
     }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_change_key(menus: *mut FfmMenus, action: *const c_char) -> u32 {
+    unsafe { with(menus, 0, |m| read(action).is_some_and(|a| m.menus.change_key(&a)).into()) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_pressed(menus: *mut FfmMenus, key: *const c_char) -> u32 {
+    unsafe { with(menus, 0, |m| read(key).is_some_and(|k| m.menus.pressed(&k)).into()) }
 }
 
 /// # Safety
