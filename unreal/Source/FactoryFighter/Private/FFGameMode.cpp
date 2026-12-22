@@ -5,6 +5,7 @@
 #include "FFKeys.h"
 #include "FFMenus.h"
 #include "FFPlayerController.h"
+#include "FFSound.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -37,6 +38,10 @@ void AFFGameMode::StartPlay()
 	if (Menus && Player)
 	{
 		Connect(*Menus, *Player);
+	}
+	if (AFFSound* Sound = AFFSound::Of(GetWorld()); Sound && Menus)
+	{
+		Menus->OnOpen.AddWeakLambda(Sound, [Sound](bool bOpen) { Sound->Play(bOpen ? "menu_open" : "menu_close"); });
 	}
 }
 

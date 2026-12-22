@@ -4,17 +4,7 @@ Everything of the client that isn't drawing or input: connection, mirror of the 
 
 ## Loading it
 
-`python3 tools/client-core/build.py` builds for this system, `... build.py mac windows linux` for others too. In `target/client-core/`:
-
-| File | For Unreal's `Build.cs` |
-|---|---|
-| `include/ff_client.h` | `PublicSystemIncludePaths` |
-| `Mac/libff_client_core.dylib` (Apple and Intel, macOS 13 on) | `PublicAdditionalLibraries` and `RuntimeDependencies` |
-| `Win64/ff_client_core.lib` and `.dll` (64 bit) | `.lib`: `PublicAdditionalLibraries`; `.dll`: `PublicDelayLoadDLLs` and `RuntimeDependencies` |
-| `Linux/libff_client_core.so` (glibc 2.17 on) | `PublicAdditionalLibraries` and `RuntimeDependencies` |
-| `manifest.json` | version, hash of the header, hash of the source, size and hash of each library |
-
-The content is inside the library. A map pack is not: pass its bytes in `FfOpen.map`. `ff_open` refuses a header of another version. Two builds belong together when their `source_sha256` is the same.
+Engines load one library with this and the menus in it: [crates/client-lib](../client-lib/README.md). The content is inside. A map pack is not: pass its bytes in `FfOpen.map`. `ff_open` refuses a header of another version.
 
 ## A frame
 

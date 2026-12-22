@@ -3,13 +3,15 @@
 #include "FFPlace.h"
 
 THIRD_PARTY_INCLUDES_START
-#include "ff_client.h"
+#include "ff_game.h"
 THIRD_PARTY_INCLUDES_END
 
-// Every function of ff_client.h that is used here.
+// Every function of ff_client.h and ff_game.h that is used here.
 #define FF_FUNCTIONS(F) \
 	F(version) F(open) F(close) F(send) F(can) F(update) F(frame) F(machine) F(belt) F(height) F(find) F(name) \
-	F(near) F(land) F(tile) F(catalogue) F(hold) F(swap) F(hands) F(eyes)
+	F(near) F(land) F(tile) F(catalogue) F(hold) F(swap) F(hands) F(eyes) \
+	F(draw_models) F(draw) F(draw_raise) F(draw_missing) \
+	F(sound_open) F(sound_hear) F(sound_play) F(sound_close) F(speaker_fill) F(speaker_close)
 
 /// The Rust library, loaded while running.
 struct FFLINK_API FFFLibrary

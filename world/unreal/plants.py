@@ -188,8 +188,8 @@ OWN = {
     "weld": lambda: dyer(7, WELD), "woad": lambda: dyer(8, WOAD), "madder": lambda: dyer(9, MADDER),
 }
 
-# The old trunk lies on three points of its own shape at this lean, and is let in by as much.
-LIES = (.714, .114, .30)
+# The old trunk lies on three points of its own shape at this roll and this rise.
+LIES = (.714, .114)
 
 SMALL_ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
 # For each plant of FFGrowth.h its shapes. What isn't made here comes from a scan or from trees.py.
@@ -205,9 +205,9 @@ SHAPES = {
 def log(part):
     """The fallen trunk as it comes to rest, so that it only has to follow the slope."""
     p, n, uv, i = part
-    (a, b), (c, d) = ((np.cos(t), np.sin(t)) for t in LIES[:2])
-    # About north, then about east; as patch.py lays it.
-    turn = np.array([[1, 0, 0], [0, a, b], [0, -b, a]]) @ np.array([[c, -d, 0], [d, c, 0], [0, 0, 1]])
+    (roll, up), (long, rise) = ((np.cos(t), np.sin(t)) for t in LIES[:2])
+    # First along its length, about north; then it rolls about east; as patch.py lays it.
+    turn = np.array([[roll, -up, 0], [up, roll, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, long, -rise], [0, rise, long]])
     p, n = p @ turn.T, n @ turn.T
     low = np.sort(p[:, 1])[len(p) // 200]
     return {"Scan": dict(p=p - [p[:, 0].mean(), low + .10, p[:, 2].mean()], n=n, uv=uv, i=i, c=np.ones((len(p), 4)))}
