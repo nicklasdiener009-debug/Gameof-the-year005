@@ -229,6 +229,8 @@ pub struct Structure {
     pub boxes: Vec<(Pos, Pos)>,
     /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
     pub leaf: Option<(Pos, Pos)>,
+    /// A ladder: who walks against it climbs it.
+    pub climb: bool,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
