@@ -146,7 +146,7 @@ fn things_of_others_and_far_away() {
         far(0),
         far(i32::MAX - 10_000),
         far(i32::MIN + 10_000),
-        Place { kind: BuildKind::Machine { id: ff_content::MachineId(u16::MAX) }, pos: me, turn: 255 },
+        Place { kind: BuildKind::Machine { id: ff_content::MachineId(u16::MAX) }, pos: me, turn: QuarterTurn::new(3) },
         Mine { deposit: DepositId(0) },
         CraftByHand { recipe: ff_content::RecipeId(u16::MAX), times: u16::MAX },
     ];
@@ -317,6 +317,8 @@ fn who_they_are_not() {
         ClientMessage::Commands { list: vec![(1, walk(1, 1))] }.to_bytes(),
         ClientMessage::Commands { list: vec![(1, PlayerCommand::Mine { deposit: DepositId(0) }); 1000] }.to_bytes(),
         vec![2; 30_000],
+        // A chest that stands turned by four quarters.
+        vec![2, 1, 1, 2, 1, 3, 0, 0, 0, 4],
     ] {
         let mut eve = Cheat::join(&mut s, "Mallory", 1);
         eve.line.send(Channel::Reliable, bytes).unwrap();

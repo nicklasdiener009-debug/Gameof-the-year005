@@ -38,7 +38,7 @@ fn refusals_change_nothing() {
     let (plank, nail, water) = (g.item("plank"), g.item("nail"), g.item("water"));
     let bob = g.join("Bob", 2); // another team that starts elsewhere on the same site
     let here = |x: i32, z: i32| floor(&g.w, Pos::new(3000, 3000, 3000), x, z, 0);
-    let place = |id: &str, pos, turn| PlayerCommand::Place { kind: kind(&c, id), pos, turn };
+    let place = |id: &str, pos, turn| PlayerCommand::Place { kind: kind(&c, id), pos, turn: QuarterTurn::new(turn) };
     let belt = c.find_transport("belt_1").unwrap();
     let line = |kind, from, to| PlayerCommand::PlaceLine { kind, from, to, via: vec![] };
     let far = Pos::new(x + 40_000, 0, z);
@@ -51,8 +51,11 @@ fn refusals_change_nothing() {
     use PlayerCommand::*;
     let no = |id| ItemId(id);
     let cases: Vec<(PlayerId, PlayerCommand, Refusal)> = vec![
-        (me, Place { kind: BuildKind::Machine { id: MachineId(9999) }, pos: near, turn: 0 }, Refusal::NoSuchThing {}),
-        (me, place("chest", near, 4), Refusal::Invalid {}),
+        (
+            me,
+            Place { kind: BuildKind::Machine { id: MachineId(9999) }, pos: near, turn: QuarterTurn::default() },
+            Refusal::NoSuchThing {},
+        ),
         (me, place("chest", far, 0), Refusal::TooFar {}),
         (me, place("chest", here(x + 4000, z), 0), Refusal::Blocked {}),
         (me, place("chest", here(x, z), 0), Refusal::Blocked {}), // the player stands there
@@ -377,7 +380,7 @@ fn a_save_outlives_new_content() {
     let mut w = World::from_sections(new.clone(), map, &saved).unwrap();
     assert_ne!(old.find_item("plank"), new.find_item("plank"));
     let bag = |w: &World| -> BTreeMap<String, u32> {
-        let slots = w.players().get(PlayerId(0)).unwrap().bag.slots().iter().flatten();
+        let slots = w.players().get(PlayerId(1)).unwrap().bag.slots().iter().flatten();
         slots.map(|s| (w.content().item(s.item).unwrap().id.clone(), s.amount)).collect()
     };
     assert!(bag(&w).len() >= 4);

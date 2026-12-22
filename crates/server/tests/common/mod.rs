@@ -86,7 +86,11 @@ impl Player {
         let (xs, zs) = ([space.low.x, x, space.high.x], [space.low.z, z, space.high.z]);
         let land = self.client.land();
         let y = xs.iter().flat_map(|x| zs.map(|z| land.height(*x, z))).max().unwrap();
-        PlayerCommand::Place { kind: BuildKind::Machine { id: machine }, pos: Pos::new(x, y, z), turn: 0 }
+        PlayerCommand::Place {
+            kind: BuildKind::Machine { id: machine },
+            pos: Pos::new(x, y, z),
+            turn: QuarterTurn::default(),
+        }
     }
     pub fn belt(&self, from: EntityId, to: EntityId) -> PlayerCommand {
         let kind = self.client.content().find_transport("belt_1").unwrap();
@@ -110,6 +114,7 @@ impl Player {
 }
 
 pub fn walk(right: i8, forward: i8) -> PlayerCommand {
+    let (right, forward) = (Axis::new(right), Axis::new(forward));
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }
 

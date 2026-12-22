@@ -6,7 +6,7 @@ mod walk;
 pub use bag::Bag;
 pub use walk::{step as walk, Motion};
 
-use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId};
+use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::{Content, Form, ItemId, Recipe, RecipeId};
 use std::collections::{BTreeMap, VecDeque};
@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, VecDeque};
 /// Slots in the bag of a player (starting value).
 pub const BAG_SLOTS: u16 = 40;
 const TEAM_SIZE: usize = 4;
-const LONGEST_NAME: usize = 24;
 /// Steps to gather one item by hand: a second (starting value).
 const MINE_STEPS: u8 = STEPS_PER_SECOND as u8;
 const MOST_TIMES: u16 = 100;
@@ -72,6 +71,7 @@ struct Who {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Players {
     all: BTreeMap<PlayerId, Who>,
+    /// Never 0: that number stands for the server.
     next: u32,
 }
 
@@ -184,7 +184,7 @@ impl Who {
 
 impl Players {
     pub fn new() -> Self {
-        Self { all: BTreeMap::new(), next: 0 }
+        Self { all: BTreeMap::new(), next: 1 }
     }
 
     /// Only players who are here can do something.
@@ -344,10 +344,13 @@ impl Players {
     /// Bytes may come from a damaged file: they are checked and never cause a panic.
     pub fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
         let mut new = Self { all: BTreeMap::new(), next: u32::get(r)? };
+        if new.next == 0 {
+            return Err(Bad::Value);
+        }
         let mut teams: BTreeMap<TeamId, Vec<String>> = BTreeMap::new();
         for _ in 0..r.length()? {
             let id = PlayerId::get(r)?;
-            if id.0 >= new.next || new.all.last_key_value().is_some_and(|(last, _)| *last >= id) {
+            if id.0 == 0 || id.0 >= new.next || new.all.last_key_value().is_some_and(|(last, _)| *last >= id) {
                 return Err(Bad::Value);
             }
             let who = Who::read(content, r)?;

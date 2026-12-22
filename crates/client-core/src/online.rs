@@ -361,9 +361,7 @@ impl Online {
         let mut again = Walker::at(you.pos);
         again.motion = motion;
         for a in &mut self.ahead {
-            let ff_api::PlayerCommand::Move { right, forward, turn, jump, sprint } = a.input.command() else {
-                continue;
-            };
+            let Move { right, forward, turn, jump, sprint, .. } = a.input;
             again.input = ff_players::Input { right, forward, turn, jump, sprint };
             again.step(&*view.land, &view.building);
             (a.pos, a.motion) = (again.pos, again.motion);

@@ -26,7 +26,7 @@ pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, P
 pub const PROTOCOL: u16 = 1;
 
 /// No name of a player is longer, in bytes.
-pub const LONGEST_NAME: usize = 64;
+pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;
 /// No line has more points, its ends included.
 pub const MOST_POINTS: usize = 256;
 

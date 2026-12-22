@@ -35,7 +35,7 @@ fn travel(length_mm: u32, gap: u32) -> u32 {
 impl Offline {
     pub fn new(view: &mut View) -> Self {
         view.state = State::Playing;
-        view.player = Some(PlayerId(0));
+        view.player = Some(PlayerId(1));
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
         view.unlocks = None;

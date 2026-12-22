@@ -215,7 +215,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
     let mut sum: BTreeMap<ItemId, i64> = BTreeMap::new();
     let mut made = 0;
     for step in 0..30_000 {
-        let who = PlayerId(rng.below(8) as u32);
+        let who = PlayerId(1 + rng.below(8) as u32);
         match rng.below(60) {
             0..=3 => drop(p.mine(who, raw[rng.below(5) as usize])),
             4 => drop(p.craft(c, who, recipes[rng.below(recipes.len() as u64) as usize], 1 + rng.below(4) as u16)),
@@ -228,12 +228,12 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
             6 if rng.below(4) == 0 => p.stop_crafting(who),
             _ => {}
         }
-        let queues: Vec<_> = (0..8).map(|i| p.crafting(PlayerId(i)).next()).collect();
+        let queues: Vec<_> = (1..=8).map(|i| p.crafting(PlayerId(i)).next()).collect();
         for done in p.step(c, &Slope(0), &()) {
             match done {
                 Done::Mined { item, amount, .. } => *sum.entry(item).or_default() += i64::from(amount),
                 Done::Crafted { player, item, amount } => {
-                    let recipe = c.recipe(queues[player.0 as usize].unwrap().0).unwrap();
+                    let recipe = c.recipe(queues[player.0 as usize - 1].unwrap().0).unwrap();
                     *sum.entry(item).or_default() += i64::from(amount);
                     if recipe.outputs[0].0 == item {
                         recipe.inputs.iter().for_each(|(i, n)| *sum.entry(*i).or_default() -= i64::from(*n));
@@ -296,11 +296,19 @@ fn damaged_bytes_never_panic() {
         p.mine(id, item(&c, "clay")).unwrap();
     }
     steps(&mut p, &c, 10);
-    p.set_input(PlayerId(1), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true }).unwrap();
+    p.set_input(PlayerId(2), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true }).unwrap();
     steps(&mut p, &c, 3);
-    p.leave(PlayerId(2)).unwrap();
+    p.leave(PlayerId(3)).unwrap();
     let whole = bytes(&p);
     assert_eq!(read(&c, &whole).unwrap(), p);
+    // Number 0 stands for the server: nobody has it or can get it.
+    assert!(p.all().all(|(id, _)| id.0 > 0));
+    assert_eq!(bytes(&Players::new()), [1, 0]);
+    assert!(read(&c, &[0, 0]).is_err());
+    let mut zero = whole.clone();
+    assert_eq!(zero[..3], [4, 3, 1], "the next number, how many there are, the first one");
+    zero[2] = 0;
+    assert!(read(&c, &zero).is_err());
     for n in 0..whole.len() {
         assert!(read(&c, &whole[..n]).is_err());
     }

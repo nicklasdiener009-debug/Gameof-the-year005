@@ -1,4 +1,4 @@
-use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, PortRef, Refusal};
+use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_client_core::*;
 use std::sync::Arc;
@@ -11,7 +11,13 @@ fn land() -> Client {
 
 fn walk(c: &mut Client, forward: i8, turn: u16, frames: u32) {
     for _ in 0..frames {
-        c.send(PlayerCommand::Move { right: 0, forward, turn, jump: false, sprint: false });
+        c.send(PlayerCommand::Move {
+            right: Axis::default(),
+            forward: Axis::new(forward),
+            turn,
+            jump: false,
+            sprint: false,
+        });
         c.update(FRAME);
     }
 }
@@ -19,7 +25,8 @@ fn walk(c: &mut Client, forward: i8, turn: u16, frames: u32) {
 fn chest(c: &Client, east: i32, north: i32) -> PlayerCommand {
     let (me, id) = (c.me().pos, c.content().find_machine("chest").unwrap());
     let (x, z) = (me.x + east, me.z + north);
-    PlayerCommand::Place { kind: BuildKind::Machine { id }, pos: Pos::new(x, c.land().height(x, z), z), turn: 0 }
+    let (pos, turn) = (Pos::new(x, c.land().height(x, z), z), QuarterTurn::default());
+    PlayerCommand::Place { kind: BuildKind::Machine { id }, pos, turn }
 }
 
 fn built(notes: &[Note]) -> Vec<EntityId> {
@@ -42,7 +49,7 @@ fn walks_with_the_real_legs() {
     assert!(c.me().feet[2] > feet);
     // A short tap on jump counts even if the next frame has let go.
     for jump in [true, false] {
-        c.send(PlayerCommand::Move { right: 0, forward: 0, turn: 0, jump, sprint: false });
+        c.send(PlayerCommand::Move { right: Axis::default(), forward: Axis::default(), turn: 0, jump, sprint: false });
     }
     c.update(FRAME * 3);
     assert!(!c.me().on_ground);

@@ -70,7 +70,7 @@ pub fn leave(player: PlayerId) -> Command {
     Command::Server { command: ServerCommand::Leave { player } }
 }
 pub fn stand() -> PlayerCommand {
-    PlayerCommand::Move { right: 0, forward: 0, turn: 0, jump: false, sprint: false }
+    PlayerCommand::Move { right: Axis::default(), forward: Axis::default(), turn: 0, jump: false, sprint: false }
 }
 
 pub fn port(entity: EntityId, port: u8) -> PortRef {
@@ -180,7 +180,7 @@ impl Game {
     pub fn try_place(&mut self, id: &str, x: i32, z: i32, turn: u8) -> Result<EntityId, Refusal> {
         let kind = kind(self.w.content(), id);
         let pos = floor(&self.w, size(self.w.content(), &kind).unwrap(), x, z, turn);
-        self.attempt(PlayerCommand::Place { kind, pos, turn })?;
+        self.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })?;
         Ok(self.newest())
     }
     pub fn place(&mut self, id: &str, x: i32, z: i32, turn: u8) -> EntityId {
@@ -204,7 +204,7 @@ impl Game {
                 self.run(1);
                 return;
             }
-            let part = |d: i32| (i64::from(d) * 127 / i64::from(most)) as i8;
+            let part = |d: i32| Axis::new((i64::from(d) * 127 / i64::from(most)) as i8);
             let command =
                 PlayerCommand::Move { right: part(dx), forward: part(dz), turn: 0, jump: false, sprint: true };
             self.w.apply(&Command::Player { player: self.me, command }).unwrap();

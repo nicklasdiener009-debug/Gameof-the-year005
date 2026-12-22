@@ -7,7 +7,7 @@ use crate::files;
 use crate::game::{token_hash, Entry, Game};
 use crate::guest::{owners, Guest, News};
 use ff_api::Event::{Placed, Removed};
-use ff_api::{PlayerCommand, Refusal, ServerCommand};
+use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand};
 use ff_base::{StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
@@ -448,5 +448,5 @@ impl Server {
 
 fn same_input(now: &ff_players::Input, new: &PlayerCommand) -> bool {
     let ff_players::Input { right, forward, turn, jump, sprint } = *now;
-    *new == PlayerCommand::Move { right, forward, turn, jump, sprint }
+    *new == PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
 }
