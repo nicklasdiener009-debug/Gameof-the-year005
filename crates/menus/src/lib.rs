@@ -25,6 +25,7 @@ use screens::{
     wall_store::WallStore,
 };
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// Where everything on the screens comes from: the questions and wishes of
 /// `crates/screens/README.md`.
@@ -45,6 +46,11 @@ pub enum Want {
     Hold { kind: String, id: String },
     /// A setting was changed: its name in `Menus::settings`, and its new value.
     Set { what: String, to: Value },
+    /// The next key that is pressed belongs to this action. `Play::keys` then holds the new
+    /// names; Escape goes to the menus as always, and nothing changes.
+    Key(String),
+    /// Every action gets back the key that it had at first.
+    UsualKeys,
     /// Out of the game.
     Leave,
 }
@@ -81,7 +87,9 @@ pub struct Play {
     pub taking: f32,
     /// What is written on the key of each action, such as "bag": "I". `text/settings.json` names
     /// the actions, as `settings.key.<action>`.
-    pub keys: std::collections::BTreeMap<String, String>,
+    pub keys: BTreeMap<String, String>,
+    /// Whoever shows the game carries out `Want::Key` and `Want::UsualKeys`.
+    pub keys_change: bool,
 }
 
 /// A frame, ready to be painted in order. Places are in points: multiply by `pixels`.
@@ -136,9 +144,14 @@ const NOTICE: f64 = 2.6;
 
 pub struct Menus {
     pub play: Play,
-    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse"
-    /// and "camera" (percent), "upside_down" (true or false). The page shows only what is here.
+    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
+    /// "camera", "sound", "machines" (percent), "upside_down" (true or false), and "text": the size
+    /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
+    /// The action that gets the next key.
+    waiting: Option<String>,
+    /// The size of everything, once the player lets go of its knob.
+    scale: f32,
     ctx: egui::Context,
     kit: Kit,
     open: Option<Screen>,
@@ -168,6 +181,8 @@ impl Menus {
         Self {
             play: Play::default(),
             settings: Default::default(),
+            waiting: None,
+            scale: 1.0,
             ctx,
             kit,
             open: None,
@@ -192,6 +207,7 @@ impl Menus {
     pub fn open(&mut self, screen: Screen) {
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
+        self.waiting = None;
         match screen {
             Screen::Build => self.build.opened(),
             Screen::Machine(entity) => self.machine = Machine::about(entity),
@@ -230,13 +246,31 @@ impl Menus {
         self.kit.spoken.borrow().iter().find(|(w, _, on)| *on && w.starts_with(words)).map(|(_, r, _)| *r)
     }
 
+    /// What the player can set and the names on the keys, as they are now.
+    pub fn set(&mut self, settings: serde_json::Map<String, Value>, keys: BTreeMap<String, String>, change: bool) {
+        self.settings = settings;
+        self.play.keys = keys;
+        self.play.keys_change = change;
+        self.waiting = None;
+    }
+
+    /// How large the window is in points.
+    pub fn points(&self) -> egui::Vec2 {
+        self.ctx.content_rect().size()
+    }
+
     pub fn wants(&mut self) -> Vec<Want> {
         std::mem::take(&mut self.wants)
     }
 
     /// `size` in pixels, `now` in seconds since the start.
     pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, events: Vec<egui::Event>) -> Painted {
-        let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5);
+        // Not while the mouse holds the knob, or that would run away from under it.
+        if !self.ctx.input(|i| i.pointer.any_down()) {
+            let percent = self.settings.get("text").and_then(Value::as_f64).unwrap_or(100.0);
+            self.scale = percent.clamp(screens::settings::SMALLEST, screens::settings::LARGEST) as f32 / 100.0;
+        }
+        let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5) * self.scale;
         self.now = now;
         if now - self.asked >= PACE {
             self.ask(door);
@@ -283,7 +317,17 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
-        let fine = matches!(self.open, Some(Screen::Build | Screen::Planner));
+        let fine = matches!(
+            self.open,
+            Some(
+                Screen::Build
+                    | Screen::Planner
+                    | Screen::Bag
+                    | Screen::Chest(_)
+                    | Screen::Machine(_)
+                    | Screen::Settings
+            )
+        );
         self.kit.look.fine.set(fine);
         if fine {
             ui.spacing_mut().scroll.bar_width = 3.0;
@@ -299,7 +343,9 @@ impl Menus {
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
-            Some(Screen::Settings) => screens::settings::show(ui, &self.kit, &mut self.settings, &self.play),
+            Some(Screen::Settings) => {
+                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &mut self.waiting)
+            }
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
@@ -307,7 +353,8 @@ impl Menus {
         };
         self.show_notice(ui);
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            return Next::Close;
+            // The first one only keeps the old key.
+            return if self.waiting.take().is_some() { Next::Stay } else { Next::Close };
         }
         next
     }
@@ -353,7 +400,7 @@ impl Menus {
             }
             Next::Want(want) => {
                 // Whoever sets something goes on looking at the settings.
-                if !matches!(want, Want::Set { .. }) {
+                if matches!(want, Want::Hold { .. } | Want::Leave) {
                     self.close();
                 }
                 self.wants.push(want);

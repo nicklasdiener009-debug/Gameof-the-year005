@@ -20,6 +20,7 @@ struct Player {
     menus: Menus,
     door: Sample,
     now: f64,
+    size: [u32; 2],
 }
 
 impl Player {
@@ -33,14 +34,19 @@ impl Player {
         let game = std::fs::read_to_string(root.join(format!("crates/screens/sample/{name}.json"))).unwrap();
         let all = ff_screens::Catalogue::load(&root.join("content"), "en").unwrap();
         let door = Sample(ff_screens::Screens::new(all, serde_json::from_str(&game).unwrap()));
-        Self { menus: Menus::new(&door), door, now: 0.0 }
+        Self { menus: Menus::new(&door), door, now: 0.0, size: [1280, 720] }
     }
 
+    /// Returns how many triangles were painted.
     fn frame(&mut self, events: Vec<Event>) -> usize {
         self.now += 1.0 / 60.0;
-        let mut out = self.menus.frame(&mut self.door, [1280, 720], self.now, events);
+        let mut out = self.menus.frame(&mut self.door, self.size, self.now, events);
         out.textures.clear();
-        out.shapes.len()
+        let corners = |s: &egui::ClippedPrimitive| match &s.primitive {
+            egui::epaint::Primitive::Mesh(m) => m.indices.len(),
+            _ => 0,
+        };
+        out.shapes.iter().map(corners).sum::<usize>() / 3
     }
 
     fn open(&mut self, screen: Screen) {
@@ -160,9 +166,11 @@ fn a_press_takes_goods_out_and_a_stolen_heart_is_replaced() {
 #[test]
 fn every_machine_of_the_sample_has_a_window_and_the_display_shows() {
     let mut p = Player::new();
+    p.open(Screen::Machine(9999));
+    let empty = p.frame(vec![]);
     for entity in 101..=129 {
         p.open(Screen::Machine(entity));
-        assert!(p.frame(vec![]) > 10, "machine {entity}");
+        assert!(p.frame(vec![]) > empty, "machine {entity}");
     }
     p.open(Screen::Machine(9999));
     p.click("Close");
@@ -308,6 +316,66 @@ fn the_notebook_opens_any_page() {
     p.click("How it began");
     p.click("Close");
     assert!(!p.menus.is_open());
+}
+
+#[test]
+fn an_action_gets_the_next_key() {
+    let mut p = Player::new();
+    let keys = |bag: &str| [("bag", bag), ("menu", "Esc")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
+    p.menus.set(Default::default(), keys("I"), false);
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Bag").is_none(), "nobody would listen");
+
+    p.menus.set(Default::default(), keys("I"), true);
+    p.rest();
+    assert!(p.menus.place_of("Close, or").is_none(), "Escape stays");
+    p.click("Bag");
+    assert_eq!(p.menus.wants(), vec![Want::Key("bag".into())]);
+    // The new key arrives, and Escape closes again.
+    p.menus.set(Default::default(), keys("K"), true);
+    p.click("Bag");
+    p.menus.wants();
+    let escape = Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    p.frame(vec![escape.clone()]);
+    assert!(p.menus.is_open(), "the first one only keeps the old key");
+    p.click("Usual keys");
+    assert_eq!(p.menus.wants(), vec![Want::UsualKeys]);
+    p.frame(vec![escape]);
+    assert!(!p.menus.is_open());
+}
+
+#[test]
+fn everything_stays_in_sight_at_every_size_of_text() {
+    let mut p = Player::new();
+    for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115), ([2560, 1080], 115)] {
+        p.size = size;
+        p.menus.settings.insert("text".into(), json!(text));
+        for (screen, words) in [
+            (Screen::Build, vec!["Close", "Walls"]),
+            (Screen::Planner, vec!["Close", "Check a line"]),
+            (Screen::Bag, vec!["Close", "Make once"]),
+            (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
+            (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),
+            (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
+            (Screen::Stage, vec!["Close"]),
+            (Screen::Health, vec!["Close"]),
+            (Screen::Notebook, vec!["Close"]),
+        ] {
+            p.open(screen);
+            let points = p.menus.points();
+            let seen = egui::Rect::from_min_size(Pos2::ZERO, points);
+            for word in words {
+                let on = p.menus.place_of(word).unwrap_or_else(|| panic!("{word} on {screen:?} at {text}"));
+                assert!(seen.contains_rect(on), "{word} on {screen:?} at {size:?}, {text}%: {on:?} in {points:?}");
+            }
+        }
+    }
 }
 
 #[test]
