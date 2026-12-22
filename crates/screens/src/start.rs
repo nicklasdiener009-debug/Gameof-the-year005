@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 
 /// The longest name of a player or a world, in letters.
 pub const LONGEST_NAME: usize = 24;
+/// Of a name on the internet.
+const LONGEST_HOST: usize = 253;
 /// More worlds than this and the oldest invitation is forgotten.
 const MOST_WORLDS: usize = 50;
 
@@ -32,7 +34,8 @@ impl std::str::FromStr for Invitation {
         let (host, port) = place.rsplit_once(':').ok_or(())?;
         let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric());
         let code: String = code.chars().filter(|c| *c != '-').collect();
-        let whole = !host.is_empty()
+        let whole = (1..=LONGEST_HOST).contains(&host.len())
+            && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]%".contains(c))
             && port.parse::<u16>().is_ok_and(|p| p > 0)
             && fingerprint.len() == 64
             && fingerprint.chars().all(|c| c.is_ascii_hexdigit())
@@ -60,19 +63,37 @@ impl std::fmt::Display for Invitation {
 pub struct World {
     /// Never used twice, also the name of its folder when it is our own.
     pub id: u64,
-    /// Our own have one; those of friends are known by their address.
+    /// Our own have one; a friend's tells it once we are in.
     pub name: String,
     /// It runs on this computer.
     pub mine: bool,
+    /// In a world of our own: others may come in. Else nobody finds it, not even in the same house.
+    pub friends: bool,
     /// In a world of our own: other teams may begin here, too.
     pub open: bool,
     pub address: String,
     pub code: String,
+    /// From a new invitation, until it has let us in: anybody can write one.
+    #[serde(skip)]
+    pub offered: Option<Invitation>,
+    /// Who we are there. A name belongs to its player for good, so a new one counts only for new worlds.
+    pub who: String,
     /// Proves to this one world that we are who we were. Never the same for two worlds, or the
     /// owner of one could play as us in the other. Never leaves this computer otherwise.
     pub token: String,
+    /// In a world of our own: where it listened last, so that friends find it there again, or 0.
+    pub port: u16,
     /// Seconds since 1970 of the last time in it, or 0.
     pub played: u64,
+}
+
+impl World {
+    /// The new invitation was a good one.
+    pub fn accept(&mut self) {
+        if let Some(Invitation { address, code }) = self.offered.take() {
+            (self.address, self.code) = (address, code);
+        }
+    }
 }
 
 /// What is kept between two evenings.
@@ -110,6 +131,10 @@ pub struct Link {
     pub text: String,
     /// The world, for a person.
     pub name: String,
+    /// Its number in the list.
+    pub world: u64,
+    /// It is our own and damaged, and the player may go back to its last good moment.
+    pub mend: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -121,9 +146,32 @@ pub struct Start {
     pub now: u64,
 }
 
-fn tidy(name: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    words.join(" ").chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect()
+/// A computer at home gets a new address now and then. The fingerprint stays, and nobody else can have it.
+fn same_world(a: &str, b: &str) -> bool {
+    let print = |address: &str| address.split_once('#').map(|(_, print)| print.to_ascii_lowercase());
+    print(a) == print(b)
+}
+
+/// Text from somebody else, on one line, without letters that nobody sees or that turn others around.
+pub fn clean(text: &str, longest: usize) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}')
+            || matches!(c, '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().filter(|c| !hidden(*c)).take(longest).collect()
+}
+
+pub fn tidy(name: &str) -> String {
+    clean(name, LONGEST_NAME)
+}
+
+impl Book {
+    /// These numbers were given to worlds before, even if the book doesn't know any more.
+    pub fn used(&mut self, id: u64) {
+        self.next = self.next.max(id);
+    }
 }
 
 impl Start {
@@ -136,13 +184,14 @@ impl Start {
                 let shown = worlds.iter().map(|w| {
                     let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
                     let host = w.address.split('#').next().unwrap_or_default();
-                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "host": host, "days": days})
+                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "host": host, "days": days})
                 });
                 Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
             }
             "invitation" => {
                 let read = question["text"].as_str().unwrap_or_default().parse::<Invitation>();
-                let known = |i: &Invitation| self.book.worlds.iter().any(|w| !w.mine && w.address == i.address);
+                let known =
+                    |i: &Invitation| self.book.worlds.iter().any(|w| !w.mine && same_world(&w.address, &i.address));
                 Some(match read {
                     Ok(i) => json!({"ok": true, "team": !i.code.is_empty(), "known": known(&i)}),
                     Err(()) => json!({"ok": false}),
@@ -174,22 +223,30 @@ impl Start {
                 self.book.worlds.remove(n);
                 Ok(None)
             }
+            "let_friends_in" => {
+                let Some(n) = known.filter(|n| self.book.worlds[*n].mine) else { return missing };
+                self.book.worlds[n].friends = wish["friends"].as_bool().unwrap_or(false);
+                Ok(None)
+            }
             "start_world" | "join_world" | "play_world" if self.book.name.is_empty() => Err("no_name"),
             "start_world" => {
                 let name = tidy(text("name"));
                 if name.is_empty() {
                     return Some(Err("no_world_name"));
                 }
-                let open = wish["open"].as_bool().unwrap_or(false);
-                Ok(Some(self.add(World { name, mine: true, open, token: secret(), ..World::default() })))
+                let friends = wish["friends"].as_bool().unwrap_or(false);
+                let open = friends && wish["open"].as_bool().unwrap_or(false);
+                Ok(Some(self.add(World { name, mine: true, friends, open, token: secret(), ..World::default() })))
             }
             "join_world" => match text("invitation").parse::<Invitation>() {
                 Err(()) => Err("bad_invitation"),
-                Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && w.address == i.address) {
-                    // The same person as before, now with the code of a team.
+                Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && same_world(&w.address, &i.address)) {
+                    // The same person as before, now with the code of a team, or in another place.
                     Some(world) => {
-                        if !i.code.is_empty() {
-                            world.code = i.code;
+                        let code = if i.code.is_empty() { world.code.clone() } else { i.code };
+                        world.offered = Some(Invitation { code, ..i });
+                        if world.played == 0 {
+                            world.accept();
                         }
                         Ok(Some(Enter { world: world.id, new: false }))
                     }
@@ -201,6 +258,7 @@ impl Start {
             },
             "play_world" => {
                 let Some(n) = known else { return missing };
+                self.book.worlds[n].offered = None;
                 Ok(Some(Enter { world: self.book.worlds[n].id, new: false }))
             }
             _ => return None,
@@ -258,7 +316,7 @@ mod tests {
     #[test]
     fn a_world_is_started_joined_and_found_again() {
         let mut s = Start { now: 10 * 86_400, ..Start::default() };
-        let begin = json!({"do": "start_world", "name": "  Our   valley ", "open": true});
+        let begin = json!({"do": "start_world", "name": "  Our   valley ", "friends": true, "open": true});
         assert_eq!(send(&mut s, begin.clone()), Err("no_name"));
         send(&mut s, json!({"do": "rename_player", "name": "Ada"})).unwrap();
         assert_eq!(send(&mut s, json!({"do": "start_world", "name": " "})), Err("no_world_name"));
@@ -267,6 +325,17 @@ mod tests {
         assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         // The code comes later: still the same person in the same world.
         assert_eq!(send(&mut s, join("/ABCDEFGH")), Ok(Some(Enter { world: 2, new: false })));
+        // It moved. Once we were in, only an address that has let us in replaces the old one.
+        let moved = format!("10.0.0.7:4021#{PRINT}");
+        let wish = json!({"do": "join_world", "invitation": moved});
+        s.book.worlds[1].played = 9;
+        let old = s.book.worlds[1].address.clone();
+        assert_eq!(send(&mut s, wish.clone()), Ok(Some(Enter { world: 2, new: false })));
+        assert_eq!(s.book.worlds[1].address, old);
+        s.book.worlds[1].accept();
+        assert_eq!((s.book.worlds[1].address.as_str(), s.book.worlds[1].code.as_str()), (moved.as_str(), "ABCDEFGH"));
+        s.book.worlds[1].played = 0;
+        assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         let [ours, theirs] = &s.book.worlds[..] else { panic!() };
         assert_eq!((ours.name.as_str(), ours.open, ours.mine), ("Our valley", true, true));
         assert_eq!((theirs.code.as_str(), theirs.token.as_str()), ("ABCDEFGH", "secret 1"));
@@ -292,12 +361,26 @@ mod tests {
     fn many_invitations_never_push_out_a_world_of_our_own() {
         let mut s = Start::default();
         s.book.name = "Ada".into();
-        send(&mut s, json!({"do": "start_world", "name": "Home"})).unwrap();
-        for port in 1..=80 {
-            send(&mut s, json!({"do": "join_world", "invitation": format!("host:{port}#{PRINT}")})).unwrap();
+        // Where no friends come in, no other teams do either.
+        send(&mut s, json!({"do": "start_world", "name": "Home", "open": true})).unwrap();
+        let home = s.book.worlds.last().unwrap();
+        assert!(!home.open && !home.friends);
+        for n in 1..=80 {
+            // Each one is another world.
+            let invitation = format!("host:4020#{n:064x}");
+            send(&mut s, json!({"do": "join_world", "invitation": invitation})).unwrap();
         }
         assert_eq!(s.book.worlds.len(), MOST_WORLDS);
         assert!(s.book.worlds[0].mine);
         assert_eq!(s.book.worlds.last().unwrap().id, 81);
+    }
+
+    #[test]
+    fn text_of_strangers_stays_on_its_line() {
+        assert_eq!(clean("a\u{202e}b\u{200b}c\r\n  d\u{7}", 300), "abc d");
+        assert_eq!(clean(&"x".repeat(900), 300).len(), 300);
+        for host in ["evil\u{202e}host", "a;b", &"x".repeat(300)] {
+            assert!(format!("{host}:4020#{PRINT}").parse::<Invitation>().is_err(), "{host}");
+        }
     }
 }

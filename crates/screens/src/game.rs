@@ -249,6 +249,8 @@ pub struct WallStore {
 #[serde(default)]
 pub struct Game {
     pub stage: String,
+    /// Lets others into the team. Empty without a server.
+    pub join_code: String,
     pub unlocked: BTreeSet<String>,
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,
