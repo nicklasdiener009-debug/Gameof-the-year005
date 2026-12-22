@@ -17,6 +17,6 @@ Branch `claude/project-thread-71792s`, no pull request yet. It stands on the bra
 
 No `far_shapes.py` or `way_*` / `port_*` marks yet. Paused 2026-12-22 (second pause): gameplay comes first, visuals later.
 
-Also concepts: upgrade tiers (`fine/upgrades/`, mill in four tiers, the others at Star) and the weapon and armour smithy props (`fine/smithy/`). Open there: the add-ons exceed the machines' footprint and height, all machines share one add-on kit, and no collision check ran after the last fixes.
+Also concepts: upgrade tiers (`fine/upgrades/`, mill in four tiers, the others at Star) and the weapon and armour smithy props (`fine/smithy/`). Each machine has its own add-ons; `upgrades/check.py` asserts they stay inside its size (all pass). Open there: lower tiers and Star read weakly from far; touches with still parts are counted, not judged. Some base models are themselves a few cm over size (cooperage and grand workshop up to 9 cm).
 
 Concepts only for now: nothing is finished for Unreal yet. Next: judge the concepts, then movement and detail when asked. Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy. Model work goes in a pull request of its own, `assets/source/` only.
