@@ -2,16 +2,20 @@
 
 #include "Dom/JsonObject.h"
 #include "FFLibrary.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
 bool FFFWalk::Load()
 {
+	FString Path = FPaths::ProjectDir() / TEXT("Data/walk.json");
+	FParse::Value(FCommandLine::Get(), TEXT("FFWalkFile="), Path);
 	FString Text;
 	TSharedPtr<FJsonObject> File;
-	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/walk.json")))
+	if (!FFileHelper::LoadFileToString(Text, *Path)
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) || !File)
 	{
 		return false;

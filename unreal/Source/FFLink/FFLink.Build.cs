@@ -10,6 +10,8 @@ public class FFLink : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 
+		PrivateDependencyModuleNames.AddRange(new[] { "RHI" });
+
 		// FF_CORE names another checkout of this repository to take the library from.
 		string Core = System.Environment.GetEnvironmentVariable("FF_CORE") ?? Path.Combine(ModuleDirectory, "../../..");
 		string Header = Path.GetFullPath(Path.Combine(Core, "crates/client-core/include"));

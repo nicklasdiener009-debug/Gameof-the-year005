@@ -11,8 +11,8 @@ public class FFMenus : ModuleRules
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "RHI", "RenderCore", "Slate", "SlateCore" });
 
-		string Core = System.Environment.GetEnvironmentVariable("FF_CORE") ?? Path.Combine(ModuleDirectory, "../../..");
-		string Header = Path.GetFullPath(Path.Combine(Core, "crates/menus/include"));
+		// Always from this checkout: the one that FF_CORE names may have no menus.
+		string Header = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../crates/menus/include"));
 		if (!File.Exists(Path.Combine(Header, "ff_menus.h")))
 		{
 			throw new BuildException("ff_menus.h is missing in " + Header);

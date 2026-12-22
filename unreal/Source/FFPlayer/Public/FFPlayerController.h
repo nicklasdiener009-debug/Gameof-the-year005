@@ -21,6 +21,7 @@ struct FFFWish
 /// Turns input into wishes and puts the eyes where the Rust library says they are.
 ///
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
+///     -FFWalkFile=file      another path than Data/walk.json
 ///     -FFPictures=folder    with it: only save its fixed moments
 UCLASS()
 class FFPLAYER_API AFFPlayerController : public APlayerController
@@ -60,6 +61,9 @@ private:
 	bool bWalking = false;
 	FFFWalk Walk;
 	double WalkTime = 0.0;
+	/// The walk begins when everything is loaded, or after some patience.
+	bool bLoaded = false;
+	double Waiting = 0.0;
 	FString Pictures;
 	int32 NextPicture = 0;
 };

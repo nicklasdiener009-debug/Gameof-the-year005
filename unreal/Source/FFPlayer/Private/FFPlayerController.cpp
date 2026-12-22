@@ -2,6 +2,8 @@
 
 #include "Engine/GameInstance.h"
 #include "FFLinkSubsystem.h"
+#include "FFReady.h"
+#include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
@@ -15,6 +17,8 @@ namespace
 	constexpr double EyesUp = 166.0;
 	/// Degrees for each point the mouse moves.
 	constexpr double MouseSpeed = 0.126;
+	/// Seconds that the fixed walk waits for models and pictures at most.
+	constexpr double Patience = 180.0;
 }
 
 void AFFPlayerController::BeginPlay()
@@ -127,10 +131,18 @@ void AFFPlayerController::FollowWalk(double DeltaTime)
 	Walk.At(WalkTime, Feet, EyesOn);
 	const FVector Eyes = Feet + FVector(0.0, 0.0, EyesUp);
 	PutEyes(Eyes, (EyesOn - Eyes).Rotation());
+	if (!bLoaded)
+	{
+		const double Now = FPlatformTime::Seconds();
+		Waiting = Waiting > 0.0 ? Waiting : Now;
+		// A moment at least, so that everything has been seen once.
+		bLoaded = Now - Waiting > 2.0 && (FFReady::Missing(GetWorld()) == 0 || Now - Waiting > Patience);
+		return;
+	}
 	if (!Pictures.IsEmpty() && Walk.Pictures.IsValidIndex(NextPicture) && WalkTime >= Walk.Pictures[NextPicture])
 	{
 		const FString File = Pictures / FString::Printf(TEXT("%04.1f.png"), Walk.Pictures[NextPicture]);
-		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), false, false);
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), true, false);
 		++NextPicture;
 	}
 	if (WalkTime >= Walk.Seconds)
