@@ -12,7 +12,8 @@ the texture coordinates 3 to 6 hold that:
 in metres, in the axes of the engine after import (x north, y east, z up). Kinds are listed in KINDS.
 It also writes `marks.txt`, the openings and ways of every model for `ff_draw_models`, in the axes
 of the simulation, `models.json`, the list of files with the numbers that a check can compare, and
-`same.json`, what is drawn in the place of things that have no model of their own. With content/data
+`same.json`, what is drawn in the place of things that have no model of their own. A belt also gets `<id>_x8`, eight
+of its last level in a row, for far away. With content/data
 everything in there that has no finished model gets a plain piece, see standin.py.
 """
 import json
@@ -31,6 +32,10 @@ KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
 LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
+# Far away a belt is drawn in lengths of so many pieces; crates/drawing has the same number.
+LONG = 8
+# `plank_floor_2` is another look of `plank_floor`; crates/drawing chooses one by the place.
+VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
 MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
@@ -241,11 +246,23 @@ def is_laid(baked):
     return min(along) < ENDS and max(along) > 1.0 - ENDS
 
 
+def lengthened(piece):
+    """Several pieces in a row as one. It is only seen where nothing moves any more, so all of it is still."""
+    out = {}
+    for name, m in piece.items():
+        count = len(m["at"])
+        out[name] = {**{key: rows * LONG for key, rows in m.items() if key not in ("at", "index", "uv")},
+                     "at": [(x + n, y, z) for n in range(LONG) for x, y, z in m["at"]],
+                     "index": [i + n * count for n in range(LONG) for i in m["index"]],
+                     "uv": [uv * LONG for uv in m["uv"][:3]] + [[(0.0, 0.0)] * (count * LONG)] * 4}
+    return out
+
+
 def make(sources, target, content=None):
     """Bakes every model in the folders, of two with one name the later, and plain pieces for the rest of the content. Gives what is in models.json."""
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
-    text, listed = [], {}
+    text, listed, last = [], {}, {}
 
     def put(name, number, baked):
         # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
@@ -269,15 +286,24 @@ def make(sources, target, content=None):
         if LAID.match(name) and not is_laid(levels["0"]):
             print(f"{name}: is not a piece of one metre, so it can't be laid; a plain one is used")
             continue
-        if content and (corner := standin.outside(Path(content), name, levels["0"])):
+        if content and (corner := standin.outside(Path(content), VERSION.sub("", name), levels["0"])):
             print(f"{name}: {tuple(round(v, 2) for v in corner)} (east, up, north) is outside its boxes in content/data; a plain one is used")
             continue
         text += marks(name, glb)
         listed[name] = {number: put(name, number, baked) for number, baked in sorted(levels.items())}
+        if LAID.match(name):
+            last[name] = levels["3"]
     pieces, same, goods = standin.all_of(Path(content), set(listed)) if content else ({}, {}, {})
     for name, (levels, openings) in pieces.items():
         text += [f"model {name}", *openings]
         listed[name] = {str(number): put(name, number, baked) for number, baked in enumerate(levels)}
+        if LAID.match(name):
+            last[name] = levels[-1]
+    for name, level in last.items():
+        long = f"{name}_x{LONG}"
+        text.append(f"model {long}")
+        listed[long] = {"0": put(long, 0, lengthened(level))}
+    same.update({f"{name}_x{LONG}": f"{drawn}_x{LONG}" for name, drawn in same.items() if drawn in last})
     text += [f"model {name}" for name in same]
     write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
     write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})

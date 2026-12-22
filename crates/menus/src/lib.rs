@@ -30,6 +30,10 @@ use serde_json::{json, Value};
 pub trait Door {
     fn ask(&self, question: &Value) -> Value;
     fn send(&mut self, wish: &Value) -> Value;
+    /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
+    fn refused(&mut self) -> Vec<String> {
+        vec![]
+    }
 }
 
 /// What the player wants outside of the menus.

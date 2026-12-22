@@ -259,7 +259,9 @@ impl FfFrame {
 
 /// The handle. Everything a frame points to lives here until the next update.
 pub struct FfClient {
-    client: Client,
+    pub client: Client,
+    /// What the library around this one keeps with the handle. Goes with it.
+    pub guest: Option<Box<dyn std::any::Any>>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -442,7 +444,10 @@ impl Look {
 
 /// Does the work for a handle. No panic ever gets across the border: the handle is then
 /// marked as broken and answers `bad` from there on.
-unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut FfClient) -> T) -> T {
+///
+/// # Safety
+/// `client` comes from `ff_open`, isn't closed and not in use, or is null.
+pub unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut FfClient) -> T) -> T {
     // SAFETY: the caller passes a handle from `ff_open` that isn't closed or in use, or null.
     let Some(c) = (unsafe { client.as_mut() }) else { return bad };
     if c.broken {
@@ -460,7 +465,11 @@ unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut Ff
 }
 
 /// Copies as much as fits, and always ends with a zero.
-unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
+///
+/// # Safety
+/// There are `size` bytes at `to`, or it is null.
+#[doc(hidden)]
+pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
     if to.is_null() || size == 0 {
         return;
     }
@@ -643,6 +652,7 @@ impl FfClient {
         };
         let mut new = Self {
             client,
+            guest: None,
             frame,
             ended: CString::default(),
             bodies: vec![],

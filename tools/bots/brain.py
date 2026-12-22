@@ -10,7 +10,7 @@ and dirty water is cleaned and used up by a coal engine.
 """
 from collections import Counter
 
-from standin import ASSUMED, TICKS, amounts, distance
+from standin import ASSUMED, TICKS, amounts, delivery, distance
 
 HAND_LIMIT_S = 240          # more hand work than this for one product, and a line is worth it
 FIRST_LINES = ["plank", "peg", "nail", "timber_beam", "iron_strap", "rope"]     # needed for every building
@@ -19,12 +19,17 @@ GAP_CM = 200
 TIDY_AT = 34                 # full slots of 40 at which a bag is emptied
 YARD_CM = 4200               # a square that stays free for the chests of all lines
 KIT = {"plank": 200, "rope": 200, "peg": 50}         # of this much, for the belts and shafts of a whole line
+LOAD = 28                    # slots of the bag for one trip with the price of an unlock
 AT_ONCE = 6                 # machines whose materials are fetched in one go
 CROWD_CM = 150              # every machine nearby makes a building site this much less attractive
 
 
 class Stuck(Exception):
     pass
+
+
+class NoPlace(Stuck):
+    """The map has no free ore place of a kind left."""
 
 
 class Job:
@@ -44,7 +49,7 @@ class Team:
         # "horse": everybody rides as soon as they may. "kit": take belts for a whole line along.
         self.habits = set(habits)
         self.yard = None
-        self.moving = {}                     # chest whose line gets a belt to the yard -> who lays it
+        self.moving = {}                     # chest that gets a belt to the yard or the market -> who lays it
         self.lines = {}                      # item -> chests at the end of its lines
         self.booked = set()                  # ore places that a line under construction will use
         self.jobs = []
@@ -72,6 +77,7 @@ class StageBot:
         self.team.left(client.name)          # what I did before a crash is up for grabs
         self.team.players.add(client.name)
         self.lines, self.booked = self.team.lines, self.team.booked
+        self.crowded = set()                 # items for which the map has no room for one more line
         self.making = []                     # items whose line I am building right now
         self.job = None
         self.time = Counter()                # ticks spent on each kind of work
@@ -126,8 +132,14 @@ class StageBot:
 
     def recipe(self, item):
         """The open recipe for this item: its own one, else one that has it as a by-product."""
-        makes = [r for r in self.d["recipes"].values() if self.is_open("recipes", r["id"]) and any(o["item"] == item for o in r["outputs"])]
+        makes = [r for r in self.d["recipes"].values() if self.is_open("recipes", r["id"]) and any(o["item"] == item for o in r["outputs"])
+                 and not any(self.comes_from(s["item"], item) for s in r["inputs"])]
         return min(makes, key=lambda r: (r["id"] != item, r["outputs"][0]["item"] != item), default=None)
+
+    def comes_from(self, other, item):
+        """Can the other thing only be made with this item, such as a barrel filled with it?"""
+        ways = [r for r in self.d["recipes"].values() if any(o["item"] == other for o in r["outputs"])]
+        return bool(ways) and all(any(s["item"] == item for s in r["inputs"]) for r in ways)
 
     @staticmethod
     def makes(r, item):
@@ -293,7 +305,7 @@ class StageBot:
     def free_spot(self, spec, ends):
         """The free place nearest to the given points, first close by, then
         against other machines, then further away."""
-        for far, step, gap in ((6000, 200, GAP_CM), (6000, 100, 20), (20000, 500, GAP_CM)):
+        for far, step, gap in ((6000, 200, GAP_CM), (6000, 100, 20), (20000, 500, GAP_CM), (60000, 1000, GAP_CM)):
             if spot := self.free_within(spec, ends, far, step, gap):
                 return spot
         raise Stuck(f"no free place to build a {spec['id']}")
@@ -469,7 +481,13 @@ class StageBot:
             yield from self.feed(mills[0]["id"])
 
     def choose_places(self, tree):
-        """The nearest free ore place for every extractor, around the best middle."""
+        """Books an ore place for every extractor, and says where they are."""
+        places = self.find_places(tree)
+        self.booked |= set(places)
+        return [self.v["places"][p]["pos"] for p in places]
+
+    def find_places(self, tree):
+        """The nearest free ore place for every extractor, around the best middle. Books nothing."""
         leaves = [n for n in self.nodes(tree) if not n["recipe"]]
         boxes = [t["box"] for t in self.v["things"].values() if "box" in t]
         free = []
@@ -487,14 +505,15 @@ class StageBot:
             for k, leaf in enumerate(leaves):
                 spots = [p for p in free if p["resource"] == self.raw[leaf["item"]] and p["id"] not in used.values()]
                 if not spots:
-                    raise Stuck(f"no free place left with {leaf['item']}")
+                    raise NoPlace(f"no free place left with {leaf['item']}")
                 spot = min(spots, key=lambda p: (distance(p["pos"], middle), p["id"]))
                 used[k] = spot["id"]
                 total += distance(spot["pos"], middle)
             if best is None or total < best[0]:
                 best = (total, used)
-        self.booked |= set(best[1].values())
-        return [self.v["places"][best[1][k]]["pos"] for k in range(len(leaves))]
+        if best is None:
+            raise NoPlace(f"no free place left with {leaves[0]['item']}")
+        return [best[1][k] for k in range(len(leaves))]
 
     def once(self, step):
         """Does one step of the line, or gives its result if it was done before."""
@@ -522,7 +541,17 @@ class StageBot:
         tree = job.tree
         nodes = list(self.nodes(tree))
         yield from self.ensure_power(sum(n["machine"].get("power_w", 0) for n in nodes))
-        yield from self.build_tree(tree)
+        try:
+            yield from self.build_tree(tree)
+        except NoPlace:
+            # Somebody else, or the power for this line, took the last ones since `room_for_another` looked.
+            if job.done or not self.lines.get(item):
+                raise
+            self.team.jobs.remove(job)
+            self.making.remove(item)
+            self.job = before
+            self.no_room(item)
+            return
         yard = yield from self.once(self.quick(lambda: self.team.yard))
         chest = yield from self.once(self.build("chest", [yard or self.port_at(*self.exit_of(tree))]))
         yield from self.once(self.belt(self.exit_of(tree), (chest, "belt_in_1")))
@@ -568,7 +597,7 @@ class StageBot:
         """A way out for a by-product, so that it never stops the line."""
         out = self.exit_of(node, item)
         opened = yield from self.once(self.quick(lambda: frozenset(self.v["open"])))
-        for by, more in (("coal_tar", "pitch"), ("dirty_water", "settled_water")):
+        for by, more in (("coal_tar", "pitch"), ("heavy_oil", "heavy_oil_boil"), ("dirty_water", "settled_water")):
             r = self.d["recipes"][more]
             if item == by and f"recipes/{more}" in opened:
                 other = yield from self.once(self.quick(lambda r=r, by=by: [self.tree(s["item"]) for s in r["inputs"] if s["item"] != by]))
@@ -615,27 +644,28 @@ class StageBot:
         self.home = self.team.home
         while self.v["me"]["busy"] > self.v["tick"]:         # my hands still finish what I began before I dropped out
             yield from self.wait(20, "hands")
-        stage = self.d["stages"][self.stage]
         steps = sorted((u for u in self.d["unlocks"].values() if u["how"] == "milestone" and u["stage"] == self.stage), key=lambda u: u["order"])
         while left := [u for u in steps if u["id"] not in self.v["done"]]:
             u = next(u for u in left if all(n in self.v["done"] for n in u.get("needs", ())))
             yield from self.first_lines()
             yield from self.better_ways()
+            yield from self.sell_leftovers()
             if self.team.payer not in (None, self.c.name):
                 yield from self.help(left)
                 continue
             self.team.payer = self.c.name
-            yield from self.obtain(amounts(u["cost"]))
-            if (yield from self.do("BuyUnlock", unlock=u["id"])) is not None:
+            yield from self.obtain(self.one_load(amounts(u["cost"]), self.v["paid"].get(u["id"], {})))
+            if ((yield from self.do("BuyUnlock", unlock=u["id"])) or {}).get("unlocked"):
                 self.log(f"unlocked {u['id']}", self.v["tick"])
             self.team.payer = None
-        want = amounts(stage["delivery"])
+        want = delivery(self.d, self.stage, self.v["delivery_pct"])
         while self.stage not in self.v["stages_done"]:
             short = self.short(want)
             for item, n in short.items():
                 # Enough lines side by side to deliver everything in about six hours, for a team in less.
                 hands = len(self.team.players)
-                while self.count_lines(item) < min(3 * hands, max(1, n / self.per_minute(self.tree(item)) / 60 / 6 * hands)):
+                while (self.count_lines(item) < min(3 * hands, max(1, n / self.per_minute(self.tree(item)) / 60 / 6 * hands))
+                       and self.room_for_another(item)):
                     yield from self.build_line(item)
             short = self.short(want)
             if not short:
@@ -650,6 +680,22 @@ class StageBot:
             if have := self.bag.get(item, 0):
                 yield from self.do("Deliver", stage=self.stage, item=item, amount=min(short[item], have))
         self.log("stage finished", self.v["tick"])
+
+    def sell_leftovers(self):
+        """By-products of the first lines went into chests, because there was no market yet. Such a chest
+        is full one day, and then its line stops. From there they go to the market now."""
+        if not self.is_open("machines", "market_hall"):
+            return
+        ends = {chest for chests in self.lines.values() for chest in chests}
+        fed = {t["ends"][1][0] for t in self.v["things"].values() if "travel" in t}
+        empties = {t["ends"][0][0] for t in self.v["things"].values() if "travel" in t}
+        for chest in sorted(fed - ends - empties - set(self.team.moving)):
+            t = self.v["things"][chest]
+            if t["kind"] == "chest" and t["store"] and all("value" in self.d["items"][i] for i in t["store"]):
+                self.team.moving[chest] = self.c.name
+                hall = yield from self.build("market_hall", [t["pos"]])
+                yield from self.belt((chest, "belt_out_1"), (hall, "belt_in_1"))
+                del self.team.moving[chest]
 
     def better_ways(self):
         """A horse, and a goods yard in which every line ends, those that stand already too."""
@@ -680,6 +726,17 @@ class StageBot:
                 del self.team.moving[old]
                 self.log(f"{item} now ends in the goods yard", self.v["tick"])
 
+    def one_load(self, cost, paid):
+        """As much of what is still to be paid as goes into the bag beside the rest."""
+        load, room = {}, LOAD
+        for item, n in cost.items():
+            stack = self.d["items"][item]["stack"]
+            n = min(n - paid.get(item, 0), room * stack)
+            if n > 0:
+                load[item] = n
+                room -= -(-n // stack)
+        return load
+
     def short(self, want):
         got = self.v["delivered"].get(self.stage, {})
         return {i: n - got.get(i, 0) for i, n in want.items() if n > got.get(i, 0)}
@@ -687,6 +744,22 @@ class StageBot:
     def count_lines(self, item):
         """Lines that work, and those that somebody builds."""
         return len(self.lines.get(item, ())) + sum(j.item == item and j.owner is not None for j in self.team.jobs)
+
+    def room_for_another(self, item):
+        """Without free places for one more line, the lines that stand already have to do."""
+        if not self.count_lines(item):
+            return True
+        if item not in self.crowded:
+            try:
+                self.find_places(self.tree(item))
+                return True
+            except NoPlace:
+                self.no_room(item)
+        return False
+
+    def no_room(self, item):
+        self.crowded.add(item)
+        self.log(f"no places left for another line of {item}", self.v["tick"])
 
     def help(self, steps):
         """What to do while a teammate collects the price of the next unlock: build lines for the ones after it."""

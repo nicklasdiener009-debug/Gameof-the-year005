@@ -1,0 +1,36 @@
+{
+	"about": "The running factory, to film: make.py act --script=unreal/Data/factory.json. What should be seen: ore rides on a rope belt from a chest into a burning hearth, then the way goes round, and hot bars come out on the other side into a second chest; at the end the whole hearth, with a timber wall behind it. `yard` is built before the first picture, see ff_prepare in crates/client-lib/include/ff_game.h; `do` is explained in act.json.",
+	"seconds": 26,
+	"yard": {
+		"ahead": 45,
+		"steps": [
+			{ "build": "chest", "as": "ore", "east": -3.5, "north": 1 },
+			{ "build": "hearth", "as": "hearth", "east": -3.5, "north": 8 },
+			{ "build": "chest", "as": "bars", "east": -3.5, "north": 15 },
+			{ "build": "horse_mill", "as": "mill", "east": 5.5, "north": 8 },
+			{ "line": "belt_1", "from": "ore.1", "to": "hearth.0" },
+			{ "line": "belt_1", "from": "hearth.1", "to": "bars.0" },
+			{ "line": "shaft_1", "from": "mill.1", "to": "hearth.3" },
+			{ "recipe": "iron_bar", "in": "hearth" },
+			{ "put": "fodder", "in": "mill", "amount": 20 },
+			{ "put": "iron_ore", "in": "ore", "amount": 300 },
+			{ "build": "timber_wall", "east": -9.5, "north": 19 },
+			{ "build": "timber_wall", "east": -5.5, "north": 19 },
+			{ "build": "timber_wall", "east": -1.5, "north": 19 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 2, "turn": -45, "up": -6 },
+		{ "at": 1.2, "for": 0.6, "forward": 1 },
+		{ "at": 3, "for": 4, "turn": 20, "up": -4 },
+		{ "at": 7.5, "for": 0.9, "forward": -1 },
+		{ "at": 8.2, "for": 1.2, "turn": -65, "up": 6 },
+		{ "at": 9.2, "for": 2.0, "forward": 1 },
+		{ "at": 10.6, "for": 1.2, "turn": 90 },
+		{ "at": 11.6, "for": 2.9, "forward": 1 },
+		{ "at": 13.6, "for": 1.6, "turn": 75, "up": -8 },
+		{ "at": 15.5, "for": 5, "turn": 15 },
+		{ "at": 21, "for": 2, "forward": -1 },
+		{ "at": 21, "for": 3, "turn": -20, "up": 10 }
+	]
+}

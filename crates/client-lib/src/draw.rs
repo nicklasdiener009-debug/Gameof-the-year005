@@ -1,0 +1,297 @@
+//! Tells `ff-drawing` what stands and moves in the running game. It decides how that looks.
+
+use ff_api::{BuildKind, EntityId, Ground};
+use ff_base::Pos;
+use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
+use ff_content::{Content, Flow, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
+use ff_drawing::{read, wrapped, Cycle, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Goods are drawn within this many metres of the player, every tick.
+const GOODS_WITHIN: f64 = 80.0;
+/// Whether machines and belts run is looked up as far as their movement is drawn, but less often.
+const STATES_WITHIN: f64 = 220.0;
+const STATES_EVERY: u64 = 10;
+/// Turns of the drive shaft per second.
+pub const SHAFT: f32 = 0.5;
+/// Between two goods on a full belt, as in `crates/world`.
+const GOODS_APART: f32 = 0.6;
+/// Millimetres; blocks are looked up by the squares they touch.
+const SQUARE: i32 = 8000;
+
+pub struct Drawing {
+    scene: Scene,
+    /// Text ids of what was built and has no model, and how many of them were told.
+    missing: Vec<String>,
+    told: usize,
+    known: BTreeMap<EntityId, Known>,
+    /// The blocks in each square of land, for the legs of belts.
+    blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    tick: Option<u64>,
+    /// Never goes back, or every movement would jump.
+    now: f64,
+    pub table: Table,
+}
+
+struct Known {
+    shape: Shape,
+    /// Whether there is a model for it.
+    drawn: bool,
+    squares: Vec<(i32, i32)>,
+}
+
+impl Drawing {
+    /// `marks` is the text that `ff_drawing::read` explains.
+    pub fn new(marks: &str) -> Result<Self, String> {
+        Ok(Self {
+            scene: Scene::new(read(marks)?),
+            missing: vec![],
+            told: 0,
+            known: BTreeMap::new(),
+            blocks: BTreeMap::new(),
+            tick: None,
+            now: 0.0,
+            table: Table::default(),
+        })
+    }
+
+    /// Everything for the next picture. `built` and `gone`: what the client told since the last call.
+    pub fn show(&mut self, client: &Client, built: &[EntityId], gone: &[EntityId]) -> &Table {
+        let (tick, part) = client.moment();
+        let first = self.tick.is_none();
+        gone.iter().for_each(|&e| self.take_away(e));
+        let mut new: Vec<(EntityId, &Shape)> = if first {
+            client.building().all().map(|(e, b)| (e, &b.shape)).collect()
+        } else {
+            built.iter().filter_map(|&e| Some((e, &client.building().get(e)?.shape))).collect()
+        };
+        // Lines last, because they stand on the others.
+        new.sort_by_key(|(_, shape)| matches!(shape, Shape::Line { .. }));
+        new.into_iter().for_each(|(e, shape)| self.put_up(client, e, shape));
+        if self.tick.is_none_or(|t| tick > t) {
+            self.now = self.now.max(tick as f64 * TICK);
+            self.scene.tick(self.now);
+            self.look(client, tick, first);
+            self.tick = Some(tick);
+        }
+        self.now = self.now.max((tick as f64 + f64::from(part)) * TICK);
+        // From far away it draws with fewer copies.
+        let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+        self.scene.look(Vec3::new(x, y, z));
+        self.table.fill(&mut self.scene, self.now);
+        self.table.clock = wrapped(self.now) as f32;
+        &self.table
+    }
+
+    /// The clock of the last picture, and how a machine turns by it.
+    pub fn clock(&self) -> f32 {
+        self.table.clock
+    }
+
+    pub fn cycle(&self, entity: EntityId) -> Option<Cycle> {
+        self.scene.machine_cycle(entity.0)
+    }
+
+    /// Holds something above its place while it is put down or taken away; `None` hides it.
+    pub fn raise(&mut self, entity: EntityId, by: Option<f32>) {
+        self.scene.raise(entity.0, by);
+    }
+
+    /// The next text id that was built and has no model. Each comes once.
+    pub fn missing(&mut self) -> Option<&str> {
+        let name = self.missing.get(self.told)?;
+        self.told += 1;
+        Some(name)
+    }
+
+    fn take_away(&mut self, entity: EntityId) {
+        let Some(known) = self.known.remove(&entity) else { return };
+        if known.drawn {
+            self.scene.remove(entity.0);
+        }
+        for square in known.squares {
+            if let Some(here) = self.blocks.get_mut(&square) {
+                here.remove(&entity);
+                if here.is_empty() {
+                    self.blocks.remove(&square);
+                }
+            }
+        }
+    }
+
+    fn put_up(&mut self, client: &Client, entity: EntityId, shape: &Shape) {
+        // Told twice, it goes on as it is.
+        if self.known.get(&entity).is_some_and(|k| k.shape == *shape) {
+            return;
+        }
+        self.take_away(entity);
+        let content = client.content();
+        let name = match shape {
+            Shape::Block { kind: BuildKind::Machine { id }, .. } => content.machine(*id).map(|m| &m.id),
+            Shape::Block { kind: BuildKind::Junction { id }, .. } => content.transport(*id).map(|t| &t.id),
+            Shape::Block { kind: BuildKind::Structure { id }, .. } => content.structure(*id).map(|s| &s.id),
+            Shape::Line { kind, .. } => content.transport(*kind).map(|t| &t.id),
+        };
+        let model = name.and_then(|n| self.scene.model(n));
+        if let Some(name) = name.filter(|n| model.is_none() && !self.missing.contains(n)) {
+            self.missing.push(name.clone());
+        }
+        if let Some(model) = model {
+            match shape {
+                Shape::Block { kind, pos, turn } => {
+                    let (at, turn) = (metres(pos), f32::from(*turn) * std::f32::consts::FRAC_PI_2);
+                    if matches!(kind, BuildKind::Structure { .. }) {
+                        self.scene.build_structure(entity.0, model, at, turn);
+                    } else {
+                        self.scene.build_machine(entity.0, Machine { model, at, turn, speed: SHAFT });
+                    }
+                }
+                Shape::Line { kind, points, .. } => {
+                    let points: Vec<Vec3> = points.iter().map(metres).collect();
+                    self.scene.build_line(entity.0, model, &points, belt_speed(content, *kind));
+                    self.scene.line_state(entity.0, true);
+                    self.stand(client, entity, *kind);
+                }
+            }
+        }
+        let mut squares = vec![];
+        if let (Shape::Block { .. }, Some(b)) = (shape, client.building().solid(entity)) {
+            let (from, to) = (square(b.low.x, b.low.z), square(b.high.x, b.high.z));
+            squares = (from.0..=to.0).flat_map(|x| (from.1..=to.1).map(move |z| (x, z))).collect();
+            squares.iter().for_each(|s| _ = self.blocks.entry(*s).or_default().insert(entity));
+        }
+        self.known.insert(entity, Known { shape: shape.clone(), drawn: model.is_some(), squares });
+    }
+
+    fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {
+        let belt = client.content().transport(kind).is_some_and(|t| t.kind == TransportKind::Belt);
+        let Some(leg) = self.scene.model("belt_leg").filter(|_| belt) else { return };
+        let Self { scene, blocks, known, .. } = self;
+        scene.stand_line(line.0, leg, |at| {
+            let [x, y, z] = [at.x, at.y, at.z].map(|m| (m * 1000.0) as i32);
+            let mut ground = client.land().height(x, z);
+            for block in blocks.get(&square(x, z)).into_iter().flatten() {
+                let Some(b) = client.building().solid(*block) else { continue };
+                if !(b.low.x..=b.high.x).contains(&x) || !(b.low.z..=b.high.z).contains(&z) || b.low.y > y {
+                    continue;
+                }
+                // It stands on floors, and not on machines.
+                match known.get(block)?.shape {
+                    Shape::Block { kind: BuildKind::Structure { .. }, .. } if b.high.y <= y => {
+                        ground = ground.max(b.high.y)
+                    }
+                    _ => return None,
+                }
+            }
+            Some(ground as f32 / 1000.0)
+        });
+    }
+
+    /// What machines do and what lies on belts, at a new tick.
+    fn look(&mut self, client: &Client, tick: u64, first: bool) {
+        let middle = client.me().feet;
+        if first || tick.is_multiple_of(STATES_EVERY) {
+            self.states(client.content(), &client.near(middle, STATES_WITHIN * 1000.0));
+        }
+        let near = client.near(middle, GOODS_WITHIN * 1000.0);
+        self.states(client.content(), &near);
+        for m in &near.machines {
+            if let Some(work) = self.work(client.content(), &near, m) {
+                self.scene.machine_work(m.entity, &work);
+            }
+        }
+        let mut goods = vec![];
+        for b in &near.belts {
+            goods.clear();
+            let on = &near.goods[b.first_good as usize..][..b.good_count as usize];
+            goods.extend(on.iter().map(|g| OnBelt { good: g.item as u32, at: g.along }));
+            self.scene.line_goods(b.entity, &goods);
+        }
+    }
+
+    fn states(&mut self, content: &Content, near: &Near) {
+        for m in &near.machines {
+            let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
+            self.scene.machine_state(m.entity, state(kind, m));
+        }
+        // A site that is sent again stands still for the client only.
+        if near.waiting > 0 {
+            return;
+        }
+        for b in &near.belts {
+            let on = &near.goods[b.first_good as usize..][..b.good_count as usize];
+            // An empty belt runs, a full one that isn't emptied stops.
+            self.scene.line_state(b.entity, on.is_empty() || on.iter().any(|g| g.along_next > g.along));
+        }
+    }
+
+    fn machine(&self, entity: u32) -> Option<MachineId> {
+        match self.known.get(&EntityId(entity))?.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The goods at each opening for belts, in the order of the model's marks.
+    fn work(&self, content: &Content, near: &Near, m: &NearMachine) -> Option<Work> {
+        let machine = content.machine(self.machine(m.entity)?)?;
+        let recipe = u16::try_from(m.recipe).ok().and_then(|r| content.recipe(RecipeId(r)));
+        let stores = &near.stores[m.first_store as usize..][..m.store_count as usize];
+        let per_work = |s: &NearStore, flow: Flow| {
+            let list = recipe.map(|r| if flow == Flow::In { &r.inputs } else { &r.outputs });
+            list.and_then(|l| l.iter().find(|a| i32::from(a.0 .0) == s.item)).map_or(1, |a| a.1)
+        };
+        let side = |flow: Flow| {
+            let openings = machine.ports.iter().enumerate().filter(|(_, p)| p.kind == PortKind::Belt && p.flow == flow);
+            let store = |port: usize| {
+                let here = stores.iter().filter(|s| s.port as usize == port);
+                // Several can share an opening; the one with most in it shows.
+                let Some(s) = here.max_by_key(|s| s.amount) else { return Store::default() };
+                Store { good: s.item as u16, count: s.amount, per_work: per_work(s, flow) }
+            };
+            openings.map(|(port, _)| store(port)).collect()
+        };
+        Some(Work {
+            busy: m.state == MachineState::Runs as u32 && m.progress >= 0,
+            progress: m.progress.max(0) as f32 / 1000.0,
+            takes: side(Flow::In),
+            gives: side(Flow::Out),
+        })
+    }
+}
+
+pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
+    let is = |state: MachineState| m.state == state as u32;
+    if is(MachineState::Runs) {
+        State::Running
+    } else if is(MachineState::OutputFull) {
+        State::Blocked
+    } else if is(MachineState::NoPower) || is(MachineState::SwitchedOff) {
+        State::NoPower
+    } else if is(MachineState::Rests) {
+        // An engine that nobody needs stands still. A chest or splitter has nothing to wait for.
+        let engine = matches!(kind, Some(MachineKind::Generator | MachineKind::PowerStorage));
+        if engine {
+            State::Waiting
+        } else {
+            State::Running
+        }
+    } else {
+        State::Waiting
+    }
+}
+
+fn square(x: i32, z: i32) -> (i32, i32) {
+    (x.div_euclid(SQUARE), z.div_euclid(SQUARE))
+}
+
+fn metres(p: &Pos) -> Vec3 {
+    let m = |mm: i32| (f64::from(mm) / 1000.0) as f32;
+    Vec3::new(m(p.x), m(p.y), m(p.z))
+}
+
+/// Metres per second.
+fn belt_speed(content: &Content, kind: TransportId) -> f32 {
+    let gap = content.transport(kind).map_or(0, |t| t.gap_ticks).max(1);
+    GOODS_APART / (gap as f32 * TICK as f32)
+}

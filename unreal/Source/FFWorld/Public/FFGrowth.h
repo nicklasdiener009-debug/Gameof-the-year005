@@ -1,0 +1,150 @@
+#pragma once
+// What grows and lies around a player: turf, ferns, flowers, reeds, small stones. Nobody bumps into
+// it, so the simulation doesn't know it. Plain C++, see FFCover.h.
+//
+// It is made in three bands. A few plants are seen from far, more from half way, all of them only
+// near by; each band has squares of its own size, so that few squares change as one walks.
+#include "FFCover.h"
+
+namespace FFGrowth
+{
+	using namespace FFCover;
+
+	constexpr int Bands = 3;
+	/// Metres: the side of a square, and up to where its plants are drawn. Squares never cross a tile's edge.
+	constexpr float Square[Bands] = {16, 32, 64}, Reach[Bands] = {30, 62, 125};
+	constexpr float TileSide = Cell * (Points - 1);
+
+	/// How its colour follows the region.
+	enum Colour { AsGrass, AsLeaf, AsRock, AsWood };
+
+	struct Plant
+	{
+		/// The name of its shapes in UFFLandLooks.Growth.
+		const char* Name;
+		/// So many on a square metre where it likes everything.
+		float Many;
+		/// Which part of them is in each band.
+		float Share[Bands];
+		float Small, Large;
+		/// How deep it stands in the ground, metres at size 1; how much it leans with the slope; how much it leans anyhow.
+		float Sunk, Follows, Leans;
+		float Likes[Habitats];
+		/// It grows in drifts of about so many metres, where noise is over Low; from High on it is dense.
+		float Drift, Low, High;
+		/// How well it does in each region.
+		float Region[Regions];
+		Colour Tint;
+		/// It only lies where the ground rises less than so many metres for each metre.
+		float Steepest = 1000.f;
+	};
+
+	constexpr Plant Plants[] = {
+		// name            many  near  half  far   size          sunk  slope lean   meadow under heath bank water swamp bare bloom shore   drift low  high   iron stone dye tar wood
+		{"turf",           1.70f, {.55f, .32f, .13f}, .80f, 1.25f, .02f, .92f, .03f, {1, .05f, .35f, .5f, 0, .55f, 0, .75f, 0}, 7, .02f, .30f, {.75f, .95f, 1, .45f, .8f}, AsGrass},
+		{"turf_high",      .50f, {.38f, .34f, .28f}, .80f, 1.35f, .02f, .80f, .05f, {1, .03f, .5f, .9f, 0, .5f, 0, .5f, .15f}, 13, .46f, .74f, {.7f, .8f, 1, .8f, .7f}, AsGrass},
+		{"fern",           .42f, {.40f, .35f, .25f}, .80f, 1.70f, .02f, .5f, .10f, {.02f, 1, .05f, .25f, 0, 0, .05f, 0, 0}, 11, .28f, .62f, {.8f, .9f, .8f, .4f, 1.5f}, AsGrass},
+		{"nettle",         .30f, {.6f, .4f, 0}, 1.5f, 2.9f, .01f, .3f, .08f, {.35f, .15f, 0, 1, 0, .2f, 0, .1f, 0}, 9, .72f, .92f, {.6f, .8f, 1, .8f, .8f}, AsGrass},
+		{"celandine",      1.10f, {1, 0, 0}, .9f, 1.5f, .005f, .9f, .08f, {.5f, .35f, 0, .5f, 0, 0, 0, 1, 0}, 5, .60f, .86f, {.3f, .8f, 1, .1f, .9f}, AsGrass},
+		{"blossom",        1.60f, {.55f, .30f, .15f}, .8f, 1.5f, .01f, .7f, .10f, {.07f, 0, .05f, .05f, 0, 0, 0, 1, 0}, 8, .36f, .66f, {.4f, .8f, 1.3f, 0, .6f}, AsWood},
+		{"heather",        1.30f, {.45f, .32f, .23f}, .75f, 1.35f, .03f, .8f, .05f, {.03f, .03f, 1, 0, 0, 0, .12f, 0, 0}, 9, .22f, .55f, {1.2f, .8f, .6f, .5f, .7f}, AsWood},
+		{"reed",           .95f, {.34f, .33f, .33f}, .55f, 1.05f, .10f, 0, .05f, {0, 0, 0, .30f, .55f, .6f, 0, 0, 0}, 10, .48f, .74f, {.5f, .6f, .9f, 1.3f, .7f}, AsGrass},
+		{"shrub",          .020f, {.2f, .4f, .4f}, .7f, 1.5f, .04f, .2f, .05f, {.8f, .8f, .8f, .8f, 0, .3f, .25f, .6f, 0}, 17, .46f, .74f, {.6f, 1.1f, 1, .4f, 1.1f}, AsLeaf},
+		{"sapling",        .016f, {.2f, .4f, .4f}, .07f, .26f, .10f, 0, .04f, {.2f, 1, .5f, 0, 0, 0, .15f, .1f, 0}, 21, .42f, .72f, {1, .7f, .5f, .3f, 1.1f}, AsWood},
+		{"pebble",         1.10f, {1, 0, 0}, .04f, .13f, .16f, .5f, .4f, {.05f, .04f, .15f, .8f, 1, 0, 1, 0, .4f}, 4, .30f, .70f, {1.3f, 1.2f, .8f, .6f, .7f}, AsRock},
+		{"rock",           .075f, {.3f, .4f, .3f}, .16f, .60f, .20f, .6f, .25f, {.10f, .14f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
+		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock},
+		{"branches",       .060f, {.7f, .3f, 0}, .6f, 1.2f, -.02f, .95f, .05f, {.02f, 1, .02f, .1f, 0, .1f, 0, 0, .1f}, 8, .40f, .80f, {.8f, .8f, .8f, 1.2f, 1.2f}, AsWood},
+		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
+		{"tar",            .030f, {0, .3f, .7f}, 1.2f, 4.0f, .0f, 1, 0, {0, 0, 0, .15f, 0, 1.3f, 0, 0, 0}, 26, .30f, .62f, {0, 0, 0, 1, 0}, AsWood, .07f},
+		{"stump",          .0030f, {.1f, .4f, .5f}, .7f, 1.2f, .05f, .2f, .04f, {.15f, 1, .1f, .1f, 0, .3f, 0, 0, 0}, 26, .40f, .75f, {1.1f, .7f, .8f, 1.3f, 1.2f}, AsWood},
+	};
+	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
+
+	struct Sprout
+	{
+		uint16_t Plant;
+		/// Any number; the same for the same place. Picks one of the shapes.
+		uint16_t Pick;
+		/// Cm from the tile's south-west corner, X north; Z up from the map's zero.
+		float X, Y, Z;
+		/// Unreal's turns in degrees: yaw, and the lean that lets it stand on the slope.
+		float Yaw, Pitch, Roll, Size;
+		float Tint[3];
+	};
+
+	/// Numbers at random that are the same for the same square.
+	struct Dice
+	{
+		uint32_t Now;
+		float Roll()
+		{
+			Now += 0x9e3779b9u;
+			return float(Mix(Now) >> 8) / 16777216.f;
+		}
+	};
+
+	/// The ground a body walks on: metres up, and the rise for each metre north and east.
+	inline void Stand(const float* Heights, float North, float East, float& Up, float& RiseNorth, float& RiseEast)
+	{
+		const float Y = std::clamp(North / Cell, 0.f, Points - 1.001f), X = std::clamp(East / Cell, 0.f, Points - 1.001f);
+		const int R = int(Y), C = int(X);
+		const float V = Y - R, U = X - C;
+		const float* From = &Heights[(R + 1) * Wide + C + 1];
+		const float A = From[0], B = From[1], D = From[Wide], E = From[Wide + 1];
+		RiseNorth = (U >= V ? E - B : D - A) / Cell;
+		RiseEast = (U >= V ? B - A : E - D) / Cell;
+		Up = A + (RiseNorth * V + RiseEast * U) * Cell;
+	}
+
+	/// All that belongs to one square of a band. `Row` and `Column` count squares from the tile's corner.
+	inline void Grow(const Tile& T, const Point* Cover, int Band, int Row, int Column, std::vector<Sprout>& Out)
+	{
+		const float Side = Square[Band];
+		const uint32_t Seed = Mix(Mix(uint32_t(int32_t(std::floor(T.North))) + Row, uint32_t(int32_t(std::floor(T.East))) + Column), Band);
+		for (int K = 0; K < PlantCount; ++K)
+		{
+			const Plant& One = Plants[K];
+			Dice Any{Mix(Seed, K)};
+			const int Tries = int(One.Many * One.Share[Band] * Side * Side + Any.Roll());
+			for (int I = 0; I < Tries; ++I)
+			{
+				const float North = (Row + Any.Roll()) * Side, East = (Column + Any.Roll()) * Side;
+				const float Luck = Any.Roll(), Turn = Any.Roll(), Big = Any.Roll(), LeanA = Any.Roll(), LeanB = Any.Roll(), Bright = Any.Roll(), Which = Any.Roll();
+				const Point Here = At(Cover, North, East);
+				float Chance = 0, Place = 0;
+				for (int H = 0; H < Habitats; ++H) Chance += One.Likes[H] * Here.Likes[H];
+				if (Chance <= Luck) continue;
+				for (int G = 0; G < Regions; ++G) Place += One.Region[G] * Here.Region[G];
+				const float Dense = Smooth(Noise(T.North + North, T.East + East, One.Drift, 100 + K), One.Low, One.High);
+				if (std::min(Chance, 1.f) * Place * Dense <= Luck) continue;
+
+				Sprout S{};
+				S.Plant = uint16_t(K);
+				S.Pick = uint16_t(Which * 65535.f);
+				S.Size = One.Small + (One.Large - One.Small) * Big * (.5f + .5f * Dense);
+				float Up, RiseNorth, RiseEast;
+				Stand(T.Heights, North, East, Up, RiseNorth, RiseEast);
+				if (RiseNorth * RiseNorth + RiseEast * RiseEast > One.Steepest * One.Steepest) continue;
+				S.X = North * 100, S.Y = East * 100, S.Z = (Up - One.Sunk * S.Size) * 100;
+				S.Yaw = Turn * 360;
+				// The slope as the plant sees it once it is turned: ahead, and to its right.
+				const float A = S.Yaw * .01745329f, Ahead = RiseNorth * std::cos(A) + RiseEast * std::sin(A), Aside = RiseEast * std::cos(A) - RiseNorth * std::sin(A);
+				const float Leaned = std::atan(Ahead * One.Follows);
+				S.Pitch = (Leaned + (LeanA - .5f) * 3 * One.Leans) * 57.29578f;
+				S.Roll = -(std::atan(Aside * One.Follows * std::cos(Leaned)) + (LeanB - .5f) * 3 * One.Leans) * 57.29578f;
+				for (int C = 0; C < 3; ++C)
+				{
+					float Tone = 0;
+					for (int G = 0; G < Regions; ++G)
+					{
+						const Look& L = LookOf(G);
+						Tone += Here.Region[G] * (One.Tint == AsGrass ? L.Grass[C] : One.Tint == AsLeaf ? L.Leaf[C] : One.Tint == AsRock ? L.Rock[C] : 1.f);
+					}
+					S.Tint[C] = Tone * (.84f + .30f * Bright);
+				}
+				Out.push_back(S);
+			}
+		}
+	}
+}

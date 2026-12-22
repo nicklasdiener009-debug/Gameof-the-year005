@@ -4,6 +4,8 @@
 //
 // A body walks on two flat triangles in every square, split from its south-west to its
 // north-east corner. With `Step` 1 these are drawn exactly, or feet sink in or hover.
+#include "FFCover.h"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -22,8 +24,9 @@ namespace FFTileShape
 	{
 		float X, Y, Z;
 		float Nx, Ny, Nz;
-		/// How much litter, earth, stones and damp the ground's material shows, 0 to 1.
-		float Lies[4];
+		/// What the ground's material shows, 0 to 1, in the order of FFCover::Layer.
+		float Lies[FFCover::Layers];
+		float Tint[3];
 	};
 
 	struct Shape
@@ -33,24 +36,15 @@ namespace FFTileShape
 		std::vector<uint32_t> Triangles;
 	};
 
-	/// Litter, earth, stones, damp for each kind of ground, in the order of FfTile.ground.
-	inline const float* Lies(uint8_t Kind)
-	{
-		static const float Table[][4] = {
-			{0, 0, 0, 0}, {.85f, .1f, 0, 0}, {.35f, .15f, 0, 0}, {0, .15f, .8f, 0}, {0, .55f, .35f, 0}, {0, .9f, .1f, 0},
-			{0, .2f, .8f, .35f}, {0, .7f, 0, .8f}, {0, 0, 0, 0}, {0, 0, .9f, 0}, {0, .4f, .6f, 0}, {0, 0, .9f, 0}};
-		return Table[Kind < sizeof(Table) / sizeof(Table[0]) ? Kind : 0];
-	}
-
 	inline void Square(std::vector<uint32_t>& Out, uint32_t SouthWest, uint32_t SouthEast, uint32_t NorthWest, uint32_t NorthEast)
 	{
 		Out.insert(Out.end(), {SouthWest, SouthEast, NorthEast, SouthWest, NorthEast, NorthWest});
 	}
 
-	/// `Heights` is Wide * Wide metres, rows from south to north; `Kinds` is Points * Points.
+	/// `Heights` is Wide * Wide metres, rows from south to north; `Cover` is Points * Points.
 	/// `Step` is 1, 2, 4 or 8: every how many points one is taken. Around the tile hangs an edge
 	/// that hides the gap to a neighbour with another step.
-	inline Shape Ground(const float* Heights, const uint8_t* Kinds, int Step)
+	inline Shape Ground(const float* Heights, const FFCover::Point* Cover, int Step)
 	{
 		Shape Out;
 		const int Side = (Points - 1) / Step + 1;
@@ -65,15 +59,21 @@ namespace FFTileShape
 				// Metres of rise for each metre north and east.
 				const float North = (At(Row + 1, Column) - At(Row - 1, Column)) / 4, East = (At(Row, Column + 1) - At(Row, Column - 1)) / 4;
 				const float Long = std::sqrt(North * North + East * East + 1);
-				Corner One = {Row * Cell, Column * Cell, At(Row, Column) * 100, -North / Long, -East / Long, 1 / Long, {}};
-				const float* Kind = Lies(Kinds[Row * Points + Column]);
-				// Where it is steep the earth slides off and stone shows.
-				const float Steep = std::sqrt(North * North + East * East);
-				const float Bare = Steep < .7f ? 0 : Steep > 1.2f ? .85f : (Steep - .7f) * 1.7f;
-				for (int K = 0; K < 4; ++K)
+				Corner One = {Row * Cell, Column * Cell, At(Row, Column) * 100, -North / Long, -East / Long, 1 / Long, {}, {}};
+				// Far off a point stands for all around it, or the hills would be speckled by chance.
+				int Many = 0;
+				const int Half = Step / 2, Every = std::max(1, Half / 2);
+				for (int Y = std::max(0, Row - Half); Y <= std::min(Points - 1, Row + Half); Y += Every)
 				{
-					One.Lies[K] = Kind[K] * (1 - Bare) + (K == 2 ? Bare : 0);
+					for (int X = std::max(0, Column - Half); X <= std::min(Points - 1, Column + Half); X += Every, ++Many)
+					{
+						const FFCover::Point& What = Cover[Y * Points + X];
+						for (int K = 0; K < FFCover::Layers; ++K) One.Lies[K] += What.Lies[K];
+						for (int K = 0; K < 3; ++K) One.Tint[K] += What.Tint[K];
+					}
 				}
+				for (float& Much : One.Lies) Much /= float(Many);
+				for (float& Much : One.Tint) Much /= float(Many);
 				Out.Corners.push_back(One);
 			}
 		}
@@ -119,7 +119,7 @@ namespace FFTileShape
 			if (Number < 0)
 			{
 				Number = int64_t(Out.Corners.size());
-				Out.Corners.push_back({Row * WaterCell, Column * WaterCell, Levels[Row * Waters + Column] * 100, 0, 0, 1, {}});
+				Out.Corners.push_back({Row * WaterCell, Column * WaterCell, Levels[Row * Waters + Column] * 100, 0, 0, 1, {}, {1, 1, 1}});
 			}
 			return uint32_t(Number);
 		};

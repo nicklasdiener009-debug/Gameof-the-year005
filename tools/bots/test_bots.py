@@ -1,14 +1,15 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
-from brain import YARD_CM, StageBot
+from brain import YARD_CM, NoPlace, StageBot
 from client import LocalClient, play
-from leavers import crowd, run, small_world, sweeps
+from leavers import Worker, crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
-from record import Recorder, content_hash, record, replay, state_hash
-from standin import ASSUMED, TICKS, World, distance
+from record import Recorder, content_hash, record, replay, state_hash, the_map
+from standin import ASSUMED, TICKS, World, delivery, distance
 from team import team_game
 from udp import play_one, serve
 
@@ -129,6 +130,63 @@ def test_the_first_two_stages(content):
     assert state_hash(replay(content, game)) == game["end_state"]
 
 
+def test_a_price_can_be_brought_in_parts(data):
+    world = World(data, strict=True)
+    client = LocalClient(world, "bot")
+    unlock = next(u for u in data["unlocks"].values() if u["how"] == "milestone" and u["order"] == 1 and u["stage"] == "settlement")
+    cost = {c["item"]: c["amount"] for c in unlock["cost"]}
+    item, n = next(iter(cost.items()))
+
+    def buy(**items):
+        world.players["bot"]["bag"].update(items)
+        world.made.update(items)
+        number = client.send({"do": "BuyUnlock", "unlock": unlock["id"]})
+        world.advance(world.tick + TICKS)
+        return client.answers.pop(number)
+
+    assert "refused" in buy()
+    assert buy(**{item: n - 1}) == {"done": {"unlocked": False}} and unlock["id"] not in world.done
+    assert buy(**{i: k + 5 for i, k in cost.items()}) == {"done": {"unlocked": True}} and unlock["id"] in world.done
+    assert world.players["bot"]["bag"][item] == n + 5 - 1                  # only what was missing is taken
+    world.check()
+
+
+def test_nothing_is_made_by_unpacking_what_it_was_packed_from(data):
+    world = World(data, the_map(data, 3), strict=True)
+    world.open |= {f"recipes/{r}" for r in data["recipes"]} | {f"machines/{m}" for m in data["machines"]}
+    bot = StageBot(LocalClient(world, "bot"), data, "windows")
+    assert bot.comes_from("barrel_of_coal_tar", "coal_tar") and not bot.comes_from("coal_tar", "coal_tar")
+    assert bot.recipe("coal_tar")["id"] != "empty_coal_tar"
+
+
+def test_places_have_names_of_their_own(data):
+    for stages in (1, 2, 3):
+        places = the_map(data, stages)
+        assert len({p["id"] for p in places}) == len({tuple(p["pos"]) for p in places}) == len(places)
+
+
+def test_without_room_for_one_more_line_the_others_have_to_do(data):
+    world, client = world_with(data, {})
+    world.open |= {f"recipes/{r}" for r in data["recipes"]} | {f"machines/{m}" for m in data["machines"]}
+    bot = StageBot(client, data, "settlement")
+    bot.home = [0, 0]
+
+    def power(_):                                   # the last places go while the line gets its power
+        for place in world.places.values():
+            place["taken"] = "somebody"
+        yield from bot.wait(1, "power")
+
+    bot.ensure_power = power
+    assert bot.room_for_another("plank")
+    bot.lines["plank"] = ["a line that stands"]
+    assert bot.room_for_another("plank") and not bot.booked         # looking takes nothing
+    play(world, [bot.build_line("plank")], HOUR)
+    assert not bot.team.jobs and not bot.making and not bot.room_for_another("plank")
+    bot.lines.clear()
+    with pytest.raises(NoPlace):                    # but without any line the bot is stuck, and says so
+        play(world, [bot.build_line("plank")], HOUR)
+
+
 # ---- several bots, one factory ----
 def test_a_team_builds_together_and_drops_out(data):
     world, finished, crashes = team_game(data, 3, hours=2.5, crash_hours=0.2)
@@ -147,21 +205,44 @@ def test_a_team_moves_its_lines_into_a_goods_yard_and_rides(data):
     assert all(distance(a["pos"], b["pos"]) < YARD_CM * 1.5 for a in moved for b in moved)
 
 
+def test_a_small_team_delivers_its_share_and_no_more(data):
+    full = delivery(data, "settlement", 100)
+    share = delivery(data, "settlement", 33)
+    assert all(share[i] - 1 < n * 0.33 <= share[i] for i, n in full.items())       # rounded up
+    w = World(data, strict=True, delivery_pct=33)
+    w.join("a")["bag"].update(full)
+    w.made.update(full)
+    client = LocalClient(w, "a")
+    for item, n in full.items():
+        assert "settlement" not in w.stages_done
+        client.send({"do": "Deliver", "stage": "settlement", "item": item, "amount": n})
+    assert "settlement" in w.stages_done
+    assert +w.players["a"]["bag"] == {i: n - share[i] for i, n in full.items()}
+    w.check()
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("bots", [2, 4])
 def test_a_team_finishes_the_first_stage(data, bots):
     alone = game(data, 40)[0].tick
-    assert team_game(data, bots)[0].tick < 0.85 * alone
-    world, finished, crashes = team_game(data, bots, crash_hours=0.3)
+    assert team_game(data, bots, full=True)[0].tick < 0.85 * alone
+    world, finished, crashes = team_game(data, bots, crash_hours=0.3, full=True)
     assert finished and sum(crashes.values()) > 20
     print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
 
 
 @pytest.mark.slow
 def test_a_team_that_drops_out_all_the_time_finishes_two_stages(data):
-    world, finished, crashes = team_game(data, 3, stages=2, crash_hours=0.5, seed=7)
+    world, finished, crashes = team_game(data, 3, stages=2, crash_hours=0.5, seed=7, full=True)
     assert finished and sum(crashes.values()) > 100
     print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
+
+
+@pytest.mark.long
+def test_one_bot_finishes_three_stages(data):
+    world, finished, _ = team_game(data, 1, stages=3, habits=["horse", "kit"], full=True)
+    assert finished and "windows" in world.stages_done
+    print(f"{world.tick / HOUR:.1f} hours, {len(world.things)} things built")
 
 
 # ---- dropping out ----
@@ -176,6 +257,19 @@ def test_every_command_at_every_moment(content):
 def test_25_players_who_all_crash_six_times(content):
     for name, (wrong, numbers) in sweeps(content, ["home", "mobile", "awful"], 1, crowd):
         assert not wrong and numbers["back_s"] < 5, name
+
+
+def test_a_worker_empties_its_chest_so_that_deliveries_get_their_turn(data):
+    """Taking three planks at a time was slower than the bench on a bad line: the chest never got empty, nothing was delivered."""
+    things = {kind: {"id": i, "kind": kind, "recipe": "plank", "in": {"barley": 16, "oak_log": 16}, "store": {}}
+              for i, kind in enumerate(("shaping_bench", "horse_mill", "chest", "shaft_1", "belt_1"))}
+    client = SimpleNamespace(view={"me": {"bag": {"foundation_course": 6, "peg": 40}, "pos": [300, 1700]}, "done": set()})
+    worker = Worker(client, data, 0, "worker0/1", buys=False)
+    worker.x, worker.mine = 0, lambda: things
+    things["chest"]["store"]["plank"] = 11
+    assert worker.next_step() == ("Take", {"thing": things["chest"]["id"], "item": "plank", "amount": 11})
+    things["chest"]["store"]["plank"] = 0
+    assert worker.next_step()[0] == "Deliver"
 
 
 CRASHES = [[("Place", 2, 0.06), ("Take", 1, 0.2)], [("Mine", 1, 0.06), ("Put", 1, 0.2)], [("Deliver", 1, 0.06)], [("CraftByHand", 1, 0.0)]]

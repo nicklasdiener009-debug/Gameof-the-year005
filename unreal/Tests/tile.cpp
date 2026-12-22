@@ -56,11 +56,15 @@ static double Drawn(const Shape& S, double X, double Y)
 
 int main()
 {
-	std::vector<uint8_t> Kinds(Points * Points);
-	for (size_t I = 0; I < Kinds.size(); ++I) Kinds[I] = uint8_t(I % 14);
+	std::vector<FFCover::Point> Cover(Points * Points);
+	for (size_t I = 0; I < Cover.size(); ++I)
+	{
+		for (size_t K = 0; K < FFCover::Layers; ++K) Cover[I].Lies[K] = float((I * 7 + K) % 11) / 10;
+		for (float& Much : Cover[I].Tint) Much = float(I % 5) / 4;
+	}
 	const std::vector<float> Here = Heights(0, 0), East = Heights(0, Points - 1), North = Heights(Points - 1, 0);
 
-	const Shape Fine = Ground(Here.data(), Kinds.data(), 1);
+	const Shape Fine = Ground(Here.data(), Cover.data(), 1);
 	std::srand(1);
 	for (int I = 0; I < 600; ++I)
 	{
@@ -71,10 +75,11 @@ int main()
 	{
 		CHECK(std::abs(One.Nx * One.Nx + One.Ny * One.Ny + One.Nz * One.Nz - 1) < 1e-4 && One.Nz > 0);
 		for (const float Much : One.Lies) CHECK(Much >= 0 && Much <= 1);
+		for (const float Much : One.Tint) CHECK(Much >= 0 && Much <= 1);
 	}
 
 	// Next to each other: the same heights and the same light along the shared edge, north and east.
-	const Shape Right = Ground(East.data(), Kinds.data(), 1), Up = Ground(North.data(), Kinds.data(), 1);
+	const Shape Right = Ground(East.data(), Cover.data(), 1), Up = Ground(North.data(), Cover.data(), 1);
 	for (int I = 0; I < Points; ++I)
 	{
 		const Corner &A = Fine.Corners[I * Points + Points - 1], &B = Right.Corners[I * Points];
@@ -85,7 +90,7 @@ int main()
 	// Every step fills the whole tile once, and its hanging edges face outwards.
 	for (const int Step : {1, 2, 4, 8})
 	{
-		const Shape S = Ground(Here.data(), Kinds.data(), Step);
+		const Shape S = Ground(Here.data(), Cover.data(), Step);
 		const int Side = (Points - 1) / Step;
 		CHECK(S.Triangles.size() == size_t(6 * Side * Side + 24 * Side));
 		CHECK(Drawn(S, 6399.1, 777.7) > 0 && Drawn(S, 12799, 12798) > 0 && Drawn(S, 1, 2) > 0);
