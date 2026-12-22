@@ -1,5 +1,6 @@
 //! The bag with making by hand beside it, or a chest with the bag beside it.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
@@ -329,7 +330,7 @@ fn slots(
             let hot = chosen == Some(item);
             kit.look.plate(p, if hot { "slot_hot" } else { "slot" }, if hot { on.expand(4.0) } else { on });
             if r.hovered() || r.has_focus() {
-                kit.look.glow(p, on.center(), SIDE * 0.7, EMBER.gamma_multiply(0.35));
+                fine::glow(p, on.center(), Vec2::splat(SIDE * 0.5), EMBER.gamma_multiply(0.25));
                 touched.near = Some(i);
             }
             kit.draw_icon(p, &format!("item.{item}"), on.shrink(8.0), Color32::WHITE);
@@ -351,7 +352,7 @@ fn small_slot(ui: &Ui, kit: &Kit, on: Rect, item: &str) -> Response {
     let r = ui.interact(on, Id::unique(("use", item)), Sense::click());
     kit.look.plate(ui.painter(), "slot", on);
     if r.hovered() || r.has_focus() {
-        kit.look.glow(ui.painter(), on.center(), 30.0, EMBER.gamma_multiply(0.35));
+        fine::glow(ui.painter(), on.center(), on.size() * 0.5, EMBER.gamma_multiply(0.25));
     }
     kit.draw_icon(ui.painter(), &format!("item.{item}"), on.shrink(5.0), Color32::WHITE);
     kit.speak(&r, &kit.words.name("item", item), true);

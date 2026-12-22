@@ -24,6 +24,8 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `raid` | | the raid hour of now or the next: `phase` (open, signed, nobody, running or ""), `starts_s`, `closes_s`, `ends_s`, `members` [{name, me, online, active, agrees, abroad}], `agree_need`, `refused` (stage, hours, absent, suffered, busy or ""), `bonus_pct`, `bonus_days`, `report` (is there one) |
 | `raid_report` | | the last raid hour: `raided_by` and `raided` (names of teams, or ""), `lost`, `won`, `dropped` [{item, amount, how: part/sack/mine, machine, tier}], `walls_broken`, `bonus_pct`, `bonus_days` |
 | `wall_store` | `entity` | `walls` [{structure, count, weakest_pct}], `eats` [{item, per_day, inside, carried}], `lasts_h` (null when nothing eats), `pct`, `parts` [{tier, count, points}], `joined`, `tools` [{text, id, on}], `tools_most` |
+| `land` | | what never moves, for the map: `side`, `ore` [{item, purity, x, z}], `places` [{kind, x, z}] that everybody knows, `regions` [{id, x, z}]. Metres, x east, z north, 0 in the middle |
+| `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 8 m with buildings of the own team |
 | `start` | | before the game: `name` of the player, `worlds` [{id, name ("" for those of friends), mine, open (to other teams), host, days (since it was played, or null)}], the last played first |
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
 | `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |

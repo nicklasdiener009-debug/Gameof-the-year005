@@ -102,7 +102,8 @@ fn every_screen_draws_with_the_running_game() {
     let (bench, chest) = (g.put_up("shaping_bench", 4000), g.put_up("chest", -3000));
     let mut menus = Menus::new(&g.known.door(&mut g.client));
     let about = |e: EntityId| u64::from(e.0);
-    let names = ["build_menu", "bag", "stage", "health", "notebook", "planner", "settings", "raid", "raid_report"];
+    let names =
+        ["build_menu", "bag", "stage", "health", "notebook", "map", "planner", "settings", "raid", "raid_report"];
     let screens = names.map(|n| (n, 0)).into_iter().chain([("machine", about(bench)), ("chest", about(chest))]);
     let mut now = 0.0;
     for (name, about) in screens {
@@ -116,6 +117,32 @@ fn every_screen_draws_with_the_running_game() {
         }
         assert!(shapes > 0 && menus.is_open(), "{name}");
     }
+}
+
+#[test]
+fn the_map_shows_the_running_game() {
+    let mut g = Game::new();
+    let land = g.ask(json!({"ask": "land"}));
+    let map = g.client.land().clone();
+    assert_eq!(land["ore"].as_array().unwrap().len(), map.deposits().count());
+    // What is there to be discovered is kept from the player.
+    let hidden = ["cave", "old_workshop", "ruin", "shrine", "watchtower", "wreck"];
+    assert!(land["places"].as_array().unwrap().iter().all(|p| !hidden.contains(&p["kind"].as_str().unwrap())));
+
+    assert_eq!(g.ask(json!({"ask": "map"}))["built"], json!([]));
+    g.put_up("chest", 3000);
+    let around = g.ask(json!({"ask": "map"}));
+    let me = g.client.me();
+    let near = |v: &Value, mm: f64| (v.as_f64().unwrap() - mm / 1000.0).abs();
+    assert!(near(&around["me"]["x"], me.feet[0]) < 0.01 && near(&around["me"]["z"], me.feet[2]) < 0.01, "{around}");
+    let built = around["built"].as_array().unwrap();
+    assert_eq!(built.len(), 1, "{around}");
+    assert!(near(&built[0][0], me.feet[0] + 3000.0) <= 4.0 && near(&built[0][1], me.feet[2]) <= 4.0, "{around}");
+
+    let shape = g.known.door(&mut g.client).land().unwrap();
+    let (x, z) = (me.pos.x as f32 / 1000.0, me.pos.z as f32 / 1000.0);
+    let high = map.height(me.pos.x, me.pos.z) as f32 / 1000.0;
+    assert!(((shape.at)(x, z).height - high).abs() < 0.05);
 }
 
 /// The hint of the lesson follows what the player does in the running game.
