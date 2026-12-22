@@ -122,7 +122,7 @@ bool AFFFighters::Build()
 		Body->SetAnimInstanceClass(UFFFighterPose::StaticClass());
 		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-		Body->bUseFixedSkelBounds = false;
+		Body->bComponentUseFixedSkelBounds = false;
 		Body->SetBoundsScale(1.6f);
 		Add(Body);
 		Bodies.Add(Body);

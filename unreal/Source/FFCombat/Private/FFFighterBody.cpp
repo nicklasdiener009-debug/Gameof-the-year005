@@ -181,7 +181,9 @@ UPhysicsAsset* FFFFighterSuit::Solid(USkeletalMesh* Mesh, UObject* Owner) const
 		Is.SetAngularSwing2Limit(ACM_Limited, Part.Swing);
 		Is.SetAngularTwistLimit(ACM_Limited, Part.Twist);
 		Is.SetDisableCollision(true);
+#if WITH_EDITOR
 		Joint->SetDefaultProfile(Is);
+#endif
 		Made->ConstraintSetup.Add(Joint);
 	}
 	// Parts of the trunk lie inside each other, and thighs and upper arms start in it.
