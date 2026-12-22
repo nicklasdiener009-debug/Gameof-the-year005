@@ -270,6 +270,20 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+#[test]
+fn a_line_goes_on_over_a_post() {
+    let Yard { mut g, x, z, chest, .. } = yard();
+    let post = g.place("goods_post", x + 1000, z + 6000, 0);
+    let far = g.place("chest", x - 4000, z + 8000, 0);
+    g.connect("belt_1", port(chest, 1), port(post, 0));
+    g.connect("belt_1", port(post, 1), port(far, 0));
+    let item = g.item("peg");
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(3000);
+    assert_eq!(g.w.factory().view(g.w.content(), far).unwrap().inside[0].amount, 10);
+    g.assert_balanced();
+}
+
 /// A better machine: paid from the bag, its key part put in by hand, and all of it comes
 /// back when the machine goes.
 #[test]
