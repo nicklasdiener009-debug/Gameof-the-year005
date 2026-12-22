@@ -2628,7 +2628,7 @@
  {
   "id": "cart_stop",
   "name": "Cart Yard",
-  "kind": "special",
+  "kind": "storage",
   "stage": "walls",
   "size_cm": [
    1100,
@@ -2657,28 +2657,6 @@
      850
     ],
     "facing": "north"
-   },
-   {
-    "id": "drive",
-    "kind": "shaft",
-    "flow": "in",
-    "pos_cm": [
-     -550,
-     150,
-     0
-    ],
-    "facing": "west"
-   },
-   {
-    "id": "drive_2",
-    "kind": "shaft",
-    "flow": "in",
-    "pos_cm": [
-     550,
-     150,
-     0
-    ],
-    "facing": "east"
    }
   ],
   "tiers": [],

@@ -4,6 +4,7 @@ use common::*;
 use ff_api::{Ground, PlayerId, Solids, TeamId};
 use ff_base::{Pos, Reader, Rng};
 use ff_players::{body, Input, Players};
+use std::collections::BTreeMap;
 
 const NORTH: Input = Input { right: 0, forward: 127, turn: 0, jump: false, sprint: false };
 const EAST: Input = Input { turn: 16384, ..NORTH };
@@ -17,13 +18,13 @@ struct One {
 impl One {
     fn at(x: i32, y: i32, z: i32) -> Self {
         let mut p = Players::new();
-        let id = p.join("Al", TeamId(0), Pos::new(x, y, z)).unwrap();
+        let id = p.join("Al", TeamId(0), Pos::new(x, y, z), 4).unwrap();
         Self { p, id, c: content() }
     }
     fn go(&mut self, input: Input, steps: u32, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
         self.p.set_input(self.id, input).unwrap();
         for _ in 0..steps {
-            self.p.step(&self.c, ground, solids);
+            self.p.step(&self.c, &BTreeMap::new(), ground, solids);
         }
         self.p.get(self.id).unwrap().pos
     }
@@ -151,7 +152,7 @@ fn what_appears_around_a_body_pushes_it_up() {
     let mut one = One::at(1000, -300, 0);
     one.p.set_input(one.id, EAST).unwrap();
     one.p.leave(one.id).unwrap();
-    one.p.step(&one.c, &Slope(10), &());
+    one.p.step(&one.c, &BTreeMap::new(), &Slope(10), &());
     assert_eq!(one.p.get(one.id).unwrap().pos, Pos::new(1000, 100, 0));
 }
 
@@ -175,7 +176,7 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
     let mut p = Players::new();
     for i in 0..36 {
         let mut any = || rng.below(80_000) as i32;
-        p.join(&format!("P{i}"), TeamId(i / 4), Pos::new(any(), 0, any())).unwrap();
+        p.join(&format!("P{i}"), TeamId(i / 4), Pos::new(any(), 0, any()), 4).unwrap();
     }
     for step in 0..steps {
         for i in 0..36 {
@@ -188,7 +189,7 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
             let at = p.get(PlayerId(1 + step / 100 % 36)).unwrap().pos;
             town.add(solid(at.x - 100, at.y + 200, at.z - 100, 900, 700, 900));
         }
-        p.step(&c, &hills, &town);
+        p.step(&c, &BTreeMap::new(), &hills, &town);
         check(&p, &hills, &town);
         if save_at == Some(step) {
             let mut bytes = vec![];

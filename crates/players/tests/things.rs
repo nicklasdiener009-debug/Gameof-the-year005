@@ -24,33 +24,33 @@ fn bytes(p: &Players) -> Vec<u8> {
     out
 }
 fn steps(p: &mut Players, c: &Content, n: u32) -> Vec<Done> {
-    (0..n).flat_map(|_| p.step(c, &Slope(0), &())).collect()
+    (0..n).flat_map(|_| p.step(c, &BTreeMap::new(), &Slope(0), &())).collect()
 }
 
 #[test]
 fn joining_and_coming_back() {
     let mut p = Players::new();
     let at = Pos::new(1000, 0, 0);
-    let a = p.join("Änne", TeamId(1), at).unwrap();
-    assert_eq!(p.join("Änne", TeamId(1), at), Err(Refusal::Busy {}));
-    let other = p.join("Änne", TeamId(2), at).unwrap();
+    let a = p.join("Änne", TeamId(1), at, 4).unwrap();
+    assert_eq!(p.join("Änne", TeamId(1), at, 4), Err(Refusal::Busy {}));
+    let other = p.join("Änne", TeamId(2), at, 4).unwrap();
     assert_ne!(a, other);
     for name in ["", "a\nb", "\u{7f}", &"x".repeat(25)] {
-        assert_eq!(p.join(name, TeamId(1), at), Err(Refusal::Invalid {}));
+        assert_eq!(p.join(name, TeamId(1), at, 4), Err(Refusal::Invalid {}));
     }
     for name in ["b", "c", &"ä".repeat(24)] {
-        p.join(name, TeamId(1), at).unwrap();
+        p.join(name, TeamId(1), at, 4).unwrap();
     }
-    assert_eq!(p.join("e", TeamId(1), at), Err(Refusal::NoRoom {}));
+    assert_eq!(p.join("e", TeamId(1), at, 4), Err(Refusal::NoRoom {}));
     p.leave(a).unwrap();
     // Those who left still belong to the team, and can't do anything.
-    assert_eq!(p.join("e", TeamId(1), at), Err(Refusal::NoRoom {}));
+    assert_eq!(p.join("e", TeamId(1), at, 4), Err(Refusal::NoRoom {}));
     assert_eq!(p.leave(a), Err(Refusal::NotInGame {}));
     assert_eq!(p.set_input(a, Input::default()), Err(Refusal::NotInGame {}));
     assert_eq!(p.mine(a, ItemId(0)), Err(Refusal::NotInGame {}));
     assert_eq!(p.leave(PlayerId(99)), Err(Refusal::NotInGame {}));
     assert!(p.get(PlayerId(99)).is_none() && p.bag_mut(PlayerId(99)).is_none());
-    assert_eq!(p.join("Änne", TeamId(1), Pos::new(9, 9, 9)), Ok(a));
+    assert_eq!(p.join("Änne", TeamId(1), Pos::new(9, 9, 9), 4), Ok(a));
     assert_eq!(p.get(a).unwrap().pos, at, "in the old body");
     assert_eq!(p.all().count(), 5);
 }
@@ -112,7 +112,7 @@ fn gathering_takes_a_second_for_each() {
     let c = content();
     let ore = item(&c, "iron_ore");
     let mut p = Players::new();
-    let a = p.join("a", TeamId(0), Pos::default()).unwrap();
+    let a = p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     p.mine(a, ore).unwrap();
     assert_eq!(steps(&mut p, &c, 59), []);
     p.mine(a, ore).unwrap(); // asking again changes nothing
@@ -148,7 +148,7 @@ fn crafting_by_hand() {
     let recipe = c.find_recipe("plank").unwrap(); // 2 logs, 4 s, 3 planks
     let long = c.recipe(recipe).unwrap().ticks * 3;
     let mut p = Players::new();
-    let a = p.join("a", TeamId(0), Pos::default()).unwrap();
+    let a = p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     for times in [0, 101] {
         assert_eq!(p.craft(&c, a, recipe, times), Err(Refusal::Invalid {}));
     }
@@ -186,7 +186,7 @@ fn crafting_by_hand() {
     p.bag_mut(a).unwrap().take(&vec![(ore, all)]).unwrap();
     p.leave(a).unwrap();
     assert_eq!(steps(&mut p, &c, 100), []);
-    p.join("a", TeamId(0), Pos::default()).unwrap();
+    p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     assert_eq!(steps(&mut p, &c, 1).len(), 1);
     assert_eq!(p.crafting(a).count(), 0);
 
@@ -210,7 +210,7 @@ fn a_run_keeps_what_it_was_given() {
     let (log, plank, rope) = (item(&c, "oak_log"), item(&c, "plank"), item(&c, "rope"));
     let recipe = c.find_recipe("plank").unwrap();
     let mut p = Players::new();
-    let a = p.join("a", TeamId(0), Pos::default()).unwrap();
+    let a = p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     p.bag_mut(a).unwrap().add(&c, &[stack(log, 2)]).unwrap();
     p.craft(&c, a, recipe, 1).unwrap();
     steps(&mut p, &c, 5);
@@ -232,7 +232,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
         (0..c.recipes.len() as u16).map(RecipeId).filter(|r| c.recipe(*r).unwrap().by_hand).collect();
     let raw: Vec<ItemId> = ["iron_ore", "copper_ore", "oak_log", "flax", "clay"].map(|i| item(c, i)).to_vec();
     for i in 0..8 {
-        p.join(&i.to_string(), TeamId(i / 4), Pos::default()).unwrap();
+        p.join(&i.to_string(), TeamId(i / 4), Pos::default(), 4).unwrap();
     }
     // What should exist: gathered, minus used, plus made.
     let mut sum: BTreeMap<ItemId, i64> = BTreeMap::new();
@@ -251,7 +251,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
             6 if rng.below(4) == 0 => p.stop_crafting(who),
             _ => {}
         }
-        for done in p.step(c, &Slope(0), &()) {
+        for done in p.step(c, &BTreeMap::new(), &Slope(0), &()) {
             match done {
                 Done::Mined { item, amount, .. } => *sum.entry(item).or_default() += i64::from(amount),
                 Done::Crafted { used, made: new, .. } => {
@@ -297,9 +297,9 @@ fn use_it(c: &Content, mut p: Players) {
         let all: u64 = (0..c.items.len() as u16).map(|i| u64::from(bag.count(ItemId(i)))).sum();
         assert!(all <= bag.slots().iter().flatten().map(|s| u64::from(s.amount)).sum());
     }
-    (0..3).for_each(|_| drop(p.step(c, &ground, &solids)));
-    let _ = p.join("new", TeamId(0), Pos::new(i32::MAX, i32::MIN, i32::MAX));
-    p.step(c, &ground, &solids);
+    (0..3).for_each(|_| drop(p.step(c, &BTreeMap::new(), &ground, &solids)));
+    let _ = p.join("new", TeamId(0), Pos::new(i32::MAX, i32::MIN, i32::MAX), 4);
+    p.step(c, &BTreeMap::new(), &ground, &solids);
     assert!(read(c, &bytes(&p)).is_ok(), "what a step leaves behind can be saved");
 }
 
@@ -309,7 +309,7 @@ fn damaged_bytes_never_panic() {
     let mut p = Players::new();
     let plank = c.find_recipe("plank").unwrap();
     for i in 0..3 {
-        let id = p.join(&format!("Al {i}"), TeamId(i % 2), Pos::new(3000, 0, 3000)).unwrap();
+        let id = p.join(&format!("Al {i}"), TeamId(i % 2), Pos::new(3000, 0, 3000), 4).unwrap();
         p.bag_mut(id).unwrap().add(&c, &[stack(item(&c, "oak_log"), 30), stack(item(&c, "flax"), 7)]).unwrap();
         p.craft(&c, id, plank, 3).unwrap();
         p.mine(id, item(&c, "clay")).unwrap();
@@ -364,7 +364,7 @@ fn places_at_the_end_of_all_numbers() {
         for y in [i32::MIN, 0, i32::MAX] {
             for z in [i32::MIN, 0, i32::MAX] {
                 let mut p = Players::new();
-                let a = p.join("a", TeamId(0), Pos::new(x, y, z)).unwrap();
+                let a = p.join("a", TeamId(0), Pos::new(x, y, z), 4).unwrap();
                 p.set_input(a, Input { right: 127, forward: 127, turn: 0, jump: true, sprint: true }).unwrap();
                 steps(&mut p, &c, 30);
                 p.set_input(a, Input { right: -128, forward: -128, turn: 0, jump: false, sprint: true }).unwrap();

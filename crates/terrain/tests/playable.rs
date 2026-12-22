@@ -1,0 +1,320 @@
+//! Can the land be played on? Nobody may get stuck, everything must be in reach on foot,
+//! and every team needs its ore, water and level ground at home.
+//!
+//! The made-up maps check the checks. The real map is 19 MB and not in git, so its test is
+//! asked for by name, after every `world/build_map.py` and every night:
+//!
+//!     FF_MAP=client/world/maps/world.ffmap cargo test --release -p ff-terrain --test playable -- --ignored --nocapture
+
+use ff_api::{Ground, SiteId, TeamId};
+use ff_content::{Content, MachineKind};
+use ff_terrain::{Land, Map, Pack, PackDeposit, Place, Site, CELL_MM, TILE_CELLS};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// A body walks up 45 degrees (`ff-players`); a little less, so that no rounding decides.
+const STEEPEST: i32 = 1000;
+const HALF_BODY_MM: i32 = 300;
+/// Deeper water stops a walk: up to the chest.
+const WADE_MM: i32 = 1100;
+/// What a floor may hang above the land and the land rise above a floor (`ff-building`).
+const FLOOR_ROOM_CM: i32 = 350;
+/// The ways between neighbouring points: along the three sides of the land's triangles.
+const WAYS: [(i32, i32); 6] = [(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1), (-1, -1)];
+
+fn content() -> Content {
+    Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
+}
+
+/// The land as points 2 m apart that a body can go between.
+struct Walks<'a> {
+    land: &'a Land,
+    n: i32,
+    /// Something stands here.
+    taken: Vec<bool>,
+    deep: Vec<bool>,
+}
+
+impl<'a> Walks<'a> {
+    fn new(land: &'a Land) -> Self {
+        let n = land.points() as i32;
+        let mut all = Self { land, n, taken: vec![false; (n * n) as usize], deep: vec![] };
+        for i in 0..all.taken.len() {
+            let (x, z) = all.place(i);
+            all.deep.push(land.water(x, z).is_some_and(|w| w - land.height(x, z) > WADE_MM));
+        }
+        for tile in 0..land.side() * land.side() {
+            let (column, row) = (tile % land.side(), tile / land.side());
+            for thing in land.things(column, row) {
+                let kind = &land.thing_kinds()[usize::from(thing.kind)];
+                let half = i32::from(kind.half_mm) * i32::from(thing.size_pct) / 100 + HALF_BODY_MM;
+                let at = |tile: usize, cm: u16| (tile * TILE_CELLS) as i32 * CELL_MM + i32::from(cm) * 10;
+                let (x, z) = (at(column, thing.x_cm), at(row, thing.z_cm));
+                let points = |v: i32| (v - half + CELL_MM - 1).div_euclid(CELL_MM)..=(v + half).div_euclid(CELL_MM);
+                for r in points(z).filter(|r| (0..n).contains(r)) {
+                    for c in points(x).filter(|c| (0..n).contains(c)) {
+                        all.taken[(r * n + c) as usize] = true;
+                    }
+                }
+            }
+        }
+        all
+    }
+
+    fn place(&self, i: usize) -> (i32, i32) {
+        let i = i as i32;
+        (self.land.corner_mm() + i % self.n * CELL_MM, self.land.corner_mm() + i / self.n * CELL_MM)
+    }
+
+    /// The nearest point where nothing stands.
+    fn near(&self, x: i32, z: i32) -> usize {
+        let to = |v: i32| (v - self.land.corner_mm() + CELL_MM / 2) / CELL_MM;
+        let (c, r) = (to(x), to(z));
+        let around = (-2..=2).flat_map(|a: i32| (-2..=2).map(move |b: i32| (a * a + b * b, a, b)));
+        let mut around: Vec<_> = around.filter_map(|(d, a, b)| Some((d, self.point(c + a, r + b)?))).collect();
+        around.sort_unstable();
+        around.iter().find(|(_, i)| !self.taken[*i]).expect("nothing but trees").1
+    }
+
+    fn point(&self, c: i32, r: i32) -> Option<usize> {
+        ((0..self.n).contains(&c) && (0..self.n).contains(&r)).then_some((r * self.n + c) as usize)
+    }
+
+    /// Down is always possible. Up, one of the two triangles beside the way must not be too steep.
+    fn can_go(&self, from: usize, to: usize) -> bool {
+        let heights = self.land.heights();
+        if self.taken[from] || self.taken[to] {
+            return false;
+        }
+        if heights[to] <= heights[from] {
+            return true;
+        }
+        let ((x0, z0), (x1, z1)) = (self.place(from), self.place(to));
+        let (x, z) = ((x0 + x1) / 2, (z0 + z1) / 2);
+        // A step to each side of the middle of the way lies inside the two triangles.
+        let beside = match (x1 - x0, z1 - z0) {
+            (_, 0) => (0, 100),
+            (0, _) => (100, 0),
+            _ => (100, -100),
+        };
+        [1, -1].iter().any(|s| {
+            let (x, z) = (x + s * beside.0, z + s * beside.1);
+            self.land.inside(x, z) && self.land.slope(x, z) <= STEEPEST
+        })
+    }
+
+    /// All points that can be reached from `from`, or, `back`, from where it can be reached.
+    fn reach(&self, from: &[usize], back: bool, swim: bool) -> Vec<bool> {
+        let mut found = vec![false; self.taken.len()];
+        let mut next = from.to_vec();
+        from.iter().for_each(|i| found[*i] = true);
+        while let Some(at) = next.pop() {
+            let (c, r) = (at as i32 % self.n, at as i32 / self.n);
+            for to in WAYS.iter().filter_map(|(a, b)| self.point(c + a, r + b)) {
+                let free = !found[to] && (swim || !self.deep[to]);
+                if free && if back { self.can_go(to, at) } else { self.can_go(at, to) } {
+                    found[to] = true;
+                    next.push(to);
+                }
+            }
+        }
+        found
+    }
+
+    /// Groups of neighbouring points, the largest first.
+    fn groups(&self, points: &[bool]) -> Vec<Vec<usize>> {
+        let mut left = points.to_vec();
+        let mut groups = vec![];
+        for first in 0..left.len() {
+            if !std::mem::take(&mut left[first]) {
+                continue;
+            }
+            let (mut group, mut done) = (vec![first], 0);
+            while done < group.len() {
+                let at = group[done] as i32;
+                done += 1;
+                for to in WAYS.iter().filter_map(|(a, b)| self.point(at % self.n + a, at / self.n + b)) {
+                    if std::mem::take(&mut left[to]) {
+                        group.push(to);
+                    }
+                }
+            }
+            groups.push(group);
+        }
+        groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+        groups
+    }
+}
+
+/// What is wrong with a map, each in one line. Nothing when it can be played on.
+fn faults(content: &Content, map: &Map) -> Vec<String> {
+    let mut faults = vec![];
+    let walks = Walks::new(map.land());
+    let start = map.start(TeamId(0));
+    let start = walks.near(start.x, start.z);
+
+    // Wherever somebody walks, falls or wades to from the first start, they get back.
+    let (there, back) = (walks.reach(&[start], false, true), walks.reach(&[start], true, true));
+    let stuck: Vec<bool> = there.iter().zip(&back).map(|(there, back)| *there && !back).collect();
+    for group in walks.groups(&stuck) {
+        let (x, z) = walks.place(group[0]);
+        faults.push(format!("nobody gets out of {} points around {} {} m", group.len(), x / 1000, z / 1000));
+    }
+
+    // With dry feet to everything that counts, and back. The town lies on its island.
+    let (there, back) = (walks.reach(&[start], false, false), walks.reach(&[start], true, false));
+    let mut goals: Vec<(String, i32, i32)> = vec![];
+    goals.extend((0..map.starts()).map(|t| map.start(TeamId(t as _))).map(|p| ("start".into(), p.x, p.z)));
+    goals.extend((0..map.sites()).filter_map(|i| map.site(SiteId(i))).map(|s| (s.id.clone(), s.x, s.z)));
+    goals.extend(map.deposits().map(|(_, d)| (content.resource(d.resource).unwrap().id.clone(), d.pos.x, d.pos.z)));
+    goals.extend(map.places().iter().filter(|p| p.kind != "town").map(|p| (p.kind.clone(), p.x, p.z)));
+    for (what, x, z) in goals {
+        let at = walks.near(x, z);
+        if !(there[at] && back[at]) {
+            faults.push(format!("no way on foot to {what} at {} {} m and back", x / 1000, z / 1000));
+        }
+    }
+
+    // On every ore place fits what digs or harvests there, whichever way it is turned.
+    for (_, d) in map.deposits() {
+        let machines = content.machines.iter().filter(|m| m.extracts.contains(&d.resource));
+        let Some(long) = machines.map(|m| m.size.x.max(m.size.z)).max() else { continue };
+        if room(map, d.pos.x, d.pos.z, long / 2).is_none_or(|r| r > FLOOR_ROOM_CM) {
+            let what = &content.resource(d.resource).unwrap().id;
+            faults.push(format!("no level ground on {what} at {} {} m", d.pos.x / 1000, d.pos.z / 1000));
+        }
+    }
+    faults
+}
+
+/// Difference in centimetres between the highest and lowest land of a square, if it is dry.
+fn room(map: &Map, x: i32, z: i32, half: i32) -> Option<i32> {
+    let every = |v: i32| (v - half..v + half).step_by(1000).chain([v + half]);
+    let mut heights = every(x).flat_map(|x| every(z).map(move |z| (x, z))).map(|(x, z)| {
+        let dry = map.inside(x, z) && map.land().water(x, z).is_none();
+        dry.then(|| map.height(x, z) / 10)
+    });
+    let first = heights.next()??;
+    let (low, high) = heights.try_fold((first, first), |(a, b), h| h.map(|h| (a.min(h), b.max(h))))?;
+    Some(high - low)
+}
+
+/// What a team lacks where it begins.
+fn lacks(content: &Content, map: &Map) -> Vec<String> {
+    let first = content.find_stage("settlement").unwrap();
+    let needed: BTreeSet<_> = content
+        .machines
+        .iter()
+        .filter(|m| m.stage == first && m.kind == MachineKind::Extractor)
+        .flat_map(|m| m.extracts.iter().copied())
+        .filter(|r| content.item(content.resource(*r).unwrap().item).unwrap().stage == first)
+        .collect();
+    let walks = Walks::new(map.land());
+    let mut lacks = vec![];
+    for team in 0..map.starts() {
+        let start = map.start(TeamId(team as _));
+        let site = map.site_at(start.x, start.z);
+        let Site { id, radius_m, .. } = map.site(site).unwrap();
+        for need in &needed {
+            let ore = map.deposits().filter(|(_, d)| d.site == site && d.resource == *need);
+            let purity: u32 = ore.map(|(_, d)| u32::from(d.purity_pct)).sum();
+            if purity < 100 {
+                lacks.push(format!("{id} has {purity}% of {}", content.resource(*need).unwrap().id));
+            }
+        }
+        // Squares of 10 m, as large as most machines, where one could stand.
+        let around = |radius: i32| {
+            let every = move || (-radius..=radius).step_by(10);
+            every()
+                .flat_map(move |a| every().map(move |b| (a, b)))
+                .filter(move |(a, b)| a * a + b * b <= radius * radius)
+        };
+        let place = |(a, b): (i32, i32)| (start.x + a * 1000, start.z + b * 1000);
+        let level = |at: &(i32, i32)| room(map, place(*at).0, place(*at).1, 5000).is_some_and(|r| r <= FLOOR_ROOM_CM);
+        let radius = i32::from(*radius_m);
+        let share = around(radius).filter(level).count() * 100 / around(radius).count();
+        if share < 80 {
+            lacks.push(format!("only {share}% of {id} is level"));
+        }
+        // Fresh water in reach: a brook, a river or a lake, down to which one can walk.
+        let here = walks.reach(&[walks.near(start.x, start.z)], false, false);
+        let water = |at: &(i32, i32)| {
+            let (x, z) = place(*at);
+            map.inside(x, z) && map.land().water(x, z).is_some_and(|w| w > 0) && here[walks.near(x, z)]
+        };
+        if !around(500).any(|at| water(&at)) {
+            lacks.push(format!("no fresh water within 500 m of {id}"));
+        }
+    }
+    lacks
+}
+
+#[test]
+fn a_pit_an_island_and_a_steep_ore_place_are_found() {
+    let content = content();
+    fn pack(height: impl Fn(i32, i32) -> i32) -> Pack {
+        let mut pack = Pack::bare(Land::made_up(2, height));
+        pack.site_kinds = vec!["home".into()];
+        pack.sites = vec![Site { id: "home".into(), kind: 0, region: 0, x: -60_000, z: 0, radius_m: 40 }];
+        pack.starts = vec![0];
+        pack
+    }
+    let all = |pack| faults(&content, &Map::new(&content, pack).unwrap());
+    // Centimetres; a hole of 10 m across at 40, 40.
+    let hole = |x: i32, z: i32, steep: i32| ((away(x, z, 40_000, 40_000) - 10_000) * steep / 1000).clamp(-600, 0);
+    let place = |x, z| Place { kind: "ruin".into(), x, z };
+
+    assert_eq!(all(pack(|_, _| 0)), [""; 0]);
+    assert_eq!(all(pack(|x, z| hole(x, z, 80))), [""; 0], "walking out is possible");
+    let pit = all(pack(|x, z| hole(x, z, 200)));
+    assert!(pit.len() == 1 && pit[0].starts_with("nobody gets out of "), "{pit:?}");
+
+    // A river of 20 m from south to north, once 2 m deep and once to the knee.
+    for (deep, faults) in [(200, 1), (50, 0)] {
+        let mut river = pack(|x, _| if x.abs() < 10_000 { -200 } else { 0 });
+        river.land.set_water(|x, _| (x.abs() <= 16_000).then_some(-200 + deep));
+        river.places = vec![place(60_000, 0), place(-60_000, 40_000)];
+        assert_eq!(all(river.clone()).len(), faults, "{:?}", all(river));
+    }
+
+    for (rise, faults) in [(20, 0), (40, 1)] {
+        let mut slope = if rise == 20 { pack(|x, _| x / 50) } else { pack(|x, _| x / 25) };
+        slope.resources = vec!["iron_ore_vein".into()];
+        slope.deposits = vec![PackDeposit { resource: 0, purity_pct: 100, site: 0, x: 0, z: 0 }];
+        assert_eq!(all(slope.clone()).len(), faults, "{:?}", all(slope));
+    }
+}
+
+fn away(x: i32, z: i32, to_x: i32, to_z: i32) -> i32 {
+    let (x, z) = (i64::from(x - to_x), i64::from(z - to_z));
+    ff_base::isqrt((x * x + z * z) as u128) as i32
+}
+
+#[test]
+fn a_poor_start_is_found() {
+    let content = content();
+    let mut pack = Map::test_map(&content).to_pack();
+    let map = Map::from_pack(&content, &pack).unwrap();
+    assert_eq!(faults(&content, &map), [""; 0]);
+    // The little map is dry; its ground and its ore are enough.
+    let lacks = lacks(&content, &map);
+    assert!(lacks.iter().all(|l| l.contains("water")) && lacks.len() == 2, "{lacks:?}");
+    let mut poor = Pack::read(&pack).unwrap();
+    let gone = poor.deposits.remove(0);
+    pack = poor.write();
+    let more = self::lacks(&content, &Map::from_pack(&content, &pack).unwrap());
+    let what = format!("has 0% of {}", poor.resources[usize::from(gone.resource)]);
+    assert!(more.iter().any(|l| l.contains(&what)), "{more:?}");
+}
+
+#[test]
+#[ignore = "needs the real map, which is not in git; see above"]
+fn the_real_map_is_playable() {
+    let file = std::env::var("FF_MAP").expect("FF_MAP names the map pack");
+    let content = content();
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file);
+    let map = Map::from_pack(&content, &std::fs::read(file).unwrap()).unwrap();
+    let mut wrong = faults(&content, &map);
+    wrong.extend(lacks(&content, &map));
+    assert!(wrong.is_empty(), "{} faults:\n{}", wrong.len(), wrong.join("\n"));
+}

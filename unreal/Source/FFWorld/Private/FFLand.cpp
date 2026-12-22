@@ -8,6 +8,8 @@
 #include "FFCopies.h"
 #include "FFLandLooks.h"
 #include "FFLinkSubsystem.h"
+#include "FFPlace.h"
+#include "FFReady.h"
 #include "GameFramework/PlayerController.h"
 #include "MeshDescription.h"
 #include "Misc/FileHelper.h"
@@ -19,8 +21,17 @@ DEFINE_LOG_CATEGORY_STATIC(LogFFLand, Log, All);
 namespace
 {
 	/// So many seconds in each picture go into the land at most, except for what lies under the feet.
-	constexpr double Budget = 0.003;
-	/// Tiles whose trees are collected in each picture.
+	constexpr double Budget = 0.004;
+	/// And while the game opens, until all that is near stands: a player waits a moment, but never sees bare land.
+	constexpr double OpeningBudget = 0.4;
+	/// Tiles this near come before plants and trees, and trees this near (cm) before the tiles beyond.
+	constexpr int32 NearTiles = 5;
+	constexpr double NearTrees = 150000.0;
+	/// Built floors are looked up by squares of so many cm.
+	constexpr double FloorSquare = 1600.0;
+	/// Plants keep so far from a floor's edge, and grow freely under one that lies this high above them.
+	constexpr double FloorEdge = 12.0, FloorHigh = 150.0;
+	/// Tiles whose trees are collected in one go.
 	constexpr int32 PlantedAtOnce = 60;
 	/// How many tiles' tables are kept.
 	constexpr int32 Kept = 400;
@@ -82,6 +93,18 @@ void AFFLand::BeginPlay()
 	{
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
+	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
+	FFReady::Wait(this, 1);
+}
+
+void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
+{
+	FFReady::Wait(this, 0);
+	if (Link)
+	{
+		Link->OnFrame.Remove(Listening);
+	}
+	Super::EndPlay(Reason);
 }
 
 #ifdef FF_TILE
@@ -143,25 +166,130 @@ void AFFLand::Tick(float Seconds)
 	{
 		Plan(Middle);
 	}
-	const double Start = FPlatformTime::Seconds();
-	while (Todo.Num())
+	const double Until = FPlatformTime::Seconds() + (Opening ? OpeningBudget : Budget);
+	const auto InTime = [Until] { return FPlatformTime::Seconds() < Until; };
+	// The nearest tiles, whatever they cost where the feet are; then what grows; then the trees; then the rest.
+	const auto Lay = [this, &InTime](int32 Within)
 	{
-		const auto [At, Step] = Todo.Last();
-		const bool UnderFoot = FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y)) <= 1;
-		if (!UnderFoot && FPlatformTime::Seconds() - Start > Budget)
+		while (Todo.Num())
 		{
-			return;
+			const auto [At, Step] = Todo.Last();
+			const int32 Away = FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y));
+			if (Away > Within || (Away > 1 && !InTime()))
+			{
+				return Away > Within;
+			}
+			Todo.Pop(EAllowShrinking::No);
+			Draw(At, Step);
 		}
-		Todo.Pop(EAllowShrinking::No);
-		Draw(At, Step);
-	}
-	while (FPlatformTime::Seconds() - Start < Budget && Grow(Eyes))
+		return true;
+	};
+	const bool Done = Lay(NearTiles);
+	while (Done && InTime() && Grow(Eyes))
 	{
 	}
-	if (!Planted && FPlatformTime::Seconds() - Start < Budget)
+	while (Done && InTime() && Plant(Eyes, NearTrees))
 	{
-		Planted = !Plant();
 	}
+	if (Done && InTime())
+	{
+		if (Opening)
+		{
+			Opening = false;
+			UE_LOG(LogFFLand, Display, TEXT("All that is near stands."));
+		}
+		Lay(MAX_int32);
+		while (InTime() && Plant(Eyes, MAX_dbl))
+		{
+		}
+	}
+	FFReady::Wait(this, Opening ? 1 : 0);
+}
+
+void AFFLand::OnFrame(const FfFrame& Frame)
+{
+	const FfCatalogue* All = Link->Library().catalogue(Link->Client());
+	const auto Each = [](const FBox2D& Area, auto&& Do)
+	{
+		for (int32 X = FMath::FloorToInt32(Area.Min.X / FloorSquare); X <= FMath::FloorToInt32(Area.Max.X / FloorSquare); ++X)
+		{
+			for (int32 Y = FMath::FloorToInt32(Area.Min.Y / FloorSquare); Y <= FMath::FloorToInt32(Area.Max.Y / FloorSquare); ++Y)
+			{
+				Do(FIntPoint(X, Y));
+			}
+		}
+	};
+	for (size_t i = 0; i < Frame.gone_count; ++i)
+	{
+		FFloor Floor;
+		if (Floors.RemoveAndCopyValue(Frame.gone[i], Floor))
+		{
+			Each(Floor.Area, [this, Entity = Frame.gone[i]](FIntPoint At)
+			{
+				if (TArray<uint32>* Here = FloorsIn.Find(At))
+				{
+					Here->RemoveSwap(Entity);
+				}
+			});
+			Regrow(Floor.Area);
+		}
+	}
+	for (size_t i = 0; All && i < Frame.built_count; ++i)
+	{
+		const FfBuilt& One = Frame.built[i];
+		if (One.point_count)
+		{
+			continue;
+		}
+		for (size_t k = 0; k < All->buildable_count; ++k)
+		{
+			const FfBuildable& What = All->buildables[k];
+			if (What.list != One.list || What.id != One.id)
+			{
+				continue;
+			}
+			// In mm: x to the east, z to the north.
+			const FVector2D Half = One.turn % 2 ? FVector2D(What.extent.x, What.extent.z) : FVector2D(What.extent.z, What.extent.x);
+			const FVector2D Middle(One.pos.z / 10.0, One.pos.x / 10.0);
+			const FFloor Floor{FBox2D(Middle - Half / 20.0, Middle + Half / 20.0).ExpandBy(FloorEdge), One.pos.y / 10.0};
+			Floors.Add(One.entity, Floor);
+			Each(Floor.Area, [this, &One](FIntPoint At) { FloorsIn.FindOrAdd(At).AddUnique(One.entity); });
+			Regrow(Floor.Area);
+			break;
+		}
+	}
+}
+
+void AFFLand::Regrow(const FBox2D& Floor)
+{
+	for (auto One = Grown.CreateIterator(); One; ++One)
+	{
+		const FIntVector At = One.Key();
+		const double Side = FFGrowth::Square[At.Z] * 100.0;
+		const FVector2D Low(Corner + At.Y * Side, Corner + At.X * Side);
+		if (!Floor.Intersect(FBox2D(Low, Low + FVector2D(Side, Side))))
+		{
+			continue;
+		}
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : One.Value())
+		{
+			if (Part.IsValid())
+			{
+				Part->DestroyComponent();
+			}
+		}
+		One.RemoveCurrent();
+	}
+}
+
+bool AFFLand::IsBuiltOver(const FVector& Foot) const
+{
+	const TArray<uint32>* Here = FloorsIn.Find(FIntPoint(FMath::FloorToInt32(Foot.X / FloorSquare), FMath::FloorToInt32(Foot.Y / FloorSquare)));
+	return Here && Here->ContainsByPredicate([this, &Foot](uint32 Entity)
+	{
+		const FFloor& Floor = Floors[Entity];
+		return Floor.Low < Foot.Z + FloorHigh && Floor.Area.IsInside(FVector2D(Foot));
+	});
 }
 
 void AFFLand::Plan(FIntPoint Middle)
@@ -259,7 +387,7 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 		return nullptr;
 	}
 	TSharedPtr<FWhole> Out = MakeShared<FWhole>();
-	Out->Kinds = Own->Kinds;
+	Out->Kinds.SetNumZeroed(W * W);
 	Out->Heights.SetNumZeroed(W * W);
 	Out->Levels.SetNumZeroed(V * V);
 	TArray<FFCover::Tree> Trees;
@@ -273,7 +401,7 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 		}
 	}
 	// First the tile itself, then the row that each neighbour adds. At the edge of the map the last one goes on.
-	const auto Fill = [](TArray<float>& To, const TArray<float>& From, int32 Points, FIntPoint Side, FIntPoint Shift)
+	const auto Fill = [](auto& To, const auto& From, int32 Points, FIntPoint Side, FIntPoint Shift)
 	{
 		const int32 Broad = Points + 2;
 		const auto Range = [Points](int32 Beside) { return Beside < 0 ? FIntPoint(-1, 0) : Beside > 0 ? FIntPoint(Points, Points + 1) : FIntPoint(0, Points); };
@@ -301,6 +429,7 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 				return nullptr;
 			}
 			Fill(Out->Heights, One->Heights, N, Side, Beyond ? FIntPoint(0, 0) : Side);
+			Fill(Out->Kinds, One->Kinds, N, Side, Beyond ? FIntPoint(0, 0) : Side);
 			Fill(Out->Levels, One->Water, M, Side, Beyond ? FIntPoint(0, 0) : Side);
 			if (Beyond)
 			{
@@ -410,10 +539,15 @@ bool AFFLand::Grow(const FVector& Eyes)
 		{
 			continue;
 		}
+		const FVector Place = Foot + FVector(One.X, One.Y, One.Z);
+		if (IsBuiltOver(Place))
+		{
+			continue;
+		}
 		FFFCopies& Copies = Shapes.FindOrAdd(Shape);
 		Copies.Reach = Reach[Next.Z] * 100.f;
 		Copies.Shadow = Look->Shadow;
-		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Foot + FVector(One.X, One.Y, One.Z), FVector(One.Size));
+		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size));
 		Copies.Tints.Emplace(One.Tint[0], One.Tint[1], One.Tint[2]);
 	}
 	for (const auto& [Shape, Copies] : Shapes)
@@ -497,7 +631,7 @@ bool AFFLand::Mine()
 	return true;
 }
 
-bool AFFLand::Plant()
+bool AFFLand::Plant(const FVector& Eyes, double Within)
 {
 	if (NextTile < Tiles * Tiles)
 	{
@@ -529,21 +663,34 @@ bool AFFLand::Plant()
 	{
 		return true;
 	}
-	if (auto One = Groups.CreateIterator(); One)
+	const auto Away = [&Eyes](const FGroupKey& One)
 	{
-		const auto [Sort, Which, Square] = One.Key();
-		UStaticMesh* Shape = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Shapes[Which];
-		if (Shape)
-		{
-			FFFCopies Copies;
-			Copies.Places = MoveTemp(One.Value().Places);
-			Copies.Tints = MoveTemp(One.Value().Tints);
-			Copies.PutUp(this, Shape);
-		}
-		One.RemoveCurrent();
-		return true;
+		const FVector2D Low = FVector2D(One.Get<2>()) * FFFCopies::Square;
+		return FMath::Sqrt(FBox2D(Low, Low + FVector2D(FFFCopies::Square, FFFCopies::Square)).ComputeSquaredDistanceToPoint(FVector2D(Eyes)));
+	};
+	const FIntPoint Here(FMath::FloorToInt32(Eyes.X / FFFCopies::Square), FMath::FloorToInt32(Eyes.Y / FFFCopies::Square));
+	if (Groups.Num() && Here != OrderedFor)
+	{
+		OrderedFor = Here;
+		Groups.GetKeys(Order);
+		Order.Sort([&Away](const FGroupKey& A, const FGroupKey& B) { return Away(A) > Away(B); });
 	}
-	return false;
+	if (Order.IsEmpty() || Away(Order.Last()) > Within)
+	{
+		return false;
+	}
+	const FGroupKey Key = Order.Pop(EAllowShrinking::No);
+	FGroup Group;
+	Groups.RemoveAndCopyValue(Key, Group);
+	const auto [Sort, Which, Square] = Key;
+	if (UStaticMesh* Shape = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Shapes[Which])
+	{
+		FFFCopies Copies;
+		Copies.Places = MoveTemp(Group.Places);
+		Copies.Tints = MoveTemp(Group.Tints);
+		Copies.PutUp(this, Shape);
+	}
+	return true;
 }
 
 #else
@@ -554,7 +701,10 @@ void AFFLand::Tick(float Seconds) { Super::Tick(Seconds); }
 void AFFLand::Plan(FIntPoint) {}
 void AFFLand::Draw(FIntPoint, int32) {}
 const AFFLand::FRaw* AFFLand::Read(FIntPoint) { return nullptr; }
-bool AFFLand::Plant() { return false; }
+bool AFFLand::Plant(const FVector&, double) { return false; }
+void AFFLand::OnFrame(const FfFrame&) {}
+void AFFLand::Regrow(const FBox2D&) {}
+bool AFFLand::IsBuiltOver(const FVector&) const { return false; }
 bool AFFLand::Mine() { return false; }
 bool AFFLand::Grow(const FVector&) { return false; }
 TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint) { return nullptr; }

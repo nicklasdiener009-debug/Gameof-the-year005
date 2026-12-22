@@ -198,7 +198,7 @@ class Baked(unittest.TestCase):
                 self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
 
     def test_what_runs_with_a_belt_is_drawn_like_one(self):
-        kinds = {"belt": ("belt_1", "belt_2_x8", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
+        kinds = {"belt": ("belt_1", "belt_2_x8", "belt_start", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
                  "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
         for kind, names in kinds.items():
             self.assertEqual({bake.what_is(name) for name in names}, {kind})
