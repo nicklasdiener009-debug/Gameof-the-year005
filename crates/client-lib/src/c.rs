@@ -8,7 +8,7 @@ use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
 use ff_api::EntityId;
 use ff_client_core::c::{ff_frame, with, write_text, FfClient, FfPoint};
-use ff_drawing::{BatchHead, Good, Pile, Row};
+use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
 use ff_menus::Door;
 use ff_sound::{Head, Speaker, Volumes};
@@ -34,6 +34,8 @@ pub struct FfDraw {
     pile_count: usize,
     goods: *const Good,
     good_count: usize,
+    moved: *const Moved,
+    moved_count: usize,
 }
 
 /// What this library keeps with a running game.
@@ -127,6 +129,8 @@ pub unsafe extern "C" fn ff_draw(client: *mut FfClient) -> *const FfDraw {
                     pile_count: t.piles.len(),
                     goods: t.goods.as_ptr(),
                     good_count: t.goods.len(),
+                    moved: t.moved.as_ptr(),
+                    moved_count: t.moved.len(),
                     ..empty()
                 };
                 face = &raw const g.face;
@@ -181,6 +185,8 @@ fn empty() -> FfDraw {
         pile_count: 0,
         goods: null(),
         good_count: 0,
+        moved: null(),
+        moved_count: 0,
     }
 }
 
