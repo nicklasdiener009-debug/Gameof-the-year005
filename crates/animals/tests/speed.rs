@@ -36,7 +36,7 @@ fn forty_riders_under_a_quarter_of_a_millisecond() {
     let mut animals = Animals::new(Rules::new(&c).unwrap());
     let kind = c.find_transport("riding_horse").unwrap();
     for n in 0..100 {
-        let pos = Pos::new(n as i32 * 1500, 20_000, 0);
+        let pos = Pos::new(n as i32 * 1500, 5000, 0);
         animals.add(&c, EntityId(n), kind, TeamId(0), pos, 0);
         if n < 40 {
             animals.mount(EntityId(n), (PlayerId(n), TeamId(0), pos), &|_| true, &land, &land).unwrap();
@@ -51,5 +51,6 @@ fn forty_riders_under_a_quarter_of_a_millisecond() {
     }
     let each = start.elapsed() / steps as u32;
     println!("{each:?} a step");
+    assert!((0..40).all(|n| animals.held_by(PlayerId(n)).is_some()), "somebody fell off");
     assert!(each.as_micros() < 250, "{each:?}");
 }
