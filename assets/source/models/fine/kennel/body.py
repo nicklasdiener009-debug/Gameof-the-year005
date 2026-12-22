@@ -32,16 +32,16 @@ def stalls():
         clear_ = wide - .17
         for s in (-1, 1):
             brace((x + s * clear_ / 2, Y0, EAVES - .08), (-s, 0), clear_ / 2, .50, .09, .07)
-        with moving(f"grille_{i + 1}", (x, Y0 - .02, .14), motion="open", axis="z", rise=.95):
-            half, spring = .52, .62
+        with moving(f"grille_{i + 1}", (x, Y0 - .02, .14), motion="open", axis="z", rise=.55):
+            half, spring = .52, .50
             for k in range(8):
                 u = -half + 2 * half * k / 7
-                top = spring + .42 * (1 - (abs(u) / half) ** 1.6)
+                top = spring + .30 * (1 - (abs(u) / half) ** 1.6)
                 rod("iron_forged", (u, 0, 0), (u, 0, top), .013, 8)
                 lathe("iron_forged", [(.013, 0), (.022, .02), (0, .07)], (u, 0, top), sides=4)
-            for z in (.10, .55):
+            for z in (.10, .45):
                 beam("iron_forged", (-half - .02, 0, z), (half + .02, 0, z), .018, .045, edge=.003)
-            rivet((.3, -.014, .55), towards((0, -1, 0)), .02, "bronze")
+            rivet((.3, -.014, .45), towards((0, -1, 0)), .02, "bronze")
         for s in (-1, 1):                                   # the guides of the grille
             beam("iron_forged", (x + s * .57, Y0 - .02, .12), (x + s * .57, Y0 - .02, 1.55), .03, .05, edge=.003)
         straw_litter(x - .65, x + .65, Y0 + .1, Y1 - .15, 260, z=.12, seed=i)

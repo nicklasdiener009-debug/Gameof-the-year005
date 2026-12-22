@@ -1,6 +1,6 @@
 """Glasshouse, 8 x 5 x 10 m (size and openings are our proposal). x east, y north, z up. A brick wall to the knee, over it
-a light oak frame with pointed arches, walls and roof glazed in small panes of lead; the glass itself comes with the final
-surfaces. Inside: two raised beds, a path, a water pipe with a trough, a brick stove with its flue for warmth; the belt
+a light oak frame with pointed arches, walls and roof glazed in small panes in lead. The glass is a surface of its own, `glass`: thin sheets without
+thickness, which the drawing lets one see through. Inside: two raised beds, a path, a water pipe with a trough, a brick stove with its flue for warmth; the belt
 leaves in the north with what grew. Two panes in the roof open for air."""
 import math
 import random
@@ -24,6 +24,7 @@ def lead(a, b):
 def pane(a, b, c, d, across, up):
     """Leadwork over the four corners a (low left), b (low right), c (high right), d (high left)."""
     a, b, c, d = map(V, (a, b, c, d))
+    sheet("glass", [a, b, c, d], [(0, 1, 2, 3)])
     for i in range(1, across):
         lead(a.lerp(b, i / across), d.lerp(c, i / across))
     for i in range(1, up):
