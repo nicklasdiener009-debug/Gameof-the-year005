@@ -185,7 +185,8 @@ def check_secrets(root=ROOT):
 
 
 def check_assets(root=ROOT):
-    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text."""
+    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text.
+    MIT lets us share and sell too, as long as its notice goes along: `notice` names that file in this repository."""
     allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
     problems = []
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
@@ -193,7 +194,11 @@ def check_assets(root=ROOT):
             if not entry.get(field):
                 problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
         font = Path(entry.get("path", "")).suffix in (".ttf", ".otf")
-        if entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
+        if entry.get("licence") == "MIT":
+            notice = root / (entry.get("notice") or "?")
+            if not (notice.is_file() and "permission notice shall be included" in " ".join(notice.read_text("utf-8").split())):
+                problems.append(f"assets.json: {entry.get('path', '?')}: MIT needs `notice`, a file with the whole licence text")
+        elif entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
             problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
     return problems
 

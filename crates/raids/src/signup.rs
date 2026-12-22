@@ -30,7 +30,7 @@ impl Raids {
     /// or have passed without this world, because its server was down. Then its sign-ups are
     /// void.
     pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<Vec<Outcome>, Refusal> {
-        if starts <= now || starts - now > LONGEST_AHEAD {
+        if starts <= now || starts - now > LONGEST_AHEAD || self.is_over(hour) {
             return Err(Refusal::Invalid {});
         }
         let mut out = Vec::new();
@@ -53,6 +53,13 @@ impl Raids {
         self.next.map(|n| (n.hour, n.starts))
     }
 
+    /// No hour comes twice, also when somebody sets the clock back. A clock that was more than
+    /// a day ahead was simply wrong: then the right hours count, or there would be no raid for
+    /// as long as it was wrong.
+    pub fn is_over(&self, hour: u32) -> bool {
+        self.over.is_some_and(|over| hour <= over && over - hour <= 24)
+    }
+
     /// The time in which a raid of this hour can open is over.
     fn hour_is_over(&mut self, hour: u32, out: &mut Vec<Outcome>) {
         for (id, team) in self.teams.iter_mut().filter(|(_, t)| !t.agreed.is_empty()) {
@@ -64,6 +71,7 @@ impl Raids {
         }
         self.opened.clear();
         self.next = None;
+        self.over = Some(hour);
     }
 
     /// One member agrees, once. Returns how many have agreed, and how many must. A team that is in
