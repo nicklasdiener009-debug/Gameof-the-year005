@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "FFBody.h"
+#include "FFMenus.h"
 #include "FFPlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -28,4 +29,15 @@ void AFFGameMode::StartPlay()
 		}
 	}
 	Super::StartPlay();
+	if (AFFMenus* Menus = AFFMenus::Of(GetWorld()))
+	{
+		// While a screen is open the mouse is its own, and the body stands still.
+		Menus->OnOpen.AddWeakLambda(this, [this](bool bOpen)
+		{
+			if (AFFPlayerController* Player = Cast<AFFPlayerController>(GetWorld()->GetFirstPlayerController()))
+			{
+				Player->SetInControl(!bOpen);
+			}
+		});
+	}
 }
