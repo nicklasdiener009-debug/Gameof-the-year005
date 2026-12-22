@@ -6,7 +6,7 @@
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{Condition, Content, ItemId, Machine, MachineKind, SlotPart};
+use ff_content::{Condition, Content, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
@@ -122,7 +122,39 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
         }
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
+    slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
 }
+
+/// The slots for parts that let the speed lever go higher. The screens' own data has none.
+fn boost_slots(client: &Client, entity: EntityId) -> Vec<Value> {
+    let content = client.content();
+    let of = |e| match client.building().get(e)?.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => Some((id, client.machine(e)?)),
+        _ => None,
+    };
+    let Some((machine, view)) = of(entity) else { return vec![] };
+    let fits =
+        content.parts.iter().filter(|p| usize::from(p.slot) == PART_SLOTS && p.fits.iter().any(|f| f.0 == machine));
+    let carried = client.bag();
+    let choices: Vec<Value> = fits
+        .filter_map(|p| {
+            let item = &content.item(p.item)?.id;
+            let have = carried.get(&p.item).copied().unwrap_or(0);
+            let effects = json!({"top_speed_pct": content.balance.get("speed_pct_per_part")});
+            Some(json!({"part": item, "have": have, "known": true, "effects": effects}))
+        })
+        .collect();
+    if choices.is_empty() {
+        return vec![];
+    }
+    let inside = |n: usize| view.parts.get(n).copied().flatten().and_then(|i| content.item(i)).map_or("", |i| &i.id);
+    (0..BOOST_SLOTS)
+        .map(|n| json!({"slot": SLOTS[PART_SLOTS + n], "open": true, "from_tier": 0, "part": inside(PART_SLOTS + n), "choices": choices}))
+        .collect()
+}
+
+/// The slots by the number the game gives them.
+const SLOTS: [&str; PART_SLOTS + BOOST_SLOTS] = ["tool", "drive", "mount", "boost1", "boost2", "boost3"];
 
 fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
     content.part(content.find_item(id)?)
@@ -431,7 +463,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         // No part takes out what is in the slot.
         "place_part" => {
-            let slot = ["tool", "drive", "mount"].iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;
             let item = match text("part") {
                 "" => None,
                 _ => Some(content.find_item(text("part")).ok_or("invalid")?),

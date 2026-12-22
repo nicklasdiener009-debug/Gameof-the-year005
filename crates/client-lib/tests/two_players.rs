@@ -282,6 +282,33 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
     assert_eq!(g.stage.players[0].has("plank"), planks - 1);
 }
 
+#[test]
+fn springs_let_the_speed_lever_go_higher_for_both() {
+    let mut g = Game::new("menus-springs");
+    g.stage.conjure(0, &GOODS);
+    g.stage.conjure(0, &["speed_spring"]);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
+    let fastest = |m: &Value| m["speeds"].as_array().unwrap().last().unwrap()["speed"].clone();
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(30);
+    assert_eq!(fastest(&see(&mut g, 1)), 100.0);
+
+    let spring = json!({"do": "place_part", "entity": bench.0, "slot": "boost2", "part": "speed_spring"});
+    assert_eq!(g.send(0, spring), json!({"ok": true}));
+    g.run(120);
+    let shown = see(&mut g, 1);
+    assert_eq!(fastest(&shown), 150.0, "{shown}");
+    let second = shown["slots"].as_array().unwrap().iter().find(|s| s["slot"] == "boost2").unwrap();
+    assert_eq!(second["part"], "speed_spring");
+    let speed = json!({"do": "set_speed", "entity": bench.0, "speed": 150});
+    assert_eq!(g.send(1, speed), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(see(&mut g, 0)["speed"], 150.0);
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)

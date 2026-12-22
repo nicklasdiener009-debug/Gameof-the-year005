@@ -597,7 +597,7 @@ impl Machine {
         let height = 54.0 + lines.iter().map(|g| g.size().y).sum::<f32>();
         let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), height + 4.0), Sense::hover());
         let on = Rect::from_min_size(space.min + vec2(0.0, 1.0), vec2(wide, height));
-        let kind = kit.say(&format!("machine.slot.{id}"));
+        let kind = kit.say(&format!("machine.slot.{}", kind_of(id)));
         let card =
             kit.card(ui, on, ui.scope_id().with(("slot", id)), &kind, if open { Card::Plain } else { Card::Off });
         let p = ui.painter();
@@ -730,12 +730,12 @@ impl Machine {
             &p,
             pos2(back.right() + 18.0, head.center().y),
             Align2::LEFT_CENTER,
-            &kit.say(&format!("machine.choose.{slot}")),
+            &kit.say(&format!("machine.choose.{}", kind_of(slot))),
             27.0,
             HEAD,
             Weight::Bold,
         );
-        let tip = kit.say(&format!("machine.slot_tip.{slot}"));
+        let tip = kit.say(&format!("machine.slot_tip.{}", kind_of(slot)));
         kit.write_in(
             &p,
             pos2(back.right() + 44.0 + wide, head.center().y - 9.0),
@@ -955,6 +955,11 @@ fn dial(ui: &Ui, middle: egui::Pos2, reach: f32, done: f32, tint: Color32, worki
 }
 
 /// What a part gives and what it takes, in words.
+/// `boost1` to `boost3` are three slots of one kind.
+fn kind_of(slot: &str) -> &str {
+    slot.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
 fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {
     let w = &kit.words;
     let (mut good, mut bad) = (vec![], vec![]);
@@ -973,6 +978,7 @@ fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {
             }
             "free_run_every" => good.push(w.with("machine.effect.free_run_every", &[("n", &w.number(num(value), 0))])),
             "bell" => good.push(w.say("machine.effect.bell")),
+            "top_speed_pct" => good.push(w.with("machine.effect.top_speed_pct", &[("n", &w.number(num(value), 0))])),
             "max_setting_pct" => {
                 bad.push(w.with("machine.effect.max_setting_pct", &[("at", &percent(kit, num(value)))]))
             }
