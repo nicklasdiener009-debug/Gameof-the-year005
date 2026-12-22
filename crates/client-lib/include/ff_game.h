@@ -14,6 +14,21 @@
 extern "C" {
 #endif
 
+/* Builds something around the player before the first picture, to film or to test. Only without a
+ * server, right after ff_open. `text` is JSON; everything outside of "yard" is ignored:
+ *   {"yard": {"ahead": 45, "steps": [
+ *     {"build": "chest", "as": "ore", "east": -3, "north": 1, "up": 0, "turn": 0},
+ *     {"build": "hearth", "as": "hearth", "east": -3, "north": 8},
+ *     {"line": "belt_1", "from": "ore.1", "to": "hearth.0"},
+ *     {"recipe": "iron_bar", "in": "hearth"},
+ *     {"put": "iron_ore", "in": "ore", "amount": 300}]}}
+ * Metres from the player's feet, and `up` from the ground; `turn` in quarters. "ore.1" is an opening:
+ * its place in the content's list, from 0. Every step is an ordinary wish and can be refused as such;
+ * what has been built before that stays. In the end the game runs `ahead` seconds.
+ * ff_draw shows what was built, but it isn't told in FfFrame.built.
+ * FF_OK, or FF_BAD_CALL, and then `why` (may be NULL) says for a person what is wrong. */
+int32_t ff_prepare(FfClient *client, const char *text, char *why, size_t why_size);
+
 /* ff_draw and its two companions are there. */
 #define FF_CLIENT_DRAWS 1
 
