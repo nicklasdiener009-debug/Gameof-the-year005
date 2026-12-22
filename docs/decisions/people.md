@@ -1,0 +1,23 @@
+# Decisions: people in Unreal
+
+What `unreal/Source/FFPeople` does: other players' bodies and the player's own arms. The pack is `people-1`.
+
+**2026-12-22, bones are worked out in plain C++, not in an animation blueprint.** `FFMoves`, `FFPersonPose` and `FFBetween` know nothing of Unreal, so feet, blows and cost are tested on every computer without the engine, and everything stays text. Unreal only gets every bone as it is, the same way as for the fighters. Other way: Unreal's own graph, which can't be read, merged or tested here.
+
+**2026-12-22, all walks share one step phase, and a standing foot belongs to the ground.** Clips are blended by speed at the same phase. While the clip has a foot on the ground it keeps its place in the world, and the leg follows. When the leg doesn't reach any more, the heel rises first, then the foot lets go and lifts, and stays off the ground until its next step. It is never dragged. The last centimetres to a straight leg are only approached, or the knee would snap.
+
+**2026-12-22, 30 poses a second up to 30 m, 10 beyond, and a way in between.** Every picture shows something between the last two poses, place and bones together, so that a standing foot stands in between, too. The price is one pose of delay: 33 ms near, 100 ms far. Work is worked out ahead by the same time, so a blow still lands when it should. A rider is drawn at the place of the horse without delay. Other way: Unreal's own saving of updates, which knows nothing of feet on the ground.
+
+**2026-12-22, everybody works out the moment of a blow from `doing_since`.** The mark in the clip is the moment; no message says "now". Whoever comes late or has few pictures a second sees the hammer land at the same tick as the others.
+
+**2026-12-22, one file knows how the library tells what somebody does.** `FFDoings.h` has one switch, `FF_BODY_SAYS`. As long as the library has no `doing`, `doing_since`, `at`, `in_hand` and `look_up`, building and taking away are guessed from the notes of the frame. The other way is written and tested against a made-up body, so changing over is one number, if the names stay.
+
+**2026-12-22, hands go to the nearest side of the thing, at most 45 cm away from the clip.** Both together, so that a crank stays a crank. What is behind the back or farther than 1.3 m doesn't pull. `at` is an entity; its box comes from what was built and the size in the catalogue.
+
+**2026-12-22, climbing follows from the height alone.** Rungs are 30 cm apart, the first 30 cm above the ladder's foot, and 35 cm in front of the body's middle. A hand and the foot of the other side go on by two rungs while the others hold. So nobody slips who stops halfway, and nothing has to be sent. Repairing is the hammer blow of building.
+
+**2026-12-22, whoever stands idle has a life of their own.** The weight goes from foot to foot and the eyes wander, by numbers made from the player's number. It is only for the look: it differs a little between those who watch.
+
+**2026-12-22, the own arms hang on the camera that Unreal shows, and are only there while they do something.** The module looks for the camera of the pawn that is seen through, so it needs nothing of `FFPlayer`. The camera moves with each step already; the arms add only that they hang behind a turning view by up to 3 degrees. Without a running game there are none, so none in the main menu.
+
+**2026-12-22, without the pack there are no people, and one line in the log says so.** A pack with other bones than `motion.bin` is refused while preparing, before Unreal starts.

@@ -1,4 +1,5 @@
 #pragma once
+#include "FFBetween.h"
 #include "FFDoings.h"
 #include "FFPeople.h"
 #include "FFPersonBody.h"
@@ -11,6 +12,11 @@ struct AFFPeople::FPerson
 	TUniquePtr<FFPerson::PersonPose> Pose;
 	int32 Body = INDEX_NONE;
 	int32 Level = INDEX_NONE;
+	/// What is drawn, on the way from pose to pose.
+	FFPerson::InBetween Shown;
+	bool bRode = false;
+	/// They hold what they hold in both arms.
+	bool bInBoth = false;
 	/// Seconds since the pose was worked out, and since the person came.
 	float Waited = 0.f;
 	float Here = 0.f;
@@ -24,6 +30,13 @@ struct AFFPeople::FInside
 	FFPerson::Doings Doings;
 	TArray<FFFPersonSuit> Suits;
 	TMap<uint32, FPerson> People;
+	/// Everything that stands in sight, for hands that work at it. In the space of the poses, metres. Kept only if the library
+	/// says what somebody works at.
+	struct FThing { double Low[3], High[3]; };
+	TMap<uint32, FThing> Things;
+	/// Half of the size of what can be built, by list and number, in millimetres as in the library.
+	TMap<TPair<uint32, int32>, FIntVector> Sizes;
+	const FfClient* Of = nullptr;
 	/// Transports that carry their rider on their back.
 	TSet<int32> Mounts;
 	bool bMountsKnown = false;

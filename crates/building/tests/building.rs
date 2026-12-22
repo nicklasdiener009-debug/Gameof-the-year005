@@ -446,6 +446,27 @@ fn bodies_meet_only_the_solid_parts() {
     assert_eq!(s.b.solid(EntityId(2)).unwrap().high, Pos::new(2000, 4000, 2000));
 }
 
+/// A pipe runs from an exit to an entrance, and to and from a cross either way.
+#[test]
+fn a_pipe_cross_joins_pipes_either_way() {
+    let mut s = Site::new();
+    let cross = junction(&s.c, "pipe_cross");
+    let a = s.put(cross.clone(), 0, 0, 0, 0);
+    let b = s.put(cross, 0, 0, 10_000, 0);
+    let vat = s.put(machine(&s.c, "boiling_vat"), 0, 0, 30_000, 0);
+    let port = |entity, port| PortRef { entity, port };
+    let length = |s: &Site, from, to| s.line("pipe_1", from, to, &[]).map(|p| p.length_mm);
+    assert_eq!(length(&s, port(a, 2), port(b, 0)), Ok(8000));
+    assert_eq!(length(&s, port(b, 0), port(a, 2)), Ok(8000));
+    let (into, out) = (s.port(vat, PortKind::Pipe, Flow::In), s.port(vat, PortKind::Pipe, Flow::Out));
+    let wrong = Some(Refusal::WrongPort {});
+    assert_ne!(length(&s, port(b, 2), into).err(), wrong);
+    assert_eq!(length(&s, into, port(b, 2)).err(), wrong);
+    assert_ne!(length(&s, out, port(b, 2)).err(), wrong);
+    assert_eq!(length(&s, port(b, 2), out).err(), wrong);
+    assert_eq!(s.line("belt_1", port(a, 2), port(b, 0), &[]).err(), wrong);
+}
+
 /// The walls stand on the edges of a square of 4 m, as thick as they are.
 #[test]
 fn walls_meet_at_corners() {
@@ -568,10 +589,10 @@ fn way(s: &Site, from: PortRef, to: PortRef) -> Vec<Pos> {
 }
 
 fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
-    let all = ["splitter", "merger", "gearbox_1"];
+    let all = ["splitter", "merger", "gearbox_1", "pipe_cross"];
     match rng.below(4) {
         0 => BuildKind::Machine { id: ff_content::MachineId(rng.below(c.machines.len() as u64) as u16) },
-        1 => junction(c, all[rng.below(3) as usize]),
+        1 => junction(c, all[rng.below(4) as usize]),
         _ => BuildKind::Structure { id: ff_content::StructureId(rng.below(c.structures.len() as u64) as u16) },
     }
 }

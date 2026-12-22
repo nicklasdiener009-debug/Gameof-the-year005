@@ -21,6 +21,9 @@ namespace FFPerson
 		double For = 0;               // seconds since that began; the same for everybody who watches
 		bool bCarries = false;        // a load in both arms
 		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bHasThing = false;       // what the hands are at stands in this box
+		double Low[3] = {}, High[3] = {};
+		double RungsFrom = 0;         // height of the ladder's foot
 	};
 
 	class PersonPose
@@ -39,29 +42,31 @@ namespace FFPerson
 		/// Every bone in the space of the body.
 		std::vector<Place> Now;
 		/// Where the thing in the right hand is: handle along x, striking face along y.
-		Place Tool() const { return Now[M.KeyBone[HandR]] * M.Grip; }
+		Place Tool() const { return M.Held(Now); }
 		/// Whether that hand holds the hammer.
-		bool HasHammer() const { return Mode.What == Does::Building; }
+		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing; }
 		/// The blow of the clip landed in this step, or the grip closed.
 		bool bStruck = false;
 		/// 0 the left foot lands, 0.5 the right one.
 		float Phase = 0;
 		bool Planted(int Side) const { return Feet[Side].bLocked; }
+		/// How far the hands are led from the clip to the thing they work at, in metres.
+		Vec Led() const { return Lead.At; }
 
 	private:
 		/// What decides which clips are shown. A change of it starts a new movement.
 		struct Doing
 		{
-			bool bFlying = false, bMoving = false, bCarries = false, bRides = false;
+			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bClimbs = false;
 			Does What = Does::Nothing;
 			bool operator==(const Doing&) const = default;
 		};
 		struct Share { int Clip = 0; float Much = 0; };
 		struct FootState
 		{
-			bool bLocked = false;
+			bool bLocked = false, bLetGo = false; // let go: the leg did not reach any more, so not again in this step
 			Vec At, From, Shift, Normal = Up;
-			float Yaw = 0, FromYaw = 0, ShiftYaw = 0, Lift = 0, FromLift = 0, Y = 0, Step = -1, Wrong = 0, HeelUp = 0;
+			float Yaw = 0, FromYaw = 0, ShiftYaw = 0, Lift = 0, FromLift = 0, Y = 0, Step = -1, Wrong = 0, HeelUp = 0, Soft = 0;
 		};
 		struct Goal { Vec Ankle, Ball; Quat Foot, Toe; };
 
@@ -77,6 +82,9 @@ namespace FFPerson
 		Goal PlaceFoot(int Side, const Ground& Floor, float Time);
 		bool StandsInClip(int Side) const;
 		void BendLeg(int Side, const Goal& To, float Time);
+		void BendArm(int Side, Vec To);
+		void ReachOut(float Time);
+		void Climb();
 		void Sit();
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
@@ -84,6 +92,7 @@ namespace FFPerson
 		void MoveAll(Vec By);
 
 		const Moves& M;
+		uint32_t Bits = 0;
 		float Offset = 0, Tempo = 1, FirstStep = 0;  // what is this person's own
 		Seen W;
 		Doing Mode;
@@ -98,9 +107,9 @@ namespace FFPerson
 		std::vector<Vec> Rest, RestSpeed;
 		Vec HipRest, HipRestSpeed;
 		float Settle = 14;
-		Follow<Vec> Leaning;
+		Follow<Vec> Leaning, Lead;
 		Follow<float> Base, YawLag, Dip;
-		float HipsWay = 0, Level = 1, Short = 0;
+		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball
 		FootState Feet[2];

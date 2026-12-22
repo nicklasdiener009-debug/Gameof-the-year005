@@ -467,8 +467,12 @@ dependencies = [
 name = "ff-ledger"
 version = "0.1.0"
 dependencies = [
+ "ff-api",
  "ff-base",
+ "ff-content",
+ "ff-expeditions",
  "ff-protocol",
+ "ff-trips",
 ]
 
 [[package]]

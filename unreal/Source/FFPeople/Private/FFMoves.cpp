@@ -12,6 +12,7 @@ namespace FFPerson
 		constexpr uint32_t MostBones = 250, MostClips = 100, MostPictures = 20000;
 		const char* const KeyNames[Keys] = {"pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "hand_r", "hand_l"};
 		const char* const LegNames[LegBones] = {"thigh", "calf", "foot", "ball"};
+		const char* const ArmNames[ArmBones] = {"upperarm", "lowerarm", "hand"};
 		const char* const Ends[2] = {"_l", "_r"};
 
 		/// Reads on until something is missing or can't be, and then gives only zeros.
@@ -64,7 +65,7 @@ namespace FFPerson
 
 	int Moves::ClipOf(Does What)
 	{
-		constexpr int Of[int(Does::Many)] = {Idle, Build, Take, Crank, Hold, Gather, Craft};
+		constexpr int Of[int(Does::Many)] = {Idle, Build, Take, Crank, Hold, Gather, Craft, Build, Idle}; // the pose climbs by itself
 		return What < Does::Many ? Of[int(What)] : Idle;
 	}
 
@@ -144,6 +145,11 @@ namespace FFPerson
 				if (B < 0 || Bones[B].Parent != (K == 0 ? KeyBone[Pelvis] : Leg[Side][K - 1])) { return No("a leg is not as it should be"); }
 				OnLeg[B] = 2;
 			}
+			for (int K = 0; K < ArmBones; ++K)
+			{
+				const int B = Arm[Side][K] = Find(std::string(ArmNames[K]) + Ends[Side]);
+				if (B < 0 || (K > 0 && Bones[B].Parent != Arm[Side][K - 1])) { return No("an arm is not as it should be"); }
+			}
 			for (int K = 0; K < 2; ++K) { Apron[Side][K] = Find("apron_0" + std::to_string(K + 1) + Ends[Side]); }
 			if (Apron[Side][0] >= 0 && (Bones[Apron[Side][0]].Parent != KeyBone[Pelvis] || Apron[Side][1] < 0 || Bones[Apron[Side][1]].Parent != Apron[Side][0]))
 			{
@@ -155,15 +161,21 @@ namespace FFPerson
 			const int P = Bones[B].Parent;
 			Rest.push_back(P < 0 ? Bones[B].Rest : Rest[P] * Bones[B].Rest);
 			Above[B] = int(B) == KeyBone[Spine1] || (P >= 0 && Above[P]);
+			for (int Side = 0; Side < 2; ++Side)
+			{
+				if (int(B) == Arm[Side][UpperArm] || std::find(OnArm[Side].begin(), OnArm[Side].end(), P) != OnArm[Side].end()) { OnArm[Side].push_back(int(B)); }
+			}
 			if (P >= 0 && OnLeg[P] && !OnLeg[B]) { OnLeg[B] = 1; OnLegs.push_back(int(B)); }
 		}
 
-		const Place& Wrist = Rest[KeyBone[HandR]];
+		for (int K = 0; K < ClipCount; ++K) { HandsAt[K] = Mean(Clips[K], KeyBone[HandL]).To(Mean(Clips[K], KeyBone[HandR]), 0.5f); }
+
+		const Place& Palm = Rest[KeyBone[HandR]];
 		const int Index = Find("index_01_r"), Middle = Find("middle_01_r"), Little = Find("pinky_01_r");
 		if (Index < 0 || Middle < 0 || Little < 0) { return No("the right hand has no fingers"); }
-		const Vec Along = (Rest[Middle].P - Wrist.P).Unit(), Across = (Rest[Index].P - Rest[Little].P).Beside(Along).Unit();
+		const Vec Along = (Rest[Middle].P - Palm.P).Unit(), Across = (Rest[Index].P - Rest[Little].P).Beside(Along).Unit();
 		const Vec Out = Across.Cross(Along);
-		Grip = Wrist.Back() * Place{Quat::Of(Across, Along, Out), Wrist.P + Along * 0.088f + Out * 0.030f};
+		Grip = Palm.Back() * Place{Quat::Of(Across, Along, Out), Palm.P + Along * 0.088f + Out * 0.030f};
 		return true;
 	}
 
@@ -186,22 +198,32 @@ namespace FFPerson
 		return Is.bLoop ? 1 + int((Seconds - Is.Mark) / Is.Seconds()) : 1;
 	}
 
-	float Moves::Below(Does What) const
+	Vec Moves::Mean(const Clip& Is, int Of) const
 	{
-		const Clip& Is = Clips[ClipOf(What)];
 		std::vector<Quat> Turns(Bones.size());
-		std::vector<Place> Now(Bones.size());
-		Vec Mean, Hip;
+		Vec Sum, Hip;
 		for (int I = 0; I < Is.Pictures; ++I)
 		{
 			At(Is, I / Is.Rate, Turns, Hip);
-			for (size_t B = 0; B < Bones.size(); ++B)
-			{
-				const Place Own{Turns[B], int(B) == KeyBone[Pelvis] ? Hip : Bones[B].Rest.P};
-				Now[B] = Bones[B].Parent < 0 ? Own : Now[Bones[B].Parent] * Own;
-			}
-			Mean += Now[KeyBone[HandR]].P - Now[KeyBone[Head]].P - EyesAt;
+			Place Now;
+			for (int B = Of; B >= 0; B = Bones[B].Parent) { Now = Place{Turns[B], B == KeyBone[Pelvis] ? Hip : Bones[B].Rest.P} * Now; }
+			Sum += Now.P;
 		}
-		return std::atan2(-Mean.Y, std::max(Mean.Z, 0.05f * Is.Pictures));
+		return Sum * (1.f / Is.Pictures);
+	}
+
+	Place Moves::HeldInBoth(const std::vector<Place>& Now) const
+	{
+		const Place &Left = Now[KeyBone[HandL]], &Right = Now[KeyBone[HandR]];
+		const Vec Across = (Left.P - Right.P).Beside(Up).Unit();
+		if (Across.Length() < 0.5f) { return {{}, Left.P.To(Right.P, 0.5f)}; }
+		return {Quat::Of(Across, Up, Across.Cross(Up)), Left.P.To(Right.P, 0.5f)};
+	}
+
+	float Moves::Below(Does What) const
+	{
+		const Clip& Is = Clips[ClipOf(What)];
+		const Vec Off = Mean(Is, KeyBone[HandR]) - Mean(Is, KeyBone[Head]) - EyesAt;
+		return std::atan2(-Off.Y, std::max(Off.Z, 0.05f));
 	}
 }

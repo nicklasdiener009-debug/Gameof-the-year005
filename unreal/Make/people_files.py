@@ -1,6 +1,6 @@
 """The files of everybody who isn't fighting, before Unreal sees them.
 
-    make(source, target)   source: the pack `people`; target: Data/Made/models/people
+    make(source, target)   source: the pack `people-1`; target: Data/Made/models/people
 
 The bodies stay as they are, as those of the fighters do: x to the body's left, y up, z forward, metres.
 Only what the module FFPeople can't do without is looked at, so that a mistake shows here and not in the game.

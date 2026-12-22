@@ -10,6 +10,7 @@ namespace FFPerson
 
 	void Doings::Hear(const FfFrame& Frame)
 	{
+		if (FF_BODY_SAYS) { return; }
 		const double Time = Now(Frame);
 		for (auto One = Lately.begin(); One != Lately.end();)
 		{
@@ -36,15 +37,20 @@ namespace FFPerson
 
 	Work Doings::Of(const FfBody& Body, const FfFrame& Frame) const
 	{
-		// When FfBody says it itself (doing, doing_since, in_hand, look_up), this is all, and `Hear` is only for the own hands:
-		//     const Does What = Body.doing < uint32_t(Does::Many) ? Does(Body.doing) : Does::Nothing;
-		//     return {What, std::max(0.0, Now(Frame) - double(Body.doing_since) * 0.05), What == Does::Carrying, Body.look_up};
+#if FF_BODY_SAYS
+		return Told(Body, Now(Frame));
+#else
 		return Noted(Body.player, Now(Frame));
+#endif
 	}
 
 	Work Doings::Own(const FfFrame& Frame) const
 	{
-		// The player's area will say it exactly, in FFDoing.h of FFLink. Until then the same notes as for everybody else.
-		return Frame.me.player < 0 ? Work{} : Noted(uint32_t(Frame.me.player), Now(Frame));
+		if (Frame.me.player < 0) { return {}; }
+#if FF_BODY_SAYS
+		return Told(Frame.me, Now(Frame));
+#else
+		return Noted(uint32_t(Frame.me.player), Now(Frame));
+#endif
 	}
 }

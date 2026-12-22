@@ -17,7 +17,7 @@
 namespace FFPerson
 {
 	/// What somebody does with their hands. The same numbers as the server's.
-	enum class Does : uint32_t { Nothing, Building, TakingAway, Working, Carrying, Gathering, Crafting, Many };
+	enum class Does : uint32_t { Nothing, Building, TakingAway, Working, Carrying, Gathering, Crafting, Repairing, Climbing, Many };
 
 	enum Clips
 	{
@@ -40,6 +40,7 @@ namespace FFPerson
 
 	enum Key { Pelvis, Spine1, Spine2, Spine3, Neck, Head, HandR, HandL, Keys };
 	enum LegBone { Thigh, Calf, Foot, Ball, LegBones };
+	enum ArmBone { UpperArm, LowerArm, Wrist, ArmBones };
 
 	struct Moves
 	{
@@ -53,9 +54,13 @@ namespace FFPerson
 		std::vector<uint8_t> Above;                 // 1: from spine_01 upwards
 		std::array<int, Keys> KeyBone{};
 		std::array<std::array<int, LegBones>, 2> Leg{};  // left, right
+		std::array<std::array<int, ArmBones>, 2> Arm{};  // left, right
+		std::array<std::vector<int>, 2> OnArm;           // all that moves with an arm, its own bones too, parents first
 		std::array<std::array<int, 2>, 2> Apron{};  // left, right: the upper and the lower bone, or -1
 		std::vector<int> OnLegs;                    // what hangs on the legs besides their own bones
 		Place Grip;                                 // of the right hand beside its bone: x to the index finger, y along the fingers
+
+		std::array<Vec, ClipCount> HandsAt{};       // the middle between both wrists, on average over the clip
 
 		/// False, and `Why` for a person to read, when it is not one of our files.
 		bool Read(const uint8_t* Bytes, size_t Count, std::string& Why);
@@ -65,8 +70,16 @@ namespace FFPerson
 		void At(const Clip& From, double Seconds, std::vector<Quat>& Turns, Vec& Hip) const;
 		/// How often the blow has landed after so many seconds. The same for everybody who watches.
 		int Blows(Does What, double Seconds) const;
+		/// Where the thing in the right hand is: handle along x, striking face along y.
+		Place Held(const std::vector<Place>& Now) const { return Now[KeyBone[HandR]] * Grip; }
+		/// The middle of what both arms carry.
+		Place HeldInBoth(const std::vector<Place>& Now) const;
 		/// How far below the eyes the right hand is in this clip, on average, in radians.
 		float Below(Does What) const;
+
+	private:
+		/// Where a bone is in the body on average, over all pictures of a clip.
+		Vec Mean(const Clip& Of, int Bone) const;
 	};
 
 	/// The eyes, beside the head at rest, along the directions of the body.

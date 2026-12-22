@@ -23,7 +23,7 @@ namespace
 	constexpr double EyesNear = 350.0;
 }
 
-void AFFPeople::DrawArms(const FfFrame& Frame, float Time)
+void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time)
 {
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
@@ -61,13 +61,25 @@ void AFFPeople::DrawArms(const FfFrame& Frame, float Time)
 	What.What = Now.What;
 	What.For = Now.For;
 	What.bCarries = Now.bCarries;
+	What.Y = Frame.me.feet.y; // rungs stay where they are
+	if (const FInside::FThing* Thing = In->Things.Find(Now.At))
+	{
+		What.RungsFrom = Thing->Low[1];
+	}
 	In->ArmsPose->Step(What);
 	if (UFFPersonBody* Shown = Cast<UFFPersonBody>(Arms->GetAnimInstance()))
 	{
 		In->ArmsSuit.Fill(In->ArmsPose->Now, Shown->Bones);
 	}
-	ArmsTool->SetRelativeTransform(FFPersonSpace::To(In->ArmsPose->Tool()));
-	ArmsTool->SetVisibility(Hammer && In->ArmsPose->HasHammer());
+	UStaticMesh* Mesh = InHand(Link, Now.InHand);
+	const bool bInBoth = Mesh && Now.bCarries;
+	Mesh = Mesh ? Mesh : In->ArmsPose->HasHammer() ? Hammer.Get() : nullptr;
+	if (Mesh && ArmsTool->GetStaticMesh() != Mesh)
+	{
+		ArmsTool->SetStaticMesh(Mesh);
+	}
+	ArmsTool->SetRelativeTransform(FFPersonSpace::To(bInBoth ? In->Moves.HeldInBoth(In->ArmsPose->Now) : In->ArmsPose->Tool()));
+	ArmsTool->SetVisibility(Mesh != nullptr);
 
 	// Work is done at the height of the belt, which nobody sees who looks ahead: the arms are lifted into the picture.
 	if (bBusy)

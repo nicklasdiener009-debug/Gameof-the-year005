@@ -38,14 +38,20 @@ private:
 	void OnFrame(const FfFrame& Frame);
 	USkeletalMeshComponent* NewBody(USkeletalMesh* Mesh);
 	UStaticMeshComponent* NewTool();
+	/// What is drawn for an item in somebody's hand, or null.
+	UStaticMesh* InHand(const UFFLinkSubsystem& Link, int32 Item);
+	void Learn(const UFFLinkSubsystem& Link);
+	void Remember(const FfFrame& Frame);
 	int32 TakeBody();
 	void Leave(FPerson& One);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
-	void DrawArms(const FfFrame& Frame, float Time);
+	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> Hammer;
+	/// By item, as far as somebody held it. Null when the pack has none.
+	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> Held;
 	/// Bodies with what they hold in the right hand; those that nobody uses are hidden.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Bodies;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Tools;

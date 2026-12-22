@@ -183,7 +183,7 @@ impl<'a> Maker<'a> {
         for (n, (entity, k, _)) in self.nodes.iter().enumerate() {
             for (i, p) in self.ports(*k).iter().enumerate() {
                 let port = PortRef { entity: *entity, port: i as u8 };
-                if p.kind == kind && flow.is_none_or(|f| f == p.flow) && !f.port_used(port) {
+                if p.kind == kind && flow.is_none_or(|f| p.flow.fits(f)) && !f.port_used(port) {
                     all.push((n, port));
                 }
             }
@@ -197,7 +197,8 @@ impl<'a> Maker<'a> {
         // Once, before the search: otherwise content of more stages means fewer machines.
         if self.rng.below(100) < 45 {
             let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
-            let name = self.pick(&names).unwrap();
+            let cross = self.pipes() && self.rng.below(4) == 0;
+            let name = if cross { "pipe_cross" } else { self.pick(&names).unwrap() };
             return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
         }
         // Machines of the second stage are heavy.
@@ -443,7 +444,7 @@ impl<'a> Maker<'a> {
     }
 
     /// The same with liquids: water from an intake goes through a tank into a vat, and what
-    /// comes out of that and of a kiln goes into tanks of their own.
+    /// comes out of that and of a kiln goes into tanks of their own, for the tar through a cross.
     fn wet_heart(&mut self, f: &mut Factory, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
         let c = self.c;
         let machine = |name: &str| c.find_machine(name).unwrap();
@@ -468,8 +469,9 @@ impl<'a> Maker<'a> {
         };
         let boils: Vec<RecipeId> = c.recipes.iter().filter(uses_water).filter_map(|r| c.find_recipe(&r.id)).collect();
         let boil = self.pick(&boils);
-        let gear = self.new_id();
+        let (gear, cross) = (self.new_id(), self.new_id());
         let mut changes = vec![
+            SiteChange::AddJunction { entity: cross, kind: line("pipe_cross") },
             SiteChange::SetRecipe { entity: vat, recipe: boil },
             SiteChange::SetRecipe { entity: kiln, recipe: c.find_recipe("coke") },
             SiteChange::AddJunction { entity: gear, kind: line("gearbox_1") },
@@ -490,14 +492,15 @@ impl<'a> Maker<'a> {
             (intake, "water_intake", tank, "cistern"),
             (tank, "cistern", vat, "boiling_vat"),
             (vat, "boiling_vat", waste, "cistern"),
-            (kiln, "kiln", tar, "cistern"),
+            (kiln, "kiln", cross, ""),
+            (cross, "", tar, "cistern"),
         ] {
-            changes.push(SiteChange::AddPipe {
-                entity: self.new_id(),
-                kind: line("pipe_1"),
-                from: port(from, name, PortKind::Pipe, Flow::Out),
-                to: port(to, to_name, PortKind::Pipe, Flow::In),
-            });
+            let end = |entity, name, flow, side| match name {
+                "" => PortRef { entity, port: side },
+                _ => port(entity, name, PortKind::Pipe, flow),
+            };
+            let (from, to) = (end(from, name, Flow::Out, 1), end(to, to_name, Flow::In, 0));
+            changes.push(SiteChange::AddPipe { entity: self.new_id(), kind: line("pipe_1"), from, to });
         }
         for change in changes {
             assert!(self.apply(f, Some(change.clone()), each), "{change:?}");

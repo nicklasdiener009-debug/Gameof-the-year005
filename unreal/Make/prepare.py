@@ -79,8 +79,8 @@ def fighters():
 
 
 def people():
-    """Everybody who isn't fighting: the pack `people`, or the folder that FF_PEOPLE names."""
-    source = Path(os.environ.get("FF_PEOPLE") or UNREAL.parent / "assets/packs/people")
+    """Everybody who isn't fighting: the pack `people-1`, or the folder that FF_PEOPLE names."""
+    source = Path(os.environ.get("FF_PEOPLE") or UNREAL.parent / "assets/packs/people-1")
     if source.exists():
         people_files.make(source, MODELS / "people")
     else:

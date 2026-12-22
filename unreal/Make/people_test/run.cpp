@@ -1,11 +1,13 @@
 // Lets the bodies of Source/FFPeople walk and work without the engine, and says how well they do. See test_people.py.
-//     run motion.bin read|walk|works|doings PICTURES_A_SECOND
+//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|reach|climb|between|cost PICTURES_A_SECOND
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 
+#include "FFBetween.h"
 #include "FFDoings.h"
 #include "FFPersonPose.h"
 
@@ -21,8 +23,9 @@ struct Watch
 	Seen S;
 	std::vector<Place> Was;
 	std::vector<float> Slides, Turns;
+	int Stands = 0, Drags = 0, Counted = 0;
 	float Low = 9, Limbs = 0, Apron = 9, Knees = 9;
-	Vec Stood[2];
+	double Stood[2][2] = {};
 	bool bStood[2] = {};
 	double Time = 0;
 
@@ -44,8 +47,16 @@ struct Watch
 			const auto& L = M.Leg[K];
 			const Vec Thigh_ = Body.Now[L[Thigh]].P, Knee = Body.Now[L[Calf]].P, Ankle = Body.Now[L[Foot]].P;
 			const Vec Ball_ = Here * Body.Now[L[Ball]].P;
-			if (Body.Planted(K) && bStood[K]) { Slides.push_back((Ball_ - Stood[K]).Flat() / S.Seconds); }
-			Stood[K] = Ball_;
+			// in doubles: so far from the middle a float would shake by more than what is measured
+			const Vec Turned_ = Yawed(S.Yaw) * Body.Now[L[Ball]].P;
+			const double X = S.X + Turned_.X, Z = S.Z + Turned_.Z;
+			if (Body.Planted(K) && bStood[K]) { Slides.push_back(float(std::hypot(X - Stood[K][0], Z - Stood[K][1])) / S.Seconds); }
+			// a foot that says it left the ground, and is dragged over it
+			++Counted;
+			Stands += Body.Planted(K);
+			Drags += !Body.Planted(K) && !bStood[K] && Ball_.Y - float(S.Y) < M.Rest[L[Ball]].P.Y + 0.004f && std::hypot(X - Stood[K][0], Z - Stood[K][1]) > 0.1f * S.Seconds;
+			Stood[K][0] = X;
+			Stood[K][1] = Z;
 			bStood[K] = Body.Planted(K);
 			if (S.bOnGround) { Low = std::min(Low, Ball_.Y - float(S.Y)); }
 			Limbs = std::max({Limbs, std::abs((Knee - Thigh_).Length() - M.Bones[L[Calf]].Rest.P.Length()), std::abs((Ankle - Knee).Length() - M.Bones[L[Foot]].Rest.P.Length())});
@@ -117,6 +128,18 @@ static int Walked(const Moves& M, float Rate)
 static int Worked(const Moves& M, float Rate)
 {
 	double Landed[2][3] = {};
+	// Where the clip alone has the hammer when it lands.
+	std::vector<Quat> Turns(M.Bones.size());
+	std::vector<Place> Clip_(M.Bones.size());
+	Vec Hip;
+	const Clip& Blow = M.Clips[Build];
+	M.At(Blow, Blow.Mark, Turns, Hip);
+	for (size_t B = 0; B < Clip_.size(); ++B)
+	{
+		const Place Own{Turns[B], int(B) == M.KeyBone[Pelvis] ? Hip : M.Bones[B].Rest.P};
+		Clip_[B] = M.Bones[B].Parent < 0 ? Own : Clip_[M.Bones[B].Parent] * Own;
+	}
+	float AtMark = -1;
 	Vec Hand[2];
 	for (int K = 0; K < 2; ++K)
 	{
@@ -129,12 +152,13 @@ static int Worked(const Moves& M, float Rate)
 			Clock = std::min(4.0, Clock + One.S.Seconds);
 			One.S.For = Clock;
 			One.Go(0);
+			if (K == 0 && std::abs(std::fmod(Clock, double(Blow.Seconds())) - Blow.Mark) < 1e-4) { AtMark = std::max(AtMark, (One.Body.Tool().P - M.Held(Clip_).P).Length()); }
 			if (One.Body.bStruck && Blows < 3) { Landed[K][Blows++] = Clock; }
 		}
 		Hand[K] = One.Body.Tool().P;
 	}
-	std::printf("{\"apart\": [%f, %f, %f], \"first\": %f, \"hands\": %f}\n", Landed[1][0] - Landed[0][0], Landed[1][1] - Landed[0][1],
-	            Landed[1][2] - Landed[0][2], Landed[0][0], (Hand[0] - Hand[1]).Length());
+	std::printf("{\"apart\": [%f, %f, %f], \"first\": %f, \"hands\": %f, \"at_mark\": %f}\n", Landed[1][0] - Landed[0][0], Landed[1][1] - Landed[0][1],
+	            Landed[1][2] - Landed[0][2], Landed[0][0], (Hand[0] - Hand[1]).Length(), AtMark);
 	return 0;
 }
 
@@ -167,6 +191,299 @@ static int Noted()
 	return 0;
 }
 
+/// What a body will say, once the library tells it.
+struct Speaks { uint32_t doing = 0; uint64_t doing_since = 0; float look_up = 0; int32_t in_hand = -1; uint32_t at = 0; };
+
+static int ToldWell()
+{
+	Speaks Is;
+	Is.doing = 7;
+	Is.doing_since = 100;
+	Is.look_up = 0.5f;
+	Is.in_hand = 12;
+	Is.at = 99;
+	const Work Now = Told(Is, 5.25);
+	if (Now.What != Does::Repairing || std::abs(Now.For - 0.25) > 1e-9 || Now.LookUp != 0.5f || Now.InHand != 12 || Now.At != 99) { return 21; }
+	Is.doing = 4;
+	if (!Told(Is, 5.25).bCarries || Told(Is, 4).For != 0) { return 22; }
+	Is.doing = 1000;
+	if (Told(Is, 5.25).What != Does::Nothing) { return 23; }
+	return std::abs(LooksUp(uint32_t(65536 - 8192)) + Pi / 4) < 1e-5f ? 0 : 24;
+}
+
+/// Three seconds at one speed each: which share of the time a foot stands, and is dragged, and how far a standing one slides.
+static int Steady(const Moves& M, float Rate)
+{
+	std::printf("[");
+	for (const float Speed : {0.7f, 1.4f, 1.9f, 3.2f, 4.6f, 5.5f})
+	{
+		Watch One(M, 7, Rate);
+		One.For(3, Speed);
+		One.Slides.clear();
+		One.Stands = One.Drags = One.Counted = 0;
+		One.For(3, Speed);
+		std::printf("%s{\"speed\": %f, \"stands\": %f, \"drags\": %f, \"slide_worst\": %f}", Speed > 0.7f ? ", " : "", Speed, float(One.Stands) / float(One.Counted), float(One.Drags) / float(One.Counted),
+		            Watch::At(One.Slides, 1));
+	}
+	std::printf("]\n");
+	return 0;
+}
+
+/// From standing to the fastest run and back, slowly: how far any joint goes from picture to picture against the pictures
+/// beside it, and the same where the step phase goes from 1 to 0.
+static int Sped(const Moves& M, float Rate)
+{
+	PersonPose Body(M, 7);
+	Seen S;
+	S.Seconds = 1 / Rate;
+	std::vector<Place> Was, Before;
+	float Worst = 0, AtWrap = 0, Phase = 0;
+	double WorstAt = 0;
+	int Wraps = 0;
+	bool bWrapped = false;
+	constexpr float Long = 60;
+	for (float T = 0; T < Long; T += S.Seconds)
+	{
+		const float Speed = 6 * (0.5f - 0.5f * std::cos(Whole * T / Long));
+		S.Z += Speed * S.Seconds;
+		Body.Step(S);
+		if (!Before.empty() && Speed > 0.4f)
+		{
+			// the change of speed of every joint, in metres a second
+			float Jerk = 0;
+			for (size_t B = 0; B < Was.size(); ++B) { Jerk = std::max(Jerk, (Body.Now[B].P - Was[B].P * 2 + Before[B].P).Length() * Rate); }
+			if (Jerk > Worst) { Worst = Jerk; WorstAt = Speed; }
+			const bool bNow = Body.Phase < Phase;
+			Wraps += bNow;
+			if (bNow || bWrapped) { AtWrap = std::max(AtWrap, Jerk); }
+			bWrapped = bNow;
+		}
+		Phase = Body.Phase;
+		Before = Was;
+		Was = Body.Now;
+	}
+	std::printf("{\"worst\": %f, \"worst_at\": %f, \"at_wrap\": %f, \"wraps\": %d}\n", Worst, WorstAt, AtWrap, Wraps);
+	return 0;
+}
+
+/// How thigh and apron stand to the pelvis while running, for the formula to be worked out once more in test_people.py.
+static int Aproned(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	std::printf("[");
+	const auto Say = [&](const char* First)
+	{
+		const auto Beside = [&](int B) { return (One.Body.Now[M.KeyBone[Pelvis]].R * M.Rest[M.KeyBone[Pelvis]].R.Back()).Back() * One.Body.Now[B].R * M.Rest[B].R.Back(); };
+		for (int K = 0; K < 2; ++K)
+		{
+			const Vec Leg = Beside(M.Leg[K][Thigh]) * (M.Rest[M.Leg[K][Calf]].P - M.Rest[M.Leg[K][Thigh]].P), Is = M.Rest[M.Leg[K][Calf]].P - M.Rest[M.Leg[K][Thigh]].P;
+			const Quat A = Beside(M.Apron[K][0]), B = Beside(M.Apron[K][1]);
+			std::printf("%s[[%f,%f,%f],[%f,%f,%f],[%f,%f,%f,%f],[%f,%f,%f,%f]]", K ? "," : First, Is.X, Is.Y, Is.Z, Leg.X, Leg.Y, Leg.Z, A.X, A.Y, A.Z, A.W, B.X, B.Y, B.Z, B.W);
+		}
+	};
+	One.For(1, 0);
+	Say("");
+	for (int I = 0; I < 40; ++I) { One.For(0.07f, I < 20 ? 1.4f : 4.6f, I % 10 < 3 ? 0.8f : 0); Say(","); }
+	std::printf("]\n");
+	return 0;
+}
+
+/// Two people stand for a minute. How far their heads and hips turn and go, how unlike each other they are, and their feet.
+static int Stood(const Moves& M, float Rate)
+{
+	Watch A(M, 7, Rate), B(M, 8, Rate);
+	float Turns = 0, Goes = 0, Unlike = 0, Fast = 0;
+	Quat First, Was;
+	for (float T = 0; T < 60; T += A.S.Seconds)
+	{
+		A.Go(0);
+		B.Go(0);
+		const Place &Head_ = A.Body.Now[M.KeyBone[Head]], &Hips = A.Body.Now[M.KeyBone[Pelvis]];
+		if (T == 0) { First = Was = Head_.R; }
+		Turns = std::max(Turns, Between(Head_.R, First));
+		Fast = std::max(Fast, Between(Head_.R, Was) / A.S.Seconds);
+		Goes = std::max(Goes, std::abs(Hips.P.X));
+		Unlike += Between(Head_.R, B.Body.Now[M.KeyBone[Head]].R) * A.S.Seconds / 60;
+		Was = Head_.R;
+	}
+	std::printf("{\"turns\": %f, \"fast\": %f, \"goes\": %f, \"unlike\": %f, \"slide\": %f}\n", Turns, Fast, Goes, Unlike, Watch::At(A.Slides, 1));
+	return 0;
+}
+
+/// Hands at a machine 0.6 m ahead, 1.4 m wide and as high as the hips, then without one, then with one that is too far.
+static int Reached(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.S.What = Does::Working;
+	One.S.X = 1769.6;
+	One.S.Z = 2040;
+	One.S.Yaw = 0.3f;
+	const auto Middle = [&]
+	{
+		Vec Sum;
+		int Many = 0;
+		for (float T = 0; T < 1.5f - 1e-4f; T += One.S.Seconds, ++Many) { One.For(One.S.Seconds, 0); Sum += One.Body.Now[M.KeyBone[HandL]].P.To(One.Body.Now[M.KeyBone[HandR]].P, 0.5f); }
+		return Sum * (1.f / float(Many));
+	};
+	One.For(1.5f, 0);
+	const Vec Free = Middle();
+	One.S.bHasThing = true;
+	// a wall across the way, 0.6 m ahead of the feet, in the world and therefore askew before the body
+	const double Low[3] = {One.S.X - 0.7, 0, One.S.Z + 0.6}, High[3] = {One.S.X + 0.7, 0.9, One.S.Z + 1.6};
+	std::copy(Low, Low + 3, One.S.Low);
+	std::copy(High, High + 3, One.S.High);
+	One.For(1.5f, 0);
+	const Vec At = Yawed(One.S.Yaw) * Middle(), Led = One.Body.Led();
+	One.S.Low[2] += 5;
+	One.S.High[2] += 5;
+	One.For(1.5f, 0);
+	const Vec Again = Middle();
+	float Arms = 0;
+	for (int K = 0; K < 2; ++K)
+	{
+		const auto& L = M.Arm[K];
+		Arms = std::max(Arms, std::abs((One.Body.Now[L[Wrist]].P - One.Body.Now[L[LowerArm]].P).Length() - M.Bones[L[Wrist]].Rest.P.Length()));
+	}
+	std::printf("{\"height\": %f, \"ahead\": %f, \"side\": %f, \"led\": %f, \"back\": %f, \"free\": %f, \"arms\": %f, \"turn_worst\": %f}\n", At.Y, At.Z, At.X, Led.Length(), (Again - Free).Length(), Free.Y, Arms,
+	            Watch::At(One.Turns, 1));
+	return 0;
+}
+
+/// Up a ladder at 1.2 m/s, a stop halfway, and down again: every hand and foot either goes on or stays where it is.
+static int Climbed(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.For(0.5f, 0);
+	One.S.What = Does::Climbing;
+	One.S.bOnGround = false;
+	One.S.RungsFrom = 0;
+	float Slip = 0, Off = 0, Short_ = 0, Least = 9;
+	std::array<Vec, 4> Was{};
+	int Pictures = 0;
+	const auto Go = [&](float Seconds, float Rising)
+	{
+		for (float T = 0; T < Seconds; T += One.S.Seconds, ++Pictures)
+		{
+			One.Go(0, 0, 0, Rising);
+			int Held = 0;
+			for (int K = 0; K < 4; ++K)
+			{
+				Vec P = One.Body.Now[K < 2 ? M.Arm[K][Wrist] : M.Leg[K - 2][Ball]].P;
+				P.Y += float(One.S.Y);
+				const float Above = P.Y + (K < 2 ? 0.06f : -M.Rest[M.Leg[K - 2][Ball]].P.Y); // where it holds the rung
+				const float Beside = std::abs(Above - 0.30f * std::round(Above / 0.30f));
+				const bool bHolds = Beside < 0.004f;
+				Held += bHolds;
+				if (Pictures > 0 && bHolds && std::abs(P.Y - Was[K].Y) < 0.004f) { Slip = std::max(Slip, (P - Was[K]).Length()); }
+				if (Rising == 0) { Off = std::max(Off, (P - Was[K]).Length()); }
+				Was[K] = P;
+			}
+			if (Pictures > 0) { Short_ += Held < 2; Least = std::min(Least, float(Held)); }
+		}
+	};
+	Go(2.3f, 1.2f);
+	Go(0.1f, 0);
+	Off = 0;
+	Go(0.6f, 0);
+	Go(2.1f, -1.2f);
+	One.S.What = Does::Nothing;
+	One.S.bOnGround = true;
+	One.S.Y = 0;
+	One.For(1, 0);
+	std::printf("{\"slip\": %f, \"stopped\": %f, \"least_held\": %f, \"few_held\": %f, \"limbs\": %f, \"knees\": %f}\n", Slip, Off, Least, Short_ / float(Pictures), One.Limbs, One.Knees);
+	return 0;
+}
+
+/// Poses 30 and 10 times a second, pictures at `Rate`: what is drawn in between slides no more than the poses do.
+static int BetweenPoses(const Moves& M, float Rate)
+{
+	std::printf("{");
+	for (const float Away : {10.f, 50.f})
+	{
+		PersonPose Body(M, 7);
+		InBetween Shown;
+		Seen S;
+		const float Time = 1 / Rate, Every = PoseEvery(Away);
+		double X = 1769.6, Z = 2040, Was[2][2] = {};
+		float Yaw = 0, Waited = 0, Jump = 0, Late = 0;
+		bool bStood[2] = {}, bPlanted[2] = {};
+		std::vector<float> Slides;
+		Vec Head_;
+		int Poses = 0, Pictures = 0;
+		for (float T = 0; T < 8; T += Time, ++Pictures)
+		{
+			const float Speed = T < 1 ? 0 : T < 4 ? 1.4f : T < 7 ? 3.2f : 0;
+			Yaw += T > 2 && T < 3 ? 0.8f * Time : 0;
+			X += std::sin(Yaw) * Speed * Time;
+			Z += std::cos(Yaw) * Speed * Time;
+			Shown.Pass(Time);
+			Waited += Time;
+			if (Pictures == 0 || Waited >= Every - Time * 0.5f)
+			{
+				S.X = X;
+				S.Z = Z;
+				S.Yaw = Yaw;
+				S.Seconds = Waited;
+				for (int K = 0; K < 2; ++K) { bPlanted[K] = Body.Planted(K); }
+				Body.Step(S);
+				for (int K = 0; K < 2; ++K) { bPlanted[K] = bPlanted[K] && Body.Planted(K); }
+				Shown.Next(S.X, S.Y, S.Z, S.Yaw, Body.Now, Pictures ? Every : 0);
+				Waited = 0;
+				++Poses;
+			}
+			const Stand& Now = Shown.Now;
+			for (int K = 0; K < 2; ++K)
+			{
+				const Vec P = Yawed(Now.Yaw) * Now.Bones[M.Leg[K][Ball]].P;
+				if (bPlanted[K] && bStood[K]) { Slides.push_back(float(std::hypot(Now.X + P.X - Was[K][0], Now.Z + P.Z - Was[K][1])) / Time); }
+				Was[K][0] = Now.X + P.X;
+				Was[K][1] = Now.Z + P.Z;
+				bStood[K] = bPlanted[K];
+			}
+			const Vec H = Now.Bones[M.KeyBone[Head]].P + Vec{float(Now.X - 1769.6), 0, float(Now.Z - 2040)};
+			if (Pictures) { Jump = std::max(Jump, (H - Head_).Length() / Time); }
+			Head_ = H;
+			Late = std::max(Late, float(std::hypot(X - Now.X, Z - Now.Z)));
+		}
+		std::printf("%s\"poses\": %f, \"mean\": %f, \"slide_95\": %f, \"head\": %f, \"late\": %f}", Away < 30 ? "\"near\": {" : ", \"far\": {", float(Poses) / 8, Watch::Mean(Slides),
+		            Watch::At(Slides, 0.95f), Jump, Late);
+	}
+	std::printf("}\n");
+	return 0;
+}
+
+/// 40 people who walk on hills and work, a second of the game: how long all of them take for one pose each, in milliseconds.
+static int Cost(const Moves& M, float Rate)
+{
+	std::vector<Watch> All;
+	All.reserve(40);
+	std::vector<InBetween> Shown(40);
+	for (uint32_t I = 0; I < 40; ++I) { All.emplace_back(M, I, 30.f); }
+	const PersonPose::Ground Hills = [](double X, double Z) { return float(0.3 * std::sin(X * 0.4) + 0.2 * std::sin(Z * 0.7)); };
+	using Clock = std::chrono::steady_clock;
+	std::vector<float> Poses, Draws;
+	for (int T = 0; T < int(Rate) * 4; ++T)
+	{
+		const auto Start = Clock::now();
+		for (size_t I = 0; I < All.size(); ++I)
+		{
+			Seen& S = All[I].S;
+			S.What = I % 4 == 3 ? Does::Building : Does::Nothing;
+			S.For += S.Seconds;
+			S.Z += S.Seconds * float(I % 4) * 1.4f;
+			S.Y = Hills(S.X, S.Z);
+			All[I].Body.Step(S, Hills);
+		}
+		const auto Half = Clock::now();
+		for (size_t I = 0; I < All.size(); ++I) { Shown[I].Next(0, 0, 0, 0, All[I].Body.Now, 0.1f); Shown[I].Pass(0.05f); }
+		const auto End = Clock::now();
+		Poses.push_back(std::chrono::duration<float, std::milli>(Half - Start).count());
+		Draws.push_back(std::chrono::duration<float, std::milli>(End - Half).count());
+	}
+	std::printf("{\"bones\": %zu, \"poses\": %f, \"poses_95\": %f, \"between\": %f}\n", M.Bones.size(), Watch::At(Poses, 0.5f), Watch::At(Poses, 0.95f), Watch::At(Draws, 0.5f));
+	return 0;
+}
+
 int main(int Count, char** Args)
 {
 	if (Count < 4) { return 1; }
@@ -178,5 +495,15 @@ int main(int Count, char** Args)
 	const float Rate = float(std::atof(Args[3]));
 	if (!std::strcmp(Args[2], "walk")) { return Walked(M, Rate); }
 	if (!std::strcmp(Args[2], "works")) { return Worked(M, Rate); }
-	return !std::strcmp(Args[2], "doings") ? Noted() : 0;
+	if (!std::strcmp(Args[2], "steady")) { return Steady(M, Rate); }
+	if (!std::strcmp(Args[2], "speeds")) { return Sped(M, Rate); }
+	if (!std::strcmp(Args[2], "apron")) { return Aproned(M, Rate); }
+	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
+	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
+	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
+	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
+	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }
+	if (std::strcmp(Args[2], "doings")) { return 0; }
+	const int Wrong = Noted();
+	return Wrong ? Wrong : ToldWell();
 }
