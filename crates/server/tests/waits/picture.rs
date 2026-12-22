@@ -1,9 +1,7 @@
 //! What a player sees: even movement on a bad line, copies of sites that repair
 //! themselves, and only what they may see. And an engine in C on a real server.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_client_core::{Client, State};
 use ff_net::relay::{Relay, MOBILE};

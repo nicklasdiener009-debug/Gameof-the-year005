@@ -55,7 +55,7 @@ KINDS = {
     "trim": ({"Metallic": 0.9, "Roughness": 0.34, "Edge": 0.8, "Dirt": 0.8, "Scratch": 0.7}, (0.52, 0.33, 0.12), BRASS, {}),
     "gear": ({"Roughness": 0.36, "Edge": 0.8}, (0.46, 0.30, 0.12), BRASS, {}),
     "stud": ({"Roughness": 0.42}, (0.34, 0.33, 0.32), STEEL, {}),
-    "mail": ({"Roughness": 0.42, "Gaps": 1.0, "Tile": 17.0, "Edge": 0.3, "Dirt": 0.75, "Scratch": 0.0, "Rust": 0.4}, (0.46, 0.46, 0.47),
+    "mail": ({"Roughness": 0.42, "Gaps": 1.0, "Tile": 28.0, "Edge": 0.3, "Dirt": 0.75, "Scratch": 0.0, "Rust": 0.4}, (0.46, 0.46, 0.47),
              (0.7, 0.7, 0.7), {"Relief": "mail_n", "Holes": "mail_m"}),
     "hide": ({"Metallic": 0.0, "WornMetal": 0.0, "Roughness": 0.56, "TexMix": 0.55, "Tile": 4.5, "Scratch": 0.5, "Edge": 0.9}, (0.17, 0.080, 0.036),
              (0.42, 0.25, 0.13), {"Relief": "hide_n", "Colour": "hide_a"}),
@@ -80,9 +80,9 @@ CRESTS = {"plate": "crest1", "leather": "crest0"}
 
 
 def pictures():
-    kinds = {"wear": "data", "mail_m": "data", "weave_a": "data", "dent_n": "normal", "hide_n": "normal", "mail_n": "normal", "weave_n": "normal"}
-    names = [os.path.splitext(f)[0] for f in sorted(os.listdir(FROM)) if f.endswith(".png")]
-    return {name: picture(os.path.join(FROM, name + ".png"), FOLDER + "/Pictures", kinds.get(name, "colour")) for name in names}
+    kinds = {"wear": "data", "mail_m": "data", "weave_a": "data", "block_r": "data", "cobble_r": "data", "block_n": "normal", "cobble_n": "normal", "dent_n": "normal", "hide_n": "normal", "mail_n": "normal", "weave_n": "normal"}
+    names = [os.path.splitext(f)[0] for f in sorted(os.listdir(FROM)) if f.endswith((".png", ".jpg"))]
+    return {name: picture(os.path.join(FROM, name + (".png" if os.path.exists(os.path.join(FROM, name + ".png")) else ".jpg")), FOLDER + "/Pictures", kinds.get(name, "colour")) for name in names}
 
 
 def scan(g, slot, texture, kind, at):
@@ -95,6 +95,7 @@ def scan(g, slot, texture, kind, at):
 def surface(name, tex, cloth):
     g = Graph(name, FOLDER)
     g.owner.set_editor_property("used_with_skeletal_mesh", True)
+    g.owner.set_editor_property("used_with_nanite", not cloth)
     g.owner.set_editor_property("two_sided", True)
     place, marks = g.coordinate(0), g.node("VertexColor")
     metres = g.of("Multiply", place, g.node("Constant2Vector", r=0.32, g=0.87)) if cloth else place
@@ -139,6 +140,59 @@ def ground():
     return g.done()
 
 
+# Old stone, dark and damp towards the ground. A large pattern keeps the picture from being seen again and again.
+STONE = """
+float3 soot = lerp(float3(0.42, 0.40, 0.38), float3(1.0, 0.97, 0.92), smoothstep(0.25, 0.75, W.g * 0.6 + W2.b * 0.55));
+float low = saturate(1.0 - Height / 120.0) * Damp;
+float3 col = C * soot * Dark * lerp(1.0, 0.55, low);
+Rough = clamp(R * lerp(0.95, 0.62, low) + (W.g - 0.5) * 0.15, 0.25, 1.0);
+return col;
+"""
+
+
+def stone(tex):
+    g = Graph("M_Stone", FOLDER)
+    g.owner.set_editor_property("used_with_nanite", True)
+    place, world = g.coordinate(0), g.node("WorldPosition")
+    far = g.of("Divide", g.of("Add", g.mask(world, "rg"), g.mask(world, "gb")), g.node("Constant", r=430.0))
+    near = scan(g, "Wear", tex["wear"], "MASKS", far)
+    wide = scan(g, "WearFar", tex["wear"], "MASKS", g.of("Multiply", far, g.node("Constant", r=0.31)))
+    made = g.code(STONE, {"C": (scan(g, "Colour", tex["block_d"], "COLOR", place), "RGB"), "R": (scan(g, "Rougher", tex["block_r"], "MASKS", place), "R"),
+                          "W": (near, "RGB"), "W2": (wide, "RGB"), "Height": g.mask(world, "b"), "Dark": g.scalar("Dark", 0.5), "Damp": g.scalar("Damp", 1.0)},
+                  ("Rough",), "Old stone")
+    g.end(made, "BASE_COLOR")
+    g.end((made, "Rough"), "ROUGHNESS")
+    g.end((scan(g, "Relief", tex["block_n"], "NORMAL", place), "RGB"), "NORMAL")
+    return g.done()
+
+
+def burning(name, colour):
+    g = Graph(name, FOLDER)
+    g.owner.set_editor_property("used_with_nanite", True)
+    g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "EMISSIVE_COLOR")
+    return g.done()
+
+
+def court(tex, worn):
+    """The place around the duel, if the pack has it."""
+    if not os.path.exists(os.path.join(FROM, "court_side.glb")):
+        return
+    old = stone(tex)
+    looks = {"block": variant("MI_block", FOLDER, old, {"Dark": 0.42}),
+             "cobble": variant("MI_cobble", FOLDER, old, {"Dark": 0.75, "Damp": 0.0}, None, {"Colour": tex["cobble_d"], "Rougher": tex["cobble_r"], "Relief": tex["cobble_n"]}),
+             "iron": variant("MI_iron", FOLDER, worn, {"Roughness": 0.6, "Edge": 0.0, "Rust": 0.6, "Dirt": 0.0}, {"Base": (0.055, 0.052, 0.05, 0.0)}),
+             "coal": burning("M_Coal", (1.6, 0.22, 0.03)), "flame": burning("M_Flame", (26.0, 8.5, 1.6))}
+    for part in ("court_floor", "court_side"):
+        made = still(part)
+        fine = made.get_editor_property("nanite_settings")
+        fine.set_editor_property("enabled", True)
+        made.set_editor_property("nanite_settings", fine)
+        for i, slot in enumerate(made.get_editor_property("static_materials")):
+            name = str(slot.get_editor_property("material_slot_name"))
+            made.set_material(i, looks.get(name) or fail(f"{part}: what is {name}?"))
+
+
 def spark():
     g = Graph("M_Spark", FOLDER)
     g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -160,19 +214,24 @@ def body(suit):
     return fail(f"no body in {suit}.glb")
 
 
-def sword():
-    bring(os.path.join(FROM, "longsword.glb"), FOLDER + "/_sword")
-    for path in ASSETS.list_assets(FOLDER + "/_sword", recursive=True):
+def still(name):
+    """A mesh that doesn't bend, under its own name, whatever the import calls it."""
+    bring(os.path.join(FROM, name + ".glb"), f"{FOLDER}/_{name}")
+    for path in ASSETS.list_assets(f"{FOLDER}/_{name}", recursive=True):
         thing = ASSETS.load_asset(path)
         if isinstance(thing, unreal.StaticMesh):
-            if not ASSETS.rename_asset(thing.get_path_name(), FOLDER + "/longsword"):
+            if not ASSETS.rename_asset(thing.get_path_name(), f"{FOLDER}/{name}"):
                 fail(f"{path} can't be moved")
-            made = ASSETS.load_asset(FOLDER + "/longsword")
-            meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-            meshes.remove_collisions(made)
-            meshes.add_simple_collisions(made, unreal.ScriptCollisionShapeType.BOX)
-            return made
-    return fail("no sword in longsword.glb")
+            return ASSETS.load_asset(f"{FOLDER}/{name}")
+    return fail(f"nothing in {name}.glb")
+
+
+def sword():
+    made = still("longsword")
+    meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    meshes.remove_collisions(made)
+    meshes.add_simple_collisions(made, unreal.ScriptCollisionShapeType.BOX)
+    return made
 
 
 def make():
@@ -185,6 +244,7 @@ def make():
     worn, cloth = surface("M_Worn", tex, False), surface("M_Cloth", tex, True)
     ground()
     spark()
+    court(tex, worn)
     looks = {}
     for name, (numbers, base, bare, own) in KINDS.items():
         looks[name] = variant("MI_" + name, FOLDER, worn, numbers, {"Base": (*base, 0.0), "WornColour": (*bare, 0.0)}, {k: tex[v] for k, v in own.items()})

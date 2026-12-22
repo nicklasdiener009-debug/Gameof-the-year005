@@ -10,14 +10,12 @@
 //!
 //! All lengths are millimetres. The end of the input ends the player, without a goodbye.
 
-mod legs;
-mod words;
-
 use ff_api::TeamId;
 use ff_client_core::Client;
 use ff_content::Content;
+use ff_player::legs::Legs;
+use ff_player::words;
 use ff_terrain::Map;
-use legs::Legs;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -88,7 +86,9 @@ fn play(mut client: Client) {
     loop {
         let now = Instant::now();
         if now - last >= FRAME {
-            legs.step(&mut client, now - last);
+            let me = client.me();
+            let keys = legs.step(me.pos, me.turn, me.on_ground, now - last);
+            client.send(keys);
             client.update((now - last).as_micros() as u64);
             last = now;
         }
