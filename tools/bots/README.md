@@ -14,6 +14,8 @@ Needs only Python, and pytest for the tests.
 | `brain.py` | A bot that plays stages 1 and 2 from the content data: first by hand, then with lines of machines, belts, pipes and shafts, with a way out for every by-product. |
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
+| `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
+| `together.py` | Two players build one factory on the real server, drop out and come back while the server loses its power. |
 | `record.py` | Records a game as its list of commands, and plays it again to the same end. |
 | `film.py` | Turns a recorded game into a short film from above. Needs Pillow and ffmpeg; not covered by the tests. |
 | `udp.py` | The same over real sockets. |
@@ -25,6 +27,15 @@ Needs only Python, and pytest for the tests.
 - 80 planned crashes on each of four connections, one for almost every command, the first and second time, at five moments: nothing copied, lost or done twice, and every bot was back within 1.3 seconds.
 - 25 players in one world, each crashing six times, on three connections: the same result.
 - Taking away any one of three rules is noticed: the welcome tells the last command number, a repeated command is not carried out again, and packets of a connection that was given up are ignored.
+
+## On the real server (2026-12-22)
+
+    python3 together.py                          a minute and a half; needs Rust
+    python3 together.py --connection awful       the same over a bad line
+
+Every change plays this once on a direct line. It passes only if both players see the same factory, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
+
+It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
 
 ## Limits
 
