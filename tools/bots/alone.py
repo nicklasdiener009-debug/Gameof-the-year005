@@ -210,6 +210,52 @@ class Player:
                 taken[item] = n
         return taken
 
+    # ---- a line that works by itself ----
+    def port(self, kind, name):
+        return next(i for i, p in enumerate(self.d["machines"][kind]["ports"]) if p["id"] == name)
+
+    def plank_line(self):
+        """Trees to planks in a chest, on the flat ground of the oaks. Gives the chest and the horse mill."""
+        oaks = next(d for d in self.deposits if d["item"] == "oak_log")
+        x, y, z = oaks["pos"]
+        stands = {"foresters_lodge": (-3000, -4000), "shaping_bench": (-3000, 6000), "chest": (-3000, 12500), "horse_mill": (8500, -4000)}
+        cost = Counter({"plank": 40, "peg": 20, "rope": 10})         # for belts and shafts
+        for kind in stands:
+            cost += Counter(amounts(self.d["machines"][kind]["build_cost"]))
+        for item in sorted(cost, key=lambda i: i != "peg"):
+            self.obtain(item, cost[item])
+            self.kept[item] += cost[item]
+        self.kept -= cost
+        self.go(x + 2000, z + 1000, 700)
+        before, made = set(self.look()["things"]), {}
+        for kind, (east, north) in stands.items():
+            self.do("Place", machine=kind, pos=[x + east, y, z + north], turn=0)
+        for e, t in self.look()["things"].items():
+            if e not in before:
+                made[t["kind"]] = int(e)
+        end = lambda kind, port: [made[kind], self.port(kind, port)]
+        for a, b in (("foresters_lodge", "shaping_bench"), ("shaping_bench", "chest")):
+            self.do("PlaceLine", transport="belt_1", **{"from": end(a, "belt_out_1")}, to=end(b, "belt_in_1"))
+        self.do("PlaceLine", transport="shaft_1", **{"from": end("horse_mill", "drive")}, to=end("foresters_lodge", "drive_2"))
+        west = x - 9500
+        self.do("PlaceLine", transport="shaft_1", **{"from": end("foresters_lodge", "drive")}, to=end("shaping_bench", "drive"),
+                via=[[west, y + 1500, z - 4000], [west, y + 1500, z + 6000]])
+        self.do("SetRecipe", entity=made["shaping_bench"], recipe="plank")
+        self.hours("the plank line stands")
+        return made["chest"], made["horse_mill"], [x + 2000, z + 1000]
+
+    def planks_a_minute(self, minutes=5):
+        """What the line really makes, once it is full, with enough barley for the horse."""
+        chest, mill, stand = self.plank_line()
+        self.obtain("barley", 10 * (minutes + 4))
+        self.go(*stand, 700)
+        self.put(mill, "barley", 10 * (minutes + 4))
+        inside = lambda: self.look()["things"][str(chest)].get("inside", {}).get("plank", 0)
+        self.w.wait(120 * SECOND)
+        had = inside()
+        self.w.wait(minutes * 60 * SECOND)
+        return (inside() - had) / minutes
+
     # ---- the plan ----
     def hours(self, what):
         self.say(f"{self.w.step / HOUR:6.2f} h  {what}")
@@ -241,6 +287,20 @@ class Player:
         return not set(wants) <= set(amounts(self.d["stages"]["settlement"]["delivery"]))
 
 
+def line(say=print):
+    """Builds the plank line as soon as belts are unlocked. Gives planks a minute, and what the recipe promises."""
+    world = Alone(build())
+    try:
+        player = Player(world, tables(ROOT / "content/data"), say=say)
+        player.play("moving_goods")
+        real, recipe = player.planks_a_minute(), player.recipes["plank"]
+        if wrong := world.ask(check=True):
+            raise Broken(f"items came from nowhere or were lost: {wrong}")
+        return real, amounts(recipe["outputs"])["plank"] * 60_000 / recipe["duration_ms"]
+    finally:
+        world.close()
+
+
 def play(until="great_foundations", stage=False, say=print):
     world = Alone(build())
     try:
@@ -255,6 +315,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--until", default="great_foundations", help="the last unlock")
     p.add_argument("--stage", action="store_true", help="the great delivery of the first stage too")
+    p.add_argument("--line", action="store_true", help="only build a line from trees to planks, and measure it")
     a = p.parse_args()
+    if a.line:
+        print("%.1f planks a minute, the recipe promises %.1f" % line())
+        raise SystemExit
     hours, player = play(a.until, a.stage)
     print(f"done after {hours:.1f} hours: " + ", ".join(f"{what} {t / HOUR:.1f}" for what, t in player.time.most_common()))

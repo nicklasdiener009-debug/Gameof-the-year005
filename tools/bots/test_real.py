@@ -31,6 +31,12 @@ def test_one_player_opens_the_workshop_by_the_real_rules():
     assert set(player.shop) == {"kiln", "joiner_bench"} and hours < 3
 
 
+def test_a_line_makes_what_its_recipe_promises():
+    """Forester, belt, bench, belt, chest, all turned by one horse mill, paid and built by a player."""
+    real, promised = alone.line()
+    assert abs(real - promised) <= 0.02 * promised
+
+
 @pytest.mark.slow
 def test_one_player_finishes_the_first_stage_by_the_real_rules():
     hours, _ = alone.play(stage=True)

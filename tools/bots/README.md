@@ -60,6 +60,7 @@ With `--calm --connections good` nobody drops out: each player then takes 48 kbi
 It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
 
 - By the real rules (2026-12-22, `alone.py --stage`), one player who automates nothing has all unlocks of stage 1 after 10.4 hours of game time and the full great delivery after 53.3. Seven of the unlocks are paid within 47 minutes with what hands make. Of the 53 hours, 31 are spent at a machine that is loaded and emptied by hand, 11 gathering, 6 walking and 5 making things by hand. No item was lost or came from nowhere. The land is the small test map, where every ore is within 220 m of the start.
+- `alone.py --line`: as soon as belts are unlocked, the same player builds a line from trees to planks in a chest, two belts and two shafts, turned by one horse mill. It stands after 34 minutes of game time and makes 45 planks a minute, exactly what the recipe promises.
 
 ## Limits
 
