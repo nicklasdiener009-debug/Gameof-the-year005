@@ -1,6 +1,7 @@
 //! The headless server (docs/plan/INTERFACES.md section 5). `server.rs` holds one world
 //! and its connections, `guest.rs` what one client may send and see, `doing.rs` what people
-//! see each other do, `guesses.rs` slows down who guesses join codes, `game.rs` what is
+//! see each other do, `guesses.rs` slows down who guesses join codes, `hours.rs` tells the
+//! full hour, `game.rs` what is
 //! saved, `run.rs` the clock, `program.rs` the command line.
 
 mod cart_news;
@@ -9,6 +10,7 @@ mod files;
 mod game;
 mod guesses;
 mod guest;
+mod hours;
 pub mod program;
 mod run;
 mod server;

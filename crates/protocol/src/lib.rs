@@ -13,6 +13,7 @@ mod code;
 mod doing;
 mod inbox;
 mod kinds;
+mod ledger;
 mod opening;
 mod server;
 mod snapshot;
@@ -22,12 +23,19 @@ pub use code::JoinCode;
 pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
+pub use ledger::{
+    HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, LONGEST_ID, MOST_KINDS,
+    MOST_LINES,
+};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
     Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, Mount, MountPlace, Moving, Offer, OwnBody, Placed,
     Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_SLOTS,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
+
+/// Named here too for the ledger, which knows only messages.
+pub use ff_api::TripId;
 
 /// Goes up with every change to a message. Both sides must have the same.
 pub const PROTOCOL: u16 = 8;

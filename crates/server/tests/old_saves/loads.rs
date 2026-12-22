@@ -84,8 +84,8 @@ fn numbers_and_new_things_may_change() {
     // First and last in the alphabet, so that all other numbers move.
     files.insert(
         "items/new.json".into(),
-        new(r#"[{"id": "aaa", "name": "A", "form": "solid", "stack": 10, "stage": "settlement"},
-                {"id": "zzz", "name": "Z", "form": "liquid", "stage": "settlement"}]"#),
+        new(r##"[{"id": "aaa", "name": "A", "form": "solid", "stack": 10, "stage": "settlement"},
+                {"id": "zzz", "name": "Z", "form": "liquid", "stage": "settlement", "color": "#000000"}]"##),
     );
     files.insert(
         "recipes/new.json".into(),

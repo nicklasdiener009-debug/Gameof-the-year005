@@ -46,6 +46,7 @@ private:
 	{
 		TArray<float> Heights, Levels;
 		TArray<uint8> Kinds;
+		TArray<FFOre::Lode> Lodes;
 		std::vector<FFCover::Point> Cover;
 		FFCover::Tile Table{};
 	};
@@ -110,7 +111,7 @@ private:
 	FIntPoint OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	TArray<FName> Sorts;
 	int32 NextTile = 0, NextOre = 0;
-	/// An ore place: metres from the south-west corner of the map.
+	/// A place with something to dig or gather: metres from the south-west corner of the map.
 	struct FOre
 	{
 		double North, East;

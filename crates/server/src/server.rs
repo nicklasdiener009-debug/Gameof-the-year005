@@ -7,6 +7,7 @@ use crate::files;
 use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
 use crate::guest::{Guest, News};
+use crate::hours;
 use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
 use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
@@ -55,6 +56,8 @@ pub struct Options {
     /// Everybody may join every team with a free place, and there are as many teams as
     /// anybody asks for. For tests, bots and playing at home.
     pub open_teams: bool,
+    /// The time since 1970. Tests bring their own.
+    pub clock: fn() -> Duration,
     pub limits: Limits,
 }
 
@@ -71,6 +74,7 @@ impl Default for Options {
             accept_other_build: false,
             recover_to: None,
             open_teams: false,
+            clock: hours::clock,
             limits: Limits::server(),
         }
     }
@@ -231,6 +235,9 @@ impl Server {
             self.listen_again()?;
         }
         self.send_away_silent_ones();
+        if self.game.step().is_multiple_of(STEPS_PER_SECOND) {
+            self.tell_the_hour()?;
+        }
         let playing: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in playing {
             self.act(id)?;
@@ -264,6 +271,16 @@ impl Server {
             return Err(format!("{error}. This happened {count} times, so the server stops"));
         }
         say(&error);
+        Ok(())
+    }
+
+    fn tell_the_hour(&mut self) -> Result<(), String> {
+        let world = &self.game.world;
+        if let Some(command) = hours::due((self.options.clock)(), world.tick(), world.raids().next_hour(), |hour| {
+            world.raids().is_over(hour)
+        }) {
+            let _ = self.carry_out(&Entry::Server { command })?;
+        }
         Ok(())
     }
 
@@ -654,10 +671,15 @@ mod tests {
     #[test]
     fn looking_up_is_not_in_the_log() {
         let (mut server, content, map, _folder) = server("look-up");
+        // A clock that runs as fast as the world: a real one would be told again in between.
+        static STEPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        use std::sync::atomic::Ordering::Relaxed;
+        server.options.clock = || Duration::from_micros(STEPS.load(Relaxed) * 1_000_000 / STEPS_PER_SECOND);
         let (address, token) = (server.invitation(), "a secret that is long enough");
         let mut ada = Player::connect(content, map, &address, "Ada", ff_api::TeamId(0), token).unwrap();
         let mut play = |server: &mut Server, look_up: f32| {
             ada.look_up(look_up);
+            STEPS.fetch_add(1, Relaxed);
             server.step().unwrap();
             ada.update(16_667);
             std::thread::sleep(Duration::from_millis(4));
