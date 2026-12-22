@@ -1,0 +1,939 @@
+//! One machine: what it does now, what goes in and comes out, its recipe, speed, parts and
+//! tier. Extractors and engines use the same window without the parts they don't have.
+
+use crate::kit::*;
+use crate::look::*;
+use crate::{Door, Next};
+use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Stroke, Ui, Vec2};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+/// The place of the lever that costs nothing extra.
+const USUAL: f64 = 100.0;
+const LIST: f32 = 316.0;
+const SIDE: f32 = 306.0;
+
+#[derive(Default)]
+pub struct Machine {
+    entity: u64,
+    about: Value,
+    carried: BTreeMap<String, f64>,
+    /// The slot whose parts are being chosen.
+    picking: Option<String>,
+    /// Where the lever is while the player moves it.
+    lever: Option<usize>,
+    /// The list has been moved to the chosen recipe.
+    seen: bool,
+}
+
+/// The sign and the colour of a state; the words are in machine.json.
+fn sign(state: &str) -> (&'static str, Color32) {
+    match state {
+        "waiting" => ("ui.clock", GOLD),
+        "blocked" => ("ui.warning", BAD),
+        "no_power" => ("ui.power", BAD),
+        "off" => ("ui.minus", SOFT),
+        "no_recipe" => ("ui.hammer", CALM),
+        _ => ("ui.tick", GOOD),
+    }
+}
+
+impl Machine {
+    pub fn about(entity: u64) -> Self {
+        Self { entity, ..Self::default() }
+    }
+
+    pub fn refresh(&mut self, door: &dyn Door) {
+        self.about = door.ask(&json!({"ask": "machine", "entity": self.entity}));
+        self.carried.clear();
+        for s in list(&door.ask(&json!({"ask": "bag"}))["stacks"]) {
+            *self.carried.entry(text_of(&s["item"]).to_owned()).or_default() += num(&s["amount"]);
+        }
+    }
+
+    fn wish(&self, mut what: Value) -> Next {
+        what["entity"] = json!(self.entity);
+        Next::Wish(what)
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+        let a = self.about.clone();
+        if a["error"].is_string() {
+            let w = kit.window(ui, &kit.say("machine.gone.title"), vec2(560.0, 230.0));
+            inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
+            return if w.closed { Next::Close } else { Next::Stay };
+        }
+        let id = text_of(&a["machine"]);
+        let crafts = a["kind"] == "crafter";
+        let speeds = list(&a["speeds"]).len();
+        let size = match (crafts, speeds) {
+            (true, _) => vec2(1240.0, 690.0),
+            (_, 0..=1) => vec2(1000.0, 500.0),
+            _ => vec2(1000.0, if a["next_tier"].is_null() { 610.0 } else { 690.0 }),
+        };
+        let w = kit.window(ui, &kit.words.name("machine", id), size);
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let mut say = |n: Next| {
+            if n != Next::Stay {
+                next = n;
+            }
+        };
+        say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
+        if let Some(slot) = self.picking.clone() {
+            say(self.picker(ui, kit, &a, &slot, room));
+            return next;
+        }
+        let side = cut_right(&mut room, SIDE);
+        if !list(&a["choices"]).is_empty() {
+            let left = if a["now"].is_null() { room } else { cut_left(&mut room, LIST) };
+            say(self.recipes(ui, kit, &a, left));
+        }
+        if !a["now"].is_null() {
+            if speeds > 1 {
+                let foot = cut_bottom(&mut room, 184.0);
+                say(self.speed(ui, kit, &a, foot));
+            }
+            say(self.run(ui, kit, &a, room));
+        }
+        say(self.parts(ui, kit, &a, side));
+        next
+    }
+
+    fn state(&self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
+        let state = match text_of(&a["state"]) {
+            "" => "working",
+            s => s,
+        };
+        let (icon, tint) = sign(state);
+        let p = ui.painter().clone();
+        kit.look.plate(&p, "card", place.expand(3.0));
+        let lamp = Rect::from_center_size(place.left_center() + vec2(42.0, 0.0), Vec2::splat(68.0));
+        kit.look.glow(&p, lamp.center(), 62.0, tint.gamma_multiply(0.5));
+        kit.look.plate(&p, "lamp", lamp);
+        kit.look.glow(&p, lamp.center(), 26.0, tint.gamma_multiply(0.7));
+        kit.draw_icon(&p, icon, Rect::from_center_size(lamp.center(), Vec2::splat(30.0)), Color32::WHITE);
+        let item = text_of(&a["about"]);
+        let any = if item.is_empty() && matches!(state, "waiting" | "blocked") { ".any" } else { "" };
+        let name = kit.words.name("item", item);
+        let words = |more: &str| kit.words.with(&format!("machine.state.{state}{any}{more}"), &[("item", &name)]);
+        let switch = Rect::from_center_size(place.right_center() - vec2(70.0, 0.0), vec2(112.0, 38.0));
+        let left = place.left() + 88.0;
+        kit.write_in(&p, pos2(left, place.top() + 9.0), 480.0, &words(""), 27.0, TEXT, Weight::Bold);
+        kit.write_in(
+            &p,
+            pos2(left, place.top() + 42.0),
+            switch.left() - left - 190.0,
+            &words(".more"),
+            BODY,
+            SOFT,
+            Weight::Regular,
+        );
+        let (gives, takes) = (num(&a["now"]["gives_kw"]), num(&a["now"]["power_kw"]));
+        if gives > 0.0 || takes > 0.0 {
+            let x = switch.left() - 156.0;
+            kit.draw_icon(
+                &p,
+                "ui.power",
+                Rect::from_center_size(pos2(x, place.center().y), Vec2::splat(38.0)),
+                Color32::WHITE,
+            );
+            let (key, kw) = if gives > 0.0 { ("machine.gives", gives) } else { ("machine.takes", takes) };
+            kit.write(
+                &p,
+                pos2(x + 28.0, place.top() + 13.0),
+                Align2::LEFT_TOP,
+                &kit.say(key),
+                SMALL,
+                SOFT,
+                Weight::Regular,
+            );
+            kit.write(
+                &p,
+                pos2(x + 28.0, place.top() + 31.0),
+                Align2::LEFT_TOP,
+                &kit.words.force(kw),
+                BIG,
+                TEXT,
+                Weight::Bold,
+            );
+        }
+        let on = yes(&a["on"]);
+        let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
+        if kit.button_at(ui, switch, &kit.say(key), kind, true).clicked() {
+            return self.wish(json!({"do": "set_switch", "on": !on}));
+        }
+        Next::Stay
+    }
+
+    fn recipes(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, mut place: Rect) -> Next {
+        let head = cut_top(&mut place, 30.0);
+        inside(ui, head, "recipes head", |ui| kit.heading(ui, &kit.say("machine.recipes")));
+        let mut next = Next::Stay;
+        // Beside each other when nothing else stands in the middle.
+        let columns = if place.width() > 640.0 { 2 } else { 1 };
+        scrolled(ui, place, "recipes", |ui| {
+            let wide = (place.width() - 26.0 - 12.0 * (columns - 1) as f32) / columns as f32;
+            let choices = list(&a["choices"]);
+            let rows = choices.len().div_ceil(columns);
+            let all = ui.allocate_exact_size(vec2(place.width() - 14.0, rows as f32 * 70.0 + 4.0), Sense::hover()).0;
+            for (i, c) in choices.iter().enumerate() {
+                let id = text_of(&c["recipe"]);
+                let chosen = a["work"] == id;
+                let step = vec2((i % columns) as f32 * (wide + 12.0), (i / columns) as f32 * 70.0);
+                let on = Rect::from_min_size(all.min + vec2(5.0, 6.0) + step, vec2(wide, 60.0));
+                let name = kit.words.name("recipe", id);
+                let card =
+                    kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
+                if chosen && !self.seen {
+                    card.scroll_to_me(Some(egui::Align::Center));
+                }
+                let p = ui.painter();
+                let first = &c["outputs"][0];
+                kit.draw_icon(
+                    p,
+                    &format!("item.{}", text_of(&first["item"])),
+                    Rect::from_center_size(on.left_center() + vec2(29.0, 0.0), Vec2::splat(42.0)),
+                    Color32::WHITE,
+                );
+                kit.write_in(p, on.min + vec2(58.0, 7.0), wide - 66.0, &name, BODY, TEXT, Weight::Bold);
+                let tight = list(&c["inputs"]).len() + list(&c["outputs"]).len() > 4;
+                let mut at = on.min + vec2(if tight { 50.0 } else { 58.0 }, 31.0);
+                for amount in list(&c["inputs"]) {
+                    at.x += small_amount(kit, p, at, amount, tight);
+                }
+                let arrow = if tight { 10.0 } else { 14.0 };
+                kit.arrow(p, at + vec2(arrow / 2.0, 11.0), arrow);
+                at.x += arrow * 1.5;
+                for amount in list(&c["outputs"]) {
+                    at.x += small_amount(kit, p, at, amount, tight);
+                }
+                let tip = kit.words.with(
+                    "machine.recipe_tip",
+                    &[("inputs", &spoken(kit, &c["inputs"])), ("outputs", &spoken(kit, &c["outputs"]))],
+                );
+                if kit.tip(card, &tip).clicked() && !chosen {
+                    next = self.wish(json!({"do": "set_recipe", "recipe": id}));
+                }
+            }
+        });
+        self.seen = true;
+        next
+    }
+
+    /// The amounts at the place where the lever stands, also while it moves.
+    fn amounts<'a>(&self, a: &'a Value) -> &'a Value {
+        self.lever.and_then(|i| list(&a["speeds"]).get(i)).unwrap_or(&a["now"])
+    }
+
+    fn run(&self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
+        let room = kit.hollow(ui.painter(), place);
+        let p = ui.painter().clone();
+        let kind = text_of(&a["kind"]);
+        let work = text_of(&a["work"]);
+        let named = kit.words.name(
+            match kind {
+                "extractor" => "resource",
+                "generator" => "item",
+                _ => "recipe",
+            },
+            work,
+        );
+        kit.write_in(
+            &p,
+            room.min,
+            room.width(),
+            &kit.words.with(&format!("machine.run.{kind}"), &[("name", &named)]),
+            BIG,
+            HEAD,
+            Weight::Bold,
+        );
+        let about = kit.words.text("machine", text_of(&a["machine"]), "description");
+        let galley = p.layout(about.to_owned(), Weight::Regular.font(SMALL), SOFT, room.width());
+        let foot = room.bottom() - galley.size().y;
+        p.galley(pos2(room.left(), foot), galley, SOFT);
+
+        let now = self.amounts(a);
+        let (inputs, outputs) = (list(&now["inputs"]), list(&now["outputs"]));
+        let rest: Vec<&Value> = list(&a["holds"])
+            .iter()
+            .filter(|s| !inputs.iter().chain(outputs).any(|x| x["item"] == s["item"]))
+            .collect();
+        let middle = pos2(room.center().x, (room.top() + 24.0 + foot - if rest.is_empty() { 0.0 } else { 52.0 }) / 2.0);
+        let mut next = Next::Stay;
+        // What comes in stands left of the dial, what goes out right of it.
+        let reach = 94.0;
+        let wide = room.width() / 2.0 - reach;
+        let mut side = |ui: &mut Ui, amounts: &[Value], x: f32, goes_in: bool| {
+            let step = if amounts.len() > 3 { 58.0 } else { 68.0 };
+            for (i, amount) in amounts.iter().enumerate() {
+                let y = middle.y + (i as f32 - (amounts.len() as f32 - 1.0) / 2.0) * step;
+                let n =
+                    self.thing(ui, kit, a, amount, Rect::from_min_size(pos2(x, y - 29.0), vec2(wide, 58.0)), goes_in);
+                if n != Next::Stay {
+                    next = n;
+                }
+            }
+        };
+        side(ui, inputs, room.left(), true);
+        side(ui, outputs, room.center().x + reach, false);
+        if inputs.is_empty() && kind == "extractor" {
+            let item = text_of(&outputs.first().unwrap_or(&Value::Null)["item"]).to_owned();
+            let on = Rect::from_center_size(pos2(room.left() + 29.0, middle.y), Vec2::splat(52.0));
+            kit.draw_icon(&p, &format!("item.{item}"), on, Color32::WHITE);
+            two_lines(kit, &p, pos2(on.right() + 10.0, middle.y), wide - 70.0, &named, &kit.say("machine.source"));
+        }
+        let gives = num(&a["now"]["gives_kw"]);
+        if gives > 0.0 {
+            let on = Rect::from_center_size(pos2(room.center().x + reach + 29.0, middle.y), Vec2::splat(52.0));
+            kit.draw_icon(&p, "ui.power", on, Color32::WHITE);
+            two_lines(
+                kit,
+                &p,
+                pos2(on.right() + 10.0, middle.y),
+                wide - 70.0,
+                &kit.say("machine.force"),
+                &kit.words.force(gives),
+            );
+        }
+        kit.arrow(&p, middle - vec2(76.0, 0.0), 20.0);
+        kit.arrow(&p, middle + vec2(74.0, 0.0), 20.0);
+        let working = a["state"] == "working" || text_of(&a["state"]).is_empty();
+        let done = num(&a["done_pct"]);
+        let seconds = a["seconds"].as_f64();
+        let tint = sign(text_of(&a["state"])).1;
+        if kind == "generator" {
+            dial(kit, ui, middle, if working { 1.0 } else { 0.0 }, tint, working);
+            kit.draw_icon(
+                &p,
+                &format!("machine.{}", text_of(&a["machine"])),
+                Rect::from_center_size(middle, Vec2::splat(52.0)),
+                Color32::WHITE,
+            );
+        } else {
+            dial(kit, ui, middle, done as f32 / 100.0, tint, working);
+            kit.write(&p, middle, Align2::CENTER_CENTER, &percent(kit, done), BIG, TEXT, Weight::Bold);
+        }
+        if let Some(s) = seconds.filter(|_| self.lever.is_none()) {
+            let words = kit.words.with("machine.one_run", &[("n", &kit.words.number(s, 1))]);
+            kit.write(&p, middle + vec2(0.0, 58.0), Align2::CENTER_TOP, &words, SMALL, SOFT, Weight::Regular);
+        }
+        if !rest.is_empty() {
+            let line = Rect::from_min_size(pos2(room.left(), foot - 52.0), vec2(room.width(), 46.0));
+            let n = inside(ui, line, "also inside", |ui| {
+                ui.horizontal_centered(|ui| {
+                    kit.line(ui, kit.say("machine.also_inside"), SMALL, SOFT, Weight::Regular);
+                    let mut next = Next::Stay;
+                    for s in rest {
+                        let item = text_of(&s["item"]);
+                        let held = num(&s["amount"]);
+                        let slot = kit.slot(ui, item, Some(held), 44.0, "slot");
+                        if let Some(n) = self.move_goods(kit, slot, item, held, false) {
+                            next = n;
+                        }
+                    }
+                    next
+                })
+                .inner
+            });
+            if n != Next::Stay {
+                next = n;
+            }
+        }
+        next
+    }
+
+    fn thing(&self, ui: &mut Ui, kit: &Kit, a: &Value, amount: &Value, place: Rect, goes_in: bool) -> Next {
+        let item = text_of(&amount["item"]);
+        let held = list(&a["holds"]).iter().filter(|s| s["item"] == item).map(|s| num(&s["amount"])).sum();
+        let stuck = a["about"] == item && a["state"] == if goes_in { "waiting" } else { "blocked" };
+        let slot = inside(ui, Rect::from_min_size(place.min, Vec2::splat(58.0)), &format!("{item}{goes_in}"), |ui| {
+            kit.slot(ui, item, Some(held), 58.0, if stuck { "slot_bad" } else { "slot" })
+        });
+        let p = ui.painter();
+        let left = pos2(place.left() + 68.0, place.center().y - if stuck { 9.0 } else { 0.0 });
+        two_lines(
+            kit,
+            p,
+            left,
+            place.width() - 70.0,
+            &kit.words.name("item", item),
+            &kit.words.per_min(item, num(&amount["per_min"])),
+        );
+        if stuck {
+            let words = kit.say(if goes_in { "machine.missing" } else { "machine.full" });
+            kit.write(p, left + vec2(0.0, 27.0), Align2::LEFT_CENTER, &words, SMALL, BAD, Weight::Bold);
+        }
+        self.move_goods(kit, slot, item, held, goes_in).unwrap_or(Next::Stay)
+    }
+
+    /// A press takes out what lies inside, or puts in what the player carries.
+    fn move_goods(&self, kit: &Kit, slot: Response, item: &str, held: f64, goes_in: bool) -> Option<Next> {
+        let carried = self.carried.get(item).copied().unwrap_or(0.0);
+        let mut tip = format!(
+            "{}\n{}",
+            kit.words.name("item", item),
+            kit.words.with("machine.holds", &[("amount", &kit.words.amount(item, held))])
+        );
+        let (what, amount) = if goes_in { ("put", carried) } else { ("take", held) };
+        let can = kit.words.solid(item) && amount > 0.0;
+        if can {
+            tip += "\n";
+            tip += &kit.words.with(&format!("machine.{what}"), &[("amount", &kit.words.amount(item, amount))]);
+        }
+        kit.speak(&slot, &format!("inside {item}"), can);
+        (kit.tip(slot, &tip).clicked() && can).then(|| self.wish(json!({"do": what, "item": item, "amount": amount})))
+    }
+
+    fn speed(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
+        let room = kit.hollow(ui.painter(), place);
+        let speeds = list(&a["speeds"]);
+        let speed = |i: usize| num(&speeds[i]["speed"]);
+        let nearest = |to: f64| {
+            (0..speeds.len()).min_by(|x, y| (speed(*x) - to).abs().total_cmp(&(speed(*y) - to).abs())).unwrap_or(0)
+        };
+        let kept = nearest(num(&a["speed"]));
+        let usual = nearest(USUAL);
+        let here = self.lever.unwrap_or(kept);
+        let p = ui.painter().clone();
+        kit.write(&p, room.min, Align2::LEFT_TOP, &kit.say("machine.speed"), BIG, HEAD, Weight::Bold);
+        kit.write(
+            &p,
+            room.right_top() - vec2(0.0, 5.0),
+            Align2::RIGHT_TOP,
+            &percent(kit, speed(here)),
+            30.0,
+            TEXT,
+            Weight::Bold,
+        );
+
+        let track = Rect::from_min_max(
+            pos2(room.left() + 12.0, room.top() + 45.0),
+            pos2(room.right() - 12.0, room.top() + 59.0),
+        );
+        let (low, high) = (speed(0), speed(speeds.len() - 1));
+        let x_of = |s: f64| track.left() + track.width() * ((s - low) / (high - low)) as f32;
+        let lever = ui.interact(track.expand2(vec2(12.0, 14.0)), ui.scope_id().with("lever"), Sense::click_and_drag());
+        kit.speak(&lever, "speed", true);
+        kit.look.plate(&p, "track", track.expand2(vec2(3.0, 0.0)));
+        let groove = track.shrink2(vec2(0.0, 3.5));
+        let part =
+            |from: f64, to: f64| Rect::from_min_max(pos2(x_of(from), groove.top()), pos2(x_of(to), groove.bottom()));
+        // Cold up to the usual speed; above it the metal heats up.
+        p.rect_filled(part(low, speed(here).min(speed(usual))), 3.0, GOOD.gamma_multiply(0.75));
+        if here > usual {
+            let hot = part(speed(usual), speed(here));
+            kit.look.glow(&p, pos2(x_of(speed(here)), track.center().y), 40.0, EMBER.gamma_multiply(0.7));
+            let mut mesh = egui::Mesh::default();
+            for (at, colour) in
+                [(hot.left_top(), GOLD), (hot.right_top(), BAD), (hot.right_bottom(), BAD), (hot.left_bottom(), GOLD)]
+            {
+                mesh.colored_vertex(at, colour);
+            }
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            p.add(mesh);
+        }
+        for s in [25.0, 50.0, 100.0, 150.0, 200.0, 250.0] {
+            if s < low - 0.1 || s > high + 0.1 {
+                continue;
+            }
+            let strong = s == USUAL;
+            p.vline(
+                x_of(s),
+                track.bottom() + 2.0..=track.bottom() + 7.0,
+                Stroke::new(1.5, if strong { TEXT } else { SOFT }),
+            );
+            let (colour, weight) = if strong { (TEXT, Weight::Bold) } else { (SOFT, Weight::Regular) };
+            kit.write(
+                &p,
+                pos2(x_of(s), track.bottom() + 11.0),
+                Align2::CENTER_TOP,
+                &percent(kit, s),
+                SMALL,
+                colour,
+                weight,
+            );
+        }
+        kit.look.plate(&p, "knob", Rect::from_center_size(pos2(x_of(speed(here)), track.center().y), vec2(28.0, 39.0)));
+
+        let usual_now = &speeds[usual];
+        let shown = &speeds[here];
+        let mut at = pos2(room.left(), track.bottom() + 36.0);
+        let at_usual =
+            |value: String| kit.words.with("machine.at_usual", &[("value", &value), ("at", &percent(kit, USUAL))]);
+        let compare = |at: egui::Pos2, icon: &str, value: String, before: String| {
+            kit.draw_icon(&p, icon, Rect::from_min_size(at, Vec2::splat(34.0)), Color32::WHITE);
+            let wide = kit.write(&p, at + vec2(43.0, 17.0), Align2::LEFT_CENTER, &value, BIG, TEXT, Weight::Bold);
+            kit.write(
+                &p,
+                at + vec2(53.0 + wide, 18.0),
+                Align2::LEFT_CENTER,
+                &at_usual(before),
+                SMALL,
+                SOFT,
+                Weight::Regular,
+            );
+        };
+        if let Some(out) = list(&shown["outputs"]).first() {
+            let item = text_of(&out["item"]);
+            compare(
+                at,
+                &format!("item.{item}"),
+                kit.words.per_min(item, num(&out["per_min"])),
+                kit.words.per_min(item, num(&usual_now["outputs"][0]["per_min"])),
+            );
+            at.x += room.width() / 2.0;
+        }
+        compare(at, "ui.power", kit.words.force(num(&shown["power_kw"])), kit.words.force(num(&usual_now["power_kw"])));
+        let extra = num(&shown["power_kw"]) - num(&usual_now["power_kw"]);
+        let (key, icon, colour) = match here.cmp(&usual) {
+            std::cmp::Ordering::Greater => ("machine.speed_above", "ui.warning", BAD),
+            std::cmp::Ordering::Less => ("machine.speed_below", "ui.tick", SOFT),
+            std::cmp::Ordering::Equal => ("machine.speed_usual", "ui.tick", SOFT),
+        };
+        let line = pos2(room.left(), room.bottom() - 9.0);
+        kit.draw_icon(&p, icon, Rect::from_center_size(line + vec2(10.0, 0.0), Vec2::splat(20.0)), Color32::WHITE);
+        kit.write(
+            &p,
+            line + vec2(27.0, 0.0),
+            Align2::LEFT_CENTER,
+            &kit.words.with(key, &[("force", &kit.words.force(extra.abs()))]),
+            SMALL,
+            colour,
+            Weight::Regular,
+        );
+
+        if lever.dragged() || lever.is_pointer_button_down_on() {
+            if let Some(to) = lever.interact_pointer_pos() {
+                let part = ((to.x - track.left()) / track.width()).clamp(0.0, 1.0);
+                self.lever = Some(nearest(low + f64::from(part) * (high - low)));
+            }
+        } else if let Some(i) = self.lever.take() {
+            if i != kept {
+                self.about["speed"] = json!(speed(i));
+                return self.wish(json!({"do": "set_speed", "speed": speed(i)}));
+            }
+        }
+        if lever.has_focus() {
+            let step = ui.input(|i| {
+                i32::from(i.key_pressed(egui::Key::ArrowRight)) - i32::from(i.key_pressed(egui::Key::ArrowLeft))
+            });
+            if let Some(to) = kept.checked_add_signed(step as isize).filter(|to| step != 0 && *to < speeds.len()) {
+                return self.wish(json!({"do": "set_speed", "speed": speed(to)}));
+            }
+        }
+        Next::Stay
+    }
+
+    fn parts(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
+        let mut next = Next::Stay;
+        scrolled(ui, place, "parts", |ui| {
+            // A stolen key part is what matters now.
+            let gone = yes(&a["key_part_gone"]);
+            if gone {
+                kit.heading(ui, &kit.say("machine.tier_heading"));
+                next = self.tier(ui, kit, a);
+                ui.spacing_mut().item_spacing.y = GAP;
+            }
+            let slots = list(&a["slots"]);
+            if !slots.is_empty() {
+                kit.heading(ui, &kit.say("machine.parts"));
+                for s in slots {
+                    self.slot_card(ui, kit, s);
+                }
+            }
+            if !gone {
+                kit.heading(ui, &kit.say("machine.tier_heading"));
+                next = self.tier(ui, kit, a);
+            }
+        });
+        next
+    }
+
+    fn slot_card(&mut self, ui: &mut Ui, kit: &Kit, s: &Value) {
+        let (id, part, open) = (text_of(&s["slot"]), text_of(&s["part"]), yes(&s["open"]));
+        let choice = list(&s["choices"]).iter().find(|c| c["part"] == part && !part.is_empty());
+        let (good, bad) = choice.map_or((vec![], vec![]), |c| effects(kit, &c["effects"]));
+        let wide = ui.available_width() - 12.0;
+        let comma = kit.say("machine.comma");
+        let lines: Vec<_> = [(good, "machine.gain_line", GOOD), (bad, "machine.price_line", BAD)]
+            .into_iter()
+            .filter(|(l, ..)| !l.is_empty())
+            .map(|(l, key, colour)| {
+                ui.painter().layout(
+                    kit.words.with(key, &[("list", &l.join(&comma))]),
+                    Weight::Regular.font(SMALL),
+                    colour,
+                    wide - 90.0,
+                )
+            })
+            .collect();
+        let height = 54.0 + lines.iter().map(|g| g.size().y).sum::<f32>();
+        let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), height + 4.0), Sense::hover());
+        let on = Rect::from_min_size(space.min + vec2(4.0, 3.0), vec2(wide, height));
+        let kind = kit.say(&format!("machine.slot.{id}"));
+        let card =
+            kit.card(ui, on, ui.scope_id().with(("slot", id)), &kind, if open { Card::Plain } else { Card::Off });
+        let p = ui.painter();
+        let icon = match (open, part) {
+            (false, _) => "ui.lock".to_owned(),
+            (_, "") => "ui.plus".to_owned(),
+            _ => format!("item.{part}"),
+        };
+        let size = if part.is_empty() { 24.0 } else { 44.0 };
+        kit.draw_icon(
+            p,
+            &icon,
+            Rect::from_center_size(on.left_center() + vec2(30.0, 0.0), Vec2::splat(size)),
+            Color32::WHITE,
+        );
+        let words = if !open {
+            kit.words.with("machine.slot_locked", &[("tier", &tier(kit, num(&s["from_tier"])))])
+        } else if part.is_empty() {
+            kit.say("machine.slot_empty")
+        } else {
+            kit.words.name("item", part)
+        };
+        let at = on.min + vec2(60.0, 7.0);
+        kit.write_in(p, at, wide - 86.0, &kind, SMALL, SOFT, Weight::Regular);
+        kit.write_in(p, at + vec2(0.0, 18.0), wide - 86.0, &words, BODY, if open { TEXT } else { SOFT }, Weight::Bold);
+        let mut y = at.y + 40.0;
+        for g in lines {
+            let tall = g.size().y;
+            p.galley(pos2(at.x, y), g, TEXT);
+            y += tall;
+        }
+        if open {
+            kit.arrow(p, on.right_center() - vec2(17.0, 0.0), 14.0);
+            if kit.tip(card, &kit.say(&format!("machine.slot_tip.{id}"))).clicked() {
+                self.picking = Some(id.to_owned());
+            }
+        }
+    }
+
+    fn tier(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let mut next = Next::Stay;
+        let w = &kit.words;
+        let now = num(&a["tier"]);
+        let title = match a["tier_name"].as_str() {
+            Some(name) => w.with("machine.tier_named", &[("tier", &tier(kit, now)), ("name", name)]),
+            None => tier(kit, now),
+        };
+        kit.text(ui, title, BODY, TEXT, Weight::Bold);
+        ui.spacing_mut().item_spacing.y = 5.0;
+        let gone = yes(&a["key_part_gone"]);
+        if let Some(key) = a["key_part"].as_str() {
+            let name = w.name("item", key);
+            let built = tier(kit, num(&a["built_tier"]));
+            ui.horizontal(|ui| {
+                let (on, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
+                if !gone {
+                    // The heart of a machine glows twice and rests, like the one in the world.
+                    kit.look.glow(
+                        ui.painter(),
+                        on.center(),
+                        34.0,
+                        EMBER.gamma_multiply(0.25 + 0.5 * beat(ui.input(|i| i.time))),
+                    );
+                }
+                kit.draw_icon(
+                    ui.painter(),
+                    &format!("item.{key}"),
+                    on,
+                    Color32::from_white_alpha(if gone { 90 } else { 255 }),
+                );
+                let (key, colour) = if gone { ("machine.key_part_gone", BAD) } else { ("machine.key_part_in", SOFT) };
+                kit.text(ui, w.with(key, &[("part", &name)]), SMALL, colour, Weight::Regular);
+            });
+            if gone {
+                kit.text(
+                    ui,
+                    w.with("machine.key_part_need", &[("part", &name), ("built", &built)]),
+                    SMALL,
+                    SOFT,
+                    Weight::Regular,
+                );
+                let have = num(&a["key_part_have"]);
+                kit.price_line(ui, &json!({"item": key, "need": 1, "have": have}));
+                let wide = ui.available_width() - 8.0;
+                if kit
+                    .button(ui, &kit.say("machine.key_part_place"), Kind::Main, have >= 1.0, vec2(wide, 38.0))
+                    .clicked()
+                {
+                    next = self.wish(json!({"do": "place_key_part"}));
+                }
+                return next;
+            }
+        }
+        let up = &a["next_tier"];
+        if up.is_null() {
+            kit.text(ui, kit.say("machine.no_next_tier"), SMALL, SOFT, Weight::Regular);
+            return next;
+        }
+        kit.text(ui, w.with("machine.next_tier", &[("name", text_of(&up["name"]))]), SMALL, SOFT, Weight::Regular);
+        let (good, bad) = effects(kit, &json!({"speed_pct": up["speed_pct"], "power_pct": up["power_pct"]}));
+        let comma = kit.say("machine.comma");
+        for (l, key, colour) in [(good, "machine.gain_line", GOOD), (bad, "machine.price_line", BAD)] {
+            if !l.is_empty() {
+                kit.text(ui, w.with(key, &[("list", &l.join(&comma))]), SMALL, colour, Weight::Regular);
+            }
+        }
+        for c in list(&up["cost"]) {
+            kit.price_line(ui, c);
+        }
+        ui.add_space(2.0);
+        let wide = ui.available_width() - 8.0;
+        if kit.button(ui, &kit.say("machine.upgrade"), Kind::Main, yes(&up["can_pay"]), vec2(wide, 38.0)).clicked() {
+            next = self.wish(json!({"do": "upgrade"}));
+        }
+        next
+    }
+
+    fn picker(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, slot: &str, mut place: Rect) -> Next {
+        let Some(s) = list(&a["slots"]).iter().find(|s| s["slot"] == slot) else {
+            self.picking = None;
+            return Next::Stay;
+        };
+        let head = cut_top(&mut place, 38.0);
+        let back = Rect::from_min_size(head.min + vec2(4.0, 1.0), vec2(84.0, 36.0));
+        if kit.button_at(ui, back, &kit.say("machine.back"), Kind::Plain, true).clicked() {
+            self.picking = None;
+        }
+        let p = ui.painter().clone();
+        let wide = kit.write(
+            &p,
+            pos2(back.right() + 18.0, head.center().y),
+            Align2::LEFT_CENTER,
+            &kit.say(&format!("machine.choose.{slot}")),
+            27.0,
+            HEAD,
+            Weight::Bold,
+        );
+        let tip = kit.say(&format!("machine.slot_tip.{slot}"));
+        kit.write_in(
+            &p,
+            pos2(back.right() + 44.0 + wide, head.center().y - 9.0),
+            head.right() - back.right() - 48.0 - wide,
+            &tip,
+            BODY,
+            SOFT,
+            Weight::Regular,
+        );
+
+        let fitted = text_of(&s["part"]);
+        let name = |c: &Value| kit.words.name("item", text_of(&c["part"]));
+        let mut choices: Vec<&Value> = list(&s["choices"]).iter().collect();
+        choices.sort_by_key(|c| {
+            let rank = if c["part"] == fitted {
+                0
+            } else if num(&c["have"]) > 0.0 {
+                1
+            } else if yes(&c["known"]) {
+                2
+            } else {
+                3
+            };
+            (rank, name(c))
+        });
+        let mut next = Next::Stay;
+        let columns = if place.width() > 1000.0 { 3 } else { 2 };
+        let (wide, tall) = ((place.width() - 22.0 - 14.0 * (columns - 1) as f32) / columns as f32, 214.0);
+        scrolled(ui, place, "picker", |ui| {
+            let rows = choices.len().div_ceil(columns) as f32;
+            let all = ui.allocate_exact_size(vec2(place.width() - 14.0, rows * (tall + 14.0)), Sense::hover()).0;
+            for (i, c) in choices.iter().enumerate() {
+                let step = vec2((i % columns) as f32 * (wide + 14.0), (i / columns) as f32 * (tall + 14.0));
+                let on = Rect::from_min_size(all.min + vec2(5.0, 5.0) + step, vec2(wide, tall));
+                if let Some(part) = part_card(ui, kit, c, on, fitted) {
+                    next = self.wish(json!({"do": "place_part", "slot": slot, "part": part}));
+                }
+            }
+        });
+        if next != Next::Stay {
+            self.picking = None;
+        }
+        next
+    }
+}
+
+/// One part to choose. Returns what comes into the slot when its button is pressed.
+fn part_card(ui: &mut Ui, kit: &Kit, c: &Value, on: Rect, fitted: &str) -> Option<String> {
+    let (part, have, known) = (text_of(&c["part"]), num(&c["have"]), yes(&c["known"]));
+    let here = part == fitted;
+    let p = ui.painter().clone();
+    kit.look.plate(
+        &p,
+        if here {
+            "card_hot"
+        } else if known {
+            "card"
+        } else {
+            "card_off"
+        },
+        on.expand(if here { 5.5 } else { 3.0 }),
+    );
+    let room = on.shrink(13.0);
+    let picture = Rect::from_min_size(room.min, Vec2::splat(50.0));
+    kit.draw_icon(&p, &format!("item.{part}"), picture, Color32::from_white_alpha(if known { 255 } else { 110 }));
+    let state = match (here, known, have > 0.0) {
+        (true, ..) => "machine.part_fitted",
+        (_, false, _) => "machine.part_unknown",
+        (.., true) => "machine.part_have",
+        _ => "machine.part_none",
+    };
+    kit.write_in(
+        &p,
+        room.min + vec2(60.0, 3.0),
+        room.width() - 60.0,
+        &kit.words.name("item", part),
+        BIG,
+        TEXT,
+        Weight::Bold,
+    );
+    let colour = if here || have > 0.0 { GOOD } else { SOFT };
+    kit.write(
+        &p,
+        room.min + vec2(60.0, 28.0),
+        Align2::LEFT_TOP,
+        &kit.words.with(state, &[("n", &kit.words.number(have, 0))]),
+        SMALL,
+        colour,
+        Weight::Medium,
+    );
+    let (good, bad) = effects(kit, &c["effects"]);
+    let half = room.width() / 2.0 - 6.0;
+    for (lines, key, x, colour) in
+        [(good, "machine.gains", room.left(), GOOD), (bad, "machine.gives_up", room.center().x + 6.0, BAD)]
+    {
+        kit.write(&p, pos2(x, room.top() + 60.0), Align2::LEFT_TOP, &kit.say(key), SMALL, colour, Weight::Bold);
+        let (words, ink) = if lines.is_empty() { (kit.say("machine.nothing"), SOFT) } else { (lines.join("\n"), TEXT) };
+        p.galley(pos2(x, room.top() + 79.0), p.layout(words, Weight::Regular.font(SMALL), ink, half), ink);
+    }
+    let button = Rect::from_min_max(pos2(room.left(), room.bottom() - 34.0), room.max);
+    if here {
+        return kit.button_at(ui, button, &kit.say("machine.take_out"), Kind::Plain, true).clicked().then(String::new);
+    }
+    let key = if fitted.is_empty() { "machine.put_in" } else { "machine.swap_in" };
+    let pressed =
+        ui.push_id(part, |ui| kit.button_at(ui, button, &kit.say(key), Kind::Main, have >= 1.0).clicked()).inner;
+    pressed.then(|| part.to_owned())
+}
+
+fn percent(kit: &Kit, n: f64) -> String {
+    kit.words.with("machine.percent", &[("n", &kit.words.number(n, 0))])
+}
+
+fn tier(kit: &Kit, n: f64) -> String {
+    kit.words.with("machine.tier", &[("n", &kit.words.number(n + 1.0, 0))])
+}
+
+fn two_lines(kit: &Kit, p: &egui::Painter, left: egui::Pos2, width: f32, name: &str, value: &str) {
+    kit.write_in(p, left - vec2(0.0, 19.0), width, name, SMALL, SOFT, Weight::Regular);
+    kit.write_in(p, left - vec2(0.0, 1.0), width, value, BODY, TEXT, Weight::Bold);
+}
+
+/// Returns how wide it was.
+fn small_amount(kit: &Kit, p: &egui::Painter, at: egui::Pos2, amount: &Value, tight: bool) -> f32 {
+    let (size, gap) = if tight { (17.0, 3.0) } else { (22.0, 9.0) };
+    kit.draw_icon(
+        p,
+        &format!("item.{}", text_of(&amount["item"])),
+        Rect::from_center_size(at + vec2(size / 2.0, 11.0), Vec2::splat(size)),
+        Color32::WHITE,
+    );
+    let wide = kit.write(
+        p,
+        at + vec2(size + 2.0, 11.0),
+        Align2::LEFT_CENTER,
+        &kit.words.number(num(&amount["per_min"]), 1),
+        SMALL,
+        TEXT,
+        Weight::Regular,
+    );
+    wide + size + 2.0 + gap
+}
+
+fn spoken(kit: &Kit, amounts: &Value) -> String {
+    let one = |a: &Value| {
+        let item = text_of(&a["item"]);
+        kit.words.with(
+            "machine.spoken",
+            &[("item", &kit.words.name("item", item)), ("amount", &kit.words.per_min(item, num(&a["per_min"])))],
+        )
+    };
+    list(amounts).iter().map(one).collect::<Vec<_>>().join(&kit.say("machine.comma"))
+}
+
+/// Two beats and a rest, between 0 and 1.
+fn beat(time: f64) -> f32 {
+    let t = (time % 1.7) as f32;
+    let one = |at: f32| (1.0 - ((t - at) / 0.17).abs()).max(0.0);
+    one(0.17).max(one(0.5) * 0.7)
+}
+
+/// A gear that fills up with light while the machine works, and turns a tooth at a time.
+fn dial(kit: &Kit, ui: &Ui, middle: egui::Pos2, done: f32, tint: Color32, working: bool) {
+    const TEETH: usize = 12;
+    let p = ui.painter();
+    let time = ui.input(|i| i.time);
+    let turn = if working {
+        ((time * 1.5).floor() + ((time * 1.5).fract() * 4.0).min(1.0)) as f32 / TEETH as f32
+    } else {
+        0.0
+    };
+    let around = |part: f32, radius: f32| middle + Vec2::angled((part - 0.25) * std::f32::consts::TAU) * radius;
+    if working {
+        kit.look.glow(p, middle, 78.0, EMBER.gamma_multiply(0.22));
+    }
+    let brass = Color32::from_rgb(142, 98, 44);
+    for i in 0..TEETH {
+        let at = i as f32 / TEETH as f32 + turn / TEETH as f32 * 4.0;
+        let tooth =
+            [around(at - 0.021, 44.0), around(at - 0.013, 54.0), around(at + 0.013, 54.0), around(at + 0.021, 44.0)];
+        p.add(egui::Shape::convex_polygon(tooth.to_vec(), brass, Stroke::NONE));
+    }
+    p.circle(middle, 46.0, brass, Stroke::new(1.5, Color32::from_rgb(218, 164, 84)));
+    p.circle_filled(middle, 38.5, Color32::from_rgb(20, 15, 12));
+    let steps = (done.clamp(0.0, 1.0) * 60.0).ceil() as usize;
+    if steps > 0 {
+        let line = (0..=steps).map(|i| around((i as f32 / 60.0).min(done), 35.0)).collect();
+        p.add(egui::Shape::line(line, Stroke::new(6.0, tint)));
+    }
+}
+
+/// What a part gives and what it takes, in words.
+fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {
+    let w = &kit.words;
+    let (mut good, mut bad) = (vec![], vec![]);
+    let change = |what: &str, pct: f64| {
+        let key = if pct >= 100.0 { "machine.more" } else { "machine.less" };
+        let by = w.with(key, &[("n", &w.number((pct - 100.0).abs(), 0))]);
+        w.with(&format!("machine.effect.{what}"), &[("change", &by)])
+    };
+    for (what, value) in effects.as_object().into_iter().flatten() {
+        match what.as_str() {
+            "speed_pct" | "output_pct" | "fuel_time_pct" | "buffer_pct" | "key_part_pull_pct" => {
+                if num(value) >= 100.0 { &mut good } else { &mut bad }.push(change(what, num(value)));
+            }
+            "power_pct" | "by_product_pct" => {
+                if num(value) < 100.0 { &mut good } else { &mut bad }.push(change(what, num(value)));
+            }
+            "free_run_every" => good.push(w.with("machine.effect.free_run_every", &[("n", &w.number(num(value), 0))])),
+            "bell" => good.push(w.say("machine.effect.bell")),
+            "max_setting_pct" => {
+                bad.push(w.with("machine.effect.max_setting_pct", &[("at", &percent(kit, num(value)))]))
+            }
+            "supply" => bad.push(w.with("machine.effect.supply", &[("what", &spoken(kit, value))])),
+            _ => {}
+        }
+    }
+    // A part whose only gift is more left-overs is chosen for them.
+    let left_over = num(&effects["by_product_pct"]);
+    if good.is_empty() && left_over > 100.0 {
+        let gift = change("by_product_pct", left_over);
+        bad.retain(|b| *b != gift);
+        good.push(gift);
+    }
+    (good, bad)
+}
