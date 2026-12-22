@@ -2,6 +2,7 @@
 //! it never waits, and takes no memory once it runs.
 
 use crate::book::{Book, Group, Sound};
+use crate::music::{Band, Mood};
 use crate::{apart, Place, RATE};
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ const LIMITS: [usize; 4] = [16, 14, 2, 2];
 const STEP: usize = 64;
 /// Within this many metres a sound is as loud as it gets.
 const NEAR: f32 = 2.5;
-/// The same for steps, armour and fights: they lose less on the way than in the open air, so that
+/// The same for steps, armour, fights and what a stopped machine says: they lose less on the way than in the open air, so that
 /// a factory hides nobody.
 const NEAR_PEOPLE: f32 = 6.0;
 /// Seconds that sound needs from one ear to the other.
@@ -25,6 +26,19 @@ const LOUDER: f32 = 2.5;
 const DUCKED: f32 = 0.25;
 /// And of its high part, where steps are heard: a one-pole filter at 700 Hz.
 const DULLED: f32 = 0.09;
+/// The music against everything else: it stays behind a yard that works.
+const MUSIC: f32 = 0.4;
+/// Seconds without a blow until music may play again.
+const FIGHT: u64 = 8;
+/// A machine that stops makes this hole in the noise of the others.
+const HOLE: f32 = 0.55;
+/// The factory as a whole, before [`LOUDER`]: what goes over this is held back. A yard of ten
+/// machines stays below it, a hall of two hundred gets denser and not louder.
+const CALM: f32 = 0.0125;
+/// Of what goes over it, this share of the decibels is taken away.
+const PRESSED: f32 = 0.75;
+/// Seconds that it looks back, so that single blows keep their weight.
+const SLOW: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Strike {
@@ -128,6 +142,17 @@ pub struct Mixer {
     /// What is left of the factory and the surroundings while something of more weight sounds.
     ducked: f32,
     warned: u64,
+    /// The same for a machine that stops.
+    hole: f32,
+    told: u64,
+    /// Loudness of the factory in the last seconds, squared, and what is left of it.
+    noise: f32,
+    calm: f32,
+    band: Option<Band>,
+    mood: Mood,
+    music: f32,
+    /// The last blow of a fight is long enough ago from this sample on.
+    peace: u64,
     echo: Echo,
     /// Holds loud moments down.
     held: f32,
@@ -144,6 +169,14 @@ impl Mixer {
             volumes: Volumes::default(),
             ducked: 1.0,
             warned: 0,
+            hole: 1.0,
+            told: 0,
+            noise: 0.0,
+            calm: 1.0,
+            band: None,
+            mood: Mood::default(),
+            music: 1.0,
+            peace: 0,
             echo: Echo::new(),
             held: 1.0,
             played: 0,
@@ -166,6 +199,16 @@ impl Mixer {
 
     pub fn volumes(&mut self, to: Volumes) {
         self.volumes = to;
+    }
+
+    /// Without it there is no music.
+    pub fn band(&mut self, band: Band) {
+        self.band = Some(band);
+    }
+
+    /// What the music goes by, and its volume, 0 to 1.
+    pub fn mood(&mut self, mood: Mood, volume: f32) {
+        (self.mood, self.music) = (mood, volume);
     }
 
     pub fn room(&mut self, room: Room) {
@@ -234,25 +277,43 @@ impl Mixer {
         for v in &self.strikes {
             let s = &book.sounds[v.strike.sound];
             let heard = self.weight(v.strike.at, carries(s, v.strike.reach)) > 0.03;
+            if s.fight && v.strike.when <= now && heard {
+                self.peace = now + FIGHT * RATE as u64;
+            }
             if v.strike.warns && s.rank <= 3 && v.strike.when <= now && heard {
                 self.warned = now + RATE as u64 / 3;
+            }
+            if s.group == Group::Factory
+                && s.rank == 4
+                && v.strike.when <= now
+                && v.at < f64::from(RATE as u32)
+                && heard
+            {
+                self.told = now + RATE as u64 / 4;
             }
         }
         let goal = if now < self.warned { DUCKED } else { 1.0 };
         // Down in a moment, up again in a second.
         let pace = if goal < self.ducked { 0.02 } else { 0.35 };
         self.ducked += (goal - self.ducked) * (1.0 - (-(frames as f32) / (pace * RATE as f32)).exp());
-        let (volumes, ducked) = (self.volumes, self.ducked);
+        let goal = if now < self.told { HOLE } else { 1.0 };
+        let pace = if goal < self.hole { 0.04 } else { 0.5 };
+        self.hole += (goal - self.hole) * (1.0 - (-(frames as f32) / (pace * RATE as f32)).exp());
+        let (volumes, ducked, held) = (self.volumes, self.ducked, self.hole * self.calm);
         // Loudness, and the most that is left of the high part.
         let turned = |group: Group, rank: u8| match group {
             // A machine that stops is always heard.
             Group::Factory if rank <= 4 => (volumes.of(group), 1.0),
             Group::Factory | Group::Around => {
                 let left = (ducked - DUCKED) / (1.0 - DUCKED);
-                (volumes.of(group) * ducked, DULLED + (1.0 - DULLED) * left * left)
+                let held = if group == Group::Factory { held } else { 1.0 };
+                (volumes.of(group) * ducked * held, DULLED + (1.0 - DULLED) * left * left)
             }
             _ => (volumes.of(group), 1.0),
         };
+        // The factory by itself, as loud as it would be if nothing held it back.
+        let mut factory = 0.0;
+        let undone = 1.0 / (volumes.factory * ducked * held).max(1e-3);
 
         for v in &mut self.strikes {
             let Strike { when, at, .. } = v.strike;
@@ -262,6 +323,10 @@ impl Mixer {
             }
             let s = &book.sounds[v.strike.sound];
             let to = places(&head, at, carries(s, v.strike.reach), v.strike.gain, turned(s.group, s.rank));
+            if s.group == Group::Factory && s.rank > 4 {
+                let take = &s.takes[v.strike.take];
+                factory += power(take, v.at, frames) * (to[0].gain.powi(2) + to[1].gain.powi(2)) * 0.5;
+            }
             if v.fresh {
                 (v.sides, v.fresh) = (to, false);
             }
@@ -277,6 +342,9 @@ impl Mixer {
             f.gain += (f.goal - f.gain) * (1.0 - (-(frames as f32) / (0.25 * RATE as f32)).exp());
             let s = &book.sounds[f.bed.sound];
             let to = places(&head, f.bed.at, carries(s, 1.0), f.gain, turned(s.group, s.rank));
+            if s.group == Group::Factory && s.rank > 4 {
+                factory += power(&s.takes[0], f.at, frames) * (to[0].gain.powi(2) + to[1].gain.powi(2)) * 0.5;
+            }
             if f.fresh {
                 (f.sides, f.fresh) = (to, false);
             }
@@ -284,7 +352,16 @@ impl Mixer {
         }
         self.beds.retain(|f| f.goal > 0.0 || f.gain > 0.001);
 
+        let share = 1.0 - (-(frames as f32) / (SLOW * RATE as f32)).exp();
+        self.noise += (factory * undone * undone - self.noise) * share;
+        let over = self.noise.sqrt() / CALM;
+        self.calm = if over > 1.0 { over.powf(-PRESSED) } else { 1.0 };
+
         self.echo.add(&far[..frames], out);
+        if let Some(band) = &mut self.band {
+            band.mood(Mood { silent: self.mood.silent || now < self.peace, ..self.mood });
+            band.add(out, MUSIC * self.music * ducked);
+        }
         let all = self.volumes.all * LOUDER;
         for pair in out.chunks_exact_mut(2) {
             let peak = pair[0].abs().max(pair[1].abs()) * all;
@@ -296,10 +373,17 @@ impl Mixer {
     }
 }
 
+/// Squared loudness of the part that comes next; every fourth sample says enough.
+fn power(take: &[f32], at: f64, frames: usize) -> f32 {
+    let part = take.iter().skip(at as usize).take(frames).step_by(4);
+    part.map(|x| x * x).sum::<f32>() / (frames as f32 / 4.0)
+}
+
 /// How far it is heard, and up to where it is as loud as it gets.
 fn carries(sound: &Sound, stretch: f32) -> (f32, f32) {
-    let people = sound.group == Group::People && sound.rank <= 2;
-    (sound.reach * stretch, if people { NEAR_PEOPLE } else { NEAR })
+    // People and alarms, and machines that stop.
+    let told = sound.rank <= if sound.group == Group::Factory { 4 } else { 2 };
+    (sound.reach * stretch, if told { NEAR_PEOPLE } else { NEAR })
 }
 
 fn fades(distance: f32, (reach, near): (f32, f32)) -> f32 {

@@ -24,7 +24,7 @@ REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandin
 FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # The same for the plants of FFGrowth.h.
-UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep")
+UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep", "tuft", "grit", "straw", "chips", "mushroom", "daisy")
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
 float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
