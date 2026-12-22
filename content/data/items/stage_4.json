@@ -73,6 +73,10 @@
   {"id": "silk_suture", "name": "Waxed Silk Thread", "form": "solid", "stage": "voices", "category": "part", "stack": 100, "value": 2},
   {"id": "surgeon_tools", "name": "Surgeon's Tools", "form": "solid", "stage": "voices", "category": "assembly", "stack": 50, "value": 55},
   {"id": "surgeon_kit", "name": "Surgeon's Kit", "form": "solid", "stage": "voices", "category": "treatment", "stack": 20, "value": 160},
+  {"id": "clapper_felt", "name": "Clapper Felt", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 5},
+  {"id": "smoke_pot", "name": "Smoke Pot", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 4},
+  {"id": "drowsy_bait", "name": "Drowsy Bait", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 7},
+  {"id": "iron_wedge", "name": "Gate Wedge", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 10},
   {"id": "barrel_of_varnish", "name": "Barrel of Oil Varnish", "form": "solid", "stage": "voices", "category": "barrel", "stack": 50, "value": 18},
   {"id": "barrel_of_quicksilver", "name": "Barrel of Quicksilver", "form": "solid", "stage": "voices", "category": "barrel", "stack": 50, "value": 14}
 ]

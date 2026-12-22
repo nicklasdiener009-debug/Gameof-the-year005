@@ -94,7 +94,7 @@ Your machines now hold parts that others would like to own. Decide what you can'
 - **Costs:** 120 Pumped Heart, 450 Piston Pump, 300 Steel-Bound Frame
 - **To pay in 20 minutes:** 47 Grand Workshop, 31 Crucible Furnace, 28 Shaping Bench, 24 Joiner's Bench, 14 Draught Kiln, 9 Smelting Hearth, 8 Trip Mill, 7 Boiling Vat, 1 Weaving Shed (3,459 kW)
 - **Machine, Raid Gate:** built from 4 Pumped Heart, 20 Steel-Bound Frame, 10 Vault Rib
-- **To build, Iron-Bound Wall:** 4 Brick Panel, 3 Steel Plate, 4 Dressed Stone; 12,000 health; eats 6 Brick, 1 Steel Plate a day
+- **To build, Iron-Bound Wall:** 4 Brick Panel, 3 Steel Plate, 4 Dressed Stone; 2,400 health; eats 12 Brick, 3 Steel Plate a day
 
 ### 3.5 Hubs and Beds
 
@@ -315,7 +315,7 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 - **To pay in 20 minutes:** 6 Shaping Bench, 3 Draught Kiln, 3 Trip Mill, 2 Joiner's Bench, 2 Smelting Hearth, 2 Grand Workshop, 1 Boiling Vat, 1 Crucible Furnace, 1 Weaving Shed (232 kW)
 - **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale
 - **To build, Tripwire with Bells:** 1 Tripwire Set; 50 health
-- **To build, Gravel Path:** 12 Furnace Slag, 4 Lime Mortar; 1,000 health
+- **To build, Gravel Path:** 12 Furnace Slag, 4 Lime Mortar; 500 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -323,6 +323,8 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 | Hand Bell | Crucible Furnace | 15 Bronze Bar, 7.5 Sand | 22.5 Hand Bell |
 | Tripwire Set | Grand Workshop | 30 Iron Wire, 7.5 Hand Bell, 5 Oak Log, 2.5 Coiled Spring | 5 Tripwire Set |
 | Open Hub | Grand Workshop | 6 Bronze Bearing, 3 Steel Rod Shaft, 1.5 Bronze Valve | 1.5 Open Hub |
+| Wire Cutters | Joiner's Bench | 10 Steel Bar, 5 Coiled Spring | 5 Wire Cutters |
+| Soft Boots | Grand Workshop | 6 Tanned Leather, 3 Fulled Wool, 6 Linen Thread | 3 Soft Boots |
 
 - **Part, Open Hub** (hub slot): Nothing in the way, so the machine runs faster. Nothing in the way of raiders either.
 
@@ -677,8 +679,8 @@ Good defence comes in layers. Something hears them, something shows you where, s
 - **Machine, Guard Kennel:** built from 20 Carved Oak, 10 Iron Grate, 20 Tanned Leather
 - **To build, Great Alarm Bell:** 1 Alarm Works, 6 Steel-Bound Frame; 4,000 health
 - **To build, Mirror Watchtower:** 6 Signal Mirror, 8 Steel-Bound Frame, 4 Hanging Lantern; 6,000 health
-- **To build, Portcullis:** 4 Iron Grate, 2 Gear Case, 6 Iron Chain; 15,000 health; eats 2 Iron Bar a day
-- **To build, Bastion Wall:** 6 Brick Panel, 1 Steel-Bound Frame, 2 Crucible Steel; 20,000 health; eats 6 Dressed Stone, 1 Crucible Steel a day
+- **To build, Portcullis:** 4 Iron Grate, 2 Gear Case, 6 Iron Chain; 2,400 health; eats 2 Iron Bar a day
+- **To build, Bastion Wall:** 6 Brick Panel, 1 Steel-Bound Frame, 2 Crucible Steel; 2,800 health; eats 6 Dressed Stone, 1 Crucible Steel a day
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -686,6 +688,10 @@ Good defence comes in layers. Something hears them, something shows you where, s
 | Signal Mirror | Boiling Vat | 8.571 Brass Sheet, 42.86 l Oil of Vitriol | 8.571 Signal Mirror |
 | Alarm Works | Grand Workshop | 2 Striking Works, 4 Iron Wire, 1 Hung Bell, 2 Cased Clock Weight | 1 Alarm Works |
 | Hub Bell | Grand Workshop | 5.455 Hand Bell, 4.091 Brass Screw, 1.364 Count Wheel | 1.364 Hub Bell |
+| Clapper Felt | Boiling Vat | 24 Wool, 240 l Water | 12 Clapper Felt |
+| Smoke Pot | Grand Workshop | 3.75 Glass Jar, 7.5 Black Pitch, 3.75 Lampblack | 7.5 Smoke Pot |
+| Drowsy Bait | Boiling Vat | 12 Raw Hide, 6 Poppy Brew | 18 Drowsy Bait |
+| Gate Wedge | Trip Mill | 20 Crucible Steel | 20 Gate Wedge |
 
 - **Part, Hub Bell** (hub slot): A bell in the hub that rings when somebody goes for the key part. It costs a little extra force.
 
@@ -1033,6 +1039,8 @@ You can't guard every door, but you can make a thief choose the wrong one. Mix r
 | Guard Body | Masters' Hall | 8 Automaton Joint, 4 Damask Steel, 2 Mainspring, 1 Geared Heart, 10 l Amber Oil | 1 Guard Body |
 | Homing Core | Grand Workshop | 6 Lodestone Needle, 2 Raw Amber, 2 Electrum, 1 Jewel Bearing | 1 Homing Core |
 | Hollow Heart | Grand Workshop | 6 Brass Sheet, 1.5 Clock Gear, 3 Red Glass, 1.5 Brass Screw | 1.5 Hollow Heart |
+| Winding Key | Grand Workshop | 2.5 Damask Pinion, 5 Brass Tube | 2.5 Winding Key |
+| Touchstone | Carving Shop | 6 Marble Slab | 24 Touchstone |
 
 ### 5.16 The Portal
 
