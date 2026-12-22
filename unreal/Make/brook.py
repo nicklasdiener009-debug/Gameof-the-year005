@@ -258,8 +258,8 @@ def plain_water(depth):
     return g.done()
 
 
-def shape(name, fine):
-    folder = f"{TO}/Shapes/{name}"
+def shape(name, fine, use="Shapes"):
+    folder = f"{TO}/{use}/{name}"
     bring(os.path.join(FROM, f"shapes/{name}.glb"), folder)
     meshes = [m for m in (ASSETS.load_asset(p) for p in ASSETS.list_assets(folder, recursive=True)) if isinstance(m, unreal.StaticMesh)]
     if len(meshes) != 1:
@@ -290,7 +290,7 @@ def steps(mesh, lighter, start):
         fail(f"{mesh.get_name()} has a material for each step")
 
 
-def land_looks(shapes, growth, ground, water_, plain):
+def land_looks(shapes, growth, ground, water_, plain, shades):
     """What FFWorld's land takes its shapes and materials from: /Game/Made/Brook/Looks."""
     def filled(kind, **values):
         one = kind()
@@ -305,7 +305,7 @@ def land_looks(shapes, growth, ground, water_, plain):
     things = {sort: filled(unreal.FFLandLook, shapes=[shapes[name] for name in names], size=size, sunk=sunk, follows=follows.index(what))
               for sort, (names, size, sunk, what) in numbers.LAND.items()}
     plants = {plant: filled(unreal.FFGrowthLook, shapes=[shapes[name] for name in names], shadow=plant not in UNSHADED) for plant, names in growth.items()}
-    for key, value in {"ground": ground, "water": water_, "plain_water": plain, "things": things, "growth": plants}.items():
+    for key, value in {"ground": ground, "water": water_, "plain_water": plain, "shades": shades, "things": things, "growth": plants}.items():
         looks.set_editor_property(key, value)
 
 
@@ -339,22 +339,27 @@ def make():
     ground, looks["Water"] = soil(about["soil"]), water()
     looks["Soil"] = variant("MI_BrookSoil", TO, ground, numbers={"Full": 0.0})
 
+    def dressed(name, mesh):
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
+            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
+        return mesh
+
     shapes = {}
     # What is cut out by a picture is dear with Nanite, and has few triangles anyway.
     cut_out = lambda name: about["scans"].get(name) in about["cut"] and not about["scans"][name].startswith(FILLED)
     lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
     for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
         # Loose leaves are what Nanite simplifies worst, so trees with steps of their own go without it.
-        mesh = shapes[name] = shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name))
-        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
-            called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
-            mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
+        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name)))
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
+    # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
+    shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
-    land_looks(shapes, about["growth"], ground, looks["Water"], plain)
+    land_looks(shapes, about["growth"], ground, looks["Water"], plain, shades)
     save()
 
     levels.new_level(LEVEL) or fail(f"{LEVEL} can't be made")
@@ -374,6 +379,7 @@ def make():
     things.set_editor_property("places", "brook/things.bin")
     things.set_editor_property("water", placed["water"])
     things.set_editor_property("plain_water", plain)
+    things.set_editor_property("shades", shades)
     things.set_editor_property("shapes", {name: shapes[name] for name in about["things"]})
     things.set_editor_property("reach", {name: 100.0 * far for name in about["things"] for start, far in REACH.items() if name.startswith(start)})
     things.set_editor_property("shadowless", [name for name in about["things"] if name.startswith(SHADOWLESS)])
