@@ -1343,6 +1343,8 @@
  "transport.gearbox_2.name": "Steel Shaft Coupling",
  "transport.gearbox_3.description": "Corners and branches for line shafts. The gears inside weigh more than a horse.",
  "transport.gearbox_3.name": "Line Shaft Coupling",
+ "transport.goods_post.description": "Carries a belt on. Put them in a row for a line as long as you like, or end a line on one.",
+ "transport.goods_post.name": "Belt Post",
  "transport.lift_1.description": "A belt that goes straight up. Build your next floor on top.",
  "transport.lift_1.name": "Rope Lift",
  "transport.lift_2.description": "A faster lift, to match a roller belt.",
