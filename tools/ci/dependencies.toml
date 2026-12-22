@@ -20,6 +20,7 @@ ledger = ["base", "protocol"]
 lobby = ["base", "protocol"]
 net = ["base", "protocol"]
 screens = []
+sound = []
 drawing = []
 # The menus read the core and send wishes through it; the rest is for their tests on a real server.
 menus = ["screens", "client-core", "content", "api", "base", "server", "terrain", "net", "save"]
@@ -28,6 +29,8 @@ menus = ["screens", "client-core", "content", "api", "base", "server", "terrain"
 server = ["base", "content", "api", "players", "building", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
 # What a player points at and what a click means. Client side, without an engine.
 hands = ["base", "content", "api"]
+# The one library for engines: both C interfaces in one file.
+client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api"]
 # The client core walks, collides and checks a place to build with the server's own code.
 client-core = ["base", "content", "api", "factory", "players", "building", "animals", "terrain", "protocol", "net", "hands", "screens"]
 
@@ -35,7 +38,7 @@ client-core = ["base", "content", "api", "factory", "players", "building", "anim
 [outside]
 blake3 = ["base"]
 serde = ["content", "screens"]
-serde_json = ["content", "screens", "menus"]
+serde_json = ["content", "screens", "menus", "sound", "client-lib"]
 zstd = ["save"]
 crc32fast = ["save"]
 quinn = ["net"]

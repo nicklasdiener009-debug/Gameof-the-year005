@@ -50,6 +50,10 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Timber Post:** 1 Timber Beam; 400 health
 - **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 350 health
 - **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 350 health
+- **To build, Shingle Roof:** 6 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
+- **To build, Shingle Ridge:** 5 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
+- **To build, Boarded Gable:** 2 Plank, 2 Oak Peg; 300 health
+- **To build, Boarded Half Gable:** 3 Plank, 2 Oak Peg; 300 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -503,6 +507,10 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 - **To pay in 20 minutes:** 5 Draught Kiln, 5 Crucible Furnace, 3 Joiner's Bench, 3 Shaping Bench, 2 Trip Mill (207 kW)
 - **Machine, Windmill:** built from 12 Linen Cloth, 6 Meshed Gear Pair, 20 Dressed Stone, 10 Braced Frame; gives 60 kW (20 to 100 with the wind)
 - **Transport, Sorting Gate:** 2 Meshed Gear Pair, 4 Steel Plate, 1 Bronze Bearing; 1,200 a minute
+- **To build, Tiled Roof:** 8 Glazed Roof Tile, 3 Plank, 2 Timber Beam; 600 health
+- **To build, Tiled Ridge:** 6 Glazed Roof Tile, 2 Plank, 1 Timber Beam; 600 health
+- **To build, Workshop Gable:** 3 Brick, 1 Lime Mortar; 600 health
+- **To build, Workshop Half Gable:** 4 Brick, 1 Lime Mortar; 600 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

@@ -529,12 +529,15 @@ fn random_building_never_overlaps_and_the_grid_misses_nothing() {
     for (i, a) in solid.iter().enumerate() {
         assert!(solid[..i].iter().all(|b| !a.overlaps(b)), "{a:?}");
     }
-    // No line goes through a block, whichever of the two came first.
+    // No line goes through anything solid, whichever of the two came first. Through a doorway
+    // or under a roof it may.
+    // Blocks don't overlap, so what is in the space of one are its own parts.
+    let parts: Vec<(Box3, Vec<Box3>)> = solid.iter().map(|whole| (*whole, boxes(&s.b, whole))).collect();
     for (line, built) in s.b.all() {
         let Shape::Line { from, to, points, .. } = &built.shape else { continue };
         let ends = [from, to].map(|p| s.b.solid(p.entity).unwrap());
-        for b in solid.iter().filter(|b| !ends.contains(b)) {
-            assert!(!goes_through(points, b), "{line:?} {b:?}");
+        for part in parts.iter().filter(|(whole, _)| !ends.contains(whole)).flat_map(|(_, parts)| parts) {
+            assert!(!goes_through(points, part), "{line:?} {part:?}");
         }
     }
     let mut rng = Rng::new(6, "areas");

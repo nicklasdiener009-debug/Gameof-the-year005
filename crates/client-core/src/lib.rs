@@ -30,7 +30,7 @@ mod walker;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
-pub use ff_protocol::{Delivery, Offer, TeamNews};
+pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
 pub use view::{Cart, Me, Note, Other, State, Vehicle};

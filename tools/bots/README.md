@@ -2,6 +2,7 @@
 
     python3 -m pytest .                          fast tests, about half a minute
     python3 -m pytest . --slow                   also plays the first two stages and runs 25 crashing players, seven minutes more
+    python3 -m pytest test_bots.py --long -k three   one bot plays three stages, about twenty minutes
     python3 team.py ../../content/data --bots 4 --stages 2 --crash-hours 0.5
     python3 leavers.py ../../content/data        every command at every moment on four connections
     python3 udp.py ../../content/data            the stand-in server on a real UDP port
@@ -12,7 +13,7 @@ Needs only Python, and pytest for the tests.
 |---|---|
 | `standin.py` | A small stand-in for the game server. It takes the commands of `docs/plan/INTERFACES.md`. It will be thrown away once the real server can take its place. |
 | `client.py` | What a bot sees and does: `view`, `send`, `answers`, `events`. For the real server, write one more class with these four parts on top of the client core. |
-| `brain.py` | A bot that plays stages 1 and 2 from the content data: first by hand, then with lines of machines, belts, pipes and shafts, with a way out for every by-product. |
+| `brain.py` | A bot that plays stages 1 to 3 from the content data: first by hand, then with lines of machines, belts, pipes and shafts, with a way out for every by-product. |
 | `team.py` | Several bots of one team that share the work, drop out at random moments and come back. |
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
@@ -41,6 +42,19 @@ Needs only Python, and pytest for the tests.
   | the same, and all lines end in a yard | 30.9 h | 36.5 h |
 
   The horse saves nearly all of the hours. The yard saves 4 to 7 more hours of walking, but the bot then waits that much longer or more for materials. Not in here: storehouses, splitters, saddlebags, carts, and sites 850 m apart.
+
+- Stage 3 (2026-12-22, one bot with a horse, `team.py --bots 1 --stages 3 --habits horse,kit`): all 15 unlocks after 64 hours of game time, the great delivery after 145, in one unbroken game. Stages 1 and 2 are 26 of those. The content plans 18 hours for stage 3. More than half of the time goes into building lines for the delivery, by one pair of hands:
+
+  | Line | Machines | Lines built | Hours to build one |
+  |---|---|---|---|
+  | `scribes_library` | 296 | 2 | 25 |
+  | `ring_of_pumps` | 97 | 3 | 5 |
+  | `rose_window` | 59 | 3 | 3 |
+  | `printed_book` | 100 | 1 | 6 |
+
+  At the end 11,464 things stood there, belts and shafts among them. A team would share this work; that is not measured yet. Five things stopped the bot on the way: a recipe that only unpacks what was packed, by-products that filled their chest until the line stood still, prices larger than a bag, no water left for a third library, and ore places that were booked by only looking for room. The game takes about twenty minutes to compute.
+
+- The same game after the great delivery of stage 3 was halved and its unlocks got a third cheaper, with the 30% that a player alone delivers (`team_delivery_pct_1`): stage 1 after 5.5 hours, stage 2 after 18.1, all unlocks of stage 3 after 52.8, the end after 91.0. So stage 3 takes 73 hours instead of 120: 35 for the unlocks and 38 for the delivery. One library line still takes 24 hours to build, for only 42 libraries, and that is nearly two thirds of the delivery. `team.py` gives every team its share now; `--full` turns that off.
 
 ## On the real server (2026-12-22)
 
