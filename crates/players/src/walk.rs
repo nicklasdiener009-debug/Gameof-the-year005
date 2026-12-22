@@ -213,7 +213,16 @@ enum Climb {
 
 /// The ladder in front of a body at `p`, and what its input means there. `None`: it walks or
 /// falls as anywhere else.
-fn ladder(near: &Near, solids: &dyn Solids, p: Pos, input: &Input, wish: (i64, i64), standing: bool) -> Option<Climb> {
+fn ladder(
+    near: &Near,
+    solids: &dyn Solids,
+    p: Pos,
+    input: &Input,
+    wish: (i64, i64),
+    still: Option<bool>,
+) -> Option<Climb> {
+    // `still`: in the air without any speed, as only somebody who holds on is.
+    let held = still == Some(true);
     let body = body(p);
     let (mut low, mut high) = (body.low, body.high);
     (low.x, low.z) = (low.x.saturating_sub(GRIP_MM), low.z.saturating_sub(GRIP_MM));
@@ -230,12 +239,12 @@ fn ladder(near: &Near, solids: &dyn Solids, p: Pos, input: &Input, wish: (i64, i
         }
         let (toward, across) = if along_x { (wish.1 * n, wish.0) } else { (wish.0 * n, wish.1) };
         let facing = i64::from(if along_x { cos(input.turn) } else { sin(input.turn) }) * n > 0;
-        climb = if input.forward < 0 && facing && !standing {
+        climb = if input.forward < 0 && facing && held {
             Some(Climb::Down)
         } else if toward > 0 && toward * 2 >= across.abs() {
             Some(Climb::Up)
         } else {
-            (wish == (0, 0) && !standing).then_some(Climb::Hang)
+            (wish == (0, 0) && held).then_some(Climb::Hang)
         };
     });
     // Going down ends on whatever is under the feet.
@@ -269,7 +278,11 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
     }
 
     let (east, north) = wish(input);
-    let climb = if motion.up > 0 { None } else { ladder(&near, solids, p, input, (east, north), standing) };
+    let climb = if motion.up > 0 {
+        None
+    } else {
+        ladder(&near, solids, p, input, (east, north), (!standing).then_some(motion.up == 0))
+    };
     // Down a ladder the back step is no step away from it.
     let (east, north) = if matches!(climb, Some(Climb::Down)) { (0, 0) } else { (east, north) };
     let ((dx, rest_x), (dz, rest_z)) = (whole(motion.x, east), whole(motion.z, north));
@@ -301,16 +314,20 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
 
     let floor = near.floor(p);
     if let Some(climb) = climb {
-        let (dy, rest) = whole(motion.y, match climb {
-            Climb::Up => CLIMB,
-            Climb::Down => -CLIMB,
-            Climb::Hang => 0,
-        });
+        let (dy, rest) = whole(
+            motion.y,
+            match climb {
+                Climb::Up => CLIMB,
+                Climb::Down => -CLIMB,
+                Climb::Hang => 0,
+            },
+        );
         let head = p.y.saturating_add(TALL_MM);
         let ceiling = near.above_or_below(p).map(|b| b.low.y).filter(|y| *y >= head).min();
         let highest = ceiling.map_or(i32::MAX, |y| y - TALL_MM);
         p.y = p.y.saturating_add(dy).clamp(floor, highest.max(floor));
-        (motion.y, motion.up) = (rest, 0);
+        // Down on the floor again nothing is left over, or nobody there could jump.
+        (motion.y, motion.up) = (if p.y == floor { 0 } else { rest }, 0);
     } else if standing && p.y.saturating_sub(floor) <= STAIR_MM {
         p.y = floor;
     } else {

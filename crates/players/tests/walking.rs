@@ -344,6 +344,30 @@ fn up_and_down_a_ladder() {
     assert_eq!(pos.y, 0);
 }
 
+/// Nobody is caught by a ladder they only jump or fall past, and at its foot one can jump.
+#[test]
+fn a_ladder_catches_nobody() {
+    let ladder = Box3 { low: Pos::new(-500, 0, 1000), high: Pos::new(500, 4000, 1200) };
+    let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
+    let input = |forward, jump| Input { right: 0, forward, turn: 0, jump, sprint: false };
+    let mut motion = Motion::default();
+    let mut go = |pos: &mut Pos, forward, jump, steps| {
+        (0..steps).fold(0, |highest, _| {
+            walk(pos, &mut motion, &input(forward, jump), &Slope(0), &built);
+            pos.y.max(highest)
+        })
+    };
+    let mut pos = Pos::new(0, 0, 700);
+    go(&mut pos, 0, true, 1);
+    go(&mut pos, 0, false, 90);
+    assert_eq!(pos.y, 0);
+    // Up, down again in uneven steps, and a jump.
+    go(&mut pos, 127, false, 7);
+    go(&mut pos, -127, false, 30);
+    go(&mut pos, 0, false, 1);
+    assert!(go(&mut pos, 0, true, 60) > 500);
+}
+
 /// Walking along the front of a ladder is walking.
 #[test]
 fn past_a_ladder() {
