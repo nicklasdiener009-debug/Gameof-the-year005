@@ -324,8 +324,8 @@ for kind,l in (("items",list(items.values())),("recipes",recipes),("machines",ma
         if kind=="recipes": 
             put(kind,f"stage_{n}",[e for e in sub if not e.get("alternate")]); put(kind,f"stage_{n}_alternates",[e for e in sub if e.get("alternate")])
         else: put(kind,f"stage_{n}",sub)
-# The colours of weapons. What they do to a fight is small on purpose: royal against worn wins about three in four.
-for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("forged","Forged","#4f9a4a",105,96),("fine","Fine","#3a7bd5",110,92),("masterwork","Masterwork","#8b4fc4",115,88),("royal","Royal","#e0a526",120,85)),1):
+# The colours of weapons. What they do to a fight is small on purpose: one colour higher wins 56 to 59%, royal against worn 69%.
+for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("forged","Forged","#4f9a4a",104,97),("fine","Fine","#3a7bd5",108,94),("masterwork","Masterwork","#8b4fc4",112,91),("royal","Royal","#e0a526",116,88)),1):
     rarities.append({"id":i,"name":nm,"order":n,"color":col})
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
