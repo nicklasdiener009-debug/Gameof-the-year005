@@ -463,15 +463,15 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in 34..40 {
-        let (more, sum) = check(seed, 30_000);
+    for seed in 34..46 {
+        let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
         if done.len() == 20 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }
-    panic!("in 6 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 12 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]

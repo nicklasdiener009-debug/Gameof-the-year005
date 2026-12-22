@@ -1,9 +1,7 @@
 //! Horse carts on a real server: their team sees them drive smoothly, strangers see only
 //! what is near, and they go on bringing goods while everybody is away.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_net::relay::{Relay, AWFUL};
 use std::time::Duration;
