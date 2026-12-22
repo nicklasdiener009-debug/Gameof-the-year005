@@ -114,6 +114,7 @@ mod tests {
             (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
             (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
             (PlayerCommand::UseHomingStone {}, &[19]),
+            (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -168,7 +169,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 34), (36, 38)]);
+        tags_with::<PlayerCommand>(18, &[(19, 38)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -329,8 +330,10 @@ mod tests {
                 },
                 &[14, 172, 2, 1, 3, 2, 2, 7],
             ),
+            (SiteChange::Upgrade { entity }, &[15, 172, 2]),
+            (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
         ]);
-        tags::<SiteChange>(14);
+        tags::<SiteChange>(16);
         tags::<Filter>(5);
     }
 

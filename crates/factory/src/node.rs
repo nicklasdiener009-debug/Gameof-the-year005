@@ -7,7 +7,7 @@ use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, MachineId, MachineKind, RecipeId, TransportId};
+use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, TransportId};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
@@ -32,10 +32,37 @@ impl Default for Kind {
     }
 }
 
+/// How far a machine has been improved.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Grade {
+    /// 0 for the plain machine, else a place in `Machine::tiers` plus 1.
+    pub tier: u8,
+    /// The key part of this tier is in. Those of the tiers before are built in for good.
+    pub part: bool,
+}
+
+impl Grade {
+    /// The key part that this tier asks for.
+    pub fn key_part(self, m: &Machine) -> Option<ItemId> {
+        m.tiers.get(usize::from(self.tier).checked_sub(1)?)?.key_part
+    }
+    pub fn is_missing(self, m: &Machine) -> bool {
+        !self.part && self.key_part(m).is_some()
+    }
+    /// Speed and power in percent of the plain machine. Without its key part it is as fast as
+    /// the tier before.
+    pub fn percent(self, m: &Machine) -> (u32, u32) {
+        let like = usize::from(self.tier) - usize::from(self.is_missing(m));
+        like.checked_sub(1).and_then(|i| m.tiers.get(i)).map_or((100, 100), |t| (t.speed_pct, t.power_pct))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Node {
     pub entity: EntityId,
     pub kind: Kind,
+    /// Of a machine.
+    pub grade: Grade,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -89,9 +116,10 @@ impl Part {
         Self { item, liquid, per, have: 0, taken: 0, limit }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
-    pub fn lasting(mut self, ticks_per_run: u64) -> Self {
+    /// A run takes `work`, and a tick does `pace` of it.
+    pub fn lasting(mut self, work: u64, pace: u64) -> Self {
         if self.liquid {
-            let runs = (2 * TICKS_PER_SECOND).div_ceil(ticks_per_run.max(1)) + 1;
+            let runs = (2 * TICKS_PER_SECOND * pace).div_ceil(work.max(1)) + 1;
             self.limit = self.limit.max(self.per.saturating_mul(u32::try_from(runs).unwrap_or(u32::MAX)));
         }
         self
@@ -153,9 +181,11 @@ pub struct Works {
     pub inputs: Vec<Part>,
     pub outputs: Vec<Part>,
     /// Work of one run; 0 when there is nothing to do. At full power and the speed of 100%
-    /// a tick does 10,000 times `rate`.
+    /// a tick of the plain machine does a million times `rate`.
     pub work: u64,
     pub rate: u64,
+    /// How fast its tier is, in percent of the plain machine.
+    pub gain: u32,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -201,6 +231,8 @@ pub fn balance(content: &Content, name: &str) -> Option<u32> {
 #[derive(Clone)]
 pub struct Engine {
     pub watts: u32,
+    /// How fast its tier burns fuel, in percent of the plain machine.
+    pub burns: u32,
     /// Runs on water or wind.
     pub free: bool,
     /// In rising order of items, with the ticks one of each burns.
@@ -315,6 +347,21 @@ impl Floor {
 }
 
 impl Node {
+    /// Makes speed and power fit to the grade. `repace` has to follow.
+    pub fn fit(&mut self, content: &Content) {
+        let Kind::Machine(id) = self.kind else { return };
+        let Some(m) = content.machine(id) else { return };
+        match &mut self.what {
+            What::Works(w) => w.fit(content, m, self.grade),
+            // One that can't do its work any more has nothing to burn.
+            What::Engine(e) if e.free || !e.fuels.is_empty() => {
+                let (speed, power) = self.grade.percent(m);
+                (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+            }
+            _ => {}
+        }
+    }
+
     /// Does everything it can at this tick and gives back when it could do more. Two nodes
     /// that act at the same tick can't notice each other: an item put on a belt can be
     /// taken a tick later at the earliest, and an item taken off makes room at the other
@@ -331,7 +378,20 @@ impl Node {
     }
 }
 
+/// Rounded up.
+fn percent(of: u32, pct: u32) -> u32 {
+    (u64::from(of) * u64::from(pct)).div_ceil(100).min(u64::from(u32::MAX)) as u32
+}
+
 impl Works {
+    /// See `Node::fit`.
+    pub fn fit(&mut self, content: &Content, m: &Machine, grade: Grade) {
+        let (speed, power) = grade.percent(m);
+        let recipe = self.recipe.and_then(|r| content.recipe(r));
+        self.gain = speed;
+        self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
+        self.set_speed(&m.speed_curve, self.speed);
+    }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
     pub fn set_speed(&mut self, curve: &[(u32, u32)], speed: u8) {
@@ -433,24 +493,30 @@ impl Engine {
 
     fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
+        // What the last piece lacked to the end of its last tick comes from the next ones.
+        let mut lacked = 0;
         if self.burning.is_some() && self.run.done <= now {
+            lacked = self.run.overshoot(now);
             self.burning = None;
         }
-        if self.burning.is_none() && self.run.pace > 0 {
-            if let Some(i) = self.ready() {
-                let (p, ticks) = &mut self.fuels[i];
-                for (need, per_min) in &mut self.needs {
-                    let n = needed(*per_min, *ticks);
-                    need.have -= n;
-                    let f = floor.flow(need.item);
-                    f.used = f.used.saturating_add(n.into());
-                }
-                p.have -= 1;
-                let f = floor.flow(p.item);
-                f.burnt = f.burnt.saturating_add(1);
-                self.run.start(now, u64::from(*ticks));
+        while self.burning.is_none() && self.run.pace > 0 {
+            let Some(i) = self.ready() else { break };
+            let (p, ticks) = &mut self.fuels[i];
+            for (need, per_min) in &mut self.needs {
+                let n = needed(*per_min, *ticks);
+                need.have -= n;
+                let f = floor.flow(need.item);
+                f.used = f.used.saturating_add(n.into());
+            }
+            p.have -= 1;
+            let f = floor.flow(p.item);
+            f.burnt = f.burnt.saturating_add(1);
+            let heat = u64::from(*ticks) * 100;
+            if heat > lacked {
+                self.run.start(now, heat - lacked);
                 self.burning = Some(i as u8);
             }
+            lacked = lacked.saturating_sub(heat);
         }
         let fuels = &mut self.fuels;
         floor.collect(ins, |item| match fuels.iter_mut().find(|(p, _)| p.item == item) {

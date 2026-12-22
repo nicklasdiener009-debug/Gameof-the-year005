@@ -82,6 +82,8 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
+        20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
+        20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
         20 => PlayerCommand::Dismount {},
         21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         22 => PlayerCommand::Fight {
@@ -242,7 +244,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
         }
     }
 
-    match rng.below(24) {
+    match rng.below(25) {
         0 => {
             let mut axis = || Axis::new(rng.below(256) as u8 as i8);
             let (right, forward) = (axis(), axis());
@@ -338,6 +340,22 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
             };
             Some(PlayerCommand::SetFilter { entity, port: 1 + rng.below(3) as u8, filter })
         }
+        23 => {
+            // A better tier, or the key part that one is still waiting for.
+            let views = near(6000).into_iter().filter_map(|e| w.factory().view(c, e).map(|v| (e, v)));
+            let better: Vec<_> = views.filter(|(_, v)| v.part_missing || v.tier < v.tiers).collect();
+            let waiting: Vec<_> = better.iter().filter(|(_, v)| v.part_missing).cloned().collect();
+            let (entity, view) = pick(rng, &waiting).or_else(|| pick(rng, &better)).cloned()?;
+            if let Some(item) = view.key_part.filter(|_| view.part_missing) {
+                let wish = PlayerCommand::PlacePart { machine: entity, item };
+                return if me.bag.count(item) == 0 { conjure(item) } else { Some(wish) };
+            }
+            let cost = &w.factory().next_tier(c, entity)?.build_cost;
+            match cost.iter().find(|(i, n)| me.bag.count(*i) < *n) {
+                Some((item, _)) => conjure(*item),
+                None => Some(PlayerCommand::Upgrade { entity }),
+            }
+        }
         18 if rng.below(3) == 0 => {
             Some(PlayerCommand::SetSpeed { entity: *pick(rng, &near(6000))?, speed: 1 + rng.below(100) as u8 })
         }
@@ -419,9 +437,17 @@ struct Played {
     end: World,
 }
 
+/// Where every machine can become better from the start.
+fn early_tiers() -> Content {
+    let mut c = easy_content(false);
+    let first = (0..c.stages.len()).min_by_key(|s| c.stages[*s].order).unwrap();
+    c.machines.iter_mut().flat_map(|m| &mut m.tiers).for_each(|t| t.stage = StageId(first as u16));
+    c
+}
+
 fn play(seed: u64, commands: usize) -> Played {
     let mut rng = Rng::new(seed, "players");
-    let mut w = world(easy_content(false));
+    let mut w = world(early_tiers());
     let mut mirror = Mirror::new(&w);
     let mut p = Played {
         log: vec![],
@@ -481,7 +507,7 @@ fn play(seed: u64, commands: usize) -> Played {
 
 /// Does the same again. Saves and loads now and then when asked to.
 fn again(p: &Played, saves: Option<u64>) -> World {
-    let mut w = world(easy_content(false));
+    let mut w = world(early_tiers());
     let mut rng = saves.map(|seed| Rng::new(seed, "saves"));
     for (n, (step, command, answer)) in p.log.iter().enumerate() {
         loop {
@@ -537,7 +563,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 27 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 29 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

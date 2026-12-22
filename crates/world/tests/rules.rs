@@ -270,6 +270,53 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+/// A better machine: paid from the bag, its key part put in by hand, and all of it comes
+/// back when the machine goes.
+#[test]
+fn a_machine_gets_better() {
+    let mut c = easy_content(true);
+    let bench = c.find_machine("shaping_bench").unwrap();
+    let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+    c.machines[usize::from(bench.0)].tiers[0].stage = StageId(first as u16);
+    let part = c.item(tiers_part(&c, bench)).unwrap().id.clone();
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let bag = |g: &Game| ["steel_frame", "iron_strap", "brick_panel", &part].map(|i| g.has(i));
+    let before = bag(&g);
+    let item = g.item(&part);
+    let put = PlayerCommand::PlacePart { machine, item };
+    assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}));
+
+    g.act(PlayerCommand::Upgrade { entity: machine });
+    let paid = |i: usize| before[i] - [2, 20, 10, 0][i];
+    assert_eq!(bag(&g), std::array::from_fn(paid));
+    let view = |g: &Game| g.w.factory().view(g.w.content(), machine).unwrap();
+    assert_eq!((view(&g).tier, view(&g).part_missing), (1, true));
+    // One after the other, and only the right part.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotEnoughItems {}));
+    let wrong = PlayerCommand::PlacePart { machine, item: g.item("plank") };
+    assert_eq!(g.attempt(wrong), Err(Refusal::NotPossibleHere {}));
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, put.clone()).is_err());
+    g.act(put.clone());
+    assert_eq!(bag(&g)[3], before[3] - 1);
+    assert!(!view(&g).part_missing);
+    assert!(g.attempt(put).is_err());
+    // The next tier belongs to a later stage.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotUnlocked {}));
+    g.assert_balanced();
+
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+fn tiers_part(c: &Content, machine: MachineId) -> ItemId {
+    c.machine(machine).unwrap().tiers[0].key_part.unwrap()
+}
+
 #[test]
 fn the_market_sells_and_buys() {
     // Only later stages may buy, so deliver up to there first.

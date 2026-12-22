@@ -180,6 +180,33 @@ int main(int argc, char **argv) {
         w.size = offsetof(FfWish, items);
         CHECK(ff_send(c, &w) != 0);
         w.size = sizeof w;
+        /* A machine gets better: first the tier, then its key part. */
+        w.what = FF_PLACE;
+        w.list = FF_MACHINE;
+        w.id = ff_find(c, FF_MACHINE, "hearth");
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.x += 5000;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        CHECK(wish(c, &w, 1));
+        w.entity = newest;
+        set = ff_settings(c, w.entity);
+        CHECK(set->tier == 0 && set->tiers > 1 && set->key_part == -1 && set->part_missing == 0);
+        uint32_t plain = set->watts;
+        w.what = FF_UPGRADE;
+        FfStack price[8];
+        size_t count = 0;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count > 0 && price[0].amount > 0);
+        CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_ENOUGH_ITEMS); /* the part first */
+        set = ff_settings(c, w.entity);
+        CHECK(set->tier == 1 && set->key_part >= 0 && set->part_missing == 1 && set->watts == plain);
+        w.what = FF_PLACE_PART;
+        w.id = set->key_part;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count == 1 && price[0].item == w.id);
+        CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_POSSIBLE_HERE);
+        set = ff_settings(c, w.entity);
+        CHECK(set->part_missing == 0 && set->watts > plain);
         /* A chest has no speed, and nothing there can be broken. */
         CHECK(ff_settings(c, ends[0])->exit_count == 0 && ff_settings(c, 9999) == NULL);
         w.what = FF_SET_SPEED;

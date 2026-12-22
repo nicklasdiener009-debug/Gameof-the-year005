@@ -200,7 +200,7 @@ impl Site {
                     _ if e.free || e.run.pace > 0 => State::Runs,
                     _ => State::Rests,
                 };
-                let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1));
+                let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1) * 100);
                 MachineLook { state, progress: all.and_then(|all| share(e.run.left(now), all)), ..look }
             }
             What::Junction(j) if !j.filters.is_empty() => {
@@ -254,7 +254,15 @@ impl Site {
             What::Junction(j) => exits_of(content, node.kind).zip(j.filters.iter().cloned()).collect(),
             _ => vec![],
         };
+        let machine = match node.kind {
+            Kind::Machine(id) => content.machine(id),
+            Kind::Junction(_) => None,
+        };
         Some(View {
+            tier: node.grade.tier,
+            tiers: machine.map_or(0, |m| m.tiers.len().min(255) as u8),
+            key_part: machine.and_then(|m| node.grade.key_part(m)),
+            part_missing: machine.is_some_and(|m| node.grade.is_missing(m)),
             recipe,
             on: node.on,
             state,
