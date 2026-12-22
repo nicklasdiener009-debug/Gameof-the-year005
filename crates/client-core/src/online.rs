@@ -3,16 +3,18 @@
 
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Note, Other, State, View};
-use crate::walker::{fade, offset, Walker};
-use ff_api::{EntityId, PlayerCommand, PlayerId, SiteId, TeamId};
+use crate::view::{Note, Other, State, Vehicle, View};
+use crate::walker::{fade, offset, Riding, Walker};
+use ff_animals::{Gait, Rules};
+use ff_api::{EntityId, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash, STEPS_PER_TICK};
 use ff_building::{Built, Shape};
 use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fingerprint, Limits, Reason};
 use ff_players::Motion;
 use ff_protocol::{
-    Answer, Answered, Body, ClientMessage, Move, Opening, OwnBody, Placed, Reply, ServerMessage, Token, LAST_MOVES,
+    Answer, Answered, Body, ClientMessage, Mount, MountPlace, Move, Opening, OwnBody, Placed, Reply, ServerMessage,
+    Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::SocketAddr;
@@ -73,16 +75,78 @@ struct Ahead {
     input: Move,
     pos: Pos,
     motion: Motion,
+    ride: Option<(EntityId, Gait)>,
 }
 
-/// Somebody else: where they were, and how they are drawn.
-#[derive(Default)]
-struct Seen {
-    places: VecDeque<(u64, Body)>,
+/// Something that others move.
+trait Moves {
+    fn at(&self) -> (Pos, u16);
+}
+
+impl Moves for Body {
+    fn at(&self) -> (Pos, u16) {
+        (self.pos, self.turn)
+    }
+}
+
+impl Moves for MountPlace {
+    fn at(&self) -> (Pos, u16) {
+        (self.pos, self.heading)
+    }
+}
+
+/// A body, horse or cart: where it was, and how it is drawn.
+struct Seen<T> {
+    places: VecDeque<(u64, T)>,
     /// Drawn last at the last place that was known, because news were missing.
     stuck: bool,
     drawn: [f64; 3],
     offset: [f64; 3],
+}
+
+/// Where to draw something.
+struct Drawn<T> {
+    feet: [f64; 3],
+    turn: u16,
+    /// The nearer of the two places it is between.
+    is: T,
+}
+
+impl<T: Moves + Copy> Seen<T> {
+    fn new() -> Self {
+        Self { places: VecDeque::new(), stuck: false, drawn: [0.0; 3], offset: [0.0; 3] }
+    }
+
+    fn heard(&mut self, step: u64, place: T) {
+        if self.places.back().is_none_or(|(at, _)| *at < step) {
+            self.places.push_back((step, place));
+            if self.places.len() > MOST_PLACES {
+                self.places.pop_front();
+            }
+        }
+    }
+
+    /// Brings it to the moment `now`, `microseconds` after the last one.
+    fn show(&mut self, now: f64, microseconds: u64) -> Option<Drawn<T>> {
+        while self.places.len() > 2 && self.places[1].0 as f64 <= now {
+            self.places.pop_front();
+        }
+        let mut new = between(&self.places, now)?;
+        fade(&mut self.offset, microseconds);
+        if self.stuck {
+            self.offset = offset(self.drawn, new.feet);
+        }
+        self.stuck = self.places.back().is_some_and(|(at, _)| *at as f64 <= now);
+        new.feet.iter_mut().zip(self.offset).for_each(|(f, o)| *f += o);
+        self.drawn = new.feet;
+        Some(new)
+    }
+}
+
+/// A horse or hand cart in sight.
+struct Known {
+    what: Mount,
+    seen: Seen<MountPlace>,
 }
 
 pub struct Online {
@@ -103,7 +167,9 @@ pub struct Online {
     next_move: u32,
     ahead: VecDeque<Ahead>,
     times: Times,
-    others: BTreeMap<PlayerId, Seen>,
+    others: BTreeMap<PlayerId, Seen<Body>>,
+    vehicles: BTreeMap<EntityId, Known>,
+    rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
     /// After coming back: what we knew before and haven't heard of again.
@@ -133,6 +199,8 @@ impl Online {
             ahead: VecDeque::new(),
             times: Times::default(),
             others: BTreeMap::new(),
+            vehicles: BTreeMap::new(),
+            rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
             old: BTreeSet::new(),
@@ -262,6 +330,23 @@ impl Online {
                     self.bodies(view, step, your_move, &you, list);
                 }
             }
+            ServerMessage::Mounts { step, list, gone } => {
+                gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
+                for what in list {
+                    let (entity, place) = (what.place.entity, what.place);
+                    let known = self.vehicles.entry(entity);
+                    let known = known.or_insert_with(|| Known { what: what.clone(), seen: Seen::new() });
+                    known.what = what;
+                    known.seen.heard(step, place);
+                }
+            }
+            ServerMessage::Rides { step, list } => {
+                for place in list {
+                    if let Some(known) = self.vehicles.get_mut(&place.entity) {
+                        known.seen.heard(step, place);
+                    }
+                }
+            }
             ServerMessage::SiteSnapshot { site, tick, part, parts, bytes } => {
                 let mirror = self.mirrors.entry(site).or_insert_with(|| Mirror::new(site));
                 let good = mirror.part(&view.content, tick, part, parts, bytes);
@@ -297,6 +382,7 @@ impl Online {
         self.ahead.clear();
         self.times.start(step);
         self.others.clear();
+        self.vehicles.clear();
         self.asked.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
     }
@@ -337,36 +423,38 @@ impl Online {
             self.correct(view, your_move, you);
         }
         for body in list {
-            let places = &mut self.others.entry(body.player).or_default().places;
-            if places.back().is_none_or(|(at, _)| *at < step) {
-                places.push_back((step, body));
-                if places.len() > MOST_PLACES {
-                    places.pop_front();
-                }
-            }
+            self.others.entry(body.player).or_insert_with(Seen::new).heard(step, body);
         }
     }
 
     /// The server's word on where we are. Usually that is where we thought we were then.
     fn correct(&mut self, view: &mut View, your_move: u32, you: &OwnBody) {
         let motion = Motion { x: you.rest.0, y: you.rest.1, z: you.rest.2, up: you.up };
+        let ride = you.ride.map(|r| {
+            let (x, y, z) = r.rest;
+            (r.entity, Gait { heading: r.heading, speed: r.speed, x, y, z, up: r.up })
+        });
         let mut then = None;
         while let Some(a) = self.ahead.pop_front_if(|a| a.input.number <= your_move) {
-            then = Some((a.input.number, a.pos, a.motion));
+            then = Some((a.input.number, a.pos, a.motion, a.ride));
         }
-        if then == Some((your_move, you.pos, motion)) {
+        if then == Some((your_move, you.pos, motion, ride)) {
             return;
         }
         // Walk again from there what the server hasn't seen yet.
         let mut again = Walker::at(you.pos);
         again.motion = motion;
+        again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
+            let limits = self.rules.limits(&view.content, r.kind);
+            Riding { entity, gait, limits }
+        });
         for a in &mut self.ahead {
             let ff_api::PlayerCommand::Move { right, forward, turn, jump, sprint } = a.input.command() else {
                 continue;
             };
             again.input = ff_players::Input { right, forward, turn, jump, sprint };
             again.step(&*view.land, &view.building);
-            (a.pos, a.motion) = (again.pos, again.motion);
+            (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
     }
@@ -390,7 +478,8 @@ impl Online {
                 sprint: used.sprint,
             };
             self.next_move += 1;
-            self.ahead.push_back(Ahead { input, pos: walker.pos, motion: walker.motion });
+            let ride = walker.riding.map(|r| (r.entity, r.gait));
+            self.ahead.push_back(Ahead { input, pos: walker.pos, motion: walker.motion, ride });
             if self.ahead.len() > MOST_MOVES {
                 self.ahead.pop_front();
             }
@@ -438,34 +527,43 @@ impl Online {
         self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at + 60 > last));
         view.others.clear();
         for seen in self.others.values_mut() {
-            while seen.places.len() > 2 && seen.places[1].0 as f64 <= now {
-                seen.places.pop_front();
-            }
-            let Some(mut other) = between(&seen.places, now) else { continue };
-            fade(&mut seen.offset, microseconds);
-            if seen.stuck {
-                seen.offset = offset(seen.drawn, other.feet);
-            }
-            seen.stuck = seen.places.back().is_some_and(|(at, _)| *at as f64 <= now);
-            other.feet.iter_mut().zip(seen.offset).for_each(|(f, o)| *f += o);
-            seen.drawn = other.feet;
-            view.others.push(other);
+            let Some(d) = seen.show(now, microseconds) else { continue };
+            view.others.push(Other { player: d.is.player, feet: d.feet, turn: d.turn, moving: d.is.moving });
+        }
+        view.vehicles.clear();
+        for Known { what, seen } in self.vehicles.values_mut() {
+            let Some(d) = seen.show(now, microseconds) else { continue };
+            let luggage = what.luggage.iter().flatten().map(|&(item, amount)| Stack { item, amount });
+            view.add_vehicle(Vehicle {
+                entity: d.is.entity,
+                kind: what.kind,
+                team: what.team,
+                feet: d.feet,
+                pos: d.is.pos,
+                heading: d.turn,
+                speed: d.is.speed.into(),
+                rider: d.is.rider,
+                rider_away: d.is.rider_away,
+                health_pct: d.is.health_pct,
+                down: d.is.down,
+                luggage: what.luggage.is_some().then(|| luggage.collect()),
+            });
         }
     }
 }
 
-/// A body at a moment between two known places.
-fn between(places: &VecDeque<(u64, Body)>, now: f64) -> Option<Other> {
+/// Something at a moment between two known places.
+fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Drawn<T>> {
     let (from, a) = places.front()?;
     let (to, b) = places.get(1).unwrap_or(&places[0]);
     let part = if to > from { ((now - *from as f64) / (to - from) as f64).clamp(0.0, 1.0) } else { 0.0 };
+    let ((from, turn), (to, last)) = (a.at(), b.at());
     let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
     // The short way round.
-    let turned = f64::from(b.turn.wrapping_sub(a.turn) as i16) * part;
-    Some(Other {
-        player: a.player,
-        feet: [mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z)],
-        turn: a.turn.wrapping_add(turned as i16 as u16),
-        moving: if part < 0.5 { a.moving } else { b.moving },
+    let turned = f64::from(last.wrapping_sub(turn) as i16) * part;
+    Some(Drawn {
+        feet: [mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)],
+        turn: turn.wrapping_add(turned as i16 as u16),
+        is: if part < 0.5 { *a } else { *b },
     })
 }

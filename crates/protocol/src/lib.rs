@@ -19,11 +19,13 @@ pub use client::{ClientMessage, Move, Token, LAST_MOVES, MOST_COMMANDS};
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use opening::{NotOurs, Opening, Reply};
-pub use server::{Answer, Answered, Blob, Body, Moving, OwnBody, Placed, ServerMessage, Shape, MOST_SLOTS};
+pub use server::{
+    Answer, Answered, Blob, Body, Mount, MountPlace, Moving, OwnBody, Placed, Ride, ServerMessage, Shape, MOST_SLOTS,
+};
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 1;
+pub const PROTOCOL: u16 = 2;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME: usize = 64;

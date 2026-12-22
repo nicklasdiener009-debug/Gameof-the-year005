@@ -18,7 +18,7 @@ use ff_content::{Content, ItemId, TransportId, TransportKind};
 use std::collections::BTreeMap;
 
 /// How near a player has to be to the middle of what they want to ride or push.
-const HOLD_REACH_MM: u64 = 3000;
+pub const HOLD_REACH_MM: u64 = 3000;
 /// How far beside it a player gets off.
 const BESIDE_MM: i32 = 1100;
 /// A resting body looks this often, in steps, whether the ground is still there.
@@ -59,6 +59,11 @@ pub struct Animals {
     all: BTreeMap<EntityId, Mount>,
 }
 
+/// Is there room for one at this place? Others of its kind don't count.
+pub fn fits(pos: Pos, ground: &dyn Ground, solids: &dyn Solids) -> bool {
+    gait::fits(pos, ground, solids)
+}
+
 /// Can this be ridden or pushed by a player?
 pub fn is_mount(content: &Content, kind: TransportId) -> bool {
     content.transport(kind).is_some_and(|t| matches!(t.kind, TransportKind::Mount | TransportKind::HandCart))
@@ -69,12 +74,27 @@ impl Animals {
         Self { rules, all: BTreeMap::new() }
     }
 
+    /// For a client, which works out the steps of its own one ahead of the server.
+    pub fn limits(&self, content: &Content, kind: TransportId) -> Limits {
+        self.rules.limits(content, kind)
+    }
+
     pub fn get(&self, entity: EntityId) -> Option<&Mount> {
         self.all.get(&entity)
     }
 
     pub fn all(&self) -> impl Iterator<Item = (EntityId, &Mount)> {
         self.all.iter().map(|(id, m)| (*id, m))
+    }
+
+    /// 100 for a hand cart, which can't be hurt.
+    pub fn health_pct(&self, content: &Content, entity: EntityId) -> u8 {
+        let Some(mount) = self.all.get(&entity) else { return 0 };
+        match self.rules.of(content, mount.kind).health {
+            0 => 100,
+            // Rounded up: 0 only when nothing is left.
+            most => (u64::from(mount.health) * 100).div_ceil(u64::from(most)).min(100) as u8,
+        }
     }
 
     /// What this player rides or pushes.

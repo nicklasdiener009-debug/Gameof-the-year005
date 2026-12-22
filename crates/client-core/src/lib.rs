@@ -19,7 +19,7 @@ mod walker;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, View as MachineView};
-pub use view::{Me, Note, Other, State};
+pub use view::{Me, Note, Other, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -134,6 +134,11 @@ impl Client {
     /// The other bodies in sight, a moment ago, so that they move smoothly.
     pub fn others(&self) -> &[Other] {
         &self.view.others
+    }
+
+    /// Horses and hand carts in sight. The one the player rides is where the player is.
+    pub fn vehicles(&self) -> &[Vehicle] {
+        &self.view.vehicles
     }
 
     /// The own bag, slot by slot.

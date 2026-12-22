@@ -6,7 +6,7 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, Unlock, UnlockId};
+use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
 use ff_protocol::Moving;
 use ff_terrain::Map;
 use std::collections::BTreeSet;
@@ -67,6 +67,32 @@ pub struct Me {
     pub on_ground: bool,
     /// 1/65536 of a turn, clockwise from north.
     pub turn: u16,
+    /// What the player rides or pushes. It is where the player is.
+    pub riding: Option<EntityId>,
+}
+
+/// A horse or a hand cart.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Vehicle {
+    pub entity: EntityId,
+    pub kind: TransportId,
+    pub team: TeamId,
+    /// Where to draw its feet or wheels right now, in millimetres.
+    pub feet: [f64; 3],
+    /// In the simulation, as far as we know.
+    pub pos: Pos,
+    /// 1/65536 of a turn, clockwise from north.
+    pub heading: u16,
+    /// Millimetres per second, below 0 when it goes back.
+    pub speed: i32,
+    pub rider: Option<PlayerId>,
+    /// The rider dropped out: a teammate may take it over.
+    pub rider_away: bool,
+    pub health_pct: u8,
+    /// It lies there. Everybody may open it, nobody can ride it.
+    pub down: bool,
+    /// `None` when it isn't ours to look into.
+    pub luggage: Option<Vec<Stack>>,
 }
 
 /// Somebody else's body.
@@ -86,6 +112,8 @@ pub struct View {
     pub team: TeamId,
     pub walker: Walker,
     pub others: Vec<Other>,
+    /// All in sight, the own one included.
+    pub vehicles: Vec<Vehicle>,
     pub building: Building,
     pub slots: Vec<Option<Stack>>,
     /// What the team has unlocked. `None` on the made-up land: everything.
@@ -103,6 +131,7 @@ impl View {
             team: TeamId(0),
             walker: Walker::default(),
             others: vec![],
+            vehicles: vec![],
             building: Building::new(),
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
@@ -118,8 +147,12 @@ impl View {
             feet: w.feet(),
             pos: w.pos,
             speed: Pos::new(speed(w.before.x, w.pos.x), speed(w.before.y, w.pos.y), speed(w.before.z, w.pos.z)),
-            on_ground: w.motion.up == 0 && w.motion.y == 0,
+            on_ground: match &w.riding {
+                Some(r) => r.gait.up == 0 && r.gait.y == 0,
+                None => w.motion.up == 0 && w.motion.y == 0,
+            },
             turn: w.input.turn,
+            riding: w.riding.map(|r| r.entity),
         }
     }
 
@@ -168,6 +201,7 @@ impl View {
         let size = match *kind {
             BuildKind::Machine { id } => c.machine(id).map(|m| m.size),
             BuildKind::Junction { id } => c.transport(id).map(|t| t.size),
+            BuildKind::Vehicle { .. } => return Err(Refusal::NotPossibleHere {}),
             BuildKind::Structure { id } => c.structure(id).map(|s| s.size),
         };
         size.ok_or(Refusal::NoSuchThing {})
@@ -184,12 +218,13 @@ impl View {
                 }
                 self.may(|u| match kind {
                     BuildKind::Machine { id } => u.machines.contains(id),
-                    BuildKind::Junction { id } => u.transports.contains(id),
+                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => u.transports.contains(id),
                     BuildKind::Structure { id } => u.structures.contains(id),
                 })?;
                 let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
                 let mut bodies: Vec<Box3> = self.others.iter().map(|o| ff_players::body(feet(o))).collect();
                 bodies.push(ff_players::body(self.walker.pos));
+                bodies.extend(self.vehicles.iter().map(|v| ff_animals::body(v.pos)));
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, *turn)?;
                 self.deposit(kind, &space)?;
@@ -212,6 +247,77 @@ impl View {
             }
             _ => Err(Refusal::Invalid {}),
         }
+    }
+
+    /// The own one is already where the player is.
+    pub fn add_vehicle(&mut self, mut v: Vehicle) {
+        match &self.walker.riding {
+            Some(r) if r.entity == v.entity => {
+                (v.feet, v.pos, v.rider) = (self.walker.feet(), self.walker.pos, self.player);
+                (v.heading, v.speed, v.rider_away) = (r.gait.heading, r.gait.mm_per_s(), false);
+            }
+            // Got off a moment ago.
+            _ if v.rider == self.player => v.rider = None,
+            _ => {}
+        }
+        self.vehicles.push(v);
+    }
+
+    pub fn vehicle(&self, entity: EntityId) -> Option<&Vehicle> {
+        self.vehicles.iter().find(|v| v.entity == entity)
+    }
+
+    /// Whether a horse or hand cart can be put here, and what it costs.
+    fn new_vehicle(&self, kind: TransportId, pos: Pos) -> Result<Amounts, Refusal> {
+        let known = self.content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+        if ff_animals::body(pos).distance(self.walker.pos) > BUILD_REACH_MM {
+            return Err(Refusal::TooFar {});
+        }
+        self.may(|u| u.transports.contains(&kind))?;
+        if !ff_animals::is_mount(&self.content, kind) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let space = ff_animals::body(pos);
+        let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
+        if !free || !ff_animals::fits(pos, &*self.land, &self.building) {
+            return Err(Refusal::Blocked {});
+        }
+        Ok(known.build_cost.clone())
+    }
+
+    /// The same for something to do with one that is there. `None` if it is no such thing.
+    fn use_vehicle(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let (entity, reach) = match *command {
+            PlayerCommand::Mount { entity } => (entity, ff_animals::HOLD_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            PlayerCommand::Take { entity, .. } | PlayerCommand::Put { entity, .. } => (entity, HAND_REACH_MM),
+            _ => return None,
+        };
+        let mount = matches!(command, PlayerCommand::Mount { .. });
+        let Some(v) = self.vehicle(entity) else {
+            return mount.then_some(Err(Refusal::NoSuchThing {}));
+        };
+        let hands = matches!(command, PlayerCommand::Take { .. } | PlayerCommand::Put { .. });
+        let me = self.walker.pos;
+        let far = if mount { v.pos.distance(me) } else { ff_animals::body(v.pos).distance(me) };
+        Some(if v.team != self.team && !(hands && v.down) {
+            Err(Refusal::NotYours {})
+        } else if far > reach {
+            Err(Refusal::TooFar {})
+        } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
+            || mount && self.walker.riding.is_some()
+        {
+            Err(Refusal::Busy {})
+        } else {
+            match *command {
+                PlayerCommand::Put { item, amount, .. } => self.hold(item, amount),
+                PlayerCommand::Take { item, amount, .. } => {
+                    let inside = v.luggage.iter().flatten().find(|s| s.item == item).map_or(0, |s| s.amount);
+                    (inside >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
+                }
+                _ => Ok(()),
+            }
+        })
     }
 
     /// Does a line hang on this port already?
@@ -246,7 +352,20 @@ impl View {
     }
 
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        if let Some(answer) = self.use_vehicle(command) {
+            return answer.map(|()| vec![]);
+        }
         match command {
+            PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, .. } => {
+                let cost = self.new_vehicle(*id, *pos)?;
+                cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
+                return Ok(cost);
+            }
+            PlayerCommand::Dismount {} => {
+                return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
+            }
+            // Answered above.
+            PlayerCommand::Mount { .. } => return Err(Refusal::NoSuchThing {}),
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
                 let cost = self.plan(command)?.cost;
                 cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;

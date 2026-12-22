@@ -101,6 +101,22 @@ pub struct FfBody {
 }
 
 #[repr(C)]
+pub struct FfVehicle {
+    entity: u32,
+    team: u32,
+    id: i32,
+    heading: u32,
+    speed: f32,
+    health: u32,
+    down: u32,
+    rider_away: u32,
+    rider: i64,
+    feet: FfPoint,
+    pos: FfPos,
+    reserved: u32,
+}
+
+#[repr(C)]
 pub struct FfBuilt {
     entity: u32,
     team: u32,
@@ -143,6 +159,10 @@ pub struct FfFrame {
     note_count: usize,
     slots: *const FfStack,
     slot_count: usize,
+    vehicles: *const FfVehicle,
+    vehicle_count: usize,
+    riding: u32,
+    reserved: u32,
 }
 
 #[repr(C)]
@@ -172,6 +192,7 @@ pub struct FfClient {
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
+    vehicles: Vec<FfVehicle>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -248,7 +269,7 @@ fn code(why: &Refusal) -> i32 {
     why.to_bytes().first().map_or(BAD_CALL, |b| i32::from(*b))
 }
 
-unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
+unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand> {
     // SAFETY: the caller passes a wish whose first field says how large it is, or null.
     if wish.is_null() || unsafe { (*wish).size } as usize != size_of::<FfWish>() {
         return None;
@@ -272,6 +293,9 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
             let id = id.ok()?;
             let kind = match w.list {
                 3 => BuildKind::Machine { id: MachineId(id) },
+                4 if ff_animals::is_mount(client.content(), TransportId(id)) => {
+                    BuildKind::Vehicle { id: TransportId(id) }
+                }
                 4 => BuildKind::Junction { id: TransportId(id) },
                 5 => BuildKind::Structure { id: StructureId(id) },
                 _ => return None,
@@ -300,6 +324,8 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        30 => PlayerCommand::Mount { entity },
+        31 => PlayerCommand::Dismount {},
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         _ => return None,
     })
@@ -322,6 +348,10 @@ impl FfClient {
             note_count: 0,
             slots: null(),
             slot_count: 0,
+            vehicles: null(),
+            vehicle_count: 0,
+            riding: 0,
+            reserved: 0,
         };
         let mut new = Self {
             client,
@@ -334,6 +364,7 @@ impl FfClient {
             notes: vec![],
             texts: vec![],
             slots: vec![],
+            vehicles: vec![],
             broken: false,
         };
         new.fill();
@@ -361,6 +392,22 @@ impl FfClient {
         let empty = FfStack { item: -1, amount: 0 };
         self.slots = self.client.slots().iter().map(|s| s.as_ref().map_or(empty, stack)).collect();
 
+        let vehicle = |v: &crate::Vehicle| FfVehicle {
+            entity: v.entity.0,
+            team: v.team.0.into(),
+            id: v.kind.0.into(),
+            heading: v.heading.into(),
+            speed: v.speed as f32 / 1000.0,
+            health: v.health_pct.into(),
+            down: v.down.into(),
+            rider_away: v.rider_away.into(),
+            rider: v.rider.map_or(-1, |p| p.0.into()),
+            feet: metres(v.feet),
+            pos: pos(&v.pos),
+            reserved: 0,
+        };
+        self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
+
         let me = self.client.me();
         let f = &mut self.frame;
         f.me = FfMe {
@@ -384,6 +431,8 @@ impl FfClient {
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
         (f.notes, f.note_count) = (self.notes.as_ptr(), self.notes.len());
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
+        (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
+        f.riding = me.riding.map_or(0, |e| e.0);
     }
 
     fn note(&mut self, note: Note) {
@@ -416,6 +465,11 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                Event::HorseDown { entity, thrown } => {
+                    (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
+                    new.player = thrown.map_or(0, |p| p.0);
+                }
+                Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
             },
         }
         self.notes.push(new);
@@ -438,7 +492,7 @@ impl FfClient {
             Shape::Block { kind, pos: at, turn } => {
                 (new.list, new.id) = match kind {
                     BuildKind::Machine { id } => (3, id.0.into()),
-                    BuildKind::Junction { id } => (4, id.0.into()),
+                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => (4, id.0.into()),
                     BuildKind::Structure { id } => (5, id.0.into()),
                 };
                 (new.pos, new.turn) = (pos(at), (*turn).into());
@@ -509,7 +563,7 @@ pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
-    unsafe { with(client, 0, |c| command(wish).map_or(0, |command| c.client.send(command))) }
+    unsafe { with(client, 0, |c| command(&c.client, wish).map_or(0, |command| c.client.send(command))) }
 }
 
 /// # Safety
@@ -524,7 +578,7 @@ pub unsafe extern "C" fn ff_can(
 ) -> i32 {
     unsafe {
         with(client, BAD_CALL, |c| {
-            let Some(command) = command(wish) else { return code(&Refusal::Invalid {}) };
+            let Some(command) = command(&c.client, wish) else { return code(&Refusal::Invalid {}) };
             let (answer, parts) = match c.client.can(&command) {
                 Ok(parts) => (0, parts),
                 Err(why) => (code(&why), vec![]),
@@ -572,6 +626,18 @@ pub unsafe extern "C" fn ff_machine(
 ) -> i32 {
     unsafe {
         with(client, BAD_CALL, |c| {
+            let vehicle = c.client.vehicles().iter().find(|v| v.entity.0 == entity);
+            if let Some(v) = vehicle {
+                let Some(luggage) = &v.luggage else { return code(&Refusal::NotYours {}) };
+                if !machine.is_null() {
+                    machine.write(FfMachine { recipe: -1, on: 1, progress: -1, power: 0 });
+                }
+                let n = write_list(luggage.iter().map(stack), inside, room);
+                if let Some(count) = count.as_mut() {
+                    *count = n;
+                }
+                return 0;
+            }
             let Some(view) = c.client.machine(EntityId(entity)) else { return code(&Refusal::NoSuchThing {}) };
             if !machine.is_null() {
                 machine.write(FfMachine {

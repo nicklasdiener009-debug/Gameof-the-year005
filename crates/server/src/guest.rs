@@ -1,10 +1,12 @@
 //! One connection: what it may send, what it may see, and what it has been told already.
 
 use crate::game::{Game, KEPT_ANSWERS};
+use ff_animals::Gait;
 use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_content::ItemId;
 use ff_players::Player;
-use ff_protocol::{Answered, Body, MoveInbox, Moving, OwnBody, Placed, ServerMessage, Shape};
+use ff_protocol::{Answered, Body, Mount, MountPlace, MoveInbox, Moving, OwnBody, Placed, Ride, ServerMessage, Shape};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// How far a team sees its own things, and those of others (starting values).
@@ -24,6 +26,11 @@ const MOST_WAITING: usize = KEPT_ANSWERS;
 /// 330 kB a second.
 const PART_EVERY_TICKS: u64 = 2;
 /// A site is sent anew at most this often.
+/// From so near one sees what is in the luggage of a stranger's horse that lies there. A
+/// little more than hands reach.
+const LOOK_INTO_MM: u64 = 10_000;
+/// Where a horse stands is told again so often although nothing changed.
+const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
 
 /// A site this client computes along.
@@ -31,6 +38,12 @@ struct Mirrored {
     /// Parts of the snapshot that still have to go out.
     parts: VecDeque<ServerMessage>,
     since: u64,
+}
+
+/// What this client knows of a horse or hand cart.
+struct Told {
+    place: MountPlace,
+    luggage: Option<Vec<(ItemId, u32)>>,
 }
 
 /// What happened in the last tick, for everybody.
@@ -75,6 +88,7 @@ pub struct Guest {
     answers: Vec<Answered>,
     welcome: Option<ServerMessage>,
     seen: BTreeSet<EntityId>,
+    mounts: BTreeMap<EntityId, Told>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
@@ -105,6 +119,7 @@ impl Guest {
             answers: vec![],
             welcome: Some(welcome),
             seen: BTreeSet::new(),
+            mounts: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
@@ -190,6 +205,7 @@ impl Guest {
             self.bag = Some(me.bag.slots().to_vec());
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
+        self.look_at_mounts(game, me, tick, &mut out);
         out.extend(self.bodies(game, me));
         out
     }
@@ -202,6 +218,10 @@ impl Guest {
             World {} => true,
             Place { pos } => {
                 let by = match event {
+                    Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
+                        let team = game.world.animals().get(*entity).map(|m| m.team);
+                        return self.sees(me, team.unwrap_or(TeamId(u16::MAX)), *pos, 0);
+                    }
                     Event::Placed { by, .. } | Event::Removed { by, .. } => game.world.players().get(*by),
                     _ => None,
                 };
@@ -277,6 +297,43 @@ impl Guest {
         }
     }
 
+    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
+    fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
+        let world = &game.world;
+        let (mut new, mut places) = (Vec::new(), Vec::new());
+        let mut before = std::mem::take(&mut self.mounts);
+        for (entity, m) in world.animals().all() {
+            let old = before.remove(&entity);
+            if !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let near = m.team == self.team || ff_animals::body(m.pos).distance(me.pos) <= LOOK_INTO_MM;
+            let open = near && world.animals().may_open(entity, self.team).is_ok();
+            let place = MountPlace {
+                entity,
+                pos: m.pos,
+                heading: m.gait.heading,
+                speed: m.gait.mm_per_s().clamp(i16::MIN.into(), i16::MAX.into()) as i16,
+                rider: m.rider,
+                rider_away: m.rider.and_then(|p| world.players().get(p)).is_some_and(|p| !p.here),
+                health_pct: world.animals().health_pct(world.content(), entity),
+                down: m.down > 0,
+            };
+            let told = Told { place, luggage: open.then(|| m.luggage.items().collect()) };
+            let again = (tick + u64::from(entity.0)).is_multiple_of(PLACE_AGAIN_TICKS);
+            let state = |t: &Told| (t.place.rider, t.place.rider_away, t.place.down);
+            if old.as_ref().is_none_or(|o| o.luggage != told.luggage || state(o) != state(&told)) {
+                new.push(Mount { kind: m.kind, team: m.team, place, luggage: told.luggage.clone() });
+            } else if again || old.is_some_and(|o| o.place != place) {
+                places.push(place);
+            }
+            self.mounts.insert(entity, told);
+        }
+        out.extend(ServerMessage::mounts(world.step(), new, before.into_keys().collect()));
+        out.extend(ServerMessage::rides(world.step(), places));
+    }
+
     fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = players.all().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -294,9 +351,17 @@ impl Guest {
             Body { player, pos: p.pos, turn: p.input.turn, moving }
         };
         let m = players.motion(self.player).unwrap_or_default();
-        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up };
+        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
         ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
     }
+}
+
+fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
+    let animals = game.world.animals();
+    let entity = animals.held_by(player)?;
+    let mount = animals.get(entity)?;
+    let Gait { heading, speed, x, y, z, up } = mount.gait;
+    Some(Ride { entity, kind: mount.kind, heading, speed, rest: (x, y, z), up })
 }
 
 fn shown(entity: EntityId, built: &ff_building::Built) -> Placed {

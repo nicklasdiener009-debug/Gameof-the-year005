@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use ff_api::PlayerCommand;
 use ff_base::STEPS_PER_SECOND;
 use ff_client_core::State;
 use ff_server::{run, Options, Server, Speed, Stop};
@@ -111,4 +112,69 @@ fn a_stop_is_not_the_end() {
     assert_eq!(s.players[ada].has("plank"), planks);
     let peg = s.players[ada].conjuring("peg");
     assert_eq!(s.attempt(ada, peg), Ok(()));
+}
+
+/// Goods go in and out of a hand cart and a ridden horse while the server dies.
+#[test]
+fn a_horse_and_its_goods_survive() {
+    let mut s = Stage::new("killed-horse", REAL);
+    let ada = s.join("Ada", 0);
+    let (horse, cart) = (new_vehicle(&mut s, ada, "riding_horse", 0), new_vehicle(&mut s, ada, "cargo_rope", 2500));
+    s.conjure(ada, &["nail"]);
+    s.players.clear();
+    s.server.take().unwrap().stop().unwrap();
+    let (mut child, address) = spawn(&s.folder.0, "127.0.0.1:0");
+    let listen = address.split_once('#').unwrap().0;
+    let ada = s.join_at(&address, "Ada", 0);
+    s.act(ada, PlayerCommand::Mount { entity: horse });
+
+    let nail = s.players[ada].item("nail");
+    let mut wishes = Vec::new();
+    for _ in 0..3 {
+        for n in 0..60 {
+            // In circles near the cart, so that it stays within reach.
+            s.players[ada].client.send(PlayerCommand::Move {
+                right: 0,
+                forward: 20,
+                turn: (n * 3000) as u16,
+                jump: false,
+                sprint: false,
+            });
+            let entity = if n % 2 == 0 { horse } else { cart };
+            let (put, take) = (
+                PlayerCommand::Put { entity, item: nail, amount: 2 },
+                PlayerCommand::Take { entity, item: nail, amount: 1 },
+            );
+            for (command, sum) in [(put, 2), (take, -1)] {
+                wishes.push((entity, sum, s.players[ada].client.send(command)));
+            }
+            s.run(2);
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        (child, _) = spawn(&s.folder.0, listen);
+        s.until(20, "coming back", |s| *s.players[ada].client.state() != State::Playing);
+        s.until(20, "coming back", |s| *s.players[ada].client.state() == State::Playing);
+        assert_eq!(s.players[ada].client.me().riding, Some(horse), "still in the saddle");
+    }
+    s.until(60, "answers", |s| wishes.iter().all(|w| s.players[ada].answer(w.2).is_some()));
+    let sum = |s: &Stage, entity| {
+        let done = wishes.iter().filter(|w| w.0 == entity && s.players[ada].answer(w.2) == Some(Ok(())));
+        done.map(|w| w.1).sum::<i32>() as u32
+    };
+    let expected = [horse, cart].map(|e| sum(&s, e));
+    assert!(expected[0] > 60, "{expected:?}");
+    let seen = |s: &Stage, e| {
+        let v = s.players[ada].client.vehicles().iter().find(|v| v.entity == e).unwrap();
+        v.luggage.iter().flatten().map(|i| i.amount).sum::<u32>()
+    };
+    s.until(20, "nails", |s| [horse, cart].map(|e| seen(s, e)) == expected);
+
+    child.kill().unwrap();
+    child.wait().unwrap();
+    s.start(Options::default());
+    let world = &s.server().game().world;
+    let inside = [horse, cart].map(|e| world.animals().get(e).unwrap().luggage.count(nail));
+    assert_eq!(inside, expected);
+    assert_eq!(world.imbalance(), []);
 }

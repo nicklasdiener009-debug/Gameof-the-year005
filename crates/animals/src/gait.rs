@@ -70,6 +70,9 @@ wire_struct! {
 }
 
 impl Gait {
+    pub fn mm_per_s(&self) -> i32 {
+        self.speed * STEPS_PER_SECOND as i32 / PARTS
+    }
     pub fn possible(&self) -> bool {
         (-FASTEST..=FASTEST).contains(&self.speed) && (-FASTEST_FALL..=0).contains(&self.up)
     }

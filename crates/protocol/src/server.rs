@@ -3,7 +3,7 @@ use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{TransportId, UnlockId};
+use ff_content::{ItemId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
@@ -43,6 +43,12 @@ messages! {
         12 Bye { reason: String, again: bool } Reliable 1024;
         /// No more news of this site: too far away, or no longer the team's alone.
         13 SiteLeft { site: SiteId } Reliable 8;
+        /// Horses and hand carts that came into sight, whose luggage or rider changed, or that
+        /// lay down or got up, and those that are gone.
+        20 Mounts { step: u64, list: Vec<Mount>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// Where those in sight are at the end of a step: the ones that changed, and each
+        /// of the others once a second, in case news got lost.
+        21 Rides { step: u64, list: Vec<MountPlace> } Lossy LARGEST_LOSSY;
     }
 }
 
@@ -59,6 +65,49 @@ wire_struct! {
         /// Parts of a millimetre (1/65536) beyond `pos`, and the speed upwards.
         pub rest: (u16, u16, u16),
         pub up: i32,
+        /// On a horse or at a hand cart. `pos` is then its place, and it is what moves.
+        pub ride: Option<Ride>,
+    }
+}
+
+wire_struct! {
+    /// What the player rides or pushes, with all that is needed to move on from there. The
+    /// units are those of `ff_animals::Gait`.
+    #[derive(Copy)]
+    pub struct Ride {
+        pub entity: EntityId,
+        pub kind: TransportId,
+        pub heading: u16,
+        pub speed: i32,
+        pub rest: (u16, u16, u16),
+        pub up: i32,
+    }
+}
+
+wire_struct! {
+    pub struct Mount {
+        pub kind: TransportId,
+        pub team: TeamId,
+        pub place: MountPlace,
+        /// Item and amount, in rising order. Only for those who may open it.
+        pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct MountPlace {
+        pub entity: EntityId,
+        pub pos: Pos,
+        pub heading: u16,
+        /// Millimetres per second along the heading, below 0 when it goes back.
+        pub speed: i16,
+        pub rider: Option<PlayerId>,
+        /// Its rider dropped out: a teammate may take it over.
+        pub rider_away: bool,
+        pub health_pct: u8,
+        /// It lies there and can't be ridden for a while.
+        pub down: bool,
     }
 }
 
@@ -169,6 +218,21 @@ impl ServerMessage {
         pieces.into_iter().map(move |list| Self::Bodies { step, your_move, you, list })
     }
 
+    pub fn mounts(step: u64, list: Vec<Mount>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(move |gone| Self::Mounts { step, list: Vec::new(), gone }).chain(new.map(move |list| Self::Mounts {
+            step,
+            list,
+            gone: Vec::new(),
+        }))
+    }
+
+    pub fn rides(step: u64, list: Vec<MountPlace>) -> impl Iterator<Item = Self> {
+        let pieces = split(list, MOST_BODIES, LARGEST_LOSSY - HEAD);
+        pieces.into_iter().map(move |list| Self::Rides { step, list })
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -191,6 +255,14 @@ impl ServerMessage {
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
             Self::Bodies { list, .. } => list.len() <= MOST_BODIES,
+            Self::Mounts { list, gone, .. } => {
+                list.len() + gone.len() <= MOST_ENTRIES
+                    && list.iter().all(|m| {
+                        let slots = m.luggage.as_ref().map_or(0, Vec::len);
+                        slots <= MOST_SLOTS && m.place.health_pct <= 100
+                    })
+            }
+            Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME))

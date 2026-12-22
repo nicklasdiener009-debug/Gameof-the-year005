@@ -3,7 +3,7 @@
 
 use ff_api::*;
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND};
-use ff_client_core::{Client, Note, State};
+use ff_client_core::{Client, Note, State, Vehicle};
 use ff_content::*;
 use ff_server::{Options, Server};
 use ff_terrain::Map;
@@ -253,4 +253,28 @@ impl Stage {
     pub fn world_hash(&self) -> StateHash {
         ff_save::hash_sections(&ff_save::State::sections(self.server().game()))
     }
+}
+
+/// Gets everything for one and puts it down 2 m beside the player.
+pub fn new_vehicle(s: &mut Stage, who: usize, id: &str, north: i32) -> EntityId {
+    let c = s.content.clone();
+    let kind = c.find_transport(id).unwrap();
+    let cost: Vec<&str> =
+        c.transport(kind).unwrap().build_cost.iter().map(|(i, _)| c.item(*i).unwrap().id.as_str()).collect();
+    s.conjure(who, &cost);
+    let at = s.players[who].client.me().pos;
+    let (x, z) = (at.x + 2000, at.z + north);
+    let corners = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| s.map.height(x + a, z + b)));
+    let y = corners.into_iter().flatten().max().unwrap();
+    let command = PlayerCommand::Place { kind: BuildKind::Vehicle { id: kind }, pos: Pos::new(x, y, z), turn: 0 };
+    assert!(s.players[who].client.can(&command).is_ok());
+    s.act(who, command);
+    let entity = s.server().game().world.animals().all().last().unwrap().0;
+    let all: Vec<usize> = (0..s.players.len()).collect();
+    s.until(20, "vehicle", |s| all.iter().all(|p| vehicle(s, *p, entity).is_some()));
+    entity
+}
+
+pub fn vehicle(s: &Stage, who: usize, entity: EntityId) -> Option<&Vehicle> {
+    s.players[who].client.vehicles().iter().find(|v| v.entity == entity)
 }
