@@ -24,24 +24,29 @@ class Stubborn(Partner):
 
     goal = None                             # where it went last
 
-    def do(self, what, **body):
-        for _ in range(20):
+    def wish(self, what, **body):
+        for closer in range(1, 6):
             back = self.w.ask(player=self.me, send=what, **body)
-            why = back["refused"]
-            if why and what.startswith("GiveFor"):
-                self.w.wait(SECOND)         # was the other one faster? Then only the rest is needed
-                missing = self.w.ask(player=self.me, wants=body.get("unlock")).get(body["item"], 0)
-                if body.get("unlock") in self.look()["unlocked"] or not missing:
-                    return
-                if missing < body["amount"]:
-                    body["amount"] = missing
-                    continue
-            if why == "TooFar" and self.goal and not self.is_at(*self.goal):
-                self.go(*self.goal)         # the server set it back since it arrived
-                continue
-            break
+            if back["refused"] != "TooFar" or not self.goal:
+                break
+            x, z, near = self.goal          # the server set it back after it had arrived
+            self.go(x, z, near / (1 + closer / 2))
+            self.goal = x, z, near
+        return back["refused"]
+
+    def do(self, what, **body):
+        why = self.wish(what, **body)
+        while why and what.startswith("GiveFor"):
+            self.w.wait(SECOND)             # was the other one faster? Then only the rest is needed
+            missing = self.w.ask(player=self.me, wants=body.get("unlock")).get(body["item"], 0)
+            if body.get("unlock") in self.look()["unlocked"] or not missing:
+                return
+            if missing >= body["amount"]:
+                break
+            body["amount"] = missing
+            why = self.wish(what, **body)
         if why:
-            raise Broken(f"{self.name}: {what} {body} was refused: {why}, standing at {back['stands']}")
+            raise Broken(f"{self.name}: {what} {body} was refused: {why}, standing at {self.look()['pos']}")
 
     def is_at(self, x, z, near):
         pos = self.look()["pos"]

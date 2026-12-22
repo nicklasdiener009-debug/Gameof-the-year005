@@ -23,6 +23,7 @@ use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
 use ff_net::Limits;
 use ff_player::legs::Legs;
 use ff_player::words::{self, whole as number};
+use ff_protocol::Answer;
 use ff_server::{Options, Server};
 use ff_terrain::Map;
 use serde_json::{json, Value};
@@ -302,6 +303,13 @@ impl Stage {
         same_bag && client.mirrors().iter().all(|m| m.shown_tick.is_some_and(|t| t >= tick))
     }
 
+    /// How many wishes of this player the server has answered, and the last answer. A new
+    /// program of the same player goes on counting.
+    fn told(&self, i: usize) -> (u32, Option<Answer>) {
+        let person = self.server().game().person(&self.seats[i].name);
+        person.map_or((0, None), |p| (p.done, p.answers.last().map(|a| a.answer.clone())))
+    }
+
     fn player(&self, i: usize) -> Option<PlayerId> {
         self.server().game().person(&self.seats[i].name).map(|p| p.player)
     }
@@ -311,6 +319,7 @@ impl Stage {
     fn send(&mut self, i: usize, command: &PlayerCommand) -> Result<Option<String>, String> {
         loop {
             self.until("coming back", |s| s.here(i).is_some())?;
+            let before = self.told(i).0;
             let (ticket, life) = {
                 let seat = &mut self.seats[i];
                 (seat.client.as_mut().ok_or("nobody is here")?.send(command.clone()), seat.lives)
@@ -325,11 +334,12 @@ impl Stage {
             })?;
             if answer.is_none() {
                 self.until("coming back", |s| s.here(i).is_some())?;
-                let person = self.server().game().person(&self.seats[i].name).ok_or("nobody has this name")?;
-                answer = person.answer(ticket).map(|a| match &a.answer {
-                    ff_protocol::Answer::Done {} => None,
-                    ff_protocol::Answer::Forgotten {} => Some("NotKnown".into()),
-                    ff_protocol::Answer::Refused { why } => format!("{why:?}").split([' ', '{']).next().map(Into::into),
+                // There is never more than one wish of a player under way.
+                let (count, last) = self.told(i);
+                answer = last.filter(|_| count > before).map(|a| match a {
+                    Answer::Done {} => None,
+                    Answer::Forgotten {} => Some("NotKnown".into()),
+                    Answer::Refused { why } => format!("{why:?}").split([' ', '{']).next().map(Into::into),
                 });
             }
             if let Some(answer) = answer {
