@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "assets/source/models/fine")]
-MODULES = ("shared", "church", "crypt", "halls", "village", "dressing", "clutter", "mine", "road", "rooms", "loot", "bigmap", "mineworks", "mineroofs")
+MODULES = ("shared", "church", "crypt", "halls", "village", "dressing", "clutter", "mine", "road", "rooms", "loot", "bigmap", "mineworks", "mineroofs", "mineclimbs")
 PIECES, DRESSED = {}, {}
 
 

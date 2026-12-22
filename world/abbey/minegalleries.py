@@ -16,6 +16,7 @@ import shells  # noqa: E402
 PLAN = json.loads((shells.PLANS / "salt-mine.json").read_text("utf-8"))
 ROOMS = PLAN["rooms"]
 HALF, WIDE, ADIT_LONG = 11, 4, 18          # half a chamber, a gallery's width, how far an adit runs out
+RAMP, DEEP = 28, 12                        # a ramp's length on the plan, the drop from one level to the next
 STEP = {"N": (0, 1), "S": (0, -1), "E": (1, 0), "W": (-1, 0)}
 SHELL = {r["place"]: r for r in shells.mine_rooms()}
 
@@ -100,14 +101,24 @@ def dig(skip=None):
         if la == lb:
             path = route(da, db, la, cells[la])
             lay(la, line(front(a, side(a, b), 0), da)[:-1] + path + line(db, front(b, side(b, a), 0))[1:], name)
-        else:                                       # a ladder or ramp at the nearest free spot between the two doors
+        elif link["kind"] == "ladder":              # straight down at the nearest free spot between the two doors
             mid = ((da[0] + db[0]) // 2, (da[1] + db[1]) // 2)
             spot = min(((mid[0] + i_, mid[1] + j) for i_ in range(-30, 31, 2) for j in range(-30, 31, 2)
                         if not inside((mid[0] + i_, mid[1] + j), la, 4) and not inside((mid[0] + i_, mid[1] + j), lb, 4)),
                        key=lambda c: math.dist(c, mid))
             leg(a, side(a, b), la, spot, name)
             leg(b, side(b, a), lb, spot, name)
-            connectors.append({"link": name, "kind": link["kind"], "x": spot[0], "y": spot[1], "levels": [la, lb]})
+            connectors.append({"link": name, "kind": "ladder", "x": spot[0], "y": spot[1], "x2": spot[0], "y2": spot[1], "levels": [la, lb]})
+        else:                                       # a ramp: a straight slope between two points, RAMP metres apart
+            def clear(p, q):
+                return all(not inside(c, level, 3) for c in line(p, q) for level in (la, lb))
+            mid = ((da[0] + db[0]) // 2, (da[1] + db[1]) // 2)
+            runs = [((x, y), (x + dx * RAMP, y + dy * RAMP)) for x in range(mid[0] - 40, mid[0] + 41, 2) for y in range(mid[1] - 40, mid[1] + 41, 2)
+                    for dx, dy in STEP.values()]
+            top, foot = min((r for r in runs if clear(*r)), key=lambda r: math.dist(r[0], da) + math.dist(r[1], db))
+            leg(a, side(a, b), la, top, name)
+            leg(b, side(b, a), lb, foot, name)
+            connectors.append({"link": name, "kind": "ramp", "x": top[0], "y": top[1], "x2": foot[0], "y2": foot[1], "levels": [la, lb]})
     for key in PLAN["possible_exits"]:
         way = shells.outward(ROOMS[key]["x"], ROOMS[key]["z"])
         lay(1, line(front(key, way, 0), front(key, way, ADIT_LONG)), f"{key}-out")
@@ -169,7 +180,7 @@ def reach(dug, cover):
     ground = {level: walkable(level, cells[level], cover) for level in cells}
     jumps = {}
     for c in connectors:
-        a, b = ((level, c["x"], c["y"]) for level in c["levels"])
+        a, b = (c["levels"][0], c["x"], c["y"]), (c["levels"][1], c["x2"], c["y2"])
         jumps.setdefault(a, []).append(b)
         jumps.setdefault(b, []).append(a)
     queue = deque((1, e["x"] - (e["way"] == "E"), e["y"] - (e["way"] == "N")) for e in exits if e["kind"] == "adit")
@@ -216,7 +227,10 @@ def draw(dug, level, path):
             d.text((at(s["x"], s["y"])[0] - 3 * len(name), at(s["x"], s["y"])[1] - 5), name, fill=(20, 16, 14))
     for c in dug[1]:
         if level in c["levels"]:
-            x, y = at(c["x"], c["y"])
+            if c["kind"] == "ramp":
+                d.line([at(c["x"], c["y"]), at(c["x2"], c["y2"])], fill=(90, 150, 220), width=5)
+            top = level == c["levels"][0]
+            x, y = at(c["x"], c["y"]) if top else at(c["x2"], c["y2"])
             d.ellipse([x - 8, y - 8, x + 8, y + 8], fill=(90, 150, 220))
             d.text((x + 10, y - 6), f"{c['kind']} {'down' if level == min(c['levels']) else 'up'}", fill=(190, 220, 255))
     for e in dug[2]:
