@@ -9,6 +9,24 @@ const COOLING: f32 = 4.0;
 /// A corner has a piece of its own from so many metres before it to as many behind it, and goods follow a
 /// circle of this size round its inner side.
 pub const ROUND: f32 = 0.5;
+/// Metres that the round end of a belt takes, as its model is made. One lies on each side of a corner.
+pub const NOSE: f32 = 0.605;
+/// So much shorter it may become to fit between two corners. Then plain pieces go up to them.
+const NOSE_LEAST: f32 = 0.6;
+/// Less way than this between two ends isn't worth a piece of its own: they become longer.
+const LEFT_OVER: f32 = 0.3;
+
+/// The round end of a belt at a corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nose {
+    /// Where the belt goes on, half a corner and `long` from its point, and metres from the start until there.
+    pub at: Vec3,
+    pub far: f32,
+    /// Along the belt.
+    pub way: Vec3,
+    /// 1 as the model is made.
+    pub long: f32,
+}
 
 /// Goods as the simulation gives them, from the end of the belt to its start.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,6 +44,7 @@ pub struct Path {
     far: Vec<f32>,
     /// Whether there are pieces for corners.
     round: bool,
+    noses: bool,
 }
 
 /// A right angle in a level belt.
@@ -56,7 +75,7 @@ pub struct Piece {
 impl Path {
     /// Points that lie on each other count once. `None` if there is no way left.
     pub fn new(points: &[Vec3]) -> Option<Self> {
-        let mut out = Self { points: vec![], far: vec![], round: false };
+        let mut out = Self { points: vec![], far: vec![], round: false, noses: false };
         for &p in points {
             let step = out.points.last().map_or(0.0, |&b| (p - b).length());
             if out.points.is_empty() || step > 1e-3 {
@@ -70,6 +89,40 @@ impl Path {
     /// With pieces for its corners.
     pub fn rounded(self, round: bool) -> Self {
         Self { round, ..self }
+    }
+
+    /// And with a round end of the belt before and behind each.
+    pub fn nosed(self, noses: bool) -> Self {
+        Self { noses, ..self }
+    }
+
+    /// Metres that the corners take of the way from point `i` to the next, before and behind it, and the length of
+    /// a round end there, where 1 is as the model is made and 0 is none.
+    fn cut(&self, i: usize) -> ([f32; 2], f32) {
+        let ends = [i, i + 1].map(|n| if self.corner(n).is_some() { 1.0 } else { 0.0 });
+        let count = ends[0] + ends[1];
+        let left = self.far[i + 1] - self.far[i] - count * ROUND;
+        let mut long = 0.0;
+        if self.noses && count > 0.0 {
+            let fits = left / (count * NOSE);
+            let over = left - count * NOSE;
+            long = if fits < NOSE_LEAST { 0.0 } else { fits.min(if over < LEFT_OVER { fits } else { 1.0 }) };
+        }
+        (ends.map(|e| e * (ROUND + long * NOSE)), long)
+    }
+
+    /// The round ends of the belt before and behind the corner at a point.
+    pub fn noses(&self, i: usize) -> [Option<Nose>; 2] {
+        if self.corner(i).is_none() {
+            return [None; 2];
+        }
+        [(i - 1, -1.0), (i, 1.0)].map(|(from, side)| {
+            let (_, long) = self.cut(from);
+            let way = self.points[from + 1] - self.points[from];
+            let way = way * (1.0 / way.length());
+            let away = side * (ROUND + long * NOSE);
+            (long > 0.0).then(|| Nose { at: self.points[i] + way * away, far: self.far[i] + away, way, long })
+        })
     }
 
     /// The corner at a point, if it is one that has a piece.
@@ -146,8 +199,7 @@ impl Path {
 
     pub fn pieces(&self) -> impl Iterator<Item = Piece> + '_ {
         self.points.windows(2).enumerate().flat_map(move |(i, ends)| {
-            let cut = |n: usize| if self.corner(n).is_some() { ROUND } else { 0.0 };
-            let (whole, before, behind) = (ends[1] - ends[0], cut(i), cut(i + 1));
+            let (whole, ([before, behind], _)) = (ends[1] - ends[0], self.cut(i));
             let along = whole * (1.0 / whole.length());
             let (start, way) = (ends[0] + along * before, whole - along * (before + behind));
             // Between two corners there may be nothing left.
