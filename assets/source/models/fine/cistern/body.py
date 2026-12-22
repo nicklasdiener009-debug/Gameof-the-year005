@@ -38,8 +38,7 @@ def base():
 
 def vessel():
     shell = lathe("copper_old", [(R - WALL, FLOOR), (R, FLOOR), (R, BRIM), (R - WALL, BRIM), (R - WALL, FLOOR)], sides=72)
-    tool = lathe("copper_old", [(R - .2, LOW), (R + .2, LOW), (R + .2, LOW + RISE - .16), (R - .2, LOW + RISE - .16), (R - .2, LOW)],
-                 sides=8, start=FACE - HALF, end=FACE + HALF)
+    tool = box("copper_old", (.5, 2 * R * math.sin(HALF), RISE - .16), around(R, FACE, LOW + (RISE - .16) / 2), turned(0, 0, FACE), edge=0)
     cut(shell, tool)
     for z in (FLOOR + .10, LOW - .14, LOW + RISE + .10, BRIM - .09):
         lathe("iron_forged", [(R - .002, z - .055), (R + .016, z - .050), (R + .016, z + .050), (R - .002, z + .055)], sides=72)
