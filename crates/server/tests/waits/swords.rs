@@ -126,14 +126,15 @@ fn a_duel_through_the_server() {
     while !s.server().game().world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
         s.frame();
     }
+    // the last buttons are let go of, as for anybody who has left
     let fights = |s: &Stage| {
-        let all = ff_save::State::sections(s.server().game());
-        all.into_iter().find(|section| section.id == 10).unwrap().bytes
+        let fights = s.server().game().world.fights();
+        [a.id, b.id].map(|id| (fights.fighter(id).copied(), fights.hurt(id).cloned(), fights.is_armed(id)))
     };
     let before = fights(&s);
     drop(s.server.take());
     s.start(Options { new: None, ..open() });
-    assert!(fights(&s) == before && s.server().game().world.fights().is_armed(a.id));
+    assert!(fights(&s) == before && before[0].2);
 }
 
 /// A guard that is held against the blow reaches the server and holds.

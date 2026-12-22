@@ -62,6 +62,7 @@ impl World {
             }
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
+            ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
     }
 
@@ -79,6 +80,7 @@ impl World {
         let first = !self.is_online(team);
         let player = self.players.join(name, team, self.map.start(team), self.most_players())?;
         self.left.remove(&player);
+        self.raider_is_back(player);
         self.stand_free(player);
         if let Some(progress) = new_team {
             self.progress = progress;
@@ -134,6 +136,7 @@ impl World {
         }
         self.let_go(player);
         self.left.insert(player, self.step);
+        self.raider_is_gone(player);
         self.events.push((Audience::World {}, Event::Left { player }));
         Ok(())
     }
@@ -196,16 +199,17 @@ impl World {
             // Words, not work: whatever the hands do goes on.
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
+            PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             // Nobody can go to another world yet.
-            PlayerCommand::Damage { .. }
-            | PlayerCommand::UseHomingStone {}
+            PlayerCommand::UseHomingStone {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
+            PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
@@ -255,8 +259,9 @@ impl World {
         let change = match *kind {
             BuildKind::Machine { id } => {
                 let machine = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
-                if matches!(machine.source, Some(Source::Water | Source::Wind)) {
-                    return Err(Refusal::NotPossibleHere {}); // the map doesn't know rivers and wind yet
+                // Wind blows everywhere.
+                if machine.source == Some(Source::Water) && !self.map.turns_a_wheel(&space) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let deposit = match machine.kind {
                     MachineKind::Extractor => {
@@ -376,9 +381,13 @@ impl World {
         if matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. })) {
             self.may_change_walls(who.team, site)?;
         }
+        if self.factory.key_part(&self.content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
-        let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
+        let mut costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
+        costs.extend(going.iter().flat_map(|e| self.factory.built_in(&content, *e)));
         let mut back: Vec<Stack> = going.iter().flat_map(|e| self.factory.contents(&content, *e)).collect();
         back.extend(stacks(&costs));
         let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
@@ -395,6 +404,7 @@ impl World {
                 self.change(site, SiteChange::Remove { entity });
             }
             self.building.remove(&content, entity);
+            self.hours.raiders.broken.remove(&entity);
             self.sites.remove(entity, site);
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }
@@ -403,7 +413,7 @@ impl World {
     }
 
     /// What this team can't build into or shut a door on.
-    fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
+    pub(crate) fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
         let people = self.bodies().map(|(_, p)| body(p.pos));
         people.chain(self.animals.in_the_way(team)).collect()
     }
@@ -424,7 +434,8 @@ impl World {
     }
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {
-        let site = self.own(who, entity, HAND_REACH_MM)?;
+        // Part of building: a copied row of machines gets its recipes from where it was built.
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
         if let Some(recipe) = recipe {
             self.may_make(who, recipe)?;
         }
@@ -447,7 +458,56 @@ impl World {
         Ok(())
     }
 
+    /// The team pays now; the key part, if the tier has one, follows with `PlacePart`.
+    fn upgrade(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let change = SiteChange::Upgrade { entity };
+        self.factory.check(&self.content, site, &change)?;
+        let content = Arc::clone(&self.content);
+        let next = self.factory.next_tier(&content, entity).ok_or(Refusal::NotPossibleHere {})?;
+        if !self.progress.team(who.team).is_some_and(|t| t.reached(&content, next.stage)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        if next.key_part.is_some() || self.factory.key_part(&content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
+        let bag = self.bag_with(who, |bag| bag.take(&next.build_cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &next.build_cost);
+        self.change(site, change);
+        Ok(())
+    }
+
+    /// From signing up for a raid until it is over, what raiders may take stays where it is.
+    fn may_touch_parts(&self, team: TeamId) -> Result<(), Refusal> {
+        if self.raids().parts_locked(team) {
+            return Err(Refusal::Busy {});
+        }
+        Ok(())
+    }
+
+    fn place_part(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        if self.factory.key_part(&self.content, entity) != Some(item) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.may_touch_parts(who.team)?;
+        let change = SiteChange::KeyPart { entity, inside: true };
+        self.factory.check(&self.content, site, &change)?;
+        let part = vec![(item, 1)];
+        let bag = self.bag_with(who, |bag| bag.take(&part))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &part);
+        self.change(site, change);
+        Ok(())
+    }
+
     fn take(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.raids_at(who, entity) {
+            return self.fill_sack(who, entity, stack);
+        }
         if self.animals.get(entity).is_some() {
             return self.unload(who, entity, stack);
         }

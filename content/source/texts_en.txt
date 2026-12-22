@@ -162,6 +162,7 @@ transport.splitter.description | One belt in, up to three out, each getting its 
 transport.merger.description | Up to three belts in, one out. Check that the one can carry them all.
 transport.sorter.description | Sends each product to its own exit. One rule per exit, and one exit can take the rest.
 transport.pipe_1.description | A copper pipe for water and other liquids.
+transport.pipe_cross.description | Four openings, no opinion. Joins pipes, or sends one pipe three ways.
 transport.pump_1.description | Two bellows that push liquid uphill, up to a point.
 transport.shaft_1.description | An oak shaft that carries force from a mill to your machines.
 transport.shaft_2.description | A steel shaft for a whole workshop's worth of force.

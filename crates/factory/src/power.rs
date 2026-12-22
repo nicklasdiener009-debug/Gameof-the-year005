@@ -91,8 +91,8 @@ impl Site {
         changed
     }
 
-    /// Before the shafts of a network change.
-    fn touch(&mut self, k: u32) {
+    /// Before the shafts of a network change, or when a switch has: weighed before the next tick.
+    pub(crate) fn touch(&mut self, k: u32) {
         let net = &mut self.nets[k];
         if !std::mem::replace(&mut net.stale, true) && net.pin != Pin::default() {
             net.members.iter().for_each(|n| self.nodes[*n].pin = net.pin);
@@ -151,7 +151,7 @@ impl Site {
         match &mut node.what {
             What::Works(w) => {
                 let pct = if w.watts == 0 { 100 } else { u64::from(pct) };
-                let pace = if node.on { pct * u64::from(w.speed) * w.rate } else { 0 };
+                let pace = if node.on { pct * u64::from(w.speed) * u64::from(w.gain) * w.rate } else { 0 };
                 if pace != w.run.pace {
                     let running = w.job == Job::Working;
                     w.run.set_pace(now, pace, running);
@@ -161,7 +161,7 @@ impl Site {
                 }
             }
             What::Engine(e) => {
-                let pace = u64::from(node.on && drawn && !e.free);
+                let pace = if node.on && drawn && !e.free { u64::from(e.burns) } else { 0 };
                 if pace != e.run.pace {
                     e.run.set_pace(now, pace, e.burning.is_some());
                     self.floor.clock.call(n, now + 1);

@@ -10,6 +10,7 @@ mod fencing;
 mod honest;
 mod in_order;
 mod picture;
+mod plans;
 mod riding;
 mod swords;
 mod together;

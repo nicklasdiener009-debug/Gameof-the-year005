@@ -79,8 +79,11 @@ class Checks(unittest.TestCase):
 
     def test_assets(self):
         entry = {"path": "a.glb", "sha256": "0", "size": 1, "pack": "p", "source": "s", "author": "a", "licence": "CC0-1.0"}
+        self.write("NOTICE.txt", "This permission\nnotice shall be included in all copies")
+        self.write("empty.txt", "")
         for change, count in (({}, 0), ({"licence": ""}, 1), ({"licence": "CC-BY-NC-4.0"}, 1), ({"source": ""}, 1),
-                              ({"licence": "OFL-1.1"}, 1), ({"licence": "OFL-1.1", "path": "a.ttf"}, 0)):
+                              ({"licence": "OFL-1.1"}, 1), ({"licence": "OFL-1.1", "path": "a.ttf"}, 0),
+                              ({"licence": "MIT"}, 1), ({"licence": "MIT", "notice": "empty.txt"}, 1), ({"licence": "MIT", "notice": "NOTICE.txt"}, 0)):
             with self.subTest(change):
                 self.write("assets/assets.json", json.dumps({"files": [{**entry, **change}]}))
                 self.assertEqual(len(check.check_assets(self.root)), count)

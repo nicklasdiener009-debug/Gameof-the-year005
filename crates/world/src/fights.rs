@@ -220,7 +220,13 @@ impl Fights {
     }
 
     /// Takes somebody out of their fight. The others go on as before.
-    fn take_out(&mut self, step: u64, id: PlayerId) {
+    /// Whoever is taken somewhere else is in no fight any more, and wants nothing with a sword.
+    pub(crate) fn send_off(&mut self, id: PlayerId) {
+        self.wishes.remove(&id);
+        self.take_out(id);
+    }
+
+    fn take_out(&mut self, id: PlayerId) {
         let Some((g, i)) = self.place(id) else { return };
         let group = &mut self.groups[g];
         group.who.remove(i);
@@ -230,7 +236,8 @@ impl Fights {
         }
         let whom: Vec<_> =
             (0..=group.who.len()).filter(|k| *k != i).map(|k| (&group.fight, k, Default::default())).collect();
-        group.fight = Fight::gather((step - self.began) as u32, &whom);
+        // the fight may be one step further than the world: it goes on from where it is
+        group.fight = Fight::gather(group.fight.step, &whom);
     }
 
     /// Is the end of a blow by or against this player still open?
@@ -433,10 +440,15 @@ impl World {
         }
         let mut fights = std::mem::take(&mut self.fights.groups);
         let began = self.fights.began;
+        let mut fell = Vec::new();
         for g in &mut fights {
-            self.fight_in(began, g);
+            self.fight_in(began, g, &mut fell);
         }
         self.fights.groups = fights;
+        // a raider is taken home at once, so no fight may hold on to their body
+        for who in fell {
+            self.raider_fell(who);
+        }
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
             self.fights.heal(self.step, after, whole);
@@ -458,7 +470,7 @@ impl World {
         }
     }
 
-    fn fight_in(&mut self, began: u64, g: &mut Group) {
+    fn fight_in(&mut self, began: u64, g: &mut Group, fell: &mut Vec<PlayerId>) {
         for (id, f) in g.who.iter().zip(&mut g.fight.fighters).filter(|(_, f)| f.bare) {
             if let Some(p) = self.players.get(*id) {
                 g.field.follow(f, p.pos, p.input.turn);
@@ -474,7 +486,7 @@ impl World {
             })
             .collect();
         let who = &g.who;
-        let wounds = |a: usize, b: usize| self.may_hurt(who[a], who[b]);
+        let wounds = |a: usize, b: usize| self.takes_life(who[a], who[b]);
         let solids = (&*self.map, &self.building);
         let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
@@ -499,6 +511,7 @@ impl World {
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
                 (What::Death, Some(who)) => {
                     self.fall(who);
+                    fell.push(who);
                     Event::Fell { who, by }
                 }
                 (What::Breath, _) => {
@@ -512,9 +525,9 @@ impl World {
     }
 
     /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
-    /// at the factory. Raids and expeditions put their own rules in here.
-    pub fn may_hurt(&self, by: PlayerId, who: PlayerId) -> bool {
-        by != who && self.number("fight_wounds_at_home", 0) > 0
+    /// at the factory, except where the content says so.
+    fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
+        by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 
     /// Somebody has no life left. Everything that follows from it begins here.
@@ -535,7 +548,7 @@ impl World {
             self.fights.fallen.remove(&id);
             self.fights.hurt.remove(&id);
             self.fights.wishes.remove(&id);
-            self.fights.take_out(self.step, id);
+            self.fights.take_out(id);
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
             self.players.carry_to(id, self.map.start(team));
             self.stand_free(id);

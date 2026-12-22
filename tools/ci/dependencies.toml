@@ -17,7 +17,8 @@ world = ["base", "content", "api", "factory", "building", "players", "combat", "
 save = ["base"]
 # The own fighter travels whole, as the fight counts it.
 protocol = ["base", "content", "api", "combat"]
-ledger = ["base", "protocol"]
+# Only its tests use the last four: they play whole trips with home, host and ledger.
+ledger = ["base", "protocol", "content", "api", "trips", "expeditions"]
 lobby = ["base", "protocol"]
 net = ["base", "protocol"]
 screens = []

@@ -10,6 +10,7 @@ static constexpr int32 Windless = 9000;
 static TAutoConsoleVariable<float> CVarPlants(TEXT("ff.Land.Plants"), 1.f, TEXT("Share of grass and small plants that is put up, 0 to 1."), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarReach(TEXT("ff.Land.Reach"), 1.f, TEXT("How far small plants are drawn, 1 as made."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlantShadows(TEXT("ff.Land.PlantShadows"), 1, TEXT("0: ferns, reeds and other small plants throw no shadow."), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarSimpleShades(TEXT("ff.Land.SimpleShades"), 0, TEXT("1: trees throw the shadow of a simpler shape."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlainWater(TEXT("ff.Land.PlainWater"), 0, TEXT("1: water that can't be looked into."), ECVF_Scalability);
 
 FFFSpare FFFSpare::Now()
@@ -18,6 +19,7 @@ FFFSpare FFFSpare::Now()
 	Out.Plants = FMath::Clamp(CVarPlants.GetValueOnGameThread(), 0.f, 1.f);
 	Out.Reach = FMath::Clamp(CVarReach.GetValueOnGameThread(), .1f, 1.f);
 	Out.Shadows = CVarPlantShadows.GetValueOnGameThread() != 0;
+	Out.SimpleShades = CVarSimpleShades.GetValueOnGameThread() != 0;
 	Out.PlainWater = CVarPlainWater.GetValueOnGameThread() != 0;
 	return Out;
 }
@@ -37,8 +39,36 @@ double FFFSpare::Size() const
 	return FMath::Pow(FMath::Max(Plants, .1f), -.25f);
 }
 
+/// Marks what is seen but has a simpler shape for its shadow, and that shape.
+static const FName Seen(TEXT("Seen")), Shaded(TEXT("Shade"));
+
+void FFFCopies::SwitchShades(const AActor* Owner, bool Simple)
+{
+	Owner->ForEachComponent<UInstancedStaticMeshComponent>(false, [Simple](UInstancedStaticMeshComponent* One)
+	{
+		if (One->ComponentHasTag(Seen))
+		{
+			One->SetCastShadow(!Simple);
+		}
+		else if (One->ComponentHasTag(Shaded))
+		{
+			One->SetCastHiddenShadow(Simple);
+		}
+	});
+}
+
 UInstancedStaticMeshComponent* FFFCopies::PutUp(AActor* Owner, UStaticMesh* Shape) const
 {
+	if (Shade && Shadow)
+	{
+		Add(Owner, Shade, true);
+	}
+	return Add(Owner, Shape, false);
+}
+
+UInstancedStaticMeshComponent* FFFCopies::Add(AActor* Owner, UStaticMesh* Shape, bool OnlyShade) const
+{
+	const bool Simple = Shade && Shadow && FFFSpare::Now().SimpleShades;
 	// Shapes with lighter versions need the kind of copies that picks one for each group by distance.
 	UHierarchicalInstancedStaticMeshComponent* Grouped =
 		Shape->GetNumLODs() > 1 && !Shape->HasValidNaniteData() ? NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner) : nullptr;
@@ -51,7 +81,16 @@ UInstancedStaticMeshComponent* FFFCopies::PutUp(AActor* Owner, UStaticMesh* Shap
 	Copies->SetStaticMesh(Shape);
 	Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Copies->SetCanEverAffectNavigation(false);
-	Copies->SetCastShadow(Shadow);
+	Copies->SetCastShadow(OnlyShade || (Shadow && !Simple));
+	if (OnlyShade)
+	{
+		Copies->SetHiddenInGame(true);
+		Copies->SetCastHiddenShadow(Simple);
+	}
+	if (Shade && Shadow)
+	{
+		Copies->ComponentTags.Add(OnlyShade ? Shaded : Seen);
+	}
 	Copies->SetWorldPositionOffsetDisableDistance(Windless);
 	Copies->SetNumCustomDataFloats(3);
 	if (Reach > 0.f)

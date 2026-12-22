@@ -61,9 +61,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TObjectPtr<UMaterialInterface> PlainWater;
 
+	/// What plain boxes are built of. They have no picture coordinates; the picture lies along the world.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> Stone;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> Timber;
+
 	/// By the name of the sort in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFLandLook> Things;
+
+	/// For a shape the simpler one that throws its shadow when ff.Land.SimpleShades is on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> Shades;
 
 	/// By the name of the plant in FFGrowth.h.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")

@@ -118,6 +118,49 @@ fn a_belt_catches_ports_in_both_orders() {
     assert_eq!(left(&scene), free.len());
 }
 
+/// The openings of a pipe cross go with everything: exits, entrances and each other.
+#[test]
+fn a_pipe_from_a_cross_runs_the_right_way() {
+    use ff_content::Flow::{Both, In, Out};
+    let c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
+    let (cross, vat) = (c.find_transport("pipe_cross").unwrap(), c.find_machine("boiling_vat").unwrap());
+    let mut scene = Scene::default();
+    let blocks = [
+        (1, BuildKind::Junction { id: cross }, Pos::default()),
+        (2, BuildKind::Junction { id: cross }, Pos::new(0, 0, 12_000)),
+        (3, BuildKind::Machine { id: vat }, Pos::new(20_000, 0, 6000)),
+    ];
+    for (entity, kind, pos) in blocks {
+        scene.add(&c, EntityId(entity), What::Block { kind, pos, turn: 0 });
+    }
+    let all = ff_api::Box3 { low: Pos::new(-50_000, -9, -50_000), high: Pos::new(50_000, 9_000, 50_000) };
+    let free = scene.sockets(&all, ff_content::PortKind::Pipe);
+    let socket = |e, flow| *free.iter().find(|s| s.port.entity == EntityId(e) && s.flow == flow).unwrap();
+    let (one, two, into, out) = (socket(1, Both), socket(2, Both), socket(3, In), socket(3, Out));
+    let draw = |first: Socket, second: Socket| {
+        let mut tool = Tool::default();
+        tool.choose(Some(Choice::Line(c.find_transport("pipe_1").unwrap())));
+        let click = |tool: &mut Tool, s: Socket| {
+            let p = [s.pos.x, s.pos.y, s.pos.z].map(|v| f64::from(v) / 1000.0);
+            let o = [f64::from(s.out.x), 0.0, f64::from(s.out.z)];
+            let look = look(&scene, [p[0] + o[0] * 3.0, p[1] + 1.0, p[2] + o[2] * 3.0], p);
+            let shown = tool.propose(&c, &Flat, &scene, &look).unwrap();
+            tool.click(&shown).pop()
+        };
+        assert_eq!(click(&mut tool, first), None);
+        match click(&mut tool, second) {
+            Some(PlayerCommand::PlaceLine { from, to, .. }) => (from, to),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(draw(one, into), (one.port, into.port));
+    assert_eq!(draw(into, one), (one.port, into.port));
+    assert_eq!(draw(one, out), (out.port, one.port));
+    assert_eq!(draw(out, one), (out.port, one.port));
+    assert_eq!(draw(one, two), (one.port, two.port));
+    assert_eq!(draw(two, one), (two.port, one.port));
+}
+
 #[test]
 fn removing_marks_what_is_looked_at() {
     let c = content();
@@ -142,7 +185,7 @@ fn going_back_takes_one_step_at_a_time() {
     let s = scene.sockets(&scene.get(EntityId(1)).unwrap().bounds, ff_content::PortKind::Belt)[0];
     assert_eq!(s.port, PortRef { entity: EntityId(1), port: 0 });
     let from = Ghost::Line { kind: ff_content::TransportId(belt as u16), points: vec![s.pos], from: Some(s), to: None };
-    tool.click(&Proposal { ghost: from, commands: vec![], folded: false });
+    tool.click(&Proposal { ghost: from, commands: vec![], folded: false, recipe: None });
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [-20.0, 1.7, -20.0], [-20.0, 0.0, -15.0])).unwrap();
     assert_eq!(tool.click(&p), vec![]);
     assert!(tool.back() && tool.back() && tool.choice().is_some());

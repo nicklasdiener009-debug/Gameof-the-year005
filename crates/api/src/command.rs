@@ -80,6 +80,9 @@ wire_enum! {
         /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
         /// somebody, a horse or a belt is in the way of its leaf.
         34 SetDoor { entity: EntityId, shut: bool },
+        /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
+        /// that in.
+        35 Upgrade { entity: EntityId },
         /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
         36 Draw {},
         /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
@@ -123,6 +126,8 @@ wire_enum! {
         12 NoRaid { team: TeamId, hour: u32 },
         /// Called off: a server was down. Then it was as if there had been no raid.
         13 RaidCloses { raid: u64, called_off: bool },
+        /// This hour has begun and no lobby finds opponents: the world matches its own teams.
+        14 MatchHere { hour: u32 },
     }
 }
 

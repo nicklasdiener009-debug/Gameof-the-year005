@@ -121,7 +121,7 @@ fn whoever_lies_there_goes_nowhere() {
 #[test]
 fn strangers_see_blows_and_no_numbers() {
     let mut s = Stage::with("numbers", FAST, wounds());
-    let mut all = [("Ada", 0), ("Bob", 2), ("Watcher", 1)].map(|(n, team)| Raw::join(&mut s, n, team));
+    let mut all = [("Ada", 0), ("Bob", 2), ("Watcher", 2)].map(|(n, team)| Raw::join(&mut s, n, team));
     let ids = ["Ada", "Bob"].map(|n| s.server().game().person(n).unwrap().player);
     all[0].command(1, PlayerCommand::Draw {});
     for number in 1..9000 {
@@ -142,12 +142,22 @@ fn strangers_see_blows_and_no_numbers() {
         s.frame();
         all.iter_mut().for_each(Raw::poll);
     }
-    let [one, two, stranger] = all.map(|r| {
-        let events = r.heard.iter().filter_map(|m| if let ServerMessage::Events { list } = m { Some(list) } else { None });
-        let damage = |e: &Event| if let Event::Struck { damage, .. } = e { Some(*damage) } else { None };
-        events.flatten().filter_map(damage).collect::<Vec<_>>()
-    });
-    assert!(one.len() >= 4 && one.iter().sum::<u32>() >= 10_000, "{one:?}");
-    assert_eq!(one, two);
-    assert_eq!(stranger, vec![0; one.len()]);
+    // of every blow that somebody hears of, they know the number if it is theirs or done to them, else not
+    let ids = ["Ada", "Bob", "Watcher"].map(|n| s.server().game().person(n).unwrap().player);
+    let (mut own, mut others) = (0, 0);
+    for (r, id) in all.iter().zip(ids) {
+        let events =
+            r.heard.iter().filter_map(|m| if let ServerMessage::Events { list } = m { Some(list) } else { None });
+        for event in events.flatten() {
+            let Event::Struck { by, who, damage, .. } = event else { continue };
+            let concerned = *by == id || *who == id;
+            assert_eq!(*damage > 0, concerned, "{id:?} hears {event:?}");
+            if concerned {
+                own += 1;
+            } else {
+                others += 1;
+            }
+        }
+    }
+    assert!(own >= 8 && others >= 4, "{own} {others}");
 }

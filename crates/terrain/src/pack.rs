@@ -1,5 +1,6 @@
 //! Map pack 1. The layout is in PACK.md.
 
+use crate::blocks::Blocks;
 use crate::land::{Kind, Land, Thing, ThingKind, HOME_CELLS, TILE_CELLS, TILE_MM, WATER_CELLS};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 
@@ -43,6 +44,8 @@ pub struct Pack {
     pub places: Vec<Place>,
     pub roads: Vec<Vec<(i32, i32)>>,
     pub land: Land,
+    /// Buildings that stand from the start, on extraction maps.
+    pub blocks: Blocks,
 }
 
 impl Pack {
@@ -58,6 +61,7 @@ impl Pack {
             places: vec![],
             roads: vec![],
             land,
+            blocks: Blocks::default(),
         }
     }
 
@@ -86,6 +90,7 @@ impl Pack {
                 out.extend_from_slice(&tile);
             }
         }
+        out.extend(self.blocks.write());
         out
     }
 
@@ -131,7 +136,7 @@ impl Pack {
                 read_tile(&mut land, column, row, regions.len(), r.bytes(length)?)?;
             }
         }
-        r.end()?;
+        let blocks = Blocks::after(r)?;
 
         // Ids are 16 bits, and one number stays free so that counting never runs over.
         let countable = |n: usize| n < usize::from(u16::MAX);
@@ -151,7 +156,7 @@ impl Pack {
         if !good {
             return Err(Bad::Value);
         }
-        Ok(Self { regions, resources, site_kinds, sites, starts, deposits, places, roads, land })
+        Ok(Self { regions, resources, site_kinds, sites, starts, deposits, places, roads, land, blocks })
     }
 }
 
