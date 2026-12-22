@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Builds the land of the first extraction map, the Sunken Abbey.
 
-    python3 world/build_abbey.py OUT.ffmap      a few seconds
+    python3 world/build_abbey.py OUT.ffmap      a few seconds; writes OUT.ffblocks too, its buildings
 
 The plan is docs/plan/world-art/map/expedition.json; this gives it ground, water, paths and
 trees, in the same map pack as the big world. The valley is closed all round by cliffs. Nobody
 can be below the land, so the crypt lies as an open hall beside the valley, far out of sight:
-stairs take a body from `stairs` number n to `stairs_down` number n. Its roof is built, not land.
+stairs take a body from `stairs` number n to `stairs_down` number n. Its roof is one of the blocks.
 """
 import argparse
 import json
@@ -18,6 +18,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 
+import abbey_blocks
 import build_map as land
 import pack
 from build_map import CELL, GROUND, PROP, Noise, discs, index, nearest, outside, resampled_line, smooth
@@ -119,10 +120,10 @@ def build(plan):
         rr, cc = index(line)
         level = np.minimum.accumulate(gaussian_filter1d(np.minimum(h[rr, cc], GROUND_LEVEL + 3), 15) - .6)
         d, at = nearest(line, level, 60)
-        d = np.where(r < RIM + 8, d, land.FAR)       # it comes out of the rock and goes back into it
+        beside, d = d, np.where(r < RIM + 8, d, land.FAR)       # it comes out of the rock and goes back into it
         w = 1 - smooth(4, 26, d)
         h = np.where(d < 60, h * (1 - w) + np.minimum(h, at + .35 + np.maximum(0, d - 3) * .10) * w, h)
-        h = np.where(d < 60, np.maximum(h, at + .30 - 10 * (d < 3.5) - .3 * np.maximum(0, d - 13)), h)
+        h = np.where(beside < 60, np.maximum(h, at + .30 - 10 * (d < 3.5) - .3 * np.maximum(0, beside - 13)), h)
         h = np.where(d < 4, np.minimum(h, at - .5 + .8 * smooth(1.2, 3.8, d)), h)
         h = np.where(d < 4, np.maximum(h, at - .5), h)
         water = np.where(d < 13, at, water)
@@ -139,6 +140,10 @@ def build(plan):
         crypt = np.minimum(crypt, outside(box({**hall, "z": hall["z"] + ASIDE}), x, z))
     h = np.where(crypt < 60, np.maximum(h, CRYPT_FLOOR + 40), h)
     h = np.where(crypt == 0, CRYPT_FLOOR, h)
+    tunnel = plan["crypt"][1]
+    river = outside([-5, tunnel["z"] + ASIDE - 88, 5, tunnel["z"] + ASIDE + 40], x, z)
+    h = np.where(river < 4, CRYPT_FLOOR - .7 * (1 - smooth(0, 4, river)), h)
+    water = np.where(river < 6, CRYPT_FLOOR - .1, water)
 
     # What the ground is made of.
     gz, gx = np.gradient(h, CELL)
@@ -202,10 +207,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("out", type=pathlib.Path)
     plan = json.load(open(land.ROOT / "docs/plan/world-art/map/expedition.json"))
-    data = pack.write(*build(plan))
+    head, heights, *rest = build(plan)
+    data = pack.write(head, heights, *rest)
     out = a.parse_args().out
     out.write_bytes(data)
-    print(json.dumps({"bytes": len(data), "sha256": pack.sha256(data)}))
+    at = lambda x, z: float(heights[round((z + SIZE / 2) / CELL), round((x + SIZE / 2) / CELL)]) / 100
+    blocks, boxes, spots = abbey_blocks.build(plan, at, CRYPT_FLOOR, ASIDE)
+    out.with_suffix(".ffblocks").write_bytes(blocks)
+    print(json.dumps({"bytes": len(data), "sha256": pack.sha256(data), "blocks": len(boxes), "spots": len(spots), "blocks_sha256": pack.sha256(blocks)}))
 
 
 if __name__ == "__main__":
