@@ -1,16 +1,20 @@
 # Handover: workshop machines (mill, kiln, joiner_bench, weaving_shed, crucible, boiling_vat, cooperage, grand_workshop)
 
-Paused 2026-12-22 on request. Branch `claude/project-thread-71792s`, no pull request yet. It stands on the branch of pull request 115.
+Branch `claude/project-thread-71792s`, no pull request yet. It stands on the branch of pull request 115.
 
 - Designs for all eight: `assets/source/models/fine/workshops/DESIGN.md`. Shared shaft, stands, heart and lifted shaft: `fine/workshops/`.
-- Scripts are in `fine/<id>/`. All areas of the first four build. Not yet judged strictly, no far levels, no `port_*` or `way_*` marks, no `far_shapes.py`.
+- Scripts are in `fine/<id>/`. All areas of the first six build.
 
 | Machine | State | Triangles, full model |
 |---|---|---|
-| mill | first full version; 10 surfaces (limit 8) | about 550k |
-| kiln | all areas; clearances and details open | about 510k |
-| joiner_bench | all areas; last looks open | about 880k |
-| weaving_shed | all areas; final views open | about 510k |
-| crucible, boiling_vat, cooperage, grand_workshop | design only | |
+| mill | work clearer after a strict look; 10 surfaces (limit 8) | about 470k |
+| kiln | open front, ram and fire door; ram looks thin | about 385k |
+| joiner_bench | arms, saw, finished piece added | about 385k |
+| weaving_shed | loom brought forward; shuttle hard to see | about 415k |
+| crucible | first version, not judged; lift flights graze at foot and head | about 215k |
+| boiling_vat | first version, not judged; about 15 surfaces (limit 8) | about 335k |
+| cooperage, grand_workshop | design only | |
 
-Next, once the hearth's style has passed: cut triangles (target about 350k, near level 100k), strict check beside reference pictures, then the other four. Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy (about 50,000 triangles or more for the two portals before thinning). Model work goes in a pull request of its own, `assets/source/` only.
+No `far_shapes.py` or `way_*` / `port_*` marks yet. Paused 2026-12-22 (second pause): gameplay comes first, visuals later.
+
+Next: judge crucible and boiling_vat, then cooperage and grand_workshop, then charcoal clamp, tunnel oven and waste-heat forge (`docs/decisions/depth.md`, pull request 168). Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy. Model work goes in a pull request of its own, `assets/source/` only.
