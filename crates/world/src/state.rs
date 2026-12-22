@@ -160,6 +160,13 @@ impl World {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
         }
+        for team in self.players.all().map(|(_, p)| p.team) {
+            let news = SiteChange::Online { team, online: self.is_online(team) };
+            let known = |site| self.factory.check(&self.content, SiteId(site), &news).is_err();
+            if !(0..self.map.sites()).all(known) {
+                return Err("players: a site is wrong about who is online".into());
+            }
+        }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));
             // Their place may be another one in a forged save, but only until the next step.
