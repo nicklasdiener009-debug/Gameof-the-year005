@@ -1,7 +1,7 @@
 //! One site: what is built on it, and how it changes.
 
 use crate::belt::{Belt, LONGEST_TRAVEL};
-use crate::node::{Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, NONE};
+use crate::node::{needed, Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, NONE};
 use crate::pipes::Main;
 use crate::power::Net;
 use crate::slab::Slab;
@@ -110,10 +110,14 @@ pub fn works(watts: u32) -> Works {
     }
 }
 
-/// What a new machine does. `NotPossibleHere` when it can't do it, also when it needs a
-/// second supply: nothing brings that yet.
+/// What a new machine does. `NotPossibleHere` when it can't do it: nothing brings a solid
+/// second supply yet, and nothing carries away what is left of a fuel.
 pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Deposit>) -> Result<What, Refusal> {
-    if !m.needs.is_empty() {
+    let liquid = |i: ItemId| flows_or_lies(content, i) && !is_solid(content, i);
+    if m.kind != MachineKind::Generator && !m.needs.is_empty() {
+        return Err(Refusal::NotPossibleHere {});
+    }
+    if m.needs.iter().any(|n| !liquid(n.0)) || m.fuels.iter().any(|f| !f.leaves.is_empty()) {
         return Err(Refusal::NotPossibleHere {});
     }
     Ok(match m.kind {
@@ -124,8 +128,14 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
             fuels.sort_by_key(|f| f.item);
             fuels.dedup_by_key(|f| f.item);
             fuels.truncate(usize::from(u8::MAX));
+            let times = || fuels.iter().map(|f| f.ticks.max(1));
+            let (shortest, longest) = (times().min().unwrap_or(1), times().max().unwrap_or(1));
+            let need = |(item, per_min): &(ItemId, u32)| {
+                (Part::new(content, *item, needed(*per_min, longest)).lasting(shortest.into()), *per_min)
+            };
             What::Engine(Engine {
                 watts: m.generates_w,
+                needs: m.needs.iter().map(need).collect(),
                 free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
                 fuels: fuels
                     .iter()
@@ -144,9 +154,14 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
 pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
     match m.kind {
         MachineKind::Extractor | MachineKind::Crafter => What::Works(Works { deposit, ..works(m.power_w) }),
-        MachineKind::Generator => {
-            What::Engine(Engine { watts: 0, free: false, fuels: vec![], burning: None, run: Run::default() })
-        }
+        MachineKind::Generator => What::Engine(Engine {
+            watts: 0,
+            free: false,
+            fuels: vec![],
+            needs: vec![],
+            burning: None,
+            run: Run::default(),
+        }),
         MachineKind::Storage => storage(m),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
     }
@@ -390,7 +405,7 @@ impl Site {
                 let part = |p: &Part| p.limit.saturating_sub(p.have);
                 let room = match &self.nodes[n].what {
                     What::Works(w) => w.inputs.iter().find(|p| p.item == *item).map(part),
-                    What::Engine(e) => e.fuels.iter().find(|(p, _)| p.item == *item).map(|(p, _)| part(p)),
+                    What::Engine(e) => e.parts().find(|p| p.item == *item).map(part),
                     What::Store(s) => Some(s.room(content, *item)),
                     _ => None,
                 };
@@ -580,7 +595,7 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
                 w.inputs.iter().for_each(|p| add(p.item, p.taken));
             }
         }
-        What::Engine(e) => e.fuels.iter().for_each(|(p, _)| add(p.item, p.have)),
+        What::Engine(e) => e.parts().for_each(|p| add(p.item, p.have)),
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
         What::Tank(t) => add(t.item, t.have),
         What::Nothing | What::Junction(_) => {}
@@ -604,9 +619,7 @@ fn take(node: &mut Node, stack: Stack) {
         What::Works(w) => {
             w.outputs.iter_mut().chain(&mut w.inputs).filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have))
         }
-        What::Engine(e) => {
-            e.fuels.iter_mut().filter(|(p, _)| p.item == stack.item).for_each(|(p, _)| from(&mut p.have))
-        }
+        What::Engine(e) => e.parts_mut().filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have)),
         What::Store(s) => {
             s.items.iter_mut().filter(|e| e.0 == stack.item).for_each(|e| from(&mut e.1));
             s.items.retain(|e| e.1 > 0);
@@ -618,7 +631,7 @@ fn take(node: &mut Node, stack: Stack) {
 fn put(node: &mut Node, s: Stack) {
     match &mut node.what {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
-        What::Engine(e) => e.fuels.iter_mut().filter(|(p, _)| p.item == s.item).for_each(|(p, _)| p.have += s.amount),
+        What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
         What::Nothing | What::Tank(_) | What::Junction(_) => {}
     }

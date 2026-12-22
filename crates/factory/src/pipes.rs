@@ -211,7 +211,7 @@ impl Site {
     fn used(&mut self, n: u32, item: ItemId) -> Option<&mut Part> {
         match &mut self.nodes[n].what {
             What::Works(w) => w.inputs.iter_mut().find(|p| p.item == item),
-            What::Engine(e) => e.fuels.iter_mut().map(|(p, _)| p).find(|p| p.item == item),
+            What::Engine(e) => e.parts_mut().find(|p| p.item == item),
             _ => None,
         }
     }

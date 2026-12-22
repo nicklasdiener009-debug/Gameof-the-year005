@@ -286,10 +286,11 @@ fn what_cannot_work_yet_is_refused() {
     let mut l = Lab::new();
     let c = l.c.clone();
     let refused = Err(Refusal::NotPossibleHere {});
-    let thirsty: Vec<u16> =
-        (0..c.machines.len() as u16).filter(|m| !c.machines[usize::from(*m)].needs.is_empty()).collect();
-    assert!(!thirsty.is_empty());
-    for m in thirsty {
+    // Nothing carries away what is left of a fuel yet.
+    let leaves = |m: &Machine| m.fuels.iter().any(|f| !f.leaves.is_empty());
+    let dirty: Vec<u16> = (0..c.machines.len() as u16).filter(|m| leaves(&c.machines[usize::from(*m)])).collect();
+    assert!(!dirty.is_empty());
+    for m in dirty {
         let add = SiteChange::AddMachine { entity: EntityId(1), kind: MachineId(m), deposit: None };
         assert_eq!(l.try_change(add), refused, "{}", c.machines[usize::from(m)].id);
     }

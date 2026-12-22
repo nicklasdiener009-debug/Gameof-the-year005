@@ -111,7 +111,7 @@ impl MachineLook<'_> {
                 find(Flow::In, &mut w.inputs.iter());
                 find(Flow::Out, &mut w.outputs.iter());
             }
-            What::Engine(e) => find(Flow::In, &mut e.fuels.iter().map(|(p, _)| p)),
+            What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
                 let Some(&(item, amount)) = s.items.first() else { return };
                 for (port, p) in (0..).zip(ports_of(self.content, *kind)) {
