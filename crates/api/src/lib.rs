@@ -47,15 +47,19 @@ mod tests {
         tags_with::<T>(last, &[]);
     }
 
-    /// The same with a second group: areas have their own numbers.
-    fn tags_with<T: Wire>(last: u8, more: &[std::ops::Range<u8>]) {
+    /// The same with more groups, first and last tag of each: areas have their own numbers.
+    fn tags_with<T: Wire>(last: u8, more: &[(u8, u8)]) {
         for tag in 0..=u8::MAX {
             // What follows the tag may be wrong or missing, but only an unknown tag leaves
             // everything behind it.
             let bytes = [&[tag][..], &[0; 40]].concat();
             let mut r = Reader::new(&bytes);
             let known = T::get(&mut r).is_ok() || r.left() < 40;
-            assert_eq!(known, (1..=last).contains(&tag) || more.iter().any(|m| m.contains(&tag)), "tag {tag}");
+            assert_eq!(
+                known,
+                (1..=last).contains(&tag) || more.iter().any(|(first, last)| (*first..=*last).contains(&tag)),
+                "tag {tag}"
+            );
         }
     }
 
@@ -141,7 +145,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, &[20..29, 30..34]);
+        tags_with::<PlayerCommand>(15, &[(20, 28), (30, 33)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -155,7 +159,7 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, &[10..14]);
+        tags_with::<ServerCommand>(3, &[(10, 13)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -230,7 +234,7 @@ mod tests {
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
         ]);
-        tags_with::<Event>(9, &[20..31, 40..44]);
+        tags_with::<Event>(9, &[(20, 30), (40, 43)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

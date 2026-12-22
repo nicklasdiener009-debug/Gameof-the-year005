@@ -72,7 +72,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
             turn: QuarterTurn::new(r.below(6) as u8),
         },
         16 => PlayerCommand::Mount { entity },
-        17 if id % 3 == 0 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
+        17 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
         17 if id % 3 == 1 => {
             let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];

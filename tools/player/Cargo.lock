@@ -176,6 +176,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-animals"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
 name = "ff-api"
 version = "0.1.0"
 dependencies = [
@@ -203,6 +212,7 @@ dependencies = [
 name = "ff-client-core"
 version = "0.1.0"
 dependencies = [
+ "ff-animals",
  "ff-api",
  "ff-base",
  "ff-building",
