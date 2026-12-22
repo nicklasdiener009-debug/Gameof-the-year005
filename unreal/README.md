@@ -42,7 +42,7 @@ Our models have x east, y up, z south. `Make/turn.py` turns them before Unreal r
 ## Machines, belts and goods
 
 `crates/drawing` works out where everything is; the client core hands its lists to `FFFactory` (`crates/drawing/include/ff_draw.h`),
-which copies them into instanced meshes, one per model and square of land of 64 m. Machines and belts are moved by their
+which copies them into instanced meshes, one per model and square of land of 64 m. Models named `<id>_2`, `<id>_3` are other looks of a building piece, and the place decides which one is shown. Machines and belts are moved by their
 material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, so they cost the processor nothing until they change.
 
 - Models: a folder with the finished `.glb` files, named by `FF_MODELS` or in `assets/packs/models`, before `make.py models`.

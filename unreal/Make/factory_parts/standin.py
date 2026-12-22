@@ -1,20 +1,24 @@
-"""Plain pieces for whatever can be built in the first two stages and has no finished model yet, so
+"""Plain pieces for whatever can be built and has no finished model yet, so
 that nothing in the running game is invisible. Every size and opening comes from content/data. A
 finished model with the same id takes the place of its piece here without any other change.
 
 A machine is a workshop: stone foot, oak frame with plaster between, a roof, and a dark doorway at
-each opening, through which the goods go in and come out. Nothing here moves. Places are metres,
+each opening, through which the goods go in and come out. What is much higher than wide stands on
+four legs above a small workshop, and a gate is a gate. Nothing here moves. Places are metres,
 east, up, north from the middle of the floor, as in the content.
 """
 import json
 import math
 
-STAGES = ("settlement", "walls")
 # Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
 WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
         "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
         "iron": 0.9, "bronze": 0.9, "plaster": 2.4, "leather": 0.8, "straw": 0.5, "white_cloth": 0.5}
 ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
+# Two piers with a way through.
+GATES = ("raid_gate", "portal")
+# Not built but made and then moved about, so other code draws them.
+MOVING = ("cart", "mount", "rail", "boat")
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
 LIES_AS = {"ore": "lump", "by_product": "lump", "crop": "sack", "material": "box", "alchemy": "sack", "treatment": "sack",
@@ -55,14 +59,15 @@ class Piece:
         for i in range(1, len(p) - 1):
             m["index"] += [first, first + i, first + i + 1]
 
-    def solid(self, material, low, high, shade=1.0):
+    def solid(self, material, low, high, shade=1.0, ends=True):
         """Between two rings with the same number of corners, going round against the clock seen from above."""
         count = len(low)
         for i in range(count):
             j = (i + 1) % count
             self.face(material, [low[i], low[j], high[j], high[i]], shade)
-        self.face(material, high, shade)
-        self.face(material, low[::-1], shade)
+        if ends:
+            self.face(material, high, shade)
+            self.face(material, low[::-1], shade)
 
     def box(self, material, low, high, shade=1.0):
         (a, b, c), (d, e, f) = low, high
@@ -112,10 +117,10 @@ def workshop(size, ports, kind, level):
     roof(p, ROOFS.get(kind, "slate"), x + 0.3, z + 0.3, eaves, h, level)
     if level < 3:
         thick = 0.13
-        for at in spread(-x + thick, x - thick, 3.0 if level < 2 else 99.0):
+        for at in spread(-x + thick, x - thick, max(3.0, w / 8) if level < 2 else 99.0):
             for side in (-z + thick, z - thick):
                 p.box("dark_oak", (at - thick, foot, side - thick), (at + thick, eaves, side + thick))
-        for at in spread(-z + thick, z - thick, 3.0 if level < 2 else 99.0)[1:-1]:
+        for at in spread(-z + thick, z - thick, max(3.0, d / 8) if level < 2 else 99.0)[1:-1]:
             for side in (-x + thick, x - thick):
                 p.box("dark_oak", (side - thick, foot, at - thick), (side + thick, eaves, at + thick))
     if level < 2:
@@ -128,6 +133,68 @@ def workshop(size, ports, kind, level):
     for port in ports:
         opening(p, port, level)
     return p
+
+
+def tower(size, ports, kind, level):
+    """A workshop as high as its openings need, and above it a cabin on four leaning legs."""
+    w, h, d = size
+    low = min(h * 0.45, 7.0)
+    p = workshop((w, low, d), ports, kind, level)
+    deck, thick = h * 0.74, 0.22 if level < 3 else 0.3
+    x, z = w / 2 - 0.7, d / 2 - 0.7
+
+    def corners(up):
+        """The middle of the four legs at this height; they lean inwards."""
+        part = 1.0 - 0.4 * up / deck
+        return [(i * x * part, up, k * z * part) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+    def ring(at, half):
+        return [(at[0] + i * half, at[1], at[2] + k * half) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    start = low * 0.5
+    for a, b in zip(corners(start), corners(deck)):
+        p.solid("dark_oak", ring(a, thick), ring(b, thick), ends=False)
+    if level < 2:
+        for up in (low + (deck - low) * k / 3 for k in (1, 2)):
+            (a, _, c), _, (e, _, f), _ = corners(up)
+            for side in (c, f):
+                p.box("oak", (a, up, side - 0.1), (e, up + 0.24, side + 0.1))
+            for side in (a, e):
+                p.box("oak", (side - 0.1, up + 0.26, c), (side + 0.1, up + 0.5, f))
+    (a, _, c), _, (e, _, f), _ = corners(deck)
+    if level < 3:
+        p.box("oak", (a - 0.6, deck, c - 0.6), (e + 0.6, deck + 0.2, f + 0.6))
+    p.box("plaster", (a, deck + (0.2 if level < 3 else 0.0), c), (e, h * 0.88, f))
+    roof(p, ROOFS.get(kind, "slate"), e + 0.5, f + 0.5, h * 0.88, h, level)
+    return p
+
+
+def gate(size, ports, level):
+    """Two stone piers and a lintel; an iron band around each."""
+    p, (w, h, d) = Piece(), size
+    thick, top = w * 0.2, h * 0.78
+    for i, side in enumerate((-1, 1)):
+        a, b = sorted((side * (w / 2 - 0.1), side * (w / 2 - thick)))
+        p.box("stone", (a, 0.0, -d / 2 + 0.1), (b, top, d / 2 - 0.1), shade_of(i))
+        for up in (top * 0.3, top * 0.7) if level < 2 else ():
+            p.box("iron", (a - 0.05, up, -d / 2 + 0.05), (b + 0.05, up + 0.25, d / 2 - 0.05))
+    p.box("stone", (-w / 2 + 0.1, top, -d / 2 + 0.1), (w / 2 - 0.1, h * 0.92, d / 2 - 0.1), shade_of(3))
+    p.box("dark_oak", (-w / 2, h * 0.92, -d / 2), (w / 2, h, d / 2))
+    for port in ports:
+        opening(p, port, level)
+    return p
+
+
+def machine(one, level):
+    size, ports = metres(one["size_cm"]), one["ports"]
+    w, h, d = size
+    if one["id"] in GATES:
+        return gate(size, ports, level)
+    if h <= 4.0:
+        return coffer(size, ports, level)
+    # A workshop on the ground takes at least 5 m up to the top of its openings.
+    if h > 1.4 * max(w, d) and h > 12.0:
+        return tower(size, ports, one["kind"], level)
+    return workshop(size, ports, one["kind"], level)
 
 
 def roof(p, material, x, z, eaves, top, level):
@@ -196,7 +263,15 @@ def coffer(size, ports, level):
 def structure(one, level):
     """Exactly what stops a body: its boxes, or the whole of it."""
     p, (w, h, d) = Piece(), metres(one["size_cm"])
-    stony = one["id"].startswith(("stone", "brick"))
+    if one["kind"] == "alarm" and h > 4.0:
+        return tower((w, h, d), (), None, level)
+    if one["kind"] == "alarm":
+        for side in (-1, 1):
+            a, b = sorted((side * w / 2, side * (w / 2 - 0.1)))
+            p.box("oak", (a, 0.0, -0.05), (b, h, 0.05))
+        p.box("iron", (-w / 2 + 0.1, h * 0.6, -0.01), (w / 2 - 0.1, h * 0.6 + 0.02, 0.01))
+        return p
+    stony = one["id"].startswith(("stone", "brick", "bound", "bastion", "gravel"))
     body, frame = ("brick" if one["id"].startswith("brick") else "stone", "stone") if stony else ("oak", "dark_oak")
     boxes = [(metres(b["from"]), metres(b["to"])) for b in one.get("boxes_cm", ())]
     if boxes:
@@ -268,17 +343,16 @@ def crossing(kind, level):
     def port(facing, what="belt"):
         x, z = FACING[facing]
         return {"kind": what, "pos_cm": [x * 100, 100, z * 100], "facing": facing}
-    if kind == "gearbox":
-        ports = [port(f, "shaft") for f in FACING]
+    if kind in ("gearbox", "pump"):
+        ports = [port(f, "shaft" if kind == "gearbox" else "pipe") for f in FACING]
     else:
         ports = [port(f) for f in FACING]
     return coffer((2.0, 2.0, 2.0), ports, level)
 
 
 def read(data, folder):
-    """All of one kind that can be built in the stages above."""
-    return [one for file in sorted((data / folder).glob("*.json")) for one in json.loads(file.read_text("utf-8"))
-            if one["stage"] in STAGES]
+    """All of one kind, the first stage first."""
+    return [one for file in sorted((data / folder).glob("*.json")) for one in json.loads(file.read_text("utf-8"))]
 
 
 def outside(data, name, baked, slack=0.15):
@@ -321,11 +395,7 @@ def all_of(data, finished):
             pieces[name] = ([make(n).out for n in range(4)], list(marks))
 
     for one in read(data, "machines"):
-        size, ports = metres(one["size_cm"]), one["ports"]
-        if size[1] <= 4.0:
-            add(one["id"], lambda n, s=size, p=ports: coffer(s, p, n), marks_of(ports))
-        else:
-            add(one["id"], lambda n, s=size, p=ports, k=one["kind"]: workshop(s, p, k, n), marks_of(ports))
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
     first = {}
@@ -338,8 +408,8 @@ def all_of(data, finished):
                 add(drawn, lambda n, k=kind: line(k, n))
             elif one["id"] not in finished:
                 same[one["id"]] = drawn
-        elif kind in ("splitter", "merger", "sorter", "gearbox"):
-            what = "gearbox" if kind == "gearbox" else "crossing"
+        elif kind not in MOVING:
+            what = kind if kind in ("gearbox", "pump") else "crossing"
             drawn = first.setdefault(what, one["id"])
             if drawn == one["id"]:
                 add(drawn, lambda n, k=kind: crossing(k, n))
