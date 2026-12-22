@@ -45,6 +45,8 @@ pub struct Path {
     /// Whether there are pieces for corners.
     round: bool,
     noses: bool,
+    /// Whether it begins and ends at the edge of something with a round end of its own.
+    stops: [bool; 2],
 }
 
 /// A right angle in a level belt.
@@ -75,7 +77,7 @@ pub struct Piece {
 impl Path {
     /// Points that lie on each other count once. `None` if there is no way left.
     pub fn new(points: &[Vec3]) -> Option<Self> {
-        let mut out = Self { points: vec![], far: vec![], round: false, noses: false };
+        let mut out = Self { points: vec![], far: vec![], round: false, noses: false, stops: [false; 2] };
         for &p in points {
             let step = out.points.last().map_or(0.0, |&b| (p - b).length());
             if out.points.is_empty() || step > 1e-3 {
@@ -96,33 +98,50 @@ impl Path {
         Self { noses, ..self }
     }
 
+    /// Whether round ends lie at its beginning and its end, inside of its length. Only for a belt that has them.
+    pub fn stopping(&mut self, stops: [bool; 2]) -> bool {
+        let stops = stops.map(|s| s && self.noses);
+        std::mem::replace(&mut self.stops, stops) != stops
+    }
+
+    /// Whether a round end lies at a point, and how far from it, or `None` for a straight or slanted joint.
+    fn gap(&self, n: usize) -> Option<f32> {
+        if n == 0 || n + 1 == self.points.len() {
+            return self.stops[usize::from(n > 0)].then_some(0.0);
+        }
+        self.corner(n).map(|_| ROUND)
+    }
+
     /// Metres that the corners take of the way from point `i` to the next, before and behind it, and the length of
     /// a round end there, where 1 is as the model is made and 0 is none.
     fn cut(&self, i: usize) -> ([f32; 2], f32) {
-        let ends = [i, i + 1].map(|n| if self.corner(n).is_some() { 1.0 } else { 0.0 });
-        let count = ends[0] + ends[1];
-        let left = self.far[i + 1] - self.far[i] - count * ROUND;
+        let gaps = [i, i + 1].map(|n| self.gap(n));
+        let count = gaps.iter().flatten().count() as f32;
+        let left = self.far[i + 1] - self.far[i] - gaps.iter().flatten().sum::<f32>();
         let mut long = 0.0;
         if self.noses && count > 0.0 {
             let fits = left / (count * NOSE);
             let over = left - count * NOSE;
             long = if fits < NOSE_LEAST { 0.0 } else { fits.min(if over < LEFT_OVER { fits } else { 1.0 }) };
         }
-        (ends.map(|e| e * (ROUND + long * NOSE)), long)
+        (gaps.map(|g| g.map_or(0.0, |g| g + long * NOSE)), long)
     }
 
-    /// The round ends of the belt before and behind the corner at a point.
+    /// The round ends of the belt before and behind a point.
     pub fn noses(&self, i: usize) -> [Option<Nose>; 2] {
-        if self.corner(i).is_none() {
-            return [None; 2];
-        }
-        [(i - 1, -1.0), (i, 1.0)].map(|(from, side)| {
+        let Some(gap) = self.gap(i) else { return [None; 2] };
+        let one = |from: usize, side: f32| {
             let (_, long) = self.cut(from);
             let way = self.points[from + 1] - self.points[from];
             let way = way * (1.0 / way.length());
-            let away = side * (ROUND + long * NOSE);
+            let away = side * (gap + long * NOSE);
             (long > 0.0).then(|| Nose { at: self.points[i] + way * away, far: self.far[i] + away, way, long })
-        })
+        };
+        [i.checked_sub(1).and_then(|n| one(n, -1.0)), if i + 1 < self.points.len() { one(i, 1.0) } else { None }]
+    }
+
+    pub fn points(&self) -> usize {
+        self.points.len()
     }
 
     /// The corner at a point, if it is one that has a piece.
@@ -238,9 +257,9 @@ impl Source {
     }
 }
 
-/// How far each good moved since the tick before; `step` is the most it can have moved. Goods never
-/// overtake each other, so those that are missing left at the end.
-pub fn moved(before: &[OnBelt], now: &[OnBelt], step: f32) -> Vec<f32> {
+/// How far each good moved since the tick before, and how many left; `step` is the most it can have moved. Goods
+/// never overtake each other, so those that are missing left at the end.
+pub fn moved(before: &[OnBelt], now: &[OnBelt], step: f32) -> (usize, Vec<f32>) {
     // Room for numbers that were rounded on the way here.
     let most = step * 1.5 + 0.002;
     let way = |b: &OnBelt, n: &OnBelt| {
@@ -248,12 +267,12 @@ pub fn moved(before: &[OnBelt], now: &[OnBelt], step: f32) -> Vec<f32> {
         (b.good == n.good && (-0.002..=most).contains(&d)).then_some(d.max(0.0))
     };
     let fits = |left: &usize| before[*left..].iter().zip(now).all(|(b, n)| way(b, n).is_some());
-    let left = (0..=before.len()).find(fits).unwrap_or(before.len());
+    let least = before.len().saturating_sub(now.len());
+    let left = (least..=before.len()).find(fits).unwrap_or(before.len());
     let same = &before[left..];
-    now.iter()
-        .enumerate()
-        .map(|(i, n)| same.get(i).and_then(|b| way(b, n)).unwrap_or(if n.at <= most { n.at } else { 0.0 }))
-        .collect()
+    let each =
+        |(i, n): (usize, &OnBelt)| same.get(i).and_then(|b| way(b, n)).unwrap_or(if n.at <= most { n.at } else { 0.0 });
+    (left, now.iter().enumerate().map(each).collect())
 }
 
 #[cfg(test)]
@@ -330,10 +349,10 @@ mod tests {
     fn goods_are_recognised_from_tick_to_tick() {
         let g = |good, at| OnBelt { good, at };
         let before = [g(1, 9.98), g(1, 5.0), g(2, 4.0)];
-        assert_eq!(moved(&before, &[g(1, 5.0625), g(2, 4.0625), g(1, 0.03)], 0.06), [0.0625, 0.0625, 0.03]);
+        assert_eq!(moved(&before, &[g(1, 5.0625), g(2, 4.0625), g(1, 0.03)], 0.06), (1, vec![0.0625, 0.0625, 0.03]));
         // A queue stands still.
-        assert_eq!(moved(&before, &before, 0.06), [0.0; 3]);
+        assert_eq!(moved(&before, &before, 0.06), (0, vec![0.0; 3]));
         // Seen for the first time: nothing is known, so nothing slides.
-        assert_eq!(moved(&[], &[g(1, 5.0)], 0.06), [0.0]);
+        assert_eq!(moved(&[], &[g(1, 5.0)], 0.06), (0, vec![0.0]));
     }
 }

@@ -110,7 +110,7 @@ impl Way {
     }
 
     /// Place, direction and heat, some metres from the start.
-    fn at(&self, far: f32) -> (Vec3, Vec3, f32) {
+    pub(crate) fn at(&self, far: f32) -> (Vec3, Vec3, f32) {
         let i = self.stops[1..self.stops.len() - 1].iter().take_while(|s| s.far <= far).count();
         let (a, b) = (self.stops[i], self.stops[i + 1]);
         let part = ((far - a.far) / (b.far - a.far).max(1e-6)).clamp(0.0, 1.0);
