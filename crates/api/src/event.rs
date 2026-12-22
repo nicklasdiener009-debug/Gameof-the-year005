@@ -1,4 +1,4 @@
-use crate::{EntityId, PlayerId, SiteId, TeamId};
+use crate::{EntityId, PlayerId, RaidSide, SiteId, TeamId};
 use ff_base::{wire_enum, Pos};
 use ff_content::{ItemId, UnlockId};
 
@@ -23,5 +23,20 @@ wire_enum! {
         5 GotItems { item: ItemId, amount: u32 },
         6 Crafted { item: ItemId, amount: u32 },
         7 Unlocked { unlock: UnlockId },
+        20 SignedUp { hour: u32, agreed: u8, needed: u8 },
+        /// `enough`: the team is bound to the hour now.
+        21 SignUpClosed { hour: u32, enough: bool },
+        22 NoRaid { hour: u32 },
+        23 RaidStarted { raid: u64, side: RaidSide },
+        /// `counted`: enough of the team stayed long enough.
+        24 RaidEnded { raid: u64, counted: bool },
+        /// The first blow against this wall in this raid.
+        25 WallAttacked { structure: EntityId },
+        26 WallBroken { structure: EntityId },
+        27 PartStolen { machine: EntityId, item: ItemId },
+        28 PartDropped { pos: Pos },
+        29 PartBack { machine: EntityId },
+        /// It was carried out alive.
+        30 PartLost { machine: EntityId, item: ItemId },
     }
 }
