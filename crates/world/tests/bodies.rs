@@ -91,6 +91,75 @@ fn out_of_a_closed_room_through_the_door() {
 }
 
 #[test]
+fn doors_open_and_shut_for_the_own_team() {
+    let mut g = builder();
+    let Pos { x, y, z } = g.pos();
+    let foe = g.join("Eve", 1);
+    g.build("timber_door", x, y, z - 3000, 0);
+    let door = g.newest();
+    g.build("timber_wall", x, y, z + 3000, 0);
+    let wall = g.newest();
+    let set = |shut| PlayerCommand::SetDoor { entity: door, shut };
+    let moved = |g: &mut Game| {
+        let news = g.w.take_events().into_iter().filter(|e| matches!(e, Event::DoorMoved { .. }));
+        news.collect::<Vec<_>>()
+    };
+    moved(&mut g);
+    assert_eq!(g.attempt(PlayerCommand::SetDoor { entity: wall, shut: true }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(g.attempt(PlayerCommand::SetDoor { entity: EntityId(999), shut: true }), Err(Refusal::NoSuchThing {}));
+    assert_eq!(g.try_as(foe, set(true)), Err(Refusal::NotYours {}));
+    assert_eq!(moved(&mut g), []);
+
+    // Said twice, it moves once.
+    let event = |shut| Event::DoorMoved { entity: door, shut, by: g.me };
+    let (shuts, opens) = (event(true), event(false));
+    g.act(set(true));
+    assert_eq!(moved(&mut g), [shuts]);
+    g.act(set(true));
+    assert_eq!(moved(&mut g), []);
+    assert_eq!(g.push(SOUTH, 100), Pos::new(x, y, z - 3000 + 50 + 300), "right before the leaf");
+    g.act(set(false));
+    assert_eq!(moved(&mut g), [opens]);
+
+    // In the doorway nobody is shut in, whoever it is.
+    g.push(SOUTH, 6);
+    assert!(g.pos().z.abs_diff(z - 3000) < 350, "{:?}", g.pos());
+    assert_eq!(g.attempt(set(true)), Err(Refusal::Blocked {}));
+    let out = g.push(SOUTH, 30);
+    assert!(out.y == y && out.z < z - 3400, "{out:?}");
+    g.act(set(true));
+    g.push(SOUTH, 100);
+    assert_eq!(g.attempt(set(false)), Err(Refusal::TooFar {}));
+    assert_eq!(g.w.building().shut(door), Some(true));
+}
+
+/// Who leaves in a doorway keeps it open only as long as others see them there.
+#[test]
+fn nobody_who_is_away_blocks_a_door() {
+    let mut c = easy_content(true);
+    c.balance.insert("away_body_seconds".into(), 5);
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "peg", "iron_bar"]);
+    let Pos { x, y, z } = g.pos();
+    g.build("timber_door", x, y, z - 1000, 0);
+    let door = g.newest();
+    let eve = g.join("Eve", 0);
+    g.push(SOUTH, 12);
+    let at = g.pos();
+    assert!(at.z.abs_diff(z - 1000) < 350, "{at:?}");
+    g.w.apply(&leave(g.me)).unwrap();
+    let shut = PlayerCommand::SetDoor { entity: door, shut: true };
+    assert_eq!(g.try_as(eve, shut.clone()), Err(Refusal::Blocked {}));
+    g.run(60 * 6);
+    assert_eq!(g.try_as(eve, shut), Ok(()));
+    // Back again, they are not inside the leaf.
+    g.w.apply(&join("Ada", 0)).unwrap();
+    g.run(60);
+    g.w.building()
+        .solids(&body(g.pos()), &mut |b| panic!("{:?} is inside {b:?}", g.w.players().get(PlayerId(1)).unwrap().pos));
+}
+
+#[test]
 fn trees_and_rocks_stop_players() {
     let c = Arc::new(easy_content(true));
     let map = Arc::new(Map::from_pack(&c, include_bytes!("../../terrain/tests/golden.ffmap")).unwrap());

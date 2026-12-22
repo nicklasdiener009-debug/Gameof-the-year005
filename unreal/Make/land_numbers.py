@@ -7,6 +7,8 @@ SOIL = [(2.0, (.62, .74, .34), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3,
 DAMP = (.42, .40, .38)
 # How much lighter a meadow is with its blades than its bare ground, for where they are too far to draw.
 MEADOW = (1.55, 1.38, 1.15)
+# What stands for the bed under water that nobody can look into.
+POOL = (.030, .027, .014)
 BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .74)}
 # Tar in its pools: colour, how rough, how much it mirrors.
 TAR = ((.006, .005, .004), .12, .24)

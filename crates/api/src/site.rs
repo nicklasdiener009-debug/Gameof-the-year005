@@ -51,6 +51,7 @@ wire_enum! {
         7 SetSwitch { entity: EntityId, on: bool },
         8 Take { entity: EntityId, item: ItemId, amount: u32 },
         9 Put { entity: EntityId, item: ItemId, amount: u32 },
+        10 AddPipe { entity: EntityId, kind: TransportId, from: PortRef, to: PortRef },
     }
 }
 

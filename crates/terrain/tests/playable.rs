@@ -4,12 +4,15 @@
 //! The made-up maps check the checks. The real map is 19 MB and not in git, so its test is
 //! asked for by name, after every `world/build_map.py` and every night:
 //!
-//!     FF_MAP=client/world/maps/world.ffmap cargo test --release -p ff-terrain --test playable -- --ignored --nocapture
+//!     FF_MAP=client/world/maps/world.ffmap cargo test --release -p ff-terrain --test playable -- --ignored
+//!
+//! The land of the extraction map is checked the same way, with FF_ABBEY for its file.
 
 use ff_api::{Ground, SiteId, TeamId};
 use ff_content::{Content, MachineKind};
 use ff_terrain::{Land, Map, Pack, PackDeposit, Place, Site, CELL_MM, TILE_CELLS};
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap};
 use std::path::Path;
 
 /// A body walks up 45 degrees (`ff-players`); a little less, so that no rounding decides.
@@ -121,6 +124,39 @@ impl<'a> Walks<'a> {
         found
     }
 
+    /// How many millimetres it is from each point to the nearest of `to`, through shallow water at most.
+    fn far(&self, to: &[usize]) -> Vec<i64> {
+        let mut far = vec![i64::MAX; self.taken.len()];
+        let mut next: BinaryHeap<_> = to.iter().map(|i| Reverse((0, *i))).collect();
+        while let Some(Reverse((mm, at))) = next.pop() {
+            if mm >= far[at] {
+                continue;
+            }
+            far[at] = mm;
+            let (c, r) = (at as i32 % self.n, at as i32 / self.n);
+            for (a, b) in WAYS {
+                let Some(from) = self.point(c + a, r + b) else { continue };
+                if !self.deep[from] && self.can_go(from, at) {
+                    let side = if a * b == 0 { CELL_MM } else { CELL_MM * 1414 / 1000 };
+                    next.push(Reverse((mm + i64::from(side), from)));
+                }
+            }
+            // The other way across a square goes over two triangles: straight, if both ways round are free.
+            for (a, b) in [(1, -1), (-1, 1)] {
+                let (Some(from), Some(one), Some(two)) =
+                    (self.point(c + a, r + b), self.point(c + a, r), self.point(c, r + b))
+                else {
+                    continue;
+                };
+                let round = |by: usize| !self.deep[by] && self.can_go(from, by) && self.can_go(by, at);
+                if !self.deep[from] && round(one) && round(two) {
+                    next.push(Reverse((mm + i64::from(CELL_MM * 1414 / 1000), from)));
+                }
+            }
+        }
+        far
+    }
+
     /// Groups of neighbouring points, the largest first.
     fn groups(&self, points: &[bool]) -> Vec<Vec<usize>> {
         let mut left = points.to_vec();
@@ -141,7 +177,7 @@ impl<'a> Walks<'a> {
             }
             groups.push(group);
         }
-        groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+        groups.sort_by_key(|g| Reverse(g.len()));
         groups
     }
 }
@@ -247,6 +283,54 @@ fn lacks(content: &Content, map: &Map) -> Vec<String> {
         }
     }
     lacks
+}
+
+/// The land of the first extraction map, by the numbers of `docs/plan/world-art/map/expedition-check.txt`.
+#[test]
+#[ignore = "needs the map that world/build_abbey.py makes; see above"]
+fn the_abbey_is_playable() {
+    const RUN_MM: i64 = 5000;
+    let file = std::env::var("FF_ABBEY").expect("FF_ABBEY names the map pack");
+    let content = content();
+    let map = Map::from_pack(&content, &std::fs::read(file).unwrap()).unwrap();
+    let walks = Walks::new(map.land());
+    let all = |kind: &str| -> Vec<usize> {
+        map.places().iter().filter(|p| p.kind == kind).map(|p| walks.near(p.x, p.z)).collect()
+    };
+    let (entrances, exits, stairs, below) = (all("entrance"), all("exit"), all("stairs"), all("stairs_down"));
+    assert_eq!((entrances.len(), exits.len(), stairs.len(), below.len()), (12, 8, 4, 4));
+    let hidden = all("deep_exit")[0];
+
+    // Two closed worlds, the valley and the crypt, and in each every point leads everywhere.
+    let valley = walks.reach(&entrances[..1], false, true);
+    let crypt = walks.reach(&below[..1], false, true);
+    for (name, first, there) in [("valley", entrances[0], &valley), ("crypt", below[0], &crypt)] {
+        let back = walks.reach(&[first], true, true);
+        assert!(there.iter().zip(&back).all(|(there, back)| !there || *back), "somebody is stuck in the {name}");
+    }
+    assert!(valley.iter().zip(&crypt).all(|(a, b)| !(a & b)), "the crypt is open to the valley");
+    let far = (0..valley.len()).filter(|i| valley[*i]).map(|i| walks.place(i)).map(|(x, z)| away(x, z, 0, 0)).max();
+    assert!(far < Some(345_000), "somebody climbs out of the valley: {far:?}");
+    for place in map.places() {
+        let at = walks.near(place.x, place.z);
+        assert!(valley[at] || crypt[at], "no way to {}", place.kind);
+    }
+    assert!(entrances.iter().chain(&exits).chain(&stairs).all(|i| valley[*i]) && crypt[hidden]);
+
+    // The way to the church is about as long for everyone, and two ways out are always near.
+    let church = walks.far(&all("abbey_church"));
+    let ways: Vec<i64> = entrances.iter().map(|i| church[*i] / RUN_MM).collect();
+    let (short, long) = (ways.iter().min().unwrap(), ways.iter().max().unwrap());
+    assert!((45..=75).contains(short) && long * 100 <= short * 135, "{ways:?} seconds to the church");
+    let out: Vec<Vec<i64>> = exits.iter().map(|i| walks.far(&[*i])).collect();
+    let second = |i: usize| {
+        let mut each: Vec<i64> = out.iter().map(|o| o[i] / RUN_MM).collect();
+        each.sort_unstable();
+        each[1]
+    };
+    let worst = (0..valley.len()).filter(|i| valley[*i]).map(second).max().unwrap();
+    assert!(worst <= 80, "{worst} seconds to the second way out");
+    println!("{short} to {long} s to the church, at most {worst} s to the second way out");
 }
 
 #[test]

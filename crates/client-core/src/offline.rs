@@ -106,6 +106,10 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
             }
+            PlayerCommand::SetDoor { entity, shut } => {
+                view.set_door(entity, shut);
+                return Ok(());
+            }
             PlayerCommand::Take { entity, item, amount } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::Take { entity, item, amount })
@@ -247,12 +251,14 @@ impl Offline {
             Shape::Block { kind: BuildKind::Structure { .. } | BuildKind::Vehicle { .. }, .. } => None,
             Shape::Line { kind, from, to, .. } => {
                 let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
-                Some(if t.kind == TransportKind::Shaft {
-                    SiteChange::AddShaft { entity, kind: *kind, a: *from, b: *to }
-                } else {
-                    let gap = t.gap_ticks.max(1);
-                    let travel = travel(plan.length_mm, gap);
-                    SiteChange::AddBelt { entity, kind: *kind, from: *from, to: *to, travel, gap }
+                let (kind, from, to) = (*kind, *from, *to);
+                Some(match t.kind {
+                    TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
+                    TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+                    _ => {
+                        let gap = t.gap_ticks.max(1);
+                        SiteChange::AddBelt { entity, kind, from, to, travel: travel(plan.length_mm, gap), gap }
+                    }
                 })
             }
         };
