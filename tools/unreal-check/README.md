@@ -15,6 +15,8 @@ Runs after `unreal/make.py library compile assets`, usually at the build station
 
 Any other test named `FactoryFighter.*` appears under its own name. A check is "passed", "failed" or "not measured". A test that didn't run, a missing report, a hang and too few frames are red. The exit code of the engine is not used. Without a graphics card the frame time is "not measured", never passed.
 
+On a shared computer (`FF_HOME` is set) the engine starts only when `room()` of `unreal/make.py` agrees, which waits for enough free memory. If it does not, everything is "not measured".
+
 The tests are in `unreal/Source/FFTests`; the stopwatch there is started with `-FFMeasure=<file>`.
 
 **State:** the judge is tested on made-up engines. The C++ and the engine's options have not run in the real one yet.
