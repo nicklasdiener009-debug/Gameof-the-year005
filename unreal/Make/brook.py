@@ -23,6 +23,8 @@ TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), 
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50)}
 # Up to how many metres small growth is drawn.
 REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandine_01": 30, "nettle_plant": 40, "fallen_leaf": 25, "bark_debris_01": 40}
+# The shapes of these follow every blade: the picture leaves out only a fifth of them, which nobody misses.
+FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # What stands for each sort of thing in the map, wherever the game draws its own land: shapes, the size
 # for a thing of size 1, and how many cm are in the ground. The boxes that stop a body are in world/pack.py.
@@ -99,8 +101,9 @@ def paint(g):
     return g.of("AppendVector", corner, (corner, "A"))
 
 
-def scan(name, start, cut):
-    """Everything scanned: its pictures, a tint, and for plants the light that comes through."""
+def scan(name, start, plant, cut):
+    """Everything scanned: its pictures, a tint, and for plants the light that comes through. `cut` leaves
+    out what the picture calls empty, which costs Nanite dearly."""
     g = Graph(name, TO)
     m = g.owner
     m.set_editor_property("used_with_instanced_static_meshes", True)
@@ -118,6 +121,7 @@ def scan(name, start, cut):
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         m.set_editor_property("opacity_mask_clip_value", .4)
         g.end((colour, "A"), "OPACITY_MASK")
+    if plant:
         leafy(g, c, .5)
     return g.done()
 
@@ -272,12 +276,13 @@ def make():
 
     parents, looks = {}, {}
     for name in sorted(set(about["scans"].values())):
-        cut = name in about["cut"]
-        got = pictures(name, cut)
-        if cut not in parents:
-            parents[cut] = scan("M_Plant" if cut else "M_Scan", got, cut)
-        looks[name] = variant("MI_" + name, TO, parents[cut], colours={"Tint": (*TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
-    looks["Bark"] = variant("MI_Bark", TO, parents[False], colours={"Tint": (.62, .56, .50, 1)}, pictures=pictures(about["bark"]))
+        plant = name in about["cut"]
+        kind = "M_Scan" if not plant else "M_Blade" if name.startswith(FILLED) else "M_Plant"
+        got = pictures(name, plant)
+        if kind not in parents:
+            parents[kind] = scan(kind, got, plant, kind == "M_Plant")
+        looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
+    looks["Bark"] = variant("MI_Bark", TO, parents["M_Scan"], colours={"Tint": (.62, .56, .50, 1)}, pictures=pictures(about["bark"]))
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     looks["Leaf"] = tones("M_OakLeaf", [(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], leaf)
     looks["Needle"] = tones("M_Needle", [(0, (.012, .028, .014)), (1, (.045, .075, .030))], None, .25)
