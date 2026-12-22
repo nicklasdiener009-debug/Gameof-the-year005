@@ -305,6 +305,12 @@ def surface(material, name, metres):
         colour, power = GLOW[name]
         bsdf.inputs["Emission Color"].default_value = (*colour, 1)
         bsdf.inputs["Emission Strength"].default_value = power
+        glowing = SURFACES / f"{MELT[name][0]}_glow.png"
+        if glowing.exists():
+            scan = node("TexImage", node("Mapping", node("UVMap", uv_map="UVMap").outputs[0], None, None, (2, 2, 2)).outputs[0], image=picture(MELT[name][0], "glow"))
+            scan.image.colorspace_settings.name = "sRGB"
+            tree.links.new(scan.outputs[0], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = MELT[name][1] * .35
         bsdf.inputs["Base Color"].default_value = (.02, .01, .01, 1)
         return
     scaled = node("Mapping", node("UVMap", uv_map="UVMap").outputs[0], vector_type="POINT")
