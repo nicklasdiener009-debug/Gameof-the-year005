@@ -68,9 +68,14 @@ impl Home {
                         Ok(server) => {
                             (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, Some(word))
                         }
-                        // Then it was something else.
+                        // Then it was something else. A second try that got far enough to change
+                        // the world leaves the copy, so that nothing of before is lost.
                         Err(_) => {
-                            let _ = fs::remove_dir_all(&copy);
+                            let _ = if names(&folder) == names(&copy) {
+                                fs::remove_dir_all(&copy)
+                            } else {
+                                keep_copy(&folder, &copy, &why)
+                            };
                             return Err(why);
                         }
                     }
@@ -159,6 +164,19 @@ fn open_at_a_port(
             done => return done,
         }
     }
+}
+
+/// The files of a world by name, but not the two that every try writes.
+fn names(folder: &Path) -> Vec<std::ffi::OsString> {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut names: Vec<_> = files.map(|f| f.file_name()).filter(|n| n != "epoch" && n != "lock").collect();
+    names.sort();
+    names
+}
+
+/// Whether going back can help. Not when the trouble is not in what the folder holds.
+fn worth_rescuing(why: &str) -> bool {
+    !["newer build", "can't listen", "another server"].iter().any(|other| why.contains(other))
 }
 
 /// `worlds/7` to `worlds/7.new`, which it gives.
@@ -408,8 +426,11 @@ impl Lobby {
                 if let Some(why) = self.home.as_mut().and_then(Home::ended) {
                     // Going back is the player's choice. Whoever tried it already is told what is wrong.
                     let mut link = ended(&why);
-                    link["mend"] =
-                        json!(!self.mending && self.world.is_some_and(|id| ff_save::has_world(&self.place(id))));
+                    link["mend"] = json!(
+                        !self.mending
+                            && worth_rescuing(&why)
+                            && self.world.is_some_and(|id| ff_save::has_world(&self.place(id)))
+                    );
                     self.end(link);
                 }
             }
