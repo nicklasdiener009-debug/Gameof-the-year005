@@ -1,6 +1,6 @@
 """Prepares the finished models for bulk drawing. Needs only Python, no engine.
 
-    python3 bake.py <folder with .glb files> <output folder>
+    python3 bake.py <folder with .glb files> <output folder> [<content/data>]
 
 A machine is drawn as one mesh however many wheels it has, so every corner must know how it moves.
 This writes, per model and level of detail, `<id>_level0.glb` to `_level3.glb` with one mesh in which
@@ -11,7 +11,9 @@ the texture coordinates 3 to 6 hold that:
 
 in metres, in the axes of the engine after import (x north, y east, z up). Kinds are listed in KINDS.
 It also writes `marks.txt`, the openings and ways of every model for `ff_draw_models`, in the axes
-of the simulation, and `models.json`, the list of files with the numbers that a check can compare.
+of the simulation, `models.json`, the list of files with the numbers that a check can compare, and
+`same.json`, what is drawn in the place of things that have no model of their own. With content/data
+everything in there that has no finished model gets a plain piece, see standin.py.
 """
 import json
 import math
@@ -21,12 +23,14 @@ import sys
 from array import array
 from pathlib import Path
 
+import standin
+
 STILL, SPIN, SWING, SLIDE, SIGNAL, SCROLL, ROLL = 0, 1, 2, 3, 4, 6, 7
 KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
 # A belt's picture repeats after this many metres; crates/drawing has the same number.
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
-LAID = re.compile(r"belt_\d+$")
+LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
 MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
@@ -229,12 +233,26 @@ def marks(name, glb):
     return lines
 
 
-def make(source, target):
-    """Bakes every model in a folder. Gives what is in models.json."""
+def is_laid(baked):
+    """Whether it fills its metre, so that one piece meets the next."""
+    along = [v[0] for m in baked.values() for v in m["at"]]
+    return min(along) < ENDS and max(along) > 1.0 - ENDS
+
+
+def make(source, target, content=None):
+    """Bakes every model in a folder, and plain pieces for the rest of the content. Gives what is in models.json."""
     source, target = Path(source), Path(target)
     target.mkdir(parents=True, exist_ok=True)
-    # What has no model yet is drawn as this one.
-    text, listed = ["model missing"], {}
+    text, listed = [], {}
+
+    def put(name, number, baked):
+        # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
+        file = f"{name}_level{number}.glb"
+        write(target / file, f"{name}_level{number}", baked)
+        kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
+        return {"file": file, "materials": list(baked), "kinds": kinds,
+                "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
+
     for path in sorted(source.glob("*.glb")):
         glb, name = Glb(path), path.stem
         levels = {}
@@ -242,26 +260,29 @@ def make(source, target):
             level = re.search(r"_lod(\d)$", node["name"])
             if not level:
                 continue
-            baked = bake(glb, node, 0.5 if LAID.match(name) else 0.0)
-            # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
-            file = f"{name}_level{level[1]}.glb"
-            write(target / file, f"{name}_level{level[1]}", baked)
-            kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
-            levels[level[1]] = {"file": file, "materials": list(baked), "kinds": kinds,
-                                "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
+            levels[level[1]] = bake(glb, node, 0.5 if LAID.match(name) else 0.0)
         if sorted(levels) != ["0", "1", "2", "3"]:
             raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
+        if LAID.match(name) and not is_laid(levels["0"]):
+            print(f"{name}: is not a piece of one metre, so it can't be laid; a plain one is used")
+            continue
         text += marks(name, glb)
-        listed[name] = levels
+        listed[name] = {number: put(name, number, baked) for number, baked in sorted(levels.items())}
+    pieces, same, goods = standin.all_of(Path(content), set(listed)) if content else ({}, {}, {})
+    for name, (levels, openings) in pieces.items():
+        text += [f"model {name}", *openings]
+        listed[name] = {str(number): put(name, number, baked) for number, baked in enumerate(levels)}
+    text += [f"model {name}" for name in same]
     write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
     write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
     (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
     (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")
+    (target / "same.json").write_text(json.dumps({"models": same, "goods": goods}, indent=1) + "\n", "utf-8")
     return listed
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    for model, levels in make(sys.argv[1], sys.argv[2]).items():
+    for model, levels in make(*sys.argv[1:]).items():
         print(model, [level["triangles"] for level in levels.values()], levels["0"]["kinds"])

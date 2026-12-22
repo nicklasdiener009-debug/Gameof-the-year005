@@ -44,14 +44,13 @@ def yard_plan(places, plan):
 
 def factory():
     """Machines, belts and goods. The finished models are too large for the repository: they are in
-    the pack `models`, or in the folder that FF_MODELS names."""
+    the pack `models`, or in the folder that FF_MODELS names. Whatever has none gets a plain piece."""
     source = Path(os.environ.get("FF_MODELS") or UNREAL.parent / "assets/packs/models")
     target = MODELS / "factory"
     shutil.rmtree(target, ignore_errors=True)
     if not list(source.glob("*.glb")):
-        print(f"no machines, belts and goods: no models in {source}")
-        return
-    bake.make(source, target)
+        print(f"no finished machines, belts and goods in {source}: only plain pieces")
+    bake.make(source, target, UNREAL.parent / "content/data")
     for picture in source.glob("kit_*.png"):
         shutil.copyfile(picture, target / picture.name)
 

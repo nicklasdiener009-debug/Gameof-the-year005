@@ -17,6 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / "factory_parts"))
 import bake  # noqa: E402
 import nodes  # noqa: E402
+import standin  # noqa: E402
 import turn  # noqa: E402
 
 
@@ -117,6 +118,61 @@ class Baked(unittest.TestCase):
 
 
 
+class StandIns(unittest.TestCase):
+    """What has no finished model yet gets a plain piece."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = Path(__file__).parents[2] / "content/data"
+        cls.pieces, cls.same, cls.goods = standin.all_of(cls.data, {"hearth", "item_iron_ore"})
+
+    def test_nothing_that_can_be_built_is_invisible(self):
+        drawn = {*self.pieces, *self.same, "hearth"}
+        # Carts, animals and pumps are not built with the building menu.
+        moving = {"cart", "mount", "pump"}
+        for folder in ("machines", "structures", "transports"):
+            for one in standin.read(self.data, folder):
+                if one["kind"] not in moving or folder == "machines":
+                    self.assertIn(one["id"], drawn)
+        self.assertTrue(set(self.same.values()) | set(self.goods.values()) <= set(self.pieces))
+        self.assertEqual((self.goods["iron_bar"], "iron_ore" in self.goods, "water" in self.goods), ("item_any_bar", False, False))
+        self.assertNotIn("hearth", self.pieces)
+
+    def test_they_stay_inside_their_size(self):
+        for folder in ("machines", "structures"):
+            for one in standin.read(self.data, folder):
+                if one["id"] == "hearth":
+                    continue
+                east, up, north = (v / 100 for v in one["size_cm"])
+                for level in self.pieces[one["id"]][0]:
+                    for x, y, z in (v for m in level.values() for v in m["at"]):
+                        self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
+
+    def test_solids_are_closed_and_face_outwards(self):
+        p = standin.Piece()
+        p.box("oak", (0, 0, 0), (1, 2, 3))
+        p.rod("oak", (5, 0, 0), (5, 1, 0), 0.5, 24)
+        p.rod("oak", (0, 0, 9), (0, 0, 8), 0.5, 24)
+        p.rod("oak", (8, 0, 0), (9, 0, 0), 0.5, 24)
+        m = p.out["oak"]
+        at, volume = m["at"], 0.0
+        for i in range(0, len(m["index"]), 3):
+            a, b, c = (at[k] for k in m["index"][i:i + 3])
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+        self.assertAlmostEqual(volume, 6 + 3 * 12 * 0.25 * math.sin(math.tau / 24), 6)
+
+    def test_the_world_has_their_surfaces(self):
+        sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
+        import unreal_style
+        used = {material for levels, _ in self.pieces.values() for level in levels for material in level}
+        self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_far_levels_are_light(self):
+        for name, (levels, _) in self.pieces.items():
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+
+
 class Script(unittest.TestCase):
     """factory.py runs from start to end against a stand-in that says yes to everything. This finds
     slips in our own code; whether Unreal agrees only shows in Unreal."""
@@ -140,7 +196,8 @@ class Script(unittest.TestCase):
                 head = dict(glb.json, scenes=[{"nodes": [1, 2, 3, 4]}])
                 head["nodes"] = [{"mesh": 0}] + [{"name": f"{name}_lod{n}", "children": [0]} for n in range(4)]
                 turn.write(source / f"{name}.glb", head, glb.bytes)
-            bake.make(source, Path(folder) / "models/factory")
+            bake.make(source, Path(folder) / "models/factory", Path(__file__).parents[2] / "content/data")
+            marks = (Path(folder) / "models/factory/marks.txt").read_text("utf-8")
             slot = mock.MagicMock()
             slot.get_editor_property.return_value = "oak"
             files = engine.EditorAssetLibrary
@@ -153,8 +210,8 @@ class Script(unittest.TestCase):
                     factory.make()
         given = {c.args[0]: c.args[1] for c in engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset
                  .return_value.set_editor_property.call_args_list}
-        self.assertEqual(len(given["models"]), 4)
-        self.assertEqual(list(given["goods"]), ["iron_ore"])
+        self.assertEqual(len(given["models"]), marks.count("model "))
+        self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(given["goods"]))
 
 
 @unittest.skipUnless(TOOL, "glslangValidator is not installed")

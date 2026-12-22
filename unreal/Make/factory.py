@@ -18,6 +18,7 @@ from common import MODELS, create, fail, fresh, link, picture, save, variant
 HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = os.path.join(HERE, "../../assets/style")
 sys.path[:0] = [os.path.join(HERE, "factory_parts"), STYLE]
+import bake  # noqa: E402
 import nodes  # noqa: E402
 import unreal_style  # noqa: E402
 
@@ -31,7 +32,7 @@ meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 
 
 def what_is(name):
-    return "good" if name.startswith("item_") else "belt" if name.startswith("belt_") and name[5:].isdigit() else "machine"
+    return "good" if name.startswith("item_") else "belt" if bake.LAID.match(name) else "machine"
 
 
 # ---- materials
@@ -347,6 +348,8 @@ def make():
         listed = json.load(file)
     with open(os.path.join(FROM, "marks.txt"), encoding="utf-8") as file:
         marks = file.read()
+    with open(os.path.join(FROM, "same.json"), encoding="utf-8") as file:
+        same = json.load(file)
     clock, pictures = make_clock(), make_pictures()
     surfaces = Surfaces(make_surface(clock, pictures), pictures)
     made = {name: make_mesh(name, levels, surfaces) for name, levels in listed.items()}
@@ -356,12 +359,14 @@ def make():
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)
     models = create("Models", TO, unreal.FFFactoryModels, factory)
-    # In the order of the marks, which begin with what has no model yet.
+    made.update({name: made[drawn] for name, drawn in same["models"].items()})
+    goods = {name.removeprefix("item_"): mesh for name, mesh in made.items() if name.startswith("item_")}
+    goods.update({name: made[drawn] for name, drawn in same["goods"].items()})
+    # In the order of the marks.
     order = [line.split()[1] for line in marks.splitlines() if line.startswith("model ")]
-    missing = files.load_asset("/Engine/BasicShapes/Cube")
     for key, value in {
-            "marks": marks, "models": [made.get(name, missing) for name in order], "clock": clock, **effects,
-            "goods": {name.removeprefix("item_"): mesh for name, mesh in made.items() if name.startswith("item_")}}.items():
+            "marks": marks, "models": [made[name] for name in order], "clock": clock, **effects,
+            "goods": goods}.items():
         models.set_editor_property(key, value)
     save()
     files.delete_directory(TO + "/Parts")
