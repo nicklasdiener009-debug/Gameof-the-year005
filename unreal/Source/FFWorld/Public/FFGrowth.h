@@ -99,6 +99,22 @@ namespace FFGrowth
 		{"feathers",     .012f, {.7f, .3f, 0}, .7f, 1.3f, .0f, 1, .02f, {.7f, .8f, .4f, .6f, 0, 0, 0, .3f, .6f, .4f}, 9, .45f, .80f, {1, 1, 1, 1, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
 		{"nest",         .008f, {.7f, .3f, 0}, .8f, 1.2f, .015f, .8f, .03f, {.5f, .3f, .8f, 1, 0, .3f, 0, .3f, 0, 0}, 11, .45f, .75f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"seep",           .060f, {0, .3f, .7f}, 1.10f, 3.00f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Seep},
+		// What a team leaves about its start. Likes: ..., trodden, used, verge (the last two only at the start).
+		// Nothing of it is higher than a step.
+		//                 name          many  near  half  far   size        sunk  slope lean  likes                                        drift low  high
+		{"wheel", .030f, {0, .4f, .6f}, .85f, 1.1f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .40f, 1}, 9, .35f, .65f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"sacks", .065f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .30f, 1}, 8, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"crate", .055f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .30f, 1}, 11, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"woodpile", .040f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .20f, 1}, 10, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"chopping", .032f, {0, .4f, .6f}, .8f, 1.05f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .35f, 1}, 12, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"bucket", .065f, {0, .4f, .6f}, .8f, 1.15f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .40f, 1}, 7, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"rope", .050f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .45f, 1}, 7, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"staves", .080f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .55f, 1}, 9, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"scrap", .060f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .6f}, 6, .55f, .80f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"embers", .020f, {0, .4f, .6f}, .8f, 1.1f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .3f}, 13, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"hoofprints", .10f, {.6f, .4f, 0}, .9f, 1.1f, 0, 1, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .2f}, 9, .48f, .72f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"litter", .45f, {.6f, .4f, 0}, .7f, 1.3f, .0f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .8f}, 5, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"weed", 2.4f, {.6f, .4f, 0}, .55f, 1.0f, .02f, 1, .06f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 4, .30f, .62f, {1, 1, 1, 1, 1}, AsGrass, .35f, 0, FFOre::Nothing, true},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
 

@@ -26,9 +26,14 @@ namespace FFCover
 	/// The order of FfTile.ground.
 	enum Kind { Grass, Forest, Heath, Rock, Sand, Road, Bed, Marsh, Flowers, PaleRock, RedRock, Snow, Kinds };
 	/// What a plant can like, each 0 to 1.
-	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Trodden, Habitats };
+	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Trodden, Used, Verge, Habitats };
 	/// The layers of the ground's material above the meadow. Damp is no layer: it darkens.
 	enum Layer { Litter, Earth, Stones, Damp, Cliff, White, Layers };
+
+	/// The team's start, see `yard` in world/shaped.json: the middle of its trodden ground in metres of the
+	/// world, how far around it things are left lying, and over how many metres that ends.
+	constexpr double StartNorth = 2028, StartEast = 1777;
+	constexpr float StartReach = 34, StartFade = 12;
 
 	struct Point
 	{
@@ -290,6 +295,10 @@ namespace FFCover
 				H[Bloom] = Own[Flowers] * Dry * Free;
 				H[Shore] = Own[Sand];
 				H[Trodden] = Own[Road] * Smooth(Above, .06f, .30f);
+				// What people leave about their start: on what they tread, and most where the grass begins.
+				const float Used_ = (1 - Smooth(float(std::hypot(T.North + R * Cell - StartNorth, T.East + C * Cell - StartEast)), StartReach, StartReach + StartFade)) * Dry;
+				H[Used] = Used_ * Own[Road];
+				H[Verge] = Used_ * std::min(1.f, 4 * Own[Road] * (1 - Own[Road]));
 			}
 		}
 		return Out;
