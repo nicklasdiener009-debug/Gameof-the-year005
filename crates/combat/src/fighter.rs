@@ -36,38 +36,43 @@ impl Input {
 }
 
 macro_rules! fighter {
-    ($($(#[$doc:meta])* $field:ident),* ; $($(#[$list_doc:meta])* $list:ident $n:literal),* ; $($(#[$flag_doc:meta])* $flag:ident),*) => {
+    ($($(#[$doc:meta])* $($field:ident)* [$low:literal $high:literal]),* ; $($(#[$list_doc:meta])* $list:ident $n:literal [$least:literal $most:literal]),* ; $($(#[$flag_doc:meta])* $flag:ident),*) => {
         /// Places in 1/100 mm, angles in 1/1000 degree, speeds in these a second, points in thousandths, time in steps.
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
         pub struct Fighter {
-            $($(#[$doc])* pub $field: i64,)*
+            $($(#[$doc])* $(pub $field: i64,)*)*
             $($(#[$list_doc])* pub $list: [i64; $n],)*
             $($(#[$flag_doc])* pub $flag: bool,)*
         }
+        /// The least and most of every number, in the order of the bytes.
+        #[cfg(test)]
+        pub(crate) fn ranges() -> Vec<(i64, i64)> {
+            let mut all = vec![];
+            $($(let _ = stringify!($field); all.push(($low, $high));)*)*
+            $(all.extend([($least, $most); $n]);)*
+            all
+        }
         impl Wire for Fighter {
             fn put(&self, out: &mut Vec<u8>) {
-                $(self.$field.put(out);)*
+                $($(self.$field.put(out);)*)*
                 $(self.$list.iter().for_each(|n| n.put(out));)*
                 $(self.$flag.put(out);)*
             }
-            /// Bytes may come from a damaged file: numbers so large that sums could overflow are refused.
+            /// Bytes may come from a damaged file: a number that no fight can lead to is refused.
             fn get(r: &mut Reader) -> Result<Self, Bad> {
                 let mut f = Self::default();
-                $(f.$field = small(r)?;)*
-                $(for n in &mut f.$list { *n = small(r)?; })*
+                $($(f.$field = within(r, $low, $high)?;)*)*
+                $(for n in &mut f.$list { *n = within(r, $least, $most)?; })*
                 $(f.$flag = bool::get(r)?;)*
-                if (FREE..=OPEN).contains(&f.phase) { Ok(f) } else { Err(Bad::Value) }
+                Ok(f)
             }
         }
     };
 }
 
-/// No number of a fighter ever comes near this.
-const LARGEST: i64 = 20_000_000;
-
-fn small(r: &mut Reader) -> Result<i64, Bad> {
+fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {
     let n = i64::get(r)?;
-    if n.abs() <= LARGEST {
+    if (low..=high).contains(&n) {
         Ok(n)
     } else {
         Err(Bad::Value)
@@ -75,44 +80,65 @@ fn small(r: &mut Reader) -> Result<i64, Bad> {
 }
 
 fighter! {
-    /// Place, own speed, and the speed of being pushed.
-    x, z, vx, vz, kx, kz,
-    /// Where the body faces, and how fast it turns.
-    body, turning,
-    /// Where the blade points, seen from the body, and how fast that changes.
-    yaw, pitch, wy, wp,
-    /// Where the hand wants the blade, and how fast that place moves.
-    aim_y, aim_p, aim_vy, aim_vp,
-    /// Hands further out, how fast, and higher.
-    reach, wr, lift,
-    stamina,
+    /// Place: at most 200 m from the middle of the fight.
+    x z [-20_000_000 20_000_000],
+    /// Own speed.
+    vx vz [-2_000_000 2_000_000],
+    /// The speed of being pushed.
+    kx kz [-2_000_000 2_000_000],
+    /// Where the body faces.
+    body [-180_000 180_000],
+    /// How fast it turns.
+    turning [-2_000_000 2_000_000],
+    /// Where the blade points, seen from the body.
+    yaw pitch [-180_000 180_000],
+    /// How fast that changes.
+    wy wp [-10_000_000 10_000_000],
+    /// Where the hand wants the blade.
+    aim_y aim_p [-180_000 180_000],
+    /// How fast that place moves.
+    aim_vy aim_vp [-20_000_000 20_000_000],
+    /// Hands further out.
+    reach [-100_000 100_000],
+    /// How fast they move out.
+    wr [-2_000_000 2_000_000],
+    /// Hands higher.
+    lift [-100_000 100_000],
+    stamina [0 100_000],
     /// Steps without effort.
-    rest,
-    life,
-    /// Above 0 while dodging, below 0 while resting from it; and the way, in percent.
-    dodge, dodge_x, dodge_z,
-    /// Which part of a strike this is, for how many steps, and from where on the clock it comes.
-    phase, t, side,
+    rest [0 1_000_000],
+    life [0 1_000_000],
+    /// Above 0 while dodging, below 0 while resting from it.
+    dodge [-200 200],
+    /// The way of the dodge, in percent.
+    dodge_x dodge_z [-100 100],
+    /// Which part of a strike this is: `FREE` to `OPEN`.
+    phase [0 4],
+    /// For how many steps.
+    t [-100 1_000_000],
+    /// From where on the clock it comes.
+    side [-180_000 180_000],
     /// 1 once this strike has met something. During the wind-up: minus its length.
-    spent,
+    spent [-100 1],
     /// Steps left in which a stopped blade waits to hear what became of it.
-    caught,
+    caught [0 100],
     /// Steps left in which no strike can begin, because the other one is still waiting.
-    locked,
+    locked [0 100],
     /// Steps the guard is up. Below 0 it was let go a moment ago.
-    guard, guard_side,
+    guard [-100 1_000_000],
+    guard_side [-180_000 180_000],
     /// Steps since the guard began to beat the coming blade away. Below 0 until the button is let go.
-    beat,
+    beat [-1 100],
     /// Steps left for a quick answer after a parry.
-    quick,
+    quick [0 200],
     /// A client keeps seeing the same strike until the server's answer comes: it counts once.
-    stopped;
+    stopped [0 100];
     /// What is left of each part of the body, in hundredths of a point.
-    health 7,
+    health 7 [0 100_000],
     /// Where the path of the hand began, and how fast it was there.
-    from 4,
+    from 4 [-400_000 400_000],
     /// The wish when the strike was committed.
-    at_commit 2;
+    at_commit 2 [-180_000 180_000];
     /// A thrust, not a cut.
     stab, braced, power, alive
 }
@@ -138,9 +164,6 @@ impl Fighter {
         self.t = 0;
         self.caught = 0;
         self.from = [self.aim_y, self.aim_p, self.aim_vy / HZ, self.aim_vp / HZ];
-        if phase != FREE {
-            self.guard = self.guard.min(0)
-        }
     }
     /// Adds to the speed of being pushed, which has a limit.
     pub(crate) fn push(&mut self, r: &Rules, x: i64, z: i64) {

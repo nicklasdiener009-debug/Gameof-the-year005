@@ -161,7 +161,7 @@ pub fn step(
             for g in f.iter_mut().take(live) {
                 g.x += (g.vx + g.kx) / d;
                 g.z += (g.vz + g.kz) / d;
-                g.body += g.turning / d;
+                g.body = turn(g.body + g.turning / d, 0);
                 g.yaw += g.wy / d;
                 g.pitch += g.wp / d;
                 g.reach += g.wr / d;
@@ -498,29 +498,26 @@ fn bodies(r: &Rules, f: &mut [Fighter; 2], by: usize, ghost: Option<&Ghost>, out
         let near = -(moving - body).along(n);
         let own = moving - v(f[by].vx, 0, f[by].vz);
         let speed = near.max(own.length() / 2);
-        if near > 300 * MM {
-            let k = &r.strike;
-            let g = &f[by];
-            let real =
-                g.phase == SWING && g.spent == 0 && g.t > k.hang + k.live && !covers(r, &f[other], g.side, g.stab); // anything else is only a push
-            if real || speed > 1200 * MM && g.phase != SWING && g.t % 20 == 0 {
-                let damage = if real { damage(r, g, &f[other], i) } else { 0 };
-                out.push(Contact {
-                    kind: if real { Kind::Hit } else { Kind::Slap },
-                    by,
-                    part: i as u8,
-                    pos: q + n.mul(rad, Q),
-                    dir: own.unit(),
-                    speed,
-                    damage,
-                });
-                if real {
-                    f[by].spent = 1;
-                    if by == 0 || ghost.is_none() {
-                        let k = r.contact.bite_keep_pct;
-                        f[by].wy = f[by].wy * k / 100;
-                        f[by].wp = f[by].wp * k / 100
-                    }
+        let (k, g) = (&r.strike, &f[by]);
+        // a strike that touches the body counts, also when the blade lay there already; anything else is only a push
+        let real = g.phase == SWING && g.spent == 0 && g.t > k.hang + k.live && !covers(r, &f[other], g.side, g.stab);
+        if real || near > 300 * MM && speed > 1200 * MM && g.phase != SWING && g.t % 20 == 0 {
+            let damage = if real { damage(r, g, &f[other], i) } else { 0 };
+            out.push(Contact {
+                kind: if real { Kind::Hit } else { Kind::Slap },
+                by,
+                part: i as u8,
+                pos: q + n.mul(rad, Q),
+                dir: own.unit(),
+                speed,
+                damage,
+            });
+            if real {
+                f[by].spent = 1;
+                if by == 0 || ghost.is_none() {
+                    let k = r.contact.bite_keep_pct;
+                    f[by].wy = f[by].wy * k / 100;
+                    f[by].wp = f[by].wp * k / 100
                 }
             }
         }

@@ -141,8 +141,9 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
                 f.side = side;
                 f.stamina -= k.cost_redirect * 1000;
                 f.rest = 0;
+                let left = -f.spent - f.t;
                 f.enter(WIND);
-                f.spent = -k.wind_redirect;
+                f.spent = -k.wind_redirect.max(left);
             } else if !hit && f.t >= -f.spent {
                 // the commitment: from here on the side can't change
                 f.stamina = (f.stamina - k.cost * 1000).max(0);
@@ -209,27 +210,28 @@ fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
 
 /// A guard that was down for a moment starts where the hand is; before that it turns there from its last place.
 /// Pressing strike while the guard is up beats the coming blade away: a parry if the blow lands within `beat` steps.
-/// Too early, and the guard is out of place for `beat_miss` steps.
+/// Too early, and the guard is out of place for `beat_miss` steps, also when it is let go and raised again.
 fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let g = &r.guard;
     let hit = i.buttons & POWER != 0;
+    if f.beat > g.beat + g.beat_miss || f.beat < 0 {
+        f.beat = -i64::from(hit);
+    } else if f.beat > 0 {
+        f.beat += 1;
+    }
     if f.phase == FREE && i.buttons & BRACE != 0 {
         if f.guard == 0 {
             f.guard_side = side.unwrap_or(f.guard_side);
         }
         if f.guard <= 0 {
             f.guard = 0;
-            f.beat = if hit { -1 } else { 0 };
+            f.beat = if hit && f.beat == 0 { -1 } else { f.beat };
         }
         f.guard = (f.guard + 1).min(1_000_000);
         if f.beat == 0 && hit && f.guard >= g.up {
             f.beat = 1;
             f.stamina = (f.stamina - g.beat_cost * 1000).max(0);
             f.rest = 0;
-        } else if f.beat > g.beat + g.beat_miss || f.beat < 0 {
-            f.beat = -i64::from(hit);
-        } else if f.beat > 0 {
-            f.beat += 1;
         }
         if let Some(x) = side {
             let most = g.turn_per_step * 1000;
@@ -237,7 +239,6 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
         }
     } else if f.guard > 0 {
         f.guard = -g.again;
-        f.beat = 0;
     } else if f.guard < 0 {
         f.guard += 1;
     }

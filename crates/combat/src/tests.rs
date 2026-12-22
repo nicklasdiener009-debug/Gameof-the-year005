@@ -97,7 +97,7 @@ fn a_strike_can_be_read_in_time() {
             for stab in [false, true] {
                 if let Some(s) = strike(side * 1000, mm, stab, None, |_| ()) {
                     landed += 1;
-                    assert!(s.contact.kind == Kind::Hit && s.after >= 24, "side {side} at {mm}: {} steps", s.after);
+                    assert!(s.contact.kind == Kind::Hit && s.after >= 27, "side {side} at {mm}: {} steps", s.after);
                 }
             }
         }
@@ -109,10 +109,10 @@ fn a_strike_can_be_read_in_time() {
 fn a_right_guard_always_holds_and_a_wrong_one_does_not() {
     let (mut held, mut open) = (0, 0);
     for side in (-150..=150).step_by(15) {
-        for off in [-40, -25, 0, 25, 40, 90, 180] {
+        for off in [-36, -25, 0, 25, 36, 90, 180] {
             for stab in [false, true] {
                 // a thrust needs the guard a little nearer; sides are rounded, so stay a degree inside
-                let near = i64::abs(off) <= if stab { 38 } else { 40 };
+                let near = i64::abs(off) <= if stab { 34 } else { 36 };
                 let place = turn(-side * 1000 + off * 1000, 0);
                 for raise in [0, 55] {
                     let Some(s) = strike(side * 1000, 1150, stab, Some((place, raise)), |_| ()) else { continue };
@@ -202,12 +202,12 @@ fn tapping_the_guard_gains_nothing() {
         }
     }
     // from the left to the right: held, or let go for one step
-    let time = |let_go: bool| {
+    let time = |between: u8| {
         let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
         let mut pair = Pair::default();
         for n in 0..200 {
             let place = if n < 40 { 90_000 } else { -90_000 };
-            let buttons = if n == 40 && let_go { 0 } else { BRACE };
+            let buttons = if n == 40 { between } else { BRACE };
             step(&r, &mut f, &mut pair, &[guard(place, buttons), away], None, &mut vec![]);
             if n >= 40 && covers(&r, &f[0], 90_000, false) {
                 return n;
@@ -215,7 +215,9 @@ fn tapping_the_guard_gains_nothing() {
         }
         200
     };
-    assert!(time(true) >= time(false) && time(false) < 100, "{} {}", time(true), time(false));
+    let held = time(BRACE);
+    assert!(held < 100 && time(0) >= held, "{held} {}", time(0));
+    assert!(time(POWER) >= held, "{held}, and {} with a feint in between", time(POWER));
 }
 
 /// Strike pressed with the guard up, just before the blow lands, is a parry. Too early leaves the guard open.
@@ -405,7 +407,7 @@ fn same_start_same_fight() {
             .iter()
             .fold(sum, |sum, n| sum.wrapping_mul(1_000_003).wrapping_add(*n as u64))
     });
-    assert_eq!((seen.len(), sum), (14, 7_361_466_102_768_581_224));
+    assert_eq!((seen.len(), sum), (15, 11_423_636_574_063_524_268));
 }
 
 /// A guard counts when it is up on the defender's own screen, also when the server heard of it late.
@@ -564,4 +566,263 @@ fn a_fighter_survives_the_wire() {
     assert_eq!(Fighter::from_bytes(&broken.to_bytes()), Err(Bad::Value));
     let broken = Fighter { phase: 9, ..duel.fighters[0] };
     assert_eq!(Fighter::from_bytes(&broken.to_bytes()), Err(Bad::Value));
+}
+
+/// What a client may claim to have seen: the truth, or a lie that never changes.
+const CLAIMS: [fn(u32) -> u32; 5] = [|n| n, |_| 0, |n| if n < 4 { n } else { n - 4 }, |n| n.saturating_sub(2), |_| 1];
+
+/// No lie about the own screen makes a guard count that was raised after the blow had landed.
+#[test]
+fn no_claim_guards_after_the_blow() {
+    let r = rules();
+    let contact = strike(0, 1150, false, None, |_| ()).unwrap().after as u32 + COMMIT;
+    for (k, claim) in CLAIMS.iter().enumerate() {
+        for after in 1..26 {
+            let mut duel = Duel::new(&r);
+            (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
+            let mut found = None;
+            for n in 0..160u32 {
+                let (yaw, pitch) = hand(0);
+                let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
+                let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, seen: claim(n + 1), ..Input::default() };
+                let b = if n >= contact + after { Input { yaw, pitch, buttons: BRACE, ..b } } else { b };
+                found = found.or(duel.step(&r, &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+            }
+            assert_eq!(found, Some(What::Wound), "claim {k}, guard {after} steps after");
+        }
+    }
+}
+
+/// Who fell first strikes nobody down afterwards, whatever they claim to have seen.
+#[test]
+fn the_dead_strike_nobody() {
+    let r = rules();
+    for (k, claim) in CLAIMS.iter().enumerate() {
+        for later in 1..26 {
+            let mut duel = Duel::new(&r);
+            (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
+            duel.fighters.iter_mut().for_each(|f| f.life = 1000);
+            let (yaw, pitch) = hand(60_000);
+            for n in 0..200u32 {
+                let press = |from: u32| if (from..from + 4).contains(&n) { POWER } else { 0 };
+                let a = Input { yaw, pitch, buttons: press(30), seen: n + 1, ..Input::default() };
+                let b = Input { buttons: press(30 + later), face: 180_000, seen: claim(n + 1), ..a };
+                duel.step(&r, &[a, b]);
+            }
+            assert_eq!(duel.fighters.map(|f| f.alive), [true, false], "claim {k}, {later} steps later");
+        }
+    }
+}
+
+/// A blow that a guard stopped ends as a block or as a wound, also when the guard is lowered at once.
+#[test]
+fn a_stopped_blow_never_vanishes() {
+    let r = rules();
+    for side in (-150..=150).step_by(15) {
+        for mm in [1000, 1100, 1200] {
+            for late in [0u32, 2, 6, 15] {
+                let mut duel = Duel::new(&r);
+                (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
+                let (mut found, mut lower) = (None, false);
+                for n in 0..170u32 {
+                    let (yaw, pitch) = hand(side * 1000);
+                    let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                    let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
+                    let (yaw, pitch) = hand(-side * 1000);
+                    let buttons = if lower { 0 } else { BRACE };
+                    let seen = (n + 1).saturating_sub(late);
+                    let b = Input { yaw, pitch, buttons, face: 180_000, seen, ..Input::default() };
+                    let events = duel.step(&r, &[a, b]);
+                    lower |= duel.fighters[0].caught > 0;
+                    found = found.or(events.into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+                }
+                let wanted = if late == 0 { What::Block } else { What::Wound };
+                assert_eq!(found, Some(wanted), "side {side} at {mm}, {late} late");
+            }
+        }
+    }
+}
+
+/// Own steps back count as the defender saw them: a slow connection doesn't take them away.
+#[test]
+fn a_step_back_in_time_is_a_miss() {
+    let r = rules();
+    let contact = strike(0, 1150, false, None, |_| ()).unwrap().after as u32 + COMMIT;
+    for late in [0u32, 14] {
+        let mut duel = Duel::new(&r);
+        (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
+        let (yaw, pitch) = hand(0);
+        let mut found = None;
+        for n in 0..160u32 {
+            let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+            let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
+            let (forward, buttons) = if n + 14 > contact + late { (-100, DODGE) } else { (0, 0) };
+            let seen = (n + 1).saturating_sub(late);
+            let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, forward, buttons, seen, ..Input::default() };
+            found = found.or(duel
+                .step(&r, &[a, b])
+                .into_iter()
+                .map(|e| e.what)
+                .find(|w| !matches!(w, What::Clash | What::Slap)));
+        }
+        assert!(matches!(found, None | Some(What::Missed)), "{late} late: {found:?}");
+    }
+}
+
+/// Pressing for a parry all the time leaves the guard open most of the time, also when it is let go in between.
+#[test]
+fn mashing_the_parry_does_not_pay() {
+    let r = rules();
+    for every in 4..40 {
+        for up in 3..every {
+            let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
+            let mut pair = Pair::default();
+            let (yaw, pitch) = hand(0);
+            let mut ready = 0;
+            for n in 0..600 {
+                let buttons = match n % every {
+                    k if k + 1 == up => BRACE | POWER,
+                    k if k < up => BRACE,
+                    _ => 0,
+                };
+                let a = Input { yaw, pitch, buttons, ..Input::default() };
+                step(&r, &mut f, &mut pair, &[a, Input { face: 180_000, ..Input::default() }], None, &mut vec![]);
+                ready += i32::from(covers(&r, &f[0], 0, false) && f[0].beat > 0);
+            }
+            assert!(ready <= 600 * 3 / 10, "every {every}, up {up}: {ready} of 600");
+        }
+    }
+}
+
+/// A new side means the whole wind-up again, or at least no shorter one.
+#[test]
+fn a_new_side_never_shortens_the_wind_up() {
+    let r = rules();
+    for change in 1..14 {
+        let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
+        let mut pair = Pair::default();
+        let mut steps = 0;
+        for n in 0..60 {
+            let (yaw, pitch) = hand(if n < change { 90_000 } else { -90_000 });
+            let buttons = if n <= change { POWER } else { 0 };
+            let a = Input { yaw, pitch, buttons, ..Input::default() };
+            step(&r, &mut f, &mut pair, &[a, Input { face: 180_000, ..Input::default() }], None, &mut vec![]);
+            steps += i64::from(f[0].phase == WIND);
+        }
+        assert!(steps >= r.strike.wind, "changed at {change}: {steps}");
+    }
+}
+
+/// Nearly every strike at somebody who just stands there within reach hits.
+#[test]
+fn a_close_strike_counts() {
+    let r = rules();
+    for stab in [false, true] {
+        let (mut all, mut hits) = (0, 0);
+        for side in (-150..=150).step_by(15) {
+            for mm in (700..=1100).step_by(50) {
+                all += 1;
+                let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
+                (f[0].z, f[1].z) = (-mm * MM / 2, mm * MM / 2);
+                let mut pair = Pair::default();
+                let mut hit = false;
+                for n in 0..120 {
+                    let (yaw, pitch) = hand(side * 1000);
+                    let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                    let a =
+                        Input { yaw, pitch, buttons, reach: i8::from(stab), face: facing(&f, 0), ..Input::default() };
+                    let b = Input { yaw: 10_000, pitch: 55_000, face: facing(&f, 1), ..Input::default() };
+                    let mut out = vec![];
+                    step(&r, &mut f, &mut pair, &[a, b], None, &mut out);
+                    hit |= out.iter().any(|c| c.kind == Kind::Hit);
+                }
+                hits += i32::from(hit);
+            }
+        }
+        assert!(hits * 100 >= all * 95, "thrust {stab}: {hits} of {all}");
+    }
+}
+
+/// Neither place in the list is always first, breath runs out, and a delay is measured anew.
+#[test]
+fn small_rules_that_keep_it_fair() {
+    let r = rules();
+    let mut duel = Duel::new(&r);
+    let mut first = [false; 2];
+    for n in 0..5600u32 {
+        // 10 steps late for the first minute, 3 afterwards, 12 at the end
+        let late = match n {
+            0..1700 => 10,
+            1700..1900 => 3,
+            _ => 12,
+        };
+        let i = Input { seen: (n + 1).saturating_sub(late), ..Input::default() };
+        duel.step(&r, &[i, Input { face: 180_000, ..i }]);
+        first[duel.pair.first] = true;
+        match n {
+            1000 => assert_eq!(duel.delay(&r, 0), 10),
+            2000 | 3000 => assert_eq!(duel.delay(&r, 0), 3),
+            5500 => assert_eq!(duel.delay(&r, 0), 3 + r.net.jitter_steps + 1, "it rises slowly"),
+            _ => (),
+        }
+    }
+    assert_eq!(first, [true; 2]);
+    let tired = Fighter { guard: 20, guard_side: 0, stamina: 0, ..duel.fighters[0] };
+    assert!(!covers(&r, &tired, 0, false) && covers(&r, &Fighter { stamina: 1, ..tired }, 0, false));
+}
+
+/// Whatever the players do, the state can be sent and read again. One of them turns on the spot for minutes.
+#[test]
+fn play_never_leaves_the_ranges() {
+    let r = rules();
+    let mut rng = Rng::new(8, "ranges");
+    let mut duel = Duel::new(&r);
+    let mut a = Input::default();
+    for n in 0..9000u32 {
+        a = wild(&mut rng, a);
+        let spin = turn(duel.fighters[1].body + 90_000, 0) as i32;
+        duel.step(&r, &[Input { face: facing(&duel.fighters, 0), ..a }, Input { face: spin, ..Input::default() }]);
+        for f in &mut duel.fighters {
+            assert_eq!(Fighter::from_bytes(&f.to_bytes()), Ok(*f), "step {n}");
+            f.life = r.life * 1000;
+        }
+    }
+}
+
+/// Any fighter that can be read plays on without a fault, and can strike again before long.
+#[test]
+fn a_strange_fighter_does_no_harm() {
+    let r = rules();
+    let ranges = crate::fighter::ranges();
+    for seed in 0..1500 {
+        let mut rng = Rng::new(seed, "strange");
+        let mut strange = |calm: Fighter| {
+            // some numbers anywhere in their range or at its end, the others as they were
+            let (bytes, share) = (calm.to_bytes(), 1 + rng.below(20));
+            let mut reader = ff_base::Reader::new(&bytes);
+            let mut out = vec![];
+            for (low, high) in &ranges {
+                let old = i64::get(&mut reader).unwrap();
+                let n = match rng.below(share * 4) {
+                    0 => *low,
+                    1 => *high,
+                    2 | 3 => between(&mut rng, *low, *high),
+                    _ => old,
+                };
+                n.put(&mut out);
+            }
+            [false, false, false, true].iter().for_each(|flag| flag.put(&mut out));
+            Fighter::from_bytes(&out).unwrap()
+        };
+        let mut duel = Duel::new(&r);
+        duel.fighters = duel.fighters.map(&mut strange);
+        let mut struck = false;
+        for n in 0..400u32 {
+            let i = Input { buttons: if n > 250 { POWER } else { 0 }, seen: n + 1, ..Input::default() };
+            duel.step(&r, &[i, Input { face: facing(&duel.fighters, 1), seen: n + 1, ..Input::default() }]);
+            struck |= duel.fighters[0].phase == WIND;
+        }
+        assert!(struck || !duel.fighters[0].alive, "{seed}: {:?}", duel.fighters[0]);
+    }
 }

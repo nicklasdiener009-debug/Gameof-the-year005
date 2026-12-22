@@ -173,6 +173,19 @@ pub struct Rules {
 }
 
 impl Rules {
+    /// What has to hold between the numbers, whatever values the balance data gives them.
+    fn sound(&self) -> Result<(), String> {
+        // or a guard raised after the blow could still count
+        if self.net.jitter_steps >= self.guard.up {
+            return Err("fight_net_jitter_steps must be less than fight_guard_up".into());
+        }
+        let most = self.part_pct.iter().max().unwrap_or(&0) * self.strike.stab_pct.max(100) / 100;
+        if self.weapon.full_damage * most * self.strike.open_pct.max(100) / 10_000 >= self.life {
+            return Err("the numbers of a fight let one blow kill".into());
+        }
+        Ok(())
+    }
+
     pub fn new(content: &Content) -> Result<Self, String> {
         let mut rules = Self {
             weapon: Weapon::read(content)?,
@@ -200,6 +213,7 @@ impl Rules {
                 number(content, &format!("pose_{}_pitch", i * 30))?,
             ];
         }
+        rules.sound()?;
         Ok(rules)
     }
 }

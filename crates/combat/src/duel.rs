@@ -78,6 +78,8 @@ pub struct Duel {
 
 /// Steps after which the least delay is measured anew.
 const HALF_MINUTE: u32 = 1800;
+/// Whoever has not said by then what they see is treated as if they saw everything at once.
+const PATIENCE: u32 = 60;
 
 impl Duel {
     pub fn new(rules: &Rules) -> Self {
@@ -140,9 +142,10 @@ impl Duel {
         events
     }
 
-    /// The usual delay of a player, in steps.
-    pub fn delay(&self, who: usize) -> i64 {
-        self.delay[who].iter().flatten().min().copied().unwrap_or(0)
+    /// The usual delay of a player, in steps. One who has not said yet what they see counts as the slowest there is.
+    pub fn delay(&self, rules: &Rules, who: usize) -> i64 {
+        let most = rules.net.wait_cap_steps - rules.net.jitter_steps;
+        self.delay[who].iter().flatten().min().map_or(most, |least| most.min(*least))
     }
 
     /// What each player has seen, and how slow their connections are.
@@ -151,6 +154,9 @@ impl Duel {
         for (who, i) in input.iter().enumerate() {
             // nobody has seen the future, and nobody sees the past again
             let mut seen = i64::from(i.seen).min(next).max(i64::from(self.seen[who]));
+            if seen == 0 && self.step >= PATIENCE {
+                seen = next;
+            }
             if self.step.is_multiple_of(HALF_MINUTE) && self.step > 0 {
                 self.delay[who] = [None, self.delay[who][0]];
             }
@@ -158,25 +164,30 @@ impl Duel {
                 let least = &mut self.delay[who][0];
                 *least = Some(least.map_or(next - seen, |old| old.min(next - seen)));
                 // a player who suddenly claims to see less than usual gains nothing by it
-                seen = seen.max(next - self.delay(who) - rules.net.jitter_steps);
+                seen = seen.max(next - self.delay(rules, who) - rules.net.jitter_steps);
             }
             self.seen[who] = seen as u32;
         }
     }
 
-    /// What follows from a blow starts for both at the same step: after the longer of the two delays.
+    /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then every
+    /// screen has shown it, so all blows are settled in the order in which they landed.
     fn judge(&mut self, rules: &Rules, events: &mut Vec<Event>) {
-        let wait = (self.delay(0).max(self.delay(1)) + 1).min(rules.net.wait_cap_steps);
+        let longer = self.delay(rules, 0).max(self.delay(rules, 1));
+        let wait = longer + rules.net.jitter_steps;
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
         for mut b in blows {
             let struck = 1 - b.by;
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
-            if b.verdict.is_none() && (self.seen[struck] >= b.at || late) {
+            // the one with the faster connection gets half of the extra time too, or a faked delay would pay
+            let extra = (longer - self.delay(rules, struck)) / 2;
+            if b.verdict.is_none() && (i64::from(self.seen[struck]) >= i64::from(b.at) + extra || late) {
                 let d = &self.fighters[struck];
                 let guarded = covers(rules, d, b.side, b.stab);
-                b.verdict = Some(Verdict { guarded, parry: guarded && d.beat > 0, near: self.near(rules, &b) });
+                b.verdict =
+                    Some(Verdict { guarded, parry: guarded && d.beat > 0, near: self.near(rules, &b, extra as u32) });
                 self.fighters[struck].locked = (wait - waited).max(0);
             }
             let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
@@ -217,23 +228,30 @@ impl Duel {
     }
 
     /// Did the one who was struck stay within reach of the blade, as they saw it? Only their own steps since the blow
-    /// landed count, never how the blow itself shoved them.
-    fn near(&self, rules: &Rules, b: &Blow) -> bool {
+    /// landed count, never how the blow itself shoved them, nor what they did in the `extra` time after they saw it.
+    fn near(&self, rules: &Rules, b: &Blow, extra: u32) -> bool {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
         let mut body = landed[1 - b.by];
-        for then in (b.at + 1..=self.step).filter_map(old) {
+        for then in (b.at + 1..=self.step.saturating_sub(extra)).filter_map(old) {
             body.x += then[1 - b.by].vx / HZ;
             body.z += then[1 - b.by].vz / HZ;
         }
-        // a blade that met a guard was stopped that much before the body
-        let most = rules.net.evade_gap + if b.met { rules.guard.reach } else { 0 };
+        if b.met {
+            // it was stopped at a guard that is gone on the defender's screen: would it have gone on to the body?
+            let blade = landed[b.by].pose(rules);
+            return (0..7).any(|i| {
+                let (from, to, radius) = body.part(rules, i);
+                let (_, _, x, y) = closest(blade.hand, blade.hand, from, to);
+                (x - y).length() < (rules.weapon.length + rules.arms.cut + radius + rules.net.evade_gap) * MM
+            });
+        }
         (b.at.saturating_sub(2)..=b.at + 1).filter_map(old).any(|then| {
             let blade = then[b.by].pose(rules);
             (0..7).any(|i| {
                 let (from, to, radius) = body.part(rules, i);
                 let (_, _, x, y) = closest(blade.hand, blade.tip, from, to);
-                (x - y).length() - radius * MM < most * MM
+                (x - y).length() < (radius + rules.net.evade_gap) * MM
             })
         })
     }
