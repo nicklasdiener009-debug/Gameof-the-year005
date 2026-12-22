@@ -20,7 +20,7 @@ fn the_team_knows_how_it_is_doing() {
     let (ada, bob, eve) = (s.join("Ada", 0), s.join("Bob", 0), s.join("Eve", 1));
     let wall = s.content.find_structure("timber_wall").unwrap();
     let pos = s.players[ada].client.me().pos.plus(ff_base::Pos::new(0, 0, 5000));
-    let wall = PlayerCommand::Place { kind: BuildKind::Structure { id: wall }, pos, turn: 0 };
+    let wall = PlayerCommand::Place { kind: BuildKind::Structure { id: wall }, pos, turn: ff_api::QuarterTurn::new(0) };
     assert_eq!(s.players[bob].client.can(&wall), Err(Refusal::NotUnlocked {}));
 
     let news = |s: &Stage, who: usize| s.players[who].client.progress().clone();
