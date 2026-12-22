@@ -4,6 +4,8 @@ use crate::keep::{self, name, Kept, SECTIONS};
 use crate::summary;
 use ff_base::Section;
 use ff_save::{section_version, State};
+use ff_server::Game;
+use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -75,14 +77,17 @@ fn bytes_change_only_with_the_version() {
         let game = match keep::load(&content, old.clone()) {
             Ok(game) => game,
             Err(e) => {
-                // It begins with the name of the section.
-                let section = e.split(':').next().unwrap_or_default().to_string();
-                let id = SECTIONS.iter().find(|(_, name)| *name == section).map(|(id, _)| *id);
-                let version = id.map_or(0, |id| kept.versions()[&id]);
+                // Mostly it begins with the name of the section.
+                let section = SECTIONS.iter().find(|(_, name)| e.starts_with(&format!("{name}: ")));
+                let advice = section.map_or(
+                    "If a version was raised, UPGRADES in crates/save/src/upgrade.rs needs a step for it. See \
+                     tests/saves/README.md."
+                        .to_string(),
+                    |(id, name)| what_to_do(name, kept.versions()[id]),
+                );
                 problems.push(format!(
-                    "{}.save can't be read any more with the content of its own day: {e}\n{}",
-                    kept.number,
-                    what_to_do(&section, version)
+                    "{}.save can't be read any more with the content of its own day: {e}\n{advice}",
+                    kept.number
                 ));
                 continue;
             }
@@ -108,8 +113,8 @@ fn bytes_change_only_with_the_version() {
 /// saves to. Without this a new world could be saved and never opened again.
 #[test]
 fn everybody_means_the_same_version() {
-    let kept = keep::all().pop().unwrap();
-    let game = keep::load(&Arc::new(keep::today()), kept.decode().1).unwrap();
+    let content = Arc::new(keep::today());
+    let game = Game::new(content.clone(), Arc::new(Map::test_map(&content)), 1).unwrap();
     let written: BTreeMap<u32, u16> = game.sections().iter().map(|s| (s.id, s.version)).collect();
     assert_eq!(
         written.keys().copied().collect::<Vec<_>>(),
