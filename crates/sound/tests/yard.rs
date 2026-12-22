@@ -487,3 +487,57 @@ fn music_keeps_out_of_the_way() {
     assert!((-45.0..-25.0).contains(&level(true, false)), "{}", level(true, false));
     assert!(level(true, true) < level(true, false) - 20.0, "{}", level(true, true));
 }
+
+/// Each rare world event is announced from far away and has a bed while it lasts.
+#[test]
+fn rare_events_are_heard() {
+    let book = book();
+    for event in ["fair", "plague", "siege"] {
+        let (call, bed) = (format!("event_{event}"), format!("event_{event}_bed"));
+        for (name, reach, lowest) in [(&call, 600.0, -35.0), (&bed, 200.0, -48.0)] {
+            let sound = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
+            assert!(sound.reach >= reach, "{name}");
+            let loud = band(&sound.takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            assert!((lowest..-18.0).contains(&loud), "{name}: {loud} dB");
+        }
+        let mut y = Yard::new();
+        y.ear.happen(book.find(&call).unwrap(), Some([300.0, 1.7, 0.0]), 1.0);
+        y.seconds(6.0);
+        assert!(y.all.iter().any(|x| x.abs() > 1e-4), "{call} is not heard at 300 m");
+    }
+}
+
+/// Each fighting style: what the attacker does, the warning before impact, the hit, the block and the miss.
+#[test]
+fn every_fighting_style_can_be_heard() {
+    let styles: [&[&str]; 5] = [
+        &["fists_swing", "fists_warn", "hit_fist", "fists_block", "fists_miss"],
+        &["bow_draw", "bow_loose", "arrow_flies", "hit_arrow", "arrow_on_shield", "arrow_miss"],
+        &["crossbow_span", "crossbow_loose"],
+        &[
+            "alchemy_throw",
+            "alchemy_fuse",
+            "hit_flask",
+            "alchemy_blocked",
+            "alchemy_miss",
+            "snare_set",
+            "snare_creak",
+            "hit_snare",
+        ],
+        &["sorcery_cast", "sorcery_warn", "hit_spell", "sorcery_broken", "sorcery_miss"],
+    ];
+    let book = book();
+    for name in styles.into_iter().flatten() {
+        let s = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
+        assert!(s.reach > 0.0 && s.takes.len() >= 3, "{name}");
+        for t in &s.takes {
+            assert!(t.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{name}");
+            // Audible on small speakers: its loudest moment in their range.
+            let loudest = band(t, 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            assert!(loudest > -40.0, "{name}: {loudest} dB");
+        }
+        for (n, a) in s.takes.iter().enumerate() {
+            assert!(s.takes[n + 1..].iter().all(|b| a != b), "{name} repeats itself");
+        }
+    }
+}
