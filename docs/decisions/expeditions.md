@@ -11,3 +11,6 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 - 2026-12-22: When somebody drops things, what they found goes first. So what they brought stays with their trip, and the ledger is asked less often.
 - 2026-12-22: What a dead player leaves can be picked up once the ledger has closed their trip, normally within a moment. Otherwise it could come home twice when the host is lost in that moment.
 - 2026-12-22: The world asks the ledger one hand-over at a time, in the order of their numbers. The ledger ignores a number that was overtaken, so two at once could wait for ever. Each player waits for one answer at most, so nobody fills the queue of the others.
+- 2026-12-22: The ledger writes down what a request changes, not the request. Later versions with other rules then still read the same past.
+- 2026-12-22: The ledger writes one change at a time and waits for both disks. That allows some hundred changes a second, and a raid hour with a thousand players needs a few. Writing several at once is for later, if it is ever needed.
+- 2026-12-22: A no to a hand-over is remembered like a yes. The host may hear it late, and must not hear yes after it already acted on no.
