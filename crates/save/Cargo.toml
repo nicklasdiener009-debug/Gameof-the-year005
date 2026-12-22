@@ -9,5 +9,6 @@ workspace = true
 
 [dependencies]
 ff-base = { path = "../base" }
-zstd = "0.13"
+# Without the decoders for formats from before zstd 1.0, which no save ever used.
+zstd = { version = "0.13", default-features = false }
 crc32fast = "1"

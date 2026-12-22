@@ -10,6 +10,9 @@ pub const SAVE_VERSION: u16 = 1;
 /// The most a save may hold after unpacking, all sections together.
 pub const MAX_UNPACKED: u64 = 1 << 30;
 
+/// The largest save file. Sections that can't be packed grow a little.
+pub const MAX_FILE: u64 = MAX_UNPACKED + (MAX_UNPACKED >> 4);
+
 const MAGIC: &[u8; 4] = b"FFSV";
 const HEADER: usize = 88;
 const ENTRY: usize = 40;
@@ -85,6 +88,11 @@ pub fn decode(bytes: &[u8]) -> Result<(Head, Vec<Section>), Error> {
     decode_with(bytes, &UPGRADES, MAX_UNPACKED)
 }
 
+/// Reads the header and checks every checksum, without unpacking anything.
+pub(crate) fn check(bytes: &[u8]) -> Result<Head, Error> {
+    Ok(parse(bytes, UPGRADES.file_version(), MAX_UNPACKED)?.1)
+}
+
 struct Entry<'a> {
     section: Section,
     stored: &'a [u8],
@@ -99,9 +107,8 @@ pub(crate) fn array<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
     a
 }
 
-/// The order of the checks matters: nothing is unpacked before its checksum is good, and
-/// nothing is upgraded before the hash over everything is good.
-pub(crate) fn decode_with(bytes: &[u8], upgrades: &Upgrades, limit: u64) -> Result<(Head, Vec<Section>), Error> {
+/// The file version, the head, and the sections with good checksums, still packed.
+fn parse(bytes: &[u8], known: u16, limit: u64) -> Result<(u16, Head, Vec<Entry<'_>>), Error> {
     let u16_at = |at| u16::from_le_bytes(array(bytes, at));
     let u32_at = |at| u32::from_le_bytes(array(bytes, at));
     let u64_at = |at| u64::from_le_bytes(array(bytes, at));
@@ -118,13 +125,13 @@ pub(crate) fn decode_with(bytes: &[u8], upgrades: &Upgrades, limit: u64) -> Resu
     if header < HEADER || header > bytes.len() || u32_at(header - 4) != crc32fast::hash(&bytes[..header - 4]) {
         return Err(Error::Damaged { what: "header", at: 0 });
     }
-    if version > upgrades.file_version() {
-        return Err(Error::Newer { what: "the save".into(), found: version, known: upgrades.file_version() });
+    if version > known {
+        return Err(Error::Newer { what: "the save".into(), found: version, known });
     }
     if version == 0 || header != HEADER || u32_at(80) != 0 {
         return Err(Error::Damaged { what: "header", at: 4 });
     }
-    let mut head =
+    let head =
         Head { step: u64_at(8), world: u64_at(16), content: array(bytes, 24), hash: StateHash(array(bytes, 56)) };
 
     // The table. It can't be larger than the file, so a forged count reserves nothing.
@@ -167,7 +174,13 @@ pub(crate) fn decode_with(bytes: &[u8], upgrades: &Upgrades, limit: u64) -> Resu
     if let Some(e) = entries.iter().find(|e| crc32fast::hash(e.stored) != e.crc) {
         return Err(Error::Damaged { what: "section", at: e.at });
     }
+    Ok((version, head, entries))
+}
 
+/// The order of the checks matters: nothing is unpacked before its checksum is good, and
+/// nothing is upgraded before the hash over everything is good.
+pub(crate) fn decode_with(bytes: &[u8], upgrades: &Upgrades, limit: u64) -> Result<(Head, Vec<Section>), Error> {
+    let (version, mut head, entries) = parse(bytes, upgrades.file_version(), limit)?;
     let mut sections = Vec::with_capacity(entries.len());
     for Entry { mut section, stored, at, unpacked, .. } in entries {
         section.bytes = unpack(stored, unpacked).ok_or(Error::Damaged { what: "packed section", at })?;
@@ -247,6 +260,13 @@ mod tests {
         assert!(forge(&two, |f| f[80] = 1).is_err(), "the zero field");
         assert!(matches!(forge(&two, |f| f[HEADER + ENTRY] = 1), Err(Error::Twice { .. })));
         assert!(matches!(forge(&two, |f| f[72] = 200), Err(Error::CutOff { .. })));
+    }
+
+    /// "abc" as zstd 0.7 packed it, long before the format was fixed in 1.0.
+    #[test]
+    fn formats_from_before_zstd_1_are_not_read() {
+        let old = [0x27, 0xb5, 0x2f, 0xfd, 0x20, 3, 0x40, 0, 3, b'a', b'b', b'c', 0xc0, 0, 0];
+        assert_eq!(unpack(&old, 3), None);
     }
 
     #[test]

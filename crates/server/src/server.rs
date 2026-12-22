@@ -12,7 +12,7 @@ use ff_base::{StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
 use ff_protocol::{ClientMessage, Opening, ServerMessage, Token};
-use ff_save::{hash_sections, Head, State, Store};
+use ff_save::{hash_sections, Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -38,6 +38,10 @@ pub struct Options {
     pub hash_every_steps: u64,
     /// Play on although the replay of the log came out differently.
     pub accept_difference: bool,
+    /// Replay a log that another build or other content wrote.
+    pub accept_other_build: bool,
+    /// Go back to this step, or to the first damage. See `ff_save::Recovery::up_to`.
+    pub recover_to: Option<u64>,
     pub limits: Limits,
 }
 
@@ -50,6 +54,8 @@ impl Default for Options {
             save_every_steps: 300 * STEPS_PER_SECOND,
             hash_every_steps: STEPS_PER_SECOND,
             accept_difference: false,
+            accept_other_build: false,
+            recover_to: None,
             limits: Limits::server(),
         }
     }
@@ -93,7 +99,13 @@ impl Server {
     /// Opens the world in `folder`: recovers it from save and log, or makes a new one.
     pub fn open(folder: &Path, content: Arc<Content>, map: Arc<Map>, options: Options) -> Result<Self, String> {
         let make = |_: Head, sections| Game::from_sections(content.clone(), map.clone(), sections);
-        let (game, store, world) = match (ff_save::recover(folder, make), options.new) {
+        let how = Recovery {
+            accept_other_build: options.accept_other_build,
+            accept_difference: options.accept_difference,
+            up_to: options.recover_to,
+            ..Recovery::new(options.build, content.hash)
+        };
+        let (game, store, world) = match (ff_save::recover(folder, &how, make), options.new) {
             (Err(ff_save::Error::NoSave), Some(seed)) => {
                 let game = Game::new(content.clone(), map.clone(), seed);
                 let (world, sections) = (files::new_world_id(seed), game.sections());
@@ -105,15 +117,16 @@ impl Server {
             (Err(ff_save::Error::NoSave), None) => return Err("there is no world in this folder yet".into()),
             (Err(e), _) => return Err(e.to_string()),
             (Ok(_), Some(_)) => return Err("there is a world in this folder already".into()),
-            (Ok(mut old), None) => {
+            (Ok(old), None) => {
                 let report = old.report();
                 say(&format!("recovered: save {} and {} logs", report.save, report.logs.len()));
                 report.refused.iter().for_each(|(file, why)| say(&format!("not used: {file}: {why}")));
-                if options.accept_difference {
-                    old.accept_difference();
+                report.dropped.iter().for_each(|what| say(&format!("dropped: {what}")));
+                if options.recover_to.is_some() {
+                    say(&format!("the world goes on from step {}", old.state().step()));
                 }
                 let world = old.world();
-                let (game, store) = old.start(options.build, content.hash).map_err(|e| e.to_string())?;
+                let (game, store) = old.start().map_err(|e| e.to_string())?;
                 (game, store, world)
             }
         };
@@ -245,8 +258,11 @@ impl Server {
         }
         while let Some(result) = self.store.poll_save() {
             match result {
-                Ok(s) => say(&format!("save {} written: step {}, {} bytes", s.number, s.step, s.bytes)),
-                Err(e) => say(&format!("a save failed, the log goes on: {e}")),
+                Ok(s) => {
+                    say(&format!("save {} written: step {}, {} bytes", s.number, s.step, s.bytes));
+                    s.cleaning.iter().for_each(|e| say(&format!("old files are still there: {e}")));
+                }
+                Err(e) => say(&format!("WARNING: a save failed, only the log goes on. Is the disk full? {e}")),
             }
         }
         // The rule of the house: nothing leaves before it is safe.
@@ -442,7 +458,7 @@ impl Server {
         let hash = head.hash;
         while self.store.wait_save().is_some() {}
         self.store.begin_save(head, sections).map_err(|e| e.to_string())?;
-        self.store.finish(step, hash).map_err(|e| e.to_string())
+        self.store.finish(step, hash).map_err(|e| format!("the log or the last save could not be finished: {e}"))
     }
 }
 

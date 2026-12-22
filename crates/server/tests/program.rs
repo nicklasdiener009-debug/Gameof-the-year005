@@ -58,12 +58,12 @@ fn run_then_check_hash_and_replay() {
     let (a, b) = (call(&["hash", first]), call(&["hash", last]));
     assert!(a.status.success() && a.stdout != b.stdout && a.stdout == call(&["hash", first]).stdout);
 
-    // The same world goes on.
+    // The same world goes on. It saves the same step again, and that replaces this file.
+    let mut bytes = std::fs::read(last).unwrap();
     assert_eq!(code(&[&run[..], &["--ticks", "10"]].concat()), 0);
     assert_eq!(code(&[&run[..], &["--ticks", "10", "--new", "3"]].concat()), 1, "never over an old world");
 
     let broken = folder.0.join("broken.save");
-    let mut bytes = std::fs::read(last).unwrap();
     let middle = bytes.len() / 2;
     bytes[middle] ^= 1;
     std::fs::write(&broken, bytes).unwrap();
@@ -94,4 +94,31 @@ fn secrets_stay_secret() {
     }
     assert!(seen >= 2, "the test looks at the right files");
     assert_eq!(std::fs::metadata(&s.folder.0).unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+/// A damaged log stops the start; the operator goes back, or sees what a choice costs.
+#[test]
+fn a_damaged_world_can_be_opened_by_going_back() {
+    let folder = Folder::new("back");
+    let world = folder.0.join("world");
+    let run = ["run", "--world", world.to_str().unwrap(), "--speed", "max", "--save-every", "1000000"];
+    assert_eq!(code(&[&run[..], &["--new", "3", "--ticks", "400"]].concat()), 0);
+    // As if the server had been killed before its last save.
+    let saves = files(&world, ".save");
+    std::fs::remove_file(&saves[1]).unwrap();
+    let log = &files(&world, ".log")[0];
+    let mut bytes = std::fs::read(log).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(log, bytes).unwrap();
+
+    let refused = call(&[&run[..], &["--ticks", "10"]].concat());
+    assert!(!refused.status.success() && text(&refused.stderr).contains("damaged"), "{}", text(&refused.stderr));
+    assert_eq!(code(&[&run[..], &["--recover-to", "yesterday"]].concat()), 2);
+    let done = call(&[&run[..], &["--ticks", "10", "--recover-to", "damage"]].concat());
+    let said = text(&done.stderr);
+    assert!(done.status.success() && said.contains("dropped: 0000000001.log"), "{said}");
+    assert!(said.contains("the world goes on from step "), "{said}");
+    assert_eq!(files(&world, ".save.dropped").len(), 1);
+    assert_eq!(code(&[&run[..], &["--ticks", "10"]].concat()), 0);
 }

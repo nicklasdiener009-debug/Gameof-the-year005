@@ -34,7 +34,7 @@ fn read(file: &[u8], at: usize) -> Option<u32> {
 /// The next epoch, already on disk. `new_world` says that this folder has never had a
 /// finished save, so no epoch of it was ever used.
 pub(crate) fn raise(disk: &dyn Disk, new_world: bool) -> Result<u32, Error> {
-    let file = match disk.read(NAME) {
+    let file = match disk.read(NAME, 2 * PLACE as u64) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         other => doing(other, "reading", NAME)?,
     };
@@ -47,15 +47,15 @@ pub(crate) fn raise(disk: &dyn Disk, new_world: bool) -> Result<u32, Error> {
             both.resize(PLACE, 0);
             both.extend_from_slice(&place(0));
             let mut file = doing(disk.create(NAME), "creating", NAME)?;
-            doing(file.write(&both).and_then(|()| file.sync()), "writing", NAME)?;
+            doing(file.write(0, &both).and_then(|()| file.sync()), "writing", NAME)?;
             doing(disk.sync_folder(), "flushing the folder of", NAME)?;
             return Ok(1);
         }
         (None, None) => return Err(Error::EpochLost),
     };
     let next = next.ok_or(Error::EpochsUsedUp)?;
-    let mut file = doing(disk.open(NAME, at as u64), "opening", NAME)?;
-    doing(file.write(&place(next)).and_then(|()| file.sync()), "writing", NAME)?;
+    let mut file = doing(disk.open(NAME), "opening", NAME)?;
+    doing(file.write(at as u64, &place(next)).and_then(|()| file.sync()), "writing", NAME)?;
     doing(disk.sync_folder(), "flushing the folder of", NAME)?;
     Ok(next)
 }
