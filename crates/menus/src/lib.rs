@@ -3,6 +3,7 @@
 //! the mouse, the keys and the size of the window. See README.md.
 
 pub mod c;
+mod fine;
 pub mod kit;
 pub mod look;
 pub mod screens;
@@ -282,6 +283,11 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
+        let fine = matches!(self.open, Some(Screen::Build | Screen::Planner));
+        self.kit.look.fine.set(fine);
+        if fine {
+            ui.spacing_mut().scroll.bar_width = 3.0;
+        }
         let next = match self.open {
             Some(Screen::Build) => self.build.show(ui, &self.kit),
             Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),

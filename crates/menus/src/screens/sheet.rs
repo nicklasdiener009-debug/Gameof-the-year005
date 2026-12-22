@@ -1,13 +1,14 @@
 //! A plan as a master builder's drawing: raw materials on the left, the product on the right.
 //! Drag to move, wheel to zoom.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use serde_json::Value;
 
-const CARD: Vec2 = vec2(222.0, 76.0);
-const APART: Vec2 = vec2(50.0, 18.0);
+const CARD: Vec2 = vec2(236.0, 76.0);
+const APART: Vec2 = vec2(36.0, 18.0);
 const CLOSEST: f32 = 1.3;
 /// Smaller would make the names unreadable.
 const FARTHEST: f32 = 0.5;
@@ -222,7 +223,7 @@ impl Sheet {
         };
         kit.look.plate(p, plate, on.expand(if chosen { 5.5 } else { 3.0 }));
         if s.bad {
-            p.rect_stroke(on, 5.0, Stroke::new(1.5, BAD), egui::StrokeKind::Inside);
+            p.rect_stroke(on, 2.0, Stroke::new(1.0, BAD), egui::StrokeKind::Inside);
         }
         let house = Rect::from_center_size(on.left_center() + vec2(35.0, -1.0) * z, Vec2::splat(54.0 * z));
         kit.draw_icon(p, &format!("machine.{}", s.machine), house, Color32::WHITE);
@@ -232,20 +233,19 @@ impl Sheet {
             kit.draw_icon(p, &s.icon, small, Color32::WHITE);
         }
         let x = on.left() + 68.0 * z;
-        let wide = on.right() - x - 8.0 * z;
+        let gauge = 15.0 * z;
+        let wide = on.right() - x - 11.0 * z - 2.0 * gauge;
         let line = |y: f32, words: &str, size: f32, colour: Color32, weight: Weight| {
             kit.write_in(p, pos2(x, on.top() + y * z), wide, words, size * z, colour, weight);
         };
-        line(6.0, &s.title, BODY, TEXT, Weight::Bold);
-        line(26.0, &s.line, SMALL, if s.bad { BAD } else { HEAD }, Weight::Medium);
-        line(44.0, &s.foot, SMALL - 1.0, SOFT, Weight::Regular);
-        let bar = Rect::from_min_size(pos2(x, on.bottom() - 11.0 * z), vec2(wide, 3.0 * z));
-        p.rect_filled(bar, 1.5, Color32::from_black_alpha(150));
-        let done = Rect::from_min_size(bar.min, vec2(wide * s.load.clamp(0.0, 1.0), bar.height()));
-        p.rect_filled(done, 1.5, if s.bad { BAD } else { GOOD });
+        line(11.0, &s.title, BODY, TEXT, Weight::Bold);
+        line(30.0, &s.line, SMALL, if s.bad { BAD } else { HEAD }, Weight::Medium);
+        line(47.0, &s.foot, SMALL - 1.0, SOFT, Weight::Regular);
+        let middle = pos2(on.right() - gauge - 8.0 * z, on.center().y);
+        fine::dial(p, middle, gauge, s.load, if s.bad { BAD } else { GOLD });
         if !s.tag.is_empty() {
             let at = on.left_top() + vec2(4.0, 6.0) * z;
-            p.circle(at, 17.0 * z, rgb(0x7E2A1B), Stroke::new(1.5, BAD));
+            p.circle(at, 15.0 * z, rgb(0x7E2A1B), Stroke::new(1.0, BAD));
             kit.write(p, at, Align2::CENTER_CENTER, &s.tag, BODY * z, TEXT, Weight::Bold);
         }
     }
