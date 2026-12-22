@@ -175,6 +175,23 @@ int main()
 			Seen[K] += int(Many);
 		}
 	}
+	// Rocks as high as a man, which stop nobody, stand only on cliffs that nobody can walk up.
+	for (const float Rise : {.9f, 1.3f})
+	{
+		Field Slope(0, 0, Where);
+		for (size_t I = 0; I < Slope.Heights.size(); ++I) Slope.Heights[I] = 60 + float(I % Wide) * Cell * Rise;
+		std::fill(Slope.Levels.begin(), Slope.Levels.end(), -100000.f);
+		const std::vector<Point> There = Of(Slope.Table);
+		std::vector<Sprout> All;
+		for (int Q = 0; Q < 4; ++Q) Grow(Slope.Table, There.data(), 2, Q / 2, Q % 2, All);
+		int Crags = 0;
+		for (const Sprout& S : All)
+		{
+			const bool bCrag = !std::strcmp(Plants[S.Plant].Name, "crag");
+			Crags += bCrag, Seen[S.Plant] += bCrag;
+		}
+		CHECK((Crags > 0) == (Rise > 1.025f));
+	}
 	for (int K = 0; K < PlantCount; ++K)
 	{
 		if (!Seen[K]) return std::printf("no %s grows anywhere\n", Plants[K].Name), 1;

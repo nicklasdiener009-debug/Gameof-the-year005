@@ -39,3 +39,7 @@ LAND = {"oak": (["oak_2", "oak_3", "oak_4", "oak_5"], .66, 15, "leaf"), "birch":
 ORE = ((.52, .50, .48), .38)
 # Metres after which two thirds of a thing are lost in the haze.
 HAZE = 420.0
+# The kinds of boxes that stand in for buildings: timber or else stone, and their colour; FFBlocks.cpp has the same.
+BOXES = {"wall": (False, (1, .96, .88)), "stone": (False, (.80, .82, .84)), "pillar": (False, (1.1, 1.06, .98)), "stairs": (False, (.95, .92, .86)),
+         "fence": (False, (.72, .74, .72)), "floor": (True, (.80, .72, .62)), "roof": (True, (.42, .40, .40)), "cover": (True, (1, .90, .76)),
+         "timber": (True, (.86, .72, .58))}

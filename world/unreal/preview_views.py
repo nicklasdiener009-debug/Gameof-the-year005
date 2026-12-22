@@ -23,4 +23,8 @@ LANDS = {
     "coal": ((1366.5, -468.5, 1.75), (1373.5, -459, -.4), 26),
     "copper": ((2163.5, -253.5, 1.75), (2171.5, -243, -.4), 26),
     "greatwood": ((493, -2262, 1.7), (469, -2270, 4), 20),
+    # The Sunken Abbey, after make_files.py with its map: over the green to the church, inside it, and from the air.
+    "abbey_green": ((112, 14, 1.7), (76, 0, 5), 20),
+    "abbey_church": ((62, 0, 1.7), (20, 0, 4), 18),
+    "abbey_above": ((190, 150, 60), (10, 0, 0), 24),
 }

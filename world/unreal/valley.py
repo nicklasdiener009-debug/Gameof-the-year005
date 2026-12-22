@@ -4,7 +4,7 @@ its water, its trees by distance, and what grows by FFGrowth.h. The files are th
     <python with bpy> world/unreal/valley.py <view> <picture> [width] [samples] [version]
 
 A version is one of the brook's sets in unreal/Data/costs.json, such as lighter: what it leaves away.
-After make_files.py and brook_files.py. Shapes, materials and places can be judged by it; light, air
+After make_files.py and brook_files.py. Buildings are drawn when the map has them. Shapes, materials and places can be judged by it; light, air
 and water are drawn by other means in Unreal.
 """
 import json
@@ -20,6 +20,7 @@ from scipy.ndimage import uniform_filter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import blocks  # noqa: E402
 import plants  # noqa: E402
 from land import Land  # noqa: E402
 from preview_views import LANDS  # noqa: E402
@@ -381,6 +382,39 @@ for kind, (names, size, sunk, follows) in looks.LAND.items():
         where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
         tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
         put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))
+
+buildings = MADE.parent / "world/buildings.ffblocks"
+if buildings.exists():
+    def box_look(name, metres):
+        k = Nodes(f"box {name}")
+        along = k.add("Mapping")
+        along.inputs["Scale"].default_value = (1 / metres,) * 3
+        k.join(k.add("NewGeometry").outputs["Position"], along.inputs[0])
+        colour = k.picture(f"{name}_colour.jpg", False, along.outputs[0])
+        colour.projection = "BOX"
+        k.join(k.mix("MULTIPLY", 1.0, colour.outputs[0], k.own()), k.b.inputs["Base Color"])
+        k.b.inputs["Roughness"].default_value = .85
+        return k.m
+
+    boxes = {}
+    for timber, look_ in ((False, box_look(about["stone"], 2.4)), (True, box_look(about["bark"]["Bark"], 1.6))):
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        cube = bpy.context.object
+        boxes[timber] = cube.data
+        cube.data.materials.append(look_)
+        bpy.data.objects.remove(cube)
+    found, spots = blocks.read(buildings.read_bytes())
+    for kind, low, high in found:
+        timber, tint = looks.BOXES[kind]
+        ob = bpy.data.objects.new(kind, boxes[timber])
+        ob.location = to((low[2] + high[2]) / 2, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2)
+        ob.scale, ob.color = (high[0] - low[0], high[2] - low[2], high[1] - low[1]), (*tint, 1)
+        holder.objects.link(ob)
+    for kind, (x, y, z) in spots:
+        if kind == "lamp" and math.hypot(z - n0, x - e0) < 120:
+            lamp = bpy.data.objects.new("lamp", bpy.data.lights.new("lamp", "POINT"))
+            lamp.location, lamp.data.energy, lamp.data.color = to(z, x, y), 60, (1.0, .62, .30)
+            scene.collection.objects.link(lamp)
 
 world = bpy.data.worlds.new("sky")
 scene.world = world

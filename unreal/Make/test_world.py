@@ -121,12 +121,20 @@ class World(unittest.TestCase):
         plan_ = json.loads((UNREAL.parent / "docs/plan/world-art/map/expedition.json").read_text("utf-8"))
         data, blocks, spots = abbey_blocks.build(plan_, lambda x, z: 40.0, 20.0, -480)
         look = (UNREAL / "Source/FFWorld/Private/FFBlocks.cpp").read_text("utf-8")
-        self.assertEqual(set(re.findall(r'\{TEXT\("(\w+)"\), (?:true|false)', look)), set(abbey_blocks.KINDS))
+        import land_numbers
+        found = {kind: (timber == "true", tuple(float(v.rstrip("f")) for v in tint.split(", ")))
+                 for kind, timber, tint in re.findall(r'\{TEXT\("(\w+)"\), (true|false), FVector3f\(([^)]+)\)', look)}
+        self.assertEqual(found, land_numbers.BOXES)
+        self.assertEqual(set(found), set(abbey_blocks.KINDS))
         with tempfile.TemporaryDirectory() as folder:
             program, file = Path(folder) / "blocks", Path(folder) / "abbey.ffblocks"
             file.write_bytes(data)
             subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", f"-I{UNREAL / 'Source/FFWorld/Public'}",
                             str(UNREAL / "Tests/blocks.cpp"), "-o", str(program)], check=True)
+            sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+            import blocks as reader
+            again, places = reader.read(data)
+            self.assertEqual((len(again), len(places)), (len(blocks), len(spots)))
             subprocess.run([str(program), str(file), *map(str, (len(abbey_blocks.KINDS), len(blocks), len(spots)))], check=True)
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
