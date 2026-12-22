@@ -721,6 +721,8 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
             }
             PlayerCommand::Replace { entity, kind } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+                self.may(|u| u.transports.contains(kind))?;
                 self.building.plan_relay(&self.content, *entity, *kind)?;
             }
             PlayerCommand::PlacePart { machine, item } => {

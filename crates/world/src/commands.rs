@@ -366,7 +366,7 @@ impl World {
         self.building.commit(entity, plan);
         self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
-        self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
+        self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity, site, by: who.id }));
         Ok(())
     }
 
@@ -374,31 +374,32 @@ impl World {
     /// the new one is paid in one go.
     fn replace(&mut self, who: Who, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
-        let old = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
-        if old.team != who.team {
-            return Err(Refusal::NotYours {});
-        }
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
         let plan = self.building.plan_relay(&content, entity, kind)?;
-        let Shape::Line { from, to, .. } = plan.built.shape else { return Err(Refusal::NotPossibleHere {}) };
-        let ends = [from, to].map(|end| self.building.port(&content, end).map(|p| p.pos));
-        let Some(near) = ends.into_iter().flatten().find(|p| p.within(who.pos, BUILD_REACH_MM)) else {
-            return Err(Refusal::TooFar {});
-        };
         let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
         let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
         let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
         let (new, next) = self.new_entity()?;
-        let site = plan.built.site;
         let change = SiteChange::Relay { entity, new, kind, travel, gap };
         self.factory.check(&content, site, &change)?;
         let refund = self.building.cost(&content, entity).unwrap_or_default();
-        let back: Vec<Stack> = stacks(&refund).collect();
+        // What both prices share stays where it is, so a full bag is no reason to refuse.
+        let (mut back, mut due) = (refund.clone(), plan.cost.clone());
+        for (item, n) in &mut due {
+            for (_, r) in back.iter_mut().filter(|(i, _)| i == item) {
+                let shared = (*n).min(*r);
+                (*n, *r) = (*n - shared, *r - shared);
+            }
+        }
+        due.retain(|(_, n)| *n > 0);
+        back.retain(|(_, n)| *n > 0);
+        let back: Vec<Stack> = stacks(&back).collect();
         let bag = self.bag_with(who, |bag| {
-            bag.add(&content, &back)?;
-            bag.take(&plan.cost)
+            bag.take(&due)?;
+            bag.add(&content, &back)
         })?;
 
         self.set_bag(who, bag);
@@ -410,8 +411,8 @@ impl World {
         self.sites.remove(entity, site);
         self.sites.add(new, &plan.built);
         self.building.commit(new, plan);
-        self.events.push((Audience::Place { pos: near }, Event::Removed { entity, site, by: who.id }));
-        self.events.push((Audience::Place { pos: near }, Event::Placed { entity: new, site, by: who.id }));
+        self.events.push((Audience::Place { pos: who.pos }, Event::Removed { entity, site, by: who.id }));
+        self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity: new, site, by: who.id }));
         Ok(())
     }
 
