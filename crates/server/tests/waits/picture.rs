@@ -1,9 +1,7 @@
 //! What a player sees: even movement on a bad line, copies of sites that repair
 //! themselves, and only what they may see. And an engine in C on a real server.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_client_core::{Client, State};
 use ff_net::relay::{Relay, MOBILE};
@@ -182,7 +180,7 @@ fn an_engine_in_c_plays_here() {
         s.frame();
         if let Some(done) = child.try_wait().unwrap() {
             assert!(done.success());
-            assert_eq!(s.server().game().world.building().all().count(), 2 + 3);
+            assert_eq!(s.server().game().world.building().all().count(), 2 + 4);
             assert_eq!(s.server().game().world.carts().routes().count(), 2);
             return;
         }

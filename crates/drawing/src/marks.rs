@@ -8,6 +8,7 @@
 //! way_in_1_1 0 1 -1 wait
 //! way_in_1_2 0 1.1 0 at 0.4 hot 1
 //! fire_1 0 1.12 -0.95
+//! gauge_1 2 0.5 -2.9 high 3
 //! ```
 
 use crate::inside::{Stop, Way, Ways};
@@ -27,6 +28,8 @@ pub struct Model {
     pub name: String,
     pub ways: Ways,
     pub effects: Vec<(EffectKind, Vec3)>,
+    /// Where a tank shows how full it is: the foot of the glass, and its height.
+    pub gauge: Option<(Vec3, f32)>,
 }
 
 /// `in_2_3` is the third mark of the second way in. A port has no third part.
@@ -89,12 +92,13 @@ pub fn read(text: &str) -> Result<Vec<Model>, String> {
         };
         let at = Vec3::new(number()?, number()?, number()?);
         let mut stop = Stop { at, share: None, hot: 0.0 };
-        let mut wait = false;
+        let (mut wait, mut high) = (false, 1.0);
         while let Some(word) = words.next() {
             let mut number = || words.next().and_then(|w| w.parse::<f32>().ok()).filter(|n| n.is_finite());
             match word {
                 "wait" => wait = true,
                 "at" => stop.share = Some(number().ok_or_else(wrong)?),
+                "high" => high = number().ok_or_else(wrong)?,
                 "hot" => stop.hot = number().ok_or_else(wrong)?,
                 _ => return Err(wrong()),
             }
@@ -104,6 +108,8 @@ pub fn read(text: &str) -> Result<Vec<Model>, String> {
             marks.ports.insert((out, n), at);
         } else if let Some(rest) = name.strip_prefix("way_") {
             marks.stops.insert(numbered(rest).ok_or_else(wrong)?, (stop, wait));
+        } else if name.starts_with("gauge_") {
+            model.gauge = Some((at, high));
         } else {
             let kind = match name.split('_').next() {
                 Some("fire") => EffectKind::Fire,

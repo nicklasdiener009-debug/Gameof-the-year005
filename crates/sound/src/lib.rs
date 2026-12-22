@@ -16,7 +16,7 @@ mod mixer;
 mod music;
 mod synth;
 
-pub use book::{Book, Group, Kind, Sound};
+pub use book::{Book, By, Call, Group, Kind, Land, Sound};
 pub use desk::{desk, Post, Speaker};
 pub use ear::{Air, Ear, Machine, State, Walker, TURNS};
 pub use mixer::{Bed, Head, Mixer, Room, Strike, Volumes, BEDS, STRIKES};

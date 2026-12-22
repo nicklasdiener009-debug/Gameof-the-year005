@@ -276,3 +276,146 @@ fn beds_go_on_and_strikes_dont_pile_up() {
     y.speaker.fill(&mut out);
     assert!(out.iter().any(|x| x.abs() > 1e-4));
 }
+
+/// How loud it is on the whole, in decibels.
+fn loudness(x: &[f32]) -> f32 {
+    10.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32 + 1e-12).log10()
+}
+
+/// Two hundred times the machines: denser, not louder.
+#[test]
+fn a_big_factory_is_no_noise() {
+    let loud = |count: u64| {
+        let mut y = Yard::new();
+        y.head.at = [0.0, 1.7, 0.0];
+        for n in 0..count {
+            let across = (count as f32).sqrt().ceil() as u64;
+            let place = |n: u64| (n as f32 - across as f32 / 2.0 + 0.5) * 8.0;
+            let kind = ["hearth", "mill", "joiner_bench", "weaving_shed"][n as usize % 4];
+            let at = [place(n % across), 1.5, place(n / across) + 2.0];
+            y.machine(n, kind, at, n as f32 * 0.618 % 1.0, State::Running);
+        }
+        y.seconds(12.0);
+        let x = y.mono();
+        let x = &x[4 * RATE..];
+        (loudness(x), middle(band(x, 2000.0, 6000.0)) - loudness(x))
+    };
+    let ((ten, _), (many, sharp)) = (loud(10), loud(2000));
+    assert!(many < ten + 3.0, "10 machines {ten} dB, 2,000 machines {many} dB");
+    // What tires ears lies between 2 and 6 kHz.
+    assert!(sharp < -12.0, "{sharp} dB");
+}
+
+/// Somebody at 8 m hears it in a full hall, in the range that small speakers play as well.
+#[test]
+fn a_blocked_machine_stands_out() {
+    let hall = |state: State| {
+        let mut y = Yard::new();
+        y.factory(2000);
+        y.machine(9000, "hearth", [5.0, 1.5, 6.0], 0.0, State::Running);
+        y.seconds(5.0);
+        let from = y.all.len() / 2;
+        y.machine(9000, "hearth", [5.0, 1.5, 6.0], 0.0, state);
+        y.seconds(0.5);
+        let x = y.mono();
+        band(&x[from..], 200.0, 3000.0).into_iter().fold(-99.0, f32::max)
+    };
+    let (with, without) = (hall(State::Blocked), hall(State::Running));
+    assert!(with > without + 3.0, "{with} dB against {without} dB");
+}
+
+#[test]
+fn a_power_cut_is_one_event() {
+    let mut y = Yard::new();
+    let all = |y: &mut Yard, state| (0..40).for_each(|n| y.machine(n, "mill", [n as f32 - 20.0, 1.0, 5.0], 0.0, state));
+    let heard = |y: &mut Yard, from: u64, to: u64| {
+        let mut names = std::collections::BTreeMap::new();
+        for f in from..to {
+            y.ear.look(f as f64 / 10.0, f * RATE as u64 / 10);
+            for s in y.ear.strikes.drain(..) {
+                for name in ["no_power", "blackout", "power_back"] {
+                    if book().find(name) == Some(s.sound) {
+                        *names.entry(name).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        names.into_iter().collect::<Vec<_>>()
+    };
+    all(&mut y, State::Running);
+    assert_eq!(heard(&mut y, 0, 20), []);
+    all(&mut y, State::NoPower);
+    assert_eq!(heard(&mut y, 20, 60), [("blackout", 1)]);
+    all(&mut y, State::Running);
+    assert_eq!(heard(&mut y, 60, 90), [("power_back", 1)]);
+    y.machine(3, "mill", [3.0, 1.0, 5.0], 0.0, State::NoPower);
+    assert_eq!(heard(&mut y, 90, 120), [("no_power", 1)]);
+}
+
+/// Forty machines without goods don't tick like forty clocks.
+#[test]
+fn a_starved_line_does_not_nag() {
+    let mut y = Yard::new();
+    (0..40).for_each(|n| y.machine(n, "mill", [n as f32 - 20.0, 1.0, 5.0], 0.0, State::Running));
+    y.ear.look(0.0, 0);
+    (0..40).for_each(|n| y.machine(n, "mill", [n as f32 - 20.0, 1.0, 5.0], 0.0, State::Waiting));
+    let tick = book().find("waiting").unwrap();
+    let mut minutes = [0; 4];
+    for f in 1..2400u64 {
+        y.ear.look(f as f64 / 10.0, f * RATE as u64 / 10);
+        minutes[f as usize / 600] += y.ear.strikes.drain(..).filter(|s| s.sound == tick).count();
+    }
+    assert!(minutes[0] > 60 && minutes[0] <= 200, "{minutes:?}");
+    assert!(minutes[3] > 0 && minutes[3] <= 40, "{minutes:?}");
+}
+
+/// No blow is only a boom that small speakers don't play, and none sounds the same twice.
+#[test]
+fn blows_have_a_middle_and_vary() {
+    let book = book();
+    for (name, s) in book.names().filter(|(_, s)| s.reach > 0.0) {
+        let looped = s.takes.len() == 1;
+        let tells = ["step_", "hit_", "tool_", "wall_", "door_", "hammer", "press", "knock", "clunk", "blocked"];
+        if looped || !tells.iter().any(|t| name.starts_with(t)) {
+            continue;
+        }
+        for t in &s.takes {
+            let part = |low, high| band(t, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
+            let share = part(150.0, 12_000.0) / part(20.0, 12_000.0);
+            assert!(share > 0.25, "{name}: {share} above 150 Hz");
+        }
+        let alike = |a: &[f32], b: &[f32]| {
+            let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
+            dot(a, b) / (dot(a, a) * dot(b, b)).sqrt()
+        };
+        for w in s.takes.windows(2) {
+            assert!(alike(&w[0], &w[1]) < 0.95, "{name} repeats itself");
+        }
+    }
+}
+
+/// The surroundings stay behind the factory, and no two regions sound the same.
+#[test]
+fn every_land_has_its_own_voice() {
+    let regions = include_str!("../../../content/data/regions/all.json");
+    let regions: serde_json::Value = serde_json::from_str(regions).unwrap();
+    let wanted: Vec<&str> =
+        std::iter::once("wild").chain(regions.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap())).collect();
+    assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
+    let mut seen = BTreeSet::new();
+    for (land, name) in wanted.iter().enumerate() {
+        for night in [0.0, 1.0] {
+            let mut y = Yard::new();
+            y.ear.air(Air { wind: 0.4, trees: 0.5, night, room: Room::Open, water: None });
+            y.ear.land(land);
+            y.seconds(12.0);
+            let x = y.mono();
+            let loud = loudness(&x[RATE..]);
+            assert!((-52.0..-28.0).contains(&loud), "{name} {night}: {loud} dB");
+        }
+        let mut own: Vec<usize> = book().lands[land].calls.iter().map(|c| c.sound).collect();
+        own.extend(book().lands[land].beds.iter().map(|b| b.0));
+        own.sort_unstable();
+        assert!(seen.insert(own), "{name}");
+    }
+}

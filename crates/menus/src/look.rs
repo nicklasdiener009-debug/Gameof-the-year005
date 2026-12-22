@@ -1,11 +1,9 @@
-//! Colours, letters and the painted pieces of all screens: a master builder's book by the
-//! light of the forge. Dark oak and brass outside, dark pages inside; what is chosen glows
-//! like hot metal. Sizes are in points; a window is always 720 points high.
+//! Colours, letters and pictures of all screens. `fine.rs` draws what they stand on. Sizes are in
+//! points; a window is always 720 points high.
 
 use egui::epaint::text::{FontData, FontDefinitions};
 use egui::{
-    pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Mesh, Painter, Pos2, Rect, TextureHandle,
-    TextureOptions, Vec2,
+    pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Painter, Rect, TextureHandle, TextureOptions, Vec2,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -34,9 +32,6 @@ pub const BODY: f32 = 17.0;
 pub const BIG: f32 = 21.0;
 pub const TITLE: f32 = 32.0;
 
-/// Points across one piece of the page.
-const PAGE: f32 = 256.0;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Weight {
     Regular,
@@ -63,53 +58,31 @@ impl Weight {
     }
 }
 
-struct Piece {
-    /// On the sheet, in pixels.
-    at: Rect,
-    cut: f32,
-}
-
 /// Pictures of the models by content id, from `art/models`.
 const MODELS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/models.rs"));
 const MODEL: usize = 256;
 /// So many beside and below each other on one sheet: 2048 pixels, which every graphics card takes.
 const SHEET: usize = 8;
 
-/// The painted pieces and the icons.
+/// The pictures, and the pieces of `fine.rs` by their names.
 pub struct Look {
-    skin: TextureHandle,
-    pieces: BTreeMap<String, Piece>,
-    page: TextureHandle,
     icons: Sheet,
-    /// Pictures of the finished models, for the screens with the new look.
+    /// Pictures of the finished models.
     models: Vec<Sheet>,
-    /// The open screen has the new look, see `fine.rs`.
-    pub fine: std::cell::Cell<bool>,
 }
 
 impl Look {
     pub fn new(ctx: &Context) -> Self {
         letters(ctx);
-        let skin = read_png(include_bytes!("../art/skin.png"));
         let icons = read_png(include_bytes!("../art/icons.png"));
-        let places: Value = serde_json::from_str(include_str!("../art/skin.json")).expect("made by make_skin.py");
         let cells: Value = serde_json::from_str(include_str!("../art/icons.json")).expect("made by make_icons.py");
         let n = |v: &Value| v.as_f64().unwrap_or(0.0) as f32;
-        let pieces = places.as_object().into_iter().flatten().map(|(name, p)| {
-            let at = Rect::from_min_size(pos2(n(&p["at"][0]), n(&p["at"][1])), vec2(n(&p["at"][2]), n(&p["at"][3])));
-            (name.clone(), Piece { at, cut: n(&p["cut"]) })
-        });
         let cell = n(&cells["cell"]);
         let cell_of =
             cells["at"].as_object().into_iter().flatten().map(|(k, at)| (k.clone(), vec2(n(&at[0]), n(&at[1]))));
-        let load = |name: &str, picture: ColorImage| ctx.load_texture(name, picture, TextureOptions::LINEAR);
         Self {
-            pieces: pieces.collect(),
             icons: Sheet::new(ctx, "icons", icons, cell, cell_of.collect()),
             models: MODELS.chunks(SHEET * SHEET).map(|files| Sheet::of_files(ctx, "models", files, MODEL)).collect(),
-            fine: Default::default(),
-            page: load("page", read_png(include_bytes!("../art/page.png"))),
-            skin: load("skin", skin),
         }
     }
 
@@ -117,82 +90,25 @@ impl Look {
         self.icons.at.contains_key(key)
     }
 
-    /// A piece stretched over `on`; its rim keeps its size. The shadow and the glow lie
-    /// inside of the piece, so `on` is a little larger than what is seen.
+    /// A piece of the look, a little smaller than `on`.
     pub fn plate(&self, p: &Painter, name: &str, on: Rect) {
-        self.tinted(p, name, on, Color32::WHITE);
-    }
-
-    pub fn tinted(&self, p: &Painter, name: &str, on: Rect, tint: Color32) {
-        if self.fine.get() && crate::fine::plate(p, name, on) {
-            return;
-        }
-        let Some(piece) = self.pieces.get(name) else { return };
-        let sheet = self.skin.resolution_vec2();
-        let mut mesh = Mesh::with_texture(self.skin.id());
-        // Two pixels of the sheet for each point.
-        let rim = (piece.cut / 2.0).min(on.width() / 2.0).min(on.height() / 2.0);
-        let (cut, steps) = if piece.cut > 0.0 { (piece.cut, 3) } else { (0.0, 1) };
-        let to = |low: f32, high: f32, i: usize| [low, low + rim, high - rim, high][if steps == 1 { i * 3 } else { i }];
-        let from =
-            |low: f32, high: f32, i: usize| [low, low + cut, high - cut, high][if steps == 1 { i * 3 } else { i }];
-        for y in 0..steps {
-            for x in 0..steps {
-                let there = Rect::from_min_max(
-                    pos2(to(on.left(), on.right(), x), to(on.top(), on.bottom(), y)),
-                    pos2(to(on.left(), on.right(), x + 1), to(on.top(), on.bottom(), y + 1)),
-                );
-                let a = pos2(from(piece.at.left(), piece.at.right(), x), from(piece.at.top(), piece.at.bottom(), y));
-                let b = pos2(
-                    from(piece.at.left(), piece.at.right(), x + 1),
-                    from(piece.at.top(), piece.at.bottom(), y + 1),
-                );
-                let uv = Rect::from_min_max(pos2(a.x / sheet.x, a.y / sheet.y), pos2(b.x / sheet.x, b.y / sheet.y));
-                mesh.add_rect_with_uv(there, uv, tint);
-            }
-        }
-        p.add(mesh);
-    }
-
-    /// The dark page under everything in a window.
-    pub fn page(&self, p: &Painter, on: Rect) {
-        let mut mesh = Mesh::with_texture(self.page.id());
-        let mut y = on.top();
-        while y < on.bottom() {
-            let mut x = on.left();
-            while x < on.right() {
-                let size = vec2(PAGE.min(on.right() - x), PAGE.min(on.bottom() - y));
-                let uv = Rect::from_min_size(Pos2::ZERO, size / PAGE);
-                mesh.add_rect_with_uv(Rect::from_min_size(pos2(x, y), size), uv, Color32::WHITE);
-                x += PAGE;
-            }
-            y += PAGE;
-        }
-        p.add(mesh);
-    }
-
-    /// Soft light around a point.
-    pub fn glow(&self, p: &Painter, middle: Pos2, radius: f32, colour: Color32) {
-        if self.fine.get() {
-            return;
-        }
-        self.tinted(p, "glow", Rect::from_center_size(middle, Vec2::splat(radius * 2.0)), colour);
+        crate::fine::plate(p, name, on);
     }
 
     pub fn icon(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {
-        let sign = key.strip_prefix("ui.").filter(|_| self.fine.get());
+        let sign = key.strip_prefix("ui.");
         if !sign.is_some_and(|name| crate::fine::sign(p, name, on, tint)) {
             self.model(key).unwrap_or(&self.icons).paint(p, key, on, tint);
         }
     }
 
-    /// Whether the new look has a picture of the real thing.
+    /// Whether there is a picture of the real thing.
     pub fn has_model(&self, key: &str) -> bool {
         self.model(key).is_some()
     }
 
     fn model(&self, key: &str) -> Option<&Sheet> {
-        self.models.iter().find(|m| self.fine.get() && m.at.contains_key(key))
+        self.models.iter().find(|m| m.at.contains_key(key))
     }
 }
 

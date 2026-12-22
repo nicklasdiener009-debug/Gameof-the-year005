@@ -2,13 +2,20 @@
 
 What a player hears, without an engine. The plan is [SOUND.md](../../docs/plan/world-art/SOUND.md).
 
-- `data/sounds.json`: every sound as text. `src/synth.rs` makes the samples from it when the game starts, in about a second. Own work, no recordings. Layers: `ring` (pitch, seconds, loudness), `noise`, `grains`, `whoosh`, `creak`; `level` in decibels.
+- `data/sounds.json`: every sound as text. `src/synth.rs` makes the samples from it when the game starts, in about a second. Own work, no recordings. Layers: `body` (something struck: from which pitch to which, how many, and `loss`: how fast it falls silent, which is what tells wood from iron from stone), `call` (gliding notes: animals, horns, a wheel that runs down), `ring` (pitch, seconds, loudness), `noise`, `grains`, `whoosh`, `creak`; `level` in decibels. Takes of a `body` are the same thing struck somewhere else.
 - `data/machines.json`: the bed and the strikes of each machine, in turns of its drive shaft; 24 turns are a round, as in `motion.hlsl`. Whatever falls lands at 0.84 of its stroke. Also the ground kinds by their number, and how far steps carry on each.
+- `data/lands.json`: what each region sounds like without anybody in it: beds, and calls with how often a minute, from where to where, and what they depend on (`wind`, `calm`, `trees`, `day`, `night`).
 - `src/ear.rs` decides once a picture what is heard. `src/mixer.rs` mixes on the thread of the sound card. `src/desk.rs` stands between them, and neither waits for the other.
 
 At most 48 sounds at once: 16 strikes of machines, 14 of people, 4 others, 14 beds. The 24 nearest machines sound by themselves, all others as one murmur.
 
-`cargo run --release -p ff-sound --example hear -- walk.wav` writes 40 seconds of a walk through a yard, and measures the cost with 40,000 machines.
+## So that it stays pleasant for hours
+
+- The factory as a whole is held back over a fixed loudness: 2,000 machines are denser than ten, not louder.
+- A blow never uses the same take twice running, and is never quite as hard or as high.
+- A machine that stops makes a hole in the noise of the others for a moment. It repeats itself ever more rarely, and at most six stopped machines speak at once. A net that fails is one sound, `blackout`, and one, `power_back`, when it returns.
+
+`cargo run --release -p ff-sound --example hear -- FOLDER` writes scenes: a walk, factories of 1 to 2,000 machines, every land by day and night, signals, a raid, a fight and tools, steps on every ground. It also measures the cost with 40,000 machines.
 
 Unreal gets it through `crates/client-lib` (`ff_sound_open` and on), and `unreal/Source/FFSound` plays it.
 
