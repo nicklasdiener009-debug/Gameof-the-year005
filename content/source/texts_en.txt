@@ -159,6 +159,7 @@ transport.belt_3.description | Steel plates under a wide band. For lines that ou
 transport.lift_1.description | A belt that goes straight up. Build your next floor on top.
 transport.lift_2.description | A faster lift, to match a roller belt.
 transport.lift_3.description | A steel lift, to match a steel belt.
+transport.goods_post.description | Carries a belt on. Put them in a row for a line as long as you like, or end a line on one.
 transport.splitter.description | One belt in, up to three out, each getting its turn.
 transport.merger.description | Up to three belts in, one out. Check that the one can carry them all.
 transport.sorter.description | Sends each product to its own exit. One rule per exit, and one exit can take the rest.
