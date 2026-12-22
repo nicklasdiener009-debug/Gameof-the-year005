@@ -3,29 +3,30 @@ First Camp | Gather by hand, make parts by hand, read what a recipe needs.
 First Tools | Build your first machine and give it turning force: feed a horse mill and join it with a shaft.
 The First Field | A farmstead feeds the horses, so nobody has to pick barley. Store the rest in a chest.
 Fire and Iron | One product feeds the next: ore becomes bars, bars become nails and straps.
-First Mine | A mine head works while you do something else. One horse mill is no longer enough, so build a second.
+First Mine | A mine head works while you do something else. One horse mill is no longer enough, so build a second. A hand cart holds what your bag can't.
 Moving Goods | Join machines with a belt. The slowest part sets the speed of the line.
 Flax and Copper | A machine can give two products. Chaff is left over, and the horses eat it. From here you choose what to unlock next.
 Stone and Lime | Fuel is an input too: a kiln needs charcoal next to its stone or clay.
 Joinery | Machines with two inputs: match the amounts, or one side waits.
-Splitting and Joining | Feed several machines from one belt, join belts, and build upward with lifts.
+Splitting and Joining | Feed several machines from one belt, build upward with lifts, and end every line in one goods yard.
 Weaving | A chain of five steps, from field to cloth. Count the machines each step needs.
 Water Wheels | Choose where to build: a river gives more force than horses and needs no fodder.
+Into the Saddle | A horse is twice as fast as you are, and its saddlebags hold a building kit.
 Strong Frames | The first product that joins the wood line and the iron line.
 Faster Belts | Upgrade a crowded belt instead of building a second one.
 Choice of Tools | Tune your first machines: fast and hungry, or slow and thrifty. Swap a tool whenever you like.
 Field Dressings | Your cloth line can also look after wounds. Pack bandages before the first expedition.
 Great Foundations | Plan a whole factory for the first great delivery, and sell what is left over.
+Carts and Roads | Coal, tin, lead, hides and springs lie at a second site. Let horse carts bring them, on a route you set once.
 Coal and Coke | Liquids run through pipes, and a full by-product tank stops the machine. Fire engines give force anywhere.
 Crucible Craft | Three inputs, and slag you must use or sell.
 Steel Shapes | Steel replaces iron. Rebuild old lines around the new belt speed.
 Cooperage | Put liquids in barrels to move them by belt or cart, and send the empty barrels back.
-Carts and Roads | Bring goods from a second site with automatic horse carts. Machines with four inputs.
 Tanning | Close a loop: settle foul water and use it again.
 Tin, Lead and Bronze | Mixed metals need exact amounts. Sort a belt that carries several products.
 Glass and Paper | Two long chains share potash, so decide which goes first.
 Herbs and Clean Cloth | Better dressings need clean water, glass and herbs. A side line can hang on a main line.
-Gears to Choose | A second slot. Pick the gears that suit the place: near a river force is cheap, far away it isn't.
+Gears to Choose | A second slot. Pick the gears that suit the place: near a river force is cheap, far away it isn't. Machines with four inputs.
 Heavy Frames | Products made of products made of products. Work back from the last machine.
 Fire and Sieve | Furnaces, vats and engines get parts too. More slag can be a gift if something nearby eats it.
 Heart of the Works | Fit a key part to a machine to make it a better tier, and learn that raiders want it.

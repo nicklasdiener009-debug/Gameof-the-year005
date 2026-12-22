@@ -82,7 +82,7 @@ glass_pane | bake | The mix melts to a glowing sheet on a flat stone, cools and 
 paper_pulp | stir | Rags are beaten in water until only a white porridge is left, which runs into the pipe.
 paper | dip | A flat sieve dips into the pulp and lifts out a wet sheet, which is pressed and stacked.
 cart_wheel | fit | Boards become hub, spokes and rim, and a hot iron band is dropped around and hisses.
-goods_cart | fit | Axles go under a wooden floor, four wheels are pushed on and the cart rolls out by itself.
+goods_cart | fit | A braced frame is laid down as the floor, four wheels are pushed on and the cart rolls out by itself.
 leather_belting | fit | Strips of leather are laid end over end and nailed into one long band.
 iron_chain | hammer | A bar is cut into short pieces, each is bent through the last link and hammered shut.
 roof_tile | bake | Curved clay tiles are brushed with lead and come out of the fire shining.

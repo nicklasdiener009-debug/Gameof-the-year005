@@ -1107,15 +1107,13 @@
   },
   "goods_cart": {
    "machines": [
-    "grand_workshop"
+    "joiner_bench"
    ],
    "motion": "fit",
-   "line": "Axles go under a wooden floor, four wheels are pushed on and the cart rolls out by itself.",
+   "line": "A braced frame is laid down as the floor, four wheels are pushed on and the cart rolls out by itself.",
    "in": [
     "cart_wheel",
-    "iron_axle",
-    "timber_frame",
-    "iron_fitting"
+    "braced_frame"
    ],
    "out": [
     "goods_cart"

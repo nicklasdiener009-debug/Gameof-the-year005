@@ -102,6 +102,7 @@ A mine head keeps digging while you do something else. Every machine needs force
 - **By hand:** about 4 minutes of making and 65 raw pieces to gather, for one player
 - **Machine, Timber Mine Head:** built from 20 Timber Beam, 6 Iron Strap, 4 Laid Rope; uses 4 kW; 50 a minute on a normal vein
 - **Machine, Forester's Lodge:** built from 20 Timber Beam, 20 Forged Nail, 4 Iron Strap; uses 5 kW; 80 a minute on a normal vein
+- **Transport, Hand Cart:** 10 Plank, 4 Oak Peg, 2 Iron Strap; 4 m a second, 24 places
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -182,15 +183,17 @@ A Joiner's Bench needs two different parts. Look at how much of each it uses a m
 
 ### 1.9 Splitting and Joining
 
-One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them to the next floor.
+One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. End your lines side by side in one goods yard, and you'll fetch everything in one place.
 
 *"They asked me to divide a load fairly between five halls. It took me a morning to build the splitter, and all year to hear the complaints."*
 
 1. Feed three machines from one belt with splitters.
 2. Bring their products together with a merger.
+3. Build a Storehouse and lead two lines into it.
 
 - **Costs:** 50 Wooden Cog, 100 Iron Strap, 100 Plank
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth (20 kW)
+- **Machine, Storehouse:** built from 10 Pegged Frame, 40 Brick; holds 60 places
 - **Transport, Goods Splitter:** 2 Wooden Cog, 4 Plank; 1,200 a minute
 - **Transport, Goods Merger:** 2 Wooden Cog, 4 Plank; 1,200 a minute
 - **Transport, Rope Lift:** 1 Plank, 1 Laid Rope per 2 m; 60 a minute
@@ -235,7 +238,20 @@ A river gives more force than a horse and eats nothing. But it's where it is, so
 | Belt Roller | Joiner's Bench | 6 Iron Axle, 18 Plank | 18 Belt Roller |
 | Fodder Bale | Joiner's Bench | 20 Barley, 40 Chaff | 30 Fodder Bale |
 
-### 1.12 Strong Frames
+### 1.12 Into the Saddle
+
+Your works have grown wide. A horse is twice as fast as your own feet, and its saddlebags hold what you need for a new line.
+
+*"I rode from hall to hall that year, and in every yard someone held my horse. Nobody asked what I carried. I wish one of them had."*
+
+1. Bale fodder and weave cloth for a saddle.
+2. Saddle a horse and ride to a place you haven't seen.
+
+- **Costs:** 40 Linen Cloth, 60 Laid Rope, 60 Fodder Bale
+- **To pay in 20 minutes:** 1 Shaping Bench, 1 Trip Mill, 1 Joiner's Bench, 1 Weaving Shed (31 kW)
+- **Transport, Riding Horse:** 4 Linen Cloth, 8 Laid Rope, 2 Iron Strap, 10 Fodder Bale; 10 m a second, 12 places
+
+### 1.13 Strong Frames
 
 For the first time, your wood line and your iron line have to meet. Leave room where they do, because you'll want more of these.
 
@@ -246,29 +262,27 @@ For the first time, your wood line and your iron line have to meet. Leave room w
 
 - **Costs:** 80 Pegged Frame, 400 Forged Nail, 200 Iron Strap
 - **To pay in 20 minutes:** 2 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth (23 kW)
-- **Transport, Hand Barrow:** 6 Plank, 2 Iron Fitting; 3 m a second, 8 places
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
 | Iron Fitting | Joiner's Bench | 18 Iron Strap, 6 Iron Axle | 18 Iron Fitting |
 | Braced Frame | Joiner's Bench | 6 Pegged Frame, 9 Iron Fitting | 6 Braced Frame |
 
-### 1.13 Faster Belts
+### 1.14 Faster Belts
 
 A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded piece and leave the rest.
 
 *"Speed came later. At first they only wanted to make things well. Then one hall wanted to make them before the others did."*
 
 1. Find a belt that is always full and make it a Roller Belt.
-2. Build a Storehouse at the end of your busiest line.
+2. Build a line of Roller Belts from a mine to its hearths.
 
 - **Costs:** 60 Belt Roller, 40 Woven Belting, 40 Braced Frame
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Weaving Shed, 1 Smelting Hearth, 1 Trip Mill (36 kW)
-- **Machine, Storehouse:** built from 10 Braced Frame, 40 Brick; holds 60 places
 - **Transport, Roller Belt:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
 - **Transport, Roller Lift:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
 
-### 1.14 Choice of Tools
+### 1.15 Choice of Tools
 
 Machines have a slot for a tool, and you choose what goes in. Nothing is best everywhere. Swap a tool whenever you like, you never lose it.
 
@@ -288,7 +302,7 @@ Machines have a slot for a tool, and you choose what goes in. Nothing is best ev
 - **Part, Broad Cutter** (tool slot): A wide blade for benches and mills. Works faster, and uses more force for each piece.
 - **Part, Fine Cutter** (tool slot): A thin blade that wastes nothing. Every so often a run costs no materials, but it is slow.
 
-### 1.15 Field Dressings
+### 1.16 Field Dressings
 
 Your cloth line can look after people too. Wounds need different things, so carry a few of each before you go anywhere dangerous.
 
@@ -306,7 +320,7 @@ Your cloth line can look after people too. Wounds need different things, so carr
 | Wooden Splint (also by hand) | Joiner's Bench | 15 Plank, 7.5 Linen Cloth | 15 Wooden Splint |
 | Tourniquet | Joiner's Bench | 6 Woven Belting, 12 Oak Peg | 12 Tourniquet |
 
-### 1.16 Great Foundations
+### 1.17 Great Foundations
 
 The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
 
@@ -340,7 +354,26 @@ Target: 13 hours for a team of 4. Ends with delivering 3,000 Foundation Course, 
 
 Delivery made in 2 hours: 31 Joiner's Bench, 21 Shaping Bench, 10 Grand Workshop, 7 Draught Kiln, 7 Crucible Furnace, 4 Smelting Hearth, 3 Trip Mill, 1 Boiling Vat. Power 1,129 kW. Raw a minute: 225 Iron Ore, 211 Oak Log, 206 Limestone, 131 Clay, 54 Coal, 42 Sand, 34 Lead Ore, 30 Flax, 23 l Water, 14 Copper Ore, 3 Raw Hide, 3 Tin Ore.
 
-### 2.1 Coal and Coke
+### 2.1 Carts and Roads
+
+Coal, tin, lead, hides and springs aren't at home. Set up a small outpost at your second site and let horse carts bring the goods. You set the route once.
+
+*"The guild roads are still there under the grass. They all lead to the Clock House. We only stopped walking them."*
+
+1. Make spoked wheels and goods carts at a Joiner's Bench.
+2. Build two Cart Yards and send a cart between them.
+
+- **Costs:** 200 Cog Axle, 240 Braced Frame, 80 Windlass
+- **To pay in 20 minutes:** 9 Joiner's Bench, 7 Shaping Bench, 2 Smelting Hearth, 1 Trip Mill (145 kW)
+- **Machine, Cart Yard:** built from 10 Braced Frame, 20 Dressed Stone, 4 Cog Axle; uses 10 kW
+- **Transport, Horse Cart:** 1 Goods Cart, 10 Laid Rope; 8 m a second, 40 places
+
+| Recipe | Machine | Uses a minute | Makes a minute |
+|---|---|---|---|
+| Spoked Wheel | Joiner's Bench | 30 Plank, 10 Iron Strap | 10 Spoked Wheel |
+| Goods Cart | Joiner's Bench | 8 Spoked Wheel, 6 Braced Frame | 2 Goods Cart |
+
+### 2.2 Coal and Coke
 
 Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is full the kiln stops, so boil the tar to pitch. With coal and water, a fire engine gives force anywhere.
 
@@ -362,7 +395,7 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 | Hard Coke | Draught Kiln | 40 Coal | 30 Hard Coke, 100 l Coal Tar |
 | Black Pitch | Boiling Vat | 375 l Coal Tar | 30 Black Pitch |
 
-### 2.2 Crucible Craft
+### 2.3 Crucible Craft
 
 Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out as well. Press it into blocks or sell it, but keep it moving.
 
@@ -389,7 +422,7 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 | Slag Block | Crucible Furnace | 45 Furnace Slag, 15 Clay | 37.5 Slag Block |
 | Steel Bar | Crucible Furnace | 30 Pig Iron, 15 Charcoal | 22.5 Steel Bar |
 
-### 2.3 Steel Shapes
+### 2.4 Steel Shapes
 
 Steel belts carry far more than your old ones. That makes it a good moment to rebuild your first lines instead of patching them again.
 
@@ -410,7 +443,7 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 | Cut Gear | Shaping Bench | 15 Steel Bar | 22.5 Cut Gear |
 | Meshed Gear Pair | Joiner's Bench | 20 Cut Gear, 5 Steel Rod Shaft | 10 Meshed Gear Pair |
 
-### 2.4 Cooperage
+### 2.5 Cooperage
 
 A liquid in a barrel can ride a belt or a cart. The empty barrels have to come back, or you'll be making new ones forever.
 
@@ -431,26 +464,6 @@ A liquid in a barrel can ride a belt or a cart. The empty barrels have to come b
 | Empty Water | Cooper's Filling House | 40 Barrel of Water | 800 l Water, 40 Oak Barrel |
 | Fill Coal Tar | Cooper's Filling House | 30 Oak Barrel, 600 l Coal Tar | 30 Barrel of Coal Tar |
 | Empty Coal Tar | Cooper's Filling House | 40 Barrel of Coal Tar | 800 l Coal Tar, 40 Oak Barrel |
-
-### 2.5 Carts and Roads
-
-The best veins are rarely next door. Set up a small outpost and let horse carts bring the goods home.
-
-*"The guild roads are still there under the grass. They all lead to the Clock House. We only stopped walking them."*
-
-1. Build a Grand Workshop and make goods carts.
-2. Build two Cart Yards and send a cart between them.
-
-- **Costs:** 160 Meshed Gear Pair, 300 Braced Frame, 200 Steel Plate
-- **To pay in 20 minutes:** 7 Joiner's Bench, 6 Shaping Bench, 3 Crucible Furnace, 2 Smelting Hearth, 1 Draught Kiln, 1 Trip Mill (196 kW)
-- **Machine, Grand Workshop:** built from 20 Meshed Gear Pair, 20 Braced Frame, 20 Steel Plate, 10 Woven Belting; uses 42 kW
-- **Machine, Cart Yard:** built from 10 Braced Frame, 20 Dressed Stone, 4 Meshed Gear Pair; uses 10 kW
-- **Transport, Horse Cart:** 1 Goods Cart, 10 Laid Rope; 8 m a second, 40 places
-
-| Recipe | Machine | Uses a minute | Makes a minute |
-|---|---|---|---|
-| Spoked Wheel | Joiner's Bench | 30 Plank, 10 Iron Strap | 10 Spoked Wheel |
-| Goods Cart | Grand Workshop | 8 Spoked Wheel, 4 Iron Axle, 4 Pegged Frame, 16 Iron Fitting | 2 Goods Cart |
 
 ### 2.6 Tanning
 
@@ -551,6 +564,7 @@ Bigger machines have a second slot, for gears. Think about the place. By a river
 
 - **Costs:** 240 Meshed Gear Pair, 200 Bronze Bearing, 120 Leather Belting
 - **To pay in 20 minutes:** 3 Shaping Bench, 3 Crucible Furnace, 2 Joiner's Bench, 1 Draught Kiln, 1 Smelting Hearth, 1 Boiling Vat, 1 Trip Mill (148 kW)
+- **Machine, Grand Workshop:** built from 20 Meshed Gear Pair, 20 Braced Frame, 20 Steel Plate, 10 Woven Belting; uses 42 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -578,7 +592,7 @@ These are products made of products made of products. Start at the last machine 
 3. Plan the second great delivery: vault ribs, roof trusses and tower cranes.
 
 - **Costs:** 600 Clear Glass, 800 Rag Paper, 120 Leather Belting, 200 Bronze Bearing, 40 Goods Cart
-- **To pay in 20 minutes:** 5 Shaping Bench, 4 Joiner's Bench, 3 Boiling Vat, 3 Draught Kiln, 2 Smelting Hearth, 1 Grand Workshop, 1 Trip Mill, 1 Weaving Shed, 1 Crucible Furnace (251 kW)
+- **To pay in 20 minutes:** 5 Joiner's Bench, 4 Shaping Bench, 3 Boiling Vat, 3 Draught Kiln, 2 Smelting Hearth, 1 Trip Mill, 1 Weaving Shed, 1 Crucible Furnace (218 kW)
 - **Transport, Steel Driveshaft:** 1 Steel Rod Shaft per 4 m; carries 2,000 kW
 - **Transport, Steel Shaft Coupling:** 4 Meshed Gear Pair, 2 Bronze Bearing; carries 2,000 kW
 

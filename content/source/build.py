@@ -67,12 +67,12 @@ MACH = {
 "oil_engine": ("Oil Fire Engine",3,"generator",(1800,2000,1800),0,0,1,0,0,"15 gearbox, 10 steel_frame, 30 bronze_bar, 20 lead_sheet",G(source="fuel",generates_w=320000,fuels=[("lamp_oil",200),("heavy_oil",100)])),
 "great_engine": ("Blackfire Engine",4,"generator",(3000,4000,4200),0,1,1,1,0,"100 steel_frame, 60 piston_pump, 200 crucible_steel, 20 clock_movement",G(source="fuel",generates_w=1800000,fuels=[("blackfire_cake",3000)],needs=[{"item":"water","per_min":1000}])),
 "chest": ("Goods Chest",1,"storage",(300,300,300),0,1,0,1,0,"10 plank, 10 peg",G(slots=20)),
-"storehouse": ("Storehouse",1,"storage",(600,600,1000),0,2,0,2,0,"10 braced_frame, 40 brick",G(slots=60)),
+"storehouse": ("Storehouse",1,"storage",(600,600,1000),0,2,0,2,0,"10 timber_frame, 40 brick",G(slots=60)),
 "cistern": ("Cistern",2,"storage",(600,600,600),0,0,1,0,1,"8 brick_panel, 10 copper_foil",G(tank_l=5000)),
 "great_cistern": ("Great Cistern",3,"storage",(1400,1200,1400),0,0,1,0,1,"20 lead_sheet, 10 steel_frame, 20 brick_panel",G(tank_l=30000)),
 "weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
 "market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
-"cart_stop": ("Cart Yard",2,"special",(1100,600,1700),10000,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_pair",{}),
+"cart_stop": ("Cart Yard",2,"special",(1100,600,1700),10000,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",{}),
 "rail_station": ("Rail Yard",3,"special",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",{}),
 "river_dock": ("River Dock",4,"special",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",{}),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
@@ -138,7 +138,7 @@ for sec, c, n in rows("recipes.txt"):
     i, name, mt, a, b = c; m, t = mt.split(); liq = name[0]=="~"; name = name.lstrip("~"); outs = parts(b)
     if outs[0]["item"] == i:
         items[i] = {"id":i,"name":name,"form":"liquid" if liq else "solid","stage":SID[st-1],"category":"liquid" if liq else CAT[m]}
-        if not liq: items[i]["stack"] = 1 if m=="masters_hall" else 50 if m=="grand_workshop" else 100
+        if not liq: items[i]["stack"] = 1 if m=="masters_hall" else 50 if m=="grand_workshop" or i=="goods_cart" else 100
         if i in TREAT: items[i].update(category="treatment", stack=20)
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
@@ -171,7 +171,8 @@ tr("pump_1","Bellows Pump",2,"pump","2 bellows, 4 copper_foil",litres_per_min=30
 tr("pump_2","Piston Lift Pump",3,"pump","2 piston_pump, 4 lead_sheet",litres_per_min=6000,power_w=8000,lift_cm=4000)
 for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg","2 cog_wheel, 1 iron_axle"),("Steel Driveshaft",2,2000000,"1 steel_shaft","4 gear_pair, 2 bronze_bearing"),("Line Driveshaft",4,20000000,"1 crucible_steel, 1 bronze_bearing","4 gearbox, 4 crucible_steel")],1):
     tr(f"shaft_{n}",nm,st,"shaft",cost,max_power_w=w,cost_per_cm=400); tr(f"gearbox_{n}",nm.replace("Driveshaft","Shaft Coupling"),st,"gearbox",gc,max_power_w=w)
-tr("cargo_rope","Hand Barrow",1,"cart","6 plank, 2 iron_fitting",speed_cm_per_s=300,slots=8,note="Pushed by a player.")
+tr("cargo_rope","Hand Cart",1,"cart","10 plank, 4 peg, 2 iron_strap",speed_cm_per_s=400,slots=24,note="Pushed by a player. A chest on wheels.")
+tr("riding_horse","Riding Horse",1,"mount","4 linen_cloth, 8 rope, 2 iron_strap, 10 fodder",speed_cm_per_s=1000,slots=12,note="One player rides it. The places are its saddlebags. Riding costs no fodder.")
 tr("cart","Horse Cart",2,"cart","1 goods_cart, 10 rope",speed_cm_per_s=800,slots=40)
 tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",speed_cm_per_s=1800,slots=44,tank_l=16000,note="Per wagon.")
 tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_rope, 40 carved_oak",speed_cm_per_s=1000,slots=120,tank_l=60000)

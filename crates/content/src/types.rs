@@ -117,6 +117,8 @@ pub enum TransportKind {
     Cart,
     Rail,
     Boat,
+    /// An animal that a player rides.
+    Mount,
 }
 
 #[derive(Clone, Debug)]

@@ -1420,50 +1420,38 @@
   "name": "Plan: Goods Cart",
   "stage": "walls",
   "makes": "goods_cart",
-  "per_min": 4.0,
-  "slowest_supply_busy_pct": 62,
+  "per_min": 10.0,
+  "slowest_supply_busy_pct": 100,
   "machines": [
    {
     "recipe": "goods_cart",
-    "count": 2
+    "count": 5
    },
    {
     "recipe": "cart_wheel",
-    "count": 2
+    "count": 4
    },
    {
-    "recipe": "iron_axle",
-    "count": 2
-   },
-   {
-    "recipe": "timber_frame",
-    "count": 1
-   },
-   {
-    "recipe": "iron_fitting",
-    "count": 2
+    "recipe": "braced_frame",
+    "count": 5
    }
   ],
   "needs": [
    {
     "item": "plank",
-    "per_min": 48.0
+    "per_min": 120.0
    },
    {
     "item": "iron_strap",
-    "per_min": 48.0
+    "per_min": 40.0
    },
    {
-    "item": "iron_bar",
-    "per_min": 37.33
+    "item": "timber_frame",
+    "per_min": 30.0
    },
    {
-    "item": "timber_beam",
-    "per_min": 16.0
-   },
-   {
-    "item": "peg",
-    "per_min": 48.0
+    "item": "iron_fitting",
+    "per_min": 45.0
    }
   ]
  },

@@ -73,7 +73,7 @@ glass_pane | Clear Glass | kiln 8 | 3 glass_batch, 1 charcoal | 3 glass_pane
 paper_pulp | ~Paper Pulp | boiling_vat 8 | 2 linen_cloth, 6 ~water | 6 ~paper_pulp
 paper | Rag Paper | boiling_vat 6 | 1 potash, 4 ~paper_pulp | 6 paper, 2 ~dirty_water
 cart_wheel | Spoked Wheel | joiner_bench 12 | 6 plank, 2 iron_strap | 2 cart_wheel
-goods_cart | Goods Cart | grand_workshop 30 | 4 cart_wheel, 2 iron_axle, 2 timber_frame, 8 iron_fitting | 1 goods_cart
+goods_cart | Goods Cart | joiner_bench 30 | 4 cart_wheel, 3 braced_frame | 1 goods_cart
 leather_belting | Leather Belting | joiner_bench 10 | 3 leather, 6 nail | 3 leather_belting
 iron_chain | Iron Chain | shaping_bench 6 | 3 iron_bar | 3 iron_chain
 roof_tile | Glazed Roof Tile | kiln 10 | 6 clay, 1 lead_bar | 8 roof_tile
