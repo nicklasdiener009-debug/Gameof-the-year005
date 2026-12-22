@@ -1,5 +1,6 @@
 #include "FFFactory.h"
 
+#include "Algo/AnyOf.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/GameInstance.h"
@@ -10,6 +11,7 @@
 #include "FFLinkSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "ff_draw.h"
 
@@ -31,6 +33,15 @@ constexpr int32 EffectsWithin = 25000;
 constexpr float LightsWithin = 6000.f;
 constexpr int32 RoomStep = 256;
 constexpr int32 MovedStep = 16;
+
+/** Names in /Game/Made/Effects. */
+const TPair<uint32, const TCHAR*> EffectNames[] = {{FF_DRAW_FIRE, TEXT("fire")}, {FF_DRAW_SMOKE, TEXT("smoke")},
+	{FF_DRAW_STEAM, TEXT("steam")}, {FF_DRAW_SPARKS, TEXT("sparks")}, {FF_DRAW_DUST, TEXT("dust")}};
+
+bool IsEffect(uint32 Kind)
+{
+	return Algo::AnyOf(EffectNames, [Kind](const TPair<uint32, const TCHAR*>& Each) { return Each.Key == Kind; });
+}
 
 /** Metres east, up, north to centimetres north, east, up. */
 FVector Place(const float* At)
@@ -64,6 +75,19 @@ void AFFFactory::BeginPlay()
 		UE_LOG(LogFFFactory, Warning, TEXT("No machines and belts: run unreal/make.py models assets"));
 		return;
 	}
+	for (const TPair<uint32, const TCHAR*>& Each : EffectNames)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Made/Effects/%s.%s"), Each.Value, Each.Value);
+		if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn))
+		{
+			Effects.Add(Each.Key, Mesh);
+		}
+		else
+		{
+			UE_LOG(LogFFFactory, Warning, TEXT("No %s from machines: run unreal/make.py models assets"), Each.Value);
+		}
+	}
+	Air = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Made/Effects/Air.Air"), nullptr, LOAD_NoWarn);
 	if (FCString::Stristr(FCommandLine::Get(), TEXT("-FFFactorySample")))
 	{
 		SetActorTickEnabled(true);
@@ -160,20 +184,20 @@ void AFFFactory::SetClock(float Clock)
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Models->Clock, TEXT("Time"), Clock);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Models->Clock, TEXT("Before"), LastClock);
 	}
+	if (Air)
+	{
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Air, TEXT("Time"), Clock);
+	}
 	LastClock = Clock;
 }
 
 UStaticMesh* AFFFactory::MeshOf(const FfBatch& Batch) const
 {
-	switch (Batch.kind)
+	if (IsEffect(Batch.kind))
 	{
-	case FF_DRAW_FIRE:
-		return Models->Fire;
-	case FF_DRAW_SMOKE:
-		return Models->Smoke;
-	default:
-		return Models->Models.IsValidIndex(Batch.model) ? Models->Models[Batch.model].Get() : nullptr;
+		return Effects.FindRef(Batch.kind);
 	}
+	return Models->Models.IsValidIndex(Batch.model) ? Models->Models[Batch.model].Get() : nullptr;
 }
 
 UInstancedStaticMeshComponent* AFFFactory::NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers)
@@ -223,7 +247,7 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 		return;
 	}
 	FFFBatchView& View = Batches.FindOrAdd(Key);
-	const bool bEffect = Batch.kind == FF_DRAW_FIRE || Batch.kind == FF_DRAW_SMOKE;
+	const bool bEffect = IsEffect(Batch.kind);
 	const bool bNew = !View.Copies;
 	if (bNew)
 	{
@@ -251,7 +275,8 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 			const FfRow& Row = Rows[i];
 			// Fire and smoke rise straight up, whichever way the machine faces.
 			const FQuat Turn = bEffect ? FQuat::Identity : Facing(Row.turn, Row.rise);
-			const FVector Whole = Batch.kind == FF_DRAW_LEG ? FVector(1.0, 1.0, Row.length) : FVector(Row.length, 1.0, 1.0);
+			const FVector Whole = bEffect ? FVector(Row.length)
+				: Batch.kind == FF_DRAW_LEG ? FVector(1.0, 1.0, Row.length) : FVector(Row.length, 1.0, 1.0);
 			const FVector Size = Row.length > 0.f ? Whole : FVector::ZeroVector;
 			Transforms.Emplace(Turn, Place(Row.at) - Corner, Size);
 		}

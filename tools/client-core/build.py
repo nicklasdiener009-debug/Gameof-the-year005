@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CRATE = "crates/client-lib"
 CLIENT, MENUS = "crates/client-core/include/ff_client.h", "crates/menus/include/ff_menus.h"
-HEADERS = (CLIENT, MENUS, "crates/drawing/include/ff_draw.h", "crates/client-lib/include/ff_game.h")
+HEADERS = (CLIENT, MENUS, "crates/drawing/include/ff_draw.h", "crates/weather/include/ff_weather.h",
+           "crates/client-lib/include/ff_game.h")
 HERE = {"Darwin": "mac", "Windows": "windows", "Linux": "linux"}.get(platform.system())
 MAC = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 OLDEST_MAC = "13.0"
