@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_combat::{side_of, BRACE, POWER, RECOVER, SWING};
+use ff_combat::{side_of, BRACE, DODGE, POWER, RECOVER, SWING};
 use ff_world::World;
 use std::collections::BTreeSet;
 
@@ -310,4 +310,171 @@ fn drawing_takes_a_moment() {
     let mut d = Duel::new(true);
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
     assert_eq!(d.w.fights().fighter(d.a).unwrap().phase, RECOVER);
+}
+
+impl Duel {
+    /// Gets what a building or a horse costs.
+    fn conjure(&mut self, player: PlayerId, cost: &ff_content::Amounts) {
+        for (item, _) in cost {
+            let c = self.w.content();
+            let recipe = c.find_recipe(&format!("~{}", c.item(*item).unwrap().id)).unwrap();
+            self.act(player, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+            self.run(10);
+        }
+    }
+    fn strike_down(&mut self) {
+        for _ in 0..12 {
+            self.near();
+            self.strike(None);
+            if self.w.fights().has_fallen(self.b) {
+                return;
+            }
+        }
+        panic!("still stands");
+    }
+}
+
+/// Pressed against a wall by somebody with a sword, taking the own one leaves a body where it is.
+#[test]
+fn drawing_at_a_wall_lifts_nobody() {
+    let mut d = Duel::new(true);
+    let c = d.w.content().clone();
+    let BuildKind::Structure { id } = kind(&c, "bastion_wall") else { panic!() };
+    d.conjure(d.b, &c.structure(id).unwrap().build_cost);
+    let at = pos(&d.w, d.b);
+    let wall = |dz: i32| {
+        let at = Pos::new(at.x / 1000 * 1000, at.y, (at.z + dz) / 100 * 100);
+        PlayerCommand::Place { kind: BuildKind::Structure { id }, pos: at, turn: QuarterTurn::new(0) }
+    };
+    assert!((600..4000).step_by(50).any(|dz| d.act(d.b, wall(dz)).is_ok()));
+    let north = Axis::new(127);
+    d.act(d.b, PlayerCommand::Move { right: Axis::new(0), forward: north, turn: 0, jump: false, sprint: false })
+        .unwrap();
+    d.run(120);
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    for _ in 0..180 {
+        let command = wish(&d.w, 0, (0, 30_000), 0, 127);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+    let before = pos(&d.w, d.b);
+    assert!(before.distance(pos(&d.w, d.a)) < 800, "close together");
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(1);
+    assert!(pos(&d.w, d.b).distance(before) < 200, "{before:?} {:?}", pos(&d.w, d.b));
+}
+
+/// Whoever got up again is a whole new fighter, at once and far from the old fight, and can hurt others.
+#[test]
+fn getting_up_leaves_nothing_behind() {
+    for wait in 0..10 {
+        let mut d = Duel::new(true);
+        d.act(d.a, PlayerCommand::Draw {}).unwrap();
+        d.run(wait);
+        d.strike_down();
+        while d.w.fights().has_fallen(d.b) {
+            d.run(1);
+        }
+        assert!(d.w.fights().fighter(d.b).is_none());
+        let start = pos(&d.w, d.b);
+        d.act(d.b, PlayerCommand::Draw {}).unwrap();
+        d.run(1);
+        assert!(pos(&d.w, d.b).distance(start) < 200);
+        d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+        walk(&mut d.w, d.a, start.x, start.z - 1100);
+        d.w.take_events();
+        for n in 0..110 {
+            let command = wish(&d.w, SOUTH, LEFT, if n < 20 { POWER } else { 0 }, 0);
+            d.act(d.b, command).unwrap();
+            d.run(1);
+        }
+        assert!(d.life(d.a) < 100_000, "{:?}", d.events);
+    }
+}
+
+/// A fight that says it is somewhere else than its players is no save of ours.
+#[test]
+fn a_fight_lies_where_its_players_are() {
+    use ff_base::{Reader, Wire};
+    let mut d = Duel::new(true);
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(5);
+    let forged = |x: i32| {
+        let mut sections = d.w.sections();
+        let bytes = &mut sections.iter_mut().find(|s| s.id == 10).unwrap().bytes;
+        let head: (u64, u64, Pos) = Wire::get(&mut Reader::new(bytes)).unwrap();
+        let rest = bytes.split_off(head.to_bytes().len());
+        *bytes = (head.0, head.1, head.2.plus(Pos::new(x, 0, 0))).to_bytes();
+        bytes.extend(rest);
+        loaded(&d.w, &sections)
+    };
+    assert!(forged(0).is_ok() && forged(20_000).is_err() && forged(1_000_000_000).is_err());
+}
+
+/// A blow that has landed counts, also when the one who was struck gets on a horse before the striker's slow
+/// connection has said so.
+#[test]
+fn a_horse_is_no_way_out() {
+    let mut d = Duel::new(true);
+    let c = d.w.content().clone();
+    let horse = kind(&c, "riding_horse");
+    let BuildKind::Vehicle { id } = horse else { panic!() };
+    d.conjure(d.b, &c.transport(id).unwrap().build_cost);
+    let at = pos(&d.w, d.b).plus(Pos::new(2500, 0, 1000));
+    d.act(d.b, PlayerCommand::Place { kind: horse, pos: at, turn: QuarterTurn::new(0) }).unwrap();
+    let entity = d.w.animals().all().last().unwrap().0;
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    let mut refused = 0;
+    for n in 0..110 {
+        let mut command = wish(&d.w, 0, LEFT, if n < 20 { POWER } else { 0 }, 0);
+        if let PlayerCommand::Fight { seen, .. } = &mut command {
+            *seen -= 12;
+        }
+        d.act(d.a, command).unwrap();
+        if d.w.fights().groups()[0].fight.is_open(1) {
+            assert_eq!(d.act(d.b, PlayerCommand::Mount { entity }), Err(Refusal::Busy {}));
+            refused += 1;
+        }
+        d.run(1);
+    }
+    assert!(refused > 5 && d.life(d.b) < 100_000);
+    d.act(d.b, PlayerCommand::Mount { entity }).unwrap();
+}
+
+/// Putting the sword away and taking it again gives no second step aside, and standing by without one says nothing
+/// about the connection.
+#[test]
+fn drawing_again_gains_nothing() {
+    let back = |again: bool| {
+        let mut d = Duel::new(true);
+        d.act(d.a, PlayerCommand::Draw {}).unwrap();
+        d.run(60);
+        let from = pos(&d.w, d.a);
+        for _ in 0..60 {
+            if again && d.act(d.a, PlayerCommand::Sheathe {}).is_ok() {
+                d.act(d.a, PlayerCommand::Draw {}).unwrap();
+            }
+            let command = wish(&d.w, 0, LEFT, DODGE, -127);
+            d.act(d.a, command).unwrap();
+            d.run(1);
+        }
+        from.z - pos(&d.w, d.a).z
+    };
+    assert!(back(true) <= back(false));
+    let delay = |wait: u32| {
+        let mut d = Duel::new(true);
+        d.act(d.a, PlayerCommand::Draw {}).unwrap();
+        d.run(wait);
+        d.act(d.b, PlayerCommand::Draw {}).unwrap();
+        for _ in 0..120 {
+            let mut command = wish(&d.w, SOUTH, LEFT, 0, 0);
+            if let PlayerCommand::Fight { seen, .. } = &mut command {
+                *seen -= 12;
+            }
+            d.act(d.b, command).unwrap();
+            d.run(1);
+        }
+        d.w.fights().groups()[0].fight.delay(d.w.fights().rules(), 1)
+    };
+    assert_eq!((delay(0), delay(120)), (12, 12));
 }

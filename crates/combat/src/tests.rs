@@ -2128,7 +2128,7 @@ fn a_sword_is_not_put_away_in_the_middle_of_something() {
         for (i, input) in input.iter_mut().enumerate() {
             *input = Input { face: facing(&fight.fighters, i), seen: fight.step, ..wild(&mut rng, *input) };
             if fight.fighters[i].bare && rng.below(40) == 0 {
-                fight.fighters[i].draw();
+                fight.draw(i);
                 assert_eq!((fight.fighters[i].bare, fight.fighters[i].phase), (false, RECOVER));
             }
             if rng.below(20) == 0 && !fight.fighters[i].bare {

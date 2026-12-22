@@ -132,13 +132,13 @@ impl Fights {
         self.groups.iter().enumerate().find_map(|(g, group)| Some((g, group.who.binary_search(&player).ok()?)))
     }
 
-    /// Something else than their legs decides where these are.
+    /// Whoever has a sword in the hand is moved by the fight and not by walking.
     pub(crate) fn held(&self) -> impl Iterator<Item = PlayerId> + '_ {
         let armed = |g: &Group| {
             let all = g.who.iter().zip(&g.fight.fighters);
             all.filter(|(_, f)| !f.bare).map(|(id, _)| *id).collect::<Vec<_>>()
         };
-        self.groups.iter().flat_map(armed).chain(self.fallen.keys().copied())
+        self.groups.iter().flat_map(armed)
     }
 
     /// Makes groups of those who are near each other, with at least one drawn sword in each. `bodies` are all who stand
@@ -163,6 +163,8 @@ impl Fights {
         };
         let armed: BTreeSet<PlayerId> = bodies.keys().copied().filter(|id| holds(*id)).collect();
         let mut free: BTreeMap<PlayerId, Pos> = bodies.iter().map(|(id, p)| (*id, p.pos)).collect();
+        // the new groups; a number stands for an old one that stays as it is
+        let mut groups: Vec<Result<Group, usize>> = vec![];
         for first in &armed {
             let Some(middle) = free.remove(first) else { continue };
             let mut who = vec![(*first, middle)];
@@ -182,9 +184,9 @@ impl Fights {
             who.sort_unstable_by_key(|(id, _)| *id);
             let ids: Vec<PlayerId> = who.iter().map(|(id, _)| *id).collect();
             // the same people as before, and still near the middle: nothing changes
-            let same = place.get(first).map(|(g, _)| &old[*g]).filter(|g| g.who == ids);
-            if let Some(same) = same.filter(|g| who.iter().all(|(_, at)| within(g.field.middle, *at, FAR_MM))) {
-                self.groups.push(same.clone());
+            let same = place.get(first).map(|(g, _)| *g).filter(|g| old[*g].who == ids);
+            if let Some(g) = same.filter(|g| who.iter().all(|(_, at)| within(old[*g].field.middle, *at, FAR_MM))) {
+                groups.push(Err(g));
                 continue;
             }
             let field = Field { middle };
@@ -205,10 +207,31 @@ impl Fights {
                 })
                 .collect();
             let fight = Fight::gather(clock, &whom);
-            self.groups.push(Group { field, who: ids, fight });
+            groups.push(Ok(Group { field, who: ids, fight }));
         }
+        let mut old: Vec<Option<Group>> = old.into_iter().map(Some).collect();
+        self.groups = groups.into_iter().filter_map(|g| g.map_or_else(|g| old[g].take(), Some)).collect();
         let groups = &self.groups;
         self.wishes.retain(|id, _| groups.iter().any(|g| g.who.binary_search(id).is_ok()));
+    }
+
+    /// Takes somebody out of their fight. The others go on as before.
+    fn take_out(&mut self, step: u64, id: PlayerId) {
+        let Some((g, i)) = self.place(id) else { return };
+        let group = &mut self.groups[g];
+        group.who.remove(i);
+        if group.who.is_empty() {
+            self.groups.remove(g);
+            return;
+        }
+        let whom: Vec<_> =
+            (0..=group.who.len()).filter(|k| *k != i).map(|k| (&group.fight, k, Default::default())).collect();
+        group.fight = Fight::gather((step - self.began) as u32, &whom);
+    }
+
+    /// Is the end of a blow by or against this player still open?
+    pub(crate) fn is_open(&self, player: PlayerId) -> bool {
+        self.place(player).is_some_and(|(g, i)| self.groups[g].fight.is_open(i))
     }
 
     /// Somebody without a sword in the hand, as they stand there.
@@ -305,6 +328,16 @@ impl Fights {
         good.then_some(new).ok_or(Bad::Value)
     }
 
+    /// Does every fight lie where its players are? `at` says where that is.
+    pub(crate) fn fits(&self, at: impl Fn(PlayerId) -> Option<Pos>) -> bool {
+        self.groups.iter().all(|g| {
+            g.who.iter().zip(&g.fight.fighters).all(|(id, f)| {
+                let there = at(*id).filter(|p| g.field.holds(*p));
+                there.is_some_and(|p| f.bare || within(g.field.stands(f).0, p, 3000))
+            })
+        })
+    }
+
     /// Everybody of whom something is known here.
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
         let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys());
@@ -334,10 +367,14 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.look_around(Some(who.id));
-        if let Some((g, i)) = self.fights.place(who.id) {
-            self.fights.groups[g].fight.fighters[i].draw();
-        }
         let turn = self.players.get(who.id).map_or(0, |p| p.input.turn);
+        if let Some((g, i)) = self.fights.place(who.id) {
+            let g = &mut self.fights.groups[g];
+            // others may have pushed them aside in the fight, also into a wall; true is only where they stand. That is
+            // near the middle, because everybody has just looked around.
+            let _ = g.field.put(&mut g.fight.fighters[i], who.pos, turn);
+            g.fight.draw(i);
+        }
         self.fights.wishes.insert(who.id, Wish { turn, pitch: 50_000, ..Wish::default() });
         self.players.stop_mining(who.id);
         Ok(())
@@ -477,6 +514,9 @@ impl World {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
         self.fights.fallen.insert(who, self.step + lies);
         self.players.stop_mining(who);
+        let turn = self.players.get(who).map_or(0, |p| p.input.turn);
+        // who has left stands still already
+        let _ = self.players.set_input(who, ff_players::Input { turn, ..ff_players::Input::default() });
     }
 
     /// Whoever has lain there long enough stands at the start of their team again, whole.
@@ -487,14 +527,10 @@ impl World {
             self.fights.fallen.remove(&id);
             self.fights.hurt.remove(&id);
             self.fights.wishes.remove(&id);
+            self.fights.take_out(self.step, id);
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
             self.players.carry_to(id, self.map.start(team));
             self.stand_free(id);
-            if let (Some((g, i)), Some(player)) = (self.fights.place(id), self.players.get(id)) {
-                let field = self.fights.groups[g].field;
-                let whole = self.fights.newcomer(id, player, &field);
-                self.fights.groups[g].fight.fighters[i] = whole;
-            }
             let pos = self.players.get(id).map_or_else(Pos::default, |p| p.pos);
             self.events.push((Audience::Place { pos }, Event::GotUp { who: id }));
         }

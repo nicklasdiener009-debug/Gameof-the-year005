@@ -161,8 +161,9 @@ impl World {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
         }
-        if self.fights.everybody().any(|p| self.players.get(p).is_none()) {
-            return Err("fights: somebody is not in the world".into());
+        let at = |p| self.players.get(p).map(|p| p.pos);
+        if self.fights.everybody().any(|p| at(p).is_none()) || !self.fights.fits(at) {
+            return Err("fights: they don't fit to the players".into());
         }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));

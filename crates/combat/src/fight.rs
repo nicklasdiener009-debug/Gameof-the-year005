@@ -151,12 +151,21 @@ impl Fight {
         }
     }
 
+    /// Takes the sword in the hand. That takes as long as coming back from a strike.
+    pub fn draw(&mut self, who: usize) {
+        if let Some(f) = self.fighters.get_mut(who).filter(|f| f.alive && f.bare) {
+            f.draw();
+            // from now on the player says what they see; how slow their connection was before stays known
+            (self.players[who].seen, self.players[who].since) = (0, self.step);
+        }
+    }
+
     /// Puts the sword away. Not in the middle of a strike, a guard or a blow whose end is still open, and not while the
     /// blade lies against another one: that would be a way out. Says whether it worked.
     pub fn sheathe(&mut self, who: usize) -> bool {
         let open = self.is_open(who);
         let Some(f) = self.fighters.get_mut(who).filter(|f| f.alive && !f.bare) else { return false };
-        let busy = f.phase != FREE || f.guard > 0 || f.locked > 0 || f.dodge > 0 || f.fall > 0;
+        let busy = f.phase != FREE || f.guard > 0 || f.locked > 0 || f.dodge != 0 || f.fall > 0;
         let bound = self.pairs.bound.keys().any(|(a, b)| *a == who || *b == who);
         if busy || bound || open {
             return false;
@@ -267,10 +276,12 @@ impl Fight {
         events
     }
 
-    /// The usual delay of a player, in steps. One who has not said yet what they see counts as the slowest there is.
+    /// The usual delay of a player, in steps. One who has not said yet what they see counts as the
+    /// slowest there is, but without a sword in the hand as the fastest: nobody has to wait for them.
     pub fn delay(&self, rules: &Rules, who: usize) -> i64 {
         let most = rules.net.wait_cap_steps - rules.net.jitter_steps;
-        self.players[who].delay.iter().flatten().min().map_or(most, |least| most.min(*least))
+        let unknown = if self.fighters[who].bare { 0 } else { most };
+        self.players[who].delay.iter().flatten().min().map_or(unknown, |least| most.min(*least))
     }
 
     /// What each player has seen, and how slow their connections are.
@@ -278,6 +289,11 @@ impl Fight {
         let next = i64::from(self.step) + 1;
         for (who, i) in input.iter().enumerate() {
             let player = &mut self.players[who];
+            if self.fighters[who].bare {
+                // says nothing about it, and that must not count as a fast connection later
+                player.seen = next as u32;
+                continue;
+            }
             // nobody has seen the future, and nobody sees the past again
             let mut seen = i64::from(i.seen).min(next).max(i64::from(player.seen));
             if seen == 0 && self.step - player.since >= PATIENCE {

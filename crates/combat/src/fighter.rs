@@ -183,8 +183,8 @@ impl Fighter {
             self.kz = self.kz * top / h;
         }
     }
-    /// Takes the sword in the hand. That takes as long as coming back from a strike.
-    pub fn draw(&mut self) {
+    /// Takes the sword in the hand; see `Fight::draw`.
+    pub(crate) fn draw(&mut self) {
         if self.bare && self.alive {
             self.bare = false;
             self.enter(RECOVER);

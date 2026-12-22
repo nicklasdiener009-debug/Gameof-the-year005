@@ -115,10 +115,12 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
         let needs_hands = match command {
             Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
+            // riders are in no fight, so that would be a way out of a blow that has landed
+            Mount { .. } if self.fights.is_open(id) => true,
             _ => self.fights.has_fallen(id) || self.fights.is_armed(id),
         };
         if needs_hands {
