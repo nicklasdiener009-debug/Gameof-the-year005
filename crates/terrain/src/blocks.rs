@@ -1,0 +1,146 @@
+//! What stands on a map from the start: walls, floors, roofs, stairs and cover as upright boxes, and
+//! the spots where something lies. Made by world/abbey_blocks.py; PACK.md has the layout.
+
+use ff_api::{Box3, Solids};
+use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
+use std::collections::BTreeMap;
+
+const MAGIC: [u8; 4] = *b"FFBL";
+const VERSION: u16 = 1;
+/// Blocks are looked up by squares of this side.
+const SQUARE_MM: i32 = 8000;
+/// Higher, wider or further out than this is a mistake in the file.
+const FAR_MM: i32 = 5_000_000;
+const MOST: usize = 65_535;
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct Block {
+        /// Place in `Blocks::kinds`, for what it looks like.
+        pub kind: u8,
+        pub low: Pos,
+        pub high: Pos,
+    }
+}
+
+wire_struct! {
+    /// Where a chest may stand, or a guard.
+    pub struct Spot {
+        pub kind: String,
+        /// The building it is in, by the name of its place on the map.
+        pub place: String,
+        /// How good the building's loot is, 1 to 5.
+        pub tier: u8,
+        pub pos: Pos,
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Blocks {
+    pub kinds: Vec<String>,
+    all: Vec<Block>,
+    pub spots: Vec<Spot>,
+    /// Which blocks touch a square, in the order of `all`.
+    squares: BTreeMap<(i32, i32), Vec<u32>>,
+}
+
+impl Blocks {
+    pub fn new(kinds: Vec<String>, all: Vec<Block>, spots: Vec<Spot>) -> Result<Self, Bad> {
+        let inside = |p: &Pos| [p.x, p.y, p.z].iter().all(|v| (-FAR_MM..=FAR_MM).contains(v));
+        let right = |b: &Block| {
+            let thick = b.low.x < b.high.x && b.low.y < b.high.y && b.low.z < b.high.z;
+            thick && inside(&b.low) && inside(&b.high) && usize::from(b.kind) < kinds.len()
+        };
+        if all.len() > MOST || !all.iter().all(right) || !spots.iter().all(|s| inside(&s.pos)) {
+            return Err(Bad::Value);
+        }
+        let mut squares: BTreeMap<_, Vec<u32>> = BTreeMap::new();
+        for (i, b) in (0..).zip(&all) {
+            for at in touched(b.low.x, b.high.x).flat_map(|x| touched(b.low.z, b.high.z).map(move |z| (x, z))) {
+                squares.entry(at).or_default().push(i);
+            }
+        }
+        Ok(Self { kinds, all, spots, squares })
+    }
+
+    pub fn all(&self) -> &[Block] {
+        &self.all
+    }
+
+    pub fn read(bytes: &[u8]) -> Result<Self, Bad> {
+        let mut r = Reader::new(bytes);
+        if r.array::<4>()? != MAGIC || u16::from_le_bytes(r.array()?) != VERSION {
+            return Err(Bad::Value);
+        }
+        let (kinds, all, spots) = (Wire::get(&mut r)?, Wire::get(&mut r)?, Wire::get(&mut r)?);
+        r.end()?;
+        Self::new(kinds, all, spots)
+    }
+
+    pub fn write(&self) -> Vec<u8> {
+        let mut out = MAGIC.to_vec();
+        out.extend(VERSION.to_le_bytes());
+        self.kinds.put(&mut out);
+        self.all.put(&mut out);
+        self.spots.put(&mut out);
+        out
+    }
+}
+
+/// The squares between two edges; touching is not in.
+fn touched(low: i32, high: i32) -> std::ops::RangeInclusive<i32> {
+    low.div_euclid(SQUARE_MM)..=(high - 1).div_euclid(SQUARE_MM)
+}
+
+impl Solids for Blocks {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let mut found: Vec<u32> = vec![];
+        for x in touched(area.low.x, area.high.x) {
+            for z in touched(area.low.z, area.high.z) {
+                found.extend(self.squares.get(&(x, z)).into_iter().flatten());
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        for i in found {
+            let b = self.all[i as usize];
+            let one = Box3 { low: b.low, high: b.high };
+            if one.overlaps(area) {
+                each(&one);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(low: (i32, i32, i32), high: (i32, i32, i32)) -> Block {
+        Block { kind: 0, low: Pos::new(low.0, low.1, low.2), high: Pos::new(high.0, high.1, high.2) }
+    }
+
+    #[test]
+    fn blocks_come_back_from_their_file_and_stop_what_touches_them() {
+        let all = vec![block((-9000, 0, -9000), (9000, 500, 9000)), block((0, 500, 0), (1000, 3000, 1000))];
+        let spot = Spot { kind: "chest".into(), place: "mill".into(), tier: 2, pos: Pos::new(1, 2, 3) };
+        let made = Blocks::new(vec!["wall".into()], all, vec![spot]).unwrap();
+        assert_eq!(Blocks::read(&made.write()), Ok(made.clone()));
+        let count = |low, high| {
+            let (mut many, b) = (0, block(low, high));
+            made.solids(&Box3 { low: b.low, high: b.high }, &mut |_| many += 1);
+            many
+        };
+        assert_eq!(count((-9000, 0, -9000), (9000, 4000, 9000)), 2);
+        assert_eq!(count((500, 400, 500), (600, 600, 600)), 2);
+        assert_eq!(count((1000, 500, 0), (2000, 900, 1000)), 0);
+    }
+
+    #[test]
+    fn a_block_without_thickness_or_kind_is_refused() {
+        let kinds = || vec!["wall".into()];
+        assert!(Blocks::new(kinds(), vec![block((0, 0, 0), (0, 1, 1))], vec![]).is_err());
+        assert!(Blocks::new(vec![], vec![block((0, 0, 0), (1, 1, 1))], vec![]).is_err());
+        assert!(Blocks::new(kinds(), vec![block((0, 0, 0), (1, 1, 9_000_000))], vec![]).is_err());
+    }
+}

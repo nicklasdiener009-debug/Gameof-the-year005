@@ -12,7 +12,7 @@ After every build, and every night, a second check with its own code looks at th
 
 ## The extraction map
 
-`build_abbey.py` makes the land of the Sunken Abbey from its plan, `docs/plan/world-art/map/expedition.json`, in a few seconds and in the same map pack: 1,536 m square, 1 MB, not in git. The valley is 600 m wide and closed by cliffs. The crypt is an open hall in the rock south of it, because land has only one height at a place: a stair takes a body from the n-th place `stairs` to the n-th `stairs_down` and back, and the roof has to be built. Ways in and out are the places `entrance`, `exit` and `deep_exit`.
+`build_abbey.py` makes the land of the Sunken Abbey from its plan, `docs/plan/world-art/map/expedition.json`, in a few seconds and in the same map pack: 1,536 m square, 1 MB, not in git. The valley is 600 m wide and closed by cliffs. The crypt is an open hall in the rock south of it, because land has only one height at a place: a stair takes a body from the n-th place `stairs` to the n-th `stairs_down` and back, and the roof has to be built. Ways in and out are the places `entrance`, `exit` and `deep_exit`. Its buildings come with it as `abbey.ffblocks`: stand-ins of plain boxes from `abbey_blocks.py`, with the right sizes, doors, stairs and cover, and spots for chests and guards.
 
     python3 world/build_abbey.py abbey.ffmap
     FF_ABBEY=$PWD/abbey.ffmap cargo test --release -p ff-terrain --test playable -- --ignored abbey

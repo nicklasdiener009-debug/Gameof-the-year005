@@ -32,3 +32,15 @@ Numbers use the encoding of `ff-base` (7 bits a byte, lowest first; signed ones 
 **Things** are stored with their size; the box that stops a body is always upright, unturned, and `half * size / 100` wide to each side.
 
 Sites, team starts, ore places and resources: at most 65,534 of each. Sites, ore places, places and roads lie inside the map. A run is as long as it can be: two runs in a row never have the same value.
+
+# Block file, version 1
+
+What stands on a map from the start: the buildings of an extraction map. Its own file beside the pack, with the same name and the ending `.ffblocks`; the big world has none. Read and written by `src/blocks.rs`, made by `world/abbey_blocks.py`.
+
+    magic      4 bytes "FFBL"
+    version    2 bytes, little-endian, 1
+    kinds      texts: what a block looks like
+    blocks     kind, lowest corner, highest corner; each corner x, y, z in mm
+    spots      kind as text (chest, guard), the name of its place on the map, tier 1 to 5, x, y, z in mm
+
+`Blocks` gives them as `Solids`, so `(&map, &blocks)` is everything that stops a body there.

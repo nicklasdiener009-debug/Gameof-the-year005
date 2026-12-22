@@ -47,6 +47,8 @@
 
 **2026-12-22, the land can leave things away while the game runs.** `ff.Land.Plants` (share), `ff.Land.Reach`, `ff.Land.PlantShadows` and `ff.Land.PlainWater`, together with Unreal's own settings for lighter trees, make three versions beside the full one: light, lighter and lightest, in `unreal/Data/costs.json` under the brook. `make.py costs --place=brook --compare` measures them and what trees, plants and water cost alone. In test pictures light is hard to tell from the full one, lighter shows bare earth between the tufts beyond some ten metres, and lightest coarser far trees and water without a bed. They become the game's quality steps once the Mac has said what each saves. Trees got a fifth step of 400 to 1,800 triangles from 260 m on.
 
+**2026-12-22, the abbey can be played before it is modelled.** Its twelve buildings and the crypt stand as 1,376 boxes with real measures: doors at least 1.6 m wide, stairs of 0.3 by 0.5 m, low walls of 1.1 m to jump over, cover of 1.2 m to crouch behind, and more than one way out of nearly every big room. Bodies use them through the same `Solids` as trees. A test walks every half metre: all 113 spots for chests and guards are reached without a jump, and there is a way back from every place that a jump reaches. The finished models have to keep these openings; the boxes then stay as what stops a body, or are replaced together with them.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
