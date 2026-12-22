@@ -87,7 +87,7 @@ impl Local {
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 // A short tap on jump must not get lost between two steps.
                 let jump = jump || (self.input.jump && !self.input.seen);
-                self.input = Input { right, forward, turn, jump, sprint, seen: false };
+                self.input = Input { right: right.get(), forward: forward.get(), turn, jump, sprint, seen: false };
             }
             other => self.waiting.push(other),
         }

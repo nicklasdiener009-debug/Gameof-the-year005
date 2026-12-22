@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+# The Rust library, and one with the C interface of include/ff_client.h.
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
 [lints]
 workspace = true
 
@@ -12,5 +16,9 @@ ff-base = { path = "../base" }
 ff-content = { path = "../content" }
 ff-api = { path = "../api" }
 ff-factory = { path = "../factory" }
+ff-players = { path = "../players" }
+ff-building = { path = "../building" }
+ff-terrain = { path = "../terrain" }
 ff-protocol = { path = "../protocol" }
 ff-net = { path = "../net" }
+ff-hands = { path = "../hands" }

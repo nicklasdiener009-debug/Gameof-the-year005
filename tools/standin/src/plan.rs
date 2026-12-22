@@ -119,8 +119,8 @@ impl Local {
         let shape = match command {
             PlayerCommand::Place { kind, pos, turn } => {
                 let size = size(&self.content, kind).ok_or(Refusal::NoSuchThing {})?;
-                let shape = Shape::Block { kind: kind.clone(), pos: *pos, turn: turn % 4 };
-                let b = Box3::standing(*pos, size, *turn);
+                let shape = Shape::Block { kind: kind.clone(), pos: *pos, turn: turn.get() };
+                let b = Box3::standing(*pos, size, turn.get());
                 self.reach(&b)?;
                 let mut hit = b.overlaps(&body::shape(self.body.pos));
                 self.solids(&b, &mut |_| hit = true);

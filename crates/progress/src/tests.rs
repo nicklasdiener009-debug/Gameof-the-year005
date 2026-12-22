@@ -134,6 +134,22 @@ fn small_teams_deliver_less() {
 }
 
 #[test]
+fn a_screen_reads_what_is_brought_and_missing() {
+    let (c, mut p) = (content(), start());
+    let (item, all) = p.wants(c, T, Goal::Stage).unwrap()[0];
+    let u = unlock("first_tools");
+    let cost = p.wants(c, T, Goal::Unlock(u)).unwrap();
+    assert_eq!(p.team(T).unwrap().delivery(c)[0], (item, all, all));
+    assert_eq!(p.team(T).unwrap().begun(c), []);
+    p.give(c, T, Goal::Stage, &vec![(item, 2)]).unwrap();
+    p.give(c, T, Goal::Unlock(u), &vec![(cost[0].0, 1)]).unwrap();
+    assert_eq!(p.team(T).unwrap().delivery(c)[0], (item, all, all - 2));
+    assert_eq!(p.team(T).unwrap().begun(c), [(u, p.wants(c, T, Goal::Unlock(u)).unwrap())]);
+    complete(&mut p, Goal::Unlock(u));
+    assert_eq!(p.team(T).unwrap().begun(c), []);
+}
+
+#[test]
 fn a_part_of_a_piece_is_asked_as_a_whole_one() {
     let mut c = content().clone();
     let first = start().team(T).unwrap().stage();

@@ -46,10 +46,18 @@ pub trait Ground {
     fn inside(&self, x: i32, z: i32) -> bool;
 }
 
-/// Everything built that a body can't walk through.
+/// Everything that a body can't walk through.
 pub trait Solids {
     /// Calls `each` for every solid box that overlaps `area`, always in the same order.
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3));
+}
+
+/// Two sorts of solids at once, for example the trees of the land and the buildings.
+impl<A: Solids + ?Sized, B: Solids + ?Sized> Solids for (&A, &B) {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.0.solids(area, each);
+        self.1.solids(area, each);
+    }
 }
 
 /// Nothing built at all, for tests.

@@ -12,7 +12,8 @@ pub use types::*;
 
 /// Content ids know their kind, so a save made with other content can be read.
 macro_rules! content_ids {
-    ($($name:ident $kind:literal;)*) => {$(
+    ($($(#[$m:meta])* $name:ident $kind:literal;)*) => {$(
+        $(#[$m])*
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
         pub struct $name(pub u16);
         impl $name { pub const KIND: u8 = $kind; }
@@ -32,6 +33,8 @@ content_ids! {
     TransportId 4;
     StructureId 5;
     ResourceId 6;
+    /// Only a name for a stage. The order of these numbers follows the alphabet: which stage
+    /// comes first stands in the list of stages.
     StageId 7;
     UnlockId 8;
     ClockId 9;
