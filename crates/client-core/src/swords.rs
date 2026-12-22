@@ -2,7 +2,7 @@
 
 use crate::c::{metres, FfPoint};
 use crate::layout::c_structs;
-use crate::{Client, Doing};
+use crate::{Client, SwordDoing};
 use ff_api::Event;
 use ff_protocol::PARTS;
 use std::ptr::null;
@@ -83,14 +83,14 @@ impl Default for Swords {
 
 fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
     let (doing, stab, spent, length) = match s.doing {
-        Doing::Nothing {} => (0, false, false, 0),
-        Doing::WindsUp { stab, steps } => (1, stab, false, steps),
-        Doing::Strikes { stab, spent } => (2, stab, spent, 0),
-        Doing::Recovers {} => (3, false, false, 0),
-        Doing::Reels {} => (4, false, false, 0),
-        Doing::Guards {} => (5, false, false, 0),
-        Doing::StepsAside {} => (6, false, false, 0),
-        Doing::Lies {} => (7, false, false, 0),
+        SwordDoing::Nothing {} => (0, false, false, 0),
+        SwordDoing::WindsUp { stab, steps } => (1, stab, false, steps),
+        SwordDoing::Strikes { stab, spent } => (2, stab, spent, 0),
+        SwordDoing::Recovers {} => (3, false, false, 0),
+        SwordDoing::Reels {} => (4, false, false, 0),
+        SwordDoing::Guards {} => (5, false, false, 0),
+        SwordDoing::StepsAside {} => (6, false, false, 0),
+        SwordDoing::Lies {} => (7, false, false, 0),
     };
     let seconds = |steps: f64| (steps / ff_base::STEPS_PER_SECOND as f64) as f32;
     FfSword {

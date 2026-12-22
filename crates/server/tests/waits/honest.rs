@@ -4,7 +4,7 @@ use crate::common::*;
 use crate::raw::Raw;
 use ff_api::*;
 use ff_base::Pos;
-use ff_client_core::{Doing, State};
+use ff_client_core::{State, SwordDoing};
 use ff_net::clockwork::Relay;
 use ff_net::relay::GOOD;
 use ff_protocol::{ClientMessage, ServerMessage, Swing};
@@ -80,10 +80,10 @@ fn a_short_click_is_one_strike() {
     let mut struck = false;
     for _ in 0..180 {
         s.frame();
-        struck |= matches!(s.players[ada].client.swords()[0].doing, Doing::Strikes { .. });
+        struck |= matches!(s.players[ada].client.swords()[0].doing, SwordDoing::Strikes { .. });
     }
     assert!(struck);
-    assert_eq!(s.players[ada].client.swords()[0].doing, Doing::Nothing {});
+    assert_eq!(s.players[ada].client.swords()[0].doing, SwordDoing::Nothing {});
     assert_eq!(s.server().game().world.fights().fighter(id).unwrap().phase, 0);
 }
 

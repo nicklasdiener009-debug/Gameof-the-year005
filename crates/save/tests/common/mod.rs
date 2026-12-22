@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 pub const WORLD: u64 = 77;
 pub const BUILD: [u8; 20] = [9; 20];
 pub const CONTENT: [u8; 32] = [4; 32];
+/// Section numbers that the real world never uses, so upgrades of its sections leave the
+/// stand-in alone. The file in `tests/saves/container` is older and has 1 and 2.
+pub const CORE: u32 = 1001;
+pub const SITE: u32 = 1002;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Toy {
@@ -36,7 +40,7 @@ impl Toy {
 
     pub fn load(_: Head, sections: Vec<Section>) -> Result<Self, Bad> {
         let mut parts = sections.iter();
-        let core = parts.next().filter(|s| s.id == 1).ok_or(Bad::Short)?;
+        let core = parts.next().filter(|s| [1, CORE].contains(&s.id)).ok_or(Bad::Short)?;
         let ((step, applied, rng), letters) = Wire::from_bytes(&core.bytes)?;
         let sites = parts.map(|s| Vec::from_bytes(&s.bytes)).collect::<Result<_, _>>()?;
         Ok(Self { step, applied, rng, letters, sites, slip_at: None })
@@ -68,9 +72,9 @@ impl State for Toy {
 
     fn sections(&self) -> Vec<Section> {
         let core = ((self.step, self.applied, self.rng.clone()), self.letters.clone()).to_bytes();
-        let mut all = vec![Section { id: 1, instance: 0, version: 1, bytes: core }];
+        let mut all = vec![Section { id: CORE, instance: 0, version: 1, bytes: core }];
         for (i, site) in self.sites.iter().enumerate() {
-            all.push(Section { id: 2, instance: i as u32, version: 1, bytes: site.to_bytes() });
+            all.push(Section { id: SITE, instance: i as u32, version: 1, bytes: site.to_bytes() });
         }
         all
     }

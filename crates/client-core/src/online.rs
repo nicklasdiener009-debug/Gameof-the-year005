@@ -1,6 +1,7 @@
 //! A server connection: sends wishes, takes in news, and comes back by itself when the
 //! line breaks.
 
+use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
@@ -16,7 +17,7 @@ use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
-    OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES,
+    OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -38,6 +39,8 @@ const ASK_AGAIN_US: u64 = 11_000_000;
 const MOST_MOVES: usize = 300;
 /// Bodies remembered for each player, to draw in between.
 const MOST_PLACES: usize = 40;
+/// A body that wasn't heard of for so many steps is out of sight.
+const GONE_AFTER_STEPS: u64 = 60;
 
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`.
 pub struct Address {
@@ -107,11 +110,18 @@ struct Ahead {
 /// Something that others move.
 trait Moves {
     fn at(&self) -> (Pos, u16);
+    /// How far up it looks, as in `Body`.
+    fn look_up(&self) -> i8 {
+        0
+    }
 }
 
 impl Moves for Body {
     fn at(&self) -> (Pos, u16) {
         (self.pos, self.turn)
+    }
+    fn look_up(&self) -> i8 {
+        self.look_up
     }
 }
 
@@ -134,6 +144,8 @@ struct Seen<T> {
 struct Drawn<T> {
     feet: [f64; 3],
     turn: u16,
+    /// Degrees.
+    look_up: f32,
     /// The nearer of the two places it is between.
     is: T,
 }
@@ -204,6 +216,7 @@ pub struct Online {
     pub words: (u64, u64),
     times: Times,
     others: BTreeMap<PlayerId, Seen<Body>>,
+    doings: Doings,
     vehicles: BTreeMap<EntityId, Known>,
     carts: BTreeMap<EntityId, CartSeen>,
     rules: Rules,
@@ -259,6 +272,7 @@ impl Online {
             words: (0, 0),
             times: Times::default(),
             others: BTreeMap::new(),
+            doings: Doings::default(),
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
             rules: Rules::new(&view.content)?,
@@ -478,6 +492,12 @@ impl Online {
                     self.bodies(view, step, your_move, &you, list);
                 }
             }
+            ServerMessage::Doing { step, list } => {
+                if step.saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
+                list.into_iter().for_each(|news| self.doings.heard(step, news));
+            }
             ServerMessage::Mounts { step, list, gone } => {
                 gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
                 for what in list {
@@ -570,6 +590,7 @@ impl Online {
         view.health = Health::default();
         self.times.start(step);
         self.others.clear();
+        self.doings.clear();
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
@@ -688,7 +709,7 @@ impl Online {
         let (seen, pressed) = (self.times.shown_steps() as u64, std::mem::take(&mut view.pressed));
         let swing = view.swing.map(|s| Swing { number, seen, buttons: s.buttons | pressed, ..s });
         let lies = view.lies();
-        let View { walker, land, building, .. } = view;
+        let View { walker, land, building, look_up, .. } = view;
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;
@@ -710,7 +731,9 @@ impl Online {
         }
         self.held = used;
         let Input { right, forward, turn, jump, sprint } = used;
-        swing.filter(|_| !lies).map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint }), Stride::Fight)
+        swing
+            .filter(|_| !lies)
+            .map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint, look_up: *look_up }), Stride::Fight)
     }
 
     fn walk(&mut self, view: &mut View, microseconds: u64) {
@@ -784,7 +807,13 @@ impl Online {
 
         // Whoever hasn't been heard of for a while is out of sight.
         let last = self.times.last();
-        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(60) > last));
+        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(GONE_AFTER_STEPS) > last));
+        let (me, others) = (view.player, &self.others);
+        let there = |player| me == Some(player) || others.contains_key(&player);
+        self.doings.keep(last.saturating_sub(GONE_AFTER_STEPS), there);
+        if let Some(me) = me {
+            view.does = self.doings.show(me, now);
+        }
         view.others.clear();
         for seen in self.others.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -794,6 +823,8 @@ impl Online {
                 feet: d.feet,
                 turn: d.turn,
                 moving: d.is.moving,
+                look_up: d.look_up,
+                does: self.doings.show(d.is.player, now),
             });
         }
         let me = view.player.map(|p| (p, view.team));
@@ -890,10 +921,12 @@ fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Dra
     let ((from, turn), (to, last)) = (a.at(), b.at());
     let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
     // The short way round.
+    let look_up = mix(a.look_up().into(), b.look_up().into()) as f32 * f32::from(LOOK_UP_DEGREES);
     let turned = f64::from(last.wrapping_sub(turn) as i16) * part;
     Some(Drawn {
         feet: [mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)],
         turn: turn.wrapping_add(turned as i16 as u16),
+        look_up,
         is: if part < 0.5 { *a } else { *b },
     })
 }

@@ -6,7 +6,9 @@ use ff_client_core::{Client, State};
 use ff_combat::Fighter;
 use ff_factory::Factory;
 use ff_net::{Channel, Event, Identity, Limits, Listener};
-use ff_protocol::{Blade, Blob, Body, Doing, JoinCode, Moving, Opening, OwnBody, OwnFighter, Reply, ServerMessage};
+use ff_protocol::{
+    Blade, Blob, Body, JoinCode, Moving, Opening, OwnBody, OwnFighter, Reply, ServerMessage, SwordDoing,
+};
 use ff_terrain::Map;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -67,7 +69,7 @@ fn told(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> (State, Durati
 
 fn bodies(step: u64, at: i32) -> ServerMessage {
     let pos = Pos::new(at, at, at);
-    let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS }];
+    let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS, look_up: 0 }];
     ServerMessage::Bodies { step, your_move: 0, you: OwnBody { pos, ..OwnBody::default() }, list }
 }
 
@@ -153,7 +155,7 @@ fn impossible_fighters() {
         pitch_speed: m,
         reach: n,
         lift: n,
-        doing: Doing::Strikes { stab: false, spent: false },
+        doing: SwordDoing::Strikes { stab: false, spent: false },
         since: u16::MAX,
         side: n,
     };
@@ -191,7 +193,7 @@ fn blade_of(n: u32, pos: Pos) -> Blade {
         pitch_speed: 0,
         reach: 0,
         lift: 0,
-        doing: Doing::Nothing {},
+        doing: SwordDoing::Nothing {},
         since: 0,
         side: 0,
     }

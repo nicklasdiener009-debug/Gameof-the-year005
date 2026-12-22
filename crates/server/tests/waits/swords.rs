@@ -4,7 +4,7 @@ use crate::common::*;
 use crate::raw::Raw;
 use ff_api::*;
 use ff_combat::{Field, Fighter, BRACE, POWER};
-use ff_protocol::{Answer, Blade, ClientMessage, Doing, OwnFighter, ServerMessage, Swing, LAST_MOVES};
+use ff_protocol::{Answer, Blade, ClientMessage, OwnFighter, ServerMessage, Swing, SwordDoing, LAST_MOVES};
 use ff_server::Options;
 
 /// Somebody who sends one swing a step, each repeated as the real client does.
@@ -105,7 +105,7 @@ fn a_duel_through_the_server() {
             let (step, your_move, you, list) = me.told().unwrap();
             assert!(your_move <= me.sent.len() as u32 && your_move + 30 > me.sent.len() as u32);
             assert_eq!(list.iter().map(|b| b.player).collect::<Vec<_>>(), [other.id]);
-            wound_up |= matches!(list[0].doing, Doing::WindsUp { stab: false, steps: 15.. });
+            wound_up |= matches!(list[0].doing, SwordDoing::WindsUp { stab: false, steps: 15.. });
             if step != game.world.step() {
                 continue;
             }
@@ -148,7 +148,7 @@ fn a_guard_travels_too() {
     }
     assert!(a.heard(|e| matches!(e, Event::Blocked { parry: false, .. })));
     assert!(b.health().is_none(), "{:?}", b.health());
-    assert!(matches!(a.told().unwrap().3[0].doing, Doing::Guards {}));
+    assert!(matches!(a.told().unwrap().3[0].doing, SwordDoing::Guards {}));
 }
 
 /// Swings without a sword are steps, and a fight can't be had on the channel of the other commands.

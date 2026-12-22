@@ -6,7 +6,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
 use ff_combat::{Field, Fighter, Ghost, Input, Pairs, Rules};
 use ff_content::Content;
-use ff_protocol::{Blade, Doing, OwnFighter, Swing, PARTS};
+use ff_protocol::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -40,7 +40,7 @@ pub struct Sword {
     /// How much further out and higher the hands are, in millimetres.
     pub reach: f64,
     pub lift: f64,
-    pub doing: Doing,
+    pub doing: SwordDoing,
     /// The steps since that began.
     pub since: f64,
     /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.

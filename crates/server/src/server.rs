@@ -13,8 +13,8 @@ use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
 use ff_protocol::{
-    ClientMessage, End, JoinCode, Opening, ServerMessage, TeamCount, Token, ANY_TEAM, LONGEST_WORLD_NAME,
-    MOST_TEAMS_TOLD,
+    Answer, ClientMessage, End, JoinCode, Opening, ServerMessage, Stride, TeamCount, Token, ANY_TEAM,
+    LONGEST_WORLD_NAME, MOST_TEAMS_TOLD,
 };
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
@@ -258,7 +258,9 @@ impl Server {
         }
         self.game.world.advance();
         self.news.changes.extend(self.game.world.take_changes());
-        self.news.events.extend(self.game.world.take_events_with_audience());
+        let events = self.game.world.take_events_with_audience();
+        self.news.doings.heard(&events, self.game.step());
+        self.news.events.extend(events);
         if self.game.step().is_multiple_of(STEPS_PER_TICK) {
             self.after_tick()?;
         }
@@ -310,11 +312,19 @@ impl Server {
         // after the commands.
         let walked = guest.moves.done();
         let armed = self.game.world.fights().is_armed(player);
-        if let Some(command) = guest.moves.next_step().map(|m| m.command(armed)) {
+        if let Some(next) = guest.moves.next_step() {
+            // who holds a sword says nothing about looking up
+            if let Stride::Walk(m) = next {
+                self.news.doings.looks_up(player, m.look_up);
+            }
+            let command = next.command(armed);
             // An input holds until the next one, so only a new one has to be noted. That of a
             // fight is always new: it says what the player has seen.
             if self.game.world.players().get(player).is_some_and(|p| !same_input(&p.input, &command)) {
-                let _ = self.carry_out(&Entry::Move { player, command })?;
+                let entry = Entry::Move { player, command: command.clone() };
+                if self.carry_out(&entry)?.is_ok() {
+                    self.news.doings.did(player, &command, step);
+                }
             }
         }
         self.obey(id, step, walked)
@@ -326,8 +336,11 @@ impl Server {
             let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
             let Some((number, command)) = guest.next_command(step, walked) else { return Ok(()) };
             let (player, name) = (guest.player, guest.name.clone());
-            let _ = self.carry_out(&Entry::Act { player, number, command })?;
+            let _ = self.carry_out(&Entry::Act { player, number, command: command.clone() })?;
             let answer = self.game.person(&name).and_then(|p| p.answer(number)).cloned();
+            if answer.as_ref().is_some_and(|a| a.answer == Answer::Done {}) {
+                self.news.doings.did(player, &command, step);
+            }
             if let (Some(answer), Some(Client::Playing(guest))) = (answer, self.clients.get_mut(&id)) {
                 guest.answered(answer);
             }
@@ -369,6 +382,7 @@ impl Server {
         if self.players() > 0 && !self.store.may_leave(step - 1) {
             return Err("the log is behind the world".into());
         }
+        self.news.doings.tick(&self.game.world);
         let mut out = Vec::new();
         for (id, client) in &mut self.clients {
             if let Client::Playing(guest) = client {
@@ -417,6 +431,7 @@ impl Server {
         self.obey(id, self.game.step(), u32::MAX)?;
         let Some(Client::Playing(guest)) = self.clients.remove(&id) else { return Ok(None) };
         let _ = self.carry_out(&Entry::Server { command: ServerCommand::Leave { player: guest.player } })?;
+        self.news.doings.left(guest.player);
         Ok(Some(guest.name))
     }
 
@@ -709,6 +724,42 @@ mod tests {
             assert!(!matches!(ada.state(), Shown::Ended(_)), "{:?}", ada.state());
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// Others see it, and nothing is written about it.
+    #[test]
+    fn looking_up_is_not_in_the_log() {
+        let (mut server, content, map, _folder) = server("look-up");
+        // A clock that runs as fast as the world: a real one would be told again in between.
+        static STEPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        use std::sync::atomic::Ordering::Relaxed;
+        server.options.clock = || Duration::from_micros(STEPS.load(Relaxed) * 1_000_000 / STEPS_PER_SECOND);
+        let (address, token) = (server.invitation(), "a secret that is long enough");
+        let mut ada = Player::connect(content, map, &address, "Ada", ff_api::TeamId(0), token).unwrap();
+        let mut play = |server: &mut Server, look_up: f32| {
+            ada.look_up(look_up);
+            STEPS.fetch_add(1, Relaxed);
+            server.step().unwrap();
+            ada.update(16_667);
+            std::thread::sleep(Duration::from_millis(4));
+            *ada.state() == Shown::Playing
+        };
+        while !play(&mut server, 0.0) || !server.game.step().is_multiple_of(60) {}
+        (0..60).for_each(|_| _ = play(&mut server, 0.0));
+        let written = |server: &mut Server, looks: &mut dyn FnMut(&mut Server, u32)| {
+            let before = server.store.log_bytes();
+            (0..120).for_each(|n| looks(server, n));
+            server.store.log_bytes() - before
+        };
+        let still = written(&mut server, &mut |s, _| _ = play(s, 0.0));
+        let mut seen = std::collections::BTreeSet::new();
+        let looks = written(&mut server, &mut |s, n| {
+            play(s, (n % 30) as f32 * 6.0 - 90.0);
+            seen.insert(s.news.doings.look_up(ff_api::PlayerId(1)));
+        });
+        assert!(seen.len() > 20, "{seen:?}");
+        assert_eq!(looks, still);
+        server.stop().unwrap();
     }
 
     #[test]

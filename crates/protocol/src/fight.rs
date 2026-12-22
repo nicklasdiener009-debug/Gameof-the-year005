@@ -86,7 +86,7 @@ wire_struct! {
         /// How much further out and higher the hands are, in millimetres.
         pub reach: i16,
         pub lift: i16,
-        pub doing: Doing,
+        pub doing: SwordDoing,
         /// The steps since that began.
         pub since: u16,
         /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.
@@ -97,7 +97,7 @@ wire_struct! {
 ff_base::wire_enum! {
     /// What somebody does with their blade.
     #[derive(Copy)]
-    pub enum Doing {
+    pub enum SwordDoing {
         0 Nothing {},
         /// Draws back for a strike that comes after `steps` in all.
         1 WindsUp { stab: bool, steps: u8 },
@@ -127,16 +127,16 @@ impl Blade {
         // on a stair the body is still on its way
         pos.y = pos.y.saturating_sub(long(f.sunk / MM));
         let doing = match f.phase {
-            _ if !f.alive => Doing::Lies {},
-            WIND => Doing::WindsUp { stab: f.stab, steps: (-f.spent).clamp(0, 255) as u8 },
-            SWING => Doing::Strikes { stab: f.stab, spent: f.spent != 0 },
-            RECOVER => Doing::Recovers {},
-            OPEN => Doing::Reels {},
-            _ if f.dodge > 0 => Doing::StepsAside {},
-            _ if f.braced => Doing::Guards {},
-            _ => Doing::Nothing {},
+            _ if !f.alive => SwordDoing::Lies {},
+            WIND => SwordDoing::WindsUp { stab: f.stab, steps: (-f.spent).clamp(0, 255) as u8 },
+            SWING => SwordDoing::Strikes { stab: f.stab, spent: f.spent != 0 },
+            RECOVER => SwordDoing::Recovers {},
+            OPEN => SwordDoing::Reels {},
+            _ if f.dodge > 0 => SwordDoing::StepsAside {},
+            _ if f.braced => SwordDoing::Guards {},
+            _ => SwordDoing::Nothing {},
         };
-        let guards = doing == Doing::Guards {};
+        let guards = doing == SwordDoing::Guards {};
         Self {
             player,
             team: TeamId(f.team as u16),
@@ -159,7 +159,7 @@ impl Blade {
     pub fn fighter(&self, field: &Field, whole: Fighter) -> Fighter {
         let mut f = whole;
         // too far away from the middle to matter otherwise
-        f.alive = field.put(&mut f, self.pos, self.turn) && self.doing != Doing::Lies {};
+        f.alive = field.put(&mut f, self.pos, self.turn) && self.doing != SwordDoing::Lies {};
         f.team = self.team.0.into();
         (f.vx, f.vz) = (-i64::from(self.going.0) * MM, i64::from(self.going.1) * MM);
         // the server may lie, and no fight has other angles and speeds than these
@@ -173,25 +173,25 @@ impl Blade {
         (f.t, f.side) = (self.since.into(), -i64::from(self.side).clamp(-180, 180) * 1000);
         f.spent = 0;
         f.phase = match self.doing {
-            Doing::WindsUp { stab, steps } => {
+            SwordDoing::WindsUp { stab, steps } => {
                 (f.stab, f.spent) = (stab, -i64::from(steps));
                 WIND
             }
-            Doing::Strikes { stab, spent } => {
+            SwordDoing::Strikes { stab, spent } => {
                 (f.stab, f.spent) = (stab, spent.into());
                 SWING
             }
-            Doing::Recovers {} => RECOVER,
-            Doing::Reels {} => OPEN,
-            Doing::Guards {} => {
+            SwordDoing::Recovers {} => RECOVER,
+            SwordDoing::Reels {} => OPEN,
+            SwordDoing::Guards {} => {
                 (f.braced, f.guard, f.guard_side) = (true, f.t, f.side);
                 FREE
             }
-            Doing::StepsAside {} => {
+            SwordDoing::StepsAside {} => {
                 f.dodge = 1;
                 FREE
             }
-            Doing::Nothing {} | Doing::Lies {} => FREE,
+            SwordDoing::Nothing {} | SwordDoing::Lies {} => FREE,
         };
         f
     }

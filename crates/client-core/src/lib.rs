@@ -12,6 +12,7 @@
 #[doc(hidden)]
 pub mod c;
 mod catalogue;
+mod doings;
 mod fights;
 mod grip;
 mod hands;
@@ -33,7 +34,7 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{Delivery, Doing, Moving, Offer, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight};
@@ -256,6 +257,18 @@ impl Client {
             return 0;
         }
         self.source.wish(&mut self.view, command)
+    }
+
+    /// Where the player looks, in degrees above the horizon, for others to see. Holds until the
+    /// next one and is rounded to 3 degrees. No number, or an endless one, changes nothing and
+    /// gives false.
+    pub fn look_up(&mut self, degrees: f32) -> bool {
+        if degrees.is_finite() {
+            let most = f32::from(ff_protocol::MOST_LOOK_UP);
+            let steps = degrees / f32::from(ff_protocol::LOOK_UP_DEGREES);
+            self.view.look_up = steps.round().clamp(-most, most) as i8;
+        }
+        degrees.is_finite()
     }
 
     /// Lets time pass, once a frame. Gives how far we are on the way to the next step,

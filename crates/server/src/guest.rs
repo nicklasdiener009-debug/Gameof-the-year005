@@ -1,6 +1,7 @@
 //! One connection: what it may send, what it may see, and what it has been told already.
 
 use crate::cart_news::{glimpse, CartNews};
+use crate::doing::Doings;
 use crate::fights;
 use crate::game::{Game, KEPT_ANSWERS};
 use ff_animals::Gait;
@@ -10,8 +11,8 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
+    Offer, OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -81,6 +82,8 @@ pub struct News {
     teams: BTreeMap<TeamId, TeamNews>,
     /// What everybody was told of horse carts, and what is new.
     carts: CartNews,
+    /// What everybody is doing. It goes on from tick to tick.
+    pub doings: Doings,
 }
 
 impl News {
@@ -153,6 +156,8 @@ pub struct Guest {
     knows_carts: bool,
     /// Carts of other teams that it sees.
     carts: BTreeMap<EntityId, CartSeen>,
+    /// What the bodies in sight do, the own one too: as it is, and as this client was told.
+    doings: BTreeMap<PlayerId, (BodyNews, BodyNews)>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
@@ -213,6 +218,7 @@ impl Guest {
             mounts: BTreeMap::new(),
             knows_carts: false,
             carts: BTreeMap::new(),
+            doings: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
@@ -305,6 +311,9 @@ impl Guest {
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
+        // Something that is taken away in this tick was known until now.
+        news.carts.look(game, tick);
+        let known: BTreeSet<EntityId> = news.doings.things().filter(|e| self.knows(news, *e)).collect();
         let turn = (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS);
         out.extend(self.look(game, me, news, turn));
         if turn || self.yards_new {
@@ -318,7 +327,8 @@ impl Guest {
         }
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
-        out.extend(self.bodies(game, me));
+        self.look_at_doings(game, me, news, &known, &mut out);
+        out.extend(self.bodies(game, me, news));
         let mut still = self.fights_over;
         let sees = |team, pos| self.sees(me, team, pos, 0);
         out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
@@ -570,7 +580,44 @@ impl Guest {
         out.extend(ServerMessage::carts(new, gone));
     }
 
-    fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {
+    /// Whether the client was told of this thing and not yet that it is gone.
+    fn knows(&self, news: &News, entity: EntityId) -> bool {
+        self.seen.contains_key(&entity)
+            || self.mounts.contains_key(&entity)
+            || self.carts.contains_key(&entity)
+            || self.knows_carts && news.carts.is_own(entity, self.team)
+    }
+
+    /// What those in sight do, by the same rule as `bodies`, and the player too. Each is told
+    /// once, when it comes into sight or changes.
+    fn look_at_doings(
+        &mut self,
+        game: &Game,
+        me: &Player,
+        news: &News,
+        known: &BTreeSet<EntityId>,
+        out: &mut Vec<ServerMessage>,
+    ) {
+        let mut before = std::mem::take(&mut self.doings);
+        let mut new = Vec::new();
+        for (player, p) in game.world.bodies() {
+            if player != self.player && !self.sees(me, p.team, p.pos, 0) {
+                continue;
+            }
+            let (is, old) = (news.doings.of(player), before.remove(&player));
+            let told = match old {
+                Some((was, told)) if was == is => told,
+                _ => BodyNews { at: is.at.filter(|e| known.contains(e) || self.knows(news, *e)), ..is },
+            };
+            if old.is_none_or(|(_, before)| before != told) {
+                new.push(told);
+            }
+            self.doings.insert(player, (is, told));
+        }
+        out.extend(ServerMessage::doing(game.world.step(), new));
+    }
+
+    fn bodies(&self, game: &Game, me: &Player, news: &News) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
         let body = |(player, p): (PlayerId, &Player)| {
@@ -584,7 +631,8 @@ impl Guest {
             if players.motion(player).is_some_and(|m| m.up != 0 || m.y != 0) {
                 moving = moving.and(Moving::IN_AIR);
             }
-            Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving }
+            let look_up = news.doings.look_up(player);
+            Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving, look_up }
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
@@ -619,6 +667,7 @@ mod tests {
     use super::*;
     use crate::game::Entry;
     use ff_api::{Command, Ground};
+    use ff_protocol::Doing;
     use std::sync::Arc;
 
     /// Two teams build and take down at random while somebody runs and jumps across the
@@ -856,6 +905,221 @@ mod tests {
             times[1980],
             times[1999]
         );
+    }
+
+    /// What is sent of people's doings: once when they come into sight or change, nothing from
+    /// out of sight, and no thing that the client doesn't know.
+    #[test]
+    fn doings_are_told_once_and_only_in_sight() {
+        let c = Arc::new(ff_client_core::content().unwrap());
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
+        // Both start at the same site, and see strangers up to 80 m away.
+        for (name, team) in [("Ada", 0), ("Eve", 2)] {
+            game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token: [0; 32], run: 1, code: None })
+                .unwrap();
+        }
+        let ids: Vec<PlayerId> = game.world.players().all().map(|(id, _)| id).collect();
+        let (ada, eve) = (ids[0], ids[1]);
+        let mut guest = Guest::new(&game, "Eve".into(), eve, TeamId(2), ServerMessage::Pong { id: 0, step: 0 });
+        let mut news = News::default();
+        let near = game.world.players().get(eve).unwrap().clone();
+        let mut far = near.clone();
+        far.pos.x += 85_000;
+        // One tick, in which Ada has or hasn't done something. Gives what Eve is told.
+        let mut tell = |guest: &mut Guest, me: &Player, act: Option<PlayerCommand>| {
+            if let Some(act) = act {
+                news.doings.did(ada, &act, game.world.step());
+            }
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            news.doings.tick(&game.world);
+            let mut out = vec![];
+            guest.look_at_doings(&game, me, &news, &BTreeSet::new(), &mut out);
+            let lists = out.into_iter().map(|m| match m {
+                ServerMessage::Doing { list, .. } => list.into_iter().map(|n| (n.player, n.doing, n.since, n.at)),
+                other => panic!("{other:?}"),
+            });
+            lists.flatten().collect::<Vec<_>>()
+        };
+        let work = |entity| Some(PlayerCommand::ResetPin { entity: EntityId(entity) });
+        let (idle, works) = (Doing::Idle {}, Doing::Working {});
+        guest.seen.insert(EntityId(7), None);
+        assert_eq!(tell(&mut guest, &near, None), [(ada, idle, 0, None), (eve, idle, 0, None)]);
+        assert_eq!(tell(&mut guest, &near, None), []);
+        // At something that Eve wasn't told of, twice, then at something that she knows.
+        assert_eq!(tell(&mut guest, &near, work(8)), [(ada, works, 3, None)]);
+        assert_eq!(tell(&mut guest, &near, work(9)), []);
+        assert_eq!(tell(&mut guest, &near, work(7)), [(ada, works, 3, Some(EntityId(7)))]);
+        assert_eq!(tell(&mut guest, &near, work(7)), []);
+        // Out of sight nothing is told, and back again all of it.
+        assert_eq!(tell(&mut guest, &far, work(7)), []);
+        assert_eq!(tell(&mut guest, &far, None), []);
+        assert_eq!(tell(&mut guest, &near, None), [(ada, works, 3, Some(EntityId(7)))]);
+        // The last act was in tick 7.
+        for tick in 10..27 {
+            assert_eq!(tell(&mut guest, &near, None), [], "{tick}");
+        }
+        assert_eq!(tell(&mut guest, &near, None), [(ada, idle, 27, None)]);
+        assert_eq!(tell(&mut guest, &near, None), []);
+    }
+
+    /// Six people of two teams do everything at random, walk in and out of sight, quit, are put
+    /// away and come back. Each client, which knows only what it was told, knows of exactly
+    /// those in sight what they do, and never hears of a thing that it wasn't told of.
+    #[test]
+    fn whatever_people_do_is_told_right() {
+        let mut c = ff_client_core::content().unwrap();
+        c.unlocks.iter_mut().for_each(|u| u.how = ff_content::How::Start);
+        c.machines.iter_mut().for_each(|m| m.build_cost.clear());
+        c.balance.insert("away_body_seconds".into(), 4);
+        let nail = c.find_item("nail").unwrap();
+        // Needs nothing, so whoever makes it is at work without a break.
+        let mut long = c.recipes[0].clone();
+        (long.id, long.ticks, long.inputs) = ("~~long".into(), 25, vec![]);
+        (long.outputs, long.by_hand) = (vec![(nail, 1)], true);
+        let recipe = ff_content::RecipeId(c.recipes.len() as u16);
+        c.recipes.push(long);
+        c.unlocks.iter_mut().for_each(|u| u.recipes.push(recipe));
+        let chest = BuildKind::Machine { id: c.find_machine("chest").unwrap() };
+        let c = Arc::new(c);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
+        let (mut rng, mut news) = (ff_base::Rng::new(9, "doings"), News::default());
+        let start = game.world.map().start(TeamId(0));
+        let solid = |r| c.item(c.resource(r).unwrap().item).unwrap().form == ff_content::Form::Solid;
+        let ores = game.world.map().deposits().filter(|(_, d)| solid(d.resource)).map(|(id, d)| (id, d.pos));
+        let ore = ores.min_by_key(|(_, p)| p.distance2(start)).unwrap();
+        // Teams 0 and 2 start at the same site.
+        let names = [("Ada", 0), ("Bob", 0), ("Cat", 0), ("Eve", 2), ("Fay", 2), ("Gus", 2)];
+        type Copy = (Guest, BTreeSet<EntityId>, BTreeMap<PlayerId, BodyNews>);
+        let mut guests: BTreeMap<&str, Copy> = BTreeMap::new();
+        let (mut crafted, mut gathered, mut hidden, mut away, mut most) = (0, 0, 0, 0, 0);
+        for tick in 0..12_000u64 {
+            let mut busy = vec![];
+            for _ in 0..STEPS_PER_TICK {
+                for (name, team) in names {
+                    let mut near = |mm: u64| rng.below(2 * mm) as i32 - mm as i32;
+                    let Some((guest, ..)) = guests.get(name) else {
+                        if tick == 0 || near(600) == 0 {
+                            let (name, team) = (name.to_string(), TeamId(team));
+                            let entry = Entry::Join { name: name.clone(), team, token: [0; 32], run: 1, code: None };
+                            game.carry_out(&entry).unwrap();
+                            let player = game.world.players().all().find(|(_, p)| p.name == name).unwrap().0;
+                            let welcome = ServerMessage::Pong { id: 0, step: 0 };
+                            let guest = Guest::new(&game, name, player, team, welcome);
+                            guests.insert(
+                                names.iter().find(|n| n.0 == guest.name).unwrap().0,
+                                (guest, Default::default(), Default::default()),
+                            );
+                        }
+                        continue;
+                    };
+                    let player = guest.player;
+                    let pos = game.world.players().get(player).unwrap().pos;
+                    let command = match near(300) {
+                        0 => {
+                            let (x, z) = (pos.x + near(5000), pos.z + near(5000));
+                            let pos = Pos::new(x, game.world.map().height(x, z) + 300, z);
+                            PlayerCommand::Place { kind: chest.clone(), pos, turn: Default::default() }
+                        }
+                        n @ (1 | 2) => {
+                            let all: Vec<EntityId> = game.world.building().all().map(|(e, _)| e).collect();
+                            let entity = all.get(near(200) as usize % 97).copied().unwrap_or_default();
+                            match n {
+                                1 => PlayerCommand::Remove { entity },
+                                _ => PlayerCommand::Put { entity, item: nail, amount: 1 },
+                            }
+                        }
+                        // To the ore, somewhere else, or nowhere.
+                        n @ (3 | 4 | -9..0) => {
+                            let to = |way: i32| if way.abs() < 900 { 0 } else { 127 * way.signum() };
+                            let (right, forward) = match n {
+                                -9 | -8 => (127 * (near(99) % 2), 127 * (near(99) % 2)),
+                                -7..0 => (to(ore.1.x - pos.x), to(ore.1.z - pos.z)),
+                                _ => (0, 0),
+                            };
+                            let axis = |v| ff_api::Axis::new(v as i8);
+                            let (right, forward) = (axis(right), axis(forward));
+                            PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
+                        }
+                        5 | -14..-9 => PlayerCommand::Mine { deposit: ore.0 },
+                        6..12 => PlayerCommand::CraftByHand { recipe, times: 1 + near(2).unsigned_abs() as u16 },
+                        12 => PlayerCommand::StopCrafting {},
+                        13 if near(9) == 0 => {
+                            let command = ff_api::ServerCommand::Leave { player };
+                            game.carry_out(&Entry::Server { command }).unwrap();
+                            news.doings.left(player);
+                            guests.remove(name);
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    let done = game.world.apply(&Command::Player { player, command: command.clone() });
+                    if done.is_ok() {
+                        news.doings.did(player, &command, game.world.step());
+                    }
+                }
+                game.world.advance();
+                let events = game.world.take_events_with_audience();
+                news.doings.heard(&events, game.world.step());
+                for (to, event) in &events {
+                    match (to, event) {
+                        (ff_api::Audience::Player { player }, Event::Crafted { .. }) => {
+                            crafted += 1;
+                            busy.push(*player);
+                        }
+                        (ff_api::Audience::Player { player }, Event::GotItems { item, .. }) if *item != nail => {
+                            gathered += 1;
+                            busy.push(*player);
+                        }
+                        _ => {}
+                    }
+                }
+                news.events.extend(events);
+            }
+            // Both take longer than a tick. So whoever has finished one was seen at it in the
+            // last tick.
+            for player in busy {
+                assert_ne!(news.doings.of(player).doing, Doing::Idle {}, "tick {tick}: {player:?} was at work");
+            }
+            news.doings.tick(&game.world);
+            let bodies: BTreeSet<PlayerId> = game.world.bodies().map(|(id, _)| id).collect();
+            away += names.len() - bodies.len();
+            most = most.max(game.world.building().all().count());
+            for (guest, known, told) in guests.values_mut() {
+                let before = known.clone();
+                let mut in_sight = BTreeSet::from([guest.player]);
+                for message in guest.tell(&game, &mut news, true) {
+                    match message {
+                        ServerMessage::Buildings { placed, removed } => {
+                            removed.iter().for_each(|e| assert!(known.remove(e)));
+                            known.extend(placed.iter().map(|p| p.entity));
+                        }
+                        ServerMessage::Doing { step, list } => {
+                            assert!(ServerMessage::Doing { step, list: list.clone() }.encode().is_ok());
+                            assert_eq!(step, game.world.step());
+                            for n in list {
+                                assert!(n.at.is_none_or(|e| known.contains(&e) || before.contains(&e)), "{n:?}");
+                                hidden += usize::from(n.at.is_none() && news.doings.of(n.player).at.is_some());
+                                assert_ne!(told.insert(n.player, n), Some(n), "told twice");
+                            }
+                        }
+                        ServerMessage::Bodies { list, .. } => in_sight.extend(list.iter().map(|b| b.player)),
+                        _ => {}
+                    }
+                }
+                // Whoever goes out of sight is forgotten, here as in the client.
+                told.retain(|p, _| in_sight.contains(p));
+                assert!(told.keys().eq(&in_sight) && in_sight.is_subset(&bodies));
+                assert!(guest.doings.keys().eq(&in_sight));
+                for (player, n) in told {
+                    let is = news.doings.of(*player);
+                    assert_eq!(BodyNews { at: None, ..*n }, BodyNews { at: None, ..is });
+                    assert!(n.at == is.at || n.at.is_none());
+                }
+            }
+            news.forget();
+        }
+        println!("{crafted} made, {gathered} got, {hidden} hidden, {away} away, {most} built, {}", guests.len());
+        assert!(crafted > 500 && gathered > 50 && away > 100, "{crafted} made, {gathered} got, {away} away");
     }
 
     #[test]

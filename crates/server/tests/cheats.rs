@@ -216,7 +216,7 @@ fn nobody_runs_faster() {
     for _ in 0..120 {
         for _ in 0..10 {
             number += 1;
-            let step = Move { number, right: 0, forward: -127, turn: 0, jump: false, sprint: true };
+            let step = Move { number, right: 0, forward: -127, turn: 0, jump: false, sprint: true, look_up: 0 };
             eve.say(&ClientMessage::Moves { list: vec![step] });
         }
         s.frame();
@@ -227,13 +227,31 @@ fn nobody_runs_faster() {
     assert!((5_000..16_000).contains(&way), "{way} mm");
 }
 
+/// Nobody can look farther up than straight up. Whoever says so is sent away.
+#[test]
+fn a_forged_look() {
+    let (mut s, _) = ada("look");
+    let step = |number, look_up| Move { number, right: 0, forward: 0, turn: 0, jump: false, sprint: false, look_up };
+    let up = |s: &Stage| s.players[0].client.others().first().map(|o| o.look_up);
+    for look_up in [31, -31, i8::MAX, i8::MIN] {
+        let mut eve = Cheat::join(&mut s, "Eve", 2);
+        eve.say(&ClientMessage::Moves { list: vec![step(1, 30)] });
+        s.until(5, "a look", |s| up(s) == Some(90.0));
+        let forged = ClientMessage::Moves { list: vec![step(2, look_up)] };
+        assert!(forged.encode().is_err());
+        eve.line.send(Channel::Lossy, forged.to_bytes()).unwrap();
+        assert!(eve.end(&mut s).contains("can't read"));
+        s.until(5, "nothing of it", |s| up(s) == Some(0.0));
+    }
+}
+
 /// A command waits for the movement it names, but not for ever, and later ones wait behind it.
 #[test]
 fn a_command_after_a_movement_that_never_comes() {
     let (mut s, _) = ada("never");
     let mut eve = Cheat::join(&mut s, "Eve", 2);
     let more = s.players[0].conjuring("nail");
-    let step = |number| Move { number, right: 0, forward: 0, turn: 0, jump: false, sprint: false };
+    let step = |number| Move { number, right: 0, forward: 0, turn: 0, jump: false, sprint: false, look_up: 0 };
     let list = |first, after| {
         let new = |number, after| Numbered { number, after, command: more.clone() };
         ClientMessage::Commands { list: vec![new(first, after), new(first + 1, 0)] }

@@ -11,6 +11,7 @@ pub mod map;
 pub mod notebook;
 pub mod planner;
 pub mod raid;
+mod rounds;
 pub mod settings;
 pub mod sheet;
 pub mod stage;

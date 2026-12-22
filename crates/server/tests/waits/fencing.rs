@@ -3,7 +3,7 @@
 
 use crate::common::*;
 use ff_api::*;
-use ff_client_core::{Doing, Sword};
+use ff_client_core::{Sword, SwordDoing};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_protocol::PARTS;
@@ -31,7 +31,7 @@ impl Seen {
             (self.turned, self.went) = (self.turned.max(turned), self.went.max(went));
             self.jerks += u32::from(turned > FASTEST / 60.0);
             self.frames += 1;
-            let began = |s: &Sword| matches!(s.doing, Doing::Strikes { .. });
+            let began = |s: &Sword| matches!(s.doing, SwordDoing::Strikes { .. });
             self.strikes += u32::from(began(s) && !began(&b));
         }
     }
@@ -85,8 +85,8 @@ fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
                 0
             };
             if me == bob {
-                let free = matches!(own.doing, Doing::Nothing {});
-                let obeys = matches!(own.doing, Doing::WindsUp { .. });
+                let free = matches!(own.doing, SwordDoing::Nothing {});
+                let obeys = matches!(own.doing, SwordDoing::WindsUp { .. });
                 pressed = match pressed {
                     None if buttons == 1 && free => Some(0),
                     Some(waited) if obeys => {

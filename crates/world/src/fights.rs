@@ -116,6 +116,14 @@ impl Fights {
     pub fn hurt(&self, player: PlayerId) -> Option<&Hurt> {
         self.hurt.get(&player)
     }
+    /// What each player with a sword in the hand wants, until their next wish.
+    pub fn wishes(&self) -> impl Iterator<Item = (PlayerId, &Wish)> + '_ {
+        self.wishes.iter().map(|(id, wish)| (*id, wish))
+    }
+    /// Who lies on the ground, with the step at which they get up.
+    pub fn fallen(&self) -> impl Iterator<Item = (PlayerId, u64)> + '_ {
+        self.fallen.iter().map(|(id, until)| (*id, *until))
+    }
     pub fn has_fallen(&self, player: PlayerId) -> bool {
         self.fallen.contains_key(&player)
     }
