@@ -17,13 +17,14 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 | `kit.py` | timbers, plates, lathe shapes, gears, chains, bolts, all with small even bevels |
 | `parts/` | pieces that many models share: belts, shaft, walls, roof edge, railing, walkway |
 | `hearth/` | the Smelting Hearth, one file per area |
+| `melt.py` | the glow of iron that sets, coloured by its temperature |
 | `moves.py`, `*/moves.py` | where each moving part is at a given turn of the drive shaft |
 | `far.py`, `*/far_shapes.py` | the four levels: hand-written simple shapes, small parts chosen by how much they show |
 | `surfaces.json` | source and licence of every surface (all CC0 from ambientCG and Poly Haven). The pictures are not in the repository |
 
 - Triangles: the limits are in `docs/plan/DRAWING.md`. A machine near by has 60,000 to 80,000, at most 150,000.
 - The drive shaft turns -1 round its way: a shaft that runs from west to east turns -1 round +x, so its top moves north, the way the goods go. Every new model keeps to this.
-- Pieces that are laid one after the other (`belt_1`, `shaft_1`) reach from -0.5 to 0.5 along y. `belt_end` starts at 0.
+- Pieces that are laid one after the other (`belt_1`, `shaft_1`) reach from -0.5 to 0.5 along y. `belt_end` starts at 0. The sharp corner (`belt_corner_right`, `belt_corner_left`) has its rollers from half a metre before the corner point to half a metre behind it; a `belt_end` closes the belt on each side.
 - Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
 - The film and the table come from the same functions, so what you see in the film is what the game gets.
 

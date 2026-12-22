@@ -8,8 +8,8 @@ public class FFMenus : ModuleRules
 	public FFMenus(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "FFLink" });
-		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "FFLink", "InputCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore" });
 
 		// From where FFLink takes the library.
 		string Core = System.Environment.GetEnvironmentVariable("FF_CORE") ?? Path.Combine(ModuleDirectory, "../../..");

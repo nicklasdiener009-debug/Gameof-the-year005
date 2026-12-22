@@ -115,4 +115,14 @@ About **800 active teams** give good evenings; nights stay thin even at 1,600. B
 ## What this can't tell
 How much people enjoy raids, how many machines a team really has, the daily activity curve, and the balance of wall time against way back, which is sharp: at 2,100 health instead of 2,400, all-in was best for an unalarmed team in an earlier run. Real walls will differ, so playtest that first. In a fight each pair duels side by side, an extra person counts as 45 skill points, and wounds carry over.
 
+**Checked against the game's own fight code** (`group.mjs`, `group.txt`): 45 points are too few for open ground and too many for a doorway.
+
+| Smaller side wins, equal skill | 1 v 2 | 2 v 3 | 3 v 4 |
+|---|---|---|---|
+| Game, open ground | 0% | 0 to 0.5% | 0.5 to 1.5% |
+| Game, one at a time, new breath for the winner | 10 to 13% | 18 to 20% | 20 to 25% |
+| This model with 45 points | 3% | 10% | 14% |
+
+It hardly matters for raids: with 18 points (doorway) or 200 (open ground) one guard still brings a pair without an alarm from 82 to 83% down to 22 to 25%, and a team of four from 80% to 30 to 36%. A guard mainly wins time: noticing, throwing stones, slowing the ram. The best split of each team was not computed again.
+
 Run: `node equilibrium.mjs 4 bell`, `node sim.mjs 6`, `node abuse.mjs`, `node walls.mjs`, `node check.mjs`, `node --test test.mjs`.

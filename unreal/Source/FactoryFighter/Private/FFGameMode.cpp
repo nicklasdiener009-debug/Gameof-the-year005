@@ -69,14 +69,33 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Show(Hands->Shown());
 	}
 
-	const FFFLooking& Looking = Player.HowLooking();
-	FFFMenusSettings Settings;
-	Settings.View = Looking.View;
-	Settings.Mouse = Looking.Mouse;
-	Settings.Camera = Looking.Camera;
-	Settings.UpsideDown = Looking.bUpsideDown;
-	Settings.Keys = FFKeys::Labels();
-	Menus.SetSettings(Settings);
+	const auto ShowSettings = [&Menus, &Player]
+	{
+		const FFFLooking& Looking = Player.HowLooking();
+		FFFMenusSettings Settings;
+		Settings.View = Looking.View;
+		Settings.Mouse = Looking.Mouse;
+		Settings.Camera = Looking.Camera;
+		Settings.UpsideDown = Looking.bUpsideDown;
+		Settings.Keys = FFKeys::Labels();
+		for (const FFFAction& Action : FFKeys::All())
+		{
+			Settings.Changeable.Add(Action.Name, Action.Key);
+		}
+		Settings.Taken = FFKeys::Fixed();
+		Menus.SetSettings(Settings);
+	};
+	ShowSettings();
+	Menus.OnKeys.AddWeakLambda(&Player, [ShowSettings](const FFFChangedKeys& Changed)
+	{
+		FFKeys::Change(Changed);
+		ShowSettings();
+	});
+	Menus.OnUsualKeys.AddWeakLambda(&Player, [ShowSettings]
+	{
+		FFKeys::Reset();
+		ShowSettings();
+	});
 	Menus.OnSettings.AddWeakLambda(&Player, [&Player](const FFFMenusSettings& New)
 	{
 		FFFLooking Now = Player.HowLooking();
@@ -86,8 +105,8 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Now.bUpsideDown = New.UpsideDown.Get(Now.bUpsideDown);
 		Player.SetLooking(Now);
 	});
-	Menus.OnLeave.AddWeakLambda(&Player, [&Player]
-	{
-		UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false);
-	});
+	const auto Quit = [&Player] { UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false); };
+	Menus.OnLeave.AddWeakLambda(&Player, Quit);
+	// Until there is a level for the main menu.
+	Menus.OnHome.AddWeakLambda(&Player, Quit);
 }
