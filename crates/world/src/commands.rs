@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// How far hands reach (starting value).
-const HAND_REACH_MM: u64 = 6000;
+pub(crate) const HAND_REACH_MM: u64 = 6000;
 /// How far away something can be put up or taken down (starting value).
-const BUILD_REACH_MM: u64 = 25_000;
+pub(crate) const BUILD_REACH_MM: u64 = 25_000;
 /// Between two items on a belt (starting value).
 const ITEM_SPACING_MM: u64 = 600;
 /// An extractor stands at most this far above or below its deposit. Less than the height
@@ -30,10 +30,10 @@ const DELIVERY_PCT: u16 = 100;
 
 /// The player who gave the command.
 #[derive(Clone, Copy)]
-struct Who {
-    id: PlayerId,
-    team: TeamId,
-    pos: Pos,
+pub(crate) struct Who {
+    pub id: PlayerId,
+    pub team: TeamId,
+    pub pos: Pos,
 }
 
 impl World {
@@ -159,6 +159,10 @@ impl World {
             | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Mount { entity } => self.mount(who, entity),
+            PlayerCommand::Dismount {} => self.dismount(who),
+            PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
+            PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
         }?;
         self.players.stop_mining(id);
         Ok(())
@@ -183,6 +187,7 @@ impl World {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
             BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
             BuildKind::Structure { id } => (content.structure(id).map(|s| s.size), team.may_build_structure(id)),
+            BuildKind::Vehicle { id } => return self.place_mount(who, id, pos, turn),
         };
         let size = size.ok_or(Refusal::NoSuchThing {})?;
         let space = Box3::standing(pos, size, turn);
@@ -196,7 +201,8 @@ impl World {
         if !matches!(kind, BuildKind::Structure { .. }) {
             self.may_claim(who.team, site)?;
         }
-        let bodies: Vec<Box3> = self.bodies().map(|(_, p)| body(p.pos)).collect();
+        let people = self.bodies().map(|(_, p)| body(p.pos));
+        let bodies: Vec<Box3> = people.chain(self.animals.in_the_way(who.team)).collect();
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
@@ -214,7 +220,7 @@ impl World {
                 Some(SiteChange::AddMachine { entity, kind: id, deposit })
             }
             BuildKind::Junction { id } => Some(SiteChange::AddJunction { entity, kind: id }),
-            BuildKind::Structure { .. } => None,
+            BuildKind::Structure { .. } | BuildKind::Vehicle { .. } => None,
         };
         if let Some(change) = &change {
             self.factory.check(&content, site, change)?;
@@ -226,6 +232,7 @@ impl World {
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
+        self.animals.make_way(&(&*self.map, &self.building));
         if let Some(change) = change {
             self.change(site, change);
         }
@@ -294,6 +301,7 @@ impl World {
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
+        self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())
@@ -302,8 +310,20 @@ impl World {
     /// Takes something down together with the lines that hang on it. Everything inside and
     /// the full cost must fit into the bag.
     fn remove(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.remove_mount(who, entity);
+        }
+        if self.carts.get(entity).is_some() {
+            return self.remove_cart(who, entity);
+        }
+        if self.carts.route(entity).is_some() {
+            return self.remove_route(who, entity);
+        }
         let content = Arc::clone(&self.content);
         let site = self.own(who, entity, BUILD_REACH_MM)?;
+        if self.carts.stops_at(entity) {
+            return Err(Refusal::Busy {}); // a route goes there
+        }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
         let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
@@ -347,6 +367,12 @@ impl World {
     }
 
     fn take(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.unload(who, entity, stack);
+        }
+        if self.carts.get(entity).is_some() {
+            return self.unload_cart(who, entity, stack);
+        }
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
@@ -359,6 +385,9 @@ impl World {
     }
 
     fn put(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.load(who, entity, stack);
+        }
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let change = SiteChange::Put { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
@@ -383,12 +412,11 @@ impl World {
         self.set_bag(who, bag);
         self.count(|b| &mut b.delivered, &items);
         let event = match done {
-            None => return Ok(()),
+            // Clocks and lessons get their own commands and events; nothing here reaches them.
+            None | Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
             Some(Done::Unlocked(unlock)) => Event::Unlocked { unlock },
             Some(Done::StageReached(stage)) => Event::StageReached { stage },
             Some(Done::Finished) => Event::Finished {},
-            // Lessons and guild clocks have no command yet, so no goal here leads to them.
-            Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
         };
         self.events.push((Audience::Team { team: who.team }, event));
         Ok(())
@@ -446,19 +474,23 @@ impl World {
     }
 
     /// The id for something new, and the one after it.
-    fn new_entity(&self) -> Result<(EntityId, u32), Refusal> {
+    pub(crate) fn new_entity(&self) -> Result<(EntityId, u32), Refusal> {
         let next = self.next_entity.checked_add(1).ok_or(Refusal::NoRoom {})?;
         Ok((EntityId(self.next_entity), next))
     }
 
     /// The player's bag as it would be after `change`.
-    fn bag_with(&self, who: Who, change: impl FnOnce(&mut Bag) -> Result<(), Refusal>) -> Result<Bag, Refusal> {
+    pub(crate) fn bag_with(
+        &self,
+        who: Who,
+        change: impl FnOnce(&mut Bag) -> Result<(), Refusal>,
+    ) -> Result<Bag, Refusal> {
         let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
         change(&mut bag)?;
         Ok(bag)
     }
 
-    fn set_bag(&mut self, who: Who, new: Bag) {
+    pub(crate) fn set_bag(&mut self, who: Who, new: Bag) {
         if let Some(bag) = self.players.bag_mut(who.id) {
             *bag = new;
         }
@@ -466,13 +498,13 @@ impl World {
 
     /// Changes a factory. The caller has checked that this succeeds; only a forged save,
     /// in which buildings and factory don't fit together, could make it fail.
-    fn change(&mut self, site: SiteId, change: SiteChange) {
+    pub(crate) fn change(&mut self, site: SiteId, change: SiteChange) {
         if self.factory.change(&self.content, site, &change).is_ok() {
             self.changes.push((site, self.tick(), change));
         }
     }
 
-    fn got(&mut self, who: Who, items: &[Stack]) {
+    pub(crate) fn got(&mut self, who: Who, items: &[Stack]) {
         let mut sum = BTreeMap::<ItemId, u32>::new();
         for s in items {
             let all = sum.entry(s.item).or_default();

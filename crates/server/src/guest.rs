@@ -1,13 +1,15 @@
 //! One connection: what it may send, what it may see, and what it has been told already.
 
 use crate::game::{Game, KEPT_ANSWERS};
-use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_animals::Gait;
+use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Built;
+use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, Delivery, MoveInbox, Moving, Numbered, Offer, OwnBody, Placed, ServerMessage, Shape,
-    TeamNews,
+    Answer, Answered, Body, CartSeen, CartTrip, Delivery, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
+    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -25,6 +27,8 @@ const FIRST_LOOKS: u32 = 4;
 /// Commands a second, and how many may come at once.
 const COMMANDS_PER_SECOND: u64 = 40;
 const MOST_AT_ONCE: u64 = 40;
+/// Kilometres of road are looked at for a route, so there may be 4 of them a second.
+const ROUTE_COUNTS_AS: u64 = 10;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// A command waits so long for the movement that came before it: movements get lost.
@@ -32,6 +36,13 @@ const WAIT_FOR_MOVE_STEPS: u64 = STEPS_PER_SECOND / 2;
 /// Ticks between two parts of a snapshot, so that other messages get in between. About
 /// 330 kB a second, and less on a line that is slower.
 const PART_EVERY_TICKS: u64 = 2;
+/// From so near one sees what is in the luggage of a stranger's horse that lies there. A
+/// little more than hands reach.
+const LOOK_INTO_MM: u64 = 10_000;
+/// Where a horse stands is told again so often although nothing changed.
+const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
+/// Strangers learn this much of a cart's way, twice.
+const GLIMPSE_TICKS: u64 = 3 * TICKS_PER_SECOND;
 /// A site is sent anew at most this often.
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
 
@@ -40,6 +51,12 @@ struct Mirrored {
     /// Parts of the snapshot that still have to go out.
     parts: VecDeque<ServerMessage>,
     since: u64,
+}
+
+/// What this client knows of a horse or hand cart.
+struct Told {
+    place: MountPlace,
+    luggage: Option<Vec<(ItemId, u32)>>,
 }
 
 impl Mirrored {
@@ -121,6 +138,11 @@ pub struct Guest {
     own: BTreeMap<SiteId, u32>,
     /// From where it looked around the last time. `seen` is always what can be seen from there.
     looked: Option<Pos>,
+    /// The own team's cart yards. All of them are known, however far, because routes go far.
+    yards: BTreeSet<EntityId>,
+    mounts: BTreeMap<EntityId, Told>,
+    carts: BTreeMap<EntityId, CartSeen>,
+    routes: BTreeMap<EntityId, Vec<RouteStop>>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
@@ -169,6 +191,10 @@ impl Guest {
             seen: BTreeMap::new(),
             own: BTreeMap::new(),
             looked: None,
+            yards: BTreeSet::new(),
+            mounts: BTreeMap::new(),
+            carts: BTreeMap::new(),
+            routes: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
@@ -207,10 +233,14 @@ impl Guest {
     /// The next command that may be carried out in this step. `walked`: the number of the
     /// last movement that is inside the body already.
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
-        self.allowance.checked_sub(STEPS_PER_SECOND)?;
+        let counts = match self.waiting.front()?.1.command {
+            PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            _ => 1,
+        };
+        let allowance = self.allowance.checked_sub(counts * STEPS_PER_SECOND)?;
         let ready = |c: &mut (u64, Numbered)| c.1.after <= walked || step >= c.0 + WAIT_FOR_MOVE_STEPS;
         let (_, next) = self.waiting.pop_front_if(ready)?;
-        self.allowance -= STEPS_PER_SECOND;
+        self.allowance = allowance;
         Some((next.number, next.command))
     }
 
@@ -257,11 +287,13 @@ impl Guest {
         out.extend(ServerMessage::events(events.map(|(_, e)| e.clone()).collect()));
         let turn = (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS);
         out.extend(self.look(game, me, news, turn));
-        self.mirror(game, news, tick, room, &mut out);
+        self.mirror(game, me, news, tick, room, &mut out);
         if self.bag.as_deref() != Some(me.bag.slots()) {
             self.bag = Some(me.bag.slots().to_vec());
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
+        self.look_at_mounts(game, me, tick, &mut out);
+        self.look_at_carts(game, me, tick, &mut out);
         out.extend(self.bodies(game, me));
         out
     }
@@ -274,6 +306,10 @@ impl Guest {
             World {} => true,
             Place { pos } => {
                 let by = match event {
+                    Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
+                        let team = game.world.animals().get(*entity).map(|m| m.team);
+                        return self.sees(me, team.unwrap_or(TeamId(u16::MAX)), *pos, 0);
+                    }
                     Event::Placed { by, .. } | Event::Removed { by, .. } => game.world.players().get(*by),
                     _ => None,
                 };
@@ -298,6 +334,10 @@ impl Guest {
         } else if news.first_looks < FIRST_LOOKS {
             news.first_looks += 1;
             self.look_from(game, me.pos, &mut placed, &mut removed);
+            let team = self.team;
+            for (entity, _) in game.world.building().all().filter(|(_, b)| is_yard(game, b, team)) {
+                self.check(game, me.pos, entity, &mut placed, &mut removed);
+            }
         }
         // What a line hangs on is older than the line and comes first.
         placed.sort_unstable_by_key(|p| p.entity);
@@ -340,12 +380,16 @@ impl Guest {
         let building = game.world.building();
         let built = building.get(entity);
         let known = self.seen.contains_key(&entity);
+        let yard = built.is_some_and(|b| is_yard(game, b, self.team));
         let reach = |b: &Built| sight(b.team == self.team) + if known { MARGIN_MM } else { 0 };
         let distance = building.distance(game.world.content(), entity, from);
-        let visible = built.filter(|b| distance.is_some_and(|d| d <= reach(b)));
+        let visible = built.filter(|b| yard || distance.is_some_and(|d| d <= reach(b)));
         match visible {
             Some(b) if !known => {
-                let own = (b.team == self.team && has_factory_part(&b.shape)).then_some(b.site);
+                let own = (!yard && b.team == self.team && has_factory_part(&b.shape)).then_some(b.site);
+                if yard {
+                    self.yards.insert(entity);
+                }
                 if let Some(site) = own {
                     *self.own.entry(site).or_default() += 1;
                 }
@@ -353,6 +397,7 @@ impl Guest {
                 placed.push(shown(entity, b));
             }
             None if known => {
+                self.yards.remove(&entity);
                 if let Some(site) = self.seen.remove(&entity).flatten() {
                     if let Some(n) = self.own.get_mut(&site) {
                         *n -= 1;
@@ -367,8 +412,23 @@ impl Guest {
 
     /// Sites of the own team where this client sees something that belongs to the factory.
     /// The state of a site shows what is in every chest, so nobody else may ever get it.
-    fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, room: bool, out: &mut Vec<ServerMessage>) {
-        let mut wanted: BTreeSet<SiteId> = self.own.keys().copied().collect();
+    fn mirror(
+        &mut self,
+        game: &Game,
+        me: &Player,
+        news: &mut News,
+        tick: u64,
+        room: bool,
+        out: &mut Vec<ServerMessage>,
+    ) {
+        let building = game.world.building();
+        // A yard far away is known, but nobody looks into it.
+        let near = |e: &&EntityId| {
+            let far = building.distance(game.world.content(), **e, me.pos);
+            far.is_some_and(|d| d <= OWN_SIGHT_MM + MARGIN_MM)
+        };
+        let yards = self.yards.iter().filter(near).filter_map(|e| building.get(*e)).map(|b| b.site);
+        let mut wanted: BTreeSet<SiteId> = self.own.keys().copied().chain(yards).collect();
         wanted.retain(|s| game.world.owner(*s) == Some(self.team));
         for site in self.sites.keys().filter(|s| !wanted.contains(s)) {
             out.push(ServerMessage::SiteLeft { site: *site });
@@ -394,6 +454,91 @@ impl Guest {
         }
     }
 
+    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
+    fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
+        let world = &game.world;
+        let (mut new, mut places) = (Vec::new(), Vec::new());
+        let mut before = std::mem::take(&mut self.mounts);
+        for (entity, m) in world.animals().all() {
+            let old = before.remove(&entity);
+            if !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let near = m.team == self.team || ff_animals::body(m.pos).distance(me.pos) <= LOOK_INTO_MM;
+            let open = near && world.animals().may_open(entity, self.team).is_ok();
+            let place = MountPlace {
+                entity,
+                pos: m.pos,
+                heading: m.gait.heading,
+                speed: m.gait.mm_per_s().clamp(i16::MIN.into(), i16::MAX.into()) as i16,
+                rider: m.rider,
+                rider_away: m.rider.and_then(|p| world.players().get(p)).is_some_and(|p| !p.here),
+                health_pct: world.animals().health_pct(world.content(), entity),
+                down: m.down > 0,
+            };
+            let told = Told { place, luggage: open.then(|| m.luggage.items().collect()) };
+            let again = (tick + u64::from(entity.0)).is_multiple_of(PLACE_AGAIN_TICKS);
+            let state = |t: &Told| (t.place.rider, t.place.rider_away, t.place.down);
+            if old.as_ref().is_none_or(|o| o.luggage != told.luggage || state(o) != state(&told)) {
+                new.push(Mount { kind: m.kind, team: m.team, place, luggage: told.luggage.clone() });
+            } else if again || old.is_some_and(|o| o.place != place) {
+                places.push(place);
+            }
+            self.mounts.insert(entity, told);
+        }
+        out.extend(ServerMessage::mounts(world.step(), new, before.into_keys().collect()));
+        out.extend(ServerMessage::rides(world.step(), places));
+    }
+
+    /// Horse carts on routes. A cart on the road is told once, with the whole trip; others
+    /// than its team get only the next few seconds of it, as long as they see it.
+    fn look_at_carts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
+        let carts = game.world.carts();
+        let mut before = std::mem::take(&mut self.routes);
+        let mut new = Vec::new();
+        for (entity, route) in carts.routes().filter(|(_, r)| r.team == self.team) {
+            let old = before.remove(&entity).filter(|old| *old == route.stops);
+            if old.is_none() {
+                new.push(RouteSeen { entity, stops: route.stops.clone() });
+            }
+            self.routes.insert(entity, old.unwrap_or_else(|| route.stops.clone()));
+        }
+        out.extend(ServerMessage::routes(new, before.into_keys().collect()));
+
+        let mut before = std::mem::take(&mut self.carts);
+        let mut new = Vec::new();
+        for (entity, cart) in carts.all() {
+            let Some(team) = carts.route(cart.route).map(|r| r.team) else { continue };
+            let own = team == self.team;
+            let old = before.remove(&entity);
+            let more = if old.is_some() { MARGIN_MM } else { 0 };
+            if !own && !self.sees(me, team, carts.place(cart, tick, &**game.world.map()), more) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            // Players see a moment ago, so a glimpse begins before now.
+            let begin = (tick - tick % GLIMPSE_TICKS).saturating_sub(GLIMPSE_TICKS);
+            let seen = CartSeen {
+                entity,
+                kind: cart.kind,
+                team,
+                way: if own { carts.way(cart, 0, u64::MAX) } else { carts.way(cart, begin, begin + 3 * GLIMPSE_TICKS) },
+                waits: own && carts.waits(cart),
+                trip: own.then(|| CartTrip {
+                    route: cart.route,
+                    stop: cart.stop,
+                    luggage: cart.luggage.items().collect(),
+                }),
+            };
+            if old.as_ref() != Some(&seen) {
+                new.push(seen.clone());
+            }
+            self.carts.insert(entity, seen);
+        }
+        out.extend(ServerMessage::carts(new, before.into_keys().collect()));
+    }
+
     fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -411,9 +556,23 @@ impl Guest {
             Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving }
         };
         let m = players.motion(self.player).unwrap_or_default();
-        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up };
+        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
         ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
     }
+}
+
+fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
+    let animals = game.world.animals();
+    let entity = animals.held_by(player)?;
+    let mount = animals.get(entity)?;
+    let Gait { heading, speed, x, y, z, up } = mount.gait;
+    Some(Ride { entity, kind: mount.kind, heading, speed, rest: (x, y, z), up })
+}
+
+fn is_yard(game: &Game, built: &Built, team: TeamId) -> bool {
+    let yard = game.world.content().find_machine(ff_animals::carts::YARD);
+    matches!(built.shape, ff_building::Shape::Block { kind: BuildKind::Machine { id }, .. }
+        if built.team == team && Some(id) == yard)
 }
 
 fn shown(entity: EntityId, built: &Built) -> Placed {
@@ -442,9 +601,10 @@ mod tests {
         let kinds = [
             BuildKind::Machine { id: c.find_machine("chest").unwrap() },
             BuildKind::Structure { id: c.find_structure("timber_wall").unwrap() },
+            BuildKind::Machine { id: c.find_machine(ff_animals::carts::YARD).unwrap() },
         ];
         let c = Arc::new(c);
-        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
         for (name, team) in [("Ada", 0), ("Eve", 1)] {
             game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token: [0; 32], run: 1, code: None })
                 .unwrap();
@@ -463,7 +623,7 @@ mod tests {
                 let (x, z) = (pos.x + near(20_000), pos.z + near(20_000));
                 let command = match near(20) {
                     0..4 => {
-                        let kind = kinds[(near(9) & 1) as usize].clone();
+                        let kind = kinds[near(9).rem_euclid(3) as usize].clone();
                         let pos = Pos::new(x, game.world.map().height(x, z) + 300, z);
                         PlayerCommand::Place { kind, pos, turn: Default::default() }
                     }
@@ -504,9 +664,13 @@ mod tests {
             for (entity, b) in building.all() {
                 let far = building.distance(&c, entity, from).unwrap();
                 let sight = sight(b.team == TeamId(0));
+                // The own team's cart yards are known however far they are.
+                let yard = is_yard(&game, b, TeamId(0));
+                assert_eq!(guest.yards.contains(&entity), yard);
+                assert!(!yard || told.contains(&entity), "{entity:?} is missing, a yard");
                 assert!(far > sight || told.contains(&entity), "{entity:?} is missing, {far} mm away");
-                assert!(far <= sight + MARGIN_MM || !told.contains(&entity), "{entity:?} stays, {far} mm away");
-                if told.contains(&entity) && b.team == TeamId(0) && has_factory_part(&b.shape) {
+                assert!(yard || far <= sight + MARGIN_MM || !told.contains(&entity), "{entity:?} stays, {far} mm away");
+                if !yard && told.contains(&entity) && b.team == TeamId(0) && has_factory_part(&b.shape) {
                     *own.entry(b.site).or_insert(0) += 1;
                 }
                 looks += 1;

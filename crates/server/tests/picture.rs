@@ -155,7 +155,12 @@ fn what_comes_into_sight_shows_in_time() {
 fn an_engine_in_c_plays_here() {
     let mut s = Stage::new("c", REAL);
     let ada = s.join("Ada", 0);
+    s.pace = FAST;
+    let x = s.players[ada].client.me().pos.x;
+    new_cart(&mut s, ada);
+    go(&mut s, ada, x);
     s.conjure(ada, &["plank", "peg", "nail", "rope", "iron_bar", "timber_beam"]);
+    s.pace = REAL;
     s.players.clear();
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../client-core/tests/c/try.c");
     let libraries = std::env::current_exe().unwrap().parent().unwrap().display().to_string();
@@ -175,7 +180,8 @@ fn an_engine_in_c_plays_here() {
         s.frame();
         if let Some(done) = child.try_wait().unwrap() {
             assert!(done.success());
-            assert_eq!(s.server().game().world.building().all().count(), 3);
+            assert_eq!(s.server().game().world.building().all().count(), 2 + 3);
+            assert_eq!(s.server().game().world.carts().routes().count(), 2);
             return;
         }
     }

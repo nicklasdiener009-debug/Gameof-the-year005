@@ -27,7 +27,7 @@ fn row() -> (Game, PlayerId) {
     pack.sites = (0..8).map(site).collect();
     pack.starts = vec![0, 1, 7];
     let map = Map::new(&c, pack).unwrap();
-    let mut w = World::new(Arc::new(c), Arc::new(map), 1);
+    let mut w = World::new(Arc::new(c), Arc::new(map), 1).unwrap();
     w.apply(&started(1)).unwrap();
     let [ada, eve] = [("Ada", 0), ("Eve", 1)].map(|(name, team)| w.apply(&join(name, team)).unwrap().unwrap());
     let mut g = Game { w, me: eve };

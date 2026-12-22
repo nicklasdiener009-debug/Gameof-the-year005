@@ -118,6 +118,7 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         BuildKind::Structure { id } => {
             content.structure(*id).map(|s| (s.size, &s.build_cost, [].as_slice())).ok_or(unknown)
         }
+        BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
             use TransportKind::{Gearbox, Merger, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;

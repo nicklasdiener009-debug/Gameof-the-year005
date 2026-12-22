@@ -72,7 +72,7 @@ MACH = {
 "great_cistern": ("Great Cistern",3,"storage",(1400,1200,1400),0,0,1,0,1,"20 lead_sheet, 10 steel_frame, 20 brick_panel",G(tank_l=30000)),
 "weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
 "market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
-"cart_stop": ("Cart Yard",2,"special",(1100,600,1700),10000,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",{}),
+"cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
 "rail_station": ("Rail Yard",3,"special",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",{}),
 "river_dock": ("River Dock",4,"special",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",{}),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
@@ -173,7 +173,7 @@ tr("pump_1","Bellows Pump",2,"pump","2 bellows, 4 copper_foil",litres_per_min=30
 tr("pump_2","Piston Lift Pump",3,"pump","2 piston_pump, 4 lead_sheet",litres_per_min=6000,power_w=8000,lift_cm=4000)
 for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg","2 cog_wheel, 1 iron_axle"),("Steel Driveshaft",2,2000000,"1 steel_shaft","4 gear_pair, 2 bronze_bearing"),("Line Driveshaft",4,20000000,"1 crucible_steel, 1 bronze_bearing","4 gearbox, 4 crucible_steel")],1):
     tr(f"shaft_{n}",nm,st,"shaft",cost,max_power_w=w,cost_per_cm=400); tr(f"gearbox_{n}",nm.replace("Driveshaft","Shaft Coupling"),st,"gearbox",gc,max_power_w=w)
-tr("cargo_rope","Hand Cart",1,"cart","10 plank, 4 peg, 2 iron_strap",speed_cm_per_s=400,slots=24,note="Pushed by a player. A chest on wheels.")
+tr("cargo_rope","Hand Cart",1,"hand_cart","10 plank, 4 peg, 2 iron_strap",speed_cm_per_s=400,slots=24,note="Pushed by a player. A chest on wheels.")
 tr("riding_horse","Riding Horse",1,"mount","4 linen_cloth, 8 rope, 2 iron_strap, 10 fodder",speed_cm_per_s=1400,slots=12,note="One player rides it, and this is its gallop. The places are its saddlebags. Riding costs no fodder.")
 tr("cart","Horse Cart",2,"cart","1 goods_cart, 10 rope",speed_cm_per_s=800,slots=40)
 tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",speed_cm_per_s=1800,slots=44,tank_l=16000,note="Per wagon.")
@@ -319,6 +319,8 @@ for l in (H/"guild_clocks.txt").read_text().splitlines():
     clocks.append({"id":i,"name":name,"region":region,"stage":SID[g["stage"]-1],"at_m":[int(v) for v in at.split()],"reach_m":g["reach_m"],"strength_pct":g["strength_pct"],"goods":[{"item":k,"amount":n} for n,k in goods]})
 balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percent_of_goods","min":0,"max":100,"note":"What a team pays again to give a mended guild clock another bonus."}]
 
+strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","fights","players","raids"}
+if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no source: this script would delete it. Put it into source/ and name it below.")
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
     p=OUT/kind/(name+".json"); p.parent.mkdir(parents=True,exist_ok=True)
@@ -334,8 +336,6 @@ for kind,l in (("items",list(items.values())),("recipes",recipes),("machines",ma
 # The colours of weapons. What they do to a fight is small on purpose: one colour higher wins 56 to 59%, royal against worn 69%.
 for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("forged","Forged","#4f9a4a",104,97),("fine","Fine","#3a7bd5",108,94),("masterwork","Masterwork","#8b4fc4",112,91),("royal","Royal","#e0a526",116,88)),1):
     rarities.append({"id":i,"name":nm,"order":n,"color":col})
-    balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
-              {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
-put("balance","raids",json.loads((H/"raids.json").read_text()))
+for one in ("animals","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

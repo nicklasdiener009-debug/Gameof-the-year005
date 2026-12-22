@@ -1,14 +1,19 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
-//! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `sites.rs` whose
-//! site is whose, `state.rs` how a world is written and read, and the proof that no item appears or vanishes.
+//! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
+//! site is whose, `state.rs` how a world is written and read, and the proof that no item
+//! appears or vanishes.
 
+mod carts;
 mod commands;
+mod mounts;
 mod sites;
 mod state;
 
 pub use state::{Balance, SITE};
 
+use ff_animals::{Animals, Carts};
 use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
@@ -37,6 +42,8 @@ pub struct World {
     players: Players,
     building: Building,
     factory: Factory,
+    animals: Animals,
+    carts: Carts,
     sites: Sites,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
@@ -48,10 +55,13 @@ pub struct World {
 }
 
 impl World {
-    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Self {
+    /// Refused only for content in which a number is missing.
+    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, LoadError> {
+        let animals = Animals::new(ff_animals::Rules::new(&content)?);
+        let carts = Carts::new(&content)?;
         let factory = Factory::new(&content, map.sites());
         let sites = Sites::new(&map);
-        Self {
+        Ok(Self {
             content,
             map,
             seed,
@@ -62,19 +72,22 @@ impl World {
             players: Players::new(),
             building: Building::new(),
             factory,
+            animals,
+            carts,
             sites,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
             changes: vec![],
-        }
+        })
     }
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        let carried = self.ride();
         // Trees and rocks belong to the land.
         let solids = (&*self.map, &self.building);
-        for done in self.players.step(&self.content, &*self.map, &solids) {
+        for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
@@ -89,11 +102,19 @@ impl World {
                 }
             }
         }
+        if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
+            self.drive();
+        }
         self.step += 1;
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         self.left.retain(|player, left| {
             let keep = self.step < *left + stays;
             if !keep {
+                // Who is gone for long no longer keeps a horse from the others.
+                let solids = (&*self.map, &self.building);
+                if let Ok(pos) = self.animals.dismount(*player, &*self.map, &solids) {
+                    self.players.put(*player, pos);
+                }
                 self.players.put_away(*player);
             }
             keep
@@ -138,6 +159,12 @@ impl World {
     }
     pub fn players(&self) -> &Players {
         &self.players
+    }
+    pub fn animals(&self) -> &Animals {
+        &self.animals
+    }
+    pub fn carts(&self) -> &Carts {
+        &self.carts
     }
     /// The players whose bodies stand in the world: those who are here, and for a while
     /// those who have left. After that a body is put away. Nobody sees it or bumps into

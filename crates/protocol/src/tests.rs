@@ -1,6 +1,6 @@
 use super::*;
 use ff_api::*;
-use ff_base::{Bad, Pos, Rng, StateHash};
+use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
 
 fn step(number: u32) -> Move {
@@ -70,7 +70,19 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     welcome.extend([7; 16]);
     welcome.extend(b"\x08JBAAAAAA");
     let answered = |number, answer| Answered { number, step: 300, answer };
-    let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1 };
+    let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1, ride: None };
+    let place = MountPlace {
+        entity: EntityId(200),
+        pos: Pos::new(1, -1, 2),
+        heading: 300,
+        speed: -1,
+        rider: Some(PlayerId(4)),
+        rider_away: true,
+        health_pct: 90,
+        down: false,
+    };
+    let mount = Mount { kind: TransportId(3), team: TeamId(1), place, luggage: Some(vec![(ItemId(3), 50)]) };
+    let place_bytes = vec![200, 1, 2, 1, 4, 172, 2, 1, 1, 4, 1, 90, 0];
     let body = Body {
         player: PlayerId(4),
         team: TeamId(1),
@@ -123,7 +135,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Bodies { step: 300, your_move: 9, you, list: vec![body] },
             Lossy,
-            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 1, 4, 1, 2, 1, 4, 172, 2, 5],
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 5],
         ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
@@ -143,6 +155,38 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11],
+        ),
+        (
+            Mounts { step: 300, list: vec![mount], gone: vec![EntityId(6)] },
+            Reliable,
+            [&[20, 172, 2, 1, 3, 1][..], &place_bytes, &[1, 1, 3, 50, 1, 6]].concat(),
+        ),
+        (Rides { step: 300, list: vec![place] }, Lossy, [&[21, 172, 2, 1][..], &place_bytes].concat()),
+        (
+            Carts {
+                list: vec![CartSeen {
+                    entity: EntityId(200),
+                    kind: TransportId(3),
+                    team: TeamId(1),
+                    way: vec![(300, Pos::new(1, -1, 2)), (301, Pos::new(0, 0, 0))],
+                    waits: true,
+                    trip: Some(CartTrip { route: EntityId(7), stop: 1, luggage: vec![(ItemId(3), 50)] }),
+                }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 3, 50, 1, 6],
+        ),
+        (
+            Routes {
+                list: vec![RouteSeen {
+                    entity: EntityId(7),
+                    stops: vec![RouteStop { yard: EntityId(5), load: true, only: None, via: vec![Pos::new(1, -1, 2)] }],
+                }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
         ),
     ]
 }
@@ -164,6 +208,14 @@ fn golden_messages() {
     for kind in ClientMessage::KINDS.iter().chain(ServerMessage::KINDS) {
         assert!(kind.channel == Channel::Reliable || kind.largest <= LARGEST_LOSSY, "{}", kind.name);
     }
+}
+
+#[test]
+fn golden_ride() {
+    let ride = Ride { entity: EntityId(200), kind: TransportId(3), heading: 300, speed: -1, rest: (1, 2, 3), up: -2 };
+    let bytes = [200, 1, 3, 172, 2, 1, 1, 2, 3, 3];
+    assert_eq!(ride.to_bytes(), bytes);
+    assert_eq!(Ride::from_bytes(&bytes), Ok(ride));
 }
 
 #[test]
@@ -357,7 +409,16 @@ fn long_lists_are_split() {
         })
         .collect();
     let mut back = Vec::new();
-    let you = OwnBody { pos: far, rest: (u16::MAX, u16::MAX, u16::MAX), up: i32::MIN };
+    let you = OwnBody { pos: far, rest: (u16::MAX, u16::MAX, u16::MAX), up: i32::MIN, ride: None };
+    let ride = Ride {
+        entity: EntityId(u32::MAX),
+        kind: TransportId(u16::MAX),
+        heading: u16::MAX,
+        speed: i32::MIN,
+        rest: you.rest,
+        up: i32::MIN,
+    };
+    let you = OwnBody { ride: Some(ride), ..you };
     assert_eq!(ServerMessage::bodies(1, 1, you, vec![]).count(), 1);
     for message in ServerMessage::bodies(u64::MAX, u32::MAX, you, bodies.clone()) {
         let (channel, bytes) = message.encode().unwrap();
@@ -365,6 +426,60 @@ fn long_lists_are_split() {
         back.extend(list);
     }
     assert_eq!(back, bodies);
+
+    let place = MountPlace {
+        entity: EntityId(u32::MAX),
+        pos: far,
+        heading: u16::MAX,
+        speed: i16::MIN,
+        rider: Some(PlayerId(u32::MAX)),
+        rider_away: true,
+        health_pct: 100,
+        down: true,
+    };
+    let luggage = Some(vec![(ItemId(u16::MAX), u32::MAX); 256]);
+    let mount = Mount { kind: TransportId(u16::MAX), team: TeamId(u16::MAX), place, luggage };
+    let gone: Vec<_> = (0..5000).map(EntityId).collect();
+    let (mut places, mut mounts, mut left) = (0, 0, 0);
+    let all = ServerMessage::rides(u64::MAX, vec![place; 300]);
+    for message in all.chain(ServerMessage::mounts(u64::MAX, vec![mount; 300], gone)) {
+        let (channel, bytes) = message.encode().unwrap();
+        match ServerMessage::decode(channel, &bytes).unwrap() {
+            ServerMessage::Rides { list, .. } => places += list.len(),
+            ServerMessage::Mounts { list, gone, .. } => (mounts, left) = (mounts + list.len(), left + gone.len()),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!((places, mounts, left), (300, 300, 5000));
+
+    // The largest carts and routes that there can be.
+    let trip = CartTrip { route: EntityId(u32::MAX), stop: 7, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
+    let cart = CartSeen {
+        entity: EntityId(u32::MAX),
+        kind: TransportId(u16::MAX),
+        team: TeamId(u16::MAX),
+        way: vec![(u64::MAX, far); 18],
+        waits: true,
+        trip: Some(trip),
+    };
+    let stop = RouteStop { yard: EntityId(u32::MAX), load: true, only: Some(ItemId(u16::MAX)), via: vec![far; 16] };
+    let route = RouteSeen { entity: EntityId(u32::MAX), stops: vec![stop; 8] };
+    let gone: Vec<_> = (0..5000).map(EntityId).collect();
+    let mut found = [0; 4];
+    let all = ServerMessage::carts(vec![cart; 300], gone.clone());
+    for message in all.chain(ServerMessage::routes(vec![route; 300], gone)) {
+        let (channel, bytes) = message.encode().unwrap();
+        match ServerMessage::decode(channel, &bytes).unwrap() {
+            ServerMessage::Carts { list, gone } => {
+                (found[0], found[1]) = (found[0] + list.len(), found[1] + gone.len())
+            }
+            ServerMessage::Routes { list, gone } => {
+                (found[2], found[3]) = (found[2] + list.len(), found[3] + gone.len())
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(found, [300, 5000, 300, 5000]);
 
     let point = PlayerCommand::PlaceLine {
         kind: TransportId(1),

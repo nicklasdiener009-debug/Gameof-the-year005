@@ -191,7 +191,8 @@ impl Copy {
             self.start_again();
         }
         // After a long pause of the game, `sure` has been brought up to date already.
-        if self.sure_tick > self.shown_tick {
+        // Until then the drawing stays where it is: news is ahead of it.
+        if self.sure_tick > self.shown_tick && self.sure_tick <= tick {
             self.start_again();
         }
         if tick.saturating_sub(self.shown_tick) > MOST_BEHIND {

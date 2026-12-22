@@ -92,8 +92,8 @@ pub struct Game {
 }
 
 impl Game {
-    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Self {
-        Self { world: World::new(content, map, seed), people: BTreeMap::new(), codes: BTreeMap::new() }
+    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, String> {
+        Ok(Self { world: World::new(content, map, seed)?, people: BTreeMap::new(), codes: BTreeMap::new() })
     }
 
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, mut sections: Vec<Section>) -> Result<Self, String> {
