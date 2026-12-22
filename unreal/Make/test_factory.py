@@ -196,6 +196,12 @@ class Baked(unittest.TestCase):
                 self.assertAlmostEqual(b["max"][0], a["max"][0] + bake.LONG - 1, places=5)
                 self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
 
+    def test_what_runs_with_a_belt_is_drawn_like_one(self):
+        kinds = {"belt": ("belt_1", "belt_2_x8", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
+                 "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
+        for kind, names in kinds.items():
+            self.assertEqual({bake.what_is(name) for name in names}, {kind})
+
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
             bake.motion({"motion": "wobble"}, (0, 0, 0, 1))

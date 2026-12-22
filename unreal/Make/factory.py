@@ -33,10 +33,6 @@ WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0, "mover": 3.0}
 meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 
 
-def what_is(name):
-    return "good" if name.startswith("item_") else "belt" if bake.LAID.match(name.removesuffix(f"_x{bake.LONG}")) else "machine"
-
-
 # ---- materials
 
 
@@ -345,7 +341,7 @@ def settle(mesh, level):
 
 def make_mesh(name, levels, surfaces, movers=()):
     """All levels as one mesh. The first becomes the mesh, the others are put into it."""
-    what = "mover" if name in movers else what_is(name)
+    what = "mover" if name in movers else bake.what_is(name)
     parts = [bring_in(levels[str(n)]["file"]) for n in range(len(levels))]
     # Before they are joined, because the far levels of a roof have other surfaces than the near one:
     # so each level brings its own materials along, however Unreal arranges the slots of the whole.
