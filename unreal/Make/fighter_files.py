@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+import court
 import stage
 import turn
 
@@ -193,3 +194,5 @@ def make(source, target):
     shutil.copyfile(source / "longsword.glb", target / "longsword.glb")
     for picture in sorted((source / "tex").glob("*.png")):
         shutil.copyfile(picture, target / picture.name)
+    if (source / "court").exists():
+        court.make(source / "court", target)

@@ -95,16 +95,7 @@ bool AFFFighters::Build()
 		AddInstanceComponent(Part);
 	};
 
-	UStaticMeshComponent* Floor = NewObject<UStaticMeshComponent>(this);
-	Floor->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-	Floor->SetRelativeScale3D(FVector(120.0, 120.0, 1.0));
-	Floor->SetRelativeLocation(FVector(0.0, 0.0, -50.0));
-	Floor->SetCollisionProfileName(TEXT("BlockAll"));
-	if (UMaterialInterface* Ground = Asset<UMaterialInterface>(TEXT("M_Ground")))
-	{
-		Floor->SetMaterial(0, Ground);
-	}
-	Add(Floor);
+	Court(Add);
 
 	UStaticMesh* Sword = Asset<UStaticMesh>(TEXT("longsword"));
 	for (int32 K = 0; K < 2; ++K)
@@ -157,6 +148,77 @@ bool AFFFighters::Build()
 	Camera->GetCameraComponent()->bConstrainAspectRatio = false;
 	Camera->GetCameraComponent()->SetFieldOfView(42.f);
 	return true;
+}
+
+/// The round court of Make/court.py around the middle of the fight, or a bare floor if the pack has no court.
+void AFFFighters::Court(TFunctionRef<void(USceneComponent*)> Add)
+{
+	FVector At = FVector::ZeroVector;
+	for (const auto& Step : In->Duel.Steps)
+	{
+		At += (FFFighterSpace::To(Stand(Step[0]).P) + FFFighterSpace::To(Stand(Step[1]).P)) / (2.0 * In->Duel.Steps.size());
+	}
+	At.Z = 0.0;
+	UStaticMesh* Paved = Asset<UStaticMesh>(TEXT("court_floor"));
+	UStaticMesh* Side = Asset<UStaticMesh>(TEXT("court_side"));
+
+	// What the fallen lie on is always the same flat block; with a court it isn't seen.
+	UStaticMeshComponent* Floor = NewObject<UStaticMeshComponent>(this);
+	Floor->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Floor->SetRelativeScale3D(FVector(120.0, 120.0, 1.0));
+	Floor->SetRelativeLocation(FVector(0.0, 0.0, -50.0));
+	Floor->SetCollisionProfileName(TEXT("BlockAll"));
+	if (UMaterialInterface* Ground = Asset<UMaterialInterface>(TEXT("M_Ground")))
+	{
+		Floor->SetMaterial(0, Ground);
+	}
+	Floor->SetVisibility(!Paved || !Side);
+	Add(Floor);
+	if (!Paved || !Side)
+	{
+		return;
+	}
+	const auto Put = [this, &Add](UStaticMesh* Mesh, const FVector& Where, double Yaw)
+	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+		Part->SetStaticMesh(Mesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetRelativeLocationAndRotation(Where, FRotator(0.0, Yaw, 0.0));
+		Add(Part);
+	};
+	Put(Paved, At, 0.0);
+	// The numbers of Make/court.py: twelve sides, 10.5 m from the middle, and where the flame burns before each.
+	constexpr int32 Sides = 12;
+	constexpr double Radius = 1050.0, FlameIn = 62.0, FlameUp = 262.0;
+	for (int32 K = 0; K < Sides; ++K)
+	{
+		const double Yaw = 360.0 * K / Sides;
+		const FVector Out = FRotator(0.0, Yaw, 0.0).RotateVector(FVector(0.0, -1.0, 0.0));
+		Put(Side, At + Out * Radius, Yaw);
+		UPointLightComponent* Torch = NewObject<UPointLightComponent>(this);
+		Torch->SetMobility(EComponentMobility::Movable);
+		Torch->SetIntensityUnits(ELightUnits::Candelas);
+		Torch->SetLightColor(FLinearColor(1.f, 0.50f, 0.20f));
+		Torch->SetAttenuationRadius(1300.f);
+		Torch->SetSourceRadius(8.f);
+		// Every second one is enough to give shapes their shadows.
+		Torch->SetCastShadows(K % 2 == 0);
+		Torch->SetRelativeLocation(At + Out * (Radius - FlameIn) + FVector(0.0, 0.0, FlameUp));
+		Add(Torch);
+		Torches.Add(Torch);
+	}
+	Burn(0.f);
+}
+
+/// Flames are never still.
+void AFFFighters::Burn(float Time)
+{
+	Burning += Time;
+	for (int32 K = 0; K < Torches.Num(); ++K)
+	{
+		const float Beat = FMath::Sin(Burning * 9.f + K * 2.1f) * 0.10f + FMath::Sin(Burning * 23.f + K * 4.7f) * 0.07f;
+		Torches[K]->SetIntensity(60.f * (1.f + Beat));
+	}
 }
 
 /// Goes on by so many steps of the rules, and stops at every one of them on the way.
@@ -344,6 +406,7 @@ void AFFFighters::Tick(float DeltaTime)
 	Advance(DeltaTime * Replay::Rate);
 	Draw(DeltaTime);
 	Sparks(DeltaTime);
+	Burn(DeltaTime);
 	Look(DeltaTime);
 	if (Clock >= double(In->Duel.Steps.size() - 1) - 1e-6)
 	{
