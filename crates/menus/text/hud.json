@@ -18,5 +18,12 @@
 	"hud.health": "{key}: treat wounds",
 	"notebook.title": "The Notebook",
 	"notebook.beginning": "How it began",
-	"notebook.empty": "No pages found yet."
+	"notebook.empty": "No pages found yet.",
+	"notebook.factory": "Your factory",
+	"notebook.no_machines": "No machines of yours in sight.",
+	"notebook.running": "{working} of {all} machines in sight are running",
+	"notebook.trouble": "{count} × {machine}: {state}",
+	"notebook.per_min": "A minute, now",
+	"notebook.flow": "{item}: {made} made, {used} used",
+	"notebook.flow_short": "{item}: {made} made, {used} used. Short: can make {can}, needs {want}"
 }

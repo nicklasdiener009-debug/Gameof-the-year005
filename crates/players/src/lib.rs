@@ -55,6 +55,7 @@ pub enum Done {
     /// `used` left the bag when the run began, `made` has come into it now.
     Crafted {
         player: PlayerId,
+        recipe: RecipeId,
         used: Vec<Stack>,
         made: Vec<Stack>,
     },
@@ -86,9 +87,21 @@ pub struct Players {
     next: u32,
 }
 
-/// What a player can be called.
+/// What a player can be called. So nobody looks like somebody else by a space at the end or
+/// a sign that can't be seen.
 pub fn good_name(name: &str) -> bool {
-    (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
+    (1..=LONGEST_NAME).contains(&name.chars().count())
+        && name.split(' ').all(|word| !word.is_empty())
+        && !name.chars().any(|c| c.is_control() || (c.is_whitespace() && c != ' ') || is_unseen(c))
+}
+
+/// Signs without a picture of their own: fillers, joiners, and those that turn the way of
+/// writing round.
+fn is_unseen(c: char) -> bool {
+    matches!(u32::from(c),
+        0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f
+        | 0x202a..=0x202e | 0x2060..=0x206f | 0x2800 | 0x3164 | 0xe000..=0xf8ff | 0xfe00..=0xfe0f | 0xfeff | 0xffa0
+        | 0xfff0..=0xfffb | 0x1d173..=0x1d17a | 0xe0000..=0x10ffff)
 }
 
 /// Hands can make it, and all of it fits into a bag.
@@ -140,9 +153,10 @@ impl Who {
     }
 
     /// Gives what was used and made by a run that ends in this step.
-    fn craft(&mut self, content: &Content) -> Option<(Vec<Stack>, Vec<Stack>)> {
-        let (recipe, times) = self.queue.front_mut()?;
-        let recipe = content.recipe(*recipe)?;
+    fn craft(&mut self, content: &Content) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
+        let (id, times) = self.queue.front_mut()?;
+        let id = *id;
+        let recipe = content.recipe(id)?;
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
@@ -160,7 +174,7 @@ impl Who {
         if *times == 0 {
             self.queue.pop_front();
         }
-        Some((used, made))
+        Some((id, used, made))
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -373,7 +387,7 @@ impl Players {
             }
             let mined = who.mine(content);
             done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
-            done.extend(who.craft(content).map(|(used, made)| Done::Crafted { player, used, made }));
+            done.extend(who.craft(content).map(|(recipe, used, made)| Done::Crafted { player, recipe, used, made }));
         }
         done
     }

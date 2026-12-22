@@ -26,9 +26,14 @@ namespace FFCover
 	/// The order of FfTile.ground.
 	enum Kind { Grass, Forest, Heath, Rock, Sand, Road, Bed, Marsh, Flowers, PaleRock, RedRock, Snow, Kinds };
 	/// What a plant can like, each 0 to 1.
-	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Habitats };
+	enum Habitat { Meadow, Under, Heather, Bank, InWater, Swamp, Bare, Bloom, Shore, Trodden, Used, Verge, Habitats };
 	/// The layers of the ground's material above the meadow. Damp is no layer: it darkens.
 	enum Layer { Litter, Earth, Stones, Damp, Cliff, White, Layers };
+
+	/// The team's start, see `yard` in world/shaped.json: the middle of its trodden ground in metres of the
+	/// world, how far around it things are left lying, and over how many metres that ends.
+	constexpr double StartNorth = 2028, StartEast = 1777;
+	constexpr float StartReach = 34, StartFade = 12;
 
 	struct Point
 	{
@@ -69,7 +74,7 @@ namespace FFCover
 		/// Metres: the south-west corner in the world.
 		double North, East;
 		RegionMap Where;
-		/// Places with ore, also those of its neighbours whose stain reaches it.
+		/// Places with something to dig or gather, also those of its neighbours that reach into it.
 		const FFOre::Lode* Lodes = nullptr;
 		size_t LodeCount = 0;
 	};
@@ -240,18 +245,28 @@ namespace FFCover
 				float Stones_ = std::max(From.Lies[Stones] * (.6f + .8f * Tiny), Smooth(Steep + (Tiny - .5f) * .6f, .55f, .95f) * .55f);
 				if (Covered && Above < -.05f) Stones_ = std::max(Stones_, .75f * Smooth(Tiny + Small, .5f, 1.1f));
 				const float Cliff_ = std::max(From.Lies[Cliff] * (.35f + 1.1f * Small), Smooth(Steep + (Patchy - .5f) * .45f, .72f, 1.10f));
-				float Lode = 0, Stain[3] = {1, 1, 1};
+				float Lode = 0, Bare_ = 0, Stony = 0, Wet = 0, Stain[3] = {1, 1, 1};
 				for (size_t K = 0; K < T.LodeCount; ++K)
 				{
 					const FFOre::Lode& One = T.Lodes[K];
 					const float Here = FFOre::Much(std::hypot(R * Cell - One.North, C * Cell - One.East), Patchy);
 					if (Here <= Lode) continue;
-					Lode = Here;
+					const FFOre::Skin& Skin = One.Ground;
+					Lode = Here, Bare_ = Skin.Earth, Stony = Skin.Stones, Wet = Skin.Damp;
 					// The ground's own pictures are about a fifth as light as white.
-					for (int I = 0; I < 3; ++I) Stain[I] = 1 + (std::pow(std::min(One.Colour[I] * 5, 1.9f), .75f) - 1) * One.Stain;
+					for (int I = 0; I < 3; ++I) Stain[I] = 1 + (std::pow(std::min(Skin.Colour[I] * 5, 1.9f), .75f) - 1) * Skin.Stain;
 				}
-				Earth_ = std::max(Earth_, Lode * .95f);
-				Stones_ = std::max(Stones_, Lode * (.25f + .5f * Tiny));
+				Earth_ = std::max(Earth_, Lode * Bare_);
+				Stones_ = std::max(Stones_, Lode * Stony * (.25f + .5f * Tiny));
+
+				// The trodden yard of the team's start is no one brown: wet hollows, grass coming through in the
+				// cracks, gravel, and pale dust where nothing has stood for long.
+				const float Worn = (1 - Smooth(float(std::hypot(North - StartNorth, East - StartEast)), StartReach + StartFade, StartReach + 3 * StartFade)) * Own[Road];
+				const float Mud = Worn * Smooth(Noise(North, East, 9, 61) * .65f + Noise(North, East, 4.2f, 62) * .35f, .64f, .84f);
+				const float Cracks = Worn * (1 - Mud / std::max(Worn, .001f)) * Smooth(Noise(North, East, 7, 63) * .55f + Noise(North, East, 3.1f, 64) * .45f, .48f, .76f);
+				const float Dust = Worn * Smooth(Noise(North, East, 12, 65), .55f, .85f);
+				Earth_ = std::max(Earth_ * (1 - .6f * Cracks), .9f * Mud);
+				Stones_ = std::max(Stones_, Worn * Smooth(Noise(North, East, 5, 66), .66f, .92f) * .65f);
 
 				float White_ = From.Lies[White] * Smooth(1.55f - Steep + (Patchy - .5f) * .6f, 0, .45f);
 
@@ -262,7 +277,7 @@ namespace FFCover
 				L[Stones] = std::min(Stones_, 1.f) * (1 - L[Cliff] - L[White]);
 				L[Earth] = std::min(Earth_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones]);
 				L[Litter] = std::min(Litter_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones] - L[Earth]);
-				L[Damp] = std::clamp(std::max(From.Lies[Damp], Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f) * (Above > 0 ? .35f + .65f * Hollow : 1.f)), 0.f, 1.f);
+				L[Damp] = std::clamp(std::max({From.Lies[Damp], Lode * Wet, Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f) * (Above > 0 ? .35f + .65f * Hollow : 1.f), .6f * Mud}), 0.f, 1.f);
 
 				Shares(T.Where, North, East, P.Region);
 				const float Hard = std::min(1.f, L[Cliff] + L[Stones]);
@@ -274,6 +289,7 @@ namespace FFCover
 					for (int I = 0; I < Regions; ++I) Here += P.Region[I] * (LookOf(I).Ground[K] * (1 - Hard) + LookOf(I).Rock[K] * Hard);
 					P.Tint[K] = (Here * From.Tint[K] * Tone[K]) * (1 - L[White]) + L[White];
 					P.Tint[K] += (Stain[K] * Tone[K] - P.Tint[K]) * Lode;
+					P.Tint[K] *= (1 - .28f * Mud) * (1 + (.34f - .07f * K) * Dust * (1 - Mud));
 				}
 
 				const float Free = std::max(0.f, 1 - L[Litter] - L[Earth] - L[Stones] - L[Cliff] - L[White]);
@@ -288,6 +304,12 @@ namespace FFCover
 				H[Bare] = Way * std::min(1.f, L[Cliff] * .8f + L[Stones]);
 				H[Bloom] = Own[Flowers] * Dry * Free;
 				H[Shore] = Own[Sand];
+				H[Meadow] = std::max(H[Meadow], .8f * Cracks * Dry);
+				H[Trodden] = Own[Road] * Smooth(Above, .06f, .30f);
+				// What people leave about their start: on what they tread, and most where the grass begins.
+				const float Used_ = (1 - Smooth(float(std::hypot(T.North + R * Cell - StartNorth, T.East + C * Cell - StartEast)), StartReach, StartReach + StartFade)) * Dry;
+				H[Used] = Used_ * Own[Road];
+				H[Verge] = Used_ * std::min(1.f, 4 * Own[Road] * (1 - Own[Road]));
 			}
 		}
 		return Out;

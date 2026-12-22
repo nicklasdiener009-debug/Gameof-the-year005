@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use tokio::time::{sleep, timeout};
 
 /// About how long to wait after the first refusal, and at most.
-const FIRST_WAIT: Duration = Duration::from_millis(200);
-const LONGEST_WAIT: Duration = Duration::from_secs(2);
+pub(crate) const FIRST_WAIT: Duration = Duration::from_millis(200);
+pub(crate) const LONGEST_WAIT: Duration = Duration::from_secs(2);
 
 /// The client's side. Dropping it says goodbye in the background; `close` also waits for
 /// that, which is needed before the program ends. To come back, open a new one.
@@ -27,6 +27,10 @@ impl Connection {
     /// Starts to connect and returns at once. `poll` tells how it went. Messages may be
     /// sent right away; they wait for the connection.
     pub fn open(server: SocketAddr, expected: Fingerprint, limits: Limits) -> io::Result<Self> {
+        #[cfg(any(test, feature = "relay"))]
+        if let Some((handle, events)) = crate::clockwork::dial(server, expected, &limits) {
+            return Ok(Self { handle: Some(handle), events, thread: None });
+        }
         let (mut config, wrong) = client_config(expected)?;
         config.transport_config(limits.transport());
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;

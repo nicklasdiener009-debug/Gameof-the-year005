@@ -24,7 +24,7 @@ REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandin
 FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # The same for the plants of FFGrowth.h.
-UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble")
+UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep", "tuft", "grit", "straw", "chips", "mushroom", "daisy", "molehill", "feathers", "nest", "roots", "rope", "scrap", "hoofprints", "litter", "weed", "rut")
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
 float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
@@ -169,6 +169,28 @@ return lerp(grey * float3(.38, .39, .39), lerp(float3(.016, .025, .008), float3(
     return g.done()
 
 
+def box_look(name, got, metres):
+    """For the plain boxes that stand in for buildings: a scan laid along the world, so that a box of any size
+    has stones of the same size. Each copy brings its tint."""
+    g = Graph(name, TO)
+    for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
+        g.owner.set_editor_property(use, True)
+    g.owner.set_editor_property("tangent_space_normal", False)
+    facing = g.node("VertexNormalWS")
+    # Which way a face looks: the picture's two directions in the world, always level and upright on walls.
+    at = g.mask(g.code(f"float3 a = abs(N); float3 q = P / {metres * 100}; return float3(a.z > .7 ? q.xy : a.x > .7 ? float2(q.y, -q.z) : float2(q.x, -q.z), 0);",
+                       {"P": g.node("WorldPosition"), "N": facing}, name="along the world"), "rg")
+    arm = sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS, at)
+    own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    g.end(g.of("Multiply", (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR, at), "RGB"), own), "BASE_COLOR")
+    g.end((arm, "G"), "ROUGHNESS")
+    g.end((arm, "R"), "AMBIENT_OCCLUSION")
+    g.end(g.node("Constant", r=.3), "SPECULAR")
+    g.end(g.code("float3 a = abs(N); float3 u = a.x > .7 && a.z <= .7 ? float3(0, 1, 0) : float3(1, 0, 0), v = a.z > .7 ? float3(0, 1, 0) : float3(0, 0, -1); return normalize(N * T.z + u * T.x + v * T.y);",
+                 {"N": facing, "T": (sample(g, "normal", got["normal"], KINDS.SAMPLERTYPE_NORMAL, at), "RGB")}, name="relief along the world"), "NORMAL")
+    return g.done()
+
+
 def soil(names):
     """The ground everywhere: six layers of two pictures. `Full` is 0 for shapes whose corners say
     nothing of cliff, snow and tint."""
@@ -197,12 +219,12 @@ def soil(names):
     return g.done()
 
 
-def tar():
-    """Black and thick, with a skin that mirrors the sky."""
-    g = Graph("M_Tar", TO)
+def still(name, look):
+    """The skin of tar or of still water, which mirrors the sky."""
+    g = Graph(name, TO)
     for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
         g.owner.set_editor_property(use, True)
-    colour, rough, mirrors = numbers.TAR
+    colour, rough, mirrors = look
     g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 1)), "BASE_COLOR")
     g.end(g.node("Constant", r=rough), "ROUGHNESS")
     g.end(g.node("Constant", r=mirrors), "SPECULAR")
@@ -258,8 +280,8 @@ def plain_water(depth):
     return g.done()
 
 
-def shape(name, fine):
-    folder = f"{TO}/Shapes/{name}"
+def shape(name, fine, use="Shapes"):
+    folder = f"{TO}/{use}/{name}"
     bring(os.path.join(FROM, f"shapes/{name}.glb"), folder)
     meshes = [m for m in (ASSETS.load_asset(p) for p in ASSETS.list_assets(folder, recursive=True)) if isinstance(m, unreal.StaticMesh)]
     if len(meshes) != 1:
@@ -290,7 +312,7 @@ def steps(mesh, lighter, start):
         fail(f"{mesh.get_name()} has a material for each step")
 
 
-def land_looks(shapes, growth, ground, water_, plain):
+def land_looks(shapes, growth, ground, water_, plain, shades, stone_, timber):
     """What FFWorld's land takes its shapes and materials from: /Game/Made/Brook/Looks."""
     def filled(kind, **values):
         one = kind()
@@ -305,7 +327,7 @@ def land_looks(shapes, growth, ground, water_, plain):
     things = {sort: filled(unreal.FFLandLook, shapes=[shapes[name] for name in names], size=size, sunk=sunk, follows=follows.index(what))
               for sort, (names, size, sunk, what) in numbers.LAND.items()}
     plants = {plant: filled(unreal.FFGrowthLook, shapes=[shapes[name] for name in names], shadow=plant not in UNSHADED) for plant, names in growth.items()}
-    for key, value in {"ground": ground, "water": water_, "plain_water": plain, "things": things, "growth": plants}.items():
+    for key, value in {"ground": ground, "water": water_, "plain_water": plain, "shades": shades, "stone": stone_, "timber": timber, "things": things, "growth": plants}.items():
         looks.set_editor_property(key, value)
 
 
@@ -330,14 +352,21 @@ def make():
             parents[kind] = scan(kind, got, plant, kind == "M_Plant")
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
     for part, name in about["bark"].items():
-        looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=pictures(name))
-    looks["Tar"], looks["Ore"] = tar(), ore(taken[about["scans"]["ore_1"]])
+        looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=taken.setdefault(name, pictures(name)))
+    looks["Tar"], looks["Well"], looks["Ore"] = still("M_Tar", numbers.TAR), still("M_Well", numbers.WELL), ore(taken[about["scans"]["ore_1"]])
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
-    looks["Guild"] = stone(pictures(about["stone"]), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
+    looks["Guild"] = stone(taken.setdefault(about["stone"], pictures(about["stone"])), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
     ground, looks["Water"] = soil(about["soil"]), water()
     looks["Soil"] = variant("MI_BrookSoil", TO, ground, numbers={"Full": 0.0})
+
+    def dressed(name, mesh):
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
+            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
+        return mesh
 
     shapes = {}
     # What is cut out by a picture is dear with Nanite, and has few triangles anyway.
@@ -345,16 +374,15 @@ def make():
     lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
     for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
         # Loose leaves are what Nanite simplifies worst, so trees with steps of their own go without it.
-        mesh = shapes[name] = shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name))
-        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
-            called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
-            mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
+        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name)))
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
+    # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
+    shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
-    land_looks(shapes, about["growth"], ground, looks["Water"], plain)
+    land_looks(shapes, about["growth"], ground, looks["Water"], plain, shades,
+               box_look("M_BoxStone", taken[about["stone"]], 2.4), box_look("M_BoxTimber", taken[about["bark"]["Bark"]], 1.6))
     save()
 
     levels.new_level(LEVEL) or fail(f"{LEVEL} can't be made")
@@ -374,6 +402,7 @@ def make():
     things.set_editor_property("places", "brook/things.bin")
     things.set_editor_property("water", placed["water"])
     things.set_editor_property("plain_water", plain)
+    things.set_editor_property("shades", shades)
     things.set_editor_property("shapes", {name: shapes[name] for name in about["things"]})
     things.set_editor_property("reach", {name: 100.0 * far for name in about["things"] for start, far in REACH.items() if name.startswith(start)})
     things.set_editor_property("shadowless", [name for name in about["things"] if name.startswith(SHADOWLESS)])

@@ -283,6 +283,12 @@ fn only_the_own_team_and_only_at_a_yard() {
         assert_eq!(f.g.attempt(command.clone()), Err(Refusal::Busy {}), "{command:?}");
     }
     assert_eq!(f.g.try_as(eve, PlayerCommand::Remove { entity: cart }), Err(Refusal::NotYours {}));
+    for (entity, why) in
+        [(mine, Refusal::Busy {}), (route, Refusal::NotPossibleHere {}), (cart, Refusal::NotPossibleHere {})]
+    {
+        let many = PlayerCommand::RemoveMany { entities: Marked::new(&[entity]).unwrap() };
+        assert_eq!(f.g.attempt(many), Err(why));
+    }
 
     // Giving back a loaded cart gives the load.
     let before = f.g.has("copper_ore");

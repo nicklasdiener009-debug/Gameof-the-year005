@@ -120,7 +120,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     machines.append(e)
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
-PARTS = {c[0]: c for _, c, _ in rows("parts.txt")}   # parts for machine slots
+PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
 RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 recipes = []
@@ -144,6 +144,13 @@ for sec, c, n in rows("recipes.txt"):
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
+# How a liquid looks in the slit of a pipe and on the gauge of a tank.
+COLOR = dict(x.split(":") for x in """water:3f7fa6 coal_tar:17120f tannin:7a3b17 dirty_water:6b6248 paper_pulp:d8cdb0 kings_water:c98a1c
+polishing_paste:a8543a amber_oil:e0962a star_varnish:5a5fc0 varnish:b5722b quicksilver:c5ccd2 gilding_amalgam:d9bf6a rock_oil:2b2118
+lamp_oil:d8b34a heavy_oil:3d2a14 vitriol:8fb0a0 madder_dye:9e2b25 woad_dye:27407f ink:15182b purple_dye:5e2a6e barley_mash:c2a05e""".split())
+for i in items.values():
+    if i["form"] == "liquid": i["color"] = "#" + COLOR.pop(i["id"])
+assert not COLOR, COLOR
 FILL = "water coal_tar tannin rock_oil lamp_oil heavy_oil vitriol madder_dye woad_dye ink varnish kings_water purple_dye quicksilver amber_oil".split()
 for l in FILL:
     st = max(2, SID.index(items[l]["stage"])+1); nm = items[l]["name"]
@@ -165,10 +172,12 @@ for n,(nm,st,r,cost) in enumerate(B,1):
     tr(f"lift_{n}",nm.replace("Belt","Lift"),st,"lift",cost,per_min=r,max_length_cm=4500,cost_per_cm=200)
 tr("splitter","Goods Splitter",1,"splitter","2 cog_wheel, 4 plank",per_min=1200)
 tr("merger","Goods Merger",1,"merger","2 cog_wheel, 4 plank",per_min=1200)
+tr("goods_post","Belt Post",1,"post","1 timber_beam, 1 plank",per_min=1200)
 tr("sorter","Sorting Gate",2,"sorter","2 gear_pair, 4 steel_plate, 1 bronze_bearing",per_min=1200,rules_per_exit=1,note="One rule per exit: a product, everything else, or only when the others are full.")
 tr("programmable_sorter","Clerk's Sorting Gate",3,"sorter","1 gearbox, 4 movable_type, 4 steel_spring",per_min=1200,rules_per_exit=24)
 tr("priority_merger","Toll Merger",3,"merger","1 gearbox, 4 steel_spring",per_min=1200,priority=True)
 for n,(nm,st,r,cost) in enumerate([("Copper Pipe",2,3000,"2 copper_foil"),("Lead Pipe",3,6000,"2 lead_sheet, 1 bronze_bar")],1): tr(f"pipe_{n}",nm,st,"pipe",cost,litres_per_min=r,max_length_cm=5000,cost_per_cm=200)
+tr("pipe_cross","Pipe Cross",2,"pipe_cross","4 copper_foil",note="Joins up to four pipes. Liquid runs through it either way.")
 tr("pump_1","Bellows Pump",2,"pump","2 bellows, 4 copper_foil",litres_per_min=3000,power_w=4000,lift_cm=1500)
 tr("pump_2","Piston Lift Pump",3,"pump","2 piston_pump, 4 lead_sheet",litres_per_min=6000,power_w=8000,lift_cm=4000)
 for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg","2 cog_wheel, 1 iron_axle"),("Steel Driveshaft",2,2000000,"1 steel_shaft","4 gear_pair, 2 bronze_bearing"),("Line Driveshaft",4,20000000,"1 crucible_steel, 1 bronze_bearing","4 gearbox, 4 crucible_steel")],1):
@@ -182,6 +191,7 @@ tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_ro
 STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pieces share a 4 m storey and a 50 cm grid.
  "plank_floor": ("Plank Floor","floor",1,(400,20,400),400,"4 plank, 4 peg",{},""),
  "timber_stairs": ("Timber Stairs","stairs",1,(400,400,400),400,"6 plank, 2 timber_beam",{},"Rises one storey."),
+ "timber_ladder": ("Timber Ladder","ladder",1,(100,400,20),200,"1 timber_beam, 2 peg",{},""),
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
@@ -252,7 +262,7 @@ mines = {rs["item"]: m["id"] for rs in resources for m in reversed(machines) if 
 EARLY = {"first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods"}
 def direct(u):
     """The unlocks whose recipes and machines this one cannot do without."""
-    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if r in PARTS for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
+    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if PARTS.get(r) for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
     for r in own: want += [p["item"] for p in RB[r]["inputs"]]; out.add(giver[RB[r]["machines"][0]]) if not RB[r].get("by_hand") else None
     for m in u["gives"].get("machines", [])+u["gives"].get("structures", []): want += [p["item"] for p in MB[m]["build_cost"]]
     for t in u["gives"].get("transports", []): want += [p["item"] for p in TB[t]["build_cost"]]
@@ -338,7 +348,7 @@ for l in (H/"guild_clocks.txt").read_text().splitlines():
     clocks.append({"id":i,"name":name,"region":region,"stage":SID[g["stage"]-1],"at_m":[int(v) for v in at.split()],"reach_m":g["reach_m"],"strength_pct":g["strength_pct"],"goods":[{"item":k,"amount":n} for n,k in goods]})
 balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percent_of_goods","min":0,"max":100,"note":"What a team pays again to give a mended guild clock another bonus."}]
 
-strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","fights","players","raids"}
+strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","expeditions","factory","fights","players","raids"}
 if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no source: this script would delete it. Put it into source/ and name it below.")
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
@@ -357,6 +367,6 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     rarities.append({"id":i,"name":nm,"order":n,"color":col})
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
-for one in ("animals","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
+for one in ("animals","expeditions","factory","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

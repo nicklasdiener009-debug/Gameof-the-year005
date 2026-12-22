@@ -1,0 +1,7 @@
+[
+  {"id": "speed_pct_without_parts", "value": 100, "unit": "percent", "min": 100, "max": 250, "note": "The highest speed a player can set at a machine without speed parts."},
+  {"id": "speed_pct_per_part", "value": 50, "unit": "percent", "min": 10, "max": 150, "note": "What each Winding Spring in a machine adds to that; a machine takes three."},
+  {"id": "speed_pct_most", "value": 250, "unit": "percent", "min": 100, "max": 250, "note": "No number of parts allows more."},
+  {"id": "pin_breaks_after_seconds", "value": 15, "unit": "seconds", "min": 5, "max": 120, "note": "So long a shaft network runs slowly for lack of power before its safety pin breaks."},
+  {"id": "pin_breaks_below_pct", "value": 20, "unit": "percent", "min": 0, "max": 50, "note": "With less than this share of the power it needs the pin breaks at once."}
+]

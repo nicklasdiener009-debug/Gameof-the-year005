@@ -88,9 +88,12 @@ private:
 
 	void Remember(UFFLinkSubsystem& Game, const FfFrame& Frame);
 	void Feel(const FfHands& Hands);
+	void Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway);
 	void Help(const FfHands& Hands);
 	void Say(const FString& Text, bool bBad);
-	void Draw(const FfLook& Look, double Seconds);
+	void Draw(const FfHands& Hands, double Seconds);
+	/// Things that are planned, seen from `Place`.
+	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
 	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
 	const FfBuildable* Buildable(uint32 List, int32 Id) const;
@@ -107,6 +110,10 @@ private:
 	FFFHandsShown Now;
 	double Clock = 0.0;
 	double SaidUntil = 0.0;
+	/// What was opened, until its screen is closed again.
+	uint32 Opened = 0;
+	double OpenedAt = 0.0;
+	bool bScreenCame = false;
 
 	/// The sketch glides from place to place instead of jumping along the grid.
 	bool bVisible = false;

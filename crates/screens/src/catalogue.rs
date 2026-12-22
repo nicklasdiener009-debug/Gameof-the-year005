@@ -320,6 +320,11 @@ pub struct Slot {
     pub from_tier: usize,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct Region {
+    pub name: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
     pub items: BTreeMap<String, Item>,
@@ -328,6 +333,7 @@ pub struct Catalogue {
     pub transports: BTreeMap<String, Transport>,
     pub structures: BTreeMap<String, Structure>,
     pub resources: BTreeMap<String, Resource>,
+    pub regions: BTreeMap<String, Region>,
     pub stages: BTreeMap<String, Stage>,
     pub unlocks: BTreeMap<String, Unlock>,
     pub parts: BTreeMap<String, Part>,
@@ -397,6 +403,7 @@ impl Catalogue {
             transports: list(files, "transports")?,
             structures: list(files, "structures")?,
             resources: list(files, "resources")?,
+            regions: list(files, "regions")?,
             stages: list(files, "stages")?,
             unlocks: list(files, "unlocks")?,
             ..Self::default()
@@ -436,6 +443,7 @@ impl Catalogue {
             "machine" => self.machines.get(id).map(|e| e.name.as_str()),
             "transport" => self.transports.get(id).map(|e| e.name.as_str()),
             "structure" => self.structures.get(id).map(|e| e.name.as_str()),
+            "region" => self.regions.get(id).map(|e| e.name.as_str()),
             "stage" => self.stages.get(id).map(|e| e.name.as_str()),
             "unlock" => self.unlocks.get(id).map(|e| e.name.as_str()),
             "resource" => self.resources.get(id).map(|e| e.name.as_str()),

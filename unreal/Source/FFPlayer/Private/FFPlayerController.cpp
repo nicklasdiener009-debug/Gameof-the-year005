@@ -55,13 +55,19 @@ void AFFPlayerController::BeginPlay()
 	Tool = GetWorld()->SpawnActor<AFFHands>();
 	bWalking = FParse::Param(FCommandLine::Get(), TEXT("FFWalk"));
 	FParse::Value(FCommandLine::Get(), TEXT("FFPictures="), Pictures);
+	FParse::Value(FCommandLine::Get(), TEXT("FFWatchFor="), WatchFor);
 	if (bWalking && !Walk.Load())
 	{
 		UE_LOG(LogFFLink, Error, TEXT("Data/walk.json can't be read."));
 		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 		bWalking = false;
 	}
-	bActing = !bWalking && FCString::Strifind(FCommandLine::Get(), TEXT("-FFAct")) != nullptr;
+	bWatching = !bWalking && Link() && Link()->IsMenu();
+	if (bWatching && !Watch.Load())
+	{
+		UE_LOG(LogFFLink, Error, TEXT("Data/menu.json can't be read."));
+	}
+	bActing = !bWalking && !bWatching && FCString::Strifind(FCommandLine::Get(), TEXT("-FFAct")) != nullptr;
 	if (bActing && !Script.Load())
 	{
 		UE_LOG(LogFFLink, Error, TEXT("Data/act.json can't be read."));
@@ -135,6 +141,9 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 	Key(FFKeys::Of(TEXT("build_cancel")), FF_KEY_BACK);
 	Key(FFKeys::Of(TEXT("build_lock")), FF_KEY_KEEP);
 	Key(FFKeys::Of(TEXT("build_pick")), FF_KEY_SAME);
+	Key(FFKeys::Of(TEXT("build_copy")), FF_KEY_COPY);
+	Key(FFKeys::Of(TEXT("build_undo")), FF_KEY_UNDO);
+	Key(FFKeys::Of(TEXT("build_redo")), FF_KEY_REDO);
 	Key(FFKeys::Of(TEXT("interact")), FF_KEY_USE);
 	Key(EKeys::Right, FF_KEY_RIGHT);
 	Key(EKeys::Left, FF_KEY_LEFT);
@@ -195,12 +204,12 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	FFFWish Wish;
-	if (!bWalking)
+	if (!bWalking && !bWatching)
 	{
 		Wish = Held ? *Held : bActing ? FromAct(DeltaTime) : bInControl ? FromKeys() : FFFWish();
 		Act(Wish);
 	}
-	if (bInControl && !Held && !bWalking && !bActing)
+	if (bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
 		for (const FFFAction& Action : FFKeys::All())
 		{
@@ -219,6 +228,13 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	if (bWalking)
 	{
 		FollowWalk(DeltaTime);
+	}
+	else if (bWatching)
+	{
+		if (Game)
+		{
+			FollowWatch(*Game, DeltaTime);
+		}
 	}
 	else if (Game && Game->Frame())
 	{
@@ -244,6 +260,21 @@ void AFFPlayerController::FollowBody(UFFLinkSubsystem& Game, const FFFFingers& F
 	{
 		// Where the player aims, without the sway of the head.
 		Tool->Follow(Game, Place, FRotator(ViewPitch, ViewYaw, 0.0).Vector(), Fingers, Seconds, !bInControl && !Held);
+	}
+}
+
+void AFFPlayerController::FollowWatch(const UFFLinkSubsystem& Game, double Seconds)
+{
+	FVector Eyes;
+	FRotator Way;
+	if (Watch.At(Game, WatchTime, Eyes, Way))
+	{
+		PutEyes(Eyes, Way);
+		WatchTime += WatchFor <= 0.f || IsLoaded() ? Seconds : 0.0;
+	}
+	if (WatchFor > 0.f && WatchTime >= WatchFor)
+	{
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 	}
 }
 

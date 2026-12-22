@@ -230,6 +230,20 @@ fn lock(disk: &dyn Disk) -> Result<Box<dyn Send>, Error> {
     doing(disk.lock(), "locking", "the world folder")?.ok_or(Error::Locked)
 }
 
+/// Is there a world in this folder, or what is left of one? Then nobody may begin a new one here.
+/// A start that was cut off before the first save leaves nothing that counts.
+pub fn has_world(folder: &Path) -> bool {
+    match std::fs::read_dir(folder) {
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        Ok(files) => files.flatten().any(|file| {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let whole = name.strip_suffix(".dropped").unwrap_or(&name).to_owned();
+            !numbers(std::slice::from_ref(&whole), save_name).is_empty()
+                || !numbers(std::slice::from_ref(&whole), log_name).is_empty()
+        }),
+    }
+}
+
 impl Store {
     /// Starts a new world in a folder that has none, and writes its first save. Try
     /// `recover` first; it says `NoSave` if there is nothing yet.
@@ -313,6 +327,12 @@ impl Store {
             collect(saving, finished, true);
             running
         })
+    }
+
+    /// How long the log is that is written now. Past `MAX_LOG` nothing can be noted any more,
+    /// so save before.
+    pub fn log_bytes(&self) -> u64 {
+        self.log.bytes()
     }
 
     /// See `LogWriter::flushed_up_to`.

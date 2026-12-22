@@ -17,8 +17,16 @@ ff-client-core = { path = "../client-core" }
 ff-menus = { path = "../menus" }
 ff-drawing = { path = "../drawing" }
 ff-sound = { path = "../sound" }
+ff-weather = { path = "../weather" }
 ff-screens = { path = "../screens" }
 ff-api = { path = "../api" }
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
+ff-protocol = { path = "../protocol" }
+ff-save = { path = "../save" }
+ff-server = { path = "../server" }
+ff-terrain = { path = "../terrain" }
 serde_json = "1"
+
+[dev-dependencies]
+egui = { version = "0.38", default-features = false }

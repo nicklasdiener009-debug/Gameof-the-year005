@@ -10,3 +10,9 @@ workspace = true
 [dependencies]
 ff-base = { path = "../base" }
 ff-protocol = { path = "../protocol" }
+
+[dev-dependencies]
+ff-content = { path = "../content" }
+ff-api = { path = "../api" }
+ff-trips = { path = "../trips" }
+ff-expeditions = { path = "../expeditions" }

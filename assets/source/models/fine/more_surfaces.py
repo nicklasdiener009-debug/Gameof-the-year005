@@ -1,8 +1,10 @@
-"""Adds the surfaces of farms and storage buildings to the shared set, from public-domain scans and from our own set.
+"""python more_surfaces.py FROM TO [NAME...]: the surfaces of the later stages, made from the shared scans in FROM and one marble scan.
 
-    python more_surfaces.py SCANS SET          SCANS holds NAME_diff.jpg, _nor_gl.jpg, _rough.jpg, _ao.jpg from Poly Haven (2k)
+    marble, gold, lead, enamel_blue, enamel_white, paper           plain scans, as the shared ones
+    glass, glass_clear, glass_red, glass_blue, glass_gold, glass_green          panes. In a picture here light goes through them, see late.py;
+                                                                   a game that draws them solid takes their _glow picture too
 
-SET is the folder FF_SURFACES points to; its materials.json gets their lines too.
+FROM also holds marble_01_diff_2k.jpg, _nor_gl_2k.jpg and _rough_2k.jpg from polyhaven.com/a/marble_01 (CC0).
 """
 import json
 import sys
@@ -11,77 +13,88 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-N = 2048
-# colour: the wanted mean in linear light. contrast, own: how much of the scan's light and dark, and of its own hues, stays.
-# rough: mean and contrast. bump: strength of the relief. metres: width of one picture.
-SCANS = {
-    "thatch": dict(scan="thatch_roof_angled", colour=(.150, .112, .066), contrast=.9, own=.5, rough=(.90, .5), bump=1.5, metres=1.6),
-    "straw": dict(scan="thatch_roof_angled", colour=(.330, .225, .090), contrast=.8, own=.4, rough=(.84, .5), bump=1.4, metres=1.0),
-    "bark": dict(scan="jolcham_oak_bark_01", colour=(.082, .062, .044), contrast=.75, own=.22, rough=(.90, .5), bump=1.5, metres=1.2),
-    "wool": dict(scan="curly_teddy_natural", colour=(.420, .365, .280), contrast=1.0, own=.5, rough=(.95, .4), bump=1.3, metres=.45),
-    "linen": dict(scan="rough_linen", colour=(.360, .310, .225), contrast=1.2, own=.1, rough=(.88, .5), bump=1.2, metres=.40),
-    "earth": dict(scan="farm_soil", colour=(.070, .047, .030), contrast=.9, own=.6, rough=(.94, .4), bump=1.5, metres=2.0),
+from melt import noise
+
+HERE = Path(__file__).parent
+# colour in linear light, contrast kept, own hue kept, roughness (mean, contrast), metal, strength of the bumps
+PLAIN = {
+    "marble": ("marble_01", (.56, .53, .47), .9, .7, (.24, 1.0), 0, .7),
+    "gold": ("brass", (.86, .54, .17), .7, .4, (.27, 1.0), 1, .7),
+    "lead": ("steel", (.150, .156, .168), .6, .4, (.52, .8), 1, .8),
+    "enamel_blue": ("brass", (.010, .030, .125), .45, 0, (.17, .5), 0, .35),
+    "enamel_white": ("brass", (.63, .59, .49), .25, 0, (.20, .5), 0, .35),
+    "paper": ("lime", (.60, .52, .385), .35, .5, (.86, .4), 0, .35),
 }
-# From the set itself: another colour of the same scan.
-OWN = {
-    "tile_clay": dict(of="brick_fire", tint=(.80, .70, .66), what="darker, for roof tiles"),
-    "oak_green": dict(of="oak_dark", tint=(.72, 1.22, .92), what="green-grey, for old shingles"),
-    "oak_grey": dict(of="oak", tint=(.80, .98, 1.32), what="weathered grey"),
-}
+PANES = {"glass": (.16, .22, .19), "glass_clear": (.16, .22, .19), "glass_red": (.50, .018, .012), "glass_blue": (.018, .065, .46), "glass_gold": (.80, .36, .04), "glass_green": (.03, .24, .07)}
 
 
 def linear(a):
     return np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
 
 
-def shown(a):
+def screen(a):
+    a = np.clip(a, 0, 1)
     return np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
 
 
-def read(path, mode="RGB"):
-    return np.asarray(Image.open(path).convert(mode).resize((N, N), Image.LANCZOS), "f4") / 255
+def read(file):
+    return np.asarray(Image.open(file).convert("RGB"), "f4") / 255
 
 
-def write(path, a):
-    Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype("u1")).save(path, compress_level=3)
+def write(folder, name, end, a):
+    Image.fromarray(np.uint8(np.clip(a, 0, 1) * 255 + .5)).save(folder / f"{name}_{end}.png", compress_level=3)
 
 
-def from_scan(scans, out, name, d):
-    c = linear(read(scans / f"{d['scan']}_diff.jpg"))
+def plain(scans, folder, name):
+    source, tone, contrast, hue, (rough, spread), metal, bump = PLAIN[name]
+    if source == "marble_01":
+        colour, normal, r = (read(scans / f"marble_01_{end}_2k.jpg") for end in ("diff", "nor_gl", "rough"))
+        shade, r = np.ones(r.shape[:2], "f4"), r[..., 0]
+    else:
+        colour, normal, orm = (read(scans / f"{source}_{end}.png") for end in ("colour", "normal", "orm"))
+        shade, r = orm[..., 0], orm[..., 1]
+    c = linear(colour)
     light = c.mean(2, keepdims=True)
-    hue = (c / np.maximum(light, 1e-4)) / (c.mean((0, 1)) / light.mean())
-    lum = np.maximum(light / light.mean(), 1e-3) ** d["contrast"]
-    c = np.array(d["colour"]) * lum / lum.mean() * (1 + (np.clip(hue, .3, 3) - 1) * d["own"])
-    r = read(scans / f"{d['scan']}_rough.jpg", "L")
-    r = np.clip(d["rough"][0] + (r - r.mean()) * d["rough"][1], .06, 1)
-    shade = scans / f"{d['scan']}_ao.jpg"
-    shade = read(shade, "L") if shade.exists() else np.ones((N, N), "f4")
-    n = read(scans / f"{d['scan']}_nor_gl.jpg") * 2 - 1
-    n[..., :2] *= d["bump"]
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    write(out / f"{name}_colour.png", shown(np.clip(c, 0, 1)))
-    write(out / f"{name}_normal.png", n * .5 + .5)
-    write(out / f"{name}_orm.png", np.dstack([shade, r, np.zeros_like(r)]))
-    return {"metres": d["metres"], "sources": [{"name": d["scan"], "from": "Poly Haven", "page": f"https://polyhaven.com/a/{d['scan']}", "licence": "CC0-1.0"}], "changes": "colour, contrast and roughness adjusted"}
+    mean = light.mean()
+    own = c / np.maximum(light, 1e-4) / (c.mean((0, 1)) / mean)
+    strength = np.maximum(light / mean, 1e-3) ** contrast
+    write(folder, name, "colour", screen(np.array(tone) * strength / strength.mean() * (1 + (np.clip(own, .3, 3) - 1) * hue)))
+    n = normal * 2 - 1
+    n[..., :2] *= bump
+    write(folder, name, "normal", n / np.linalg.norm(n, axis=2, keepdims=True) * .5 + .5)
+    write(folder, name, "orm", np.dstack([shade, np.clip(rough + (r - r.mean()) * spread, .06, 1), np.full_like(r, metal)]))
 
 
-def from_own(out, name, d, known):
-    write(out / f"{name}_colour.png", shown(linear(read(out / f"{d['of']}_colour.png")) * np.array(d["tint"])))
-    for end in ("normal", "orm"):
-        write(out / f"{name}_{end}.png", read(out / f"{d['of']}_{end}.png"))
-    old = known[d["of"]]
-    return {"metres": old["metres"], "sources": old["sources"], "changes": f"made from our own surface {d['of']}: {d['what']}"}
+def pane(folder, name, size=1024):
+    """Blown and rolled glass: a slow wave in the surface, faint streaks, a few seeds of air, dust towards nowhere in particular."""
+    rng = np.random.default_rng(41)
+
+    def cloud(cells):
+        a = Image.fromarray(np.uint8(np.clip(noise(rng, cells) * .5 + .5, 0, 1) * 255)).resize((size, size), Image.Resampling.BICUBIC)
+        return np.asarray(a, "f4") / 255
+    wave = cloud(5) * .7 + cloud(13) * .3
+    dx, dy = (np.roll(wave, -1, a) - np.roll(wave, 1, a) for a in (1, 0))
+    n = np.dstack([-dx * 9, dy * 9, np.ones_like(dx)])
+    tone = np.array(PANES[name]) * (.72 + .56 * cloud(4))[..., None] * (.9 + .2 * cloud(37))[..., None]
+    write(folder, name, "colour", screen(tone))
+    write(folder, name, "normal", n / np.linalg.norm(n, axis=2, keepdims=True) * .5 + .5)
+    write(folder, name, "orm", np.dstack([np.ones((size, size)), .06 + .14 * cloud(9), np.zeros((size, size))]))
+    write(folder, name, "glow", screen(tone * (.18 if name in ("glass", "glass_clear") else .8)))
 
 
-def main():
-    scans, out = Path(sys.argv[1]), Path(sys.argv[2])
-    known = json.loads((out / "materials.json").read_text("utf-8"))
-    for name, d in SCANS.items():
-        known[name] = from_scan(scans, out, name, d)
-    for name, d in OWN.items():
-        known[name] = from_own(out, name, d, known)
-    (out / "materials.json").write_text(json.dumps(known, indent=1) + "\n", "utf-8")
+def main(scans, folder, only):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in PLAIN:
+        if not only or name in only:
+            plain(scans, folder, name)
+    for name in PANES:
+        if not only or name in only:
+            pane(folder, name)
+    file = folder / "materials.json"
+    known = json.loads(file.read_text("utf-8")) if file.exists() else {}
+    known.update(json.loads((HERE / "more_surfaces.json").read_text("utf-8")))
+    file.write_text(json.dumps(known, indent=1), "utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:])
