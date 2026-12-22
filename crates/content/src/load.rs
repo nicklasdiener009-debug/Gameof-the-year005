@@ -835,6 +835,7 @@ impl Content {
                 "tool" => 0,
                 "drive" => 1,
                 "mount" => 2,
+                "boost" => PART_SLOTS as u8,
                 s => return e.wrong(&format!("slot {s}")),
             };
             let mut fits = Vec::new();
@@ -853,6 +854,10 @@ impl Content {
             let percent = 1..=1000;
             if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
                 return e.wrong("speed_pct, power_pct or free_run_every is out of range");
+            }
+            let plain = (part.speed_pct, part.power_pct, part.free_run_every, part.max_setting_pct) == (100, 100, 0, 0);
+            if usize::from(part.slot) == PART_SLOTS && !plain {
+                return e.wrong("a boost part has no effects of its own");
             }
             e.done()?;
             parts.push(part);

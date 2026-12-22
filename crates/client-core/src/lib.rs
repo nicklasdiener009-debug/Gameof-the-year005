@@ -31,7 +31,7 @@ mod walker;
 mod work;
 
 pub use ff_building::{Building, Built, Shape};
-pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
+pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{Delivery, Doing, Moving, Offer, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
@@ -349,7 +349,9 @@ impl Client {
             PlayerCommand::SetPart { machine, slot, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
                 let inside = view.parts.get(usize::from(slot)).ok_or(Refusal::Invalid {})?;
-                let right = item.is_none_or(|i| self.view.content.part(i).is_some_and(|p| p.slot == slot));
+                let right = item.is_none_or(|i| {
+                    self.view.content.part(i).is_some_and(|p| p.slot == slot.min(ff_content::PART_SLOTS as u8))
+                });
                 if *inside == item || !right {
                     return Err(Refusal::NotPossibleHere {});
                 }
@@ -465,6 +467,17 @@ impl Client {
     /// belongs to another team.
     pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
         self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// How much of the last minute a crafter or extractor has worked, in percent. It counts
+    /// from when its site was last sent, so it is less than a minute at first.
+    pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        self.factory(entity)?.0.worked(entity)
+    }
+
+    /// What the power network of a machine or gearbox gives and needs.
+    pub fn power(&self, entity: EntityId) -> Option<Power> {
+        self.factory(entity)?.0.power(entity)
     }
 
     /// The items on a belt as they are at this very moment, from its end to its start.

@@ -34,6 +34,7 @@ impl Screens {
             "stage" => Some(self.stage()),
             "lesson" => Some(self.lesson()),
             "notebook" => Some(self.notebook()),
+            "factory" => Some(self.factory()),
             "body" => Some(self.body()),
             "raid" => {
                 let mut answer = json!(self.game.raid);

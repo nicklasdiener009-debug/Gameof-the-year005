@@ -38,21 +38,31 @@ impl Bag {
         Ok(())
     }
 
-    /// The bag as it would be: begun stacks fill up first, then empty slots.
+    /// The bag as it would be.
     fn with(&self, content: &Content, items: &[Stack]) -> Result<Self, Refusal> {
         let mut new = self.clone();
+        if !new.fill(content, items)?.is_empty() {
+            return Err(Refusal::NoRoom {});
+        }
+        Ok(new)
+    }
+
+    /// Puts in what fits and gives back the rest: begun stacks fill up first, then empty
+    /// slots. Refused only for what no bag can hold; then it may have changed.
+    pub fn fill(&mut self, content: &Content, items: &[Stack]) -> Result<Vec<Stack>, Refusal> {
+        let mut rest = vec![];
         for &Stack { item, amount } in items {
             let known = content.item(item).ok_or(Refusal::NoSuchThing {})?;
             if known.form != Form::Solid || known.stack == 0 {
                 return Err(Refusal::NotPossibleHere {});
             }
             let mut left = amount;
-            for s in new.slots.iter_mut().flatten().filter(|s| s.item == item) {
+            for s in self.slots.iter_mut().flatten().filter(|s| s.item == item) {
                 let more = left.min(known.stack.saturating_sub(s.amount));
                 s.amount += more;
                 left -= more;
             }
-            for slot in new.slots.iter_mut().filter(|s| s.is_none()) {
+            for slot in self.slots.iter_mut().filter(|s| s.is_none()) {
                 if left == 0 {
                     break;
                 }
@@ -61,10 +71,10 @@ impl Bag {
                 left -= amount;
             }
             if left > 0 {
-                return Err(Refusal::NoRoom {});
+                rest.push(Stack { item, amount: left });
             }
         }
-        Ok(new)
+        Ok(rest)
     }
 
     /// Takes out all or nothing. An item may be named more than once.

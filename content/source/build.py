@@ -120,7 +120,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     machines.append(e)
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
-PARTS = {c[0]: c for _, c, _ in rows("parts.txt")}   # parts for machine slots
+PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
 RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 recipes = []
@@ -260,7 +260,7 @@ mines = {rs["item"]: m["id"] for rs in resources for m in reversed(machines) if 
 EARLY = {"first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods"}
 def direct(u):
     """The unlocks whose recipes and machines this one cannot do without."""
-    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if r in PARTS for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
+    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if PARTS.get(r) for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
     for r in own: want += [p["item"] for p in RB[r]["inputs"]]; out.add(giver[RB[r]["machines"][0]]) if not RB[r].get("by_hand") else None
     for m in u["gives"].get("machines", [])+u["gives"].get("structures", []): want += [p["item"] for p in MB[m]["build_cost"]]
     for t in u["gives"].get("transports", []): want += [p["item"] for p in TB[t]["build_cost"]]

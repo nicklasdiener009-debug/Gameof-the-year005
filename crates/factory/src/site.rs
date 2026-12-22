@@ -3,11 +3,12 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots, Store,
-    Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE, PARTS,
+    boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
+    Store, Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
+use crate::share::Share;
 use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, Stack, TeamId};
 use ff_content::{
@@ -144,6 +145,7 @@ pub fn works(watts: u32) -> Works {
         speed: 100,
         job: Job::Idle,
         run: Run::default(),
+        share: Share::default(),
     }
 }
 
@@ -491,7 +493,7 @@ impl Site {
                 let (What::Works(works), Kind::Machine(id)) = (&node.what, node.kind) else {
                     return Err(Refusal::NotPossibleHere {});
                 };
-                let most = fastest(content, node.kind, PARTS).ok_or(Refusal::NotPossibleHere {})?;
+                let most = fastest(content, node.kind, boosts(&node.parts)).ok_or(Refusal::NotPossibleHere {})?;
                 let m = self.machine_at(content, n)?;
                 let most = most.min(effects(content, id, m, node.grade, &node.parts).most_setting);
                 if !(1..=most).contains(speed) {
@@ -541,6 +543,7 @@ impl Site {
                 let mut new = node.clone();
                 new.parts[slot] = *item;
                 new.fit(content);
+                new.slow_down(content);
                 // The count to a free run begins anew, or parts swapped just before it would
                 // give it without their price.
                 if let What::Works(w) = &mut new.what {
@@ -642,7 +645,10 @@ impl Site {
     pub fn apply(&mut self, content: &Content, plan: Plan) -> Vec<Stack> {
         let next = self.floor.clock.now + 1;
         let mut out = match plan {
-            Plan::Node(entity, node) => {
+            Plan::Node(entity, mut node) => {
+                if let What::Works(w) = &mut node.what {
+                    w.share = Share::starting(self.floor.clock.now);
+                }
                 let n = self.nodes.insert(*node);
                 self.built.insert(entity, Built::Node(n));
                 self.repace(n);
@@ -679,8 +685,9 @@ impl Site {
                 self.remove(entity);
                 out
             }
-            Plan::Recipe(n, works) => {
+            Plan::Recipe(n, mut works) => {
                 let out = to_stacks(held(&self.nodes[n], true));
+                works.share = Share::starting(self.floor.clock.now);
                 self.nodes[n].what = What::Works(*works);
                 self.nodes[n].parked.clear();
                 self.repace(n);

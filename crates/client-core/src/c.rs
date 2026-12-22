@@ -16,7 +16,7 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
@@ -352,6 +352,11 @@ c_structs! {
         pub part_missing: u32,
         pub exits: *const FfExit,
         pub exit_count: usize,
+        pub about: i32,
+        pub worked: i32,
+        pub supply: u64,
+        pub demand: u64,
+        pub most: u64,
     }
 
     pub struct FfExit {
@@ -845,6 +850,12 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 right: axis(w.right),
                 forward: axis(w.forward),
             }
+        }
+        39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let marked: Vec<EntityId> = marked.iter().map(|e| EntityId(*e as u32)).collect();
+            PlayerCommand::RemoveMany { entities: Marked::new(&marked)? }
         }
         _ => return None,
     })
@@ -1361,7 +1372,9 @@ pub unsafe extern "C" fn ff_machine(
 pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
     unsafe {
         with(client, null(), |c| {
-            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let entity = EntityId(entity);
+            let Some(view) = c.client.machine(entity) else { return null() };
+            let net = c.client.power(entity).unwrap_or_default();
             let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
             let exits = view.filters.iter().zip(&items);
             let exits: Vec<FfExit> = exits
@@ -1386,6 +1399,11 @@ pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *con
                 part_missing: view.part_missing.into(),
                 exits: exits.as_ptr(),
                 exit_count: exits.len(),
+                about: view.about.map_or(-1, |i| i.0.into()),
+                worked: c.client.worked(entity).map_or(-1, i32::from),
+                supply: net.supply,
+                demand: net.demand,
+                most: net.most,
             };
             &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
         })
