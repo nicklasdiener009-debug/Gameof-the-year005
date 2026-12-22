@@ -377,7 +377,7 @@ for kind, (names, size, sunk, follows) in looks.LAND.items():
         name = names[int(row[0] * 7 + row[1] * 13) % len(names)]
         own = size * min(float(row[4]), 1.7)
         steps = about["steps"].get(name)
-        k = sum(away * version["r.StaticMeshLODDistanceScale"] > start for start in about["from"][1:]) if steps else 0
+        k = sum(away > start * version["foliage.LODDistanceScale"] for start in about["from"][1:]) if steps else 0
         where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
         tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
         put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))

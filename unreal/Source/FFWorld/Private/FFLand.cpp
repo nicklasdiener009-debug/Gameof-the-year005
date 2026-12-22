@@ -508,17 +508,17 @@ bool AFFLand::Grow(const FVector& Eyes)
 	double Best = MAX_dbl;
 	for (int32 Band = 0; Band < Bands; ++Band)
 	{
-		const double Side = Square[Band], Reach = ReachOf(Band);
+		const double Side = Square[Band], Far = ReachOf(Band);
 		const int32 All = FMath::RoundToInt32(double(Tiles) * FF_TILE / Side);
-		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Reach) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Reach) / Side)); ++Row)
+		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Far) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Far) / Side)); ++Row)
 		{
-			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Reach) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Reach) / Side)); ++Column)
+			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Far) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Far) / Side)); ++Column)
 			{
 				const FIntVector One(Column, Row, Band);
-				const double Far = Away(One);
-				if (Far < Reach && Far < Best && !Grown.Contains(One))
+				const double Here = Away(One);
+				if (Here < Far && Here < Best && !Grown.Contains(One))
 				{
-					Best = Far;
+					Best = Here;
 					Next = One;
 				}
 			}
