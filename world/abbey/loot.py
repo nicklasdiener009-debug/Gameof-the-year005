@@ -240,10 +240,60 @@ def places():
     return out
 
 
+# Exact spots. ----------------------------------------------------------------------------------------------------------
+
+def room_of(piece_name):
+    size = SIZES[piece_name]
+    return math.hypot(size[0], size[1]) / 2
+
+
+def spots(out, big_map=None):
+    """A spot for every container and set piece: spread round its place, none touching another. `turn` faces it to the
+    middle of the place (0: its front looks south). Ground, water and walls are not known here: whoever lays out a
+    place moves a spot that falls on one."""
+    plans = HERE.parents[1] / "docs/plan/world-art/expeditions"
+    road = json.loads((plans / "kings-road.json").read_text("utf-8"))
+    mine = json.loads((plans / "salt-mine.json").read_text("utf-8"))
+    where = {"kings_road": {p["name"]: (p["x"], p["z"], 24.0, None) for p in road["places"]},
+             "salt_mine": {r["name"]: (r["x"], r["z"], 9.0, r["level"]) for r in mine["rooms"].values()}}
+    if big_map:
+        where["extraction"] = {p["name"]: (p["x"], p["y"], min(p["r"] * .7, 90.0), None) for p in big_map["places"]}
+    rows = []
+    for name, places_ in where.items():
+        taken = []
+        for place, (cx, cy, reach, level) in places_.items():
+            mine_ = out[name][place]
+            wanted = [(s, None) for s in mine_["sets"]] + [(c, TIERS.index(c) + 1) for c, n in mine_["containers"].items() for _ in range(n)]
+            wanted.sort(key=lambda w: -room_of(w[0]))
+            for k, (what, tier) in enumerate(wanted):
+                for go in range(400):
+                    # The richest lie near the middle, the poorest near the rim.
+                    a = (k + go * .37) * 2.399963 + len(place)
+                    part = .12 + .88 * (1 - (tier or 3) / 6)
+                    q = reach * min(1.0, part * (.6 + .4 * ((k * 7 + go) % 10) / 10) + go / 400)
+                    x, y = round(cx + q * math.cos(a), 1), round(cy + q * math.sin(a), 1)
+                    if all(math.dist((x, y), (u, v)) > room_of(what) + r + .8 for u, v, r, l in taken if l == level):
+                        break
+                else:
+                    raise SystemExit(f"{name}: no room for {what} at {place}")
+                taken.append((x, y, room_of(what), level))
+                row = {"map": name, "place": place, "piece": what, "x": x, "turn": round(math.degrees(math.atan2(cx - x, y - cy))) % 360}
+                row["y" if name == "extraction" else "z"] = y
+                if tier:
+                    row["tier"] = tier
+                if level:
+                    row["level"] = level
+                rows.append(row)
+    return rows
+
+
 if __name__ == "__main__":
     out = places()
     out["sizes"] = {n: SIZES[n] for n in (*TIERS, *SETS)}
     (HERE / "loot_places.json").write_text(json.dumps(out, separators=(",", ":")) + "\n", "utf-8")
-    for name, rows in out.items():
-        if name != "sizes":
-            print(name, len(rows), "places,", sum(sum(p["containers"].values()) for p in rows.values()), "containers,", sum(len(p["sets"]) for p in rows.values()), "set pieces")
+    # The big map's place list is not in the repository yet: give its file to get its spots too.
+    big = json.loads(Path(sys.argv[1]).read_text("utf-8")) if len(sys.argv) > 1 else None
+    rows = spots(out, big)
+    (HERE / "loot_spots.json").write_text("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n]\n", "utf-8")
+    for name in ("extraction", "kings_road", "salt_mine"):
+        print(name, sum(r["map"] == name for r in rows), "spots")

@@ -22,4 +22,6 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **Loot.** `world/abbey/loot.py`: five containers (one per loot tier) and six set pieces, with rough collision sizes. `python loot.py` writes `loot_places.json`: what every place of the big map, the King's Road and the salt mine gets (a first proposal, by place, not by coordinates).
 
+**Loot spots.** `loot_spots.json`: a spot for each of the 286 containers and set pieces (map, place, piece, tier, x and y or z in that map's own axes, turn, mine level). Spread round each place without touching one another; ground, water and walls are not checked, so a spot on one is to be moved. `python loot.py <places.json of the big map>` rewrites it (also copied to the project files, `world-art/loot/`).
+
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
