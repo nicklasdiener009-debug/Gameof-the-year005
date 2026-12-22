@@ -451,11 +451,20 @@ fn a_frozen_screen_gains_little() {
     }
 }
 
-/// Walking back after the blow has landed is too late, whoever has the slow connection.
+/// Walking back after the blow has landed is too late, for a slow connection too. Only who has the faster one gets a
+/// share of the extra time to step out, because the slower one has that time by itself. Later is too late for them too.
 #[test]
 fn nobody_walks_away_from_a_blow_that_landed() {
     let r = rules();
-    for late in [[0, 0], [14, 0], [0, 14]] {
+    let share = (14 * r.net.share_pct / 100) as u32;
+    let cases = [
+        ([0, 0], 0, What::Wound),
+        ([14, 14], 0, What::Wound),
+        ([0, 14], 0, What::Wound),
+        ([14, 0], 0, What::Missed),
+        ([14, 0], share, What::Wound),
+    ];
+    for (late, after, wanted) in cases {
         let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
         let (yaw, pitch) = hand(0);
@@ -465,13 +474,13 @@ fn nobody_walks_away_from_a_blow_that_landed() {
             let buttons = if (30..34).contains(&n) { POWER } else { 0 };
             let seen = late.map(|late| (n + 1).saturating_sub(late));
             let a = Input { yaw, pitch, buttons, seen: seen[0], ..Input::default() };
-            let gone = n > landing;
+            let gone = n > landing + after;
             let (forward, buttons) = if gone { (-100, DODGE) } else { (0, 0) };
             let still = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
             let b = Input { forward, buttons, seen: seen[1], ..still };
             found = found.or(duel.step(&r, &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
         }
-        assert_eq!(found, Some(What::Wound), "{late:?}");
+        assert_eq!(found, Some(wanted), "{late:?}, {after} steps after it landed");
     }
 }
 
