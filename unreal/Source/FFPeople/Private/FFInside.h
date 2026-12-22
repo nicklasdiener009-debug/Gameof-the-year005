@@ -27,7 +27,6 @@ struct AFFPeople::FPerson
 struct AFFPeople::FInside
 {
 	FFPerson::Moves Moves;
-	FFPerson::Doings Doings;
 	TArray<FFFPersonSuit> Suits;
 	TMap<uint32, FPerson> People;
 	/// Everything that stands in sight, for hands that work at it. In the space of the poses, metres. Kept only if the library

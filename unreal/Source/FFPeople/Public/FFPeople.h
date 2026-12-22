@@ -30,6 +30,9 @@ public:
 	/// Somebody else draws this player from now on, such as the one who draws fighters, or no longer.
 	void Hide(uint32 Player, bool bByOthers);
 
+	/// Whether there is a pack to draw bodies with.
+	bool Draws() const { return !Meshes.IsEmpty(); }
+
 private:
 	struct FInside;
 	struct FPerson;

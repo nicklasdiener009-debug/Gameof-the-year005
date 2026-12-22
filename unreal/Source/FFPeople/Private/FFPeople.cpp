@@ -287,7 +287,6 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 	{
 		// Another game: other people, things and numbers.
 		In->Of = Link->Client();
-		In->Doings = {};
 		In->Things.Reset();
 		In->Sizes.Reset();
 		In->Mounts.Reset();
@@ -295,11 +294,7 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 		Held.Reset();
 	}
 	Learn(*Link);
-	In->Doings.Hear(Frame);
-	if (FF_BODY_SAYS)
-	{
-		Remember(Frame);
-	}
+	Remember(Frame);
 }
 
 void AFFPeople::Tick(float DeltaTime)
@@ -405,7 +400,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		// To the nearest picture, not always to the one after.
 		if (bNew || One.Waited >= Every - Time * 0.5f)
 		{
-			const Work Now = In->Doings.Of(Is, Frame);
+			const Work Now = FFPerson::Of(Is, Frame);
 			// Whoever wasn't seen for a while, or got on or off, is there at once.
 			const float Until = bNew || One.Waited > 0.25f || One.bRode != (Ride != nullptr) ? 0.f : Every;
 			One.bRode = Ride != nullptr;

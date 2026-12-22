@@ -162,36 +162,7 @@ static int Worked(const Moves& M, float Rate)
 	return 0;
 }
 
-/// A placed thing shows for a second, the next one goes on in the same rhythm, and nobody else moves.
-static int Noted()
-{
-	Doings D;
-	FfFrame F = {};
-	FfBody Body = {}, Other = {};
-	Body.player = 3;
-	Other.player = 4;
-	F.me.player = 3;
-	FfNote Note = {};
-	Note.what = FF_WAS_PLACED;
-	Note.player = 3;
-	const auto At = [&](uint64_t Tick, uint32_t What)
-	{
-		F.tick = Tick;
-		Note.what = What;
-		F.notes = &Note;
-		F.note_count = What ? 1 : 0;
-		D.Hear(F);
-		return D.Of(Body, F);
-	};
-	const auto Good = [](const Work& Is, Does What, double For) { return Is.What == What && std::abs(Is.For - For) < 1e-6; };
-	if (!Good(At(100, FF_WAS_PLACED), Does::Building, 0) || !Good(At(110, 0), Does::Building, 0.5)) { return 11; }
-	if (!Good(At(115, FF_WAS_PLACED), Does::Building, 0.75) || !Good(At(130, 0), Does::Building, 1.5)) { return 12; }
-	if (!Good(D.Of(Other, F), Does::Nothing, 0) || !Good(D.Own(F), Does::Building, 1.5)) { return 13; }
-	if (!Good(At(140, 0), Does::Nothing, 0) || !Good(At(141, FF_WAS_REMOVED), Does::TakingAway, 0)) { return 14; }
-	return 0;
-}
-
-/// What a body will say, once the library tells it.
+/// What a body says.
 struct Speaks { uint32_t doing = 0; uint64_t doing_since = 0; float look_up = 0; int32_t in_hand = -1; uint32_t at = 0; };
 
 static int ToldWell()
@@ -199,16 +170,16 @@ static int ToldWell()
 	Speaks Is;
 	Is.doing = 7;
 	Is.doing_since = 100;
-	Is.look_up = 0.5f;
+	Is.look_up = 30.0f;
 	Is.in_hand = 12;
 	Is.at = 99;
 	const Work Now = Told(Is, 5.25);
-	if (Now.What != Does::Repairing || std::abs(Now.For - 0.25) > 1e-9 || Now.LookUp != 0.5f || Now.InHand != 12 || Now.At != 99) { return 21; }
+	if (Now.What != Does::Repairing || std::abs(Now.For - 0.25) > 1e-9 || std::abs(Now.LookUp - Pi / 6) > 1e-5f || Now.InHand != 12 || Now.At != 99) { return 21; }
 	Is.doing = 4;
 	if (!Told(Is, 5.25).bCarries || Told(Is, 4).For != 0) { return 22; }
 	Is.doing = 1000;
 	if (Told(Is, 5.25).What != Does::Nothing) { return 23; }
-	return std::abs(LooksUp(uint32_t(65536 - 8192)) + Pi / 4) < 1e-5f ? 0 : 24;
+	return std::abs(LooksUp(-45.0f) + Pi / 4) < 1e-5f ? 0 : 24;
 }
 
 /// Three seconds at one speed each: which share of the time a foot stands, and is dragged, and how far a standing one slides.
@@ -504,6 +475,5 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
 	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }
 	if (std::strcmp(Args[2], "doings")) { return 0; }
-	const int Wrong = Noted();
-	return Wrong ? Wrong : ToldWell();
+	return ToldWell();
 }

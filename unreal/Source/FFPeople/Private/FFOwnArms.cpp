@@ -29,7 +29,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	UCameraComponent* Camera = Pawn && Player->GetViewTarget() == Pawn ? Pawn->FindComponentByClass<UCameraComponent>() : nullptr;
 	const bool bOwnEyes = Camera && Frame.me.player >= 0 && FVector::Dist(Camera->GetComponentLocation(), FFPlace::Vector(Frame.me.feet)) < EyesNear;
-	const Work Now = bOwnEyes ? In->Doings.Own(Frame) : Work{};
+	const Work Now = bOwnEyes ? FFPerson::Own(Frame) : Work{};
 	const bool bBusy = Now.What != Does::Nothing || Now.bCarries;
 	const float Before = In->ArmsUp;
 	In->ArmsUp = bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;

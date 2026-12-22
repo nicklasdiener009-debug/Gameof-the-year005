@@ -144,7 +144,7 @@ class People(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         cls.program, cls.file = Path(cls.folder.name) / "run", Path(cls.folder.name) / "motion.bin"
         subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", f"-I{UNREAL.parent / 'crates/client-core/include'}",
-                        HERE / "people_test/run.cpp", *(SOURCE / f"{name}.cpp" for name in ("FFMoves", "FFPersonPose", "FFDoings")), "-o", cls.program], check=True)
+                        HERE / "people_test/run.cpp", *(SOURCE / f"{name}.cpp" for name in ("FFMoves", "FFPersonPose")), "-o", cls.program], check=True)
         cls.file.write_bytes(written())
 
     @classmethod
