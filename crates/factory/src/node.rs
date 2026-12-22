@@ -329,11 +329,13 @@ pub struct Tank {
     pub have: u32,
 }
 
-/// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn, for
-/// the exit that has waited longest.
+/// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn or the
+/// first that has one, for the exit that has waited longest.
 #[derive(Clone, Default)]
 pub struct Junction {
     pub turn_in: u8,
+    /// The entrances don't take turns: the first in the order of the ports goes first.
+    pub first: bool,
     pub exits: u8,
     /// See `order()`. In here and not in a list of its own, which would lie elsewhere in memory.
     pub order: [u8; MOST_EXITS],
@@ -706,8 +708,9 @@ impl Store {
 
 impl Junction {
     /// With at most `MOST_EXITS`.
-    pub fn new(exits: usize, sorts: bool) -> Self {
+    pub fn new(exits: usize, sorts: bool, first: bool) -> Self {
         Self {
+            first,
             exits: exits as u8,
             turn_in: 0,
             order: std::array::from_fn(|i| i as u8),
@@ -766,7 +769,7 @@ impl Junction {
                 held.take().into_iter().for_each(|item| floor.put(belt, item));
             }
         }
-        let mut turn = usize::from(self.turn_in);
+        let mut turn = if self.first { 0 } else { usize::from(self.turn_in) };
         for _ in ins {
             let entrance = ins[turn];
             turn = if turn + 1 == ins.len() { 0 } else { turn + 1 };
@@ -784,7 +787,9 @@ impl Junction {
             } else {
                 self.held[o] = Some(item);
             }
-            self.turn_in = turn as u8;
+            if !self.first {
+                self.turn_in = turn as u8;
+            }
             let mut served = self.order().iter().position(|x| usize::from(*x) == o).unwrap_or(0) + 1;
             while served < usize::from(self.exits) {
                 self.order.swap(served - 1, served);

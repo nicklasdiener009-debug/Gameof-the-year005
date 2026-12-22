@@ -482,7 +482,9 @@ impl Slow {
         if n.transport.is_some() {
             // Everything goes through the places at the exits: before and after one item comes in.
             self.let_out(n, &outs);
-            for i in (n.turn_in..ins.len()).chain(0..n.turn_in) {
+            let first = n.transport.and_then(|t| self.content.transport(t)).is_some_and(|t| t.priority);
+            let from = if first { 0 } else { n.turn_in };
+            for i in (from..ins.len()).chain(0..from) {
                 let Some(item) = self.arrived(ins[i]) else { continue };
                 let open: Vec<usize> = (0..outs.len()).filter(|o| outs[*o].is_some() && n.held[*o].is_none()).collect();
                 let gap = self.belts[&ins[i].unwrap()].gap;
@@ -491,7 +493,7 @@ impl Slow {
                     self.pop(ins[i]);
                     n.held[o] = Some(item);
                     n.served[o] = self.now as i64;
-                    n.turn_in = (i + 1) % ins.len();
+                    n.turn_in = if first { 0 } else { (i + 1) % ins.len() };
                     break;
                 }
             }
@@ -750,8 +752,7 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known =
-                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross) && !t.priority;
+                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross);
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {

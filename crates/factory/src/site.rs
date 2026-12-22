@@ -254,7 +254,8 @@ pub fn junction(t: &Transport) -> Option<What> {
     match t.kind {
         TransportKind::Splitter | TransportKind::Merger | TransportKind::Sorter => {
             let exits = t.ports.iter().filter(|p| p.kind == PortKind::Belt && p.flow == Flow::Out).count();
-            (exits <= MOST_EXITS).then(|| What::Junction(Junction::new(exits, t.kind == TransportKind::Sorter)))
+            (exits <= MOST_EXITS)
+                .then(|| What::Junction(Junction::new(exits, t.kind == TransportKind::Sorter, t.priority)))
         }
         TransportKind::Gearbox => Some(What::Nothing),
         // Like a tank without any room.
@@ -411,7 +412,7 @@ impl Site {
                 unused(entity)?;
                 let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
                 // Sides with a rank don't work yet.
-                let what = junction(t).filter(|_| !t.priority).ok_or(Refusal::NotPossibleHere {})?;
+                let what = junction(t).ok_or(Refusal::NotPossibleHere {})?;
                 Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), *team, what))))
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
