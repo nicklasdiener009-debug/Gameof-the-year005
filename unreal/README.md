@@ -6,6 +6,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
     python3 unreal/make.py            # models, library, compile, assets
     python3 unreal/make.py play
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
+    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land
 
 `make.py` says what each step does. Tests without Unreal: `python3 -m unittest -q test_make` in `unreal/Make`.
 
