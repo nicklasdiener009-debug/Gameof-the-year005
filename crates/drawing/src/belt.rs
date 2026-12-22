@@ -2,6 +2,8 @@
 
 use crate::vec3::{Facing, Vec3};
 
+/// A belt's picture repeats after this many metres.
+pub const BELT_CYCLE: f32 = 4.0;
 /// The first piece of a belt, in metres, where goods fall onto it from a machine.
 const FALL_WITHIN: f32 = 0.3;
 /// Metres of belt after which a glowing good has lost most of its glow.
@@ -138,6 +140,10 @@ impl Path {
             (long > 0.0).then(|| Nose { at: self.points[i] + way * away, far: self.far[i] + away, way, long })
         };
         [i.checked_sub(1).and_then(|n| one(n, -1.0)), if i + 1 < self.points.len() { one(i, 1.0) } else { None }]
+    }
+
+    pub fn places(&self) -> impl DoubleEndedIterator<Item = Vec3> + '_ {
+        self.points.iter().copied()
     }
 
     pub fn points(&self) -> usize {

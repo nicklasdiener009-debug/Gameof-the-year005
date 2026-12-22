@@ -28,7 +28,7 @@ jobs:
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py --machine lint rust
       - run: python3 tools/ci/check.py --machine server
-      - run: python3 tools/ci/check.py --machine tools content
+      - run: python3 tools/ci/check.py --machine quick bots
       - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
         working-directory: tools/bots
   land:   # the real maps are made here, because they are too large for git: can everybody get everywhere?

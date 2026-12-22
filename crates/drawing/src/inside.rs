@@ -100,6 +100,10 @@ impl Way {
         self.stops[self.stops.len() - 1].share
     }
 
+    pub(crate) fn places(&self) -> impl Iterator<Item = Vec3> + '_ {
+        self.stops.iter().map(|s| s.at)
+    }
+
     pub fn start(&self) -> Vec3 {
         self.stops[0].at
     }

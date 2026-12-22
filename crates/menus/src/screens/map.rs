@@ -1,0 +1,541 @@
+//! The map of the whole land: hills and water as an engraved plate, squares to call a place by,
+//! what can be dug where, the team and what it built. Drag to move, wheel to zoom.
+
+use crate::fine;
+use crate::kit::*;
+use crate::look::*;
+use crate::relief::{Painter as Engraver, Part, Shape as Land};
+use crate::{Door, Next};
+use egui::{
+    pos2, vec2, Align2, Color32, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Ui, Vec2,
+};
+use serde_json::{json, Value};
+use std::f32::consts::TAU;
+use std::sync::Arc;
+
+const SIDE: f32 = 266.0;
+/// Metres to a point: the closest look, and the first one.
+const CLOSEST: f32 = 0.35;
+const FIRST: f32 = 2.6;
+/// From here on every ore has its picture; farther away it is a dot.
+const PICTURES: f32 = 3.4;
+/// A lettered square of the map.
+const SQUARE: f32 = 1024.0;
+/// Pixels along a side of the picture of the whole land, and at most of a close one.
+const WHOLE: usize = 1024;
+const MOST: f32 = 2000.0;
+/// How far a close picture reaches beyond the window, on each side.
+const SPARE: f32 = 0.2;
+
+struct Plate {
+    part: Part,
+    picture: TextureHandle,
+}
+
+#[derive(Default)]
+pub struct Map {
+    land: Value,
+    around: Value,
+    shape: Option<Arc<Land>>,
+    engraver: Engraver,
+    whole: Option<Plate>,
+    close: Option<Plate>,
+    /// The middle of the view in metres, and metres to a point. 0: never opened.
+    middle: Vec2,
+    scale: f32,
+    to_me: bool,
+    /// The item to look for, or "".
+    find: String,
+}
+
+/// Where the middle of the window lies on the land.
+#[derive(Clone, Copy)]
+struct View {
+    room: Rect,
+    middle: Vec2,
+    scale: f32,
+}
+
+impl View {
+    fn at(&self, x: f32, z: f32) -> Pos2 {
+        self.room.center() + vec2(x - self.middle.x, self.middle.y - z) / self.scale
+    }
+
+    fn land(&self, at: Pos2) -> Vec2 {
+        let v = (at - self.room.center()) * self.scale;
+        vec2(self.middle.x + v.x, self.middle.y - v.y)
+    }
+
+    fn of(&self, part: &Part) -> Rect {
+        let far = vec2(part.size[0] as f32, part.size[1] as f32) * part.pixel / self.scale;
+        Rect::from_min_size(self.at(part.west, part.north), far)
+    }
+}
+
+fn place(v: &Value) -> Vec2 {
+    vec2(num(&v["x"]) as f32, num(&v["z"]) as f32)
+}
+
+/// "C4": letters from west to east, numbers from north to south.
+fn square(side: f32, at: Vec2) -> Option<String> {
+    let (column, row) = ((at.x + side / 2.0) / SQUARE, (side / 2.0 - at.y) / SQUARE);
+    let most = side / SQUARE;
+    let on = (0.0..most).contains(&column) && (0.0..most).contains(&row);
+    on.then(|| format!("{}{}", letter(column as usize), row as usize + 1))
+}
+
+fn letter(column: usize) -> char {
+    char::from(b'A' + (column % 26) as u8)
+}
+
+fn metres(kit: &Kit, far: f32) -> String {
+    if far < 995.0 {
+        kit.words.with("map.metres", &[("n", &kit.words.number(f64::from((far / 10.0).round() * 10.0), 0))])
+    } else {
+        kit.words.with("map.kilometres", &[("n", &kit.words.number(f64::from(far) / 1000.0, 1))])
+    }
+}
+
+/// The way to something, as one of eight winds.
+fn way(kit: &Kit, to: Vec2) -> String {
+    let eighth = (to.x.atan2(to.y) / TAU * 8.0).round().rem_euclid(8.0) as usize;
+    kit.say(&format!("map.way.{eighth}"))
+}
+
+impl Map {
+    pub fn opened(&mut self) {
+        self.to_me = true;
+    }
+
+    pub fn refresh(&mut self, door: &dyn Door) {
+        if self.shape.is_none() {
+            self.shape = door.land();
+        }
+        if self.land.is_null() {
+            self.land = door.ask(&json!({"ask": "land"}));
+        }
+        self.around = door.ask(&json!({"ask": "map"}));
+    }
+
+    fn me(&self) -> Vec2 {
+        place(&self.around["me"])
+    }
+
+    /// Metres from one side of the land to the other.
+    fn side(&self) -> f32 {
+        (num(&self.land["side"]) as f32).max(SQUARE)
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+        let w = kit.window(ui, &kit.say("map.title"), vec2(1240.0, 690.0));
+        let mut room = w.room;
+        let side = cut_right(&mut room, SIDE);
+        let foot = cut_bottom(&mut room, 32.0);
+        self.finder(ui, kit, side);
+        let over = self.sheet(ui, kit, room);
+        self.foot(ui, kit, foot, room, over);
+        if w.closed {
+            Next::Close
+        } else {
+            Next::Stay
+        }
+    }
+
+    /// The whole land just fits.
+    fn farthest(&self, room: Rect) -> f32 {
+        (self.side() / room.height()).max(CLOSEST)
+    }
+
+    /// Moves and zooms, and keeps the land in the window.
+    fn look(&mut self, ui: &Ui, room: Rect) -> (View, Option<Pos2>) {
+        if self.to_me && !self.around.is_null() {
+            self.to_me = false;
+            self.middle = self.me();
+            self.scale = if self.scale == 0.0 { FIRST } else { self.scale };
+        }
+        let r = ui.interact(room, ui.scope_id().with("map"), Sense::click_and_drag());
+        self.scale = self.scale.clamp(CLOSEST, self.farthest(room));
+        if r.dragged() {
+            self.middle -= vec2(r.drag_delta().x, -r.drag_delta().y) * self.scale;
+        }
+        let over = ui.input(|i| i.pointer.hover_pos()).filter(|at| r.contains_pointer() && room.contains(*at));
+        if let Some(at) = over {
+            let (turned, pinched) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+            let view = View { room, middle: self.middle, scale: self.scale };
+            let held = view.land(at);
+            self.scale = (self.scale / ((turned / 300.0).exp() * pinched)).clamp(CLOSEST, self.farthest(room));
+            // What lies under the mouse stays there.
+            let now = View { scale: self.scale, ..view }.land(at);
+            self.middle += held - now;
+        }
+        let free = (Vec2::splat(self.side()) - room.size() * self.scale).max(Vec2::ZERO) / 2.0;
+        self.middle = self.middle.clamp(-free, free);
+        (View { room, middle: self.middle, scale: self.scale }, over)
+    }
+
+    fn sheet(&mut self, ui: &mut Ui, kit: &Kit, room: Rect) -> Option<(Vec2, f32)> {
+        let (view, over) = self.look(ui, room);
+        kit.look.plate(ui.painter(), "sunk", room);
+        let p = ui.painter().with_clip_rect(room.shrink(1.0));
+        self.engrave(ui, &p, &view);
+        self.squares(kit, &p, &view);
+        self.built(&p, &view);
+        let mut tip = None;
+        self.ores(ui, kit, &p, &view, over, &mut tip);
+        self.places(kit, &p, &view, over, &mut tip);
+        self.names(kit, &p, &view);
+        self.people(ui, kit, &p, &view);
+        self.measure(kit, &p, &view);
+        p.rect_stroke(room, 0.0, fine::line(&p, 0.6), StrokeKind::Inside);
+        if let (Some(at), Some((words, where_))) = (over, tip) {
+            let to = where_ - self.me();
+            let gaps = [("distance", &*metres(kit, to.length())), ("way", &*way(kit, to))];
+            label(kit, &p, room, at, &words, &kit.words.with("map.away", &gaps));
+        }
+        over.map(|at| {
+            let on = view.land(at);
+            (on, self.shape.as_ref().map_or(0.0, |s| (s.at)(on.x, on.y).height))
+        })
+    }
+
+    /// The land itself. The whole of it is always there; a close look is painted in the background.
+    fn engrave(&mut self, ui: &Ui, p: &Painter, view: &View) {
+        let Some(shape) = &self.shape else { return };
+        if let Some((part, image)) = self.engraver.done() {
+            let picture = ui.ctx().load_texture("land", image, TextureOptions::LINEAR);
+            let plate = Some(Plate { part, picture });
+            if self.whole.is_none() {
+                self.whole = plate;
+            } else {
+                self.close = plate;
+            }
+        }
+        // As many pixels as the screen has there.
+        let pixel = view.scale * fine::hair(p);
+        if !self.engraver.busy() {
+            if self.whole.is_none() {
+                let (half, pixel) = (shape.side / 2.0, shape.side / WHOLE as f32);
+                self.engraver.start(shape, Part { west: -half, north: half, pixel, size: [WHOLE; 2] });
+            } else {
+                let fits = |c: &Plate| {
+                    (0.8..1.25).contains(&(c.part.pixel / pixel)) && view.of(&c.part).contains_rect(view.room)
+                };
+                let still = !ui.input(|i| i.pointer.any_down());
+                if still && !self.close.as_ref().is_some_and(fits) {
+                    let size = view.room.size() * (1.0 + 2.0 * SPARE) / fine::hair(p);
+                    let coarser = (size.max_elem() / MOST).max(1.0);
+                    let north_west = view.land(view.room.min - view.room.size() * SPARE);
+                    let size = [size.x / coarser, size.y / coarser].map(|n| n.ceil() as usize);
+                    let part = Part { west: north_west.x, north: north_west.y, pixel: pixel * coarser, size };
+                    if self.close.as_ref().is_none_or(|c| c.part != part) {
+                        self.engraver.start(shape, part);
+                    }
+                }
+            }
+        }
+        for plate in self.whole.iter().chain(&self.close) {
+            let all = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+            p.image(plate.picture.id(), view.of(&plate.part), all, Color32::WHITE);
+        }
+    }
+
+    fn squares(&self, kit: &Kit, p: &Painter, view: &View) {
+        let half = self.side() / 2.0;
+        let corner = |v: f32| view.at(v, -v);
+        let room = view.room.intersect(Rect::from_two_pos(corner(-half), corner(half)));
+        for i in 0..=(self.side() / SQUARE) as usize {
+            let along = i as f32 * SQUARE - half;
+            let (x, y) = (view.at(along, 0.0).x, view.at(0.0, -along).y);
+            p.vline(x, room.y_range(), fine::line(p, 0.22));
+            p.hline(room.x_range(), y, fine::line(p, 0.22));
+            // In the middle of what is seen of the square, so that it never leaves the edge.
+            let mid = |from: f32, low: f32, high: f32| {
+                let (a, b) = (from.max(low), (from + SQUARE / view.scale).min(high));
+                (b - a > 24.0).then_some((a + b) / 2.0)
+            };
+            if along + SQUARE > half + 1.0 {
+                continue;
+            }
+            let mark = |at: Pos2, words: &str| {
+                p.rect_filled(Rect::from_center_size(at, vec2(18.0, 18.0)), 0.0, fine::DEEP.gamma_multiply(0.75));
+                kit.write(p, at, Align2::CENTER_CENTER, words, SMALL, HEAD, Weight::Medium);
+            };
+            if let Some(x) = mid(x, room.left() + 20.0, room.right()) {
+                mark(pos2(x, room.top() + 10.0), &letter(i).to_string());
+            }
+            if let Some(y) = mid(y, room.top() + 20.0, room.bottom()) {
+                mark(pos2(room.left() + 10.0, y), &(i + 1).to_string());
+            }
+        }
+    }
+
+    fn built(&self, p: &Painter, view: &View) {
+        let size = Vec2::splat((8.0 / view.scale).max(2.0));
+        let mut mesh = Mesh::default();
+        for b in list(&self.around["built"]) {
+            let on = view.at(num(&b[0]) as f32, num(&b[1]) as f32);
+            if view.room.contains(on) {
+                mesh.add_colored_rect(Rect::from_center_size(on, size), HEAD.gamma_multiply(0.9));
+            }
+        }
+        p.add(Shape::mesh(mesh));
+    }
+
+    /// The regions, as long as much of the land is seen.
+    fn names(&self, kit: &Kit, p: &Painter, view: &View) {
+        let seen = ((view.scale - 3.4) / 1.2).clamp(0.0, 1.0);
+        if seen <= 0.0 {
+            return;
+        }
+        for r in list(&self.land["regions"]) {
+            let on = place(r);
+            let at = view.at(on.x, on.y) - vec2(0.0, 26.0);
+            let name = kit.words.name("region", text_of(&r["id"]));
+            let dark = fine::DEEP.gamma_multiply(seen);
+            for by in [vec2(1.5, 1.5), vec2(-1.5, 1.5), vec2(1.5, -1.5), vec2(-1.5, -1.5)] {
+                kit.write(p, at + by, Align2::CENTER_CENTER, &name, 24.0, dark, Weight::Title);
+            }
+            kit.write(p, at, Align2::CENTER_CENTER, &name, 24.0, fine::NAME.gamma_multiply(seen), Weight::Title);
+        }
+    }
+
+    fn ores(&self, ui: &Ui, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        let all = list(&self.land["ore"]);
+        let looked_for = |o: &Value| o["item"] == self.find.as_str();
+        // What is looked for lies on top.
+        let (found, others): (Vec<_>, Vec<_>) = all.iter().enumerate().partition(|(_, o)| looked_for(o));
+        for (i, o) in others.into_iter().chain(found) {
+            let on = place(o);
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            let found = looked_for(o);
+            let faint = !found && !self.find.is_empty();
+            let item = text_of(&o["item"]);
+            // Smaller, the more of the land is seen.
+            let mut size = (22.0 / view.scale).clamp(3.6, 6.0);
+            if found || (view.scale < PICTURES && !faint) {
+                size = if found { 32.0 } else { 27.0 };
+                let disc = if found { rgb(0x3A2C18) } else { fine::DEEP };
+                let edge = if found { Stroke::new(1.5, GOLD) } else { fine::line(p, 0.7) };
+                p.circle(at, size / 2.0, disc.gamma_multiply(0.92), edge);
+                let picture = Rect::from_center_size(at, Vec2::splat(size * 0.74));
+                kit.draw_icon(p, &format!("item.{item}"), picture, Color32::WHITE);
+                if found && view.room.contains(at) {
+                    let gaps = [
+                        ("item", &*kit.words.name("item", item)),
+                        ("square", &*square(self.side(), on).unwrap_or_default()),
+                    ];
+                    let r = ui.interact(picture, ui.scope_id().with(("found", i)), Sense::hover());
+                    kit.speak(&r, &kit.words.with("map.at", &gaps), true);
+                }
+            } else {
+                let strength = if faint { 0.35 } else { 0.9 };
+                p.circle(at, size / 2.0, HEAD.gamma_multiply(strength), Stroke::new(fine::hair(p), fine::DEEP));
+            }
+            if !faint && over.is_some_and(|m| m.distance(at) < size / 2.0 + 3.0) {
+                let gaps = [("item", &*kit.words.name("item", item)), ("purity", &*num(&o["purity"]).to_string())];
+                *tip = Some((kit.words.with("map.of", &gaps), on));
+            }
+        }
+    }
+
+    fn places(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        for l in list(&self.land["places"]) {
+            let (on, kind) = (place(l), text_of(&l["kind"]));
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            // Small ones only from close by.
+            let size = match kind {
+                "raid_camp" if view.scale > 2.0 * PICTURES => 14.0,
+                _ => 24.0,
+            };
+            sign(p, kind, at, size);
+            if over.is_some_and(|m| m.distance(at) < size * 0.6) {
+                *tip = Some((kit.say(&format!("map.place.{kind}")), on));
+            }
+        }
+    }
+
+    fn people(&self, ui: &Ui, kit: &Kit, p: &Painter, view: &View) {
+        for one in list(&self.around["team"]) {
+            let on = place(one);
+            let at = view.at(on.x, on.y);
+            needle(p, at, num(&one["turn"]) as f32, CALM);
+            let name = text_of(&one["name"]);
+            let wide = p.layout_no_wrap(name.to_owned(), Weight::Medium.font(SMALL), CALM).size().x;
+            let plate = Rect::from_min_size(at + vec2(13.0, -10.0), vec2(wide + 10.0, 20.0));
+            p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
+            kit.write(p, plate.center(), Align2::CENTER_CENTER, name, SMALL, TEXT, Weight::Medium);
+        }
+        let me = self.me();
+        let at = view.at(me.x, me.y);
+        needle(p, at, num(&self.around["me"]["turn"]) as f32, GOLD);
+        if view.room.contains(at) {
+            let on = Rect::from_center_size(at, Vec2::splat(22.0));
+            let r = ui.interact(on, ui.scope_id().with("me"), Sense::hover());
+            kit.speak(&r, &kit.say("map.me"), true);
+        }
+    }
+
+    /// A rod of a round length, low on the right.
+    fn measure(&self, kit: &Kit, p: &Painter, view: &View) {
+        let most = 170.0 * view.scale;
+        let ten = 10f32.powf(most.log10().floor());
+        let long = [5.0, 2.0, 1.0].into_iter().map(|n| n * ten).find(|n| *n <= most).unwrap_or(ten);
+        let wide = long / view.scale;
+        let from = pos2(view.room.right() - wide - 20.0, view.room.bottom() - 18.0);
+        let words = metres(kit, long);
+        let behind = Rect::from_min_max(from - vec2(10.0, 24.0), pos2(from.x + wide + 10.0, view.room.bottom() - 6.0));
+        p.rect_filled(behind, 0.0, fine::DEEP.gamma_multiply(0.75));
+        fine::marks(p, from, wide, wide / 10.0, 5);
+        kit.write(p, from + vec2(wide / 2.0, -11.0), Align2::CENTER_CENTER, &words, SMALL, HEAD, Weight::Medium);
+    }
+
+    fn foot(&mut self, ui: &Ui, kit: &Kit, on: Rect, room: Rect, over: Option<(Vec2, f32)>) {
+        let words = over.and_then(|(at, high)| {
+            let square = square(self.side(), at)?;
+            let far = metres(kit, (at - self.me()).length());
+            let high = kit.words.number(f64::from(high), 0);
+            Some(kit.words.with("map.high", &[("square", &*square), ("high", &*high), ("distance", &*far)]))
+        });
+        let words = words.unwrap_or_else(|| kit.say("map.hint"));
+        kit.write(ui.painter(), on.left_center(), Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
+        let button = |x: f32| Rect::from_min_size(pos2(on.right() - x, on.top()), vec2(132.0, on.height()));
+        if kit.button_at(ui, button(132.0), &kit.say("map.here"), Kind::Plain, true).clicked() {
+            self.middle = self.me();
+            self.scale = self.scale.min(FIRST);
+        }
+        if kit.button_at(ui, button(274.0), &kit.say("map.whole"), Kind::Plain, true).clicked() {
+            self.scale = self.farthest(room);
+        }
+    }
+
+    /// Everything that can be dug, with the nearest place of each.
+    fn finder(&mut self, ui: &mut Ui, kit: &Kit, on: Rect) {
+        let me = self.me();
+        let mut nearest: Vec<(&str, Vec2)> = vec![];
+        for o in list(&self.land["ore"]) {
+            let (item, to) = (text_of(&o["item"]), place(o) - me);
+            match nearest.iter_mut().find(|(i, _)| *i == item) {
+                Some((_, old)) if old.length() <= to.length() => {}
+                Some((_, old)) => *old = to,
+                None => nearest.push((item, to)),
+            }
+        }
+        // By name: a list in order of distance would jump about while walking.
+        nearest.sort_by_cached_key(|(item, _)| kit.words.name("item", item));
+        let mut pressed = None;
+        inside(ui, on, "finder", |ui| {
+            kit.heading(ui, &kit.say("map.find"));
+            kit.text(ui, kit.say("map.find.more"), SMALL, SOFT, Weight::Regular);
+            let rest = ui.available_rect_before_wrap();
+            scrolled(ui, rest, "ores", |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                for (item, to) in &nearest {
+                    let wide = ui.available_width() - 8.0;
+                    let (row, _) = ui.allocate_exact_size(vec2(wide, 48.0), Sense::hover());
+                    let name = kit.words.name("item", item);
+                    let kind = if *item == self.find { Card::Chosen } else { Card::Plain };
+                    let r = kit.card(ui, row, ui.scope_id().with(("ore", *item)), &name, kind);
+                    let p = ui.painter();
+                    let picture = Rect::from_center_size(row.left_center() + vec2(26.0, 0.0), Vec2::splat(38.0));
+                    kit.draw_icon(p, &format!("item.{item}"), picture, Color32::WHITE);
+                    let (at, wide) = (row.min + vec2(52.0, 4.0), wide - 58.0);
+                    kit.write_in(p, at, wide, &name, BODY, fine::NAME, Weight::Medium);
+                    let gaps = [("distance", &*metres(kit, to.length())), ("way", &*way(kit, *to))];
+                    let words = kit.words.with("map.nearest", &gaps);
+                    kit.write_in(p, at + vec2(0.0, 21.0), wide, &words, SMALL, SOFT, Weight::Regular);
+                    if r.clicked() {
+                        pressed = Some(((*item).to_owned(), *to));
+                    }
+                }
+            });
+        });
+        let Some((item, to)) = pressed else { return };
+        if self.find == item {
+            self.find.clear();
+            return;
+        }
+        self.find = item;
+        // So far out that the nearest one is seen together with the player.
+        self.middle = me + to / 2.0;
+        self.scale = self.scale.max(to.length() / 380.0).max(1.0);
+    }
+}
+
+/// Words beside the mouse, inside of the map.
+fn label(kit: &Kit, p: &Painter, room: Rect, at: Pos2, first: &str, second: &str) {
+    let wide =
+        |words: &str, size: f32, weight: Weight| p.layout_no_wrap(words.to_owned(), weight.font(size), TEXT).size().x;
+    let size = vec2(wide(first, BODY, Weight::Bold).max(wide(second, SMALL, Weight::Regular)) + 24.0, 52.0);
+    let mut from = at + vec2(16.0, 14.0);
+    from = from.min(room.max - size - vec2(6.0, 6.0));
+    let on = Rect::from_min_size(from, size);
+    kit.look.plate(p, "leaf", on.expand(3.0));
+    kit.write(p, on.min + vec2(12.0, 15.0), Align2::LEFT_CENTER, first, BODY, fine::NAME, Weight::Bold);
+    kit.write(p, on.min + vec2(12.0, 36.0), Align2::LEFT_CENTER, second, SMALL, SOFT, Weight::Regular);
+}
+
+/// A compass needle that shows where somebody looks.
+fn needle(p: &Painter, at: Pos2, turn: f32, colour: Color32) {
+    let ahead = Vec2::angled(turn * TAU - TAU / 4.0);
+    let side = vec2(-ahead.y, ahead.x);
+    p.circle(at, 11.0, fine::DEEP.gamma_multiply(0.7), Stroke::new(1.0, colour.gamma_multiply(0.8)));
+    let to = |a: f32, s: f32| at + ahead * a + side * s;
+    // Two halves, because with its notch it isn't convex.
+    for s in [-1.0, 1.0] {
+        let shade = if s > 0.0 { colour } else { colour.lerp_to_gamma(Color32::WHITE, 0.35) };
+        p.add(Shape::convex_polygon(vec![to(14.0, 0.0), to(-8.0, 7.0 * s), to(-4.0, 0.0)], shade, Stroke::NONE));
+    }
+}
+
+/// The signs of places on a dark disc.
+fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
+    p.circle(at, size / 2.0, fine::DEEP.gamma_multiply(0.9), fine::line(p, 0.9));
+    let to = |x: f32, y: f32| at + vec2(x, y) * size;
+    let stroke = Stroke::new((size * 0.07).max(1.0), if kind == "raid_camp" { BAD } else { HEAD });
+    let ways: &[&[(f32, f32)]] = match kind {
+        // A church between two roofs.
+        "town" => &[
+            &[(-0.32, 0.22), (-0.32, 0.0), (-0.2, -0.1), (-0.08, 0.0)],
+            &[(-0.08, 0.22), (-0.08, -0.14), (0.0, -0.36), (0.08, -0.14), (0.08, 0.22)],
+            &[(0.08, 0.0), (0.2, -0.1), (0.32, 0.0), (0.32, 0.22), (-0.32, 0.22)],
+        ],
+        "visitor_gate" => {
+            &[&[(-0.2, 0.26), (-0.2, -0.04), (-0.12, -0.2), (0.0, -0.3), (0.12, -0.2), (0.2, -0.04), (0.2, 0.26)]]
+        }
+        // A tent.
+        _ => &[&[(0.0, -0.26), (-0.28, 0.2), (0.28, 0.2), (0.0, -0.26)], &[(0.0, -0.02), (0.0, 0.2)]],
+    };
+    for way in ways {
+        p.add(Shape::line(way.iter().map(|(x, y)| to(*x, *y)).collect(), stroke));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn squares_are_called_like_on_a_chessboard() {
+        assert_eq!(square(8192.0, vec2(-4000.0, 4000.0)).as_deref(), Some("A1"));
+        assert_eq!(square(8192.0, vec2(4000.0, 4000.0)).as_deref(), Some("H1"));
+        assert_eq!(square(8192.0, vec2(-1500.0, -4000.0)).as_deref(), Some("C8"));
+        assert_eq!(square(8192.0, vec2(4100.0, 0.0)), None);
+    }
+
+    #[test]
+    fn the_view_goes_there_and_back() {
+        let room = Rect::from_min_size(pos2(40.0, 90.0), vec2(800.0, 500.0));
+        let view = View { room, middle: vec2(300.0, -200.0), scale: 2.0 };
+        assert_eq!(view.at(300.0, -200.0), room.center());
+        // North is up.
+        assert!(view.at(300.0, 0.0).y < room.center().y);
+        assert!((view.land(view.at(120.0, 77.0)) - vec2(120.0, 77.0)).length() < 0.01);
+    }
+}

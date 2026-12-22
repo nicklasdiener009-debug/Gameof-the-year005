@@ -1,6 +1,7 @@
 //! What stays in sight during play: the lesson of now, what the hands hold, and wounds.
 //! Quiet on purpose: nothing shows unless it is of use at this moment.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Play};
@@ -173,7 +174,7 @@ impl Hud {
             );
             let part = share(b) as f32;
             let bar = Rect::from_min_size(at + vec2(78.0, 6.0), vec2(84.0, 13.0));
-            kit.bar(p, bar, part, if part < 0.4 { BAD } else { Color32::from_rgb(222, 164, 82) });
+            kit.bar(p, bar, part, if part < 0.4 { BAD } else { fine::BRASS });
             let mut x = 168.0;
             for wound in list(&b["wounds"]) {
                 kit.draw_icon(
@@ -259,7 +260,7 @@ fn counts(
 ) {
     let mut x = left;
     for (icon, have, need) in of {
-        let colour = if have >= need { GOOD } else { TEXT };
+        let colour = if have >= need { GOLD } else { TEXT };
         let words = if need > 1.0 { kit.words.have_of_need(have, need) } else { String::new() };
         let galley = p.layout_no_wrap(words, Weight::Bold.font(SMALL), colour);
         let wide = 27.0 + galley.size().x;
@@ -291,11 +292,8 @@ fn tick(kit: &Kit, p: &Painter, at: Pos2, done: f32) {
     if done <= 0.0 {
         return;
     }
-    if done < 1.0 {
-        kit.look.glow(p, at + vec2(9.0, 9.0), 26.0 * done, EMBER.gamma_multiply(1.0 - done));
-    }
     let pen = [at + vec2(3.0, 9.0), at + vec2(8.0, 15.0), at + vec2(18.0, 1.0)];
-    let stroke = Stroke::new(3.0, GOOD);
+    let stroke = Stroke::new(2.5, GOLD);
     let first = pen[0].lerp(pen[1], (done * 3.0).min(1.0));
     let mut line = vec![pen[0], first];
     if done > 0.33 {
@@ -317,10 +315,12 @@ fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
     for (i, (kind, id)) in play.slots.iter().enumerate() {
         let on = Rect::from_min_size(row.min + vec2(i as f32 * (PEG + 6.0), 0.0), Vec2::splat(PEG));
         let held = !kind.is_empty() && play.held.0 == *kind && play.held.1 == *id;
-        let faint = Color32::WHITE.gamma_multiply(if id.is_empty() { 0.45 } else { 0.92 });
-        kit.look.tinted(p, if held { "slot_hot" } else { "leaf" }, on.expand(if held { 5.0 } else { 3.0 }), faint);
+        let mut p = p.clone();
+        p.multiply_opacity(if id.is_empty() { 0.45 } else { 1.0 });
+        let p = &p;
+        kit.look.plate(p, if held { "slot_hot" } else { "leaf" }, on.expand(if held { 5.0 } else { 3.0 }));
         if !id.is_empty() {
-            kit.draw_icon(p, &icon_of(kind, id), on.shrink(8.0), Color32::WHITE);
+            kit.draw_icon(p, &icon_of(kind, id), on.shrink(5.0), Color32::WHITE);
         }
         let number = ((i + 1) % 10).to_string();
         for by in [vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0)] {
@@ -346,7 +346,7 @@ fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
     }
     if play.taking > 0.0 {
         let on = Rect::from_center_size(pos2(screen.center().x, foot - 8.0), vec2(190.0, 15.0));
-        kit.bar(p, on, play.taking, EMBER);
+        kit.bar(p, on, play.taking, GOLD);
     }
 }
 
