@@ -537,6 +537,25 @@ fn damaged_saves_never_panic() {
     }
     g.act(PlayerCommand::Put { entity: mounts[1], item: g.item("plank"), amount: 7 });
     g.act(PlayerCommand::Mount { entity: mounts[0] });
+    // Two with swords in their hands, one of them in the middle of a strike.
+    for name in ["Bo", "Cy"] {
+        let player = g.join(name, 0);
+        g.try_as(player, PlayerCommand::Draw {}).unwrap();
+        g.run(20);
+        let (right, forward) = (Axis::default(), Axis::default());
+        let strike = PlayerCommand::Fight {
+            seen: g.w.step(),
+            yaw: 0,
+            pitch: 90_000,
+            turn: 0,
+            reach: 0,
+            buttons: 1,
+            right,
+            forward,
+        };
+        g.try_as(player, strike).unwrap();
+    }
+    g.run(25);
     let good = g.w.sections();
     assert!(loaded(&g.w, &good).unwrap().sections() == good);
 
@@ -544,7 +563,8 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        assert!(loaded(&g.w, &bad).is_err());
+        // worlds from before there were swords have no section 10
+        assert_eq!(loaded(&g.w, &bad).is_err(), one.id != 10);
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
@@ -561,7 +581,7 @@ fn damaged_saves_never_panic() {
     for _ in 0..12_000 {
         let mut bad = good.clone();
         // The names are long and dull: damage them less often.
-        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8][rng.below(20) as usize];
+        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8, 8, 8, 9][rng.below(23) as usize];
         let bytes = &mut bad[i].bytes;
         for _ in 0..=rng.below(3) {
             let at = rng.below(bytes.len().max(1) as u64) as usize;

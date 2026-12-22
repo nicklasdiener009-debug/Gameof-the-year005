@@ -442,6 +442,75 @@ mod here {
         assert!(!g.w.may_hurt(eve, ada));
     }
 
+    /// Whoever is struck down during a raid is out of it at once, and what they took stays.
+    #[test]
+    fn a_raider_who_falls_loses_the_sack() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let plank = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item: plank, amount: 40 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z);
+        take(&mut g, eve, chest, 30).unwrap();
+        let at = g.w.players().get(eve).unwrap().pos;
+        go(&mut g, ada, at.x, at.z - 1100);
+        g.act(PlayerCommand::Draw {});
+        for n in 0..6000 {
+            if g.w.fights().has_fallen(eve) {
+                break;
+            }
+            let (from, to) = (g.w.players().get(ada).unwrap().pos, g.w.players().get(eve).unwrap().pos);
+            let (x, z) = (i64::from(to.x - from.x), i64::from(to.z - from.z));
+            let strike = PlayerCommand::Fight {
+                seen: g.w.step() + 1,
+                yaw: -70_000,
+                pitch: 30_000,
+                turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
+                reach: 0,
+                buttons: u8::from(n % 90 < 20),
+                right: Axis::default(),
+                forward: Axis::new(if x * x + z * z > 1200 * 1200 { 127 } else { 0 }),
+            };
+            g.act(strike);
+            g.w.advance();
+        }
+        assert!(g.w.fights().has_fallen(eve));
+        assert!(raiders(&g).is_empty() && !g.w.may_hurt(ada, eve));
+        assert_eq!(g.inside(chest, "plank"), 10);
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let before = count(&g, ada, "plank");
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        seconds(&mut g, 2);
+        assert_eq!((count(&g, ada, "plank"), count(&g, eve, "plank")), (before + 30, 0));
+        g.assert_balanced();
+    }
+
+    /// A raider with a drawn sword who is sent home at the end stays there.
+    #[test]
+    fn who_is_sent_home_takes_no_fight_along() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let eve = all[1];
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z + 8000);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let there = g.w.players().get(eve).unwrap().pos;
+        seconds(&mut g, 2);
+        assert_eq!(g.w.players().get(eve).unwrap().pos, there);
+        assert!(raiders(&g).is_empty() && !g.w.fights().is_armed(eve));
+    }
+
     /// Whoever is still there at the end stands at home without the sack, and it goes back.
     #[test]
     fn who_is_late_loses_the_sack() {

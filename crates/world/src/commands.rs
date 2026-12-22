@@ -134,6 +134,7 @@ impl World {
         if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
             self.tell_sites(team, false);
         }
+        self.let_go(player);
         self.left.insert(player, self.step);
         self.raider_is_gone(player);
         self.events.push((Audience::World {}, Event::Left { player }));
@@ -143,7 +144,25 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        let needs_hands = match command {
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Draw {} | Sheathe {} => self.fights.has_fallen(id),
+            // riders are in no fight, so that would be a way out of a blow that has landed
+            Mount { .. } if self.fights.is_open(id) => true,
+            _ => self.fights.has_fallen(id) || self.fights.is_armed(id),
+        };
+        if needs_hands {
+            return Err(Refusal::Busy {});
+        }
         match *command {
+            PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Sheathe {} => self.sheathe(who),
+            PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
+                self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
+            }
+            // `Fight` moves them
+            PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });

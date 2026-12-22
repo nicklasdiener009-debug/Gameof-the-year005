@@ -204,7 +204,9 @@ pub fn step(
             g.x = x + dx * most / d;
             g.z = z + dz * most / d;
         }
-        carry(r, g, (x, z), place);
+        if !g.bare {
+            carry(r, g, (x, z), place);
+        }
     }
     for one in meetings.iter().filter(|m| m.touching) {
         if one.clash > 1500 * MM && !pairs.bound.contains_key(&(one.a, one.b)) {
@@ -401,14 +403,15 @@ fn cross(
     let mut clash = 0;
     guards(r, f, ghost, walls, stopped, out);
     for round in 0..8 {
-        let c = if walls.lost == [false; 2] && walls.blades_meet(r, f) {
+        let armed = !f[0].bare && !f[1].bare;
+        let c = if armed && walls.lost == [false; 2] && walls.blades_meet(r, f) {
             blades(r, f, round == 0 && !bound, ghost)
         } else {
             0
         };
         clash = clash.max(c);
         let mut any = c > 0;
-        for by in [first, 1 - first].into_iter().filter(|by| !walls.lost[*by]) {
+        for by in [first, 1 - first].into_iter().filter(|by| !walls.lost[*by] && !f[*by].bare).collect::<Vec<_>>() {
             any |= bodies(r, f, by, ghost, out)
         }
         if !any {
