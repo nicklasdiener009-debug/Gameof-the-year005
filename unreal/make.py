@@ -14,7 +14,9 @@ Steps:
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
-    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
+              --fast takes them as the game itself draws, to see how long a picture takes;
+              --set=NAME=VALUE,... changes single settings on top, to see what each costs
     costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
               --out=FOLDER, see Data/costs.json. About five minutes a view;
               --compare measures the few whole sets of settings there instead, in turn, about two minutes a view
@@ -321,6 +323,8 @@ def land():
     """Pictures of the piece by the brook, from the views in its stage.json. Its assets must be there."""
     from PIL import Image
     level = next((w[8:] for w in sys.argv[1:] if w.startswith("--level=")), "/Game/Made/Brook/L_Brook")
+    tried = [] if "--fast" in sys.argv else list(BEST)
+    tried += [one for w in sys.argv[1:] if w.startswith("--set=") for one in w[6:].split(",")]
     target, stage = out(), HERE / "Data/Made/stage"
     stage.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(HERE / "Data/Made/brook/stage.json", stage / "stage.json")
@@ -328,7 +332,8 @@ def land():
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     room()
-    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}",
+         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", *([f"-dpcvars={','.join(tried)}"] if tried else []), level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
