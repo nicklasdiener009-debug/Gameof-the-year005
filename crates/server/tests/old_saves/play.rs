@@ -183,7 +183,8 @@ impl Script {
             let c = &self.content;
             let next = (0..c.unlocks.len() as u16).map(UnlockId).find(|u| {
                 let unlock = c.unlock(*u).unwrap();
-                let open = progress.reached(c, unlock.stage) && unlock.needs.iter().all(|n| self.has_unlocked(team, *n));
+                let open =
+                    progress.reached(c, unlock.stage) && unlock.needs.iter().all(|n| self.has_unlocked(team, *n));
                 unlock.is_bought() && open && !self.has_unlocked(team, *u) && Some(*u) != begun
             });
             let Some(unlock) = next else { break };
@@ -420,7 +421,7 @@ fn saw_mill(s: &mut Script, who: PlayerId) -> (DepositId, (i32, i32)) {
     (deposit, (grove.x - 5500, grove.z))
 }
 
-/// One chest whose goods are sorted into three, and one whose goods part and meet again.
+/// One chest whose goods are sorted into three, and one whose goods part, meet again and get stuck.
 fn belts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
     s.visit(who, at, -180, 0);
     let first = s.machine(who, "chest", at(-220, 45), 0);
@@ -446,7 +447,8 @@ fn belts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
     let second = s.machine(who, "chest", at(-80, 45), 0);
     let splitter = s.junction(who, "splitter", at(-80, 100));
     let merger = s.junction(who, "merger", at(-80, 160));
-    let last = s.machine(who, "chest", at(-80, 210), 0);
+    // It has no recipe and takes nothing, so the belts fill up and goods wait at the exits.
+    let last = s.machine(who, "shaping_bench", at(-80, 225), 0);
     s.line(who, "belt_1", (second, 1), (splitter, 0));
     (1..=3).for_each(|side| _ = s.line(who, "belt_1", (splitter, side), (merger, side)));
     s.line(who, "belt_2", (merger, 0), (last, 0));
@@ -617,7 +619,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.walk(ben, grove.0, grove.1);
     s.visit(ada, &red, slowed.side.0, slowed.side.1);
     [ada, emil].iter().for_each(|who| Weak::carry(&mut s, *who));
-    for (who, id, amount) in [(ada, "plank", 20), (ada, "peg", 40), (ada, "iron_bar", 5), (fay, "oak_log", 9)] {
+    for (who, id, amount) in [(ada, "plank", 20), (ada, "peg", 40), (ada, "iron_bar", 6), (fay, "oak_log", 9)] {
         s.get(who, s.item(id), amount);
     }
     let kind = s.transport("cart");
@@ -634,6 +636,9 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     let cart = s.content.transport(kind).unwrap().build_cost.clone();
     assert!(cart.iter().all(|(item, n)| s.has(fay, *item) >= *n));
     s.act(fay, PlayerCommand::AssignCart { route, kind });
+    let nail = s.recipe("nail");
+    s.act(ada, PlayerCommand::CraftByHand { recipe: nail, times: 1 });
+    s.until(30, "nail made by hand", |s| s.game.world.players().crafting(ada).count() == 0);
     slowed.feed(&mut s, ada);
     touched.feed(&mut s, emil);
     s.act(emil, PlayerCommand::Mount { entity: rope });
