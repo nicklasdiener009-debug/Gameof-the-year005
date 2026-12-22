@@ -27,10 +27,12 @@ private:
 	struct FSpark { FVector At, Way; float Left; };
 
 	bool Build();
+	void Court(TFunctionRef<void(USceneComponent*)> Add);
 	void Advance(double Steps);
 	void Draw(float Time);
 	void Fall(int32 Who);
 	void Sparks(float Time);
+	void Burn(float Time);
 	void Look(float Time);
 
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
@@ -38,11 +40,13 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Swords;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Glow;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Flash;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Torches;
 	TSharedPtr<FInside> In;
 	TArray<FSpark> Flying;
 	/// In steps of the rules.
 	double Clock = 0.0;
 	double Asked = 0.0;
+	float Burning = 0.f;
 	FVector Middle = FVector::ZeroVector;
 	double Round = 0.0;
 	double Away = 0.0;

@@ -19,6 +19,7 @@ namespace
 			{TEXT("sprint"), EKeys::LeftShift},
 			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
+			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},

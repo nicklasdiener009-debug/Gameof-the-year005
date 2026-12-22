@@ -207,6 +207,10 @@ impl Client {
     }
 
     /// The own body, already where the player wants it to be.
+    pub fn team(&self) -> TeamId {
+        self.view.team
+    }
+
     pub fn me(&self) -> Me {
         self.view.me()
     }
