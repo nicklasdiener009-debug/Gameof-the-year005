@@ -20,4 +20,6 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **Interiors.** `world/abbey/rooms.py`: five rooms, each one list of size, doors and furniture, from which both the models and the rough collision boxes come. `python rooms.py` checks that a 70 cm body reaches every door from the first one and writes `rooms_boxes.json` (for Unreal or the plan later). The taproom sits inside the inn (`inn_furnished`); the abbey and mine rooms stand by themselves until the map plan gives them a place. `look.py pieces` lights their lamps and draws `cut_<room>` with low walls.
 
+**Loot.** `world/abbey/loot.py`: five containers (one per loot tier) and six set pieces, with rough collision sizes. `python loot.py` writes `loot_places.json`: what every place of the big map, the King's Road and the salt mine gets (a first proposal, by place, not by coordinates).
+
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
