@@ -1,0 +1,668 @@
+//! The game that is recorded: two teams on the test map, played by a script through the
+//! same entries that a server logs.
+//!
+//! Hands can make anything out of nothing here, by recipes `~item` that only this script
+//! knows. Everything else is the content of the repository: what things cost, what is
+//! unlocked and how much power there is. Before the end the world is loaded with the real
+//! content, and the last commands are given in that.
+
+use ff_api::*;
+use ff_base::{Pos, STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_content::*;
+use ff_protocol::{Answer, JoinCode};
+use ff_save::State;
+use ff_server::{Entry, Game};
+use ff_terrain::Map;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// The content with one more recipe for each item that can be carried.
+fn with_free_hands(mut c: Content) -> Content {
+    let first = c.recipes.len();
+    let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
+    let free = solid.map(|(n, i)| Recipe {
+        id: format!("~{}", i.id),
+        stage: i.stage,
+        machines: vec![],
+        inputs: vec![],
+        outputs: vec![(ItemId(n as u16), 1)],
+        ticks: 0,
+        by_hand: true,
+        power_w: None,
+    });
+    let free: Vec<Recipe> = free.collect();
+    c.recipes.extend(free);
+    let free = (first..c.recipes.len()).map(|n| RecipeId(n as u16));
+    c.unlocks.iter_mut().filter(|u| u.how == How::Start).for_each(|u| u.recipes.extend(free.clone()));
+    c
+}
+
+pub struct Script {
+    pub game: Game,
+    content: Arc<Content>,
+    map: Arc<Map>,
+    /// The next number of a command, for each player.
+    numbers: BTreeMap<PlayerId, u32>,
+}
+
+impl Script {
+    fn new(content: Content) -> Self {
+        let content = Arc::new(with_free_hands(content));
+        let map = Arc::new(Map::test_map(&content));
+        let game = Game::new(content.clone(), map.clone(), 7).unwrap();
+        Self { game, content, map, numbers: BTreeMap::new() }
+    }
+
+    /// From here on nobody makes anything out of nothing.
+    fn go_on_with(&mut self, content: Content) {
+        self.content = Arc::new(content);
+        self.map = Arc::new(Map::test_map(&self.content));
+        self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
+    }
+
+    // Numbers of things.
+    fn item(&self, id: &str) -> ItemId {
+        self.content.find_item(id).unwrap_or_else(|| panic!("no item {id}"))
+    }
+    fn recipe(&self, id: &str) -> RecipeId {
+        self.content.find_recipe(id).unwrap_or_else(|| panic!("no recipe {id}"))
+    }
+    fn transport(&self, id: &str) -> TransportId {
+        self.content.find_transport(id).unwrap_or_else(|| panic!("no transport {id}"))
+    }
+    fn unlock(&self, id: &str) -> UnlockId {
+        self.content.find_unlock(id).unwrap_or_else(|| panic!("no unlock {id}"))
+    }
+
+    // Commands.
+    fn server(&mut self, command: ServerCommand) {
+        self.game.carry_out(&Entry::Server { command }).unwrap();
+    }
+    fn join(&mut self, name: &str, team: u16) -> PlayerId {
+        let run = 100 + name.len() as u64;
+        let code = Some(JoinCode::from_random(u64::from(team) + 12_345));
+        let token = ff_base::hash32(format!("the token of {name}").as_bytes());
+        self.game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token, run, code }).unwrap();
+        self.game.person(name).unwrap().player
+    }
+    fn attempt(&mut self, player: PlayerId, command: PlayerCommand) -> Result<(), Refusal> {
+        let number = self.numbers.entry(player).or_insert(0);
+        *number += 1;
+        let number = *number;
+        self.game.carry_out(&Entry::Act { player, number, command }).unwrap();
+        let name = &self.game.world.players().get(player).unwrap().name;
+        match &self.game.person(name).unwrap().answer(number).unwrap().answer {
+            Answer::Done {} => Ok(()),
+            Answer::Refused { why } => Err(why.clone()),
+            Answer::Forgotten {} => unreachable!("it was just given"),
+        }
+    }
+    #[track_caller]
+    fn act(&mut self, player: PlayerId, command: PlayerCommand) {
+        let text = format!("{command:?}");
+        let at = self.pos(player);
+        self.attempt(player, command).unwrap_or_else(|e| panic!("{text}: {e:?}, by a player at {at:?}"));
+    }
+    fn steer(&mut self, player: PlayerId, right: i8, forward: i8, jump: bool) {
+        let (right, forward) = (Axis::new(right), Axis::new(forward));
+        let command = PlayerCommand::Move { right, forward, turn: 0, jump, sprint: true };
+        self.game.carry_out(&Entry::Move { player, command }).unwrap();
+    }
+
+    // Time and places.
+    fn run(&mut self, steps: u64) {
+        (0..steps).for_each(|_| self.game.advance());
+    }
+    #[track_caller]
+    fn until(&mut self, seconds: u64, what: &str, so: impl Fn(&Self) -> bool) {
+        for _ in 0..seconds * STEPS_PER_SECOND {
+            if so(self) {
+                return;
+            }
+            self.run(1);
+        }
+        panic!("no {what} after {seconds} s");
+    }
+    fn pos(&self, player: PlayerId) -> Pos {
+        self.game.world.players().get(player).unwrap().pos
+    }
+    /// Straight there, and stands still.
+    #[track_caller]
+    fn walk(&mut self, player: PlayerId, x: i32, z: i32) {
+        for _ in 0..200 * STEPS_PER_SECOND {
+            let at = self.pos(player);
+            let (dx, dz) = (x - at.x, z - at.z);
+            let most = dx.abs().max(dz.abs());
+            if most < 100 {
+                self.steer(player, 0, 0, false);
+                self.run(1);
+                return;
+            }
+            let part = |d: i32| (i64::from(d) * 127 / i64::from(most)) as i8;
+            self.steer(player, part(dx), part(dz), false);
+            self.run(1);
+        }
+        panic!("stuck at {:?} on the way to {x}, {z}", self.pos(player));
+    }
+
+    // Goods.
+    fn has(&self, player: PlayerId, item: ItemId) -> u32 {
+        self.game.world.players().get(player).unwrap().bag.count(item)
+    }
+    /// Until there are at least so many in the bag.
+    fn get(&mut self, player: PlayerId, item: ItemId, amount: u32) {
+        loop {
+            let missing = amount.saturating_sub(self.has(player, item)).min(100);
+            if missing == 0 {
+                return;
+            }
+            let recipe = self.recipe(&format!("~{}", self.content.item(item).unwrap().id));
+            self.act(player, PlayerCommand::CraftByHand { recipe, times: missing as u16 });
+            self.run(missing.into());
+        }
+    }
+    fn get_all(&mut self, player: PlayerId, items: &Amounts) {
+        items.iter().for_each(|(item, n)| self.get(player, *item, *n));
+    }
+    fn put(&mut self, player: PlayerId, entity: EntityId, id: &str, amount: u32) {
+        let item = self.item(id);
+        self.get(player, item, amount);
+        self.act(player, PlayerCommand::Put { entity, item, amount });
+    }
+
+    // Progress.
+    fn has_unlocked(&self, team: u16, unlock: UnlockId) -> bool {
+        self.game.world.progress().team(TeamId(team)).unwrap().unlocked().contains(&unlock)
+    }
+    /// Pays for everything that can be bought in the stage where the team is, but for this one
+    /// only a part.
+    fn buy_unlocks(&mut self, player: PlayerId, team: u16, begun: Option<&str>) {
+        let begun = begun.map(|id| self.unlock(id));
+        loop {
+            let progress = self.game.world.progress().team(TeamId(team)).unwrap();
+            let c = &self.content;
+            let next = (0..c.unlocks.len() as u16).map(UnlockId).find(|u| {
+                let unlock = c.unlock(*u).unwrap();
+                let open = progress.reached(c, unlock.stage) && unlock.needs.iter().all(|n| self.has_unlocked(team, *n));
+                unlock.is_bought() && open && !self.has_unlocked(team, *u) && Some(*u) != begun
+            });
+            let Some(unlock) = next else { break };
+            for (item, all) in c.unlock(unlock).unwrap().cost.clone() {
+                self.in_parts(player, item, all, |amount| PlayerCommand::GiveForUnlock { unlock, item, amount });
+            }
+            assert!(self.has_unlocked(team, unlock));
+        }
+        if let Some(unlock) = begun {
+            let (item, _) = self.content.unlock(unlock).unwrap().cost[0];
+            self.get(player, item, 9);
+            self.act(player, PlayerCommand::GiveForUnlock { unlock, item, amount: 9 });
+        }
+    }
+    fn end_stage(&mut self, player: PlayerId, team: u16) {
+        let c = self.content.clone();
+        for (item, _, missing) in self.game.world.progress().team(TeamId(team)).unwrap().delivery(&c) {
+            self.in_parts(player, item, missing, |amount| PlayerCommand::GiveForStage { item, amount });
+        }
+    }
+    fn in_parts(&mut self, player: PlayerId, item: ItemId, all: u32, give: impl Fn(u32) -> PlayerCommand) {
+        let mut left = all;
+        while left > 0 {
+            let part = left.min(100);
+            self.get(player, item, part);
+            self.act(player, give(part));
+            left -= part;
+        }
+    }
+
+    // Building.
+    fn newest(&self) -> EntityId {
+        self.game.world.building().all().last().unwrap().0
+    }
+    /// The lowest floor on which something can stand here without the land coming through.
+    fn floor(&self, size: Pos, x: i32, z: i32, turn: u8) -> Pos {
+        let space = Box3::standing(Pos::new(x, 0, z), size, turn);
+        let every = |low: i32, high: i32| (low..high).step_by(500).chain([high]);
+        let zs = || every(space.low.z, space.high.z);
+        let heights = every(space.low.x, space.high.x).flat_map(|x| zs().map(move |z| self.map.height(x, z)));
+        Pos::new(x, heights.max().unwrap(), z)
+    }
+    #[track_caller]
+    fn place(&mut self, player: PlayerId, kind: BuildKind, x: i32, z: i32, turn: u8) {
+        let c = self.content.clone();
+        let (size, cost) = match kind {
+            BuildKind::Machine { id } => c.machine(id).map(|m| (m.size, &m.build_cost)),
+            BuildKind::Junction { id } => c.transport(id).map(|t| (t.size, &t.build_cost)),
+            BuildKind::Vehicle { id } => c.transport(id).map(|t| (Pos::new(1400, 2400, 1400), &t.build_cost)),
+            BuildKind::Structure { id } => c.structure(id).map(|s| (s.size, &s.build_cost)),
+        }
+        .unwrap();
+        self.get_all(player, cost);
+        let pos = self.floor(size, x, z, turn);
+        self.act(player, PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) });
+    }
+    #[track_caller]
+    fn machine(&mut self, player: PlayerId, id: &str, (x, z): (i32, i32), turn: u8) -> EntityId {
+        let id = self.content.find_machine(id).unwrap_or_else(|| panic!("no machine {id}"));
+        self.place(player, BuildKind::Machine { id }, x, z, turn);
+        self.newest()
+    }
+    #[track_caller]
+    fn junction(&mut self, player: PlayerId, id: &str, (x, z): (i32, i32)) -> EntityId {
+        let id = self.transport(id);
+        self.place(player, BuildKind::Junction { id }, x, z, 0);
+        self.newest()
+    }
+    #[track_caller]
+    fn structure(&mut self, player: PlayerId, id: &str, (x, z): (i32, i32), turn: u8) -> EntityId {
+        let id = self.content.find_structure(id).unwrap_or_else(|| panic!("no structure {id}"));
+        self.place(player, BuildKind::Structure { id }, x, z, turn);
+        self.newest()
+    }
+    #[track_caller]
+    fn vehicle(&mut self, player: PlayerId, id: &str, (x, z): (i32, i32)) -> EntityId {
+        let id = self.transport(id);
+        self.place(player, BuildKind::Vehicle { id }, x, z, 0);
+        self.game.world.animals().all().last().unwrap().0
+    }
+    /// Leaves each port straight ahead and goes around the machines it joins, as a player
+    /// would draw it.
+    #[track_caller]
+    fn line(&mut self, player: PlayerId, id: &str, from: (EntityId, u8), to: (EntityId, u8)) -> EntityId {
+        let c = self.content.clone();
+        let kind = self.transport(id);
+        let [from, to] = [from, to].map(|(entity, port)| PortRef { entity, port });
+        let building = self.game.world.building();
+        let team = building.get(from.entity).unwrap().team;
+        let [p, q] = [from, to].map(|end| {
+            let port = building.port(&c, end).unwrap();
+            port.pos.plus(Pos::new(port.out.x * 1000, 0, port.out.z * 1000))
+        });
+        let (x, z) = (p.x.midpoint(q.x), p.z.midpoint(q.z));
+        let corner = |x, z| Pos::new(x, p.y, z);
+        let ways = [
+            vec![],
+            vec![p, q],
+            vec![p, corner(p.x, q.z), q],
+            vec![p, corner(q.x, p.z), q],
+            vec![p, corner(x, p.z), corner(x, q.z), q],
+            vec![p, corner(p.x, z), corner(q.x, z), q],
+        ];
+        let plan = |via: &Vec<Pos>| building.plan_line(&c, &*self.map, team, kind, from, to, via);
+        let good = ways.iter().find(|via| plan(via).is_ok());
+        let via = good.unwrap_or_else(|| panic!("no way for {id}: {:?}", plan(&ways[0]).err())).clone();
+        let cost = plan(&via).unwrap().cost;
+        self.get_all(player, &cost);
+        self.act(player, PlayerCommand::PlaceLine { kind, from, to, via });
+        self.newest()
+    }
+    /// The place of a machine's opening in its list, counted among those of its kind.
+    fn port(&self, machine: &str, kind: PortKind, flow: Flow) -> u8 {
+        let ports = &self.content.machine(self.content.find_machine(machine).unwrap()).unwrap().ports;
+        ports.iter().position(|p| p.kind == kind && p.flow == flow).unwrap() as u8
+    }
+    pub fn state(&self, entity: EntityId) -> String {
+        format!("{:?}", self.game.world.factory().view(&self.content, entity).unwrap().state)
+    }
+}
+
+/// Millimetres.
+const M: i32 = 1000;
+
+/// What the recorder looks for in the end.
+pub struct Things {
+    pub broken: EntityId,
+    pub slowed: EntityId,
+    pub touched: EntityId,
+    pub geared: EntityId,
+    pub without_part: EntityId,
+    pub full: EntityId,
+    pub cistern: EntityId,
+    pub sorter: EntityId,
+}
+
+/// Decimetres from the place where a team starts. In the middle of it a street from west to
+/// east stays free.
+type Near<'a> = &'a dyn Fn(i32, i32) -> (i32, i32);
+
+impl Script {
+    /// Along the street, then north or south.
+    #[track_caller]
+    fn visit(&mut self, player: PlayerId, at: Near, x: i32, z: i32) {
+        let street = at(0, 0).1;
+        let x_now = self.pos(player).x;
+        self.walk(player, x_now, street);
+        self.walk(player, at(x, 0).0, street);
+        self.walk(player, at(x, 0).0, at(0, z).1);
+    }
+    /// Everything in the bag goes into a new chest beside the street, 3 m wide.
+    #[track_caller]
+    fn empty_hands(&mut self, player: PlayerId, at: Near, x: i32) {
+        self.visit(player, at, x, 0);
+        let chest = self.machine(player, "chest", at(x, -45), 0);
+        let mut all = BTreeMap::<ItemId, u32>::new();
+        for s in self.game.world.players().get(player).unwrap().bag.slots().iter().flatten() {
+            *all.entry(s.item).or_default() += s.amount;
+        }
+        for (item, amount) in all {
+            self.act(player, PlayerCommand::Put { entity: chest, item, amount });
+        }
+    }
+    fn stop(yard: EntityId, load: bool, only: Option<ItemId>, via: Vec<Pos>) -> RouteStop {
+        RouteStop { yard, load, only, via }
+    }
+}
+
+const SHAFT_OUT: u8 = 1;
+
+/// A horse mill and a crucible that needs more than the mill gives.
+struct Weak {
+    mill: EntityId,
+    crucible: EntityId,
+    /// The one that ends at the crucible.
+    shaft: EntityId,
+    gearbox: Option<EntityId>,
+    /// Where to stand to fill the crucible.
+    side: (i32, i32),
+}
+
+impl Weak {
+    fn build(s: &mut Script, who: PlayerId, at: Near, z: i32, with_gearbox: bool) -> Self {
+        let east = if with_gearbox { 30 } else { 0 };
+        s.visit(who, at, 90, 0);
+        let mill = s.machine(who, "horse_mill", at(30, z), 2);
+        let crucible = s.machine(who, "crucible", at(160 + east, z), 0);
+        let drive = s.port("crucible", PortKind::Shaft, Flow::In);
+        assert_eq!(s.port("horse_mill", PortKind::Shaft, Flow::Out), SHAFT_OUT);
+        let gearbox = with_gearbox.then(|| s.junction(who, "gearbox_1", at(105, z)));
+        let mut from = (mill, SHAFT_OUT);
+        if let Some(gearbox) = gearbox {
+            s.line(who, "shaft_1", from, (gearbox, 1));
+            from = (gearbox, 3);
+        }
+        let shaft = s.line(who, "shaft_1", from, (crucible, drive));
+        s.visit(who, at, -30, z);
+        s.put(who, mill, "fodder", 60);
+        let side = (230 + east, z);
+        s.visit(who, at, side.0, side.1);
+        let recipe = Some(s.recipe("pig_iron"));
+        s.act(who, PlayerCommand::SetRecipe { entity: crucible, recipe });
+        Self { mill, crucible, shaft, gearbox, side }
+    }
+    const FOOD: [(&'static str, u32); 3] = [("iron_ore", 18), ("coke", 6), ("limestone", 3)];
+    fn carry(s: &mut Script, who: PlayerId) {
+        Self::FOOD.iter().for_each(|(id, n)| s.get(who, s.item(id), *n));
+    }
+    fn feed(&self, s: &mut Script, who: PlayerId) {
+        Self::FOOD.iter().for_each(|(id, n)| s.put(who, self.crucible, id, *n));
+    }
+}
+
+/// Logs from the grove become planks in a chest. Gives a place where the grove is in reach.
+fn saw_mill(s: &mut Script, who: PlayerId) -> (DepositId, (i32, i32)) {
+    let log = s.item("oak_log");
+    let here = s.pos(who);
+    let groves = s.map.deposits().filter(|(_, d)| s.content.resource(d.resource).unwrap().item == log);
+    let (deposit, grove) = groves.map(|(id, d)| (id, d.pos)).min_by_key(|(_, p)| p.distance2(here)).unwrap();
+    let (x, z) = (grove.x, grove.z - 4 * M);
+    s.walk(who, x + 9 * M, z + 8 * M);
+    let lodge = s.machine(who, "foresters_lodge", (x, z), 0);
+    let bench = s.machine(who, "shaping_bench", (x, z + 12 * M), 0);
+    let chest = s.machine(who, "chest", (x, z + 19 * M), 0);
+    let mill = s.machine(who, "horse_mill", (x + 12_500, z), 0);
+    s.line(who, "belt_1", (lodge, 0), (bench, 0));
+    s.line(who, "belt_1", (bench, 1), (chest, 0));
+    s.line(who, "shaft_1", (mill, SHAFT_OUT), (lodge, 2));
+    s.line(who, "shaft_1", (lodge, 1), (bench, 2));
+    s.walk(who, x + 7 * M, z + 8 * M);
+    let recipe = Some(s.recipe("plank"));
+    s.act(who, PlayerCommand::SetRecipe { entity: bench, recipe });
+    s.put(who, mill, "fodder", 60);
+    (deposit, (grove.x - 5500, grove.z))
+}
+
+/// One chest whose goods are sorted into three, and one whose goods part and meet again.
+fn belts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
+    s.visit(who, at, -180, 0);
+    let first = s.machine(who, "chest", at(-220, 45), 0);
+    let sorter = s.junction(who, "programmable_sorter", at(-220, 100));
+    s.line(who, "belt_1", (first, 1), (sorter, 0));
+    for (port, x) in [(1, -260), (2, -220), (3, -180)] {
+        let chest = s.machine(who, "chest", at(x, 160), 0);
+        s.line(who, "belt_2", (sorter, port), (chest, 0));
+    }
+    s.visit(who, at, -190, 80);
+    let named = Filter::Items { items: [s.item("plank"), s.item("nail")].into() };
+    for (port, filter) in [(1, named), (2, Filter::Unnamed {}), (3, Filter::Overflow {})] {
+        s.act(who, PlayerCommand::SetFilter { entity: sorter, port, filter });
+    }
+    s.visit(who, at, -190, 0);
+    for id in ["plank", "rope", "nail", "peg"] {
+        for _ in 0..4 {
+            s.put(who, first, id, 100);
+        }
+    }
+
+    s.visit(who, at, -110, 0);
+    let second = s.machine(who, "chest", at(-80, 45), 0);
+    let splitter = s.junction(who, "splitter", at(-80, 100));
+    let merger = s.junction(who, "merger", at(-80, 160));
+    let last = s.machine(who, "chest", at(-80, 210), 0);
+    s.line(who, "belt_1", (second, 1), (splitter, 0));
+    (1..=3).for_each(|side| _ = s.line(who, "belt_1", (splitter, side), (merger, side)));
+    s.line(who, "belt_2", (merger, 0), (last, 0));
+    for _ in 0..8 {
+        s.put(who, second, "iron_bar", 100);
+    }
+    let too_many = PlayerCommand::Take { entity: second, item: s.item("iron_bar"), amount: 9999 };
+    assert!(s.attempt(who, too_many).is_err());
+    s.act(who, PlayerCommand::Take { entity: second, item: s.item("iron_bar"), amount: 5 });
+    sorter
+}
+
+/// Coal becomes coke and tar in a kiln of the second tier. The tar flows into a cistern.
+fn coke(s: &mut Script, who: PlayerId, at: Near) -> (EntityId, EntityId) {
+    s.visit(who, at, -160, 0);
+    let coal = s.machine(who, "chest", at(-200, -45), 2);
+    let kiln = s.machine(who, "kiln", at(-200, -130), 2);
+    let cistern = s.machine(who, "cistern", at(-200, -220), 2);
+    let chest = s.machine(who, "chest", at(-148, -220), 2);
+    let mill = s.machine(who, "horse_mill", at(-90, -130), 0);
+    s.line(who, "belt_1", (coal, 1), (kiln, 0));
+    s.line(who, "belt_1", (kiln, s.port("kiln", PortKind::Belt, Flow::Out)), (chest, 0));
+    let tar = s.port("kiln", PortKind::Pipe, Flow::Out);
+    s.line(who, "pipe_1", (kiln, tar), (cistern, s.port("cistern", PortKind::Pipe, Flow::In)));
+    // Turned around, its west side points east.
+    s.line(who, "shaft_1", (mill, SHAFT_OUT), (kiln, s.port("kiln", PortKind::Shaft, Flow::In)));
+    s.visit(who, at, -160, -60);
+    let recipe = Some(s.recipe("coke"));
+    s.act(who, PlayerCommand::SetRecipe { entity: kiln, recipe });
+    s.act(who, PlayerCommand::SetSpeed { entity: kiln, speed: 80 });
+    s.improve(who, kiln, "kiln");
+    let part = s.game.world.factory().key_part(&s.content, kiln).unwrap();
+    s.get(who, part, 1);
+    s.act(who, PlayerCommand::PlacePart { machine: kiln, item: part });
+    for _ in 0..6 {
+        s.put(who, coal, "coal", 100);
+    }
+    s.visit(who, at, -90, -40);
+    s.put(who, mill, "fodder", 60);
+    (kiln, cistern)
+}
+
+impl Script {
+    /// Pays for the second tier.
+    fn improve(&mut self, who: PlayerId, entity: EntityId, id: &str) {
+        let c = self.content.clone();
+        self.get_all(who, &c.machine(c.find_machine(id).unwrap()).unwrap().tiers[0].build_cost);
+        self.act(who, PlayerCommand::Upgrade { entity });
+    }
+}
+
+fn market(s: &mut Script, who: PlayerId, at: Near) {
+    s.visit(who, at, 100, 0);
+    let market = s.machine(who, "market_hall", at(100, 120), 0);
+    s.visit(who, at, 100, 20);
+    let goods = s.item("roof_truss");
+    s.get(who, goods, 100);
+    s.act(who, PlayerCommand::Sell { market, item: goods, amount: 100 });
+    let rare = s.item("brimstone");
+    s.act(who, PlayerCommand::Buy { market, item: rare, amount: 3 });
+}
+
+/// Two yards 60 m apart and a round between them. Ends at the first yard.
+fn carts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
+    s.visit(who, at, -140, 0);
+    let mine = s.machine(who, "cart_stop", at(-180, 140), 0);
+    s.visit(who, at, 300, 0);
+    let home = s.machine(who, "cart_stop", at(420, 140), 0);
+    s.visit(who, at, -140, 0);
+    let (ore, (x, z)) = (s.item("iron_ore"), at(120, 250));
+    let via = vec![Pos::new(x, 0, z)];
+    let stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    s.act(who, PlayerCommand::SetRoute { route: None, stops });
+    for _ in 0..6 {
+        s.put(who, mine, "iron_ore", 100);
+    }
+    s.put(who, mine, "rope", 30);
+    s.game.world.carts().routes().last().unwrap().0
+}
+
+fn doors(s: &mut Script, who: PlayerId, at: Near) {
+    s.visit(who, at, 60, 0);
+    let door = s.structure(who, "timber_door", at(60, 50), 0);
+    s.structure(who, "stone_wall", at(20, 50), 1);
+    s.structure(who, "timber_stairs", at(100, 60), 0);
+    s.act(who, PlayerCommand::SetDoor { entity: door, shut: true });
+    s.structure(who, "timber_door", at(60, 90), 0);
+    let wall = s.structure(who, "timber_wall", at(140, 50), 0);
+    s.act(who, PlayerCommand::Remove { entity: wall });
+}
+
+/// Plays until everything that commands can bring into a save is there. The last step is a
+/// whole tick.
+pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
+    let mut s = Script::new(content());
+    s.server(ServerCommand::Started { epoch: 1 });
+    let cleo = s.join("Cleo", 0);
+    s.run(30);
+    s.server(ServerCommand::Leave { player: cleo });
+    s.server(ServerCommand::Started { epoch: 2 });
+    let (ada, ben) = (s.join("Ada", 0), s.join("Ben", 0));
+    let (dora, emil, fay) = (s.join("Dora", 1), s.join("Emil", 1), s.join("Fay", 1));
+    let near = |start: Pos| move |x: i32, z: i32| (start.x + x * M / 10, start.z + z * M / 10);
+    let (red, blue) = (near(s.map.start(TeamId(0))), near(s.map.start(TeamId(1))));
+
+    // The first team gets to the third stage, the second one to the second.
+    for (who, team, stages, begun) in [(ada, 0, 2, "windows_and_libraries"), (dora, 1, 1, "heart_of_the_works")] {
+        for _ in 0..stages {
+            s.buy_unlocks(who, team, None);
+            s.end_stage(who, team);
+        }
+        s.buy_unlocks(who, team, Some(begun));
+        let (item, ..) = s.game.world.progress().team(TeamId(team)).unwrap().delivery(&s.content)[0];
+        s.get(who, item, 7);
+        s.act(who, PlayerCommand::GiveForStage { item, amount: 7 });
+    }
+
+    let (deposit, grove) = saw_mill(&mut s, ben);
+    let sorter = belts(&mut s, ada, &red);
+    let (geared, cistern) = coke(&mut s, ada, &red);
+    market(&mut s, ada, &red);
+    s.empty_hands(ada, &red, -270);
+    let broken = Weak::build(&mut s, ada, &red, -90, false);
+    broken.feed(&mut s, ada);
+    let slowed = Weak::build(&mut s, ada, &red, -205, false);
+
+    let route = carts(&mut s, fay, &blue);
+    doors(&mut s, dora, &blue);
+    s.visit(dora, &blue, -100, 0);
+    let hearth = s.machine(dora, "hearth", blue(-100, -70), 0);
+    let recipe = Some(s.recipe("iron_bar"));
+    s.act(dora, PlayerCommand::SetRecipe { entity: hearth, recipe });
+    s.put(dora, hearth, "iron_ore", 6);
+    s.act(dora, PlayerCommand::SetSwitch { entity: hearth, on: false });
+    s.improve(dora, hearth, "hearth");
+    let touched = Weak::build(&mut s, emil, &blue, -90, true);
+    let bench = s.machine(emil, "shaping_bench", blue(50, -200), 0);
+    let recipe = Some(s.recipe("nail"));
+    s.line(emil, "shaft_1", (touched.gearbox.unwrap(), 0), (bench, 3));
+    s.visit(emil, &blue, -30, -200);
+    s.act(emil, PlayerCommand::SetRecipe { entity: bench, recipe });
+    s.put(emil, bench, "iron_bar", 2);
+    // It makes nails until there is no room for more.
+    let bar = s.item("iron_bar");
+    for second in 0.. {
+        if s.state(bench) == "OutputFull" {
+            break;
+        }
+        assert!(second < 1200, "the bench is {}", s.state(bench));
+        s.get(emil, bar, 1);
+        let _ = s.attempt(emil, PlayerCommand::Put { entity: bench, item: bar, amount: 1 });
+        s.run(60);
+    }
+
+    s.until(400, "body put away", |s| s.game.world.players().get(cleo).unwrap().put_away);
+    s.until(60, "broken pin", |s| s.state(broken.crucible) == "PinBroken");
+
+    // Everybody goes to their place, with what they need.
+    s.empty_hands(emil, &blue, -270);
+    s.visit(emil, &blue, touched.side.0, touched.side.1);
+    let rope = s.vehicle(emil, "cargo_rope", blue(touched.side.0 + 20, touched.side.1));
+    s.put(emil, rope, "plank", 12);
+    s.visit(dora, &blue, 0, 0);
+    let horse = s.vehicle(dora, "riding_horse", blue(20, 0));
+    s.put(dora, horse, "barley", 25);
+    s.walk(ben, s.pos(ben).x, grove.1 + 12 * M);
+    s.walk(ben, grove.0, grove.1 + 12 * M);
+    s.walk(ben, grove.0, grove.1);
+    s.visit(ada, &red, slowed.side.0, slowed.side.1);
+    [ada, emil].iter().for_each(|who| Weak::carry(&mut s, *who));
+    for (who, id, amount) in [(ada, "plank", 20), (ada, "peg", 40), (ada, "iron_bar", 5), (fay, "oak_log", 9)] {
+        s.get(who, s.item(id), amount);
+    }
+    let kind = s.transport("cart");
+    // For two carts, one now and one with the real content.
+    let twice = s.content.transport(kind).unwrap().build_cost.iter().map(|(item, n)| (*item, n * 2)).collect();
+    s.get_all(fay, &twice);
+    s.act(fay, PlayerCommand::AssignCart { route, kind });
+    s.until(90, "cart on the road", |s| {
+        s.game.world.carts().all().any(|(_, c)| format!("{:?}", c.phase).starts_with("Road"))
+    });
+
+    // The end, with the real content.
+    s.go_on_with(content());
+    let cart = s.content.transport(kind).unwrap().build_cost.clone();
+    assert!(cart.iter().all(|(item, n)| s.has(fay, *item) >= *n));
+    s.act(fay, PlayerCommand::AssignCart { route, kind });
+    slowed.feed(&mut s, ada);
+    touched.feed(&mut s, emil);
+    s.act(emil, PlayerCommand::Mount { entity: rope });
+    s.act(dora, PlayerCommand::Mount { entity: horse });
+    s.run(120);
+    for (who, id, times) in [(ada, "cog_wheel", 2), (ada, "nail", 3), (fay, "plank", 2)] {
+        let recipe = s.recipe(id);
+        s.act(who, PlayerCommand::CraftByHand { recipe, times });
+    }
+    s.steer(dora, 20, 127, false);
+    s.act(ben, PlayerCommand::Mine { deposit });
+    s.run(80);
+    s.server(ServerCommand::Leave { player: fay });
+    s.act(emil, PlayerCommand::Dismount {});
+    s.steer(emil, 0, -100, true);
+    s.run(10);
+    while !s.game.step().is_multiple_of(STEPS_PER_TICK) {
+        s.run(1);
+    }
+    s.act(emil, PlayerCommand::Remove { entity: touched.shaft });
+    let things = Things {
+        broken: broken.crucible,
+        slowed: slowed.crucible,
+        touched: touched.mill,
+        geared,
+        without_part: hearth,
+        full: bench,
+        cistern,
+        sorter,
+    };
+    (s, things)
+}

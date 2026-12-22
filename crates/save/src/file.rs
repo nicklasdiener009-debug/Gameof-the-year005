@@ -208,8 +208,9 @@ fn unpack(stored: &[u8], length: u64) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// With numbers that the real world never uses, or its upgrades would change these.
     fn section(id: u32, bytes: Vec<u8>) -> Section {
-        Section { id, instance: 0, version: 1, bytes }
+        Section { id: 1000 + id, instance: 0, version: 1, bytes }
     }
 
     /// Changes the table of a good save and repairs every checksum over it.
@@ -258,8 +259,27 @@ mod tests {
         assert!(matches!(forge(&two, |f| f.push(0)), Err(Error::Damaged { what: "end of the file", .. })));
         assert!(forge(&two, |f| f[HEADER + 10] = 1).is_err(), "flags");
         assert!(forge(&two, |f| f[80] = 1).is_err(), "the zero field");
-        assert!(matches!(forge(&two, |f| f[HEADER + ENTRY] = 1), Err(Error::Twice { .. })));
+        assert!(matches!(forge(&two, |f| f[HEADER + ENTRY] = f[HEADER]), Err(Error::Twice { .. })));
         assert!(matches!(forge(&two, |f| f[72] = 200), Err(Error::CutOff { .. })));
+    }
+
+    /// One file for every file version ever released. Its sections are the stand-in's, so
+    /// the upgrades of real sections are left out.
+    #[test]
+    fn every_released_file_version_loads() {
+        let only_files = Upgrades { sections: &[], ..UPGRADES };
+        let mut count = 0;
+        for file in std::fs::read_dir("../../tests/saves/container").unwrap() {
+            let path = file.unwrap().path();
+            let read = decode_with(&std::fs::read(&path).unwrap(), &only_files, MAX_UNPACKED);
+            let (head, sections) = read.unwrap_or_else(|e| panic!("{path:?}: {e}"));
+            assert_eq!((head.step, head.world, head.content), (600, crate::common::WORLD, crate::common::CONTENT));
+            let mut world = crate::common::Toy::load(head, sections).unwrap();
+            assert_eq!((world.step, world.applied), (600, 200));
+            crate::State::advance(&mut world);
+            count += 1;
+        }
+        assert_eq!(count, usize::from(SAVE_VERSION));
     }
 
     /// "abc" as zstd 0.7 packed it, long before the format was fixed in 1.0.
