@@ -44,9 +44,15 @@ def state_hash(world):
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=dict).encode()).hexdigest()
 
 
+RARE = ("rock_oil_seep", "brimstone_vein", "wool_pasture", "madder_field", "woad_field", "silk_cocoon_pasture",
+        "oak_log_grove", "oak_log_grove", "iron_ore_vein", "coal_vein")
+
+
 def the_map(data, stages):
-    """Stage 2 needs water, more ore of some kinds and more room."""
-    return test_map(data) if stages == 1 else test_map(data, tiles=11, rivers=200, rich=True)
+    """Stage 2 needs water, more ore of some kinds and more room. Stage 3 needs ores that are not everywhere."""
+    if stages == 1:
+        return test_map(data)
+    return test_map(data, tiles=11, rivers=200, rich=True, rare=RARE if stages > 2 else ())
 
 
 def record(folder, stages=1, hours=150):
