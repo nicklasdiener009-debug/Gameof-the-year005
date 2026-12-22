@@ -1,5 +1,6 @@
 //! What stands on a map from the start: walls, floors, roofs, stairs and cover as upright boxes, and
-//! the spots where something lies. Made by world/abbey_blocks.py; PACK.md has the layout.
+//! the spots where something lies. They follow the land in a map pack; PACK.md has
+//! the layout. Made by world/abbey_blocks.py.
 
 use ff_api::{Box3, Solids};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
@@ -24,7 +25,7 @@ wire_struct! {
 }
 
 wire_struct! {
-    /// Where a chest may stand, or a guard.
+    /// Where a chest may stand, a guard, or a lamp hangs.
     pub struct Spot {
         pub kind: String,
         /// The building it is in, by the name of its place on the map.
@@ -67,17 +68,29 @@ impl Blocks {
         &self.all
     }
 
-    pub fn read(bytes: &[u8]) -> Result<Self, Bad> {
-        let mut r = Reader::new(bytes);
-        if r.array::<4>()? != MAGIC || u16::from_le_bytes(r.array()?) != VERSION {
+    /// What is left of a pack after its land: buildings, or nothing.
+    pub(crate) fn after(r: &mut Reader) -> Result<Self, Bad> {
+        if r.left() < MAGIC.len() {
+            return r.end().map(|()| Self::default());
+        }
+        if r.array()? != MAGIC || u16::from_le_bytes(r.array()?) != VERSION {
             return Err(Bad::Value);
         }
-        let (kinds, all, spots) = (Wire::get(&mut r)?, Wire::get(&mut r)?, Wire::get(&mut r)?);
+        let (kinds, all, spots) = (Wire::get(r)?, Wire::get(r)?, Wire::get(r)?);
         r.end()?;
-        Self::new(kinds, all, spots)
+        let read = Self::new(kinds, all, spots)?;
+        // Nothing at all is written as nothing, so that every map has one encoding.
+        if read == Self::default() {
+            return Err(Bad::Value);
+        }
+        Ok(read)
     }
 
-    pub fn write(&self) -> Vec<u8> {
+    /// Nothing for no buildings.
+    pub(crate) fn write(&self) -> Vec<u8> {
+        if *self == Self::default() {
+            return vec![];
+        }
         let mut out = MAGIC.to_vec();
         out.extend(VERSION.to_le_bytes());
         self.kinds.put(&mut out);
@@ -125,7 +138,7 @@ mod tests {
         let all = vec![block((-9000, 0, -9000), (9000, 500, 9000)), block((0, 500, 0), (1000, 3000, 1000))];
         let spot = Spot { kind: "chest".into(), place: "mill".into(), tier: 2, pos: Pos::new(1, 2, 3) };
         let made = Blocks::new(vec!["wall".into()], all, vec![spot]).unwrap();
-        assert_eq!(Blocks::read(&made.write()), Ok(made.clone()));
+        assert_eq!(Blocks::after(&mut Reader::new(&made.write())), Ok(made.clone()));
         let count = |low, high| {
             let (mut many, b) = (0, block(low, high));
             made.solids(&Box3 { low: b.low, high: b.high }, &mut |_| many += 1);

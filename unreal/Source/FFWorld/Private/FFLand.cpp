@@ -12,7 +12,9 @@
 #include "FFReady.h"
 #include "GameFramework/PlayerController.h"
 #include "MeshDescription.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
 
@@ -81,7 +83,12 @@ void AFFLand::BeginPlay()
 		return;
 	}
 	// Written by world/unreal/export. Without it all land looks like that of the first region.
-	const FString Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	FString Map, Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	if (FParse::Value(FCommandLine::Get(), TEXT("FFMap="), Map) && FPaths::FileExists(FPaths::ChangeExtension(Map, TEXT("regions"))))
+	{
+		// Another map than the big one brings its own.
+		Path = FPaths::ChangeExtension(Map, TEXT("regions"));
+	}
 	const bool Read = FFileHelper::LoadFileToArray(Regions, *Path);
 	const int32 Side = FMath::FloorToInt32(FMath::Sqrt(Regions.Num() / 4.f));
 	if (Read && Side > 0 && Side * Side * 4 == Regions.Num())

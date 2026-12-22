@@ -33,14 +33,14 @@ Numbers use the encoding of `ff-base` (7 bits a byte, lowest first; signed ones 
 
 Sites, team starts, ore places and resources: at most 65,534 of each. Sites, ore places, places and roads lie inside the map. A run is as long as it can be: two runs in a row never have the same value.
 
-# Block file, version 1
+## Buildings that stand from the start
 
-What stands on a map from the start: the buildings of an extraction map. Its own file beside the pack, with the same name and the ending `.ffblocks`; the big world has none. Read and written by `src/blocks.rs`, made by `world/abbey_blocks.py`.
+An extraction map goes on after its last tile with its buildings; the big world ends there. Read and written by `src/blocks.rs`, made by `world/abbey_blocks.py`. The same bytes also stand alone in a file with the ending `.ffblocks`, for drawing.
 
     magic      4 bytes "FFBL"
     version    2 bytes, little-endian, 1
     kinds      texts: what a block looks like
     blocks     kind, lowest corner, highest corner; each corner x, y, z in mm
-    spots      kind as text (chest, guard), the name of its place on the map, tier 1 to 5, x, y, z in mm
+    spots      kind as text (chest, guard, lamp), the name of its place on the map, tier 1 to 5, x, y, z in mm
 
-`Blocks` gives them as `Solids`, so `(&map, &blocks)` is everything that stops a body there.
+They stop a body like trees do: `Map` gives both as `Solids`. A pack without buildings has nothing here.
