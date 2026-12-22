@@ -5,6 +5,7 @@ import os
 
 import unreal
 
+import layers
 import style
 from common import ASSETS, PROJECT, fail, fresh, models, picture, save, variant
 from graph import Graph
@@ -16,17 +17,22 @@ KINDS = {"colour": "colour", "normal": "normal", "orm": "data", "glow": "colour"
 FINE = 20000
 
 
+def anything():
+    """Any picture of the right kind: every variant sets its own."""
+    start = {k: ASSETS.load_asset(f"{style.TO}/tex/T_plaster_{e}") for k, e in (("colour", "a"), ("normal", "n"), ("orm", "o"))}
+    return {**start, "glow": start["colour"]}
+
+
 def pictured():
     """For models that come with their own pictures: colour times vertex colour, relief, and glow."""
     g = Graph("M_Pictured", FOLDER)
     g.owner.set_editor_property("used_with_nanite", True)
     kinds = unreal.MaterialSamplerType
-    # Any picture of the right kind: every variant sets its own.
-    start = {k: ASSETS.load_asset(f"{style.TO}/tex/T_plaster_{e}") for k, e in (("colour", "a"), ("normal", "n"), ("orm", "o"))}
+    start = anything()
     colour = g.node("TextureSampleParameter2D", parameter_name="colour", texture=start["colour"], sampler_type=kinds.SAMPLERTYPE_COLOR)
     relief = g.node("TextureSampleParameter2D", parameter_name="normal", texture=start["normal"], sampler_type=kinds.SAMPLERTYPE_NORMAL)
     orm = g.node("TextureSampleParameter2D", parameter_name="orm", texture=start["orm"], sampler_type=kinds.SAMPLERTYPE_MASKS)
-    shine = g.node("TextureSampleParameter2D", parameter_name="glow", texture=start["colour"], sampler_type=kinds.SAMPLERTYPE_COLOR)
+    shine = g.node("TextureSampleParameter2D", parameter_name="glow", texture=start["glow"], sampler_type=kinds.SAMPLERTYPE_COLOR)
     g.end(g.of("Multiply", (colour, "RGB"), g.node("VertexColor")), "BASE_COLOR")
     g.end((relief, "RGB"), "NORMAL")
     for pin, end in (("R", "AMBIENT_OCCLUSION"), ("G", "ROUGHNESS"), ("B", "METALLIC")):
@@ -41,13 +47,18 @@ def surfaces(wanted):
     with open(FROM + "/stage.json", encoding="utf-8") as file:
         shine = json.load(file)["glow"]
     nothing = {"colour": ASSETS.load_asset("/Engine/EngineResources/Black"), "normal": ASSETS.load_asset("/Engine/EngineMaterials/DefaultNormal")}
+    # With `layers` in the job, the vertex colours are traces of use and not a tint: see layers.py.
+    file = FROM + "/layers.json"
+    used = json.load(open(file, encoding="utf-8")) if os.path.exists(file) else None
     for name in sorted(wanted):
         files = {kind: f"{FROM}/{name}_{kind}.png" for kind in KINDS}
         files = {kind: file for kind, file in files.items() if os.path.exists(file)}
         if files:
-            parent = parent or pictured()
+            parent = parent or (pictured() if used is None else layers.build("M_Layers", FOLDER, anything()))
             got = {**nothing, **{kind: picture(file, FOLDER + "/Pictures", KINDS[kind]) for kind, file in files.items()}}
-            made[name] = variant("MI_" + name, FOLDER, parent, {"Glow": shine.get(name, 3.0) if "glow" in files else 0.0}, pictures=got)
+            numbers, colours = layers.values((used or {}).get(name, {}))
+            glow = shine.get(name, 3.0) if "glow" in files else 0.0
+            made[name] = variant("MI_" + name, FOLDER, parent, {"Glow": glow, **numbers}, colours, got)
         elif ASSETS.does_asset_exist(f"{style.TO}/MI_{name}"):
             made[name] = ASSETS.load_asset(f"{style.TO}/MI_{name}")
     return made
