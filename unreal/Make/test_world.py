@@ -105,7 +105,7 @@ class World(unittest.TestCase):
         self.assertEqual(set(re.findall(r'^\t\t\{"(\w+)"', rules, re.M)), set(plants.SHAPES))
         self.assertEqual(len(land_numbers.SOIL), 6)
         for make in plants.OWN.values():
-            part = make()["Herb"]
+            (part,) = make().values()
             self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
             self.assertLess(part["i"].max(), len(part["p"]))
             self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())

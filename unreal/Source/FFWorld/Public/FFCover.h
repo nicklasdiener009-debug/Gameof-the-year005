@@ -129,7 +129,7 @@ namespace FFCover
 			{{.94f, .86f, .78f}, {.74f, .58f, .48f}, {.92f, .86f, .78f}, {.86f, .72f, .62f}, {.85f, .95f, 1.08f}},
 			{{1.12f, 1.10f, 1.00f}, {1.55f, 1.46f, 1.26f}, {1.00f, 1.08f, .92f}, {1.25f, 1.00f, 1.15f}, {1.08f, 1.10f, .95f}},
 			{{1.06f, 1.02f, .82f}, {.92f, .80f, .70f}, {1.18f, 1.06f, .72f}, {1.02f, 1.08f, .80f}, {1.00f, 1.00f, .86f}},
-			{{.50f, .47f, .42f}, {.42f, .40f, .40f}, {.80f, .74f, .56f}, {.66f, .58f, .44f}, {.75f, .72f, .62f}},
+			{{.82f, .82f, .70f}, {.46f, .44f, .43f}, {.80f, .74f, .56f}, {.66f, .58f, .44f}, {.75f, .72f, .62f}},
 			{{.98f, .88f, .68f}, {.74f, .74f, .68f}, {1.08f, .92f, .62f}, {1.70f, .95f, .50f}, {.95f, .95f, .85f}}};
 		return Table[Region];
 	}
@@ -149,7 +149,7 @@ namespace FFCover
 			{{0, .72f, .12f, 0, 0, 0}, {1.75f, 1.55f, 1.20f}},
 			{{0, .88f, .14f, 0, 0, 0}, {.98f, .92f, .86f}},
 			{{0, .25f, .70f, .3f, 0, 0}, {.92f, .94f, .88f}},
-			{{.10f, .62f, 0, .72f, 0, 0}, {.56f, .54f, .47f}},
+			{{.10f, .90f, 0, .72f, 0, 0}, {1.02f, .98f, .80f}},
 			{{0, 0, 0, 0, 0, 0}, {1.05f, 1.06f, .92f}},
 			{{0, .05f, .30f, 0, .62f, 0}, {1.18f, 1.14f, 1.04f}},
 			{{0, .22f, .22f, 0, .55f, 0}, {1.38f, .92f, .62f}},
@@ -192,7 +192,15 @@ namespace FFCover
 				const float Broad = Noise(North, East, 34, 21), Small = Noise(North, East, 9, 22), Tiny = Noise(North, East, 3.6f, 23);
 				const float Patchy = Broad * .3f + Small * .4f + Tiny * .3f;
 				const uint8_t Own = T.Kinds[R * Points + C] < Kinds ? T.Kinds[R * Points + C] : uint8_t(Grass);
-				const Soil& From = SoilOf(Own);
+				Soil From = SoilOf(Own);
+				// Moss on the humps of a marsh, wet peat between them.
+				float Hollow = 1;
+				if (Own == Marsh)
+				{
+					Hollow = Smooth(Small * .65f + Tiny * .35f, .40f, .72f);
+					From.Lies[Earth] *= Hollow;
+					From.Lies[Damp] *= .35f + .65f * Hollow;
+				}
 
 				// The level between the points of the water, from those that have any; a square with a dry one has none.
 				const float Wy = R * Cell / WaterCell + 1, Wx = C * Cell / WaterCell + 1;
@@ -211,7 +219,7 @@ namespace FFCover
 
 				float Litter_ = Smooth(Shade[R * Points + C] + (Patchy - .5f) * 1.3f, .40f, 1.10f) * .92f;
 				Litter_ = std::max(Litter_, From.Lies[Litter] * (.55f + .9f * Small));
-				float Earth_ = std::max(Smooth(Steep + (Patchy - .5f) * .5f, .50f, .90f) * .85f, Smooth(.20f - Above + (Patchy - .5f) * .25f, 0, .2f) * .9f);
+				float Earth_ = std::max(Smooth(Steep + (Patchy - .5f) * .5f, .50f, .90f) * .85f, Smooth(.20f - Above + (Patchy - .5f) * .25f, 0, .2f) * .9f * (Above > 0 ? Hollow : 1.f));
 				Earth_ = std::max({Earth_, From.Lies[Earth], Smooth(Small * .6f + Tiny * .4f, .86f, .98f) * .45f});
 				float Stones_ = std::max(From.Lies[Stones] * (.6f + .8f * Tiny), Smooth(Steep + (Tiny - .5f) * .6f, .55f, .95f) * .55f);
 				if (Covered && Above < -.05f) Stones_ = std::max(Stones_, .75f * Smooth(Tiny + Small, .5f, 1.1f));
@@ -225,7 +233,7 @@ namespace FFCover
 				L[Stones] = std::min(Stones_, 1.f) * (1 - L[Cliff] - L[White]);
 				L[Earth] = std::min(Earth_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones]);
 				L[Litter] = std::min(Litter_, 1.f) * std::max(0.f, 1 - L[Cliff] - L[White] - L[Stones] - L[Earth]);
-				L[Damp] = std::clamp(std::max(From.Lies[Damp], Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f)), 0.f, 1.f);
+				L[Damp] = std::clamp(std::max(From.Lies[Damp], Smooth(.24f - Above + (Tiny - .5f) * .16f, 0, .24f) * (Above < -.4f ? .4f : 1.f) * (Above > 0 ? .35f + .65f * Hollow : 1.f)), 0.f, 1.f);
 
 				Shares(T.Where, North, East, P.Region);
 				const float Hard = std::min(1.f, L[Cliff] + L[Stones]);

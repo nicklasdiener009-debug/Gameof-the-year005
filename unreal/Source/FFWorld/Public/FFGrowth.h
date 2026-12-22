@@ -35,11 +35,13 @@ namespace FFGrowth
 		/// How well it does in each region.
 		float Region[Regions];
 		Colour Tint;
+		/// It only lies where the ground rises less than so many metres for each metre.
+		float Steepest = 1000.f;
 	};
 
 	constexpr Plant Plants[] = {
 		// name            many  near  half  far   size          sunk  slope lean   meadow under heath bank water swamp bare bloom shore   drift low  high   iron stone dye tar wood
-		{"turf",           1.70f, {.55f, .32f, .13f}, .80f, 1.25f, .02f, .92f, .03f, {1, .05f, .35f, .5f, 0, .15f, 0, .75f, 0}, 7, .02f, .30f, {.75f, .95f, 1, .45f, .8f}, AsGrass},
+		{"turf",           1.70f, {.55f, .32f, .13f}, .80f, 1.25f, .02f, .92f, .03f, {1, .05f, .35f, .5f, 0, .55f, 0, .75f, 0}, 7, .02f, .30f, {.75f, .95f, 1, .45f, .8f}, AsGrass},
 		{"turf_high",      .50f, {.38f, .34f, .28f}, .80f, 1.35f, .02f, .80f, .05f, {1, .03f, .5f, .9f, 0, .5f, 0, .5f, .15f}, 13, .46f, .74f, {.7f, .8f, 1, .8f, .7f}, AsGrass},
 		{"fern",           .42f, {.40f, .35f, .25f}, .80f, 1.70f, .02f, .5f, .10f, {.02f, 1, .05f, .25f, 0, 0, .05f, 0, 0}, 11, .28f, .62f, {.8f, .9f, .8f, .4f, 1.5f}, AsGrass},
 		{"nettle",         .30f, {.6f, .4f, 0}, 1.5f, 2.9f, .01f, .3f, .08f, {.35f, .15f, 0, 1, 0, .2f, 0, .1f, 0}, 9, .72f, .92f, {.6f, .8f, 1, .8f, .8f}, AsGrass},
@@ -54,6 +56,7 @@ namespace FFGrowth
 		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock},
 		{"branches",       .060f, {.7f, .3f, 0}, .6f, 1.2f, -.02f, .95f, .05f, {.02f, 1, .02f, .1f, 0, .1f, 0, 0, .1f}, 8, .40f, .80f, {.8f, .8f, .8f, 1.2f, 1.2f}, AsWood},
 		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
+		{"tar",            .030f, {0, .3f, .7f}, 1.2f, 4.0f, .0f, 1, 0, {0, 0, 0, .15f, 0, 1.3f, 0, 0, 0}, 26, .30f, .62f, {0, 0, 0, 1, 0}, AsWood, .07f},
 		{"stump",          .0030f, {.1f, .4f, .5f}, .7f, 1.2f, .05f, .2f, .04f, {.15f, 1, .1f, .1f, 0, .3f, 0, 0, 0}, 26, .40f, .75f, {1.1f, .7f, .8f, 1.3f, 1.2f}, AsWood},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
@@ -122,6 +125,7 @@ namespace FFGrowth
 				S.Size = One.Small + (One.Large - One.Small) * Big * (.5f + .5f * Dense);
 				float Up, RiseNorth, RiseEast;
 				Stand(T.Heights, North, East, Up, RiseNorth, RiseEast);
+				if (RiseNorth * RiseNorth + RiseEast * RiseEast > One.Steepest * One.Steepest) continue;
 				S.X = North * 100, S.Y = East * 100, S.Z = (Up - One.Sunk * S.Size) * 100;
 				S.Yaw = Turn * 360;
 				// The slope as the plant sees it once it is turned: ahead, and to its right.
