@@ -202,15 +202,20 @@ NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanc
 
 
 def assets(**more):
-    """First without a window, which would stand in the way of the computer's owner; with one if that leaves no result."""
+    """Without a window: the editor would stand in the way of whoever works here, with a box that pops up for every file.
+    On a computer that belongs to somebody there is no window at all, whatever happens. Elsewhere it is the last try."""
     result = HERE / "Saved/assets.txt"
-    for unseen in (["-RenderOffScreen"], []):
+    script = HERE / "Make/assets.py"
+    tries = [["-RenderOffScreen", f"-ExecutePythonScript={script}"], ["-RenderOffScreen", "-run=pythonscript", f"-script={script}"]]
+    if "FF_HOME" not in os.environ:
+        tries.append([f"-ExecutePythonScript={script}"])
+    for number, way in enumerate(tries, 1):
         result.unlink(missing_ok=True)
-        subprocess.run([str(editor()), str(PROJECT), *cache(), *unseen, NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
+        subprocess.run([str(editor()), str(PROJECT), *cache(), *way, NO_FIELDS,
                         "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
         if result.exists():
             break
-        print("the editor ended before the scripts did" + (", once more with a window" if unseen else ""), flush=True)
+        print(f"try {number} of {len(tries)}: the editor ended before the scripts did", flush=True)
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
     if "failed" in text:
