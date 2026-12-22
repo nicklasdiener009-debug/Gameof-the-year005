@@ -9,6 +9,7 @@
 #include "ff_client.h"
 #include "ff_draw.h"
 #include "ff_menus.h"
+#include "ff_weather.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -92,6 +93,11 @@ void ff_speaker_fill(FfSpeaker *speaker, float *samples, uint32_t frames);
 void ff_sound_close(FfSound *sound);
 /* Only when the sound card has stopped asking. */
 void ff_speaker_close(FfSpeaker *speaker);
+
+/* The sky at the moment that is drawn. It comes from the tick alone, so every player has the same.
+ * Set `out->size` first. `held` is NULL in the game. For films it holds something still, or lets days pass faster:
+ * "hour=18.5,rain=0.6" or "from=5,speed=60"; the names are those of FfWeather. FF_OK or FF_BAD_CALL. */
+int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
 
 #ifdef __cplusplus
 }

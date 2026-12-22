@@ -1,5 +1,6 @@
 #include "FFLinkSubsystem.h"
 
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -48,6 +49,19 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		UE_LOG(LogFFLink, Error, TEXT("The game doesn't start: %s"), *Wrong);
 		return;
 	}
+	// false: up to the next space, commas and all.
+	const bool bHeld = FParse::Value(Options, TEXT("FFWeather="), HeldWeather, false);
+	bWantsWeather = bHeld || !FApp::IsUnattended();
+	if (bHeld && !Server.IsEmpty())
+	{
+		UE_LOG(LogFFLink, Warning, TEXT("With a server the weather is the server's; -FFWeather is left out."));
+		HeldWeather.Reset();
+	}
+	LookUp();
+	if (bWantsWeather && !bWeather)
+	{
+		UE_LOG(LogFFLink, Error, TEXT("-FFWeather=%s can't be read, see ff_weather in ff_game.h."), *HeldWeather);
+	}
 	FString Prepared, Steps;
 	if (FParse::Value(Options, TEXT("FFPrepare="), Prepared))
 	{
@@ -89,7 +103,17 @@ void UFFLinkSubsystem::Advance(double Seconds)
 		Wrong = Now->ended ? FString(UTF8_TO_TCHAR(Now->ended)) : TEXT("The game has ended.");
 		UE_LOG(LogFFLink, Warning, TEXT("%s"), *Wrong);
 	}
+	LookUp();
 	OnFrame.Broadcast(*Now);
+}
+
+void UFFLinkSubsystem::LookUp()
+{
+	if (bWantsWeather)
+	{
+		Sky.size = sizeof(Sky);
+		bWeather = Lib.weather(Running, HeldWeather.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*HeldWeather), &Sky) == FF_OK;
+	}
 }
 
 const FfFrame* UFFLinkSubsystem::Frame() const

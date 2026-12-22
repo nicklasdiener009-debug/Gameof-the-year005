@@ -24,7 +24,7 @@ LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
 # Everything that must give the same result on every computer.
 SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
-              "expeditions", "animals", "terrain", "progress", "trips", "world")
+              "expeditions", "animals", "terrain", "progress", "trips", "world", "weather")
 FORBIDDEN = {
     r"\bf(32|64)\b": "floating point",
     r"(?<![\w.])\d[\d_]*\.\d": "a number with a decimal point",

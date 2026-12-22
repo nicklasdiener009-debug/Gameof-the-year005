@@ -411,6 +411,7 @@ dependencies = [
  "ff-menus",
  "ff-screens",
  "ff-sound",
+ "ff-weather",
  "serde_json",
 ]
 
@@ -595,6 +596,13 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-content",
+]
+
+[[package]]
+name = "ff-weather"
+version = "0.1.0"
+dependencies = [
+ "ff-base",
 ]
 
 [[package]]

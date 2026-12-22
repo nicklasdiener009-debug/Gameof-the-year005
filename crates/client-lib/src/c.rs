@@ -6,6 +6,7 @@
 use crate::draw::Drawing;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
+use crate::weather::{weather, FfWeather};
 use ff_api::EntityId;
 use ff_client_core::c::{ff_frame, with, write_text, FfClient, FfPoint};
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
@@ -385,4 +386,23 @@ pub unsafe extern "C" fn ffm_open_game(version: u32, client: *mut FfClient) -> *
         return null_mut();
     }
     start(version, || Some(Box::new(GameDoor { client, known: RefCell::new(Known::new("en").ok()?) })))
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, out: *mut FfWeather) -> i32 {
+    // SAFETY: the caller passes a text that ends with a zero, or null.
+    let held = if held.is_null() { Ok("") } else { unsafe { CStr::from_ptr(held) }.to_str() };
+    // SAFETY: the caller passes a place with its size filled in, or null.
+    let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
+    if out.size as usize != size_of::<FfWeather>() {
+        return BAD_CALL;
+    }
+    // SAFETY: the caller passes a handle that is open, or null.
+    let made = unsafe { with(client, None, |c| weather(c.client.moment().0, held).ok()) };
+    made.map_or(BAD_CALL, |w| {
+        *out = w;
+        0
+    })
 }

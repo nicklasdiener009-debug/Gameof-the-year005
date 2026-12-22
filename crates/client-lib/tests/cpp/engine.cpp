@@ -38,6 +38,7 @@ int main(int argc, char **argv) {
     FETCH(ff_draw);
     FETCH(ff_draw_raise);
     FETCH(ff_draw_missing);
+    FETCH(ff_weather);
     FETCH(ff_sound_open);
     FETCH(ff_sound_hear);
     FETCH(ff_sound_play);
@@ -114,6 +115,12 @@ int main(int argc, char **argv) {
     CHECK(ff_draw(game)->batch_count == 1 && ff_draw_missing(game) == nullptr);
     std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
     CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
+    FfWeather sky{};
+    CHECK(ff_weather(game, nullptr, &sky) == FF_BAD_CALL);
+    sky.size = sizeof sky;
+    CHECK(ff_weather(game, nullptr, &sky) == FF_OK && sky.hour >= 8.0f && sky.hour < 8.1f && sky.sun_height > 20.0f);
+    CHECK(ff_weather(game, "hour=0,rain=0.5", &sky) == FF_OK && sky.night == 1.0f && sky.rain == 0.5f);
+    CHECK(ff_weather(game, "snow=1", &sky) == FF_BAD_CALL && ff_weather(nullptr, nullptr, &sky) == FF_BAD_CALL);
     // The sound card asks from a thread of its own.
     FfSpeaker *speaker = nullptr;
     FfSound *sound = ff_sound_open(&speaker);
