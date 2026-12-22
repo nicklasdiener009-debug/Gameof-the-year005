@@ -12,7 +12,7 @@ use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
-use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules};
+use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOUR: u64 = 3600 * TICKS_PER_SECOND;
@@ -100,7 +100,42 @@ impl RaidHours {
     }
 }
 
+/// What a team should know of the raid hours, for its screen.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RaidNews {
+    /// The hour teams can sign up for or are bound to, 0 when there is none.
+    pub hour: u32,
+    /// The tick at which it starts.
+    pub starts: u64,
+    /// Sign-up for it is over.
+    pub closed: bool,
+    pub agreed: Vec<PlayerId>,
+    /// How many must agree.
+    pub needed: u8,
+    /// Enough did: the team takes part.
+    pub bound: bool,
+    pub raiding: bool,
+    pub raided: bool,
+}
+
 impl World {
+    pub fn raid_news(&self, team: TeamId) -> RaidNews {
+        let hours = &self.hours;
+        let (hour, starts) = hours.raids.next_hour().unwrap_or_default();
+        let since = self.tick().saturating_sub(hours.rules.active_days.saturating_mul(DAY));
+        let here = Here { players: &self.players, seen: &hours.seen, since };
+        RaidNews {
+            hour,
+            starts,
+            closed: hours.raids.sign_up_closed(),
+            agreed: hours.raids.agreed(team).collect(),
+            needed: hours.rules.quorum(here.active(team)),
+            bound: hours.raids.is_bound(team),
+            raiding: hours.raids.is_on(team, Side::Raiding {}),
+            raided: hours.raids.is_on(team, Side::Raided {}),
+        }
+    }
+
     /// The raids of this world, to look at only.
     pub fn raids(&self) -> &Raids {
         &self.hours.raids

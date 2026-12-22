@@ -205,7 +205,11 @@ fn key_parts_stay_where_they_are_after_signing_up() {
     g.act(put(whole));
 
     hour_ahead(&mut g);
+    let team = g.w.players().get(ada).unwrap().team;
+    assert_ne!(g.w.raid_news(team).hour, 0);
     sign_up(&mut g, ada).unwrap();
+    let news = g.w.raid_news(team);
+    assert_eq!((news.agreed, news.closed, news.raided), (vec![ada], false, false));
     for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
         assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
     }
