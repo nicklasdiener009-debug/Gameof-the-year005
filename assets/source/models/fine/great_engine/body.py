@@ -146,7 +146,7 @@ def arch_line(y, wide, spring, sharp, out=0.0):
 
 def ribs():
     wide, spring, sharp = 27.0, 8.0, .75
-    rows = (-19.4, -11.6, 12.2, 15.8, 19.4)
+    rows = (-19.4, -11.6, 12.9, 16.1, 19.4)
     for y in rows:
         for out, thick in ((0, .5), (.9, .28)):
             sweep("iron_forged", arch_line(y, wide, spring, sharp, out), rect(thick, thick * 1.2), edge=thick * .1)
@@ -157,7 +157,7 @@ def ribs():
         for x in (-wide / 2 - .45, wide / 2 + .45):
             box("stone_cut", (1.8, 1.4, 1.6), (x, y, .8), edge=.1)
     peak = tip(wide, spring, sharp) + 1.1
-    for a, b in ((-19.4, -11.6), (12.2, 19.4)):
+    for a, b in ((-19.4, -11.6), (12.9, 19.4)):
         beam("iron_forged", (0, a, peak), (0, b, peak), .4, edge=.05)
         line = arch_line(0, wide, spring, sharp, .9)
         for i in (8, 15, 30, 37):
