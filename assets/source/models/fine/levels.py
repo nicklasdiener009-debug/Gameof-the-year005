@@ -5,6 +5,7 @@ import bpy
 import bmesh  # only there once bpy is
 import meshoptimizer
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 
 def arrays(mesh):
@@ -97,7 +98,6 @@ def lighter(thing, error, target=0, hidden=.97, smallest=0.0, keep=()):
         v, w = (d22 * p1 - d12 * p2) / under, (d11 * p2 - d12 * p1) / under
         share[:, q] = np.stack([1 - v - w, v, w], -1)
     new_places = np.einsum("nqk,nkd->nqd", share, places[source])
-    # Masks: from the nearest old point of the same part, not stretched.
     made.from_pydata([], [], [])
     made.vertices.add(len(small))
     made.vertices.foreach_set("co", small.ravel())
@@ -113,11 +113,8 @@ def lighter(thing, error, target=0, hidden=.97, smallest=0.0, keep=()):
     second = made.uv_layers.new(name="piece")
     each = np.repeat(piece[source, 0], 3)
     second.data.foreach_set("uv", np.stack([each, np.zeros_like(each)], -1).astype("f4").ravel())
-    kept = np.zeros((len(small), 4), "f8")
-    np.add.at(kept, index_all(key, first), masks.reshape(-1, 4))
-    kept /= np.maximum(np.bincount(index_all(key, first), minlength=len(small)), 1)[:, None]
     wear = made.color_attributes.new("masks", "FLOAT_COLOR", "CORNER")
-    wear.data.foreach_set("color", kept[new].astype("f4").ravel())
+    wear.data.foreach_set("color", fitted(small, new, face_normal, owner, old, masks, part).astype("f4").ravel())
     made.update()
     made.validate()
     shape = bmesh.new()
@@ -134,10 +131,74 @@ def lighter(thing, error, target=0, hidden=.97, smallest=0.0, keep=()):
     return other
 
 
-_last = {}
+def fitted(points, new, normal, owner, old, masks, part):
+    """Masks for each new corner. A point of the light surface stands for much of the old one: with the value of the old
+    point there, the wear of a lost edge would cover a whole plank. So the values are chosen such that everywhere the new
+    surface comes as close as it can to the old one, weighed by area (least squares)."""
+    # corners at the same point share a value if their faces look about the same way
+    facing = np.repeat(np.round(normal * 1.4).astype("i8"), 3, axis=0)
+    _, share = np.unique(np.concatenate([new.reshape(-1, 1).astype("i8"), facing], 1), axis=0, return_inverse=True)
+    share = share.reshape(-1, 3)
+    count = share.max() + 1
+    # samples of the old surface: the middle of a small triangle, four of a large one
+    area = np.linalg.norm(np.cross(old[:, 1] - old[:, 0], old[:, 2] - old[:, 0]), axis=1) / 2
+    large = np.nonzero(area > 4e-5)[0]
+    mix = np.array([(4, 1, 1), (1, 4, 1), (1, 1, 4)]) / 6
+    at = np.concatenate([old.mean(1)] + [np.einsum("c,ncd->nd", m, old[large]) for m in mix])
+    value = np.concatenate([masks.mean(1)] + [np.einsum("c,ncd->nd", m, masks[large]) for m in mix])
+    weight = area.copy()
+    weight[large] /= 4
+    weight = np.concatenate([weight] + [weight[large]] * 3)
+    of = np.concatenate([part] + [part[large]] * 3)
+    # every part stands in its own cell of a wide grid, so that the nearest triangle is always one of the same part
+    side = int(np.ceil((max(part.max(), owner.max()) + 1) ** (1 / 3)))
+    apart = lambda k: np.stack([k % side, k // side % side, k // side ** 2], -1) * 16.0
+    corners = points[new] + apart(owner)[:, None]
+    tree = BVHTree.FromPolygons(corners.reshape(-1, 3).tolist(), np.arange(len(new) * 3).reshape(-1, 3).tolist(), all_triangles=True)
+    hit = [tree.find_nearest(p) for p in (at + apart(of)).tolist()]
+    found = np.array([h[2] is not None for h in hit])
+    tri = np.array([h[2] if h[2] is not None else 0 for h in hit])
+    spot = np.array([h[0][:] if h[0] is not None else (0, 0, 0) for h in hit])
+    a, e1, e2 = corners[tri, 0], corners[tri, 1] - corners[tri, 0], corners[tri, 2] - corners[tri, 0]
+    d = spot - a
+    d11, d12, d22, p1, p2 = (e1 * e1).sum(-1), (e1 * e2).sum(-1), (e2 * e2).sum(-1), (d * e1).sum(-1), (d * e2).sum(-1)
+    under = np.maximum(d11 * d22 - d12 * d12, 1e-18)
+    v, w = np.clip((d22 * p1 - d12 * p2) / under, 0, 1), np.clip((d11 * p2 - d12 * p1) / under, 0, 1)
+    lay = np.stack([np.clip(1 - v - w, 0, 1), v, w], -1)
+    lay /= lay.sum(-1, keepdims=True)
+    weight = np.where(found, weight, 0)
+    row = share[tri]
+    mean = np.zeros((part.max() + 1, 4))
+    np.add.at(mean, of, value * weight[:, None])
+    mean /= np.maximum(np.bincount(of, weight, len(mean)), 1e-12)[:, None]
+    calm = np.zeros((count, 4))
+    calm[share.reshape(-1)] = mean[np.minimum(np.repeat(owner, 3), len(mean) - 1)]
+    pull = np.bincount(row.ravel(), (weight[:, None] * lay).ravel(), count) * .03 + 1e-9     # a little towards the part's mean
 
-
-def index_all(key, first):
-    if _last.get("key") is not key:
-        _last["key"], _last["index"] = key, np.unique(key, axis=0, return_inverse=True)[1].reshape(-1)
-    return _last["index"]
+    def through(x):
+        y = (lay[:, :, None] * x[row]).sum(1) * weight[:, None]
+        out = pull[:, None] * x
+        for q in range(3):
+            for c in range(4):
+                out[:, c] += np.bincount(row[:, q], y[:, c] * lay[:, q], count)
+        return out
+    right = pull[:, None] * calm
+    for q in range(3):
+        for c in range(4):
+            right[:, c] += np.bincount(row[:, q], value[:, c] * weight * lay[:, q], count)
+    ease = 1 / (pull + np.bincount(row.ravel(), (weight[:, None] * lay ** 2).ravel(), count))[:, None]
+    x = calm.copy()                     # conjugate gradients
+    r = right - through(x)
+    z = r * ease
+    p = z.copy()
+    old_ = (r * z).sum(0)
+    for _ in range(40):
+        t = through(p)
+        step = old_ / np.maximum((p * t).sum(0), 1e-30)
+        x += p * step
+        r -= t * step
+        z = r * ease
+        fresh = (r * z).sum(0)
+        p = z + p * (fresh / np.maximum(old_, 1e-30))
+        old_ = fresh
+    return np.clip(x, 0, 1)[share.reshape(-1)]
