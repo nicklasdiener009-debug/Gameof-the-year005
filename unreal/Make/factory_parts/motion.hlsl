@@ -79,7 +79,8 @@ if (Kind == 5)
     int Row = (int)round(C.x);
     for (int n = 0; n < 2; n++)
     {
-        float Step = frac(C.y + (n == 0 ? 0.0 : Turns)) * 1024.0;
+        // The rows of a belt count lengths of 4 m that it has run.
+        float Step = frac(C.y + (n == 0 ? 0.0 : bBelt ? Cycle * D.y : Turns)) * 1024.0;
         float4 AtOf[2], ByOf[2];
         for (int m = 0; m < 2; m++)
         {

@@ -170,9 +170,10 @@ impl Listening {
             ff_drawing::State::NoPower => State::NoPower,
         };
         // Without a model it keeps a beat of its own.
-        let (phase, rate) = drawing
-            .and_then(|d| d.cycle(entity))
-            .map_or_else(|| ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32), |c| (c.phase, c.rate));
+        let (phase, rate) = drawing.and_then(|d| d.cycle(entity)).map_or_else(
+            || ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32),
+            |c| (c.phase, c.rate),
+        );
         self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
         self.known.insert(entity, Known { at, sounds: true });
     }

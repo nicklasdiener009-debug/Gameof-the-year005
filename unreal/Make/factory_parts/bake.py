@@ -95,7 +95,7 @@ class Glb:
 class Moves:
     """The tables `<model>_moves.bin` of all models as one picture, for parts that go on in steps, ride on a chain or
     stretch. A table has STEPS rows of eight numbers: place in metres, stretch along the part's own up, and its turn as
-    x, y, z, w. The row passes once in `turns` turns of the drive shaft.
+    x, y, z, w. The row passes once in `turns` turns of the drive shaft, for a belt in `turns` lengths of BELT_CYCLE.
 
     In moves.png, as the engine sees it, a step is four points and each point two numbers of 16 bits, high byte first.
     Eight bits a colour is what every import leaves alone; the low byte in the last place is never 0, because
@@ -108,8 +108,8 @@ class Moves:
     def __init__(self):
         self.turns, self.lines = [], []
 
-    def add(self, model):
-        """Takes over the table beside this model, if it has one. Gives the number of its first row."""
+    def add(self, model, shift=0.0):
+        """Takes over the table beside this model, if it has one; its places go `shift` to the north, like its corners. Gives the number of its first row."""
         first, file = len(self.turns), model.with_name(model.stem + "_moves.json")
         if not file.exists():
             return first
@@ -124,7 +124,7 @@ class Moves:
                 if max(map(abs, (x, y, z, stretch))) > self.REACH:
                     raise ValueError(f"{file}: {row['key']} goes further than {self.REACH} m from the middle")
                 # The engine's space is mirrored: the axis goes over like a place, the angle the other way.
-                for four in ([v * self.FINE for v in (*placed((x, y, z)), stretch)],
+                for four in ([v * self.FINE for v in (*placed((x, y, z - shift)), stretch)],
                              [v * 32767.0 for v in (*(-c for c in placed(q[:3])), q[3])]):
                     for n, v in enumerate(four):
                         high, low = divmod(min(max(round(v) + 32768, 0), 65535), 256)
@@ -337,12 +337,13 @@ def make(sources, target, content=None):
     files = {path.stem: path for source in sources for path in sorted(Path(source).glob("*.glb"))}
     for path in (files[name] for name in sorted(files)):
         glb, name = Glb(path), path.stem
-        levels, row = {}, moves.add(path)
+        shift = 0.5 if LAID.match(name) else 0.0
+        levels, row = {}, moves.add(path, shift)
         for node in glb.top():
             level = re.search(r"_lod(\d)$", node["name"])
             if not level:
                 continue
-            levels[level[1]] = bake(glb, node, 0.5 if LAID.match(name) else 0.0, row, moves.turns)
+            levels[level[1]] = bake(glb, node, shift, row, moves.turns)
         if sorted(levels) != ["0", "1", "2", "3"]:
             raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
         if LAID.match(name) and not is_laid(levels["0"]):

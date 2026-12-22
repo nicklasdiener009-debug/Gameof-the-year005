@@ -112,7 +112,8 @@ class Baked(unittest.TestCase):
             moves = bake.Moves()
             # Another model came before.
             moves.turns, moves.lines = [1.0] * 5, [b"\0" * (steps * 16)] * 5
-            first = moves.add(file)
+            shift = 0.25
+            first = moves.add(file, shift)
             moves.write(Path(folder) / "moves.png")
             # Nothing but the head, one block of data and the end; every line begins with its filter, 0.
             data = zlib.decompress((Path(folder) / "moves.png").read_bytes()[41:-16])
@@ -130,12 +131,12 @@ class Baked(unittest.TestCase):
                 x, y, z, stretch, *q = table[row][was]
                 glb, corners = small_glb(file, {"motion": "table", "row": row, "phase": was / steps * 360}, (x, y, z))
                 glb.nodes[0]["rotation"] = q
-                (m,) = bake.bake(glb, glb.nodes[1], 0.0, first, moves.turns).values()
+                (m,) = bake.bake(glb, glb.nodes[1], shift, first, moves.turns).values()
                 for i, corner in enumerate(corners):
                     # In the model: stretched along its own up, turned, put in its place. It was written with `was`, unstretched.
                     x, y, z, longer, *q = table[row][now]
                     true = bake.rotate(q, (corner[0], corner[1] * longer, corner[2]))
-                    true = imported(bake.turned([c + o for c, o in zip(true, (x, y, z))]))
+                    true = imported(bake.turned([c + o for c, o in zip(true, (x, y, z - shift))]))
                     b, c, d = (m["uv"][n][i] for n in (4, 5, 6))
                     self.assertEqual((int(b[1]), c[0], round(c[1] * steps) % steps, 1 / d[1]), (bake.TABLE, first + row, was, moves.turns[first + row]))
                     at, _, by = fetch(int(c[0]), round(c[1] * steps) % steps)
