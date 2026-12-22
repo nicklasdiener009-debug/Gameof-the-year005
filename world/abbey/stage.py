@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "assets/source/models/fine")]
-MODULES = ("shared", "church", "crypt", "halls", "village")
+MODULES = ("shared", "church", "crypt", "halls", "village", "dressing")
 PIECES, DRESSED = {}, {}
 
 
@@ -59,4 +59,6 @@ def layout(names=None):
             def put(what, at, turn=0.0, stretch=(1, 1, 1), **numbers):
                 mine.append((what.__name__, {k: round(v, 3) if isinstance(v, float) else v for k, v in numbers.items()}, tuple(map(float, at)), float(turn), tuple(map(float, stretch))))
             DRESSED[place.name](place, put)
+            if "dressing" in sys.modules:
+                sys.modules["dressing"].dress(place, put)
     return out, {p.name: p for p in above + below}

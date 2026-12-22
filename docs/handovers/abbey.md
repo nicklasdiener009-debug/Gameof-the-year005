@@ -8,6 +8,8 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **Waiting on the terrain thread** (asked): the village house whose stairs block its west door, a pillar box for the fountain's clockwork column (left out until then), and whether market stalls get post boxes for canopies.
 
-**Next.** Fill the abbey so it looks full and alive (the person asked): story things and signs of life that keep the fight rules (flat on the ground up to 12 cm, on walls and overhead above 1.9 m, small things on cover and roofs). Then draw the models in Unreal instead of the boxes (FFBlocks only needs to hide finished buildings, agreed with world and terrain), strict judgement, final surfaces after the showpiece passes, pull request without the "Requested by" line. Progress page: `corner/460`-`479` (465 onwards free).
+**Full and alive.** `dressing.py` lays flat litter, cold camps, dry vines, banners, hanging chains, candles and crows over every building. It still reads empty: waist-high clutter needs boxes from the plan (the terrain thread was asked).
+
+**Direction now.** The person wants concepts (designs, rough models, pictures) and nothing finished for Unreal yet. Extraction maps grow to about 2 x 2 km: keep the buildings, lay out nothing further on the 600 m map until the new plan of "Plan the world map and look" is there. Progress page: `corner/460`-`479` (468 onwards free).
 
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
