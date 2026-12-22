@@ -612,7 +612,11 @@ impl View {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
-            PlayerCommand::SetSwitch { entity, .. } | PlayerCommand::Take { entity, .. } => {
+            PlayerCommand::SetSwitch { entity, .. }
+            | PlayerCommand::SetSpeed { entity, .. }
+            | PlayerCommand::ResetPin { entity }
+            | PlayerCommand::SetFilter { entity, .. }
+            | PlayerCommand::Take { entity, .. } => {
                 self.touch(*entity, HAND_REACH_MM)?;
             }
             PlayerCommand::Buy { market, .. } => {

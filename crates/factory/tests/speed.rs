@@ -41,7 +41,7 @@ impl Builder<'_> {
         let entity = self.id();
         let kind = self.c.find_machine(name).unwrap();
         let deposit = deposit.map(|d| Deposit { item: self.c.find_item(d).unwrap(), purity_pct: 100 });
-        self.change(SiteChange::AddMachine { entity, kind, deposit });
+        self.change(SiteChange::AddMachine { entity, kind, deposit, team: TeamId(0) });
         if let Some(r) = recipe {
             self.change(SiteChange::SetRecipe { entity, recipe: Some(self.c.find_recipe(r).unwrap()) });
         }
@@ -54,7 +54,7 @@ impl Builder<'_> {
     }
     fn junction(&mut self, name: &str) -> u32 {
         let entity = self.id();
-        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() });
+        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team: TeamId(0) });
         entity.0
     }
     fn belt(&mut self, name: &str, from: (u32, u8), to: (u32, u8)) {
@@ -242,13 +242,13 @@ fn many_shafts_in_one_tick() {
     let mut spine = vec![];
     for i in 0..HEARTHS {
         let e = |n| EntityId(3 * i + n);
-        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear });
-        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None });
+        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear, team: TeamId(0) });
+        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None, team: TeamId(0) });
         change(&mut f, &SiteChange::SetRecipe { entity: e(1), recipe });
         change(&mut f, &SiteChange::Put { entity: e(1), item: iron, amount: 50 });
         change(&mut f, &shaft(port(3 * i, 2), port(3 * i + 1, drive)));
         if i % 2 == 0 {
-            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None });
+            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None, team: TeamId(0) });
             change(&mut f, &shaft(port(3 * i, 3), port(3 * i + 2, 0)));
         }
         if i > 0 {

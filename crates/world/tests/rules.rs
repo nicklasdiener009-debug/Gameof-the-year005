@@ -30,6 +30,44 @@ fn yard() -> Yard {
     Yard { g, x, z, chest, bench }
 }
 
+#[test]
+fn sites_know_which_teams_are_online() {
+    let mut w = common::world(common::easy_content(true));
+    let known = |w: &World, team: u16| {
+        let says = |site, online| {
+            let news = SiteChange::Online { team: TeamId(team), online };
+            w.factory().check(w.content(), SiteId(site), &news).is_err()
+        };
+        let online = says(0, true);
+        assert!((0..w.map().sites()).all(|site| says(site, true) == online && says(site, false) != online));
+        online
+    };
+    w.apply(&common::started(1)).unwrap();
+    let ada = w.apply(&common::join("Ada", 0)).unwrap().unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, false]);
+    let cleo = w.apply(&common::join("Cleo", 0)).unwrap().unwrap();
+    w.apply(&common::join("Bob", 1)).unwrap();
+    // Somebody who is there already can't come twice, and that tells the sites nothing.
+    let before = w.sections();
+    assert_eq!(w.apply(&common::join("Ada", 0)), Err(Refusal::Busy {}));
+    assert!(w.sections() == before);
+    let leave = |player| Command::Server { command: ServerCommand::Leave { player } };
+    w.apply(&leave(ada)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, true], "Cleo is still there");
+    let before = w.sections();
+    w.apply(&leave(cleo)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, true]);
+    // A save in which players and sites don't agree.
+    let mut mixed = w.sections();
+    assert!(common::loaded(&w, &mixed).is_ok());
+    let sites = mixed.len() - usize::from(w.map().sites());
+    mixed[sites..].clone_from_slice(&before[sites..]);
+    assert!(common::loaded(&w, &mixed).is_err());
+    // After a restart nobody is there.
+    w.apply(&common::started(2)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, false]);
+}
+
 /// `Game::act` and `attempt` compare all state bytes around each refusal.
 #[test]
 fn refusals_change_nothing() {
@@ -81,6 +119,17 @@ fn refusals_change_nothing() {
         (bob, SetRecipe { entity: bench, recipe }, Refusal::NotYours {}),
         (me, SetSwitch { entity: chest, on: false }, Refusal::NotPossibleHere {}),
         (bob, SetSwitch { entity: bench, on: false }, Refusal::NotYours {}),
+        (bob, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotYours {}),
+        (me, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotPossibleHere {}),
+        (bob, ResetPin { entity: bench }, Refusal::NotYours {}),
+        (me, ResetPin { entity: bench }, Refusal::NotPossibleHere {}),
+        (bob, SetSpeed { entity: bench, speed: 50 }, Refusal::NotYours {}),
+        (me, SetSpeed { entity: bench, speed: 101 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: bench, speed: 0 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: chest, speed: 50 }, Refusal::NotPossibleHere {}),
+        (me, SetSpeed { entity: gone, speed: 50 }, Refusal::NoSuchThing {}),
+        (me, ResetPin { entity: gone }, Refusal::NoSuchThing {}),
+        (me, SetFilter { entity: gone, port: 255, filter: Filter::Anything {} }, Refusal::NoSuchThing {}),
         (me, Take { entity: chest, item, amount }, Refusal::NotEnoughItems {}),
         (me, Take { entity: chest, item, amount: 0 }, Refusal::Invalid {}),
         (bob, Take { entity: chest, item, amount }, Refusal::NotYours {}),
@@ -112,6 +161,10 @@ fn refusals_change_nothing() {
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(ResetPin { entity: bench }), Err(Refusal::TooFar {}));
+    let nothing = Filter::Nothing {};
+    assert_eq!(g.attempt(SetFilter { entity: bench, port: 1, filter: nothing }), Err(Refusal::TooFar {}));
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));

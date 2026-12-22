@@ -5,11 +5,17 @@ pub mod slow;
 use ff_api::*;
 use ff_base::Rng;
 use ff_content::*;
-use ff_factory::Factory;
+use ff_factory::{Factory, State};
 use std::path::Path;
 
 pub fn content() -> Content {
     Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
+}
+
+/// The same with speeds up to 250%.
+pub fn fast(mut c: Content) -> Content {
+    c.balance.insert("speed_pct_without_parts".into(), 250);
+    c
 }
 
 pub fn port(entity: u32, port: u8) -> PortRef {
@@ -82,19 +88,33 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
     let (a, b) = (p(), p());
     let (kind, amount) = (TransportId(n(40) as u16), n(100) as u32);
     let item = ItemId(n(200) as u16);
-    match n(9) {
+    let team = TeamId(n(3) as u16);
+    match n(13) {
         0 => SiteChange::AddMachine {
             entity,
             kind: MachineId(n(50) as u16),
             deposit: (n(2) == 0).then(|| Deposit { item, purity_pct: n(300) as u16 }),
+            team,
         },
-        1 => SiteChange::AddJunction { entity, kind },
+        1 => SiteChange::AddJunction { entity, kind, team },
         2 => SiteChange::AddBelt { entity, kind, from: a, to: b, travel: n(100) as u32, gap: n(20) as u32 },
         3 => SiteChange::AddShaft { entity, kind, a, b },
         4 => SiteChange::Remove { entity },
         5 => SiteChange::SetRecipe { entity, recipe: Some(RecipeId(n(300) as u16)) },
         6 => SiteChange::SetSwitch { entity, on: n(2) == 0 },
         7 => SiteChange::Take { entity, item, amount },
+        8 => SiteChange::SetSpeed { entity, speed: n(256) as u8 },
+        9 => SiteChange::ResetPin { entity },
+        11 => SiteChange::SetFilter {
+            entity,
+            port: n(6) as u8,
+            filter: match n(4) {
+                0 => Filter::Nothing {},
+                1 => Filter::Overflow {},
+                many => Filter::Items { items: (0..many.min(50)).map(|_| ItemId(n(200) as u16)).collect() },
+            },
+        },
+        10 => SiteChange::Online { team: TeamId(n(4) as u16), online: n(2) == 0 },
         _ => SiteChange::Put { entity, item, amount },
     }
 }
@@ -107,8 +127,8 @@ pub struct Maker<'a> {
     pub site: SiteId,
     next: u32,
     stage: StageId,
-    /// Machines and junctions, with the items that come out of them.
-    nodes: Vec<(EntityId, Kind, Vec<ItemId>)>,
+    /// Machines and junctions, with the items that come out of them, and whose they are.
+    nodes: Vec<(EntityId, Kind, Vec<ItemId>, TeamId)>,
     lines: Vec<EntityId>,
 }
 
@@ -151,7 +171,7 @@ impl<'a> Maker<'a> {
 
     /// What this node can use; `None` for everything.
     fn wants(&self, f: &Factory, n: usize) -> Option<Vec<ItemId>> {
-        let (e, kind, _) = &self.nodes[n];
+        let (e, kind, ..) = &self.nodes[n];
         let Kind::Machine(m) = kind else { return None };
         let m = self.c.machine(*m).unwrap();
         match m.kind {
@@ -166,7 +186,7 @@ impl<'a> Maker<'a> {
 
     fn free_ports(&self, f: &Factory, kind: PortKind, flow: Option<Flow>) -> Vec<(usize, PortRef)> {
         let mut all = vec![];
-        for (n, (entity, k, _)) in self.nodes.iter().enumerate() {
+        for (n, (entity, k, ..)) in self.nodes.iter().enumerate() {
             for (i, p) in self.ports(*k).iter().enumerate() {
                 let port = PortRef { entity: *entity, port: i as u8 };
                 if p.kind == kind && flow.is_none_or(|f| f == p.flow) && !f.port_used(port) {
@@ -180,11 +200,14 @@ impl<'a> Maker<'a> {
     pub fn add_machine(&mut self) -> SiteChange {
         let machines: Vec<MachineId> = (0..self.c.machines.len() as u16).map(MachineId).collect();
         let entity = self.new_id();
+        // Two teams share the site.
+        let team = TeamId(1 + u16::from(self.rng.below(4) == 0));
         // Once, before the search: otherwise content of more stages means fewer machines.
         if self.rng.below(100) < 45 {
-            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1"];
-            let name = self.pick(&names).unwrap();
-            return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() };
+            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1", "gearbox_1", "sorter"];
+            let names = if self.rng.below(8) == 0 { &["programmable_sorter"] } else { &names[..] };
+            let name = self.pick(names).unwrap();
+            return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team };
         }
         loop {
             let kind = self.pick(&machines).unwrap();
@@ -202,7 +225,7 @@ impl<'a> Maker<'a> {
                 }
                 deposit = Some(Deposit { item, purity_pct: self.pick(&[50, 100, 200, 77]).unwrap() });
             }
-            return SiteChange::AddMachine { entity, kind, deposit };
+            return SiteChange::AddMachine { entity, kind, deposit, team };
         }
     }
 
@@ -210,7 +233,7 @@ impl<'a> Maker<'a> {
         let crafters: Vec<(EntityId, MachineId)> = self
             .nodes
             .iter()
-            .filter_map(|(e, k, _)| match k {
+            .filter_map(|(e, k, ..)| match k {
                 Kind::Machine(m) if self.c.machine(*m).unwrap().kind == MachineKind::Crafter => Some((*e, *m)),
                 _ => None,
             })
@@ -266,17 +289,48 @@ impl<'a> Maker<'a> {
         let ports = self.free_ports(f, PortKind::Shaft, None);
         let (gears, others): (Vec<_>, Vec<_>) =
             ports.into_iter().partition(|(n, _)| matches!(self.nodes[*n].1, Kind::Junction(_)));
-        let a = self.pick(&gears)?.1;
-        let b = if self.rng.below(4) == 0 { self.pick(&gears)?.1 } else { self.pick(&others)?.1 };
+        let (n, a) = self.pick(&gears)?;
+        let ends = if self.rng.below(4) == 0 { gears } else { others };
+        let own: Vec<_> = ends.into_iter().filter(|(m, _)| self.nodes[*m].3 == self.nodes[n].3).collect();
+        let b = self.pick(&own)?.1;
         Some(SiteChange::AddShaft { entity: self.new_id(), kind: self.c.find_transport("shaft_1")?, a, b })
+    }
+
+    /// Mostly names what has a way to this sorter.
+    fn set_filter(&mut self, entity: EntityId, most_items: u32) -> Option<SiteChange> {
+        let carries = self.nodes.iter().find(|n| n.0 == entity)?.2.clone();
+        let filter = match self.rng.below(8) {
+            0 => Filter::Nothing {},
+            1 | 2 => Filter::Anything {},
+            3 => Filter::Unnamed {},
+            4 => Filter::Overflow {},
+            _ => {
+                let any = self.rng.below(1 + u64::from(most_items).min(4)) + 1;
+                Filter::Items { items: (0..any).filter_map(|_| self.pick(&carries)).collect() }
+            }
+        };
+        Some(SiteChange::SetFilter { entity, port: 1 + self.rng.below(3) as u8, filter })
     }
 
     pub fn random(&mut self, f: &Factory) -> Option<SiteChange> {
         let nodes: Vec<EntityId> = self.nodes.iter().map(|n| n.0).collect();
         let entity = self.pick(&nodes)?;
-        let inside = f.view(self.c, entity)?.inside;
+        let ff_factory::View { inside, most_items, .. } = f.view(self.c, entity)?;
         let amount = 1 + self.rng.below(60) as u32;
-        Some(match self.rng.below(32) {
+        // The teams come and go. When a pin is broken, somebody soon puts it back.
+        if self.rng.below(60) == 0 {
+            return Some(SiteChange::Online {
+                team: TeamId(1 + self.rng.below(2) as u16),
+                online: self.rng.below(3) > 0,
+            });
+        }
+        if f.view(self.c, entity)?.state == State::PinBroken && self.rng.below(3) == 0 {
+            return Some(SiteChange::ResetPin { entity });
+        }
+        if most_items > 0 && self.rng.below(2) == 0 {
+            return self.set_filter(entity, most_items);
+        }
+        Some(match self.rng.below(35) {
             0 => self.add_machine(),
             1 | 2 => self.add_belt(f)?,
             3 | 4 => self.add_shaft(f)?,
@@ -285,6 +339,10 @@ impl<'a> Maker<'a> {
             8 => self.set_recipe()?,
             9 => SiteChange::SetSwitch { entity, on: false },
             10 | 11 => SiteChange::SetSwitch { entity, on: true },
+            32..=34 => SiteChange::SetSpeed {
+                entity,
+                speed: self.pick(&[1, 25, 33, 37, 50, 77, 100, 100, 101, 133, 150, 199, 250])?,
+            },
             12..=15 => {
                 let s = self.pick(&inside)?;
                 SiteChange::Take {
@@ -308,10 +366,12 @@ impl<'a> Maker<'a> {
     /// Keeps the books after a change went through.
     pub fn done(&mut self, change: &SiteChange) {
         match change {
-            SiteChange::AddMachine { entity, kind, deposit } => {
-                self.nodes.push((*entity, Kind::Machine(*kind), deposit.iter().map(|d| d.item).collect()))
+            SiteChange::AddMachine { entity, kind, deposit, team } => {
+                self.nodes.push((*entity, Kind::Machine(*kind), deposit.iter().map(|d| d.item).collect(), *team))
             }
-            SiteChange::AddJunction { entity, kind } => self.nodes.push((*entity, Kind::Junction(*kind), vec![])),
+            SiteChange::AddJunction { entity, kind, team } => {
+                self.nodes.push((*entity, Kind::Junction(*kind), vec![], *team))
+            }
             SiteChange::AddBelt { entity, .. } | SiteChange::AddShaft { entity, .. } => self.lines.push(*entity),
             SiteChange::Remove { entity } => {
                 self.nodes.retain(|n| n.0 != *entity);
@@ -367,12 +427,15 @@ impl<'a> Maker<'a> {
         let gap = c.transport(belt).unwrap().gap_ticks;
         let gear = |port| PortRef { entity: g, port };
         let crafter = recipe.machines[0];
+        let team = TeamId(1);
         for change in [
-            SiteChange::AddMachine { entity: w, kind: wheel, deposit: None },
-            SiteChange::AddJunction { entity: g, kind: name("gearbox_1") },
-            SiteChange::AddMachine { entity: m, kind: mine, deposit },
-            SiteChange::AddMachine { entity: k, kind: crafter, deposit: None },
-            SiteChange::AddMachine { entity: b, kind: chest, deposit: None },
+            SiteChange::Online { team, online: true },
+            SiteChange::Online { team: TeamId(2), online: true },
+            SiteChange::AddMachine { entity: w, kind: wheel, deposit: None, team },
+            SiteChange::AddJunction { entity: g, kind: name("gearbox_1"), team },
+            SiteChange::AddMachine { entity: m, kind: mine, deposit, team },
+            SiteChange::AddMachine { entity: k, kind: crafter, deposit: None, team },
+            SiteChange::AddMachine { entity: b, kind: chest, deposit: None, team },
             SiteChange::SetRecipe { entity: k, recipe: c.find_recipe(&recipe.id) },
             SiteChange::AddShaft { entity: self.new_id(), kind: shaft, a: port(w, wheel, PortKind::Shaft), b: gear(0) },
             SiteChange::AddShaft { entity: self.new_id(), kind: shaft, a: gear(1), b: port(m, mine, PortKind::Shaft) },
@@ -419,10 +482,12 @@ impl<'a> Maker<'a> {
         self.feed(f, each);
     }
 
-    /// Fills every machine and burner, so that much happens whatever the content says.
+    /// Fills every machine and burner and puts all pins back, so that much happens whatever
+    /// the content says.
     pub fn feed(&mut self, f: &mut Factory, each: &mut dyn FnMut(&SiteChange, Vec<Stack>)) {
         for n in 0..self.nodes.len() {
             let entity = self.nodes[n].0;
+            self.apply(f, Some(SiteChange::ResetPin { entity }), each);
             for item in self.wants(f, n).unwrap_or_default() {
                 let amount = self.c.item(item).unwrap().stack;
                 self.apply(f, Some(SiteChange::Put { entity, item, amount }), each);

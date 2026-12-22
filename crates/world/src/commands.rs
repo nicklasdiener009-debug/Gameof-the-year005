@@ -77,14 +77,29 @@ impl World {
                 Some(progress)
             }
         };
+        let first = !self.is_online(team);
         let player = self.players.join(name, team, self.map.start(team), self.most_players())?;
         self.left.remove(&player);
         self.stand_free(player);
         if let Some(progress) = new_team {
             self.progress = progress;
         }
+        if first {
+            self.tell_sites(team, true);
+        }
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
+    }
+
+    pub(crate) fn is_online(&self, team: TeamId) -> bool {
+        self.players.all().any(|(_, p)| p.here && p.team == team)
+    }
+
+    /// A team can build on every site.
+    fn tell_sites(&mut self, team: TeamId, online: bool) {
+        for site in 0..self.map.sites() {
+            self.change(SiteId(site), SiteChange::Online { team, online });
+        }
     }
 
     /// Something may have been built where a body was put away or a new one appears. Then
@@ -107,6 +122,9 @@ impl World {
 
     fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
         self.players.leave(player)?;
+        if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
+            self.tell_sites(team, false);
+        }
         self.left.insert(player, self.step);
         self.events.push((Audience::World {}, Event::Left { player }));
         Ok(())
@@ -125,12 +143,11 @@ impl World {
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),
             PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
-            PlayerCommand::SetSwitch { entity, on } => {
-                let site = self.own(who, entity, HAND_REACH_MM)?;
-                let change = SiteChange::SetSwitch { entity, on };
-                self.factory.check(&self.content, site, &change)?;
-                self.change(site, change);
-                Ok(())
+            PlayerCommand::SetSwitch { entity, on } => self.set(who, entity, SiteChange::SetSwitch { entity, on }),
+            PlayerCommand::SetSpeed { entity, speed } => self.set(who, entity, SiteChange::SetSpeed { entity, speed }),
+            PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
+            PlayerCommand::SetFilter { entity, port, ref filter } => {
+                self.set(who, entity, SiteChange::SetFilter { entity, port, filter: filter.clone() })
             }
             PlayerCommand::Take { entity, item, amount } => self.take(who, entity, Stack { item, amount }),
             PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
@@ -219,9 +236,9 @@ impl World {
                     }
                     _ => None,
                 };
-                Some(SiteChange::AddMachine { entity, kind: id, deposit })
+                Some(SiteChange::AddMachine { entity, kind: id, deposit, team: who.team })
             }
-            BuildKind::Junction { id } => Some(SiteChange::AddJunction { entity, kind: id }),
+            BuildKind::Junction { id } => Some(SiteChange::AddJunction { entity, kind: id, team: who.team }),
             BuildKind::Structure { .. } | BuildKind::Vehicle { .. } => None,
         };
         if let Some(change) = &change {
@@ -365,6 +382,14 @@ impl World {
         self.set_bag(who, bag);
         self.change(site, change);
         self.got(who, &back);
+        Ok(())
+    }
+
+    /// Everything that costs nothing and gives nothing back.
+    fn set(&mut self, who: Who, entity: EntityId, change: SiteChange) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        self.factory.check(&self.content, site, &change)?;
+        self.change(site, change);
         Ok(())
     }
 

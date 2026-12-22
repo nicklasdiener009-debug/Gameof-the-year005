@@ -134,6 +134,55 @@ int main(int argc, char **argv) {
         CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
     }
 
+    /* On the made-up land everything can be built: a sorter whose first exit lets one item through,
+     * and the second what is too much for the others. */
+    if (how.address == NULL) {
+        w.what = FF_PLACE;
+        w.list = FF_TRANSPORT;
+        w.id = ff_find(c, FF_TRANSPORT, "sorter");
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.z += 4000;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        CHECK(wish(c, &w, 1));
+        uint32_t sorter = newest;
+        const FfSettings *set = ff_settings(c, sorter);
+        CHECK(set != NULL && set->size == sizeof(FfSettings) && set->fastest == 0 && set->most_items == 1);
+        CHECK(set->exit_count == 3 && set->exits[2].port == 3 && set->exits[2].lets == FF_LETS_ANYTHING);
+        int32_t names[2] = {ff_find(c, FF_ITEM, "plank"), ff_find(c, FF_ITEM, "clay")};
+        w.what = FF_SET_FILTER;
+        w.from.entity = sorter;
+        w.from.port = set->exits[0].port;
+        w.id = FF_LETS_ITEMS;
+        w.items = names;
+        w.item_count = 1;
+        CHECK(wish(c, &w, 0));
+        w.from.port = 2;
+        w.id = FF_LETS_OVERFLOW;
+        CHECK(wish(c, &w, 0));
+        set = ff_settings(c, sorter);
+        CHECK(set->exits[0].lets == FF_LETS_ITEMS && set->exits[0].item_count == 1);
+        CHECK(set->exits[0].items[0] == names[0]);
+        CHECK(set->exits[1].lets == FF_LETS_OVERFLOW && set->exits[1].item_count == 0);
+        w.id = FF_LETS_ITEMS;
+        w.items = NULL;
+        CHECK(ff_send(c, &w) == 0);
+        w.id = 6;
+        CHECK(ff_send(c, &w) == 0);
+        /* A wish from before there were filters is shorter. */
+        w.what = FF_SET_SWITCH;
+        w.entity = ends[0];
+        w.size = offsetof(FfWish, items);
+        CHECK(ff_send(c, &w) != 0);
+        w.size = sizeof w;
+        /* A chest has no speed, and nothing there can be broken. */
+        CHECK(ff_settings(c, ends[0])->exit_count == 0 && ff_settings(c, 9999) == NULL);
+        w.what = FF_SET_SPEED;
+        w.amount = 50;
+        CHECK(ff_send(c, &w) != 0);
+        w.what = FF_RESET_PIN;
+        CHECK(ff_send(c, &w) != 0);
+    }
+
     /* A hand cart, when the bag has what it takes (on the made-up land). */
     w.what = FF_PLACE;
     w.list = FF_TRANSPORT;
