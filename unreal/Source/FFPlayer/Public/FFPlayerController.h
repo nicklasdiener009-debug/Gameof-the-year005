@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FFAct.h"
 #include "FFHands.h"
 #include "FFWalk.h"
 #include "GameFramework/PlayerController.h"
@@ -43,6 +44,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
 ///     -FFWalkFile=file      another path than Data/walk.json
 ///     -FFPictures=folder    with it: only save its fixed moments
+///     -FFAct[=file]         the player does by itself what Data/act.json says, then quit; no input
 UCLASS()
 class FFPLAYER_API AFFPlayerController : public APlayerController
 {
@@ -79,6 +81,9 @@ private:
 	/// Eyes and hands, where the library says they are now.
 	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
 	void FollowWalk(double DeltaTime);
+	/// Everything has been loaded and seen once, or it took too long.
+	bool IsLoaded();
+	FFFWish FromAct(double Seconds);
 	void PutEyes(const FVector& Place, const FRotator& Way);
 	UFFLinkSubsystem* Link() const;
 
@@ -94,6 +99,9 @@ private:
 	bool bWalking = false;
 	FFFWalk Walk;
 	double WalkTime = 0.0;
+	bool bActing = false;
+	FFFAct Script;
+	double ActTime = 0.0;
 	/// The walk begins when everything is loaded, or after some patience.
 	bool bLoaded = false;
 	double Waiting = 0.0;

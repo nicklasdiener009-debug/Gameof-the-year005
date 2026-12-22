@@ -61,9 +61,16 @@ void AFFPlayerController::BeginPlay()
 		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 		bWalking = false;
 	}
+	bActing = !bWalking && FCString::Strifind(FCommandLine::Get(), TEXT("-FFAct")) != nullptr;
+	if (bActing && !Script.Load())
+	{
+		UE_LOG(LogFFLink, Error, TEXT("Data/act.json can't be read."));
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+		bActing = false;
+	}
 	SetInControl(!bWalking);
-	// The fixed walk looks the same on every computer.
-	if (!bWalking)
+	// What is filmed looks the same on every computer.
+	if (!bWalking && !bActing)
 	{
 		Looking.Load();
 	}
@@ -190,10 +197,10 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	FFFWish Wish;
 	if (!bWalking)
 	{
-		Wish = Held ? *Held : bInControl ? FromKeys() : FFFWish();
+		Wish = Held ? *Held : bActing ? FromAct(DeltaTime) : bInControl ? FromKeys() : FFFWish();
 		Act(Wish);
 	}
-	if (bInControl && !Held && !bWalking)
+	if (bInControl && !Held && !bWalking && !bActing)
 	{
 		for (const FFFAction& Action : FFKeys::All())
 		{
@@ -249,18 +256,45 @@ void AFFPlayerController::PutEyes(const FVector& Place, const FRotator& Way)
 	}
 }
 
-void AFFPlayerController::FollowWalk(double DeltaTime)
+bool AFFPlayerController::IsLoaded()
 {
-	FVector Feet, EyesOn;
-	Walk.At(WalkTime, Feet, EyesOn);
-	const FVector Eyes = Feet + FVector(0.0, 0.0, EyesUp);
-	PutEyes(Eyes, (EyesOn - Eyes).Rotation());
 	if (!bLoaded)
 	{
 		const double Now = FPlatformTime::Seconds();
 		Waiting = Waiting > 0.0 ? Waiting : Now;
 		// A moment at least, so that everything has been seen once.
 		bLoaded = Now - Waiting > 2.0 && (FFReady::Missing(GetWorld()) == 0 || Now - Waiting > Patience);
+		return false;
+	}
+	return true;
+}
+
+FFFWish AFFPlayerController::FromAct(double Seconds)
+{
+	const UFFLinkSubsystem* Game = Link();
+	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
+	if (!Frame || Frame->state != FF_PLAYING || !IsLoaded())
+	{
+		return {};
+	}
+	if (ActTime >= Script.Seconds)
+	{
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+		return {};
+	}
+	const double From = ActTime;
+	ActTime += Seconds;
+	return Script.Between(From, ActTime);
+}
+
+void AFFPlayerController::FollowWalk(double DeltaTime)
+{
+	FVector Feet, EyesOn;
+	Walk.At(WalkTime, Feet, EyesOn);
+	const FVector Eyes = Feet + FVector(0.0, 0.0, EyesUp);
+	PutEyes(Eyes, (EyesOn - Eyes).Rotation());
+	if (!IsLoaded())
+	{
 		return;
 	}
 	if (!Pictures.IsEmpty() && Walk.Pictures.IsValidIndex(NextPicture) && WalkTime >= Walk.Pictures[NextPicture])
