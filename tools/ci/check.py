@@ -54,7 +54,8 @@ def without_comments_and_text(code):
 def check_rust(root=ROOT):
     return (run("cargo", "fmt", "--all", "--check", folder=root)
             or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root)
-            or run("cargo", "test", "--workspace", "--quiet", folder=root))
+            # Tests that play over a real connection mostly wait, so more of them run at once than there are cores.
+            or run("cargo", "test", "--workspace", "--quiet", "--", "--test-threads=8", folder=root))
 
 
 def check_client_rust(root=ROOT):

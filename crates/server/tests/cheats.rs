@@ -445,7 +445,12 @@ fn silent_strangers_lock_nobody_out() {
     let (at, fingerprint) = address.split_once('#').unwrap();
     let open = || Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
     let mut silent: Vec<_> = (0..3).map(|_| open()).collect();
-    s.until(5, "silent ones", |_| silent.iter_mut().all(|c| c.poll().contains(&Event::Connected)));
+    // Each says it once, and not all in the same moment.
+    let mut there = [false; 3];
+    s.until(5, "silent ones", |_| {
+        there.iter_mut().zip(&mut silent).for_each(|(t, c)| *t |= c.poll().contains(&Event::Connected));
+        there == [true; 3]
+    });
     let start = std::time::Instant::now();
     let ada = s.join("Ada", 0);
     assert!(start.elapsed().as_secs() < 10);
