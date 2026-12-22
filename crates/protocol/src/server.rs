@@ -212,6 +212,20 @@ wire_struct! {
         pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
         /// What the market sells to this team.
         pub offers: Vec<Offer>,
+        /// The lessons this team has begun.
+        pub lessons: Vec<LessonNews>,
+    }
+}
+
+wire_struct! {
+    pub struct LessonNews {
+        pub unlock: UnlockId,
+        /// One bit for each task that is done.
+        pub done: u32,
+        /// For each condition of the open tasks, in order: how many the team has made since
+        /// the lesson began, or how many runs. For what isn't
+        /// counted: 1 if it was true a moment ago.
+        pub have: Vec<u32>,
     }
 }
 
@@ -418,8 +432,10 @@ impl ServerMessage {
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
-                let lists = [news.delivery.len(), news.begun.len(), news.offers.len()];
+                let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];
                 lists.iter().all(|n| *n <= MOST_WANTED)
+                    && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
             }

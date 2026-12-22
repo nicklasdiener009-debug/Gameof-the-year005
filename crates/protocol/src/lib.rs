@@ -22,8 +22,9 @@ pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
-    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, End, Mount, MountPlace, Moving, Offer, OwnBody, Placed,
-    Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME, MOST_SLOTS, MOST_TEAMS_TOLD,
+    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, End, LessonNews, Mount, MountPlace, Moving, Offer,
+    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME, MOST_SLOTS,
+    MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 

@@ -7,7 +7,8 @@ use crate::power::Net;
 use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange, Stack};
 use ff_content::{
-    Content, Flow, Form, ItemId, Machine, MachineKind, Port, PortKind, RecipeId, Source, TransportId, TransportKind,
+    Content, Flow, Form, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, TransportId,
+    TransportKind,
 };
 use std::collections::BTreeMap;
 
@@ -53,6 +54,8 @@ pub struct Site {
     /// The main of each opening that has a pipe. See `pipes.rs`.
     pub mains_at: BTreeMap<PortRef, u32>,
     pub floor: Floor,
+    /// Runs that ended in the last tick. News, not part of the state.
+    pub finished: BTreeMap<(MachineId, RecipeId), u32>,
 }
 
 /// A change that has been checked completely and can't fail any more.
@@ -217,11 +220,15 @@ pub fn flows_or_lies(content: &Content, item: ItemId) -> bool {
 
 impl Site {
     pub fn tick(&mut self, content: &Content) {
+        self.finished.clear();
         self.settle();
         let list = self.floor.clock.begin();
         for &n in &list {
             if self.floor.clock.due(n) {
                 let next = self.nodes[n].act(content, &mut self.floor);
+                if let (Some(recipe), Kind::Machine(machine)) = (self.floor.finished.take(), self.nodes[n].kind) {
+                    *self.finished.entry((machine, recipe)).or_default() += 1;
+                }
                 self.floor.clock.call(n, next);
             }
         }

@@ -165,7 +165,7 @@ fn crafting_by_hand() {
     assert_eq!(steps(&mut p, &c, long - 2), []);
     assert_eq!(
         steps(&mut p, &c, 1),
-        [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]
+        [Done::Crafted { player: a, recipe, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]
     );
     assert_eq!(p.items_in_work(), []);
     assert_eq!(steps(&mut p, &c, long).len(), 1);
@@ -221,7 +221,7 @@ fn a_run_keeps_what_it_was_given() {
     assert_eq!(p.items_in_work(), [stack(log, 2)]);
     let long = c.recipe(recipe).unwrap().ticks * 3;
     let done = steps(&mut p, &c, long);
-    assert_eq!(done, [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]);
+    assert_eq!(done, [Done::Crafted { player: a, recipe, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]);
 }
 
 /// Everybody gathers and crafts at random. Returns the bytes at the end.

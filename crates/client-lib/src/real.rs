@@ -2,15 +2,15 @@
 //! and the wishes of the screens as commands.
 //!
 //! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
-//! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
+//! the body, raids. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
 use ff_client_core::{Client, End, Shape, State};
-use ff_content::{Content, ItemId, MachineKind};
+use ff_content::{Condition, Content, ItemId, MachineKind};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
-use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
+use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -213,6 +213,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
+    game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // Everything the team has stored within sight.
@@ -225,6 +226,44 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         }
         _ => vec![],
     };
+}
+
+/// What the team has done for its lessons, as the server tells it.
+fn deeds(client: &Client) -> Deeds {
+    let content = client.content();
+    let mut deeds = Deeds::default();
+    let item = |i: &ItemId| content.item(*i).map(|i| i.id.clone()).unwrap_or_default();
+    let machine = |m: &ff_content::MachineId| content.machine(*m).map(|m| m.id.clone()).unwrap_or_default();
+    for lesson in &client.progress().lessons {
+        let Some(unlock) = content.unlock(lesson.unlock) else { continue };
+        let mut have = lesson.have.iter().copied();
+        for (n, task) in unlock.tasks.iter().enumerate() {
+            if lesson.done.checked_shr(n as u32).unwrap_or(0) & 1 == 1 {
+                deeds.ticked.insert(format!("{}.{}", unlock.id, n + 1));
+                continue;
+            }
+            for condition in task {
+                let have = have.next().unwrap_or(0);
+                match condition {
+                    // Each lesson counts from its own beginning. The newest one is shown.
+                    Condition::Make { item: i, .. } => drop(deeds.made.insert(item(i), have)),
+                    Condition::ByHand { item: i, .. } => drop(deeds.by_hand.insert(item(i), have)),
+                    Condition::Run { machine: m, recipe, .. } => {
+                        let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
+                        deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
+                    }
+                    Condition::Join { from, to } if have > 0 => {
+                        deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
+                    }
+                    Condition::Feed { machine: m, item: i } if have > 0 => {
+                        deeds.fed.insert((machine(m), item(i)));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    deeds
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.

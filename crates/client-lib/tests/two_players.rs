@@ -340,3 +340,29 @@ fn a_client_that_ran_before_tells_what_stands_there() {
         ff_close(handle);
     }
 }
+
+/// What Ada does counts for Bob, too.
+#[test]
+fn a_team_learns_together() {
+    let mut g = Game::new("menus-lesson");
+    g.run(90);
+    let ask = |g: &mut Game| {
+        let (d, p) = (&mut g.desks[1], &mut g.stage.players[1]);
+        d.known.door(&mut p.client).ask(&json!({"ask": "lesson"}))["tasks"].clone()
+    };
+    // The last lesson: a bench that makes cogs, and fifty of them.
+    let before = ask(&mut g);
+    assert_eq!((&before[1]["done"], &before[1]["parts"][1]["have"]), (&json!(false), &json!(0)), "{before}");
+    g.stage.conjure(0, &["cog_wheel"]);
+    g.run(90);
+    let need = ask(&mut g)[1]["parts"][1].clone();
+    assert!(need["have"].as_u64() > Some(0) && need["need"] == 50, "{need}");
+
+    g.stage.conjure(0, &["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "cog_wheel"]);
+    g.stage.conjure(0, &["iron_ore", "oak_log"]);
+    g.run(90);
+    let lessons = &g.stage.players[1].client.progress().lessons;
+    let first = g.stage.content.unlocks.iter().position(|u| u.id == "first_camp").unwrap();
+    let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
+    assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
+}
