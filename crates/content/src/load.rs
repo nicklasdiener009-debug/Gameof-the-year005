@@ -251,8 +251,11 @@ impl Content {
         }
         let mut raw = BTreeMap::new();
         let mut names = Names(BTreeMap::new());
+        let mut titles = BTreeMap::new();
         for kind in KINDS {
             let list = entries(files, kind)?;
+            let title = |(id, e): &(String, Entry)| e.fields.get("name").and_then(|n| n.as_str()).unwrap_or(id).into();
+            titles.insert(kind, list.iter().map(title).collect());
             names.0.insert(kind, list.iter().enumerate().map(|(i, (id, _))| (id.clone(), i as u16)).collect());
             raw.insert(kind, list);
         }
@@ -507,7 +510,7 @@ impl Content {
         }
 
         let hash = hash32(&hashed);
-        Ok(Self { items, recipes, machines, transports, structures, resources, stages, unlocks, balance, hash })
+        Ok(Self { items, recipes, machines, transports, structures, resources, stages, unlocks, titles, balance, hash })
     }
 }
 
@@ -539,6 +542,8 @@ mod tests {
         assert_eq!(bar.ticks, 80);
         assert_eq!(bar.inputs, [(c.find_item("iron_ore").unwrap(), 3)]);
         assert!(c.machine(bar.machines[0]).unwrap().power_w > 0);
+        assert_eq!(c.title("machines", bar.machines[0].0), "Smelting Hearth");
+        assert_eq!(c.title("machines", u16::MAX), "");
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
         let splitter = c.transport(c.find_transport("splitter").unwrap()).unwrap();
         assert_eq!(splitter.ports.iter().filter(|p| p.flow == Flow::Out).count(), 3);

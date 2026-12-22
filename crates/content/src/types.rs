@@ -203,6 +203,8 @@ pub struct Content {
     pub resources: Vec<Resource>,
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
+    /// The names for people of each list, by the name of its folder. See `title`.
+    pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
     /// Over all files. Server and client must agree on it.
     pub hash: [u8; 32],
@@ -231,6 +233,11 @@ lookup! {
 }
 
 impl Content {
+    /// The name for people of an entry, for example of `machines`. Empty when unknown.
+    pub fn title(&self, list: &str, number: u16) -> &str {
+        self.titles.get(list).and_then(|l| l.get(usize::from(number))).map_or("", |t| t)
+    }
+
     /// The text ids behind the numbers, for the `names` section of a save.
     pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
         macro_rules! ids {
