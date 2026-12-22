@@ -18,10 +18,11 @@ from bigmap import DARK, PALE, design  # noqa: E402
 from church import cog  # noqa: E402
 from clutter import crate  # noqa: E402
 from kit import beam, box, lathe, mark, pi, placed, turned  # noqa: E402
-from shared import block  # noqa: E402
+from shared import block, lantern  # noqa: E402
 from village import barrel, sack, spar  # noqa: E402
 
 WAY, THICK, BODY = 2.0, shells.THICK, .3
+UP, FOOT, TOP = 3.0, .6, .8                # the upper floor's height; free ground at a stair's foot and at its head
 FLOOR_OF = {"hall": "paving", "vault": "paving", "chapel": "paving", "tower": "paving", "ruin": "rubble", "stable": "thatch", "barn": "thatch"}
 
 
@@ -170,18 +171,58 @@ MORE = {"stable": ["straw", "sacks"], "barn": ["sacks", "straw"], "chapel": ["be
 def wanted(s):
     walls_, middle = OWN.get((s["kind"], s["place"]), KINDS[s["kind"]])
     more = MORE.get(s["kind"], ["crates", "casks", "sacks"])
-    n = max(0, (s["w"] + s["d"] - 10) // 2)
+    n = max(3, (s["w"] + s["d"] - 10) // 2)
     floor = max(0, (s["w"] * s["d"] - 60) // 30)
     return walls_ + [more[i % len(more)] for i in range(n)], middle + [more[i % len(more)] for i in range(floor if s["kind"] != "ruin" else 0)]
 
 
+# kind: what stands upstairs (against the walls, in the middle)
+ABOVE = {
+    "inn": (["bunk", "bunk", "chest", "bunk", "shelves", "bunk", "chest", "bunk"], ["table", "bench"]),
+    "barn": (["straw", "straw", "sacks", "straw", "crates", "straw", "sacks", "straw"], ["straw", "sacks"]),
+    "mill": (["sacks", "sacks", "crates", "sacks", "casks", "sacks"], ["sacks", "crates"]),
+    "tower": (["workbench", "gears", "gears", "chest", "gears", "shelves", "crates"], ["moulds", "table"]),
+    "watchtower": (["bunk", "bunk", "chest", "casks", "shelves", "crates"], ["table", "bench"]),
+    "gatehouse": (["bunk", "bunk", "chest", "casks", "shelves", "crates"], ["table", "bench"]),
+}
+
+
+def ends(t):
+    """The free ground (foot, head) of a stair placed by `laid`."""
+    _, x, y, turn, *_ = t
+    ux, uy = round(math.cos(math.radians(turn))), round(math.sin(math.radians(turn)))
+    out = []
+    for far in (-(1.3 + FOOT / 2), 1.3 + TOP / 2):
+        cx, cy, long = x + ux * far, y + uy * far, FOOT if far < 0 else TOP
+        a, b = (long, 1.1) if ux else (1.1, long)
+        out.append((cx - a / 2, cy - b / 2, cx + a / 2, cy + b / 2))
+    return out
+
+
+def upstairs(s):
+    """(the stair, what stands above), or (None, [])."""
+    stair = next((t for t in laid(s) if t[0] == "stairs"), None)
+    if not stair:
+        return None, []
+    hole = tuple(stair[4:8])
+    x0, y0, x1, y1 = ends(stair)[1]
+    return stair, place(s, *ABOVE[s["kind"]], [hole, (x0 - .7, y0 - .7, x1 + .7, y1 + .7)])   # room to step off and turn
+
+
 def laid(s):
     """(thing, x, y, turn, x0, y0, x1, y1) of a building, from its middle."""
+    hw, hd = s["w"] / 2 - THICK / 2, s["d"] / 2 - THICK / 2
+    taken = [(x - .5, y - .5, x + .5, y + .5) for x, y in spots_in(s)]
+    taken.append((-WAY / 2, -hd, WAY / 2, hd) if "S" in s["doors"] else (-hw, -WAY / 2, hw, WAY / 2))
     wall_list, middle = wanted(s)
+    return place(s, sorted(wall_list, key=lambda t: t != "stairs"), middle, taken)          # a stair takes its wall first
+
+
+def place(s, wall_list, middle, taken):
+    """`wall_list` against the walls and `middle` on the floor, keeping off the boxes in `taken`."""
     hw, hd = s["w"] / 2 - THICK / 2, s["d"] / 2 - THICK / 2
     ns = "S" in s["doors"]
-    taken = [(x - .5, y - .5, x + .5, y + .5) for x, y in spots_in(s)]
-    taken.append((-WAY / 2, -hd, WAY / 2, hd) if ns else (-hw, -WAY / 2, hw, WAY / 2))
+    taken = list(taken)
     d_ = random.Random(f"{s['place']}{s['kind']}{s['nr']}")
     out = []
 
@@ -210,8 +251,15 @@ def laid(s):
             for u in steps:
                 x, y = (u, (hd - b / 2) * (1 if side == "N" else -1)) if side in "NS" else ((hw - a / 2) * (1 if side == "E" else -1), u)
                 box_ = (x - a / 2, y - b / 2, x + a / 2, y + b / 2)
-                if fits(box_, .12):
+                if thing == "stairs":
+                    t = (thing, x, y, turn)
+                    ok = fits(box_, .12) and all(fits(e, 0) for e in ends(t))
+                else:
+                    ok = fits(box_, .12)
+                if ok:
                     add(thing, x, y, turn, box_)
+                    if thing == "stairs":
+                        taken.extend(ends((thing, x, y, turn)))
                     break
             else:
                 continue
@@ -231,8 +279,9 @@ def laid(s):
     return out
 
 
-def walk(s, things):
-    """What is wrong in walking the building: 0.1 m cells, a body of BODY radius, from the first door."""
+def walk(s, things, head=None):
+    """What is wrong in walking one floor: 0.1 m cells, a body of BODY radius, from the first door, or from the
+    head of the stair (`head`, a box)."""
     hw, hd = s["w"] / 2 - THICK / 2, s["d"] / 2 - THICK / 2
     k = 10
 
@@ -240,11 +289,13 @@ def walk(s, things):
         x, y = c[0] / k, c[1] / k
         in_door = any(abs(x if side in "SN" else y) <= shells.DOOR / 2 - BODY and abs(abs(y if side in "SN" else x) - (hd if side in "SN" else hw)) <= 1
                       for side in s["doors"])
+        if head:
+            in_door = False
         if not in_door and (abs(x) > hw - BODY or abs(y) > hd - BODY):
             return False
         return not any(t[4] - BODY < x < t[6] + BODY and t[5] - BODY < y < t[7] + BODY for t in things)
     door = {"S": (0, -hd), "N": (0, hd), "W": (-hw, 0), "E": (hw, 0)}
-    start = tuple(round(v * k) for v in door[s["doors"][0]])
+    start = tuple(round(v * k) for v in (((head[0] + head[2]) / 2, (head[1] + head[3]) / 2) if head else door[s["doors"][0]]))
     seen, queue = {start}, deque([start])
     while queue:
         x, y = queue.popleft()
@@ -252,11 +303,46 @@ def walk(s, things):
             if n not in seen and free(n):
                 seen.add(n)
                 queue.append(n)
-    faults = [f"door {side} shut off" for side in s["doors"] if tuple(round(v * k) for v in door[side]) not in seen]
+    faults = [] if free(start) else ["no room at the head of the stair"]
+    faults += [f"door {side} shut off" for side in s["doors"] if not head and tuple(round(v * k) for v in door[side]) not in seen]
     reach = BODY + .45
     faults += [f"{t[0]} out of reach" for t in things
                if not any(t[4] - reach < x / k < t[6] + reach and t[5] - reach < y / k < t[7] + reach for x, y in seen)]
     return faults
+
+
+def dress(s):
+    """A rug, grit and straw on the floor, a lamp on two walls: nothing a body would feel."""
+    d_ = random.Random(f"{s['place']}{s['kind']}{s['nr']}dress")
+    hw, hd = s["w"] / 2 - THICK / 2, s["d"] / 2 - THICK / 2
+    if s["kind"] in ("house", "hut", "lodge", "inn", "chapel", "gatehouse", "watchtower"):
+        a, b = (1.6, min(3.0, 2 * hd - 1)) if "S" in s["doors"] else (min(3.0, 2 * hw - 1), 1.6)
+        box("leather", (a, b, .02), (0, 0, .012), edge=0)
+        box("thatch", (a - .3, b - .3, .022), (0, 0, .014), edge=0)
+    for _ in range(int(s["w"] * s["d"])):
+        x, y, r = d_.uniform(-hw, hw), d_.uniform(-hd, hd), d_.uniform(.04, .13)
+        box(d_.choice(("thatch", "rubble", PALE)), (r * 2.2, r * .5, .02), (x, y, .012), turned(0, 0, d_.random() * 6), edge=0)
+    for x in (-hw + .25, hw - .25):
+        lantern((x, 0 if "S" in s["doors"] else hd * .5, 1.35), 1, watts=25)
+
+
+def cut_above(s):
+    """The upper floor: its boards round the stair hole, walls at 1.5 m, the stair coming up."""
+    stair, things = upstairs(s)
+    hw, hd = s["w"] / 2, s["d"] / 2
+    x0, y0, x1, y1 = stair[4:8]
+    for a, b, c, d in ((-hw, -hd, x0, hd), (x1, -hd, hw, hd), (x0, -hd, x1, y0), (x0, y1, x1, hd)):
+        if c - a > .01 and d - b > .01:
+            block(PALE, (a, b, -.2), (c, d, 0), leave="")
+    solid, _ = shells.walls({**s, "x": 0, "y": 0, "doors": []})
+    surface = {"barn": "oak", "inn": "lime"}.get(s["kind"], "rubble")
+    for a, b, c, d in solid:
+        block(surface, (a, b, 0), (c, d, 1.5))
+    with placed((0, 0, -UP + .1)), mineworks.at(stair[1], stair[2], stair[3]):
+        THINGS["stairs"][3](0)
+    for k, (thing, x, y, turn, *_) in enumerate(things):
+        with mineworks.at(x, y, turn):
+            THINGS[thing][3](k + 1)
 
 
 def cut(s):
@@ -266,6 +352,7 @@ def cut(s):
     surface = {"hall": "brick_fire", "shed": "oak", "barn": "oak", "house": "lime", "inn": "lime"}.get(s["kind"], "rubble")
     for x0, y0, x1, y1 in solid:
         block(surface, (x0, y0, 0), (x1, y1, 1.5))
+    dress(s)
     for k, (thing, x, y, turn, *_) in enumerate(laid(s)):
         with mineworks.at(x, y, turn):
             THINGS[thing][3](k)
@@ -281,6 +368,11 @@ for building in buildings():
         cut(s)
     make.__name__ = name_of(building)
     design(make)
+    if building["kind"] in ABOVE:
+        def make_up(level, s=building):
+            cut_above(s)
+        make_up.__name__ = name_of(building) + "_upper"
+        design(make_up)
 
 if __name__ == "__main__":
     rows, faults, short = [], [], 0
@@ -288,9 +380,16 @@ if __name__ == "__main__":
         things = laid(s)
         short += len(sum(wanted(s), [])) - len(things)
         faults += [f"{name_of(s)}: {f}" for f in walk(s, things)]
-        rows.append({"map": s["map"], "place": s["place"], "kind": s["kind"], "nr": s["nr"],
-                     "cover": [[t[0], round(s["x"] + t[4], 2), round(s["y"] + t[5], 2), round(s["x"] + t[6], 2), round(s["y"] + t[7], 2), THINGS[t[0]][2]] for t in things]})
+        world = lambda floor: [[t[0], round(s["x"] + t[4], 2), round(s["y"] + t[5], 2), round(s["x"] + t[6], 2), round(s["y"] + t[7], 2), THINGS[t[0]][2]] for t in floor]
+        rows.append({"map": s["map"], "place": s["place"], "kind": s["kind"], "nr": s["nr"], "cover": world(things)})
+        if s["kind"] in ABOVE:
+            stair, above = upstairs(s)
+            if not stair:
+                faults.append(f"{name_of(s)}: no stair")
+                continue
+            faults += [f"{name_of(s)} upstairs: {f}" for f in walk(s, above + [stair], head=ends(stair)[1])]
+            rows[-1].update(up=UP, stair=[stair[1] + s["x"], stair[2] + s["y"], stair[3]], upper=world(above))
     (HERE / "interiors.json").write_text("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]\n", "utf-8")
-    print(len(rows), "buildings,", sum(len(r["cover"]) for r in rows), "pieces,", short, "wanted pieces did not fit")
+    print(len(rows), "buildings,", sum("upper" in r for r in rows), "upper floors,", sum(len(r["cover"]) + len(r.get("upper", ())) for r in rows), "pieces,", short, "wanted pieces did not fit")
     print("faults:", faults or "none")
     sys.exit(1 if faults else 0)
