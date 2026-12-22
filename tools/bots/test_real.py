@@ -1,15 +1,18 @@
 """The first check with the real server, client core and network: two players, one factory."""
 import subprocess
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import alone
 import gaps
 import many
+import pair
 import pytest
 import real
 import together
 import works
+from real import Broken
 
 
 def test_two_players_build_a_line_drop_out_and_come_back(tmp_path):
@@ -62,6 +65,24 @@ def test_a_factory_beats_the_workshop():
     """Extractors, long shafts, rows of machines: the whole delivery in half the time of a player without lines."""
     hours, _ = works.play()
     assert hours < 30
+
+
+@pytest.mark.slow
+def test_two_players_share_a_factory_and_the_same_game_ends_the_same():
+    with ThreadPoolExecutor(2) as pool:
+        (hours, *players), (again, *others) = pool.map(lambda _: pair.play(), range(2))
+    assert hours < 22 and hours == again
+    assert [p.time for p in players] == [p.time for p in others]
+
+
+def test_a_mistake_of_one_player_ends_the_game_for_both():
+    def wrong():
+        turns.wait(5)
+        raise Broken("this is wrong")
+
+    turns = pair.Turns(SimpleNamespace(ask=lambda wait, any: {"waited": wait, "hit": []}))
+    with pytest.raises(Broken, match="this is wrong"):
+        turns.play({"anna": lambda: turns.wait(1000), "bert": wrong})
 
 
 @pytest.mark.slow

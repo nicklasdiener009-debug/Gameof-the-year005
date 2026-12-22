@@ -306,6 +306,29 @@ class Works(Player):
 
     def run_works(self, hours=2):
         self.play()
+        self.build_works(hours)
+        rounds, before, idle = 0, None, 0
+        while not self.finished():
+            self.fetch()
+            self.round()
+            self.deliver(self.delivery)
+            rounds += 1
+            wants = self.w.ask(player=self.me, wants=None)
+            fed = [sum(c.fed.values()) for c in self.cells]
+            idle, before = (idle + 1 if fed == before else 0), fed
+            if idle > 15:
+                raise Broken(self.standstill())
+            self.hours(f"round {rounds}: still to deliver {json.dumps(wants)}")
+        self.add_up()
+
+    def standstill(self):
+        return "the factory stands still: " + ", ".join(f"{c.recipe['id']} {c.fed} of {c.runs} runs" for c in self.cells)
+
+    def add_up(self):
+        if wrong := self.w.ask(check=True):
+            raise Broken(f"items came from nowhere or were lost: {wrong}")
+
+    def build_works(self, hours):
         self.delivery = delivery = amounts(self.d["stages"]["settlement"]["delivery"])
         runs, made = self.needs(delivery)
         self.cells, self.mills, self.wells = [], [], {}
@@ -314,20 +337,6 @@ class Works(Player):
             self.build_group(group, side, row, slot)
             self.cells += group
             self.hours("cells for " + ", ".join(c.recipe["id"] for c in group))
-        rounds, before, idle = 0, None, 0
-        while not self.finished():
-            self.fetch()
-            self.round()
-            self.deliver(delivery)
-            rounds += 1
-            wants = self.w.ask(player=self.me, wants=None)
-            fed = [sum(c.fed.values()) for c in self.cells]
-            idle, before = (idle + 1 if fed == before else 0), fed
-            if idle > 15:
-                raise Broken("the factory stands still: " + ", ".join(f"{c.recipe['id']} {c.fed} of {c.runs} runs" for c in self.cells))
-            self.hours(f"round {rounds}: still to deliver {json.dumps(wants)}")
-        if wrong := self.w.ask(check=True):
-            raise Broken(f"items came from nowhere or were lost: {wrong}")
 
 
 def play(say=print):

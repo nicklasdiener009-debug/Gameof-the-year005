@@ -8,6 +8,7 @@
 //! {"player": N, "walk": [x, z], "near": mm}   sets off in a straight line, around what is in the way
 //! {"wait": steps, "until": {...}}   lets time pass, and stops early when all of this is so:
 //!     "arrived": N   "bag": [N, item, amount]   "inside": [entity, item, amount]
+//!     with "any": [{...}, ...] instead of "until" it stops as soon as one of them is so; "hit" says which
 //! {"player": N, "look": true}   where it stands, what it has, what stands there, what happened
 //! {"player": N, "wants": UNLOCK}   what that unlock still costs; null asks for the stage
 //! {"ground": [[x, z], ...]}   how high the land is there
@@ -153,6 +154,20 @@ impl Alone {
         }
         if !ask["wait"].is_null() {
             let from = self.world.step();
+            if let Some(any) = ask["any"].as_array() {
+                for left in (0..=number(&ask["wait"])?).rev() {
+                    let mut hit = vec![];
+                    for (i, until) in any.iter().enumerate() {
+                        if !until.is_null() && self.so(until)? {
+                            hit.push(i);
+                        }
+                    }
+                    if left == 0 || !hit.is_empty() {
+                        return Ok(json!({ "waited": self.world.step() - from, "hit": hit }));
+                    }
+                    self.step()?;
+                }
+            }
             let mut so = false;
             for _ in 0..number(&ask["wait"])? {
                 so = !ask["until"].is_null() && self.so(&ask["until"])?;
