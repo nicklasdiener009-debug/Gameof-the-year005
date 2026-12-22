@@ -5,8 +5,10 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
-#include "Components/VolumetricCloudComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -17,6 +19,9 @@
 
 namespace
 {
+	// Radius of the sky in centimetres: 100 km, the land is 8 km wide.
+	constexpr double SkyFar = 1.0e7;
+
 	FLinearColor Colour(const TSharedPtr<FJsonObject>& From)
 	{
 		const TArray<TSharedPtr<FJsonValue>>& C = From->GetArrayField(TEXT("colour"));
@@ -38,8 +43,13 @@ AFFSky::AFFSky()
 	SkyLight->bRealTimeCapture = true;
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(Sun);
-	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+	// A ball around the whole land, seen from inside. Its material is made by Make/sky.py.
+	Clouds = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Clouds"));
 	Clouds->SetupAttachment(Sun);
+	Clouds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Clouds->SetCastShadow(false);
+	Clouds->bAffectDynamicIndirectLighting = false;
+	Clouds->bAffectDistanceFieldLighting = false;
 	Clouds->SetVisibility(false);
 	Picture = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Picture"));
 	Picture->SetupAttachment(Sun);
@@ -85,17 +95,33 @@ void AFFSky::BeginPlay()
 	const float Seen = K->GetNumberField(TEXT("seen"));
 	Sky->SetSkyLuminanceFactor(FLinearColor(Seen, Seen, Seen));
 
-	if (K->GetBoolField(TEXT("clouds")))
+	// -FFClouds=0 leaves the clouds out, to measure them.
+	int32 Wanted = K->GetBoolField(TEXT("clouds")) ? 1 : 0;
+	FParse::Value(FCommandLine::Get(), TEXT("FFClouds="), Wanted);
+	if (Wanted)
 	{
-		// Unreal's own simple clouds, for now.
-		if (UMaterialInterface* Puffs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")))
+		UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Made/Sky/M_Sky.M_Sky"));
+		if (Ball && Paint)
 		{
-			Clouds->SetMaterial(Puffs);
+			Clouds->SetStaticMesh(Ball);
+			// The ball is a metre wide.
+			Clouds->SetWorldScale3D(FVector(2.0 * SkyFar / 100.0));
+			UMaterialInstanceDynamic* Own = Clouds->CreateDynamicMaterialInstance(0, Paint);
+			for (const TCHAR* Name : {TEXT("Cover"), TEXT("High"), TEXT("Wind")})
+			{
+				double Value = 0.0;
+				if (K->TryGetNumberField(FString(Name).ToLower(), Value))
+				{
+					Own->SetScalarParameterValue(Name, Value);
+				}
+			}
+			Own->SetVectorParameterValue(TEXT("SunLux"), Colour(S) * S->GetNumberField(TEXT("lux")));
 			Clouds->SetVisibility(true);
 		}
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("No clouds: Unreal's own are not there."));
+			UE_LOG(LogTemp, Warning, TEXT("No clouds: Make/sky.py has not run."));
 		}
 	}
 
@@ -105,6 +131,8 @@ void AFFSky::BeginPlay()
 	Fog->SetFogInscatteringColor(Colour(F));
 	Fog->SetStartDistance(F->GetNumberField(TEXT("start")) * 100.0);
 	Fog->SetFogMaxOpacity(F->GetNumberField(TEXT("most")));
+	// The sky has its own haze.
+	Fog->SetFogCutoffDistance(SkyFar / 2.0);
 
 	FPostProcessSettings& P = Picture->Settings;
 	P.bOverride_AutoExposureMethod = true;

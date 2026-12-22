@@ -1,6 +1,16 @@
 {
  "files": [
   {
+   "path": "assets/sky/clouds.png",
+   "sha256": "e840d752a4ecc53118b0cf36c7a93d4a0afb94315a0cf3b1d0fcc94829a9f001",
+   "size": 855550,
+   "pack": "repository",
+   "source": "assets/sky/source/make_clouds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
    "path": "assets/style/tex/blade.png",
    "sha256": "0749705b00bb554865680ee1a783bfce6a77845c8589f542116cb58f72526302",
    "size": 8637,
