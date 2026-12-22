@@ -96,7 +96,7 @@ fn a_kiln_stops_when_its_tar_has_nowhere_to_go() {
     assert_eq!(state(&l, 1), State::Runs);
     assert!(l.count(10, "coal_tar") >= full);
     let seen = l.f.pipe_view(EntityId(11)).unwrap();
-    assert_eq!(seen.item, l.item("coal_tar"));
+    assert_eq!((seen.liquid, seen.network), (Some(l.item("coal_tar")), EntityId(1)));
 
     // Until that is full too.
     let room = l.c.machine(l.c.find_machine("cistern").unwrap()).unwrap().tank_l;

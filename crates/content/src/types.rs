@@ -18,6 +18,8 @@ pub struct Item {
     pub form: Form,
     /// Pieces in one slot; 0 for liquids and gases.
     pub stack: u32,
+    /// Of a liquid, 0xRRGGBB; otherwise 0.
+    pub color: u32,
     pub stage: StageId,
     pub raw: bool,
     /// What the market pays for one piece; 0 = it doesn't take this.

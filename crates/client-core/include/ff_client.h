@@ -334,6 +334,15 @@ typedef struct FfNearGood {
     float along, along_next;
 } FfNearGood;
 
+/* A pipe with what runs through its network: all pipes and tanks that hang together. It is
+ * counted once a second. Right after loading or building nothing is known for a second. */
+typedef struct FfNearPipe {
+    uint32_t entity;
+    uint32_t network; /* the same for all pipes that hang together; changes with building */
+    int32_t liquid;   /* -1 when nothing ran through or waits in a tank */
+    uint32_t litres;  /* in the last second, through the whole network */
+} FfNearPipe;
+
 /* The factories around a place, all at the same tick. The tables change only with `tick`
  * and when a player does something, so it is enough to hand them on once a tick, and to
  * move the goods in between by FfFrame.tick_part. */
@@ -351,6 +360,8 @@ typedef struct FfNear {
     size_t belt_count;
     const FfNearGood *goods;
     size_t good_count;
+    const FfNearPipe *pipes;
+    size_t pipe_count;
 } FfNear;
 
 typedef struct FfMachine {
@@ -491,7 +502,7 @@ typedef struct FfItem {
     int32_t stage;
     uint32_t raw;
     uint32_t value; /* coins that the market pays; 0: it doesn't take this */
-    uint32_t reserved;
+    uint32_t color; /* of a liquid, 0xRRGGBB; 0 for the others */
 } FfItem;
 
 typedef struct FfRecipe {

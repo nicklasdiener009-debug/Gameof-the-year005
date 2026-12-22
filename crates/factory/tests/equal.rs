@@ -50,7 +50,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         let items = f.belt_items(e);
         assert_eq!(items, s.belt_items(e), "{e:?} {when}");
         seen.full_belts += u64::from(items.len() > 5);
-        seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).map(|p| p.item));
+        seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).and_then(|p| p.liquid));
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.states.insert(format!("{:?}", v.state));

@@ -144,6 +144,13 @@ for sec, c, n in rows("recipes.txt"):
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
+# How a liquid looks in the slit of a pipe and on the gauge of a tank.
+COLOR = dict(x.split(":") for x in """water:3f7fa6 coal_tar:17120f tannin:7a3b17 dirty_water:6b6248 paper_pulp:d8cdb0 kings_water:c98a1c
+polishing_paste:a8543a amber_oil:e0962a star_varnish:5a5fc0 varnish:b5722b quicksilver:c5ccd2 gilding_amalgam:d9bf6a rock_oil:2b2118
+lamp_oil:d8b34a heavy_oil:3d2a14 vitriol:8fb0a0 madder_dye:9e2b25 woad_dye:27407f ink:15182b purple_dye:5e2a6e barley_mash:c2a05e""".split())
+for i in items.values():
+    if i["form"] == "liquid": i["color"] = "#" + COLOR.pop(i["id"])
+assert not COLOR, COLOR
 FILL = "water coal_tar tannin rock_oil lamp_oil heavy_oil vitriol madder_dye woad_dye ink varnish kings_water purple_dye quicksilver amber_oil".split()
 for l in FILL:
     st = max(2, SID.index(items[l]["stage"])+1); nm = items[l]["name"]

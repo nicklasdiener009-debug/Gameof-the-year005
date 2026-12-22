@@ -77,7 +77,7 @@ c_structs! {
         pub stage: i32,
         pub raw: u32,
         pub value: u32,
-        pub reserved: u32,
+        pub color: u32,
     }
 
     pub struct FfRecipe {
@@ -343,7 +343,7 @@ impl Catalogue {
                 stage: number(i.stage),
                 raw: i.raw.into(),
                 value: i.value,
-                reserved: 0,
+                color: i.color,
             });
         }
         let mut recipes = vec![];

@@ -1,4 +1,4 @@
-//! Machines at work and goods on belts around a place, in flat tables that an engine can
+//! Machines at work, goods on belts and liquids in pipes around a place, in flat tables that an engine can
 //! hand on as they are.
 
 use crate::layout::c_structs;
@@ -27,6 +27,7 @@ pub struct Near {
     pub stores: Vec<NearStore>,
     pub belts: Vec<NearBelt>,
     pub goods: Vec<NearGood>,
+    pub pipes: Vec<NearPipe>,
 }
 
 c_structs! {
@@ -69,6 +70,16 @@ c_structs! {
         pub length: f32,
     }
 
+    /// See `ff_factory::PipeView`.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct NearPipe {
+        pub entity: u32,
+        pub network: u32,
+        /// -1 for none.
+        pub liquid: i32,
+        pub litres: u32,
+    }
+
     /// Lies `along + (along_next - along) * part` metres behind the start of its belt.
     #[derive(Clone, Copy, PartialEq, Debug)]
     pub struct NearGood {
@@ -94,7 +105,7 @@ pub struct Index {
 }
 
 /// Around all of something built, and the length of a belt. `None` for what isn't drawn
-/// with the factory: walls, shafts, pipes.
+/// with the factory: walls, shafts.
 fn entry(content: &Content, site: SiteId, entity: EntityId, shape: &Shape) -> Option<Entry> {
     let (bounds, length) = match shape {
         Shape::Block { kind, pos, turn } => {
@@ -106,7 +117,7 @@ fn entry(content: &Content, site: SiteId, entity: EntityId, shape: &Shape) -> Op
             (Box3::standing(*pos, size, *turn), 0.0)
         }
         Shape::Line { kind, points, .. } => {
-            if !matches!(content.transport(*kind)?.kind, TransportKind::Belt | TransportKind::Lift) {
+            if !matches!(content.transport(*kind)?.kind, TransportKind::Belt | TransportKind::Lift | TransportKind::Pipe) {
                 return None;
             }
             let length = |w: &[Pos]| {
@@ -218,6 +229,12 @@ pub fn near<'a>(
                     store_count: (out.stores.len() - first) as u32,
                 });
             }
+            Seen::Pipe(p) => out.pipes.push(NearPipe {
+                entity: list[i].entity.0,
+                network: p.network.0,
+                liquid: p.liquid.map_or(-1, |i| i.0.into()),
+                litres: p.litres,
+            }),
             Seen::Belt(goods) => {
                 let (first, length) = (out.goods.len(), list[i].length);
                 let metres = length / goods.travel.max(1) as f32;

@@ -68,6 +68,11 @@ def identifier(v):
         raise Bad(f"must be a snake_case id of at most 48 characters, got {v!r}")
 
 
+def colour(v):
+    if not isinstance(v, str) or not re.fullmatch("#[0-9a-f]{6}", v):
+        raise Bad(f"must be a colour like #1e90ff, got {v!r}")
+
+
 def list_of(check, low=0, unique=None):
     def run(v):
         if not isinstance(v, list) or len(v) < low:
@@ -166,7 +171,8 @@ FIELDS = {
          "stage": identifier, "category": identifier},
         {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
          "tags": list_of(identifier, unique=str), "raw": boolean,
-         "rarity": identifier, "disposable": boolean, "value": integer(1)}),
+         "rarity": identifier, "disposable": boolean, "value": integer(1),
+         "color": colour}),
     "recipes": record(
         {"id": identifier, "name": text, "stage": identifier,
          "machines": list_of(identifier, 1, unique=str),
@@ -347,6 +353,8 @@ def check_links(data, problems):
             ref(f"items/{item['id']}", "rarities", item["rarity"])
         if (item["form"] == "solid") != ("stack" in item):
             problems.append(f"items/{item['id']}: stack is for solid items, and every solid item needs it")
+        if (item["form"] == "liquid") != ("color" in item):
+            problems.append(f"items/{item['id']}: color is for liquids, and every liquid needs it")
 
     for r in data["recipes"].values():
         where = f"recipes/{r['id']}"
