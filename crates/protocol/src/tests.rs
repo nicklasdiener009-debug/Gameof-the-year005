@@ -610,6 +610,30 @@ fn a_move_is_used_once_and_in_order() {
 }
 
 #[test]
+fn a_held_step_is_told_as_walked() {
+    let mut inbox = MoveInbox::default();
+    assert_eq!((inbox.next_step(), inbox.walked()), (None, 0));
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    // Two steps with nothing new: the body walked on.
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (1, 3));
+    // The late ones are walked too, and count one each.
+    inbox.receive(&[step(2), step(3)]);
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (2, 4));
+    // What is skipped or never comes was walked by the held steps.
+    inbox.receive(&[step(5)]);
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (5, 6));
+    // Never more than half a second ahead.
+    (0..100).for_each(|_| drop(inbox.next_step()));
+    assert_eq!(inbox.walked(), 5 + MoveInbox::MOST_HELD);
+}
+
+#[test]
 fn nobody_saves_up_moves() {
     let mut inbox = MoveInbox::default();
     for n in 1..=100 {

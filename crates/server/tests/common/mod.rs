@@ -2,19 +2,19 @@
 //!
 //! `Stage::new` connects through the real network. Its threads run in real time, so there a
 //! step takes `pace`, and on a busy machine the game and the line drift apart.
-//! `Stage::clocked` connects through `ff_net::clockwork`: the lines run on the game's clock,
-//! and every run is the same. Whoever measures time or way takes this one.
+//! `Stage::clocked` (in `clocked.rs`, which a test program takes in by itself) connects
+//! through lines that keep the game's clock: every run is the same. Whoever measures time or
+//! way takes this one.
 #![allow(dead_code)] // each test program uses only a part
 
 use ff_api::*;
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND};
 use ff_client_core::{Client, Note, State, Vehicle};
 use ff_content::*;
-use ff_net::clockwork::{self, Relay};
-use ff_net::relay::PERFECT;
 use ff_server::{Options, Server};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -130,6 +130,14 @@ pub fn walk(right: i8, forward: i8) -> PlayerCommand {
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }
 
+/// Lines that keep the game's clock. This file does not know which, because other crates
+/// take it in too.
+pub trait Lines {
+    /// The address of a new line without loss to the server.
+    fn open(&mut self, server: SocketAddr) -> SocketAddr;
+    fn pass(&mut self, microseconds: u64);
+}
+
 pub struct Stage {
     pub server: Option<Server>,
     pub players: Vec<Player>,
@@ -139,7 +147,7 @@ pub struct Stage {
     pub pace: Duration,
     next: Instant,
     /// On the game's clock: the lines of those who come without a bad one.
-    near: Option<Vec<Relay>>,
+    pub near: Option<Box<dyn Lines>>,
     /// What the sites really were, tick by tick.
     truth: BTreeMap<(SiteId, u64), StateHash>,
 }
@@ -147,17 +155,6 @@ pub struct Stage {
 impl Stage {
     pub fn new(name: &str, pace: Duration) -> Self {
         Self::with(name, pace, easy_content())
-    }
-
-    /// Every player and every bad line has to come from `clockwork`.
-    pub fn clocked(name: &str) -> Self {
-        Self::new(name, REAL).on_the_clock()
-    }
-
-    /// Before the first player joins.
-    pub fn on_the_clock(mut self) -> Self {
-        self.near = Some(vec![]);
-        self
     }
 
     pub fn with(name: &str, pace: Duration, content: Content) -> Self {
@@ -196,9 +193,9 @@ impl Stage {
         let direct = self.server().invitation();
         let at = self.server().address();
         let Some(near) = &mut self.near else { return direct };
-        near.push(Relay::start(at, PERFECT, near.len() as u64));
+        let line = near.open(at);
         let secret = direct.split_once('#').unwrap().1;
-        format!("{}#{secret}", near.last().unwrap().address)
+        format!("{line}#{secret}")
     }
 
     /// Lets a player in, and gives the number in `players`.
@@ -239,8 +236,8 @@ impl Stage {
 
     /// Until the next step is due.
     pub fn wait(&mut self) {
-        if self.near.is_some() {
-            return clockwork::pass(STEP_US);
+        if let Some(lines) = &mut self.near {
+            return lines.pass(STEP_US);
         }
         self.next = (self.next + self.pace).max(Instant::now() - Duration::from_millis(50));
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));

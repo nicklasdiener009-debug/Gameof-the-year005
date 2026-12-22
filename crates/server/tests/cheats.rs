@@ -1,6 +1,8 @@
 //! A client that breaks the rules on purpose. It speaks the protocol by itself and sends
 //! what the real client never would.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
