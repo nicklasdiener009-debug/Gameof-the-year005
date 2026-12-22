@@ -9,7 +9,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogFFMenus, Log, All);
 
 // Every function of ff_menus.h that is used here.
 #define FFM_FUNCTIONS(F) \
-	F(version) F(open) F(open_sample) F(close) F(show) F(hide) F(refuse) F(play) \
+	F(version) F(open) F(open_sample) F(close) F(show) F(hide) F(refuse) F(play) F(settings) F(news) \
 	F(mouse) F(mouse_gone) F(button) F(wheel) F(key) F(text) F(frame)
 
 /// The library of crates/menus, loaded while running.

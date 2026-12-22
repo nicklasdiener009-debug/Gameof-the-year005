@@ -58,6 +58,11 @@ impl World {
             }
             ServerCommand::Join { name, team } => self.join(name, *team).map(Some),
             ServerCommand::Leave { player } => self.leave(*player).map(|()| None),
+            // Raids are not part of the world yet.
+            ServerCommand::HourAhead { .. }
+            | ServerCommand::RaidOpens { .. }
+            | ServerCommand::NoRaid { .. }
+            | ServerCommand::RaidCloses { .. } => Err(Refusal::NotPossibleHere {}),
         }
     }
 
@@ -123,6 +128,16 @@ impl World {
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            // Raids are not part of the world yet.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
         }?;
         self.players.stop_mining(id);
         Ok(())

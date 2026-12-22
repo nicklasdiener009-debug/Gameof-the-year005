@@ -63,6 +63,17 @@ class Guest(unittest.TestCase):
             with mock.patch.object(make, "free_memory", return_value=90):
                 make.room()
 
+    def test_a_run_neither_reads_nor_changes_the_kept_settings(self):
+        file = Path(make.settings().removeprefix("-GameUserSettingsINI="))
+        default = UNREAL / "Config/DefaultGameUserSettings.ini"
+        file.write_text("[ScalabilityGroups]\nsg.ShadowQuality=3\n", "utf-8")
+        make.settings()
+        self.assertEqual(file.read_text("utf-8"), default.read_text("utf-8"))
+        # Only somebody who plays keeps what they set.
+        text = (UNREAL / "make.py").read_text("utf-8")
+        runs = re.findall(r"^    game\((.*)", text, re.M)
+        self.assertEqual([r for r in runs if "settings()" not in r], [")"])
+
     def test_nothing_is_stopped_by_name(self):
         for folder in (UNREAL, UNREAL.parent / "tools/unreal"):
             for file in folder.rglob("*.py"):

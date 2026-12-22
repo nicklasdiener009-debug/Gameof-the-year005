@@ -8,7 +8,7 @@ Moving Goods | Join machines with a belt. The slowest part sets the speed of the
 Flax and Copper | A machine can give two products. Chaff is left over, and the horses eat it. From here you choose what to unlock next.
 Stone and Lime | Fuel is an input too: a kiln needs charcoal next to its stone or clay.
 Joinery | Machines with two inputs: match the amounts, or one side waits.
-Splitting and Joining | Feed several machines from one belt, build upward with lifts, and end every line in one goods yard.
+Splitting and Joining | Feed several machines from one belt, and build upward with lifts.
 Weaving | A chain of five steps, from field to cloth. Count the machines each step needs.
 Water Wheels | Choose where to build: a river gives more force than horses and needs no fodder.
 Into the Saddle | A horse is far faster than your own feet, and its saddlebags hold a building kit.

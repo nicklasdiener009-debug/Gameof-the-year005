@@ -11,11 +11,11 @@ export const partOf = (kind, dir) => {
 };
 export const fighter = (D, weapon, tier = 'worn') => ({ w: D.weapons[weapon], tier: D.tiers[tier], life: D.life * 100, stam: D.stamina.max * 100,
   mode: 'idle', since: 0, until: 0, kind: 'strike', dir: 0, contact: -1, decide: -1, committed: -999, answer: false,
-  guard: false, gdir: 0, raised: -999, dropped: -999, canParry: false, effort: -999, wear: { head: 0, chest: 0, stomach: 0, arm: 0, leg: 0 }, hits: 0 });
+  guard: false, gdir: 0, raised: -999, dropped: -999, beat: -999, effort: -999, wear: { head: 0, chest: 0, stomach: 0, arm: 0, leg: 0 }, hits: 0 });
 const weak = (D, f, part) => 100 - Math.floor((100 - D.wear.worst_pct) * Math.min(f.wear[part], D.wear.full_at * 100) / (D.wear.full_at * 100));
 const go = (f, mode, t, len) => { f.mode = mode; f.since = t; f.until = t + len; };
 const spend = (D, f, n, t) => { f.stam = Math.max(0, f.stam - n * 100); f.effort = t; };
-/** inputs: {guard, gdir, act: null|'wind'|'redirect'|'cancel'|'release', kind, dir}; delays: measured view delay in ticks per fighter */
+/** inputs: {guard, gdir, beat, act: null|'wind'|'redirect'|'cancel'|'release', kind, dir}; delays: measured view delay in ticks per fighter */
 export function step(D, s, inputs, delays) {
   const t = ++s.t; s.ev.length = 0;
   for (let i = 0; i < 2; i++) {
@@ -32,17 +32,20 @@ export function step(D, s, inputs, delays) {
     else if (f.mode === 'wind' && q.act === 'release' && t >= f.until) { spend(D, f, Math.ceil(kind.cost * 100 / weak(D, f, 'arm')), t); go(f, 'strike', t, 0); f.committed = t; f.contact = t + ticks(kind.commit_ms); f.decide = -1; }
     // guard
     const may = q.guard && f.mode === 'idle' && f.stam > 0;
-    if (may && !f.guard) { f.canParry = t - f.dropped >= ticks(D.guard.parry_down_ms); f.raised = t; f.gdir = q.gdir; }
+    if (may && !f.guard) { f.raised = t; f.gdir = q.gdir; }
     if (!may && f.guard) f.dropped = t;
     f.guard = may;
+    // a beat: from the raised guard, against the coming blade. In time it is a parry; too early the guard is out of place for a moment
+    if (may && q.beat && t - f.beat >= ticks(D.guard.beat_again_ms)) { f.beat = t; spend(D, f, D.stamina.beat, t); }
     if (may) { const turn = D.guard.turn_deg_s / HZ; let d = ((q.gdir - f.gdir + 540) % 360) - 180; d = Math.max(-turn, Math.min(turn, d)); f.gdir = (f.gdir + d + 360) % 360; }
   }
   // contacts: the defender's guard is judged at the moment the blow lands on the defender's own screen (measured delay),
   // but what follows from it starts for both at the same time, after the slower one's delay. Otherwise the wait gives free tempo.
   const cap = ticks(D.net.wait_cap_ms), wait = i => D.net.wait ? Math.min(delays[i], cap) : 0;
   for (let i = 0; i < 2; i++) { const a = s.f[i], b = s.f[1 - i]; if (a.mode !== 'strike' || t < a.contact) continue;
-    if (t === a.contact) a.decide = t + (D.net.same_wait ? Math.max(wait(0), wait(1)) : wait(1 - i));
-    if (t === a.contact + wait(1 - i)) a.seen = { guard: b.guard, gdir: b.gdir, parry: b.canParry && t - b.raised <= ticks(D.guard.parry_ms), open: b.mode === 'open' }; }
+    // both moments are fixed when the blow lands: the measured delay changes all the time, and a wait that shrinks would skip its moment
+    if (t === a.contact) { a.judge = t + wait(1 - i); a.decide = t + (D.net.same_wait ? Math.max(wait(0), wait(1)) : wait(1 - i)); }
+    if (t === a.judge) { const beat = t - b.beat, parry = beat <= ticks(D.guard.parry_ms); a.seen = { guard: b.guard && (parry || beat > ticks(D.guard.beat_out_ms)), gdir: b.gdir, parry, open: b.mode === 'open' }; } }
   // blows are decided in the order they landed, never in the order the waits end
   const first = i => { const o = s.f[1 - i]; return !(o.mode === 'strike' && o.contact < s.f[i].contact && o.decide >= 0 && t < o.decide); };
   const due = [0, 1].filter(i => s.f[i].mode === 'strike' && s.f[i].decide >= 0 && t >= s.f[i].decide && first(i)).sort((x, y) => s.f[x].contact - s.f[y].contact);
