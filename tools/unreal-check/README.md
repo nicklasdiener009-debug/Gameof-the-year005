@@ -10,6 +10,7 @@ Runs after `unreal/make.py library compile assets`, usually at the build station
 | library plays | the Rust library is loaded and the game runs |
 | yard loads | the yard stands, every piece has its mesh and a material of ours |
 | walks | input given like a player's moves the body 5 m, and the eyes follow |
+| builds | with the keys: takes a floor in hand, places it where the game says it may stand, and takes it away again |
 | nothing broken in the log | no error of ours, no crash |
 | frame time | the fixed walk at 1920 x 1080: 16.6 ms in the middle, 25 ms for 99 of 100 frames, on a real graphics card |
 
