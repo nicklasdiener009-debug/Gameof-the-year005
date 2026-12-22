@@ -22,8 +22,14 @@ const FASTEST_FALL: i64 = per_step(50_000);
 
 /// Height of a stair that needs no jump.
 const STAIR_MM: i32 = 500;
+/// Height of a stair that a jumping or falling body still gets onto, or a jump on stairs
+/// would end at the front of the next one.
+const LEDGE_MM: i32 = 250;
+/// Who runs into the end of a wall no deeper than this slides past it, as something round
+/// would. Without it the frame of a door catches everyone who isn't right in the middle.
+const CORNER_MM: i32 = 200;
 /// More than anyone moves sideways in one step.
-const REACH_MM: i32 = 120;
+const REACH_MM: i32 = 200;
 const HALF_BODY_MM: i32 = 300;
 const TALL_MM: i32 = 1800;
 /// The slope is measured this far to each side.
@@ -110,8 +116,7 @@ impl Near<'_> {
         let there = Pos { y: to.y.max(land), ..to };
         let Some(top) = self.blocked(there) else { return Some(there) };
         let stair = Pos { y: top, ..to };
-        let good = standing
-            && top.saturating_sub(from.y) <= STAIR_MM
+        let good = top.saturating_sub(from.y) <= if standing { STAIR_MM } else { LEDGE_MM }
             && self.blocked(stair).is_none()
             && self.blocked(Pos { y: top, ..from }).is_none();
         good.then_some(stair)
@@ -139,6 +144,31 @@ impl Near<'_> {
         }
         let to = from.plus(Pos::new(way.x.signum() * room, 0, way.z.signum() * room));
         (self.settle(from, to, standing).unwrap_or(from), false)
+    }
+
+    /// The way sideways past the end of what stops a body that wants to go `way`, if it is
+    /// short, free, and leads on. Half as fast as the walk that was stopped, and at most
+    /// `most`.
+    fn past_corner(&self, from: Pos, way: Pos, most: i32, standing: bool) -> Option<Pos> {
+        let (now, then) = (body(from), body(from.plus(way)));
+        let (mut less, mut more) = (0, 0);
+        for b in self.solids.iter().filter(|b| b.overlaps(&then)) {
+            let (l, m) = if way.x == 0 {
+                (now.high.x.saturating_sub(b.low.x), b.high.x.saturating_sub(now.low.x))
+            } else {
+                (now.high.z.saturating_sub(b.low.z), b.high.z.saturating_sub(now.low.z))
+            };
+            (less, more) = (less.max(l), more.max(m));
+        }
+        let (deep, sign) = if less < more { (less, -1) } else { (more, 1) };
+        if deep == 0 || deep > CORNER_MM || most <= 0 {
+            return None;
+        }
+        let side = |mm: i32| if way.x == 0 { Pos::new(sign * mm, 0, 0) } else { Pos::new(0, 0, sign * mm) };
+        let beside = self.settle(from, from.plus(side(deep)), standing)?;
+        self.settle(beside, beside.plus(way), standing)?;
+        let step = ((way.x.abs() + way.z.abs() + 1) / 2).min(deep).min(most);
+        self.settle(from, from.plus(side(step)), standing)
     }
 }
 
@@ -186,12 +216,30 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
     }
 
     let (east, north) = wish(input);
-    let (dx, rest) = whole(motion.x, east);
-    let (to, free) = near.go(p, Pos::new(dx, 0, 0), standing);
-    (p, motion.x) = (to, if free { rest } else { 0 });
-    let (dz, rest) = whole(motion.z, north);
-    let (to, free) = near.go(p, Pos::new(0, 0, dz), standing);
-    (p, motion.z) = (to, if free { rest } else { 0 });
+    let ((dx, rest_x), (dz, rest_z)) = (whole(motion.x, east), whole(motion.z, north));
+    let long = isqrt((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u128) as i32;
+    // Past a corner, but not against the player's own clear will, and never faster than walking.
+    let corner = |before: Pos, p: Pos, way: Pos, own: i32| {
+        let gone = (p.x - before.x).abs() + (p.z - before.z).abs();
+        let there = near.past_corner(p, way, long - own.abs() - gone, standing);
+        let mild = own.abs() * 4 <= way.x.abs() + way.z.abs();
+        there.filter(|q| mild || (q.x - p.x + q.z - p.z) * own >= 0).unwrap_or(p)
+    };
+    for (way, own, rest, kept) in
+        [(Pos::new(dx, 0, 0), dz, rest_x, &mut motion.x), (Pos::new(0, 0, dz), dx, rest_z, &mut motion.z)]
+    {
+        let from = p;
+        let (to, free) = near.go(from, way, standing);
+        p = if free { to } else { corner(from, to, way, own) };
+        let aside = p.x - to.x + p.z - to.z;
+        if !free && i64::from(aside) * i64::from(own) < 0 && aside.abs() <= own.abs() {
+            // Walking a little aslant leads back into the corner with every step. Out of it
+            // again, the body goes on at once, or it would stand there for ever.
+            let left = Pos::new(way.x - (to.x - from.x), 0, way.z - (to.z - from.z));
+            p = near.go(p, left, standing).0;
+        }
+        *kept = if free { rest } else { 0 };
+    }
 
     let floor = near.floor(p);
     if standing && p.y.saturating_sub(floor) <= STAIR_MM {
