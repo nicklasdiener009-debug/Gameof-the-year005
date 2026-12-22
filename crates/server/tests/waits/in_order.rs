@@ -1,9 +1,7 @@
 //! Who walks to something and uses it at once is there for the server, too, although
 //! movements travel apart from commands and get lost.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_client_core::State;
 use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
