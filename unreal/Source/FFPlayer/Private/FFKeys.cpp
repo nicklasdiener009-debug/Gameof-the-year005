@@ -1,36 +1,73 @@
 #include "FFKeys.h"
 
 #include "Algo/Find.h"
+#include "Misc/ConfigCacheIni.h"
+
+namespace
+{
+	const TCHAR* const Kept = TEXT("FactoryFighter.Keys");
+
+	/// Made when first asked for: the engine's own keys may not exist before that.
+	TArray<FFFAction> Usual()
+	{
+		return {
+			{TEXT("move_forward"), EKeys::W},
+			{TEXT("move_left"), EKeys::A},
+			{TEXT("move_back"), EKeys::S},
+			{TEXT("move_right"), EKeys::D},
+			{TEXT("jump"), EKeys::SpaceBar},
+			{TEXT("sprint"), EKeys::LeftShift},
+			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
+			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
+			{TEXT("planner"), EKeys::P, TEXT("planner")},
+			{TEXT("stage"), EKeys::J, TEXT("stage")},
+			{TEXT("health"), EKeys::H, TEXT("health")},
+			{TEXT("help"), EKeys::F1, TEXT("notebook")},
+			{TEXT("menu"), EKeys::Escape, TEXT("settings")},
+			{TEXT("build_place"), EKeys::LeftMouseButton},
+			{TEXT("build_cancel"), EKeys::RightMouseButton},
+			{TEXT("build_rotate"), EKeys::R},
+			{TEXT("build_grid"), EKeys::G},
+			{TEXT("build_lock"), EKeys::C},
+			{TEXT("build_raise"), EKeys::PageUp},
+			{TEXT("build_lower"), EKeys::PageDown},
+			{TEXT("build_pick"), EKeys::MiddleMouseButton},
+			{TEXT("build_remove"), EKeys::X},
+			{TEXT("build_many"), EKeys::LeftControl},
+			{TEXT("interact"), EKeys::E},
+		};
+	}
+
+	/// The usual keys, with those that the player changed.
+	TArray<FFFAction>& Now()
+	{
+		static TArray<FFFAction> Actions = []
+		{
+			TArray<FFFAction> Read = Usual();
+			for (FFFAction& Action : Read)
+			{
+				FString Name;
+				// The file can hold anything.
+				const FKey Key = GConfig->GetString(Kept, Action.Name, Name, GGameUserSettingsIni) ? FKey(*Name) : EKeys::Invalid;
+				if (Key.IsValid() && Key != EKeys::Escape && Action.Key != EKeys::Escape)
+				{
+					Action.Key = Key;
+				}
+			}
+			return Read;
+		}();
+		return Actions;
+	}
+
+	FFFAction* Find(const TCHAR* Name)
+	{
+		return Algo::FindByPredicate(Now(), [Name](const FFFAction& Action) { return FCString::Strcmp(Action.Name, Name) == 0; });
+	}
+}
 
 TConstArrayView<FFFAction> FFKeys::All()
 {
-	static const FFFAction Actions[] = {
-		{TEXT("move_forward"), EKeys::W},
-		{TEXT("move_left"), EKeys::A},
-		{TEXT("move_back"), EKeys::S},
-		{TEXT("move_right"), EKeys::D},
-		{TEXT("jump"), EKeys::SpaceBar},
-		{TEXT("sprint"), EKeys::LeftShift},
-		{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
-		{TEXT("bag"), EKeys::Tab, TEXT("bag")},
-		{TEXT("planner"), EKeys::P, TEXT("planner")},
-		{TEXT("stage"), EKeys::J, TEXT("stage")},
-		{TEXT("health"), EKeys::H, TEXT("health")},
-		{TEXT("help"), EKeys::F1, TEXT("notebook")},
-		{TEXT("menu"), EKeys::Escape, TEXT("settings")},
-		{TEXT("build_place"), EKeys::LeftMouseButton},
-		{TEXT("build_cancel"), EKeys::RightMouseButton},
-		{TEXT("build_rotate"), EKeys::R},
-		{TEXT("build_grid"), EKeys::G},
-		{TEXT("build_lock"), EKeys::C},
-		{TEXT("build_raise"), EKeys::PageUp},
-		{TEXT("build_lower"), EKeys::PageDown},
-		{TEXT("build_pick"), EKeys::MiddleMouseButton},
-		{TEXT("build_remove"), EKeys::X},
-		{TEXT("build_many"), EKeys::LeftControl},
-		{TEXT("interact"), EKeys::E},
-	};
-	return Actions;
+	return Now();
 }
 
 TMap<FString, FString> FFKeys::Labels()
@@ -45,6 +82,36 @@ TMap<FString, FString> FFKeys::Labels()
 
 FKey FFKeys::Of(const TCHAR* Name)
 {
-	const FFFAction* Found = Algo::FindByPredicate(All(), [Name](const FFFAction& Action) { return FCString::Strcmp(Action.Name, Name) == 0; });
+	const FFFAction* Found = Find(Name);
 	return Found ? Found->Key : EKeys::Invalid;
+}
+
+bool FFKeys::Set(const TCHAR* Name, FKey Key)
+{
+	FFFAction* Changed = Find(Name);
+	if (!Changed || !Key.IsValid() || Key == EKeys::Escape || Changed->Key == EKeys::Escape)
+	{
+		return false;
+	}
+	for (FFFAction& Other : Now())
+	{
+		if (Other.Key == Key)
+		{
+			Other.Key = Changed->Key;
+		}
+	}
+	Changed->Key = Key;
+	for (const FFFAction& Action : Now())
+	{
+		GConfig->SetString(Kept, Action.Name, *Action.Key.ToString(), GGameUserSettingsIni);
+	}
+	GConfig->Flush(false, GGameUserSettingsIni);
+	return true;
+}
+
+void FFKeys::Reset()
+{
+	Now() = Usual();
+	GConfig->EmptySection(Kept, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
 }

@@ -479,8 +479,8 @@ def job(out, folder, name, areas, error, smallest):
         material.name = final
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
-    for surface_ in used - GLOW.keys():
-        for end in ("colour", "normal", "orm"):
+    for surface_ in one:
+        for end in ("colour", "normal", "orm") + (("glow",) if (SURFACES / f"{surface_}_glow.png").exists() else ()):
             shutil.copyfile(SURFACES / f"{surface_}_{end}.png", folder / f"{surface_}_{end}.png")
     print(name, "uses", sorted(used))
 

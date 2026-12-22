@@ -1,29 +1,32 @@
-//! The new look, for now on the build menu and the planner: a clockmaker's instrument. Calm dark
-//! plates, hairlines of old brass exactly one screen pixel wide, pointed arches only at the corners
-//! of the window, and a dial wherever something fills or runs. Everything is drawn as lines and
-//! surfaces, so it is sharp on every screen.
+//! The new look: a clockmaker's instrument. Calm dark plates, hairlines of old brass exactly one
+//! screen pixel wide, pointed arches at the corners of the window and around the chosen thing, a
+//! graduated rod under headings, and a dial wherever something fills or runs. Amber is what is
+//! chosen or runs, red wax what is missing or stands still. Everything is drawn as lines and
+//! surfaces, so it is sharp on every screen. The models are the only thing with colour and light.
 
 use crate::look::*;
 use egui::epaint::{PathShape, Shadow};
-use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
-use std::f32::consts::PI;
+use egui::{pos2, vec2, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
+use std::f32::consts::{PI, TAU};
 
-const GROUND: Color32 = rgb(0x171513);
-const PLATE: Color32 = rgb(0x211E1B);
-const NEAR: Color32 = rgb(0x2B2723);
-const HOT: Color32 = rgb(0x322619);
-const DEEP: Color32 = rgb(0x100F0D);
+pub const DEEP: Color32 = rgb(0x100F0D);
 /// Old brass: every line that isn't lit.
 pub const BRASS: Color32 = rgb(0xB59666);
-const WAX: Color32 = rgb(0x7E2A1B);
-const ROUND: f32 = 2.0;
+/// Names, brighter than text.
+pub const NAME: Color32 = rgb(0xF6E7C8);
+/// The open tab and the chosen half of a switch.
+pub const OPEN: Color32 = rgb(0xFFF3DC);
+pub const WAX: Color32 = rgb(0xB8321F);
+/// The part of a dial that isn't filled.
+pub const EMPTY: Color32 = rgb(0x3A3228);
+const DARK_BRASS: Color32 = rgb(0x8A6630);
 
 /// One pixel of the screen, in points.
 pub fn hair(p: &Painter) -> f32 {
     1.0 / p.ctx().pixels_per_point()
 }
 
-fn line(p: &Painter, strength: f32) -> Stroke {
+pub fn line(p: &Painter, strength: f32) -> Stroke {
     Stroke::new(hair(p), BRASS.gamma_multiply(strength))
 }
 
@@ -34,12 +37,60 @@ fn snap(p: &Painter, on: Rect) -> Rect {
     Rect::from_min_max(pos2(to(on.left()), to(on.top())), pos2(to(on.right()), to(on.bottom())))
 }
 
-/// How far a painted piece reaches beyond what is seen: these are drawn without that rim.
+/// The middle of the pixel that lies here.
+fn mid(p: &Painter, v: f32) -> f32 {
+    let px = hair(p);
+    (v / px).round() * px + px / 2.0
+}
+
+/// Colours from the top to the bottom at these parts of the height.
+fn shaded(p: &Painter, on: Rect, colours: &[(f32, Color32)]) {
+    let mut mesh = Mesh::default();
+    for (part, colour) in colours {
+        let y = on.top() + on.height() * part;
+        mesh.colored_vertex(pos2(on.left(), y), *colour);
+        mesh.colored_vertex(pos2(on.right(), y), *colour);
+    }
+    for i in 0..colours.len() as u32 - 1 {
+        mesh.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
+        mesh.add_triangle(2 * i + 1, 2 * i + 2, 2 * i + 3);
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+fn plain(p: &Painter, on: Rect, top: Color32, bottom: Color32) {
+    shaded(p, on, &[(0.0, top), (1.0, bottom)]);
+}
+
+/// Light that fades to nothing at the rim of an ellipse.
+pub fn glow(p: &Painter, middle: Pos2, radius: Vec2, colour: Color32) {
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(middle, colour);
+    for ring in 1..=3 {
+        let far = ring as f32 / 3.0;
+        let faint = colour.gamma_multiply((1.0 - far) * (1.0 - far * 0.5));
+        for i in 0..32 {
+            mesh.colored_vertex(middle + Vec2::angled(i as f32 / 32.0 * TAU) * radius * far, faint);
+        }
+    }
+    for i in 0..32u32 {
+        let next = (i + 1) % 32;
+        mesh.add_triangle(0, 1 + i, 1 + next);
+        for ring in 0..2 {
+            let (a, b) = (1 + ring * 32, 33 + ring * 32);
+            mesh.add_triangle(a + i, a + next, b + i);
+            mesh.add_triangle(a + next, b + i, b + next);
+        }
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+/// How far a painted piece of the old look reaches beyond what is seen: these have no such rim.
 fn rim(name: &str) -> f32 {
     match name {
         "card_hot" => 5.5,
         "slot_hot" => 4.0,
-        "sunk" | "slot" | "slot_bad" | "track" => 0.0,
+        "sunk" | "slot" | "slot_empty" | "slot_bad" | "track" => 0.0,
         _ => 3.0,
     }
 }
@@ -47,118 +98,363 @@ fn rim(name: &str) -> f32 {
 /// The pieces of the painted look by their names, drawn anew. False: this one stays painted.
 pub fn plate(p: &Painter, name: &str, on: Rect) -> bool {
     let on = snap(p, on.shrink(rim(name)));
-    let (fill, edge) = match name {
-        "card" | "button" => (PLATE, line(p, 0.42)),
-        "card_over" | "button_over" => (NEAR, line(p, 0.95)),
-        "card_off" | "button_off" => (GROUND, line(p, 0.22)),
-        "card_hot" | "slot_hot" | "button_down" => (HOT, Stroke::new(hair(p), GOLD)),
-        "sunk" | "track" => (DEEP, line(p, 0.32)),
-        "slot" => (DEEP, line(p, 0.5)),
-        "slot_bad" => (WAX, Stroke::new(hair(p), BAD)),
-        "button_gold" => (rgb(0xC9924A), Stroke::new(hair(p), rgb(0xEBC386))),
-        "button_gold_over" => (rgb(0xDDA558), Stroke::new(hair(p), rgb(0xFFE0AE))),
+    let (top, bottom, edge) = match name {
+        "card" => (rgb(0x25211C), rgb(0x1B1815), line(p, 0.38)),
+        "card_over" => (rgb(0x2D2822), rgb(0x211D19), line(p, 0.85)),
+        "card_off" => (rgb(0x1C1916), rgb(0x181613), line(p, 0.22)),
+        "button" => (rgb(0x211E1A), rgb(0x211E1A), line(p, 0.5)),
+        "button_over" => (rgb(0x2B2621), rgb(0x2B2621), line(p, 0.95)),
+        "button_off" => (rgb(0x1C1916), rgb(0x1C1916), line(p, 0.3)),
+        "card_hot" => (rgb(0x3A2C18), rgb(0x241C12), Stroke::new(1.5, GOLD)),
+        "slot_hot" | "button_down" => (rgb(0x3A2C18), rgb(0x241C12), line(p, 0.6)),
+        "sunk" | "track" => (DEEP, DEEP, line(p, 0.45)),
+        "slot" => (DEEP, rgb(0x151310), line(p, 0.38)),
+        "slot_empty" => (rgb(0x141210), rgb(0x141210), line(p, 0.2)),
+        "slot_bad" => (rgb(0x3B150E), rgb(0x2A100B), Stroke::new(hair(p), BAD)),
+        "button_gold" => (rgb(0xF0B055), rgb(0xD28A2C), Stroke::NONE),
+        "button_gold_over" => (rgb(0xFFC672), rgb(0xE09A3A), Stroke::NONE),
         _ => return false,
     };
-    p.rect(on, ROUND, fill, edge, StrokeKind::Inside);
-    if matches!(name, "card_hot" | "slot_hot") {
-        // Lit like the hand of a clock: a fine bar at the foot.
-        let foot = Rect::from_min_max(pos2(on.left(), on.bottom() - 2.0), on.max);
-        p.rect_filled(foot, 0.0, GOLD);
+    plain(p, on, top, bottom);
+    p.rect_stroke(on, 0.0, edge, StrokeKind::Inside);
+    if name == "slot_hot" {
+        p.rect_filled(Rect::from_min_max(pos2(on.left(), on.bottom() - 2.5), on.max), 0.0, GOLD);
     }
     true
 }
 
-/// The window: one plate, two hairlines, and a pointed arch in every corner.
+/// The window: one plate, two hairlines, and a pointed arch laid into every corner.
 pub fn window(p: &Painter, on: Rect) {
     let on = snap(p, on);
-    let shadow = Shadow { offset: [0, 10], blur: 40, spread: 2, color: Color32::from_black_alpha(190) };
-    p.add(shadow.as_shape(on, ROUND));
-    p.rect(on, ROUND, GROUND, line(p, 0.9), StrokeKind::Inside);
+    let shadow = Shadow { offset: [0, 10], blur: 40, spread: 2, color: Color32::from_black_alpha(170) };
+    p.add(shadow.as_shape(on, 0.0));
+    plain(p, on, rgb(0x1A1815).gamma_multiply(0.975), rgb(0x141210).gamma_multiply(0.975));
+    p.rect_stroke(on, 0.0, line(p, 0.55), StrokeKind::Inside);
     let inner = snap(p, on.shrink(6.0));
-    let long = 40.0;
-    let edge = line(p, 0.5);
-    // The inner line is open at the corners, where the arches stand.
-    for y in [inner.top(), inner.bottom()] {
-        p.line_segment([pos2(inner.left() + long, y), pos2(inner.right() - long, y)], edge);
-    }
-    for x in [inner.left(), inner.right()] {
-        p.line_segment([pos2(x, inner.top() + long), pos2(x, inner.bottom() - long)], edge);
-    }
+    p.rect_stroke(inner, 0.0, line(p, 0.35), StrokeKind::Inside);
     for (corner, x, y) in [
         (inner.left_top(), 1.0, 1.0),
         (inner.right_top(), -1.0, 1.0),
         (inner.left_bottom(), 1.0, -1.0),
         (inner.right_bottom(), -1.0, -1.0),
     ] {
-        arch(p, corner, vec2(x, y), long);
+        let to = |x_: f32, y_: f32| corner + vec2(x_ * x, y_ * y);
+        const LONG: f32 = 44.0;
+        const TIP: f32 = LONG * 0.42;
+        let mut way = arc((0.0, LONG), (TIP, TIP), LONG * 1.35);
+        way.extend(arc((TIP, TIP), (LONG, 0.0), LONG * 1.35));
+        let way = way.into_iter().map(|(x, y)| to(x, y)).collect();
+        p.add(Shape::line(way, Stroke::new(hair(p).max(0.75), BRASS.gamma_multiply(0.85))));
+        p.circle_filled(to(7.0, 7.0), 2.0, BRASS);
     }
 }
 
-/// Half a tracery window that leans into the corner: two arcs that meet in a point.
-fn arch(p: &Painter, corner: Pos2, way: Vec2, long: f32) {
-    let to = |x: f32, y: f32| corner + vec2(x * way.x, y * way.y);
-    for (inset, strength) in [(0.0, 0.95), (4.0, 0.45)] {
-        // Circles much wider than the corner, so that they meet in a point on the diagonal.
-        let r = long * 1.35;
-        let half = |turned: bool| {
-            let way = (0..=40).map(|i| {
-                let a = i as f32 * 0.02;
-                (inset + r * (1.0 - a.cos()), long - r * a.sin())
-            });
-            let points = way.take_while(|(x, y)| x <= y);
-            points.map(|(x, y)| if turned { to(y, x) } else { to(x, y) }).collect::<Vec<_>>()
-        };
-        let mut all = half(false);
-        all.extend(half(true).into_iter().rev());
-        p.add(Shape::line(all, line(p, strength)));
-    }
-    p.circle_filled(to(1.0, 1.0), 1.3, BRASS);
+/// Points of a circle's arc from one point to another, clockwise on the screen.
+fn arc(a: (f32, f32), b: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let long = dx.hypot(dy);
+    let away = (radius * radius - long * long / 4.0).max(0.0).sqrt();
+    let middle = ((a.0 + b.0) / 2.0 - dy / long * away, (a.1 + b.1) / 2.0 + dx / long * away);
+    let angle = |q: (f32, f32)| (q.1 - middle.1).atan2(q.0 - middle.0);
+    let from = angle(a);
+    let turn = (angle(b) - from).rem_euclid(TAU);
+    (0..=14)
+        .map(|i| from + turn * i as f32 / 14.0)
+        .map(|t| (middle.0 + radius * t.cos(), middle.1 + radius * t.sin()))
+        .collect()
 }
 
-/// A graduated line, as on a measuring rod: under titles.
+/// A graduated line, as on a measuring rod: a small mark every `step`, every `major`th one long.
+pub fn marks(p: &Painter, from: Pos2, wide: f32, step: f32, major: usize) {
+    let y = mid(p, from.y);
+    p.line_segment([pos2(from.x, y), pos2(from.x + wide, y)], line(p, 0.9));
+    for i in 0..=((wide + 0.1) / step) as usize {
+        let x = mid(p, from.x + i as f32 * step);
+        let long = if i % major == 0 { 6.0 } else { 2.6 };
+        p.line_segment([pos2(x, y), pos2(x, y + long)], line(p, 0.6));
+    }
+}
+
+/// The rod under titles and headings.
 pub fn rod(p: &Painter, from: Pos2, wide: f32) {
-    let px = hair(p);
-    let y = (from.y / px).round() * px + px / 2.0;
-    p.line_segment([pos2(from.x, y), pos2(from.x + wide, y)], line(p, 0.6));
-    let step = 6.0;
-    for i in 0..=(wide / step) as usize {
-        let long = if i % 10 == 0 {
-            5.0
-        } else if i % 5 == 0 {
-            3.5
-        } else {
-            2.0
-        };
-        let x = ((from.x + i as f32 * step) / px).round() * px + px / 2.0;
-        p.line_segment([pos2(x, y), pos2(x, y + long)], line(p, if i % 10 == 0 { 0.8 } else { 0.35 }));
+    marks(p, from, wide, 6.0, 10);
+}
+
+/// The amber slider on the rod, under the open tab.
+pub fn slider(p: &Painter, y: f32, from: f32, to: f32) {
+    p.rect_filled(Rect::from_min_max(pos2(from, y - 1.0), pos2(to, y + 1.5)), 0.0, GOLD);
+    let x = (from + to) / 2.0;
+    let half = arc((-6.0, 0.0), (0.0, -8.5), 12.0);
+    let mut all: Vec<Pos2> = half.iter().map(|(a, b)| pos2(x + a, y - 1.0 + b)).collect();
+    all.extend(half.iter().rev().map(|(a, b)| pos2(x - a, y - 1.0 + b)));
+    // A fan from the foot: with its point it isn't convex enough for one polygon.
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(pos2(x, y - 1.0), GOLD);
+    all.iter().for_each(|q| mesh.colored_vertex(*q, GOLD));
+    (1..all.len() as u32).for_each(|i| mesh.add_triangle(0, i, i + 1));
+    p.add(Shape::mesh(mesh));
+}
+
+/// The niche for the chosen thing: a pointed arch on a measuring rod with a long mark every metre
+/// of the thing's real width. Returns where its picture stands.
+pub fn niche(p: &Painter, room: Rect, metres: f32) -> Rect {
+    let (x, foot) = (room.center().x, room.bottom() - 7.0);
+    // An arch this wide rises by 0.78 of that, and needs a little wall below.
+    let wide = 206.0f32.min(room.width()).min((foot - room.top() - 12.0) / 0.78);
+    let outline = |inset: f32| -> Vec<Pos2> {
+        let w = wide - 2.0 * inset;
+        let radius = w * 0.86;
+        let rise = (radius * radius - (radius - w / 2.0) * (radius - w / 2.0)).sqrt();
+        let top = room.top() + inset * 1.15;
+        let half = arc((-w / 2.0, top + rise), (0.0, top), radius);
+        let mut all = vec![pos2(x - w / 2.0, foot)];
+        all.extend(half.iter().map(|(a, y)| pos2(x + a, *y)));
+        all.extend(half.iter().rev().skip(1).map(|(a, y)| pos2(x - a, *y)));
+        all.push(pos2(x + w / 2.0, foot));
+        all
+    };
+    let edge = outline(0.0);
+    // Lit from the middle, where the thing stands.
+    let light = pos2(x, foot - (foot - room.top()) * 0.40);
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(light, rgb(0x66533A));
+    for part in [0.55, 1.0] {
+        let colour = if part < 1.0 { rgb(0x352B1E) } else { rgb(0x1A1612) };
+        edge.iter().for_each(|q| mesh.colored_vertex(light.lerp(*q, part), colour));
+    }
+    let n = edge.len() as u32;
+    for i in 0..n {
+        let next = (i + 1) % n;
+        mesh.add_triangle(0, 1 + i, 1 + next);
+        mesh.add_triangle(1 + i, 1 + next, 1 + n + i);
+        mesh.add_triangle(1 + next, 1 + n + i, 1 + n + next);
+    }
+    p.add(Shape::mesh(mesh));
+    p.add(Shape::line(edge, Stroke::new(1.0, BRASS)));
+    p.add(Shape::line(outline(5.0), line(p, 0.6)));
+    if metres > 0.0 {
+        // Small things in half metres, great ones in whole metres only.
+        let halves = if metres <= 16.0 { 2 } else { 1 };
+        marks(p, pos2(x - wide / 2.0, foot), wide, wide / (metres * halves as f32), halves);
+    }
+    let size = 142.0f32.min(wide * 0.69);
+    Rect::from_min_size(pos2(x - size / 2.0, foot - 5.0 - size), Vec2::splat(size))
+}
+
+/// The seal of what is missing or stands still: red wax with a cross.
+pub fn seal(p: &Painter, middle: Pos2, size: f32) {
+    let r = size / 2.0;
+    let rim = (0..24).map(|i| {
+        let a = i as f32 / 24.0 * TAU;
+        middle + Vec2::angled(a) * r * (0.93 + 0.055 * (a * 5.0).sin() + 0.03 * (a * 3.0 + 1.0).cos())
+    });
+    p.add(Shape::Path(PathShape::convex_polygon(rim.collect(), WAX, Stroke::NONE)));
+    let stroke = Stroke::new(size * 0.107, rgb(0xFFE3D6));
+    for way in [vec2(1.0, 1.0), vec2(1.0, -1.0)] {
+        p.line_segment([middle - way * r * 0.34, middle + way * r * 0.34], stroke);
     }
 }
 
-/// A gauge from the lower left round to the lower right, with a hand. `part` from 0 to 1.
-pub fn dial(p: &Painter, middle: Pos2, radius: f32, part: f32, colour: Color32) {
+/// The amber sign that something is there or chosen.
+pub fn tick(p: &Painter, middle: Pos2, size: f32) {
+    let at = |x: f32, y: f32| middle + vec2(x - 7.0, y - 7.0) * size / 14.0;
+    let way = vec![at(2.0, 7.5), at(5.2, 10.8), at(12.0, 3.2)];
+    p.add(Shape::line(way, Stroke::new(size / 7.0, GOLD)));
+}
+
+pub fn lens(p: &Painter, middle: Pos2) {
+    let stroke = Stroke::new(1.3, rgb(0xCDB283));
+    p.circle_stroke(middle - vec2(2.0, 2.0), 5.0, stroke);
+    p.line_segment([middle + vec2(1.7, 1.7), middle + vec2(6.7, 6.7)], stroke);
+}
+
+/// A ring that fills clockwise from the top, with 60 marks around it as on a clock. `radius` is
+/// that of the ring, `thick` how thick it is.
+pub fn dial(p: &Painter, middle: Pos2, radius: f32, thick: f32, part: f32, colour: Color32) {
+    let z = thick / 4.0;
+    p.circle(middle, radius + 4.0 * z, rgb(0x1D1A16), line(p, 0.8));
+    p.circle_stroke(middle, radius, Stroke::new(thick, EMPTY));
+    let at = |a: f32, r: f32| middle + vec2(a.sin(), -a.cos()) * r;
     let part = part.clamp(0.0, 1.0);
-    let (from, all) = (PI * 0.75, PI * 1.5);
-    let at = |a: f32, r: f32| middle + vec2(a.cos(), a.sin()) * r;
-    let arc = |to: f32, r: f32| -> Vec<Pos2> {
-        let n = ((to * 40.0) as usize).max(2);
-        (0..=n).map(|i| at(from + all * to * i as f32 / n as f32, r)).collect()
-    };
-    p.circle(middle, radius, DEEP, line(p, 0.6));
-    let track = radius * 0.80;
-    p.add(Shape::line(arc(1.0, track), Stroke::new(radius * 0.11, BRASS.gamma_multiply(0.20))));
-    if part > 0.005 {
-        p.add(Shape::line(arc(part, track), Stroke::new(radius * 0.11, colour)));
+    if part >= 0.999 {
+        p.circle_stroke(middle, radius, Stroke::new(thick, colour));
+    } else if part > 0.002 {
+        let n = (part * 64.0).ceil().max(2.0) as usize;
+        let way = (0..=n).map(|i| at(part * TAU * i as f32 / n as f32, radius)).collect();
+        p.add(Shape::line(way, Stroke::new(thick, colour)));
     }
-    if radius > 13.0 {
-        for i in 0..=12 {
-            let a = from + all * i as f32 / 12.0;
-            let long = if i % 3 == 0 { 0.16 } else { 0.08 };
-            p.line_segment([at(a, radius * 0.66), at(a, radius * (0.66 - long))], line(p, 0.7));
+    for i in 0..60 {
+        let a = i as f32 / 60.0 * TAU;
+        let long = if i % 5 == 0 { 9.0 } else { 6.0 };
+        p.line_segment([at(a, radius + 4.0 * z), at(a, radius + long * z)], line(p, 0.75));
+    }
+}
+
+/// A half dial with a hand: amber up to `now`, dark brass up to `peak`, with a light mark there.
+/// All three are parts of the scale.
+pub fn gauge(p: &Painter, middle: Pos2, radius: f32, now: f32, peak: f32) {
+    let angle = |v: f32| PI * 1.24 * (v.clamp(0.0, 1.0) - 0.5);
+    let at = |v: f32, r: f32| middle + vec2(angle(v).sin(), -angle(v).cos()) * r;
+    for (to, colour) in [(1.0, EMPTY), (peak, DARK_BRASS), (now, GOLD)] {
+        if to > 0.004 {
+            let way = (0..=40).map(|i| at(to * i as f32 / 40.0, radius)).collect();
+            p.add(Shape::line(way, Stroke::new(4.0, colour)));
         }
     }
-    let a = from + all * part;
-    let side = vec2(-a.sin(), a.cos()) * radius * 0.055;
-    let hand = vec![at(a, radius * 0.62), at(a + PI, radius * 0.16) + side, at(a + PI, radius * 0.16) - side];
-    p.add(Shape::Path(PathShape::convex_polygon(hand, TEXT, Stroke::NONE)));
-    p.circle_filled(middle, radius * 0.10, BRASS);
+    for i in 0..=30 {
+        let v = i as f32 / 30.0;
+        let long = if i % 5 == 0 { 9.0 } else { 6.0 };
+        p.line_segment([at(v, radius + 4.0), at(v, radius + long)], line(p, 0.8));
+    }
+    p.line_segment([middle, at(now, radius - 7.0)], Stroke::new(1.5, TEXT));
+    p.circle_filled(middle, 3.5, BRASS);
+    p.line_segment([at(peak, radius - 3.0), at(peak, radius + 10.0)], Stroke::new(1.5, TEXT));
+}
+
+/// A straight scale with a pointer for something the player sets: amber up to the pointer, and red
+/// where it lies beyond `usual`.
+pub fn lever(p: &Painter, rail: Rect, part: f32, usual: f32, near: bool) {
+    let y = rail.center().y;
+    let x_of = |part: f32| rail.left() + rail.width() * part.clamp(0.0, 1.0);
+    let x = x_of(part);
+    for (from, to, colour) in [(0.0, 1.0, EMPTY), (0.0, part.min(usual), GOLD), (usual, part, BAD)] {
+        if to > from {
+            let on = Rect::from_min_max(pos2(x_of(from), y - 1.5), pos2(x_of(to), y + 1.5));
+            p.rect_filled(on, 0.0, colour);
+        }
+    }
+    let colour = if near { OPEN } else { rgb(0xE6C98F) };
+    let body = [vec2(-5.0, -10.0), vec2(5.0, -10.0), vec2(5.0, 4.0), vec2(0.0, 10.0), vec2(-5.0, 4.0)];
+    let body: Vec<Pos2> = body.iter().map(|v| pos2(x, y) + *v).collect();
+    p.add(Shape::Path(PathShape::convex_polygon(body, colour, Stroke::new(1.0, DEEP))));
+    p.line_segment([pos2(x, y - 7.0), pos2(x, y + 5.0)], Stroke::new(1.0, rgb(0x5A4526)));
+}
+
+/// Faint dots that move with what lies on them.
+pub fn dots(p: &Painter, room: Rect, shift: Vec2, step: f32) {
+    let mut mesh = Mesh::default();
+    let size = Vec2::splat(hair(p).max(0.8));
+    let first = |from: f32, shift: f32| from + (shift - from).rem_euclid(step);
+    let mut y = first(room.top(), shift.y);
+    while y < room.bottom() {
+        let mut x = first(room.left(), shift.x);
+        while x < room.right() {
+            mesh.add_colored_rect(Rect::from_center_size(pos2(x, y), size), BRASS.gamma_multiply(0.3));
+            x += step;
+        }
+        y += step;
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+/// The same way with round corners.
+pub fn rounded(way: &[Pos2], radius: f32) -> Vec<Pos2> {
+    let mut out = vec![way[0]];
+    for w in way.windows(3) {
+        let (a, b, c) = (w[0], w[1], w[2]);
+        let near = |to: Pos2| {
+            let long = b.distance(to);
+            b + (to - b) * (radius.min(long / 2.0) / long.max(0.001))
+        };
+        let (from, to) = (near(a), near(c));
+        out.extend((0..=6).map(|i| {
+            let t = i as f32 / 6.0;
+            from.lerp(b, t).lerp(b.lerp(to, t), t)
+        }));
+    }
+    out.push(way[way.len() - 1]);
+    out
+}
+
+/// Short light strokes along a way, `shift` further on.
+pub fn stitches(p: &Painter, way: &[Pos2], every: f32, long: f32, thick: f32, shift: f32, colour: Color32) {
+    let mut mesh = Mesh::default();
+    let mut next = shift.rem_euclid(every);
+    let mut gone = 0.0;
+    for w in way.windows(2) {
+        let far = w[0].distance(w[1]);
+        let along = (w[1] - w[0]) / far.max(0.001);
+        let side = vec2(-along.y, along.x) * thick / 2.0;
+        while next < gone + far {
+            let a = w[0] + along * (next - gone);
+            let b = a + along * long;
+            let n = mesh.vertices.len() as u32;
+            [a + side, a - side, b + side, b - side].iter().for_each(|q| mesh.colored_vertex(*q, colour));
+            mesh.add_triangle(n, n + 1, n + 2);
+            mesh.add_triangle(n + 1, n + 2, n + 3);
+            next += every;
+        }
+        gone += far;
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+/// The signs of the menus, by the names of their painted pictures. False: this one stays painted.
+pub fn sign(p: &Painter, name: &str, on: Rect, tint: Color32) -> bool {
+    let (middle, size) = (on.center(), on.width());
+    let seen = f32::from(tint.a()) / 255.0;
+    let at = |x: f32, y: f32| middle + vec2(x, y) * size;
+    let brass = HEAD.gamma_multiply(seen);
+    let stroke = Stroke::new((size * 0.075).max(1.3), brass);
+    let way = |points: &[(f32, f32)], stroke: Stroke| {
+        p.add(Shape::line(points.iter().map(|(x, y)| at(*x, *y)).collect(), stroke));
+    };
+    match name {
+        "tick" => tick(p, middle, size * 0.9),
+        "cross" => seal(p, middle, size * 0.95),
+        "warning" => {
+            let red = Stroke::new(stroke.width, BAD.gamma_multiply(seen));
+            let around = [at(0.0, -0.42), at(0.46, 0.38), at(-0.46, 0.38)];
+            p.add(Shape::closed_line(around.to_vec(), red));
+            way(&[(0.0, -0.13), (0.0, 0.12)], red);
+            p.circle_filled(at(0.0, 0.25), red.width * 0.65, red.color);
+        }
+        "clock" => {
+            p.circle_stroke(middle, size * 0.42, stroke);
+            way(&[(0.0, -0.27), (0.0, 0.0), (0.18, 0.12)], stroke);
+        }
+        "power" => {
+            // A cog on its shaft.
+            let teeth = (0..32).map(|i| {
+                let far = if (i / 2) % 2 == 0 { 0.46 } else { 0.35 };
+                middle + Vec2::angled((i as f32 - 0.5) / 32.0 * TAU) * size * far
+            });
+            p.add(Shape::closed_line(teeth.collect(), stroke));
+            p.circle_stroke(middle, size * 0.13, stroke);
+        }
+        "lock" => {
+            p.rect_stroke(Rect::from_min_max(at(-0.3, -0.04), at(0.3, 0.42)), 0.0, stroke, StrokeKind::Middle);
+            let bow = arc((-0.19, -0.2), (0.19, -0.2), 0.19);
+            let mut all = vec![(-0.19, -0.04)];
+            all.extend(bow);
+            all.push((0.19, -0.04));
+            way(&all, stroke);
+            way(&[(0.0, 0.12), (0.0, 0.26)], stroke);
+        }
+        "plus" => {
+            let amber = Stroke::new(stroke.width, GOLD.gamma_multiply(seen));
+            way(&[(-0.34, 0.0), (0.34, 0.0)], amber);
+            way(&[(0.0, -0.34), (0.0, 0.34)], amber);
+        }
+        "minus" => way(&[(-0.34, 0.0), (0.34, 0.0)], stroke),
+        "belt" => {
+            for x in [-0.27, 0.27] {
+                p.circle_stroke(at(x, 0.0), size * 0.17, stroke);
+                p.circle_filled(at(x, 0.0), stroke.width * 0.7, brass);
+            }
+            way(&[(-0.27, -0.17), (0.27, -0.17)], stroke);
+            way(&[(-0.27, 0.17), (0.27, 0.17)], stroke);
+        }
+        "hammer" => {
+            way(&[(-0.32, 0.4), (0.1, -0.14)], Stroke::new(stroke.width * 1.3, brass));
+            let head = [at(-0.12, -0.32), at(0.02, -0.44), at(0.38, -0.12), at(0.27, 0.02)];
+            p.add(Shape::closed_line(head.to_vec(), stroke));
+        }
+        "search" => {
+            p.circle_stroke(at(-0.1, -0.1), size * 0.27, stroke);
+            way(&[(0.1, 0.1), (0.38, 0.38)], stroke);
+        }
+        _ => return false,
+    }
+    true
 }

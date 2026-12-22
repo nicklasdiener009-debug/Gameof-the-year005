@@ -13,8 +13,6 @@ from graph import Graph
 FOLDER = "/Game/Made/Look"
 FROM = os.path.join(PROJECT, "Data/Made/stage")
 KINDS = {"colour": "colour", "normal": "normal", "orm": "data", "glow": "colour"}
-# From here on Unreal draws a mesh in its own fine-grained way, so that detail costs little.
-FINE = 20000
 
 
 def anything():
@@ -80,9 +78,10 @@ def make():
         settings.set_editor_property("generate_lightmap_u_vs", False)
         settings.set_editor_property("recompute_normals", False)
         meshes.set_lod_build_settings(mesh, 0, settings)
-        fine = mesh.get_num_triangles(0) >= FINE
+        # Every triangle as it is in the file. The import turns Nanite on by itself, and with it the pictures of the
+        # hearth showed plates without corners and gaps that the model does not have. The factory goes without it too.
         nanite = mesh.get_editor_property("nanite_settings")
-        nanite.set_editor_property("enabled", fine)
+        nanite.set_editor_property("enabled", False)
         meshes.set_nanite_settings(mesh, nanite, True)
         # The second and third coordinates hold distances to edges, where a model has them.
         edges = meshes.get_num_uv_channels(mesh, 0) == 3
@@ -93,7 +92,7 @@ def make():
                 worn[slot] = look
             if look:
                 mesh.set_material(i, look)
-        unreal.log(f"Look: {name}, {mesh.get_num_triangles(0)} triangles, fine {fine}, edges {edges}, "
+        unreal.log(f"Look: {name}, {mesh.get_num_triangles(0)} triangles, edges {edges}, "
                    + ", ".join(f"{s}: {'ours' if s in looks else 'its own'}" for s in slots[name]))
     if not found:
         fail("nothing to look at")
