@@ -199,7 +199,7 @@ unlock.stone_and_lime.task_2 | Feed clay blocks and charcoal to a second kiln an
 unlock.joinery.lesson | A Joiner's Bench needs two different parts. Look at how much of each it uses a minute. If one side is short, the other side waits.
 unlock.joinery.task_1 | Build a Joiner's Bench and make wooden cogs from planks and pegs.
 unlock.joinery.task_2 | Count how many Shaping Benches one Joiner's Bench keeps busy.
-unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. End your lines side by side in one goods yard, and you'll fetch everything in one place.
+unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. Where two lines end near each other, let them share one Storehouse, and you'll save a walk.
 unlock.splitting_and_joining.task_1 | Feed three machines from one belt with splitters.
 unlock.splitting_and_joining.task_2 | Bring their products together with a merger.
 unlock.splitting_and_joining.task_3 | Build a Storehouse and lead two lines into it.
