@@ -191,6 +191,7 @@ tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_ro
 STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pieces share a 4 m storey and a 50 cm grid.
  "plank_floor": ("Plank Floor","floor",1,(400,20,400),400,"4 plank, 4 peg",{},""),
  "timber_stairs": ("Timber Stairs","stairs",1,(400,400,400),400,"6 plank, 2 timber_beam",{},"Rises one storey."),
+ "timber_ladder": ("Timber Ladder","ladder",1,(100,400,20),200,"1 timber_beam, 2 peg",{},""),
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),

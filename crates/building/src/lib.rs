@@ -86,6 +86,7 @@ struct Solid {
     /// Raiders have broken through: a wall stops nobody until it stands again, and of a door
     /// only the frame does.
     broken: bool,
+    climb: bool,
 }
 
 impl Solid {
@@ -170,6 +171,7 @@ fn solid(content: &Content, kind: &BuildKind, pos: Pos, size: Pos, turn: u8) -> 
         leaf: structure.and_then(|s| s.leaf.as_ref()).map(turned),
         shut: false,
         broken: false,
+        climb: structure.is_some_and(|s| s.climb),
     }
 }
 
@@ -740,6 +742,14 @@ impl Default for Building {
 impl Solids for Building {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.blocks_in(area, |_, b| each(b));
+    }
+    fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        for (entity, whole) in self.grid.overlapping(area) {
+            let solid = self.all.get(&entity).and_then(|s| s.solid.as_ref());
+            if solid.is_some_and(|s| s.climb && !s.broken) {
+                each(&whole);
+            }
+        }
     }
 }
 

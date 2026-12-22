@@ -13,6 +13,7 @@ Engines load one library with this and the menus in it: [crates/client-lib](../c
     /* once: ff_catalogue(c), ff_land(c), and ff_tile(c, column, row) for the tiles in sight */
 
     ff_send(c, &move);                          /* FF_MOVE, only when the keys change */
+    ff_look_up(c, degrees);                     /* for others to see, when the camera tilts */
     ff_update(c, microseconds);
     const FfFrame *f = ff_frame(c);
     /* f->gone, then f->built: take away and add actors.  f->me.feet: put the camera there. */

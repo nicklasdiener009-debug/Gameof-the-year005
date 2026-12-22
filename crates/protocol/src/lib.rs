@@ -10,6 +10,7 @@
 
 mod client;
 mod code;
+mod doing;
 mod inbox;
 mod kinds;
 mod ledger;
@@ -19,6 +20,7 @@ mod snapshot;
 
 pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
 pub use code::JoinCode;
+pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use ledger::{

@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 /// Behind all sections of the world.
 const PEOPLE: u32 = 100;
-const VERSION: u16 = 1;
+/// Of the layout of this section. How to raise it: `tests/saves/README.md`.
+const PEOPLE_VERSION: u16 = 1;
 /// So many answers of each player are kept. A client never has more commands under way.
 pub const KEPT_ANSWERS: usize = 128;
 /// Threads that write the state at most.
@@ -113,7 +114,7 @@ impl Game {
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, mut sections: Vec<Section>) -> Result<Self, String> {
         let at = sections.iter().position(|s| s.id == PEOPLE).ok_or("the list of people is missing")?;
         let list = sections.remove(at);
-        if list.version != VERSION {
+        if list.version != PEOPLE_VERSION {
             return Err(format!("the list of people has the unknown version {}", list.version));
         }
         let (people, codes) = Wire::from_bytes(&list.bytes).map_err(|e| format!("people: {e}"))?;
@@ -266,7 +267,7 @@ impl State for Game {
         let mut bytes = Vec::new();
         self.people.put(&mut bytes);
         self.codes.put(&mut bytes);
-        all.push(Section { id: PEOPLE, instance: 0, version: VERSION, bytes });
+        all.push(Section { id: PEOPLE, instance: 0, version: PEOPLE_VERSION, bytes });
         all
     }
 

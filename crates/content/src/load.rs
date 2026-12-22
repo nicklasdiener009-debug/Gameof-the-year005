@@ -740,8 +740,9 @@ impl Content {
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
+                climb: e.or::<String>("kind")? == "ladder",
             });
-            e.skip(&["name", "description", "kind"]);
+            e.skip(&["name", "description"]);
             e.done()?;
         }
 
