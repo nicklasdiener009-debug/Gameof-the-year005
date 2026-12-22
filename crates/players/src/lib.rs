@@ -8,7 +8,7 @@ pub use walk::{step as walk, Motion};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
-use ff_content::{Content, Form, ItemId, Recipe, RecipeId};
+use ff_content::{Amounts, Content, Form, ItemId, Recipe, RecipeId};
 use std::collections::{BTreeMap, VecDeque};
 
 /// Slots in the bag of a player (starting value).
@@ -47,8 +47,17 @@ pub struct Player {
 /// Something finished in this step.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Done {
-    Mined { player: PlayerId, item: ItemId, amount: u32 },
-    Crafted { player: PlayerId, item: ItemId, amount: u32 },
+    Mined {
+        player: PlayerId,
+        item: ItemId,
+        amount: u32,
+    },
+    /// `used` left the bag when the run began, `made` has come into it now.
+    Crafted {
+        player: PlayerId,
+        used: Vec<Stack>,
+        made: Vec<Stack>,
+    },
 }
 
 /// Size of a body: a square of 600 mm, 1800 mm high.
@@ -65,8 +74,9 @@ struct Who {
     mining: Option<(ItemId, u8)>,
     /// What to make by hand, and how many times.
     queue: VecDeque<(RecipeId, u16)>,
-    /// Steps left of the first run in the queue. Its inputs have left the bag.
-    working: Option<u32>,
+    /// Steps left of the first run in the queue, once it has begun, and what has left the
+    /// bag for it. Its recipe may ask for something else by now.
+    working: Option<(u32, Vec<Stack>)>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -126,25 +136,28 @@ impl Who {
         fits.then_some(one)
     }
 
-    /// Gives back what a run has made that ends in this step.
-    fn craft(&mut self, content: &Content) -> Vec<Stack> {
-        let Some((recipe, times)) = self.queue.front_mut() else { return vec![] };
-        let Some(recipe) = content.recipe(*recipe) else { return vec![] };
-        if self.working.is_none() && self.player.bag.take(&recipe.inputs).is_err() {
-            return vec![];
+    /// Gives what was used and made by a run that ends in this step.
+    fn craft(&mut self, content: &Content) -> Option<(Vec<Stack>, Vec<Stack>)> {
+        let (recipe, times) = self.queue.front_mut()?;
+        let recipe = content.recipe(*recipe)?;
+        let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
+        if self.working.is_none() {
+            self.player.bag.take(&recipe.inputs).ok()?;
+            let steps_left = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            self.working = Some((steps_left, stacks(&recipe.inputs)));
         }
-        let left = self.working.unwrap_or(recipe.ticks.saturating_mul(STEPS_PER_TICK as u32)).saturating_sub(1);
-        self.working = Some(left);
-        let made: Vec<Stack> = recipe.outputs.iter().map(|&(item, amount)| Stack { item, amount }).collect();
-        if left > 0 || self.player.bag.add(content, &made).is_err() {
-            return vec![];
+        let (steps_left, _) = self.working.as_mut()?;
+        *steps_left = steps_left.saturating_sub(1);
+        let made = stacks(&recipe.outputs);
+        if *steps_left > 0 || self.player.bag.add(content, &made).is_err() {
+            return None;
         }
-        self.working = None;
+        let (_, used) = self.working.take()?;
         *times -= 1;
         if *times == 0 {
             self.queue.pop_front();
         }
-        made
+        Some((used, made))
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -176,7 +189,9 @@ impl Who {
         let away = here || (input == Input::default() && new.mining.is_none());
         let times = |(r, n): &(RecipeId, u16)| content.recipe(*r).is_some() && (1..=MOST_TIMES).contains(n);
         let queue = new.queue.len() <= MOST_QUEUED && new.queue.iter().all(times);
-        let working = new.working.is_none_or(|n| n <= LONGEST_RUN && !new.queue.is_empty());
+        let known = |s: &Stack| s.amount > 0 && content.item(s.item).is_some();
+        let possible = |(left, taken): &(u32, Vec<Stack>)| *left <= LONGEST_RUN && taken.iter().all(known);
+        let working = new.working.as_ref().is_none_or(|r| possible(r) && !new.queue.is_empty());
         let good = good_name(&new.player.name) && new.motion.possible() && mining && away && queue && working;
         good.then_some(new).ok_or(Bad::Value)
     }
@@ -304,14 +319,11 @@ impl Players {
 
     /// Inputs of all runs in progress: they are in no bag, but still in the world.
     /// One entry per item, in rising order.
-    pub fn items_in_work(&self, content: &Content) -> Vec<Stack> {
+    pub fn items_in_work(&self) -> Vec<Stack> {
         let mut sum: BTreeMap<ItemId, u32> = BTreeMap::new();
-        for who in self.all.values().filter(|w| w.working.is_some()) {
-            let recipe = who.queue.front().and_then(|(r, _)| content.recipe(*r));
-            for (item, n) in recipe.into_iter().flat_map(|r| &r.inputs) {
-                let all = sum.entry(*item).or_default();
-                *all = all.saturating_add(*n);
-            }
+        for s in self.all.values().filter_map(|w| w.working.as_ref()).flat_map(|(_, taken)| taken) {
+            let all = sum.entry(s.item).or_default();
+            *all = all.saturating_add(s.amount);
         }
         sum.into_iter().map(|(item, amount)| Stack { item, amount }).collect()
     }
@@ -326,8 +338,7 @@ impl Players {
             }
             let mined = who.mine(content);
             done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
-            let made = who.craft(content).into_iter();
-            done.extend(made.map(|Stack { item, amount }| Done::Crafted { player, item, amount }));
+            done.extend(who.craft(content).map(|(used, made)| Done::Crafted { player, used, made }));
         }
         done
     }

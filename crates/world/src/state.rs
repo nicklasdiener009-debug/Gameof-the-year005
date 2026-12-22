@@ -144,8 +144,8 @@ impl World {
 
     /// Proof that no item appears or vanishes: every item of which there is more or less
     /// in bags, hands and factories than came in and went out. Empty when all is well.
-    /// After loading a save made with other content it can differ, because runs that were
-    /// going on then count with today's recipes.
+    /// After loading a save made with other content it can differ, because runs in
+    /// machines then count with today's recipes.
     pub fn imbalance(&self) -> Vec<(ItemId, i128)> {
         let mut sum = BTreeMap::<ItemId, i128>::new();
         let mut add = |item, there: u64, came: &[u64], went: &[u64]| {
@@ -153,7 +153,7 @@ impl World {
             *sum.entry(item).or_default() += i128::from(there) + all(went) - all(came);
         };
         let bags = self.players.all().flat_map(|(_, p)| p.bag.slots().iter().flatten().copied());
-        for s in bags.chain(self.players.items_in_work(&self.content)) {
+        for s in bags.chain(self.players.items_in_work()) {
             add(s.item, s.amount.into(), &[], &[]);
         }
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
