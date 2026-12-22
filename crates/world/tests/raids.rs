@@ -176,6 +176,8 @@ fn walls_stay_as_they_are_during_a_raid() {
     assert_eq!(g.try_place("timber_wall", x, z - 6000, 0), Err(Refusal::Busy {}));
     assert_eq!(g.attempt(PlayerCommand::Remove { entity: wall }), Err(Refusal::Busy {}));
     let chest = g.place("chest", x + 5000, z, 0);
+    let both = PlayerCommand::RemoveMany { entities: Marked::new(&[chest, wall]).unwrap() };
+    assert_eq!(g.attempt(both), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: chest }); // the factory goes on
     server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: false }).unwrap();
     g.place("timber_wall", x, z - 6000, 0);
@@ -209,6 +211,8 @@ fn key_parts_stay_where_they_are_after_signing_up() {
     for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
         assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
     }
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[plain, whole]).unwrap() };
+    assert_eq!(g.attempt(all), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: plain }); // there is no part in it, nor a place for one
     g.act(PlayerCommand::CancelSignUp {});
     g.act(put(better));

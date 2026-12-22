@@ -91,7 +91,9 @@ enum {
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
-    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+                          * What the bag can't hold waits in a parcel at the player's feet: FF_TAKE */
 };
 
 /* What an exit of a sorter lets through. */
@@ -130,7 +132,7 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
-    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
 } FfWish;
 

@@ -1,21 +1,24 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
-//! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
-//! site is whose, `raids.rs` the raid hours, `state.rs` how a world is written and read,
-//! and the proof that no item appears or vanishes.
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
+//! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `raids.rs` the raid hours, `state.rs` how a world is written and read, and the proof
+//! that no item appears or vanishes.
 
 mod carts;
 mod commands;
 mod mounts;
+mod parcels;
 mod raids;
 mod sites;
 mod state;
 
+pub use parcels::Parcel;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
+use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
 use ff_content::{Content, ItemId};
@@ -46,6 +49,7 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     carts: Carts,
+    parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
     balance: BTreeMap<ItemId, Balance>,
@@ -78,6 +82,7 @@ impl World {
             factory,
             animals,
             carts,
+            parcels: BTreeMap::new(),
             sites,
             hours,
             balance: BTreeMap::new(),
@@ -170,6 +175,10 @@ impl World {
     }
     pub fn carts(&self) -> &Carts {
         &self.carts
+    }
+    /// What waits on the ground because it didn't fit into a bag.
+    pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
+        &self.parcels
     }
     /// The players whose bodies stand in the world: those who are here, and for a while
     /// those who have left. After that a body is put away. Nobody sees it or bumps into

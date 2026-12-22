@@ -1,6 +1,6 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Stack};
+use ff_api::{BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Stack};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
@@ -54,6 +54,13 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             via: from["via"].as_array().into_iter().flatten().map(pos).collect::<Read<_>>()?,
         },
         "Remove" => PlayerCommand::Remove { entity: entity()? },
+        "RemoveMany" => {
+            let one = |e: &Value| e.as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId);
+            let all = from["entities"].as_array().ok_or("entities is missing")?.iter().map(one);
+            let all: Vec<EntityId> = all.collect::<Option<_>>().ok_or("an entity is a number")?;
+            let entities = Marked::new(&all).ok_or("entities are 1 to 50, and none twice")?;
+            PlayerCommand::RemoveMany { entities }
+        }
         "SetRecipe" => {
             let recipe = if from["recipe"].is_null() { None } else { Some(id!(find_recipe "recipe")) };
             PlayerCommand::SetRecipe { entity: entity()?, recipe }

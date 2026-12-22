@@ -623,6 +623,14 @@ impl View {
             PlayerCommand::Remove { entity } => {
                 self.touch(*entity, BUILD_REACH_MM)?;
             }
+            PlayerCommand::RemoveMany { entities } => {
+                for entity in entities.iter() {
+                    if self.routes.contains_key(&entity) || self.carts.iter().any(|c| c.entity == entity) {
+                        return Err(Refusal::NotPossibleHere {});
+                    }
+                    self.can(&PlayerCommand::Remove { entity })?;
+                }
+            }
             PlayerCommand::SetRecipe { entity, recipe } => {
                 self.touch(*entity, HAND_REACH_MM)?;
                 if let Some(recipe) = recipe {
