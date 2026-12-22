@@ -15,3 +15,7 @@ None of these is a decision of the person.
 **2026-12-21, others are drawn in the past, by as much as this line needs.** Lost messages count like late ones. At least 100 ms, on a bad line up to a second. Corrections of the own body glide, half of it in 150 ms.
 
 **2026-12-21, the test relay is a feature of `crates/net`.** `relay` opens the bad lines of its tests to the tests of the server. No program uses it.
+
+**2026-12-22, the engine asks for the factories around a place, and gets one flat picture of one tick.** It is worked out from the mirror at the moment of asking. Belts and machines keep no list for drawing, so what nobody looks at costs nothing. Other way: news about each good, which every engine would have to put together again.
+
+**2026-12-22, looking and clicking is in the client core, not in an engine.** `crates/hands` decides what is pointed at and what a click means. An engine passes the camera and draws the ghost it gets back.

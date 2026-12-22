@@ -1,5 +1,6 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
+use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
 use ff_api::{
@@ -7,8 +8,9 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, Unlock, UnlockId};
-use ff_protocol::Moving;
+use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
+use ff_hands::What;
+use ff_protocol::{Moving, TeamNews};
 use ff_terrain::Map;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -92,11 +94,17 @@ pub struct View {
     pub walker: Walker,
     pub others: Vec<Other>,
     pub building: Building,
+    /// The same things to point at, and what the player holds.
+    pub hands: Hands,
     /// Where to find machines and belts quickly.
     pub index: Index,
     pub slots: Vec<Option<Stack>>,
     /// What the team has unlocked. `None` on the made-up land: everything.
     pub unlocks: Option<BTreeSet<UnlockId>>,
+    /// Coins, stage, deliveries and offers of the team.
+    pub progress: TeamNews,
+    /// Counts the changes of `unlocks` and `progress`.
+    pub learned: u64,
     pub notes: Vec<Note>,
 }
 
@@ -111,9 +119,12 @@ impl View {
             walker: Walker::default(),
             others: vec![],
             building: Building::new(),
+            hands: Hands::default(),
             index: Index::default(),
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
+            progress: TeamNews::default(),
+            learned: 0,
             notes: vec![],
         }
     }
@@ -139,6 +150,11 @@ impl View {
         self.hide(entity);
         if self.building.show(&self.content, entity, built) {
             self.index.add(&self.content, site, entity, &shape);
+            let what = match shape.clone() {
+                Shape::Block { kind, pos, turn } => What::Block { kind, pos, turn },
+                Shape::Line { kind, from, to, points } => What::Line { kind, from, to, points },
+            };
+            self.hands.scene.add(&self.content, entity, what);
             self.notes.push(Note::Built { entity, team, shape });
         }
     }
@@ -159,6 +175,8 @@ impl View {
     pub fn hide(&mut self, entity: EntityId) {
         if let Some(built) = self.building.get(entity) {
             self.index.remove(&self.content, entity, &built.shape);
+            self.hands.scene.remove(entity);
+            self.hands.tool.forget(entity);
         }
         if self.building.remove(&self.content, entity).is_some() {
             self.notes.push(Note::Gone { entity });
@@ -171,6 +189,12 @@ impl View {
 
     pub fn unlocked(&mut self, list: &[UnlockId]) {
         self.unlocks = Some(list.iter().copied().collect());
+        self.learned += 1;
+    }
+
+    pub fn team_news(&mut self, news: TeamNews) {
+        self.progress = news;
+        self.learned += 1;
     }
 
     /// Does something that the team has unlocked give this?
@@ -274,12 +298,41 @@ impl View {
         (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 
+    /// The price of a line of this way. For ghosts of lines that can't be built or aren't
+    /// complete; the price that counts comes with the plan.
+    pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
+        let Some(t) = self.content.transport(kind) else { return vec![] };
+        let long: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
+        let times = if t.cost_per_mm == 0 { 1 } else { long.div_ceil(t.cost_per_mm.into()) };
+        let times = u32::try_from(times).unwrap_or(u32::MAX);
+        t.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
+    }
+
+    /// Like `can` for something to build, but with the price also when it is refused, if
+    /// it is known.
+    pub fn ask(&self, command: &PlayerCommand) -> (Result<(), Refusal>, Option<Amounts>) {
+        match (self.plan(command), command) {
+            (Ok(plan), _) => {
+                let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
+                (paid, Some(plan.cost))
+            }
+            (Err(why), PlayerCommand::Place { kind, .. }) => {
+                let cost = match *kind {
+                    BuildKind::Machine { id } => self.content.machine(id).map(|m| m.build_cost.clone()),
+                    BuildKind::Junction { id } => self.content.transport(id).map(|t| t.build_cost.clone()),
+                    BuildKind::Structure { id } => self.content.structure(id).map(|s| s.build_cost.clone()),
+                };
+                (Err(why), cost)
+            }
+            (Err(why), _) => (Err(why), None),
+        }
+    }
+
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
-                let cost = self.plan(command)?.cost;
-                cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
-                return Ok(cost);
+                let (answer, cost) = self.ask(command);
+                return answer.map(|()| cost.unwrap_or_default());
             }
             PlayerCommand::Remove { entity } => {
                 self.touch(*entity, BUILD_REACH_MM)?;
@@ -341,5 +394,27 @@ mod tests {
         assert!(!line(vec![far, far]));
         assert!(!line(vec![Pos::new(-1_000_000, 0, 0), Pos::new(1_000_000, 0, 0)]));
         assert!(line(vec![Pos::new(0, 0, 0), Pos::new(9000, 0, 0)]));
+    }
+
+    /// The price beside an unfinished line is the one that the plan will ask for.
+    #[test]
+    fn lines_have_one_price() {
+        let content = Arc::new(crate::content().unwrap());
+        let mut view = View::new(content.clone(), Arc::new(Map::test_map(&content)));
+        view.unlocks = None;
+        let id = content.find_machine("chest").unwrap();
+        for (n, z) in [(1, 0), (2, 20_000)] {
+            let shape = Shape::Block { kind: BuildKind::Machine { id }, pos: Pos::new(-128_000, 5000, z), turn: 0 };
+            view.show(EntityId(n), Built { team: TeamId(0), site: SiteId(0), shape });
+        }
+        view.walker = Walker::at(Pos::new(-128_000, 5000, 0));
+        let port = |e, port| PortRef { entity: EntityId(e), port };
+        for (kind, x) in [("belt_1", 0), ("belt_1", 3333), ("belt_2", 7777)] {
+            let kind = content.find_transport(kind).unwrap();
+            let via = [6000, 12_000].map(|z| Pos::new(-128_000 + x, 6000, z)).to_vec();
+            let plan = view.plan(&PlayerCommand::PlaceLine { kind, from: port(1, 1), to: port(2, 0), via }).unwrap();
+            let Shape::Line { points, .. } = &plan.built.shape else { panic!() };
+            assert_eq!(view.line_price(kind, points), plan.cost);
+        }
     }
 }

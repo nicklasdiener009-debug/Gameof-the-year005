@@ -252,6 +252,7 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
             ServerMessage::Unlocks { list } => view.unlocked(&list),
+            ServerMessage::Team { news } => view.team_news(news),
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;

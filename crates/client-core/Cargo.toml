@@ -21,3 +21,4 @@ ff-building = { path = "../building" }
 ff-terrain = { path = "../terrain" }
 ff-protocol = { path = "../protocol" }
 ff-net = { path = "../net" }
+ff-hands = { path = "../hands" }

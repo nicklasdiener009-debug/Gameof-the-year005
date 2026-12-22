@@ -9,7 +9,11 @@
 //! and to film. Its walking, building and machines are the real ones; its bag never gets
 //! empty and nothing is locked.
 
-mod c;
+#[doc(hidden)]
+pub mod c;
+mod catalogue;
+mod hands;
+mod land;
 mod layout;
 mod mirror;
 mod near;
@@ -17,12 +21,16 @@ mod offline;
 mod online;
 #[cfg(test)]
 mod speed;
+mod texts;
 mod times;
 mod view;
 mod walker;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
+pub use ff_hands::{Choice, Ghost, Hit};
+pub use ff_protocol::{Delivery, Offer, TeamNews};
+pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
 pub use view::{Me, Note, Other, State};
 
@@ -42,7 +50,7 @@ include!(concat!(env!("OUT_DIR"), "/files.rs"));
 /// The shape of all structs of the C interface, for tests.
 #[doc(hidden)]
 pub fn layout() -> impl Iterator<Item = &'static layout::Layout> {
-    c::LAYOUT.iter().chain(near::LAYOUT)
+    c::LAYOUT.iter().chain(near::LAYOUT).chain(land::LAYOUT).chain(catalogue::LAYOUT)
 }
 
 /// The content this library was built with.
@@ -82,6 +90,11 @@ impl Client {
     /// The made-up land, without a server.
     pub fn offline(content: Arc<Content>) -> Self {
         let land = Arc::new(Map::test_map(&content));
+        Self::offline_on(content, land)
+    }
+
+    /// The same on a land of your choice.
+    pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
         Self { view, source }
@@ -162,6 +175,11 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         self.view.can(command)
+    }
+
+    /// Coins, stage, deliveries and what the market offers.
+    pub fn progress(&self) -> &TeamNews {
+        &self.view.progress
     }
 
     /// Everything built that this client knows, for example to aim at.
