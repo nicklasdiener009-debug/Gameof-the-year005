@@ -22,6 +22,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let night = Mood { stage: 4, region: 9, night: 1.0, ..Mood::default() };
     render(&format!("{folder}/night.wav"), 90, |_| night, |band| band.heard().piece == Some(6))?;
+    // Scene and cue have no pause worth skipping: they are written from the start.
+    let menu = Mood { scene: 1, ..Mood::default() };
+    render(&format!("{folder}/menu.wav"), 125, |_| menu, |_| false)?;
+    let abbey = Mood { scene: 2, stage: 3, ..Mood::default() };
+    render(&format!("{folder}/expedition.wav"), 145, |_| abbey, |_| false)?;
+    for (n, name) in ["stage_done", "raid_won", "raid_lost"].into_iter().enumerate() {
+        let mood = Mood { cue: n as u8 + 1, ..Mood::default() };
+        // The band waits before its first piece, so the cue is alone.
+        let file = format!("{folder}/cue_{name}.wav");
+        render(&file, 15, |_| mood, |_| false)?;
+    }
     let raid = |t: f32| Mood { stage: 3, region: 1, tension: ((t - 25.0) / 50.0).clamp(0.0, 1.0), ..Mood::default() };
     render(&format!("{folder}/raid_rising.wav"), 110, raid, |_| false)?;
     let last = Mood { stage: 5, region: 1, ..Mood::default() };
@@ -53,7 +64,11 @@ fn render(
     from: impl Fn(&Band) -> bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut band = Band::new()?;
-    band.hurry();
+    // The mood is set before the hurry: entering a scene sets a pause of its own.
+    band.mood(mood(0.0));
+    if !file.contains("cue_") {
+        band.hurry();
+    }
     let (mut all, mut writes, mut part, mut most) = (vec![], false, vec![0.0; RATE / 5], 0);
     let waits = file.contains("night") || file.contains("ending");
     for n in 0.. {
