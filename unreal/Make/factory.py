@@ -3,35 +3,41 @@
 Meshes with four levels of detail, one material that also moves them, fire, smoke, and `Models`, the
 list that AFFFactory works with. `prepare.py` has put the models into Data/Made/models/factory.
 Ran in Unreal 5.9 on a Mac on 2026-12-22.
+
+What hasn't changed since the last import stays as it is, see factory_parts/kept.py. FF_ONLY=hearth,belt_*,item_*
+makes only those new, for a quick film; what is missing then is not drawn, and is named in the log.
 """
+import fnmatch
 import json
 import os
 import sys
+import time
+from pathlib import Path
 
 import unreal
 
 import common
 from common import ASSETS as files
 from common import MATERIALS as lib
-from common import MODELS, create, fail, fresh, link, picture, save, variant
+from common import MODELS, create, fail, fresh, link, picture, save, variant, vary
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = os.path.join(HERE, "../../assets/style")
 sys.path[:0] = [os.path.join(HERE, "factory_parts"), STYLE]
+import bake  # noqa: E402
+import layers  # noqa: E402
+import kept  # noqa: E402
 import nodes  # noqa: E402
 import unreal_style  # noqa: E402
 
 TO = "/Game/Made/Factory"
 FROM = os.path.join(MODELS, "factory")
-# How much of the picture's height a thing fills when the next level takes over.
-SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "belt": [1.0, 0.06, 0.02, 0.006], "good": [1.0, 0.03, 0.012, 0.005]}
-WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0}
+# How much of the picture's height a thing fills when the next level takes over. A belt has to reach its
+# last level within 260 m, because from there on it is drawn in longer pieces made of that level.
+SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "mover": [1.0, 0.20, 0.07, 0.025], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.03, 0.012, 0.005]}
+WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0, "mover": 3.0}
 
 meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-
-
-def what_is(name):
-    return "good" if name.startswith("item_") else "belt" if name.startswith("belt_") and name[5:].isdigit() else "machine"
 
 
 # ---- materials
@@ -159,16 +165,17 @@ def make_clock():
     return clock
 
 
-def make_surface(clock, pictures):
-    """One material for machines, belts and goods: the painted look of the world, and movement."""
-    look = unreal_style.LOOKS["surface"]
-    g = Graph("M_Factory")
+def make_surface(clock, pictures, layered):
+    """One material for machines, belts and goods: how they look, and movement. `layered`: a scanned
+    surface with traces of use, as in layers.py. Without: the painted look, for plain pieces."""
+    g = Graph("M_Factory_layers" if layered else "M_Factory")
     what, numbers, time = g.scalar("What", 0.0), g.numbers(), g.time(clock)
 
     place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
                    local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    moves = g.node("TextureObject", texture=pictures["moves"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     motion = g.custom("motion", P=place, A=g.coordinate(3), B=g.coordinate(4), C=g.coordinate(5), D=g.coordinate(6),
-                      I=numbers, Time=time, What=what)
+                      I=numbers, Time=time, What=what, Moves=moves)
     g.end(g.turn(g.minus(motion, place), "INSTANCE", "WORLD"), "WORLD_POSITION_OFFSET")
 
     slide = g.node("AppendVector")
@@ -187,6 +194,10 @@ def make_surface(clock, pictures):
     normal = g.turn(normal, "INSTANCE", "WORLD")
     g.end(normal, "NORMAL")
 
+    if layered:
+        traces_of_use(g, tone, orm, glow, g.between(place), numbers, time, what)
+        return g.done()
+    look = unreal_style.LOOKS["surface"]
     # Where the noise of the paint comes from must not move with the parts.
     still = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     foot = g.node("TransformPosition",
@@ -214,6 +225,26 @@ def make_surface(clock, pictures):
     return g.done()
 
 
+def traces_of_use(g, tone, orm, glow, place, numbers, time, what):
+    """The colour of layers.py. The place is the one before the part moved, so nothing swims."""
+    marks = g.node("VertexColor")
+    numbered = {}
+    for key, value in layers.LAYERS.items():
+        numbered[key] = (g.node("VectorParameter", parameter_name=key, default_value=unreal.LinearColor(*value, 0.0))
+                         if isinstance(value, tuple) else g.scalar(key, value))
+    heat = {key: numbered.pop(key) for key in ("Glow", "Cool")}
+    numbered.pop("Relief")
+    made = g.code(layers.CODE, {"C": (tone, "RGB"), "ORM": (orm, "RGB"), "V": marks, "Piece": (marks, "A"), "P": place, **numbered},
+                  {"Rough": "float", "Metal": "float", "Shade": "float"}, "traces of use")
+    g.end(made, "BASE_COLOR")
+    for pin, end in (("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Shade", "AMBIENT_OCCLUSION")):
+        g.end((made, pin), end)
+    # The part of `glow` below that knows whether the fire is fed multiplies by 3.
+    sheet = g.code("return S * Glow / 3.0 * (1.0 - Cool * saturate(V.r * 0.8 + (1.0 - V.g) * 0.5));",
+                   {"S": (glow, "RGB"), "V": marks, **heat}, name="heat")
+    g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what), "EMISSIVE_COLOR")
+
+
 def make_puffs(clock, name, flame):
     g = Graph(name)
     g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -237,32 +268,79 @@ def make_puffs(clock, name, flame):
     return g.done()
 
 
-def make_pictures():
-    """The painted surfaces of the whole world, and the one sheet of the first models if it is there."""
+class Assets:
+    """Loads what is still good, and makes the rest."""
+
+    def __init__(self):
+        self.kept = kept.Kept(os.path.join(os.path.dirname(MODELS), "factory-kept.json"))
+        code = [Path(__file__), Path(common.__file__), Path(layers.__file__), Path(unreal_style.__file__)]
+        self.code = kept.mark(*code, *sorted(Path(HERE, "factory_parts").glob("*.hlsl")), Path(nodes.__file__),
+                              str(unreal.SystemLibrary.get_engine_version()))
+        self.new = self.old = 0
+        # Everything uses the materials, so with another script nothing can stay.
+        if not self.kept.has("code", self.code):
+            self.kept.forget()
+            fresh(TO)
+            self.kept.done("code", self.code)
+
+    def get(self, path, mark, make):
+        """`path` below TO. `make` gives the asset, and gets the old one if there is one."""
+        old = files.load_asset(f"{TO}/{path}") if files.does_asset_exist(f"{TO}/{path}") else None
+        if old and self.kept.has(path, mark):
+            self.old += 1
+            return old
+        self.kept.forget(path)
+        made = make(old)
+        if not files.save_loaded_asset(made, False):
+            fail(f"{path} could not be saved")
+        self.kept.done(path, mark)
+        self.new += 1
+        return made
+
+
+def make_pictures(assets):
+    """The painted surfaces of the whole world, and what the finished models brought along."""
     kinds = {"a": "colour", "n": "normal", "o": "data", "colour": "colour", "normal": "normal", "orm": "data", "glow": "colour"}
-    out = {"none": files.load_asset("/Engine/EngineResources/Black")}
+    out = {"none": files.load_asset("/Engine/EngineResources/Black"), "flat": files.load_asset("/Engine/EngineMaterials/DefaultNormal")}
+
+    def bring(file, kind):
+        name = os.path.splitext(os.path.basename(file))[0]
+        # An import over the old picture leaves everything that uses it as it is.
+        return assets.get(f"Pictures/T_{name}", kept.mark(Path(file), kind), lambda _: picture(file, TO + "/Pictures", kind))
+
     for folder in (os.path.join(STYLE, "tex"), FROM):
         for file in sorted(os.listdir(folder)):
             name, end = os.path.splitext(file)
             kind = kinds.get(name.rsplit("_", 1)[-1])
             if end == ".png" and kind:
-                out[name] = picture(os.path.join(folder, file), TO + "/Pictures", kind)
+                out[name] = bring(os.path.join(folder, file), kind)
+    out["moves"] = bring(os.path.join(FROM, "moves.png"), "table")
     return out
 
 
 class Surfaces:
     """A variant of the material for every surface and use, made when it is first needed."""
 
-    def __init__(self, parent, pictures):
-        self.parent, self.pictures, self.made = parent, pictures, {}
+    def __init__(self, assets, painted, layered, pictures, used):
+        """`used`: the numbers of the scanned surfaces, for layers.py."""
+        self.assets = assets
+        self.painted, self.layered, self.pictures, self.used, self.made = painted, layered, pictures, used, {}
         self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
 
     def get(self, surface, what):
         name = f"MI_{surface}_{what}"
         if name not in self.made:
-            numbers, colours = {"What": WHAT[what]}, {}
-            if surface in self.style:
-                plan = self.style[surface]
+            parent, numbers, colours = self.painted, {"What": WHAT[what]}, {}
+            painted = surface.removeprefix("plain_")
+            if surface != "kit" and surface + "_colour" in self.pictures:
+                parent = self.layered
+                more, colours = layers.values(self.used.get(surface, {}))
+                shines = surface + "_glow" in self.pictures
+                numbers.update({"Glow": 3.0 if shines else 0.0, **more})
+                pictures = {"Tone": surface + "_colour", "Bump": surface + "_normal" if surface + "_normal" in self.pictures else "flat",
+                            "ORM": surface + "_orm", "Glow": surface + "_glow" if shines else "none"}
+            elif painted in self.style:
+                plan = self.style[painted]
                 pictures = dict(zip(("Tone", "Bump", "ORM"), plan["pictures"]))
                 colours["Tint"] = (*plan["tint"], 1.0)
                 numbers.update(Metal=plan["metal"], Rough=plan["rough"])
@@ -271,8 +349,10 @@ class Surfaces:
                 numbers["Metal"] = 1.0
             else:
                 fail(f"nothing is known about the surface {surface}")
-            self.made[name] = variant(name, TO + "/Surfaces", self.parent, numbers, colours,
-                                      {slot: self.pictures[p] for slot, p in pictures.items()})
+            values = (parent, numbers, colours, {slot: self.pictures[p] for slot, p in pictures.items()})
+            mark = kept.mark(parent is self.layered, numbers, colours, pictures)
+            self.made[name] = self.assets.get(f"Surfaces/{name}", mark, lambda old: vary(old, *values) if old else
+                                              variant(name, TO + "/Surfaces", *values))
         return self.made[name]
 
 
@@ -305,27 +385,30 @@ def settle(mesh, level):
     meshes.set_lod_build_settings(mesh, level, settings)
 
 
-def make_mesh(name, levels, surfaces):
-    """The four levels as one mesh. The first becomes the mesh, the others are put into it."""
-    what = what_is(name)
-    parts = [bring_in(levels[str(n)]["file"]) for n in range(4)]
+def make_mesh(name, levels, surfaces, what):
+    """All levels as one mesh. The first becomes the mesh, the others are put into it."""
+    parts = [bring_in(levels[str(n)]["file"]) for n in range(len(levels))]
+    # Before they are joined, because the far levels of a roof have other surfaces than the near one:
+    # so each level brings its own materials along, however Unreal arranges the slots of the whole.
+    for part in parts:
+        for number, slot in enumerate(part.get_editor_property("static_materials")):
+            part.set_material(number, surfaces.get(str(slot.get_editor_property("material_slot_name")), what))
     mesh = files.duplicate_asset(f"{TO}/Parts/{parts[0].get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
     without_nanite(mesh)
-    for n in range(1, 4):
+    for n in range(1, len(parts)):
         if meshes.set_lod_from_static_mesh(mesh, n, parts[n], 0, True) != n:
             fail(f"{name}: level {n} did not go in")
-    for n in range(4):
+    for n in range(len(parts)):
         settle(mesh, n)
         if meshes.get_num_uv_channels(mesh, n) != 7:
             fail(f"{name}: level {n} lost the coordinates that hold its movement")
-    if not meshes.set_lod_screen_sizes(mesh, SCREEN_SIZES[what]):
+    if not meshes.set_lod_screen_sizes(mesh, SCREEN_SIZES[what][:len(parts)]):
         fail(f"{name}: the screen sizes were refused")
-    for number, slot in enumerate(mesh.get_editor_property("static_materials")):
-        mesh.set_material(number, surfaces.get(str(slot.get_editor_property("material_slot_name")), what))
     # Parts move out of the box around the mesh: hammers rise, belts are cut slanted.
-    reach = {"machine": 60.0, "belt": 20.0, "good": 5.0}[what]
-    for end in ("positive_bounds_extension", "negative_bounds_extension"):
-        mesh.set_editor_property(end, unreal.Vector(reach, reach, reach))
+    reach = {"machine": 60.0, "mover": 60.0, "belt": 20.0, "good": 5.0}[what]
+    # In one step, because each one builds the mesh again.
+    reach = unreal.Vector(reach, reach, reach)
+    mesh.set_editor_properties({"positive_bounds_extension": reach, "negative_bounds_extension": reach})
     return mesh
 
 
@@ -338,30 +421,89 @@ def make_effect(name, material):
     return mesh
 
 
+def make_meshes(assets, listed, surfaces, same):
+    """Those that FF_ONLY names, or all. Of the others it takes what is there."""
+    only = [name.strip() for name in os.environ.get("FF_ONLY", "").split(",") if name.strip()]
+    # Every name for a mesh: its own, and those of what is drawn like it. A good is called with or without item_.
+    names = {name: name for name in listed} | same["models"] | {f"item_{n}": drawn for n, drawn in same["goods"].items()}
+    names |= {name.removeprefix("item_"): drawn for name, drawn in names.items() if name.startswith("item_")}
+    wanted = {names[found] for name in only for found in fnmatch.filter(names, name)}
+    if only and not wanted:
+        fail(f"FF_ONLY={','.join(only)} names nothing that there is")
+    made = {}
+    for name, levels in listed.items():
+        path = f"Models/{name}"
+        if only and name not in wanted:
+            if files.does_asset_exist(f"{TO}/{path}"):
+                made[name] = files.load_asset(f"{TO}/{path}")
+            continue
+        what = "mover" if name in same["movers"] else bake.what_is(name)
+        # The surfaces first: a mesh that stays may have one whose numbers are new.
+        for material in {m for level in levels.values() for m in level["materials"]}:
+            surfaces.get(material, what)
+
+        def new(old):
+            if old:
+                files.delete_asset(f"{TO}/{path}")
+            start = time.monotonic()
+            mesh = make_mesh(name, levels, surfaces, what)
+            unreal.log(f"Factory: {name} in {time.monotonic() - start:.1f} s")
+            return mesh
+        made[name] = assets.get(path, kept.mark(what, *(Path(FROM, level["file"]) for level in levels.values())), new)
+    # What was made for models that are gone now.
+    for path in [p for p in assets.kept.marks if p.startswith("Models/")]:
+        if path.removeprefix("Models/") not in {*listed, "fire", "smoke"}:
+            files.delete_asset(f"{TO}/{path}")
+            assets.kept.forget(path)
+    missing = sorted(set(listed) - set(made))
+    if missing:
+        unreal.log_warning(f"Factory: not made and not drawn: {', '.join(missing)}")
+    return made
+
+
 def make():
-    fresh(TO)
     if not os.path.exists(os.path.join(FROM, "models.json")):
+        fresh(TO)
         unreal.log_warning("Factory: no models, see factory() in Make/prepare.py. Nothing will be drawn.")
         return
     with open(os.path.join(FROM, "models.json"), encoding="utf-8") as file:
         listed = json.load(file)
     with open(os.path.join(FROM, "marks.txt"), encoding="utf-8") as file:
         marks = file.read()
-    clock, pictures = make_clock(), make_pictures()
-    surfaces = Surfaces(make_surface(clock, pictures), pictures)
-    made = {name: make_mesh(name, levels, surfaces) for name, levels in listed.items()}
-    effects = {name: make_effect(name, make_puffs(clock, material, name == "fire"))
-               for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke"))}
+    with open(os.path.join(FROM, "same.json"), encoding="utf-8") as file:
+        same = json.load(file)
+    with open(os.path.join(FROM, "layers.json"), encoding="utf-8") as file:
+        used = json.load(file)
+    assets = Assets()
+    # Always new. It goes first, because it holds on to all meshes.
+    if files.does_asset_exist(TO + "/Models"):
+        files.delete_asset(TO + "/Models")
+    clock, pictures = assets.get("Clock", "", lambda _: make_clock()), make_pictures(assets)
+    painted, layered = (assets.get(name, "", lambda _, on=on: make_surface(clock, pictures, on))
+                        for name, on in (("M_Factory", False), ("M_Factory_layers", True)))
+    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, pictures, used), same)
+    effects = {}
+    for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke")):
+        puffs = assets.get(material, "", lambda _: make_puffs(clock, material, name == "fire"))
+
+        def effect(old):
+            if old:
+                files.delete_asset(f"{TO}/Models/{name}")
+            return make_effect(name, puffs)
+        effects[name] = assets.get(f"Models/{name}", kept.mark(Path(FROM, name + ".glb")), effect)
 
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)
     models = create("Models", TO, unreal.FFFactoryModels, factory)
-    # In the order of the marks, which begin with what has no model yet.
+    made.update({name: made[drawn] for name, drawn in same["models"].items() if drawn in made})
+    goods = {name.removeprefix("item_"): mesh for name, mesh in made.items() if name.startswith("item_")}
+    goods.update({name: made[drawn] for name, drawn in same["goods"].items() if drawn in made})
+    # In the order of the marks. What is missing leaves a gap, so that the numbers stay right.
     order = [line.split()[1] for line in marks.splitlines() if line.startswith("model ")]
-    missing = files.load_asset("/Engine/BasicShapes/Cube")
     for key, value in {
-            "marks": marks, "models": [made.get(name, missing) for name in order], "clock": clock, **effects,
-            "goods": {name.removeprefix("item_"): mesh for name, mesh in made.items() if name.startswith("item_")}}.items():
+            "marks": marks, "models": [made.get(name) for name in order], "clock": clock, **effects,
+            "goods": goods}.items():
         models.set_editor_property(key, value)
-    save()
     files.delete_directory(TO + "/Parts")
+    save()
+    unreal.log(f"Factory: {assets.new} assets made, {assets.old} were still good")

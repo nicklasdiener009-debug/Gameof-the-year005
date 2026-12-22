@@ -1,0 +1,230 @@
+{
+ "oak": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted; turned a quarter"
+ },
+ "oak_dark": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted; turned a quarter"
+ },
+ "iron_forged": {
+  "metres": 1.2,
+  "sources": [
+   {
+    "name": "Metal021",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal021",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "iron_cast": {
+  "metres": 1.0,
+  "sources": [
+   {
+    "name": "Metal005",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal005",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "steel": {
+  "metres": 1.0,
+  "sources": [
+   {
+    "name": "Metal009",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal009",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "bronze": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "brass": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "copper": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "brick_fire": {
+  "metres": 1.0,
+  "sources": [
+   {
+    "name": "smooth_concrete_floor",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/smooth_concrete_floor",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "stone_cut": {
+  "metres": 1.6,
+  "sources": [
+   {
+    "name": "Rock041",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Rock041",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted; repeated to a square"
+ },
+ "slate": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Rock041",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Rock041",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted; repeated to a square"
+ },
+ "leather": {
+  "metres": 0.7,
+  "sources": [
+   {
+    "name": "leather_white",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/leather_white",
+    "licence": "CC0-1.0"
+   },
+   {
+    "name": "Wood055",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood055",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "rope": {
+  "metres": 0.35,
+  "sources": [
+   {
+    "name": "hessian_230",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/hessian_230",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "lime": {
+  "metres": 2.0,
+  "sources": [
+   {
+    "name": "grey_plaster_02",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/grey_plaster_02",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "cobble": {
+  "metres": 2,
+  "sources": [
+   {
+    "name": "cobblestone_floor_08",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/cobblestone_floor_08",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "darker, a little smoother"
+ },
+ "brick_laid": {
+  "metres": 1.8,
+  "sources": [
+   {
+    "name": "smooth_concrete_floor",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/smooth_concrete_floor",
+    "licence": "CC0-1.0"
+   },
+   {
+    "name": "grey_plaster_02",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/grey_plaster_02",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "put together from our own surfaces brick_fire and lime by make_laid.py; the pattern is ours"
+ },
+ "tile_laid": {
+  "metres": 2.0,
+  "sources": [
+   {
+    "name": "smooth_concrete_floor",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/smooth_concrete_floor",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "put together from our own surfaces brick_fire by make_laid.py; the pattern is ours"
+ },
+ "shingle_laid": {
+  "metres": 2.0,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "put together from our own surfaces oak_dark by make_laid.py; the pattern is ours"
+ }
+}

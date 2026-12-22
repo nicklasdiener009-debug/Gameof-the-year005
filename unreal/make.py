@@ -17,9 +17,10 @@ Steps:
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
               --fast takes them as the game itself draws, to see how long a picture takes;
               --set=NAME=VALUE,... changes single settings on top, to see what each costs
-    costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
+    costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths, factory,
+              or stage with --job=FOLDER, a folder as for look; --views=NAME,NAME takes only those;
               --out=FOLDER, see Data/costs.json. About five minutes a view;
-              --compare measures the few whole sets of settings there instead, in turn, about two minutes a view
+              --compare measures the few whole sets of settings there instead, in turn and walking, about two minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -170,22 +171,21 @@ def models():
 
 
 def library():
-    """The game's library and the one of the menus."""
+    """The game's library: crates/client-lib, with the menus in it."""
     core = Path(os.environ.get("FF_CORE", ROOT))
-    for crate, name in (("ff-client-core", "ff_client_core"), ("ff-menus", "ff_menus")):
-        file = {"Mac": f"lib{name}.dylib", "Win64": f"{name}.dll", "Linux": f"lib{name}.so"}[SYSTEM]
-        target = HERE / "Library" / SYSTEM / file
-        if not shutil.which("cargo"):
-            if not target.exists():
-                stop(f"no Rust here, and no ready library at {target}")
-            print(f"no Rust here: the ready {file} is used")
-            continue
-        run("cargo", "build", "--release", "-p", crate, cwd=core)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # A new file, not new contents: a library that is in use stays whole.
-        fresh = target.with_suffix(".new")
-        shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
-        fresh.replace(target)
+    file = {"Mac": "libff_game.dylib", "Win64": "ff_game.dll", "Linux": "libff_game.so"}[SYSTEM]
+    target = HERE / "Library" / SYSTEM / file
+    if not shutil.which("cargo"):
+        if not target.exists():
+            stop(f"no Rust here, and no ready library at {target}")
+        print("no Rust here: the ready library is used")
+        return
+    run("cargo", "build", "--release", "-p", "ff-client-lib", cwd=core)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # A new file, not new contents: a library that is in use stays whole.
+    fresh = target.with_suffix(".new")
+    shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
+    fresh.replace(target)
 
 
 def compile_():
@@ -195,10 +195,15 @@ def compile_():
         *(["-MaxParallelActions=4"] if others() else []))
 
 
+# Every change to a mesh would build its distance field again, one or two seconds each time, and an import changes
+# each mesh about twenty times. So the import does without, and they are built once, when first drawn.
+NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"
+
+
 def assets(**more):
     result = HERE / "Saved/assets.txt"
     result.unlink(missing_ok=True)
-    subprocess.run([str(editor()), str(PROJECT), *cache(), f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
+    subprocess.run([str(editor()), str(PROJECT), *cache(), NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
                     "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
@@ -271,7 +276,13 @@ def act():
     """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     script = said("script") if "--script" in given else HERE / "Data/act.json"
-    film(script, f"-FFAct={script}", *([f"-FFMap={said('map')}"] if "--map" in given else []))
+    prepared = [f"-FFPrepare={script}"] if "yard" in json.loads(script.read_text("utf-8")) else []
+    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []))
+
+
+def duel():
+    """The recorded sword fight, from beginning to end."""
+    film(HERE / "Data/duel.json", "-FFDuel", "-FFBare")
 
 
 def pictures():
@@ -292,18 +303,24 @@ def style_of(branch):
     return folder / "assets/style"
 
 
-def look(job=None, target=None):
-    """A few minutes: brings the models in, and takes a picture from every view."""
+def staged(job):
+    """Brings the models of one job in, and gives the folder with its views and light."""
     sys.path.insert(0, str(HERE / "Make"))
     import stage
-    from PIL import Image
-    job, target = job or said("job"), target or out()
     prepared = HERE / "Data/Made/stage"
     asked = stage.prepare(job, prepared, HERE / "Data/light.json")
     more = {"FF_AREAS": "sky,look"}
     if asked.get("style"):
         more = {"FF_AREAS": "style,sky,look", "FF_STYLE": str(style_of(asked["style"]))}
     assets(**more)
+    return prepared
+
+
+def look(job=None, target=None):
+    """A few minutes: brings the models in, and takes a picture from every view."""
+    from PIL import Image
+    target = target or out()
+    prepared = staged(job or said("job"))
     shots = HERE / "Saved/Look"
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
@@ -359,13 +376,18 @@ def costs():
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
     compare = "--compare" in sys.argv
-    plan = part.plan(about, name, HERE / "Data/Made", compare)
     where = about["places"][name]
+    if where.get("job"):
+        staged(said("job"))
+    only = next((w[8:].split(",") for w in sys.argv[1:] if w.startswith("--views=")), ())
+    plan = part.plan(about, name, HERE / "Data/Made", compare, only)
     shots = HERE / "Saved/Costs"
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     (shots / "plan.json").write_text(json.dumps(plan), "utf-8")
     more = ["-FFBare"] if where.get("bare") else []
+    if where.get("job"):
+        more.append(f"-FFStage={shots}")
     if "sample" in where:
         more.append(f"-FFFactorySample={where['sample']}")
     if "light" in where:
@@ -432,7 +454,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "act": act, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

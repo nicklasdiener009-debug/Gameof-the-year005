@@ -1,0 +1,241 @@
+//! The running game behind the menus: what the client core knows, in the words of the screens,
+//! and the wishes of the screens as commands.
+//!
+//! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
+//! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
+
+use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, Stack};
+use ff_client_core::{Client, Shape};
+use ff_content::{Content, ItemId, MachineKind};
+use ff_menus::Door;
+use ff_screens::{Catalogue, Files, Game, Screens, Standing};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+/// `content/extra`: what only the screens need. The client core has the rest.
+const EXTRA: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/extra.rs"));
+
+/// What the screens know of the game between two looks at it.
+pub struct Known {
+    screens: RefCell<Screens>,
+    /// Wishes the server hasn't answered yet, by number.
+    sent: BTreeSet<u32>,
+}
+
+impl Known {
+    pub fn new(language: &str) -> Result<Self, String> {
+        let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
+        let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
+        let files: Files = data.chain(extra).collect();
+        let screens = Screens::new(Catalogue::from_files(&files, language)?, Game::default());
+        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new() })
+    }
+
+    /// The name of a thing in the content, as the screens write it.
+    pub fn name(&self, kind: &str, id: &str) -> String {
+        self.screens.borrow().all.name(kind, id)
+    }
+
+    /// The door for a call of [`ff_menus::Menus`].
+    pub fn door<'a>(&'a mut self, client: &'a mut Client) -> Real<'a> {
+        Real { known: self, client }
+    }
+
+    /// Whether the menus sent the wish with this number. Says so once.
+    pub fn sent(&mut self, number: u32) -> bool {
+        self.sent.remove(&number)
+    }
+}
+
+pub struct Real<'a> {
+    known: &'a mut Known,
+    client: &'a mut Client,
+}
+
+impl Door for Real<'_> {
+    fn ask(&self, question: &Value) -> Value {
+        let mut screens = self.known.screens.borrow_mut();
+        let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
+        look(&mut screens.game, self.client, question, &asked);
+        screens.ask(question)
+    }
+
+    fn send(&mut self, wish: &Value) -> Value {
+        let sent = commands(self.client, wish).and_then(|all| {
+            // Said at once when it is clear already.
+            all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;
+            Ok(all.into_iter().map(|c| self.client.send(c)).collect::<Vec<_>>())
+        });
+        match sent {
+            Ok(numbers) => {
+                self.known.sent.extend(numbers);
+                json!({"ok": true})
+            }
+            Err(why) => json!({"refused": why}),
+        }
+    }
+}
+
+/// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
+/// state tells what to do next.
+fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<String>) {
+    let content = client.content();
+    let stack = |s: &Stack| Some(ff_screens::Stack { item: content.item(s.item)?.id.clone(), amount: s.amount });
+    game.bag_slots = client.slots().len();
+    game.bag = client.slots().iter().flatten().filter_map(stack).collect();
+    game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
+    let team = client.progress();
+    game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
+    let brought =
+        |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
+    game.delivered = team.delivery.iter().filter_map(brought).collect();
+    game.machines = match question["ask"].as_str().unwrap_or_default() {
+        "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        // Everything the team has stored within sight.
+        "stage" | "lesson" => {
+            let stores = client.building().all().filter(|(_, b)| {
+                let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
+                content.machine(id).is_some_and(|m| m.kind == MachineKind::Storage || asked.contains(&m.id))
+            });
+            stores.filter_map(|(e, _)| standing(client, e)).collect()
+        }
+        _ => vec![],
+    };
+}
+
+/// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
+fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let (kind, view) = (content.machine(id)?, client.machine(entity)?);
+    let name = |i: ItemId| content.item(i).map(|i| i.id.clone()).unwrap_or_default();
+    let recipe = view.recipe.and_then(|r| content.recipe(r));
+    let inside = |item: ItemId| view.inside.iter().filter(|s| s.item == item).map(|s| s.amount).sum::<u32>();
+    let missing = || recipe.and_then(|r| r.inputs.iter().find(|(i, n)| inside(*i) < *n)).map(|(i, _)| *i);
+
+    let work = match kind.kind {
+        MachineKind::Crafter => recipe.map(|r| r.id.clone()),
+        // It digs what lies under it, which shows as soon as something is in it.
+        MachineKind::Extractor => {
+            let digs = |r: &&ff_content::ResourceId| content.resource(**r).is_some_and(|r| inside(r.item) > 0);
+            let found = kind.extracts.iter().find(digs).or(kind.extracts.first());
+            found.and_then(|r| Some(content.resource(*r)?.id.clone()))
+        }
+        MachineKind::Generator => {
+            let burns = kind.fuels.iter().find(|f| inside(f.item) > 0).or(kind.fuels.first());
+            burns.map(|f| name(f.item))
+        }
+        _ => None,
+    };
+    let (state, about) = match view.progress {
+        _ if kind.kind == MachineKind::Storage => ("working", None),
+        _ if !view.on => ("off", None),
+        _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
+        // A finished run that finds no room.
+        Some(1000) => ("blocked", recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i)),
+        _ if view.power_pct == 0 => ("no_power", None),
+        Some(_) => ("working", None),
+        None if kind.kind == MachineKind::Generator => ("waiting", kind.fuels.first().map(|f| f.item)),
+        None => ("waiting", missing()),
+    };
+    // One entry for each slot, as the bag has them.
+    let mut holds = vec![];
+    for s in &view.inside {
+        let most = content.item(s.item).map_or(1, |i| i.stack.max(1));
+        let mut left = s.amount;
+        while left > 0 {
+            let amount = if kind.slots > 0 { left.min(most) } else { left };
+            holds.push(ff_screens::Stack { item: name(s.item), amount });
+            left -= amount;
+        }
+    }
+    Some(Standing {
+        entity: u64::from(entity.0),
+        machine: kind.id.clone(),
+        work: work.unwrap_or_default(),
+        on: view.on,
+        state: state.to_owned(),
+        about: about.map(name).unwrap_or_default(),
+        done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
+        holds,
+        ..Standing::default()
+    })
+}
+
+fn entity(from: &Value) -> Option<EntityId> {
+    from["entity"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId)
+}
+
+fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'static str> {
+    let content: &Content = client.content();
+    let text = |key: &str| wish[key].as_str().unwrap_or_default();
+    let entity = || entity(wish).ok_or("no_such_thing");
+    let item = || content.find_item(text("item")).ok_or("invalid");
+    // Screens count in decimals.
+    let amount = wish["amount"].as_f64().unwrap_or(1.0) as u32;
+    let carried = client.bag();
+    let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
+    let one = match text("do") {
+        "set_recipe" => {
+            let recipe = match text("recipe") {
+                "" => None,
+                id => Some(content.find_recipe(id).ok_or("invalid")?),
+            };
+            PlayerCommand::SetRecipe { entity: entity()?, recipe }
+        }
+        "set_switch" => PlayerCommand::SetSwitch { entity: entity()?, on: wish["on"].as_bool().ok_or("invalid")? },
+        "take" => PlayerCommand::Take { entity: entity()?, item: item()?, amount },
+        "put" => PlayerCommand::Put { entity: entity()?, item: item()?, amount },
+        "craft_by_hand" => {
+            let recipe = content.find_recipe(text("recipe")).ok_or("invalid")?;
+            let times = wish["times"].as_f64().unwrap_or(1.0) as u16;
+            PlayerCommand::CraftByHand { recipe, times }
+        }
+        // All that is carried and still missing.
+        "deliver" => {
+            let item = item()?;
+            let missing = client.progress().delivery.iter().find(|d| d.item == item).ok_or("invalid")?.missing;
+            let amount = missing.min(carries(item));
+            if amount == 0 {
+                return Err("not_enough_items");
+            }
+            PlayerCommand::GiveForStage { item, amount }
+        }
+        // Item by item: with the last one it is reached.
+        "buy_unlock" => {
+            let id = content.find_unlock(text("unlock")).ok_or("invalid")?;
+            let unlock = content.unlock(id).ok_or("invalid")?;
+            let have = client.unlocks();
+            if !unlock.needs.iter().all(|n| have.contains(n)) {
+                return Err("not_unlocked");
+            }
+            let begun = client.progress().begun.iter().find(|(u, _)| *u == id);
+            let missing = begun.map_or(&unlock.cost, |(_, left)| left);
+            if missing.iter().any(|(item, amount)| carries(*item) < *amount) {
+                return Err("not_enough_items");
+            }
+            let give = |&(item, amount): &(ItemId, u32)| PlayerCommand::GiveForUnlock { unlock: id, item, amount };
+            return Ok(missing.iter().filter(|(_, amount)| *amount > 0).map(give).collect());
+        }
+        _ => return Err("not_possible_here"),
+    };
+    Ok(vec![one])
+}
+
+/// The word that the texts of the menus use.
+fn word(why: &Refusal) -> &'static str {
+    match why {
+        Refusal::NoSuchThing {} => "no_such_thing",
+        Refusal::TooFar {} => "too_far",
+        Refusal::NotYours {} => "not_yours",
+        Refusal::NotUnlocked {} => "not_unlocked",
+        Refusal::NotEnoughItems {} => "not_enough_items",
+        Refusal::NoRoom {} => "no_room",
+        Refusal::NotPossibleHere {} => "not_possible_here",
+        Refusal::Busy {} => "busy",
+        _ => "other",
+    }
+}

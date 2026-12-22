@@ -11,7 +11,7 @@ import traceback
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AREAS = ["style", "sky", "player", "yard", "factory", "world", "brook"]
+AREAS = ["style", "sky", "player", "yard", "factory", "world", "brook", "fighters"]
 
 sys.path.insert(0, HERE)
 # Unreal does not hand on the exit code everywhere, so the result is left in a file.
@@ -20,7 +20,8 @@ RESULT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.pr
 
 def main():
     wanted = [a for a in os.environ.get("FF_AREAS", "").split(",") if a] or AREAS
-    lines = []
+    fields = unreal.SystemLibrary.get_console_variable_int_value("r.GenerateMeshDistanceFields")
+    lines = [f"distance fields during the import: {'on, which is slow' if fields else 'off'}"]
     for area in wanted:
         start = time.monotonic()
         try:

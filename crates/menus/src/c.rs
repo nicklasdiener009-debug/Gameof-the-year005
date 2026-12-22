@@ -194,7 +194,9 @@ unsafe fn with<T>(menus: *mut FfmMenus, otherwise: T, act: impl FnOnce(&mut FfmM
     }
 }
 
-fn start(version: u32, door: impl FnOnce() -> Option<Box<dyn Door>>) -> *mut FfmMenus {
+/// For another crate in the same library, with a door of its own.
+#[doc(hidden)]
+pub fn start(version: u32, door: impl FnOnce() -> Option<Box<dyn Door>>) -> *mut FfmMenus {
     if version != VERSION {
         return null_mut();
     }
@@ -304,6 +306,7 @@ pub unsafe extern "C" fn ffm_play(menus: *mut FfmMenus, play: *const FfmPlay) {
                 hint_is_bad: p.hint_is_bad != 0,
                 taking: if p.taking.is_finite() { p.taking.clamp(0.0, 1.0) } else { 0.0 },
                 keys: std::mem::take(&mut m.menus.play.keys),
+                keys_change: m.menus.play.keys_change,
             };
         });
     }
@@ -452,6 +455,9 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
             if width == 0 || height == 0 || !seconds.is_finite() {
                 return null();
             }
+            for why in m.door.refused() {
+                m.menus.refuse(&why);
+            }
             let events = std::mem::take(&mut m.events);
             let painted = m.menus.frame(&mut *m.door, [width, height], seconds, events);
             m.pixels = painted.pixels;
@@ -462,6 +468,8 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
                 match want {
                     Want::Hold { kind, id } => holds.push([kind, id]),
                     Want::Set { what, to } => m.tell(&json!({"set": what, "to": to})),
+                    Want::Key(action) => m.tell(&json!({"key": action})),
+                    Want::UsualKeys => m.tell(&json!({"usual_keys": true})),
                     Want::Leave => m.tell(&json!({"leave": true})),
                 }
             }
@@ -486,9 +494,9 @@ pub unsafe extern "C" fn ffm_settings(menus: *mut FfmMenus, settings: *const c_c
             let (Some(values), Some(keys)) = (given["values"].as_object(), given["keys"].as_object()) else {
                 return 0;
             };
-            m.menus.settings = values.clone();
             let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
-            m.menus.play.keys = keys.iter().map(|(action, key)| (action.clone(), text(key))).collect();
+            let keys = keys.iter().map(|(action, key)| (action.clone(), text(key))).collect();
+            m.menus.set(values.clone(), keys, given["keys_change"] == true);
             1
         })
     }

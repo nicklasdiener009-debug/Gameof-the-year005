@@ -18,8 +18,9 @@ def row(trial, ms, view="a"):
 class Costs(unittest.TestCase):
     def test_every_place_has_a_plan(self):
         with tempfile.TemporaryDirectory() as made:
-            (Path(made) / "brook").mkdir()
-            (Path(made) / "brook/stage.json").write_text(json.dumps({"views": [{"name": "brook", "eye": [1, 2, 3], "on": [0, 0, 0], "wide": 50.0}]}))
+            for folder in ("brook", "stage"):
+                (Path(made) / folder).mkdir()
+                (Path(made) / folder / "stage.json").write_text(json.dumps({"views": [{"name": "brook", "eye": [1, 2, 3], "on": [0, 0, 0], "wide": 50.0}]}))
             for name in ABOUT["places"]:
                 plan = costs.plan(ABOUT, name, Path(made))
                 self.assertEqual((plan["trials"][0]["name"], plan["trials"][-1]["name"]), (costs.NORMAL, costs.NORMAL))
@@ -30,7 +31,7 @@ class Costs(unittest.TestCase):
             brook = costs.plan(ABOUT, "brook", Path(made))
             self.assertEqual(brook["views"][0]["eye"], [-300, 100, 200])
             shadows = {t["name"]: t["set"].get("r.Shadow.Virtual.Enable") for t in brook["trials"]}
-            self.assertEqual((shadows["normal"], shadows["no clouds"], shadows["ordinary shadows"]), ("1", "1", "0"))
+            self.assertEqual((shadows["normal"], shadows["no brook"], shadows["ordinary shadows"]), ("1", "1", "0"))
 
     def test_whole_sets_are_measured_there_and_back(self):
         names = [t["name"] for t in costs.plan(ABOUT, "yard", Path(), True)["trials"]]
@@ -39,6 +40,11 @@ class Costs(unittest.TestCase):
         self.assertIn("  12.0 ms  x (10.0, 12.0, 13.0)", costs.compared([row("x", 10), row("x", 12), row("x", 13)]))
         with self.assertRaises(ValueError):
             costs.turns({"rounds": 1, "whole": [{"name": "a", "set": {"r.Nanite": 0}}, {"name": "b", "set": {}}]})
+
+    def test_some_views_only(self):
+        self.assertEqual([v["name"] for v in costs.plan(ABOUT, "yard", Path(), True, ["yard-hearth"])["views"]], ["yard-hearth"])
+        with self.assertRaises(ValueError):
+            costs.plan(ABOUT, "yard", Path(), True, ["nowhere"])
 
     def test_a_group_after_a_single_setting_is_refused(self):
         wrong = dict(ABOUT, trials=[{"name": "a", "set": {"r.Nanite": 0}}, {"name": "b", "set": {"sg.ShadowQuality": 0}}])

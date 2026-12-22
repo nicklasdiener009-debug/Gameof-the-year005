@@ -1,0 +1,37 @@
+"""The numbers of the land's look that need no Unreal: used by brook.py for the materials and by
+world/unreal/valley.py for test pictures, so that both show the same land."""
+
+# For each layer of the ground: metres that its picture covers, its tint, its turn, how rough it is.
+SOIL = [(2.0, (.62, .74, .34), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
+        (5.4, (.36, .42, .50), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
+DAMP = (.42, .40, .38)
+BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .74)}
+# Tar in its pools: colour, how rough, how much it mirrors.
+TAR = ((.006, .005, .004), .12, .24)
+# The scans were lit by another sun than ours; these bring them together.
+TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), "fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60), "rock_moss_set_01": (.58, .58, .56),
+        "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
+# Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
+# and how much light comes through.
+HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025)]
+TONES = {
+    "Leaf": ([(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], True, .45),
+    "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
+    "Needle": ([(0, (.012, .028, .014)), (1, (.045, .075, .030))], False, .25),
+    "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),
+    "Dead": ([(0, (.10, .045, .015)), (1, (.34, .17, .05))], True, .20),
+    "Herb": ([(k / 7, colour) for k, colour in enumerate(HERBS)], False, .40),
+}
+# How light the shaded corners of a leaf are.
+LOW = {"Herb": .25}
+# What stands for each sort of thing in the map, wherever the game draws its own land: shapes, the size
+# for a thing of size 1, how many cm are in the ground, and what of the region it takes its colour from.
+# The boxes that stop a body are in world/pack.py.
+ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
+LAND = {"oak": (["oak_2", "oak_3", "oak_4", "oak_5"], .66, 15, "leaf"), "birch": (["birch_1", "birch_2"], .85, 15, "leaf"), "pine": (["fir_1", "fir_2", "fir_3"], .8, 15, "needle"),
+        "dead_tree": (["dead_oak_1", "dead_oak_2"], .75, 15, None), "ore": (["ore_1", "ore_2", "ore_3"], 1.0, 9, None),
+        "boulder": (ROCKS, 1.45, 14, "rock"), "stone": (ROCKS, .68, 14, "rock")}
+# At ore places: the tint of the bare rock, and how rough the ore itself is.
+ORE = ((.52, .50, .48), .38)
+# Metres after which two thirds of a thing are lost in the haze.
+HAZE = 420.0

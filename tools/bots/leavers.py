@@ -121,7 +121,8 @@ class Worker:
             return to_shop
         planks = have["chest"]["store"].get("plank", 0)
         if planks >= 3:
-            return "Take", {"thing": have["chest"]["id"], "item": "plank", "amount": 3}
+            # All of them: on a slow line three at a time never empties the chest, and then nothing gets delivered.
+            return "Take", {"thing": have["chest"]["id"], "item": "plank", "amount": planks}
         if bag["plank"] >= 2 and bag["peg"] < 40:
             return "CraftByHand", {"recipe": "peg", "times": 1}
         # An unlock can be bought once for the whole team, so workers race for it.

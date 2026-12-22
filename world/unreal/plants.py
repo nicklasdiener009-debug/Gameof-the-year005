@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""The shapes for unreal/Source/FFWorld/Public/FFGrowth.h: turf laid together from scanned tufts,
+and our own reeds, heather and dye plants.
+
+    python3 world/unreal/plants.py <folder>      after scans.py; writes <shape>.glb
+
+One piece of turf stands for more than twenty tufts, so a meadow is a few thousand copies instead of a hundred
+thousand. Written x north, y up, z east, in metres. Our own plants have one material, Herb: red
+at a corner picks a colour of HERBS, green how light it is.
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+import trees
+from trees import unit
+
+# The places in HERBS of unreal/Make/land_numbers.py.
+DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER = range(8)
+
+# Which tufts, how many, over what radius, and how much smaller they get at the rim.
+TURF = {
+    "turf_1": ("grass_medium_01", {"mid_b": 9, "small_a": 7, "small_b": 6, "tall_c": 5}, .62),
+    "turf_2": ("grass_medium_01", {"mid_b": 11, "small_a": 6, "small_b": 5, "tall_a": 5}, .66),
+    "turf_3": ("grass_medium_01", {"mid_b": 6, "mid_c": 4, "small_b": 9, "tall_a": 4, "tall_b": 5}, .60),
+    "turf_high_1": ("grass_medium_02", {"d": 3, "e": 7, "c": 7, "a": 4}, .52),
+    "turf_high_2": ("grass_medium_02", {"e": 9, "c": 6, "a": 6}, .60),
+}
+
+
+def turf(tufts, many, wide, seed):
+    """Several tufts in one shape, tight in the middle and loose at the rim, so that pieces run into each other."""
+    rng, parts = np.random.default_rng(seed), []
+    names = [name for name, k in many.items() for _ in range(k)]
+    rng.shuffle(names)
+    for k, name in enumerate(names):
+        p, n, uv, i = tufts[name]
+        # A sunflower's spacing: even, but in no rows.
+        far, turn = wide * np.sqrt((k + .5) / len(names)) * rng.uniform(.85, 1.12), k * 2.39996 + rng.normal(0, .25)
+        own, size = rng.uniform(0, 2 * np.pi), rng.uniform(1.0, 1.75) * (1.12 - .35 * far / wide)
+        c, s = np.cos(own), np.sin(own)
+        turned = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        tilt = rng.normal(0, .10, 2)
+        q = p @ turned.T * size
+        q[:, 1] += q[:, 0] * tilt[0] + q[:, 2] * tilt[1]
+        parts.append((q + [far * np.cos(turn), -.012, far * np.sin(turn)], n @ turned.T, uv, i, np.full(len(p), rng.uniform(.8, 1))))
+    first = np.cumsum([0] + [len(part[0]) for part in parts[:-1]])
+    shade = np.concatenate([part[4] for part in parts])
+    return {"Scan": dict(p=np.concatenate([a[0] for a in parts]), n=unit(np.concatenate([a[1] for a in parts])), uv=np.concatenate([a[2] for a in parts]),
+                         i=np.concatenate([a[3] + f for a, f in zip(parts, first)]), c=np.stack([shade, shade, shade, np.ones_like(shade)], 1))}
+
+
+class Herb:
+    """Collects blades, stalks and little lumps."""
+
+    def __init__(self, seed):
+        self.rng, self.p, self.n, self.i, self.c, self.count = np.random.default_rng(seed), [], [], [], [], 0
+
+    def add(self, p, n, i, colour, light):
+        self.p.append(p); self.n.append(unit(n)); self.i.append(np.asarray(i) + self.count)
+        self.c.append(np.stack([np.full(len(p), colour / 7), np.minimum(np.broadcast_to(light, len(p)), 1), np.zeros(len(p)), np.ones(len(p))], 1))
+        self.count += len(p)
+
+    def blade(self, foot, turn, tall, wide, bow, colour, light=1.0, bends=5, twist=.5, tip=.05):
+        """A long leaf that bows over, with a crease along the middle."""
+        t = np.linspace(0, 1, bends + 1)
+        out = np.array([np.cos(turn), 0, np.sin(turn)])
+        lean = bow * t ** 2.2
+        # As long as it is tall: what bows over comes down.
+        middle = np.asarray(foot) + np.outer(np.sin(lean) * t * tall, out) + np.outer(np.cos(lean * .9) * t * tall, [0, 1, 0])
+        a = turn + np.pi / 2 + twist * t
+        side = np.stack([np.cos(a), np.zeros_like(a), np.sin(a)], 1)
+        half = wide / 2 * np.maximum(np.minimum(1, (1 - t) * 2.6), tip)[:, None]
+        way = unit(np.gradient(middle, axis=0))
+        face = unit(np.cross(side, way))
+        p = np.concatenate([middle - side * half, middle - face * half * .35, middle + side * half])
+        n = np.concatenate([face - side * .5, face, face + side * .5])
+        k, r = bends + 1, np.arange(bends)
+        tri = [np.stack(q, 1) for o in (0, k) for q in ((r + o, r + o + k, r + o + 1), (r + o + 1, r + o + k, r + o + k + 1))]
+        self.add(p, n, np.concatenate(tri), colour, np.tile(light * (.45 + .55 * t), 3))
+
+    def tube(self, points, radius, colour, light=1.0, sides=5):
+        points, radius = np.asarray(points, float), np.broadcast_to(radius, len(points))
+        way = unit(np.gradient(points, axis=0))
+        a = unit(np.cross(way, [.31, .11, .94])); b = np.cross(way, a)
+        turn = np.arange(sides) * 2 * np.pi / sides
+        ring = a[:, None] * np.cos(turn)[None, :, None] + b[:, None] * np.sin(turn)[None, :, None]
+        p = points[:, None] + ring * radius[:, None, None]
+        r, s = np.meshgrid(np.arange(len(points) - 1), np.arange(sides), indexing="ij")
+        q, e = r * sides + s, r * sides + (s + 1) % sides
+        tri = np.concatenate([np.stack([q, e, q + sides], -1).reshape(-1, 3), np.stack([e, e + sides, q + sides], -1).reshape(-1, 3)])
+        self.add(p.reshape(-1, 3), ring.reshape(-1, 3), tri, colour, light)
+
+    def lump(self, at, size, colour, light=1.0):
+        """Eight faces: a bud or a floret."""
+        axes = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]], float)
+        turn = self.rng.uniform(0, np.pi)
+        c, s = np.cos(turn), np.sin(turn)
+        axes = axes @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]).T
+        tri = [(0, 1, 2), (2, 1, 3), (3, 1, 5), (5, 1, 0), (2, 4, 0), (3, 4, 2), (5, 4, 3), (0, 4, 5)]
+        self.add(np.asarray(at) + axes * size, axes, np.array(tri), colour, light * self.rng.uniform(.6, 1))
+
+    def leaf(self, at, turn, up, long, wide, colour, light=1.0):
+        """A small folded leaf: four corners."""
+        way = np.array([np.cos(turn) * np.cos(up), np.sin(up), np.sin(turn) * np.cos(up)])
+        side = unit(np.cross(way, [0, 1, 0]))
+        face = np.cross(side, way)
+        at = np.asarray(at)
+        p = np.array([at, at + way * long * .45 + side * wide / 2 + face * wide * .15, at + way * long, at + way * long * .45 - side * wide / 2 + face * wide * .15])
+        self.add(p, np.array([face, face + side * .4, face, face - side * .4]), np.array([(0, 1, 2), (0, 2, 3)]), colour, light)
+
+    def done(self):
+        p, i = np.concatenate(self.p), np.concatenate(self.i)
+        return {"Herb": dict(p=p, n=np.concatenate(self.n), uv=p[:, [0, 1]], i=i, c=np.concatenate(self.c))}
+
+
+def reed(seed, heads=5, blades=46, tall=1.75):
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(blades):
+        a, d = rng.uniform(0, 2 * np.pi), .30 * np.sqrt(rng.random())
+        dry = rng.random() < .25
+        h.blade([d * np.cos(a), -.05, d * np.sin(a)], a + rng.normal(0, .7), tall * rng.uniform(.55, 1.0), rng.uniform(.012, .022), rng.uniform(.15, 1.0) * (1.6 if dry else 1),
+                STRAW if dry else GREEN, rng.uniform(.55, 1), 6)
+    for k in range(heads):
+        a, d, top = rng.uniform(0, 2 * np.pi), .22 * np.sqrt(rng.random()), tall * rng.uniform(.85, 1.12)
+        lean = rng.normal(0, .05, 2)
+        at = lambda t: np.array([d * np.cos(a) + lean[0] * t * top, t * top, d * np.sin(a) + lean[1] * t * top])
+        h.tube([at(0), at(.5), at(1)], [.005, .004, .0025], STRAW, .7, 4)
+        long = rng.uniform(.13, .19)
+        h.tube([at((top - .12 - long * u) / top) for u in (0, .12, .5, .88, 1)], [.004, .012, .0135, .012, .004], BROWN, rng.uniform(.8, 1.2), 7)
+    return h.done()
+
+
+def heather(seed, sprigs=85, blooming=.75):
+    """A cushion of thin sprigs, dark below, with small bells towards the tips."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(sprigs):
+        turn, out = k * 2.39996 + rng.normal(0, .3), np.sqrt((k + .5) / sprigs)
+        long, lean = rng.uniform(.24, .40) * (1.15 - .35 * out), out * rng.uniform(.7, 1.15)
+        way = np.array([np.cos(turn) * np.sin(lean), np.cos(lean), np.sin(turn) * np.sin(lean)])
+        foot = np.array([np.cos(turn), 0, np.sin(turn)]) * out * .14
+        bow = np.array([0, .06, 0])
+        at = lambda t: foot + way * long * t + bow * t * t * out
+        h.tube([at(0), at(.5), at(1)], [.004, .003, .0015], BROWN, .7, 3)
+        flowers = rng.random() < blooming
+        for t in np.linspace(.22, 1, 13):
+            for s in range(2):
+                a = rng.uniform(0, 2 * np.pi)
+                if flowers and t > rng.uniform(.45, .7):
+                    h.lump(at(t) + rng.normal(0, .006, 3), rng.uniform(.005, .0085), HEATHER, .55 + .6 * t)
+                else:
+                    h.leaf(at(t), a, rng.uniform(.2, .9), rng.uniform(.014, .026), .005, DEEP if t < .5 else GREEN, .5 + .5 * t)
+    return h.done()
+
+
+def dyer(seed, kind, stalks=7):
+    """The plants of the dyers: weld in tall yellow candles, woad as a blue cloud, madder in red heads."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(stalks):
+        a, d = k * 2.39996, .20 * np.sqrt((k + .5) / stalks)
+        tall, lean = rng.uniform(.42, .72), rng.normal(0, .10, 2) + [np.cos(a) * .12, np.sin(a) * .12]
+        at = lambda t: np.array([d * np.cos(a) + lean[0] * t * t * tall, t * tall, d * np.sin(a) + lean[1] * t * t * tall])
+        h.tube([at(t) for t in (0, .35, .7, 1)], [.0045, .004, .003, .002], GREEN, .7, 4)
+        for t in np.linspace(.05, .62, 9):
+            h.leaf(at(t), rng.uniform(0, 2 * np.pi), rng.uniform(.1, .7), rng.uniform(.07, .13) * (1.1 - t), .020, GREEN, .5 + .5 * t)
+        if kind == WELD:
+            for t in np.linspace(.55, 1, 34):
+                turn = rng.uniform(0, 2 * np.pi)
+                h.lump(at(t) + .012 * (1.25 - t) * 2 * np.array([np.cos(turn), 0, np.sin(turn)]), rng.uniform(.006, .010), WELD, .6 + .5 * t)
+        elif kind == WOAD:
+            for b in range(6):
+                turn, start = rng.uniform(0, 2 * np.pi), at(rng.uniform(.62, .92))
+                end = start + np.array([np.cos(turn) * .09, rng.uniform(.05, .13), np.sin(turn) * .09])
+                h.tube([start, end], [.002, .001], GREEN, .8, 3)
+                for f in range(8):
+                    h.lump(start + (end - start) * rng.uniform(.5, 1.1) + rng.normal(0, .010, 3), rng.uniform(.006, .011), WOAD, rng.uniform(.7, 1.3))
+        else:
+            for f in range(30):
+                turn, far = rng.uniform(0, 2 * np.pi), .034 * np.sqrt(rng.random())
+                h.lump(at(1) + [far * np.cos(turn), .012 - far * .35, far * np.sin(turn)], rng.uniform(.006, .010), MADDER, rng.uniform(.6, 1.2))
+    return h.done()
+
+
+def pool(seed, rings=5, round_=30):
+    """A pool of tar about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
+    rng = np.random.default_rng(seed)
+    a = np.arange(round_) * 2 * np.pi / round_
+    edge = 1 + sum(much * np.cos(k * a + rng.uniform(0, 6.3)) for k, much in ((2, .24), (3, .13), (5, .06)))
+    t = np.linspace(0, 1, rings + 1)[1:]
+    up = .030 - .075 * t ** 5
+    ring = np.stack([np.cos(a) * edge, np.zeros(round_), np.sin(a) * edge], 1)
+    p = np.concatenate([[[0, .03, 0]], *(ring * far + [0, high, 0] for far, high in zip(t, up))])
+    here, next_ = np.arange(round_), (np.arange(round_) + 1) % round_
+    tri = [np.stack([here * 0, 1 + next_, 1 + here], 1)]
+    for k in range(rings - 1):
+        one, two = 1 + k * round_, 1 + (k + 1) * round_
+        tri += [np.stack([one + here, one + next_, two + here], 1), np.stack([one + next_, two + next_, two + here], 1)]
+    n = trees.unit(np.concatenate([[[0, 1, 0]], *(ring * [1, 0, 1] * .30 * far ** 4 + [0, 1, 0] for far in t)]))
+    return {"Tar": dict(p=p, n=n, uv=p[:, [0, 2]], i=np.concatenate(tri), c=np.ones((len(p), 4)))}
+
+
+OWN = {
+    "reed_1": lambda: reed(3), "reed_2": lambda: reed(4, 2, 58, 1.45), "heather_1": lambda: heather(5), "heather_2": lambda: heather(6, 105, .5),
+    "weld": lambda: dyer(7, WELD), "woad": lambda: dyer(8, WOAD), "madder": lambda: dyer(9, MADDER),
+    "tar_1": lambda: pool(21), "tar_2": lambda: pool(22),
+}
+
+# The old trunk lies on three points of its own shape at this roll and this rise.
+LIES = (.714, .114)
+
+SMALL_ROCKS = [f"rock_moss_set_02_rock{k:02}" for k in range(7, 14)]
+# For each plant of FFGrowth.h its shapes. What isn't made here comes from a scan or from trees.py.
+SHAPES = {
+    "turf": ["turf_1", "turf_2", "turf_3"], "turf_high": ["turf_high_1", "turf_high_2"], "fern": [f"fern_02_{k}" for k in "abcd"],
+    "nettle": ["nettle_plant_tall_a", "nettle_plant_tall_b", "nettle_plant_medium_a"], "celandine": [f"celandine_01_{k}" for k in "abcde"],
+    "blossom": ["weld", "woad", "weld", "madder"], "heather": ["heather_1", "heather_2"], "reed": ["reed_1", "reed_2"], "shrub": ["shrub_02_a", "shrub_02_c", "shrub_02_d"],
+    "sapling": ["fir_2_far1"], "pebble": SMALL_ROCKS, "rock": SMALL_ROCKS, "crag": [f"rock_moss_set_01_rock{k:02}" for k in range(1, 7)],
+    "branches": [f"dry_branches_medium_01_{k}" for k in "abc"], "log": ["log"], "tar": ["tar_1", "tar_2"], "stump": ["tree_stump_01"],
+}
+
+
+def log(part):
+    """The fallen trunk as it comes to rest, so that it only has to follow the slope."""
+    p, n, uv, i = part
+    (roll, up), (long, rise) = ((np.cos(t), np.sin(t)) for t in LIES[:2])
+    # First along its length, about north; then it rolls about east; as patch.py lays it.
+    turn = np.array([[roll, -up, 0], [up, roll, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, long, -rise], [0, rise, long]])
+    p, n = p @ turn.T, n @ turn.T
+    low = np.sort(p[:, 1])[len(p) // 200]
+    return {"Scan": dict(p=p - [p[:, 0].mean(), low + .10, p[:, 2].mean()], n=n, uv=uv, i=i, c=np.ones((len(p), 4)))}
+
+
+def ledge(part, seed, high=.31):
+    """A rock pressed flat, with ore along its cracks: red at a corner says how much."""
+    p, n, uv, i = part
+    q = p * 2.1 + seed
+    # Thin sheets through the rock where two soft fields cross zero, wider in some places than in others.
+    near = np.minimum(abs(trees.wobble(q, seed)), abs(trees.wobble(q * 1.7, seed + 1)) * 1.3)
+    much = np.clip(1.5 - near / (.035 + .065 * np.clip(trees.wobble(p, seed + 2) + .5, 0, 1)), 0, 1)
+    p, n = p * [1.15, high / p[:, 1].max(), 1.15], unit(n * [1, 1.8, 1])
+    return {"Ore": dict(p=p, n=n, uv=uv, i=i, c=np.stack([much, np.ones(len(p)), np.ones(len(p)), np.ones(len(p))], 1))}
+
+
+def main(to, scanned):
+    """`scanned(name)` gives the parts of a scan. Returns {shape: (triangles, scan or None)}."""
+    made = {}
+    for k, (name, (scan, many, wide)) in enumerate(TURF.items()):
+        tufts = {part[len(scan) + 1:]: value for part, value in scanned(scan).items()}
+        made[name] = trees.write(turf(tufts, many, wide, 40 + k), to / f"{name}.glb"), scan
+    for name, make in OWN.items():
+        made[name] = trees.write(make(), to / f"{name}.glb"), None
+    made["log"] = trees.write(log(scanned("dead_tree_trunk_02")["dead_tree_trunk_02"]), to / "log.glb"), "dead_tree_trunk_02"
+    rocks = scanned("rock_moss_set_02")
+    for k, name in enumerate(("rock07", "rock12", "rock10"), 1):
+        made[f"ore_{k}"] = trees.write(ledge(rocks[f"rock_moss_set_02_{name}"], 50 + k), to / f"ore_{k}.glb"), "rock_moss_set_02"
+    return made
+
+
+if __name__ == "__main__":
+    import brook_files
+    folder = Path(sys.argv[1])
+    folder.mkdir(parents=True, exist_ok=True)
+    print(json.dumps(main(folder, brook_files.scanned)))

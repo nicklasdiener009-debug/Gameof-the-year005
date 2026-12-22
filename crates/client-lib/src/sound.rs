@@ -1,0 +1,278 @@
+//! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
+
+use crate::draw::{state, Drawing, SHAFT};
+use ff_api::{BuildKind, EntityId};
+use ff_client_core::{Client, Moving, NearMachine, Shape};
+use ff_drawing::wrapped;
+use ff_sound::{desk, Air, Book, Ear, Head, Machine, Place, Post, Room, Speaker, State, Volumes, Walker};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+// What is heard belongs to what is seen.
+const _: () = assert!(ff_drawing::TURNS == ff_sound::TURNS);
+
+/// Metres. A machine that stops is heard at 40 m.
+const NEAR: f64 = 48.0;
+/// The murmur of a factory comes from farther away.
+const FAR: f64 = 220.0;
+/// Seconds between two looks at what is near, and at everything else.
+const LOOKS: f64 = 0.1;
+const FAR_LOOKS: f64 = 1.0;
+/// Seconds in a simulation step.
+const TICK: f64 = 0.05;
+/// Metres between two places where the land is looked at.
+const AROUND: f32 = 9.0;
+/// More than this comes into sight, and isn't built just now.
+const BUILT_AT_ONCE: usize = 3;
+
+/// What only the engine knows.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Hears {
+    /// Since the last call.
+    pub seconds: f32,
+    /// The camera: metres, and radians clockwise from north.
+    pub head: Head,
+    /// 0 to 1 each.
+    pub wind: f32,
+    pub night: f32,
+    pub volumes: Volumes,
+}
+
+/// What stands there, as the ear was told.
+struct Known {
+    at: Place,
+    /// Told to the ear as a machine.
+    sounds: bool,
+}
+
+/// The surroundings, looked at once a second.
+#[derive(Default)]
+struct Land {
+    trees: f32,
+    water: Option<Place>,
+}
+
+pub struct Listening {
+    ear: Ear,
+    post: Post,
+    known: BTreeMap<EntityId, Known>,
+    /// Squares with belts that the ear knows.
+    belts: Vec<(i32, i32)>,
+    now: f64,
+    next: f64,
+    next_far: f64,
+    land: Land,
+    build: usize,
+    remove: usize,
+}
+
+impl Listening {
+    /// Makes all sounds, which takes about a second.
+    pub fn new() -> Result<(Self, Speaker), String> {
+        let book = Arc::new(Book::new()?);
+        let need = |name: &str| book.find(name).ok_or_else(|| format!("there is no sound {name}"));
+        let (build, remove) = (need("build")?, need("remove")?);
+        let (post, speaker) = desk(Arc::clone(&book));
+        let new = Self {
+            ear: Ear::new(book)?,
+            post,
+            known: BTreeMap::new(),
+            belts: vec![],
+            now: 0.0,
+            next: 0.0,
+            next_far: 0.0,
+            land: Land::default(),
+            build,
+            remove,
+        };
+        Ok((new, speaker))
+    }
+
+    /// A sound of the menus, or of something that happened at a place. `false`: there is no such sound.
+    pub fn play(&mut self, name: &str, at: Option<Place>, strength: f32) -> bool {
+        let sound = self.ear.book().find(name);
+        sound.inspect(|&s| self.ear.happen(s, at, strength)).is_some()
+    }
+
+    /// Once a picture, after the update and after [`Drawing::show`]. `built` and `gone`: what the
+    /// client told since the last call.
+    pub fn hear(
+        &mut self,
+        client: &Client,
+        drawing: Option<&Drawing>,
+        built: &[EntityId],
+        gone: &[EntityId],
+        now: &Hears,
+    ) {
+        let (tick, part) = client.moment();
+        // The clock of the picture, so that a hammer is heard when it is seen to land.
+        let clock = drawing.map_or(wrapped((tick as f64 + f64::from(part)) * TICK), |d| d.clock().into());
+        self.now += f64::from(now.seconds.clamp(0.0, 1.0));
+
+        for e in gone {
+            if let Some(old) = self.known.remove(e) {
+                self.ear.machine(e.0.into(), None);
+                if gone.len() <= BUILT_AT_ONCE {
+                    self.ear.happen(self.remove, Some(old.at), 1.0);
+                }
+            }
+        }
+        for &e in built {
+            let Some(at) = place(client, e) else { continue };
+            self.known.entry(e).or_insert(Known { at, sounds: false });
+            if built.len() <= BUILT_AT_ONCE && self.now > 1.0 {
+                self.ear.happen(self.build, Some(at), 1.0);
+            }
+        }
+
+        let far = self.now >= self.next_far;
+        if far || self.now >= self.next {
+            self.next = self.now + LOOKS;
+            let near = client.near(client.me().feet, if far { FAR } else { NEAR } * 1000.0);
+            near.machines.iter().for_each(|m| self.machine(client, drawing, m));
+            if far {
+                self.next_far = self.now + FAR_LOOKS;
+                self.belts(client, &near);
+                self.land = land(client, now.head.at);
+                let mut here: Vec<u32> = near.machines.iter().map(|m| m.entity).collect();
+                here.sort_unstable();
+                // What is out of sight stops to be heard, or it would run on for ever.
+                for (e, k) in self.known.iter_mut().filter(|(e, k)| k.sounds && here.binary_search(&e.0).is_err()) {
+                    self.ear.machine(e.0.into(), None);
+                    k.sounds = false;
+                }
+            }
+        }
+
+        self.ear.head(now.head);
+        let Land { trees, water } = self.land;
+        self.ear.air(Air { wind: now.wind, trees, night: now.night, room: Room::Open, water });
+        self.ear.walkers(&walkers(client), now.seconds);
+        self.ear.look(clock, self.post.played());
+        self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
+    }
+
+    fn machine(&mut self, client: &Client, drawing: Option<&Drawing>, m: &NearMachine) {
+        let entity = EntityId(m.entity);
+        let content = client.content();
+        let Some(Shape::Block { kind: BuildKind::Machine { id }, .. }) =
+            client.building().get(entity).map(|b| &b.shape)
+        else {
+            return;
+        };
+        let Some(is) = content.machine(*id) else { return };
+        let Some(kind) = self.ear.book().find_kind(&is.id) else { return };
+        let Some(at) = place(client, entity) else { return };
+        let state = match state(Some(is.kind), m) {
+            ff_drawing::State::Running => State::Running,
+            ff_drawing::State::Waiting => State::Waiting,
+            ff_drawing::State::Blocked => State::Blocked,
+            ff_drawing::State::NoPower => State::NoPower,
+        };
+        // Without a model it keeps a beat of its own.
+        let (phase, rate) = drawing.and_then(|d| d.cycle(entity)).map_or_else(
+            || ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32),
+            |c| (c.phase, c.rate),
+        );
+        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
+        self.known.insert(entity, Known { at, sounds: true });
+    }
+
+    fn belts(&mut self, client: &Client, near: &ff_client_core::Near) {
+        let mut squares: BTreeMap<(i32, i32), Vec<Place>> = BTreeMap::new();
+        for b in &near.belts {
+            let goods = &near.goods[b.first_good as usize..][..b.good_count as usize];
+            let moves = goods.is_empty() || goods.iter().any(|g| g.along_next > g.along);
+            let Some(Shape::Line { points, .. }) = client.building().get(EntityId(b.entity)).map(|l| &l.shape) else {
+                continue;
+            };
+            if !moves {
+                continue;
+            }
+            for w in points.windows(2) {
+                let (a, b) = (metres(&w[0]), metres(&w[1]));
+                let long = (0..3).map(|n| (b[n] - a[n]).powi(2)).sum::<f32>().sqrt();
+                for m in 0..long.ceil() as u32 {
+                    let share = (m as f32 + 0.5) / long.ceil();
+                    let at: Place = std::array::from_fn(|n| a[n] + (b[n] - a[n]) * share);
+                    let square = ((at[0] / 64.0).floor() as i32, (at[2] / 64.0).floor() as i32);
+                    squares.entry(square).or_default().push(at);
+                }
+            }
+        }
+        for old in std::mem::take(&mut self.belts) {
+            if !squares.contains_key(&old) {
+                self.ear.belts(old, []);
+            }
+        }
+        self.belts = squares.keys().copied().collect();
+        squares.into_iter().for_each(|(s, all)| self.ear.belts(s, all));
+    }
+}
+
+fn metres(p: &ff_base::Pos) -> Place {
+    [p.x, p.y, p.z].map(|mm| (f64::from(mm) / 1000.0) as f32)
+}
+
+/// The middle of something built.
+fn place(client: &Client, entity: EntityId) -> Option<Place> {
+    if let Some(b) = client.building().solid(entity) {
+        let (low, high) = (metres(&b.low), metres(&b.high));
+        return Some(std::array::from_fn(|n| (low[n] + high[n]) / 2.0));
+    }
+    match &client.building().get(entity)?.shape {
+        Shape::Block { pos, .. } => Some(metres(pos)),
+        Shape::Line { points, .. } => points.get(points.len() / 2).map(metres),
+    }
+}
+
+fn walkers(client: &Client) -> Vec<Walker> {
+    let me = client.me();
+    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool| {
+        let at = feet.map(|mm| (mm / 1000.0) as f32);
+        // The core doesn't tell armour or team yet. Until it does, all wear cloth, and nobody's
+        // steps turn the factory down, or it would swell with every step of the own team.
+        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend: true }
+    };
+    let others =
+        client.others().iter().map(|o| walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false));
+    std::iter::once(walker(0, me.feet, !me.on_ground, true)).chain(others).collect()
+}
+
+/// Its place in the list `grounds` of the sounds: the kinds of the land in their order, then
+/// gravel, wood and stone, which are built.
+fn ground(client: &Client, feet: [f64; 3]) -> usize {
+    const WATER: usize = 6;
+    const WOOD: usize = 13;
+    let [x, y, z] = feet.map(|mm| mm as i32);
+    let land = client.land().land();
+    let height = land.height(x, z);
+    if y > height + 60 {
+        WOOD
+    } else if land.water(x, z).is_some_and(|w| w > y + 30) {
+        WATER
+    } else {
+        land.ground(x, z) as usize
+    }
+}
+
+/// How much wood stands around, and the nearest water.
+fn land(client: &Client, head: Place) -> Land {
+    const FOREST: usize = 1;
+    let land = client.land().land();
+    let (mut trees, mut water, mut looked) = (0.0, None, 0.0);
+    for ring in 0..4 {
+        for n in 0..(ring * 8).max(1) {
+            let turn = n as f32 / (ring * 8).max(1) as f32 * std::f32::consts::TAU;
+            let away = ring as f32 * AROUND;
+            let at = [head[0] + away * turn.sin(), 0.0, head[2] + away * turn.cos()];
+            let (x, z) = ((at[0] * 1000.0) as i32, (at[2] * 1000.0) as i32);
+            looked += 1.0;
+            trees += f32::from(u8::from(land.ground(x, z) as usize == FOREST));
+            let level = land.water(x, z).filter(|&w| w > land.height(x, z));
+            // Rings go outwards, so the first is the nearest.
+            water = water.or(level.map(|w| [at[0], w as f32 / 1000.0, at[2]]));
+        }
+    }
+    Land { trees: (trees / looked * 2.0).min(1.0), water }
+}

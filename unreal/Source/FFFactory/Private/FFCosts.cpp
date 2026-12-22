@@ -101,6 +101,7 @@ bool AFFCosts::Read(const FString& Plan)
 	}
 	Settle = All->GetIntegerField(TEXT("settle"));
 	Measure = All->GetIntegerField(TEXT("measure"));
+	All->TryGetNumberField(TEXT("step"), Step);
 	for (const TSharedPtr<FJsonValue>& Value : All->GetArrayField(TEXT("views")))
 	{
 		const TSharedPtr<FJsonObject> One = Value->AsObject();
@@ -189,6 +190,9 @@ void AFFCosts::Tick(float DeltaTime)
 	{
 		Eyes->SetViewTarget(Camera);
 	}
+	// Walking past, and at the view's own place when the picture is taken: whoever walks sees what flickers and
+	// smears, and shadows kept from the picture before help less than when standing still.
+	Camera->SetActorLocation(Views[View].Eye + Camera->GetActorRightVector() * (Step * (Drawn - Settle - Measure)));
 	const double Now = FPlatformTime::Seconds();
 	const double Whole = Now - Last;
 	Last = Now;

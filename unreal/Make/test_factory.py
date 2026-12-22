@@ -4,19 +4,24 @@ The movement baked into the meshes is the same as in the models, and the code of
 compiles as HLSL. Unreal puts the code of a Custom node into a function with the inputs as arguments;
 `program` does the same. It needs `glslangValidator`; without it that part is left out.
 """
+import json
 import math
+import os
 import random
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
+from array import array
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent / "factory_parts"))
 import bake  # noqa: E402
 import nodes  # noqa: E402
+import standin  # noqa: E402
 import turn  # noqa: E402
 
 
@@ -28,9 +33,9 @@ def program(node):
     ins = [f"{kind} {name}" for name, kind in node["in"].items()]
     outs = [f"inout {kind} {name}" for name, kind in node["out"].items()]
     values = "".join(f"  {kind} {name} = 0;\n" for name, kind in node["out"].items())
-    call = ", ".join([f"({kind})X.x" for kind in node["in"].values()] + list(node["out"]))
+    call = ", ".join([f"All{kind}" if kind == "Texture2D" else f"({kind})X.x" for kind in node["in"].values()] + list(node["out"]))
     total = " + ".join(["Made.x"] + [f"{n}.x" if k != "float" else n for n, k in node["out"].items()])
-    return (f"{VIEW}float3 Node({', '.join(ins + outs)})\n{{\n{nodes.code(node)}\n}}\n"
+    return (f"{VIEW}Texture2D AllTexture2D;\nfloat3 Node({', '.join(ins + outs)})\n{{\n{nodes.code(node)}\n}}\n"
             f"float4 main(float4 X : TEXCOORD0) : SV_Target\n{{\n{values}  float3 Made = Node({call});\n"
             f"  return {total};\n}}\n")
 
@@ -91,6 +96,65 @@ class Baked(unittest.TestCase):
                     for got, want in zip((p + o for p, o in zip(moved, pivot)), true):
                         self.assertAlmostEqual(got, want, places=5)
 
+    def test_parts_follow_their_table_after_the_import(self):
+        dice, steps = random.Random(2), bake.Moves.STEPS
+
+        def random_turn():
+            q = [dice.gauss(0, 1) for _ in range(4)]
+            size = math.sqrt(sum(c * c for c in q))
+            return [c / size for c in q]
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.glb"
+            table = [[[dice.uniform(-7, 7) for _ in range(3)] + [dice.uniform(0.2, 1.5)] + random_turn()
+                      for _ in range(steps)] for _ in range(2)]
+            file.with_name("a_moves.json").write_text(json.dumps({"steps": steps, "rows": [{"key": "a", "turns": 3}, {"key": "b", "turns": 0.5}]}))
+            file.with_name("a_moves.bin").write_bytes(array("f", [v for row in table for step in row for v in step]).tobytes())
+            moves = bake.Moves()
+            # Another model came before.
+            moves.turns, moves.lines = [1.0] * 5, [b"\0" * (steps * 16)] * 5
+            shift = 0.25
+            first = moves.add(file, shift)
+            moves.write(Path(folder) / "moves.png")
+            # Nothing but the head, one block of data and the end; every line begins with its filter, 0.
+            data = zlib.decompress((Path(folder) / "moves.png").read_bytes()[41:-16])
+
+            def fetch(row, step):
+                """As in motion.hlsl."""
+                at = row * (steps * 16 + 1) + 1 + step * 16
+                eight = [data[i] * 256 + data[i + 1] - 32768 for i in range(at, at + 16, 2)]
+                turn = [v / 32767 for v in eight[4:]]
+                size = math.sqrt(sum(c * c for c in turn))
+                return [v / 4096 for v in eight[:3]], eight[3] / 4096, [c / size for c in turn]
+
+            for _ in range(50):
+                row, was, now = dice.randrange(2), dice.randrange(steps), dice.randrange(steps)
+                x, y, z, stretch, *q = table[row][was]
+                glb, corners = small_glb(file, {"motion": "table", "row": row, "phase": was / steps * 360}, (x, y, z))
+                glb.nodes[0]["rotation"] = q
+                (m,) = bake.bake(glb, glb.nodes[1], shift, first, moves.turns).values()
+                for i, corner in enumerate(corners):
+                    # In the model: stretched along its own up, turned, put in its place. It was written with `was`, unstretched.
+                    x, y, z, longer, *q = table[row][now]
+                    true = bake.rotate(q, (corner[0], corner[1] * longer, corner[2]))
+                    true = imported(bake.turned([c + o for c, o in zip(true, (x, y, z - shift))]))
+                    b, c, d = (m["uv"][n][i] for n in (4, 5, 6))
+                    self.assertEqual((int(b[1]), c[0], round(c[1] * steps) % steps, 1 / d[1]), (bake.TABLE, first + row, was, moves.turns[first + row]))
+                    at, _, by = fetch(int(c[0]), round(c[1] * steps) % steps)
+                    own = turned([p - o for p, o in zip(imported(m["at"][i]), at)], [-by[0], -by[1], -by[2], by[3]])
+                    at, longer, by = fetch(int(c[0]), now)
+                    moved = turned((own[0], own[1], own[2] * longer), by)
+                    for got, want in zip((p + o for p, o in zip(moved, at)), true):
+                        self.assertAlmostEqual(got, want, delta=0.002)
+
+    def test_the_clock_and_the_tables_agree(self):
+        here = Path(__file__).parents[2]
+        self.assertIn("pub const TURNS: f64 = 24.0;", (here / "crates/drawing/src/scene.rs").read_text("utf-8"))
+        text = nodes.code(nodes.NODES["motion"])
+        self.assertIn("float Turns = 24.0 * Cycle", text)
+        self.assertIn(f"* {bake.Moves.STEPS}.0;", text)
+        self.assertIn(f"- 32768.0) / {bake.Moves.FINE};", text)
+
     def test_north_and_east_and_up(self):
         self.assertEqual(imported(bake.turned((0, 0, -1))), (1, 0, 0))
         self.assertEqual(imported(bake.turned((1, 0, 0))), (0, 1, 0))
@@ -111,10 +175,115 @@ class Baked(unittest.TestCase):
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
 
+    def test_eight_far_pieces_are_one(self):
+        rust = (Path(__file__).parents[2] / "crates/drawing/src/scene.rs").read_text("utf-8")
+        self.assertIn(f"pub const LONG: u32 = {bake.LONG};", rust)
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(__file__).parents[2] / "content/data"
+            listed = bake.make([], folder, data)
+            same = json.loads((Path(folder) / "same.json").read_text("utf-8"))["models"]
+            known = (Path(folder) / "marks.txt").read_text("utf-8").split("\n")
+            laid = [name for name in {**listed, **same} if bake.LAID.match(name)]
+            self.assertIn("belt_1", laid)
+            for name in laid:
+                self.assertIn(f"model {name}_x{bake.LONG}", known)
+            long = bake.Glb(Path(folder) / "belt_1_x8_level0.glb")
+            one = bake.Glb(Path(folder) / "belt_1_level3.glb")
+            size = [[a for a in g.json["accessors"] if "min" in a] for g in (one, long)]
+            for a, b in zip(*size):
+                self.assertEqual(b["count"], a["count"] * bake.LONG)
+                # In the axes of the engine: along the belt, up, across.
+                self.assertAlmostEqual(b["min"][0], a["min"][0], places=5)
+                self.assertAlmostEqual(b["max"][0], a["max"][0] + bake.LONG - 1, places=5)
+                self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
+
+    def test_what_runs_with_a_belt_is_drawn_like_one(self):
+        kinds = {"belt": ("belt_1", "belt_2_x8", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
+                 "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
+        for kind, names in kinds.items():
+            self.assertEqual({bake.what_is(name) for name in names}, {kind})
+
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
             bake.motion({"motion": "wobble"}, (0, 0, 0, 1))
 
+
+
+class StandIns(unittest.TestCase):
+    """What has no finished model yet gets a plain piece."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = Path(__file__).parents[2] / "content/data"
+        cls.pieces, cls.same, cls.goods = standin.all_of(cls.data, {"hearth", "item_iron_ore"})
+
+    def test_nothing_that_can_be_built_is_invisible(self):
+        drawn = {*self.pieces, *self.same, "hearth"}
+        for folder in ("machines", "structures", "transports"):
+            for one in standin.read(self.data, folder):
+                if one["kind"] not in standin.MOVING or folder == "machines":
+                    self.assertIn(one["id"], drawn)
+        self.assertTrue(set(self.same.values()) | set(self.goods.values()) <= set(self.pieces))
+        self.assertEqual((self.goods["iron_bar"], "iron_ore" in self.goods, "water" in self.goods), ("item_any_bar", False, False))
+        self.assertNotIn("hearth", self.pieces)
+
+    def test_they_stay_inside_their_size(self):
+        for folder in ("machines", "structures"):
+            for one in standin.read(self.data, folder):
+                if one["id"] == "hearth":
+                    continue
+                east, up, north = (v / 100 for v in one["size_cm"])
+                for level in self.pieces[one["id"]][0]:
+                    for x, y, z in (v for m in level.values() for v in m["at"]):
+                        self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
+
+    def test_horses_and_carts_have_moving_parts(self):
+        movers = standin.movers(self.data)
+        self.assertEqual({"riding_horse", "cargo_rope", "cart"}, set(movers))
+        for name in movers:
+            for level in self.pieces[name][0]:
+                kinds = {int(uv[1]) for m in level.values() for uv in m["uv"][4]}
+                self.assertEqual(kinds, {0, bake.STRIDE} if name == "riding_horse" else {0, bake.ROLL, bake.COVER})
+                corners = [v for m in level.values() for v in m["at"]]
+                # The road is only checked for 1.4 m, and everything stands on the ground.
+                self.assertLessEqual(max(abs(v[2]) for v in corners), 0.7)
+                self.assertAlmostEqual(min(v[1] for v in corners), 0.0, delta=0.08)
+
+    def test_solids_are_closed_and_face_outwards(self):
+        p = standin.Piece()
+        p.box("oak", (0, 0, 0), (1, 2, 3))
+        p.rod("oak", (5, 0, 0), (5, 1, 0), 0.5, 24)
+        p.rod("oak", (0, 0, 9), (0, 0, 8), 0.5, 24)
+        p.rod("oak", (8, 0, 0), (9, 0, 0), 0.5, 24)
+        m = p.out["plain_oak"]
+        at, volume = m["at"], 0.0
+        for i in range(0, len(m["index"]), 3):
+            a, b, c = (at[k] for k in m["index"][i:i + 3])
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+        self.assertAlmostEqual(volume, 6 + 3 * 12 * 0.25 * math.sin(math.tau / 24), 6)
+
+    def test_the_world_has_their_surfaces(self):
+        sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
+        import unreal_style
+        used = {material.removeprefix("plain_") for levels, _ in self.pieces.values() for level in levels for material in level}
+        self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_stairs_that_rise_the_wrong_way_are_noticed(self):
+        for level in self.pieces["timber_stairs"][0]:
+            self.assertIsNone(standin.outside(self.data, "timber_stairs", level))
+            back = {name: {"at": [(-n, u, -e) for n, u, e in m["at"]]} for name, m in level.items()}
+            self.assertIsNotNone(standin.outside(self.data, "timber_stairs", back))
+
+    def test_far_levels_are_light(self):
+        for name, (levels, _) in self.pieces.items():
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+
+
+def given(engine):
+    """What was written into the list for the game."""
+    made = engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset.return_value
+    return {c.args[0]: c.args[1] for c in made.set_editor_property.call_args_list}
 
 
 class Script(unittest.TestCase):
@@ -129,6 +298,12 @@ class Script(unittest.TestCase):
         subsystem = engine.get_editor_subsystem.return_value
         subsystem.set_lod_from_static_mesh.side_effect = lambda mesh, level, *_: level
         subsystem.get_num_uv_channels.return_value = 7
+        files, disk = engine.EditorAssetLibrary, set()
+        # What is saved stands on the disk; an import that breaks off leaves nothing half done.
+        files.does_asset_exist.side_effect = lambda path: path in disk
+        files.delete_asset.side_effect = disk.discard
+        files.delete_directory.side_effect = lambda path: disk.clear() if path == "/Game/Made/Factory" else None
+        files.does_directory_exist.return_value = True
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source"
             source.mkdir()
@@ -140,21 +315,65 @@ class Script(unittest.TestCase):
                 head = dict(glb.json, scenes=[{"nodes": [1, 2, 3, 4]}])
                 head["nodes"] = [{"mesh": 0}] + [{"name": f"{name}_lod{n}", "children": [0]} for n in range(4)]
                 turn.write(source / f"{name}.glb", head, glb.bytes)
-            bake.make(source, Path(folder) / "models/factory")
+            bake.make([source], Path(folder) / "models/factory", Path(__file__).parents[2] / "content/data")
+            for end in ("colour", "orm"):
+                (Path(folder) / f"models/factory/stone_cut_{end}.png").touch()
+            (Path(folder) / "models/factory/layers.json").write_text('{"stone_cut": {"Wear": 0.2, "WearColour": [1, 1, 1]}}')
+            marks = (Path(folder) / "models/factory/marks.txt").read_text("utf-8")
+            listed = json.loads((Path(folder) / "models/factory/models.json").read_text("utf-8"))
+            levels = sum(len(each) for each in listed.values())
             slot = mock.MagicMock()
-            slot.get_editor_property.return_value = "oak"
-            files = engine.EditorAssetLibrary
-            files.duplicate_asset.return_value.get_editor_property.return_value = [slot]
+            slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
+            part = mock.MagicMock()
+            part.get_editor_property.return_value = [slot]
+            pictures = []
             with mock.patch.dict(sys.modules, unreal=engine):
                 import factory
+                get = factory.Assets.get
+
+                def remember(assets, path, *more):
+                    out = get(assets, path, *more)
+                    disk.add(f"{factory.TO}/{path}")
+                    return out
+
+                def again(**more):
+                    """Gives which meshes were made."""
+                    files.duplicate_asset.reset_mock()
+                    pictures.clear()
+                    with mock.patch.dict(os.environ, more):
+                        factory.make()
+                    return [c.args[1].rsplit("/", 1)[1] for c in files.duplicate_asset.call_args_list]
+
                 with (mock.patch.object(factory, "FROM", str(Path(folder) / "models/factory")),
-                      mock.patch.object(factory, "picture"),
-                      mock.patch.object(factory.common, "models", return_value={"a": mock.MagicMock()})):
-                    factory.make()
-        given = {c.args[0]: c.args[1] for c in engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset
-                 .return_value.set_editor_property.call_args_list}
-        self.assertEqual(len(given["models"]), 4)
-        self.assertEqual(list(given["goods"]), ["iron_ore"])
+                      mock.patch.object(factory, "MODELS", str(Path(folder) / "models")),
+                      mock.patch.object(factory.Assets, "get", remember),
+                      mock.patch.object(factory, "picture", side_effect=lambda file, *_: pictures.append(file)),
+                      mock.patch.object(factory.common, "models", return_value={"a": part})):
+                    plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
+                    first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    few = given(engine)
+                    self.assertEqual(len(few["models"]), marks.count("model "))
+                    self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
+                    # The rest, and what was made before stays.
+                    self.assertEqual(len(again()), len(listed) - len(first))
+                    all_of_it = given(engine)
+                    self.assertGreaterEqual(part.set_material.call_count, levels)
+                    self.assertEqual((again(), pictures), ([], []))
+                    # One model and one picture are new.
+                    (Path(folder) / "models/factory/hearth_level2.glb").write_bytes(b"another")
+                    (Path(folder) / "models/factory/stone_cut_orm.png").write_bytes(b"another")
+                    self.assertEqual(again(), ["hearth"])
+                    self.assertEqual([Path(p).name for p in pictures], ["stone_cut_orm.png"])
+                    # Somebody emptied the folder, or the script is another one.
+                    disk.discard("/Game/Made/Factory/Models/mill")
+                    self.assertEqual(again(), ["mill"])
+                    engine.SystemLibrary.get_engine_version.return_value = "newer"
+                    self.assertEqual(len(again()), len(listed) + 2)
+                    with self.assertRaises(RuntimeError):
+                        again(FF_ONLY="heart")
+        self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))
+        self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(all_of_it["goods"]))
 
 
 @unittest.skipUnless(TOOL, "glslangValidator is not installed")

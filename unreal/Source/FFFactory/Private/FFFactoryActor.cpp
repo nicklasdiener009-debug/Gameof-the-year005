@@ -30,6 +30,7 @@ constexpr int32 MovesWithin = 20000;
 constexpr int32 EffectsWithin = 25000;
 constexpr float LightsWithin = 6000.f;
 constexpr int32 RoomStep = 256;
+constexpr int32 MovedStep = 16;
 
 /** Metres east, up, north to centimetres north, east, up. */
 FVector Place(const float* At)
@@ -98,6 +99,10 @@ void AFFFactory::OnFrame(const FfFrame&)
 	{
 		Show(*Draw, Eye());
 	}
+	while (const char* Name = Link->Library().draw_missing(Link->Client()))
+	{
+		UE_LOG(LogFFFactory, Warning, TEXT("%s was built and has no model."), UTF8_TO_TCHAR(Name));
+	}
 #endif
 }
 
@@ -144,6 +149,7 @@ void AFFFactory::Show(const FfDraw& Draw, const FVector& From)
 		}
 	}
 	ShowGoods(Draw);
+	ShowMoved(Draw);
 	ShowLights(From, Draw.clock);
 }
 
@@ -281,9 +287,14 @@ void AFFFactory::ShowGoods(const FfDraw& Draw)
 		if (!View.Copies)
 		{
 			const TObjectPtr<UStaticMesh>* Found = Models->Goods.Find(ItemName(Pile.item));
-			UStaticMesh* Mesh = Found ? Found->Get() : (Models->Models.IsEmpty() ? nullptr : Models->Models[0].Get());
+			UStaticMesh* Mesh = Found ? Found->Get() : nullptr;
 			if (!Mesh)
 			{
+				if (!Unknown.Contains(Pile.item))
+				{
+					Unknown.Add(Pile.item);
+					UE_LOG(LogFFFactory, Warning, TEXT("%s lies on a belt and has no model."), *ItemName(Pile.item));
+				}
 				continue;
 			}
 			View.Copies = NewCopies(Mesh, FVector::ZeroVector, 1);
@@ -317,6 +328,74 @@ void AFFFactory::ShowGoods(const FfDraw& Draw)
 			View.Now[i] = View.Before[i] = NoCopy;
 		}
 		View.Used = Count;
+		View.Copies->BatchUpdateInstancesTransforms(0, View.Now, View.Before, false, true, false);
+	}
+}
+
+void AFFFactory::ShowMoved(const FfDraw& Draw)
+{
+	// A library made before there were horses gives a shorter list of lists.
+	if (Draw.size < sizeof(FfDraw))
+	{
+		return;
+	}
+	for (TPair<uint32, FFFMovedView>& Each : Moved)
+	{
+		Each.Value.Count = 0;
+	}
+	for (size_t i = 0; i < Draw.moved_count; ++i)
+	{
+		++Moved.FindOrAdd(Draw.moved[i].model).Count;
+	}
+	for (TPair<uint32, FFFMovedView>& Each : Moved)
+	{
+		FFFMovedView& View = Each.Value;
+		if (!View.Copies)
+		{
+			UStaticMesh* Mesh = Models->Models.IsValidIndex(Each.Key) ? Models->Models[Each.Key].Get() : nullptr;
+			if (!Mesh)
+			{
+				View.Count = 0;
+				continue;
+			}
+			View.Copies = NewCopies(Mesh, FVector::ZeroVector, 4);
+		}
+		if (View.Count > View.Now.Num())
+		{
+			const int32 Room = FMath::DivideAndRoundUp(View.Count * 3 / 2, MovedStep) * MovedStep;
+			View.Now.Init(NoCopy, Room);
+			View.Before.Init(NoCopy, Room);
+			View.Copies->ClearInstances();
+			View.Copies->AddInstances(View.Now, false, false, false);
+			View.Copies->SetHasPerInstancePrevTransforms(true);
+		}
+		// From here on it counts up again while the copies are filled in.
+		View.Count = 0;
+	}
+	for (size_t i = 0; i < Draw.moved_count; ++i)
+	{
+		const FfMoved& Is = Draw.moved[i];
+		FFFMovedView& View = Moved[Is.model];
+		if (View.Copies)
+		{
+			View.Now[View.Count] = FTransform(Facing(Is.turn, Is.rise), Place(Is.at));
+			View.Before[View.Count] = FTransform(Facing(Is.turn_before, Is.rise_before), Place(Is.before));
+			View.Copies->SetCustomData(View.Count, MakeArrayView(Is.data, 4), false);
+			++View.Count;
+		}
+	}
+	for (TPair<uint32, FFFMovedView>& Each : Moved)
+	{
+		FFFMovedView& View = Each.Value;
+		if (!View.Copies || (View.Count == 0 && View.Used == 0))
+		{
+			continue;
+		}
+		for (int32 i = View.Count; i < View.Used; ++i)
+		{
+			View.Now[i] = View.Before[i] = NoCopy;
+		}
+		View.Used = View.Count;
 		View.Copies->BatchUpdateInstancesTransforms(0, View.Now, View.Before, false, true, false);
 	}
 }

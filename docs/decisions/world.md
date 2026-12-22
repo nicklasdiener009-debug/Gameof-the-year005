@@ -20,6 +20,20 @@
 
 **2026-12-21, hills break into crags, and footpaths lead through them.** Roads and brooks keep their gentle ground. `build_map.py` cuts a path to every camp and place that would be out of reach. Eight on the coast stay out of reach on foot, and the town is on an island.
 
+**2026-12-22, one rule for all land instead of places dressed by hand.** The piece by the brook showed the level of detail; dressing 67 square kilometres like it by hand is out of the question. So cover and plants follow from the map alone (`FFCover.h`, `FFGrowth.h`). They are plain C++: the game runs them, the tests run them, and the test pictures run them, so a picture made without Unreal shows what the game will place. Other way: Unreal's own tools for scattering plants; they can't be tested or seen without the engine.
+
+**2026-12-22, three bands of plants.** 1 in 7 is seen up to 125 m, half up to 62 m, all up to 30 m. Each band has squares of its own size, so walking changes few of them. Turf comes in pieces of some twenty tufts: 8,000 to 24,000 copies stand around a player instead of 130,000.
+
+**2026-12-22, a tree differs by its shape, not only by its size.** Five oaks (one low and broad, one that lost half its crown), three firs, two birches with a skin of their own, two dead oaks. `trees.py` grows each from one line of numbers. Pools of tar are a plant like any other in `FFGrowth.h`: they lie only where the marsh is nearly level, and the ground itself draws their shore. In the tar marsh half of the trees that shed their leaves are dead; that is in the map, because they stop a body.
+
+**2026-12-22, ore is seen on the ground, not on a sign.** Around each ore place the soil is bare and has the colour of its ore, and flat ledges show it in their cracks (`FFOre.h`, one line for each of the 17 ores). They stay below the knee, because the simulation knows no body there and a mine is built on top. A test fails when a new ore has no look.
+
+**2026-12-22, six layers of ground with two pictures each.** Colour with its hollows darkened, and relief with height. Four layers with four pictures cost more and had no rock and no snow.
+
+**2026-12-22, the bed of a brook follows the water as it is drawn.** Water has a level every 8 m; where a brook fell steeply its bed came out of the water between two levels.
+
+**2026-12-22, the great wood is great.** Its trees are 1.6 times as tall and half as many, or no light reaches the ground.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

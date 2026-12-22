@@ -38,6 +38,21 @@ struct FFFPileView
 	int32 Used = 0;
 };
 
+/** All horses or carts of one model, in the same way. */
+USTRUCT()
+struct FFFMovedView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Copies;
+
+	TArray<FTransform> Now;
+	TArray<FTransform> Before;
+	int32 Used = 0;
+	int32 Count = 0;
+};
+
 /**
  * Draws a factory from the lists of the client core. It decides nothing: which model stands where,
  * what moves and how is all in FfDraw. Machines and belts cost nothing here until they change,
@@ -70,6 +85,7 @@ private:
 	FString ItemName(uint32 Item) const;
 	void ShowBatch(const FfBatch& Batch, const FfRow* Rows);
 	void ShowGoods(const FfDraw& Draw);
+	void ShowMoved(const FfDraw& Draw);
 	void ShowLights(const FVector& From, float Clock);
 	void SetClock(float Clock);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
@@ -85,8 +101,15 @@ private:
 	UPROPERTY()
 	TMap<uint32, FFFPileView> Piles;
 
+	/** By model. */
+	UPROPERTY()
+	TMap<uint32, FFFMovedView> Moved;
+
 	UPROPERTY()
 	TArray<TObjectPtr<UPointLightComponent>> Lights;
+
+	/** Items that were looked for and have no model, each told once. */
+	TSet<uint32> Unknown;
 
 	/** Every fire that burns, by its square. */
 	TMap<FIntPoint, TArray<FVector>> Burning;

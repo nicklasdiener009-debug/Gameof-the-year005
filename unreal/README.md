@@ -1,12 +1,14 @@
 # The game in Unreal
 
-Unreal 5.9. It draws the world and takes input; every rule is in the Rust library (`crates/client-core`).
+Unreal 5.9. It draws the world and takes input; every rule is in the Rust library (`crates/client-lib`).
 **State: written as text, not compiled yet.**
 
     python3 unreal/make.py            # models, library, compile, assets
     python3 unreal/make.py play
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
-    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land
+    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,
+                                                # --script=unreal/Data/factory.json for a running factory that stands there from the beginning
+    python3 unreal/make.py duel --out=FOLDER    # two fighters fight the recorded duel (Data/duel.txt); needs the pack `fighters`
 
 `make.py` says what each step does. Tests without Unreal: `python3 -m unittest -q test_make` in `unreal/Make`.
 
@@ -29,6 +31,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 | `FFFactory` | Machines, belts and goods |
 | `FFWorld`, `FFWorldEditor` | Land, trees, water |
 | `FFMenus` | Screens and the display during play |
+| `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
 | `FFCombat` | Fighting |
 | `FFTests` | Tests named `FactoryFighter.*` |
 
@@ -41,10 +44,11 @@ Our models have x east, y up, z south. `Make/turn.py` turns them before Unreal r
 ## Machines, belts and goods
 
 `crates/drawing` works out where everything is; the client core hands its lists to `FFFactory` (`crates/drawing/include/ff_draw.h`),
-which copies them into instanced meshes, one per model and square of land of 64 m. Machines and belts are moved by their
+which copies them into instanced meshes, one per model and square of land of 64 m. Models named `<id>_2`, `<id>_3` are other looks of a building piece, and the place decides which one is shown. Machines and belts are moved by their
 material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, so they cost the processor nothing until they change.
 
 - Models: a folder with the finished `.glb` files, named by `FF_MODELS` or in `assets/packs/models`, before `make.py models`.
+- The import keeps what hasn't changed. `FF_ONLY=hearth,belt_*,plank` makes only those new; what was never made is then not drawn, and is named in the log.
 - `-FFFactorySample` shows a made-up line of hearths south of the yard, without the client core; `-FFFactorySample=40000` so many of them, to measure.
 - `stat FFFactory` on the console shows what it costs.
 - Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.

@@ -13,6 +13,7 @@ import turn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "factory_parts"))
 import bake  # noqa: E402
+import fighter_files  # noqa: E402
 
 UNREAL = Path(__file__).resolve().parents[1]
 MADE = UNREAL / "Data/Made"
@@ -44,16 +45,36 @@ def yard_plan(places, plan):
 
 def factory():
     """Machines, belts and goods. The finished models are too large for the repository: they are in
-    the pack `models`, or in the folder that FF_MODELS names."""
-    source = Path(os.environ.get("FF_MODELS") or UNREAL.parent / "assets/packs/models")
+    the pack `models`, or in the folders that FF_MODELS names, with a `:` between them (`;` on Windows);
+    the later goes before the earlier. Whatever has none gets a plain piece. A surface that a model names
+    may bring its pictures NAME_colour.png, _normal, _orm and _glow, and `layers.json` its numbers for
+    Make/layers.py: {"oak": {"Wear": 0.5}}."""
+    named = os.environ.get("FF_MODELS")
+    sources = [Path(p) for p in named.split(os.pathsep)] if named else [UNREAL.parent / "assets/packs/models"]
     target = MODELS / "factory"
     shutil.rmtree(target, ignore_errors=True)
-    if not list(source.glob("*.glb")):
-        print(f"no machines, belts and goods: no models in {source}")
-        return
-    bake.make(source, target)
-    for picture in source.glob("kit_*.png"):
-        shutil.copyfile(picture, target / picture.name)
+    if not any(list(source.glob("*.glb")) for source in sources):
+        print("no finished machines, belts and goods: only plain pieces")
+    listed = bake.make(sources, target, UNREAL.parent / "content/data")
+    used = {material for levels in listed.values() for level in levels.values() for material in level["materials"]}
+    layers = {}
+    for source in sources:
+        for material in used:
+            for end in ("colour", "normal", "orm", "glow"):
+                if (source / f"{material}_{end}.png").exists():
+                    shutil.copyfile(source / f"{material}_{end}.png", target / f"{material}_{end}.png")
+        if (source / "layers.json").exists():
+            layers.update(json.loads((source / "layers.json").read_text("utf-8")))
+    (target / "layers.json").write_text(json.dumps({k: v for k, v in layers.items() if k in used}, indent=1), "utf-8")
+
+
+def fighters():
+    """The suits of armour and the sword are in the pack `fighters`, or in the folder that FF_FIGHTERS names."""
+    source = Path(os.environ.get("FF_FIGHTERS") or UNREAL.parent / "assets/packs/fighters")
+    if source.exists():
+        fighter_files.make(source, MODELS / "fighters")
+    else:
+        print(f"no fighters: no models in {source}")
 
 
 def world():
@@ -69,4 +90,5 @@ def world():
 if __name__ == "__main__":
     yard()
     factory()
+    fighters()
     world()

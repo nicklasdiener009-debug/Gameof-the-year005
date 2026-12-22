@@ -48,6 +48,20 @@ typedef struct FfPile {
     uint32_t first, count; /* in FfDraw.goods */
 } FfPile;
 
+/* One horse or cart. They come for every picture, the nearest first. `data`:
+ * - phase and turns per second, of the wheels or of a horse's strides;
+ * - a horse: its pace (0 stands, 1 walks, 2 gallops), and how far it has lain down, 0 to 1;
+ * - a cart: 1 with a cloth over a load that we may not see, and 0. */
+typedef struct FfMoved {
+    uint32_t entity; /* a cart and its horse have the same */
+    uint32_t model;
+    float at[3];
+    float turn, rise;
+    float before[3]; /* in the picture before this one */
+    float turn_before, rise_before;
+    float data[4];
+} FfMoved;
+
 typedef struct FfDraw {
     uint32_t size;
     float clock; /* seconds, starts again at 0 after 4096 */
@@ -59,6 +73,8 @@ typedef struct FfDraw {
     size_t pile_count;
     const FfGood *goods;
     size_t good_count;
+    const FfMoved *moved; /* only if `size` says that it is there */
+    size_t moved_count;
 } FfDraw;
 
 #endif

@@ -40,6 +40,28 @@ class CheckContent(unittest.TestCase):
                               for f in ("in", "out")]
         self.assertEqual(self.problems_after("machines/basics.json", change), "")
 
+    def test_the_shared_mistakes_are_refused(self):
+        """mistakes.json: the loader of the game has to refuse every one of them, too (crates/content)."""
+        for m in json.loads((EXAMPLE.parent / "mistakes.json").read_text("utf-8")):
+            with self.subTest(m["mistake"]), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "content"
+                shutil.copytree(EXAMPLE, root)
+                before = (root / m["file"]).read_text("utf-8")
+                if "text" in m:
+                    after = before.replace(m["text"], m["by"], 1)
+                else:
+                    entries = place = json.loads(before)
+                    for step in m["at"][:-1]:
+                        place = place[step]
+                    if "to" in m:
+                        place[m["at"][-1]] = m["to"]
+                    else:
+                        del place[m["at"][-1]]
+                    after = json.dumps(entries)
+                self.assertNotEqual(before, after)
+                (root / m["file"]).write_text(after, "utf-8")
+                self.assertIn(m["names"], " | ".join(check(root)[1]))
+
     def test_mistakes_are_named(self):
         cases = [
             ("recipes/basics.json", lambda d: d[0].update(duration_ms=6010), "multiple of 50"),

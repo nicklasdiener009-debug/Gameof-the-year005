@@ -1,0 +1,505 @@
+"""Plain pieces for whatever can be built and has no finished model yet, so
+that nothing in the running game is invisible. Every size and opening comes from content/data. A
+finished model with the same id takes the place of its piece here without any other change.
+
+A machine is a workshop: stone foot, oak frame with plaster between, a roof, and a dark doorway at
+each opening, through which the goods go in and come out. What is much higher than wide stands on
+four legs above a small workshop, and a gate is a gate. Nothing here moves. Places are metres,
+east, up, north from the middle of the floor, as in the content.
+"""
+import json
+import math
+
+# Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
+WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
+        "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
+        "iron": 0.9, "bronze": 0.9, "plaster": 2.4, "leather": 0.8, "straw": 0.5, "white_cloth": 0.5}
+ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
+# Two piers with a way through.
+GATES = ("raid_gate", "portal")
+# Horses and carts, which crates/drawing/src/moving.rs moves about.
+MOVERS = ("cart", "hand_cart", "mount")
+# Nothing draws these yet.
+MOVING = ("rail", "boat")
+WHEEL = 0.55
+FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
+# What lies on belts, by the category of an item.
+LIES_AS = {"ore": "lump", "by_product": "lump", "crop": "sack", "material": "box", "alchemy": "sack", "treatment": "sack",
+           "metal": "bar", "wood": "log", "textile": "roll", "barrel": "barrel"}
+
+
+class Piece:
+    """Corners and triangles per material, in the form that bake.write takes."""
+
+    def __init__(self):
+        self.out = {}
+        self.moves = ((0.0, 0.0),) * 4
+
+    def part(self, kind=0, at=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 0.0), turns=0.0, phase=0.0):
+        """What comes after this moves so, around `at`; without anything it stands still. See bake.py."""
+        (e, u, n), (x, y, z) = at, axis
+        self.moves = ((n, e), (u, kind + phase), (z, x), (y, turns))
+
+    def face(self, material, corners, shade=1.0):
+        """A flat face; its corners go round against the clock, seen from outside."""
+        # The other name keeps them apart from scanned pictures that a finished model brings along.
+        m = self.out.setdefault("plain_" + material, {"at": [], "normal": [], "tangent": [], "colour": [], "index": [],
+                                           "uv": [[] for _ in range(7)]})
+        # From east, up, north to the axes of the file, see bake.turned.
+        p = [(n, u, e) for e, u, n in corners]
+        a, b = ([p[i][k] - p[0][k] for k in range(3)] for i in (1, 2))
+        normal = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        size = math.hypot(*normal)
+        normal = tuple(v / size for v in normal)
+        # The picture lies level on walls. On floors it runs north.
+        flat = math.hypot(normal[0], normal[2])
+        along = (normal[2] / flat, 0.0, -normal[0] / flat) if flat > 0.1 else (1.0, 0.0, 0.0)
+        across = (normal[1] * along[2] - normal[2] * along[1], normal[2] * along[0] - normal[0] * along[2],
+                  normal[0] * along[1] - normal[1] * along[0])
+        first, wide = len(m["at"]), WIDE[material]
+        for c in p:
+            m["at"].append(c)
+            m["normal"].append(normal)
+            m["tangent"].append((*along, 1.0))
+            m["colour"].append((shade, shade, shade, 1.0))
+            here = [sum(x * y for x, y in zip(c, way)) / wide for way in (along, across)]
+            for i, uv in enumerate(m["uv"]):
+                uv.append((here[0], -here[1]) if i == 0 else self.moves[i - 3] if i > 2 else (0.0, 0.0))
+        for i in range(1, len(p) - 1):
+            m["index"] += [first, first + i, first + i + 1]
+
+    def solid(self, material, low, high, shade=1.0, ends=True):
+        """Between two rings with the same number of corners, going round against the clock seen from above."""
+        count = len(low)
+        for i in range(count):
+            j = (i + 1) % count
+            self.face(material, [low[i], low[j], high[j], high[i]], shade)
+        if ends:
+            self.face(material, high, shade)
+            self.face(material, low[::-1], shade)
+
+    def box(self, material, low, high, shade=1.0):
+        (a, b, c), (d, e, f) = low, high
+        self.solid(material, *([(a, u, c), (d, u, c), (d, u, f), (a, u, f)] for u in (b, e)), shade)
+
+    def rod(self, material, start, end, radius, sides=8, shade=1.0):
+        """Round, along east, up or north."""
+        way = next(k for k in range(3) if abs(end[k] - start[k]) > 1e-6)
+        # Two directions across, so that the ring goes round against the clock seen from its end.
+        one, other = [(2, 1), (0, 2), (1, 0)][way]
+        if end[way] < start[way]:
+            start, end = end, start
+
+        def ring(at):
+            out = []
+            for i in range(sides):
+                p, turn = list(at), math.tau * i / sides
+                p[one] += radius * math.cos(turn)
+                p[other] += radius * math.sin(turn)
+                out.append(tuple(p))
+            return out
+        self.solid(material, ring(start), ring(end), shade)
+
+
+def metres(cm):
+    return [v / 100.0 for v in cm]
+
+
+def shade_of(number):
+    """No two boards are quite alike."""
+    return 0.86 + 0.14 * ((number * 37 % 11) / 10.0)
+
+
+def spread(low, high, apart):
+    """Places from one end to the other, not further apart than that."""
+    count = max(1, math.ceil((high - low) / apart - 1e-6))
+    return [low + (high - low) * i / count for i in range(count + 1)]
+
+
+def workshop(size, ports, kind, level):
+    """`level` 0 is the finest, 3 only a body with a roof."""
+    p, (w, h, d) = Piece(), size
+    x, z = w / 2 - 0.35, d / 2 - 0.35
+    foot, eaves = min(0.4, h * 0.1), h * 0.62
+    p.box("stone", (-x - 0.1, 0.0, -z - 0.1), (x + 0.1, foot, z + 0.1))
+    p.box("plaster", (-x + 0.12, foot, -z + 0.12), (x - 0.12, eaves, z - 0.12))
+    roof(p, ROOFS.get(kind, "slate"), x + 0.3, z + 0.3, eaves, h, level)
+    if level < 3:
+        thick = 0.13
+        for at in spread(-x + thick, x - thick, max(3.0, w / 8) if level < 2 else 99.0):
+            for side in (-z + thick, z - thick):
+                p.box("dark_oak", (at - thick, foot, side - thick), (at + thick, eaves, side + thick))
+        for at in spread(-z + thick, z - thick, max(3.0, d / 8) if level < 2 else 99.0)[1:-1]:
+            for side in (-x + thick, x - thick):
+                p.box("dark_oak", (side - thick, foot, at - thick), (side + thick, eaves, at + thick))
+    if level < 2:
+        for up in (foot, eaves - 0.24, *([(foot + eaves) / 2 + 0.6] if eaves > 3.5 else [])):
+            for side in (-1, 1):
+                a, b = sorted((side * (z - 0.03), side * (z - 0.22)))
+                p.box("oak", (-x + 0.27, up, a), (x - 0.27, up + 0.22, b))
+                a, b = sorted((side * (x - 0.03), side * (x - 0.22)))
+                p.box("oak", (a, up, -z + 0.27), (b, up + 0.22, z - 0.27))
+    for port in ports:
+        opening(p, port, level)
+    return p
+
+
+def tower(size, ports, kind, level):
+    """A workshop as high as its openings need, and above it a cabin on four leaning legs."""
+    w, h, d = size
+    low = min(h * 0.45, 7.0)
+    p = workshop((w, low, d), ports, kind, level)
+    deck, thick = h * 0.74, 0.22 if level < 3 else 0.3
+    x, z = w / 2 - 0.7, d / 2 - 0.7
+
+    def corners(up):
+        """The middle of the four legs at this height; they lean inwards."""
+        part = 1.0 - 0.4 * up / deck
+        return [(i * x * part, up, k * z * part) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+    def ring(at, half):
+        return [(at[0] + i * half, at[1], at[2] + k * half) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    start = low * 0.5
+    for a, b in zip(corners(start), corners(deck)):
+        p.solid("dark_oak", ring(a, thick), ring(b, thick), ends=False)
+    if level < 2:
+        for up in (low + (deck - low) * k / 3 for k in (1, 2)):
+            (a, _, c), _, (e, _, f), _ = corners(up)
+            for side in (c, f):
+                p.box("oak", (a, up, side - 0.1), (e, up + 0.24, side + 0.1))
+            for side in (a, e):
+                p.box("oak", (side - 0.1, up + 0.26, c), (side + 0.1, up + 0.5, f))
+    (a, _, c), _, (e, _, f), _ = corners(deck)
+    if level < 3:
+        p.box("oak", (a - 0.6, deck, c - 0.6), (e + 0.6, deck + 0.2, f + 0.6))
+    p.box("plaster", (a, deck + (0.2 if level < 3 else 0.0), c), (e, h * 0.88, f))
+    roof(p, ROOFS.get(kind, "slate"), e + 0.5, f + 0.5, h * 0.88, h, level)
+    return p
+
+
+def gate(size, ports, level):
+    """Two stone piers and a lintel; an iron band around each."""
+    p, (w, h, d) = Piece(), size
+    thick, top = w * 0.2, h * 0.78
+    for i, side in enumerate((-1, 1)):
+        a, b = sorted((side * (w / 2 - 0.1), side * (w / 2 - thick)))
+        p.box("stone", (a, 0.0, -d / 2 + 0.1), (b, top, d / 2 - 0.1), shade_of(i))
+        for up in (top * 0.3, top * 0.7) if level < 2 else ():
+            p.box("iron", (a - 0.05, up, -d / 2 + 0.05), (b + 0.05, up + 0.25, d / 2 - 0.05))
+    p.box("stone", (-w / 2 + 0.1, top, -d / 2 + 0.1), (w / 2 - 0.1, h * 0.92, d / 2 - 0.1), shade_of(3))
+    p.box("dark_oak", (-w / 2, h * 0.92, -d / 2), (w / 2, h, d / 2))
+    for port in ports:
+        opening(p, port, level)
+    return p
+
+
+def machine(one, level):
+    size, ports = metres(one["size_cm"]), one["ports"]
+    w, h, d = size
+    if one["id"] in GATES:
+        return gate(size, ports, level)
+    if h <= 4.0:
+        return coffer(size, ports, level)
+    # A workshop on the ground takes at least 5 m up to the top of its openings.
+    if h > 1.4 * max(w, d) and h > 12.0:
+        return tower(size, ports, one["kind"], level)
+    return workshop(size, ports, one["kind"], level)
+
+
+def roof(p, material, x, z, eaves, top, level):
+    """Four slopes with a ridge along the longer side."""
+    ridge = max(x, z) - min(x, z) * 0.75
+    ends = ((0.0, ridge), (ridge, 0.0))[x >= z]
+    board = 0.14 if level < 2 else 0.0
+    if board:
+        p.box("dark_oak", (-x, eaves, -z), (x, eaves + board, z))
+    up = eaves + board
+    a, b, c, d = (-x, up, -z), (x, up, -z), (x, up, z), (-x, up, z)
+    if x >= z:
+        west, east = (-ends[0], top, 0.0), (ends[0], top, 0.0)
+        faces = [[a, b, east, west], [b, c, east], [c, d, west, east], [d, a, west]]
+    else:
+        south, north = (0.0, top, -ends[1]), (0.0, top, ends[1])
+        faces = [[a, b, south], [b, c, north, south], [c, d, north], [d, a, south, north]]
+    for face in faces:
+        p.face(material, face)
+    p.face("dark_oak", [d, c, b, a])
+
+
+def opening(p, port, level, porch=True):
+    """A doorway with a dark inside where a belt arrives, an iron collar for a shaft or a pipe."""
+    x, y, z = metres(port["pos_cm"])
+    out_x, out_z = FACING[port["facing"]]
+
+    def box(material, across, up, depth):
+        """`across` and `up` from the opening, `depth` inwards from its outer edge."""
+        a = [(x - out_x * f + out_z * s, z - out_z * f - out_x * s) for f, s in zip(depth, across)]
+        (e0, e1), (n0, n1) = (sorted(v) for v in zip(*a))
+        p.box(material, (e0, y + up[0], n0), (e1, y + up[1], n1))
+    if port["kind"] != "belt":
+        if level < 3:
+            radius = 0.28 if port["kind"] == "shaft" else 0.38
+            p.rod("iron" if port["kind"] == "shaft" else "bronze", (x, y, z), (x - out_x * 0.6, y, z - out_z * 0.6), radius, 8 if level < 2 else 4)
+        return
+    if not porch:
+        box("black_wood", (-0.55, 0.55), (-0.15, 0.6), (0.11, 0.3))
+        if level < 3:
+            box("dark_oak", (-0.65, 0.65), (0.6, 0.72), (0.06, 0.3))
+        return
+    box("black_wood", (-0.62, 0.62), (-0.2, 0.85), (0.2, 0.7))
+    if level < 3:
+        for side in (-1, 1):
+            box("oak", sorted((side * 0.6, side * 0.8)), (-y, 0.85), (0.1, 0.6))
+        box("oak", (-0.95, 0.95), (0.85, 1.07), (0.04, 0.66))
+        box("oak", (-0.62, 0.62), (-0.42, -0.16), (0.06, 0.6))
+
+
+def coffer(size, ports, level):
+    """A bound box, for what is not higher than a person can reach."""
+    p, (w, h, d) = Piece(), size
+    x, z = w / 2 - 0.15, d / 2 - 0.15
+    p.box("oak", (-x, 0.1, -z), (x, h - 0.15, z))
+    if level < 3:
+        p.box("dark_oak", (-x - 0.06, h - 0.15, -z - 0.06), (x + 0.06, h, z + 0.06))
+        p.box("dark_oak", (-x - 0.06, 0.0, -z - 0.06), (x + 0.06, 0.16, z + 0.06))
+        for at in spread(-x + 0.25, x - 0.25, 1.2) if level < 2 else ():
+            p.box("iron", (at - 0.05, 0.16, -z - 0.03), (at + 0.05, h - 0.15, z + 0.03))
+    for port in ports:
+        opening(p, port, level, False)
+    return p
+
+
+def structure(one, level):
+    """Exactly what stops a body: its boxes, or the whole of it."""
+    p, (w, h, d) = Piece(), metres(one["size_cm"])
+    if one["kind"] == "alarm" and h > 4.0:
+        return tower((w, h, d), (), None, level)
+    if one["kind"] == "alarm":
+        for side in (-1, 1):
+            a, b = sorted((side * w / 2, side * (w / 2 - 0.1)))
+            p.box("oak", (a, 0.0, -0.05), (b, h, 0.05))
+        p.box("iron", (-w / 2 + 0.1, h * 0.6, -0.01), (w / 2 - 0.1, h * 0.6 + 0.02, 0.01))
+        return p
+    stony = one["id"].startswith(("stone", "brick", "bound", "bastion", "gravel"))
+    body, frame = ("brick" if one["id"].startswith("brick") else "stone", "stone") if stony else ("oak", "dark_oak")
+    boxes = [(metres(b["from"]), metres(b["to"])) for b in one.get("boxes_cm", ())]
+    if boxes:
+        if level == 3 and len(boxes) > 8:  # far away two steps are one, as high as the lower of them
+            boxes = [(tuple(map(min, a[0], b[0])), (max(a[1][0], b[1][0]), min(a[1][1], b[1][1]), max(a[1][2], b[1][2])))
+                     for a, b in zip(boxes[::2], boxes[1::2] + boxes[-1:])]
+        for i, (low, high) in enumerate(boxes):
+            p.box(body, low, high, shade_of(i))
+    elif level > 1 or stony or one["kind"] not in ("floor", "wall"):
+        p.box(body, (-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))
+    elif one["kind"] == "floor":
+        places = spread(-w / 2, w / 2, 0.29)
+        for i, (a, b) in enumerate(zip(places, places[1:])):
+            p.box(body, (a + 0.004, 0.0, -d / 2), (b - 0.004, h, d / 2), shade_of(i))
+    else:
+        places = spread(-w / 2, w / 2, 0.29)
+        for i, (a, b) in enumerate(zip(places, places[1:])):
+            p.box(body, (a + 0.004, 0.0, -d / 2 + 0.05), (b - 0.004, h, d / 2 - 0.05), shade_of(i))
+        for up in (0.15, h / 2 - 0.1, h - 0.35):
+            p.box(frame, (-w / 2, up, -d / 2), (w / 2, up + 0.2, d / 2))
+    return p
+
+
+def line(kind, level):
+    """One metre of it, along north from 0 to 1."""
+    p = Piece()
+    if kind in ("belt", "lift"):
+        p.box("leather", (-0.36, -0.06, 0.0), (0.36, 0.0, 1.0))
+        for side in (-1, 1):
+            a, b = sorted((side * 0.36, side * 0.48))
+            p.box("oak", (a, -0.22, 0.0), (b, 0.09, 1.0))
+    else:
+        p.rod("iron" if kind == "shaft" else "bronze", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09 if kind == "shaft" else 0.2,
+              (12, 8, 6, 4)[level])
+    return p
+
+
+def good(shape, level):
+    p, sides = Piece(), (12, 8, 6, 4)[level]
+    if shape == "lump":
+        for i, (x, z, r) in enumerate(((-0.1, -0.08, 0.15), (0.12, -0.04, 0.13), (0.0, 0.12, 0.14), (0.02, 0.0, 0.17))[:4 if level < 2 else 1]):
+            low = [(x + r * math.cos(k * math.tau / 5 + i), 0.0, z + r * math.sin(k * math.tau / 5 + i)) for k in range(5)]
+            high = [(x + 0.55 * (e - x), r * (1.3 + 0.2 * (i % 3)), z + 0.55 * (n - z)) for e, _, n in low]
+            p.solid("stone", low, high, shade_of(i))
+    elif shape == "bar":
+        for x in (-0.14, 0.02) if level < 2 else (-0.14,):
+            low = [(x, 0.0, -0.24), (x + 0.14, 0.0, -0.24), (x + 0.14, 0.0, 0.24), (x, 0.0, 0.24)]
+            high = [(x + 0.03, 0.09, -0.21), (x + 0.11, 0.09, -0.21), (x + 0.11, 0.09, 0.21), (x + 0.03, 0.09, 0.21)]
+            p.solid("iron", low, high)
+    elif shape == "log":
+        p.rod("oak", (0.0, 0.16, -0.27), (0.0, 0.16, 0.27), 0.16, sides)
+    elif shape == "roll":
+        p.rod("white_cloth", (-0.26, 0.15, 0.0), (0.26, 0.15, 0.0), 0.15, sides)
+    elif shape == "barrel":
+        p.rod("oak", (0.0, 0.0, 0.0), (0.0, 0.5, 0.0), 0.2, sides)
+        for up in (0.08, 0.36) if level < 2 else ():
+            p.rod("iron", (0.0, up, 0.0), (0.0, up + 0.05, 0.0), 0.212, sides)
+    elif shape == "sack":
+        low, middle, top = ([(r * math.cos(k * math.tau / sides), up, 0.8 * r * math.sin(k * math.tau / sides)) for k in range(sides)]
+                            for up, r in ((0.0, 0.2), (0.16, 0.25), (0.36, 0.1)))
+        p.solid("white_cloth", low, middle)
+        p.solid("white_cloth", middle, top)
+    else:
+        p.box("pale_oak", (-0.2, 0.0, -0.2), (0.2, 0.32, 0.2))
+        for up in (0.0, 0.27) if level < 2 else ():
+            p.box("oak", (-0.215, up, -0.215), (0.215, up + 0.06, 0.215))
+    return p
+
+
+def cart(level, pushed):
+    """Two wheels and a bed. The one that is pushed has its wheels a metre ahead of the player's feet."""
+    p, north = Piece(), 1.0 if pushed else 0.0
+    wide, half, floor = (0.42, 0.75, 0.68) if pushed else (0.5, 1.3, 0.8)
+    p.box("oak", (-wide, floor, north - half), (wide, floor + 0.1, north + half))
+    if level < 3:
+        for side in (-1, 1):
+            a, b = sorted((side * wide, side * (wide - 0.05)))
+            p.box("dark_oak", (a, floor + 0.1, north - half), (b, floor + 0.4, north + half))
+            a, b = sorted((side * (wide - 0.12), side * (wide - 0.2)))
+            far = (0.15, north) if pushed else (north, 2.4)
+            p.box("dark_oak", (a, floor - 0.1, far[0]), (b, floor, far[1]))
+        for end in (-1, 1):
+            a, b = sorted((north + end * half, north + end * (half - 0.05)))
+            p.box("dark_oak", (-wide + 0.05, floor + 0.1, a), (wide - 0.05, floor + 0.3, b))
+        p.rod("iron", (-0.62, WHEEL, north), (0.62, WHEEL, north), 0.04, 6)
+    for side in (-1, 1):
+        middle = (side * 0.6, WHEEL, north)
+        p.part(7, middle, (1.0, 0.0, 0.0), 1.0)
+        thin = 0.04
+        p.rod("dark_oak", (middle[0] - thin, WHEEL, north), (middle[0] + thin, WHEEL, north), WHEEL, (18, 12, 8, 6)[level])
+        # Boards across it, so that one sees it turn.
+        for across in ((0.5, 0.05), (0.05, 0.5)) if level < 2 else ():
+            p.box("pale_oak", (middle[0] - thin - 0.015, WHEEL - across[0], north - across[1]),
+                  (middle[0] + thin + 0.015, WHEEL + across[0], north + across[1]))
+    p.part(9, (0.0, floor + 0.1, north))
+    low = [(e, floor + 0.35, north + n) for e, n in ((-wide, -half), (wide, -half), (wide, half), (-wide, half))]
+    high = [(e * 0.6, floor + 0.85, north + (n - north) * 0.85) for e, _, n in low]
+    p.solid("white_cloth", low, high)
+    return p
+
+
+def horse(level):
+    """Only its size and its steps; a real one takes its place."""
+    p = Piece()
+
+    def bent(material, low, high):
+        """Between two level or upright rings given as (east half, up, north from, north to)."""
+        rings = [[(-w, u, a), (w, u, a), (w, u, b), (-w, u, b)] for w, u, a, b in (low, high)]
+        p.solid(material, *rings)
+    bent("leather", (0.2, 0.85, -0.78, 0.72), (0.27, 1.15, -0.88, 0.82))
+    bent("leather", (0.27, 1.15, -0.88, 0.82), (0.17, 1.52, -0.8, 0.72))
+    bent("leather", (0.15, 1.2, 0.5, 0.86), (0.08, 2.02, 0.92, 1.2))
+    bent("leather", (0.06, 1.72, 1.3, 1.5), (0.1, 2.1, 0.95, 1.22))
+    if level < 3:
+        p.box("dark_oak", (-0.02, 1.5, 0.35), (0.02, 1.58, 0.75))
+        bent("dark_oak", (0.03, 0.75, -1.06, -0.98), (0.05, 1.4, -0.9, -0.82))
+        p.box("oak", (-0.24, 1.5, -0.3), (0.24, 1.58, 0.25))
+    # A walk sets down one hoof after the other, on the same side first.
+    for east, north, phase in ((-0.16, -0.62, 0.0), (-0.16, 0.56, 0.25), (0.16, -0.62, 0.5), (0.16, 0.56, 0.75)):
+        p.part(8, (east, 1.0, north), (0.62, 0.0, 0.0), 0.0, phase)
+        ring = [[(east + i * r, u, north + k * r) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for u, r in ((0.0, 0.055), (0.45, 0.05), (1.05, 0.1))]
+        if level < 3:
+            p.solid("leather", ring[0], ring[1])
+            p.solid("leather", ring[1], ring[2])
+        else:
+            p.solid("leather", ring[0], ring[2], ends=False)
+    return p
+
+
+def movers(data):
+    return [one["id"] for one in read(data, "transports") if one["kind"] in MOVERS]
+
+
+def crossing(kind, level):
+    """A two metre cube that shares goods out or brings them together. Ports as in crates/content/src/load.rs."""
+    def port(facing, what="belt"):
+        x, z = FACING[facing]
+        return {"kind": what, "pos_cm": [x * 100, 100, z * 100], "facing": facing}
+    if kind in ("gearbox", "pump"):
+        ports = [port(f, "shaft" if kind == "gearbox" else "pipe") for f in FACING]
+    else:
+        ports = [port(f) for f in FACING]
+    return coffer((2.0, 2.0, 2.0), ports, level)
+
+
+def read(data, folder):
+    """All of one kind, the first stage first."""
+    return [one for file in sorted((data / folder).glob("*.json")) for one in json.loads(file.read_text("utf-8"))]
+
+
+def outside(data, name, baked, slack=0.15):
+    """The first corner of a structure that stands out of what stops a body, or None. Stairs that rise
+    the wrong way would be walked against, not up."""
+    one = next((s for file in sorted((data / "structures").glob("*.json")) for s in json.loads(file.read_text("utf-8"))
+                if s["id"] == name), None)
+    if not one:
+        return None
+    w, h, d = metres(one["size_cm"])
+    # The leaves of a door fill the way through; whether they are open is nothing the boxes say.
+    parts = one.get("boxes_cm", ()) if one["kind"] != "gate" else ()
+    boxes = [(metres(b["from"]), metres(b["to"])) for b in parts] or [((-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))]
+    for m in baked.values():
+        for north, up, east in m["at"]:
+            if not any(all(low[k] - slack <= v <= high[k] + slack for k, v in enumerate((east, up, north))) for low, high in boxes):
+                return east, up, north
+    return None
+
+
+def marks_of(ports):
+    """The openings for belts, as crates/drawing/src/marks.rs reads them. Without a way in between,
+    goods go through the middle, where the walls hide them."""
+    counts, lines = {}, []
+    for port in ports:
+        if port["kind"] == "belt":
+            counts[port["flow"]] = counts.get(port["flow"], 0) + 1
+            x, y, z = metres(port["pos_cm"])
+            lines.append(f"port_belt_{port['flow']}_{counts[port['flow']]} {x:.4f} {y:.4f} {z:.4f}")
+    return lines
+
+
+def all_of(data, finished):
+    """What `finished` lacks. Pieces: {id: (four levels, its marks)}. Same: {id: id of what is drawn in
+    its place}. Goods: {item: id of its piece}."""
+    pieces, same, goods = {}, {}, {}
+
+    def add(name, make, marks=()):
+        if name not in finished:
+            pieces[name] = ([make(n).out for n in range(4)], list(marks))
+
+    for one in read(data, "machines"):
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]))
+    for one in read(data, "structures"):
+        add(one["id"], lambda n, o=one: structure(o, n))
+    first = {}
+    for one in read(data, "transports"):
+        kind = one["kind"]
+        if kind in ("belt", "lift", "shaft", "pipe"):
+            # A better belt looks like the first one until it has its own model.
+            drawn = first.setdefault("belt" if kind == "lift" else kind, one["id"])
+            if drawn == one["id"]:
+                add(drawn, lambda n, k=kind: line(k, n))
+            elif one["id"] not in finished:
+                same[one["id"]] = drawn
+        elif kind in MOVERS:
+            # The first stage has a cart that is pushed, whether the content has a word for it or not.
+            pushed = kind == "hand_cart" or one["stage"] == "settlement"
+            add(one["id"], horse if kind == "mount" else lambda n, by=pushed: cart(n, by))
+        elif kind not in MOVING:
+            what = kind if kind in ("gearbox", "pump") else "crossing"
+            drawn = first.setdefault(what, one["id"])
+            if drawn == one["id"]:
+                add(drawn, lambda n, k=kind: crossing(k, n))
+            elif one["id"] not in finished:
+                same[one["id"]] = drawn
+    for file in sorted((data / "items").glob("*.json")):
+        for one in json.loads(file.read_text("utf-8")):
+            if one["form"] == "solid" and "item_" + one["id"] not in finished:
+                goods[one["id"]] = "item_any_" + LIES_AS.get(one["category"], "box")
+    for name in sorted(set(goods.values())):
+        add(name, lambda n, s=name.removeprefix("item_any_"): good(s, n))
+    return pieces, same, goods

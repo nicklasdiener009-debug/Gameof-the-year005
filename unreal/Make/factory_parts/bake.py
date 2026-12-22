@@ -1,6 +1,6 @@
 """Prepares the finished models for bulk drawing. Needs only Python, no engine.
 
-    python3 bake.py <folder with .glb files> <output folder>
+    python3 bake.py <folder with .glb files> <output folder> [<content/data>]
 
 A machine is drawn as one mesh however many wheels it has, so every corner must know how it moves.
 This writes, per model and level of detail, `<id>_level0.glb` to `_level3.glb` with one mesh in which
@@ -10,23 +10,39 @@ the texture coordinates 3 to 6 hold that:
     4: pivot up, kind + phase       6: axis up, turns
 
 in metres, in the axes of the engine after import (x north, y east, z up). Kinds are listed in KINDS.
+Kind TABLE is different: 5 holds the row of moves.png and the phase, 6 a nought and how often its row passes in one
+turn of the drive shaft. See Moves.
 It also writes `marks.txt`, the openings and ways of every model for `ff_draw_models`, in the axes
-of the simulation, and `models.json`, the list of files with the numbers that a check can compare.
+of the simulation, `models.json`, the list of files with the numbers that a check can compare, and
+`same.json`, what is drawn in the place of things that have no model of their own. A belt also gets `<id>_x8`, eight
+of its last level in a row, for far away. With content/data
+everything in there that has no finished model gets a plain piece, see standin.py.
 """
 import json
 import math
 import re
 import struct
 import sys
+import zlib
 from array import array
 from pathlib import Path
 
-STILL, SPIN, SWING, SLIDE, SIGNAL, SCROLL, ROLL = 0, 1, 2, 3, 4, 6, 7
-KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
+import standin
+
+STILL, SPIN, SWING, SLIDE, SIGNAL, TABLE, SCROLL, ROLL, STRIDE, COVER = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL,
+         # Of a horse: a leg. Of a cart: the cloth that hides a load. Its wheels are "wheel".
+         "wheel": ROLL, "stride": STRIDE, "cover": COVER}
 # A belt's picture repeats after this many metres; crates/drawing has the same number.
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
-LAID = re.compile(r"belt_\d+$")
+LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
+# What closes a belt or takes it round a corner runs with it, but stands where it is.
+BELONGS = re.compile(r"(belt|lift)_(end|corner_left|corner_right)$")
+# Far away a belt is drawn in lengths of so many pieces; crates/drawing has the same number.
+LONG = 8
+# `plank_floor_2` is another look of `plank_floor`; crates/drawing chooses one by the place.
+VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
 MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
@@ -78,12 +94,67 @@ class Glb:
         return [tuple(v / whole for v in r) for r in rows] if a.get("normalized") else rows
 
 
-def motion(extras, turn):
+class Moves:
+    """The tables `<model>_moves.bin` of all models as one picture, for parts that go on in steps, ride on a chain or
+    stretch. A table has STEPS rows of eight numbers: place in metres, stretch along the part's own up, and its turn as
+    x, y, z, w. The row passes once in `turns` turns of the drive shaft, for a belt in `turns` lengths of BELT_CYCLE.
+
+    In moves.png, as the engine sees it, a step is four points and each point two numbers of 16 bits, high byte first.
+    Eight bits a colour is what every import leaves alone; the low byte in the last place is never 0, because
+    Unreal paints over what is fully see-through.
+    """
+    STEPS = 1024
+    # Metres, and stretches: 1 / 4096 is a quarter of a millimetre.
+    FINE, REACH = 4096.0, 7.9
+
+    def __init__(self):
+        self.turns, self.lines = [], []
+
+    def add(self, model, shift=0.0):
+        """Takes over the table beside this model, if it has one; its places go `shift` to the north, like its corners. Gives the number of its first row."""
+        first, file = len(self.turns), model.with_name(model.stem + "_moves.json")
+        if not file.exists():
+            return first
+        about = json.loads(file.read_text("utf-8"))
+        flat = array("f", file.with_suffix(".bin").read_bytes())
+        if about["steps"] != self.STEPS or len(flat) != len(about["rows"]) * self.STEPS * 8:
+            raise ValueError(f"{file}: needs {self.STEPS} steps of 8 numbers a row")
+        for number, row in enumerate(about["rows"]):
+            line = bytearray()
+            for i in range(number * self.STEPS * 8, (number + 1) * self.STEPS * 8, 8):
+                x, y, z, stretch, *q = flat[i:i + 8]
+                if max(map(abs, (x, y, z, stretch))) > self.REACH:
+                    raise ValueError(f"{file}: {row['key']} goes further than {self.REACH} m from the middle")
+                # The engine's space is mirrored: the axis goes over like a place, the angle the other way.
+                for four in ([v * self.FINE for v in (*placed((x, y, z - shift)), stretch)],
+                             [v * 32767.0 for v in (*(-c for c in placed(q[:3])), q[3])]):
+                    for n, v in enumerate(four):
+                        high, low = divmod(min(max(round(v) + 32768, 0), 65535), 256)
+                        line += bytes((high, max(low, 1) if n % 2 else low))
+            self.turns.append(float(row["turns"]))
+            self.lines.append(bytes(line))
+        return first
+
+    def write(self, path):
+        lines = self.lines or [bytes((128, 1)) * (self.STEPS * 8)]
+
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+        Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", self.STEPS * 4, len(lines), 8, 6, 0, 0, 0))
+                               + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + line for line in lines))) + chunk(b"IEND", b""))
+
+
+def motion(extras, turn, first=0, table=()):
     """Kind plus phase, axis times reach, turns."""
     name = extras.get("motion")
     # How full a store is or how far a gate is open. Nothing tells us that yet.
     if name in (None, "level", "open"):
         return STILL, (0.0, 0.0, 0.0), 0.0
+    if name == "table":
+        row = first + extras["row"]
+        # In the order that `placed` turns into row, phase, 0.
+        return TABLE, ((extras.get("phase", 0.0) / 360.0) % 1.0, 0.0, -float(row)), 1.0 / table[row]
     axis = rotate(turn, extras.get("axis", (0.0, 0.0, 1.0)))
     turns = extras.get("turns", 0.0)
     phase = (extras.get("phase", 0.0) / 360.0) % 1.0
@@ -98,17 +169,19 @@ def motion(extras, turn):
             turns = float(max(1, round(BELT_CYCLE / (math.tau * radius))))
     elif name in KINDS:
         kind = KINDS[name]
-        if kind == SWING:
+        if kind in (SWING, STRIDE):
             reach = -math.radians(extras.get("amplitude", 0.0))
         elif kind == SLIDE:
             reach = extras.get("amplitude", 0.0)
         elif kind == SIGNAL and extras.get("side", 1) < 0:
             reach = 1.0
+        elif kind == ROLL:
+            turns = 1.0
         elif kind == SCROLL:
             turns = -1.0 if extras.get("sign", 1) < 0 else 1.0
     else:
         raise ValueError(f"unknown motion {name}")
-    return kind + (phase if kind in (SWING, SLIDE) else 0.0), tuple(a * reach for a in axis), turns
+    return kind + (phase if kind in (SWING, SLIDE, STRIDE) else 0.0), tuple(a * reach for a in axis), turns
 
 
 def closed(along):
@@ -116,15 +189,17 @@ def closed(along):
     return math.copysign(0.5, along) if 0.5 - ENDS < abs(along) < 0.5 else along
 
 
-def bake(glb, level, shift=0.0):
+def bake(glb, level, shift=0.0, row=0, table=()):
     """One level as lists per material: every corner's numbers, and the triangles."""
     out = {}
-    for part in (glb.nodes[i] for i in level.get("children", [])):
+    # Some are one mesh under the name of the level, others have a node for each part below it.
+    whole = [{**level, "children": []}] if "mesh" in level else []
+    for part in whole + [glb.nodes[i] for i in level.get("children", [])]:
         at = part.get("translation", (0.0, 0.0, 0.0))
         turn = part.get("rotation", (0.0, 0.0, 0.0, 1.0))
         if any(abs(s - 1) > 1e-5 for s in part.get("scale", (1, 1, 1))):
             raise ValueError(f"{part.get('name')}: a part must not be scaled")
-        kind, axis, turns = motion(part.get("extras", {}), turn)
+        kind, axis, turns = motion(part.get("extras", {}), turn, row, table)
         pivot, axis = placed(at), placed(axis)
         pivot = (pivot[0] + shift, pivot[1], pivot[2])
         moves = ((pivot[0], pivot[1]), (pivot[2], kind), (axis[0], axis[1]), (axis[2], turns))
@@ -229,39 +304,90 @@ def marks(name, glb):
     return lines
 
 
-def make(source, target):
-    """Bakes every model in a folder. Gives what is in models.json."""
-    source, target = Path(source), Path(target)
+def what_is(name):
+    """Which numbers the engine gives with each copy: those of a good, a belt or a machine."""
+    if name.startswith("item_"):
+        return "good"
+    return "belt" if LAID.match(name.removesuffix(f"_x{LONG}")) or BELONGS.match(name) else "machine"
+
+
+def is_laid(baked):
+    """Whether it fills its metre, so that one piece meets the next."""
+    along = [v[0] for m in baked.values() for v in m["at"]]
+    return min(along) < ENDS and max(along) > 1.0 - ENDS
+
+
+def lengthened(piece):
+    """Several pieces in a row as one. It is only seen where nothing moves any more, so all of it is still."""
+    out = {}
+    for name, m in piece.items():
+        count = len(m["at"])
+        out[name] = {**{key: rows * LONG for key, rows in m.items() if key not in ("at", "index", "uv")},
+                     "at": [(x + n, y, z) for n in range(LONG) for x, y, z in m["at"]],
+                     "index": [i + n * count for n in range(LONG) for i in m["index"]],
+                     "uv": [uv * LONG for uv in m["uv"][:3]] + [[(0.0, 0.0)] * (count * LONG)] * 4}
+    return out
+
+
+def make(sources, target, content=None):
+    """Bakes every model in the folders, of two with one name the later, and plain pieces for the rest of the content. Gives what is in models.json."""
+    target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
-    # What has no model yet is drawn as this one.
-    text, listed = ["model missing"], {}
-    for path in sorted(source.glob("*.glb")):
+    text, listed, last, moves = [], {}, {}, Moves()
+
+    def put(name, number, baked):
+        # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
+        file = f"{name}_level{number}.glb"
+        write(target / file, f"{name}_level{number}", baked)
+        kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
+        return {"file": file, "materials": list(baked), "kinds": kinds,
+                "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
+
+    files = {path.stem: path for source in sources for path in sorted(Path(source).glob("*.glb"))}
+    for path in (files[name] for name in sorted(files)):
         glb, name = Glb(path), path.stem
-        levels = {}
+        shift = 0.5 if LAID.match(name) else 0.0
+        levels, row = {}, moves.add(path, shift)
         for node in glb.top():
             level = re.search(r"_lod(\d)$", node["name"])
             if not level:
                 continue
-            baked = bake(glb, node, 0.5 if LAID.match(name) else 0.0)
-            # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
-            file = f"{name}_level{level[1]}.glb"
-            write(target / file, f"{name}_level{level[1]}", baked)
-            kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
-            levels[level[1]] = {"file": file, "materials": list(baked), "kinds": kinds,
-                                "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
+            levels[level[1]] = bake(glb, node, shift, row, moves.turns)
         if sorted(levels) != ["0", "1", "2", "3"]:
             raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
+        if LAID.match(name) and not is_laid(levels["0"]):
+            print(f"{name}: is not a piece of one metre, so it can't be laid; a plain one is used")
+            continue
+        if content and (corner := standin.outside(Path(content), VERSION.sub("", name), levels["0"])):
+            print(f"{name}: {tuple(round(v, 2) for v in corner)} (east, up, north) is outside its boxes in content/data; a plain one is used")
+            continue
         text += marks(name, glb)
-        listed[name] = levels
+        listed[name] = {number: put(name, number, baked) for number, baked in sorted(levels.items())}
+        if LAID.match(name):
+            last[name] = levels["3"]
+    pieces, same, goods = standin.all_of(Path(content), set(listed)) if content else ({}, {}, {})
+    for name, (levels, openings) in pieces.items():
+        text += [f"model {name}", *openings]
+        listed[name] = {str(number): put(name, number, baked) for number, baked in enumerate(levels)}
+        if LAID.match(name):
+            last[name] = levels[-1]
+    for name, level in last.items():
+        long = f"{name}_x{LONG}"
+        text.append(f"model {long}")
+        listed[long] = {"0": put(long, 0, lengthened(level))}
+    same.update({f"{name}_x{LONG}": f"{drawn}_x{LONG}" for name, drawn in same.items() if drawn in last})
+    text += [f"model {name}" for name in same]
     write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
     write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
+    moves.write(target / "moves.png")
     (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
     (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")
+    (target / "same.json").write_text(json.dumps({"models": same, "goods": goods, "movers": standin.movers(Path(content)) if content else []}, indent=1) + "\n", "utf-8")
     return listed
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    for model, levels in make(sys.argv[1], sys.argv[2]).items():
+    for model, levels in make([sys.argv[1]], *sys.argv[2:]).items():
         print(model, [level["triangles"] for level in levels.values()], levels["0"]["kinds"])

@@ -6,7 +6,7 @@ HERE = Path(__file__).resolve().parent
 NODES = {
     "motion": {"file": "motion.hlsl",
                "in": {"P": "float3", "A": "float2", "B": "float2", "C": "float2", "D": "float2", "I": "float4",
-                      "Time": "float", "What": "float"},
+                      "Time": "float", "What": "float", "Moves": "Texture2D"},
                "out": {"Turn": "float4", "Slide": "float"}},
     "puffs": {"file": "puffs.hlsl",
               "in": {"Corner": "float2", "Own": "float", "I": "float4", "Time": "float", "Flame": "float"},
@@ -20,6 +20,10 @@ NODES = {
                "in": {"N": "float3", "Q": "float4"}, "out": {}},
     # A fire that is not fed only smoulders. A good from the fire is orange, then dark red.
     "glow": {"text": """
+if (What > 2.5)
+{
+    return float3(0.0, 0.0, 0.0);
+}
 if (What > 1.5)
 {
     return lerp(float3(0.6, 0.02, 0.0), float3(1.15, 0.26, 0.01), I.x) * I.x * I.x * 3.0;

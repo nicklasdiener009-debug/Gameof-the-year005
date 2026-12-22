@@ -1,0 +1,208 @@
+#include "FFSound.h"
+
+#include "Async/Async.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "FFLinkSubsystem.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Modules/ModuleManager.h"
+
+IMPLEMENT_MODULE(FDefaultModuleImpl, FFSound)
+DEFINE_LOG_CATEGORY_STATIC(LogFFSound, Log, All);
+
+static TAutoConsoleVariable<float> Volume(TEXT("ff.Volume"), 1.f, TEXT("How loud everything is, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeMachines(TEXT("ff.VolumeMachines"), 1.f, TEXT("How loud the factory is, 0 to 1."));
+
+void FFFSpeaker::Open(FfSpeaker* New)
+{
+	Close();
+	const FScopeLock Lock(&Using);
+	Speaker = New;
+}
+
+void FFFSpeaker::Close()
+{
+	const FScopeLock Lock(&Using);
+	if (Speaker)
+	{
+		CloseWith(Speaker);
+		Speaker = nullptr;
+	}
+}
+
+void FFFSpeaker::Fill(float* Samples, int32 Count)
+{
+	if (Using.TryLock())
+	{
+		if (Speaker)
+		{
+			FillWith(Speaker, Samples, uint32(Count / 2));
+			Using.Unlock();
+			return;
+		}
+		Using.Unlock();
+	}
+	FMemory::Memzero(Samples, Count * sizeof(float));
+}
+
+bool UFFSpeaker::Init(int32& SampleRate)
+{
+	NumChannels = 2;
+	SampleRate = 48000;
+	return true;
+}
+
+int32 UFFSpeaker::OnGenerateAudio(float* Out, int32 Count)
+{
+	if (Speaker)
+	{
+		Speaker->Fill(Out, Count);
+	}
+	else
+	{
+		FMemory::Memzero(Out, Count * sizeof(float));
+	}
+	return Count;
+}
+
+AFFSound::AFFSound()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Card = CreateDefaultSubobject<UFFSpeaker>(TEXT("Card"));
+	RootComponent = Card;
+	Card->SetAutoActivate(false);
+	// Places are worked out already.
+	Card->bAllowSpatialization = false;
+	Card->bIsUISound = true;
+}
+
+AFFSound* AFFSound::Of(const UWorld* World)
+{
+	const TActorIterator<AFFSound> Found(World);
+	return Found ? *Found : nullptr;
+}
+
+void AFFSound::BeginPlay()
+{
+	Super::BeginPlay();
+	UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	const TCHAR* Options = FCommandLine::Get();
+	const bool bSilent = FParse::Param(Options, TEXT("nosound")) || (FApp::IsUnattended() && !FParse::Param(Options, TEXT("FFSound")));
+	if (bSilent || !Link || !Link->Client())
+	{
+		return;
+	}
+	Library = &Link->Library();
+	const auto Open = Library->sound_open;
+	Making = Async(EAsyncExecution::ThreadPool, [Open]
+	{
+		FMade Made;
+		Made.Sound = Open(&Made.Speaker);
+		return Made;
+	});
+	Listening = Link->OnFrame.AddUObject(this, &AFFSound::OnFrame);
+}
+
+void AFFSound::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (UFFLinkSubsystem* Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr)
+	{
+		Link->OnFrame.Remove(Listening);
+	}
+	Card->Stop();
+	if (Speaker)
+	{
+		Speaker->Close();
+	}
+	if (Making.IsValid())
+	{
+		const FMade Made = Making.Get();
+		Library->sound_close(Made.Sound);
+		Library->speaker_close(Made.Speaker);
+		Making.Reset();
+	}
+	if (Sound)
+	{
+		Library->sound_close(Sound);
+		Sound = nullptr;
+	}
+	Super::EndPlay(Why);
+}
+
+void AFFSound::OnFrame(const FfFrame& Frame)
+{
+	if (Making.IsValid() && Making.IsReady())
+	{
+		const FMade Made = Making.Get();
+		Making.Reset();
+		if (!Made.Sound)
+		{
+			UE_LOG(LogFFSound, Error, TEXT("The sounds can't be made."));
+			return;
+		}
+		Sound = Made.Sound;
+		Speaker = MakeShared<FFFSpeaker>(Library->speaker_fill, Library->speaker_close);
+		Speaker->Open(Made.Speaker);
+		Card->Speaker = Speaker;
+		Card->Start();
+		UE_LOG(LogFFSound, Display, TEXT("The sounds are ready."));
+	}
+	if (!Sound)
+	{
+		return;
+	}
+	for (size_t i = 0; i < Frame.note_count; ++i)
+	{
+		if (Frame.notes[i].what == FF_REFUSED)
+		{
+			Play("menu_no");
+		}
+	}
+
+	FVector At = FVector::ZeroVector;
+	FRotator Way = FRotator::ZeroRotator;
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		Player->GetPlayerViewPoint(At, Way);
+	}
+	const double Now = FPlatformTime::Seconds();
+	FfHears Hears = {};
+	Hears.size = sizeof(Hears);
+	Hears.seconds = Before > 0.0 ? float(FMath::Min(Now - Before, 1.0)) : 0.f;
+	Before = Now;
+	Hears.eye = {At.Y / 100.0, At.Z / 100.0, At.X / 100.0};
+	Hears.turn = float(FMath::DegreesToRadians(Way.Yaw));
+	Hears.wind = Wind;
+	Hears.night = Night;
+	// Quiet while the person is in another program.
+	Hears.all = FApp::HasFocus() ? Volume.GetValueOnGameThread() : 0.f;
+	Hears.people = People;
+	Hears.factory = Factory * VolumeMachines.GetValueOnGameThread();
+	Hears.around = Around;
+	Hears.menus = Menus;
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	Library->sound_hear(Sound, Link->Client(), &Hears);
+}
+
+void AFFSound::Play(const ANSICHAR* Name, float Strength)
+{
+	if (Sound && Library->sound_play(Sound, Name, nullptr, Strength) == FF_NO_SUCH_THING)
+	{
+		UE_LOG(LogFFSound, Warning, TEXT("There is no sound %hs"), Name);
+	}
+}
+
+void AFFSound::PlayAt(const ANSICHAR* Name, const FVector& At, float Strength)
+{
+	const FfPoint Place = {At.Y / 100.0, At.Z / 100.0, At.X / 100.0};
+	if (Sound && Library->sound_play(Sound, Name, &Place, Strength) == FF_NO_SUCH_THING)
+	{
+		UE_LOG(LogFFSound, Warning, TEXT("There is no sound %hs"), Name);
+	}
+}

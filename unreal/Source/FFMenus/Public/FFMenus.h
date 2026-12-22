@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "InputCoreTypes.h"
 #include "FFMenus.generated.h"
 
 class SFFMenus;
@@ -19,7 +20,8 @@ struct FFFMenusPlay
 	float TakingAway = 0.f;
 };
 
-/// What the player can set. What isn't given isn't on the page, so leave out what does nothing yet.
+/// What the player can set of the body and the eyes; how loud it is and the size of the menus are
+/// kept in here. What isn't given isn't on the page, so leave out what does nothing yet.
 struct FFFMenusSettings
 {
 	/// Degrees from left to right: 70 to 120.
@@ -32,19 +34,23 @@ struct FFFMenusSettings
 	/// What is written on the key of each action, such as "bag": "I". The actions are the
 	/// settings.key.* of crates/menus/text/settings.json.
 	TMap<FString, FString> Keys;
+	/// OnKey and OnUsualKeys are carried out: the player may change keys.
+	bool bKeysChange = false;
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusOpen, bool);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSettings, const FFFMenusSettings&);
 DECLARE_MULTICAST_DELEGATE(FFFOnMenusLeave);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusKey, const FString&, const FKey&);
+DECLARE_MULTICAST_DELEGATE(FFFOnMenusUsualKeys);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusHold, const FString&, const FString&);
 
 /// The screens and the display during play. All of it is drawn in crates/menus.
 ///
-///     -FFMenusSample[=folder of the repository]   the made-up game answers, until the real one can
+///     -FFMenusSample[=folder of the repository]   a made-up game answers, to look at the screens
 ///     -FFMenusShow=build_menu, or machine:106     opens this screen at the start
 ///
-/// Without the first one nothing is shown yet: the library of the game doesn't answer menus so far.
+/// Without the first one the running game answers.
 UCLASS()
 class FFMENUS_API AFFMenus : public AActor
 {
@@ -76,11 +82,18 @@ public:
 	FFFOnMenusSettings OnSettings;
 	/// The player leaves the game.
 	FFFOnMenusLeave OnLeave;
+	/// The player gave an action, by its name in settings.key.*, another key. Keep it and pass in
+	/// the new names with SetSettings.
+	FFFOnMenusKey OnKey;
+	/// Every action gets its first key back. Pass in the names afterwards too.
+	FFFOnMenusUsualKeys OnUsualKeys;
 
 private:
 	void Hear(const FString& News);
 
 	FFFMenusSettings Settings;
+	/// Percent, by the names of the settings page: "sound", "machines" and "text".
+	TMap<FString, double> Own;
 	TSharedPtr<SFFMenus> Widget;
 	/// Only its functions; the widget owns what is behind them.
 	TSharedPtr<FFFMenusLibrary> Library;
