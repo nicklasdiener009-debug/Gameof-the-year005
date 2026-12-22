@@ -221,7 +221,8 @@ def make_surface(clock, pictures, layered):
     g.link(g.scalar("Metal", 0.0), metal, 1)
     g.end(metal, "METALLIC")
     g.end((orm, "R"), "AMBIENT_OCCLUSION")
-    g.end(g.custom("glow", Sheet=(glow, "RGB"), I=numbers, Time=time, What=what), "EMISSIVE_COLOR")
+    g.end(g.custom("glow", Sheet=(glow, "RGB"), I=numbers, Time=time, What=what, P=g.between(place), Edge=g.node("Constant", r=0.0)),
+          "EMISSIVE_COLOR")
     return g.done()
 
 
@@ -242,7 +243,7 @@ def traces_of_use(g, tone, orm, glow, place, numbers, time, what):
     # The part of `glow` below that knows whether the fire is fed multiplies by 3.
     sheet = g.code("return S * Glow / 3.0 * (1.0 - Cool * saturate(V.r * 0.8 + (1.0 - V.g) * 0.5));",
                    {"S": (glow, "RGB"), "V": marks, **heat}, name="heat")
-    g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what), "EMISSIVE_COLOR")
+    g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what, P=place, Edge=(marks, "R")), "EMISSIVE_COLOR")
 
 
 def make_puffs(clock, name, flame):

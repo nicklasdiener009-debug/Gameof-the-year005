@@ -114,10 +114,10 @@ class Player(asyncio.DatagramProtocol):
         self.got.append((asyncio.get_running_loop().time(), data))
 
 
-async def play(profile, players=1, packets=100, gap=0.005, wait=0.5, seed=1):
+async def play(profile, players=1, packets=100, gap=0.005, wait=0.5, seed=1, homes=0):
     loop = asyncio.get_running_loop()
     server_side, echo = await loop.create_datagram_endpoint(Echo, local_addr=("127.0.0.1", 0))
-    relay = Relay(server_side.get_extra_info("sockname"), profile, seed)
+    relay = Relay(server_side.get_extra_info("sockname"), profile, seed, homes=homes)
     where = await relay.start(("127.0.0.1", 0))
     sides = [await loop.create_datagram_endpoint(Player, remote_addr=where) for _ in range(players)]
     sent = {}
@@ -141,6 +141,12 @@ def test_a_perfect_line_passes_everything_to_the_right_player():
     for n, packets in enumerate(got):
         assert [d for _, d in packets] == [f"{n}:{k}".encode() for k in range(100)]
     assert len({addr for addr, _ in seen}) == 5
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac has only 127.0.0.1")
+def test_every_player_can_have_a_home_of_its_own():
+    _, got, seen, _ = asyncio.run(play(Profile(), players=3, packets=5, homes=9))
+    assert {addr[0] for addr, _ in seen} == {"127.9.0.1", "127.9.0.2", "127.9.0.3"} and all(len(g) == 5 for g in got)
 
 
 def test_delay_through_sockets():

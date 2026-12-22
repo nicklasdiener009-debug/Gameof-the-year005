@@ -18,9 +18,11 @@ namespace FFKeys
 	/// By the name of the action, what is written on its key.
 	FFPLAYER_API TMap<FString, FString> Labels();
 	FFPLAYER_API FKey Of(const TCHAR* Name);
-	/// Gives an action another key and keeps it for the next time. An action that had this key gets
-	/// the old one of the first, so that none is left without. False: Escape and what it does stay.
-	FFPLAYER_API bool Set(const TCHAR* Name, FKey Key);
+	/// Keys that always do the same and belong to no action: the numbers and the arrows.
+	FFPLAYER_API TArray<FKey> Fixed();
+	/// Gives actions other keys and keeps them for the next time. Who gets which, so that no two
+	/// share one, is worked out in crates/menus.
+	FFPLAYER_API void Change(const TMap<FString, FKey>& Keys);
 	/// Every action gets its first key back.
 	FFPLAYER_API void Reset();
 }

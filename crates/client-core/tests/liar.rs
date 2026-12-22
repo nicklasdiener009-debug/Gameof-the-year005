@@ -5,7 +5,7 @@ use ff_base::{Pos, StateHash};
 use ff_client_core::{Client, State};
 use ff_factory::Factory;
 use ff_net::{Channel, Event, Identity, Limits, Listener};
-use ff_protocol::{Blob, Body, Moving, Opening, OwnBody, Reply, ServerMessage};
+use ff_protocol::{Blob, Body, JoinCode, Moving, Opening, OwnBody, Reply, ServerMessage};
 use ff_terrain::Map;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -36,8 +36,9 @@ fn after_done(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> State {
                     server.send(from, Channel::Reliable, reply.encode()).unwrap();
                 } else if done.is_none() {
                     let map = StateHash::of(&map.to_pack());
-                    let welcome =
-                        ServerMessage::Welcome { player: PlayerId(1), team: TeamId(0), step, done: done_before, map };
+                    let (player, team, done_now, same_run) = (PlayerId(1), TeamId(0), done_before, true);
+                    let code = JoinCode::default();
+                    let welcome = ServerMessage::Welcome { player, team, step, done: done_now, same_run, map, code };
                     for message in std::iter::once(&welcome).chain(&lies) {
                         let (channel, bytes) = message.encode().unwrap();
                         server.send(from, channel, bytes).unwrap();
@@ -56,7 +57,7 @@ fn after_done(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> State {
 
 fn bodies(step: u64, at: i32) -> ServerMessage {
     let pos = Pos::new(at, at, at);
-    let list = vec![Body { player: PlayerId(2), pos, turn: 0, moving: Moving::STANDS }];
+    let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS }];
     ServerMessage::Bodies { step, your_move: 0, you: OwnBody { pos, ..OwnBody::default() }, list }
 }
 

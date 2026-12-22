@@ -16,6 +16,7 @@
 	"settings.usual_keys": "Usual keys",
 	"settings.change_key": "Click an action to change its key.",
 	"settings.press_key": "Press a key",
+	"settings.taken_key": "That key always does something else.",
 	"settings.keep_key": "Esc keeps the old key.",
 	"settings.keys_walk": "Walking",
 	"settings.keys_build": "Building",

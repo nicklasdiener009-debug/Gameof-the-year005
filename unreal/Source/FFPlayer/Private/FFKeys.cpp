@@ -86,27 +86,24 @@ FKey FFKeys::Of(const TCHAR* Name)
 	return Found ? Found->Key : EKeys::Invalid;
 }
 
-bool FFKeys::Set(const TCHAR* Name, FKey Key)
+TArray<FKey> FFKeys::Fixed()
 {
-	FFFAction* Changed = Find(Name);
-	if (!Changed || !Key.IsValid() || Key == EKeys::Escape || Changed->Key == EKeys::Escape)
+	return {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight,
+		EKeys::Nine, EKeys::Zero, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
+}
+
+void FFKeys::Change(const TMap<FString, FKey>& Keys)
+{
+	for (const TPair<FString, FKey>& One : Keys)
 	{
-		return false;
-	}
-	for (FFFAction& Other : Now())
-	{
-		if (Other.Key == Key)
+		FFFAction* Action = Find(*One.Key);
+		if (Action && One.Value.IsValid())
 		{
-			Other.Key = Changed->Key;
+			Action->Key = One.Value;
+			GConfig->SetString(Kept, Action->Name, *One.Value.ToString(), GGameUserSettingsIni);
 		}
 	}
-	Changed->Key = Key;
-	for (const FFFAction& Action : Now())
-	{
-		GConfig->SetString(Kept, Action.Name, *Action.Key.ToString(), GGameUserSettingsIni);
-	}
 	GConfig->Flush(false, GGameUserSettingsIni);
-	return true;
 }
 
 void FFKeys::Reset()

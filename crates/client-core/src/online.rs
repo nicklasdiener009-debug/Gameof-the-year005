@@ -3,18 +3,21 @@
 
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Note, Other, State, View};
-use crate::walker::{fade, offset, Walker};
-use ff_api::{EntityId, PlayerCommand, PlayerId, SiteId, TeamId};
-use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
+use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::walker::{fade, offset, Riding, Walker};
+use ff_animals::{Gait, Rules};
+use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
+use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
-use ff_players::Motion;
+use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, ClientMessage, Move, Opening, OwnBody, Placed, Reply, ServerMessage, Token, LAST_MOVES,
+    Answer, Answered, Body, CartSeen, ClientMessage, JoinCode, Mount, MountPlace, Move, Numbered, Opening, OwnBody,
+    Placed, Reply, ServerMessage, Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
@@ -67,6 +70,8 @@ struct Wish {
     ticket: u32,
     /// What the server knows it by, once it was sent.
     number: Option<u32>,
+    /// The last movement before it, on this connection.
+    after: u32,
     command: PlayerCommand,
     /// Sent on this connection.
     sent: bool,
@@ -77,16 +82,78 @@ struct Ahead {
     input: Move,
     pos: Pos,
     motion: Motion,
+    ride: Option<(EntityId, Gait)>,
 }
 
-/// Somebody else: where they were, and how they are drawn.
-#[derive(Default)]
-struct Seen {
-    places: VecDeque<(u64, Body)>,
+/// Something that others move.
+trait Moves {
+    fn at(&self) -> (Pos, u16);
+}
+
+impl Moves for Body {
+    fn at(&self) -> (Pos, u16) {
+        (self.pos, self.turn)
+    }
+}
+
+impl Moves for MountPlace {
+    fn at(&self) -> (Pos, u16) {
+        (self.pos, self.heading)
+    }
+}
+
+/// A body, horse or cart: where it was, and how it is drawn.
+struct Seen<T> {
+    places: VecDeque<(u64, T)>,
     /// Drawn last at the last place that was known, because news were missing.
     stuck: bool,
     drawn: [f64; 3],
     offset: [f64; 3],
+}
+
+/// Where to draw something.
+struct Drawn<T> {
+    feet: [f64; 3],
+    turn: u16,
+    /// The nearer of the two places it is between.
+    is: T,
+}
+
+impl<T: Moves + Copy> Seen<T> {
+    fn new() -> Self {
+        Self { places: VecDeque::new(), stuck: false, drawn: [0.0; 3], offset: [0.0; 3] }
+    }
+
+    fn heard(&mut self, step: u64, place: T) {
+        if self.places.back().is_none_or(|(at, _)| *at < step) {
+            self.places.push_back((step, place));
+            if self.places.len() > MOST_PLACES {
+                self.places.pop_front();
+            }
+        }
+    }
+
+    /// Brings it to the moment `now`, `microseconds` after the last one.
+    fn show(&mut self, now: f64, microseconds: u64) -> Option<Drawn<T>> {
+        while self.places.len() > 2 && self.places[1].0 as f64 <= now {
+            self.places.pop_front();
+        }
+        let mut new = between(&self.places, now)?;
+        fade(&mut self.offset, microseconds);
+        if self.stuck {
+            self.offset = offset(self.drawn, new.feet);
+        }
+        self.stuck = self.places.back().is_some_and(|(at, _)| *at as f64 <= now);
+        new.feet.iter_mut().zip(self.offset).for_each(|(f, o)| *f += o);
+        self.drawn = new.feet;
+        Some(new)
+    }
+}
+
+/// A horse or hand cart in sight.
+struct Known {
+    what: Mount,
+    seen: Seen<MountPlace>,
 }
 
 pub struct Online {
@@ -106,9 +173,14 @@ pub struct Online {
     last_number: u32,
     wishes: VecDeque<Wish>,
     next_move: u32,
+    /// What was held down in the last step.
+    held: Input,
     ahead: VecDeque<Ahead>,
     times: Times,
-    others: BTreeMap<PlayerId, Seen>,
+    others: BTreeMap<PlayerId, Seen<Body>>,
+    vehicles: BTreeMap<EntityId, Known>,
+    carts: BTreeMap<EntityId, CartSeen>,
+    rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
     /// Sites that this connection has sent. Copies from before it are out of date.
@@ -120,8 +192,23 @@ pub struct Online {
 }
 
 impl Online {
-    pub fn new(view: &View, address: Address, name: &str, team: TeamId, token: &str) -> Result<Self, String> {
-        let hello = ClientMessage::Hello { name: name.into(), team, token: Token(token.into()) };
+    pub fn new(
+        view: &View,
+        address: Address,
+        name: &str,
+        team: TeamId,
+        token: &str,
+        code: &str,
+    ) -> Result<Self, String> {
+        // The standard library starts each hasher with random keys of its own.
+        let run = RandomState::new().hash_one(());
+        let hello = ClientMessage::Hello {
+            name: name.into(),
+            team,
+            token: Token(token.into()),
+            run,
+            code: JoinCode::typed(code),
+        };
         hello.encode().map_err(|_| "the name or the token is too long")?;
         Ok(Self {
             address,
@@ -138,9 +225,13 @@ impl Online {
             last_number: 0,
             wishes: VecDeque::new(),
             next_move: 1,
+            held: Input::default(),
             ahead: VecDeque::new(),
             times: Times::default(),
             others: BTreeMap::new(),
+            vehicles: BTreeMap::new(),
+            carts: BTreeMap::new(),
+            rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
             sent_sites: BTreeSet::new(),
@@ -149,10 +240,18 @@ impl Online {
         })
     }
 
-    pub fn send(&mut self, command: PlayerCommand) -> u32 {
+    pub fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
         let ticket = self.next_ticket;
         self.next_ticket += 1;
-        self.wishes.push_back(Wish { ticket, number: None, command, sent: false });
+        // Something that no message can hold would leave a gap in the numbers.
+        let numbered = Numbered { number: u32::MAX, after: u32::MAX, command: command.clone() };
+        if (ClientMessage::Commands { list: vec![numbered] }).encode().is_err() {
+            view.notes.push(Note::Refused { number: ticket, why: ff_api::Refusal::Invalid {} });
+            return ticket;
+        }
+        // Whoever stops and gathers at once must have stopped for the server, too.
+        let after = if view.walker.input == self.held { self.next_move - 1 } else { self.next_move };
+        self.wishes.push_back(Wish { ticket, number: None, after, command, sent: false });
         ticket
     }
 
@@ -252,7 +351,7 @@ impl Online {
 
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
-            ServerMessage::Welcome { player, team, step, done, map } => {
+            ServerMessage::Welcome { player, team, step, done, same_run, map, code } => {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
@@ -261,7 +360,8 @@ impl Online {
                     return;
                 }
                 (view.player, view.team) = (Some(player), team);
-                self.come_in(view, step, done);
+                view.join_code(code);
+                self.come_in(view, step, done, same_run);
             }
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
@@ -293,6 +393,37 @@ impl Online {
                     self.impossible(view);
                 } else {
                     self.bodies(view, step, your_move, &you, list);
+                }
+            }
+            ServerMessage::Mounts { step, list, gone } => {
+                gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
+                for what in list {
+                    let (entity, place) = (what.place.entity, what.place);
+                    let known = self.vehicles.entry(entity);
+                    let known = known.or_insert_with(|| Known { what: what.clone(), seen: Seen::new() });
+                    known.what = what;
+                    known.seen.heard(step, place);
+                }
+            }
+            ServerMessage::Carts { list, gone } => {
+                gone.iter().for_each(|e| drop(self.carts.remove(e)));
+                let now = self.times.shown_steps() / STEPS_PER_TICK as f64;
+                for mut cart in list {
+                    if let Some(old) = self.carts.remove(&cart.entity) {
+                        keep_way(&mut cart, old, now);
+                    }
+                    self.carts.insert(cart.entity, cart);
+                }
+            }
+            ServerMessage::Routes { list, gone } => {
+                gone.iter().for_each(|e| drop(view.routes.remove(e)));
+                view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
+            }
+            ServerMessage::Rides { step, list } => {
+                for place in list {
+                    if let Some(known) = self.vehicles.get_mut(&place.entity) {
+                        known.seen.heard(step, place);
+                    }
                 }
             }
             ServerMessage::SiteSnapshot { site, tick, part, parts, bytes } => {
@@ -329,17 +460,32 @@ impl Online {
         view.state = State::Ended("the server sent something impossible".into());
     }
 
-    /// Everything that was not answered is sent again with its old number. What the server
-    /// had carried out before the line broke, it only answers again.
-    fn come_in(&mut self, view: &mut View, step: u64, done: u32) {
+    /// Everything that was not answered is sent again. What the server had carried out
+    /// before the line broke keeps its number and is only answered again. But when another
+    /// program of this player gave commands meanwhile, the numbers are that one's.
+    fn come_in(&mut self, view: &mut View, step: u64, done: u32, same_run: bool) {
         self.phase = Phase::Playing;
         self.bag_came = false;
-        self.last_number = self.wishes.iter().filter_map(|w| w.number).next_back().unwrap_or(0).max(done);
-        self.wishes.iter_mut().for_each(|w| w.sent = false);
+        // The other one has not used our numbers if the first is still free.
+        if !same_run && self.wishes.front().is_some_and(|w| w.number.is_some_and(|n| n <= done)) {
+            // Those with a number are always the first ones.
+            while let Some(w) = self.wishes.pop_front_if(|w| w.number.is_some()) {
+                view.notes.push(Note::NotKnown { number: w.ticket });
+            }
+        }
+        // Later ones were not carried out. Usually they get the same numbers once more.
+        self.wishes.iter_mut().filter(|w| w.number > Some(done)).for_each(|w| w.number = None);
+        self.last_number = done;
+        // Movements are counted from 1 again, and those of before are over.
+        self.wishes.iter_mut().for_each(|w| (w.sent, w.after) = (false, 0));
         self.next_move = 1;
+        self.held = Input::default();
         self.ahead.clear();
         self.times.start(step);
         self.others.clear();
+        self.vehicles.clear();
+        self.carts.clear();
+        view.routes.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
@@ -351,6 +497,7 @@ impl Online {
         view.notes.push(match a.answer {
             Answer::Done {} => Note::Done { number },
             Answer::Refused { why } => Note::Refused { number, why },
+            Answer::Forgotten {} => Note::NotKnown { number },
         });
     }
 
@@ -383,34 +530,37 @@ impl Online {
             self.correct(view, your_move, you);
         }
         for body in list {
-            let places = &mut self.others.entry(body.player).or_default().places;
-            if places.back().is_none_or(|(at, _)| *at < step) {
-                places.push_back((step, body));
-                if places.len() > MOST_PLACES {
-                    places.pop_front();
-                }
-            }
+            self.others.entry(body.player).or_insert_with(Seen::new).heard(step, body);
         }
     }
 
     /// The server's word on where we are. Usually that is where we thought we were then.
     fn correct(&mut self, view: &mut View, your_move: u32, you: &OwnBody) {
         let motion = Motion { x: you.rest.0, y: you.rest.1, z: you.rest.2, up: you.up };
+        let ride = you.ride.map(|r| {
+            let (x, y, z) = r.rest;
+            (r.entity, Gait { heading: r.heading, speed: r.speed, x, y, z, up: r.up })
+        });
+        let ride = ride.filter(|(_, gait)| gait.possible());
         let mut then = None;
         while let Some(a) = self.ahead.pop_front_if(|a| a.input.number <= your_move) {
-            then = Some((a.input.number, a.pos, a.motion));
+            then = Some((a.input.number, a.pos, a.motion, a.ride));
         }
-        if then == Some((your_move, you.pos, motion)) {
+        if then == Some((your_move, you.pos, motion, ride)) {
             return;
         }
         // Walk again from there what the server hasn't seen yet.
         let mut again = Walker::at(you.pos);
         again.motion = motion;
+        again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
+            let limits = self.rules.limits(&view.content, r.kind);
+            Riding { entity, gait, limits }
+        });
         for a in &mut self.ahead {
             let Move { right, forward, turn, jump, sprint, .. } = a.input;
             again.input = ff_players::Input { right, forward, turn, jump, sprint };
             again.step(&view.land, &view.building);
-            (a.pos, a.motion) = (again.pos, again.motion);
+            (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
     }
@@ -425,6 +575,7 @@ impl Online {
         for _ in 0..steps {
             let View { walker, land, building, .. } = view;
             let used = walker.step(land, building);
+            self.held = used;
             let input = Move {
                 number: self.next_move,
                 right: used.right,
@@ -434,7 +585,8 @@ impl Online {
                 sprint: used.sprint,
             };
             self.next_move += 1;
-            self.ahead.push_back(Ahead { input, pos: walker.pos, motion: walker.motion });
+            let ride = walker.riding.map(|r| (r.entity, r.gait));
+            self.ahead.push_back(Ahead { input, pos: walker.pos, motion: walker.motion, ride });
             if self.ahead.len() > MOST_MOVES {
                 self.ahead.pop_front();
             }
@@ -459,7 +611,7 @@ impl Online {
                 }
             };
             (wish.number, wish.sent) = (Some(number), true);
-            list.push((number, wish.command.clone()));
+            list.push(Numbered { number, after: wish.after, command: wish.command.clone() });
         }
         for message in ClientMessage::commands(list) {
             self.put(&message);
@@ -482,34 +634,94 @@ impl Online {
         self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(60) > last));
         view.others.clear();
         for seen in self.others.values_mut() {
-            while seen.places.len() > 2 && seen.places[1].0 as f64 <= now {
-                seen.places.pop_front();
-            }
-            let Some(mut other) = between(&seen.places, now) else { continue };
-            fade(&mut seen.offset, microseconds);
-            if seen.stuck {
-                seen.offset = offset(seen.drawn, other.feet);
-            }
-            seen.stuck = seen.places.back().is_some_and(|(at, _)| *at as f64 <= now);
-            other.feet.iter_mut().zip(seen.offset).for_each(|(f, o)| *f += o);
-            seen.drawn = other.feet;
-            view.others.push(other);
+            let Some(d) = seen.show(now, microseconds) else { continue };
+            view.others.push(Other {
+                player: d.is.player,
+                team: d.is.team,
+                feet: d.feet,
+                turn: d.turn,
+                moving: d.is.moving,
+            });
+        }
+        view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
+        view.vehicles.clear();
+        for Known { what, seen } in self.vehicles.values_mut() {
+            let Some(d) = seen.show(now, microseconds) else { continue };
+            let luggage = what.luggage.iter().flatten().map(|&(item, amount)| Stack { item, amount });
+            view.add_vehicle(Vehicle {
+                entity: d.is.entity,
+                kind: what.kind,
+                team: what.team,
+                feet: d.feet,
+                pos: d.is.pos,
+                heading: d.turn,
+                speed: d.is.speed.into(),
+                rider: d.is.rider,
+                rider_away: d.is.rider_away,
+                health_pct: d.is.health_pct,
+                down: d.is.down,
+                luggage: what.luggage.is_some().then(|| luggage.collect()),
+            });
         }
     }
 }
 
-/// A body at a moment between two known places.
-fn between(places: &VecDeque<(u64, Body)>, now: f64) -> Option<Other> {
+/// News is ahead of what is drawn. Until the drawing gets there, the old way counts, with
+/// one point before it to know which way the cart looks.
+fn keep_way(new: &mut CartSeen, old: CartSeen, now: f64) {
+    let begins = new.way.first().map_or(0, |w| w.0);
+    let mut way: Vec<_> = old.way.into_iter().filter(|(at, _)| *at < begins).collect();
+    let past = way.iter().take_while(|(at, _)| *at as f64 <= now).count();
+    way.drain(..past.saturating_sub(2));
+    way.append(&mut new.way);
+    new.way = way;
+}
+
+/// A cart at a moment, in ticks: on the straight line between two points of its way.
+fn drive(seen: &CartSeen, now: f64, land: &ff_terrain::Map) -> Cart {
+    let next = seen.way.iter().position(|(at, _)| *at as f64 > now);
+    let last = seen.way.len().saturating_sub(1);
+    let start = seen.way.first().map_or(Pos::default(), |w| w.1);
+    let (from, to) = match next {
+        Some(0) => (seen.way.first(), seen.way.get(1)),
+        Some(n) => (seen.way.get(n - 1), seen.way.get(n)),
+        None => (seen.way.get(last.saturating_sub(1)), seen.way.get(last)),
+    };
+    let ((from, a), (to, b)) = (from.copied().unwrap_or((0, start)), to.copied().unwrap_or((0, start)));
+    let ticks = to.saturating_sub(from) as f64;
+    let part = if ticks > 0.0 { ((now - from as f64) / ticks).clamp(0.0, 1.0) } else { 1.0 };
+    let (dx, dz) = (f64::from(b.x) - f64::from(a.x), f64::from(b.z) - f64::from(a.z));
+    let (x, z) = (f64::from(a.x) + dx * part, f64::from(a.z) + dz * part);
+    // Standing, it looks the way it came.
+    let points = &seen.way[..next.unwrap_or(seen.way.len())];
+    let came = points.windows(2).rev().map(|w| (w[0].1, w[1].1)).find(|(a, b)| (a.x, a.z) != (b.x, b.z));
+    let (a, b) = if dx == 0.0 && dz == 0.0 { came.unwrap_or((a, b)) } else { (a, b) };
+    let (lx, lz) = (f64::from(b.x) - f64::from(a.x), f64::from(b.z) - f64::from(a.z));
+    let drives = part > 0.0 && part < 1.0;
+    Cart {
+        entity: seen.entity,
+        kind: seen.kind,
+        team: seen.team,
+        feet: [x, f64::from(land.height(x as i32, z as i32)), z],
+        heading: (lx.atan2(lz) / std::f64::consts::TAU * 65536.0) as i32 as u16,
+        speed: if drives { dx.hypot(dz) / ticks * TICKS_PER_SECOND as f64 } else { 0.0 },
+        waits: seen.waits,
+        trip: seen.trip.clone(),
+    }
+}
+
+/// Something at a moment between two known places.
+fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Drawn<T>> {
     let (from, a) = places.front()?;
     let (to, b) = places.get(1).unwrap_or(&places[0]);
     let part = if to > from { ((now - *from as f64) / (to - from) as f64).clamp(0.0, 1.0) } else { 0.0 };
+    let ((from, turn), (to, last)) = (a.at(), b.at());
     let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
     // The short way round.
-    let turned = f64::from(b.turn.wrapping_sub(a.turn) as i16) * part;
-    Some(Other {
-        player: a.player,
-        feet: [mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z)],
-        turn: a.turn.wrapping_add(turned as i16 as u16),
-        moving: if part < 0.5 { a.moving } else { b.moving },
+    let turned = f64::from(last.wrapping_sub(turn) as i16) * part;
+    Some(Drawn {
+        feet: [mix(from.x, to.x), mix(from.y, to.y), mix(from.z, to.z)],
+        turn: turn.wrapping_add(turned as i16 as u16),
+        is: if part < 0.5 { *a } else { *b },
     })
 }

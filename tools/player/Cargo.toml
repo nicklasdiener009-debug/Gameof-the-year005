@@ -1,0 +1,16 @@
+[package]
+name = "ff-player"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# A workspace of its own: a test tool, which no part of the game may depend on.
+[workspace]
+
+[dependencies]
+ff-api = { path = "../../crates/api" }
+ff-base = { path = "../../crates/base" }
+ff-client-core = { path = "../../crates/client-core" }
+ff-content = { path = "../../crates/content" }
+ff-terrain = { path = "../../crates/terrain" }
+serde_json = "1"
