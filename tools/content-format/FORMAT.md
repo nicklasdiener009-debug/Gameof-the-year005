@@ -79,7 +79,7 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 
-**parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive` or `mount`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing.
+**parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`.
 
 **balance**: `id* value* unit* min* max*`. Every other tunable number, such as raid times and limits. `min` and `max` bound what playtests may try.
 

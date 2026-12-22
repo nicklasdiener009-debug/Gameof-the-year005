@@ -32,7 +32,7 @@ struct Node {
     tier: usize,
     part: bool,
     /// In the slots, and the runs since the last free one.
-    parts: [Option<ItemId>; 3],
+    parts: [Option<ItemId>; 6],
     runs: u32,
     /// Pieces of a fuel that have burnt since it last left this.
     burnt_since: BTreeMap<(ItemId, ItemId), u32>,
@@ -246,7 +246,11 @@ impl Slow {
         let m = self.machine(n)?;
         let works = matches!(m.kind, MachineKind::Crafter | MachineKind::Extractor) && !m.speed_curve.is_empty();
         let parts = self.working_parts(n).into_iter().map(|p| p.max_setting_pct).filter(|p| *p > 0).min();
-        let without = self.content.balance["speed_pct_without_parts"] as u32;
+        // The last three slots hold speed parts.
+        let number = |name: &str| self.content.balance[name] as u32;
+        let springs = n.parts[3..].iter().flatten().count() as u32;
+        let top = m.speed_curve.last().map_or(0, |p| p.0).min(number("speed_pct_most")).min(250);
+        let without = (number("speed_pct_without_parts") + number("speed_pct_per_part") * springs).min(top).max(1);
         works.then(|| parts.map_or(without, |p| without.min(p)) as u8)
     }
 
@@ -811,7 +815,7 @@ impl Slow {
                 let Some(m) = self.machine(n) else { return false };
                 let slot = usize::from(*slot);
                 if !matches!(m.kind, MachineKind::Extractor | MachineKind::Crafter)
-                    || slot > 2
+                    || slot > 5
                     || n.parts[slot] == *item
                 {
                     return false;
@@ -820,7 +824,7 @@ impl Slow {
                 let tier = n.tier - usize::from(missing);
                 item.is_none_or(|i| {
                     c.part(i).is_some_and(|p| {
-                        usize::from(p.slot) == slot
+                        usize::from(p.slot) == slot.min(3)
                             && p.fits.iter().any(|f| Some(f.0) == n.machine && usize::from(f.1) <= tier)
                     })
                 })

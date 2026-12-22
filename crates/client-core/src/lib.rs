@@ -307,7 +307,7 @@ impl Client {
             PlayerCommand::SetPart { machine, slot, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
                 let inside = view.parts.get(usize::from(slot)).ok_or(Refusal::Invalid {})?;
-                let right = item.is_none_or(|i| self.view.content.part(i).is_some_and(|p| p.slot == slot));
+                let right = item.is_none_or(|i| self.view.content.part(i).is_some_and(|p| p.slot == slot.min(ff_content::PART_SLOTS as u8)));
                 if *inside == item || !right {
                     return Err(Refusal::NotPossibleHere {});
                 }

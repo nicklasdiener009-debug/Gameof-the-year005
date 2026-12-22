@@ -835,6 +835,7 @@ impl Content {
                 "tool" => 0,
                 "drive" => 1,
                 "mount" => 2,
+                "boost" => PART_SLOTS as u8,
                 s => return e.wrong(&format!("slot {s}")),
             };
             let mut fits = Vec::new();

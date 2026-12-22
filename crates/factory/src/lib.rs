@@ -90,8 +90,8 @@ pub struct View {
     pub speed: u8,
     /// The highest speed that can be set; `None` for things that have only one.
     pub fastest: Option<u8>,
-    /// What is in the slots: tool, drive and mount.
-    pub parts: [Option<ItemId>; 3],
+    /// What is in the slots: tool, drive, mount, then three for speed parts.
+    pub parts: Slots,
     /// What it draws while it works, at this speed.
     pub watts: u32,
     /// Of a sorter: each exit, as a port, and what it lets through.
@@ -227,7 +227,7 @@ impl Factory {
         all
     }
 
-    /// What is in the slots of a machine: tool, drive and mount.
+    /// What is in the slots of a machine: tool, drive, mount, then three for speed parts.
     pub fn parts(&self, entity: EntityId) -> Slots {
         let node = self.site_of(entity).and_then(|site| match site.built.get(&entity)? {
             Built::Node(n) => Some(&site.nodes[*n]),
