@@ -200,6 +200,9 @@ def structure(one, level):
     body, frame = ("brick" if one["id"].startswith("brick") else "stone", "stone") if stony else ("oak", "dark_oak")
     boxes = [(metres(b["from"]), metres(b["to"])) for b in one.get("boxes_cm", ())]
     if boxes:
+        if level == 3 and len(boxes) > 8:  # far away two steps are one, as high as the lower of them
+            boxes = [(tuple(map(min, a[0], b[0])), (max(a[1][0], b[1][0]), min(a[1][1], b[1][1]), max(a[1][2], b[1][2])))
+                     for a, b in zip(boxes[::2], boxes[1::2] + boxes[-1:])]
         for i, (low, high) in enumerate(boxes):
             p.box(body, low, high, shade_of(i))
     elif level > 1 or stony or one["kind"] not in ("floor", "wall"):
