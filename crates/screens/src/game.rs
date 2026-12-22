@@ -2,7 +2,7 @@
 //! The client core fills this from its mirror. All ids are the text ids of the content.
 
 use crate::{Catalogue, PerMin, Setup};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -129,6 +129,121 @@ pub struct Deeds {
     pub ticked: BTreeSet<String>,
 }
 
+/// One of the team, for the sign-up to a raid hour.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Member {
+    pub name: String,
+    /// It is the player who looks at the screen.
+    pub me: bool,
+    pub online: bool,
+    /// Counts for how many must agree.
+    pub active: bool,
+    pub agrees: bool,
+    /// In another world right now.
+    pub abroad: bool,
+}
+
+/// The raid hour of now or the next one. The rules fill it; the screens only show it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Raid {
+    /// `open`: members may agree. `signed`: enough did when signing up closed, and the team is
+    /// bound. `nobody`: no other team was found. `running`. Empty when there is none.
+    pub phase: String,
+    /// Seconds to the start, to the end of signing up, and to the end of the hour.
+    pub starts_s: f64,
+    pub closes_s: f64,
+    pub ends_s: f64,
+    pub members: Vec<Member>,
+    pub agree_need: usize,
+    /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
+    pub refused: String,
+    /// Faster machines for going out, and for how many played days that still holds.
+    pub bonus_pct: f64,
+    pub bonus_days: f64,
+}
+
+/// Something taken in a raid hour, by us or from us.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Loot {
+    pub item: String,
+    pub amount: u32,
+    /// `part`, `sack` or `mine`.
+    pub how: String,
+    /// Where a key part was pulled out, and the tier that machine works at since.
+    pub machine: String,
+    pub tier: usize,
+}
+
+/// How the last raid hour went.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct RaidReport {
+    /// The team that raided us and the one we raided; empty when there was none.
+    pub raided_by: String,
+    pub raided: String,
+    pub lost: Vec<Loot>,
+    pub won: Vec<Loot>,
+    /// What we had in our hands abroad and didn't bring home.
+    pub dropped: Vec<Loot>,
+    pub walls_broken: u32,
+    pub bonus_pct: f64,
+    pub bonus_days: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Walls {
+    pub structure: String,
+    pub count: u32,
+    /// Strength of the weakest piece: new ones grow while they are fed, hungry ones crumble.
+    pub weakest_pct: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Eats {
+    pub item: String,
+    pub per_day: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct KeyParts {
+    pub tier: usize,
+    pub count: u32,
+    pub points: u32,
+}
+
+/// An alarm or another defence tool.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Tool {
+    /// The kind for names: machine or structure.
+    pub text: String,
+    pub id: String,
+    pub on: bool,
+}
+
+/// What a wall store feeds. The rules fill it; what lies inside is in its `Standing`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WallStore {
+    pub entity: u64,
+    pub walls: Vec<Walls>,
+    /// With `pct` already in it.
+    pub eats: Vec<Eats>,
+    /// Upkeep because of the key parts it guards; 100 is what the walls eat by themselves.
+    pub pct: f64,
+    pub parts: Vec<KeyParts>,
+    /// Stores that count as one with this one, itself included.
+    pub joined: u32,
+    pub tools: Vec<Tool>,
+    pub tools_most: usize,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Game {
@@ -142,6 +257,10 @@ pub struct Game {
     pub body: Vec<BodyPart>,
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
+    pub raid: Raid,
+    /// None before the first raid hour.
+    pub raid_report: Option<RaidReport>,
+    pub wall_stores: Vec<WallStore>,
 }
 
 impl Game {

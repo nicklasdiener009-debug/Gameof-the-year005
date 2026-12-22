@@ -17,6 +17,8 @@ FIRST_LINES = ["plank", "peg", "nail", "timber_beam", "iron_strap", "rope"]     
 POWER_SHARE = 0.4           # power for this part of all machines, because they rarely all work
 GAP_CM = 200
 TIDY_AT = 34                 # full slots of 40 at which a bag is emptied
+YARD_CM = 4200               # a square that stays free for the chests of all lines
+KIT = {"plank": 200, "rope": 200, "peg": 50}         # of this much, for the belts and shafts of a whole line
 AT_ONCE = 6                 # machines whose materials are fetched in one go
 CROWD_CM = 150              # every machine nearby makes a building site this much less attractive
 
@@ -37,7 +39,12 @@ class Job:
 class Team:
     """What the players of a team tell each other. It outlives a player who drops out."""
 
-    def __init__(self):
+    def __init__(self, habits=()):
+        # "yard": all lines end in one place, over long belts, once there is something to build it with.
+        # "horse": everybody rides as soon as they may. "kit": take belts for a whole line along.
+        self.habits = set(habits)
+        self.yard = None
+        self.moving = {}                     # chest whose line gets a belt to the yard -> who lays it
         self.lines = {}                      # item -> chests at the end of its lines
         self.booked = set()                  # ore places that a line under construction will use
         self.jobs = []
@@ -52,6 +59,7 @@ class Team:
         for job in self.jobs:
             if job.owner == name:
                 job.owner = None
+        self.moving = {chest: who for chest, who in self.moving.items() if who != name}
         self.payer = None if self.payer == name else self.payer
         self.power = None if self.power == name else self.power
 
@@ -295,6 +303,9 @@ class StageBot:
         cx, cz = (sum(e[k] for e in ends) // len(ends) // 100 * 100 for k in (0, 1))
         boxes = [t["box"] for t in self.v["things"].values() if "box" in t]
         boxes += [(p["pos"][0] - 600, p["pos"][0] + 600, p["pos"][1] - 600, p["pos"][1] + 600) for p in self.v["places"].values() if p["taken"] is None]
+        if self.team.yard and spec["id"] != "chest":
+            x, z = self.team.yard
+            boxes.append((x - YARD_CM // 2, x + YARD_CM // 2, z - YARD_CM // 2, z + YARD_CM // 2))
         boxes = [b for b in boxes if b[0] < cx + far + w and b[1] > cx - far - w and b[2] < cz + far + d and b[3] > cz - far - d]
         steps = range(-far, far + 1, step)
         spots = sorted(((max(distance((cx + a, cz + b), e) for e in ends), cx + a, cz + b) for a in steps for b in steps))
@@ -341,7 +352,10 @@ class StageBot:
             return                           # laid just before somebody dropped out
         xa, xb = self.port_at(*a), self.port_at(*b)
         long = abs(xa[0] - xb[0]) + abs(xa[1] - xb[1])
-        yield from self.obtain(amounts(spec["build_cost"], max(1, -(-long // spec["cost_per_cm"]))))
+        cost = amounts(spec["build_cost"], max(1, -(-long // spec["cost_per_cm"])))
+        if "kit" in self.team.habits and self.missing(cost) and self.full_slots() < 25:
+            cost = {i: max(n, KIT[i]) if self.stock(i) > 2 * KIT.get(i, 10 ** 9) else n for i, n in cost.items()}
+        yield from self.obtain(cost)
         yield from self.go(xb)
         # Posts where it is longer than one stretch may be: first along x, then along z.
         posts, stretch = [], spec.get("max_length_cm", 10 ** 9)
@@ -509,7 +523,8 @@ class StageBot:
         nodes = list(self.nodes(tree))
         yield from self.ensure_power(sum(n["machine"].get("power_w", 0) for n in nodes))
         yield from self.build_tree(tree)
-        chest = yield from self.once(self.build("chest", [self.port_at(*self.exit_of(tree))]))
+        yard = yield from self.once(self.quick(lambda: self.team.yard))
+        chest = yield from self.once(self.build("chest", [yard or self.port_at(*self.exit_of(tree))]))
         yield from self.once(self.belt(self.exit_of(tree), (chest, "belt_in_1")))
         self.lines.setdefault(item, []).append(chest)
         self.team.jobs.remove(job)
@@ -605,6 +620,7 @@ class StageBot:
         while left := [u for u in steps if u["id"] not in self.v["done"]]:
             u = next(u for u in left if all(n in self.v["done"] for n in u.get("needs", ())))
             yield from self.first_lines()
+            yield from self.better_ways()
             if self.team.payer not in (None, self.c.name):
                 yield from self.help(left)
                 continue
@@ -634,6 +650,35 @@ class StageBot:
             if have := self.bag.get(item, 0):
                 yield from self.do("Deliver", stage=self.stage, item=item, amount=min(short[item], have))
         self.log("stage finished", self.v["tick"])
+
+    def better_ways(self):
+        """A horse, and a goods yard in which every line ends, those that stand already too."""
+        horse = next((t for t in self.d["transports"].values() if t["kind"] == "mount" and self.is_open("transports", t["id"])), None)
+        if "horse" in self.team.habits and horse and not self.v["me"].get("rides"):
+            yield from self.obtain(amounts(horse["build_cost"]))
+            yield from self.must("Place", kind=horse["id"])
+            self.log("rides", self.v["tick"])
+        if "yard" not in self.team.habits or "splitting_and_joining" not in self.v["done"]:
+            return
+        if self.team.yard is None:
+            square = {"id": "yard", "size_cm": [YARD_CM, 0, YARD_CM]}
+            try:
+                self.team.yard = self.free_spot(square, [self.home])
+            except Stuck:
+                self.team.habits.discard("yard")
+                self.log("no room left for a goods yard", self.v["tick"])
+                return
+        # Looks again every time, because somebody may have dropped out halfway through moving.
+        for item in sorted(self.lines):
+            for k, old in list(enumerate(self.lines[item])):
+                if distance(self.v["things"][old]["pos"], self.team.yard) <= YARD_CM or old in self.team.moving:
+                    continue
+                self.team.moving[old] = self.c.name
+                new = yield from self.build("chest", [self.team.yard])
+                yield from self.belt((old, "belt_out_1"), (new, "belt_in_1"))
+                self.lines[item][k] = new
+                del self.team.moving[old]
+                self.log(f"{item} now ends in the goods yard", self.v["tick"])
 
     def short(self, want):
         got = self.v["delivered"].get(self.stage, {})

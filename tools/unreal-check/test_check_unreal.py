@@ -86,3 +86,28 @@ def test_the_start_does_not_count(tmp_path):
 
 def test_without_a_graphics_card_nothing_is_called_fast(tmp_path):
     assert states(tmp_path, card=False)["frame time"] == "not measured"
+
+
+@pytest.mark.parametrize("rule, says", [("import sys\ndef room(): sys.exit('only 9% of the memory is free')", "only 9%"),
+                                        ("def room(): raise OSError('no such program')", "can't be asked"), (None, "can't be asked")])
+def test_without_enough_memory_on_a_shared_computer_the_engine_never_starts(tmp_path, monkeypatch, rule, says):
+    monkeypatch.setenv("FF_HOME", str(tmp_path / "home"))
+    (tmp_path / "unreal").mkdir()
+    if rule:
+        (tmp_path / "unreal/make.py").write_text(rule, "utf-8")
+    assert set(states(tmp_path).values()) == {"not measured"}
+    assert says in (tmp_path / "out/checks.json").read_text("utf-8")
+    assert not (tmp_path / "out/tests.log").exists()
+
+
+def test_the_rule_is_asked_before_each_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("FF_HOME", str(tmp_path / "home"))
+    (tmp_path / "unreal").mkdir()
+    (tmp_path / "unreal/make.py").write_text(
+        "from pathlib import Path\ndef room():\n    with open(Path(__file__).parent / 'asked', 'a') as f: f.write('x')\n", "utf-8")
+    assert set(states(tmp_path).values()) == {"passed"}
+    assert (tmp_path / "unreal/asked").read_text() == "xx"
+
+
+def test_the_real_rule_has_the_name_we_call():
+    assert "\ndef room():" in (Path(__file__).parents[2] / "unreal/make.py").read_text("utf-8")

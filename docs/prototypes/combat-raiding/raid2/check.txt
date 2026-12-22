@@ -1,26 +1,26 @@
-MISS | maxShareOneSplit | 1 0.998 0.997 0.998 0.997 1 | [0,0.85] | team of 1: none, middle, bell, mirror, best three tools, all nine tools
-MISS | maxShareOneSplit | 0.95 0.826 0.913 0.931 0.929 0.997 | [0,0.85] | team of 2: none, middle, bell, mirror, best three tools, all nine tools
-MISS | maxShareOneSplit | 0.56 0.528 0.629 0.71 0.746 0.98 | [0,0.85] | team of 3: none, middle, bell, mirror, best three tools, all nine tools
-pass | maxShareOneSplit | 0.455 0.631 0.492 0.469 0.619 0.741 | [0,0.85] | team of 4: none, middle, bell, mirror, best three tools, all nine tools
-pass | gapToBestOtherSplitHours | 0.103 0.052 0.058 0.046 0.112 0.074 | [0,0.15] | team of 2
-pass | gapToBestOtherSplitHours | 0.008 0.023 0.003 0.025 0.019 0.033 | [0,0.15] | team of 3
-pass | gapToBestOtherSplitHours | 0.023 0.022 0.003 0.02 0.027 0.008 | [0,0.15] | team of 4
-MISS | raidSuccessEqualTeams | 0.74 0.458 0.36 0.211 0.204 0.115 | [0.2,0.5] | team of 2
-MISS | raidSuccessEqualTeams | 0.227 0.24 0.211 0.157 0.193 0.129 | [0.2,0.5] | team of 3
-MISS | raidSuccessEqualTeams | 0.289 0.135 0.163 0.152 0.191 0.124 | [0.2,0.5] | team of 4
-MISS | noAlarmShareLeaving | 0.974 0.796 0.774 | [0.2,0.95] | share of the players who leave without any alarm, teams of 2 to 4
+MISS | maxShareOneSplit | 1 1 1 1 1 1 | [0,0.85] | team of 1: none, middle, bell, mirror, best three tools, all nine tools
+MISS | maxShareOneSplit | 0.93 0.99 0.99 0.997 0.999 1 | [0,0.85] | team of 2: none, middle, bell, mirror, best three tools, all nine tools
+MISS | maxShareOneSplit | 0.731 0.503 0.634 0.906 0.796 0.987 | [0,0.85] | team of 3: none, middle, bell, mirror, best three tools, all nine tools
+pass | maxShareOneSplit | 0.41 0.444 0.478 0.557 0.661 0.78 | [0,0.85] | team of 4: none, middle, bell, mirror, best three tools, all nine tools
+pass | gapToBestOtherSplitHours | 0.06 0.056 0.062 0.067 0.074 0.078 | [0,0.15] | team of 2
+pass | gapToBestOtherSplitHours | 0.099 0.046 0.029 0.038 0.03 0.043 | [0,0.15] | team of 3
+pass | gapToBestOtherSplitHours | 0.014 0.006 0.035 0.006 0.013 0.018 | [0,0.15] | team of 4
+MISS | raidSuccessEqualTeams | 0.595 0.332 0.264 0.187 0.181 0.046 | [0.2,0.5] | team of 2
+MISS | raidSuccessEqualTeams | 0.585 0.305 0.245 0.182 0.198 0.103 | [0.2,0.5] | team of 3
+MISS | raidSuccessEqualTeams | 0.305 0.24 0.253 0.188 0.217 0.122 | [0.2,0.5] | team of 4
+MISS | noAlarmShareLeaving | 0.962 0.897 0.702 | [0.2,0.95] | share of the players who leave without any alarm, teams of 2 to 4
 pass | wallTimeOverReturnTime_lateAlarm | 1.645 1.354 1.151 | [0.8,2.5] | raiders 2, 3, 4
 MISS | upkeepShareTeam4 | 0.023 0.032 0.08 | [0.02,0.08] | spread over three sites, stages 3, 4, 5
 pass | upkeepShareSolo | 0.025 0.012 0.03 | [0.01,0.08] | spread over three sites, stages 3, 4, 5
 pass | upkeepOneBigOverSpread | 1.302 1.302 1.319 | [1.25,null] | team of 4
-pass | campingShareOfTeams | 0.184 | [0,0.35] | with the bonus
-pass | progressLostPeaceful_p50 | 0.005 | [0,0.1] | 
-MISS | progressLostAny_p95 | 0.284 | [0,0.2] | time spent raiding included
-MISS | progressLostSolo_p95 | 0.32 | [0,0.2] | time spent raiding included
-pass | hopelessShare | 0.005 | [0,0.02] | 
-pass | partsLostPerTeamWeek_p50 | 0.143 | [0.05,1] | 
-pass | partsLostPerTeamWeek_p95 | 0.857 | [0,2] | 
-pass | raidedOpenHoursShare | 0.632 | [0.5,1] | sign-ups that found a match, 300 teams
-pass | goodMatchShare | 0.813 | [0.8,1] | 300 teams
+pass | campingShareOfTeams | 0.181 | [0,0.35] | with the bonus
+pass | progressLostPeaceful_p50 | 0.006 | [0,0.1] | 
+MISS | progressLostAny_p95 | 0.259 | [0,0.2] | time spent raiding included
+MISS | progressLostSolo_p95 | 0.245 | [0,0.2] | time spent raiding included
+pass | hopelessShare | 0.002 | [0,0.02] | 
+pass | partsLostPerTeamWeek_p50 | 0.071 | [0.05,1] | 
+pass | partsLostPerTeamWeek_p95 | 0.417 | [0,2] | 
+pass | raidedOpenHoursShare | 0.634 | [0.5,1] | sign-ups that found a match, 300 teams
+pass | goodMatchShare | 0.822 | [0.8,1] | 300 teams
 14 of 24 checks pass
 wall seconds fed, stage 3, by 1-4 raiders 1200 857 706 600 neglected 240 171 141 120 stage 4+ 1053 752 619 526 average way back 457 from the gate itself home 485, near 544, rich 327, border 385, mine 577

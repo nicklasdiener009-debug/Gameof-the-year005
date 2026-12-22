@@ -108,8 +108,8 @@ FfmMenus *ffm_open(uint32_t version, const FfmDoor *door);
 FfmMenus *ffm_open_sample(uint32_t version, const char *root);
 void ffm_close(FfmMenus *menus);
 
-/* "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", or about an entity
- * "machine" or "chest" (tanks too). Gives 0 when there is no such screen. */
+/* "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", "raid",
+ * "raid_report", or about an entity "machine", "chest" (tanks too) or "wall_store". Gives 0 when there is no such screen. */
 uint32_t ffm_show(FfmMenus *menus, const char *screen, uint64_t about);
 /* Back to the display during play. */
 void ffm_hide(FfmMenus *menus);

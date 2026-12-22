@@ -1,43 +1,40 @@
-equal                               49.8% ±2.2  48.7s/77.7  kill 6.3 first 61 half 24  bl 11 pa 30.1 cl 5.4 tr 1.6  limit 0% one 0
-skill gap 0.1                       60.8% ±2.1  49.5s/79.1  kill 6.3 first 62 half 24  bl 11.3 pa 30.5 cl 5.7 tr 1.6  limit 0% one 0
-skill gap 0.2                       81.3% ±1.7  48.5s/77  kill 6.3 first 65 half 20  bl 10.9 pa 29.9 cl 5.3 tr 1.5  limit 0% one 0
-skill gap 0.3                       84.8% ±1.6  45.1s/73.6  kill 6.3 first 68 half 16  bl 10.5 pa 27.2 cl 5.1 tr 1.5  limit 0% one 0
-skill gap 0.4                       90.5% ±1.3  41.6s/67.2  kill 6.3 first 70 half 14  bl 9.8 pa 24 cl 4.8 tr 1.4  limit 0% one 0
-skill gap 0.6                       96.8% ±0.8  33.3s/53.9  kill 6.2 first 77 half 9  bl 8.2 pa 16.8 cl 4.1 tr 1.2  limit 0% one 0
-skill gap 0.8                       99.1% ±0.4  28.2s/46.4  kill 6.2 first 78 half 5  bl 7.2 pa 12 cl 3.8 tr 1.1  limit 0% one 0
+equal                               51.9% ±2.2  53.5s/92.6  kill 5.3 first 65 half 24  bl 30.3 pa 6.3 cl 3.6 tr 1.1  limit 0.1% one 0
+skill gap 0.1                       61.1% ±2.1  53.6s/93.7  kill 5.3 first 65 half 22  bl 30.6 pa 6.3 cl 3.7 tr 1  limit 0% one 0
+skill gap 0.2                       77.7% ±1.8  48.4s/83.7  kill 5.3 first 66 half 18  bl 27.2 pa 6.6 cl 3.5 tr 1  limit 0% one 0
+skill gap 0.3                       84.6% ±1.6  45.1s/78.7  kill 5.3 first 68 half 17  bl 25.2 pa 6.3 cl 3.3 tr 1  limit 0% one 0
+skill gap 0.4                       91.1% ±1.2  40.6s/68.3  kill 5.3 first 72 half 13  bl 22 pa 5.8 cl 3.3 tr 0.9  limit 0% one 0
+skill gap 0.6                       95.9% ±0.9  32.1s/54.5  kill 5.3 first 77 half 9  bl 16.5 pa 5 cl 3 tr 0.8  limit 0% one 0
+skill gap 0.8                       98.2% ±0.6  24.7s/44.6  kill 5.3 first 82 half 5  bl 11.7 pa 4.3 cl 2.9 tr 0.8  limit 0% one 0
 two only guard                        50% ±2.2  180s/180  kill 0 first 0 half 0  bl 0 pa 0 cl 0 tr 0  limit 100% one 0
 two wait for parries                  50% ±2.2  180s/180  kill 0 first 0 half 0  bl 0 pa 0 cl 0 tr 0  limit 100% one 0
-trick guard                            0% ±0  19.4s/32  kill 6.2 first 100 half 0  bl 10.4 pa 0 cl 0 tr 0  limit 0% one 0
-trick never                          2.4% ±0.7  15.3s/23  kill 6.2 first 77 half 9  bl 1.1 pa 2.7 cl 5.3 tr 2.3  limit 0% one 0
-trick feint                         48.8% ±2.2  54.4s/85.6  kill 6.3 first 62 half 24  bl 8.2 pa 37.7 cl 6.5 tr 1.3  limit 0% one 0
-trick nofeint                       50.8% ±2.2  48.6s/79.5  kill 6.3 first 61 half 27  bl 12.3 pa 28.7 cl 5.2 tr 1.7  limit 0% one 0
-trick oneside                       48.1% ±2.2  79.7s/129.6  kill 6.9 first 62 half 25  bl 31.7 pa 41.1 cl 3.5 tr 1  limit 0.7% one 0
-trick thrust                        41.6% ±2.2  42.7s/68.8  kill 6.4 first 64 half 27  bl 7.8 pa 19.7 cl 9.9 tr 2.9  limit 0% one 0
-trick tap                            0.4% ±0.3  17.3s/26.8  kill 6.3 first 77 half 5  bl 3.3 pa 2.6 cl 4.1 tr 1.2  limit 0% one 0
-trick parry                         11.1% ±1.4  42.7s/64.9  kill 6.3 first 68 half 15  bl 3 pa 37.6 cl 0 tr 0  limit 0% one 0
-trick counter                        0.1% ±0.2  12.1s/20.4  kill 6.2 first 82 half 2  bl 0.5 pa 1 cl 3.9 tr 1.2  limit 0% one 0
-trick clock                         32.6% ±2.1  55.5s/86.7  kill 6.3 first 58 half 29  bl 12.2 pa 36.5 cl 3.9 tr 1.2  limit 0% one 0
-delay 80                            48.4% ±2.2  41.7s/70.8  kill 6.2 first 63 half 26  bl 7.8 pa 19.7 cl 7.8 tr 2.8  limit 0% one 0
-delay 100                             51% ±2.2  42.2s/70.9  kill 6.3 first 62 half 26  bl 7.8 pa 19.1 cl 8.1 tr 2.9  limit 0% one 0
-delay 150                           52.6% ±2.2  43.6s/72.7  kill 6.2 first 64 half 24  bl 7.3 pa 17.7 cl 8.2 tr 3.1  limit 0% one 0
-delay 200                           52.2% ±2.2  44.9s/76.3  kill 6.3 first 60 half 27  bl 7.3 pa 17.2 cl 8.2 tr 3.1  limit 0% one 0
-delay 250                             49% ±2.2  46.1s/79  kill 6.3 first 60 half 26  bl 7.2 pa 16.7 cl 7.5 tr 3.2  limit 0% one 0
-delay 100 without the wait            16% ±1.6  17.9s/25.3  kill 6.3 first 70 half 21  bl 1 pa 3.3 cl 6 tr 2.3  limit 0% one 0
-delay 200 without the wait           8.4% ±1.2  16.7s/23  kill 6.3 first 72 half 19  bl 0.9 pa 1.9 cl 5.9 tr 2.5  limit 0% one 0
-delay both 150                      51.7% ±2.2  34.6s/62  kill 6.2 first 62 half 29  bl 4.4 pa 10.3 cl 9.9 tr 3.7  limit 0% one 0
-delay faked 100                     45.8% ±2.2  60.9s/99.9  kill 6.3 first 62 half 24  bl 23.8 pa 22 cl 5.4 tr 1.6  limit 0.1% one 0
-delay faked 200                     40.4% ±2.2  67.1s/110.8  kill 6.3 first 62 half 26  bl 25.9 pa 19.5 cl 5.2 tr 1.6  limit 0.1% one 0
-colour forged v worn                55.8% ±2.2  48.4s/77.6  kill 6.2 first 61 half 24  bl 10.9 pa 29.9 cl 5.4 tr 1.6  limit 0% one 0
-colour fine v forged                55.9% ±2.2  49.1s/78.6  kill 6.2 first 63 half 24  bl 10.9 pa 30 cl 5.6 tr 1.6  limit 0% one 0
-colour masterwork v fine            56.6% ±2.2  49s/79.3  kill 6.2 first 61 half 24  bl 11.2 pa 30.5 cl 5.5 tr 1.6  limit 0% one 0
-colour royal v masterwork           55.8% ±2.2  48.5s/77.2  kill 6.1 first 61 half 24  bl 10.9 pa 29.8 cl 5.5 tr 1.5  limit 0% one 0
-colour royal v worn                 74.5% ±1.9  47.2s/76.6  kill 5.8 first 59 half 21  bl 10.7 pa 28.9 cl 5.4 tr 1.5  limit 0% one 0
-worn, 0.3 better, v royal             66% ±2.1  50.1s/78.6  kill 6.6 first 66 half 22  bl 11.6 pa 29.8 cl 5.3 tr 1.5  limit 0% one 0
-weapon axe v sword                  52.1% ±2.2  38s/80.8  kill 6 first 63 half 26  bl 13.4 pa 14.4 cl 4.1 tr 2.6  limit 0% one 0
-weapon fists v sword                25.4% ±1.9  42s/62  kill 7.7 first 49 half 23  bl 6.7 pa 29.1 cl 2.4 tr 1.1  limit 0% one 0
-weapon fists v axe                    44% ±2.2  41.6s/61.9  kill 8.5 first 57 half 24  bl 11.8 pa 20.3 cl 1.7 tr 1.6  limit 0% one 0
-weapon axe v axe                    48.9% ±2.2  55.1s/108.5  kill 6 first 63 half 26  bl 21.7 pa 12 cl 6.1 tr 2.5  limit 0.4% one 0
-
-real	2m18.716s
-user	4m5.617s
-sys	0m1.473s
+trick guard                            0% ±0  11.1s/16.8  kill 5.3 first 100 half 0  bl 4.5 pa 0 cl 0 tr 0  limit 0% one 0
+trick never                          7.9% ±1.2  13.3s/30.7  kill 5.3 first 76 half 13  bl 5.2 pa 1 cl 3.6 tr 1.7  limit 0% one 0
+trick feint                         34.3% ±2.1  58.9s/98.8  kill 5.3 first 63 half 19  bl 32.8 pa 6.3 cl 5 tr 1  limit 0.1% one 0
+trick nofeint                       54.9% ±2.2  53.1s/89.6  kill 5.3 first 64 half 22  bl 29.9 pa 6.2 cl 3.3 tr 1.1  limit 0% one 0
+trick oneside                       55.2% ±2.2  72.3s/121  kill 5.9 first 66 half 19  bl 40.3 pa 9.1 cl 3.5 tr 1  limit 0.8% one 0
+trick thrust                        44.2% ±2.2  45.8s/83.7  kill 5.4 first 66 half 23  bl 24.7 pa 5.2 cl 6.3 tr 1.9  limit 0% one 0
+trick tap                            2.4% ±0.7  14.8s/29.7  kill 5.3 first 79 half 6  bl 5.1 pa 1 cl 3.4 tr 1  limit 0% one 0
+trick parry                          4.4% ±0.9  52.7s/94.3  kill 5.3 first 76 half 10  bl 22.8 pa 16.4 cl 0 tr 0  limit 0.1% one 0
+trick counter                        1.4% ±0.5  10.2s/24.5  kill 5.3 first 81 half 4  bl 1.9 pa 0.4 cl 3.6 tr 1.1  limit 0% one 0
+trick clock                         24.9% ±1.9  64.9s/114.5  kill 5.3 first 57 half 32  bl 36.9 pa 7.6 cl 2.6 tr 0.8  limit 0.4% one 0
+trick early                         25.9% ±1.9  57.5s/98.1  kill 5.3 first 65 half 20  bl 35.7 pa 2.2 cl 3.5 tr 1  limit 0.2% one 0
+delay 80                            51.3% ±2.2  42.7s/78.5  kill 5.3 first 64 half 26  bl 21.4 pa 4.4 cl 5.2 tr 2  limit 0% one 0
+delay 100                           50.9% ±2.2  41.5s/78.9  kill 5.3 first 62 half 27  bl 20.9 pa 4.3 cl 5.5 tr 2.1  limit 0.1% one 0
+delay 150                             49% ±2.2  39.8s/71.6  kill 5.3 first 62 half 25  bl 18.3 pa 3.8 cl 5.8 tr 2.3  limit 0% one 0
+delay 200                           51.9% ±2.2  38.2s/67.2  kill 5.3 first 61 half 28  bl 16.1 pa 3.4 cl 5.9 tr 2.6  limit 0% one 0
+delay 250                           50.8% ±2.2  36.3s/65.3  kill 5.3 first 60 half 26  bl 14.9 pa 3 cl 5.4 tr 2.7  limit 0% one 0
+delay 100 without the wait            23% ±1.8  19.3s/33.2  kill 5.3 first 72 half 20  bl 6.6 pa 0.5 cl 4.8 tr 1.7  limit 0% one 0
+delay 200 without the wait          18.4% ±1.7  16.7s/28.6  kill 5.3 first 75 half 20  bl 4.4 pa 0.4 cl 5 tr 2  limit 0% one 0
+delay both 150                      49.4% ±2.2  29.6s/56.1  kill 5.2 first 63 half 28  bl 9.9 pa 2.1 cl 7.8 tr 3  limit 0% one 0
+delay faked 100                     59.8% ±2.1  55.3s/96.5  kill 5.3 first 63 half 24  bl 29.9 pa 7.4 cl 3.6 tr 1.1  limit 0.1% one 0
+delay faked 200                     56.1% ±2.2  58s/101  kill 5.3 first 61 half 23  bl 28.6 pa 7.1 cl 3.6 tr 1.1  limit 0.1% one 0
+colour forged v worn                56.9% ±2.2  52.8s/91.5  kill 5.3 first 64 half 26  bl 30.1 pa 6.1 cl 3.6 tr 1.1  limit 0.1% one 0
+colour fine v forged                56.3% ±2.2  54.8s/93.3  kill 5.2 first 65 half 22  bl 31 pa 6.4 cl 3.6 tr 1  limit 0.1% one 0
+colour masterwork v fine            55.7% ±2.2  52.1s/92.6  kill 5.2 first 64 half 23  bl 30.1 pa 6.2 cl 3.5 tr 1  limit 0.1% one 0
+colour royal v masterwork             59% ±2.2  53.1s/90.5  kill 5.2 first 64 half 23  bl 30.4 pa 6.2 cl 3.5 tr 1  limit 0% one 0
+colour royal v worn                 68.8% ±2  52.3s/93.5  kill 5 first 60 half 22  bl 30.3 pa 6.2 cl 3.4 tr 1  limit 0.1% one 0
+worn, 0.3 better, v royal           68.8% ±2  48.1s/82.2  kill 5.5 first 67 half 22  bl 27 pa 6.9 cl 3.4 tr 1  limit 0.1% one 0
+weapon axe v sword                  53.1% ±2.2  57.6s/98  kill 5.3 first 62 half 20  bl 30.8 pa 6.8 cl 2.7 tr 1  limit 0% one 0
+weapon fists v sword                19.4% ±1.7  34.5s/53.2  kill 7 first 39 half 25  bl 19.3 pa 3.3 cl 1.4 tr 0.9  limit 0% one 0
+weapon fists v axe                  12.3% ±1.4  35.4s/59.5  kill 6.4 first 34 half 22  bl 19.1 pa 3.6 cl 0.8 tr 0.6  limit 0% one 0
+weapon axe v axe                    49.4% ±2.2  64.6s/110.8  kill 5.3 first 62 half 24  bl 32.7 pa 7.6 cl 2.5 tr 0.8  limit 0.1% one 0

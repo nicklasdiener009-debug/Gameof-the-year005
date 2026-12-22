@@ -9,6 +9,7 @@ and the logs. Each check is "passed", "failed" or "not measured", with a reason.
 What could not be measured is never called passed.
 """
 import argparse
+import importlib.util
 import json
 import os
 import platform
@@ -125,6 +126,23 @@ def more_options():
     return [f"-ZenDataPath={Path(home).resolve() / 'Cache'}"] if home else []
 
 
+def no_room(project):
+    """Why the engine must not start now, or None. On a shared computer (FF_HOME is set) unreal/make.py knows
+    the rule and waits until there is enough free memory beside what the owner is doing."""
+    if "FF_HOME" not in os.environ:
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("unreal_make", project / "make.py")
+        make = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(make)
+        make.room()
+    except SystemExit as stopped:
+        return str(stopped.code)
+    except Exception as error:               # not knowing is no permission
+        return f"the rule about free memory can't be asked: {error!r}"
+    return None
+
+
 def check(project, engine, out, frames=True, graphics_card=platform.system() == "Darwin", minutes=MINUTES):
     if out.exists():
         for old in ("report", "tests.log", "frames.log", "frames.csv", "checks.json"):
@@ -134,6 +152,9 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
               "start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": {}}
     start = [editor(engine), project / "FactoryFighter.uproject", MAP, "-game", "-unattended", "-nosplash", "-nopause",
              "-nosound", "-stdout", "-FullStdOutLogOutput", *more_options()]
+    if why := no_room(project):
+        result["checks"] = {name: judged("not measured", why) for name in (*TESTS, "nothing broken in the log", "frame time")}
+        return written(result, out)
     # The null renderer needs no graphics card and opens no window.
     ended = run([*start, "-nullrhi", "-ExecCmds=Automation RunTests FactoryFighter;Quit", f"-ReportExportPath={out / 'report'}"],
                 out / "tests.log", minutes)
@@ -143,10 +164,16 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
         result["checks"]["frame time"] = judged("not measured", "left out")
     elif any(result["checks"][name]["state"] != "passed" for name in TESTS):
         result["checks"]["frame time"] = judged("not measured", "the game has to work first")
+    elif why := no_room(project):
+        result["checks"]["frame time"] = judged("not measured", why)
     else:
         run([*start, "-FFWalk", f"-FFMeasure={out / 'frames.csv'}", "-windowed", "-ResX=1920", "-ResY=1080",
              "-ExecCmds=r.VSync 0,t.MaxFPS 0"], out / "frames.log", minutes)
         result["checks"]["frame time"] = judge_frames(out / "frames.csv", graphics_card)
+    return written(result, out)
+
+
+def written(result, out):
     (out / "checks.json").write_text(json.dumps(result, indent=2) + "\n", "utf-8")
     return result
 
