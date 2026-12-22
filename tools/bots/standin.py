@@ -66,6 +66,7 @@ class World:
         self.done = {u["id"] for u in start}
         self.open = {f"{k}/{i}" for u in start for k, ids in u["gives"].items() for i in ids}
         self.delivered, self.stages_done = {}, set()
+        self.paid = {}                       # unlock -> what was brought for it so far
         self.made, self.used = Counter(), Counter()
         self.cells = {}          # 10 m squares -> machine ids, to find overlaps quickly
         self.nets, self.nets_stale = [], True
@@ -337,10 +338,21 @@ class World:
         need(all(n in self.done for n in u.get("needs", ())), "something else comes first")
         order = {s["id"]: s["order"] for s in self.data["stages"].values()}
         need(all(s in self.stages_done for s, o in order.items() if o < order[u["stage"]]), "the stage before is not finished")
-        self.pay(p, amounts(u.get("cost", ())))
+        # As in the real game, a price can be brought in several trips.
+        paid = self.paid.setdefault(unlock, {})
+        short = {i: n - paid.get(i, 0) for i, n in amounts(u.get("cost", ())).items() if n > paid.get(i, 0)}
+        brings = {i: min(n, p["bag"][i]) for i, n in short.items() if p["bag"][i]}
+        need(brings or not short, "none of it is in the bag")
+        self.pay(p, brings)
+        for i, n in brings.items():
+            paid[i] = paid.get(i, 0) + n
+        if any(brings.get(i, 0) < n for i, n in short.items()):
+            return {"unlocked": False}
+        del self.paid[unlock]
         self.done.add(unlock)
         self.open |= {f"{k}/{i}" for k, ids in u["gives"].items() for i in ids}
         self.tell(None, "Unlocked", unlock=unlock)
+        return {"unlocked": True}
 
     def do_deliver(self, p, stage, item, amount):
         s = self.data["stages"].get(stage)
@@ -535,7 +547,7 @@ class World:
         """All a player of the owning team may know. Real clients get this from the mirror."""
         p = self.players[name]
         return {"tick": self.tick, "me": {"pos": self.where(p), "bag": dict(p["bag"]), "busy": p["busy"], "last": p["last"], "rides": "speed" in p},
-                "things": self.things, "places": self.places, "open": self.open, "done": self.done,
+                "things": self.things, "places": self.places, "open": self.open, "done": self.done, "paid": self.paid,
                 "delivered": self.delivered, "stages_done": self.stages_done}
 
     def count(self):
@@ -558,15 +570,17 @@ class World:
             raise AssertionError(f"items (there are, there should be): {wrong}")
 
 
-def test_map(data, tiles=7, rivers=24, rich=False):
+def test_map(data, tiles=7, rivers=24, rich=False, rare=()):
     """Ore places in tiles of 70 m, each with one place of every basic solid, and a river in the south.
 
     `rich` adds water, a second place of the ores that later stages need most, and wider tiles.
+    `rare` names more kinds, for the stages that need them.
     """
     solids = [r["id"] for r in data["resources"].values() if r["basic"] and data["items"][r["item"]]["form"] == "solid"]
     if rich:
         solids += ["water_spring", "oak_log_grove", "iron_ore_vein", "limestone_vein"]
-    size, edge = (105, 35) if rich else (70, 28)
+    solids += rare
+    size, edge = (133, 49) if rare else (105, 35) if rich else (70, 28)
     side = range(-edge, edge, 14)
     ring = [(v, -edge) for v in side] + [(edge, v) for v in side] + [(-v, edge) for v in side] + [(-edge, -v) for v in side]
     out = []
@@ -576,7 +590,7 @@ def test_map(data, tiles=7, rivers=24, rich=False):
             for k, r in enumerate(solids):
                 # Around the edge of the tile, so that the middle stays free for building.
                 x, z = ring[k]
-                again = "b" if r in solids[:k] else ""
+                again = ["", "b", "c", "d"][solids[:k].count(r)]
                 out.append({"id": f"{r}{again}_{tx + half}_{tz + half}", "resource": r, "pos": [(tx * size + x) * 100, (tz * size + z) * 100]})
     for n in range(rivers):
         out.append({"id": f"river_{n}", "resource": "river", "pos": [(n - rivers // 2) * 1500, (half * size + 50) * 100]})
