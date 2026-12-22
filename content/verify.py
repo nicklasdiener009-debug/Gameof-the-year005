@@ -90,7 +90,7 @@ for t in list(T.values())+list(ST.values()):
     for p in t["build_cost"]: use[p["item"]].add("build")
 for i in PARTS: use[i].add("machine slot")
 for i, e in I.items():
-    if e["category"] == "treatment": use[i].add("players")
+    if e["category"] in ("treatment", "raid_tool"): use[i].add("players")
 for s in S.values():
     for p in s["delivery"]: use[p["item"]].add("delivery")
 for i in I:
