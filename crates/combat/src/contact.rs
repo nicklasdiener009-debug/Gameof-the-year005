@@ -3,6 +3,7 @@ use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::*;
+use crate::walls::{around, between, caught, keep_out, Wall};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,8 @@ pub enum Kind {
     Hit,
     Slap,
     Block,
+    /// A strike that ended at a wall. `on` is `by`.
+    Wall,
 }
 /// `by` = whose blade, `on` = against whom. For a clash `damage` is 0 and `part` 255.
 #[derive(Clone, Copy, Debug)]
@@ -120,6 +123,7 @@ pub fn step(
     pairs: &mut Pairs,
     input: &[Input],
     ghosts: Option<&[Ghost]>,
+    walls: &[Wall],
     out: &mut Vec<Contact>,
 ) {
     let live = if ghosts.is_some() { 1 } else { f.len() };
@@ -154,6 +158,7 @@ pub fn step(
     if pairs.first == 1 {
         meetings.reverse()
     }
+    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(walls, g, WALLS)).collect();
     for group in groups(f.len(), &meetings) {
         let mut near: Vec<&mut Meeting> = meetings.iter_mut().filter(|m| group.contains(&m.a)).collect();
         for part in 0..PARTS {
@@ -175,9 +180,19 @@ pub fn step(
                     keep_apart(r, f, one.a, one.b, one.b < live)
                 }
                 for &i in group.iter().filter(|i| **i < live) {
-                    stay_inside(r, &mut f[i])
+                    keep_out(r, &walls[i], &mut f[i]);
+                    stay_inside(r, &mut f[i]);
+                    if let Some(at) = strikes_wall(r, &walls[i], &mut f[i]) {
+                        out.push(Contact { by: i, on: i, ..at });
+                    }
                 }
                 for one in &mut near {
+                    // a blade that reaches through a wall touches nobody on the other side
+                    let (a, b) = (&f[one.a], &f[one.b]);
+                    let through = |i: usize| caught(r, &walls[i], &f[i], 0).is_some();
+                    if between(r, &walls[one.a], a, b) && (through(one.a) || through(one.b)) {
+                        continue;
+                    }
                     touch(r, f, pairs, one, ghosts, out)
                 }
             }
@@ -228,6 +243,17 @@ pub fn step(
     });
 }
 
+/// A strike that meets a wall ends there. Not while it is only being raised: then the sword is held closer.
+fn strikes_wall(r: &Rules, walls: &[Wall], g: &mut Fighter) -> Option<Contact> {
+    if g.phase != SWING || g.spent != 0 || g.t <= r.strike.hang {
+        return None;
+    }
+    let pos = caught(r, walls, g, r.wall.scrape)?;
+    let way = blade_speed(r, g, 50_000);
+    blocked(r, g, false);
+    (g.wy, g.wp) = (-g.wy / 4, -g.wp / 4);
+    Some(Contact { kind: Kind::Wall, by: 0, on: 0, part: 255, pos, dir: way.unit(), speed: way.length(), damage: 0 })
+}
 /// Who can come near whom, directly or through others: each such group is worked out by itself, so nobody notices
 /// anything of a fight elsewhere.
 fn groups(count: usize, meetings: &[Meeting]) -> Vec<Vec<usize>> {
@@ -302,6 +328,8 @@ struct Meeting {
 pub(crate) const BOUND: i64 = 6;
 /// For so many steps a client takes what its guard meets for the same strike.
 pub(crate) const STOPPED: i64 = 30;
+/// How far around somebody walls matter: arms, blade, and what they walk in a step.
+const WALLS: i64 = 2500 * MM;
 /// Further apart, two fighters can't reach each other within a step.
 pub(crate) const NEAR: i64 = 6000 * MM;
 

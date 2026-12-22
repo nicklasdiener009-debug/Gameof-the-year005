@@ -4,6 +4,7 @@ use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::{blocked, covers, faces, held, wound};
+use crate::walls::Wall;
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -24,6 +25,8 @@ pub enum What {
     Death,
     /// Whoever struck an enemy down gets new breath: `who` is the same as `by`, `damage` is the life that came back.
     Breath,
+    /// A strike ended at a wall.
+    Wall,
 }
 
 /// `who` was hit, blocked or died. `None` for a clash. `by` is whose blade did it.
@@ -143,14 +146,14 @@ impl Fight {
     }
 
     /// One step of 1/60 s. Whatever the inputs say, they are forced into the allowed range.
-    /// `input` is in the order of the fighters; one that is missing does nothing.
-    pub fn step(&mut self, rules: &Rules, input: &[Input]) -> Vec<Event> {
+    /// `input` is in the order of the fighters; one that is missing does nothing. `walls` are those near the fighters.
+    pub fn step(&mut self, rules: &Rules, walls: &[Wall], input: &[Input]) -> Vec<Event> {
         let input: Vec<Input> =
             (0..self.fighters.len()).map(|i| input.get(i).copied().unwrap_or_default().clean(rules)).collect();
         self.measure(rules, &input);
         let before = self.fighters.clone();
         let mut contacts = vec![];
-        step(rules, &mut self.fighters, &mut self.pairs, &input, None, &mut contacts);
+        step(rules, &mut self.fighters, &mut self.pairs, &input, None, walls, &mut contacts);
         self.step += 1;
         self.past.push_back(self.fighters.clone());
         if self.past.len() > KEEP {
@@ -166,12 +169,13 @@ impl Fight {
             };
             match c.kind {
                 Kind::Clash => say(What::Clash, None),
+                Kind::Wall => say(What::Wall, None),
                 Kind::Slap => say(What::Slap, Some(struck)),
                 Kind::Hit | Kind::Block => {
                     let met = c.kind == Kind::Block;
                     let by = &self.fighters[c.by];
                     // what it would do if the guard turns out to be gone
-                    let on = met.then(|| goes_on(rules, &before, self.pairs.first, &input, &c)).flatten();
+                    let on = met.then(|| goes_on(rules, walls, &before, self.pairs.first, &input, &c)).flatten();
                     let (part, damage) =
                         on.map_or((usize::from(c.part).min(6), c.damage), |on| (usize::from(on.part), on.damage));
                     self.blows.push(Blow {
@@ -368,7 +372,14 @@ impl Fight {
 }
 
 /// What this strike would have hit if the other one had not held a guard. Lets the two run on without.
-fn goes_on(rules: &Rules, before: &[Fighter], first: usize, input: &[Input], c: &Contact) -> Option<Contact> {
+fn goes_on(
+    rules: &Rules,
+    walls: &[Wall],
+    before: &[Fighter],
+    first: usize,
+    input: &[Input],
+    c: &Contact,
+) -> Option<Contact> {
     let who = [c.by.min(c.on), c.by.max(c.on)];
     let (by, on) = if c.by < c.on { (0, 1) } else { (1, 0) };
     let mut fighters = who.map(|i| before[i]);
@@ -378,7 +389,7 @@ fn goes_on(rules: &Rules, before: &[Fighter], first: usize, input: &[Input], c: 
     fighters[on].guard = 0;
     while fighters[by].phase == SWING && fighters[by].spent == 0 {
         let mut contacts = vec![];
-        step(rules, &mut fighters, &mut pairs, &input, None, &mut contacts);
+        step(rules, &mut fighters, &mut pairs, &input, None, walls, &mut contacts);
         let hit = contacts.into_iter().find(|c| c.by == by && c.kind == Kind::Hit);
         if hit.is_some() {
             return hit;

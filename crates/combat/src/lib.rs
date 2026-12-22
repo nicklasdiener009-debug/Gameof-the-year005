@@ -11,6 +11,7 @@ pub mod maths;
 mod numbers;
 mod place;
 mod strike;
+mod walls;
 
 pub use contact::{step, Contact, Ghost, Kind, Pairs};
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
@@ -18,6 +19,7 @@ pub use fighter::{blend, side_of, Fighter, Input, Pose, BRACE, DODGE, FREE, OPEN
 pub use numbers::{Rules, PARTS_OF_BODY};
 pub use place::Field;
 pub use strike::{covers, faces, guard_pose};
+pub use walls::Wall;
 
 #[cfg(test)]
 mod tests;

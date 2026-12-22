@@ -149,6 +149,11 @@ numbers! {
         evade_gap,
         share_pct,
     }
+    /// Walls and door posts, in mm.
+    Walls "wall" {
+        body,
+        scrape,
+    }
     /// New breath: what comes back to whoever strikes an enemy down, in percent of a whole life and a full stamina.
     Breath "breath" {
         life_pct,
@@ -172,6 +177,7 @@ pub struct Rules {
     pub mv: Move,
     pub net: Net,
     pub breath: Breath,
+    pub wall: Walls,
     pub life: i64,
     /// What each part can take before it is worn out. Nobody dies from a worn part.
     pub health: [i64; 7],
@@ -212,6 +218,7 @@ impl Rules {
             mv: Move::read(content)?,
             net: Net::read(content)?,
             breath: Breath::read(content)?,
+            wall: Walls::read(content)?,
             life: number(content, "life")?,
             health: [0; 7],
             part_pct: [0; 7],
