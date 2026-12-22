@@ -60,6 +60,7 @@ void UFFLinkSubsystem::Begin()
 	}
 	Close();
 	Wrong.Empty();
+	Doing = FFFDoing();
 	if (Entering)
 	{
 		// The main menu gave this game.

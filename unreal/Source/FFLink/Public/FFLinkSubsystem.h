@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FFDoing.h"
 #include "FFLibrary.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FFLinkSubsystem.generated.h"
@@ -73,6 +74,9 @@ public:
 
 	const FFFLibrary& Library() const { return Lib; }
 	FfClient* Client() const { return Running; }
+
+	/// What the own hands do. FFPlayer writes it, after OnFrame.
+	FFFDoing Doing;
 
 	/// After every `Advance`.
 	FFFOnFrame OnFrame;
