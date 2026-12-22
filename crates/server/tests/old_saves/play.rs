@@ -4,7 +4,10 @@
 //! Hands can make anything out of nothing here, by recipes `~item` that only this script
 //! knows. Everything else is the content of the repository: what things cost, what is
 //! unlocked and how much power there is. Before the end the world is loaded with the real
-//! content, and the last commands are given in that.
+//! content, and the last commands are given in that. The raid hour is in `play/war.rs`; for
+//! it the numbers of the raids are changed, so that new teams may raid at once.
+
+mod war;
 
 use ff_api::*;
 use ff_base::{Pos, STEPS_PER_SECOND, STEPS_PER_TICK};
@@ -47,7 +50,7 @@ pub struct Script {
 
 impl Script {
     fn new(content: Content) -> Self {
-        let content = Arc::new(with_free_hands(content));
+        let content = Arc::new(war::with_early_raids(with_free_hands(content)));
         let map = Arc::new(Map::test_map(&content));
         let game = Game::new(content.clone(), map.clone(), 7).unwrap();
         Self { game, content, map, numbers: BTreeMap::new() }
@@ -606,6 +609,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.until(400, "body put away", |s| s.game.world.players().get(cleo).unwrap().put_away);
     s.until(60, "broken pin", |s| s.state(broken.crucible) == "PinBroken");
 
+    let war = war::begin(&mut s, &blue, &[ada, dora]);
+
     // Everybody goes to their place, with what they need.
     s.empty_hands(emil, &blue, -270);
     s.visit(emil, &blue, touched.side.0, touched.side.1);
@@ -644,6 +649,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.act(emil, PlayerCommand::Mount { entity: rope });
     s.act(dora, PlayerCommand::Mount { entity: horse });
     s.run(120);
+    war.last_blows(&mut s);
     for (who, id, times) in [(ada, "cog_wheel", 2), (ada, "nail", 3), (fay, "plank", 2)] {
         let recipe = s.recipe(id);
         s.act(who, PlayerCommand::CraftByHand { recipe, times });

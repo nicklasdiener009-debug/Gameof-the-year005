@@ -16,7 +16,8 @@ mod raids;
 mod sites;
 mod state;
 
-pub use fights::{Fights, Group, Hurt};
+pub use fights::{Fights, Group, Hurt, Wish};
+pub use raiders::{Match, Raiders};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};

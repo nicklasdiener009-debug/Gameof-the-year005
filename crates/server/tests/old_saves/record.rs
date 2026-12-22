@@ -118,6 +118,21 @@ fn everything_is_there(s: &Script, t: &Things) {
     let refused: BTreeSet<bool> = answers.map(|a| matches!(a.answer, Answer::Refused { .. })).collect();
     assert_eq!(refused.len(), 2, "answers of both kinds");
 
+    // A raid hour with a raid that runs.
+    let raiders = w.raiders();
+    assert!(!raiders.matches.is_empty() && w.raids().visitors().count() > 0);
+    assert!(!raiders.sacks.is_empty() && !raiders.brought.is_empty() && !raiders.returned.is_empty());
+    assert!(!raiders.broken.is_empty(), "a broken wall");
+    assert!(w.raids().next_hour().is_some(), "an hour ahead");
+    assert!(w.seen().count() > 0 && w.played().count() > 0 && w.played_today().count() > 0);
+
+    // A fight.
+    let fights = w.fights();
+    assert!(fights.groups().iter().any(|g| g.fight.fighters.iter().filter(|f| !f.bare).count() > 1));
+    let full = |p: PlayerId| fights.hurt(p).is_none();
+    assert!(players.iter().any(|(id, _)| !full(*id) && !fights.has_fallen(*id)), "somebody is hurt");
+    assert!(fights.fallen().count() > 0 && fights.wishes().count() > 1);
+
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());
     assert_ne!(teams[0].stage(), teams[1].stage());

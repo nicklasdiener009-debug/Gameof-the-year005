@@ -79,7 +79,7 @@ pub fn always(game: &Game) -> Vec<String> {
     let mut goods = w.factory().inside();
     let bags = w.players().all().flat_map(|(_, p)| p.bag.slots().iter().flatten());
     let bags = bags.map(|s| (s.item, u64::from(s.amount)));
-    for (i, n) in bags.chain(w.animals().inside()).chain(w.carts().inside()) {
+    for (i, n) in bags.chain(w.animals().inside()).chain(w.carts().inside()).chain(w.loot()) {
         *goods.entry(i).or_default() += n;
     }
     let solid = goods.into_iter().filter(|(i, n)| *n > 0 && c.item(*i).unwrap().form == Form::Solid);
@@ -92,7 +92,64 @@ pub fn always(game: &Game) -> Vec<String> {
         }
     }
     lines.extend(kinds.iter().map(|(kind, n)| format!("buildings: {n} {kind}")));
+    raids(game, &mut lines);
+    fights(game, &mut lines);
     lines
+}
+
+/// The raid hour, the raids that run, and whose the goods are that are in no bag or store.
+fn raids(game: &Game, lines: &mut Vec<String>) {
+    let (w, c) = (&game.world, game.world.content());
+    let (raids, raiders) = (w.raids(), w.raiders());
+    lines.push(format!("raid hour ahead: {:?}", raids.next_hour()));
+    for team in (0..w.map().starts()).map(ff_api::TeamId) {
+        let (bound, raided) = (raids.is_bound(team), raids.is_raided(team));
+        lines.push(format!("team {}: bound {bound}, raided {raided}", team.0));
+    }
+    for (id, m) in &raiders.matches {
+        let (by, at) = (m.raiders.0, m.raided.0);
+        lines.push(format!("raid {id}: team {by} raids team {at} as raid {}", m.raiding));
+    }
+    for (player, raid, team) in raids.visitors() {
+        lines.push(format!("visitor {}: in raid {} at team {}", player.0, raid.0, team.0));
+    }
+    let goods = |all: &BTreeMap<ItemId, u64>| {
+        let list: Vec<_> = all.iter().map(|(i, n)| format!("{} {n}", item(c, *i))).collect();
+        list.join(", ")
+    };
+    lines.extend(raiders.sacks.iter().map(|(p, all)| format!("player {}: in the sack {}", p.0, goods(all))));
+    lines.extend(raiders.brought.iter().map(|(p, all)| format!("player {}: brought home {}", p.0, goods(all))));
+    lines.extend(raiders.returned.iter().map(|(t, all)| format!("team {}: gets back {}", t.0, goods(all))));
+    for (wall, until) in &raiders.broken {
+        lines.push(format!("wall {}: broken, waits until {until}", wall.0));
+    }
+    lines.extend(w.seen().map(|(p, tick)| format!("player {}: seen at tick {tick}", p.0)));
+    lines.extend(w.played().map(|(t, ticks)| format!("team {}: played {ticks} ticks", t.0)));
+    lines.extend(w.played_today().map(|t| format!("team {}: played today", t.0)));
+}
+
+/// Who fights whom, who is hurt or lies on the ground, and what those with a sword want.
+fn fights(game: &Game, lines: &mut Vec<String>) {
+    let fights = game.world.fights();
+    lines.push(format!("fights: clock since step {}", fights.began()));
+    for group in fights.groups() {
+        for (id, f) in group.who.iter().zip(&group.fight.fighters) {
+            let others: Vec<_> = group.who.iter().map(|p| p.0).collect();
+            let how = format!("bare {}, alive {}, life {}", f.bare, f.alive, f.life);
+            lines.push(format!("fighter {}: with {others:?}, team {}, {how}", id.0, f.team));
+        }
+    }
+    for id in game.world.players().all().map(|(id, _)| id) {
+        if let Some(h) = fights.hurt(id) {
+            lines.push(format!("player {}: life {}, parts {:?}, hurt at step {}", id.0, h.life, h.parts, h.since));
+        }
+    }
+    lines.extend(fights.fallen().map(|(p, until)| format!("player {}: lies until step {until}", p.0)));
+    for (id, w) in fights.wishes() {
+        let hand = format!("yaw {}, pitch {}, turn {}, reach {}", w.yaw, w.pitch, w.turn, w.reach);
+        let walks = format!("buttons {}, walks {} {}", w.buttons, w.right.get(), w.forward.get());
+        lines.push(format!("player {}: wished at step {}, {hand}, {walks}", id.0, w.seen));
+    }
 }
 
 fn kind<'a>(c: &'a Content, shape: &Shape) -> &'a str {
