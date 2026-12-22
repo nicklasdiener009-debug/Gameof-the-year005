@@ -105,6 +105,16 @@ const HALF_MINUTE: u32 = 1800;
 const PATIENCE: u32 = 60;
 
 impl Fight {
+    /// An empty one whose clock shows this step.
+    pub fn at(step: u32) -> Self {
+        Self { step, ..Self::default() }
+    }
+
+    /// Does the end of a blow by or against this fighter still have to be decided?
+    pub fn is_open(&self, who: usize) -> bool {
+        self.blows.iter().any(|b| b.by == who || b.on == who)
+    }
+
     /// Two fighters against each other.
     pub fn duel(rules: &Rules) -> Self {
         let mut fight = Self::default();
@@ -139,6 +149,62 @@ impl Fight {
             self.players[who].died.get_or_insert(self.step);
             self.fighters[who].alive = false;
         }
+    }
+
+    /// Puts the sword away. Not in the middle of a strike, a guard or a blow whose end is still open, and not while the
+    /// blade lies against another one: that would be a way out. Says whether it worked.
+    pub fn sheathe(&mut self, who: usize) -> bool {
+        let open = self.is_open(who);
+        let Some(f) = self.fighters.get_mut(who).filter(|f| f.alive && !f.bare) else { return false };
+        let busy = f.phase != FREE || f.guard > 0 || f.locked > 0 || f.dodge > 0 || f.fall > 0;
+        let bound = self.pairs.bound.keys().any(|(a, b)| *a == who || *b == who);
+        if busy || bound || open {
+            return false;
+        }
+        f.put_away();
+        true
+    }
+
+    /// A new fight out of some of the fighters of others, in this order: so fights that come near each other become one,
+    /// and those who walk apart have one each. `whom` says from which fight, who there, and how far the middle has moved.
+    /// All of them must be at the same step. Those who are named go on exactly as before; a blow between two of whom one
+    /// is not named is forgotten.
+    pub fn gather(step: u32, whom: &[(&Fight, usize, V3)]) -> Fight {
+        let moved = |f: &Fighter, by: V3| {
+            let mut f = *f;
+            (f.x, f.floor, f.z) = (f.x + by.x, f.floor + by.y, f.z + by.z);
+            f
+        };
+        let mut fight = Fight { step, ..Fight::default() };
+        fight.pairs.first = whom.first().map_or(0, |(from, ..)| from.pairs.first);
+        for (from, who, by) in whom {
+            fight.fighters.push(moved(&from.fighters[*who], *by));
+            fight.players.push(from.players[*who].clone());
+        }
+        // rows of the past are counted from now; who was not there yet stands where they are now
+        let long = whom.iter().map(|(from, ..)| from.past.len()).max().unwrap_or(0);
+        for back in (1..=long).rev() {
+            let then = |from: &Fight, who: usize| from.past.get(from.past.len().checked_sub(back)?)?.get(who).copied();
+            let row = whom.iter().map(|(from, who, by)| moved(&then(from, *who).unwrap_or(from.fighters[*who]), *by));
+            fight.past.push_back(row.collect());
+        }
+        for (new, (from, who, by)) in whom.iter().enumerate() {
+            // where another one of the same fight is now
+            let now = |old: usize| whom.iter().position(|(other, k, _)| std::ptr::eq(*other, *from) && *k == old);
+            for b in from.blows.iter().filter(|b| b.by == *who) {
+                let Some(on) = now(b.on) else { continue };
+                let stood = (b.stood.0 + by.x, b.stood.1 + by.z);
+                fight.blows.push(Blow { by: new, on, place: b.place + *by, stood, ..b.clone() });
+            }
+            for ((a, b), steps) in from.pairs.bound.iter().filter(|((a, _), _)| a == who) {
+                debug_assert!(a < b);
+                if let Some(other) = now(*b) {
+                    fight.pairs.bound.insert((new.min(other), new.max(other)), *steps);
+                }
+            }
+        }
+        fight.blows.sort_by_key(|b| (b.at, b.by));
+        fight
     }
 
     /// Is this place in the list taken?
