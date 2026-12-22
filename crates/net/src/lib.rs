@@ -15,6 +15,8 @@ extern crate self as ff_net;
 #[cfg(any(test, feature = "relay"))]
 #[path = "../tests/common/mod.rs"]
 pub mod relay;
+#[cfg(any(test, feature = "relay"))]
+pub mod clockwork;
 
 mod client;
 mod identity;
