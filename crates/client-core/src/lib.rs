@@ -28,7 +28,7 @@ mod view;
 mod walker;
 
 pub use ff_building::{Building, Built, Shape};
-pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
+pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
 pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
@@ -301,6 +301,17 @@ impl Client {
     /// belongs to another team.
     pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
         self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// How much of the last minute a crafter or extractor has worked, in percent. It counts
+    /// from when its site was last sent, so it is less than a minute at first.
+    pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        self.factory(entity)?.0.worked(entity)
+    }
+
+    /// What the power network of a machine or gearbox gives and needs.
+    pub fn power(&self, entity: EntityId) -> Option<Power> {
+        self.factory(entity)?.0.power(entity)
     }
 
     /// The items on a belt as they are at this very moment, from its end to its start.
