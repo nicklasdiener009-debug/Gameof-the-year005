@@ -162,6 +162,26 @@ class Make(unittest.TestCase):
         self.assertEqual(times[-1], walk["seconds"])
         self.assertLess(max(walk["pictures"]), walk["seconds"])
 
+    def test_the_import_shows_a_window_only_when_it_must(self):
+        """Without a window first; once more with one when the editor left no result; a failed script is not tried twice."""
+        for said, starts in ((["good look 3 s"], 1), ([None, "good look 3 s"], 2), (["failed look"], 1), ([None, None], 2)):
+            with tempfile.TemporaryDirectory() as folder:
+                here, seen, answers = Path(folder), [], iter(said)
+                (here / "Saved").mkdir()
+
+                def start(command, **_):
+                    seen.append("-RenderOffScreen" not in command)
+                    if text := next(answers):
+                        (here / "Saved/assets.txt").write_text(text, "utf-8")
+
+                with mock.patch.multiple(make, HERE=here, editor=lambda: "editor"), mock.patch.object(make.subprocess, "run", start), mock.patch("builtins.print"):
+                    if said[-1] == "good look 3 s":
+                        make.assets()
+                    else:
+                        with self.assertRaises(SystemExit):
+                            make.assets()
+                self.assertEqual(seen, [False, True][:starts])
+
 
 if __name__ == "__main__":
     unittest.main()
