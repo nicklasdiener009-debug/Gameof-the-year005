@@ -35,3 +35,5 @@
 **2026-12-22, stairs of 25 cm.** Both stairs have sixteen steps instead of eight, like their models, so feet stand on what is drawn.
 
 **2026-12-22, fight numbers have a source.** `source/build.py` makes the whole `data/` folder again, so a file written straight into it disappears at the next change. The numbers of `ff-combat` now stand in `content/source/fights.json`, like those for raids. Change them there and run `content/source/build.py`.
+
+**2026-12-22, roofs.** A house can be closed: a slope of one storey, a ridge, a gable and half a gable, of shingles and boards in stage 1 (with the first walls) and of tiles and brick in stage 2 (with the first roof tiles, so four unlocks after the brick walls). The roofs are hollow, about 50 cm thick, in steps of 25 cm like the stairs, so one can live under them and walk on them. Gables are solid up to the slope.
