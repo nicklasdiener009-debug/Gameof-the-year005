@@ -4,7 +4,7 @@
 //! 1/100 mm from its own middle, and x to the LEFT of somebody who looks along z. So x turns round on the way.
 use crate::feet::Around;
 use crate::fight::{Event, Fight};
-use crate::fighter::{Fighter, Input};
+use crate::fighter::{Fighter, Input, HZ};
 use crate::maths::{turn, v, MM, TURN, V3};
 use crate::numbers::Rules;
 use crate::walls::Wall;
@@ -54,6 +54,27 @@ impl Field {
         fighter.body = Self::angle(looks);
         true
     }
+    /// Whoever has no sword in the hand is moved by something else: during the next step they get to this place.
+    pub fn follow(&self, fighter: &mut Fighter, at: Pos, looks: u16) {
+        let old = (fighter.x, fighter.z);
+        if !self.put(fighter, at, looks) {
+            (fighter.vx, fighter.vz) = (0, 0);
+            return;
+        }
+        let way = (fighter.x - old.0, fighter.z - old.1);
+        // further than anybody walks in a step: they were put there
+        if way.0.abs().max(way.1.abs()) > 500 * MM {
+            (fighter.vx, fighter.vz) = (0, 0);
+            return;
+        }
+        (fighter.x, fighter.z) = old;
+        (fighter.vx, fighter.vz) = (way.0 * HZ, way.1 * HZ);
+    }
+    /// What has to be added to places of a fight in this field for one whose middle is elsewhere.
+    pub fn shift(&self, to: &Field) -> V3 {
+        let (x, z) = to.away(self.middle);
+        v(-x * MM, (i64::from(self.middle.y) - i64::from(to.middle.y)) * MM, z * MM)
+    }
     /// Where the feet of a fighter are in the world, and where the body looks.
     pub fn stands(&self, fighter: &Fighter) -> (Pos, u16) {
         (self.place(v(fighter.x, fighter.floor, fighter.z)), Self::looks(fighter.body))
@@ -65,6 +86,7 @@ impl Field {
         rules: &Rules,
         ground: &dyn Ground,
         solids: &dyn Solids,
+        wounds: &dyn Fn(usize, usize) -> bool,
         input: &[Input],
     ) -> Vec<Event> {
         let walls = self.walls(solids, &fight.fighters);
@@ -72,7 +94,7 @@ impl Field {
             let at = self.place(v(x, 0, z));
             (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))
         };
-        fight.step(rules, &Around { walls: &walls, land: &land }, input)
+        fight.step(rules, &Around { walls: &walls, land: &land, wounds }, input)
     }
     /// A height of the world in the fight. Nothing of a fight can be further away than the limit.
     fn up(&self, y: i32) -> i64 {

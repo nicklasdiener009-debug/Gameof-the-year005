@@ -276,6 +276,8 @@ mod here {
             ("raid_first_played_hours", 0),
             ("raid_ram_health_1", 400),
             ("raid_cross_wait_seconds", 30),
+            ("raid_defender_out_seconds", 30),
+            ("fight_wounds_at_home", 0),
             ("raid_sack_value_stage_1", 40 * plank),
         ] {
             assert!(c.balance.insert(id.into(), value.into()).is_some(), "{id} is not in the balance files");
@@ -618,5 +620,109 @@ mod here {
         }
         g.run(2 * STEPS_PER_TICK as u32);
         assert_eq!(raiders(&g), [fay]);
+    }
+
+    /// Strikes at somebody 1.1 m to the north until they fall. The victim does nothing.
+    fn strike_down(g: &mut Game, by: PlayerId, who: PlayerId, seconds_at_most: u32) -> Vec<Event> {
+        g.try_as(by, PlayerCommand::Draw {}).unwrap();
+        let mut events = vec![];
+        for n in 0..seconds_at_most * 60 {
+            let (at, to) = (g.w.players().get(by).unwrap().pos, g.w.players().get(who).unwrap().pos);
+            let step = |far: i32| Axis::new(if far.abs() > 100 { 100 * far.signum() as i8 } else { 0 });
+            let (right, forward) = (step(to.x - at.x), step(to.z - 1100 - at.z));
+            let buttons = if n % 110 < 20 { ff_combat::POWER } else { 0 };
+            let (yaw, pitch, seen) = (-70_000, 30_000, g.w.step() + 1);
+            let command = PlayerCommand::Fight { seen, yaw, pitch, turn: 0, reach: 0, buttons, right, forward };
+            g.w.apply(&Command::Player { player: by, command }).unwrap();
+            g.w.advance();
+            events.extend(g.w.take_events());
+            if g.w.fights().has_fallen(who) {
+                break;
+            }
+        }
+        events
+    }
+
+    /// A raider who falls is out: home without the sack, and not back in this raid.
+    #[test]
+    fn a_raider_falls() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg", "nail"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 40 });
+        let had = count(&g, ada, "plank");
+        go(&mut g, eve, a.x, a.z + 1100);
+        strike_down(&mut g, ada, eve, 20);
+        assert!(
+            !g.w.fights().has_fallen(eve) && g.w.fights().hurt(eve).is_none_or(|h| h.life == 100_000),
+            "nobody is hurt without a raid"
+        );
+        seconds(&mut g, 2);
+        g.act(PlayerCommand::Sheathe {});
+
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 1100);
+        take(&mut g, eve, chest, 25).unwrap();
+        go(&mut g, ada, a.x, a.z);
+        let events = strike_down(&mut g, ada, eve, 120);
+        assert!(events.contains(&Event::Fell { who: eve, by: ada }), "{events:?}");
+        assert_eq!(raiders(&g), []);
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 9);
+        let at = g.w.players().get(eve).unwrap().pos;
+        assert!(at.distance2(home(&g, 1)) < 10_000 * 10_000 && !g.w.fights().has_fallen(eve));
+        go(&mut g, eve, a.x + 3000, a.z);
+        assert!(raiders(&g).is_empty() && !g.w.may_hurt(ada, eve));
+        g.act(PlayerCommand::Sheathe {});
+        raid_is_over(&mut g);
+        seconds(&mut g, 2);
+        assert_eq!((count(&g, eve, "plank"), count(&g, ada, "plank")), (0, had + 25));
+        g.assert_balanced();
+    }
+
+    /// Who defends and falls is out for longer, but not out of the raid.
+    #[test]
+    fn a_defender_falls() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z - 1100);
+        strike_down(&mut g, eve, ada, 120);
+        assert!(g.w.fights().has_fallen(ada));
+        seconds(&mut g, 28);
+        assert!(g.w.fights().has_fallen(ada) && raiders(&g) == [eve]);
+        seconds(&mut g, 4);
+        assert!(!g.w.fights().has_fallen(ada) && g.w.may_hurt(ada, eve));
+    }
+
+    /// The end of the raid comes in the middle of a fight, and any save of it loads.
+    #[test]
+    fn the_end_comes_in_a_fight() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z - 1100);
+        seconds(&mut g, 480);
+        while g.w.raids().is_raided(TeamId(0)) {
+            if !g.w.fights().is_armed(eve) {
+                g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+                g.try_as(ada, PlayerCommand::Draw {}).unwrap();
+            }
+            g.run(1);
+        }
+        for _ in 0..60 {
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            g.run(1);
+        }
+        assert!(!g.w.fights().is_armed(eve) && g.w.fights().is_armed(ada));
+        let at = g.w.players().get(eve).unwrap().pos;
+        assert!(at.distance2(home(&g, 1)) < 10_000 * 10_000);
     }
 }

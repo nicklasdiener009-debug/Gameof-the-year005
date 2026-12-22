@@ -5,7 +5,7 @@
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
-use ff_base::{wire_struct, TICKS_PER_SECOND};
+use ff_base::{wire_struct, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
 use ff_players::{body, Bag, Player};
@@ -236,7 +236,11 @@ impl World {
         let hours = &mut self.hours;
         hours.raids.home_again(&hours.rules, now, player, alive);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        if self.fights.has_fallen(player) {
+            return; // they get up at home by themselves
+        }
         let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
+        self.fights.carried_off(self.step, player);
         self.players.put(player, self.map.start(team));
         self.stand_free(player);
     }
@@ -253,9 +257,33 @@ impl World {
         self.hours.raids.connected(player);
     }
 
-    /// Whether a blow of one player may take life from another: only between raiders and the
-    /// team they raid.
-    pub fn may_hurt(&self, from: PlayerId, to: PlayerId) -> bool {
+    /// A blade has wounded somebody.
+    pub(crate) fn hit_in_raid(&mut self, player: PlayerId) {
+        let now = self.tick();
+        self.hours.raids.hit(now, player);
+    }
+
+    /// A raider has no life left: the raid is over for them, and the sack stays here.
+    pub(crate) fn raider_has_fallen(&mut self, player: PlayerId) {
+        let Some(pos) = self.players.get(player).map(|p| p.pos) else { return };
+        let (now, mut out) = (self.tick(), vec![]);
+        self.hours.raids.died(now, player, pos, &mut out);
+        self.carry_out(out);
+    }
+
+    /// The step at which somebody who falls now may stand up again: late for those who defend,
+    /// or a raid would never end.
+    pub(crate) fn back_after_raid(&self, player: PlayerId) -> u64 {
+        // A raider is sent home and can defend there.
+        if self.hours.raids.visitors().any(|(visitor, ..)| visitor == player) {
+            return self.step;
+        }
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return self.step };
+        self.hours.raids.back_on_feet(&self.hours.rules, self.tick(), team) * STEPS_PER_TICK
+    }
+
+    /// Whether one of these players is raiding the team of the other.
+    pub(crate) fn is_raid_between(&self, from: PlayerId, to: PlayerId) -> bool {
         let raids = |raider, other| {
             let raided = self.hours.raids.visitors().find(|(player, ..)| *player == raider).map(|(_, _, team)| team);
             raided.is_some() && raided == self.players.get(other).map(|p| p.team)
@@ -369,7 +397,10 @@ impl World {
             let caught: Vec<_> = self.bodies().filter(|(_, p)| inside(p)).map(|(id, _)| id).collect();
             self.hours.raiders.broken.remove(&wall);
             self.building.set_broken(wall, false);
-            caught.into_iter().for_each(|player| self.stand_free(player));
+            for player in caught {
+                self.fights.carried_off(self.step, player);
+                self.stand_free(player);
+            }
             self.events.push((Audience::Place { pos }, Event::WallStands { structure: wall }));
         }
     }
