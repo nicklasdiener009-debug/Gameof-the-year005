@@ -271,7 +271,8 @@ def act():
     """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     script = said("script") if "--script" in given else HERE / "Data/act.json"
-    film(script, f"-FFAct={script}", *([f"-FFMap={said('map')}"] if "--map" in given else []))
+    prepared = [f"-FFPrepare={script}"] if "yard" in json.loads(script.read_text("utf-8")) else []
+    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []))
 
 
 def duel():

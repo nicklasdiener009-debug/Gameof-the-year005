@@ -10,7 +10,7 @@ THIRD_PARTY_INCLUDES_END
 #define FF_FUNCTIONS(F) \
 	F(version) F(open) F(close) F(send) F(can) F(update) F(frame) F(machine) F(belt) F(height) F(find) F(name) \
 	F(near) F(land) F(tile) F(catalogue) F(hold) F(swap) F(hands) F(eyes) \
-	F(draw_models) F(draw) F(draw_raise) F(draw_missing) \
+	F(prepare) F(draw_models) F(draw) F(draw_raise) F(draw_missing) \
 	F(sound_open) F(sound_hear) F(sound_play) F(sound_close) F(speaker_fill) F(speaker_close)
 
 /// The Rust library, loaded while running.
