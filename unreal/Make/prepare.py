@@ -3,12 +3,16 @@
 Runs with an ordinary Python that has numpy, scipy and Pillow.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import turn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "factory_parts"))
+import bake  # noqa: E402
 
 UNREAL = Path(__file__).resolve().parents[1]
 MADE = UNREAL / "Data/Made"
@@ -43,5 +47,20 @@ def yard_plan(places, plan):
     return {"parts": parts, **{key: plan[key] for key in ("belts", "lights", "fx")}}
 
 
+def factory():
+    """Machines, belts and goods. The finished models are too large for the repository: they are in
+    the pack `models`, or in the folder that FF_MODELS names."""
+    source = Path(os.environ.get("FF_MODELS") or UNREAL.parent / "assets/packs/models")
+    target = MODELS / "factory"
+    shutil.rmtree(target, ignore_errors=True)
+    if not list(source.glob("*.glb")):
+        print(f"no machines, belts and goods: no models in {source}")
+        return
+    bake.make(source, target)
+    for picture in source.glob("kit_*.png"):
+        shutil.copyfile(picture, target / picture.name)
+
+
 if __name__ == "__main__":
     yard("--again" in sys.argv)
+    factory()

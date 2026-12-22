@@ -36,3 +36,14 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 X north, Y east, Z up, centimetres, from the middle of the map. A turn in the simulation is the yaw.
 `Source/FFLink/Public/FFPlace.h` is the only place that converts.
 Our models have x east, y up, z south. `Make/turn.py` turns them before Unreal reads them, so north is +X in every mesh.
+
+## Machines, belts and goods
+
+`crates/drawing` works out where everything is; the client core hands its lists to `FFFactory` (`crates/drawing/include/ff_draw.h`),
+which copies them into instanced meshes, one per model and square of land of 64 m. Machines and belts are moved by their
+material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, so they cost the processor nothing until they change.
+
+- Models: a folder with the finished `.glb` files, named by `FF_MODELS` or in `assets/packs/models`, before `make.py models`.
+- `-FFFactorySample` shows a made-up line of hearths south of the yard, without the client core; `-FFFactorySample=40000` so many of them, to measure.
+- `stat FFFactory` on the console shows what it costs.
+- Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.
