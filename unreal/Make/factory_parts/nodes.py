@@ -6,7 +6,7 @@ HERE = Path(__file__).resolve().parent
 NODES = {
     "motion": {"file": "motion.hlsl",
                "in": {"P": "float3", "A": "float2", "B": "float2", "C": "float2", "D": "float2", "I": "float4",
-                      "Time": "float", "What": "float"},
+                      "Time": "float", "What": "float", "Moves": "Texture2D"},
                "out": {"Turn": "float4", "Slide": "float"}},
     "puffs": {"file": "puffs.hlsl",
               "in": {"Corner": "float2", "Own": "float", "I": "float4", "Time": "float", "Flame": "float"},

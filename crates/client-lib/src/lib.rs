@@ -7,11 +7,13 @@
 #[doc(hidden)]
 pub mod c;
 mod draw;
+mod prepare;
 mod real;
 mod sound;
 
 pub use draw::Drawing;
 pub use ff_client_core as client_core;
 pub use ff_menus as menus;
+pub use prepare::prepare;
 pub use real::{Known, Real};
 pub use sound::{Hears, Listening};

@@ -1,10 +1,11 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 from brain import YARD_CM, NoPlace, StageBot
 from client import LocalClient, play
-from leavers import crowd, run, small_world, sweeps
+from leavers import Worker, crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
 from record import Recorder, content_hash, record, replay, state_hash, the_map
@@ -240,6 +241,19 @@ def test_every_command_at_every_moment(content):
 def test_25_players_who_all_crash_six_times(content):
     for name, (wrong, numbers) in sweeps(content, ["home", "mobile", "awful"], 1, crowd):
         assert not wrong and numbers["back_s"] < 5, name
+
+
+def test_a_worker_empties_its_chest_so_that_deliveries_get_their_turn(data):
+    """Taking three planks at a time was slower than the bench on a bad line: the chest never got empty, nothing was delivered."""
+    things = {kind: {"id": i, "kind": kind, "recipe": "plank", "in": {"barley": 16, "oak_log": 16}, "store": {}}
+              for i, kind in enumerate(("shaping_bench", "horse_mill", "chest", "shaft_1", "belt_1"))}
+    client = SimpleNamespace(view={"me": {"bag": {"foundation_course": 6, "peg": 40}, "pos": [300, 1700]}, "done": set()})
+    worker = Worker(client, data, 0, "worker0/1", buys=False)
+    worker.x, worker.mine = 0, lambda: things
+    things["chest"]["store"]["plank"] = 11
+    assert worker.next_step() == ("Take", {"thing": things["chest"]["id"], "item": "plank", "amount": 11})
+    things["chest"]["store"]["plank"] = 0
+    assert worker.next_step()[0] == "Deliver"
 
 
 CRASHES = [[("Place", 2, 0.06), ("Take", 1, 0.2)], [("Mine", 1, 0.06), ("Put", 1, 0.2)], [("Deliver", 1, 0.06)], [("CraftByHand", 1, 0.0)]]

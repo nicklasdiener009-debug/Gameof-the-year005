@@ -8,6 +8,9 @@ use ff_sound::{desk, Air, Book, Ear, Head, Machine, Place, Post, Room, Speaker, 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+// What is heard belongs to what is seen.
+const _: () = assert!(ff_drawing::TURNS == ff_sound::TURNS);
+
 /// Metres. A machine that stops is heard at 40 m.
 const NEAR: f64 = 48.0;
 /// The murmur of a factory comes from farther away.
@@ -169,7 +172,7 @@ impl Listening {
         // Without a model it keeps a beat of its own.
         let (phase, rate) = drawing
             .and_then(|d| d.cycle(entity))
-            .map_or_else(|| ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / 8.0), |c| (c.phase, c.rate));
+            .map_or_else(|| ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32), |c| (c.phase, c.rate));
         self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
         self.known.insert(entity, Known { at, sounds: true });
     }

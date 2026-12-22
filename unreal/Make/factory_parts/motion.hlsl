@@ -5,7 +5,10 @@
 // P place in the model, A to D the coordinates 3 to 6, I the four numbers of the copy, Time the
 // factory's clock, What 0 machine, 1 belt, 2 good, 3 horse or cart.
 //
-// Phases count 8 turns of the drive shaft, for belts 4 m of travel. See crates/drawing.
+// Kind 5 follows a row of Moves, the picture moves.png: four neighbouring points for a step, each with two
+// numbers of 16 bits: place in metres, stretch, turn. bake.py writes it.
+//
+// Phases count 24 turns of the drive shaft, for belts 4 m of travel. See crates/drawing.
 Turn = float4(0, 0, 0, 1);
 Slide = 0.0;
 bool bMover = What > 2.5;
@@ -27,7 +30,7 @@ if (!bBelt && !bMover)
     float Since = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
     Awake = I.z > 0.5 ? exp(-1.6 * Since) * (1.0 + 1.6 * Since) : smoothstep(0.0, 1.8, Since);
 }
-float Turns = 8.0 * Cycle * D.y;
+float Turns = 24.0 * Cycle * D.y;
 // Between rest and its highest point: raised slowly, it falls by its own weight, and lies still for
 // a moment.
 float Moment = frac(Turns + Ahead);
@@ -68,6 +71,42 @@ if (Kind == 9 && I.z < 0.5)
 {
     // The cloth over a load, when there is none.
     To = Pivot;
+}
+if (Kind == 5)
+{
+    // Once for how the part stood when it was written, once for now.
+    float4 At[2], By[2];
+    int Row = (int)round(C.x);
+    for (int n = 0; n < 2; n++)
+    {
+        float Step = frac(C.y + (n == 0 ? 0.0 : Turns)) * 1024.0;
+        float4 AtOf[2], ByOf[2];
+        for (int m = 0; m < 2; m++)
+        {
+            int Start = (((int)Step + m) & 1023) * 4;
+            float4 Two = round(Moves.Load(int3(Start, Row, 0)) * 255.0);
+            float4 More = round(Moves.Load(int3(Start + 1, Row, 0)) * 255.0);
+            AtOf[m] = float4(Two.x * 256.0 + Two.y, Two.z * 256.0 + Two.w, More.x * 256.0 + More.y, More.z * 256.0 + More.w);
+            Two = round(Moves.Load(int3(Start + 2, Row, 0)) * 255.0);
+            More = round(Moves.Load(int3(Start + 3, Row, 0)) * 255.0);
+            ByOf[m] = float4(Two.x * 256.0 + Two.y, Two.z * 256.0 + Two.w, More.x * 256.0 + More.y, More.z * 256.0 + More.w);
+            AtOf[m] = (AtOf[m] - 32768.0) / 4096.0;
+            ByOf[m] = (ByOf[m] - 32768.0) / 32767.0;
+        }
+        // Where a table begins again, its part may be somewhere else, and must not fly there.
+        float Between = distance(AtOf[0].xyz, AtOf[1].xyz) > 0.05 ? 0.0 : frac(Step);
+        At[n] = lerp(AtOf[0], AtOf[1], Between);
+        By[n] = normalize(lerp(ByOf[0], dot(ByOf[0], ByOf[1]) < 0.0 ? -ByOf[1] : ByOf[1], Between));
+    }
+    // Seen from the part itself, whose own up may be stretched.
+    float4 Back = float4(-By[0].xyz, By[0].w);
+    float3 Own = P * 0.01 - At[0].xyz;
+    Own += 2.0 * cross(Back.xyz, cross(Back.xyz, Own) + Back.w * Own);
+    Own.z *= At[1].w;
+    Own += 2.0 * cross(By[1].xyz, cross(By[1].xyz, Own) + By[1].w * Own);
+    To = (At[1].xyz + Own) * 100.0;
+    // The normal wants the turn from then to now.
+    Turn = float4(By[1].w * Back.xyz + Back.w * By[1].xyz + cross(By[1].xyz, Back.xyz), By[1].w * Back.w - dot(By[1].xyz, Back.xyz));
 }
 if (Kind == 3)
 {

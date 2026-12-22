@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
+from array import array
 from pathlib import Path
 from unittest import mock
 
@@ -30,9 +32,9 @@ def program(node):
     ins = [f"{kind} {name}" for name, kind in node["in"].items()]
     outs = [f"inout {kind} {name}" for name, kind in node["out"].items()]
     values = "".join(f"  {kind} {name} = 0;\n" for name, kind in node["out"].items())
-    call = ", ".join([f"({kind})X.x" for kind in node["in"].values()] + list(node["out"]))
+    call = ", ".join([f"All{kind}" if kind == "Texture2D" else f"({kind})X.x" for kind in node["in"].values()] + list(node["out"]))
     total = " + ".join(["Made.x"] + [f"{n}.x" if k != "float" else n for n, k in node["out"].items()])
-    return (f"{VIEW}float3 Node({', '.join(ins + outs)})\n{{\n{nodes.code(node)}\n}}\n"
+    return (f"{VIEW}Texture2D AllTexture2D;\nfloat3 Node({', '.join(ins + outs)})\n{{\n{nodes.code(node)}\n}}\n"
             f"float4 main(float4 X : TEXCOORD0) : SV_Target\n{{\n{values}  float3 Made = Node({call});\n"
             f"  return {total};\n}}\n")
 
@@ -92,6 +94,64 @@ class Baked(unittest.TestCase):
                     moved = turned([p - o for p, o in zip(imported(m["at"][i]), pivot)], around(baked, angle))
                     for got, want in zip((p + o for p, o in zip(moved, pivot)), true):
                         self.assertAlmostEqual(got, want, places=5)
+
+    def test_parts_follow_their_table_after_the_import(self):
+        dice, steps = random.Random(2), bake.Moves.STEPS
+
+        def random_turn():
+            q = [dice.gauss(0, 1) for _ in range(4)]
+            size = math.sqrt(sum(c * c for c in q))
+            return [c / size for c in q]
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.glb"
+            table = [[[dice.uniform(-7, 7) for _ in range(3)] + [dice.uniform(0.2, 1.5)] + random_turn()
+                      for _ in range(steps)] for _ in range(2)]
+            file.with_name("a_moves.json").write_text(json.dumps({"steps": steps, "rows": [{"key": "a", "turns": 3}, {"key": "b", "turns": 0.5}]}))
+            file.with_name("a_moves.bin").write_bytes(array("f", [v for row in table for step in row for v in step]).tobytes())
+            moves = bake.Moves()
+            # Another model came before.
+            moves.turns, moves.lines = [1.0] * 5, [b"\0" * (steps * 16)] * 5
+            first = moves.add(file)
+            moves.write(Path(folder) / "moves.png")
+            # Nothing but the head, one block of data and the end; every line begins with its filter, 0.
+            data = zlib.decompress((Path(folder) / "moves.png").read_bytes()[41:-16])
+
+            def fetch(row, step):
+                """As in motion.hlsl."""
+                at = row * (steps * 16 + 1) + 1 + step * 16
+                eight = [data[i] * 256 + data[i + 1] - 32768 for i in range(at, at + 16, 2)]
+                turn = [v / 32767 for v in eight[4:]]
+                size = math.sqrt(sum(c * c for c in turn))
+                return [v / 4096 for v in eight[:3]], eight[3] / 4096, [c / size for c in turn]
+
+            for _ in range(50):
+                row, was, now = dice.randrange(2), dice.randrange(steps), dice.randrange(steps)
+                x, y, z, stretch, *q = table[row][was]
+                glb, corners = small_glb(file, {"motion": "table", "row": row, "phase": was / steps * 360}, (x, y, z))
+                glb.nodes[0]["rotation"] = q
+                (m,) = bake.bake(glb, glb.nodes[1], 0.0, first, moves.turns).values()
+                for i, corner in enumerate(corners):
+                    # In the model: stretched along its own up, turned, put in its place. It was written with `was`, unstretched.
+                    x, y, z, longer, *q = table[row][now]
+                    true = bake.rotate(q, (corner[0], corner[1] * longer, corner[2]))
+                    true = imported(bake.turned([c + o for c, o in zip(true, (x, y, z))]))
+                    b, c, d = (m["uv"][n][i] for n in (4, 5, 6))
+                    self.assertEqual((int(b[1]), c[0], round(c[1] * steps) % steps, 1 / d[1]), (bake.TABLE, first + row, was, moves.turns[first + row]))
+                    at, _, by = fetch(int(c[0]), round(c[1] * steps) % steps)
+                    own = turned([p - o for p, o in zip(imported(m["at"][i]), at)], [-by[0], -by[1], -by[2], by[3]])
+                    at, longer, by = fetch(int(c[0]), now)
+                    moved = turned((own[0], own[1], own[2] * longer), by)
+                    for got, want in zip((p + o for p, o in zip(moved, at)), true):
+                        self.assertAlmostEqual(got, want, delta=0.002)
+
+    def test_the_clock_and_the_tables_agree(self):
+        here = Path(__file__).parents[2]
+        self.assertIn("pub const TURNS: f64 = 24.0;", (here / "crates/drawing/src/scene.rs").read_text("utf-8"))
+        text = nodes.code(nodes.NODES["motion"])
+        self.assertIn("float Turns = 24.0 * Cycle", text)
+        self.assertIn(f"* {bake.Moves.STEPS}.0;", text)
+        self.assertIn(f"- 32768.0) / {bake.Moves.FINE};", text)
 
     def test_north_and_east_and_up(self):
         self.assertEqual(imported(bake.turned((0, 0, -1))), (1, 0, 0))
@@ -240,19 +300,23 @@ class Script(unittest.TestCase):
                 (Path(folder) / f"models/factory/stone_cut_{end}.png").touch()
             (Path(folder) / "models/factory/layers.json").write_text('{"stone_cut": {"Wear": 0.2, "WearColour": [1, 1, 1]}}')
             marks = (Path(folder) / "models/factory/marks.txt").read_text("utf-8")
+            listed = json.loads((Path(folder) / "models/factory/models.json").read_text("utf-8"))
+            levels = sum(len(each) for each in listed.values())
             slot = mock.MagicMock()
             slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
-            files = engine.EditorAssetLibrary
-            files.duplicate_asset.return_value.get_editor_property.return_value = [slot]
+            part = mock.MagicMock()
+            part.get_editor_property.return_value = [slot]
             with mock.patch.dict(sys.modules, unreal=engine):
                 import factory
                 with (mock.patch.object(factory, "FROM", str(Path(folder) / "models/factory")),
                       mock.patch.object(factory, "picture"),
-                      mock.patch.object(factory.common, "models", return_value={"a": mock.MagicMock()})):
+                      mock.patch.object(factory.common, "models", return_value={"a": part})):
                     factory.make()
         given = {c.args[0]: c.args[1] for c in engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset
                  .return_value.set_editor_property.call_args_list}
         self.assertEqual(len(given["models"]), marks.count("model "))
+        # Every level of every mesh gets its surfaces: a far level may have others than the near one.
+        self.assertGreaterEqual(part.set_material.call_count, levels)
         self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(given["goods"]))
 
 

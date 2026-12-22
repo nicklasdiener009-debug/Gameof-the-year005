@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn put(ear: &mut Ear, key: u64, kind: usize, at: Place, state: State) {
-    ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate: 0.5 / 8.0, state }));
+    ear.machine(key, Some(Machine { kind, at, phase: key as f32 * 0.618 % 1.0, rate: 0.5 / ff_sound::TURNS as f32, state }));
 }
 
 /// 40 seconds: from the meadow into the yard, past hearths and hammers; one stops, one gets no goods.

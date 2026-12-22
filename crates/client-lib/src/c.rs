@@ -7,7 +7,7 @@ use crate::draw::Drawing;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
 use ff_api::EntityId;
-use ff_client_core::c::{ff_frame, with, FfClient, FfPoint};
+use ff_client_core::c::{ff_frame, with, write_text, FfClient, FfPoint};
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
 use ff_menus::Door;
@@ -47,6 +47,31 @@ struct Guest {
 
 fn guest(client: &mut FfClient) -> Option<&mut Guest> {
     client.guest.as_mut()?.downcast_mut()
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_prepare(
+    client: *mut FfClient,
+    text: *const c_char,
+    why: *mut c_char,
+    why_size: usize,
+) -> i32 {
+    // SAFETY: the caller passes a text that ends with a zero, or null.
+    let text = (!text.is_null()).then(|| unsafe { CStr::from_ptr(text) });
+    let mut done = Err("a mistake inside the library, or no game".to_owned());
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, (), |c| {
+            let text = text.and_then(|t| t.to_str().ok()).ok_or("the text can't be read".to_owned());
+            done = text.and_then(|t| crate::prepare(&mut c.client, t));
+        })
+    };
+    let Err(wrong) = done else { return 0 };
+    // SAFETY: the caller has `why_size` bytes at `why`, or passes null.
+    unsafe { write_text(&wrong, why, why_size) };
+    BAD_CALL
 }
 
 /// # Safety

@@ -33,8 +33,9 @@ const FAR_ROWS_AT_ONCE: usize = 10_000;
 const EYE_MOVES: f32 = 4.0;
 /// Seconds between two ticks of the simulation.
 pub const TICK: f64 = 0.05;
-/// Turns of the drive shaft in one cycle, so parts may turn at any multiple of an eighth.
-pub const TURNS: f64 = 8.0;
+/// Turns of the drive shaft in one cycle, so parts may turn at any multiple of a 24th.
+/// `ff-sound`, motion.hlsl and bake.py have the same number.
+pub const TURNS: f64 = 24.0;
 /// A belt's picture repeats after this many metres.
 pub const BELT_CYCLE: f32 = 4.0;
 /// Metres per second of goods that move up in a machine.
