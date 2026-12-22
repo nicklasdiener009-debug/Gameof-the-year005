@@ -1,0 +1,401 @@
+"""A picture from Blender of any place in the land, as the running game puts it together: its ground,
+its water, its trees by distance, and what grows by FFGrowth.h. The files are those Unreal gets.
+
+    <python with bpy> world/unreal/valley.py <view> <picture> [width] [samples]
+
+After make_files.py and brook_files.py. Shapes, materials and places can be judged by it; light, air
+and water are drawn by other means in Unreal.
+"""
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Euler, Matrix, Vector
+from scipy.ndimage import uniform_filter
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import plants  # noqa: E402
+from land import Land  # noqa: E402
+from preview_views import LANDS  # noqa: E402
+
+MADE = HERE.parents[1] / "unreal/Data/Made/brook"
+sys.path.insert(0, str(HERE.parents[1] / "unreal/Make"))
+import land_numbers as looks  # noqa: E402  the numbers that Unreal's materials have too
+
+BEGUN = time.time()
+view, out = sys.argv[1], sys.argv[2]
+width = int(sys.argv[3]) if len(sys.argv) > 3 else 960
+samples = int(sys.argv[4]) if len(sys.argv) > 4 else 48
+about = json.loads((MADE / "brook.json").read_text("utf-8"))
+land = Land()
+(n0, e0, high), (n1, e1, high1), lens = LANDS[view]
+ground0 = float(land.height(n0, e0))
+eye = np.array([n0, e0, max(ground0, float(land.levels[int((n0 + 4096) // 8), int((e0 + 4096) // 8)])) + high])
+aim = np.array([n1, e1, float(land.height(n1, e1)) + high1])
+to = lambda n, e, u: (e - e0, n - n0, u - ground0)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+
+class Nodes:
+    def __init__(self, name):
+        self.m = bpy.data.materials.new(name)
+        self.m.use_nodes = True
+        self.t = self.m.node_tree
+        self.b = next(n for n in self.t.nodes if n.type == "BSDF_PRINCIPLED")
+        self.o = next(n for n in self.t.nodes if n.type == "OUTPUT_MATERIAL")
+
+    def add(self, kind, **settings):
+        n = self.t.nodes.new("ShaderNode" + kind)
+        for k, v in settings.items():
+            setattr(n, k, v)
+        return n
+
+    def join(self, a, b):
+        self.t.links.new(a, b)
+
+    def give(self, socket, v):
+        if isinstance(v, (int, float, tuple)):
+            socket.default_value = v
+        else:
+            self.join(v, socket)
+
+    def picture(self, name, numbers=False, at=None):
+        n = self.add("TexImage", image=bpy.data.images.load(str(MADE / "pictures" / name), check_existing=True))
+        if numbers:
+            n.image.colorspace_settings.name = "Non-Color"
+        if at:
+            self.join(at, n.inputs[0])
+        return n
+
+    def maths(self, how, a, b=0.0):
+        n = self.add("Math", operation=how)
+        self.give(n.inputs[0], a), self.give(n.inputs[1], b)
+        return n.outputs[0]
+
+    def held(self, a):
+        return self.maths("MINIMUM", self.maths("MAXIMUM", a, 0.0), 1.0)
+
+    def mix(self, how, much, a, b):
+        n = self.add("Mix", data_type="RGBA", blend_type=how)
+        self.give(n.inputs[0], much), self.give(n.inputs[6], a), self.give(n.inputs[7], b)
+        return n.outputs[2]
+
+    def blend(self, much, a, b):
+        n = self.add("Mix")
+        self.give(n.inputs[0], much), self.give(n.inputs[2], a), self.give(n.inputs[3], b)
+        return n.outputs[0]
+
+    def split(self, a):
+        n = self.add("SeparateColor")
+        self.join(a, n.inputs[0])
+        return n.outputs
+
+    def paint(self):
+        return self.split(self.add("VertexColor").outputs[0])
+
+    def own(self):
+        """The tint of a copy, kept in its object's colour."""
+        return self.add("ObjectInfo").outputs["Color"]
+
+
+def soil():
+    k = Nodes("Soil")
+    place = k.add("NewGeometry").outputs["Position"]
+    lies = [*k.split(k.add("VertexColor", layer_name="low").outputs[0])[:3], *k.split(k.add("VertexColor", layer_name="top").outputs[0])[:2]]
+    damp = k.split(k.add("VertexColor", layer_name="top").outputs[0])[2]
+    colour = north = east = high = rough = None
+    for i, name in enumerate(about["soil"]):
+        size, tint, turn, dull = looks.SOIL[i]
+        # x east and y north here are Unreal's Y and X.
+        turned = k.add("Mapping")
+        turned.inputs["Scale"].default_value, turned.inputs["Rotation"].default_value = (1 / size,) * 3, (0, 0, turn)
+        k.join(place, turned.inputs[0])
+        c = k.mix("MULTIPLY", 1.0, k.picture(f"soil_{name}_a.jpg", False, turned.outputs[0]).outputs[0], (*tint, 1))
+        b = k.split(k.picture(f"soil_{name}_b.jpg", True, turned.outputs[0]).outputs[0])
+        if colour is None:
+            colour, east, north, high, rough = c, b[0], b[1], b[2], dull
+            continue
+        s = k.held(k.maths("ADD", k.maths("MULTIPLY", k.maths("SUBTRACT", k.maths("ADD", lies[i - 1], k.maths("MULTIPLY", k.maths("SUBTRACT", b[2], high), .45)), .38), 4.5),
+                           k.maths("SUBTRACT", lies[i - 1], .5)))
+        colour, east, north, high, rough = k.mix("MIX", s, colour, c), k.blend(s, east, b[0]), k.blend(s, north, b[1]), k.blend(s, high, b[2]), k.blend(s, rough, dull)
+    colour = k.mix("MULTIPLY", 1.0, colour, k.add("VertexColor", layer_name="tint").outputs[0])
+    colour = k.mix("MULTIPLY", damp, colour, (*looks.DAMP, 1))
+    k.join(colour, k.b.inputs["Base Color"])
+    k.join(k.maths("SUBTRACT", rough, k.maths("MULTIPLY", damp, .42)), k.b.inputs["Roughness"])
+    bump = k.add("Bump")
+    bump.inputs["Distance"].default_value = .10
+    k.b.inputs["Specular IOR Level"].default_value = .3
+    k.join(high, bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
+    return k.m
+
+
+def scanned(name):
+    k = Nodes(f"scan {name}")
+    end = "png" if (MADE / f"pictures/{name}_colour.png").exists() else "jpg"
+    colour = k.picture(f"{name}_colour.{end}")
+    c = k.mix("MULTIPLY", 1.0, k.mix("MULTIPLY", 1.0, colour.outputs[0], (*looks.TINT.get(name, (.8, .8, .8)), 1)), k.own())
+    k.join(c, k.b.inputs["Base Color"])
+    k.join(k.split(k.picture(f"{name}_arm.jpg", True).outputs[0])[1], k.b.inputs["Roughness"])
+    relief = k.add("NormalMap")
+    k.join(k.picture(f"{name}_normal.jpg", True).outputs[0], relief.inputs["Color"]), k.join(relief.outputs[0], k.b.inputs["Normal"])
+    if name in about["cut"]:
+        k.join(colour.outputs[1], k.b.inputs["Alpha"])
+        leafy(k, c, .30)
+    return k.m
+
+
+def leafy(k, colour, much):
+    glow, both = k.add("BsdfTranslucent"), k.add("MixShader")
+    k.join(k.mix("MULTIPLY", 1.0, colour, (1.6, 1.7, .8, 1)), glow.inputs[0])
+    both.inputs[0].default_value = much
+    k.join(k.b.outputs[0], both.inputs[1]), k.join(glow.outputs[0], both.inputs[2]), k.join(both.outputs[0], k.o.inputs[0])
+
+
+def bark():
+    k = Nodes("Bark")
+    name = about["bark"]
+    k.join(k.mix("MULTIPLY", 1.0, k.picture(f"{name}_colour.jpg").outputs[0], (*looks.BARK, 1)), k.b.inputs["Base Color"])
+    k.b.inputs["Roughness"].default_value = .88
+    bump = k.add("Bump")
+    bump.inputs["Distance"].default_value = .09
+    k.join(k.picture(f"{name}_height.png", True).outputs[0], bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
+    return k.m
+
+
+def tones(name):
+    stops, leaf, much = looks.TONES[name]
+    k = Nodes(name)
+    ramp = k.add("ValToRGB")
+    while len(ramp.color_ramp.elements) < len(stops):
+        ramp.color_ramp.elements.new(.5)
+    for e, (at, colour) in zip(ramp.color_ramp.elements, stops):
+        e.position, e.color = at, (*colour, 1)
+    paint = k.paint()
+    k.join(paint[0], ramp.inputs[0])
+    c = ramp.outputs[0]
+    if leaf:
+        c = k.mix("MULTIPLY", 1.0, c, k.mix("ADD", 1.0, k.picture("leaf.png").outputs[0], (.35, .35, .35, 1)))
+    c = k.mix("MULTIPLY", 1.0, c, k.own())
+    low = looks.LOW.get(name, .75)
+    light = k.maths("ADD", low, k.maths("MULTIPLY", paint[1], 1 - low))
+    c = k.mix("MULTIPLY", 1.0, c, grey(k, light))
+    k.join(c, k.b.inputs["Base Color"])
+    k.b.inputs["Roughness"].default_value = .55
+    leafy(k, c, much * .9)
+    return k.m
+
+
+def grey(k, a):
+    n = k.add("CombineColor")
+    for i in range(3):
+        k.join(a, n.inputs[i])
+    return n.outputs[0]
+
+
+def water():
+    k = Nodes("Water")
+    k.b.inputs["Base Color"].default_value = (.30, .36, .27, 1)
+    k.b.inputs["Roughness"].default_value, k.b.inputs["IOR"].default_value, k.b.inputs["Transmission Weight"].default_value = .03, 1.33, 1
+    n = k.add("TexNoise")
+    n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = 3.2, 5
+    k.join(k.add("NewGeometry").outputs["Position"], n.inputs[0])
+    bump = k.add("Bump")
+    bump.inputs["Distance"].default_value, bump.inputs["Strength"].default_value = .03, .55
+    k.join(n.outputs[0], bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
+    clear, both = k.add("BsdfTransparent"), k.add("MixShader")
+    clear.inputs[0].default_value = (.62, .68, .55, 1)
+    k.join(k.add("LightPath").outputs["Is Shadow Ray"], both.inputs[0])
+    k.join(k.b.outputs[0], both.inputs[1]), k.join(clear.outputs[0], both.inputs[2]), k.join(both.outputs[0], k.o.inputs[0])
+    return k.m
+
+
+def mesh(name, points, corners, sides, material, colours={}):
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(points)), me.vertices.foreach_set("co", points.astype("f4").ravel())
+    me.loops.add(corners.size), me.loops.foreach_set("vertex_index", corners.astype("i4").ravel())
+    me.polygons.add(corners.size // sides), me.polygons.foreach_set("loop_start", np.arange(0, corners.size, sides, dtype="i4"))
+    for key, c in colours.items():
+        a = me.color_attributes.new(key, "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.concatenate([c.reshape(-1, 3), np.ones((c.size // 3, 1))], 1).astype("f4").ravel())
+    me.materials.append(material)
+    me.update(), me.validate()
+    me.polygons.foreach_set("use_smooth", np.ones(corners.size // sides, bool))
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+
+
+def sheet(name, half, every, hole, material, down=0.0):
+    """The ground within `half` metres, a point every `every` points; `hole` metres around the middle are left out."""
+    n, e, up, cover = land.cover(n0, e0, half)
+    if every > 1:
+        # As FFTileShape.h does it: a point far off stands for all around it.
+        cover = uniform_filter(cover[..., :9], (every + 1, every + 1, 1), mode="nearest")
+    up, cover = up[::every, ::every], cover[::every, ::every]
+    rows, cols = up.shape
+    N, E = np.meshgrid(n + np.arange(rows) * 2 * every, e + np.arange(cols) * 2 * every, indexing="ij")
+    q = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1))
+    if hole:
+        # Only squares that lie wholly in the finer sheet are left out.
+        inside = lambda a, b, at: (a > at - hole) & (b < at + hole)
+        q = q[~(inside(N[:-1, :-1], N[1:, 1:], n0 - 2) & inside(E[:-1, :-1], E[1:, 1:], e0 - 2))]
+    q = q.reshape(-1)
+    tri = np.concatenate([np.stack([q, q + 1, q + cols + 1], 1), np.stack([q, q + cols + 1, q + cols], 1)])
+    p = np.stack([E - e0, N - n0, up - ground0 - down], -1).reshape(-1, 3)
+    mesh(name, p, tri, 3, material, {"low": cover[..., :3], "top": cover[..., [4, 5, 3]], "tint": cover[..., 6:9]})
+
+
+made = {}
+
+
+def look(part, shape):
+    name = part.split(".")[0]
+    key = name if name != "Scan" else f"scan {about['scans'][shape]}"
+    if key not in made:
+        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark() if name == "Bark" else tones(name)
+    return made[key]
+
+
+def shape(name):
+    if name not in shape.known:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(MADE / f"shapes/{name}.glb"))
+        new = set(bpy.data.objects) - before
+        ob = next(o for o in new if o.type == "MESH")
+        for i, m in enumerate(ob.data.materials):
+            ob.data.materials[i] = look(m.name, name)
+        ob.data.transform(ob.matrix_world.to_3x3().to_4x4())
+        shape.known[name] = ob.data
+        for o in new:
+            bpy.data.objects.remove(o)
+    return shape.known[name]
+
+
+shape.known = {}
+holder = bpy.data.collections.new("copies")
+scene.collection.children.link(holder)
+count = 0
+
+
+def put(name, at, turn, size, tint=(1, 1, 1)):
+    """As FTransform does it: yaw, pitch, roll in degrees; X north, Y east, Z up."""
+    global count
+    count += 1
+    (cy, sy), (cp, sp), (cr, sr) = ((math.cos(math.radians(a)), math.sin(math.radians(a))) for a in turn)
+    x = (cp * cy, cp * sy, sp)
+    y = (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp)
+    z = (-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp)
+    where = to(*at)
+    # What the file calls x, y, z came in as x, -z, y.
+    rows = [[x[k] * size, -y[k] * size, z[k] * size, where[i]] for i, k in enumerate((1, 0, 2))]
+    ob = bpy.data.objects.new(f"c{count}", shape(name))
+    ob.matrix_world = Matrix([*rows, [0, 0, 0, 1]])
+    ob.color = (*tint, 1)
+    holder.objects.link(ob)
+
+
+ahead = (aim - eye)[:2] / np.linalg.norm((aim - eye)[:2])
+wide = 18 / lens * 1.12
+
+
+def seen(n, e, more=3.0, behind=1.5):
+    d = np.stack([n - n0, e - e0], 1)
+    along, off = d @ ahead, abs(d @ [-ahead[1], ahead[0]])
+    return (along > -behind) & (off < np.maximum(along, 0) * wide + more), np.hypot(*d.T)
+
+
+dirt = soil()
+sheet("near", 320, 1, 0, dirt)
+sheet("far", 2400, 8, 320, dirt, .8)
+wet = 1600
+r0, c0 = (int((v - wet - land.corner) // 8) for v in (n0, e0))
+levels = land._cut(land.levels, r0, c0, wet // 4 + 1)
+ok = np.minimum.reduce([levels[:-1, :-1], levels[1:, :-1], levels[:-1, 1:], levels[1:, 1:]]) > -9e4
+if ok.any():
+    many = levels.shape[1]
+    N, E = np.meshgrid(land.corner + (r0 + np.arange(many)) * 8.0, land.corner + (c0 + np.arange(many)) * 8.0, indexing="ij")
+    q = (np.arange(many - 1)[:, None] * many + np.arange(many - 1))[ok]
+    p = np.stack([E - e0, N - n0, np.where(levels > -9e4, levels, 0) - ground0], -1).reshape(-1, 3)
+    mesh("water", p, np.concatenate([np.stack([q, q + 1, q + many + 1], 1), np.stack([q, q + many + 1, q + many], 1)]), 3, water())
+
+grown = land.sprouts(n0, e0)
+near, far = seen(grown["at"][:, 0], grown["at"][:, 1])
+for one in grown[near]:
+    names = plants.SHAPES[land.names[one["plant"]]]
+    put(names[int(one["pick"]) % len(names)], one["at"], one["turn"], float(one["size"]), one["tint"])
+print("grown", near.sum(), "of", len(grown))
+
+n, e, up, cover = land.cover(n0, e0, 1000)
+for kind, (names, size, sunk, follows) in looks.LAND.items():
+    a = land.things[kind]
+    ok, far = seen(a[:, 0], a[:, 1], 14, 12)
+    ok &= far < 900
+    for row, away in zip(a[ok], far[ok]):
+        name = names[int(row[0] * 7 + row[1] * 13) % len(names)]
+        own = size * min(float(row[4]), 1.7)
+        steps = about["steps"].get(name)
+        k = sum(away > start for start in about["from"][1:]) if steps else 0
+        where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
+        tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
+        put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))
+
+world = bpy.data.worlds.new("sky")
+scene.world = world
+world.use_nodes = True
+sky = world.node_tree.nodes.new("ShaderNodeTexSky")
+sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(20), math.radians(-68), False
+back = world.node_tree.nodes["Background"]
+world.node_tree.links.new(sky.outputs[0], back.inputs[0])
+back.inputs[1].default_value = .115
+sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+sun.data.energy, sun.data.angle, sun.data.color = 4.2, .03, (1.0, .70, .42)
+sun.rotation_euler = Euler((math.radians(70), 0, math.radians(248)))
+scene.collection.objects.link(sun)
+cam = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
+scene.collection.objects.link(cam)
+scene.camera = cam
+a, b = Vector(to(*eye)), Vector(to(*aim))
+cam.location, cam.rotation_euler = a, (b - a).to_track_quat("-Z", "Y").to_euler()
+cam.data.lens, cam.data.clip_end, cam.data.clip_start = lens, 5000, .05
+r, c = scene.render, scene.cycles
+r.engine = "CYCLES"
+c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 5, 16
+c.use_adaptive_sampling, c.adaptive_threshold, c.caustics_reflective, c.caustics_refractive = True, .04, False, False
+r.resolution_x, r.resolution_y = width, width * 9 // 16
+scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", 1.05
+# How far everything is comes with the same picture, for the haze.
+scene.view_layers[0].use_pass_z = True
+r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGB"
+scene.use_nodes = True
+r.filepath = out
+print("ready", round(time.time() - BEGUN), "s,", count, "copies")
+
+k = Nodes("Mist")
+glow = k.add("Emission")
+k.join(k.maths("SUBTRACT", 1.0, k.maths("EXPONENT", k.maths("DIVIDE", k.maths("MULTIPLY", k.add("CameraData").outputs["View Distance"], -1.0), looks.HAZE))), glow.inputs["Strength"])
+k.join(glow.outputs[0], k.o.inputs[0])
+START = time.time()
+bpy.ops.render.render(write_still=True)
+print("drawn", round(time.time() - START), "s")
+scene.view_layers[0].material_override = k.m
+c.samples, c.use_denoising, back.inputs[1].default_value, sun.hide_render = 16, False, 1, True
+world.node_tree.links.remove(back.inputs[0].links[0])
+back.inputs[0].default_value = (.42, .42, .42, 1)          # as much haze as stands before the sky
+scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "Raw", "None", 0
+r.filepath = out + ".mist.png"
+bpy.ops.render.render(write_still=True)
+from PIL import Image  # noqa: E402
+picture = np.asarray(Image.open(out).convert("RGB")).astype("f4") / 255
+mist = np.asarray(Image.open(r.filepath).convert("L")).astype("f4")[..., None] / 255
+side = float(np.dot([-ahead[1], ahead[0]], [math.cos(math.radians(292)), math.sin(math.radians(292))]))
+front = float(np.dot(ahead, [math.cos(math.radians(292)), math.sin(math.radians(292))]))
+x = np.clip(.45 + .55 * front + side * (np.linspace(-1, 1, picture.shape[1])) * .5, 0, 1)[None, :, None] ** 1.5
+fog = np.array([.40, .45, .47]) * (1 - x) + np.array([.80, .62, .42]) * x
+mist = np.clip(mist, 0, .88)
+Image.fromarray((np.clip(picture * (1 - mist) + fog * mist, 0, 1) * 255).astype("u1")).save(out)
+Path(r.filepath).unlink()

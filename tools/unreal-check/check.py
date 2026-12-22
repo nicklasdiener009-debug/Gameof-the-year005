@@ -23,7 +23,7 @@ from pathlib import Path
 MAP = "/Game/Made/Maps/Yard"
 # name in checks.json -> the test in unreal/Source/FFTests
 TESTS = {"library plays": "FactoryFighter.Game.LibraryPlays", "yard loads": "FactoryFighter.Game.YardLoads",
-         "walks": "FactoryFighter.Game.Walks"}
+         "walks": "FactoryFighter.Game.Walks", "builds": "FactoryFighter.Game.Builds"}
 MINUTES = 15
 WARM_UP_S = 4            # of the fixed walk: loading and first pictures
 LEAST_FRAMES = 600

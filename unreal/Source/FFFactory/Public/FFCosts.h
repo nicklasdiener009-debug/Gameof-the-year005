@@ -61,6 +61,8 @@ private:
 	FString Folder;
 	int32 Settle = 30;
 	int32 Measure = 40;
+	/** Centimetres to the right with every picture. */
+	double Step = 0.0;
 	int32 View = 0;
 	int32 Trial = 0;
 	int32 Drawn = 0;
