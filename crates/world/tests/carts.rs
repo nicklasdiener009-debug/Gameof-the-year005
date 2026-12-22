@@ -408,9 +408,71 @@ fn damaged_carts_never_panic() {
         if let Ok(mut w) = loaded(&f.g.w, &sections) {
             accepted += 1;
             let all: Vec<Cart> = w.carts().all().map(|(_, c)| c.clone()).collect();
-            all.iter().for_each(|c| drop(w.carts().place(c, w.tick())));
+            all.iter().for_each(|c| _ = w.carts().place(c, w.tick(), &**w.map()));
             (0..40).for_each(|_| w.advance());
         }
     }
     assert!(accepted > 100, "{accepted}");
+}
+
+/// Goods that no stop unloads fill a cart, more than a bag can hold. By hand they come off.
+#[test]
+fn a_stuck_load_comes_off_by_hand() {
+    let mut f = farm();
+    let (mine, plank) = (f.mine, f.g.item("plank"));
+    f.at(mine);
+    let mut stops = f.stops();
+    stops[1].only = Some(f.g.item("iron_ore"));
+    assert_eq!(f.set(vec![stop(mine, true), stop(f.home, true)]), Err(Refusal::Invalid {}), "it never unloads");
+    let route = f.set(stops).unwrap();
+    let full = 40 * f.g.w.content().item(plank).unwrap().stack;
+    f.fill(mine, "plank", full);
+    let cart = f.cart(route).unwrap();
+    // It comes round with everything still on it.
+    f.until(20 * 120, "loaded", |f| f.get(cart).luggage.count(plank) == full);
+    f.until(20 * 300, "leaves", |f| matches!(f.get(cart).phase, Phase::Road { .. }) && f.get(cart).stop == 1);
+    let far = PlayerCommand::Take { entity: cart, item: plank, amount: 1 };
+    f.until(20 * 60, "far away", |f| {
+        f.g.w.carts().place(f.get(cart), f.g.w.tick(), &**f.g.w.map()).distance(f.g.pos()) > 20_000
+    });
+    assert_eq!(f.g.attempt(far), Err(Refusal::TooFar {}));
+    f.until(20 * 900, "back", |f| matches!(f.get(cart).phase, Phase::Stop { .. }) && f.get(cart).stop == 0);
+    assert_eq!(f.g.attempt(PlayerCommand::Remove { entity: cart }), Err(Refusal::NoRoom {}));
+    let low = f.g.w.building().solid(mine).unwrap().low;
+    f.g.walk(low.x + 1000, low.z - 1500);
+    let eve = f.g.join("Eve", 1);
+    let take = |amount| PlayerCommand::Take { entity: cart, item: plank, amount };
+    assert_eq!(f.g.try_as(eve, take(1)), Err(Refusal::NotYours {}));
+    assert_eq!(f.g.attempt(take(full + 1)), Err(Refusal::NotEnoughItems {}));
+    let before = f.g.has("plank");
+    f.g.act(take(100));
+    assert_eq!((f.g.has("plank"), f.get(cart).luggage.count(plank)), (before + 100, full - 100));
+    f.g.assert_balanced();
+}
+
+/// Sixteen carts that waited for one road leave one after the other, on the land.
+#[test]
+fn carts_leave_one_by_one_and_stay_on_the_land() {
+    let mut f = farm();
+    f.at(f.mine);
+    let mut stops = f.stops();
+    stops[0].via = vec![Pos::new(-240_000, 0, 200_000), Pos::new(240_000, 0, -200_000)];
+    let route = f.set(stops).unwrap();
+    let carts: Vec<_> = (0..16).map(|_| f.cart(route).unwrap()).collect();
+    let mut left = std::collections::BTreeSet::new();
+    let on_road = |f: &Farm| carts.iter().all(|c| matches!(f.get(*c).phase, Phase::Road { .. }));
+    f.until(20 * 200, "all on the road", on_road);
+    for c in &carts {
+        if let Phase::Road { left: tick, .. } = f.get(*c).phase {
+            left.insert(tick);
+        }
+    }
+    assert_eq!(left.len(), 16);
+    for _ in 0..50 {
+        f.g.run(60);
+        for c in &carts {
+            let (map, p) = (f.g.w.map(), f.g.w.carts().place(f.get(*c), f.g.w.tick(), &**f.g.w.map()));
+            assert_eq!(p.y, map.height(p.x, p.z));
+        }
+    }
 }

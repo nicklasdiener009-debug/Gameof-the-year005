@@ -23,6 +23,8 @@ const LOOK_EVERY_TICKS: u64 = 10;
 /// Commands a second, and how many may come at once.
 const COMMANDS_PER_SECOND: u64 = 40;
 const MOST_AT_ONCE: u64 = 40;
+/// Kilometres of road are looked at for a route, so there may be 4 of them a second.
+const ROUTE_COUNTS_AS: u64 = 10;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// Ticks between two parts of a snapshot, so that other messages get in between. About
@@ -161,10 +163,12 @@ impl Guest {
 
     /// The next command that may be carried out in this step.
     pub fn next_command(&mut self) -> Option<(u32, PlayerCommand)> {
-        self.allowance.checked_sub(STEPS_PER_SECOND)?;
-        let next = self.waiting.pop_front()?;
-        self.allowance -= STEPS_PER_SECOND;
-        Some(next)
+        let counts = match self.waiting.front()? {
+            (_, PlayerCommand::SetRoute { .. }) => ROUTE_COUNTS_AS,
+            _ => 1,
+        };
+        self.allowance = self.allowance.checked_sub(counts * STEPS_PER_SECOND)?;
+        self.waiting.pop_front()
     }
 
     /// Once a step.
@@ -209,7 +213,7 @@ impl Guest {
             news,
             first || (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS),
         ));
-        self.mirror(game, news, tick, &mut out);
+        self.mirror(game, me, news, tick, &mut out);
         if self.bag.as_deref() != Some(me.bag.slots()) {
             self.bag = Some(me.bag.slots().to_vec());
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
@@ -252,7 +256,8 @@ impl Guest {
                 }
             }
             Some(b) => {
-                let far = sight(b.team == self.team);
+                // A team knows all its cart yards, because routes go far.
+                let far = if is_yard(game, b, self.team) { u64::MAX - MARGIN_MM } else { sight(b.team == self.team) };
                 if self.seen.contains(&entity) {
                     if distance(entity) > far + MARGIN_MM {
                         self.seen.remove(&entity);
@@ -276,9 +281,16 @@ impl Guest {
     }
 
     /// Sites where this client sees something of its own team, and nobody else has built.
-    fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
+    fn mirror(&mut self, game: &Game, me: &Player, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
         let building = game.world.building();
-        let own = |e: &EntityId| building.get(*e).filter(|b| b.team == self.team && has_factory_part(&b.shape));
+        // A yard far away is known, but nobody looks into it.
+        let near = |e, b| {
+            let far = building.distance(game.world.content(), e, me.pos).unwrap_or(u64::MAX);
+            !is_yard(game, b, self.team) || far <= OWN_SIGHT_MM + MARGIN_MM
+        };
+        let own = |e: &EntityId| {
+            building.get(*e).filter(|b| b.team == self.team && has_factory_part(&b.shape) && near(*e, b))
+        };
         let mut wanted: BTreeSet<SiteId> = self.seen.iter().filter_map(own).map(|b| b.site).collect();
         wanted.retain(|s| news.owners.get(s) == Some(&self.team));
         for site in self.sites.keys().filter(|s| !wanted.contains(s)) {
@@ -366,17 +378,18 @@ impl Guest {
             let own = team == self.team;
             let old = before.remove(&entity);
             let more = if old.is_some() { MARGIN_MM } else { 0 };
-            if !own && !self.sees(me, team, carts.place(cart, tick), more) {
+            if !own && !self.sees(me, team, carts.place(cart, tick, &**game.world.map()), more) {
                 before.extend(old.map(|o| (entity, o)));
                 continue;
             }
-            let begin = tick - tick % GLIMPSE_TICKS;
+            // Players see a moment ago, so a glimpse begins before now.
+            let begin = (tick - tick % GLIMPSE_TICKS).saturating_sub(GLIMPSE_TICKS);
             let seen = CartSeen {
                 entity,
                 kind: cart.kind,
                 team,
-                way: if own { carts.way(cart, 0, u64::MAX) } else { carts.way(cart, begin, begin + 2 * GLIMPSE_TICKS) },
-                waits: carts.waits(cart),
+                way: if own { carts.way(cart, 0, u64::MAX) } else { carts.way(cart, begin, begin + 3 * GLIMPSE_TICKS) },
+                waits: own && carts.waits(cart),
                 trip: own.then(|| CartTrip {
                     route: cart.route,
                     stop: cart.stop,
@@ -419,6 +432,12 @@ fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
     let mount = animals.get(entity)?;
     let Gait { heading, speed, x, y, z, up } = mount.gait;
     Some(Ride { entity, kind: mount.kind, heading, speed, rest: (x, y, z), up })
+}
+
+fn is_yard(game: &Game, built: &ff_building::Built, team: TeamId) -> bool {
+    let yard = game.world.content().find_machine(ff_animals::carts::YARD);
+    matches!(built.shape, ff_building::Shape::Block { kind: BuildKind::Machine { id }, .. }
+        if built.team == team && Some(id) == yard)
 }
 
 fn shown(entity: EntityId, built: &ff_building::Built) -> Placed {

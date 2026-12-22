@@ -73,7 +73,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: position, turn, action |
 | server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
-| server | Carts | reliable | horse carts that came into sight, left a yard, arrived or changed their load: where they are at which ticks from now on. The own team gets the whole way to the next yard with route and load, everybody else two glimpses of 3 s and nothing about the trip |
+| server | Carts | reliable | horse carts that came into sight, left a yard, arrived or changed their load: where they are at which ticks from now on. The own team gets the whole way to the next yard with route and load, everybody else 3 s before now and up to 6 s after, and nothing about route, load or waiting |
 | server | Routes | reliable | routes of the own team, only when they change |
 | server | Events | reliable | what happened, by audience |
 | server | GoTo | reliable | address of another server and a ticket |

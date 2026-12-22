@@ -349,19 +349,52 @@ impl View {
         })
     }
 
+    /// The load of a cart, if it is ours and near enough.
+    fn reach_cart(&self, cart: &Cart, reach: u64) -> Result<Vec<Stack>, Refusal> {
+        let trip = cart.trip.as_ref().ok_or(Refusal::NotYours {})?;
+        let [x, y, z] = cart.feet.map(|v| v as i32);
+        let feet = Pos::new(x, y, z);
+        // In a yard, the yard counts. News of leaving comes before it is seen.
+        let yard = self.routes.get(&trip.route).and_then(|r| r.get(usize::from(trip.stop)));
+        let far = match yard.filter(|s| cart.speed == 0.0 && Built::distance(self, s.yard, feet) == 0) {
+            Some(stop) => Built::distance(self, stop.yard, self.walker.pos),
+            None => feet.distance(self.walker.pos),
+        };
+        if far > reach {
+            return Err(Refusal::TooFar {});
+        }
+        Ok(trip.luggage.iter().map(|&(item, amount)| Stack { item, amount }).collect())
+    }
+
+    /// Whether all of this fits into the bag. Costs nothing.
+    fn room(&self, items: &[Stack]) -> Result<Amounts, Refusal> {
+        ff_players::Bag::with_slots(self.slots.clone()).add(&self.content, items).map(|_| vec![])
+    }
+
+    /// A limit from the balance.
+    fn most(&self, id: &str) -> usize {
+        self.content.balance.get(id).map_or(0, |n| *n as usize)
+    }
+
     /// The same for horse carts and their routes. `None` if it is about something else.
     fn use_carts(&self, command: &PlayerCommand) -> Option<Result<Amounts, Refusal>> {
         let near = |stops: &[RouteStop]| {
             let near = stops.iter().any(|s| Built::distance(self, s.yard, self.walker.pos) <= BUILD_REACH_MM);
             near.then_some(()).ok_or(Refusal::TooFar {})
         };
-        let on = |route: EntityId| self.carts.iter().any(|c| c.trip.as_ref().is_some_and(|t| t.route == route));
+        let count = |route| self.carts.iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
         let free = |route: &EntityId| {
             self.routes.get(route).ok_or(Refusal::NoSuchThing {})?;
-            (!on(*route)).then_some(vec![]).ok_or(Refusal::Busy {})
+            (count(*route) == 0).then_some(vec![]).ok_or(Refusal::Busy {})
         };
         Some(match command {
             PlayerCommand::SetRoute { route, stops } => (|| {
+                if route.is_none() && self.routes.len() >= self.most("cart_routes_each_team") {
+                    return Err(Refusal::NoRoom {});
+                }
+                if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
+                    return Err(Refusal::NoSuchThing {});
+                }
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
                 near(stops)?;
@@ -373,24 +406,34 @@ impl View {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 near(self.routes.get(route).ok_or(Refusal::NoSuchThing {})?)?;
+                if count(*route) >= self.most("carts_each_route") {
+                    return Err(Refusal::NoRoom {});
+                }
                 self.may(|u| u.transports.contains(kind))?;
                 known.build_cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
                 Ok(known.build_cost.clone())
             })(),
+            PlayerCommand::Take { entity, item, amount } => {
+                let cart = self.carts.iter().find(|c| c.entity == *entity)?;
+                self.reach_cart(cart, HAND_REACH_MM).and_then(|load| {
+                    let inside = load.iter().find(|s| s.item == *item).map_or(0, |s| s.amount);
+                    if inside < *amount {
+                        return Err(Refusal::NotEnoughItems {});
+                    }
+                    self.room(&[Stack { item: *item, amount: *amount }])
+                })
+            }
             PlayerCommand::Remove { entity } if self.routes.contains_key(entity) => free(entity),
             PlayerCommand::Remove { entity } => {
                 if self.routes.values().flatten().any(|s| s.yard == *entity) {
                     return Some(Err(Refusal::Busy {}));
                 }
                 let cart = self.carts.iter().find(|c| c.entity == *entity)?;
-                let feet = cart.feet.map(|v| v as i32);
-                if cart.team != self.team {
-                    Err(Refusal::NotYours {})
-                } else if !Pos::new(feet[0], feet[1], feet[2]).within(self.walker.pos, BUILD_REACH_MM) {
-                    Err(Refusal::TooFar {})
-                } else {
-                    Ok(vec![])
-                }
+                self.reach_cart(cart, BUILD_REACH_MM).and_then(|mut back| {
+                    let cost = self.content.transport(cart.kind).into_iter().flat_map(|t| &t.build_cost);
+                    back.extend(cost.map(|&(item, amount)| Stack { item, amount }));
+                    self.room(&back)
+                })
             }
             _ => return None,
         })

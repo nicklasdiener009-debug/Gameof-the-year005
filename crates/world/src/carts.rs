@@ -2,9 +2,9 @@
 //! take from and bring to the factories. As in `commands.rs`, everything is checked
 //! before anything changes.
 
-use crate::commands::{Who, BUILD_REACH_MM};
+use crate::commands::{Who, BUILD_REACH_MM, HAND_REACH_MM};
 use crate::{stacks, World};
-use ff_animals::carts::{plan, road_free, Built, Route, Yards, MOST_STOPS, YARD};
+use ff_animals::carts::{plan, road_free, Built, Cart, Phase, Route, Yards, MOST_STOPS, YARD};
 use ff_api::{Audience, BuildKind, EntityId, Event, Refusal, RouteStop, SiteChange, Stack, TeamId};
 use ff_base::Pos;
 use ff_building::Shape;
@@ -90,13 +90,21 @@ impl World {
         Ok(())
     }
 
+    /// A cart at a stop stands in the middle of its yard, so there the yard counts.
+    fn cart_near(&self, who: Who, cart: &Cart, reach: u64) -> Result<(), Refusal> {
+        let route = self.carts.route(cart.route).filter(|_| matches!(cart.phase, Phase::Stop { .. }));
+        let far = match route.and_then(|r| r.stops.get(usize::from(cart.stop))) {
+            Some(stop) => Of(self, who.team).distance(stop.yard, who.pos),
+            None => self.carts.place(cart, self.tick(), &*self.map).distance(who.pos),
+        };
+        (far <= reach).then_some(()).ok_or(Refusal::TooFar {})
+    }
+
     /// Everything on it and the full cost must fit into the bag.
     pub(crate) fn remove_cart(&mut self, who: Who, id: EntityId) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
         let cart = self.carts.check_remove(id, who.team)?;
-        if !self.carts.place(cart, self.tick()).within(who.pos, BUILD_REACH_MM) {
-            return Err(Refusal::TooFar {});
-        }
+        self.cart_near(who, cart, BUILD_REACH_MM)?;
         let none = Amounts::new();
         let cost = content.transport(cart.kind).map_or(&none, |t| &t.build_cost);
         let load = cart.luggage.items().map(|(item, amount)| Stack { item, amount });
@@ -107,6 +115,20 @@ impl World {
         self.count(|b| &mut b.refunded, cost);
         self.carts.remove(id);
         self.got(who, &back);
+        Ok(())
+    }
+
+    /// Takes something off a cart by hand. So a load that no yard takes is never stuck.
+    pub(crate) fn unload_cart(&mut self, who: Who, id: EntityId, stack: Stack) -> Result<(), Refusal> {
+        let cart = self.carts.check_remove(id, who.team)?;
+        self.cart_near(who, cart, HAND_REACH_MM)?;
+        let items = vec![(stack.item, stack.amount)];
+        cart.luggage.clone().take(&items)?;
+        let bag = self.bag_with(who, |bag| bag.add(&self.content, &[stack]))?;
+
+        self.carts.unload(id, &items)?;
+        self.set_bag(who, bag);
+        self.got(who, &[stack]);
         Ok(())
     }
 

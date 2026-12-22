@@ -12,14 +12,15 @@
 use crate::{gait, Luggage};
 use ff_api::{EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
-use ff_content::{Content, ItemId, TransportId, TransportKind};
+use ff_content::{Amounts, Content, ItemId, TransportId, TransportKind};
 use std::collections::BTreeMap;
 
 /// The shortest way between two yards takes 20 seconds. See docs/plan/SIMULATION.md.
 pub const LEAST_TICKS: u64 = 20 * TICKS_PER_SECOND;
 /// A cart that waits looks this often whether it can go on.
 const LOOK_TICKS: u64 = TICKS_PER_SECOND;
-/// One that finds its road blocked looks less often, because that costs more.
+/// One that finds its road blocked looks less often, because that costs more. All carts
+/// that wait at a stop look in the same tick, so one look is enough for them.
 const ROAD_TICKS: u64 = 10 * TICKS_PER_SECOND;
 pub const MOST_STOPS: usize = 8;
 /// Points between two yards.
@@ -226,6 +227,10 @@ impl Carts {
         if !(2..=MOST_STOPS).contains(&stops.len()) || stops.iter().any(|s| s.via.len() > MOST_VIA) {
             return Err(Refusal::Invalid {});
         }
+        // Without both, a cart would only ever fill up or stay empty.
+        if stops.iter().all(|s| s.load) || !stops.iter().any(|s| s.load) {
+            return Err(Refusal::Invalid {});
+        }
         let next = stops.iter().cycle().skip(1);
         let mut roads = Vec::new();
         for (stop, next) in stops.iter().zip(next) {
@@ -300,12 +305,22 @@ impl Carts {
         let yours = self.routes.get(&cart.route).is_some_and(|r| r.team == team);
         yours.then_some(cart).ok_or(Refusal::NotYours {})
     }
+    /// Takes something off a cart by hand. The caller has checked whose it is.
+    pub fn unload(&mut self, id: EntityId, items: &Amounts) -> Result<(), Refusal> {
+        self.all.get_mut(&id).ok_or(Refusal::NoSuchThing {})?.luggage.take(items)
+    }
     pub fn remove(&mut self, id: EntityId) -> Option<Cart> {
         self.all.remove(&id)
     }
 
-    /// Where a cart is at this tick, on the straight lines between the points of its road.
-    pub fn place(&self, cart: &Cart, now: u64) -> Pos {
+    /// Where a cart stands or drives at this tick, on the land.
+    pub fn place(&self, cart: &Cart, now: u64, ground: &dyn Ground) -> Pos {
+        let p = self.on_line(cart, now);
+        Pos { y: ground.height(p.x, p.z), ..p }
+    }
+
+    /// The same on the straight lines between the points of its road.
+    fn on_line(&self, cart: &Cart, now: u64) -> Pos {
         let Some(route) = self.routes.get(&cart.route) else { return Pos::default() };
         let at = usize::from(cart.stop);
         match cart.phase {
@@ -322,13 +337,13 @@ impl Carts {
     /// what lies between two ticks, so that others don't learn where it goes.
     pub fn way(&self, cart: &Cart, from: u64, to: u64) -> Vec<(u64, Pos)> {
         let (left, arrives) = match cart.phase {
-            Phase::Stop { since, .. } => return vec![(since, self.place(cart, since))],
+            Phase::Stop { since, .. } => return vec![(since.max(from), self.on_line(cart, since))],
             Phase::Road { left, arrives } => (left, arrives),
         };
         let (from, to) = (from.clamp(left, arrives), to.clamp(left, arrives));
         let Some(road) = self.road_to(cart) else { return vec![] };
         let (long, mut gone) = (length(road).max(1), 0);
-        let mut way = vec![(from, self.place(cart, from))];
+        let mut way = vec![(from, self.on_line(cart, from))];
         for p in road.windows(2) {
             gone += p[0].distance(p[1]);
             let tick = left + gone * (arrives - left) / long;
@@ -337,7 +352,7 @@ impl Carts {
             }
         }
         if to > from {
-            way.push((to, self.place(cart, to)));
+            way.push((to, self.on_line(cart, to)));
         }
         way
     }
@@ -356,6 +371,8 @@ impl Carts {
     /// One tick. Gives the carts whose phase or load has changed.
     pub fn step(&mut self, content: &Content, now: u64, yards: &mut dyn Yards) -> Vec<EntityId> {
         let mut changed = Vec::new();
+        // For each road that was wanted in this tick: is it free, and how many carts took it.
+        let mut wanted: BTreeMap<(EntityId, usize), (bool, u64)> = BTreeMap::new();
         for (&id, cart) in &mut self.all {
             let Some(route) = self.routes.get(&cart.route) else { continue };
             let before = cart.phase;
@@ -372,10 +389,25 @@ impl Carts {
                         moved = any;
                         ready || stop.load && now - since >= self.rules.stop_ticks + self.rules.wait_ticks
                     };
+                    let ends = [stop.yard, route.stops[(at + 1) % route.stops.len()].yard];
+                    // Different routes look in different ticks. When a road is free, one cart
+                    // after the other leaves, a second apart.
+                    let mut wait = None;
+                    if ready {
+                        let look = || (yards.road_free(road, ends), 0);
+                        let (free, before) = wanted.entry((cart.route, at)).or_insert_with(look);
+                        let turn = (now + u64::from(cart.route.0)) % ROAD_TICKS;
+                        wait = match (*free, *before) {
+                            (false, _) => Some(ROAD_TICKS - turn),
+                            (true, 0) => None,
+                            (true, n) => Some(n * TICKS_PER_SECOND),
+                        };
+                        *before += 1;
+                    }
                     cart.phase = if !ready {
                         Phase::Stop { since, next: now + LOOK_TICKS, done: false }
-                    } else if !yards.road_free(road, [stop.yard, route.stops[(at + 1) % route.stops.len()].yard]) {
-                        Phase::Stop { since, next: now + ROAD_TICKS, done: true }
+                    } else if let Some(wait) = wait {
+                        Phase::Stop { since, next: now + wait, done: true }
                     } else {
                         cart.stop = ((at + 1) % route.stops.len()) as u8;
                         leave(content, cart.kind, road, now, self.rules.stop_ticks)
@@ -444,7 +476,9 @@ impl Carts {
             // No trip or wait is longer than this, so nothing hangs because of a wrong number.
             let soon = now + LONGEST_MM;
             good(match phase {
-                Phase::Road { left, arrives } => left <= now && left <= arrives && arrives <= soon,
+                Phase::Road { left, arrives } => {
+                    left <= now && left <= arrives && arrives <= soon && arrives - left <= LONGEST_MM
+                }
                 Phase::Stop { since, next, .. } => since <= now && since <= next && next <= soon,
             })?;
             new.all.insert(id, Cart { kind, route, stop, phase, luggage });

@@ -343,6 +343,9 @@ impl World {
         if self.animals.get(entity).is_some() {
             return self.unload(who, entity, stack);
         }
+        if self.carts.get(entity).is_some() {
+            return self.unload_cart(who, entity, stack);
+        }
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;

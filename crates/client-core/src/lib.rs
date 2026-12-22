@@ -103,7 +103,7 @@ impl Client {
         }
         match &mut self.source {
             Source::Offline(s) => s.send(command),
-            Source::Online(s) => s.send(command),
+            Source::Online(s) => s.send(&mut self.view, command),
         }
     }
 
@@ -165,6 +165,10 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        let on_routes = matches!(command, PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. });
+        if on_routes && matches!(self.source, Source::Offline(_)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         self.view.can(command)
     }
 

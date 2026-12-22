@@ -74,6 +74,17 @@ fn a_team_sees_its_carts_and_they_go_on_without_it() {
     s.until(200, "home", |s| inside(s, home) == planks);
     s.until(20, "empty", |s| cart(s, ada).unwrap().trip.unwrap().luggage.is_empty());
 
+    // By hand, too: the client and the server agree about what is near.
+    go(&mut s, ada, at.x - 14_000);
+    s.until(200, "a cart that stands here", |s| {
+        cart(s, ada).is_some_and(|c| c.speed == 0.0 && c.feet[0] < f64::from(at.x))
+    });
+    let entity = cart(&s, ada).unwrap().entity;
+    let take = PlayerCommand::Take { entity, item: s.players[ada].item("plank"), amount: 1 };
+    assert_eq!(s.players[ada].client.can(&take), Err(Refusal::NotEnoughItems {}));
+    assert_eq!(s.attempt(ada, take), Err(Refusal::NotEnoughItems {}));
+    assert_eq!(s.players[ada].client.can(&PlayerCommand::Remove { entity }), Ok(vec![]));
+
     // Everybody is gone, and the cart brings the next load.
     let more = 60;
     s.conjure(ada, &["plank"]);
@@ -85,6 +96,51 @@ fn a_team_sees_its_carts_and_they_go_on_without_it() {
     let world = &s.server().game().world;
     assert!(world.players().all().all(|(_, p)| !p.here));
     assert_eq!(world.imbalance(), []);
+}
+
+/// Drives at 3 m/s: 50 mm in a frame, also where it arrives.
+fn evenly(s: &mut Stage, who: usize, frames: usize) {
+    let mut before = s.players[who].client.carts()[0].feet;
+    for _ in 0..frames {
+        s.run(1);
+        let now = s.players[who].client.carts()[0].feet;
+        let step = (now[0] - before[0]).hypot(now[2] - before[2]);
+        assert!(step < 100.0, "{step} mm in one frame");
+        before = now;
+    }
+}
+
+#[test]
+fn a_cart_arrives_without_a_jump() {
+    let mut s = Stage::new("arrives", FAST);
+    let ada = s.join("Ada", 0);
+    new_cart(&mut s, ada);
+    s.until(300, "cart", |s| s.players[ada].client.carts().iter().any(|c| c.speed > 0.0));
+    s.pace = REAL;
+    evenly(&mut s, ada, 60 * 23);
+    assert_eq!(s.players[ada].client.carts()[0].speed, 0.0);
+}
+
+/// Yards out of sight are known, so a route may go there; and a wish that no message can
+/// hold is answered instead of breaking the line.
+#[test]
+fn a_route_goes_farther_than_one_sees() {
+    let mut s = Stage::new("far", FAST);
+    let ada = s.join("Ada", 0);
+    let at = s.players[ada].client.me().pos;
+    let first = build_paid(&mut s, ada, "cart_stop", at.x + 12_000, at.z + 14_000);
+    go(&mut s, ada, at.x + 345_000);
+    let x = s.players[ada].client.me().pos.x;
+    let second = build_paid(&mut s, ada, "cart_stop", x + 12_000, at.z + 14_000);
+    let set = there_and_back(first, second);
+    assert_eq!(s.players[ada].client.can(&set), Ok(vec![]));
+    s.act(ada, set);
+    assert_eq!(s.players[ada].client.machine(first), None, "but nobody looks into it");
+
+    let stop = RouteStop { yard: first, load: true, only: None, via: vec![at; 1000] };
+    let large = PlayerCommand::SetRoute { route: None, stops: vec![stop; 8] };
+    assert_eq!(s.attempt(ada, large), Err(Refusal::Invalid {}));
+    s.conjure(ada, &["plank"]);
 }
 
 #[test]
@@ -103,6 +159,11 @@ fn strangers_see_a_cart_but_not_where_it_goes() {
     assert_eq!((s.players[eve].client.carts().len(), s.players[eve].client.routes().len()), (0, 0));
     go(&mut s, eve, at.x);
     s.until(300, "cart", |s| s.players[eve].client.carts().iter().any(|c| c.speed > 0.0));
+    // Evenly, although Eve learns only a few seconds of its way at a time.
+    s.pace = REAL;
+    s.run(60);
+    evenly(&mut s, eve, 60 * 8);
+    s.pace = FAST;
     let cart = s.players[eve].client.carts()[0].clone();
     assert!(cart.trip.is_none() && s.players[eve].client.routes().is_empty());
     let command = PlayerCommand::Remove { entity: cart.entity };

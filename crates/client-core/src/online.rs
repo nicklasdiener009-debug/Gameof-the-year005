@@ -210,9 +210,15 @@ impl Online {
         })
     }
 
-    pub fn send(&mut self, command: PlayerCommand) -> u32 {
+    pub fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
         let ticket = self.next_ticket;
         self.next_ticket += 1;
+        // Something that no message can hold would leave a gap in the numbers.
+        let alone = ClientMessage::Commands { list: vec![(u32::MAX, command.clone())] };
+        if alone.encode().is_err() {
+            view.notes.push(Note::Refused { number: ticket, why: ff_api::Refusal::Invalid {} });
+            return ticket;
+        }
         self.wishes.push_back(Wish { ticket, number: None, command, sent: false });
         ticket
     }
@@ -344,7 +350,13 @@ impl Online {
             }
             ServerMessage::Carts { list, gone } => {
                 gone.iter().for_each(|e| drop(self.carts.remove(e)));
-                self.carts.extend(list.into_iter().map(|c| (c.entity, c)));
+                let now = self.times.shown_steps() / STEPS_PER_TICK as f64;
+                for mut cart in list {
+                    if let Some(old) = self.carts.remove(&cart.entity) {
+                        keep_way(&mut cart, old, now);
+                    }
+                    self.carts.insert(cart.entity, cart);
+                }
             }
             ServerMessage::Routes { list, gone } => {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
@@ -566,6 +578,17 @@ impl Online {
     }
 }
 
+/// News is ahead of what is drawn. Until the drawing gets there, the old way counts, with
+/// one point before it to know which way the cart looks.
+fn keep_way(new: &mut CartSeen, old: CartSeen, now: f64) {
+    let begins = new.way.first().map_or(0, |w| w.0);
+    let mut way: Vec<_> = old.way.into_iter().filter(|(at, _)| *at < begins).collect();
+    let past = way.iter().take_while(|(at, _)| *at as f64 <= now).count();
+    way.drain(..past.saturating_sub(2));
+    way.append(&mut new.way);
+    new.way = way;
+}
+
 /// A cart at a moment, in ticks: on the straight line between two points of its way.
 fn drive(seen: &CartSeen, now: f64, land: &ff_terrain::Map) -> Cart {
     let next = seen.way.iter().position(|(at, _)| *at as f64 > now);
@@ -581,13 +604,18 @@ fn drive(seen: &CartSeen, now: f64, land: &ff_terrain::Map) -> Cart {
     let part = if ticks > 0.0 { ((now - from as f64) / ticks).clamp(0.0, 1.0) } else { 1.0 };
     let (dx, dz) = (f64::from(b.x) - f64::from(a.x), f64::from(b.z) - f64::from(a.z));
     let (x, z) = (f64::from(a.x) + dx * part, f64::from(a.z) + dz * part);
+    // Standing, it looks the way it came.
+    let points = &seen.way[..next.unwrap_or(seen.way.len())];
+    let came = points.windows(2).rev().map(|w| (w[0].1, w[1].1)).find(|(a, b)| (a.x, a.z) != (b.x, b.z));
+    let (a, b) = if dx == 0.0 && dz == 0.0 { came.unwrap_or((a, b)) } else { (a, b) };
+    let (lx, lz) = (f64::from(b.x) - f64::from(a.x), f64::from(b.z) - f64::from(a.z));
     let drives = part > 0.0 && part < 1.0;
     Cart {
         entity: seen.entity,
         kind: seen.kind,
         team: seen.team,
         feet: [x, f64::from(land.height(x as i32, z as i32)), z],
-        heading: (dx.atan2(dz) / std::f64::consts::TAU * 65536.0) as i32 as u16,
+        heading: (lx.atan2(lz) / std::f64::consts::TAU * 65536.0) as i32 as u16,
         speed: if drives { dx.hypot(dz) / ticks * TICKS_PER_SECOND as f64 } else { 0.0 },
         waits: seen.waits,
         trip: seen.trip.clone(),

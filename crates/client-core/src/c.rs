@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 use crate::{Client, Note, Shape, State};
+use ff_animals::carts;
 use ff_api::{
     BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, RouteStop, Stack, TeamId,
 };
@@ -371,14 +372,14 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         32 => {
-            if w.stop_count > MOST_VIA || (w.stops.is_null() && w.stop_count > 0) {
+            if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
                 return None;
             }
             let mut stops = Vec::new();
             for i in 0..w.stop_count {
                 // SAFETY: the caller has `stop_count` stops at `stops`, each with its points.
                 let s = unsafe { &*w.stops.add(i) };
-                if s.via_count > MOST_VIA || (s.via.is_null() && s.via_count > 0) {
+                if s.via_count > carts::MOST_VIA || (s.via.is_null() && s.via_count > 0) {
                     return None;
                 }
                 let via = match s.via_count {
