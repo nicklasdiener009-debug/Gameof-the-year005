@@ -1,6 +1,6 @@
 // node sim.mjs [fights per number]   -> prints the table and writes results.json
 import { readFileSync, writeFileSync } from 'node:fs';
-import { step, start, fighter, ticks } from './rules.mjs';
+import { step, start, fighter, ticks, waits } from './rules.mjs';
 import { bot, rng } from './bots.mjs';
 export const load = () => JSON.parse(readFileSync(new URL('./fair.data.json', import.meta.url)));
 /** p: {skill, style, weapon, tier, rtt, fake} */
@@ -11,12 +11,13 @@ export function fight(D, ps, seed, watch) {
   // Time is counted when an action reaches the server. The own body is shown ahead, so only the enemy is seen late:
   // by the way there and back plus the picture's lag. That is also what the server measures. A faker answers late on purpose.
   const measured = ps.map((p, i) => seen[i] + (p.fake ? ticks(p.fake) : 0));
+  const w = waits(D, measured);
   const hist = [[], []]; const st = { first: -1, half: -1, hits: [0, 0], blocks: 0, parries: 0, clashes: 0, trades: 0, oneShot: 0, hash: 0 };
   const limit = D.limit_s * 60;
   while (!s.over && s.t < limit) {
     for (let i = 0; i < 2; i++) { const x = s.f[i]; hist[i].push({ mode: x.mode, since: x.since, dir: x.dir, guard: x.guard, gdir: x.gdir, contact: x.contact, life: x.life }); }
     const inp = [null, null];
-    for (let i = 0; i < 2; i++) { const h = hist[1 - i], foe = { ...h[Math.max(0, h.length - 1 - seen[i])] }; foe.contactIn = foe.contact - (s.t - seen[i]) + Math.min(measured[i], ticks(D.net.wait_cap_ms)) - Math.min(seen[i], ticks(D.net.wait_cap_ms)); // a faker knows the guard is judged later
+    for (let i = 0; i < 2; i++) { const h = hist[1 - i], foe = { ...h[Math.max(0, h.length - 1 - seen[i])] }; foe.contactIn = foe.contact - (s.t - seen[i]) + (D.net.wait ? w[i] - Math.min(seen[i], ticks(D.net.wait_cap_ms)) : 0); // a faker knows the guard is judged later
       inp[i] = b[i](s.t, s.f[i], foe); }
     step(D, s, inp, measured); watch?.(s, inp);
     for (const e of s.ev) { if (e.e === 'hit') { st.hits[e.by]++; if (st.first < 0) st.first = e.by; if (st.half < 0 && s.f[1 - e.by].life <= D.life * 50) st.half = 1 - e.by; if (e.before === D.life * 100 && e.dmg >= e.before) st.oneShot++; } else if (e.e === 'block') st.blocks++; else if (e.e === 'parry') st.parries++; else if (e.e === 'trade') st.trades++; else st.clashes++;

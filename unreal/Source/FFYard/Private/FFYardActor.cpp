@@ -145,6 +145,12 @@ bool AFFYard::Build()
 		{
 			Belt.Goods[I % Belt.Goods.Num()]->AddInstance(FTransform::Identity);
 		}
+		Belt.Before.SetNum(Belt.Goods.Num());
+		for (UInstancedStaticMeshComponent* Many : Belt.Goods)
+		{
+			// Only after the copies are there, or it is forgotten again.
+			Many->SetHasPerInstancePrevTransforms(true);
+		}
 		Belts.Add(MoveTemp(Belt));
 	}
 
@@ -254,7 +260,22 @@ void AFFYard::Carry(FBelt& Belt) const
 		}
 		if (!Places.IsEmpty())
 		{
-			Belt.Goods[Kind]->BatchUpdateInstancesTransforms(0, Places, false, true, true);
+			// Without the places before, everything that moves leaves a smear.
+			TArray<FTransform>& Before = Belt.Before[Kind];
+			if (Before.Num() != Places.Num())
+			{
+				Before = Places;
+			}
+			for (int32 I = 0; I < Places.Num(); ++I)
+			{
+				// Back at the start of the belt, it did not fly there.
+				if (FVector::DistSquared(Before[I].GetLocation(), Places[I].GetLocation()) > FMath::Square(100.0))
+				{
+					Before[I] = Places[I];
+				}
+			}
+			Belt.Goods[Kind]->BatchUpdateInstancesTransforms(0, Places, Before, false, true, false);
+			Before = MoveTemp(Places);
 		}
 	}
 }

@@ -29,6 +29,8 @@ private:
 		TArray<FVector> Points;
 		TArray<double> Until;
 		TArray<UInstancedStaticMeshComponent*> Goods;
+		/// For each of Goods, where its copies were in the picture before.
+		TArray<TArray<FTransform>> Before;
 		double Apart;
 		int32 Count;
 		bool bTumbled;

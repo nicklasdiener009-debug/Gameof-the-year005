@@ -1,0 +1,293 @@
+//! One fighter: what is known about it, and where its blade and body are.
+use crate::maths::*;
+use crate::numbers::Rules;
+use ff_base::{Bad, Reader, Wire};
+
+pub const HZ: i64 = 60;
+pub const PARTS: i64 = 4;
+pub const POWER: u8 = 1;
+pub const BRACE: u8 = 2;
+pub const DODGE: u8 = 4;
+/// What a client may send for one step. `seen` = the enemy step its screen showed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Input {
+    pub seen: u32,
+    pub yaw: i32,
+    pub pitch: i32,
+    pub face: i32,
+    pub reach: i8,
+    pub buttons: u8,
+    pub left: i8,
+    pub forward: i8,
+}
+impl Input {
+    /// Anything a client sends is forced into the allowed range here.
+    pub fn clean(mut self, r: &Rules) -> Input {
+        let l = &r.limits;
+        self.yaw = self.yaw.clamp(-(l.yaw * 1000) as i32, (l.yaw * 1000) as i32);
+        self.pitch = self.pitch.clamp((l.pitch_low * 1000) as i32, (l.pitch_high * 1000) as i32);
+        self.face = (self.face as i64).rem_euclid(TURN) as i32;
+        self.reach = self.reach.clamp(-1, 1);
+        self.buttons &= 7;
+        self.left = self.left.clamp(-100, 100);
+        self.forward = self.forward.clamp(-100, 100);
+        self
+    }
+}
+
+macro_rules! fighter {
+    ($($(#[$doc:meta])* $($field:ident)* [$low:literal $high:literal]),* ; $($(#[$list_doc:meta])* $list:ident $n:literal [$least:literal $most:literal]),* ; $($(#[$flag_doc:meta])* $flag:ident),*) => {
+        /// Places in 1/100 mm, angles in 1/1000 degree, speeds in these a second, points in thousandths, time in steps.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub struct Fighter {
+            $($(#[$doc])* $(pub $field: i64,)*)*
+            $($(#[$list_doc])* pub $list: [i64; $n],)*
+            $($(#[$flag_doc])* pub $flag: bool,)*
+        }
+        /// The least and most of every number, in the order of the bytes.
+        #[cfg(test)]
+        pub(crate) fn ranges() -> Vec<(i64, i64)> {
+            let mut all = vec![];
+            $($(let _ = stringify!($field); all.push(($low, $high));)*)*
+            $(all.extend([($least, $most); $n]);)*
+            all
+        }
+        impl Wire for Fighter {
+            fn put(&self, out: &mut Vec<u8>) {
+                $($(self.$field.put(out);)*)*
+                $(self.$list.iter().for_each(|n| n.put(out));)*
+                $(self.$flag.put(out);)*
+            }
+            /// Bytes may come from a damaged file: a number that no fight can lead to is refused.
+            fn get(r: &mut Reader) -> Result<Self, Bad> {
+                let mut f = Self::default();
+                $($(f.$field = within(r, $low, $high)?;)*)*
+                $(for n in &mut f.$list { *n = within(r, $least, $most)?; })*
+                $(f.$flag = bool::get(r)?;)*
+                Ok(f)
+            }
+        }
+    };
+}
+
+fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {
+    let n = i64::get(r)?;
+    if (low..=high).contains(&n) {
+        Ok(n)
+    } else {
+        Err(Bad::Value)
+    }
+}
+
+fighter! {
+    /// Place: at most 200 m from the middle of the fight.
+    x z [-20_000_000 20_000_000],
+    /// Own speed.
+    vx vz [-2_000_000 2_000_000],
+    /// The speed of being pushed.
+    kx kz [-2_000_000 2_000_000],
+    /// Where the body faces.
+    body [-180_000 180_000],
+    /// How fast it turns.
+    turning [-2_000_000 2_000_000],
+    /// Where the blade points, seen from the body.
+    yaw pitch [-180_000 180_000],
+    /// How fast that changes.
+    wy wp [-10_000_000 10_000_000],
+    /// Where the hand wants the blade.
+    aim_y aim_p [-180_000 180_000],
+    /// How fast that place moves.
+    aim_vy aim_vp [-20_000_000 20_000_000],
+    /// Hands further out.
+    reach [-100_000 100_000],
+    /// How fast they move out.
+    wr [-2_000_000 2_000_000],
+    /// Hands higher.
+    lift [-100_000 100_000],
+    stamina [0 100_000],
+    /// Steps without effort.
+    rest [0 1_000_000],
+    life [0 1_000_000],
+    /// Above 0 while dodging, below 0 while resting from it.
+    dodge [-200 200],
+    /// The way of the dodge, in percent.
+    dodge_x dodge_z [-100 100],
+    /// Which part of a strike this is: `FREE` to `OPEN`.
+    phase [0 4],
+    /// For how many steps.
+    t [-100 1_000_000],
+    /// From where on the clock it comes.
+    side [-180_000 180_000],
+    /// 1 once this strike has met something. During the wind-up: minus its length.
+    spent [-100 1],
+    /// Steps left in which a stopped blade waits to hear what became of it.
+    caught [0 100],
+    /// Steps left in which no strike can begin, because the other one is still waiting.
+    locked [0 100],
+    /// Steps the guard is up. Below 0 it was let go a moment ago.
+    guard [-100 1_000_000],
+    guard_side [-180_000 180_000],
+    /// Steps since the guard began to beat the coming blade away. Below 0 until the button is let go.
+    beat [-1 100],
+    /// Steps left for a quick answer after a parry.
+    quick [0 200],
+    /// A client keeps seeing the same strike until the server's answer comes: it counts once.
+    stopped [0 100];
+    /// What is left of each part of the body, in hundredths of a point.
+    health 7 [0 100_000],
+    /// Where the path of the hand began, and how fast it was there.
+    from 4 [-400_000 400_000],
+    /// The wish when the strike was committed.
+    at_commit 2 [-180_000 180_000];
+    /// A thrust, not a cut.
+    stab, braced, power, alive
+}
+
+/// The phases of a fighter.
+pub const FREE: i64 = 0;
+pub const WIND: i64 = 1;
+pub const SWING: i64 = 2;
+pub const RECOVER: i64 = 3;
+pub const OPEN: i64 = 4;
+/// Where on the clock a blade direction lies: 0 above, 90 left, -90 right, 180 below. None in the middle.
+pub fn side_of(yaw: i64, pitch: i64) -> Option<i64> {
+    let y = pitch - 30_000;
+    if hyp(yaw, y) < 10_000 {
+        None
+    } else {
+        Some(atan2(yaw, y))
+    }
+}
+impl Fighter {
+    pub(crate) fn enter(&mut self, phase: i64) {
+        self.phase = phase;
+        self.t = 0;
+        self.caught = 0;
+        self.from = [self.aim_y, self.aim_p, self.aim_vy / HZ, self.aim_vp / HZ];
+    }
+    /// Adds to the speed of being pushed, which has a limit.
+    pub(crate) fn push(&mut self, r: &Rules, x: i64, z: i64) {
+        self.kx += x;
+        self.kz += z;
+        let (h, top) = (hyp(self.kx, self.kz), r.mv.knock_top * MM);
+        if h > top {
+            self.kx = self.kx * top / h;
+            self.kz = self.kz * top / h;
+        }
+    }
+    /// Can be hurt more: beaten back, exhausted, or after a heavy miss.
+    pub fn is_open(&self) -> bool {
+        self.phase == OPEN || self.phase == RECOVER && self.spent == 0
+    }
+    /// Between two places on a round path: starts with the speed the hand has, arrives with speed `tv` (per step).
+    pub(crate) fn path(&self, to: [i64; 2], tv: [i64; 2], n: i64) -> [i64; 2] {
+        let n = n.max(1);
+        let u = (self.t.min(n) << 12) / n;
+        let (u2, u3) = ((u * u) >> 12, (((u * u) >> 12) * u) >> 12);
+        let one = 4096;
+        [0, 1].map(|k| {
+            (self.from[k] * (2 * u3 - 3 * u2 + one)
+                + self.from[k + 2] * n * (u3 - 2 * u2 + u)
+                + to[k] * (3 * u2 - 2 * u3)
+                + tv[k] * n * (u3 - u2))
+                >> 12
+        })
+    }
+}
+pub struct Pose {
+    pub hand: V3,
+    pub tip: V3,
+    pub hand_dir: V3,
+}
+impl Fighter {
+    pub fn new(r: &Rules, who: usize) -> Fighter {
+        let s = if who == 0 { -1 } else { 1 };
+        let mut f = Fighter {
+            z: s * r.mv.start_gap * MM / 2,
+            body: if who == 0 { 0 } else { 180_000 },
+            pitch: 50_000,
+            aim_p: 50_000,
+            stamina: 100_000,
+            alive: true,
+            life: r.life * 1000,
+            ..Default::default()
+        };
+        for i in 0..7 {
+            f.health[i] = r.health[i] * 100
+        }
+        f
+    }
+    pub fn pose_at(&self, r: &Rules, yaw: i64, pitch: i64) -> Pose {
+        let a = &r.arms;
+        let hd =
+            dir(self.body + yaw * a.hand_yaw_pct / 100, pitch * a.hand_pitch_pct / 100 + a.hand_pitch_offset * 1000);
+        let hand = v(self.x, a.shoulder_height * MM + self.lift, self.z) + hd.mul(a.hand_distance * MM + self.reach, Q);
+        Pose { hand, tip: hand + dir(self.body + yaw, pitch).mul(r.weapon.length * MM, Q), hand_dir: hd }
+    }
+    pub fn pose(&self, r: &Rules) -> Pose {
+        self.pose_at(r, self.yaw, self.pitch)
+    }
+    pub fn tip_speed(&self) -> i64 {
+        hyp((self.wy * cos(self.pitch)) >> 20, self.wp) / 1000 * 1745 * 13 / 10
+    }
+    pub fn arm(&self, r: &Rules) -> i64 {
+        let m = (self.health[3] * 100 / (r.health[3] * 100)).min(self.health[4] * 100 / (r.health[4] * 100)).max(0);
+        r.strength_pct.arm_hurt + (100 - r.strength_pct.arm_hurt) * m / 100
+    }
+    pub fn leg(&self, r: &Rules) -> i64 {
+        let m = (self.health[5] * 100 / (r.health[5] * 100)).min(self.health[6] * 100 / (r.health[6] * 100)).max(0);
+        r.strength_pct.leg_hurt + (100 - r.strength_pct.leg_hurt) * m / 100
+    }
+    fn local(&self, left: i64, up: i64, front: i64) -> V3 {
+        let (s, c) = (sin(self.body), cos(self.body));
+        v(
+            self.x + ((left * MM * c + front * MM * s) >> 20),
+            up * MM,
+            self.z + ((-left * MM * s + front * MM * c) >> 20),
+        )
+    }
+    /// Seven hit parts: start, end, radius in mm.
+    pub fn part(&self, r: &Rules, i: usize) -> (V3, V3, i64) {
+        self.part_with(&self.pose(r), i)
+    }
+    pub(crate) fn part_with(&self, pose: &Pose, i: usize) -> (V3, V3, i64) {
+        match i {
+            0 => (self.local(0, 1610, 30), self.local(0, 1720, 30), 105),
+            1 => (self.local(0, 1200, 0), self.local(0, 1420, 0), 165),
+            2 => (self.local(0, 960, 0), self.local(0, 1130, 0), 150),
+            3 => {
+                let d = (pose.hand - pose.tip).unit();
+                let s = self.local(190, 1420, 0);
+                (s, s.lerp(pose.hand + d.mul(160 * MM, Q), 4, 5), 50)
+            }
+            4 => {
+                let s = self.local(-190, 1420, 0);
+                (s, s.lerp(pose.hand, 4, 5), 50)
+            }
+            5 => (self.local(100, 880, 0), self.local(130, 90, 170), 75),
+            _ => (self.local(-100, 880, 0), self.local(-140, 90, -150), 75),
+        }
+    }
+}
+
+pub fn mix(a: &Fighter, b: &Fighter, n: i64, d: i64) -> Fighter {
+    let l = |p: i64, q: i64| p + (q - p) * n / d;
+    let mut f = *b;
+    f.x = l(a.x, b.x);
+    f.z = l(a.z, b.z);
+    f.body = a.body + turn(b.body, a.body) * n / d;
+    f.yaw = l(a.yaw, b.yaw);
+    f.pitch = l(a.pitch, b.pitch);
+    f.reach = l(a.reach, b.reach);
+    f.lift = l(a.lift, b.lift);
+    f.aim_y = l(a.aim_y, b.aim_y);
+    f.aim_p = l(a.aim_p, b.aim_p);
+    f
+}
+pub fn blend(a: &Fighter, b: &Fighter, n: i64, d: i64) -> Fighter {
+    let mut f = mix(a, b, n, d);
+    if a.alive {
+        f.alive = if n >= d { b.alive } else { a.alive }
+    }
+    f
+}

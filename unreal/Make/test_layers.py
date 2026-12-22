@@ -22,7 +22,7 @@ class Layers(unittest.TestCase):
     def test_the_code_compiles(self):
         """Unreal puts the code of a Custom node into a function with the inputs as arguments."""
         kinds = {"C": "float3", "ORM": "float3", "V": "float3", "Piece": "float", "P": "float3"}
-        kinds.update({k: "float3" if isinstance(v, tuple) else "float" for k, v in layers.LAYERS.items() if k not in ("Glow", "Relief")})
+        kinds.update({k: "float3" if isinstance(v, tuple) else "float" for k, v in layers.LAYERS.items() if k not in ("Glow", "Cool", "Relief")})
         ins = ", ".join(f"{kind} {name}" for name, kind in kinds.items())
         call = ", ".join(f"({kind})X.x" for kind in kinds.values())
         code = (f"float3 Node({ins}, inout float Rough, inout float Metal, inout float Shade)\n{{\n{layers.CODE}\n}}\n"

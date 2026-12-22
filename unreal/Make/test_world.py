@@ -1,9 +1,12 @@
 """Tests of the land that need no Unreal: python3 -m unittest -q test_world, in this folder."""
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 from world_parts import plan, shaders
 
@@ -22,6 +25,12 @@ class World(unittest.TestCase):
                 if kind == "Texture2D":
                     self.assertIn(plan.PICTURE_OF[one], plan.PICTURES)
 
+    def test_corner_colours_are_joined_by_hand(self):
+        # Unreal's node has no output for all four numbers at once; that stops the build only on the Mac.
+        for file in [*Path(__file__).parent.glob("*.py"), *Path(__file__).parent.glob("world_parts/*.py")]:
+            if file != Path(__file__):
+                self.assertNotRegex(file.read_text("utf-8"), r'"VertexColor"[^\n]*"RGBA"', file.name)
+
     def test_colours_cover_all_ground_in_all_regions(self):
         code = shaders.colours(ORDER)
         self.assertIn("DARK[60]", code)
@@ -36,6 +45,46 @@ class World(unittest.TestCase):
         for shape in ("oak", "pine", "grass", "boulder"):
             for part in ("Leaf", "Bark", "Stone", "Ore"):
                 self.assertIn(plan.material_of(shape, part)[0], ("M_Leaf", "M_Solid"))
+
+    def test_the_brook_grows_the_same_every_time_and_faces_outwards(self):
+        try:
+            import scipy  # noqa: F401
+        except ImportError:
+            self.skipTest("scipy is not installed")
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import guild
+        import trees
+
+        def inside(p, i):
+            return np.einsum("ij,ij->i", p[i[:, 0]], np.cross(p[i[:, 1]], p[i[:, 2]])).sum() / 6
+
+        for name, make in guild.SHAPES.items():
+            one = make()
+            self.assertTrue(np.isfinite(one["p"]).all() and np.isfinite(one["n"]).all(), name)
+            self.assertGreater(inside(one["p"], one["i"]), .1, f"{name} is inside out")
+        for make, one in ((trees.oak, trees.OAKS[2]), (trees.fir, trees.FIRS[1])):
+            sizes = []
+            for step in range(len(trees.FROM)):
+                parts = make(one, step=step)
+                sizes.append(sum(len(part["i"]) for part in parts.values()))
+                for part in parts.values():
+                    self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
+                    self.assertLess(part["i"].max(), len(part["p"]))
+            for near, far in zip(sizes, sizes[1:]):
+                self.assertLess(far * 2, near, "a step further away must be much lighter")
+        first, again = (trees.oak(trees.OAKS[2]) for _ in range(2))
+        for part in first:
+            self.assertTrue(np.isfinite(first[part]["p"]).all(), part)
+            self.assertTrue((first[part]["p"] == again[part]["p"]).all(), part)
+            self.assertLess(first[part]["i"].max(), len(first[part]["p"]))
+        self.assertGreater(inside(first["Bark"]["p"], first["Bark"]["i"]), .1)
+
+    def test_a_tile_is_drawn_as_a_body_walks_on_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "tile"
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O1", f"-I{UNREAL / 'Source/FFWorld/Public'}",
+                            str(UNREAL / "Tests/tile.cpp"), "-o", str(program)], check=True)
+            subprocess.run([str(program)], check=True)
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
     def test_the_game_reads_all_things(self):

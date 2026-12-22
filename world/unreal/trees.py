@@ -4,7 +4,7 @@
     python3 world/unreal/trees.py <folder>    writes oak_<n>.glb and fir_<n>.glb
 
 Written x north, y up, z east, in metres. Parts: Bark (one picture of bark covers a metre)
-and Leaf or Needle (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
+and Leaf, Needle or Beard (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
 corner holds: red a tone for each leaf, green how far out in the crown, alpha the sway.
 """
 import json
@@ -19,9 +19,9 @@ UP = np.array([0.0, 1.0, 0.0])
 
 OAKS = [
     # seed, height, half width of the crown, thickness of the trunk, start of the crown, lean
-    dict(seed=11, tall=13.5, wide=7.6, thick=.62, clear=3.0, lean=(.05, .03)),
-    dict(seed=23, tall=15.0, wide=6.6, thick=.52, clear=4.2, lean=(-.04, .06)),
-    dict(seed=37, tall=11.0, wide=5.4, thick=.40, clear=2.8, lean=(.09, -.05)),
+    dict(seed=11, tall=13.0, wide=8.4, thick=.80, clear=2.5, lean=(.10, -.06), wild=.75, beard=1.0, leaves=17),
+    dict(seed=23, tall=15.0, wide=6.6, thick=.52, clear=4.2, lean=(-.04, .06), wild=.55, beard=.5),
+    dict(seed=37, tall=11.0, wide=5.4, thick=.40, clear=2.8, lean=(.09, -.05), wild=.6, beard=.5),
 ]
 
 FIRS = [
@@ -72,7 +72,7 @@ def grow(rng, one):
         if not len(who):
             break
         back = unit(at[who] - at[np.maximum(np.array(parent)[who], 0)])
-        way = unit(unit(pull[who]) + back * .55 + rng.normal(size=(len(who), 3)) * .42 + UP * .03)
+        way = unit(unit(pull[who]) + back * .55 + rng.normal(size=(len(who), 3)) * one["wild"] + UP * .03)
         new = at[who] + way * step
         fresh = cKDTree(at).query(new)[0] > step * .55
         new, who = new[fresh], who[fresh]
@@ -133,7 +133,15 @@ def wobble(p, seed):
     return out
 
 
-def tube(points, radius, trunk, seed):
+def spare(points, radius, step):
+    """Fewer rings for a branch further away; both ends stay."""
+    if not step or len(points) < 4:
+        return points, radius
+    keep = np.unique(np.r_[np.arange(0, len(points), 1 + step), len(points) - 1])
+    return points[keep], radius[keep]
+
+
+def tube(points, radius, trunk, seed, step=0):
     """A branch with a skin. The trunk spreads into roots and carries ribs and burrs."""
     n = len(points)
     way = unit(np.gradient(points, axis=0))
@@ -146,14 +154,15 @@ def tube(points, radius, trunk, seed):
     other = np.cross(way, sides)
     big = radius[min(1, n - 1)]
     m = 64 if trunk else 5 if big < .012 else 7 if big < .03 else 12 if big < .1 else 24
+    m = max(3, m >> step)
     a = np.linspace(0, 2 * np.pi, m + 1)
     ring = np.cos(a)[None, :, None] * sides[:, None] + np.sin(a)[None, :, None] * other[:, None]
     r = np.repeat(radius[:, None], m + 1, 1)
     if trunk:
         h = np.maximum(points[:, 1], 0)[:, None]
-        foot = np.exp(-h / .55)
+        foot = np.exp(-h / .7)
         ribs = np.abs(np.cos(a * 3.5 + .6)) ** 1.5 * .55 + np.abs(np.sin(a * 2.5 + 1.9)) ** 2 * .35
-        r = r * (1 + foot * (.35 + 1.6 * ribs[None])) * (1 + .10 * np.cos(a * 4 + points[:, 1:2] * 1.3) * (1 - foot)) * (1.12 - .10 * np.minimum(h, 3))
+        r = r * (1 + foot * (.18 + .62 * ribs[None])) * (1 + .10 * np.cos(a * 4 + points[:, 1:2] * 1.3) * (1 - foot)) * (1.12 - .10 * np.minimum(h, 3))
     if big > .05:
         p = (points[:, None] + ring * r[..., None]).reshape(-1, 3)
         r = r * (1 + (.15 if trunk else .11) * wobble(p, seed).reshape(r.shape))
@@ -198,11 +207,28 @@ def leaf_shape():
 
 
 def simple_leaf():
-    """The same outline with a third of the triangles."""
+    """Its lobes with eight triangles, straight from edge to edge."""
     p, uv, _ = leaf_shape()
-    keep = [0, 4, 6, 10, 21, 23, 13, 15]
-    tri = np.array([(0, 6, 1), (6, 2, 1), (6, 7, 2), (7, 3, 2), (0, 4, 6), (6, 4, 5), (6, 5, 7), (7, 5, 3)])
+    keep = [0, 4, 5, 6, 7, 10, 23, 24, 25, 26]        # foot, right edge, tip, left edge
+    tri = [(0, 6, 1), (9, 5, 4)]
+    for a in range(3):
+        tri += [(6 + a, 7 + a, 2 + a), (6 + a, 2 + a, 1 + a)]
+    tri = np.array(tri)
     return p[keep], uv[keep], tri
+
+
+def fewer(part, corners, step):
+    """The same crown with fewer, larger leaves: two triangles close by, one further off."""
+    many = len(part["p"]) // corners
+    pick = np.sort(np.random.default_rng(step).permutation(many)[:int(many * LEAVES[step])])
+    of = np.array([0, 3, 5, 8] if step == 0 else [2, 5, 8])       # foot, right, tip, left; every leaf starts at its foot
+    tri = np.array([(0, 3, 1), (3, 2, 1)] if step == 0 else [(2, 1, 0)])
+    a = pick[:, None] * corners + of
+    foot = part["p"][pick * corners][:, None]
+    # A little less than the area that went, or the crown closes up.
+    p = foot + (part["p"][a] - foot) * LEAVES[step] ** -.42 * (1.0 if step == 0 else 1.7)
+    i = tri[None] + np.arange(len(pick))[:, None, None] * len(of)
+    return dict(p=p.reshape(-1, 3), n=part["n"][a].reshape(-1, 3), uv=part["uv"][a].reshape(-1, 2), i=i.reshape(-1, 3), c=part["c"][a].reshape(-1, 4))
 
 
 def leaves(rng, at, parent, carried, one, each):
@@ -216,7 +242,7 @@ def leaves(rng, at, parent, carried, one, each):
     up = unit(UP * .75 + out * .5 + rng.normal(size=(len(who), 3)) * .45)
     x = unit(np.cross(up, face))
     y = np.cross(face, x)
-    size = rng.uniform(.10, .17, len(who))
+    size = rng.uniform(.10, .155, len(who))
     # They stand in bunches at the ends of short twigs.
     bunch = unit(rng.normal(size=(len(thin) * 3, 3)) + np.repeat(unit(at[thin] - middle), 3, 0) * .5) * rng.uniform(.08, .30, (len(thin) * 3, 1))
     pick = np.repeat(np.arange(len(thin)), each) * 3 + rng.integers(0, 3, len(who))
@@ -233,7 +259,56 @@ def leaves(rng, at, parent, carried, one, each):
     return corners.reshape(-1, 3), np.repeat(normal, k, 0), np.tile(uv, (len(who), 1)), index, tone, depth
 
 
-def oak(one, each=11):
+def beard(rng, at, r, one):
+    """Grey lichen that hangs from old boughs: thin strands in bunches."""
+    old = np.flatnonzero((r > .016) & (r < .13) & (at[:, 1] > one["clear"] * .8))
+    pick = rng.choice(old, int(len(old) * .17 * one["beard"]), replace=False)
+    who = np.repeat(pick, 13)
+    k = len(who)
+    long = np.repeat(rng.uniform(.12, .95, len(pick)) ** 2.0, 13) * rng.uniform(.4, 1.2, k) * 1.15 + .06
+    a = rng.random(k) * 6.3
+    side = np.stack([np.cos(a), np.zeros(k), np.sin(a)], 1)
+    top = at[who] + rng.normal(size=(k, 3)) * [.10, .0, .10] - UP * (r[who] * .7)[:, None]
+    wide = rng.uniform(.006, .016, k)
+    t = np.array([0, .33, .7, 1.0])
+    sway = rng.normal(size=(k, 3)) * .07 * [1, 0, 1]
+    mid = top[:, None] - UP * (t[None, :, None] * long[:, None, None]) + sway[:, None] * (np.sin(t * 4)[None, :, None] * long[:, None, None])
+    w = (wide[:, None] * np.array([.7, 1.0, .7, .1]))[..., None] * side[:, None]
+    p = np.stack([mid - w, mid + w], 2).reshape(-1, 3)
+    n = np.repeat(unit(np.cross(side, UP) * .6 + UP * .6), 8, 0)
+    j = np.arange(3) * 2
+    one_ = np.concatenate([np.stack([j, j + 2, j + 1], 1), np.stack([j + 1, j + 2, j + 3], 1)])
+    tri = (one_[None] + np.arange(k)[:, None, None] * 8).reshape(-1, 3)
+    c = np.stack([np.repeat(rng.random(k), 8), np.full(8 * k, .8), np.zeros(8 * k), np.ones(8 * k)], 1)
+    return dict(p=p, n=n, uv=np.zeros((len(p), 2)), i=tri, c=c)
+
+
+def roots(rng, one):
+    """Thick roots that leave the trunk, wind over the ground and go under: (points, thickness)."""
+    turn = rng.random() * 6.3
+    for k in range(8):
+        a = turn + k * .785 + rng.normal() * .16
+        reach = one["thick"] * rng.uniform(2.6, 5.2)
+        t = np.linspace(0, 1, 26)
+        side = (np.sin(t * rng.uniform(3, 5) + k) * .16 + np.sin(t * rng.uniform(7, 9)) * .05) * reach * t
+        away = one["thick"] * .55 + t * reach
+        out, over = np.array([np.cos(a), 0, np.sin(a)]), np.array([-np.sin(a), 0, np.cos(a)])
+        thick = one["thick"] * rng.uniform(.24, .40) * (1 - t) ** .8 + .035
+        # High on the trunk, then lying half in the ground, at last below it.
+        up = one["thick"] * 1.5 * np.exp(-t * 7.5) + thick * .15 - .55 * t ** 2.2 + .05 * np.sin(t * 9 + k) * (1 - t)
+        yield out * away[:, None] + over * side[:, None] + UP * up[:, None], thick
+
+
+# From how many metres on the lighter versions stand in, for a tree of full size, and what stays of them:
+# the share of the leaves, the thinnest branch in metres, and the share of a fir's twigs.
+FROM = [0, 25, 60, 140]
+LEAVES = [.55, .32, .14, .08]
+THIN = [.009, .020, .036, .09]
+TWIGS = [1.0, 1.0, .70, .24]
+
+
+def oak(one, each=11, step=None):
+    """`step` picks one of the lighter versions; without it the tree has every leaf."""
     rng = np.random.default_rng(one["seed"])
     at, parent = grow(rng, one)
     r, carried = thickness(at, parent, one)
@@ -246,25 +321,64 @@ def oak(one, each=11):
         if run[0] == 0:
             points = np.concatenate([[points[0] - UP * .5], points])
             radius = np.concatenate([[radius[0]], radius])
-        if len(points) < 2:
+        if len(points) < 2 or step is not None and side and radius.max() < THIN[step]:
             continue
         radius[-1] *= .35
         # Finer rings along the trunk, for its bumps.
         if run[0] == 0:
             t = np.arange(len(points)); f = np.linspace(0, len(points) - 1, len(points) * 3)
             points = np.stack([np.interp(f, t, points[:, i]) for i in range(3)], 1); radius = np.interp(f, t, radius)
-        p, n, u, i = tube(points, radius, run[0] == 0, one["seed"] + k)
+        points, radius = spare(points, radius, step)
+        p, n, u, i = tube(points, radius, run[0] == 0, one["seed"] + k, step or 0)
         P.append(p); N.append(n); U.append(u); T.append(i + many); many += len(p)
         S.append(np.clip(1 - np.repeat(radius, len(p) // len(points)) / .12, 0, 1) ** 2)
+    for k, (points, radius) in enumerate(roots(rng, one)):
+        if step and step > 1:
+            continue
+        points, radius = spare(points, radius, step)
+        p, n, u, i = tube(points, radius, False, one["seed"] * 100 + k, step or 0)
+        P.append(p); N.append(n); U.append(u); T.append(i + many); S.append(np.zeros(len(p))); many += len(p)
     p = np.concatenate(P)
     bark = dict(p=p, n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate(T),
                 c=np.stack([np.full(len(p), .5), np.zeros(len(p)), np.zeros(len(p)), np.concatenate(S) * .6], 1))
-    lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, each)
+    lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, one.get("leaves", each))
     leaf = dict(p=lp, n=ln, uv=lu, i=li, c=np.stack([tone, depth, np.zeros(len(tone)), np.ones(len(tone))], 1))
-    return {"Bark": bark, "Leaf": leaf}
+    if step is not None:
+        return {"Bark": bark, "Leaf": fewer(leaf, 10, step)}
+    return {"Bark": bark, "Leaf": leaf, "Beard": beard(rng, at, r, one)}
 
 
-def fir(one):
+def sprays(start, way, size, step):
+    """A fir's twigs from afar, each a pointed flat shape as wide as its needles: three close by, one further off."""
+    rng = np.random.default_rng(step)
+    pick = np.sort(rng.permutation(len(size))[:int(len(size) * TWIGS[step])])
+    more = TWIGS[step] ** -.45
+    start, way, size = start[pick], way[pick], size[pick] * more
+    roll = rng.normal(0, .35, len(pick))[:, None]
+    side = unit(np.cross(UP, way))
+    side = side * np.cos(roll) + np.cross(way, side) * np.sin(roll)
+    p = []
+    for at, long, wide in ((0, .50, .100), (.28, .48, .088), (.60, .48, .070)) if step == 0 else ((0, 1.12, .125 * more),):
+        foot = start + way * (at * size)[:, None]
+        tip = foot + way * (long * size)[:, None] - UP * (size * long * .14)[:, None]
+        mid = foot + (tip - foot) * (.42 if step < 2 else .12)
+        p.append(np.stack([foot, mid + side * wide, tip, mid - side * wide], 1))
+    p = np.stack(p, 1)
+    tufts = p.shape[1]
+    p = p.reshape(-1, 4, 3)
+    many = len(p)
+    normal = np.repeat(unit(UP * .8 + unit(p.mean(1) * [1, 0, 1]) * .6), 4, 0)
+    tone, deep = np.repeat(rng.random(len(pick)), 4 * tufts), np.tile([.35, .7, 1.0, .7], many)
+    uv, tri = np.tile([[.5, .1], [.6, .5], [.5, .9], [.4, .5]], (many, 1)), np.array([(0, 3, 1), (3, 2, 1)])
+    p = p.reshape(-1, 3)
+    if step > 1:
+        keep = np.arange(len(p)) % 4 > 0                  # one triangle: side, tip, side
+        p, normal, tone, deep, uv, tri = p[keep], normal[keep], tone[keep], deep[keep], uv[keep], np.array([(2, 1, 0)])
+    i = tri[None] + np.arange(many)[:, None, None] * (len(p) // many)
+    return dict(p=p, n=normal, uv=uv, i=i.reshape(-1, 3), c=np.stack([tone, deep, np.zeros(len(p)), np.full(len(p), .7)], 1))
+
+
+def fir(one, step=None):
     """A fir: whorls of hanging boughs, their twigs combed with needles."""
     rng = np.random.default_rng(one["seed"])
     tall = one["tall"]
@@ -275,9 +389,17 @@ def fir(one):
 
     def wood(points, radius, seed, sway):
         nonlocal many
-        p, n, u, i = tube(points, radius, False, seed)
+        if step is not None and sway and radius.max() < THIN[step] * .8:
+            return
+        points, radius = spare(points, radius, step)
+        p, n, u, i = tube(points, radius, False, seed, step or 0)
         P.append(p); N.append(n); U.append(u); T.append(i + many); S.append(np.full(len(p), sway))
         many += len(p)
+
+    def wooden():
+        bark = dict(p=np.concatenate(P), n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate(T))
+        bark["c"] = np.stack([np.full(len(bark["p"]), .5), np.zeros(len(bark["p"])), np.zeros(len(bark["p"])), np.concatenate(S)], 1)
+        return bark
 
     wood(bend, one["thick"] * (1.02 - np.clip(h / tall, 0, 1)) ** .9 * (1 + .5 * np.exp(-np.maximum(h, 0) / .4)), one["seed"], 0.0)
     twigs = []                                                            # start, way, up, length
@@ -305,6 +427,8 @@ def fir(one):
             twigs.append((path[-1], way[-1], .22))
         y += .17 + .30 * left
     start, way, size = (np.array(x) for x in zip(*twigs))
+    if step is not None:
+        return {"Bark": wooden(), "Needle": sprays(start, way, size, step)}
     # Each twig is a comb: pairs of needles in small bunches, as thin triangles.
     pairs = np.maximum(3, (size / .036).astype(int))
     who = np.repeat(np.arange(len(size)), pairs)
@@ -322,11 +446,9 @@ def fir(one):
         depth.append(np.repeat(.25 + .75 * step, 3))
     p = np.concatenate(p)
     uv = np.tile([[.45, .9], [.55, .9], [.5, .1]], (len(p) // 3, 1))
-    bark = dict(p=np.concatenate(P), n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate(T))
-    bark["c"] = np.stack([np.full(len(bark["p"]), .5), np.zeros(len(bark["p"])), np.zeros(len(bark["p"])), np.concatenate(S)], 1)
     needles = dict(p=p, n=np.concatenate(n), uv=uv, i=np.arange(len(p)).reshape(-1, 3),
                    c=np.stack([np.concatenate(tone), np.concatenate(depth), np.zeros(len(p)), np.full(len(p), .7)], 1))
-    return {"Bark": bark, "Needle": needles}
+    return {"Bark": wooden(), "Needle": needles}
 
 
 # ---- writing

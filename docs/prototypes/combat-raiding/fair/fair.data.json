@@ -40,8 +40,9 @@
   "wait": true,
   "wait_cap_ms": 300,
   "behind_ms": 33,
-  "clash_unseen": false,
-  "same_wait": true
+  "same_wait": true,
+  "share": 0.5,
+  "clash_unseen": false
  },
  "parts": {
   "head": 130,
@@ -54,63 +55,63 @@
   "sword": {
    "strike": {
     "damage": 24,
-    "commit_ms": 450,
+    "commit_ms": 500,
     "windup_ms": 250,
     "recover_ms": 400,
     "cost": 10,
     "block_cost": 12,
-    "zone": 42
+    "zone": 38
    },
    "thrust": {
     "damage": 18,
-    "commit_ms": 470,
+    "commit_ms": 520,
     "windup_ms": 250,
     "recover_ms": 550,
     "cost": 8,
     "block_cost": 9,
-    "zone": 40
+    "zone": 36
    },
    "guard_zone_pct": 100
   },
   "axe": {
    "strike": {
     "damage": 27,
-    "commit_ms": 470,
+    "commit_ms": 520,
     "windup_ms": 280,
     "recover_ms": 440,
     "cost": 12,
     "block_cost": 18,
-    "zone": 42
+    "zone": 38
    },
    "thrust": {
     "damage": 11,
-    "commit_ms": 490,
+    "commit_ms": 540,
     "windup_ms": 280,
     "recover_ms": 500,
     "cost": 8,
     "block_cost": 9,
-    "zone": 40
+    "zone": 36
    },
    "guard_zone_pct": 100
   },
   "fists": {
    "strike": {
-    "damage": 8,
-    "commit_ms": 355,
+    "damage": 17,
+    "commit_ms": 440,
     "windup_ms": 180,
     "recover_ms": 280,
     "cost": 5,
     "block_cost": 7,
-    "zone": 42
+    "zone": 38
    },
    "thrust": {
-    "damage": 9,
-    "commit_ms": 420,
+    "damage": 17,
+    "commit_ms": 470,
     "windup_ms": 200,
     "recover_ms": 320,
     "cost": 5,
     "block_cost": 7,
-    "zone": 40
+    "zone": 36
    },
    "guard_zone_pct": 70
   }
