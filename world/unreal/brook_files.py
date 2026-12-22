@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import guild
 import patch
 import trees
 
@@ -27,7 +28,7 @@ from preview_views import VIEWS  # noqa: E402
 
 QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
 SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles"]
-BARK = "jolcham_oak_bark_01"
+BARK, STONE = "jolcham_oak_bark_01", "mossy_rock"
 CENTRED = ("rock", "bark", "dead", "dry", "tree")
 
 
@@ -101,9 +102,9 @@ def sheet(up, step, start, keep, colour):
 
 
 def places(data, file):
-    """things.bin of version 2, see FFThingsFile.h."""
-    kinds = {k[2:]: data[k] for k in data.files if k.startswith("s_")}
-    for kind, shapes, size in (("oak", ["oak_1", "oak_2", "oak_3"], .62), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
+    """things.bin of version 2, see FFThingsFile.h. The old oak's shape is heavy and stands only once."""
+    kinds = {k[2:]: list(data[k]) for k in data.files if k.startswith("s_")}
+    for kind, shapes, size in (("oak", ["oak_2", "oak_3"], .66), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
         for i, (n, e, up, yaw, s) in enumerate(data["t_" + kind]):
             mine = np.hypot(n - data["oak"][0], e - data["oak"][1]) < .1
             kinds.setdefault("oak_1" if mine else shapes[i % len(shapes)], []).append(
@@ -129,13 +130,13 @@ def main():
         (OUT / folder).mkdir(parents=True)
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
-    about = {"scans": {}, "shapes": {}, "cut": []}
-    for name in SOIL + [BARK]:
+    about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM}
+    for name in SOIL + [BARK, STONE]:
         pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
     wanted = {k[2:] for k in data.files if k.startswith("s_")}
     for scan in sorted(json.loads((HERE / "scans.json").read_text("utf-8"))):
-        if scan in SOIL + [BARK]:
+        if (SCANS / scan / "colour.jpg").exists():      # a material, no shape
             continue
         parts = {name: part for name, part in scanned(scan).items() if name in wanted}
         for name, (p, n, uv, i) in parts.items():
@@ -148,36 +149,54 @@ def main():
     leaf, uv, tri = trees.leaf_shape()
     about["shapes"]["fallen_leaf"] = trees.write({"Dead": dict(p=leaf, n=np.tile([0., 1, 0], (len(leaf), 1)), uv=uv, i=tri, c=np.ones((len(leaf), 4)))},
                                                  OUT / "shapes/fallen_leaf.glb")
-    wanted.discard("fallen_leaf")
-    assert not wanted, f"no shape for {wanted}"
+    for name, make in guild.SHAPES.items():
+        about["shapes"][name] = trees.write({"Guild": make()}, OUT / f"shapes/{name}.glb")
     for kind, make, many in (("oak", trees.oak, trees.OAKS), ("fir", trees.fir, trees.FIRS)):
         for k, one in enumerate(many, 1):
-            about["shapes"][f"{kind}_{k}"] = trees.write(make(one), OUT / f"shapes/{kind}_{k}.glb")
+            name = f"{kind}_{k}"
+            if name == "oak_1":
+                about["shapes"][name] = trees.write(make(one), OUT / f"shapes/{name}.glb")
+                continue
+            many = [trees.write(make(one, step=step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(len(trees.FROM))]
+            about["shapes"][name], about["steps"][name] = many[0], many
 
-    # The ground: every ten centimetres in the piece, every two metres around it.
+    # A dead tree is an oak with its bark and lichen only.
+    bare = trees.oak(trees.OAKS[2])
+    about["shapes"]["dead_oak"] = trees.write({part: bare[part] for part in ("Bark", "Beard")}, OUT / "shapes/dead_oak.glb")
+
+    wanted -= set(about["shapes"])
+    assert not wanted, f"no shape for {wanted}"
+
+    # The ground: every ten centimetres in the piece, every metre around it.
     up, shore, layers = data["g_up"][::2, ::2], data["g_shore"][::2, ::2], data["g_layers"][::2, ::2]
-    damp = 1 - patch.smooth(shore, .05, .75)
+    # Wet earth is dark at the edge. Under water the water itself takes the light, so the bed stays lighter.
+    damp = (1 - patch.smooth(shore, .05, .75)) * (.3 + .7 * patch.smooth(shore, -.6, -.05))
     start = (patch.MIDDLE[0] - patch.SIDE / 2, patch.MIDDLE[1] - patch.SIDE / 2)
     colour = np.concatenate([layers[..., 1:], damp[..., None]], -1)
     every = np.ones((up.shape[0] - 1, up.shape[1] - 1), bool)
     trees.write({"Soil": sheet(up, .1, start, every, colour)}, OUT / "shapes/ground.glb")
     wet = (shore < .9)[:-1, :-1]
     trees.write({"Water": sheet(np.full_like(up, patch.WATER), .1, start, wet, np.ones(up.shape + (4,)))}, OUT / "shapes/water.glb")
-    far = np.arange(-280, 281, 2.0)
+    far = np.arange(-280, 281, 1.0)
     n, e = np.meshgrid(patch.MIDDLE[0] + far, patch.MIDDLE[1] + far, indexing="ij")
     high = patch.height_at(patch.heights(), n, e) - .03
-    away = np.maximum(abs(n - patch.MIDDLE[0] + 1), abs(e - patch.MIDDLE[1] + 1))[:-1, :-1] > patch.SIDE / 2 - 1.5
-    cover = np.zeros(n.shape + (4,))
-    cover[..., 0] = np.clip(.45 + .4 * np.sin(n * .13 + np.sin(e * .09) * 2) * np.sin(e * .11), 0, 1)
-    trees.write({"Soil": sheet(high, 2.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
+    away = np.maximum(abs(n - patch.MIDDLE[0] + .5), abs(e - patch.MIDDLE[1] + .5))[:-1, :-1] > patch.SIDE / 2 - 1.5
+    cover = np.concatenate([patch.Around().layers(n, e), np.zeros(n.shape + (1,))], -1)
+    trees.write({"Soil": sheet(high, 1.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
 
     about["things"] = places(data, OUT / "things.bin")
-    about["soil"], about["bark"] = SOIL, BARK
+    about["soil"], about["bark"], about["stone"] = SOIL, BARK, STONE
     (OUT / "patch.npz").unlink()
     # The views, for unreal/Source/FFLook's stage: x east, y up, z south.
     see = lambda v: [v[1], v[2] + 114, -v[0]]
     views = [{"name": name, "eye": see(eye), "on": see(on), "wide": round(2 * np.degrees(np.arctan(18 / lens)), 1)} for name, (eye, on, lens) in VIEWS.items()]
     (OUT / "stage.json").write_text(json.dumps({"things": [], "effects": [], "lamps": [], "views": views}, indent=1), "utf-8")
+    light = json.loads((HERE.parents[1] / "unreal/Data/light.json").read_text("utf-8"))
+    # From the west-north-west, as in preview.py: from the side, through the wood, and into the haze.
+    light["sun"].update(height=20, colour=[1.0, .72, .46], **{"from": 292})
+    light["sky"]["light"] *= 1.9
+    light["fog"].update(colour=[.60, .56, .48], density=light["fog"]["density"] * 4.5, start=10)
+    (OUT / "light.json").write_text(json.dumps(light, indent=1), "utf-8")
     (OUT / "brook.json").write_text(json.dumps(about, indent=1), "utf-8")
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"{OUT.name}: {size / 1e6:.0f} MB, {sum(about['things'].values())} things of {len(about['things'])} shapes")
