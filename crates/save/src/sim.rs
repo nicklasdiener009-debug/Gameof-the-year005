@@ -52,6 +52,7 @@ struct Inner {
     rng: Rng,
     done: u64,
     stop_at: Option<u64>,
+    fail_at: Option<u64>,
     off: bool,
     /// Bytes that all files together may have, and whether that was ever too little.
     space: usize,
@@ -91,6 +92,7 @@ impl Sim {
             rng: Rng::new(1, "sim"),
             done: 0,
             stop_at: None,
+            fail_at: None,
             off: false,
             space: usize::MAX,
             was_full: false,
@@ -116,6 +118,18 @@ impl Sim {
         let mut inner = self.inner();
         inner.stop_at = Some(inner.done + n);
         inner.rng = Rng::new(seed, "sim");
+    }
+
+    /// The n-th change from now is refused, everything after it works again.
+    pub fn fail_in(&self, n: u64) {
+        let mut inner = self.inner();
+        inner.fail_at = Some(inner.done + n);
+    }
+
+    /// Whether that has happened.
+    pub fn has_failed(&self) -> bool {
+        let inner = self.inner();
+        inner.fail_at.is_some_and(|at| at <= inner.done)
     }
 
     pub fn changes(&self) -> u64 {
@@ -220,6 +234,9 @@ impl Inner {
             return Err(off());
         }
         self.done += 1;
+        if self.fail_at == Some(self.done) {
+            return Err(io::Error::other("this disk is worn out"));
+        }
         self.off = self.stop_at == Some(self.done);
         Ok(!self.off)
     }

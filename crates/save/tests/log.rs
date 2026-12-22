@@ -224,3 +224,17 @@ fn replay_comes_to_the_same_state_and_finds_the_first_difference() {
     let other = Head { hash: StateHash([1; 16]), ..start.head() };
     assert!(matches!(replay(&mut start.clone(), &other, &log, None), Err(Error::OtherSave { .. })));
 }
+
+/// One log for every log version ever released.
+#[test]
+fn every_released_log_version_is_read() {
+    let mut count = 0;
+    for file in std::fs::read_dir("../../tests/saves/log").unwrap() {
+        let path = file.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        let log = read_log(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        assert_eq!((log.head, log.records.len(), log.ending), (head(), 5, Ending::Closed));
+        count += 1;
+    }
+    assert_eq!(count, usize::from(ff_save::LOG_VERSION));
+}

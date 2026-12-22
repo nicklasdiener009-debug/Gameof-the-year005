@@ -96,7 +96,9 @@ impl Life {
     fn play(&mut self, session: &Session) {
         match self.try_play(session) {
             Ok(()) => {}
-            Err(e) => assert!(self.disk.is_off() || (is_full(&e) && self.disk.was_full()), "{e}"),
+            Err(e) => {
+                assert!(self.disk.is_off() || self.disk.has_failed() || (is_full(&e) && self.disk.was_full()), "{e}")
+            }
         }
     }
 
@@ -140,7 +142,9 @@ impl Life {
                 while let Some(result) = store.wait_save() {
                     match result {
                         // Only the save has failed: play goes on.
-                        Err(e) if is_full(&e) && !self.disk.is_off() => self.failed_saves += 1,
+                        Err(e) if (is_full(&e) || self.disk.has_failed()) && !self.disk.is_off() => {
+                            self.failed_saves += 1
+                        }
                         result => result?.cleaning.map_or(Ok(()), Err)?,
                     }
                 }
@@ -251,6 +255,44 @@ fn many_random_lives() {
         life.check_older_saves();
         life.play(&SHORT);
         life.check_few_files();
+    }
+}
+
+#[test]
+fn every_operation_may_fail() {
+    let mut whole = Life::new(1);
+    whole.play(&LONG);
+    for at in 1..=whole.disk.changes() {
+        for crash in CRASHES {
+            let mut life = Life::new(1);
+            life.disk.fail_in(at);
+            life.play(&LONG);
+            life.disk.restart(crash);
+            life.check_older_saves();
+            life.play(&SHORT);
+        }
+    }
+}
+
+/// The new log is there, but its flush was refused, so the old one goes on.
+#[test]
+fn a_started_log_that_was_given_up_is_passed_over() {
+    // After the hash in the old log: create, write, flush, flush the name.
+    for fails in [5, 6] {
+        let (mut world, disk) = (toy(), Sim::new());
+        let mut store = Store::create_on(Arc::new(disk.clone()), BUILD, &world.head(), &world.sections()).unwrap();
+        store.wait_save().unwrap().unwrap();
+        disk.stick("0000000002.log");
+        disk.fail_in(fails);
+        store.begin_save(world.head(), world.sections()).unwrap();
+        assert!(store.wait_save().unwrap().is_err());
+        store.command(0, 1, &[1, 2]).unwrap();
+        world.apply(&[1, 2]);
+        store.finish(0, world.head().hash).unwrap();
+        disk.restart(Crash::Killed);
+        assert!(disk.names().contains(&"0000000002.log".into()));
+        let r = open(&disk, &how()).unwrap();
+        assert_eq!((r.state(), r.report().differs), (&world, None));
     }
 }
 
