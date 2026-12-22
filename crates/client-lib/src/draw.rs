@@ -519,7 +519,7 @@ pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
         State::Running
     } else if is(MachineState::OutputFull) {
         State::Blocked
-    } else if is(MachineState::NoPower) || is(MachineState::SwitchedOff) {
+    } else if is(MachineState::NoPower) || is(MachineState::NotConnected) || is(MachineState::SwitchedOff) {
         State::NoPower
     } else if is(MachineState::Rests) {
         // An engine that nobody needs stands still. A chest or splitter has nothing to wait for.

@@ -2,7 +2,7 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
-use crate::node::{fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SPEED, NONE, PARTS};
+use crate::node::{boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SPEED, NONE};
 use crate::power::Pin;
 use crate::site::{
     crafter, flows_or_lies, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site,
@@ -10,7 +10,7 @@ use crate::site::{
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, TeamId};
 use ff_base::{Bad, Reader, Wire};
-use ff_content::{Content, ItemId, MachineId, MachineKind, RecipeId, TransportId};
+use ff_content::{Content, ItemId, MachineId, MachineKind, RecipeId, TransportId, BOOST_SLOTS, PART_SLOTS};
 use std::collections::BTreeMap;
 
 /// Maps have a `get` of their own.
@@ -126,7 +126,7 @@ impl Site {
                 let Built::Node(n) = b else { return None };
                 let node = &self.nodes[*n];
                 let runs = if let What::Works(w) = &node.what { w.runs } else { 0 };
-                node.parts.iter().any(Option::is_some).then_some((*entity, node.parts, runs))
+                node.parts[..PART_SLOTS].iter().any(Option::is_some).then_some((*entity, node.parts, runs))
             })
             .collect();
         let counting: Vec<_> = self
@@ -141,17 +141,34 @@ impl Site {
                     .then_some((*entity, e.leaves.iter().map(|l| l.burnt).collect::<Vec<_>>()))
             })
             .collect();
-        // Before the counts stands the list of slots, if need be an empty one.
-        if !slotted.is_empty() || !counting.is_empty() {
+        let boosted: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let parts = &self.nodes[*n].parts;
+                (boosts(parts) > 0).then_some((*entity, *parts))
+            })
+            .collect();
+        // Before the counts stands the list of slots, before the speed parts both, if need be
+        // empty ones.
+        if !slotted.is_empty() || !counting.is_empty() || !boosted.is_empty() {
             (slotted.len() as u64).put(out);
             for (entity, parts, runs) in slotted {
                 entity.put(out);
-                parts.iter().for_each(|p| p.put(out));
+                parts[..PART_SLOTS].iter().for_each(|p| p.put(out));
                 runs.put(out);
             }
         }
-        if !counting.is_empty() {
+        if !counting.is_empty() || !boosted.is_empty() {
             counting.put(out);
+        }
+        if !boosted.is_empty() {
+            (boosted.len() as u64).put(out);
+            for (entity, parts) in boosted {
+                entity.put(out);
+                parts[PART_SLOTS..].iter().for_each(|p| p.put(out));
+            }
         }
     }
 
@@ -290,7 +307,17 @@ impl Site {
             check(slotted > 0 || r.left() > 0)?;
         }
         if r.left() > 0 {
-            site.read_counts(r)?;
+            let counted = site.read_counts(r)?;
+            check(counted > 0 || r.left() > 0)?;
+        }
+        if r.left() > 0 {
+            site.read_boosts(content, r)?;
+        }
+        // Only now is it known how fast each may be set: the content may allow less than
+        // before.
+        for n in 0..site.nodes.len() {
+            site.nodes[n].slow_down(content);
+            site.repace(n);
         }
         // Only now is it known which runs a part may have given for free.
         for node in (0..site.nodes.len()).map(|n| &site.nodes[n]) {
@@ -313,17 +340,7 @@ impl Site {
             // The content may have made another kind of machine of it.
             let works = matches!(self.nodes[n].what, What::Works(_));
             let mut slots = Slots::default();
-            for (slot, inside) in slots.iter_mut().enumerate() {
-                let Some(item) = Option::<ItemId>::get(r)? else { continue };
-                check(is_solid(content, item))?;
-                match content.part(item).filter(|_| works).and_then(|p| fits(p, slot, id)) {
-                    Some(_) => *inside = Some(item),
-                    None => {
-                        let parked = self.nodes[n].parked.entry(item).or_default();
-                        *parked = parked.checked_add(1).ok_or(Bad::Value)?;
-                    }
-                }
-            }
+            self.read_slots(content, r, (n, id), works, &mut slots[..PART_SLOTS], 0)?;
             let runs = u8::get(r)?;
             let node = &mut self.nodes[n];
             node.parts = slots;
@@ -339,10 +356,54 @@ impl Site {
         Ok(count)
     }
 
-    /// For engines that leave something: how many of each fuel since the last time.
-    fn read_counts(&mut self, r: &mut Reader) -> Result<(), Bad> {
+    /// What is in some slots of a machine. What has no place there any more is parked.
+    fn read_slots(
+        &mut self,
+        content: &Content,
+        r: &mut Reader,
+        (n, id): (u32, MachineId),
+        works: bool,
+        slots: &mut [Option<ItemId>],
+        first: usize,
+    ) -> Result<bool, Bad> {
+        let mut found = false;
+        for (slot, inside) in (first..).zip(slots) {
+            let Some(item) = Option::<ItemId>::get(r)? else { continue };
+            found = true;
+            check(is_solid(content, item))?;
+            match content.part(item).filter(|_| works).and_then(|p| fits(p, slot, id)) {
+                Some(_) => *inside = Some(item),
+                None => {
+                    let parked = self.nodes[n].parked.entry(item).or_default();
+                    *parked = parked.checked_add(1).ok_or(Bad::Value)?;
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    fn read_boosts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let count = r.length()?;
         check(count > 0)?;
+        let mut last = None;
+        for _ in 0..count {
+            let entity = EntityId::get(r)?;
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let Kind::Machine(id) = self.nodes[n].kind else { return Err(Bad::Value) };
+            let works = matches!(self.nodes[n].what, What::Works(_));
+            let mut slots = self.nodes[n].parts;
+            let found = self.read_slots(content, r, (n, id), works, &mut slots[PART_SLOTS..], PART_SLOTS)?;
+            // One with nothing in them is never written.
+            check(found)?;
+            self.nodes[n].parts = slots;
+        }
+        Ok(())
+    }
+
+    /// For engines that leave something: how many of each fuel since the last time.
+    fn read_counts(&mut self, r: &mut Reader) -> Result<usize, Bad> {
+        let count = r.length()?;
         let mut last = None;
         for _ in 0..count {
             let (entity, burnt) = <(EntityId, Vec<u32>)>::get(r)?;
@@ -356,7 +417,7 @@ impl Site {
             }
             self.floor.clock.call(n, self.floor.clock.now + 1);
         }
-        Ok(())
+        Ok(count)
     }
 
     /// The content may have changed since the bytes were written. A machine that can't go on
@@ -450,8 +511,8 @@ impl Site {
                         park(&mut node.parked, amounts)?;
                     }
                 }
-                // The content may allow less than before.
-                if let (Some(most), Kind::Machine(id)) = (fastest(content, node.kind, PARTS), node.kind) {
+                // What its speed parts allow is checked once they are read.
+                if let (Some(most), Kind::Machine(id)) = (fastest(content, node.kind, BOOST_SLOTS as u32), node.kind) {
                     let curve = content.machine(id).map_or(&[][..], |m| &m.speed_curve);
                     w.set_speed(curve, speed.min(most));
                 }
