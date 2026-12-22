@@ -113,18 +113,23 @@ class Make(unittest.TestCase):
                 {"name": "thing_lod0", "children": [1, 2], "translation": [0, 1, 0]}, {"name": "body", "mesh": 0},
                 {"name": "fire_1", "translation": [0, 0, 2]}, {"name": "body_lod1", "mesh": 0, "translation": [50, 0, 0]}]
             turn.write(job / "thing.glb", head, body)
-            (job / "job.json").write_text(json.dumps({"place": [{"model": "thing.glb", "at": [10, 0, 0], "turn": 90}], "light": {"sun": {"lux": 3}}}))
+            (job / "job.json").write_text(json.dumps({"place": [{"model": "thing.glb", "at": [10, 0, 0], "turn": 90}], "light": {"sun": {"lux": 3}},
+                                                          "marks": {"fire": {"candela": 14}}}))
             stage.prepare(job, target, UNREAL / "Data/light.json")
             plan = json.loads((target / "stage.json").read_text())
             self.assertEqual([t["name"] for t in plan["things"]], ["thing", "ground"])
             # South of the model, a quarter clockwise, is west.
             np.testing.assert_allclose(plan["effects"][0]["at"], [8, 1, 0], atol=1e-9)
+            self.assertEqual({k: plan["effects"][0][k] for k in ("candela", "reach", "colour")}, {"candela": 14, "reach": 9, "colour": [1, 0.44, 0.14]})
             self.assertEqual(len(plan["views"]), 5)
             head, body = turn.read(target / "thing.glb")
             np.testing.assert_allclose(stage.table(head, body, 0)[:, [0, 2, 1]], [[0, 0, 1], [0, 2, 1], [-5, 0, 4]])
             light = json.loads((target / "light.json").read_text())
             ours = json.loads((UNREAL / "Data/light.json").read_text("utf-8"))
             self.assertEqual(light, {**ours, "sun": {**ours["sun"], "lux": 3}})
+            (job / "job.json").write_text(json.dumps({"marks": {"fire": {"watt": 5}}}))
+            with self.assertRaises(ValueError):
+                stage.prepare(job, target, UNREAL / "Data/light.json")
 
     def test_the_plan_of_the_yard(self):
         plan = {"moves": {"mill": {"axis": "x", "turns": -0.4}}, "belts": [1], "lights": [2], "fx": [3]}

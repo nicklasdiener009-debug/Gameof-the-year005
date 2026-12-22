@@ -48,6 +48,7 @@ which copies them into instanced meshes, one per model and square of land of 64 
 material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, so they cost the processor nothing until they change.
 
 - Models: a folder with the finished `.glb` files, named by `FF_MODELS` or in `assets/packs/models`, before `make.py models`.
+- The import keeps what hasn't changed. `FF_ONLY=hearth,belt_*,plank` makes only those new; what was never made is then not drawn, and is named in the log.
 - `-FFFactorySample` shows a made-up line of hearths south of the yard, without the client core; `-FFFactorySample=40000` so many of them, to measure.
 - `stat FFFactory` on the console shows what it costs.
 - Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.

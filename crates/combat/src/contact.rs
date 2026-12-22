@@ -299,9 +299,11 @@ struct Meeting {
     clash: i64,
 }
 /// Blades that touched count as lying against each other for so many steps more.
-const BOUND: i64 = 6;
+pub(crate) const BOUND: i64 = 6;
+/// For so many steps a client takes what its guard meets for the same strike.
+pub(crate) const STOPPED: i64 = 30;
 /// Further apart, two fighters can't reach each other within a step.
-const NEAR: i64 = 6000 * MM;
+pub(crate) const NEAR: i64 = 6000 * MM;
 
 /// How far any point of a fighter can get in a second at the speed they have now.
 fn speed(g: &Fighter) -> i64 {
@@ -508,7 +510,7 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut 
                 f[by].spent = 1;
                 continue;
             }
-            *stopped = 31;
+            *stopped = STOPPED + 1;
         }
         let a = &f[by];
         let way = blade_speed(r, a, 50_000);

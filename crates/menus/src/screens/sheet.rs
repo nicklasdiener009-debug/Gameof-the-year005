@@ -4,11 +4,20 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
+use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use serde_json::Value;
 
-const CARD: Vec2 = vec2(236.0, 76.0);
-const APART: Vec2 = vec2(36.0, 18.0);
+/// The room of one step: its dial, and three lines below it.
+const CARD: Vec2 = vec2(136.0, 142.0);
+/// From one step to the next, in columns and rows.
+const PITCH: Vec2 = vec2(140.0, 160.0);
+/// The middle of the dial inside of the room of a step.
+const HUB: Vec2 = vec2(68.0, 44.0);
+const RING: f32 = 33.0;
+/// Where belts begin and end beside a dial.
+const EDGE: f32 = 44.0;
+/// A belt that passes other steps runs this far below the dials of its own row.
+const LANE: f32 = 112.0;
 const CLOSEST: f32 = 1.3;
 /// Smaller would make the names unreadable.
 const FARTHEST: f32 = 0.5;
@@ -33,6 +42,8 @@ pub struct Step {
 
 pub struct Sheet {
     at: Vec<Pos2>,
+    /// The ways of the belts on the plan, with the flow and the two steps of each.
+    ways: Vec<Way>,
     all: Rect,
     zoom: f32,
     shift: Vec2,
@@ -40,22 +51,31 @@ pub struct Sheet {
     fresh: bool,
 }
 
+struct Way {
+    flow: usize,
+    from: usize,
+    to: usize,
+    points: Vec<Pos2>,
+}
+
 impl Default for Sheet {
     fn default() -> Self {
-        Self { at: vec![], all: Rect::NOTHING, zoom: 1.0, shift: Vec2::ZERO, fresh: true }
+        Self { at: vec![], ways: vec![], all: Rect::NOTHING, zoom: 1.0, shift: Vec2::ZERO, fresh: true }
     }
 }
 
 impl Sheet {
     /// `anew` puts the view on the plan; without it the view stays, for small changes.
     pub fn place(&mut self, steps: &[Step], flows: &[Value], anew: bool) {
-        self.at = places(steps, flows);
+        let spots = spots(steps, flows);
+        self.at = spots.iter().map(|s| pos2(s.column as f32 * PITCH.x, s.row * PITCH.y)).collect();
+        self.ways = ways(&spots, flows);
         self.all = self.at.iter().fold(Rect::NOTHING, |r, at| r.union(Rect::from_min_size(*at, CARD)));
         self.fresh |= anew;
     }
 
     fn fit(&mut self, room: Rect, least: f32) {
-        let free = room.size() - Vec2::splat(36.0);
+        let free = room.size() - Vec2::splat(8.0);
         self.zoom = (free.x / self.all.width()).min(free.y / self.all.height()).clamp(least, 1.0);
         self.shift = room.center() - self.all.center().to_vec2() * self.zoom - Pos2::ZERO;
     }
@@ -64,9 +84,9 @@ impl Sheet {
         self.fresh = false;
         self.fit(room, START_AT_LEAST);
         if self.all.width() * self.zoom > room.width() {
-            self.shift.x = room.right() - 20.0 - self.all.right() * self.zoom;
+            self.shift.x = room.right() - 8.0 - self.all.right() * self.zoom;
             if let Some(n) = steps.iter().position(|s| s.rank == 0) {
-                self.shift.y = room.center().y - (self.at[n].y + CARD.y / 2.0) * self.zoom;
+                self.shift.y = room.center().y - (self.at[n].y + HUB.y) * self.zoom;
             }
         }
     }
@@ -115,22 +135,23 @@ impl Sheet {
         self.hold(room);
 
         kit.look.plate(ui.painter(), "sunk", room);
-        let p = ui.painter().with_clip_rect(room.shrink(3.0));
-        self.grid(&p, room);
+        let p = ui.painter().with_clip_rect(room.shrink(1.0));
+        fine::dots(&p, room, self.shift, 20.0 * self.zoom);
         let boxes: Vec<Rect> = self.at.iter().map(|at| Rect::from_min_size(self.to(*at), CARD * self.zoom)).collect();
         let over = r.hover_pos().and_then(|at| boxes.iter().position(|b| b.contains(at)));
         let focus = over.or(chosen);
+        let time = ui.input(|i| i.time);
         // What belongs to the step in question lies on top.
+        let mut tags = vec![];
         for lit in [false, true] {
-            for flow in flows {
-                for b in list(&flow["to"]) {
-                    for a in list(&flow["from"]) {
-                        let (from, to) = (num(&a["step"]) as usize, num(&b["step"]) as usize);
-                        let on = focus.is_some_and(|f| from == f || to == f);
-                        if on == lit && from < boxes.len() && to < boxes.len() {
-                            let tag = (on && from == main_maker(flow)).then(|| num(&b["per_min"]));
-                            self.link(kit, &p, [boxes[from], boxes[to]], flow, on, focus.is_some() && !on, tag);
-                        }
+            for way in &self.ways {
+                let on = focus.is_some_and(|f| way.from == f || way.to == f);
+                if on == lit {
+                    let flow = &flows[way.flow];
+                    let middle = self.belt(kit, &p, way, flow, on, focus.is_some() && !on, time);
+                    if on && way.from == main_maker(flow) {
+                        let taken = list(&flow["to"]).iter().find(|b| num(&b["step"]) as usize == way.to);
+                        tags.push((middle, flow, taken.map_or(0.0, |b| num(&b["per_min"]))));
                     }
                 }
             }
@@ -142,113 +163,102 @@ impl Sheet {
                 kit.speak(&part, &step.title, true);
             }
         }
+        for (at, flow, per_min) in tags {
+            tag(kit, &p, at, flow, per_min);
+        }
         r.clicked().then_some(over)
     }
 
-    /// Fine lines of drawing paper, which move with the plan.
-    fn grid(&self, p: &Painter, room: Rect) {
-        let step = 38.0 * self.zoom;
-        let line = Stroke::new(1.0, SOFT.gamma_multiply(0.045));
-        let mut x = room.left() + (self.shift.x - room.left()).rem_euclid(step);
-        while x < room.right() {
-            p.vline(x, room.y_range(), line);
-            x += step;
-        }
-        let mut y = room.top() + (self.shift.y - room.top()).rem_euclid(step);
-        while y < room.bottom() {
-            p.hline(room.x_range(), y, line);
-            y += step;
-        }
-    }
-
+    /// A belt has two brass edges and goods on it; what is liquid runs in a full pipe. Returns the
+    /// middle of its longest straight piece.
     #[allow(clippy::too_many_arguments)]
-    fn link(&self, kit: &Kit, p: &Painter, ends: [Rect; 2], flow: &Value, on: bool, dim: bool, tag: Option<f64>) {
+    fn belt(&self, kit: &Kit, p: &Painter, way: &Way, flow: &Value, on: bool, dim: bool, time: f64) -> Pos2 {
         let z = self.zoom;
-        let item = text_of(&flow["item"]);
-        let (a, b) = (ends[0].right_center() + vec2(2.0 * z, 0.0), ends[1].left_center() - vec2(4.0 * z, 0.0));
-        let points = way(a, b, z);
-        let solid = kit.words.solid(item);
-        let colour = if on {
+        let straight: Vec<Pos2> = way.points.iter().map(|at| self.to(*at)).collect();
+        let points = fine::rounded(&straight, 10.0 * z);
+        let solid = kit.words.solid(text_of(&flow["item"]));
+        let seen = |c: Color32| if dim { c.gamma_multiply(0.25) } else { c };
+        let edge = seen(if on {
             GOLD
         } else if solid {
-            HEAD
+            fine::BRASS
         } else {
-            CALM
-        };
-        let colour = colour.gamma_multiply(if dim {
-            0.16
-        } else if on {
-            1.0
-        } else {
-            0.62
+            CALM.gamma_multiply(0.8)
         });
-        // A belt is two fine lines; water and other liquids run in one full pipe.
-        let wide = (num(&flow["lanes"]).clamp(1.0, 5.0) as f32 + 3.0) * z;
+        let draw = |wide: f32, colour: Color32| {
+            p.add(Shape::line(points.clone(), Stroke::new(wide * z, colour)));
+        };
+        // The dark border puts one belt clearly under the other where they cross.
+        draw(9.0, rgb(0x0F0E0C));
+        draw(4.0, edge);
         if solid {
-            p.add(Shape::line(points.clone(), Stroke::new(wide, colour)));
-            p.add(Shape::line(points.clone(), Stroke::new((wide - 2.2 * z.max(0.8)).max(0.5), COAL)));
-        } else {
-            p.add(Shape::line(points.clone(), Stroke::new(3.2 * z, colour)));
+            draw(2.6, rgb(0x2A2219));
+            let light = seen(if on { fine::OPEN } else { rgb(0xD9B982) });
+            fine::stitches(p, &points, 7.5 * z, 1.6 * z, 1.2 * z, (time * 6.0) as f32 * z, light);
         }
-        let tip = b + vec2(3.0 * z, 0.0);
-        let back = tip - vec2(10.0 * z, 0.0);
-        p.add(Shape::convex_polygon(
-            vec![tip, back - vec2(0.0, 5.0 * z), back + vec2(0.0, 5.0 * z)],
-            colour,
-            Stroke::NONE,
-        ));
-        if let Some(per_min) = tag {
-            let lanes = num(&flow["lanes"]);
-            let words = if lanes > 1.0 {
-                let belt = kit.words.name("transport", text_of(&flow["carrier"]));
-                kit.words.with("planner.belts", &[("n", &kit.words.number(lanes, 1)), ("belt", &belt)])
-            } else {
-                kit.words.per_min(item, per_min)
-            };
-            let galley = p.layout_no_wrap(words, Weight::Bold.font((SMALL * z).max(13.0)), TEXT);
-            let on = Rect::from_center_size(points[points.len() / 2], galley.size() + vec2(12.0, 3.0));
-            p.rect(on, 3.0, COAL, Stroke::new(1.0, GOLD.gamma_multiply(0.7)), egui::StrokeKind::Inside);
-            p.galley(on.min + vec2(6.0, 2.5), galley, TEXT);
-        }
+        let tip = points[points.len() - 1] + vec2(6.5 * z, 0.0);
+        let back = tip - vec2(7.5 * z, 0.0);
+        let side = vec2(0.0, 4.5 * z);
+        p.add(Shape::convex_polygon(vec![tip, back - side, back + side], edge, Stroke::NONE));
+        let longest = straight.windows(2).max_by(|a, b| a[0].distance(a[1]).total_cmp(&b[0].distance(b[1])));
+        longest.map_or(tip, |w| w[0].lerp(w[1], 0.5))
     }
 
     fn step(&self, kit: &Kit, p: &Painter, on: Rect, s: &Step, chosen: bool, near: bool) {
         let z = self.zoom;
-        let plate = if chosen {
-            "card_hot"
-        } else if near {
-            "card_over"
-        } else {
-            "card"
-        };
-        kit.look.plate(p, plate, on.expand(if chosen { 5.5 } else { 3.0 }));
-        if s.bad {
-            p.rect_stroke(on, 2.0, Stroke::new(1.0, BAD), egui::StrokeKind::Inside);
+        let hub = on.min + HUB * z;
+        if chosen || near {
+            let light = rgb(0x6D5A3D).gamma_multiply(if chosen { 0.8 } else { 0.45 });
+            fine::glow(p, hub, Vec2::splat(66.0 * z), light);
         }
-        let house = Rect::from_center_size(on.left_center() + vec2(35.0, -1.0) * z, Vec2::splat(54.0 * z));
+        fine::dial(p, hub, RING * z, 4.0 * z, s.load, if s.bad { fine::WAX } else { GOLD });
+        if chosen {
+            p.circle_stroke(hub, (RING + 11.0) * z, Stroke::new(1.5, GOLD));
+        }
+        let house = Rect::from_center_size(hub, Vec2::splat(48.0 * z));
         kit.draw_icon(p, &format!("machine.{}", s.machine), house, Color32::WHITE);
         if s.icon != format!("machine.{}", s.machine) {
             // What it makes lies in front of the building.
-            let small = Rect::from_center_size(house.max - Vec2::splat(9.0 * z), Vec2::splat(28.0 * z));
+            let small = Rect::from_min_size(hub + vec2(13.0, 10.0) * z, Vec2::splat(32.0 * z));
+            fine::glow(p, small.center(), Vec2::splat(18.0 * z), rgb(0x0F0E0C));
             kit.draw_icon(p, &s.icon, small, Color32::WHITE);
         }
-        let x = on.left() + 68.0 * z;
-        let gauge = 15.0 * z;
-        let wide = on.right() - x - 11.0 * z - 2.0 * gauge;
         let line = |y: f32, words: &str, size: f32, colour: Color32, weight: Weight| {
-            kit.write_in(p, pos2(x, on.top() + y * z), wide, words, size * z, colour, weight);
+            let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), weight.font(size * z), colour);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(on.width());
+            let galley = p.layout_job(job);
+            let at = pos2(hub.x - galley.size().x / 2.0, on.top() + y * z);
+            // Dark behind the letters, where a belt passes.
+            let back = Rect::from_min_size(at, galley.size()).shrink2(vec2(-2.0, 2.0) * z);
+            p.rect_filled(back, 3.0 * z, rgb(0x0F0E0C).gamma_multiply(0.8));
+            p.galley(at, galley, colour);
         };
-        line(11.0, &s.title, BODY, TEXT, Weight::Bold);
-        line(30.0, &s.line, SMALL, if s.bad { BAD } else { HEAD }, Weight::Medium);
-        line(47.0, &s.foot, SMALL - 1.0, SOFT, Weight::Regular);
-        let middle = pos2(on.right() - gauge - 8.0 * z, on.center().y);
-        fine::dial(p, middle, gauge, s.load, if s.bad { BAD } else { GOLD });
+        line(88.0, &s.title, 16.0, fine::NAME, Weight::Bold);
+        line(105.5, &s.line, SMALL, TEXT, Weight::Regular);
+        line(122.5, &s.foot, SMALL, if s.bad { BAD } else { SOFT }, Weight::Regular);
         if !s.tag.is_empty() {
-            let at = on.left_top() + vec2(4.0, 6.0) * z;
-            p.circle(at, 15.0 * z, rgb(0x7E2A1B), Stroke::new(1.0, BAD));
-            kit.write(p, at, Align2::CENTER_CENTER, &s.tag, BODY * z, TEXT, Weight::Bold);
+            let at = hub - vec2(29.0, 29.0) * z;
+            fine::seal(p, at, 15.0 * z);
+            let words = p.layout_no_wrap(s.tag.clone(), Weight::Bold.font(SMALL * z), BAD);
+            let at = at - vec2(11.0 * z + words.size().x, words.size().y / 2.0);
+            p.galley(at, words, BAD);
         }
     }
+}
+
+/// How much runs on a belt, or how many belts it takes.
+fn tag(kit: &Kit, p: &Painter, at: Pos2, flow: &Value, per_min: f64) {
+    let lanes = num(&flow["lanes"]);
+    let words = if lanes > 1.0 {
+        let belt = kit.words.name("transport", text_of(&flow["carrier"]));
+        kit.words.with("planner.belts", &[("n", &kit.words.number(lanes, 1)), ("belt", &belt)])
+    } else {
+        kit.words.per_min(text_of(&flow["item"]), per_min)
+    };
+    let galley = p.layout_no_wrap(words, Weight::Bold.font(SMALL), TEXT);
+    let on = Rect::from_center_size(at, galley.size() + vec2(12.0, 3.0));
+    p.rect(on, 0.0, fine::DEEP, Stroke::new(1.0, GOLD), egui::StrokeKind::Inside);
+    p.galley(on.min + vec2(6.0, 2.5), galley, TEXT);
 }
 
 /// The maker that gives most of a flow: only its line carries the number.
@@ -257,65 +267,159 @@ fn main_maker(flow: &Value) -> usize {
     best.map_or(0, |a| num(&a["step"]) as usize)
 }
 
-/// A smooth way from one card to the next; back to an earlier step it goes under the cards.
-fn way(a: Pos2, b: Pos2, z: f32) -> Vec<Pos2> {
-    let curve = |from: Pos2, to: Pos2, out: f32, into: f32| {
-        let c = [from, from + vec2(out, 0.0), to - vec2(into, 0.0), to];
-        (0..=24).map(move |i| {
-            let t = i as f32 / 24.0;
-            let u = 1.0 - t;
-            let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
-            (0..4).fold(Pos2::ZERO, |sum, k| sum + c[k].to_vec2() * w[k])
-        })
-    };
-    if b.x > a.x {
-        let bend = ((b.x - a.x) * 0.5).max(20.0 * z);
-        return curve(a, b, bend, bend).collect();
-    }
-    let low = a.y.max(b.y) + CARD.y * 0.8 * z;
-    let out = 24.0 * z;
-    let (c, d) = (pos2(a.x, low), pos2(b.x, low));
-    curve(a, c, out, -out).chain(curve(c, d, -out, -out)).chain(curve(d, b, -out, out)).collect()
+/// Where a step stands, in columns and rows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    column: usize,
+    row: f32,
 }
 
-/// Columns by rank. Inside a column each card moves towards the middle of its neighbours.
-fn places(steps: &[Step], flows: &[Value]) -> Vec<Pos2> {
-    let last = steps.iter().map(|s| s.rank).max().unwrap_or(0);
-    let mut columns: Vec<Vec<usize>> = vec![vec![]; last + 1];
-    for (i, s) in steps.iter().enumerate() {
-        columns[s.rank].push(i);
-    }
-    let mut near: Vec<Vec<usize>> = vec![vec![]; steps.len()];
-    for flow in flows {
+/// Every pair of steps that a flow joins, with the flow.
+fn pairs(flows: &[Value], steps: usize) -> Vec<(usize, usize, usize)> {
+    let mut out = vec![];
+    for (n, flow) in flows.iter().enumerate() {
         for a in list(&flow["from"]) {
             for b in list(&flow["to"]) {
                 let (a, b) = (num(&a["step"]) as usize, num(&b["step"]) as usize);
-                if a < steps.len() && b < steps.len() {
-                    near[a].push(b);
-                    near[b].push(a);
+                if a < steps && b < steps && a != b {
+                    out.push((n, a, b));
                 }
             }
         }
     }
-    let mut y = vec![0.0; steps.len()];
-    let stack = |column: &[usize], y: &mut [f32]| {
-        let high = CARD.y + APART.y;
-        for (i, n) in column.iter().enumerate() {
-            y[*n] = (i as f32 - (column.len() as f32 - 1.0) / 2.0) * high;
-        }
-    };
-    columns.iter().for_each(|c| stack(c, &mut y));
-    for _ in 0..12 {
-        for column in &mut columns {
-            let pull = |n: usize| match near[n].len() {
-                0 => y[n],
-                many => near[n].iter().map(|m| y[*m]).sum::<f32>() / many as f32,
-            };
-            let mut pulled: Vec<(f32, usize)> = column.iter().map(|n| (pull(*n), *n)).collect();
-            pulled.sort_by(|a, b| a.0.total_cmp(&b.0));
-            *column = pulled.into_iter().map(|(_, n)| n).collect();
-            stack(column, &mut y);
+    out
+}
+
+/// Most steps in a column that still fit on the sheet at full size.
+const TALL: usize = 3;
+
+/// A step stands as early as it can, so that the plan fills the sheet. Only a raw material that is
+/// needed late stands right before that, or in the first column with room.
+fn columns(steps: &[Step], pairs: &[(usize, usize, usize)]) -> Vec<usize> {
+    // What goes back to an earlier step doesn't count, or it would never end.
+    let on: Vec<(usize, usize)> =
+        pairs.iter().map(|(_, a, b)| (*a, *b)).filter(|(a, b)| steps[*a].rank > steps[*b].rank).collect();
+    let mut column = vec![0; steps.len()];
+    for _ in 0..steps.len() {
+        for (a, b) in &on {
+            column[*b] = column[*b].max(column[*a] + 1);
         }
     }
-    steps.iter().zip(y).map(|(s, y)| pos2((last - s.rank) as f32 * (CARD.x + APART.x), y)).collect()
+    let raw = |n: usize| !on.iter().any(|(_, b)| *b == n);
+    let mut many = vec![0; steps.len() + 1];
+    (0..steps.len()).filter(|n| !raw(*n)).for_each(|n| many[column[n]] += 1);
+    // Those without a choice first.
+    let mut raws: Vec<(usize, usize)> = (0..steps.len())
+        .filter(|n| raw(*n))
+        .map(|n| (on.iter().filter(|(a, _)| *a == n).map(|(_, b)| column[*b]).min().unwrap_or(1).max(1) - 1, n))
+        .collect();
+    raws.sort();
+    for (late, n) in raws {
+        let room = |c: &usize| many[*c] < TALL;
+        column[n] = Some(late).filter(room).or((0..late).find(room)).unwrap_or(late);
+        many[column[n]] += 1;
+    }
+    column
+}
+
+/// Rows: each step near the middle of its neighbours, and on whole rows wherever a belt has to
+/// find its way between steps.
+fn spots(steps: &[Step], flows: &[Value]) -> Vec<Spot> {
+    let pairs = pairs(flows, steps.len());
+    let column = columns(steps, &pairs);
+    let last = column.iter().max().copied().unwrap_or(0);
+    let mut order: Vec<Vec<usize>> = vec![vec![]; last + 1];
+    (0..steps.len()).for_each(|n| order[column[n]].push(n));
+    let tall = order.iter().map(Vec::len).max().unwrap_or(1);
+    let mut near: Vec<Vec<usize>> = vec![vec![]; steps.len()];
+    let mut whole = vec![false; last + 1];
+    for (_, a, b) in &pairs {
+        near[*a].push(*b);
+        near[*b].push(*a);
+        let (from, to) = (column[*a].min(column[*b]), column[*a].max(column[*b]));
+        if to - from != 1 || column[*b] < column[*a] {
+            whole[from..to].iter_mut().for_each(|w| *w = true);
+        }
+    }
+    let mut row = vec![0.0f32; steps.len()];
+    for list in &order {
+        let free = (tall - list.len()) as f32 / 2.0;
+        list.iter().enumerate().for_each(|(i, n)| row[*n] = i as f32 + free);
+    }
+    // First only the order, then with less and less freedom.
+    for turn in 0..16 {
+        let ahead = turn % 2 == 0;
+        for i in 0..=last {
+            let c = if ahead { i } else { last - i };
+            let pull = |n: usize| match near[n].len() {
+                0 => row[n],
+                many => near[n].iter().map(|m| row[*m]).sum::<f32>() / many as f32,
+            };
+            let mut pulled: Vec<(f32, usize)> = order[c].iter().map(|n| (pull(*n), *n)).collect();
+            pulled.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let many = pulled.len();
+            // From the top: not closer than a row, and with room for those that follow.
+            let mut free = 0.0f32;
+            for (i, (want, n)) in pulled.iter().enumerate() {
+                let lowest = (tall - (many - i)) as f32;
+                let want = if whole[c] { want.round() } else { (want * 4.0).round() / 4.0 };
+                row[*n] = want.max(free).min(lowest);
+                free = row[*n] + 1.0;
+            }
+            order[c] = pulled.into_iter().map(|(_, n)| n).collect();
+        }
+    }
+    (0..steps.len()).map(|n| Spot { column: column[n], row: row[n] }).collect()
+}
+
+/// The ways of all belts: straight runs, up and down only halfway between two columns.
+fn ways(spots: &[Spot], flows: &[Value]) -> Vec<Way> {
+    let pairs = pairs(flows, spots.len());
+    let hub = |n: usize| pos2(spots[n].column as f32 * PITCH.x, spots[n].row * PITCH.y) + HUB;
+    // A belt along the dials of row `y` between two columns meets no step.
+    let clear = |from: usize, to: usize, y: f32| {
+        !spots.iter().any(|s| s.column > from && s.column < to && s.row > y - 0.95 && s.row < y + 0.35)
+    };
+    // Belts into one step arrive beside each other, in the order of where they come from.
+    let arrive = |n: usize, to: usize| {
+        let mut all: Vec<usize> = (0..pairs.len()).filter(|i| pairs[*i].2 == to).collect();
+        all.sort_by(|a, b| hub(pairs[*a].1).y.total_cmp(&hub(pairs[*b].1).y));
+        let place = all.iter().position(|i| *i == n).unwrap_or(0) as f32;
+        let step = (52.0 / all.len() as f32).min(13.0);
+        (place - (all.len() as f32 - 1.0) / 2.0) * step
+    };
+    // Several belts in the gap under a row lie beside each other.
+    let mut lanes: Vec<(i32, usize, f32)> = vec![];
+    let mut out = vec![];
+    for (i, (flow, a, b)) in pairs.iter().enumerate() {
+        let (from, to) = (hub(*a), hub(*b));
+        let (s, t) = (spots[*a], spots[*b]);
+        let end = pos2(to.x - EDGE - 6.0, to.y + arrive(i, *b));
+        let start = pos2(from.x + EDGE, from.y);
+        let turn = to.x - PITCH.x / 2.0;
+        let ahead = t.column > s.column;
+        let points = if ahead && s.row == t.row && clear(s.column, t.column, s.row) {
+            vec![pos2(start.x, end.y), end]
+        } else if ahead && clear(s.column, t.column, s.row) {
+            vec![start, pos2(turn, start.y), pos2(turn, end.y), end]
+        } else if ahead && clear(s.column, t.column, t.row) {
+            // Changes its row at once, where the row it goes to is free.
+            let first = from.x + PITCH.x / 2.0;
+            vec![start, pos2(first, start.y), pos2(first, end.y), end]
+        } else {
+            let gap = (s.row * 4.0).round() as i32;
+            let known = lanes.iter().find(|l| l.0 == gap && l.1 == *flow).map(|l| l.2);
+            let lane = known.unwrap_or_else(|| {
+                let n = lanes.iter().filter(|l| l.0 == gap).count();
+                let by = [0.0, -7.0, 7.0][n % 3];
+                lanes.push((gap, *flow, by));
+                by
+            });
+            let first = from.x + PITCH.x / 2.0;
+            let (y, low) = (from.y + 12.0, from.y + LANE + lane);
+            vec![pos2(start.x, y), pos2(first, y), pos2(first, low), pos2(turn, low), pos2(turn, end.y), end]
+        };
+        out.push(Way { flow: *flow, from: *a, to: *b, points });
+    }
+    out
 }

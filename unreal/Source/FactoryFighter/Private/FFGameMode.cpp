@@ -69,14 +69,29 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Show(Hands->Shown());
 	}
 
-	const FFFLooking& Looking = Player.HowLooking();
-	FFFMenusSettings Settings;
-	Settings.View = Looking.View;
-	Settings.Mouse = Looking.Mouse;
-	Settings.Camera = Looking.Camera;
-	Settings.UpsideDown = Looking.bUpsideDown;
-	Settings.Keys = FFKeys::Labels();
-	Menus.SetSettings(Settings);
+	const auto ShowSettings = [&Menus, &Player]
+	{
+		const FFFLooking& Looking = Player.HowLooking();
+		FFFMenusSettings Settings;
+		Settings.View = Looking.View;
+		Settings.Mouse = Looking.Mouse;
+		Settings.Camera = Looking.Camera;
+		Settings.UpsideDown = Looking.bUpsideDown;
+		Settings.Keys = FFKeys::Labels();
+		Settings.bKeysChange = true;
+		Menus.SetSettings(Settings);
+	};
+	ShowSettings();
+	Menus.OnKey.AddWeakLambda(&Player, [ShowSettings](const FString& Action, const FKey& Key)
+	{
+		FFKeys::Set(*Action, Key);
+		ShowSettings();
+	});
+	Menus.OnUsualKeys.AddWeakLambda(&Player, [ShowSettings]
+	{
+		FFKeys::Reset();
+		ShowSettings();
+	});
 	Menus.OnSettings.AddWeakLambda(&Player, [&Player](const FFFMenusSettings& New)
 	{
 		FFFLooking Now = Player.HowLooking();

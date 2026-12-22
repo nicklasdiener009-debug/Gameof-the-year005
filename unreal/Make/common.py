@@ -109,6 +109,12 @@ def ends(a, out, what):
 def variant(name, folder, parent, numbers=None, colours=None, pictures=None):
     """A material that differs from `parent` only in its values."""
     made = create(name, folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    return vary(made, parent, numbers, colours, pictures)
+
+
+def vary(made, parent, numbers=None, colours=None, pictures=None):
+    """Gives a variant these values and no others. What uses it goes on using it."""
+    MATERIALS.clear_all_material_instance_parameters(made)
     MATERIALS.set_material_instance_parent(made, parent)
     for key, value in (numbers or {}).items():
         MATERIALS.set_material_instance_scalar_parameter_value(made, key, value)

@@ -10,7 +10,7 @@ const SIDE: f32 = 60.0;
 const STEP: f32 = SIDE + 7.0;
 const BAG_COLUMNS: usize = 8;
 /// Beside each other when a chest is open, in both together.
-const BOTH_COLUMNS: usize = 16;
+const MOST_COLUMNS: usize = 16;
 const FEWEST_COLUMNS: usize = 6;
 const MOST_ROWS: usize = 7;
 const HEAD_ROOM: f32 = 38.0;
@@ -190,8 +190,11 @@ impl Bag {
     // A chest and the bag
 
     fn show_chest(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
-        let (columns, rows) = share_columns(slots_of(&self.chest), slots_of(&self.bag));
-        let size = vec2(BOTH_COLUMNS as f32 * STEP + 126.0, HEAD_ROOM + rows as f32 * STEP + 212.0);
+        // With large letters there is room for fewer.
+        let both = ((ui.ctx().content_rect().width() - 146.0) / STEP) as usize;
+        let both = both.clamp(2 * FEWEST_COLUMNS, MOST_COLUMNS);
+        let (columns, rows) = share_columns(slots_of(&self.chest), slots_of(&self.bag), both);
+        let size = vec2(both as f32 * STEP + 126.0, HEAD_ROOM + rows as f32 * STEP + 212.0);
         let title = kit.words.name("machine", text_of(&self.chest["machine"]));
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
@@ -200,14 +203,13 @@ impl Bag {
         let words = kit.say("bag.hint");
         kit.write(ui.painter(), hint.center(), Align2::CENTER_CENTER, &words, SMALL, SOFT, Weight::Regular);
         let mut inside_ = cut_left(&mut room, columns as f32 * STEP + 6.0);
-        room = cut_right(&mut room, (BOTH_COLUMNS - columns) as f32 * STEP + 6.0);
+        room = cut_right(&mut room, (both - columns) as f32 * STEP + 6.0);
 
         let inside_foot = cut_bottom(&mut inside_, 36.0);
         let bag_foot = cut_bottom(&mut room, 36.0);
-        for (way, title, place, answer, columns) in [
-            ("take", "bag.inside", inside_, &self.chest, columns),
-            ("put", "bag.bag", room, &self.bag, BOTH_COLUMNS - columns),
-        ] {
+        for (way, title, place, answer, columns) in
+            [("take", "bag.inside", inside_, &self.chest, columns), ("put", "bag.bag", room, &self.bag, both - columns)]
+        {
             let touched = slots(ui, kit, place, title, answer, columns, None);
             if let Some((i, half)) = touched.pressed {
                 let stack = &answer["stacks"][i];
@@ -316,9 +318,9 @@ fn slots(
         let all = ui.allocate_exact_size(vec2(columns as f32 * STEP, rows as f32 * STEP), Sense::hover()).0;
         for i in 0..count {
             let step = vec2((i % columns) as f32, (i / columns) as f32) * STEP;
-            let on = Rect::from_min_size(all.min + step + Vec2::splat(2.0), Vec2::splat(SIDE));
+            let on = Rect::from_min_size(all.min + step + vec2(0.0, 2.0), Vec2::splat(SIDE));
             let Some(stack) = stacks.get(i) else {
-                kit.look.tinted(ui.painter(), "slot", on, Color32::from_white_alpha(130));
+                kit.look.plate(ui.painter(), "slot_empty", on);
                 continue;
             };
             let item = text_of(&stack["item"]);
@@ -358,7 +360,7 @@ fn small_slot(ui: &Ui, kit: &Kit, on: Rect, item: &str) -> Response {
 
 fn craft_row(ui: &mut Ui, kit: &Kit, r: &Value, chosen: bool) -> Response {
     let (all, _) = ui.allocate_exact_size(vec2(ui.available_width() - 4.0, 42.0), Sense::hover());
-    let on = all.shrink2(vec2(5.0, 1.0));
+    let on = all.shrink2(vec2(0.0, 1.0));
     let id = text_of(&r["recipe"]);
     let name = kit.words.name("recipe", id);
     let card = kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
@@ -460,9 +462,9 @@ fn craft_detail(ui: &mut Ui, kit: &Kit, r: &Value, on: Rect) -> Option<Next> {
 
 /// Gives the fuller side more columns, so that both end up about as high. The columns of the
 /// chest, and how many rows are in sight.
-fn share_columns(chest: usize, bag: usize) -> (usize, usize) {
-    let rows = |c: usize| chest.div_ceil(c).max(bag.div_ceil(BOTH_COLUMNS - c));
-    let best = (FEWEST_COLUMNS..=BOTH_COLUMNS - FEWEST_COLUMNS).min_by_key(|c| rows(*c)).unwrap_or(BOTH_COLUMNS / 2);
+fn share_columns(chest: usize, bag: usize, both: usize) -> (usize, usize) {
+    let rows = |c: usize| chest.div_ceil(c).max(bag.div_ceil(both - c));
+    let best = (FEWEST_COLUMNS..=both - FEWEST_COLUMNS).min_by_key(|c| rows(*c)).unwrap_or(both / 2);
     (best, rows(best).clamp(3, MOST_ROWS))
 }
 
