@@ -136,7 +136,7 @@ void AFFSound::EndPlay(const EEndPlayReason::Type Why)
 	Super::EndPlay(Why);
 }
 
-void AFFSound::OnFrame(const FfFrame& Frame)
+void AFFSound::OnFrame(const FfFrame&)
 {
 	if (Making.IsValid() && Making.IsReady())
 	{
@@ -158,14 +158,6 @@ void AFFSound::OnFrame(const FfFrame& Frame)
 	{
 		return;
 	}
-	for (size_t i = 0; i < Frame.note_count; ++i)
-	{
-		if (Frame.notes[i].what == FF_REFUSED)
-		{
-			Play("menu_no");
-		}
-	}
-
 	FVector At = FVector::ZeroVector;
 	FRotator Way = FRotator::ZeroRotator;
 	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())

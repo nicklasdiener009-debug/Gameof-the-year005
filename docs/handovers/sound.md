@@ -4,14 +4,11 @@
 
 **Where they come from.** Sounds are computed at start from text in `crates/sound/data/` (own work, no recordings). The music's instruments are in `crates/sound/data/instruments/`, FluidR3 GM under MIT (`bell.wav` is our own); each has its entry in `assets/assets.json`. The game must show `NOTICE.txt` there in its credits. The old Godot client's sounds come from `client/game/feel/make_sounds.py`.
 
-**In the game now** (`crates/client-lib/src/sound.rs`): machines and their state, belts, footsteps by ground, water, wind, night, placing and removing.
+**In the game now** (`crates/client-lib/src/sound.rs`): machines with their state and level, belts, footsteps by ground, placing and removing, region, stage, weather, music, refusals, joining and leaving, items, crafting, unlocks, doors, horses and routes, machine settings and tools, a lost connection.
 
-**Still to hook up**
-- `Ear::land` (region by `home_of` + 1; 6 and up are places outside the home land) and `Ear::rain`.
-- `Speaker::band` and `Post::music` with stage, region, night, scene and cue; a music volume setting.
-- `Machine::level` from the machine's tier; `Walker::armour`.
-- Game events: `data/events.json` names the sound for each; nothing reads it yet.
-- Fighting styles, world events (`event_*`) and weather from `crates/weather` (seed 0).
-- Unreal: module `FFSound`; not compiled or heard with any of the above.
-
-A first version of region, stage, rain and music in `client-lib` is in the project's shared folder, `sound/sound-next.bundle`.
+**Still missing**
+- Fights and raids: `client-core` drops those events, so no fight sounds from them and no raid music.
+- Expedition places: the client is never told it is in one.
+- Main menu music and menu clicks: no hook from the menus.
+- Putting and taking, armour weight (`Walker::armour`).
+- Unreal module `FFSound`: not compiled with these changes; nobody has listened.
