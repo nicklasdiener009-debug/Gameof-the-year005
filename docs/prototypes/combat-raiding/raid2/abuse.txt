@@ -1,0 +1,30 @@
+none, team of 2 {"normal":{"pay":0.366,"partLost":0.662,"part":0.674,"sackLost":0.323},"signUpThenLogOff":{"pay":-1.362,"partLost":0.912,"part":0,"sackLost":0.45},"waitOutsideForTheBonus":{"pay":-1.162,"partLost":0.912,"part":0,"sackLost":0.45}}
+none, team of 4 {"normal":{"pay":0.403,"partLost":0.123,"part":0.134,"sackLost":0.121},"signUpThenLogOff":{"pay":-0.747,"partLost":0.386,"part":0,"sackLost":0.361},"waitOutsideForTheBonus":{"pay":-0.547,"partLost":0.386,"part":0,"sackLost":0.361}}
+bell, team of 2 {"normal":{"pay":0.358,"partLost":0.304,"part":0.294,"sackLost":0.147},"signUpThenLogOff":{"pay":-0.879,"partLost":0.589,"part":0,"sackLost":0.29},"waitOutsideForTheBonus":{"pay":-0.679,"partLost":0.589,"part":0,"sackLost":0.29}}
+bell, team of 4 {"normal":{"pay":0.411,"partLost":0.052,"part":0.056,"sackLost":0.057},"signUpThenLogOff":{"pay":-0.503,"partLost":0.255,"part":0,"sackLost":0.247},"waitOutsideForTheBonus":{"pay":-0.303,"partLost":0.255,"part":0,"sackLost":0.247}}
+neglected wall, team of 4, bell {"fed":{"pay":0.411,"partLost":0.052,"part":0.056,"sackLost":0.057},"neglected":{"pay":0.177,"partLost":0.178,"part":0.058,"sackLost":0.16}}
+hiding strength: 20 points better than the others, team of 4, bell {"honest":{"pay":0.411,"partLost":0.052,"part":0.056,"sackLost":0.057},"hiding":{"pay":0.569,"partLost":0.036,"part":0.108,"sackLost":0.047},"theirVictims":{"pay":0.225,"partLost":0.108,"part":0.036,"sackLost":0.101}}
+pull time open_hub {"pay":0.407,"partLost":0.054,"part":0.057,"sackLost":0.059}
+pull time none {"pay":0.411,"partLost":0.052,"part":0.056,"sackLost":0.057}
+pull time locked_hub {"pay":0.412,"partLost":0.048,"part":0.054,"sackLost":0.054}
+tool: no gear {"raidersWinWithoutCounter":0.377,"withCounter":0.377,"counters":[]}
+tool: tripwire+geese {"raidersWinWithoutCounter":0.151,"withCounter":0.246,"counters":["wire_cutters","soft_boots"]}
+tool: bell {"raidersWinWithoutCounter":0.088,"withCounter":0.252,"counters":["bell_felt"]}
+tool: mirror {"raidersWinWithoutCounter":0.148,"withCounter":0.273,"counters":["smoke_pot"]}
+tool: portcullis {"raidersWinWithoutCounter":0.351,"withCounter":0.37,"counters":["iron_wedge"]}
+tool: dogs {"raidersWinWithoutCounter":0.084,"withCounter":0.252,"counters":["bell_felt","marrow_bone"]}
+tool: clockwork_guard {"raidersWinWithoutCounter":0.322,"withCounter":0.358,"counters":["winding_key"]}
+tool: false_heart {"raidersWinWithoutCounter":0.374,"withCounter":0.386,"counters":["touchstone"]}
+tool: homing_stone {"raidersWinWithoutCounter":0.088,"withCounter":0.257,"counters":["bell_felt"]}
+tool: three: bell+mirror+dogs {"raidersWinWithoutCounter":0.092,"withCounter":0.191,"counters":["bell_felt","smoke_pot","marrow_bone"]}
+tool: all {"raidersWinWithoutCounter":0.048,"withCounter":0.118,"counters":["wire_cutters","soft_boots","bell_felt","smoke_pot","iron_wedge","marrow_bone","winding_key","touchstone"]}
+night sign-ups, 200 teams, one unmatched hour in a row counts {"tricksters":{"matchedShare":0.194,"partsLostPerSignUp":0.034,"bonusWithoutRisk":0.178,"progress":0.941},"others":{"matchedShare":0.491,"partsLostPerSignUp":0.084,"bonusWithoutRisk":0.234,"progress":0.922}}
+night sign-ups, 800 teams, one unmatched hour in a row counts {"tricksters":{"matchedShare":0.494,"partsLostPerSignUp":0.089,"bonusWithoutRisk":0.228,"progress":0.836},"others":{"matchedShare":0.757,"partsLostPerSignUp":0.143,"bonusWithoutRisk":0.162,"progress":0.875}}
+night sign-ups, 200 teams, every unmatched hour counts {"tricksters":{"matchedShare":0.197,"partsLostPerSignUp":0.036,"bonusWithoutRisk":0.803,"progress":0.956},"others":{"matchedShare":0.489,"partsLostPerSignUp":0.085,"bonusWithoutRisk":0.511,"progress":0.927}}
+night sign-ups, 800 teams, every unmatched hour counts {"tricksters":{"matchedShare":0.508,"partsLostPerSignUp":0.084,"bonusWithoutRisk":0.492,"progress":0.832},"others":{"matchedShare":0.757,"partsLostPerSignUp":0.144,"bonusWithoutRisk":0.243,"progress":0.877}}
+friends in the same hour, 50 teams, same pair after 0 days {"signUps":200,"metEachOther":186}
+friends in the same hour, 200 teams, same pair after 0 days {"signUps":202,"metEachOther":165}
+friends in the same hour, 800 teams, same pair after 0 days {"signUps":192,"metEachOther":145}
+friends in the same hour, 50 teams, same pair after 7 days {"signUps":197,"metEachOther":36}
+friends in the same hour, 200 teams, same pair after 7 days {"signUps":205,"metEachOther":35}
+friends in the same hour, 800 teams, same pair after 7 days {"signUps":200,"metEachOther":35}

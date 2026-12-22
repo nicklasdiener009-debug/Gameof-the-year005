@@ -175,10 +175,10 @@ void fragment() {
 		// Hills far off keep the grain of rock and scree, much enlarged.
 		float hill = smoothstep(120.0, 260.0, far) * smoothstep(0.985, 0.88, n.y);
 		vec2 u = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * world.xz + world.y * vec2(0.3, 0.7);
-		vec3 grain = texture(land_colour, vec3(u / 41.0, 8.0)).rgb / mean[8];
-		vec3 large = texture(land_colour, vec3(u.yx / 173.0, 3.0)).rgb / mean[3];
+		vec3 grain = texture(land_colour, vec3(u / 95.0, 8.0)).rgb / mean[8];
+		vec3 large = texture(land_colour, vec3(u.yx / 390.0, 3.0)).rgb / mean[3];
 		colour *= mix(vec3(1.0), 0.45 * grain + 0.55 * large, hill * 0.85);
-		vec2 push = texture(land_shape, vec3(u.yx / 173.0, 3.0)).rg + texture(land_shape, vec3(u / 41.0, 8.0)).rg - 1.0;
+		vec2 push = texture(land_shape, vec3(u.yx / 390.0, 3.0)).rg + texture(land_shape, vec3(u / 95.0, 8.0)).rg - 1.0;
 		n.xz += push * 0.9 * hill;
 	}
 	// Slow changes over the hills, taken from a picture because simple noise shows its grid.

@@ -68,7 +68,7 @@ class Checks(unittest.TestCase):
         # Put together here, so this file itself stays clean.
         for bad in ("gh" + "p_" + "a" * 36, "-----BEGIN RSA " + "PRIVATE KEY-----", "sk" + "-ant-" + "b" * 30,
                     "AKIA" + "C" * 16, "api_key" + " = 'abcdefgh1234'", "https://me" + ":word@example.com",
-                    "someone" + "@gmail.com", "/Users" + "/someone/game", "/mnt" + "/project-files/x"):
+                    "someone" + "@gmail.com", "/Users" + "/someone/game", "/mnt" + "/project-files/x", "Security" + "Token=1A2B3C"):
             with self.subTest(bad):
                 self.write("a.md", "fine\n" + bad)
                 problems = check.check_secrets(self.root)
@@ -89,8 +89,31 @@ class Checks(unittest.TestCase):
         self.assertEqual(check.check_engine(self.root), [])
         self.write("client/game/main.gd", 'extends CharacterBody3D\n@rpc("any_peer")\nvar a = load("res://content/data/items.json")\n')
         self.write("assets/horse.tres", "")
+        self.write("unreal/Source/A.h", "UPROPERTY(ReplicatedUsing=OnRep_Gold)\nUFUNCTION(Server, Reliable)\nUFUNCTION(BlueprintCallable)\n")
         self.write("assets/assets.json", '{"files": [{"path": "horse.uasset"}]}')
-        self.assertEqual(len(check.check_engine(self.root)), 5)
+        self.assertEqual(len(check.check_engine(self.root)), 7)
+
+    def test_unreal(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write("unreal/FactoryFighter.uproject", '{"FileVersion": 3}')
+        self.write("unreal/Source/FFLink/FFLink.cpp", "// Loads the library of the game.\n")
+        self.write("unreal/Source/FFWorld/Fabric.cpp", "// Cloth.\n")
+        self.assertEqual(check.check_unreal(self.root), [])
+        for name, text in (("unreal/Content/Yard.umap", "x"), ("world/Rock.uasset", "x"), ("unreal/Saved/a.txt", "x"),
+                           ("unreal/Content/World/Generated/a.json", "{}"), ("unreal/Content/StarterContent/a.txt", "x"),
+                           ("unreal/Source/A.h", "// Copy" + "right Epic Games, Inc. All Rights Reserved.\n"), ("unreal/B.uproject", "{")):
+            with self.subTest(name):
+                self.write(name, text)
+                self.assertEqual(len(check.check_unreal(self.root)), 1)
+                (self.root / name).unlink()
+
+    def test_unreal_binary_with_owner(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write("unreal/Content/Rig.uasset", "x")
+        for entry, count in (({"owner": "art", "why": "cannot be scripted"}, 0), ({"owner": "art"}, 1)):
+            with self.subTest(entry):
+                self.write("unreal/binary-files.json", json.dumps({"unreal/Content/Rig.uasset": entry}))
+                self.assertEqual(len(check.check_unreal(self.root)), count)
 
     def test_failing_command_is_red(self):
         self.assertEqual(check.run("git", "--version"), [])
