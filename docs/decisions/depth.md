@@ -47,6 +47,26 @@ Each does its job in a way no machine does yet. They are other ways to make thin
 | Pattern Loom | works through up to three recipes in turn | 4 | Late-stage machines |
 | Clockwork Assembler | many parts at once, only as fast as the slowest one arrives | 4 | Late-stage machines |
 
+## As deep as Satisfactory
+The bar for the factory, checked against what the game has now.
+
+**Has:** six belt speeds, lifts, splitters, mergers, sorters with filters, shafts and gearboxes, pipes and tanks, many floors, building pieces, blueprints and copy and paste, a planner, speed settings down from normal, machine tiers, horse carts.
+
+| Gap | What it gives | Owner |
+|---|---|---|
+| Splitter ratios | exact shares, such as 3 to 1 | Content (factory) |
+| Priority merger | one line goes first | Content (factory) |
+| Speed above normal, at much more power | squeeze a machine, pay for it | Content (factory) |
+| Alternate recipes, found and switchable | real choices per product | Content (factory), Raids and expeditions |
+| Pumps, valves, flow limits | liquids need planning | Content (factory) |
+| Power grid: switches, priority switch, storage tower | decide what stops first | Content (factory), Menus |
+| Rail carts and river barges with timetables | long-distance networks | Content (factory) |
+| Factory overview: every machine, rates, bottlenecks | run a big factory from one book | Menus |
+| Market sink for surplus | overflow is worth something | Content |
+| Paint, signs, lamps, walkways, railings | make it yours | Walking and building, Models |
+
+Order: speed above normal, ratios and priority merger, alternate recipes, power grid, overview, rail and barges, then the rest. All of it is stage B, except what the two-player loop needs.
+
 ## Ways to play
 Each is a full way to help the team; nobody is locked into one.
 - **Builder:** designs lines, picks parts and recipes. Most progress comes from here.
