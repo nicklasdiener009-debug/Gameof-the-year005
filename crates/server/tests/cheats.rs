@@ -8,6 +8,7 @@ use ff_api::*;
 use ff_base::{Pos, Wire};
 use ff_net::{Channel, Connection, Event, Limits};
 use ff_protocol::{Answer, Answered, ClientMessage, Move, Opening, Reply, ServerMessage, Token};
+use ff_server::Options;
 
 struct Cheat {
     line: Connection,
@@ -360,4 +361,51 @@ fn the_newer_connection_wins() {
     assert!(s.players[new].has("plank") > 0);
     s.conjure(new, &["nail"]);
     assert_eq!(s.server().game().person("Ada").unwrap().done, 3);
+}
+
+/// Strangers who say nothing, or only half of what they must, take all places at the door.
+#[test]
+fn silent_strangers_lock_nobody_out() {
+    let mut s = Stage::new("silent", REAL);
+    s.server = None;
+    let limits = Limits { newcomers: 6, per_address: 100, ..Limits::server() };
+    s.start(Options { limits, ..Options::default() });
+    let half: Vec<_> = (0..3).map(|_| Cheat::new(&mut s)).collect();
+    let address = s.server().invitation();
+    let (at, fingerprint) = address.split_once('#').unwrap();
+    let open = || Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
+    let mut silent: Vec<_> = (0..3).map(|_| open()).collect();
+    s.until(5, "silent ones", |_| silent.iter_mut().all(|c| c.poll().contains(&Event::Connected)));
+    let start = std::time::Instant::now();
+    let ada = s.join("Ada", 0);
+    assert!(start.elapsed().as_secs() < 10);
+    // She came only when they had to go.
+    s.run(120);
+    for mut cheat in half {
+        cheat.poll();
+        assert!(cheat.over);
+    }
+    assert_eq!(s.players[ada].client.state(), &ff_client_core::State::Playing);
+}
+
+/// A full server says so, and has room again when somebody goes. Whoever plays already may
+/// change the place all the same.
+#[test]
+fn a_full_server() {
+    use ff_client_core::State::*;
+    let mut s = Stage::new("full", FAST);
+    s.server = None;
+    let limits = Limits { connections: 1, ..Limits::server() };
+    s.start(Options { limits, ..Options::default() });
+    s.join("Ada", 0);
+    let mut bob = Cheat::new(&mut s);
+    bob.say(&hello("Bob", 0, "a secret that is long enough"));
+    bob.until(&mut s, "end", |c| c.over);
+    let full = ServerMessage::Bye { reason: "This server is full.".into(), again: true };
+    assert!(bob.heard.contains(&full), "{:?}", bob.heard);
+    let ada = s.join("Ada", 0);
+    s.until(10, "end", |s| matches!(s.players[0].client.state(), Ended(_)));
+    assert_eq!((s.server().players(), s.players[ada].client.state()), (1, &Playing));
+    s.players.clear();
+    s.join("Bob", 0);
 }

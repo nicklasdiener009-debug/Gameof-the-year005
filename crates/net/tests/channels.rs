@@ -185,8 +185,12 @@ fn oversized_messages_are_refused() {
 
 #[test]
 fn sixteen_megabytes_pass_when_allowed() {
+    [true, false].into_iter().for_each(sixteen_megabytes);
+}
+
+fn sixteen_megabytes(bbr: bool) {
     let most = 16 << 20;
-    let (mut server, identity) = serve(Limits { largest_out: most, ..Limits::server() });
+    let (mut server, identity) = serve(Limits { largest_out: most, bbr, ..Limits::server() });
     let address = server.address();
     let (mut client, id) = join(&mut server, address, &identity, Limits { largest_in: most, ..Limits::client() });
     let mut rng = Rng::new(4, "large");
