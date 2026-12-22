@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+// A yard with three chimneys, a steaming vat, a crusher, a forge and an anvil. Axes as in Unreal: x north, y east, z up,
+// centimetres.
+const CODE = /*CODE*/, LOOKS = /*LOOKS*/, SCENES = /*SCENES*/;
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { alpha: false, preserveDrawingBuffer: true });
+const HEAD = "#version 300 es\nprecision highp float;precision highp int;\n";
+const stop = (why) => { window.wrong = why; throw new Error(why); };
+
+function program(vertex, pixel) {
+  const p = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, pixel]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, HEAD + text);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) stop(gl.getShaderInfoLog(s) + "\n" + text.split("\n").map((l, i) => i + 3 + ": " + l).join("\n").slice(0, 200));
+    gl.attachShader(p, s);
+  }
+  ["a", "b", "c"].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) stop(gl.getProgramInfoLog(p));
+  const at = {};
+  return { p, set(name, v) {
+    const u = at[name] ??= gl.getUniformLocation(p, name);
+    if (!u) return;
+    if (typeof v === "number") gl.uniform1f(u, v);
+    else if (v.length === 16) gl.uniformMatrix4fv(u, false, v);
+    else gl["uniform" + v.length + "fv"](u, v);
+  } };
+}
+function mesh(rows, sizes) {
+  const vao = gl.createVertexArray(), wide = sizes.reduce((a, b) => a + b);
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rows.flat()), gl.STATIC_DRAW);
+  let from = 0;
+  sizes.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, wide * 4, from * 4); from += n; });
+  return { vao, count: rows.length };
+}
+const quads = (pieces) => mesh(pieces.flatMap((own) => [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].map((c) => [...c, ...own])), [2, 2]);
+function box(x, y, z, w, d, h, colour) {
+  const out = [];
+  for (const [n, u, v] of [[[1,0,0],[0,1,0],[0,0,1]], [[-1,0,0],[0,1,0],[0,0,1]], [[0,1,0],[1,0,0],[0,0,1]], [[0,-1,0],[1,0,0],[0,0,1]], [[0,0,1],[1,0,0],[0,1,0]]])
+    for (const [a, b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]) {
+      const p = [0, 1, 2].map((i) => n[i] + a * u[i] + b * v[i]);
+      out.push([x + p[0] * w / 2, y + p[1] * d / 2, z + (p[2] + 1) * h / 2, ...n, ...colour]);
+    }
+  return out;
+}
+const norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function eye(from, to, wide) {
+  const ahead = norm(to.map((v, i) => v - from[i])), right = norm(cross([0, 0, 1], ahead)), up = cross(ahead, right);
+  const f = 1 / Math.tan(wide * Math.PI / 360), a = canvas.width / canvas.height, n = 10, r = 60000;
+  const rows = [[...right, -dot(right, from)], [...up, -dot(up, from)], [...ahead, -dot(ahead, from)]];
+  const m = [rows[0].map((v) => v * f / a), rows[1].map((v) => v * f), rows[2].map((v, i) => v * (r + n) / (r - n) - (i === 3 ? 2 * r * n / (r - n) : 0)), rows[2]];
+  return { from, ahead, right, up, m: [0, 1, 2, 3].flatMap((c) => m.map((row) => row[c])) };
+}
+
+const OUT = "vec3 shown(vec3 c){c*=0.42;return pow(clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14),0.0,1.0),vec3(1.0/2.2));}\n";
+const land = program(`layout(location=0) in vec3 a;in vec3 b;in vec3 c;uniform mat4 M;out vec3 n,k,w;void main(){n=b;k=c;w=a;gl_Position=M*vec4(a,1.0);}`,
+  `in vec3 n,k,w;out vec4 o;uniform vec3 ToSun,Sun,Sky,FireAt;uniform float Fire;${OUT}
+  float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+  float s(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y);}
+  void main(){vec2 q=n.z>0.5?w.xy:vec2(w.x+w.y,w.z);float g=0.7+0.35*s(q*0.02)+0.2*s(q*0.11);
+  if(n.z<0.5&&k.r>0.2){vec2 b=vec2(q.x/42.0+0.5*mod(floor(q.y/21.0),2.0),q.y/21.0);vec2 e=abs(fract(b)-0.5);g*=(e.x>0.46||e.y>0.42)?0.55:0.8+0.4*h(floor(b));}
+  vec3 f=FireAt-w;float d=length(f);
+  vec3 c=k*g*0.32*(Sun*max(dot(n,ToSun),0.0)+Sky*(0.6+0.4*n.z)+vec3(1.0,0.42,0.13)*Fire*40.0/(1.0+d*d/9000.0)*max(dot(n,f/d)+0.2,0.0)*0.4);
+  o=vec4(shown(c),1.0);}`);
+const sky = program(`in vec2 a;out vec2 p;void main(){p=a;gl_Position=vec4(a,0.9999,1.0);}`,
+  `in vec2 p;out vec4 o;uniform vec3 Right,Up,Ahead,ToSun,Sun,Sky;${OUT}void main(){vec3 e=normalize(Ahead+Right*p.x*0.85+Up*p.y*0.48);
+  float n=max(dot(e,ToSun),0.0);o=vec4(shown(Sky*mix(0.62,0.30,clamp(e.z*2.0,0.0,1.0))+Sun*(0.10*pow(n,6.0)+0.5*pow(n,900.0))),1.0);}`);
+const SAME = CODE + `uniform mat4 M;uniform vec4 I;uniform vec3 At,Right,Up,Ahead;uniform vec2 Wind;uniform float Time;\n`;
+const LIGHT = `${CODE}${OUT}out vec4 o;uniform vec3 Right,Up,Ahead,ToSun,Sun,Sky;uniform sampler2D Tex;\n`;
+const puff = program(`${SAME}in vec2 a,b;uniform float Lives,Mouth,Rise,Small,Large;out vec2 k;out float Old,Fade,Side,Near;void main(){
+  float x=0.0,y=0.0,z=0.0;vec3 p=At+fx_puff(a,b.x,b.y,I,Time,Right,Up,Wind,Lives,Mouth,Rise,Small,Large,x,y,z);Old=x;Fade=y;Side=z;k=a;gl_Position=M*vec4(p,1.0);
+  Near=clamp((gl_Position.w-90.0)/250.0,0.0,1.0);}`,
+  `${LIGHT}in vec2 k;in float Old,Fade,Side,Near;uniform vec3 Tint,Fire;uniform float Dense;void main(){float x=0.0,y=0.0,b=0.0,c=0.0;
+  vec2 at=fx_puff_place(k,Old,Side,x,y,b).xy;vec4 t=mix(texture(Tex,at),texture(Tex,vec2(x,y)),b);
+  vec3 l=fx_puff_light(t,Old,Fade,Side,Right,Up,Ahead,ToSun,Sun,Sky,Tint,Fire,Dense,Near,c);o=vec4(shown(l),c);}`);
+const flame = program(`${SAME}in vec2 a,b;uniform float Wide,High;out vec2 k;out float Moment,Shine,Side,Ember;void main(){
+  float x=0.0,y=0.0,z=0.0;vec3 p=At+fx_flame(a,b.x,b.y,I,Time,Right,Up,Wind,Wide,High,x,y,z);Moment=x;Shine=y;Side=z;Ember=b.y;k=a;gl_Position=M*vec4(p,1.0);}`,
+  `${LIGHT}in vec2 k;in float Moment,Shine,Side,Ember;uniform vec3 Rim,Core;void main(){float x=0.0,y=0.0,b=0.0,c=0.0;
+  vec2 at=fx_flame_place(k,Moment,Side,x,y,b).xy;float h=mix(texture(Tex,at).r,texture(Tex,vec2(x,y)).r,b);
+  vec3 l=fx_flame_light(h,k,Ember,Shine,Rim,Core,1.0,c);o=vec4(shown(l),c);}`);
+const spark = program(`${SAME}in vec2 a,b;uniform float Fast,Spread;out vec2 k;out float Heat;void main(){float x=0.0;
+  vec3 p=At+fx_spark(a,b.x,I,Time,Ahead,Fast,Spread,x);Heat=x;k=a;gl_Position=M*vec4(p,1.0);}`,
+  `${LIGHT}in vec2 k;in float Heat;uniform vec3 Rim,Core;void main(){o=vec4(shown(fx_spark_light(k,Heat,Rim,Core)),0.0);}`);
+
+// The height above the ground at a place: the roofs of the yard, as the game's own map of them says it.
+const TOP = `float top(vec3 p){float t=0.0;for(int i=0;i<3;i++){vec2 d=abs(p.xy-vec2(520.0,-520.0+520.0*float(i)));if(max(d.x,d.y)<150.0)t=330.0;if(max(d.x,d.y)<45.0)t=590.0;}
+  if(abs(p.x+300.0)<250.0&&abs(p.y+650.0)<200.0)t=300.0;return t;}\n`;
+const air = (body, more, pixel) => program(`${SAME}${TOP}in vec2 a,b;uniform vec3 Eye;uniform float Box,Much,Kinds;out vec2 k;out float Seen,Shade,Kind;void main(){float x=0.0,y=0.0;
+  ${body}Seen=x;Shade=y;Kind=b.y;k=a;gl_Position=M*vec4(p+Eye,1.0);}`, `${LIGHT}in vec2 k;in float Seen,Shade,Kind;void main(){float c=0.0;${pixel}o=vec4(shown(l),c);}`);
+const rain = air("vec3 s=fx_rain_spot(b.x,b.y,Time,Eye,Box,Wind);vec3 p=fx_rain(a,b.x,b.y,Time,Eye,Box,Wind,Much,s,top(s),x,y);", "",
+  "vec3 l=fx_rain_light(k,Kind,Seen,Sun,Sky,c);");
+const leaf = air("vec3 s=fx_leaf_spot(b.x,b.y,Time,Eye,Box,Wind);vec3 p=fx_leaf(a,b.x,b.y,Time,Eye,Box,Right,Up,Much,s,top(s),x,y);", "",
+  "vec3 l=fx_leaf_light(k,Kind,Seen,Shade,Sun,Sky,c);");
+
+const BRICK = [0.62, 0.36, 0.25], STONE = [0.55, 0.52, 0.47], OAK = [0.19, 0.14, 0.10], EARTH = [0.17, 0.15, 0.11];
+const yard = mesh([
+  ...box(0, 0, -20, 30000, 30000, 20, EARTH),
+  ...[-520, 0, 520].flatMap((y) => [...box(520, y, 0, 300, 300, 330, BRICK), ...box(520, y, 330, 90, 90, 260, STONE)]),
+  ...box(60, -430, 0, 170, 170, 95, OAK), ...box(0, 430, 0, 200, 160, 150, OAK),
+  ...box(20, 0, 0, 150, 150, 70, STONE), ...box(95, 0, 70, 20, 150, 110, STONE), ...box(-190, 170, 0, 45, 70, 62, [0.12, 0.12, 0.13]), ...box(-300, -650, 285, 500, 400, 15, OAK),
+  ...[[-540, -840], [-60, -840], [-540, -460], [-60, -460]].flatMap(([x, y]) => box(x, y, 0, 16, 16, 285, OAK)),
+], [3, 3, 3]);
+const whole = mesh([[-1, -1], [3, -1], [-1, 3]], [2]);
+const run = (seed) => [seed, 0.02, 0, -1];
+const things = [
+  ["smoke", [520, -520, 595], run(0.11)], ["smoke", [520, 0, 595], run(0.47)], ["smoke", [520, 520, 595], run(0.83)],
+  ["steam", [60, -430, 100], run(0.2)], ["dust", [0, 430, 150], run(0.3)],
+  ["fire", [20, 0, 72], run(0.4)], ["sparks", [-190, 170, 66], [0.1, 0.9, 0, -1]],
+];
+const meshes = {};
+for (const [name, p] of Object.entries(LOOKS.puffs)) meshes[name] = quads([...Array(p.count).keys()].map((n) => [n / p.count, 1]));
+for (const [name, p] of Object.entries(LOOKS.flames)) meshes[name] = quads([...Array(p.flames).keys()].map((n) => [n / p.flames, 0]).concat([...Array(p.embers).keys()].map((n) => [(n + 0.5) / p.embers, 1])));
+for (const [name, p] of Object.entries(LOOKS.sparks)) meshes[name] = quads([...Array(p.count).keys()].map((n) => [n / p.count, 1]));
+
+const both = (one, other) => quads([...Array(one).keys()].map((n) => [n / one, 0]).concat([...Array(other).keys()].map((n) => [(n + 0.3) / other, 1])));
+meshes.rain = both(LOOKS.air.rain.streaks, LOOKS.air.rain.rings);
+meshes.leaves = both(LOOKS.air.leaves.leaves, LOOKS.air.leaves.specks);
+
+window.draw = (name, time) => {
+  const s = SCENES[name], [h, d] = s.sun.map((v) => v * Math.PI / 180);
+  const light = { ToSun: [Math.cos(h) * Math.cos(d), Math.cos(h) * Math.sin(d), Math.sin(h)], Sun: s.light, Sky: s.sky };
+  const e = s.near ? eye(...s.near) : eye([-1050, 120, 230], [520, 0, 400], 62);
+  const now = { M: e.m, Right: e.right, Up: e.up, Ahead: e.ahead, Time: time, Wind: s.wind, ...light };
+  const use = (p, more = {}) => { gl.useProgram(p.p); for (const [k, v] of Object.entries({ ...now, ...more })) p.set(k, v); };
+  const show = (m) => { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count); };
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  use(sky); show(whole);
+  use(land, { FireAt: [0, 0, 130], Fire: 1 }); show(yard);
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  for (const [kind, at, I] of things) {
+    const more = { At: at, I }, [p, f, k] = [LOOKS.puffs[kind], LOOKS.flames[kind], LOOKS.sparks[kind]];
+    gl.blendFunc(p ? gl.SRC_ALPHA : gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, p ? pictures.smoke : pictures.fire);
+    if (p) use(puff, { ...more, Lives: LOOKS.lives[kind], Mouth: p.mouth, Rise: p.rise, Small: p.small, Large: p.large, Dense: p.dense, Tint: p.tint, Fire: p.fire });
+    if (f) use(flame, { ...more, Wide: f.wide, High: f.high, Rim: f.rim, Core: f.core });
+    if (k) use(spark, { ...more, Fast: k.fast, Spread: k.spread, Rim: k.rim, Core: k.core });
+    show(meshes[kind]);
+  }
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  if (s.rain) { use(rain, { Eye: e.from, Box: LOOKS.air.rain.box, Much: s.rain }); show(meshes.rain); }
+  if (s.leaves) { use(leaf, { Eye: e.from, Box: LOOKS.air.leaves.box, Much: s.leaves }); show(meshes.leaves); }
+  if (gl.getError()) stop("WebGL refused something");
+  return canvas.toDataURL("image/jpeg", 0.93);
+};
+const pictures = {};
+Promise.all(["smoke", "fire"].map(async (name) => {
+  const image = await createImageBitmap(await (await fetch(name + ".png")).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  gl.bindTexture(gl.TEXTURE_2D, pictures[name] = gl.createTexture());
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
+})).then(() => { window.ready = true; }, (e) => { window.wrong = String(e); });
+</script>
