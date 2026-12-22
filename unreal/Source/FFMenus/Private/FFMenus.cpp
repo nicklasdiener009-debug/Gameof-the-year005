@@ -3,11 +3,15 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Dom/JsonObject.h"
 #include "FFMenusLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "SFFMenus.h"
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, FFMenus)
@@ -55,7 +59,10 @@ void AFFMenus::BeginPlay()
 	Widget = SNew(SFFMenus, Loaded, Menus);
 	Widget->OnOpen = [this](bool bOpen) { OnOpen.Broadcast(bOpen); };
 	Widget->OnHold = [this](const FString& Kind, const FString& Id) { OnHold.Broadcast(Kind, Id); };
+	Widget->OnNews = [this](const FString& News) { Hear(News); };
 	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
+
+	SetSettings(Settings);
 
 	FString Screen;
 	if (FParse::Value(Options, TEXT("FFMenusShow="), Screen))
@@ -75,6 +82,7 @@ void AFFMenus::EndPlay(const EEndPlayReason::Type Why)
 	{
 		Widget->OnOpen = nullptr;
 		Widget->OnHold = nullptr;
+		Widget->OnNews = nullptr;
 		if (UGameViewportClient* Window = GetWorld()->GetGameViewport())
 		{
 			Window->RemoveViewportWidgetContent(Widget.ToSharedRef());
@@ -109,6 +117,80 @@ void AFFMenus::Refuse(const FString& Why)
 	{
 		Library->refuse(Widget->Menus(), TCHAR_TO_UTF8(*Why));
 	}
+}
+
+void AFFMenus::SetSettings(const FFFMenusSettings& New)
+{
+	Settings = New;
+	if (!Widget)
+	{
+		return;
+	}
+	const TSharedRef<FJsonObject> Values = MakeShared<FJsonObject>();
+	const auto Number = [&Values](const TCHAR* Name, const TOptional<double>& Value)
+	{
+		if (Value)
+		{
+			Values->SetNumberField(Name, *Value);
+		}
+	};
+	Number(TEXT("view"), Settings.View);
+	Number(TEXT("mouse"), Settings.Mouse);
+	Number(TEXT("camera"), Settings.Camera);
+	if (Settings.UpsideDown)
+	{
+		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
+	}
+	const TSharedRef<FJsonObject> Keys = MakeShared<FJsonObject>();
+	for (const TPair<FString, FString>& Key : Settings.Keys)
+	{
+		Keys->SetStringField(Key.Key, Key.Value);
+	}
+	const TSharedRef<FJsonObject> All = MakeShared<FJsonObject>();
+	All->SetObjectField(TEXT("values"), Values);
+	All->SetObjectField(TEXT("keys"), Keys);
+	FString Text;
+	FJsonSerializer::Serialize(All, TJsonWriterFactory<>::Create(&Text));
+	Library->settings(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+}
+
+void AFFMenus::Hear(const FString& News)
+{
+	TSharedPtr<FJsonObject> Said;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(News), Said) || !Said)
+	{
+		return;
+	}
+	bool bLeave = false;
+	if (Said->TryGetBoolField(TEXT("leave"), bLeave) && bLeave)
+	{
+		OnLeave.Broadcast();
+		return;
+	}
+	FString What;
+	if (!Said->TryGetStringField(TEXT("set"), What))
+	{
+		return;
+	}
+	double Number = 0.0;
+	bool bYes = false;
+	if (What == TEXT("upside_down") && Said->TryGetBoolField(TEXT("to"), bYes))
+	{
+		Settings.UpsideDown = bYes;
+	}
+	else if (Said->TryGetNumberField(TEXT("to"), Number))
+	{
+		TOptional<double>* Value = What == TEXT("view") ? &Settings.View
+			: What == TEXT("mouse")                     ? &Settings.Mouse
+			: What == TEXT("camera")                    ? &Settings.Camera
+														: nullptr;
+		if (!Value)
+		{
+			return;
+		}
+		*Value = Number;
+	}
+	OnSettings.Broadcast(Settings);
 }
 
 void AFFMenus::SetPlay(const FFFMenusPlay& Play)

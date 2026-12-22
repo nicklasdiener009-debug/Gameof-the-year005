@@ -25,6 +25,8 @@ public:
 	TFunction<void(const FString&, const FString&)> OnHold;
 	/// A screen opened, or the last one closed.
 	TFunction<void(bool)> OnOpen;
+	/// What ffm_news says, as JSON.
+	TFunction<void(const FString&)> OnNews;
 
 	virtual void Tick(const FGeometry& Geometry, const double Now, const float DeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Arguments, const FGeometry& Geometry, const FSlateRect& Cut,
