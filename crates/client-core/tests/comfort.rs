@@ -120,6 +120,19 @@ impl Hands {
 }
 
 #[test]
+fn the_use_key_at_ore_gathers_it() {
+    let mut me = Hands::new();
+    let ore = me.c.land().deposits().next().expect("ore on the made-up land").1.pos;
+    me.at = [f64::from(ore.x), f64::from(ore.z)];
+    me.frame(0);
+    me.c.notes();
+    assert!(me.frame(key::USE).ore.is_some());
+    me.c.update(FRAME);
+    let notes = me.c.notes();
+    assert!(notes.iter().any(|n| matches!(n, Note::Done { .. })), "{notes:?}");
+}
+
+#[test]
 fn a_pull_lays_a_whole_floor_and_one_key_takes_it_back() {
     let mut me = Hands::new();
     let floor = me.structure("plank_floor");

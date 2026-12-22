@@ -161,6 +161,11 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
+        // Ore is no thing that opens: with empty hands the key starts gathering it, which
+        // goes on until the player moves or does something else.
+        if let Some(deposit) = ore.filter(|_| empty && fingers.pressed & key::USE != 0) {
+            self.send(PlayerCommand::Mine { deposit });
+        }
         self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
