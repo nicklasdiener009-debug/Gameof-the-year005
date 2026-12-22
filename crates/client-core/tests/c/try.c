@@ -134,6 +134,9 @@ int main(int argc, char **argv) {
         CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
     }
 
+    w.what = FF_STOP_CRAFTING;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+
     /* Mistakes of the caller are answered, never a crash. */
     CHECK(ff_send(c, NULL) == 0 && ff_can(NULL, &w, NULL, 0, NULL) == FF_BAD_CALL && ff_frame(NULL) == NULL);
     w.size = 1;

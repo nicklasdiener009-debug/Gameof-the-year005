@@ -67,6 +67,7 @@ mod tests {
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
+            (PlayerCommand::StopCrafting {}, &[15]),
         ];
         for (command, bytes) in cases {
             assert_eq!(command.to_bytes(), bytes, "{command:?}");

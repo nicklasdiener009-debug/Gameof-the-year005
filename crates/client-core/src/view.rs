@@ -281,7 +281,7 @@ impl View {
                 }
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
-            PlayerCommand::Move { .. } => {}
+            PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
         }
         Ok(vec![])
     }

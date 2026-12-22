@@ -36,7 +36,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(15) {
+    match r.below(16) {
         0 => PlayerCommand::Place { kind: BuildKind::Machine { id: MachineId(id) }, pos, turn: r.below(6) as u8 },
         1 => PlayerCommand::Place { kind: BuildKind::Junction { id: TransportId(id) }, pos, turn: 1 },
         2 => PlayerCommand::Place { kind: BuildKind::Structure { id: StructureId(id) }, pos, turn: 2 },
@@ -59,6 +59,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id), item, amount },
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
+        14 => PlayerCommand::StopCrafting {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -203,7 +204,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 ports.filter(fits).collect::<Vec<PortRef>>()
             };
             let (from, to) = (*pick(rng, &free(Flow::Out))?, *pick(rng, &free(Flow::In))?);
-            Some(PlayerCommand::PlaceLine { kind, from, to, via: vec![] })
+            Some(PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) })
         }
         15 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
         15..=17 => {
@@ -388,7 +389,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
         p.done,
         p.refused
     );
-    assert_eq!(p.done.len(), 17, "some command was never carried out");
+    assert_eq!(p.done.len(), 18, "some command was never carried out");
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");

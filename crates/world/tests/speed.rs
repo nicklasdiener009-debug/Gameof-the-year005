@@ -89,11 +89,9 @@ fn build(crew: &mut Crew, module: i32) {
     }
     let line = |kind: &str, a: (u32, u8), b: (u32, u8)| {
         let kind = c.find_transport(kind).unwrap();
-        move |_: &World, i: usize| PlayerCommand::PlaceLine {
-            kind,
-            from: port(of(a.0, i), a.1),
-            to: port(of(b.0, i), b.1),
-            via: vec![],
+        move |w: &World, i: usize| {
+            let (from, to) = (port(of(a.0, i), a.1), port(of(b.0, i), b.1));
+            PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) }
         }
     };
     crew.each(line("belt_1", (0, 0), (1, 0)));

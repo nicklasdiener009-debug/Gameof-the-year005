@@ -7,6 +7,7 @@ const HALF_WIDTH_MM: u64 = 500;
 const HALF_HEIGHT_MM: i32 = 200;
 /// Boxes that stand for a line are at most this long, so slanted ones stay close to it.
 const PIECE_MM: u64 = 500;
+const PIECES_IN_STRETCH: usize = 16;
 
 pub fn length(points: &[Pos]) -> u64 {
     points.windows(2).map(|p| p[0].distance(p[1])).sum()
@@ -39,6 +40,23 @@ pub fn pieces(a: Pos, b: Pos) -> impl Iterator<Item = (Pos, Box3)> {
         let high = Pos::new(p.x.max(q.x) + around.x, p.y.max(q.y) + around.y, p.z.max(q.z) + around.z);
         (q, Box3 { low, high })
     })
+}
+
+/// The boxes around all pieces of a line, in order.
+pub fn boxes(points: &[Pos]) -> impl Iterator<Item = Box3> + '_ {
+    points.windows(2).flat_map(|p| pieces(p[0], p[1])).map(|(_, space)| space)
+}
+
+/// Fewer and larger boxes that hold all of `boxes`, to find a line by place.
+pub fn stretches(points: &[Pos]) -> Vec<Box3> {
+    let all: Vec<Box3> = boxes(points).collect();
+    let around = |some: &[Box3]| {
+        some.iter().copied().reduce(|a, b| Box3 {
+            low: Pos::new(a.low.x.min(b.low.x), a.low.y.min(b.low.y), a.low.z.min(b.low.z)),
+            high: Pos::new(a.high.x.max(b.high.x), a.high.y.max(b.high.y), a.high.z.max(b.high.z)),
+        })
+    };
+    all.chunks(PIECES_IN_STRETCH).filter_map(around).collect()
 }
 
 /// From a place to the nearest point of a line.

@@ -8,6 +8,8 @@ use std::path::Path;
 const TICKS_PER_MINUTE: u32 = 1200;
 /// Splitters and mergers are cubes of this size unless the data says otherwise.
 const JUNCTION_MM: i32 = 2000;
+/// Solid parts of one structure.
+const MOST_BOXES: usize = 32;
 
 /// What the files say, field by field. Unknown fields are errors.
 mod raw {
@@ -31,6 +33,13 @@ mod raw {
         pub flow: String,
         pub pos_cm: [i32; 3],
         pub facing: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct Solid {
+        pub from: [i32; 3],
+        pub to: [i32; 3],
     }
 }
 
@@ -141,6 +150,27 @@ fn ports(list: Vec<raw::Port>, at: &str) -> Result<Vec<Port>, String> {
                     f => return Err(format!("{at}: port facing {f}")),
                 },
             })
+        })
+        .collect()
+}
+
+/// The solid parts of a structure. Each has some room, and none reaches out of its size.
+fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, String> {
+    if list.len() > MOST_BOXES {
+        return Err(format!("{at}: more than {MOST_BOXES} boxes"));
+    }
+    let good = |low: Pos, high: Pos| {
+        let inside = |low: i32, high: i32, size: i32| low < high && low >= -(size / 2) && high <= size - size / 2;
+        inside(low.x, high.x, size.x)
+            && inside(low.z, high.z, size.z)
+            && 0 <= low.y
+            && low.y < high.y
+            && high.y <= size.y
+    };
+    list.into_iter()
+        .map(|b| match (mm(b.from, at)?, mm(b.to, at)?) {
+            (low, high) if good(low, high) => Ok((low, high)),
+            _ => Err(format!("{at}: a box is empty or reaches out of the size")),
         })
         .collect()
 }
@@ -443,10 +473,12 @@ impl Content {
 
         let mut structures = Vec::new();
         for (id, mut e) in each("structures") {
+            let size = mm(e.need("size_cm")?, &e.at)?;
             structures.push(Structure {
                 id,
                 stage: stage(&mut e)?,
-                size: mm(e.need("size_cm")?, &e.at)?,
+                size,
+                boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
                 build_cost: amounts(&mut e, "build_cost")?,
                 health: e.or("health")?,
             });
@@ -559,6 +591,16 @@ mod tests {
     }
 
     #[test]
+    fn structures_have_solid_parts() {
+        let c = Content::load(&folder("content/data")).unwrap();
+        let get = |id| c.structure(c.find_structure(id).unwrap()).unwrap();
+        assert!(get("timber_wall").boxes.is_empty());
+        assert_eq!(get("timber_stairs").boxes.len(), 8);
+        assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 500, -1500)));
+        assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
+    }
+
+    #[test]
     fn numbers_of_other_content_are_translated() {
         use ff_base::{Bad, Reader, Wire};
         let old = Content::from_files(&example()).unwrap();
@@ -604,6 +646,9 @@ mod tests {
             ("transports", "\"per_min\": 60", "\"per_min\": 70", "divide 1200"),
             ("machines", "\"kind\": \"crafter\"", "\"kind\": \"carfter\"", "carfter"),
             ("balance", "900000", "1", "outside"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-60, 401, 30]", "reaches out"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-200, 400, 30]", "empty"),
+            ("structures", "\"to\": [-60, 400, 30]", "\"to\": [-60, 400, 30], \"turn\": 1", "turn"),
         ] {
             let mut files = example();
             let (_, bytes) = files.iter_mut().find(|(n, _)| n.starts_with(file)).unwrap();

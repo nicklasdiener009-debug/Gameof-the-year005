@@ -61,7 +61,7 @@ impl Offline {
                 view.notes.push(done.map_or_else(|why| Note::Refused { number, why }, |()| Note::Done { number }));
             }
             let View { walker, land, building, .. } = view;
-            walker.step(&**land, building);
+            walker.step(land, building);
             self.step += 1;
             if self.step.is_multiple_of(STEPS_PER_TICK) {
                 self.factory.tick(&view.content);
@@ -96,6 +96,7 @@ impl Offline {
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
             | PlayerCommand::CraftByHand { .. }
+            | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
             | PlayerCommand::Sell { .. }

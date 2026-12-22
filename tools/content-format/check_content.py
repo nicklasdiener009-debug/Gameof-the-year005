@@ -16,6 +16,7 @@ from pathlib import Path
 FORMAT = 1
 TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
+MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
          "regions", "stages", "unlocks", "rarities", "balance")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
@@ -131,6 +132,7 @@ port = record({"id": identifier, "kind": one_of("belt", "pipe", "shaft"),
                "flow": one_of("in", "out"),
                "pos_cm": vector(-10000, 10000), "facing": one_of(*FACINGS)})
 ports = list_of(port, unique=lambda p: p["id"])
+solid_box = record({"from": vector(-5000, 10000), "to": vector(-5000, 10000)})
 leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel": integer(1)}), 1,
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
@@ -174,6 +176,7 @@ FIELDS = {
          "kind": one_of("floor", "wall", "gate", "roof", "stairs", "support", "alarm", "decoration"),
          "size_cm": vector(1, 10000), "build_cost": stacks},
         {**COMMON_OPT, "description": text, "health": integer(1),
+         "boxes_cm": list_of(solid_box, 1),
          "upkeep": list_of(record({"item": identifier, "per_day": integer(1)}), 1,
                            unique=lambda u: u["item"])}),
     "transports": record(
@@ -323,6 +326,18 @@ def check_links(data, problems):
 
         if all(s.get("by_product") for s in r["outputs"]):
             problems.append(f"{where}: at least one output must be the main product")
+
+    for s in data["structures"].values():
+        (w, h, d), where = s["size_cm"], f"structures/{s['id']}"
+        # Doubled, so that an odd size has its middle at a whole number too.
+        low, high = (-w, 0, -d), (w, 2 * h, d)
+        if len(s.get("boxes_cm", ())) > MOST_BOXES:
+            problems.append(f"{where}: more than {MOST_BOXES} boxes")
+        for i, b in enumerate(s.get("boxes_cm", ())):
+            if any(a >= z for a, z in zip(b["from"], b["to"])):
+                problems.append(f"{where}: box {i} has no room between from and to")
+            if any(2 * a < l or 2 * z > r for a, z, l, r in zip(b["from"], b["to"], low, high)):
+                problems.append(f"{where}: box {i} reaches out of size_cm")
 
     for m in data["machines"].values():
         where = f"machines/{m['id']}"

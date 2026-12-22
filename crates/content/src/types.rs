@@ -147,6 +147,9 @@ pub struct Structure {
     pub id: String,
     pub stage: StageId,
     pub size: Pos,
+    /// Lowest and highest corner of each solid part, from the middle of the floor and
+    /// before turning. Empty: the whole size is one solid box.
+    pub boxes: Vec<(Pos, Pos)>,
     pub build_cost: Amounts,
     pub health: u32,
 }

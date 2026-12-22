@@ -301,6 +301,7 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
+        15 => PlayerCommand::StopCrafting {},
         _ => return None,
     })
 }
