@@ -1,11 +1,9 @@
 //! The hands and the eyes of the player, as C sees them.
 
-use crate::c::{code, numbers, FfLook, FfPoint, TURNS_BACK};
+use crate::c::{code, numbers, FfLook, FfPiece, FfPoint, Pieces, COPIER, REMOVER, SECTION, TURNS_BACK};
 use crate::layout::c_structs;
-use crate::{Choice, Eyes, Felt, Fingers, Grip};
+use crate::{Choice, Client, Eyes, Felt, Fingers};
 use std::ptr::null;
-
-const REMOVER: u32 = 100;
 
 c_structs! {
     LAYOUT
@@ -39,6 +37,12 @@ c_structs! {
         pub look: *const FfLook,
         pub felt: *const FfFelt,
         pub felt_count: usize,
+        pub left: *const FfPiece,
+        pub left_count: usize,
+        pub going: *const u32,
+        pub going_count: usize,
+        pub left_why: i32,
+        pub reserved: u32,
     }
 
     pub struct FfEyes {
@@ -64,6 +68,8 @@ impl FfFingers {
 /// Holds what an `FfHands` points to.
 pub struct Hands {
     felt: Vec<FfFelt>,
+    left: Pieces,
+    going: Vec<u32>,
     face: FfHands,
 }
 
@@ -79,17 +85,28 @@ impl Default for Hands {
             look: null(),
             felt: null(),
             felt_count: 0,
+            left: null(),
+            left_count: 0,
+            going: null(),
+            going_count: 0,
+            left_why: 0,
+            reserved: 0,
         };
-        Self { felt: vec![], face }
+        Self { felt: vec![], left: Pieces::default(), going: vec![], face }
     }
 }
 
 impl Hands {
-    pub fn fill(&mut self, grip: &Grip, felt: &[Felt], look: *const FfLook) -> *const FfHands {
+    pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook) -> *const FfHands {
         self.felt = felt.iter().map(one).collect();
+        let (grip, left) = (client.grip(), client.left());
+        self.left = Pieces::new(client.content(), &left.parts, &left.runs);
+        self.going = left.going.iter().map(|e| e.0).collect();
         let (list, id) = match grip.choice() {
             None => (0, -1),
             Some(Choice::Remove) => (REMOVER, -1),
+            Some(Choice::Copy) => (COPIER, -1),
+            Some(Choice::Section(_)) => (SECTION, -1),
             Some(Choice::Block(kind)) => numbers(kind),
             Some(Choice::Line(id)) => (4, id.0.into()),
         };
@@ -102,6 +119,11 @@ impl Hands {
             look,
             felt: self.felt.as_ptr(),
             felt_count: self.felt.len(),
+            left: self.left.list.as_ptr(),
+            left_count: self.left.list.len(),
+            going: self.going.as_ptr(),
+            going_count: self.going.len(),
+            left_why: left.why.as_ref().map_or(0, code),
             ..self.face
         };
         &self.face
@@ -118,6 +140,8 @@ fn one(felt: &Felt) -> FfFelt {
         Felt::Refuses(why) => (new.what, new.why) = (5, why.as_ref().map_or(TURNS_BACK, code)),
         Felt::Fine(on) => (new.what, new.on) = (6, (*on).into()),
         Felt::OnlySame(on) => (new.what, new.on) = (7, (*on).into()),
+        Felt::Copied(pieces) => (new.what, new.on) = (8, *pieces as u32),
+        Felt::Back { again, any } => (new.what, new.on) = (if *again { 10 } else { 9 }, (*any).into()),
     }
     new
 }

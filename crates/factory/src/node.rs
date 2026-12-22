@@ -242,6 +242,9 @@ pub struct Engine {
     pub free: bool,
     /// In rising order of items, with the ticks one of each burns.
     pub fuels: Vec<(Part, u32)>,
+    /// Liquids that it uses as it burns, with the amount a minute. `per` is for the fuel
+    /// that lasts longest.
+    pub needs: Vec<(Part, u32)>,
     /// What is burning: place in `fuels`.
     pub burning: Option<u8>,
     pub run: Run,
@@ -285,6 +288,8 @@ pub struct Floor {
     pub belts: Slab<Belt>,
     pub clock: Clock,
     pub flows: Vec<Flows>,
+    /// The recipe of a run that the node acting now has finished.
+    pub finished: Option<RecipeId>,
 }
 
 impl Floor {
@@ -439,6 +444,7 @@ impl Works {
                 *count = count.saturating_add(u64::from(p.per));
             }
             self.job = Job::Idle;
+            floor.finished = self.recipe;
         }
         if self.job == Job::Idle && may_start && self.supplied() {
             for p in &mut self.inputs {
@@ -484,10 +490,27 @@ impl Works {
     }
 }
 
+/// How much burning for so long takes, in whole litres.
+pub fn needed(per_min: u32, ticks: u32) -> u32 {
+    let all = u64::from(per_min) * u64::from(ticks);
+    u32::try_from(all.div_ceil(60 * TICKS_PER_SECOND)).unwrap_or(u32::MAX)
+}
+
 impl Engine {
     /// Can it give power right now?
     pub fn fuelled(&self) -> bool {
-        self.free || self.burning.is_some() || self.fuels.iter().any(|(p, _)| p.have > 0)
+        self.free || self.burning.is_some() || self.ready().is_some()
+    }
+    /// The first fuel that is there, with enough of everything else to burn all of it.
+    fn ready(&self) -> Option<usize> {
+        let enough = |ticks| self.needs.iter().all(|(p, per_min)| p.have >= needed(*per_min, ticks));
+        self.fuels.iter().position(|(p, ticks)| p.have > 0 && enough(*ticks))
+    }
+    pub fn parts(&self) -> impl Iterator<Item = &Part> {
+        self.fuels.iter().chain(&self.needs).map(|(p, _)| p)
+    }
+    pub fn parts_mut(&mut self) -> impl Iterator<Item = &mut Part> {
+        self.fuels.iter_mut().chain(&mut self.needs).map(|(p, _)| p)
     }
 
     fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
@@ -499,8 +522,14 @@ impl Engine {
             self.burning = None;
         }
         while self.burning.is_none() && self.run.pace > 0 {
-            let Some(i) = self.fuels.iter().position(|(p, _)| p.have > 0) else { break };
+            let Some(i) = self.ready() else { break };
             let (p, ticks) = &mut self.fuels[i];
+            for (need, per_min) in &mut self.needs {
+                let n = needed(*per_min, *ticks);
+                need.have -= n;
+                let f = floor.flow(need.item);
+                f.used = f.used.saturating_add(n.into());
+            }
             p.have -= 1;
             let f = floor.flow(p.item);
             f.burnt = f.burnt.saturating_add(1);

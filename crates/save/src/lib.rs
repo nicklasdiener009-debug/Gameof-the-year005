@@ -31,7 +31,7 @@ use ff_base::{hash32, StateHash};
 pub use file::{decode, encode, MAX_FILE, MAX_UNPACKED, SAVE_VERSION};
 pub use log::{read_log, Ending, Log, LogHead, LogWriter, Record, LOG_VERSION, MAX_COMMAND, MAX_LOG};
 pub use replay::{replay, Difference};
-pub use store::{recover, Dropped, LogReport, Recovered, Recovery, Report, Saved, Store, KEPT_SAVES};
+pub use store::{has_world, recover, Dropped, LogReport, Recovered, Recovery, Report, Saved, Store, KEPT_SAVES};
 
 /// What a save says about itself.
 #[derive(Clone, PartialEq, Eq, Debug)]

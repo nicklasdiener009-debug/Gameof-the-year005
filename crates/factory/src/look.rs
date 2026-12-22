@@ -156,7 +156,7 @@ impl MachineLook<'_> {
                 find(Flow::In, &mut w.inputs.iter());
                 find(Flow::Out, &mut w.outputs.iter());
             }
-            What::Engine(e) => find(Flow::In, &mut e.fuels.iter().map(|(p, _)| p)),
+            What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
                 let Some(&(item, amount)) = s.items.first() else { return };
                 exits_of(self.content, *kind).for_each(|port| each(Store { port, item, amount, most: 0 }));
@@ -209,7 +209,8 @@ impl Site {
                 let state = match (node.on, e.fuelled()) {
                     (false, _) => State::SwitchedOff,
                     _ if broken => State::PinBroken,
-                    (_, false) => State::NoFuel,
+                    (_, false) if e.fuels.iter().all(|(p, _)| p.have == 0) => State::NoFuel,
+                    (_, false) => State::WaitsForInput,
                     _ if e.free || e.run.pace > 0 => State::Runs,
                     _ => State::Rests,
                 };

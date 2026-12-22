@@ -2,6 +2,7 @@
 
 use crate::book::Book;
 use crate::mixer::{Bed, Head, Mixer, Room, Strike, Volumes, BEDS};
+use crate::music::{Band, Mood};
 use crate::Ear;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,8 @@ struct Tray {
     head: Head,
     room: Room,
     volumes: Volumes,
+    /// The music's volume stands apart, 0 to 1.
+    music: Option<(Mood, f32)>,
     /// Something new lies in it.
     fresh: bool,
 }
@@ -49,6 +52,11 @@ impl Post {
         self.0.played.load(Ordering::Acquire)
     }
 
+    /// What the music goes by, and its volume. Until the first time it plays as in the wild.
+    pub fn music(&self, mood: Mood, volume: f32) {
+        self.0.tray.lock().unwrap_or_else(|broken| broken.into_inner()).music = Some((mood, volume));
+    }
+
     /// Hands over what the ear has decided, and empties its strikes.
     pub fn hand_over(&self, ear: &mut Ear, head: Head, room: Room, volumes: Volumes) {
         // A panic on the other side can't leave anything half done in here that matters.
@@ -62,6 +70,11 @@ impl Post {
 }
 
 impl Speaker {
+    /// Before it goes to the sound card. Without it there is no music.
+    pub fn band(&mut self, band: Band) {
+        self.mixer.band(band);
+    }
+
     /// Fills left and right in turn. If the game is just handing something over, it comes a part later.
     pub fn fill(&mut self, out: &mut [f32]) {
         if let Ok(mut tray) = self.shared.tray.try_lock() {
@@ -73,6 +86,9 @@ impl Speaker {
                 self.mixer.head(tray.head);
                 self.mixer.room(tray.room);
                 self.mixer.volumes(tray.volumes);
+                if let Some((mood, volume)) = tray.music {
+                    self.mixer.mood(mood, volume);
+                }
                 drop(tray);
                 self.strikes.drain(..).for_each(|s| self.mixer.strike(s));
                 self.mixer.beds(&self.beds);

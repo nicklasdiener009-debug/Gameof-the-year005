@@ -4,11 +4,13 @@
 
 **How it hangs together:** `strike.rs` holds the rules (phases, guard, stamina, feet), `contact.rs` moves blades and bodies and finds what they touch, `fight.rs` waits for slow connections, `numbers.rs` reads the balance data, `bytes.rs` saves a whole fight, `place.rs` (`Field`) puts players of the world into a fight and back, `feet.rs` carries bodies over stairs, land and edges and stops them at walls, `walls.rs` stops blades.
 
+**In the world:** `crates/world/src/fights.rs`. `Draw`, `Sheathe` and `Fight` are logged commands. Everybody within 12 m of a drawn sword is in one `Fight` with it, also without a sword (`Fighter::bare`): they walk as always and can be struck. Every 10 steps the groups are made anew with `Fight::gather`, which takes fighters out of old fights with everything under way. Only one thing moves a body in a step: the fight whoever holds a sword, `ff-players` all others. Save section 10; worlds without it have no fights.
+
 **In Unreal** (`unreal/Source/FFCombat`): `python3 unreal/make.py duel --out=FOLDER` shows the recorded duel `unreal/Data/duel.txt` with two fighters in armour. The models are in the pack `fighters` (`FF_FIGHTERS`). `Make/fighter_files.py` prepares them, `Make/fighters.py` brings them into Unreal, `Make/test_fighters.py` tests bodies and cloth without Unreal. It compiles; nobody has seen it run in Unreal yet.
 
 **Next:**
-1. A place in `docs/plan/INTERFACES.md` for the wishes of a fighter (hand direction, buttons, last step seen) and for the state sent back.
-2. `ff-world` starts and ends fights and runs them with `Field::step`; walking outside of fights stays with `ff-players`.
+1. Messages for `Fight` (client to server, lossy, the last few steps at once) and for the fighters in sight (server to client), protocol of the networking area.
+2. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
 3. `ff-client-core` may use `ff-combat` to show the own fighter at once. That needs a line in `tools/ci/dependencies.toml` from its owner.
 4. Live fighters in `FFCombat` instead of the recording, once the client core hands on the state of a duel.
 5. Axe, fists, colours and armour from the rules area.

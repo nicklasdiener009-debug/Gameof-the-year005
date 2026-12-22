@@ -10,8 +10,8 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Shape,
-    Sight, State,
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
+    Run, Shape, Sight, State, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -19,7 +19,7 @@ use ff_api::{
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
-use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::mem::{offset_of, MaybeUninit};
@@ -27,11 +27,13 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
-const REMOVER: u32 = 100;
+pub(crate) const REMOVER: u32 = 100;
+pub(crate) const COPIER: u32 = 101;
+pub(crate) const SECTION: u32 = 102;
 /// More points than any line may have.
 const MOST_VIA: usize = 1024;
 const MOST_ITEMS: usize = 1024;
@@ -216,6 +218,10 @@ c_structs! {
         pub route_count: usize,
         pub doors: *const FfDoor,
         pub door_count: usize,
+        pub end: u32,
+        pub came_in: u32,
+        pub next_try: f32,
+        pub reserved3: u32,
     }
 
     pub struct FfDoor {
@@ -280,6 +286,19 @@ c_structs! {
         pub cost_count: usize,
         pub marked: *const u32,
         pub marked_count: usize,
+        pub pieces: *const FfPiece,
+        pub piece_count: usize,
+    }
+
+    pub struct FfPiece {
+        pub list: u32,
+        pub id: i32,
+        pub turn: u32,
+        pub reserved: u32,
+        pub pos: FfPos,
+        pub extent: FfPos,
+        pub points: *const FfPos,
+        pub point_count: usize,
     }
 
     pub struct FfMachine {
@@ -362,6 +381,8 @@ pub struct FfClient {
     pub client: Client,
     /// What the library around this one keeps with the handle. Goes with it.
     pub guest: Option<Box<dyn std::any::Any>>,
+    /// What happened before the engine had the handle: news of its first update.
+    early: Vec<Note>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -410,7 +431,44 @@ struct Look {
     points: Vec<FfPos>,
     cost: Vec<FfStack>,
     marked: Vec<u32>,
+    pieces: Pieces,
     face: FfLook,
+}
+
+/// A list of things to draw as ghosts.
+#[derive(Default)]
+pub(crate) struct Pieces {
+    /// Moving one of these lists doesn't move its points.
+    points: Vec<Vec<FfPos>>,
+    pub list: Vec<FfPiece>,
+}
+
+impl Pieces {
+    pub fn new(content: &Content, parts: &[Part], runs: &[Run]) -> Self {
+        let mut new = Self::default();
+        for part in parts {
+            let (list, id) = numbers(&part.kind);
+            let extent = ff_hands::size_of(content, &part.kind).unwrap_or_default();
+            let (pos, extent) = ((&part.pos).into(), (&extent).into());
+            let turn = part.turn.into();
+            new.list.push(FfPiece { list, id, turn, reserved: 0, pos, extent, points: null(), point_count: 0 });
+        }
+        for run in runs {
+            let points: Vec<FfPos> = run.points.iter().map(FfPos::from).collect();
+            new.list.push(FfPiece {
+                list: 4,
+                id: run.kind.0.into(),
+                turn: 0,
+                reserved: 0,
+                pos: points.first().copied().unwrap_or_default(),
+                extent: FfPos::default(),
+                points: points.as_ptr(),
+                point_count: points.len(),
+            });
+            new.points.push(points);
+        }
+        new
+    }
 }
 
 impl Default for Team {
@@ -503,13 +561,15 @@ impl Default for Look {
             cost_count: 0,
             marked: null(),
             marked_count: 0,
+            pieces: null(),
+            piece_count: 0,
         };
-        Self { points: vec![], cost: vec![], marked: vec![], face }
+        Self { points: vec![], cost: vec![], marked: vec![], pieces: Pieces::default(), face }
     }
 }
 
 impl Look {
-    fn new(sight: &Sight) -> Self {
+    fn new(content: &Content, sight: &Sight) -> Self {
         let mut new = Self::default();
         let f = &mut new.face;
         if let Some(hit) = &sight.hit {
@@ -531,9 +591,14 @@ impl Look {
                 (f.from, f.to) = (end(from), end(to));
                 new.points = points.iter().map(FfPos::from).collect();
             }
-            Ghost::Mark { entities } => {
+            Ghost::Mark { entities, area } => {
                 f.ghost = 3;
                 new.marked = entities.iter().map(|e| e.0).collect();
+                new.points = area.iter().flatten().map(FfPos::from).collect();
+            }
+            Ghost::Section { section, pos, turn } => {
+                (f.ghost, f.list, f.turn, f.pos) = (4, SECTION, (*turn).into(), pos.into());
+                new.pieces = Pieces::new(content, &section.parts, &section.runs);
             }
         }
         f.ready = plan.ready.into();
@@ -546,6 +611,7 @@ impl Look {
         (f.points, f.point_count) = (new.points.as_ptr(), new.points.len());
         (f.cost, f.cost_count) = (new.cost.as_ptr(), new.cost.len());
         (f.marked, f.marked_count) = (new.marked.as_ptr(), new.marked.len());
+        (f.pieces, f.piece_count) = (new.pieces.list.as_ptr(), new.pieces.list.len());
         new
     }
 }
@@ -594,7 +660,7 @@ pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
 
 /// Reads a struct that begins with its size. A shorter one comes from an engine built with
 /// an older header: what it doesn't have is 0. `least` is its size in the first version.
-unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+pub unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     // SAFETY: the caller passes a struct whose first field says how large it is, or null.
     let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
     if !(least..=size_of::<T>()).contains(&size) {
@@ -609,7 +675,7 @@ unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     }
 }
 
-unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+pub unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
     // SAFETY: the caller passes a text that ends with a zero, or null.
     (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
 }
@@ -808,7 +874,7 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,
@@ -838,10 +904,15 @@ impl FfClient {
             route_count: 0,
             doors: null(),
             door_count: 0,
+            end: 0,
+            came_in: 0,
+            next_try: 0.0,
+            reserved3: 0,
         };
         let mut new = Self {
             client,
             guest: None,
+            early: vec![],
             frame,
             ended: CString::default(),
             bodies: vec![],
@@ -873,6 +944,13 @@ impl FfClient {
         new
     }
 
+    /// For a client that has run already. What came into sight meanwhile isn't lost: it is told
+    /// with the first `ff_update`.
+    pub fn running(mut client: Client) -> Self {
+        let early = client.notes();
+        Self { early, ..Self::new(client) }
+    }
+
     /// Makes the frame anew.
     fn fill(&mut self) {
         self.built.clear();
@@ -881,7 +959,7 @@ impl FfClient {
         self.doors.clear();
         self.notes.clear();
         self.texts.clear();
-        for note in self.client.notes() {
+        for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {
@@ -966,6 +1044,9 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        f.end = self.client.end().map_or(0, |end| end.number().into());
+        f.came_in = self.client.came_in().into();
+        f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
@@ -1017,6 +1098,13 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // Engines learn about fights together with the fighters.
+                Event::Struck { .. }
+                | Event::Blocked { .. }
+                | Event::Clashed { .. }
+                | Event::Fell { .. }
+                | Event::GotUp { .. }
+                | Event::NewBreath { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }
@@ -1025,6 +1113,8 @@ impl FfClient {
                 | Event::RaidEnded { .. }
                 | Event::WallAttacked { .. }
                 | Event::WallBroken { .. }
+                | Event::WallStands { .. }
+                | Event::InSack { .. }
                 | Event::PartStolen { .. }
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
@@ -1362,6 +1452,7 @@ fn choice(client: &Client, list: u32, id: i32) -> Option<Option<Choice>> {
     match (list, u16::try_from(id)) {
         (0, _) => Some(None),
         (REMOVER, _) => Some(Some(Choice::Remove)),
+        (COPIER, _) => Some(Some(Choice::Copy)),
         (3, Ok(id)) => Some(Some(Choice::Block(BuildKind::Machine { id: MachineId(id) }))),
         (4, Ok(id)) => Some(Some(client.choice_of(TransportId(id)))),
         (5, Ok(id)) => Some(Some(Choice::Block(BuildKind::Structure { id: StructureId(id) }))),
@@ -1400,8 +1491,8 @@ pub unsafe extern "C" fn ff_hands(
             let Some(fingers) = read_sized(fingers, size_of::<FfFingers>()) else { return null() };
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
-            c.look = Look::new(&sight);
-            c.hands.fill(c.client.grip(), &felt, &c.look.face)
+            c.look = Look::new(c.client.content(), &sight);
+            c.hands.fill(&c.client, &felt, &c.look.face)
         })
     }
 }
@@ -1460,7 +1551,7 @@ pub unsafe extern "C" fn ff_look(
             // SAFETY: the caller passes points or null.
             let (Some(eye), Some(d)) = (eye.as_ref(), direction.as_ref()) else { return null() };
             let sight = c.client.look([eye.x, eye.y, eye.z].map(|v| v * 1000.0), [d.x, d.y, d.z]);
-            c.look = Look::new(&sight);
+            c.look = Look::new(c.client.content(), &sight);
             &c.look.face as *const FfLook
         })
     }
@@ -1509,6 +1600,46 @@ pub unsafe extern "C" fn ff_name(
             let name = usize::try_from(number).ok().and_then(|n| names.get(n)).copied().unwrap_or("");
             write_text(name, text, size);
             name.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_blueprint(client: *mut FfClient, text: *mut c_char, size: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let blueprint = c.client.blueprint().unwrap_or_default();
+            write_text(&blueprint, text, size);
+            blueprint.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hold_blueprint(client: *mut FfClient, text: *const c_char, line: *mut u32) -> i32 {
+    unsafe {
+        with(client, 0, |c| {
+            if text.is_null() {
+                return 0;
+            }
+            // SAFETY: the caller passes text that ends with 0.
+            let read = std::ffi::CStr::from_ptr(text).to_str().map_err(|_| Unread::NoBlueprint);
+            let (answer, at) = match read.and_then(|t| c.client.hold_blueprint(t)) {
+                Ok(()) => (1, 0),
+                Err(Unread::NoBlueprint) => (0, 0),
+                Err(Unread::Line(n)) => (0, n as u32),
+                Err(Unread::TooNew) => (-1, 0),
+                Err(Unread::TooLarge) => (-2, 0),
+                Err(Unread::Unknown(_)) => (-3, 0),
+            };
+            if let Some(line) = line.as_mut() {
+                *line = at;
+            }
+            answer
         })
     }
 }

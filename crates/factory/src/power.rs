@@ -112,8 +112,8 @@ impl Site {
         changed
     }
 
-    /// Before the shafts of a network change.
-    fn touch(&mut self, k: u32) {
+    /// Before the shafts of a network change, or when a switch has: weighed before the next tick.
+    pub(crate) fn touch(&mut self, k: u32) {
         let net = &mut self.nets[k];
         if !std::mem::replace(&mut net.stale, true) && net.pin != Pin::default() {
             net.members.iter().for_each(|n| self.nodes[*n].pin = net.pin);

@@ -10,9 +10,9 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
-use ff_hands::What;
-use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
+use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
+use ff_hands::{Section, What};
+use ff_protocol::{CartTrip, End, JoinCode, Moving, TeamCount, TeamNews};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -145,6 +145,12 @@ pub struct View {
     pub content: Arc<Content>,
     pub land: Arc<Map>,
     pub state: State,
+    /// Once it is over: why, for a program.
+    pub over: Option<End>,
+    /// The player was in the world, so a broken line is one that was lost.
+    pub came_in: bool,
+    /// Its name and its teams, as the server told before it let us in.
+    pub world: Option<(String, Vec<TeamCount>)>,
     pub player: Option<PlayerId>,
     pub team: TeamId,
     pub walker: Walker,
@@ -177,6 +183,9 @@ impl View {
             content,
             land,
             state: State::Connecting,
+            over: None,
+            came_in: false,
+            world: None,
             player: None,
             team: TeamId(0),
             walker: Walker::default(),
@@ -194,6 +203,10 @@ impl View {
             learned: 0,
             notes: vec![],
         }
+    }
+
+    pub fn end(&mut self, why: End, words: String) {
+        (self.over, self.state) = (Some(why), State::Ended(words));
     }
 
     pub fn me(&self) -> Me {
@@ -259,8 +272,14 @@ impl View {
         }
     }
 
+    /// A wall that is open is a broken one.
     pub fn set_door(&mut self, entity: EntityId, shut: bool) {
-        if self.building.set_door(entity, shut) {
+        let changed = if self.building.is_door(entity) {
+            self.building.set_door(entity, shut)
+        } else {
+            self.building.set_broken(entity, !shut)
+        };
+        if changed {
             self.notes.push(Note::Door { entity, shut });
         }
     }
@@ -301,6 +320,14 @@ impl View {
         found.then_some(()).ok_or(Refusal::NotUnlocked {})
     }
 
+    fn may_have(&self, kind: &BuildKind) -> Result<(), Refusal> {
+        self.may(|u| match kind {
+            BuildKind::Machine { id } => u.machines.contains(id),
+            BuildKind::Junction { id } | BuildKind::Vehicle { id } => u.transports.contains(id),
+            BuildKind::Structure { id } => u.structures.contains(id),
+        })
+    }
+
     /// Something of the own team, close enough to touch.
     fn touch(&self, entity: EntityId, reach_mm: u64) -> Result<&Built, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
@@ -333,15 +360,18 @@ impl View {
                 if space.distance(self.walker.pos) > BUILD_REACH_MM {
                     return Err(Refusal::TooFar {});
                 }
-                self.may(|u| match kind {
-                    BuildKind::Machine { id } => u.machines.contains(id),
-                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => u.transports.contains(id),
-                    BuildKind::Structure { id } => u.structures.contains(id),
-                })?;
+                self.may_have(kind)?;
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
+                if let BuildKind::Machine { id } = kind {
+                    ff_factory::takes(content, *id)?;
+                    let machine = content.machine(*id).ok_or(Refusal::NoSuchThing {})?;
+                    if machine.source == Some(Source::Water) && !land.turns_a_wheel(&space) {
+                        return Err(Refusal::NotPossibleHere {});
+                    }
+                }
                 Ok(plan)
             }
             PlayerCommand::PlaceLine { kind, from, to, via } => {
@@ -559,6 +589,60 @@ impl View {
         (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 
+    pub fn block_price(&self, kind: &BuildKind) -> Option<Amounts> {
+        match *kind {
+            BuildKind::Machine { id } => self.content.machine(id).map(|m| m.build_cost.clone()),
+            BuildKind::Junction { id } | BuildKind::Vehicle { id } => {
+                self.content.transport(id).map(|t| t.build_cost.clone())
+            }
+            BuildKind::Structure { id } => self.content.structure(id).map(|s| s.build_cost.clone()),
+        }
+    }
+
+    /// Whether a whole section could stand here, and its price. What is out of reach or can't be
+    /// paid yet is built later, so only the nearest part has to be near.
+    pub fn ask_section(&self, section: &Section) -> (Result<(), Refusal>, Amounts) {
+        let mut sum: BTreeMap<ItemId, u32> = BTreeMap::new();
+        let mut add = |list: Amounts| {
+            list.into_iter().for_each(|(item, n)| {
+                let all = sum.entry(item).or_default();
+                *all = all.saturating_add(n);
+            });
+        };
+        section.parts.iter().for_each(|p| add(self.block_price(&p.kind).unwrap_or_default()));
+        section.runs.iter().for_each(|r| add(self.line_price(r.kind, &r.points)));
+        (self.may_build(section), sum.into_iter().collect())
+    }
+
+    fn may_build(&self, section: &Section) -> Result<(), Refusal> {
+        let (content, land, me) = (&*self.content, &*self.land, self.walker.pos);
+        for part in &section.parts {
+            self.may_have(&part.kind)?;
+        }
+        for run in &section.runs {
+            self.may(|u| u.transports.contains(&run.kind))?;
+        }
+        let near = |i| section.space(content, i).is_some_and(|b: Box3| b.distance(me) <= BUILD_REACH_MM);
+        if !section.parts.is_empty() && !(0..section.parts.len()).any(near) {
+            return Err(Refusal::TooFar {});
+        }
+        let bodies = self.bodies();
+        let all: Vec<usize> = (0..section.parts.len()).collect();
+        for (i, p) in section.parts.iter().enumerate() {
+            let stands = |carried| self.building.may_stand(content, land, &bodies, &p.kind, p.pos, p.turn, carried);
+            // Looking for what carries it takes longer.
+            stands(false).or_else(|why| match why {
+                Refusal::NotPossibleHere {} | Refusal::TooSteep {} if section.carried_by(content, i, &all) => {
+                    stands(true)
+                }
+                _ => Err(why),
+            })?;
+            let space = section.space(content, i).ok_or(Refusal::NoSuchThing {})?;
+            self.deposit(&p.kind, &space)?;
+        }
+        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [None, None]))
+    }
+
     /// The price of a line of this way. For ghosts of lines that can't be built or aren't
     /// complete; the price that counts comes with the plan.
     pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
@@ -582,16 +666,7 @@ impl View {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
                 (paid, Some(plan.cost))
             }
-            (Err(why), PlayerCommand::Place { kind, .. }) => {
-                let cost = match *kind {
-                    BuildKind::Machine { id } => self.content.machine(id).map(|m| m.build_cost.clone()),
-                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => {
-                        self.content.transport(id).map(|t| t.build_cost.clone())
-                    }
-                    BuildKind::Structure { id } => self.content.structure(id).map(|s| s.build_cost.clone()),
-                };
-                (Err(why), cost)
-            }
+            (Err(why), PlayerCommand::Place { kind, .. }) => (Err(why), self.block_price(kind)),
             (Err(why), _) => (Err(why), None),
         }
     }
@@ -632,7 +707,7 @@ impl View {
                 }
             }
             PlayerCommand::SetRecipe { entity, recipe } => {
-                self.touch(*entity, HAND_REACH_MM)?;
+                self.touch(*entity, BUILD_REACH_MM)?;
                 if let Some(recipe) = recipe {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
@@ -681,7 +756,11 @@ impl View {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Swords come with a step of their own.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }
