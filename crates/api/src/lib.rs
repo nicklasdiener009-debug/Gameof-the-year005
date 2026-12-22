@@ -101,7 +101,7 @@ mod tests {
             (PlayerCommand::StopCrafting {}, &[15]),
         ];
         golden(cases);
-        tags::<PlayerCommand>(14);
+        tags::<PlayerCommand>(15);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

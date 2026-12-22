@@ -74,6 +74,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
 | server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: position, turn, action |
 | server | Events | reliable | what happened, by audience |
+| server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
 | server | GoTo | reliable | address of another server and a ticket |
 | both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
 
@@ -173,11 +174,14 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
     ff_send(handle, wish) -> number           queue a player's wish; a note answers it
     ff_update(handle, microseconds)           network, mirror, prediction
     ff_frame(handle) -> read-only tables      valid until the next ff_update
+    ff_near(handle, middle, metres)           the factories around a place, at one tick
+    ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
+    ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
     ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, machines that changed, belt items near the camera, events since the last frame, own inventory. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, what was built and removed, events since the last frame, own inventory, coins and stage. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. An engine draws between two ticks with `tick_part`. Libraries are built by `tools/client-core/build.py`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

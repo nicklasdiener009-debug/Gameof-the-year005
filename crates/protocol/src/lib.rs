@@ -19,7 +19,9 @@ pub use client::{ClientMessage, Move, Token, LAST_MOVES, MOST_COMMANDS};
 pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use opening::{NotOurs, Opening, Reply};
-pub use server::{Answer, Answered, Blob, Body, Moving, OwnBody, Placed, ServerMessage, Shape, MOST_SLOTS};
+pub use server::{
+    Answer, Answered, Blob, Body, Delivery, Moving, Offer, OwnBody, Placed, ServerMessage, Shape, TeamNews, MOST_SLOTS,
+};
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
 /// Goes up with every change to a message. Both sides must have the same.

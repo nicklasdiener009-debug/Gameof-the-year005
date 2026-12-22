@@ -9,16 +9,29 @@
 //! and to film. Its walking, building and machines are the real ones; its bag never gets
 //! empty and nothing is locked.
 
-mod c;
+#[doc(hidden)]
+pub mod c;
+mod catalogue;
+mod hands;
+mod land;
+mod layout;
 mod mirror;
+mod near;
 mod offline;
 mod online;
+#[cfg(test)]
+mod speed;
+mod texts;
 mod times;
 mod view;
 mod walker;
 
 pub use ff_building::{Building, Built, Shape};
-pub use ff_factory::{BeltView, View as MachineView};
+pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
+pub use ff_hands::{Choice, Ghost, Hit};
+pub use ff_protocol::{Delivery, Offer, TeamNews};
+pub use hands::{Planned, Sight};
+pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
 pub use view::{Me, Note, Other, State};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
@@ -33,6 +46,12 @@ use std::sync::Arc;
 use view::View;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
+
+/// The shape of all structs of the C interface, for tests.
+#[doc(hidden)]
+pub fn layout() -> impl Iterator<Item = &'static layout::Layout> {
+    c::LAYOUT.iter().chain(near::LAYOUT).chain(land::LAYOUT).chain(catalogue::LAYOUT)
+}
 
 /// The content this library was built with.
 pub fn content() -> Result<Content, String> {
@@ -71,6 +90,11 @@ impl Client {
     /// The made-up land, without a server.
     pub fn offline(content: Arc<Content>) -> Self {
         let land = Arc::new(Map::test_map(&content));
+        Self::offline_on(content, land)
+    }
+
+    /// The same on a land of your choice.
+    pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
         Self { view, source }
@@ -154,6 +178,11 @@ impl Client {
         self.view.can(command)
     }
 
+    /// Coins, stage, deliveries and what the market offers.
+    pub fn progress(&self) -> &TeamNews {
+        &self.view.progress
+    }
+
     /// Everything built that this client knows, for example to aim at.
     pub fn building(&self) -> &Building {
         &self.view.building
@@ -165,6 +194,26 @@ impl Client {
             Source::Offline(s) => Some(s.factory()),
             Source::Online(s) => s.factory(site),
         }
+    }
+
+    /// The tick that is drawn, and the way from there to the next one, 0 to 1. Everything
+    /// that is drawn of factories lies between these two.
+    pub fn moment(&self) -> (u64, f32) {
+        match &self.source {
+            Source::Offline(s) => s.moment(),
+            Source::Online(s) => s.moment(),
+        }
+    }
+
+    /// Machines and belts that reach into a ball of `radius` around `middle`, in
+    /// millimetres, all at the tick of `moment`. Only of the own team: nobody hears what
+    /// goes on inside the factories of others.
+    pub fn near(&self, middle: [f64; 3], radius: f64) -> Near {
+        let site = |site: SiteId| match &self.source {
+            Source::Offline(s) => Some((s.factory().0, s.moment().0)),
+            Source::Online(s) => s.mirrors.get(&site)?.shown(),
+        };
+        near::near(&self.view, self.moment(), site, middle, radius)
     }
 
     /// The copies of sites that the client computes along with the server.

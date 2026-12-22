@@ -4,7 +4,6 @@ use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::node::{Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, What, Works, NONE};
 use crate::power::Net;
 use crate::slab::Slab;
-use crate::View;
 use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange, Stack};
 use ff_content::{
     Content, Flow, Form, ItemId, Machine, MachineKind, Port, PortKind, RecipeId, Source, TransportId, TransportKind,
@@ -67,7 +66,7 @@ pub struct End {
     slot: usize,
 }
 
-fn ports_of(content: &Content, kind: Kind) -> &[Port] {
+pub fn ports_of(content: &Content, kind: Kind) -> &[Port] {
     match kind {
         Kind::Machine(id) => content.machine(id).map_or(&[], |m| &m.ports),
         Kind::Junction(id) => content.transport(id).map_or(&[], |t| &t.ports),
@@ -205,7 +204,7 @@ impl Site {
         self.weigh_due();
     }
 
-    fn node(&self, entity: EntityId) -> Result<u32, Refusal> {
+    pub(crate) fn node(&self, entity: EntityId) -> Result<u32, Refusal> {
         match self.built.get(&entity) {
             Some(Built::Node(n)) => Ok(*n),
             Some(_) => Err(Refusal::NotPossibleHere {}),
@@ -455,37 +454,6 @@ impl Site {
         }
     }
 
-    pub fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
-        let node = &self.nodes[self.node(entity).ok()?];
-        let now = self.floor.clock.now;
-        let share = |left: u64, all: u64| Some((all.saturating_sub(left) * 1000 / all.max(1)) as u16);
-        let (mut recipe, mut progress) = (None, None);
-        let mut watts = match node.kind {
-            Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
-            Kind::Junction(_) => 0,
-        };
-        match &node.what {
-            What::Works(w) => {
-                (recipe, watts) = (w.recipe, w.watts);
-                progress = match w.job {
-                    Job::Idle => None,
-                    Job::Working => share(w.run.left(now), w.work),
-                    Job::Blocked => Some(1000),
-                };
-            }
-            What::Engine(e) => {
-                progress = e.burning.and_then(|i| share(e.run.left(now), u64::from(e.fuels.get(usize::from(i))?.1)));
-            }
-            _ => {}
-        }
-        let power_pct = match node.net {
-            _ if watts == 0 => 100,
-            NONE => 0,
-            k => self.nets[k].pct,
-        };
-        Some(View { recipe, on: node.on, inside: to_stacks(held(node, false)), progress, power_pct })
-    }
-
     /// Everything inside one thing; `all` counts the inputs being worked on.
     pub fn stacks(&self, entity: EntityId, all: bool) -> Vec<Stack> {
         to_stacks(match self.built.get(&entity) {
@@ -517,12 +485,12 @@ pub fn new_node(content: &Content, entity: EntityId, kind: Kind, what: What) -> 
     }
 }
 
-fn to_stacks(sums: BTreeMap<ItemId, u64>) -> Vec<Stack> {
+pub fn to_stacks(sums: BTreeMap<ItemId, u64>) -> Vec<Stack> {
     sums.into_iter().map(|(item, n)| Stack { item, amount: n.min(u64::from(u32::MAX)) as u32 }).collect()
 }
 
 /// What is inside; `all` counts the inputs being worked on.
-fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
+pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
     let mut sum = BTreeMap::new();
     let mut add = |item, n: u32| {
         if n > 0 {

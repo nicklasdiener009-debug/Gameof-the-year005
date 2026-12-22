@@ -23,8 +23,10 @@ screens = []
 # The server reads bodies and buildings out of the world to tell clients about them. Only
 # its tests use the client core: real clients play on a real server.
 server = ["base", "content", "api", "players", "building", "world", "terrain", "save", "protocol", "net", "client-core"]
+# What a player points at and what a click means. Client side, without an engine.
+hands = ["base", "content", "api"]
 # The client core walks, collides and checks a place to build with the server's own code.
-client-core = ["base", "content", "api", "factory", "players", "building", "terrain", "protocol", "net", "screens"]
+client-core = ["base", "content", "api", "factory", "players", "building", "terrain", "protocol", "net", "hands", "screens"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
 [outside]

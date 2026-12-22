@@ -39,6 +39,8 @@ impl Offline {
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
         view.unlocks = None;
+        let first = (0u16..).zip(&view.content.stages).min_by_key(|(_, s)| s.order);
+        view.progress.stage = ff_content::StageId(first.map_or(0, |(i, _)| i));
         let factory = Factory::new(&view.content, view.land.sites());
         Self { factory, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
     }
@@ -52,6 +54,16 @@ impl Offline {
 
     pub fn factory(&self) -> (&Factory, f32) {
         (&self.factory, self.part)
+    }
+
+    /// For measurements.
+    #[cfg(test)]
+    pub fn replace(&mut self, factory: Factory) {
+        self.factory = factory;
+    }
+
+    pub fn moment(&self) -> (u64, f32) {
+        (self.step / STEPS_PER_TICK, self.part)
     }
 
     pub fn update(&mut self, view: &mut View, microseconds: u64) {

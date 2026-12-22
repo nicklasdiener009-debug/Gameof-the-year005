@@ -23,12 +23,22 @@ fn builder() -> Game {
 
 impl Game {
     fn build(&mut self, id: &str, x: i32, y: i32, z: i32, turn: u8) {
-        self.act(PlayerCommand::Place { kind: kind(self.w.content(), id), pos: Pos::new(x, y, z), turn });
+        self.act(PlayerCommand::Place {
+            kind: kind(self.w.content(), id),
+            pos: Pos::new(x, y, z),
+            turn: ff_api::QuarterTurn::new(turn),
+        });
     }
 
     /// Goes on in one direction for some steps, whatever is in the way.
     fn push(&mut self, turn: u16, steps: u32) -> Pos {
-        self.act(PlayerCommand::Move { right: 0, forward: 127, turn, jump: false, sprint: false });
+        self.act(PlayerCommand::Move {
+            right: ff_api::Axis::new(0),
+            forward: ff_api::Axis::new(127),
+            turn,
+            jump: false,
+            sprint: false,
+        });
         self.run(steps);
         self.act(stand());
         self.run(1);
@@ -93,7 +103,13 @@ fn trees_and_rocks_stop_players() {
     for step in 0..6000u32 {
         // Straight on, with a new direction every five seconds.
         let turn = (step / 300 * 9973) as u16;
-        let command = PlayerCommand::Move { right: 0, forward: 127, turn, jump: false, sprint: true };
+        let command = PlayerCommand::Move {
+            right: ff_api::Axis::new(0),
+            forward: ff_api::Axis::new(127),
+            turn,
+            jump: false,
+            sprint: true,
+        };
         w.apply(&Command::Player { player: me, command }).unwrap();
         w.advance();
         let at = w.players().get(me).unwrap().pos;
@@ -128,7 +144,13 @@ fn climb(ground: &dyn Ground, start: Pos, rounds: usize) -> Vec<Pos> {
             for turn in (0..16).map(|i| i * 4096) {
                 for (jump, steps) in [(true, 10), (true, 50), (false, 20)] {
                     let (mut pos, mut motion) = (*from, *motion);
-                    let input = Input { right: 0, forward: 127, turn, jump, sprint: true };
+                    let input = Input {
+                        right: ff_api::Axis::new(0),
+                        forward: ff_api::Axis::new(127),
+                        turn,
+                        jump,
+                        sprint: true,
+                    };
                     (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input, ground, &()));
                     let best = next.entry((pos.x.div_euclid(300), pos.z.div_euclid(300))).or_insert((pos, motion));
                     if pos.y > best.0.y {

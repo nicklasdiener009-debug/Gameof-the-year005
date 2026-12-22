@@ -228,6 +228,7 @@ dependencies = [
  "ff-building",
  "ff-content",
  "ff-factory",
+ "ff-hands",
  "ff-net",
  "ff-players",
  "ff-protocol",
@@ -263,6 +264,15 @@ dependencies = [
 
 [[package]]
 name = "ff-factory"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
+name = "ff-hands"
 version = "0.1.0"
 dependencies = [
  "ff-api",

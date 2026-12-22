@@ -4,7 +4,9 @@ use crate::game::{Game, KEPT_ANSWERS};
 use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_players::Player;
-use ff_protocol::{Answered, Body, MoveInbox, Moving, OwnBody, Placed, ServerMessage, Shape};
+use ff_protocol::{
+    Answered, Body, Delivery, MoveInbox, Moving, Offer, OwnBody, Placed, ServerMessage, Shape, TeamNews,
+};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// How far a team sees its own things, and those of others (starting values).
@@ -49,6 +51,8 @@ pub struct News {
     pub owners: BTreeMap<SiteId, TeamId>,
     /// States of sites somebody asked for in this tick.
     states: BTreeMap<SiteId, Vec<u8>>,
+    /// How the teams of the guests are doing in this tick.
+    teams: BTreeMap<TeamId, TeamNews>,
 }
 
 impl News {
@@ -57,6 +61,11 @@ impl News {
         self.events.clear();
         self.changes.clear();
         self.states.clear();
+        self.teams.clear();
+    }
+
+    fn team(&mut self, game: &Game, team: TeamId) -> &TeamNews {
+        self.teams.entry(team).or_insert_with(|| team_news(game, team))
     }
 
     pub fn state(&mut self, game: &Game, site: SiteId) -> &[u8] {
@@ -84,6 +93,22 @@ pub struct Guest {
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
+    told: Option<TeamNews>,
+}
+
+fn team_news(game: &Game, team: TeamId) -> TeamNews {
+    let (world, content) = (&game.world, game.world.content());
+    let Some(t) = world.progress().team(team) else { return TeamNews::default() };
+    let delivery = t.delivery(content).into_iter().map(|(item, all, missing)| Delivery { item, all, missing });
+    let offers = world.progress().offers(content, team, world.tick()).unwrap_or_default();
+    TeamNews {
+        stage: t.stage(),
+        finished: t.finished(),
+        coins: t.coins(),
+        delivery: delivery.collect(),
+        begun: t.begun(content),
+        offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
+    }
 }
 
 fn has_factory_part(shape: &ff_building::Shape) -> bool {
@@ -114,6 +139,7 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             unlocks: 0,
+            told: None,
         }
     }
 
@@ -182,6 +208,11 @@ impl Guest {
         if let Some(team) = world.progress().team(self.team).filter(|t| t.unlocked().len() != self.unlocks) {
             self.unlocks = team.unlocked().len();
             out.push(ServerMessage::Unlocks { list: team.unlocked().iter().copied().collect() });
+        }
+        let news_of_team = news.team(game, self.team);
+        if self.told.as_ref() != Some(news_of_team) {
+            self.told = Some(news_of_team.clone());
+            out.push(ServerMessage::Team { news: news_of_team.clone() });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

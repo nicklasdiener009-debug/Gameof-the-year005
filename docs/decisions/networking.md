@@ -23,3 +23,7 @@ None of these is a decision of the person.
 **2026-12-22, after a breakdown of the network the server opens it again.** At the same address, once a second. After more than ten in a row it stops with an error instead of running on where nobody can reach it. The log is safe, so the next start goes on from there.
 
 **2026-12-22, a snapshot goes out only as fast as the line takes it.** The next part waits while more than 256 kB wait to be sent. So the largest one, 16 MB, passes through a queue of 8 MB.
+
+**2026-12-22, the engine asks for the factories around a place, and gets one flat picture of one tick.** It is worked out from the mirror at the moment of asking. Belts and machines keep no list for drawing, so what nobody looks at costs nothing. Other way: news about each good, which every engine would have to put together again.
+
+**2026-12-22, looking and clicking is in the client core, not in an engine.** `crates/hands` decides what is pointed at and what a click means. An engine passes the camera and draws the ghost it gets back.
