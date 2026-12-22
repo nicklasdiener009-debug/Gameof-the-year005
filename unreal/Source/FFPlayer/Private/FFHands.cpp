@@ -593,7 +593,8 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		}
 		bGlides = false;
 		Sketch.Colour = Coming;
-		DrawPieces(Sketch, MakeArrayView(Hands.left, Hands.left_count), Place);
+		// The next ones only: drawing hundreds anew in every frame costs too much.
+		DrawPieces(Sketch, MakeArrayView(Hands.left, FMath::Min<size_t>(Hands.left_count, 100)), Place);
 		Sketch.Colour = Going;
 		for (const uint32 Entity : MakeArrayView(Hands.going, Hands.going_count))
 		{

@@ -125,11 +125,11 @@ impl Section {
         })
     }
 
-    /// Without what `stands` still. Lines end at that then. `None` when nothing is left.
-    pub fn without(&self, stands: &dyn Fn(EntityId) -> bool) -> Option<Self> {
-        let left = |was: Option<EntityId>| !was.is_some_and(stands);
+    /// Only these parts and lines, by their numbers. A line ends then at what the other
+    /// parts were, and goes with them when they were nothing. `None` when nothing is left.
+    pub fn only(&self, part: &dyn Fn(usize) -> bool, run: &dyn Fn(usize) -> bool) -> Option<Self> {
         let mut number = BTreeMap::new();
-        for (i, _) in self.parts.iter().enumerate().filter(|(_, p)| left(p.was)) {
+        for i in (0..self.parts.len()).filter(|i| part(*i)) {
             number.insert(i, number.len());
         }
         let end = |e: End| match e {
@@ -139,12 +139,35 @@ impl Section {
             },
             End::Thing(_) => Some(e),
         };
-        let run = |r: &Run| Some(Run { from: end(r.from)?, to: end(r.to)?, ..r.clone() });
+        let cut = |r: &Run| Some(Run { from: end(r.from)?, to: end(r.to)?, ..r.clone() });
         let new = Self {
-            parts: self.parts.iter().filter(|p| left(p.was)).cloned().collect(),
-            runs: self.runs.iter().filter(|r| left(r.was)).filter_map(run).collect(),
+            parts: number.keys().map(|i| self.parts[*i].clone()).collect(),
+            runs: (0..self.runs.len()).filter(|i| run(*i)).filter_map(|i| cut(&self.runs[i])).collect(),
         };
         (!new.is_empty()).then_some(new)
+    }
+
+    /// Both as one. Lines that ended at something which is now a part of it end there.
+    pub fn join(&mut self, other: Self) {
+        let first = self.parts.len();
+        self.parts.extend(other.parts);
+        self.runs.extend(other.runs.into_iter().map(|mut r| {
+            for end in [&mut r.from, &mut r.to] {
+                if let End::Part(n, _) = end {
+                    *n += first;
+                }
+            }
+            r
+        }));
+        let number: BTreeMap<EntityId, usize> =
+            self.parts.iter().enumerate().filter_map(|(i, p)| Some((p.was?, i))).collect();
+        for end in self.runs.iter_mut().flat_map(|r| [&mut r.from, &mut r.to]) {
+            if let End::Thing(port) = *end {
+                if let Some(n) = number.get(&port.entity) {
+                    *end = End::Part(*n, port.port);
+                }
+            }
+        }
     }
 
     /// Whether one of these parts holds this one up.

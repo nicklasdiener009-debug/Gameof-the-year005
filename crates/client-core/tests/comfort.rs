@@ -304,3 +304,162 @@ fn seventy_machines_at_once() {
     me.rest(6);
     assert_eq!((me.all().len(), me.c.left()), (140, Left::default()), "{:?}", me.felt);
 }
+
+impl Hands {
+    fn hold(&mut self, id: &str) {
+        let choice = match self.c.content().find_machine(id) {
+            Some(id) => Choice::Block(BuildKind::Machine { id }),
+            None => self.structure(id),
+        };
+        assert!(self.c.hold(Some(choice)));
+        self.frame(0);
+    }
+
+    fn look_at(&mut self, east: f64, north: f64) {
+        let feet = self.c.me().feet;
+        self.at = [feet[0] + east, feet[2] + north];
+        self.frame(0);
+    }
+
+    fn undo(&mut self, seconds: u32) {
+        self.press(key::UNDO);
+        self.rest(seconds);
+    }
+
+    fn count(&self, machines: bool) -> usize {
+        let machine = |s: &Shape| matches!(s, Shape::Block { kind: BuildKind::Machine { .. }, .. });
+        self.all().iter().filter(|(_, s)| machine(s) == machines).count()
+    }
+}
+
+/// The last click goes back first, also when an older one still waits.
+#[test]
+fn steps_go_back_in_the_order_of_the_clicks() {
+    let mut me = Hands::new();
+    me.hold("plank_floor");
+    me.look_at(0.0, 4000.0);
+    me.pull(0.0, 28_000.0, 0);
+    me.rest(1);
+    let floors = me.count(false);
+    assert!((4..8).contains(&floors) && !me.c.left().parts.is_empty());
+    me.hold("chest");
+    me.look_at(8000.0, 0.0);
+    me.press(key::PLACE);
+    me.rest(1);
+    assert_eq!((me.count(true), me.count(false)), (1, floors));
+    me.undo(1);
+    assert_eq!((me.count(true), me.count(false)), (0, floors));
+    me.undo(1);
+    assert_eq!(me.all().len(), 0);
+    assert!(!me.c.undo(false));
+}
+
+/// Two that end in the same moment keep their order.
+#[test]
+fn what_is_given_up_together_goes_back_one_by_one() {
+    let mut me = Hands::new();
+    me.hold("plank_floor");
+    for east in [-8000.0, 8000.0] {
+        me.look_at(east, 4000.0);
+        me.pull(0.0, 28_000.0, 0);
+        me.rest(1);
+    }
+    me.c.hold(None);
+    me.press(key::BACK);
+    me.rest(1);
+    assert_eq!(me.c.left(), Left::default());
+    me.undo(2);
+    let feet = me.c.me().pos;
+    let all = me.all();
+    let west = |s: &Shape| matches!(s, Shape::Block { pos, .. } if pos.x < feet.x);
+    assert!(!all.is_empty() && all.iter().all(|(_, s)| west(s)), "{all:?}");
+}
+
+/// However fast the key is pressed, nothing is left over.
+#[test]
+fn a_hasty_second_step_back_cuts_nothing_off() {
+    for wait in [0, 1, 5, 20, 38, 40, 41, 43, 46, 60, 90] {
+        let mut me = Hands::new();
+        me.hold("chest");
+        me.look_at(0.0, -6000.0);
+        me.press(key::PLACE);
+        me.rest(1);
+        me.look_at(-14_000.0, 3000.0);
+        me.pull(27_000.0, 18_000.0, 0);
+        me.rest(3);
+        assert_eq!(me.all().len(), 71);
+        me.press(key::UNDO);
+        (0..wait).for_each(|_| _ = me.frame(0));
+        me.press(key::UNDO);
+        me.rest(6);
+        assert_eq!(me.all().len(), 0, "after {wait} frames");
+    }
+}
+
+/// The upper wall can't come back before the lower one, and so it comes back with it.
+#[test]
+fn what_stood_on_something_comes_back_with_it() {
+    let mut me = Hands::new();
+    let feet = me.c.me().pos;
+    let Choice::Block(kind) = me.structure("timber_wall") else { panic!() };
+    for up in [0, 4000] {
+        let pos = Pos::new(feet.x, feet.y + up, feet.z + 5000);
+        me.act(PlayerCommand::Place { kind: kind.clone(), pos, turn: QuarterTurn::default() });
+    }
+    let before = me.picture();
+    for (entity, _) in me.all() {
+        me.c.hold(Some(Choice::Remove));
+        let around = me.c.building().solid(entity).unwrap();
+        let up = f64::from(around.low.y) + 2000.0;
+        let look = [f64::from(feet.x), up, f64::from(feet.z)];
+        let mut frame = |held, pressed| {
+            me.c.update(FRAME);
+            me.c.handle(look, [0.0, 0.0, 1.0], Some(Fingers { held, pressed, raise: 0 }), 1.0 / 60.0);
+        };
+        frame(0, 0);
+        (0..60).for_each(|_| frame(key::PLACE, 0));
+        me.c.hold(None);
+        me.rest(1);
+        assert!(me.c.building().get(entity).is_none());
+    }
+    me.felt.clear();
+    me.undo(1);
+    assert_eq!(me.all().len(), 0);
+    assert!(me.felt.iter().any(|f| matches!(f, Felt::Refuses(Some(_)))), "it says so: {:?}", me.felt);
+    me.undo(1);
+    assert_eq!(me.picture(), before);
+}
+
+/// The near ones go at once, the far ones when the player comes.
+#[test]
+fn a_large_area_goes_though_not_all_of_it_is_near() {
+    let mut me = Hands::new();
+    me.hold("plank_floor");
+    me.look_at(0.0, 4000.0);
+    me.pull(0.0, 28_000.0, 0);
+    let forward = |n| PlayerCommand::Move {
+        right: ff_api::Axis::new(0),
+        forward: ff_api::Axis::new(n),
+        turn: 0,
+        jump: false,
+        sprint: false,
+    };
+    me.c.send(forward(127));
+    me.rest(9);
+    me.c.send(forward(0));
+    assert_eq!(me.all().len(), 8);
+    me.press(key::COPY);
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 4000.0, 0.0];
+    let ends = me.all().iter().fold((i32::MAX, i32::MIN), |(low, high), (_, s)| match s {
+        Shape::Block { pos, .. } => (low.min(pos.z), high.max(pos.z)),
+        Shape::Line { .. } => (low, high),
+    });
+    me.at[1] = f64::from(ends.0) - 1000.0;
+    me.pull(8000.0, f64::from(ends.1 - ends.0) + 2000.0, key::MANY);
+    me.press(key::REMOVE);
+    (0..60).for_each(|_| _ = me.frame(key::PLACE));
+    me.rest(1);
+    let stands = me.all().len();
+    assert!(stands > 0 && stands < 8 && me.c.left().going.len() == stands, "{stands} {:?}", me.felt);
+}

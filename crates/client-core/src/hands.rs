@@ -168,6 +168,9 @@ impl Client {
             shown.felt.push(Felt::Ticks);
         }
         self.work(0.0);
+        if let Some(why) = self.view.hands.work.said.take() {
+            shown.felt.push(Felt::Refuses(Some(why)));
+        }
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
@@ -209,7 +212,9 @@ impl Client {
     /// Goes on with what is still to do. By itself, once a frame.
     pub(crate) fn work(&mut self, seconds: f64) {
         let mut work = std::mem::take(&mut self.view.hands.work);
+        let before = self.view.notes.len();
         work.go_on(&mut self.view, seconds, &mut self.source);
+        self.view.notes.iter().skip(before).for_each(|note| work.hear(note));
         self.view.hands.work = work;
     }
 
@@ -273,6 +278,13 @@ fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
 }
 
 fn planned(view: &View, p: &Proposal) -> Planned {
+    if let (Ghost::Mark { .. }, true) = (&p.ghost, p.commands.len() > 1) {
+        // One that can go is enough: the far ones wait, and what isn't ours stays.
+        let mut answers = p.commands.iter().map(|c| view.can(c).map(|_| ()));
+        let first = answers.next().unwrap_or(Ok(()));
+        let allowed = first.or_else(|why| answers.any(|a| a.is_ok()).then_some(()).ok_or(why));
+        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost: vec![] };
+    }
     if let Ghost::Section { section, .. } = &p.ghost {
         let (allowed, cost) = view.ask_section(section);
         return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };

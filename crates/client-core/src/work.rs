@@ -27,6 +27,10 @@ const BLOCKED: f64 = 10.0;
 const TRIES: u8 = 4;
 /// What was built shows with the answer or a moment later.
 const SHOWS_WITHIN: f64 = 5.0;
+/// Where nothing has happened for so long, nothing will by itself.
+const STUCK: f64 = 1.0;
+/// A team sees its own things at least this far. The server shows them up to 300 m.
+const SURELY_SEEN_MM: u64 = 250_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum How {
@@ -74,17 +78,24 @@ struct Task {
 /// One click, or one step back.
 struct Job {
     how: How,
+    /// Counts the clicks. A step back keeps the number of what it takes back.
+    number: u64,
     /// What is built, or what was there before it is taken away.
     section: Section,
     tasks: Vec<Task>,
     /// Asks for nothing more.
     stops: bool,
+    /// Seconds since something last happened in it.
+    still: f64,
+    /// Something new was built meanwhile, so nobody can do this again.
+    late: bool,
 }
 
-/// Something done, as it is taken back.
-enum Step {
-    Built(BTreeSet<EntityId>),
-    Took(Section),
+/// Something done. The parts and lines carry the names that they have, or had.
+struct Step {
+    number: u64,
+    built: bool,
+    section: Section,
 }
 
 /// What the work needs from the game besides what is in view.
@@ -103,6 +114,9 @@ pub struct Work {
     /// Steps back (or on again, when true) that wait for the one before them.
     wanted: Vec<bool>,
     allowance: f64,
+    clicks: u64,
+    /// Why a step back did nothing, or not all of it.
+    pub said: Option<Refusal>,
 }
 
 /// What is still to come.
@@ -124,59 +138,116 @@ impl Work {
 
     /// Builds all of this, the lowest and nearest first.
     pub fn build(&mut self, view: &View, section: &Section) {
-        self.future.clear();
-        self.start_building(view, section.clone(), How::New);
+        let number = self.click();
+        self.start_building(view, section.clone(), How::New, number);
     }
 
-    fn start_building(&mut self, view: &View, section: Section, how: How) {
+    fn click(&mut self) -> u64 {
+        self.future.clear();
+        self.jobs.iter_mut().for_each(|j| j.late = true);
+        self.clicks += 1;
+        self.clicks
+    }
+
+    fn start(&mut self, how: How, number: u64, section: Section, tasks: Vec<Task>) {
+        self.jobs.push(Job { how, number, section, tasks, stops: false, still: 0.0, late: false });
+    }
+
+    fn start_building(&mut self, view: &View, section: Section, how: How, number: u64) {
         let me = view.walker.pos;
         let mut parts: Vec<usize> = (0..section.parts.len()).collect();
         parts.sort_by_key(|i| (section.parts[*i].pos.y, section.parts[*i].pos.distance(me), *i));
         let recipes = parts.iter().copied().filter(|i| section.parts[*i].recipe.is_some()).map(Do::Recipe);
         let runs = (0..section.runs.len()).map(Do::Run);
         let tasks = parts.iter().copied().map(Do::Part).chain(recipes).chain(runs).map(Task::new).collect();
-        self.jobs.push(Job { how, section, tasks, stops: false });
+        self.start(how, number, section, tasks);
     }
 
-    /// Takes all of these away, and the lines that hang on them.
+    /// Takes all of these away that are ours, and the lines that hang on them.
     pub fn take(&mut self, view: &View, game: &dyn Game, entities: &[EntityId]) {
-        self.future.clear();
-        self.start_taking(view, game, entities, How::New);
+        let number = self.click();
+        self.start_taking(view, game, entities, How::New, number);
     }
 
-    fn start_taking(&mut self, view: &View, game: &dyn Game, entities: &[EntityId], how: How) {
-        let all: BTreeSet<EntityId> = entities.iter().flat_map(|e| view.building.removal(*e)).collect();
+    fn start_taking(&mut self, view: &View, game: &dyn Game, entities: &[EntityId], how: How, number: u64) {
+        let ours = |e: &EntityId| view.building.get(*e).is_some_and(|b| b.team == view.team);
+        let mut order: Vec<EntityId> = entities.iter().copied().filter(ours).collect();
+        let all: BTreeSet<EntityId> = order.iter().flat_map(|e| view.building.removal(*e)).collect();
         let recipe = |e| game.recipe(view, e);
-        let section = Section::of(&view.hands.scene, &all, &recipe).unwrap_or_default();
+        let Some(section) = Section::of(&view.hands.scene, &all, &recipe) else { return };
         // Lines first: they would go with their machine, and then be missing. What stands
         // on something else goes before it.
-        let mut order: Vec<EntityId> = entities.iter().copied().filter(|e| view.building.get(*e).is_some()).collect();
         let height = |e: &EntityId| match view.hands.scene.get(*e).map(|t| &t.what) {
             Some(What::Block { pos, .. }) => pos.y,
             _ => i32::MAX,
         };
         order.sort_by_key(|e| std::cmp::Reverse(height(e)));
         let tasks = order.into_iter().map(|e| Task::new(Do::Take(e))).collect();
-        self.jobs.push(Job { how, section, tasks, stops: false });
+        self.start(how, number, section, tasks);
     }
 
     /// Takes the last step back, or does it again. False when there is none.
     pub fn back(&mut self, again: bool) -> bool {
-        // What is still being built is the last step: it ends here, and then goes back.
-        let how = if again { How::Undo } else { How::New };
-        let open = self.jobs.iter_mut().rev().find(|j| !j.stops && (!again && j.how != How::Undo || j.how == how));
-        let found = open.map(|j| j.stops = true).is_some();
         // One that can't go on must not hold up the next one.
-        for job in self.jobs.iter_mut().filter(|j| j.how != How::New && j.waits()) {
+        for job in self.jobs.iter_mut().filter(|j| j.how != How::New && j.still > STUCK) {
             job.stops = true;
         }
-        let steps = if again { &self.future } else { &self.past };
+        let open = |new: bool| self.jobs.iter().filter(|j| (j.how == How::New) == new).count();
+        let steps = if again { self.future.len() } else { self.past.len() + open(true) };
         let waiting = self.wanted.iter().filter(|w| **w == again).count();
-        let any = found || !self.jobs.is_empty() || steps.len() > waiting;
+        let any = steps + open(false) > waiting;
         if any && self.wanted.len() < STEPS {
             self.wanted.push(again);
         }
         any
+    }
+
+    /// Begins the next step back that is wanted, when the one before it is over.
+    fn go_back(&mut self, view: &View, game: &dyn Game) {
+        let Some(again) = self.wanted.first().copied() else { return };
+        if self.jobs.iter().any(|j| j.stops || j.how != How::New) {
+            return;
+        }
+        if !again {
+            // What is still being built may be the last step: it ends here, and then goes back.
+            let last = self.past.last().map_or(0, |s| s.number);
+            let open = self.jobs.iter_mut().filter(|j| j.number > last).max_by_key(|j| j.number);
+            if let Some(job) = open {
+                job.stops = true;
+                return;
+            }
+        }
+        self.wanted.remove(0);
+        let how = if again { How::Redo } else { How::Undo };
+        let Some(step) = (if again { self.future.pop() } else { self.past.pop() }) else { return };
+        if !step.built {
+            return self.start_building(view, step.section, how, step.number);
+        }
+        // Only what is still the same, whoever has built there since. What is out of sight
+        // may still stand.
+        let s = &step.section;
+        let far = |p: Pos| !p.within(view.walker.pos, SURELY_SEEN_MM);
+        let away = |e: Option<EntityId>, at: Option<&Pos>| {
+            e.is_some_and(|e| view.building.get(e).is_none()) && at.is_some_and(|p| far(*p))
+        };
+        let part_away = |i: usize| away(s.parts[i].was, Some(&s.parts[i].pos));
+        let run_away = |i: usize| away(s.runs[i].was, s.runs[i].points.first());
+        if let Some(rest) = s.only(&part_away, &run_away) {
+            self.said = Some(Refusal::TooFar {});
+            keep(if again { &mut self.future } else { &mut self.past }, again, Step { section: rest, ..step });
+        }
+        let is = |e: EntityId| view.hands.scene.get(e).map(|t| &t.what);
+        let parts = s.parts.iter().filter_map(|p| {
+            let same = |w: &What| matches!(w, What::Block { kind, pos, turn } if (kind, pos, turn) == (&p.kind, &p.pos, &p.turn));
+            p.was.filter(|e| is(*e).is_some_and(same))
+        });
+        let runs = s.runs.iter().filter_map(|r| {
+            let same =
+                |w: &What| matches!(w, What::Line { kind, points, .. } if (kind, points) == (&r.kind, &r.points));
+            r.was.filter(|e| is(*e).is_some_and(same))
+        });
+        let entities: Vec<EntityId> = parts.chain(runs).collect();
+        self.start_taking(view, game, &entities, how, step.number);
     }
 
     /// Leaves everything as it is now. False when there was nothing left to do.
@@ -229,42 +300,73 @@ impl Work {
         for i in (0..self.jobs.len()).rev() {
             if self.jobs[i].tasks.iter().all(|t| t.state.over()) {
                 let job = self.jobs.remove(i);
-                self.finish(view, job);
+                self.finish(job);
             }
         }
-        let busy = self.jobs.iter().any(|j| j.stops || j.how != How::New);
-        if !busy && !self.wanted.is_empty() {
-            let again = self.wanted.remove(0);
-            let step = if again { self.future.pop() } else { self.past.pop() };
-            let how = if again { How::Redo } else { How::Undo };
-            match step {
-                Some(Step::Built(entities)) => {
-                    self.start_taking(view, game, &entities.into_iter().collect::<Vec<_>>(), how);
-                }
-                Some(Step::Took(section)) => self.start_building(view, section, how),
-                None => {}
-            }
-        }
+        self.go_back(view, game);
     }
 
-    fn finish(&mut self, view: &View, job: Job) {
-        let takes = job.tasks.iter().any(|t| matches!(t.what, Do::Take(_)));
-        let step = if takes {
-            let stands = |e: EntityId| view.building.get(e).is_some();
-            let Some(gone) = job.section.without(&stands) else { return };
-            Step::Took(gone)
+    /// Remembers what was done, and what is still open of a step back.
+    fn finish(&mut self, job: Job) {
+        let Job { how, number, mut section, tasks, stops, late, .. } = job;
+        let takes = tasks.iter().any(|t| matches!(t.what, Do::Take(_)));
+        let (mut parts, mut runs) = (BTreeSet::new(), BTreeSet::new());
+        if takes {
+            let gone: BTreeSet<EntityId> = tasks.iter().filter_map(Task::entity).collect();
+            let went = |e: Option<EntityId>| e.is_some_and(|e| gone.contains(&e));
+            parts.extend((0..section.parts.len()).filter(|i| went(section.parts[*i].was)));
+            // A line goes with what it hangs on.
+            let end = |e: End| match e {
+                End::Part(n, _) => parts.contains(&n),
+                End::Thing(port) => gone.contains(&port.entity),
+            };
+            let run = |i: &usize| {
+                let r = &section.runs[*i];
+                went(r.was) || end(r.from) || end(r.to)
+            };
+            runs.extend((0..section.runs.len()).filter(run));
         } else {
-            let made = job.tasks.iter().filter(|t| !matches!(t.what, Do::Recipe(_)));
-            let made: BTreeSet<EntityId> = made.filter_map(|t| t.entity()).collect();
-            if made.is_empty() {
-                return;
+            for task in &tasks {
+                match (task.what, task.entity()) {
+                    (Do::Part(i), Some(e)) => {
+                        section.parts[i].was = Some(e);
+                        parts.insert(i);
+                    }
+                    (Do::Run(i), Some(e)) => {
+                        section.runs[i].was = Some(e);
+                        runs.insert(i);
+                    }
+                    _ => {}
+                }
             }
-            Step::Built(made)
+        }
+        let done = section.only(&|i| parts.contains(&i), &|i| runs.contains(&i));
+        // What a teammate has taken away meanwhile, for example, is nobody's step any more.
+        let never = |t: &&Task| {
+            use Refusal::{NotPossibleHere, TooSteep};
+            let later = |why: &Refusal| passes(why) || !takes && matches!(why, NotPossibleHere {} | TooSteep {});
+            t.state == State::Failed && t.why.as_ref().is_some_and(|why| !later(why))
         };
-        let steps = if job.how == How::Undo { &mut self.future } else { &mut self.past };
-        steps.push(step);
-        if steps.len() > STEPS {
-            steps.remove(0);
+        let lost: Vec<Do> = tasks.iter().filter(never).map(|t| t.what).collect();
+        let taken = |was: Option<EntityId>| was.is_some_and(|e| lost.contains(&Do::Take(e)));
+        let part = |i: usize| !parts.contains(&i) && !lost.contains(&Do::Part(i)) && !taken(section.parts[i].was);
+        let run = |i: usize| !runs.contains(&i) && !lost.contains(&Do::Run(i)) && !taken(section.runs[i].was);
+        let rest = section.only(&part, &run);
+        let any = done.is_some();
+        if let Some(section) = done.filter(|_| how != How::Undo || !late) {
+            let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
+            keep(steps, how == How::Undo, Step { number, built: !takes, section });
+        }
+        let Some(rest) = rest.filter(|_| how == How::Undo || how == How::Redo && !late) else { return };
+        let why = tasks.iter().filter(|t| t.state == State::Failed).find_map(|t| t.why.clone());
+        let can_wait = !stops && why.as_ref().is_some_and(passes);
+        self.said = why.or(self.said.take());
+        let steps = if how == How::Undo { &mut self.past } else { &mut self.future };
+        match steps.last_mut() {
+            // What stood on something that was taken away before it comes back together with that.
+            Some(older) if !takes && !older.built => older.section.join(rest),
+            _ if any || can_wait => keep(steps, how == How::Redo, Step { number, built: takes, section: rest }),
+            _ => {}
         }
     }
 
@@ -287,14 +389,7 @@ impl Work {
             }
         };
         for step in self.past.iter_mut().chain(&mut self.future) {
-            match step {
-                Step::Built(entities) => {
-                    if entities.remove(&old) {
-                        entities.insert(new);
-                    }
-                }
-                Step::Took(section) => in_section(section),
-            }
+            in_section(&mut step.section);
         }
         for job in &mut self.jobs {
             in_section(&mut job.section);
@@ -323,6 +418,15 @@ impl Work {
         }
         left.why = reasons.into_iter().max_by_key(|(_, n)| *n).map(|(why, _)| why.clone());
         left
+    }
+}
+
+/// The latest step comes last, or the earliest one when `again`.
+fn keep(steps: &mut Vec<Step>, again: bool, new: Step) {
+    let at = steps.partition_point(|s| if again { s.number >= new.number } else { s.number <= new.number });
+    steps.insert(at, new);
+    if steps.len() > STEPS {
+        steps.remove(0);
     }
 }
 
@@ -411,11 +515,6 @@ fn passes(why: &Refusal) -> bool {
 }
 
 impl Job {
-    /// Nothing is under way, but it isn't finished.
-    fn waits(&self) -> bool {
-        self.tasks.iter().all(|t| t.state.over() || matches!(t.state, State::Waits(_)))
-    }
-
     fn price(&self, view: &View, what: Do) -> Amounts {
         match what {
             Do::Part(i) => view.block_price(&self.section.parts[i].kind).unwrap_or_default(),
@@ -433,6 +532,8 @@ impl Job {
         owed: &mut BTreeMap<ff_content::ItemId, u32>,
         game: &mut dyn Game,
     ) {
+        let under_way = self.tasks.iter().any(|t| matches!(t.state, State::Asked(_) | State::Shows { .. }));
+        self.still = if under_way { 0.0 } else { self.still + seconds };
         for i in 0..self.tasks.len() {
             let State::Waits(left) = self.tasks[i].state else { continue };
             if self.stops {
@@ -444,6 +545,8 @@ impl Job {
                 continue;
             }
             if *allowance < 1.0 || *open >= OPEN {
+                // It is only somebody else's turn.
+                self.still = 0.0;
                 break;
             }
             let what = self.tasks[i].what;
@@ -477,6 +580,7 @@ impl Job {
             price.iter().for_each(|(item, n)| *owed.entry(*item).or_insert(0) += n);
             *allowance -= 1.0;
             *open += 1;
+            self.still = 0.0;
             self.tasks[i].why = None;
             self.tasks[i].state = State::Asked(game.send(view, command));
         }

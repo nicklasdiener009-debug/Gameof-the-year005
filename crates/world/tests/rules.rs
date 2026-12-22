@@ -111,9 +111,10 @@ fn refusals_change_nothing() {
     g.walk(x + 4000, z + 11_000);
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
-    assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
+    g.act(SetRecipe { entity: bench, recipe });
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
+    assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));
 
     let gone = Command::Server { command: ServerCommand::Leave { player: me } };

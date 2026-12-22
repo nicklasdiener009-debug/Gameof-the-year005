@@ -1,6 +1,6 @@
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
-use crate::section::Section;
+use crate::section::{Section, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
@@ -15,6 +15,8 @@ const FINE: i32 = 100;
 const CATCH: f64 = 1200.0;
 /// A line without a port at hand runs this high above what is pointed at.
 const LINE_HEIGHT: i32 = 1000;
+/// Moving less than this with the button down is no pull.
+const CLICK: u32 = 500;
 /// How many pieces a row holds to each side, and how many things are picked one by one.
 pub const ROW: i32 = 10;
 pub const MANY: usize = 50;
@@ -233,7 +235,8 @@ impl Tool {
     pub fn pick_all(&mut self, entities: &[EntityId]) {
         self.corner = None;
         let have: BTreeSet<EntityId> = self.picked.iter().copied().collect();
-        self.picked.extend(entities.iter().filter(|e| !have.contains(e)));
+        let left = MOST_PIECES.saturating_sub(self.picked.len());
+        self.picked.extend(entities.iter().filter(|e| !have.contains(e)).take(left));
     }
 
     pub fn picked(&self) -> usize {
@@ -312,7 +315,9 @@ impl Tool {
         let other = self.corner.and_then(|c| look.hit.map(|h| h.point).or_else(|| meets(look, c, up)));
         let area = self.corner.zip(other).map(|(a, b)| [mm(a), mm(b)]);
         let mut found: BTreeSet<EntityId> = self.picked.iter().copied().collect();
-        found.extend(look.hit.and_then(|h| h.entity));
+        // A click means what is looked at, a pull only what lies inside.
+        let click = area.is_none_or(|[a, b]| a.x.abs_diff(b.x).max(a.z.abs_diff(b.z)) < CLICK);
+        found.extend(look.hit.and_then(|h| h.entity).filter(|_| click));
         if let Some([a, b]) = area {
             let low = Pos::new(a.x.min(b.x), i32::MIN, a.z.min(b.z));
             let high = Pos::new(a.x.max(b.x), i32::MAX, a.z.max(b.z));
@@ -415,7 +420,8 @@ impl Tool {
             Some(Form::Slab) => vec![x, back(x), z, back(z)],
             Some(Form::Wall) => vec![along, back(along), up],
             Some(Form::Stairs) => vec![turned(0, size.y, size.z), turned(0, -size.y, -size.z), x, back(x)],
-            _ => vec![up],
+            _ if matches!(kind, BuildKind::Structure { .. }) => vec![up],
+            _ => vec![x, back(x), z, back(z)],
         };
         let place = |way: Pos, n: i32| first.plus(Pos::new(way.x * n, way.y * n, way.z * n));
         // The point that was looked at goes along to every piece: how far beside the look?
