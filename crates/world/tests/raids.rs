@@ -176,6 +176,8 @@ fn walls_stay_as_they_are_during_a_raid() {
     assert_eq!(g.try_place("timber_wall", x, z - 6000, 0), Err(Refusal::Busy {}));
     assert_eq!(g.attempt(PlayerCommand::Remove { entity: wall }), Err(Refusal::Busy {}));
     let chest = g.place("chest", x + 5000, z, 0);
+    let both = PlayerCommand::RemoveMany { entities: Marked::new(&[chest, wall]).unwrap() };
+    assert_eq!(g.attempt(both), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: chest }); // the factory goes on
     server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: false }).unwrap();
     g.place("timber_wall", x, z - 6000, 0);
@@ -213,6 +215,8 @@ fn key_parts_stay_where_they_are_after_signing_up() {
     for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
         assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
     }
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[plain, whole]).unwrap() };
+    assert_eq!(g.attempt(all), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: plain }); // there is no part in it, nor a place for one
     g.act(PlayerCommand::CancelSignUp {});
     g.act(put(better));
@@ -868,4 +872,35 @@ mod here {
         assert!(has_part(&g, bench));
         g.assert_balanced();
     }
+}
+
+#[test]
+fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
+    let (mut g, [ada, bea, _]) = teams();
+    let chest = {
+        let c = g.w.content().clone();
+        let BuildKind::Machine { id } = kind(&c, "chest") else { panic!("a chest is a machine") };
+        for (item, n) in &c.machine(id).unwrap().build_cost {
+            while g.has(&c.item(*item).unwrap().id) < *n {
+                g.conjure(&[&c.item(*item).unwrap().id]);
+            }
+        }
+        let (x, z) = (g.pos().x, g.pos().z);
+        g.place("chest", x, z - 4500, 0)
+    };
+    // No begun stacks in the bag, or they would take some of it back.
+    g.conjure(&["nail"]);
+    let bag: Vec<Stack> = g.w.players().get(g.me).unwrap().bag.slots().iter().flatten().copied().collect();
+    for Stack { item, amount } in bag {
+        g.act(PlayerCommand::Put { entity: chest, item, amount });
+    }
+    while g.w.players().get(g.me).unwrap().bag.slots().iter().any(Option::is_none) {
+        g.conjure(&["cut_stone"]);
+    }
+    hour_ahead(&mut g);
+    [ada, bea].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[chest]).unwrap() };
+    assert_eq!(g.try_as(ada, all), Err(Refusal::Busy {}));
+    assert!(g.w.parcels().is_empty());
+    g.assert_balanced();
 }

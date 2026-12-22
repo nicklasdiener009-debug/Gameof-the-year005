@@ -34,7 +34,7 @@ impl Yard {
         let kind = book().find_kind(kind).unwrap();
         self.ear.machine(
             key,
-            Some(Machine { kind, at, phase: phase * 8.0 / TURNS as f32, rate: 0.5 / TURNS as f32, state }),
+            Some(Machine { kind, at, phase: phase * 8.0 / TURNS as f32, rate: 0.5 / TURNS as f32, state, level: 0 }),
         );
     }
 
@@ -419,6 +419,8 @@ fn every_land_has_its_own_voice() {
         .chain(regions.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()))
         // The expedition places come after the regions.
         .chain(["abbey", "salt_mine", "kings_road"])
+        // And after those, single places inside them.
+        .chain(["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"])
         .collect();
     assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
     let mut seen = BTreeSet::new();
@@ -486,4 +488,219 @@ fn music_keeps_out_of_the_way() {
     assert!(level(false, false) < -100.0);
     assert!((-45.0..-25.0).contains(&level(true, false)), "{}", level(true, false));
     assert!(level(true, true) < level(true, false) - 20.0, "{}", level(true, true));
+}
+
+/// Each rare world event is announced from far away and has a bed while it lasts.
+#[test]
+fn rare_events_are_heard() {
+    let book = book();
+    for event in ["fair", "plague", "siege"] {
+        let (call, bed) = (format!("event_{event}"), format!("event_{event}_bed"));
+        for (name, reach, lowest) in [(&call, 600.0, -35.0), (&bed, 200.0, -48.0)] {
+            let sound = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
+            assert!(sound.reach >= reach, "{name}");
+            let loud = band(&sound.takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            assert!((lowest..-18.0).contains(&loud), "{name}: {loud} dB");
+        }
+        let mut y = Yard::new();
+        y.ear.happen(book.find(&call).unwrap(), Some([300.0, 1.7, 0.0]), 1.0);
+        y.seconds(6.0);
+        assert!(y.all.iter().any(|x| x.abs() > 1e-4), "{call} is not heard at 300 m");
+    }
+}
+
+/// Each fighting style: what the attacker does, the warning before impact, the hit, the block and the miss.
+#[test]
+fn every_fighting_style_can_be_heard() {
+    let styles: [&[&str]; 5] = [
+        &["fists_swing", "fists_warn", "hit_fist", "fists_block", "fists_miss"],
+        &["bow_draw", "bow_loose", "arrow_flies", "hit_arrow", "arrow_on_shield", "arrow_miss"],
+        &["crossbow_span", "crossbow_loose"],
+        &[
+            "alchemy_throw",
+            "alchemy_fuse",
+            "hit_flask",
+            "alchemy_blocked",
+            "alchemy_miss",
+            "snare_set",
+            "snare_creak",
+            "hit_snare",
+        ],
+        &["sorcery_cast", "sorcery_warn", "hit_spell", "sorcery_broken", "sorcery_miss"],
+    ];
+    let book = book();
+    for name in styles.into_iter().flatten() {
+        let s = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
+        assert!(s.reach > 0.0 && s.takes.len() >= 3, "{name}");
+        for t in &s.takes {
+            assert!(t.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{name}");
+            // Audible on small speakers: its loudest moment in their range.
+            let loudest = band(t, 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            assert!(loudest > -40.0, "{name}: {loudest} dB");
+        }
+        for (n, a) in s.takes.iter().enumerate() {
+            assert!(s.takes[n + 1..].iter().all(|b| a != b), "{name} repeats itself");
+        }
+    }
+}
+
+/// Faster is busier and a little higher; a higher level is lower, more even, and iron instead of wood.
+#[test]
+fn speed_and_level_are_heard() {
+    let strikes = |speed: f32, level: u8| {
+        let mut y = Yard::new();
+        let kind = book().find_kind("joiner_bench").unwrap();
+        let rate = speed * 0.5 / TURNS as f32;
+        let m = Machine { kind, at: [0.0, 1.0, 4.0], phase: 0.0, rate, state: State::Running, level };
+        y.ear.machine(1, Some(m));
+        let mut all = vec![];
+        for f in 0..1200u32 {
+            y.ear.look(f64::from(f) / FPS, u64::from(f) * TICK as u64);
+            all.append(&mut y.ear.strikes);
+        }
+        all
+    };
+    let knock = |all: &[Strike], name: &str| {
+        let sound = book().find(name).unwrap();
+        let of: Vec<&Strike> = all.iter().filter(|s| s.sound == sound).collect();
+        let pitch = middle(of.iter().map(|s| s.pitch).chain([0.0]).collect());
+        (of.len(), pitch)
+    };
+    let (plain, fast, high) = (strikes(1.0, 0), strikes(2.5, 0), strikes(1.0, 3));
+    assert!(fast.len() > plain.len() * 2);
+    let up = knock(&fast, "knock").1 / knock(&plain, "knock").1;
+    assert!((1.04..1.12).contains(&up), "{up}");
+    assert_eq!((knock(&plain, "iron_knock").0, knock(&high, "knock").0), (0, 0));
+    assert_eq!(knock(&high, "iron_knock").0, knock(&plain, "knock").0);
+    let down = knock(&high, "iron_knock").1 / knock(&plain, "knock").1;
+    assert!((0.89..0.96).contains(&down), "{down}");
+}
+
+/// A whole factory that is fast and upgraded is no louder than a new one.
+#[test]
+fn an_upgraded_factory_is_no_louder() {
+    let loud = |speed: f32, level: u8| {
+        let mut y = Yard::new();
+        for n in 0..200u64 {
+            let kind = book().find_kind(["hearth", "mill", "joiner_bench", "cooperage"][n as usize % 4]).unwrap();
+            let at = [(n % 15) as f32 * 8.0 - 56.0, 1.5, (n / 15) as f32 * 8.0 - 50.0];
+            let (phase, rate) = (n as f32 * 0.618 % 1.0, speed * 0.5 / TURNS as f32);
+            y.ear.machine(n, Some(Machine { kind, at, phase, rate, state: State::Running, level }));
+        }
+        y.seconds(12.0);
+        let x = y.mono();
+        let x = &x[4 * RATE..];
+        (loudness(x), middle(band(x, 2000.0, 6000.0)) - loudness(x))
+    };
+    let plain = loud(1.0, 0).0;
+    for (speed, level) in [(2.5, 0), (1.0, 4), (3.0, 4)] {
+        let (all, sharp) = loud(speed, level);
+        assert!(all < plain + 1.5, "{speed} {level}: {all} dB against {plain} dB");
+        assert!(sharp < -12.0, "{speed} {level}: {sharp} dB");
+    }
+}
+
+/// Loudness of all takes in six bands against the whole, and how long they sound.
+fn shape(name: &str) -> [f32; 7] {
+    let book = book();
+    let takes = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))].takes;
+    let power = |x: &[f32], low, high| band(x, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
+    let edges = [60.0, 250.0, 700.0, 1500.0, 3000.0, 6000.0, 12_000.0];
+    let mut out = [0.0; 7];
+    for t in takes {
+        let whole = power(t, 60.0, 12_000.0);
+        for (n, e) in edges.windows(2).enumerate() {
+            out[n] += (10.0 * (power(t, e[0], e[1]) / whole).log10()).max(-24.0);
+        }
+        // Tens of milliseconds that are within 20 dB of the loudest.
+        let parts: Vec<f32> = t.chunks(RATE / 100).map(|p| p.iter().map(|x| x * x).sum()).collect();
+        let loudest = parts.iter().copied().fold(0.0, f32::max);
+        out[6] += parts.iter().filter(|p| **p > loudest * 0.01).count() as f32;
+    }
+    out.map(|x| x / takes.len() as f32)
+}
+
+/// No two grounds sound alike: in one band at least 4 dB apart, or clearly shorter or longer.
+#[test]
+fn every_ground_has_its_own_step() {
+    let mut names: Vec<String> = book().grounds.iter().map(|g| format!("step_{}", g.0)).collect();
+    names.sort();
+    names.dedup();
+    let shapes: Vec<[f32; 7]> = names.iter().map(|n| shape(n)).collect();
+    let mut alike = vec![];
+    for a in 0..names.len() {
+        assert!(book().sounds[book().find(&names[a]).unwrap()].takes.len() >= 6, "{}", names[a]);
+        for b in a + 1..names.len() {
+            let apart = (0..6).map(|n| (shapes[a][n] - shapes[b][n]).abs()).fold(0.0, f32::max);
+            if apart < 4.0 && (shapes[a][6] - shapes[b][6]).abs() < 8.0 {
+                alike.push(format!("{} {} {apart:.1}", names[a], names[b]));
+            }
+        }
+    }
+    let table: Vec<String> =
+        names.iter().zip(&shapes).map(|(n, s)| format!("{n} {:?}", s.map(|x| x.round()))).collect();
+    assert!(alike.is_empty(), "{alike:#?}\n{table:#?}");
+}
+
+/// What is heard of one walker who does `moves`: height, in the air; 1.6 m/s along the ground.
+fn heard_of(ground: &str, armour: f32, moves: &[(f32, bool)]) -> Vec<(&'static str, Strike)> {
+    let mut y = Yard::new();
+    let ground = book().grounds.iter().position(|g| g.0 == ground).unwrap();
+    let names: Vec<(String, usize)> = book().names().map(|(n, _)| (n.to_owned(), book().find(n).unwrap())).collect();
+    for (f, &(height, in_air)) in moves.iter().enumerate() {
+        let at = [f as f32 * 1.6 / FPS as f32, height, 4.0];
+        let w = Walker { key: 1, at, ground, in_air, armour, own: false, friend: false };
+        y.ear.walkers(&[w], 1.0 / FPS as f32);
+    }
+    let name = |s: usize| -> &'static str { names.iter().find(|n| n.1 == s).unwrap().0.clone().leak() };
+    y.ear.strikes.iter().map(|s| (name(s.sound), *s)).collect()
+}
+
+#[test]
+fn armour_weight_is_heard_in_steps() {
+    let walked = [(0.0, false); 600];
+    let mut before: Option<(f32, f32)> = None;
+    for (armour, gear) in [(0.0, "armour_cloth"), (0.3, "armour_leather"), (0.65, "armour_mail"), (1.0, "armour_plate")]
+    {
+        let heard = heard_of("road", armour, &walked);
+        assert!(heard.iter().all(|h| h.0 == "step_road" || h.0 == gear), "{gear}");
+        let steps: Vec<&Strike> = heard.iter().filter(|h| h.0 == "step_road").map(|h| &h.1).collect();
+        assert_eq!(heard.len(), steps.len() * 2);
+        assert!(steps.windows(2).all(|w| w[0].take != w[1].take), "a take twice running");
+        let mean = |of: fn(&Strike) -> f32| steps.iter().map(|s| of(s)).sum::<f32>() / steps.len() as f32;
+        let now = (mean(|s| s.gain), mean(|s| s.pitch));
+        if let Some(was) = before {
+            assert!(now.0 > was.0 && now.1 < was.1, "{gear}: {now:?} after {was:?}");
+        }
+        before = Some(now);
+    }
+    let loud = |n: &str| {
+        band(&book().sounds[book().find(n).unwrap()].takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max)
+    };
+    let all = ["armour_cloth", "armour_leather", "armour_mail", "armour_plate"];
+    assert!(all.windows(2).all(|w| loud(w[0]) < loud(w[1])), "{:?}", all.map(loud));
+    let (leather, mail) = (shape("armour_leather"), shape("armour_mail"));
+    assert!((0..6).any(|n| (leather[n] - mail[n]).abs() > 8.0));
+}
+
+#[test]
+fn jumping_landing_and_wading_are_heard() {
+    // Standing, half a second up and down again.
+    let mut jump = vec![(0.0, false); 2];
+    jump.extend((1..30).map(|f| (0.04 * f.min(30 - f) as f32, true)));
+    jump.push((0.0, false));
+    let has = |heard: &[(&str, Strike)], n: &str| heard.iter().filter(|h| h.0 == n).count();
+    for (ground, body) in [("stone", "land"), ("water", "land_water"), ("marsh", "land_water")] {
+        let heard = heard_of(ground, 1.0, &jump);
+        assert_eq!((has(&heard, "jump"), has(&heard, body)), (1, 1), "{ground}");
+        assert_eq!(has(&heard, &format!("step_{ground}")), 1);
+        assert_eq!(has(&heard, "armour_plate"), 2);
+    }
+    // A ledge walked off is no jump, and a bump of a moment no landing.
+    let heard = heard_of("stone", 0.0, &[(1.0, false), (0.9, true), (0.8, false)]);
+    assert!(heard.is_empty(), "{}", heard.len());
+    let walked = [(0.0, false); 300];
+    let wet = heard_of("water", 0.0, &walked);
+    assert!(has(&wet, "wade") > 0 && has(&wet, "wade") == has(&wet, "step_water"));
+    assert_eq!(has(&heard_of("road", 0.0, &walked), "wade"), 0);
 }

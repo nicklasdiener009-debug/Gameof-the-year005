@@ -15,10 +15,12 @@
 //! Differences to ff-alone: "send" waits for the answer and until the player sees the result,
 //! and says how many steps that took. {"check": true} also gives what happened so far.
 
-use ff_api::{PlayerCommand, PlayerId, SiteId, TeamId};
-use ff_base::{Rng, StateHash, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_api::{Axis, EntityId, PlayerCommand, PlayerId, SiteChange, SiteId, TeamId};
+use ff_base::{Reader, Rng, StateHash, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_client_core::{Client, Note, State};
+use ff_combat::POWER;
 use ff_content::Content;
+use ff_factory::Factory;
 use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
 use ff_net::Limits;
 use ff_player::legs::Legs;
@@ -30,6 +32,7 @@ use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -42,8 +45,20 @@ const PATIENCE: u64 = 10 * MINUTE;
 /// A client gives up a copy that is a minute behind. Less a second, which it may be behind anyway.
 const TOO_OLD: u64 = 59 * TICKS_PER_SECOND;
 
+/// The number of the hour that raids are signed up for, and the time it is, in milliseconds. The world
+/// counts hours by a clock of its own, which a test sets; without `--raids` it stands still.
+const HOUR: u32 = 500_000;
+static NOW: AtomicU64 = AtomicU64::new(0);
+
+fn clock() -> Duration {
+    Duration::from_millis(NOW.load(Ordering::Relaxed))
+}
+
 struct Seat {
     name: String,
+    team: u16,
+    /// The hand on the sword: how it is held, and for how many more steps.
+    fight: Option<(PlayerCommand, u32)>,
     client: Option<Client>,
     legs: Legs,
     news: Vec<Value>,
@@ -81,6 +96,8 @@ struct Stage {
     /// after more than a minute without a line the client asks for a new one.
     wrong: u64,
     late: u64,
+    /// The server takes its hours from `NOW`, which runs with the steps.
+    raids: bool,
 }
 
 /// The usual limits count real seconds, and here many game seconds go into one.
@@ -98,15 +115,28 @@ fn some(rng: &mut Rng, every: u64) -> u64 {
     every / 4 + rng.below(every * 3 / 2)
 }
 
+/// A site as it is with nobody there. Who is online changes with a restart, as it should.
+fn empty_site(server: &Server, site: SiteId) -> Vec<u8> {
+    let (world, mut bytes) = (&server.game().world, Vec::new());
+    world.factory().write_site(site, &mut bytes);
+    let mut copy = Factory::new(world.content(), world.map().sites());
+    if copy.read_site(world.content(), site, &mut Reader::new(&bytes)).is_ok() {
+        for team in 0..4 {
+            // Refused for a team that isn't there.
+            let _ = copy.change(world.content(), site, &SiteChange::Online { team: TeamId(team), online: false });
+        }
+        bytes.clear();
+        copy.write_site(site, &mut bytes);
+    }
+    bytes
+}
+
 /// Every machine, belt and item of all sites, and what everybody carries, or `None` for that while
 /// something is made by hand: a restart sends people out of the game, and what they had in
 /// work comes back to them.
 fn facts(server: &Server) -> (StateHash, Option<String>) {
     let world = &server.game().world;
-    let mut bytes = Vec::new();
-    for site in 0..world.map().sites() {
-        world.factory().write_site(SiteId(site), &mut bytes);
-    }
+    let bytes: Vec<u8> = (0..world.map().sites()).flat_map(|s| empty_site(server, SiteId(s))).collect();
     let idle = world.players().items_in_work().is_empty();
     let bags = || world.players().all().map(|(_, p)| format!("{} {:?}", p.name, p.bag.slots())).collect();
     (StateHash::of(&bytes), idle.then(bags))
@@ -118,14 +148,24 @@ impl Stage {
         let count = |key: &str, usual: u64| {
             after(key).map_or(Ok(usual), |w| w.parse().map_err(|_| format!("{key} is a number")))
         };
-        let content = Arc::new(match after("--content") {
+        let mut content = match after("--content") {
             Some(folder) => Content::load(Path::new(folder))?,
             None => ff_client_core::content()?,
-        });
+        };
+        for (key, value) in words.iter().zip(words.iter().skip(1)).filter(|(k, _)| *k == "--balance") {
+            let (id, n) = value.split_once('=').ok_or(format!("{key} is id=number"))?;
+            content.balance.insert(id.into(), n.parse().map_err(|_| format!("{value} has no number"))?);
+        }
+        let content = Arc::new(content);
+        let raids = words.iter().any(|w| w == "--raids");
+        NOW.store(u64::from(HOUR - 1) * 3_600_000, Ordering::Relaxed);
         let map = Arc::new(Map::test_map(&content));
         let folder = PathBuf::from(after("--folder").ok_or("--folder is missing")?);
         let faster = count("--faster", 60)?.clamp(1, 1000) as u32;
-        let options = Options { new: Some(7), limits: limits(faster), ..Options::default() };
+        let mut options = Options { new: Some(7), limits: limits(faster), ..Options::default() };
+        if raids {
+            options.clock = clock;
+        }
         let server = Server::open(&folder, content.clone(), map.clone(), options)?;
         let line: Option<Profile> = match after("--line").map(String::as_str) {
             None => None,
@@ -161,6 +201,7 @@ impl Stage {
             steps_lost: 0,
             wrong: 0,
             late: 0,
+            raids,
             content,
             map,
             folder,
@@ -180,12 +221,17 @@ impl Stage {
     }
 
     /// Friends in the team read out the code that lets a new player in.
-    fn connect(&self, name: &str) -> Result<Client, String> {
+    fn connect(&self, name: &str, team: u16) -> Result<Client, String> {
         let token = format!("the token of {name}, long enough");
         // Who comes back may pass anything, so nobody has to be there then.
-        let code = self.seats.iter().find_map(|s| s.client.as_ref()?.join_code()).unwrap_or_default();
+        let code = self
+            .seats
+            .iter()
+            .filter(|s| s.team == team)
+            .find_map(|s| s.client.as_ref()?.join_code())
+            .unwrap_or_default();
         let (content, map) = (self.content.clone(), self.map.clone());
-        Client::connect_with_code(content, map, &self.invitation, name, TeamId(0), &token, code)
+        Client::connect_with_code(content, map, &self.invitation, name, TeamId(team), &token, code)
     }
 
     /// The power fails: nobody says goodbye, and nothing more is saved.
@@ -200,7 +246,10 @@ impl Stage {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        let options = Options { listen: self.listen, limits: limits(self.faster), ..Options::default() };
+        let mut options = Options { listen: self.listen, limits: limits(self.faster), ..Options::default() };
+        if self.raids {
+            options.clock = clock;
+        }
         let server = Server::open(&self.folder, self.content.clone(), self.map.clone(), options)?;
         let again = server.game().world.step();
         self.steps_lost += step.checked_sub(again).ok_or("the world came back from the future")?;
@@ -227,11 +276,12 @@ impl Stage {
             self.kill()?;
             self.kill_at = now + some(&mut self.rng, self.kill_every);
         }
+        NOW.fetch_add(STEP_US / 1000, Ordering::Relaxed);
         self.server.as_mut().ok_or("no server")?.step()?;
         let mut waiting = false;
         for i in 0..self.seats.len() {
             if self.seats[i].client.is_none() && now >= self.seats[i].back_at {
-                let client = self.connect(&self.seats[i].name)?;
+                let client = self.connect(&self.seats[i].name, self.seats[i].team)?;
                 self.seats[i].client = Some(client);
             }
             if now >= self.seats[i].crash_at {
@@ -248,7 +298,18 @@ impl Stage {
             if *client.state() == State::Playing {
                 let me = client.me();
                 let keys = seat.legs.step(me.pos, me.turn, me.on_ground, STEP);
-                client.send(keys);
+                match &mut seat.fight {
+                    Some((PlayerCommand::Fight { seen, .. }, left)) if *left > 0 => {
+                        *seen = now + 1;
+                        *left -= 1;
+                        if let Some((command, _)) = &seat.fight {
+                            client.send(command.clone());
+                        }
+                    }
+                    _ => {
+                        client.send(keys);
+                    }
+                }
             } else {
                 waiting = true;
             }
@@ -389,9 +450,22 @@ impl Stage {
         let from = self.step_now();
         if let Some(name) = ask["join"].as_str() {
             let crash_at = if self.drop_every == 0 { u64::MAX } else { from + some(&mut self.rng, self.drop_every) };
-            let client = Some(self.connect(name)?);
+            let team = if ask["team"].is_null() { 0 } else { number(&ask["team"])? as u16 };
+            let client = Some(self.connect(name, team)?);
             let (legs, news, answers) = (Legs::default(), vec![], vec![]);
-            self.seats.push(Seat { name: name.into(), client, legs, news, answers, crash_at, back_at: 0, lives: 0 });
+            let fight = None;
+            self.seats.push(Seat {
+                name: name.into(),
+                team,
+                fight,
+                client,
+                legs,
+                news,
+                answers,
+                crash_at,
+                back_at: 0,
+                lives: 0,
+            });
             let i = self.seats.len() - 1;
             self.until("welcome", |s| s.here(i).is_some())?;
             return Ok(json!({ "player": i }));
@@ -411,6 +485,57 @@ impl Stage {
                 }
                 self.frame()?;
             }
+        }
+        if let Some(seconds) = ask.get("hour_in") {
+            NOW.store(u64::from(HOUR) * 3_600_000 - u64::from(number(seconds)?) * 1000, Ordering::Relaxed);
+            return Ok(json!({ "hour": HOUR }));
+        }
+        if ask["restart"] == true {
+            // A log that is whole ends with a tick.
+            while !self.step_now().is_multiple_of(STEPS_PER_TICK) {
+                self.frame()?;
+            }
+            self.kill()?;
+            return Ok(json!({}));
+        }
+        if ask["raid"] == true {
+            let world = &self.server().game().world;
+            let raids = world.raids();
+            let raided: Vec<u16> = (0..2).filter(|t| raids.is_raided(TeamId(*t))).collect();
+            return Ok(json!({"raided": raided, "visitors": raids.visitors().count()}));
+        }
+        if let Some(entity) = ask.get("broken") {
+            let broken = self.server().game().world.raids().is_broken(EntityId(number(entity)?));
+            return Ok(json!({ "broken": broken }));
+        }
+        if let Some(n) = ask.get("drop") {
+            let i = self.seat(n)?;
+            let away = u64::from(number(&ask["steps"])?);
+            let seat = &mut self.seats[i];
+            (seat.client, seat.back_at, seat.lives) = (None, from + away, seat.lives + 1);
+            self.drops += 1;
+            return Ok(json!({}));
+        }
+        if let Some(hand) = ask.get("fight") {
+            let i = self.seat(&ask["player"])?;
+            let n = |k: &str| hand[k].as_i64().unwrap_or(0);
+            let command = PlayerCommand::Fight {
+                seen: from + 1,
+                yaw: n("yaw") as i32,
+                pitch: n("pitch") as i32,
+                turn: n("turn") as u16,
+                reach: 0,
+                buttons: if hand["strike"] == true { POWER } else { 0 },
+                right: Axis::new(0),
+                forward: Axis::new(0),
+            };
+            self.seats[i].fight = Some((command, number(&hand["steps"])?));
+            return Ok(json!({}));
+        }
+        if let Some(n) = ask.get("life") {
+            let id = self.player(self.seat(n)?).ok_or("no such player")?;
+            let hurt = self.server().game().world.fights().hurt(id);
+            return Ok(json!({ "life": hurt.map_or(100_000, |h| h.life) }));
         }
         if let Some(places) = ask["ground"].as_array() {
             return words::ground(&self.map, places);

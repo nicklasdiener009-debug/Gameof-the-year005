@@ -578,7 +578,7 @@ impl Guest {
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
-        ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
+        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, near.map(body).collect())
     }
 }
 

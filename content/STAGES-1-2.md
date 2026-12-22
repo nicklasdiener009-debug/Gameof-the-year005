@@ -577,6 +577,7 @@ Bigger machines have a second slot, for gears. Think about the place. By a river
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
+| Winding Spring | Grand Workshop | 6 Meshed Gear Pair, 3 Bronze Bearing, 9 Steel Bar | 1.5 Winding Spring |
 | Axle Grease | Boiling Vat | 18 Black Pitch, 6 Quicklime | 42 Axle Grease |
 | Brisk Gears | Joiner's Bench | 12.5 Meshed Gear Pair, 5 Steel Plate | 2.5 Brisk Gears |
 | Patient Gears | Joiner's Bench | 17.14 Wooden Cog, 6.429 Steel Rod Shaft | 2.143 Patient Gears |
