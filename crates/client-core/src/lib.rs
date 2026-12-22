@@ -136,6 +136,11 @@ impl Client {
         Ok(Self { view, source })
     }
 
+    /// The own team.
+    pub fn team(&self) -> TeamId {
+        self.view.team
+    }
+
     /// Eight letters that let others into the own team. `None` without a server, and until
     /// it has let us in.
     pub fn join_code(&self) -> Option<&str> {
@@ -176,10 +181,6 @@ impl Client {
     }
 
     /// The own body, already where the player wants it to be.
-    pub fn team(&self) -> TeamId {
-        self.view.team
-    }
-
     pub fn me(&self) -> Me {
         self.view.me()
     }

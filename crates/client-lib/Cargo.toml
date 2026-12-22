@@ -22,3 +22,9 @@ ff-api = { path = "../api" }
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
 serde_json = "1"
+
+[dev-dependencies]
+ff-server = { path = "../server" }
+ff-terrain = { path = "../terrain" }
+ff-save = { path = "../save" }
+egui = { version = "0.38", default-features = false }

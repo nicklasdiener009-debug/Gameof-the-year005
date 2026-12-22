@@ -171,6 +171,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag_slots = client.slots().len();
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
+    game.join_code = client.join_code().unwrap_or_default().to_owned();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     let brought =

@@ -362,15 +362,22 @@ impl Door for GameDoor {
             (0..f.note_count).map(|n| &*f.notes.add(n)).map(|n| (n.what, n.number, n.why)).collect()
         };
         let known = self.known.get_mut();
-        let ours =
-            answered.into_iter().filter(|(what, number, _)| matches!(*what, DONE | REFUSED) && known.sent(*number));
-        ours.filter(|(what, ..)| *what == REFUSED).map(|(.., why)| word(why).to_owned()).collect()
+        let ours = answered
+            .into_iter()
+            .filter(|(what, number, _)| matches!(*what, DONE | REFUSED | NOT_KNOWN) && known.sent(*number));
+        let words = ours.filter_map(|(what, _, why)| match what {
+            REFUSED => Some(word(why)),
+            NOT_KNOWN => Some("not_known"),
+            _ => None,
+        });
+        words.map(String::from).collect()
     }
 }
 
 /// `FfNote.what` of an answer to a wish.
 const DONE: u32 = 1;
 const REFUSED: u32 = 2;
+const NOT_KNOWN: u32 = 12;
 
 /// The words of the menus for the answers in `ff_client.h`.
 fn word(why: i32) -> &'static str {

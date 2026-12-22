@@ -16,4 +16,6 @@ pub use ff_client_core as client_core;
 pub use ff_menus as menus;
 pub use prepare::prepare;
 pub use real::{Known, Real};
+#[doc(hidden)]
+pub use sound::walkers;
 pub use sound::{Hears, Listening};
