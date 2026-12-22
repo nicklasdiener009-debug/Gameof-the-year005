@@ -5,7 +5,7 @@ use ff_base::Pos;
 use ff_client_core::{content, Client, Note};
 use ff_content::{Flow, PortKind};
 use ff_drawing::{Kind, Table, Vec3};
-use ff_game::Drawing;
+use ff_game::{Drawing, Hears, Listening};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -189,4 +189,53 @@ fn walls_stand_still_and_what_has_no_model_is_told_once() {
     assert_eq!((g.drawing.missing().map(String::from), g.drawing.missing()), (Some("plank_floor".to_owned()), None));
     g.send(PlayerCommand::Remove { entity: wall });
     assert!(g.rows.is_empty());
+}
+
+/// Loudness of each second, in thousandths, while `before` and then the game goes on.
+fn listen(before: impl FnOnce(&mut Game), seconds: usize) -> Vec<f32> {
+    let mut g = Game::new();
+    let (mut sound, mut speaker) = Listening::new().unwrap();
+    let mut out = vec![0.0; 1600];
+    let mut hear = |g: &Game, built: &[EntityId]| {
+        let feet = g.client.me().feet.map(|mm| (mm / 1000.0) as f32);
+        let head = ff_sound::Head { at: [feet[0], feet[1] + 1.7, feet[2]], turn: 0.0 };
+        let now = Hears { seconds: 1.0 / 60.0, head, ..Hears::default() };
+        sound.hear(&g.client, Some(&g.drawing), built, &[], &now);
+        speaker.fill(&mut out);
+        out.iter().map(|x| x * x).sum::<f32>()
+    };
+    before(&mut g);
+    (0..seconds)
+        .map(|_| {
+            let all: f32 = (0..60)
+                .map(|_| {
+                    let built = g.frame();
+                    hear(&g, &built)
+                })
+                .sum();
+            (all / 96_000.0).sqrt() * 1000.0
+        })
+        .collect()
+}
+
+#[test]
+fn a_hearth_is_heard_while_it_works() {
+    let hearth = |ore: u32| {
+        move |g: &mut Game| {
+            let (a, hearth) = (g.machine("chest", -4000), g.machine("hearth", 4000));
+            let (from, to) = (g.port(a, "chest", Flow::Out), g.port(hearth, "hearth", Flow::In));
+            g.belt(from, to);
+            let recipe = g.client.content().find_recipe("iron_bar");
+            g.send(PlayerCommand::SetRecipe { entity: hearth, recipe });
+            let item = g.client.content().find_item("iron_ore").unwrap();
+            if ore > 0 {
+                g.send(PlayerCommand::Put { entity: a, item, amount: ore });
+            }
+        }
+    };
+    let quiet: f32 = listen(|_| (), 20)[2..].iter().sum();
+    let waits: f32 = listen(hearth(0), 20)[10..].iter().sum();
+    let works: f32 = listen(hearth(40), 20)[10..].iter().sum();
+    println!("nothing {quiet}, waits {waits}, works {works}");
+    assert!(works > waits * 1.5 && waits > quiet * 2.0, "nothing {quiet}, waits {waits}, works {works}");
 }

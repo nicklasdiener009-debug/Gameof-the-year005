@@ -4,7 +4,7 @@ use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
 use ff_content::{Content, Flow, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
-use ff_drawing::{read, wrapped, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
+use ff_drawing::{read, wrapped, Cycle, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Goods are drawn within this many metres of the player, every tick.
@@ -13,7 +13,7 @@ const GOODS_WITHIN: f64 = 80.0;
 const STATES_WITHIN: f64 = 220.0;
 const STATES_EVERY: u64 = 10;
 /// Turns of the drive shaft per second.
-const SHAFT: f32 = 0.5;
+pub const SHAFT: f32 = 0.5;
 /// Between two goods on a full belt, as in `crates/world`.
 const GOODS_APART: f32 = 0.6;
 /// Millimetres; blocks are looked up by the squares they touch.
@@ -78,6 +78,15 @@ impl Drawing {
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
+    }
+
+    /// The clock of the last picture, and how a machine turns by it.
+    pub fn clock(&self) -> f32 {
+        self.table.clock
+    }
+
+    pub fn cycle(&self, entity: EntityId) -> Option<Cycle> {
+        self.scene.machine_cycle(entity.0)
     }
 
     /// Holds something above its place while it is put down or taken away; `None` hides it.
@@ -199,7 +208,8 @@ impl Drawing {
 
     fn states(&mut self, content: &Content, near: &Near) {
         for m in &near.machines {
-            self.scene.machine_state(m.entity, self.state(content, m));
+            let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
+            self.scene.machine_state(m.entity, state(kind, m));
         }
         // A site that is sent again stands still for the client only.
         if near.waiting > 0 {
@@ -216,28 +226,6 @@ impl Drawing {
         match self.known.get(&EntityId(entity))?.shape {
             Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
             _ => None,
-        }
-    }
-
-    fn state(&self, content: &Content, m: &NearMachine) -> State {
-        let is = |state: MachineState| m.state == state as u32;
-        if is(MachineState::Runs) {
-            State::Running
-        } else if is(MachineState::OutputFull) {
-            State::Blocked
-        } else if is(MachineState::NoPower) || is(MachineState::SwitchedOff) {
-            State::NoPower
-        } else if is(MachineState::Rests) {
-            // An engine that nobody needs stands still. A chest or splitter has nothing to wait for.
-            let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
-            let engine = matches!(kind, Some(MachineKind::Generator | MachineKind::PowerStorage));
-            if engine {
-                State::Waiting
-            } else {
-                State::Running
-            }
-        } else {
-            State::Waiting
         }
     }
 
@@ -266,6 +254,27 @@ impl Drawing {
             takes: side(Flow::In),
             gives: side(Flow::Out),
         })
+    }
+}
+
+pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
+    let is = |state: MachineState| m.state == state as u32;
+    if is(MachineState::Runs) {
+        State::Running
+    } else if is(MachineState::OutputFull) {
+        State::Blocked
+    } else if is(MachineState::NoPower) || is(MachineState::SwitchedOff) {
+        State::NoPower
+    } else if is(MachineState::Rests) {
+        // An engine that nobody needs stands still. A chest or splitter has nothing to wait for.
+        let engine = matches!(kind, Some(MachineKind::Generator | MachineKind::PowerStorage));
+        if engine {
+            State::Waiting
+        } else {
+            State::Running
+        }
+    } else {
+        State::Waiting
     }
 }
 

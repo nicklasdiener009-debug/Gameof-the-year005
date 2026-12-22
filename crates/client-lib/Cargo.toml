@@ -16,6 +16,7 @@ workspace = true
 ff-client-core = { path = "../client-core" }
 ff-menus = { path = "../menus" }
 ff-drawing = { path = "../drawing" }
+ff-sound = { path = "../sound" }
 ff-api = { path = "../api" }
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }

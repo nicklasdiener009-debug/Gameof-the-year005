@@ -2,10 +2,12 @@
 // moment, and draws a menu and a chest. Arguments: the library, the folder of the repository.
 #include "ff_game.h"
 #include "ff_menus.h"
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <dlfcn.h>
 #include <thread>
+#include <vector>
 
 #define CHECK(what)                                                     \
     do {                                                                \
@@ -35,6 +37,12 @@ int main(int argc, char **argv) {
     FETCH(ff_draw);
     FETCH(ff_draw_raise);
     FETCH(ff_draw_missing);
+    FETCH(ff_sound_open);
+    FETCH(ff_sound_hear);
+    FETCH(ff_sound_play);
+    FETCH(ff_speaker_fill);
+    FETCH(ff_sound_close);
+    FETCH(ff_speaker_close);
     FETCH(ff_close);
     FETCH(ffm_version);
     FETCH(ffm_open_sample);
@@ -101,6 +109,40 @@ int main(int argc, char **argv) {
     CHECK(ff_draw(game)->batch_count == 1 && ff_draw_missing(game) == nullptr);
     std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
     CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
+    // The sound card asks from a thread of its own.
+    FfSpeaker *speaker = nullptr;
+    FfSound *sound = ff_sound_open(&speaker);
+    CHECK(sound != nullptr && speaker != nullptr);
+    std::atomic<bool> on{true};
+    std::atomic<int> loud{0};
+    std::thread card([&] {
+        std::vector<float> samples(960);
+        while (on) {
+            ff_speaker_fill(speaker, samples.data(), 480);
+            for (float s : samples) loud += s > 0.001f || s < -0.001f;
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    FfHears hears{};
+    hears.size = sizeof hears;
+    hears.seconds = 0.016667f;
+    hears.wind = 0.5f;
+    hears.all = hears.people = hears.factory = hears.around = hears.menus = 1.0f;
+    int wrong = ff_sound_play(sound, "menu_press", nullptr, 1.0f) != FF_OK;
+    wrong += ff_sound_play(sound, "nothing", nullptr, 1.0f) != FF_NO_SUCH_THING;
+    for (int i = 0; i < 100; i++) {
+        ff_update(game, 16667);
+        ff_draw(game);
+        hears.eye = ff_frame(game)->me.feet;
+        wrong += ff_sound_hear(sound, game, &hears) != FF_OK;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    on = false;
+    card.join();
+    CHECK(wrong == 0 && loud > 100);
+    ff_sound_close(sound);
+    ff_speaker_close(speaker);
+
     ffm_close(menus);
     ff_close(game);
     return dlclose(library);

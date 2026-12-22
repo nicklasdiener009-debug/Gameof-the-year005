@@ -376,6 +376,11 @@ impl Scene {
         self.data_changed(id, false);
     }
 
+    /// How a machine moves right now, so that its sound can keep step with it.
+    pub fn machine_cycle(&self, id: u32) -> Option<Cycle> {
+        self.machines.get(&id).map(|m| m.cycle)
+    }
+
     /// The work in a machine near the player, once per tick.
     pub fn machine_work(&mut self, id: u32, work: &Work) {
         let Some(m) = self.machines.get_mut(&id) else { return };

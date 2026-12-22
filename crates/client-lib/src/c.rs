@@ -4,11 +4,14 @@
 #![allow(unsafe_code)]
 
 use crate::draw::Drawing;
+use crate::sound::{Hears, Listening};
 use ff_api::EntityId;
-use ff_client_core::c::{ff_frame, with, FfClient};
+use ff_client_core::c::{ff_frame, with, FfClient, FfPoint};
 use ff_drawing::{BatchHead, Good, Pile, Row};
+use ff_sound::{Head, Speaker, Volumes};
 use std::ffi::{c_char, CStr, CString};
-use std::ptr::null;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ptr::{null, null_mut};
 
 const BAD_CALL: i32 = -1;
 const NO_SUCH_THING: i32 = 1;
@@ -57,19 +60,25 @@ pub unsafe extern "C" fn ff_draw_models(client: *mut FfClient, marks: *const c_c
     }
 }
 
+/// What was built and what is gone since the last update.
+///
+/// # Safety
+/// The handle is open, or null.
+unsafe fn news(client: *mut FfClient) -> Option<(Vec<EntityId>, Vec<EntityId>)> {
+    // SAFETY: the frame and what it points to stay until the next update.
+    unsafe {
+        let f = ff_frame(client).as_ref()?;
+        let built = (0..f.built_count).map(|n| EntityId((*f.built.add(n)).entity)).collect();
+        Some((built, (0..f.gone_count).map(|n| EntityId(*f.gone.add(n))).collect()))
+    }
+}
+
 /// # Safety
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_draw(client: *mut FfClient) -> *const FfDraw {
-    // SAFETY: the caller passes a handle that is open, or null; its frame and what it points to
-    // stay until the next update.
-    let (built, gone): (Vec<_>, Vec<_>) = match unsafe { ff_frame(client).as_ref() } {
-        Some(f) => unsafe {
-            let built = (0..f.built_count).map(|n| EntityId((*f.built.add(n)).entity));
-            (built.collect(), (0..f.gone_count).map(|n| EntityId(*f.gone.add(n))).collect())
-        },
-        None => return null(),
-    };
+    // SAFETY: the caller passes a handle that is open, or null.
+    let Some((built, gone)) = (unsafe { news(client) }) else { return null() };
     // SAFETY: as above.
     unsafe {
         with(client, null(), |c| {
@@ -142,5 +151,134 @@ fn empty() -> FfDraw {
         pile_count: 0,
         goods: null(),
         good_count: 0,
+    }
+}
+
+/// The game's side of the sound.
+pub struct FfSound(Listening);
+
+/// The sound card's side.
+pub struct FfSpeaker(Speaker);
+
+/// The same fields as in the header.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FfHears {
+    size: u32,
+    seconds: f32,
+    eye: FfPoint,
+    turn: f32,
+    wind: f32,
+    night: f32,
+    /// All, people, factory, around, menus.
+    volumes: [f32; 5],
+}
+
+/// Lets no panic out to the engine.
+fn calm<T>(bad: T, work: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or(bad)
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_sound_open(speaker: *mut *mut FfSpeaker) -> *mut FfSound {
+    if speaker.is_null() {
+        return null_mut();
+    }
+    let Some((game, card)) = calm(None, || Listening::new().ok()) else { return null_mut() };
+    // SAFETY: the caller gives a place for the second handle.
+    unsafe { *speaker = Box::into_raw(Box::new(FfSpeaker(card))) };
+    Box::into_raw(Box::new(FfSound(game)))
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClient, now: *const FfHears) -> i32 {
+    // SAFETY: the caller passes handles that are open, or null, and `now` with its size.
+    let (Some(sound), Some(now)) = (unsafe { (sound.as_mut(), now.as_ref()) }) else { return BAD_CALL };
+    // SAFETY: as above.
+    let Some((built, gone)) = (unsafe { news(client) }) else { return BAD_CALL };
+    let whole = |x: f32| if x.is_finite() { x } else { 0.0 };
+    let share = |x: f32| whole(x).clamp(0.0, 1.0);
+    let eye = [now.eye.x, now.eye.y, now.eye.z].map(|v| whole(v as f32));
+    let [all, people, factory, around, menus] = now.volumes.map(share);
+    let hears = Hears {
+        seconds: whole(now.seconds),
+        head: Head { at: eye, turn: whole(now.turn) },
+        wind: share(now.wind),
+        night: share(now.night),
+        volumes: Volumes { all, people, factory, around, menus },
+    };
+    if now.size as usize != size_of::<FfHears>() {
+        return BAD_CALL;
+    }
+    // SAFETY: as above.
+    unsafe {
+        with(client, BAD_CALL, |c| {
+            let kept = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>());
+            sound.0.hear(&c.client, kept.map(|g| &g.drawing), &built, &gone, &hears);
+            0
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_sound_play(
+    sound: *mut FfSound,
+    name: *const c_char,
+    at: *const FfPoint,
+    strength: f32,
+) -> i32 {
+    // SAFETY: the caller passes an open handle, a text that ends with a zero, and a place, or null.
+    let (sound, at) = unsafe { (sound.as_mut(), at.as_ref()) };
+    let (Some(sound), false) = (sound, name.is_null()) else { return BAD_CALL };
+    // SAFETY: as above.
+    let Ok(name) = (unsafe { CStr::from_ptr(name) }).to_str() else { return BAD_CALL };
+    let at = at.map(|p| [p.x, p.y, p.z].map(|v| v as f32));
+    if !strength.is_finite() || at.is_some_and(|p| p.iter().any(|v| !v.is_finite())) {
+        return BAD_CALL;
+    }
+    calm(BAD_CALL, || if sound.0.play(name, at, strength.clamp(0.0, 4.0)) { 0 } else { NO_SUCH_THING })
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_speaker_fill(speaker: *mut FfSpeaker, samples: *mut f32, frames: u32) {
+    if samples.is_null() {
+        return;
+    }
+    // SAFETY: the caller gives room for two samples per frame.
+    let out = unsafe {
+        samples.write_bytes(0, frames as usize * 2);
+        std::slice::from_raw_parts_mut(samples, frames as usize * 2)
+    };
+    // SAFETY: the caller passes a handle that is open, or null, and used by one thread.
+    if let Some(speaker) = unsafe { speaker.as_mut() } {
+        calm((), || speaker.0.fill(out));
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_sound_close(sound: *mut FfSound) {
+    if !sound.is_null() {
+        // SAFETY: it comes from `ff_sound_open` and is closed only once.
+        drop(unsafe { Box::from_raw(sound) });
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_speaker_close(speaker: *mut FfSpeaker) {
+    if !speaker.is_null() {
+        // SAFETY: it comes from `ff_sound_open` and is closed only once.
+        drop(unsafe { Box::from_raw(speaker) });
     }
 }

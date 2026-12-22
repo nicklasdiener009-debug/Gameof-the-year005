@@ -408,6 +408,7 @@ dependencies = [
  "ff-content",
  "ff-drawing",
  "ff-menus",
+ "ff-sound",
 ]
 
 [[package]]
