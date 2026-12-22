@@ -778,3 +778,85 @@ fn quick_fuel_burns_to_the_drop() {
     let right = 2000 * u64::from(tiers.last().unwrap().power_pct) / (100 * u64::from(ticks));
     assert!(burnt.abs_diff(right) <= 1, "{burnt} of {right}");
 }
+
+/// Parts in a hearth: slower but every tenth run takes no ore, faster for more force, asleep
+/// without the tier that gives their slot, kept by a save and handed back with the machine.
+#[test]
+fn parts_give_something_and_take_something() {
+    let mut l = Lab::new();
+    let wheel = l.c.find_machine("water_wheel").unwrap();
+    l.c.machines[usize::from(wheel.0)].generates_w = 1_000_000;
+    let recipe = l.c.find_recipe("iron_bar").unwrap();
+    let (ticks, per) = {
+        let r = &mut l.c.recipes[usize::from(recipe.0)];
+        (r.ticks, r.power_w) = (100, Some(10_000));
+        (100, r.inputs[0].1)
+    };
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 0), (2, 2)).unwrap();
+    let entity = EntityId(2);
+    let (lining, gears) = (l.item("thick_lining"), l.item("brisk_gears"));
+    let part = |slot, item| SiteChange::SetPart { entity, slot, item };
+    // Not in the wrong slot, and the drive comes with the first better tier.
+    assert_eq!(l.try_change(part(1, Some(lining))), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(l.try_change(part(1, Some(gears))), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(l.try_change(part(0, None)), Err(Refusal::Invalid {}));
+    l.change(part(0, Some(lining)));
+    assert_eq!(l.try_change(part(0, Some(lining))), Err(Refusal::Invalid {}));
+    l.put(2, "iron_ore", per * 20).unwrap();
+    let bar = l.item("iron_bar");
+    l.run(ticks * 100 / 75 * 9 + ticks);
+    // Halfway through the tenth run, which took nothing: saved and read back it goes on alike.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    assert_eq!(again.parts(entity)[0], Some(lining));
+    l.run(ticks * 100 / 75 * 2);
+    (0..ticks * 100 / 75 * 2).for_each(|_| again.tick(&l.c));
+    // Twelve runs have begun, and the tenth of them left its ore where it was.
+    assert_eq!(l.count(2, "iron_ore"), per * 20 - per * 11);
+    let made = |f: &ff_factory::Factory| f.flows().get(&bar).map_or(0, |f| f.made);
+    assert_eq!(made(&l.f), made(&again));
+    assert!(made(&l.f) > 0);
+    assert_eq!(l.f.built_in(&l.c, entity), vec![(lining, 1)]);
+    // A drive part works from tier 1 with its key part, and sleeps without it.
+    l.change(SiteChange::Upgrade { entity });
+    l.change(SiteChange::KeyPart { entity, inside: true });
+    let plain = l.f.view(&l.c, entity).unwrap().watts;
+    l.change(part(1, Some(gears)));
+    assert!(l.f.view(&l.c, entity).unwrap().watts > plain);
+    l.change(SiteChange::KeyPart { entity, inside: false });
+    assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 10_000);
+    l.change(part(1, None));
+    l.change(part(0, None));
+    assert_eq!(l.f.parts(entity), [None; 3]);
+}
+
+/// A save with parts loads into content that no longer has them: they are parked, not lost.
+/// A forged one can't overflow the count.
+#[test]
+fn a_part_the_content_dropped_is_parked() {
+    let mut l = Lab::new();
+    l.machine(1, "hearth");
+    let entity = EntityId(1);
+    let lining = l.item("thick_lining");
+    l.change(SiteChange::SetPart { entity, slot: 0, item: Some(lining) });
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    l.c.parts.retain(|p| p.item != lining);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(again.parts(entity), [None; 3]);
+    assert_eq!(again.contents(&l.c, entity), vec![Stack { item: lining, amount: 1 }]);
+    // Cut short anywhere in the slots, it is refused and not a panic.
+    for short in 1..6 {
+        let cut = &bytes[..bytes.len() - short];
+        let _ = ff_factory::Factory::new(&l.c, 1).read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(cut));
+    }
+}
