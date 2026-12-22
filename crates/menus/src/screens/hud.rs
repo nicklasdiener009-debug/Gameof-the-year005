@@ -102,6 +102,9 @@ impl Hud {
                     parts.iter().map(|c| (text_of(&c["icon"]).to_owned(), num(&c["have"]), num(&c["need"]))),
                 );
             }
+            if !done && num(&l["hint"]["task"]) as usize == n {
+                step(kit, play, &p, &mut lines, &mut y, 28.0, inner, &l["hint"]);
+            }
             y += 6.0;
         }
         let next = &l["next"];
@@ -118,6 +121,7 @@ impl Hud {
                 .iter()
                 .map(|c| (format!("item.{}", text_of(&c["item"])), num(&c["have"]), num(&c["need"])));
             counts(kit, &p, &mut lines, &mut y, 0.0, inner, cost);
+            step(kit, play, &p, &mut lines, &mut y, 0.0, inner, &l["hint"]);
             y += 4.0;
         }
         let foot = p.layout_no_wrap(w.with("hud.notebook", &[("key", key("help"))]), Weight::Regular.font(SMALL), SOFT);
@@ -217,6 +221,29 @@ fn put(
     let tall = galley.size().y;
     lines.push(Line::Words(vec2(x, *y), galley, colour));
     *y += tall;
+}
+
+/// The very next step, with the keys that belong to it.
+#[allow(clippy::too_many_arguments)]
+fn step(kit: &Kit, play: &Play, p: &Painter, lines: &mut Vec<Line>, y: &mut f32, x: f32, inner: f32, hint: &Value) {
+    let (w, say) = (&kit.words, text_of(&hint["say"]));
+    if say.is_empty() {
+        return;
+    }
+    let mut gaps: Vec<(String, String)> = play.keys.iter().map(|(k, v)| (format!("k_{k}"), v.clone())).collect();
+    for (gap, kind) in
+        [("item", "item"), ("recipe", "recipe"), ("machine", "machine"), ("to", "machine"), ("tool", "transport")]
+    {
+        gaps.push((gap.to_owned(), w.name(kind, text_of(&hint[gap]))));
+    }
+    gaps.push(("n".to_owned(), w.number(num(&hint["n"]), 0)));
+    let gaps: Vec<(&str, &str)> = gaps.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let mut words = w.with(say, &gaps);
+    if !text_of(&hint["for"]).is_empty() {
+        words = w.with("hint.for", &[("for", &w.name("machine", text_of(&hint["for"]))), ("hint", &words)]);
+    }
+    *y += 3.0;
+    put(p, lines, y, inner, x, &words, SMALL, HEAD, Weight::Medium);
 }
 
 /// Pictures with "3 of 10", as many in a row as fit.
@@ -329,5 +356,29 @@ pub fn icon_of(kind: &str, id: &str) -> String {
         "structure" => format!("structure.{id}"),
         "line" | "junction" | "vehicle" => format!("transport.{id}"),
         _ => format!("machine.{id}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value};
+
+    /// Every gap in a hint is one that `step` fills, and every key is one the settings know.
+    #[test]
+    fn hints_have_no_gaps_left() {
+        let read = |file: &str| serde_json::from_str::<Map<String, Value>>(file).unwrap();
+        let (hud, settings) =
+            (read(include_str!("../../text/hud.json")), read(include_str!("../../text/settings.json")));
+        let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.")).collect();
+        assert!(hints.len() > 10);
+        for (name, words) in hints {
+            for gap in words.as_str().unwrap().split('{').skip(1).map(|g| g.split('}').next().unwrap()) {
+                let known = match gap.strip_prefix("k_") {
+                    Some(key) => settings.contains_key(&format!("settings.key.{key}")),
+                    None => ["n", "item", "recipe", "machine", "to", "tool", "for", "hint"].contains(&gap),
+                };
+                assert!(known, "{name}: {gap}");
+            }
+        }
     }
 }
