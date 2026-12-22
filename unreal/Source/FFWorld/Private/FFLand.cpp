@@ -265,7 +265,7 @@ bool AFFLand::Plant()
 		}
 		return true;
 	}
-	for (auto One = Groups.CreateIterator(); One; ++One)
+	if (auto One = Groups.CreateIterator(); One)
 	{
 		const auto [Sort, Which, Square] = One.Key();
 		UStaticMesh* Shape = Looks->Things[Sorts[Sort]].Shapes[Which];
@@ -348,7 +348,11 @@ UStaticMeshComponent* AFFLand::Build(const FFTileShape::Shape& Shape, FIntPoint 
 
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
 	UStaticMesh* Model = NewObject<UStaticMesh>(Part, NAME_None, RF_Transient);
-	Model->GetStaticMaterials().Add(FStaticMaterial(Material, Slot, Slot));
+	FStaticMaterial Look(Material, Slot);
+#if WITH_EDITORONLY_DATA
+	Look.ImportedMaterialSlotName = Slot;
+#endif
+	Model->GetStaticMaterials().Add(Look);
 	UStaticMesh::FBuildMeshDescriptionsParams How;
 	How.bMarkPackageDirty = false;
 	How.bBuildSimpleCollision = false;
