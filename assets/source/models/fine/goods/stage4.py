@@ -138,3 +138,7 @@ def place(i):
 def make():
     for i, (_, build) in enumerate(GOODS):
         build(*place(i))
+
+
+from goods.distinct import SWAP
+GOODS = [(name, SWAP.get(name, build)) for name, build in GOODS]
