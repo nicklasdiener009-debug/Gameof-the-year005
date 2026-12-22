@@ -51,6 +51,8 @@
 
 **2026-12-22, nobody walks through a big rock.** The plants and stones that the game adds around a player stop nobody, because the simulation doesn't know them. Among them were rocks up to 3 m high. Those now stand only on slopes over 45 degrees, where nobody walks; everything else of that kind is lower than a step or soft. Big rocks on open land come from the map, which every player and bot bumps into.
 
+**2026-12-22, one sees from afar what a place gives.** All 28 resources that are not trees have their own ground in `FFOre.h`, and fields, pastures, springs and seeps have plants in `FFGrowth.h` that grow only there: barley, flax, herbs, poppies, woad and madder in stands of 13 m around the middle, dropped antlers on hide pastures, tufts of wool, mulberry bushes with cocoons, small pools with reeds, and pools of oil. Nobody bumps into them, so a machine can be built there. A test keeps a look for every resource that a machine digs or gathers.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

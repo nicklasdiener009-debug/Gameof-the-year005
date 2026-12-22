@@ -18,7 +18,7 @@ import trees
 from trees import unit
 
 # The places in HERBS of unreal/Make/land_numbers.py.
-DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER = range(8)
+DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER, PALE, GOLD = range(10)
 
 # Which tufts, how many, over what radius, and how much smaller they get at the rim.
 TURF = {
@@ -60,7 +60,7 @@ class Herb:
 
     def add(self, p, n, i, colour, light):
         self.p.append(p); self.n.append(unit(n)); self.i.append(np.asarray(i) + self.count)
-        self.c.append(np.stack([np.full(len(p), colour / 7), np.minimum(np.broadcast_to(light, len(p)), 1), np.zeros(len(p)), np.ones(len(p))], 1))
+        self.c.append(np.stack([np.full(len(p), colour / 9), np.minimum(np.broadcast_to(light, len(p)), 1), np.zeros(len(p)), np.ones(len(p))], 1))
         self.count += len(p)
 
     def blade(self, foot, turn, tall, wide, bow, colour, light=1.0, bends=5, twist=.5, tip=.05):
@@ -183,8 +183,96 @@ def dyer(seed, kind, stalks=7):
     return h.done()
 
 
-def pool(seed, rings=5, round_=30):
-    """A pool of tar about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
+def crop(seed, kind, stems, tall, wide):
+    """A handful of a field: barley with its bearded ears, flax in blue flower, poppies, or herbs in purple candles."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(stems):
+        a, d, high = k * 2.39996 + rng.normal(0, .3), wide * np.sqrt((k + .5) / stems), tall * rng.uniform(.82, 1.1)
+        lean = rng.normal(0, .09, 2) + [np.cos(a) * .06, np.sin(a) * .06]
+        at = lambda t: np.array([d * np.cos(a) + lean[0] * t * t * high, t * high, d * np.sin(a) + lean[1] * t * t * high])
+        if kind == GOLD:
+            h.tube([at(0), at(.55), at(.88)], [.0026, .0022, .0016], STRAW, .75, 3)
+            for t in (.25, .5):
+                h.blade(at(t), rng.uniform(0, 2 * np.pi), high * .30, .011, rng.uniform(1.0, 1.9), STRAW, .8, 3)
+            # The ear nods to one side, and its beard stands off.
+            turn = rng.uniform(0, 2 * np.pi)
+            nod = np.array([np.cos(turn) * .6, .8, np.sin(turn) * .6])
+            ear = [at(.88) + nod * long for long in (0, .035, .075)]
+            h.tube(ear, [.004, .0085, .003], GOLD, rng.uniform(.8, 1), 5)
+            for b in range(5):
+                h.leaf(ear[1] - nod * .02, turn + b * 1.257, 1.0, .15, .0035, GOLD, 1)
+        elif kind == WOAD:
+            h.tube([at(0), at(.5), at(1)], [.0020, .0016, .0010], GREEN, .8, 3)
+            for t in np.linspace(.15, .85, 6):
+                h.leaf(at(t), rng.uniform(0, 2 * np.pi), .9, .035, .006, GREEN, .5 + .5 * t)
+            for t in (1, .93):
+                for petal in range(5):
+                    h.leaf(at(t), petal * 1.257 + k + t, .35, .025, .024, WOAD, rng.uniform(.8, 1))
+        elif kind == MADDER:
+            h.tube([at(0), at(.6), at(1)], [.0026, .0022, .0018], GREEN, .8, 3)
+            for b in range(5):
+                h.leaf(at(.04 + .05 * b), rng.uniform(0, 2 * np.pi), rng.uniform(.3, .9), rng.uniform(.10, .17), .028, GREEN, .6)
+            if rng.random() < .75:
+                for petal in range(6):
+                    h.leaf(at(1), petal * 1.047 + k, .55, .050, .062, MADDER, rng.uniform(.75, 1))
+                h.lump(at(1) + [0, .008, 0], .008, DEEP, .5)
+            else:
+                h.lump(at(1), .013, GREEN, .9)              # still a bud, or gone to seed
+        else:
+            h.tube([at(0), at(.5), at(1)], [.0030, .0024, .0014], GREEN, .7, 3)
+            for t in np.linspace(.08, .55, 7):
+                h.leaf(at(t), rng.uniform(0, 2 * np.pi), rng.uniform(.2, .8), rng.uniform(.04, .08), .018, GREEN, .55 + .5 * t)
+            for t in np.linspace(.55, 1, 14):
+                turn = rng.uniform(0, 2 * np.pi)
+                h.lump(at(t) + .009 * (1.3 - t) * np.array([np.cos(turn), 0, np.sin(turn)]) * 2, rng.uniform(.006, .009), kind, .6 + .4 * t)
+    return h.done()
+
+
+def antler(seed):
+    """Dropped by a stag: it lies on its tips, about 70 cm long."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    t = np.linspace(0, 1, 9)
+    beam = np.stack([.62 * t, .035 + .17 * np.sin(t * np.pi) * (1 - .3 * t), .22 * t * t], 1)
+    h.tube(beam, .021 * (1.05 - .8 * t), PALE, .8, 7)
+    h.lump(beam[0], .034, STRAW, .8)
+    for at, long, up in ((1, .20, -.1), (3, .22, .9), (5, .19, 1.1), (7, .13, .7)):
+        way = np.array([.45, up, -.75]) * long * rng.uniform(.9, 1.1)
+        h.tube([beam[at], beam[at] + way * .5 + [0, .012, 0], beam[at] + way * [1.1, 1, .8] + [0, .035, 0]], [.014, .010, .002], PALE, .85, 6)
+    return h.done()
+
+
+def wool(seed, locks=64):
+    """What sheep leave behind in the grass: a loose tuft of curls."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(locks):
+        a, d = k * 2.39996, .085 * np.sqrt((k + .5) / locks)
+        foot = np.array([d * np.cos(a), .012 + .045 * (1 - d / .09), d * np.sin(a)])
+        turn, t = rng.uniform(0, 2 * np.pi), np.linspace(0, 1, 6)
+        curl = np.stack([np.cos(turn + 5 * t) * .026, .026 * np.sin(4 * t + turn), np.sin(turn + 5 * t) * .026], 1) + np.outer(t, [np.cos(a) * .03, -.012, np.sin(a) * .03])
+        h.tube(foot + curl, .0050 * (1.1 - .7 * t), PALE, rng.uniform(.75, 1), 4)
+    return h.done()
+
+
+def silk(seed, twigs=26):
+    """A low mulberry bush: broad leaves, and pale gold cocoons spun between them."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(twigs):
+        turn, out = k * 2.39996, np.sqrt((k + .5) / twigs)
+        lean, long = out * rng.uniform(.6, .95), rng.uniform(.8, 1.25)
+        way = np.array([np.cos(turn) * np.sin(lean), np.cos(lean), np.sin(turn) * np.sin(lean)])
+        at = lambda t: way * long * t + np.array([np.cos(turn), 0, np.sin(turn)]) * .06 + [0, .10 * t * (1 - t), 0]
+        h.tube([at(0), at(.5), at(1)], [.011, .007, .003], BROWN, .9, 4)
+        for t in np.linspace(.25, 1, 11):
+            h.leaf(at(t), rng.uniform(0, 2 * np.pi), rng.uniform(-.5, .5), rng.uniform(.10, .15), .085, GREEN, .45 + .55 * t * out)
+        for t in rng.uniform(.4, .98, 3):
+            a = rng.uniform(0, 2 * np.pi)
+            side = np.array([np.cos(a), .2, np.sin(a)]) * .022
+            h.tube([at(t) + side * .6 + way * k_ for k_ in (-.020, -.012, .004, .020)], [.002, .012, .013, .002], GOLD if rng.random() < .6 else PALE, 1, 6)
+    return h.done()
+
+
+def pool(seed, rings=5, round_=30, of="Tar"):
+    """A pool of tar or water about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
     rng = np.random.default_rng(seed)
     a = np.arange(round_) * 2 * np.pi / round_
     edge = 1 + sum(much * np.cos(k * a + rng.uniform(0, 6.3)) for k, much in ((2, .24), (3, .13), (5, .06)))
@@ -198,13 +286,19 @@ def pool(seed, rings=5, round_=30):
         one, two = 1 + k * round_, 1 + (k + 1) * round_
         tri += [np.stack([one + here, one + next_, two + here], 1), np.stack([one + next_, two + next_, two + here], 1)]
     n = trees.unit(np.concatenate([[[0, 1, 0]], *(ring * [1, 0, 1] * .30 * far ** 4 + [0, 1, 0] for far in t)]))
-    return {"Tar": dict(p=p, n=n, uv=p[:, [0, 2]], i=np.concatenate(tri), c=np.ones((len(p), 4)))}
+    return {of: dict(p=p, n=n, uv=p[:, [0, 2]], i=np.concatenate(tri), c=np.ones((len(p), 4)))}
 
 
 OWN = {
     "reed_1": lambda: reed(3), "reed_2": lambda: reed(4, 2, 58, 1.45), "heather_1": lambda: heather(5), "heather_2": lambda: heather(6, 105, .5),
     "weld": lambda: dyer(7, WELD), "woad": lambda: dyer(8, WOAD), "madder": lambda: dyer(9, MADDER),
-    "tar_1": lambda: pool(21), "tar_2": lambda: pool(22),
+    "tar_1": lambda: pool(21), "tar_2": lambda: pool(22), "spring_1": lambda: pool(23, of="Well"), "spring_2": lambda: pool(24, of="Well"),
+    "barley_1": lambda: crop(31, GOLD, 26, .85, .30), "barley_2": lambda: crop(32, GOLD, 22, .92, .32),
+    "flax_1": lambda: crop(33, WOAD, 26, .62, .30), "flax_2": lambda: crop(34, WOAD, 22, .70, .32),
+    "poppy_1": lambda: crop(35, MADDER, 14, .58, .26), "poppy_2": lambda: crop(36, MADDER, 12, .66, .28),
+    "herbs_1": lambda: crop(37, HEATHER, 16, .42, .20), "herbs_2": lambda: crop(38, WELD, 10, .34, .18), "herbs_3": lambda: crop(39, PALE, 13, .38, .20),
+    "antler_1": lambda: antler(41), "antler_2": lambda: antler(42), "wool_1": lambda: wool(43), "wool_2": lambda: wool(44, 48),
+    "silk_1": lambda: silk(45), "silk_2": lambda: silk(46, 20),
 }
 
 # The old trunk lies on three points of its own shape at this roll and this rise.
@@ -218,6 +312,10 @@ SHAPES = {
     "blossom": ["weld", "woad", "weld", "madder"], "heather": ["heather_1", "heather_2"], "reed": ["reed_1", "reed_2"], "shrub": ["shrub_02_a", "shrub_02_c", "shrub_02_d"],
     "sapling": ["fir_2_far1"], "pebble": SMALL_ROCKS, "rock": SMALL_ROCKS, "crag": [f"rock_moss_set_01_rock{k:02}" for k in range(1, 7)],
     "branches": [f"dry_branches_medium_01_{k}" for k in "abc"], "log": ["log"], "tar": ["tar_1", "tar_2"], "stump": ["tree_stump_01"],
+    # Only in fields, on pastures and at springs.
+    "barley": ["barley_1", "barley_2"], "flax": ["flax_1", "flax_2"], "herbs": ["herbs_1", "herbs_2", "herbs_3"], "poppy": ["poppy_1", "poppy_2"],
+    "woad": ["woad"], "madder": ["madder"], "antler": ["antler_1", "antler_2"], "wool": ["wool_1", "wool_2"], "silk": ["silk_1", "silk_2"],
+    "spring": ["spring_1", "spring_2"], "spring_reed": ["reed_1", "reed_2"], "seep": ["tar_1", "tar_2"],
 }
 
 

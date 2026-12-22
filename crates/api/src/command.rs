@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, PlayerId, PortRef, RouteStop, TeamId};
+use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 
@@ -37,6 +37,12 @@ wire_enum! {
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
         /// Empties the queue of `CraftByHand`. What has been begun is still finished.
         15 StopCrafting {},
+        /// How fast a machine works, in percent. Faster takes more power than it gives.
+        16 SetSpeed { entity: EntityId, speed: u8 },
+        /// Puts the broken safety pin of a shaft network back, at a generator or gearbox.
+        17 ResetPin { entity: EntityId },
+        /// What the exit `port` of a sorter lets through.
+        18 SetFilter { entity: EntityId, port: u8, filter: Filter },
         /// Raiders whose team has a homing stone standing at home: back there, without loot.
         /// The server finishes it; moving or a hit stops it. Once in a raid.
         19 UseHomingStone {},
@@ -71,6 +77,23 @@ wire_enum! {
         /// Puts one more cart on a route, at the nearest of its yards. `Remove` gives back
         /// a cart with everything on it.
         33 AssignCart { route: EntityId, kind: TransportId },
+        /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
+        /// somebody, a horse or a belt is in the way of its leaf.
+        34 SetDoor { entity: EntityId, shut: bool },
+        /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
+        /// that in.
+        35 Upgrade { entity: EntityId },
+        /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
+        36 Draw {},
+        /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
+        /// open.
+        37 Sheathe {},
+        /// What somebody with a sword in the hand wants in one step. Holds until the next one.
+        /// Angles in 1/1000 degree: where the hand points, `yaw` to the right and `pitch` up as
+        /// seen from the body. `turn` is where the body wants to face. `reach` 1 for a thrust, -1
+        /// for hands held close. `buttons`: 1 strike, 2 guard, 4 step aside. `seen` is the step in
+        /// which the others were as the player's screen shows them now.
+        38 Fight { seen: u64, yaw: i32, pitch: i32, turn: u16, reach: i8, buttons: u8, right: Axis, forward: Axis },
     }
 }
 
@@ -103,6 +126,8 @@ wire_enum! {
         12 NoRaid { team: TeamId, hour: u32 },
         /// Called off: a server was down. Then it was as if there had been no raid.
         13 RaidCloses { raid: u64, called_off: bool },
+        /// This hour has begun and no lobby finds opponents: the world matches its own teams.
+        14 MatchHere { hour: u32 },
     }
 }
 

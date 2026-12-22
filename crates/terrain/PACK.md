@@ -43,4 +43,6 @@ An extraction map goes on after its last tile with its buildings; the big world 
     blocks     kind, lowest corner, highest corner; each corner x, y, z in mm
     spots      kind as text (chest, guard, lamp), the name of its place on the map, tier 1 to 5, x, y, z in mm
 
+Refused are more than 65,535 blocks, blocks without thickness or of an unknown kind, anything beyond 5 km from the middle, blocks that touch more than a million squares of 8 m together, and tiers other than 1 to 5. A spot's kind and place are free texts: a reader skips what it doesn't know.
+
 They stop a body like trees do: `Map` gives both as `Solids`. A pack without buildings has nothing here.

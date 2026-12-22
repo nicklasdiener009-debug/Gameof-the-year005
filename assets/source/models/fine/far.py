@@ -1,7 +1,7 @@
 """Versions of a machine for greater distances: one .glb with four levels, and one set of pictures for levels 1 to 3.
 
     python far.py OUT AREA... --name hearth --to FOLDER             OUT holds the built areas, see make.py
-    python far.py OUT AREA... --name hearth --to FOLDER --surfaces  also copies the pictures level 0 needs, as make.py job does
+    python far.py OUT AREA... --name hearth --to FOLDER --surfaces  also copies the pictures level 0 needs and writes layers.json
 
 FOLDER/hearth.glb    hearth_lod0 .. hearth_lod3, each an empty node with its meshes below it. The still mesh is `body`, moving
                      things keep their name and extras; in levels 1 to 3 their names end in _lod1 .. _lod3.
@@ -841,6 +841,10 @@ def far(out, areas, name, folder, surfaces):
     run = moves.Moves(machine, zero, film=False)
     run.rest()
     extras = moves.for_game({t.name: (row, dict(t.items())) for t, row in run.rows.items()}, folder / f"{name}_moves")
+    for thing in zero:                  # what waits for the game: a lid, the hand of a scale
+        does = dict(thing.items())
+        if "motion" in does and thing.name not in extras:
+            extras[thing.name] = does | {"axis": [float(v) for v in {"x": (1, 0, 0), "y": (0, 0, -1), "z": (0, 1, 0)}[does["axis"]]]}
     told(f"level 0: {sum(len(t.data.polygons) for t in zero)} triangles")
     places = {t.name: t.matrix_world.copy() for t in zero}
     used, one = as_job(zero)
@@ -888,12 +892,30 @@ def far(out, areas, name, folder, surfaces):
             for key, value in extras.get(node, {}).items():
                 thing[key] = value
             thing.parent = roots[level]
+    if hasattr(shapes_of, "LIQUID"):                        # its colour comes from the game, so it can't be in the picture
+        for level in drawings:
+            shown = shapes_of.LIQUID(level)
+            if shown:
+                mesh = bpy.data.meshes.new(f"liquid_lod{level}")
+                mesh.from_pydata([p for one_ in shown for p in one_], [], [f for k in range(len(shown)) for f in ((4 * k, 4 * k + 1, 4 * k + 2), (4 * k, 4 * k + 2, 4 * k + 3))])
+                mesh.uv_layers.new(name="UVMap")
+                mesh.materials.append(one["liquid"])
+                thing = bpy.data.objects.new(mesh.name, mesh)
+                bpy.context.scene.collection.objects.link(thing)
+                thing.parent = roots[level]
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True, export_vertex_color="ACTIVE",
                               export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False)
     if surfaces:
-        for surface in used - make.GLOW.keys():
+        for surface in used - make.GLOW.keys() - {"liquid"}:
             for end in ("colour", "normal", "orm"):
                 shutil.copyfile(make.SURFACES / f"{surface}_{end}.png", folder / f"{surface}_{end}.png")
+        file = folder / "layers.json"                       # a folder may hold several models
+        layers = json.loads(file.read_text("utf-8")) if file.exists() else {}
+        known = json.loads((HERE / "layers.json").read_text("utf-8"))
+        layers |= {k: v for k, v in known.items() if k in used} | {f"{name}_far": {"Vary": 0, "Wear": 0, "Dirt": 0, "Soot": 0, "Damp": 0, "Glow": GLOW}}
+        file.write_text(json.dumps(layers, indent=1), "utf-8")
+        if used - known.keys() - make.GLOW.keys() - {"liquid"}:
+            told(f"not in layers.json, so without wear and dirt: {sorted(used - known.keys() - make.GLOW.keys() - {'liquid'})}")
     told(f"{folder / name}.glb, surfaces {sorted(used)}")
 
 

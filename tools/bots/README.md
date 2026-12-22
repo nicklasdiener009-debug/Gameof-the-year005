@@ -18,6 +18,12 @@ Needs only Python, and pytest for the tests.
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
 | `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
+| `alone.py` | One player with a workshop in the real world of the server, without the server (`ff-alone` in `tools/player`): 53 hours of play in a quarter of a minute. |
+| `works.py` | The player of `alone.py` builds a real factory for the first great delivery: extractors on the ore, long shafts, rows of machines between chests. |
+| `pair.py` | The same with two players in one world: one has the workshop and the machines, the other the ore, the barley and the raw goods. |
+| `stage.py` | The two of `pair.py` play the whole first stage on the real server with real clients, much faster than the clock (`ff-stage` in `tools/player`), with bad lines, drop-outs and power cuts of the server. |
+| `endure.py` | Does a world stay healthy? A factory grows for some days and then keeps its size for many more; memory, save and update time must stop growing too (`ff-endure`). |
+| `gaps.py` | Which goods the real rules can't make yet, for each stage. It asks the factory itself. |
 | `together.py` | Two players build one factory on the real server, drop out and come back while the server loses its power. |
 | `many.py` | 25 players on the real server over bad lines, who drop out all the time, and a count of every floor they laid. |
 | `record.py` | Records a game as its list of commands, and plays it again to the same end. |
@@ -59,7 +65,10 @@ Needs only Python, and pytest for the tests.
 ## On the real server (2026-12-22)
 
     python3 together.py                          under two minutes; needs Rust
+    python3 alone.py --stage                     the whole first stage by the real rules, 15 seconds; needs Rust
     python3 together.py --connection awful       the same over a bad line
+    python3 stage.py --line mobile --drop 60 --kill 120 --faster 50     the whole first stage with all troubles, 20 to 30 minutes
+    python3 endure.py                            12 game days, up to 2,000 machines, under four minutes
 
 Every change plays this once on a direct line. It passes only if both players see the same factory, both see the floor the other one laid and stand on it, two wishes for one place gave one floor, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
 
@@ -69,9 +78,21 @@ On 2026-12-22 (60 s, seed 1) they dropped out 161 times, often right after a wis
 
 With `--calm --connections good` nobody drops out: each player then takes 48 kbit/s down and 49 up, packet addresses and joining included, and the server uses 7% of one core. There are floors in that world, but no factory yet.
 
-It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
+It found that on a bad line a wish could overtake the last steps: whoever stopped and mined at once was told `Busy`. Since a wish waits for the steps before it, that is over, and the bots no longer try again.
+
+- By the real rules (2026-12-22, `alone.py --stage`), one player who automates nothing has all unlocks of stage 1 after 10.4 hours of game time and the full great delivery after 53.3. Seven of the unlocks are paid within 47 minutes with what hands make. Of the 53 hours, 31 are spent at a machine that is loaded and emptied by hand, 11 gathering, 6 walking and 5 making things by hand. No item was lost or came from nowhere. The land is the small test map, where every ore is within 220 m of the start.
+- `alone.py --line`: as soon as belts are unlocked, the same player builds a line from trees to planks in a chest, two belts and two shafts, turned by one horse mill. It stands after 34 minutes of game time and makes 45 planks a minute, exactly what the recipe promises.
+- `works.py`: with a factory the same player ends stage 1 after 28.5 hours instead of 53.3. The player still carries all goods between the machines, so this isn't the end of what a good player can do. Fuel counts as much as machines: a horse mill burns 10 barley a minute whether one bench works or as many as it can turn, and a farmstead grows 60, so machines share mills until each is fully loaded. Mills loaded with up to 2.5 times what they can turn saved 3 hours, but with the safety pin (first tried on pull request 146) such a factory stands still for good.
+- `pair.py`: two players end stage 1 after 20.0 hours, one alone after 28.5 (17.4 and 25.2 with overloaded mills). The same game played twice ends at the same step.
+- `gaps.py`, since pipes are in: every good of all five stages can be made (38, 64, 75, 82 and 80), and all unlocks and great deliveries can be paid. It asks whether a recipe can run at all, so it says nothing about power, flow or height.
+- `stage.py`: on the real server two players end stage 1 after 17.3 hours of play when nothing goes wrong (twice), as the rules alone promise. With drop-outs every hour and a power cut every two, on average, it takes 17.8 to 18.1 hours: 31 and 37 drop-outs and 9 power cuts each on `mobile`, 32 and 10 on `awful`. After each of the 28 power cuts the server was back at the very step it had, with every machine, belt and item the same. No item was lost or doubled, and no client ever had a wrong copy of the factory.
+- On the server with animals and carts the same game took 18.3 to 18.8 hours, five times on `awful`: 177 drop-outs, 67 power cuts, nothing lost or doubled. That was with overloaded mills; without them expect about 2.5 hours more. A client that was without a line for over a minute gives up its old copy of the factory and asks for a new one; the report counts that apart from a copy that is wrong.
+- A player whose moves come too late is set back some metres by the server after it seemed to have arrived. The first bots then stood too far from the ore; now they look and walk on.
+- `endure.py`: with 2,000 machines for 12 game days, and with 500 for 61, nothing goes on growing after the factory stops: 21.6 and 10.8 MB of memory, saves of 180 and 64 kB, 10 and 3.3 microseconds for an update (the slowest 2.8 ms). Meanwhile players emptied chests, tore down and rebuilt a fifth of the chests and belts each round, left and came back. Every day the world was written, read again and compared ten seconds later: always the same, no item missing. Hands make goods out of nothing there, so it says nothing about hours of play.
 
 ## Limits
+
+- `ff-stage` divides delays by the speed of the clock. A hiccup of the machine isn't divided: at 100 times speed 50 ms are 5 seconds without a line for the players. On a busy machine they are set back by some metres and walk on.
 
 - The stand-in has no walls, storeys, turned machines, splitters, lifts, carts or removal, and no second product on a chest. Everything the drafts leave open is a guess in `ASSUMED` at the top of `standin.py`.
 - The client gets the whole small world several times a second. The real game sends a mirror.

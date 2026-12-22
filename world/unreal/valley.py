@@ -176,9 +176,9 @@ def bark(part):
     return k.m
 
 
-def tar():
-    k = Nodes("Tar")
-    colour, k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = looks.TAR
+def still(name, numbers):
+    k = Nodes(name)
+    colour, k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = numbers
     k.b.inputs["Base Color"].default_value = (*colour, 1)
     return k.m
 
@@ -287,7 +287,7 @@ def look(part, shape):
     name = part.split(".")[0]
     key = name if name != "Scan" else f"scan {about['scans'][shape]}"
     if key not in made:
-        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else tar() if name == "Tar" else ore(shape) if name == "Ore" else tones(name)
+        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else still(name, looks.TAR) if name == "Tar" else still(name, looks.WELL) if name == "Well" else ore(shape) if name == "Ore" else tones(name)
     return made[key]
 
 

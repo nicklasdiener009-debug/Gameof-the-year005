@@ -18,6 +18,16 @@ NODES = {
     # The normal of a part that turned, still in the axes of the model.
     "turned": {"text": "return N + 2.0 * cross(Q.xyz, cross(Q.xyz, N) + Q.w * N);",
                "in": {"N": "float3", "Q": "float4"}, "out": {}},
+    # What is seen in the slit of a pipe or the glass of a tank. The colour is one number, 0xrrggbb; 0 is empty. Its
+    # streaks run with the liquid, 4 m in a cycle as on belts, so they meet from piece to piece.
+    "liquid": {"text": """
+float n = I.w + 0.5;
+float3 c = float3(floor(n / 65536.0), fmod(floor(n / 256.0), 256.0), floor(fmod(n, 256.0))) / 255.0;
+c *= c;
+float u = 6.2831853 * (P.x / 400.0 - frac(I.x + I.y * Time));
+float streaks = sin(u * 9.0 + P.z * 0.6 + 1.4 * sin(u * 4.0)) * 0.5 + sin(u * 23.0 - P.z * 1.1 + 2.0 * sin(u * 7.0)) * 0.3;
+return I.w > 0.5 ? c * (1.0 + 0.45 * streaks) + 0.02 * saturate(streaks) : float3(0.012, 0.011, 0.010);
+""", "in": {"P": "float3", "I": "float4", "Time": "float"}, "out": {}},
     # A fire that is not fed only smoulders. A good from the fire is orange, then dark red. Its edges and a crust of
     # scale lose their heat first, and it is no brighter than the picture can show, or it would be one flat yellow.
     # P: centimetres from the middle of the good. Edge: 1 where its surface has an edge.

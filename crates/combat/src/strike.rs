@@ -57,6 +57,12 @@ pub fn blocked(r: &Rules, f: &mut Fighter, parry: bool) {
     }
     f.spent = 1;
 }
+/// The blade springs back from a wall. That is a miss: it takes as long as the whole cut, and then leaves an opening.
+pub fn wasted(f: &mut Fighter) {
+    f.wy = -f.wy / 4;
+    f.wp = -f.wp / 4;
+    f.spent = -1;
+}
 /// The blade springs back from a guard. What follows is decided later, by the server.
 pub fn catch(r: &Rules, f: &mut Fighter) {
     f.wy = -f.wy / 4;
@@ -92,7 +98,11 @@ pub struct Plan {
 }
 /// The rules of a strike and a guard for one step, and where the arms have to go.
 pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
-    if !f.alive {
+    if f.bare {
+        // a blow may have thrown them into another phase, but there is nothing to come back from
+        (f.phase, f.t, f.spent, f.caught, f.locked) = (FREE, 0, 0, 0, 0);
+    }
+    if !f.alive || f.bare {
         f.aim_vy = 0;
         f.aim_vp = 0;
         f.guard = 0;
@@ -165,6 +175,8 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
         SWING => {
             if f.t > k.hang + k.cut {
                 f.enter(RECOVER);
+                // one that ended at a wall is a miss
+                f.spent = f.spent.max(0);
             }
         }
         RECOVER => {
@@ -278,7 +290,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
             let reach = if f.stab { arms.pull_back } else { arms.pull_back / 2 };
             plan(f.path(load, speed, -f.spent), reach, strong, lift)
         }
-        SWING if f.caught > 0 => plan([f.aim_y, f.aim_p], 0, weak, f.lift),
+        SWING if f.caught > 0 || f.spent < 0 => plan([f.aim_y, f.aim_p], 0, weak, f.lift),
         SWING => {
             let adjust = [0, 1].map(|x| (wish[x] - f.at_commit[x]).clamp(-k.adjust * 1000, k.adjust * 1000));
             let deep = [0, 1].map(|x| load[x] - (end[x] - load[x]) / 14);
@@ -331,6 +343,15 @@ fn at_ease(r: &Rules, i: &Input) -> i64 {
 
 pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     let m = &r.mv;
+    if f.bare {
+        // whoever moves them has already said how fast; see `Field::follow`
+        (f.kx, f.kz, f.turning) = (0, 0, 0);
+        f.rest = (f.rest + 1).min(1_000_000);
+        if f.rest > r.stamina.back_after_steps {
+            f.stamina = (f.stamina + r.stamina.back_per_s * 1000 / HZ).min(100_000)
+        }
+        return;
+    }
     f.kx = f.kx * m.knock_keep_pct / 100;
     f.kz = f.kz * m.knock_keep_pct / 100;
     if !f.alive {

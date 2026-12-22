@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 #define CHECK(what) do { if (!(what)) { std::printf("line %d: %s\n", __LINE__, #what); std::exit(1); } } while (0)
 
@@ -60,7 +61,9 @@ int main() {
     frame(0);
     CHECK(built == 0);
     CHECK(frame(FF_KEY_TURN)->look->turn == 1);
-    CHECK(felt(frame(FF_KEY_PLACE), FF_FELT_STRIKES));
+    // It may become a row until the button is let go.
+    CHECK(!felt(frame(FF_KEY_PLACE), FF_FELT_STRIKES));
+    CHECK(felt(frame(0), FF_FELT_STRIKES));
     for (int i = 0; i < 30; i++) frame(0);
     CHECK(built != 0);
 
@@ -78,6 +81,59 @@ int main() {
     CHECK(most > 0.9f && gone == 1);
     frame(0);
     CHECK(frame(0)->list == FF_NOTHING);
+
+    // It comes back, goes again, and comes back once more.
+    for (uint32_t key : {FF_KEY_UNDO, FF_KEY_REDO, FF_KEY_UNDO}) {
+        const uint32_t was_gone = gone;
+        built = 0;
+        CHECK(felt(frame(key), key == FF_KEY_REDO ? FF_FELT_REDONE : FF_FELT_UNDONE));
+        for (int i = 0; i < 10; i++) frame(0);
+        CHECK(key == FF_KEY_REDO ? gone == was_gone + 1 : built != 0);
+    }
+
+    // Copied with a click, turned, and pasted beside it.
+    frame(FF_KEY_COPY);
+    CHECK(frame(0)->list == FF_COPIER);
+    hands = frame(FF_KEY_PLACE);
+    CHECK(hands->look->ghost == FF_GHOST_MARK && hands->look->marked_count == 1);
+    hands = frame(0);
+    CHECK(felt(hands, FF_FELT_COPIED) && hands->list == FF_SECTION);
+    eye.x += 5.0;
+    const FfLook *plan = frame(FF_KEY_TURN)->look;
+    CHECK(plan->ghost == FF_GHOST_SECTION && plan->piece_count == 1 && plan->why == FF_OK && plan->ready);
+    CHECK(plan->pieces[0].list == FF_MACHINE && plan->pieces[0].id == chest && plan->pieces[0].extent.y > 0);
+    char text[1000];
+    const size_t length = ff_blueprint(client, text, sizeof text);
+    CHECK(length > 30 && length < sizeof text && ff_hold(client, FF_NOTHING, 0) && ff_blueprint(client, nullptr, 0) == 0);
+    uint32_t line = 9;
+    CHECK(ff_hold_blueprint(client, "factory fighter blueprint 1\nmachine chest 0", &line) == 0 && line == 2);
+    CHECK(ff_hold_blueprint(client, "factory fighter blueprint 2", nullptr) == -1 && ff_hold_blueprint(client, nullptr, nullptr) == 0);
+    CHECK(ff_hold_blueprint(client, text, &line) == 1 && line == 0);
+    const uint32_t first = built;
+    hands = frame(FF_KEY_PLACE);
+    CHECK(hands->left_count == 1 && hands->left_why == FF_OK);
+    for (int i = 0; i < 10; i++) hands = frame(0);
+    CHECK(built != first && hands->left_count == 0);
+    eye.x -= 5.0;
+    for (int i = 0; i < 60; i++) frame(FF_KEY_REMOVE);
+    frame(0);
+
+    // The key that opens screens moves a door, and nothing else hears of it.
+    built = 0;
+    CHECK(ff_hold(client, FF_STRUCTURE, ff_find(client, FF_STRUCTURE, "timber_door")) == 1);
+    frame(0);
+    frame(FF_KEY_PLACE);
+    for (int i = 0; i < 30; i++) frame(0);
+    CHECK(built != 0);
+    frame(FF_KEY_BACK);
+    for (uint32_t shut = 1; shut < 2; shut--) {
+        frame(0);
+        hands = frame(FF_KEY_USE);
+        CHECK(!felt(hands, FF_FELT_USES));
+        ff_update(client, 16667);
+        const FfFrame *f = ff_frame(client);
+        CHECK(f->door_count == 1 && f->doors[0].entity == built && f->doors[0].shut == shut);
+    }
 
     CHECK(ff_hands(client, &eye, &down, nullptr) == nullptr && ff_hands(nullptr, &eye, &down, nullptr) == nullptr);
     CHECK(ff_eyes(nullptr, 0, 0, 0) == nullptr && ff_swap(nullptr, 0, 0) == 0);

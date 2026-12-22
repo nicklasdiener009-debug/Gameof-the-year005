@@ -29,7 +29,7 @@ Steps:
 The engine is found by itself; --engine=<folder with Engine in it>, or UE_ROOT, says it outright.
 FF_CORE=<another checkout> takes the Rust library from there.
 FF_HOME=<folder> is where everything of ours lives on a shared computer: `space` measures it
-before each compile and each run of the editor. There we also wait for free memory, and take
+before each compile and each run of the editor (FF_LIMIT_GB, 20 if nothing is said). There we also wait for free memory, and take
 fewer cores while somebody else's editor is open. We never stop a program that we did not start.
 """
 import json
@@ -46,8 +46,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = HERE / "FactoryFighter.uproject"
 SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system()]
-# On a computer that belongs to somebody. First guesses.
-LIMIT_GB = 20
+# On a computer that belongs to somebody. First guesses; FF_LIMIT_GB sets another limit where there is more room.
+LIMIT_GB = int(os.environ.get("FF_LIMIT_GB", 20))
 FREE_GB = 60
 # Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
 FREE_MEMORY = 25
@@ -101,7 +101,9 @@ def size(folder):
     for place, _, files in os.walk(folder):
         for name in files:
             try:
-                total += os.lstat(os.path.join(place, name)).st_blocks * 512
+                about = os.lstat(os.path.join(place, name))
+                # Windows doesn't say how much it takes on the disk.
+                total += about.st_blocks * 512 if hasattr(about, "st_blocks") else about.st_size
             except OSError:
                 pass  # Gone in the meantime.
     return total
@@ -202,10 +204,20 @@ NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanc
 
 
 def assets(**more):
+    """Without a window: the editor would stand in the way of whoever works here, with a box that pops up for every file.
+    On a computer that belongs to somebody there is no window at all, whatever happens. Elsewhere it is the last try."""
     result = HERE / "Saved/assets.txt"
-    result.unlink(missing_ok=True)
-    subprocess.run([str(editor()), str(PROJECT), *cache(), NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
-                    "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
+    script = HERE / "Make/assets.py"
+    tries = [["-RenderOffScreen", f"-ExecutePythonScript={script}"], ["-RenderOffScreen", "-run=pythonscript", f"-script={script}"]]
+    if "FF_HOME" not in os.environ:
+        tries.append([f"-ExecutePythonScript={script}"])
+    for number, way in enumerate(tries, 1):
+        result.unlink(missing_ok=True)
+        subprocess.run([str(editor()), str(PROJECT), *cache(), *way, NO_FIELDS,
+                        "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
+        if result.exists():
+            break
+        print(f"try {number} of {len(tries)}: the editor ended before the scripts did", flush=True)
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)
     if "failed" in text:
@@ -237,7 +249,8 @@ def settings():
 
 
 def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
-    run(editor(), PROJECT, level, *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
+    # A Mac keeps the log outside the project unless told where.
+    run(editor(), PROJECT, level, *cache(), f"-abslog={HERE / 'Saved/Logs/FactoryFighter.log'}", "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
 def said(option):

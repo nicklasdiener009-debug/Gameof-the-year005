@@ -2,12 +2,21 @@
 
 use crate::belt::Belt;
 use crate::clock::{Clock, NEVER};
+use crate::power::Pin;
 use crate::slab::Slab;
 use crate::Flows;
-use ff_api::{Deposit, EntityId};
-use ff_content::{Content, ItemId, MachineId, RecipeId, TransportId};
+use ff_api::{Deposit, EntityId, Filter, TeamId};
+use ff_base::TICKS_PER_SECOND;
+use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, TransportId};
 use std::collections::BTreeMap;
 
+/// No content allows a machine to run faster, in percent.
+pub const MOST_SPEED: u32 = 250;
+/// Speed parts in a machine. There are none yet; when there are, this becomes a number of
+/// each machine.
+pub const PARTS: u32 = 0;
+/// No junction can have more.
+pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
 pub const NONE: u32 = u32::MAX;
 
@@ -23,12 +32,43 @@ impl Default for Kind {
     }
 }
 
+/// How far a machine has been improved.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Grade {
+    /// 0 for the plain machine, else a place in `Machine::tiers` plus 1.
+    pub tier: u8,
+    /// The key part of this tier is in. Those of the tiers before are built in for good.
+    pub part: bool,
+}
+
+impl Grade {
+    /// The key part that this tier asks for.
+    pub fn key_part(self, m: &Machine) -> Option<ItemId> {
+        m.tiers.get(usize::from(self.tier).checked_sub(1)?)?.key_part
+    }
+    pub fn is_missing(self, m: &Machine) -> bool {
+        !self.part && self.key_part(m).is_some()
+    }
+    /// Speed and power in percent of the plain machine. Without its key part it is as fast as
+    /// the tier before.
+    pub fn percent(self, m: &Machine) -> (u32, u32) {
+        let like = usize::from(self.tier) - usize::from(self.is_missing(m));
+        like.checked_sub(1).and_then(|i| m.tiers.get(i)).map_or((100, 100), |t| (t.speed_pct, t.power_pct))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Node {
     pub entity: EntityId,
     pub kind: Kind,
+    /// Of a machine.
+    pub grade: Grade,
+    pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
+    /// Of the network as it was before its shafts changed in this tick; else unused and as
+    /// new.
+    pub pin: Pin,
     pub on: bool,
     /// The belt at each belt port, entrances and exits apart, in the order of the ports.
     pub ins: Vec<u32>,
@@ -49,6 +89,7 @@ pub enum What {
     Works(Works),
     Engine(Engine),
     Store(Store),
+    Tank(Tank),
     Junction(Junction),
 }
 
@@ -56,6 +97,8 @@ pub enum What {
 #[derive(Clone)]
 pub struct Part {
     pub item: ItemId,
+    /// Goes through pipes, not over belts.
+    pub liquid: bool,
     /// Amount for one run.
     pub per: u32,
     pub have: u32,
@@ -68,7 +111,18 @@ pub struct Part {
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
-        Self { item, per, have: 0, taken: 0, limit: stack(content, item).max(per.saturating_mul(2)) }
+        let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
+        let limit = stack(content, item).max(per.saturating_mul(2));
+        Self { item, liquid, per, have: 0, taken: 0, limit }
+    }
+    /// Mains share out once a second, so a machine has room for two seconds of its work.
+    /// A run takes `work`, and a tick does `pace` of it.
+    pub fn lasting(mut self, work: u64, pace: u64) -> Self {
+        if self.liquid {
+            let runs = (2 * TICKS_PER_SECOND * pace).div_ceil(work.max(1)) + 1;
+            self.limit = self.limit.max(self.per.saturating_mul(u32::try_from(runs).unwrap_or(u32::MAX)));
+        }
+        self
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
@@ -126,23 +180,66 @@ pub struct Works {
     pub deposit: Option<Deposit>,
     pub inputs: Vec<Part>,
     pub outputs: Vec<Part>,
-    /// Work of one run; 0 when there is nothing to do. At full power a tick does 100
-    /// times `speed`, which is never more than `work`.
+    /// Work of one run; 0 when there is nothing to do. At full power and the speed of 100%
+    /// a tick of the plain machine does a million times `rate`.
     pub work: u64,
-    pub speed: u64,
+    pub rate: u64,
+    /// How fast its tier is, in percent of the plain machine.
+    pub gain: u32,
+    /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
+    pub draw: u32,
+    /// Set by a player, in percent.
+    pub speed: u8,
     pub job: Job,
     pub run: Run,
+}
+
+/// What a machine that draws `watts` at 100% draws at another speed, rounded up. Between
+/// the points of the curve it goes in straight lines, and from nothing to the first one.
+fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
+    let speed = u64::from(speed);
+    let mut from = (0, 0);
+    for (x, y) in curve.iter().map(|(x, y)| (u64::from(*x), u64::from(*y))) {
+        if speed <= x {
+            let (wide, high) = (x - from.0, y - from.1);
+            let watts = u64::from(watts) * (from.1 * wide + high * (speed - from.0));
+            return watts.div_ceil(wide * 100).min(u64::from(u32::MAX)) as u32;
+        }
+        from = (x, y);
+    }
+    watts
+}
+
+/// The highest speed that can be set, in percent. `None` when there is nothing to set.
+pub fn fastest(content: &Content, kind: Kind, parts: u32) -> Option<u8> {
+    let Kind::Machine(id) = kind else { return None };
+    let machine = content.machine(id)?;
+    let number = |name, without: u32| balance(content, name).unwrap_or(without);
+    let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
+    let with_parts = number("speed_pct_per_part", 0).saturating_mul(parts);
+    let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
+    matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
+}
+
+/// A number of the balance files. A rule whose number is missing doesn't exist.
+pub fn balance(content: &Content, name: &str) -> Option<u32> {
+    content.balance.get(name).and_then(|n| u32::try_from(*n).ok())
 }
 
 /// A generator.
 #[derive(Clone)]
 pub struct Engine {
     pub watts: u32,
+    /// How fast its tier burns fuel, in percent of the plain machine.
+    pub burns: u32,
     /// Runs on water or wind.
     pub free: bool,
     /// In rising order of items, with the ticks one of each burns.
     pub fuels: Vec<(Part, u32)>,
+    /// Liquids that it uses as it burns, with the amount a minute. `per` is for the fuel
+    /// that lasts longest.
+    pub needs: Vec<(Part, u32)>,
     /// What is burning: place in `fuels`.
     pub burning: Option<u8>,
     pub run: Run,
@@ -156,11 +253,28 @@ pub struct Store {
     pub items: Vec<(ItemId, u32)>,
 }
 
-/// Moves one item per tick, from the entrances in turn to the exits in turn.
+/// A tank for one liquid at a time.
+#[derive(Clone, Default)]
+pub struct Tank {
+    pub litres: u32,
+    /// Says nothing while it is empty.
+    pub item: ItemId,
+    pub have: u32,
+}
+
+/// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn, for
+/// the exit that has waited longest.
 #[derive(Clone, Default)]
 pub struct Junction {
     pub turn_in: u8,
-    pub turn_out: u8,
+    pub exits: u8,
+    /// See `order()`. In here and not in a list of its own, which would lie elsewhere in memory.
+    pub order: [u8; MOST_EXITS],
+    /// An item for each exit that waits for room on its belt. So a slow belt always finds
+    /// its next item, also when goods come in seldom.
+    pub held: [Option<ItemId>; MOST_EXITS],
+    /// Of each exit of a sorter; others have none.
+    pub filters: Vec<Filter>,
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -213,13 +327,6 @@ impl Floor {
         b.waiting |= at == NEVER;
         at
     }
-    fn when_ready(&self, belt: u32) -> u64 {
-        if belt == NONE {
-            NEVER
-        } else {
-            self.belts[belt].ready()
-        }
-    }
 
     /// Takes one item from every entrance whose first item `accept` stows away.
     fn collect(&mut self, ins: &[u32], mut accept: impl FnMut(ItemId) -> bool) {
@@ -240,13 +347,29 @@ impl Floor {
 }
 
 impl Node {
+    /// Makes speed and power fit to the grade. `repace` has to follow.
+    pub fn fit(&mut self, content: &Content) {
+        let Kind::Machine(id) = self.kind else { return };
+        let Some(m) = content.machine(id) else { return };
+        match &mut self.what {
+            What::Works(w) => w.fit(content, m, self.grade),
+            // One that can't do its work any more has nothing to burn.
+            What::Engine(e) if e.free || !e.fuels.is_empty() => {
+                let (speed, power) = self.grade.percent(m);
+                (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+            }
+            _ => {}
+        }
+    }
+
     /// Does everything it can at this tick and gives back when it could do more. Two nodes
     /// that act at the same tick can't notice each other: an item put on a belt can be
     /// taken a tick later at the earliest, and an item taken off makes room at the other
     /// end only after the others moved up. So the order of nodes doesn't matter.
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
-            What::Nothing => NEVER,
+            // Pipes fill and empty tanks: see `pipes.rs`.
+            What::Nothing | What::Tank(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
@@ -255,7 +378,25 @@ impl Node {
     }
 }
 
+/// Rounded up.
+fn percent(of: u32, pct: u32) -> u32 {
+    (u64::from(of) * u64::from(pct)).div_ceil(100).min(u64::from(u32::MAX)) as u32
+}
+
 impl Works {
+    /// See `Node::fit`.
+    pub fn fit(&mut self, content: &Content, m: &Machine, grade: Grade) {
+        let (speed, power) = grade.percent(m);
+        let recipe = self.recipe.and_then(|r| content.recipe(r));
+        self.gain = speed;
+        self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
+        self.set_speed(&m.speed_curve, self.speed);
+    }
+    /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
+    /// follow.
+    pub fn set_speed(&mut self, curve: &[(u32, u32)], speed: u8) {
+        (self.speed, self.draw) = (speed, power_at(curve, self.watts, speed));
+    }
     pub fn supplied(&self) -> bool {
         self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
     }
@@ -303,7 +444,8 @@ impl Works {
         });
         let mut next = NEVER;
         for (port, &belt) in outs.iter().enumerate() {
-            let mut waiting = self.outputs.iter_mut().skip(port).step_by(outs.len()).filter(|p| p.have > 0);
+            let mut waiting = self.outputs.iter_mut().filter(|p| !p.liquid).skip(port).step_by(outs.len());
+            let mut waiting = waiting.by_ref().filter(|p| p.have > 0);
             if let Some(p) = waiting.next() {
                 if floor.is_free(belt) {
                     floor.put(belt, p.item);
@@ -326,26 +468,55 @@ impl Works {
     }
 }
 
+/// How much burning for so long takes, in whole litres.
+pub fn needed(per_min: u32, ticks: u32) -> u32 {
+    let all = u64::from(per_min) * u64::from(ticks);
+    u32::try_from(all.div_ceil(60 * TICKS_PER_SECOND)).unwrap_or(u32::MAX)
+}
+
 impl Engine {
     /// Can it give power right now?
     pub fn fuelled(&self) -> bool {
-        self.free || self.burning.is_some() || self.fuels.iter().any(|(p, _)| p.have > 0)
+        self.free || self.burning.is_some() || self.ready().is_some()
+    }
+    /// The first fuel that is there, with enough of everything else to burn all of it.
+    fn ready(&self) -> Option<usize> {
+        let enough = |ticks| self.needs.iter().all(|(p, per_min)| p.have >= needed(*per_min, ticks));
+        self.fuels.iter().position(|(p, ticks)| p.have > 0 && enough(*ticks))
+    }
+    pub fn parts(&self) -> impl Iterator<Item = &Part> {
+        self.fuels.iter().chain(&self.needs).map(|(p, _)| p)
+    }
+    pub fn parts_mut(&mut self) -> impl Iterator<Item = &mut Part> {
+        self.fuels.iter_mut().chain(&mut self.needs).map(|(p, _)| p)
     }
 
     fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
+        // What the last piece lacked to the end of its last tick comes from the next ones.
+        let mut lacked = 0;
         if self.burning.is_some() && self.run.done <= now {
+            lacked = self.run.overshoot(now);
             self.burning = None;
         }
-        if self.burning.is_none() && self.run.pace > 0 {
-            if let Some(i) = self.fuels.iter().position(|(p, _)| p.have > 0) {
-                let (p, ticks) = &mut self.fuels[i];
-                p.have -= 1;
-                let f = floor.flow(p.item);
-                f.burnt = f.burnt.saturating_add(1);
-                self.run.start(now, u64::from(*ticks));
+        while self.burning.is_none() && self.run.pace > 0 {
+            let Some(i) = self.ready() else { break };
+            let (p, ticks) = &mut self.fuels[i];
+            for (need, per_min) in &mut self.needs {
+                let n = needed(*per_min, *ticks);
+                need.have -= n;
+                let f = floor.flow(need.item);
+                f.used = f.used.saturating_add(n.into());
+            }
+            p.have -= 1;
+            let f = floor.flow(p.item);
+            f.burnt = f.burnt.saturating_add(1);
+            let heat = u64::from(*ticks) * 100;
+            if heat > lacked {
+                self.run.start(now, heat - lacked);
                 self.burning = Some(i as u8);
             }
+            lacked = lacked.saturating_sub(heat);
         }
         let fuels = &mut self.fuels;
         floor.collect(ins, |item| match fuels.iter_mut().find(|(p, _)| p.item == item) {
@@ -410,22 +581,138 @@ impl Store {
 }
 
 impl Junction {
-    fn act(&mut self, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
-        let from = |turn: u8, k: usize| (0..k).map(move |i| (usize::from(turn) + i) % k);
-        let input = from(self.turn_in, ins.len()).find(|i| floor.is_ready(ins[*i]));
-        let output = from(self.turn_out, outs.len()).find(|o| floor.is_free(outs[*o]));
-        if let (Some(i), Some(o)) = (input, output) {
-            if let Some(item) = floor.take(ins[i]) {
-                floor.put(outs[o], item);
-                self.turn_in = ((i + 1) % ins.len()) as u8;
-                self.turn_out = ((o + 1) % outs.len()) as u8;
+    /// With at most `MOST_EXITS`.
+    pub fn new(exits: usize, sorts: bool) -> Self {
+        Self {
+            exits: exits as u8,
+            turn_in: 0,
+            order: std::array::from_fn(|i| i as u8),
+            held: [None; MOST_EXITS],
+            filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+        }
+    }
+
+    /// All exits, first the one that has got nothing for the longest time.
+    pub fn order(&self) -> &[u8] {
+        &self.order[..usize::from(self.exits)]
+    }
+
+    /// The first exit in `order` that is `open` and lets this item through. Those that are
+    /// `soon` out of goods come before the others, and those for overflow after all.
+    fn exit_for(&self, item: ItemId, open: impl Fn(usize) -> bool, soon: impl Fn(usize) -> bool) -> Option<usize> {
+        if self.filters.is_empty() {
+            let mut all = self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o));
+            let first = all.next()?;
+            // Mostly there is nothing to choose.
+            let good = self.exits == 1 || soon(first);
+            return if good { Some(first) } else { all.find(|o| soon(*o)).or(Some(first)) };
+        }
+        let names = |f: &Filter| matches!(f, Filter::Items { items } if items.contains(&item));
+        let named = self.filters.iter().any(names);
+        let mut best = None;
+        for o in self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o)) {
+            let fits = match self.filters.get(o) {
+                None | Some(Filter::Anything {} | Filter::Overflow {}) => true,
+                Some(Filter::Nothing {}) => false,
+                Some(f @ Filter::Items { .. }) => names(f),
+                Some(Filter::Unnamed {}) => !named,
+            };
+            if !fits {
+                continue;
+            }
+            let rank = (self.filters.get(o) == Some(&Filter::Overflow {}), !soon(o));
+            if rank == (false, false) {
+                return Some(o);
+            }
+            if best.is_none_or(|(r, _)| rank < r) {
+                best = Some((rank, o));
             }
         }
-        let ready = ins.iter().map(|b| floor.when_ready(*b)).min().unwrap_or(NEVER);
-        if ready == NEVER {
-            return NEVER;
+        best.map(|(_, o)| o)
+    }
+
+    /// Would no exit with a belt ever take this item?
+    pub fn is_lost(&self, item: ItemId, outs: &[u32]) -> bool {
+        self.exit_for(item, |o| outs[o] != NONE, |_| true).is_none()
+    }
+
+    fn act(&mut self, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
+        for (held, &belt) in self.held.iter_mut().zip(outs) {
+            if held.is_some() && floor.is_free(belt) {
+                held.take().into_iter().for_each(|item| floor.put(belt, item));
+            }
         }
-        let free = outs.iter().map(|b| floor.when_free(*b)).min().unwrap_or(NEVER);
-        ready.max(free)
+        let mut turn = usize::from(self.turn_in);
+        for _ in ins {
+            let entrance = ins[turn];
+            turn = if turn + 1 == ins.len() { 0 } else { turn + 1 };
+            if !floor.is_ready(entrance) {
+                continue;
+            }
+            let from = &floor.belts[entrance];
+            // The next item comes a gap later at the earliest: too late for some exits.
+            let soon = |o: usize| floor.belts[outs[o]].free_within(from.gap, floor.clock.now);
+            let Some(item) = from.first() else { continue };
+            let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
+            floor.take(entrance);
+            if floor.is_free(outs[o]) {
+                floor.put(outs[o], item);
+            } else {
+                self.held[o] = Some(item);
+            }
+            self.turn_in = turn as u8;
+            let mut served = self.order().iter().position(|x| usize::from(*x) == o).unwrap_or(0) + 1;
+            while served < usize::from(self.exits) {
+                self.order.swap(served - 1, served);
+                served += 1;
+            }
+            break;
+        }
+        let (mut next, mut open) = (NEVER, false);
+        for (held, &belt) in self.held.iter().zip(outs) {
+            if held.is_some() {
+                next = next.min(floor.when_free(belt));
+            } else {
+                open |= belt != NONE;
+            }
+        }
+        // What comes next can only go on if there is a place for it.
+        if open {
+            let goes =
+                |item| self.filters.is_empty() || self.exit_for(item, |o| self.is_open(o, outs), |_| true).is_some();
+            next = next.min(floor.next_arrival(ins, goes).max(floor.clock.now + 1));
+        }
+        next
+    }
+
+    fn is_open(&self, exit: usize, outs: &[u32]) -> bool {
+        outs[exit] != NONE && self.held[exit].is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// So that parts only need to be counted later.
+    #[test]
+    fn parts_allow_more_speed() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data");
+        let c = Content::load(&folder).unwrap();
+        let kind = |name| Kind::Machine(c.find_machine(name).unwrap());
+        assert_eq!(
+            [0, 1, 2, 3, 9].map(|parts| fastest(&c, kind("hearth"), parts)),
+            [100, 150, 200, 250, 250].map(Some)
+        );
+        assert_eq!([kind("water_wheel"), kind("chest")].map(|k| fastest(&c, k, 0)), [None, None]);
+    }
+
+    #[test]
+    fn power_is_rounded_up() {
+        let curve = [(25, 20), (100, 100)];
+        let at = |speed| power_at(&curve, 1000, speed);
+        // From nothing to the first point: 8 W for each percent. Then 10.67 W.
+        assert_eq!([1, 25, 26, 99, 100].map(at), [8, 200, 211, 990, 1000]);
+        assert_eq!((power_at(&curve, 1, 1), power_at(&curve, 0, 1), power_at(&[], 7, 100)), (1, 0, 7));
     }
 }

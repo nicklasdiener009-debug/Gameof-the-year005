@@ -1,9 +1,12 @@
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
+use crate::section::{Section, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
-use ff_content::{Content, Flow, PortKind, TransportId, TransportKind};
+use ff_content::{Content, Flow, PortKind, RecipeId, TransportId, TransportKind};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Places snap to this grid, or to the fine one.
 const GRID: i32 = 500;
@@ -12,7 +15,9 @@ const FINE: i32 = 100;
 const CATCH: f64 = 1200.0;
 /// A line without a port at hand runs this high above what is pointed at.
 const LINE_HEIGHT: i32 = 1000;
-/// How many pieces a row holds, and how many things go in one go.
+/// Moving less than this with the button down is no pull.
+const CLICK: u32 = 500;
+/// How many pieces a row holds to each side, and how many things are picked one by one.
 pub const ROW: i32 = 10;
 pub const MANY: usize = 50;
 /// How far away things can be pointed at.
@@ -24,6 +29,10 @@ pub enum Choice {
     Line(TransportId),
     /// Taking things away.
     Remove,
+    /// Choosing what to copy.
+    Copy,
+    /// A copied section, around its own middle.
+    Section(Arc<Section>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -41,9 +50,16 @@ pub enum Ghost {
         from: Option<Socket>,
         to: Option<Socket>,
     },
-    /// The things that would go.
+    /// The things that would go or be copied, and the corners of the area pulled open so far.
     Mark {
         entities: Vec<EntityId>,
+        area: Option<[Pos; 2]>,
+    },
+    /// A copied section where it would stand, and its middle and turn there.
+    Section {
+        section: Arc<Section>,
+        pos: Pos,
+        turn: u8,
     },
 }
 
@@ -55,9 +71,20 @@ pub struct Proposal {
     pub commands: Vec<PlayerCommand>,
     /// The line would run back over itself: a click does nothing.
     pub folded: bool,
+    /// What a new machine makes.
+    pub recipe: Option<RecipeId>,
 }
 
 impl Proposal {
+    fn new(ghost: Ghost, commands: Vec<PlayerCommand>) -> Self {
+        Self { ghost, commands, folded: false, recipe: None }
+    }
+
+    /// The click asks for something, and doesn't only set a point.
+    pub fn ready(&self) -> bool {
+        !self.commands.is_empty() || matches!(self.ghost, Ghost::Section { .. })
+    }
+
     /// The only wish, or the first of many.
     pub fn command(&self) -> Option<&PlayerCommand> {
         self.commands.first()
@@ -112,6 +139,10 @@ pub struct Tool {
     /// Things already picked to go, and the only kind that may be picked.
     picked: Vec<EntityId>,
     only: Option<Choice>,
+    /// The first corner of the area to copy, while the button is down.
+    corner: Option<[f64; 3]>,
+    /// What new machines make, when they are the same as one that stands.
+    recipe: Option<RecipeId>,
 }
 
 impl Tool {
@@ -122,7 +153,13 @@ impl Tool {
         self.start = None;
         self.clicked.clear();
         (self.row, self.locked, self.only) = (None, None, None);
+        (self.corner, self.recipe) = (None, None);
         self.picked.clear();
+    }
+
+    /// Machines built from now on make this, until something else is in hand.
+    pub fn set_recipe(&mut self, recipe: Option<RecipeId>) {
+        self.recipe = recipe;
     }
 
     pub fn choice(&self) -> Option<&Choice> {
@@ -150,7 +187,14 @@ impl Tool {
     /// The button goes down on something. True when it may become a row: then the click
     /// comes when the button is let go.
     pub fn press(&mut self, proposal: &Proposal, look: &Look) -> bool {
-        if let Ghost::Block { kind: BuildKind::Structure { .. }, places, .. } = &proposal.ghost {
+        if self.choice == Some(Choice::Copy) {
+            self.corner = look.hit.map(|h| h.point);
+            return self.corner.is_some();
+        }
+        if let Ghost::Block { kind, places, .. } = &proposal.ghost {
+            if matches!(kind, BuildKind::Vehicle { .. }) {
+                return false;
+            }
             let first = places.first().filter(|_| self.locked.is_none());
             self.row = first.and_then(|p| Some((*p, look.hit?.point)));
         }
@@ -161,6 +205,7 @@ impl Tool {
     pub fn lock(&mut self, proposal: Option<&Proposal>) -> bool {
         self.locked = match (self.locked, proposal.map(|p| &p.ghost)) {
             (None, Some(Ghost::Block { places, .. })) => places.first().copied(),
+            (None, Some(Ghost::Section { pos, .. })) => Some(*pos),
             _ => None,
         };
         self.row = None;
@@ -186,6 +231,14 @@ impl Tool {
         }
     }
 
+    /// The same for many at once. When something else was in hand, taking away is now.
+    pub fn pick_all(&mut self, entities: &[EntityId]) {
+        self.corner = None;
+        let have: BTreeSet<EntityId> = self.picked.iter().copied().collect();
+        let left = MOST_PIECES.saturating_sub(self.picked.len());
+        self.picked.extend(entities.iter().filter(|e| !have.contains(e)).take(left));
+    }
+
     pub fn picked(&self) -> usize {
         self.picked.len()
     }
@@ -205,7 +258,8 @@ impl Tool {
 
     /// One step back: the last point, then the start, then the choice. False when empty.
     pub fn back(&mut self) -> bool {
-        let held = self.row.take().is_some() || self.locked.take().is_some();
+        let held = self.row.take().is_some() || self.locked.take().is_some() || self.corner.take().is_some();
+        let held = held || (self.choice == Some(Choice::Copy) && !std::mem::take(&mut self.picked).is_empty());
         if held || self.clicked.pop().is_some() || self.start.take().is_some() {
             return true;
         }
@@ -236,7 +290,7 @@ impl Tool {
                 let line = |e: &EntityId| matches!(scene.get(*e).map(|t| &t.what), Some(What::Line { .. }));
                 entities.sort_by_key(|e| !line(e));
                 let commands = entities.iter().map(|e| PlayerCommand::Remove { entity: *e }).collect();
-                Some(Proposal { ghost: Ghost::Mark { entities }, commands, folded: false })
+                Some(Proposal::new(Ghost::Mark { entities, area: None }, commands))
             }
             Choice::Block(kind) => {
                 let (size, _) = body_of(content, kind)?;
@@ -249,7 +303,86 @@ impl Tool {
                 self.block(content, ground, scene, look, kind)
             }
             Choice::Line(kind) => self.line(content, scene, look, *kind),
+            Choice::Copy => Some(self.copied(scene, look)),
+            Choice::Section(section) => self.section(content, ground, scene, look, section),
         }
+    }
+
+    /// Everything whose middle lies in the area pulled open, however high, with the lines
+    /// that begin and end there. Without an area, what is looked at.
+    fn copied(&self, scene: &Scene, look: &Look) -> Proposal {
+        let up = [0.0, 1.0, 0.0];
+        let other = self.corner.and_then(|c| look.hit.map(|h| h.point).or_else(|| meets(look, c, up)));
+        let area = self.corner.zip(other).map(|(a, b)| [mm(a), mm(b)]);
+        let mut found: BTreeSet<EntityId> = self.picked.iter().copied().collect();
+        // A click means what is looked at, a pull only what lies inside.
+        let click = area.is_none_or(|[a, b]| a.x.abs_diff(b.x).max(a.z.abs_diff(b.z)) < CLICK);
+        found.extend(look.hit.and_then(|h| h.entity).filter(|_| click));
+        if let Some([a, b]) = area {
+            let low = Pos::new(a.x.min(b.x), i32::MIN, a.z.min(b.z));
+            let high = Pos::new(a.x.max(b.x), i32::MAX, a.z.max(b.z));
+            let near = scene.near(&Box3 { low, high });
+            let inside = |e: &EntityId| {
+                scene.get(*e).is_some_and(|t| match &t.what {
+                    What::Block { pos, .. } => (low.x..=high.x).contains(&pos.x) && (low.z..=high.z).contains(&pos.z),
+                    What::Line { .. } => false,
+                })
+            };
+            found.extend(near.iter().copied().filter(inside));
+            let both = |e: &EntityId| match scene.get(*e).map(|t| &t.what) {
+                Some(What::Line { from, to, .. }) => found.contains(&from.entity) && found.contains(&to.entity),
+                _ => false,
+            };
+            let lines: Vec<EntityId> = near.iter().copied().filter(both).collect();
+            found.extend(lines);
+        }
+        Proposal::new(Ghost::Mark { entities: found.into_iter().collect(), area }, vec![])
+    }
+
+    fn section(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        scene: &Scene,
+        look: &Look,
+        section: &Section,
+    ) -> Option<Proposal> {
+        let pos = match self.locked {
+            Some(pos) => pos,
+            None => {
+                let line = |h: &Hit| {
+                    let seen = h.entity.and_then(|e| scene.get(e));
+                    seen.is_some_and(|t| matches!(t.what, What::Line { .. }))
+                };
+                let hit = look.hit?;
+                let hit = if line(&hit) { scene.aim_at(ground, look.eye, look.way, REACH, false)? } else { hit };
+                let (x, z) = (self.snap(hit.point[0]), self.snap(hit.point[2]));
+                let floor = match hit.entity.and_then(|e| scene.get(e)) {
+                    Some(thing) if hit.side.y > 0 => thing.bounds.high.y,
+                    Some(thing) => thing.bounds.low.y,
+                    None => {
+                        let there = section.at(Pos::new(x, 0, z), self.turn);
+                        let spaces = (0..there.parts.len()).filter_map(|i| there.space(content, i));
+                        let corners = spaces.filter(|b| b.low.y == 0).flat_map(|b| {
+                            let middle =
+                                Pos::new(b.low.x + (b.high.x - b.low.x) / 2, 0, b.low.z + (b.high.z - b.low.z) / 2);
+                            let (l, h) = (b.low, b.high);
+                            [(l.x, l.z), (l.x, h.z), (h.x, l.z), (h.x, h.z), (middle.x, middle.z)]
+                        });
+                        self.on_land(corners.map(|(x, z)| ground.height(x, z)).max()?)
+                    }
+                };
+                Pos::new(x, floor + self.lift_mm, z)
+            }
+        };
+        let there = Arc::new(section.at(pos, self.turn));
+        Some(Proposal::new(Ghost::Section { section: there, pos, turn: self.turn }, vec![]))
+    }
+
+    /// Rough land: on its highest point below, on a full step, so that neighbours end up level.
+    fn on_land(&self, top: i32) -> i32 {
+        let step = if self.fine { FINE } else { GRID };
+        top.div_euclid(step) * step + if top.rem_euclid(step) > step / 10 { step } else { 0 }
     }
 
     /// Carries out a click. Gives the wishes to send.
@@ -287,7 +420,8 @@ impl Tool {
             Some(Form::Slab) => vec![x, back(x), z, back(z)],
             Some(Form::Wall) => vec![along, back(along), up],
             Some(Form::Stairs) => vec![turned(0, size.y, size.z), turned(0, -size.y, -size.z), x, back(x)],
-            _ => vec![up],
+            _ if matches!(kind, BuildKind::Structure { .. }) => vec![up],
+            _ => vec![x, back(x), z, back(z)],
         };
         let place = |way: Pos, n: i32| first.plus(Pos::new(way.x * n, way.y * n, way.z * n));
         // The point that was looked at goes along to every piece: how far beside the look?
@@ -302,6 +436,34 @@ impl Tool {
                 (1.0 - (far / long).powi(2)).max(0.0).sqrt()
             }
         };
+        // Floors and machines fill an area on their own height, walls one that stands up.
+        let machine = |v: i32| if self.fine { v } else { (v + GRID - 1) / GRID * GRID };
+        let sides = match (kind, form(content, kind)) {
+            (_, Some(Form::Slab)) => Some((x, z)),
+            (_, Some(Form::Wall)) => Some((along, up)),
+            (BuildKind::Machine { .. } | BuildKind::Junction { .. }, _) => {
+                Some((turned(machine(size.x), 0, 0), turned(0, 0, machine(size.z))))
+            }
+            _ => None,
+        };
+        let level = match form(content, kind) {
+            Some(Form::Wall) => real(if size.x >= size.z { turned(0, 0, 1) } else { turned(1, 0, 0) }),
+            _ => [0.0, 1.0, 0.0],
+        };
+        if let Some((a, b, at)) = sides.and_then(|(a, b)| Some((a, b, meets(look, point, level)?))) {
+            let steps = |side: Pos| {
+                let side = real(side);
+                let long = side.iter().map(|v| v * v).sum::<f64>().max(1.0);
+                let far = (0..3).map(|i| (at[i] - point[i]) * side[i]).sum::<f64>() / long;
+                (far.round() as i32).clamp(1 - ROW, ROW - 1)
+            };
+            let (i, k) = (steps(a), steps(b));
+            let piece = |i: i32, k: i32| first.plus(Pos::new(a.x * i + b.x * k, a.y * i + b.y * k, a.z * i + b.z * k));
+            return (0..=k.abs())
+                .flat_map(|n| (0..=i.abs()).map(move |m| (m, n)))
+                .map(|(m, n)| piece(m * i.signum(), n * k.signum()))
+                .collect();
+        }
         let (_, way, n) = ways
             .iter()
             .flat_map(|w| (1..ROW).map(move |n| (*w, n)))
@@ -380,16 +542,13 @@ impl Tool {
         let x = exact[0].unwrap_or_else(|| self.snap_middle(at[0], wide));
         let z = exact[1].unwrap_or_else(|| self.snap_middle(at[2], deep));
         let floor = floor.unwrap_or_else(|| {
-            // Rough land: stand on its highest point below, on a full step, so that
-            // neighbours end up level.
-            let step = if self.fine { FINE } else { GRID };
             let mut top = i32::MIN;
             for i in 0..=4 {
                 for k in 0..=4 {
                     top = top.max(ground.height(x - wide / 2 + wide / 4 * i, z - deep / 2 + deep / 4 * k));
                 }
             }
-            top.div_euclid(step) * step + if top.rem_euclid(step) > step / 10 { step } else { 0 }
+            self.on_land(top)
         });
         let pos = Pos::new(x, floor + self.lift_mm, z);
         Some(self.placed(kind, vec![pos], size))
@@ -399,7 +558,8 @@ impl Tool {
         let place =
             |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: QuarterTurn::new(self.turn) };
         let commands = places.iter().map(place).collect();
-        Proposal { ghost: Ghost::Block { kind: kind.clone(), places, turn: self.turn, size }, commands, folded: false }
+        let ghost = Ghost::Block { kind: kind.clone(), places, turn: self.turn, size };
+        Proposal { recipe: self.recipe, ..Proposal::new(ghost, commands) }
     }
 
     /// Floors join what carries them: the top of stairs, the top of a wall, or the edge of
@@ -465,7 +625,7 @@ impl Tool {
         let Some(start) = self.start else {
             let points = caught.map(|s| s.pos).into_iter().collect();
             let ghost = Ghost::Line { kind, points, from: caught, to: None };
-            return Some(Proposal { ghost, commands: vec![], folded: false });
+            return Some(Proposal::new(ghost, vec![]));
         };
         let end = match caught {
             Some(s) => End { pos: s.pos, out: Some(s.out) },
@@ -492,14 +652,15 @@ impl Tool {
             // Goods run from an exit to an entrance, whichever was clicked first.
             let mut via: Vec<Pos> = points[1..points.len() - 1].to_vec();
             let (mut a, mut b) = (start.port, to.port);
-            if start.flow == Flow::In && port != PortKind::Shaft {
+            let forth = start.flow.fits(Flow::Out) && to.flow.fits(Flow::In);
+            if !forth && port != PortKind::Shaft {
                 std::mem::swap(&mut a, &mut b);
                 via.reverse();
             }
             PlayerCommand::PlaceLine { kind, from: a, to: b, via }
         });
         let ghost = Ghost::Line { kind, points, from: Some(start), to: caught };
-        Some(Proposal { ghost, commands: commands.into_iter().collect(), folded: !clean })
+        Some(Proposal { folded: !clean, ..Proposal::new(ghost, commands.into_iter().collect()) })
     }
 
     /// The free port the player means: of the machine they look at, or close to the look.
@@ -529,10 +690,21 @@ impl Tool {
             .into_iter()
             .filter(|s| match &self.start {
                 None => true,
-                Some(a) => a.port.entity != s.port.entity && (kind == PortKind::Shaft || a.flow != s.flow),
+                Some(a) => {
+                    a.port.entity != s.port.entity
+                        && (kind == PortKind::Shaft || a.flow != s.flow || a.flow == Flow::Both)
+                }
             })
             .filter_map(|s| score(&s).map(|d| (d, s)))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, s)| s)
     }
+}
+
+/// Where the look goes through a level that holds `point`. `None` when it looks along it
+/// or away from it.
+fn meets(look: &Look, point: [f64; 3], level: [f64; 3]) -> Option<[f64; 3]> {
+    let dot = |f: &dyn Fn(usize) -> f64| (0..3).map(|i| f(i) * level[i]).sum::<f64>();
+    let far = dot(&|i| point[i] - look.eye[i]) / dot(&|i| look.way[i]);
+    (far > 0.0 && far <= 2.0 * REACH).then(|| std::array::from_fn(|i| look.eye[i] + look.way[i] * far))
 }

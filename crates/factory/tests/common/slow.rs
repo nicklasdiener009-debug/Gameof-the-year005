@@ -26,6 +26,11 @@ struct Node {
     deposit: Option<Deposit>,
     recipe: Option<RecipeId>,
     on: bool,
+    /// In percent.
+    speed: u8,
+    /// How many tiers have been bought, and whether the key part of the last one is in.
+    tier: usize,
+    part: bool,
     input: Bag,
     output: Bag,
     /// Inputs in the run being worked on.
@@ -37,9 +42,17 @@ struct Node {
     burning: Option<ItemId>,
     blocked: bool,
     turn_in: usize,
-    turn_out: usize,
+    /// For each exit: when it got its last item, what waits there, and what it lets through.
+    served: Vec<i64>,
+    held: Vec<Option<ItemId>>,
+    filters: Vec<Filter>,
     /// Percent of power, and whether anybody draws power; without a network `None`.
     net: Option<(u8, bool)>,
+    team: TeamId,
+    /// Seconds with too little power, and whether the pin is broken; the same in all of a
+    /// network.
+    strain: u32,
+    broken: bool,
 }
 
 #[derive(Clone)]
@@ -49,8 +62,10 @@ pub struct Slow {
     nodes: BTreeMap<EntityId, Node>,
     belts: BTreeMap<EntityId, Belt>,
     shafts: BTreeMap<EntityId, (PortRef, PortRef)>,
+    pipes: BTreeMap<EntityId, (PortRef, PortRef)>,
     /// Ends of shafts that came or went since the last tick.
     touched: BTreeSet<EntityId>,
+    online: BTreeSet<TeamId>,
     pub flows: BTreeMap<ItemId, Flows>,
 }
 
@@ -65,7 +80,53 @@ fn less(bag: &mut Bag, item: ItemId, n: u32) {
 }
 
 fn more(bag: &mut Bag, item: ItemId, n: u32) {
-    *bag.entry(item).or_default() += n;
+    if n > 0 {
+        *bag.entry(item).or_default() += n;
+    }
+}
+
+/// What hangs together, by pairs that do.
+fn joined<T: Ord + Copy>(pairs: impl Iterator<Item = [T; 2]>) -> Vec<BTreeSet<T>> {
+    let mut groups: Vec<BTreeSet<T>> = vec![];
+    for pair in pairs {
+        let mut joined = BTreeSet::from(pair);
+        groups.retain(|n| {
+            let apart = n.is_disjoint(&joined);
+            if !apart {
+                joined.extend(n);
+            }
+            apart
+        });
+        groups.push(joined);
+    }
+    groups
+}
+
+/// Everybody's share by weight, rounded down; then one more for the first ones who have any
+/// weight, until nothing is left.
+fn by_weight(total: u32, list: &[(EntityId, u32)]) -> impl Iterator<Item = (EntityId, u32)> {
+    let all: u64 = list.iter().map(|l| u64::from(l.1)).sum();
+    let share = |w: u32| (u64::from(total) * u64::from(w)).checked_div(all).unwrap_or(0) as u32;
+    let mut left = total - list.iter().map(|l| share(l.1)).sum::<u32>();
+    let mut shares = vec![];
+    for (e, w) in list {
+        let extra = left.min(1).min(*w);
+        left -= extra;
+        shares.push((*e, share(*w) + extra));
+    }
+    shares.into_iter()
+}
+
+/// Ticks of a run at 250% in the best tier.
+fn quickest(m: &Machine, ticks: i64, rate: i64) -> i64 {
+    let best = m.tiers.iter().map(|t| i64::from(t.speed_pct)).max().unwrap_or(100).max(100);
+    ticks * 10_000 / (rate * 250 * best)
+}
+
+/// The ports of a junction at which goods leave.
+fn outs(t: &Transport) -> impl Iterator<Item = u8> + '_ {
+    let ports = (0u8..).zip(&t.ports);
+    ports.filter(|(_, p)| p.kind == PortKind::Belt && p.flow == Flow::Out).map(|(i, _)| i)
 }
 
 impl Slow {
@@ -76,7 +137,9 @@ impl Slow {
             nodes: BTreeMap::new(),
             belts: BTreeMap::new(),
             shafts: BTreeMap::new(),
+            pipes: BTreeMap::new(),
             touched: BTreeSet::new(),
+            online: BTreeSet::new(),
             flows: BTreeMap::new(),
         }
     }
@@ -87,19 +150,62 @@ impl Slow {
     fn stack(&self, item: ItemId) -> u32 {
         self.content.items[usize::from(item.0)].stack
     }
+    /// So much of an item fits; `ticks` for a run that needs or makes `per`.
+    fn limit(&self, (item, per): (ItemId, u32), ticks: i64) -> u32 {
+        let runs = if self.solid(item) { 2 } else { 2.max(1 + 40u32.div_ceil(ticks.max(1) as u32)) };
+        self.stack(item).max(runs * per)
+    }
     fn flow(&mut self, item: ItemId) -> &mut Flows {
         self.flows.entry(item).or_default()
     }
 
-    /// Inputs, outputs, work of a run, work of a tick at 100%, watts.
+    /// Inputs, outputs, ticks of a run, what a tick counts for at 100%, watts at this speed.
     fn job(&self, n: &Node) -> Option<(Amounts, Amounts, i64, i64, u32)> {
         let m = self.machine(n)?;
         if let Some(d) = n.deposit {
-            let speed = i64::from(m.extract_per_min) * i64::from(d.purity_pct);
-            return Some((vec![], vec![(d.item, 1)], 1200 * 100, speed, m.power_w));
+            // Whole pieces of one tick at 250% and of the best tier, rounded up.
+            let rate = i64::from(m.extract_per_min) * i64::from(d.purity_pct);
+            let best = m.tiers.iter().map(|t| i64::from(t.speed_pct)).max().unwrap_or(100).max(100);
+            let pieces = ((rate * 250 * best + 1_199_999_999) / 1_200_000_000).max(1);
+            return Some((
+                vec![],
+                vec![(d.item, pieces as u32)],
+                pieces * 1200 * 100,
+                rate,
+                self.watts(n, m, m.power_w),
+            ));
         }
         let r = self.content.recipe(n.recipe?)?;
-        Some((r.inputs.clone(), r.outputs.clone(), i64::from(r.ticks), 1, r.power_w.unwrap_or(m.power_w)))
+        let watts = self.watts(n, m, r.power_w.unwrap_or(m.power_w));
+        Some((r.inputs.clone(), r.outputs.clone(), i64::from(r.ticks), 1, watts))
+    }
+
+    /// Speed and power of its tier. The key part of the last tier may be missing.
+    fn percent(&self, n: &Node) -> (u32, u32) {
+        let Some(m) = self.machine(n) else { return (100, 100) };
+        let mut counts =
+            m.tiers[..n.tier].iter().enumerate().filter(|(i, t)| i + 1 < n.tier || n.part || t.key_part.is_none());
+        counts.next_back().map_or((100, 100), |(_, t)| (t.speed_pct, t.power_pct))
+    }
+
+    /// The line through the two points of the curve around this speed.
+    fn watts(&self, n: &Node, m: &Machine, plain: u32) -> u32 {
+        let speed = n.speed;
+        let watts = (plain * self.percent(n).1).div_ceil(100);
+        let points: Vec<(i64, i64)> = m.speed_curve.iter().map(|(x, y)| (i64::from(*x), i64::from(*y))).collect();
+        let x = i64::from(speed);
+        let Some(&(x1, y1)) = points.iter().find(|p| p.0 >= x) else { return watts };
+        let (x0, y0) = points.iter().copied().rfind(|p| p.0 < x).unwrap_or((0, 0));
+        let top = i64::from(watts) * (y0 * (x1 - x) + y1 * (x - x0));
+        let bottom = 100 * (x1 - x0);
+        ((top + bottom - 1) / bottom) as u32
+    }
+
+    /// The highest speed of a machine that has a speed at all.
+    fn fastest(&self, n: &Node) -> Option<u8> {
+        let m = self.machine(n)?;
+        let works = matches!(m.kind, MachineKind::Crafter | MachineKind::Extractor) && !m.speed_curve.is_empty();
+        works.then(|| self.content.balance["speed_pct_without_parts"] as u8)
     }
 
     fn belt_at(&self, port: PortRef) -> Option<EntityId> {
@@ -145,8 +251,14 @@ impl Slow {
             let n = &self.nodes[e];
             let pace = match self.job(n) {
                 _ if !n.on => 0,
-                Some((.., speed, watts)) => speed * if watts == 0 { 100 } else { i64::from(n.net.map_or(0, |x| x.0)) },
-                None => i64::from(n.burning.is_some() && n.net.is_some_and(|x| x.1)),
+                Some((.., rate, watts)) => {
+                    let gain = i64::from(self.percent(n).0);
+                    rate * gain
+                        * i64::from(n.speed)
+                        * if watts == 0 { 100 } else { i64::from(n.net.map_or(0, |x| x.0)) }
+                }
+                None if n.burning.is_some() && n.net.is_some_and(|x| x.1) => i64::from(self.percent(n).1),
+                None => 0,
             };
             if let Some(left) = &mut self.nodes.get_mut(e).unwrap().left {
                 *left -= pace;
@@ -160,22 +272,178 @@ impl Slow {
         }
         for net in self.nets() {
             if u64::from(net.first().unwrap().0) % 20 == self.now % 20 {
-                self.weigh(&net);
+                self.weigh(&net, 1);
             }
+        }
+        let mut mains = joined(self.pipes.values().map(|(a, b)| [self.spot(*a), self.spot(*b)]));
+        mains.sort();
+        for main in mains {
+            if u64::from(main.first().unwrap().entity.0) % 20 == self.now % 20 {
+                self.share_out(&main);
+            }
+        }
+    }
+
+    fn is_tank(&self, n: &Node) -> bool {
+        self.machine(n).is_some_and(|m| m.kind == MachineKind::Storage && m.slots == 0 && m.tank_l > 0)
+    }
+
+    fn is_cross(&self, n: &Node) -> bool {
+        n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::PipeCross)
+    }
+
+    /// All openings of a tank are one, and those of a cross.
+    fn spot(&self, p: PortRef) -> PortRef {
+        let n = &self.nodes[&p.entity];
+        PortRef { port: if self.is_tank(n) || self.is_cross(n) { 0 } else { p.port }, ..p }
+    }
+
+    /// The liquid that comes out of this opening.
+    fn comes_out(&self, p: PortRef) -> Option<ItemId> {
+        let n = &self.nodes[&p.entity];
+        let ports = &self.machine(n)?.ports;
+        let outs = (0..ports.len()).filter(|i| ports[*i].kind == PortKind::Pipe && ports[*i].flow == Flow::Out);
+        let mine = outs.clone().position(|i| i == usize::from(p.port))?;
+        let mut liquids = self.job(n)?.1.into_iter().filter(|(i, _)| !self.solid(*i));
+        assert!(liquids.clone().count() <= outs.count(), "this test knows one liquid per opening");
+        liquids.nth(mine).map(|l| l.0)
+    }
+
+    /// The liquid in the tanks that hang together with this opening.
+    fn stored(&self, p: PortRef) -> Option<ItemId> {
+        let spot = self.spot(p);
+        let mains = joined(self.pipes.values().map(|(a, b)| [self.spot(*a), self.spot(*b)]));
+        let main = mains.into_iter().find(|m| m.contains(&spot)).unwrap_or(BTreeSet::from([spot]));
+        let found = self.in_tanks(&main).next();
+        found.map(|(item, _)| item)
+    }
+
+    fn in_tanks<'a>(&'a self, main: &'a BTreeSet<PortRef>) -> impl Iterator<Item = (ItemId, u32)> + 'a {
+        let tanks = main.iter().map(|p| &self.nodes[&p.entity]).filter(|n| self.is_tank(n));
+        tanks.flat_map(|n| n.input.iter().map(|(i, c)| (*i, *c)))
+    }
+
+    /// What goes with one piece of this fuel.
+    fn with_fuel(m: &Machine, f: &Fuel) -> Amounts {
+        m.needs.iter().map(|(i, per_min)| (*i, (per_min * f.ticks).div_ceil(1200))).collect()
+    }
+
+    /// The fuel that a generator can burn next.
+    fn next_fuel<'a>(m: &'a Machine, n: &Node) -> Option<&'a Fuel> {
+        let enough = |f: &&Fuel| Self::with_fuel(m, f).iter().all(|a| count(&n.input, a.0) >= a.1);
+        m.fuels.iter().filter(|f| count(&n.input, f.item) > 0).filter(enough).min_by_key(|f| f.item)
+    }
+
+    /// Room for this liquid.
+    fn lacks(&self, e: EntityId, item: ItemId) -> u32 {
+        let n = &self.nodes[&e];
+        let m = self.machine(n).unwrap();
+        let hungriest = m.tiers.iter().map(|t| i64::from(t.power_pct)).max().unwrap_or(100).max(100);
+        let limit = match m.kind {
+            MachineKind::Generator => {
+                // Room for two seconds of the hungriest tier, or a stack.
+                let room = |(item, per): (ItemId, u32), ticks: u32| {
+                    let runs = 2.max(1 + (40 * hungriest as u32).div_ceil(ticks * 100));
+                    let runs = if self.solid(item) { 2 } else { runs };
+                    self.stack(item).max(runs * per)
+                };
+                let need = || {
+                    let most = m.fuels.iter().flat_map(|f| Self::with_fuel(m, f)).filter(|a| a.0 == item).max()?;
+                    Some(room(most, m.fuels.iter().map(|f| f.ticks).min()?))
+                };
+                let fuel = m.fuels.iter().find(|f| f.item == item);
+                fuel.map(|f| room((item, 1), f.ticks)).or_else(need)
+            }
+            _ => self
+                .job(n)
+                .and_then(|j| j.0.iter().find(|i| i.0 == item).map(|i| self.limit(*i, quickest(m, j.2, j.3)))),
+        };
+        limit.unwrap_or(0).saturating_sub(count(&n.input, item))
+    }
+
+    /// One second of everything that hangs together.
+    fn share_out(&mut self, main: &BTreeSet<PortRef>) {
+        let stored = self.in_tanks(main).next().map(|t| t.0);
+        // With empty tanks: the first liquid that is there and can go somewhere.
+        let useful = |p: &PortRef| {
+            let item = self.comes_out(*p).filter(|i| count(&self.nodes[&p.entity].output, *i) > 0)?;
+            let goes = |q: &PortRef| {
+                let n = &self.nodes[&q.entity];
+                let Some(m) = self.machine(n) else { return false };
+                let port = m.ports[usize::from(q.port)];
+                self.is_tank(n) || (port.flow == Flow::In && self.lacks(q.entity, item) > 0)
+            };
+            main.iter().any(goes).then_some(item)
+        };
+        let Some(item) = stored.or_else(|| main.iter().find_map(useful)) else { return };
+        let (mut takers, mut waste, mut wells, mut tanks) = (vec![], vec![], vec![], vec![]);
+        for p in main {
+            let n = &self.nodes[&p.entity];
+            // A cross holds nothing.
+            let Some(m) = self.machine(n) else { continue };
+            if self.is_tank(n) {
+                tanks.push((p.entity, m.tank_l));
+            } else if m.ports[usize::from(p.port)].flow == Flow::In {
+                if takers.last().is_none_or(|t: &(EntityId, u32)| t.0 != p.entity) {
+                    takers.push((p.entity, self.lacks(p.entity, item)));
+                }
+            } else if self.comes_out(*p) == Some(item) {
+                if n.deposit.is_some() { &mut wells } else { &mut waste }.push((p.entity, count(&n.output, item)));
+            }
+        }
+        let sum = |list: &[(EntityId, u32)]| list.iter().map(|l| l.1).sum::<u32>();
+        let all_in_tanks: u32 = self.in_tanks(main).map(|t| t.1).sum();
+        let room = |up_to: u32, level: u32| up_to.saturating_sub(level);
+
+        // Takers get waste first, then what tanks have too much of, then from wells, then from
+        // tanks. The rest goes into tanks.
+        let up_to = if waste.is_empty() { sum(&tanks) } else { sum(&tanks) / 2 };
+        let mut thirst = sum(&takers);
+        let mut drink = |there: u32| {
+            let n = there.min(thirst);
+            thirst -= n;
+            n
+        };
+        let used_waste = drink(sum(&waste));
+        let too_much = drink(room(all_in_tanks, up_to));
+        let used_wells = drink(sum(&wells));
+        let used_tanks = too_much + drink(all_in_tanks - too_much);
+        let mut level = all_in_tanks - used_tanks;
+        let more_waste = (sum(&waste) - used_waste).min(room(sum(&tanks), level));
+        level += more_waste;
+        let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
+        level += more_wells;
+
+        for (e, n) in by_weight(used_waste + used_wells + used_tanks, &takers) {
+            more(&mut self.nodes.get_mut(&e).unwrap().input, item, n);
+        }
+        for (e, n) in by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)) {
+            less(&mut self.nodes.get_mut(&e).unwrap().output, item, n);
+        }
+        for (e, n) in by_weight(level, &tanks) {
+            self.nodes.get_mut(&e).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
         }
     }
 
     fn act(&mut self, e: EntityId, n: &mut Node) {
         let (ins, outs) = (self.sides(e, Flow::In), self.sides(e, Flow::Out));
         if n.transport.is_some() {
-            let i = (0..ins.len()).map(|k| (n.turn_in + k) % ins.len()).find(|i| self.arrived(ins[*i]).is_some());
-            let o = (0..outs.len()).map(|k| (n.turn_out + k) % outs.len()).find(|o| self.free(outs[*o]));
-            if let (Some(i), Some(o)) = (i, o) {
-                let item = self.arrived(ins[i]).unwrap();
-                self.pop(ins[i]);
-                self.push(outs[o], item);
-                (n.turn_in, n.turn_out) = ((i + 1) % ins.len(), (o + 1) % outs.len());
+            // Everything goes through the places at the exits: before and after one item comes in.
+            self.let_out(n, &outs);
+            for i in (n.turn_in..ins.len()).chain(0..n.turn_in) {
+                let Some(item) = self.arrived(ins[i]) else { continue };
+                let open: Vec<usize> = (0..outs.len()).filter(|o| outs[*o].is_some() && n.held[*o].is_none()).collect();
+                let gap = self.belts[&ins[i].unwrap()].gap;
+                let soon: Vec<usize> = open.iter().copied().filter(|o| self.free_within(outs[*o], gap)).collect();
+                if let Some(o) = Self::exit(n, item, &open, &soon) {
+                    self.pop(ins[i]);
+                    n.held[o] = Some(item);
+                    n.served[o] = self.now as i64;
+                    n.turn_in = (i + 1) % ins.len();
+                    break;
+                }
             }
+            self.let_out(n, &outs);
             return;
         }
         let m = self.machine(n).unwrap().clone();
@@ -195,15 +463,19 @@ impl Slow {
                 }
             }
             MachineKind::Generator => {
-                if n.left.is_some_and(|l| l <= 0) {
-                    (n.left, n.burning) = (None, None);
-                }
                 let wanted = n.on && n.net.is_some_and(|x| x.1);
-                if let Some(item) = n.input.keys().next().copied().filter(|_| wanted && n.burning.is_none()) {
-                    less(&mut n.input, item, 1);
-                    self.flow(item).burnt += 1;
-                    n.burning = Some(item);
-                    n.left = m.fuels.iter().find(|f| f.item == item).map(|f| i64::from(f.ticks));
+                let mut left = n.left.unwrap_or(0);
+                while left <= 0 {
+                    (n.left, n.burning) = (None, None);
+                    let Some(fuel) = Self::next_fuel(&m, n).filter(|_| wanted) else { break };
+                    less(&mut n.input, fuel.item, 1);
+                    self.flow(fuel.item).burnt += 1;
+                    for (item, amount) in Self::with_fuel(&m, fuel) {
+                        less(&mut n.input, item, amount);
+                        self.flow(item).used += u64::from(amount);
+                    }
+                    left += i64::from(fuel.ticks) * 100;
+                    (n.left, n.burning) = (Some(left), Some(fuel.item));
                 }
                 for b in ins {
                     if let Some(item) = self.arrived(b) {
@@ -215,14 +487,15 @@ impl Slow {
                 }
             }
             MachineKind::Extractor | MachineKind::Crafter => {
-                let Some((inputs, outputs, ticks, _, watts)) = self.job(n) else { return };
+                let Some((inputs, outputs, ticks, rate, watts)) = self.job(n) else { return };
                 let mut extra = 0;
                 if let Some(left) = n.left.filter(|l| *l <= 0) {
                     extra = -left;
                     n.left = None;
                     n.blocked = true;
                 }
-                if n.blocked && outputs.iter().all(|(i, per)| count(&n.output, *i) + per <= self.stack(*i).max(2 * per))
+                if n.blocked
+                    && outputs.iter().all(|o| count(&n.output, o.0) + o.1 <= self.limit(*o, quickest(&m, ticks, rate)))
                 {
                     std::mem::take(&mut n.taken).iter().for_each(|(i, c)| self.flow(*i).used += u64::from(*c));
                     for (i, per) in &outputs {
@@ -237,7 +510,7 @@ impl Slow {
                 {
                     inputs.iter().for_each(|(i, per)| less(&mut n.input, *i, *per));
                     n.taken = inputs.iter().copied().collect();
-                    n.left = Some(ticks * 100 - extra);
+                    n.left = Some((ticks * 1_000_000 - extra).max(1));
                 }
                 for b in ins {
                     if let Some(item) = self.arrived(b) {
@@ -248,7 +521,8 @@ impl Slow {
                     }
                 }
                 for (k, b) in outs.iter().enumerate() {
-                    let mine = outputs.iter().enumerate().filter(|(i, _)| i % outs.len() == k).map(|(_, o)| o.0);
+                    let solids = outputs.iter().filter(|o| self.solid(o.0));
+                    let mine = solids.enumerate().filter(|(i, _)| i % outs.len() == k).map(|(_, o)| o.0);
                     if let Some(item) = mine.into_iter().find(|i| count(&n.output, *i) > 0) {
                         if self.free(*b) {
                             self.push(*b, item);
@@ -261,51 +535,90 @@ impl Slow {
         }
     }
 
+    fn let_out(&mut self, n: &mut Node, outs: &[Option<EntityId>]) {
+        for (held, belt) in n.held.iter_mut().zip(outs) {
+            if self.free(*belt) {
+                held.take().into_iter().for_each(|item| self.push(*belt, item));
+            }
+        }
+    }
+
+    fn free_within(&self, belt: Option<EntityId>, ticks: u32) -> bool {
+        let b = &self.belts[&belt.unwrap()];
+        b.items.last().is_none_or(|(_, at)| at + ticks >= b.gap)
+    }
+
+    /// Of the open exits the one that this item goes to. An exit that would soon have
+    /// nothing goes first.
+    fn exit(n: &Node, item: ItemId, open: &[usize], soon: &[usize]) -> Option<usize> {
+        let longest = |lets: &dyn Fn(usize) -> bool| {
+            open.iter().copied().filter(|o| lets(*o)).min_by_key(|o| (!soon.contains(o), n.served[*o]))
+        };
+        if n.filters.is_empty() {
+            return longest(&|_| true);
+        }
+        let names = |o: usize| matches!(&n.filters[o], Filter::Items { items } if items.contains(&item));
+        let named = (0..n.filters.len()).any(names);
+        longest(&|o| match n.filters[o] {
+            Filter::Items { .. } => names(o),
+            Filter::Unnamed {} => !named,
+            _ => n.filters[o] == Filter::Anything {},
+        })
+        .or(longest(&|o| n.filters[o] == Filter::Overflow {}))
+    }
+
     fn room(&self, n: &Node, item: ItemId) -> u32 {
+        if self.is_tank(n) {
+            return 0;
+        }
         let full = n.input.iter().filter(|(i, _)| **i != item).map(|(i, c)| c.div_ceil(self.stack(*i))).sum::<u32>();
         (u32::from(self.machine(n).unwrap().slots) - full) * self.stack(item) - count(&n.input, item)
     }
 
     /// Every group of nodes joined by shafts.
     fn nets(&self) -> Vec<BTreeSet<EntityId>> {
-        let mut nets: Vec<BTreeSet<EntityId>> = vec![];
-        for (a, b) in self.shafts.values() {
-            let mut joined = BTreeSet::from([a.entity, b.entity]);
-            nets.retain(|n| {
-                let apart = n.is_disjoint(&joined);
-                if !apart {
-                    joined.extend(n);
-                }
-                apart
-            });
-            nets.push(joined);
-        }
+        let mut nets = joined(self.shafts.values().map(|(a, b)| [a.entity, b.entity]));
         nets.retain(|n| n.len() > 1);
         nets
     }
 
-    fn weigh(&mut self, net: &BTreeSet<EntityId>) {
+    fn weigh(&mut self, net: &BTreeSet<EntityId>, seconds: u32) {
         let (mut supply, mut demand) = (0u64, 0u64);
         for e in net {
             let n = &self.nodes[e];
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
-                let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || !n.input.is_empty();
-                supply += if runs { u64::from(m.generates_w) } else { 0 };
+                let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || Self::next_fuel(m, n).is_some();
+                supply += if runs { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
             } else if n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
         }
-        let pct = if supply == 0 {
-            0
-        } else if supply >= demand {
-            100
+        // What was apart a moment ago shares the worst of it.
+        let broken = net.iter().any(|e| self.nodes[e].broken);
+        let strain = net.iter().map(|e| self.nodes[e].strain).max().unwrap();
+        let watched = net.iter().all(|e| self.online.contains(&self.nodes[e].team));
+        let share = if supply == 0 { 0 } else { (supply * 100 / demand.max(1)).min(100) };
+        let (pct, strain, broken) = if broken {
+            (0, 0, true)
+        } else if supply == 0 || supply >= demand {
+            (share, 0, false)
+        } else if !watched {
+            (share.max(1), 0, false)
+        } else if share < 20 || strain + seconds > 15 {
+            (0, 0, true)
         } else {
-            supply * 100 / demand
+            (share, strain + seconds, false)
         };
         for e in net {
-            self.nodes.get_mut(e).unwrap().net = Some((if pct < 20 { 0 } else { pct as u8 }, demand > 0));
+            let n = self.nodes.get_mut(e).unwrap();
+            n.net = Some((pct as u8, demand > 0 && !broken));
+            (n.strain, n.broken) = (strain, broken);
         }
+    }
+
+    fn joined(&self, entity: EntityId) -> Option<BTreeSet<EntityId>> {
+        self.nets().into_iter().find(|n| n.contains(&entity))
     }
 
     fn reweigh_touched(&mut self) {
@@ -316,12 +629,16 @@ impl Slow {
             }
         }
         for net in self.nets().iter().filter(|n| !n.is_disjoint(&ends)) {
-            self.weigh(net);
+            self.weigh(net, 0);
         }
     }
 
     fn solid(&self, item: ItemId) -> bool {
         self.content.item(item).is_some_and(|i| i.form == Form::Solid)
+    }
+
+    fn gas(&self, item: ItemId) -> bool {
+        self.content.item(item).is_none_or(|i| i.form == Form::Gas)
     }
 
     /// Can a new line of this kind end here?
@@ -332,8 +649,9 @@ impl Slow {
             None => &self.machine(n).unwrap().ports,
         };
         let right =
-            ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| f == p.flow));
-        right && self.belt_at(port).is_none() && !self.shafts.values().any(|(a, b)| *a == port || *b == port)
+            ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| p.flow.fits(f)));
+        let mut lines = self.shafts.values().chain(self.pipes.values());
+        right && self.belt_at(port).is_none() && !lines.any(|(a, b)| *a == port || *b == port)
     }
 
     /// Is this change allowed right now?
@@ -341,22 +659,25 @@ impl Slow {
         let c = &self.content;
         let new = |e: &EntityId| !self.entities().contains(e);
         match change {
-            SiteChange::AddMachine { entity, kind, deposit } => {
+            SiteChange::AddMachine { entity, kind, deposit, .. } => {
                 let Some(m) = c.machine(*kind) else { return false };
                 let place = match deposit {
                     None => m.kind != MachineKind::Extractor,
                     Some(d) => {
                         m.kind == MachineKind::Extractor
                             && (1..=1000).contains(&d.purity_pct)
-                            && self.solid(d.item)
+                            && !self.gas(d.item)
                             && m.extracts.iter().any(|r| c.resource(*r).unwrap().item == d.item)
                     }
                 };
-                new(entity) && place && m.needs.is_empty()
+                let needs =
+                    m.needs.is_empty() || m.kind == MachineKind::Generator && m.needs.iter().all(|a| !self.solid(a.0));
+                new(entity) && place && needs && m.fuels.iter().all(|f| f.leaves.is_empty())
             }
-            SiteChange::AddJunction { entity, kind } => {
+            SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Gearbox) && !t.priority;
+                let known =
+                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross) && !t.priority;
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -372,10 +693,19 @@ impl Slow {
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Shaft)
                     && a != b
                     && [a, b].iter().all(|p| self.is_open(**p, PortKind::Shaft, None))
+                    && self.nodes[&a.entity].team == self.nodes[&b.entity].team
+            }
+            SiteChange::AddPipe { entity, kind, from, to } => {
+                new(entity)
+                    && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe)
+                    && self.is_open(*from, PortKind::Pipe, Some(Flow::Out))
+                    && self.is_open(*to, PortKind::Pipe, Some(Flow::In))
+                    && from != to
+                    && self.stored(*from).zip(self.stored(*to)).is_none_or(|(a, b)| a == b)
             }
             SiteChange::Remove { entity } => {
                 let belts = self.belts.values().map(|b| (b.from, b.to));
-                let mut lines = belts.chain(self.shafts.values().copied());
+                let mut lines = belts.chain(self.shafts.values().chain(self.pipes.values()).copied());
                 !new(entity) && !lines.any(|(a, b)| a.entity == *entity || b.entity == *entity)
             }
             SiteChange::SetRecipe { entity, recipe } => {
@@ -383,7 +713,7 @@ impl Slow {
                 let crafter = self.machine(n).is_some_and(|m| m.kind == MachineKind::Crafter && m.needs.is_empty());
                 let fits = |r: &Recipe| {
                     r.machines.contains(&n.machine.unwrap())
-                        && r.inputs.iter().chain(&r.outputs).all(|(i, _)| self.solid(*i))
+                        && r.inputs.iter().chain(&r.outputs).all(|(i, _)| !self.gas(*i))
                 };
                 crafter && recipe.is_none_or(|r| c.recipe(r).is_some_and(fits))
             }
@@ -392,10 +722,43 @@ impl Slow {
                 let kind = self.nodes.get(entity).and_then(|n| self.machine(n)).map(|m| m.kind);
                 matches!(kind, Some(Extractor | Crafter | Generator))
             }
+            SiteChange::SetSpeed { entity, speed } => {
+                let most = self.nodes.get(entity).and_then(|n| self.fastest(n));
+                most.is_some_and(|most| (1..=most).contains(speed))
+            }
+            SiteChange::Upgrade { entity } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let Some(m) = self.machine(n) else { return false };
+                n.tier < m.tiers.len() && (n.tier == 0 || n.part || m.tiers[n.tier - 1].key_part.is_none())
+            }
+            SiteChange::KeyPart { entity, inside } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let Some(m) = self.machine(n) else { return false };
+                n.tier > 0 && m.tiers[n.tier - 1].key_part.is_some() && n.part != *inside
+            }
+            SiteChange::ResetPin { entity } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let here = n.transport.is_some() || self.machine(n).unwrap().kind == MachineKind::Generator;
+                here && self.joined(*entity).is_some_and(|net| net.iter().any(|e| self.nodes[e].broken))
+            }
+            SiteChange::Online { team, online } => self.online.contains(team) != *online,
+            SiteChange::SetFilter { entity, port, filter } => {
+                let Some(t) = self.nodes.get(entity).and_then(|n| c.transport(n.transport?)) else { return false };
+                let exit = t.ports.get(usize::from(*port)).is_some_and(|p| p.flow == Flow::Out);
+                let fits = match filter {
+                    Filter::Items { items } => {
+                        let known = |i: &ItemId| c.item(*i).is_some_and(|i| i.form == Form::Solid);
+                        !items.is_empty() && items.len() <= t.rules_per_exit as usize && items.iter().all(known)
+                    }
+                    _ => true,
+                };
+                t.kind == TransportKind::Sorter && exit && fits
+            }
             SiteChange::Take { entity, item, amount } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let have: u32 = [&n.parked, &n.output, &n.input].iter().map(|b| count(b, *item)).sum();
-                (1..=have).contains(amount)
+                let have = have + n.held.iter().filter(|h| **h == Some(*item)).count() as u32;
+                self.solid(*item) && (1..=have).contains(amount)
             }
             SiteChange::Put { entity, item, amount } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
@@ -415,14 +778,25 @@ impl Slow {
     pub fn new_content(&mut self, content: &Content) {
         self.content = content.clone();
         for (e, mut n) in self.nodes.clone() {
+            n.speed = n.speed.min(self.fastest(&n).unwrap_or(100));
             let Some(m) = self.machine(&n) else { continue };
+            if n.tier > m.tiers.len() {
+                (n.tier, n.part) = (m.tiers.len(), true);
+            }
+            n.part &= n.tier > 0 && m.tiers[n.tier - 1].key_part.is_some();
             if m.kind == MachineKind::Generator {
-                let time = |i: ItemId| m.fuels.iter().find(|f| f.item == i).map(|f| i64::from(f.ticks));
+                let time = |i: ItemId| m.fuels.iter().find(|f| f.item == i).map(|f| i64::from(f.ticks) * 100);
                 n.burning = n.burning.filter(|i| time(*i).is_some());
                 n.left = n.burning.and_then(time).zip(n.left).map(|(all, left)| left.min(all));
-                let (keep, park): (Bag, Bag) = n.input.iter().partition(|(i, _)| time(**i).is_some());
+                let needed = |i: ItemId| time(i).is_some() || m.needs.iter().any(|a| a.0 == i);
+                let (keep, park): (Bag, Bag) = n.input.iter().partition(|(i, _)| needed(**i));
                 n.input = keep;
-                park.iter().for_each(|(i, c)| more(&mut n.parked, *i, *c));
+                self.park(&mut n.parked, park);
+            }
+            if n.deposit.is_some() {
+                // Other tiers, other pieces of a run.
+                let all = self.job(&n).unwrap().2 * 1_000_000;
+                n.left = n.left.map(|l| l.min(all));
             }
             if let Some(r) = n.recipe {
                 let r = content.recipe(r).unwrap();
@@ -432,15 +806,37 @@ impl Slow {
                     && known(&n.taken, &r.inputs)
                     && known(&n.output, &r.outputs)
                 {
-                    n.left = n.left.map(|l| l.min(i64::from(r.ticks) * 100));
+                    n.left = n.left.map(|l| l.min(i64::from(r.ticks) * 1_000_000));
                 } else {
                     let mut parked = n.parked.clone();
-                    let all = n.input.iter().chain(&n.taken).chain(&n.output);
-                    all.for_each(|(i, c)| more(&mut parked, *i, *c));
-                    n = Node { machine: n.machine, on: n.on, net: n.net, parked, ..Node::default() };
+                    [n.input, n.taken, n.output].into_iter().for_each(|bag| self.park(&mut parked, bag));
+                    n = Node {
+                        machine: n.machine,
+                        on: n.on,
+                        speed: n.speed,
+                        tier: n.tier,
+                        part: n.part,
+                        net: n.net,
+                        team: n.team,
+                        strain: n.strain,
+                        broken: n.broken,
+                        parked,
+                        ..Node::default()
+                    };
                 }
             }
             self.nodes.insert(e, n);
+        }
+    }
+
+    /// Nobody could take liquids out, so they are lost.
+    fn park(&mut self, parked: &mut Bag, bag: Bag) {
+        for (i, c) in bag {
+            if self.solid(i) {
+                more(parked, i, c);
+            } else {
+                self.flow(i).used += u64::from(c);
+            }
         }
     }
 
@@ -452,14 +848,24 @@ impl Slow {
     }
 
     pub fn change(&mut self, change: &SiteChange) -> Vec<Stack> {
-        let new = Node { on: true, ..Node::default() };
+        let new = Node { on: true, speed: 100, ..Node::default() };
         let mut out = vec![];
         match change.clone() {
-            SiteChange::AddMachine { entity, kind, deposit } => {
-                self.nodes.insert(entity, Node { machine: Some(kind), deposit, ..new });
+            SiteChange::AddMachine { entity, kind, deposit, team } => {
+                self.nodes.insert(entity, Node { machine: Some(kind), deposit, team, ..new });
             }
-            SiteChange::AddJunction { entity, kind } => {
-                self.nodes.insert(entity, Node { transport: Some(kind), ..new });
+            SiteChange::AddJunction { entity, kind, team } => {
+                let t = self.content.transport(kind).unwrap();
+                let exits = if t.kind == TransportKind::Gearbox { 0 } else { outs(t).count() };
+                let filters = if t.kind == TransportKind::Sorter { exits } else { 0 };
+                let junction = Node {
+                    // At first the exits come in order.
+                    served: (0..exits as i64).map(|o| o - 100).collect(),
+                    held: vec![None; exits],
+                    filters: vec![Filter::Anything {}; filters],
+                    ..new
+                };
+                self.nodes.insert(entity, Node { transport: Some(kind), team, ..junction });
             }
             SiteChange::AddBelt { entity, from, to, travel, gap, .. } => {
                 self.belts.insert(entity, Belt { from, to, travel, gap, items: vec![] });
@@ -468,20 +874,63 @@ impl Slow {
                 self.shafts.insert(entity, (a, b));
                 self.touched.extend([a.entity, b.entity]);
             }
+            SiteChange::AddPipe { entity, from, to, .. } => {
+                self.pipes.insert(entity, (from, to));
+            }
             SiteChange::Remove { entity } => {
-                out = self.contents(entity);
+                out = self.empty(entity);
+                self.pipes.remove(&entity);
                 self.nodes.remove(&entity);
                 self.belts.remove(&entity);
                 if let Some((a, b)) = self.shafts.remove(&entity) {
                     self.touched.extend([a.entity, b.entity]);
+                    for e in [a.entity, b.entity] {
+                        if self.joined(e).is_none() {
+                            let n = self.nodes.get_mut(&e).unwrap();
+                            (n.strain, n.broken) = (0, false);
+                        }
+                    }
                 }
             }
             SiteChange::SetRecipe { entity, recipe } => {
-                out = self.contents(entity);
+                out = self.empty(entity);
                 let n = self.nodes.get_mut(&entity).unwrap();
-                *n = Node { machine: n.machine, recipe, on: n.on, net: n.net, ..Node::default() };
+                *n = Node {
+                    recipe,
+                    input: Bag::new(),
+                    output: Bag::new(),
+                    taken: Bag::new(),
+                    parked: Bag::new(),
+                    left: None,
+                    blocked: false,
+                    ..n.clone()
+                };
             }
-            SiteChange::SetSwitch { entity, on } => self.nodes.get_mut(&entity).unwrap().on = on,
+            SiteChange::SetSwitch { entity, on } => {
+                self.nodes.get_mut(&entity).unwrap().on = on;
+                self.touched.insert(entity);
+            }
+            SiteChange::SetSpeed { entity, speed } => self.nodes.get_mut(&entity).unwrap().speed = speed,
+            SiteChange::Upgrade { entity } => {
+                let mut n = self.nodes[&entity].clone();
+                (n.tier, n.part) = (n.tier + 1, false);
+                self.nodes.insert(entity, n);
+            }
+            SiteChange::KeyPart { entity, inside } => self.nodes.get_mut(&entity).unwrap().part = inside,
+            SiteChange::ResetPin { entity } => {
+                for e in self.joined(entity).unwrap() {
+                    let n = self.nodes.get_mut(&e).unwrap();
+                    (n.strain, n.broken) = (0, false);
+                }
+                self.touched.insert(entity);
+            }
+            SiteChange::SetFilter { entity, port, filter } => {
+                let n = self.nodes.get_mut(&entity).unwrap();
+                let t = self.content.transport(n.transport.unwrap()).unwrap();
+                n.filters[outs(t).position(|p| p == port).unwrap()] = filter;
+            }
+            SiteChange::Online { team, online: true } => drop(self.online.insert(team)),
+            SiteChange::Online { team, online: false } => drop(self.online.remove(&team)),
             SiteChange::Take { entity, item, amount } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 let mut left = amount;
@@ -491,6 +940,10 @@ impl Slow {
                         less(bag, item, here);
                     }
                     left -= here;
+                }
+                for held in n.held.iter_mut().filter(|h| **h == Some(item)).take(left as usize) {
+                    *held = None;
+                    left -= 1;
                 }
                 assert_eq!(left, 0);
                 out = vec![Stack { item, amount }];
@@ -506,7 +959,19 @@ impl Slow {
         out
     }
 
+    /// What a player gets out of it. Liquids are lost.
+    fn empty(&mut self, entity: EntityId) -> Vec<Stack> {
+        for s in self.everything(entity).into_iter().filter(|s| !self.solid(s.item)).collect::<Vec<_>>() {
+            self.flow(s.item).used += u64::from(s.amount);
+        }
+        self.contents(entity)
+    }
+
     pub fn contents(&self, entity: EntityId) -> Vec<Stack> {
+        self.everything(entity).into_iter().filter(|s| self.solid(s.item)).collect()
+    }
+
+    fn everything(&self, entity: EntityId) -> Vec<Stack> {
         let mut bag = Bag::new();
         if let Some(b) = self.belts.get(&entity) {
             b.items.iter().for_each(|(i, _)| more(&mut bag, *i, 1));
@@ -514,6 +979,7 @@ impl Slow {
         if let Some(n) = self.nodes.get(&entity) {
             let all = n.input.iter().chain(&n.output).chain(&n.parked).chain(&n.taken);
             all.for_each(|(i, c)| more(&mut bag, *i, *c));
+            n.held.iter().flatten().for_each(|i| more(&mut bag, *i, 1));
         }
         bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect()
     }
@@ -523,59 +989,96 @@ impl Slow {
     }
 
     pub fn entities(&self) -> Vec<EntityId> {
-        self.nodes.keys().chain(self.belts.keys()).chain(self.shafts.keys()).copied().collect()
+        let lines = self.shafts.keys().chain(self.pipes.keys());
+        self.nodes.keys().chain(self.belts.keys()).chain(lines).copied().collect()
+    }
+
+    /// Is this an engine that needs more than its fuel?
+    pub fn needs_more(&self, entity: EntityId) -> bool {
+        self.nodes.get(&entity).and_then(|n| self.machine(n)).is_some_and(|m| !m.needs.is_empty())
     }
 
     pub fn view(&self, entity: EntityId) -> Option<View> {
         let n = self.nodes.get(&entity)?;
         let mut bag = n.input.clone();
         n.output.iter().chain(&n.parked).for_each(|(i, c)| more(&mut bag, *i, *c));
+        n.held.iter().flatten().for_each(|i| more(&mut bag, *i, 1));
+        let transport = n.transport.and_then(|t| self.content.transport(t));
         let job = self.job(n);
         let all = match (&job, n.burning) {
-            (Some(j), _) => j.2 * 100,
+            (Some(j), _) => j.2 * 1_000_000,
             (None, Some(item)) => {
-                i64::from(self.machine(n).unwrap().fuels.iter().find(|f| f.item == item).unwrap().ticks)
+                i64::from(self.machine(n).unwrap().fuels.iter().find(|f| f.item == item).unwrap().ticks) * 100
             }
             _ => 1,
         };
         let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
-        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| m.power_w), |j| j.4);
+        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| self.watts(n, m, m.power_w)), |j| j.4);
         let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
+        let last = self.machine(n).and_then(|m| m.tiers.get(n.tier.checked_sub(1)?));
         Some(View {
+            tier: n.tier as u8,
+            tiers: self.machine(n).map_or(0, |m| m.tiers.len() as u8),
+            key_part: last.and_then(|t| t.key_part),
+            part_missing: !n.part && last.is_some_and(|t| t.key_part.is_some()),
             recipe: n.recipe,
             on: n.on,
             inside: bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect(),
             progress,
             power_pct,
-            state: self.state(n, power_pct),
+            speed: n.speed,
+            fastest: self.fastest(n),
+            watts,
+            state: if self.is_stuck(entity, n) { State::NoExit } else { self.state(n, power_pct) },
+            filters: transport.map_or(vec![], |t| outs(t).zip(n.filters.iter().cloned()).collect()),
+            most_items: transport.map_or(0, |t| t.rules_per_exit),
         })
     }
 
+    /// Nothing but another filter or another belt helps.
+    fn is_stuck(&self, entity: EntityId, n: &Node) -> bool {
+        if n.filters.is_empty() {
+            return false;
+        }
+        let outs = self.sides(entity, Flow::Out);
+        let open: Vec<usize> = (0..outs.len()).filter(|o| outs[*o].is_some()).collect();
+        let first = self.sides(entity, Flow::In).into_iter().filter_map(|b| self.arrived(b));
+        first.into_iter().any(|item| Self::exit(n, item, &open, &[]).is_none())
+    }
+
     fn state(&self, n: &Node, power_pct: u8) -> State {
-        let Some(m) = self.machine(n) else { return State::Rests };
+        let rests = if n.broken { State::PinBroken } else { State::Rests };
+        let Some(m) = self.machine(n) else { return rests };
         let busy = n.left.is_some() || n.blocked;
         match m.kind {
             MachineKind::Crafter | MachineKind::Extractor => {
                 if !n.on {
                     return State::SwitchedOff;
                 }
-                let Some((inputs, outputs, ..)) = self.job(n) else { return State::NoRecipe };
-                let room = |(i, per): &(ItemId, u32)| count(&n.output, *i) + per <= self.stack(*i).max(2 * per);
+                let Some((inputs, outputs, ticks, rate, watts)) = self.job(n) else { return State::NoRecipe };
+                let room = |o: &(ItemId, u32)| count(&n.output, o.0) + o.1 <= self.limit(*o, quickest(m, ticks, rate));
                 if n.blocked && !outputs.iter().all(room) {
                     State::OutputFull
+                } else if n.broken && watts > 0 {
+                    State::PinBroken
                 } else if power_pct == 0 {
                     State::NoPower
                 } else if busy || inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per) {
-                    State::Runs
+                    if power_pct < 100 {
+                        State::Slowed
+                    } else {
+                        State::Runs
+                    }
                 } else {
                     State::WaitsForInput
                 }
             }
             MachineKind::Generator if !n.on => State::SwitchedOff,
+            MachineKind::Generator if n.broken => State::PinBroken,
             MachineKind::Generator if m.fuels.is_empty() => State::Runs,
-            MachineKind::Generator if !busy && n.input.is_empty() => State::WaitsForInput,
+            MachineKind::Generator if !busy && Self::next_fuel(m, n).is_none() => State::WaitsForInput,
             MachineKind::Generator if n.net.is_some_and(|x| x.1) => State::Runs,
-            _ => State::Rests,
+            _ => rests,
         }
     }
 }

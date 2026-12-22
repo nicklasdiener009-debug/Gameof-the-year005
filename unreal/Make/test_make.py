@@ -162,6 +162,30 @@ class Make(unittest.TestCase):
         self.assertEqual(times[-1], walk["seconds"])
         self.assertLess(max(walk["pictures"]), walk["seconds"])
 
+    def test_the_import_shows_a_window_only_when_it_must(self):
+        """Never on somebody's computer; elsewhere at the last try. A failed script is not tried twice."""
+        good, no, yes = "good look 3 s", False, True
+        for home, said, windows in (({}, [good], [no]), ({}, [None, None, good], [no, no, yes]), ({}, ["failed look"], [no]),
+                                    ({"FF_HOME": "/x"}, [None, good], [no, no]), ({"FF_HOME": "/x"}, [None, None], [no, no])):
+            with tempfile.TemporaryDirectory() as folder:
+                here, seen, answers = Path(folder), [], iter(said)
+                (here / "Saved").mkdir()
+
+                def start(command, **_):
+                    seen.append("-RenderOffScreen" not in command)
+                    if text := next(answers):
+                        (here / "Saved/assets.txt").write_text(text, "utf-8")
+
+                without = {k: v for k, v in os.environ.items() if k != "FF_HOME"}
+                with mock.patch.multiple(make, HERE=here, editor=lambda: "editor"), mock.patch.object(make.subprocess, "run", start), \
+                        mock.patch("builtins.print"), mock.patch.dict(os.environ, {**without, **home}, clear=True):
+                    if said[-1] == good:
+                        make.assets()
+                    else:
+                        with self.assertRaises(SystemExit):
+                            make.assets()
+                self.assertEqual(seen, windows)
+
 
 if __name__ == "__main__":
     unittest.main()
