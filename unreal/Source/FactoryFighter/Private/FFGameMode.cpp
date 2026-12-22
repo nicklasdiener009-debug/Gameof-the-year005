@@ -1,8 +1,10 @@
 #include "FFGameMode.h"
 
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "FFBody.h"
 #include "FFKeys.h"
+#include "FFLinkSubsystem.h"
 #include "FFMenus.h"
 #include "FFPlayerController.h"
 #include "FFSound.h"
@@ -14,6 +16,15 @@ AFFGameMode::AFFGameMode()
 {
 	DefaultPawnClass = AFFBody::StaticClass();
 	PlayerControllerClass = AFFPlayerController::StaticClass();
+}
+
+void AFFGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
+	{
+		Link->Begin();
+	}
 }
 
 void AFFGameMode::StartPlay()
@@ -107,6 +118,10 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 	});
 	const auto Quit = [&Player] { UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false); };
 	Menus.OnLeave.AddWeakLambda(&Player, Quit);
-	// Until there is a level for the main menu.
-	Menus.OnHome.AddWeakLambda(&Player, Quit);
+	UFFLinkSubsystem* Link = Player.GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	Menus.OnHome.AddWeakLambda(Link, [Link] { Link->Enter(FFFWayIn::Menu()); });
+	if (Link->IsMenu())
+	{
+		Menus.Show(TEXT("start"));
+	}
 }
