@@ -16,6 +16,8 @@ use std::sync::Arc;
 
 /// An ore place this close to what is looked at is meant, too.
 const ORE_MM: u64 = 3000;
+/// How far off a horse or cart may be looked at to get on; the server says if it is too far.
+const MOUNT_MM: f64 = 4000.0;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
 
@@ -161,10 +163,20 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
-        // Ore is no thing that opens: with empty hands the key starts gathering it, which
-        // goes on until the player moves or does something else.
-        if let Some(deposit) = ore.filter(|_| empty && fingers.pressed & key::USE != 0) {
-            self.send(PlayerCommand::Mine { deposit });
+        // Horses, carts and ore are no things that open. The key gets on and off; with empty
+        // hands at ore it starts gathering, which goes on until the player moves or does
+        // something else.
+        if fingers.pressed & key::USE != 0 && look.hit.and_then(|h| h.entity).is_none() {
+            let command = if self.view.walker.riding.is_some() {
+                Some(PlayerCommand::Dismount {})
+            } else if let Some(entity) = vehicle_at(&self.view, eye, direction) {
+                Some(PlayerCommand::Mount { entity })
+            } else {
+                ore.filter(|_| empty).map(|deposit| PlayerCommand::Mine { deposit })
+            };
+            if let Some(command) = command {
+                self.send(command);
+            }
         }
         self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
@@ -292,6 +304,24 @@ impl Client {
 }
 
 /// Where a look ends, or `None` when it is no look at all.
+/// The horse or cart looked at, the nearest one within reach of the eye.
+fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    let way = direction.map(|d| d / long);
+    let near = view.vehicles.iter().filter_map(|v| {
+        let body = ff_animals::body(v.pos);
+        let (low, high) = ([body.low.x, body.low.y, body.low.z], [body.high.x, body.high.y, body.high.z]);
+        // Where the line of sight enters the box, and where it has left it again.
+        let (mut enters, mut leaves) = (0.0_f64, MOUNT_MM);
+        for i in 0..3 {
+            let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
+            (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
+        }
+        (enters <= leaves).then_some((enters, v.entity))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
+}
+
 fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
     let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
     // Written so that it also refuses what is no number.

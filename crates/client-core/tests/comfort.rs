@@ -1,6 +1,6 @@
 //! Copying, pasting, areas and steps back, with the keys and without a server.
 
-use ff_api::{BuildKind, EntityId, PlayerCommand, QuarterTurn};
+use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
 use ff_client_core::*;
 use ff_content::StructureId;
@@ -117,6 +117,31 @@ impl Hands {
         self.c.hold(None);
         assert_eq!(self.c.building().removal(b).len(), 2, "a belt: {:?}", self.c.notes());
     }
+}
+
+#[test]
+fn the_use_key_gets_on_a_horse_and_off_again() {
+    let mut me = Hands::new();
+    let feet = me.c.me().pos;
+    let id = me.c.content().find_transport("riding_horse").unwrap();
+    let (x, z) = (feet.x, feet.z + 1800);
+    let y = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| me.c.land().height(x + a, z + b)));
+    let pos = Pos::new(x, y.into_iter().flatten().max().unwrap(), z);
+    me.act(PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn: QuarterTurn::default() });
+    let horse = me.c.vehicles()[0].entity;
+    // From the player's own eyes, looking ahead and down at it; the second time anywhere.
+    let press = |me: &mut Hands, way: [f64; 3]| {
+        for pressed in [key::USE, 0] {
+            let at = me.c.me().feet;
+            me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers { held: pressed, pressed, raise: 0 }), 0.0);
+            me.c.update(FRAME);
+        }
+    };
+    press(&mut me, [0.0, -600.0, 1800.0]);
+    assert_eq!(me.c.me().riding, Some(horse), "{:?}", me.c.notes());
+    me.rest(2);
+    press(&mut me, [1.0, -1.0, 0.0]);
+    assert_eq!(me.c.me().riding, None, "{:?}", me.c.notes());
 }
 
 #[test]
