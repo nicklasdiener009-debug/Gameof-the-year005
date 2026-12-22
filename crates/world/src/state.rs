@@ -141,6 +141,7 @@ impl World {
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
         let new = world.hours.clone();
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
+        world.break_again();
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -159,6 +160,13 @@ impl World {
     fn fits_together(&self) -> Result<(), LoadError> {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
+        }
+        for team in self.players.all().map(|(_, p)| p.team) {
+            let news = SiteChange::Online { team, online: self.is_online(team) };
+            let known = |site| self.factory.check(&self.content, SiteId(site), &news).is_err();
+            if !(0..self.map.sites()).all(known) {
+                return Err("players: a site is wrong about who is online".into());
+            }
         }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));
@@ -183,6 +191,9 @@ impl World {
             return Err("players: it is not clear who is away since when".into());
         }
         self.raids_fit()?;
+        if !self.raiders_fit() {
+            return Err("raids: raiders, sacks or walls that can't be".into());
+        }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
                 return Err(format!("building {}: its number has not been given out yet", entity.0));
@@ -216,6 +227,7 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
         }

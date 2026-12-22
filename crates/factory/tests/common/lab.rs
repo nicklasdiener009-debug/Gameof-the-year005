@@ -26,7 +26,7 @@ impl Lab {
     }
     pub fn machine(&mut self, e: u32, name: &str) {
         let kind = self.c.find_machine(name).unwrap();
-        self.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None });
+        self.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None, team: TeamId(0) });
     }
     pub fn extractor(&mut self, e: u32, name: &str, item: &str, purity_pct: u16) -> Result<Vec<Stack>, Refusal> {
         let deposit = Some(Deposit { item: self.item(item), purity_pct });
@@ -34,10 +34,15 @@ impl Lab {
             entity: EntityId(e),
             kind: self.c.find_machine(name).unwrap(),
             deposit,
+            team: TeamId(0),
         })
     }
     pub fn junction(&mut self, e: u32, name: &str) -> Result<Vec<Stack>, Refusal> {
-        self.try_change(SiteChange::AddJunction { entity: EntityId(e), kind: self.c.find_transport(name).unwrap() })
+        self.try_change(SiteChange::AddJunction {
+            entity: EntityId(e),
+            kind: self.c.find_transport(name).unwrap(),
+            team: TeamId(0),
+        })
     }
     pub fn recipe(&mut self, e: u32, name: &str) -> Result<Vec<Stack>, Refusal> {
         let recipe = Some(self.c.find_recipe(name).unwrap());

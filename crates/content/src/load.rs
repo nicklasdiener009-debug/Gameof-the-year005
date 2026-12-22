@@ -609,6 +609,12 @@ impl Content {
                 });
             }
             let extracts = e.or("extracts")?;
+            let speed_curve: Vec<(u32, u32)> = e.or("speed_curve")?;
+            let rising = speed_curve.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1);
+            let from_nothing = speed_curve.iter().any(|(speed, power)| *speed == 0 || !(1..=10_000).contains(power));
+            if !speed_curve.is_empty() && (!rising || from_nothing || !speed_curve.contains(&(100, 100))) {
+                return e.wrong("speed_curve has to rise from above 0 through [100, 100]");
+            }
             let machine = Machine {
                 id,
                 kind: match e.need::<String>("kind")?.as_str() {
@@ -638,6 +644,7 @@ impl Content {
                 needs,
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
+                speed_curve,
                 slots: e.or("slots")?,
                 tank_l: e.or("tank_l")?,
                 tiers,
@@ -646,17 +653,7 @@ impl Content {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
-            e.skip(&[
-                "name",
-                "description",
-                "speed_curve",
-                "min_w",
-                "max_w",
-                "stores_kj",
-                "max_in_w",
-                "max_out_w",
-                "upkeep_range_cm",
-            ]);
+            e.skip(&["name", "description", "min_w", "max_w", "stores_kj", "max_in_w", "max_out_w", "upkeep_range_cm"]);
             e.done()?;
             machines.push(machine);
         }
@@ -702,13 +699,14 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                rules_per_exit: e.or("rules_per_exit")?,
                 speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
                 size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
             };
-            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm", "rules_per_exit"]);
+            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
             e.done()?;
             transports.push(transport);
         }
@@ -888,6 +886,10 @@ mod tests {
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
         let engine = c.machine(c.find_machine("coal_engine").unwrap()).unwrap();
         assert!(engine.needs.iter().any(|(i, per_min)| *i == c.find_item("water").unwrap() && *per_min > 0));
+        let hearth = c.machine(bar.machines[0]).unwrap();
+        assert!(hearth.speed_curve.contains(&(100, 100)) && engine.speed_curve.is_empty());
+        let rules = |id| c.transport(c.find_transport(id).unwrap()).unwrap().rules_per_exit;
+        assert_eq!((rules("sorter"), rules("splitter")), (1, 0));
         let merger = |id| c.transport(c.find_transport(id).unwrap()).unwrap().priority;
         assert_eq!((merger("merger"), merger("priority_merger")), (false, true));
         let first = &c.unlock(c.find_unlock("first_camp").unwrap()).unwrap().tasks;
