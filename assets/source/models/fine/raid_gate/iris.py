@@ -186,7 +186,7 @@ def root(mirror):
         plate("iron_forged", line[::mirror], .0070, (0, 0, .0035), edge=.0022, rounds=1)
         for (way, long, _), spots in zip(thorns, ((.13, .24, .37), (.13, .22), (.13, .22))):
             for f in spots:
-                stud((f * math.cos(way), mirror * f * math.sin(way), .0068), None, .0095 if f < .3 else .007)
+                stud((f * math.cos(way), mirror * f * math.sin(way), .0054), None, .0095 if f < .3 else .007)
     with placed((0, 0, 0)):
         lathe("steel", [(0, z), (.034, z), (.034, .149), (.031, .152), (0, .152)], sides=20)
         for a in range(6):
@@ -268,8 +268,8 @@ def rings():
                 back = [(r * math.cos(math.atan2(y, x)), r * math.sin(math.atan2(y, x))) for x, y in line]
                 points = [(x, y, z) for ring, z in ((line, low), (line, high), (back, high), (back, low)) for x, y in ring]
                 finish(raw(points, [(q * n + i, q * n + (i + 1) % n, (q + 1) % 4 * n + (i + 1) % n, (q + 1) % 4 * n + i) for q in range(4) for i in range(n)]), "bronze", edge=0)
-                lathe("bronze", [(2.4245, low - .004), (2.480, low - .004), (2.480, high), (2.500, high), (2.500, high + .012), (2.496, high + .014), (2.480, high + .014), (2.476, high + .017), (2.470, high + .021),
-                                 (2.462, high + .021), (2.458, high + .016), (2.446, high + .013), (2.440, high + .018), (2.432, high + .020), (2.426, high + .016), (2.4245, high + .010), (2.4245, low - .004)], sides=240)
+                lathe("bronze", [(2.4245, low - .0015), (2.480, low - .0015), (2.480, high), (2.500, high), (2.500, high + .012), (2.496, high + .014), (2.480, high + .014), (2.476, high + .017), (2.470, high + .021),
+                                 (2.462, high + .021), (2.458, high + .016), (2.446, high + .013), (2.440, high + .018), (2.432, high + .020), (2.426, high + .016), (2.4245, high + .010), (2.4245, low - .0015)], sides=240)
                 for k in range(12):
                     a = k * pi / 6 + pi / 12 + FRONT_AT
                     with placed(turn=turned(0, 0, a * side)):          # a rosette stands over every joint
@@ -281,6 +281,12 @@ def rings():
 # ------------------------------------------------------------------------------------------------ the carriers
 
 HOOP = 3.05
+def clear(p, a, side):
+    """Nothing tall may stand where a great wheel of drive.py runs just over the carrier. p is drawn in a length turned
+    by a; as each side draws it, the wheel stands west of the top in front and, mirrored, under the middle behind."""
+    far = MODULE * (RING + 84) / 2
+    wheel = V((math.cos(math.radians(97.5)), math.sin(math.radians(97.5)))) * side * far
+    return (Matrix.Rotation(a, 2) @ p - wheel).length > .64
 
 
 def leaf_window():
@@ -336,30 +342,33 @@ def carriers():
                             leaf_ = [(0, .017), (.05, .020), (.12, .010), (.20, .018), (.27, 0), (.20, -.018), (.12, -.010), (.05, -.020), (0, -.017)]
                             with placed((RP, 0, high + .002), turned(0, 0, w * math.radians(52))):
                                 plate("iron_forged", [(x + .080, y) for x, y in leaf_][::-1], .0055, edge=.0016, rounds=1)
-                                stud((.285, 0, .0026), None, .008)
+                                if clear(V((RP, 0)) + Matrix.Rotation(w * math.radians(52), 2) @ V((.285, 0)), a, side):
+                                    stud((.285, 0, .0026), None, .008)
                     # an oil way: a small pipe with a cup leads over the outer band to the bearing
-                    if math.sin(a * side) > -.45:
+                    if math.sin(a * side) > -.45 and clear(V((2.935, .030)), a, side):
                         lathe("brass", [(0, 0), (.010, 0), (.010, .014), (.017, .022), (.020, .036), (.017, .037), (.012, .026), (0, .022)], (2.935, .030, high), towards((0, 0, 1)), sides=14)
-                        sweep("copper", [(2.935, .030, high + .006), (2.87, .034, high + .006), (2.80, .012, high + .006), (2.775, 0, high + .004)], .0045, round_=0)
+                        sweep("copper", [(2.935, .030, high + .0038), (2.87, .034, high + .0038), (2.80, .012, high + .0038), (2.775, 0, high + .003)], .0036, round_=0)
                     # roller at the joint, its fork riveted over both lengths
+                    if not clear(V((2.5535, 0)), a + half, side):
+                        continue                               # the great wheel takes this roller's place
                     with placed(turn=turned(0, 0, half)):
                         band_ = [(2.440, -.052), (2.468, -.066), (2.560, -.060), (2.592, -.030), (2.592, .030), (2.560, .060), (2.468, .066), (2.440, .052)]
                         plate("iron_forged", band_, .0050, (0, 0, high + .0024), edge=.0015, rounds=1)
                         for y in (-.044, .044):
-                            for x in (2.462, 2.558):
-                                stud((x, y, high + .0048), None, .007)
+                            if clear(V((2.558, y)), a + half, side):
+                                stud((2.558, y, high + .0048), None, .007)
                         x, z = 2.5535, GEARS[1]
                         rod("steel", (x, 0, high), (x, 0, z + .022), .0095, 14, 0)
-                        lathe("steel", [(.0095, z), (.050, z + .0005), (.0530, z + .0005), (.0530, z + .012), (.060, z + .0135), (.060, z + .017), (.057, z + .019), (.034, z + .017), (.030, z + .021), (.0095, z + .021)], (x, 0, 0), sides=32)
+                        lathe("steel", [(.0095, z), (.050, z + .0005), (.0530, z + .0005), (.0530, z + .0143), (.060, z + .0150), (.060, z + .017), (.057, z + .019), (.034, z + .017), (.030, z + .021), (.0095, z + .021)], (x, 0, 0), sides=32)
                         lathe("iron_forged", [(.017, z + .021), (.017, z + .025), (.010, z + .029), (0, z + .030)], (x, 0, 0), sides=6)
                         # strap over the outer band
                         plate("iron_forged", [(2.918, -.040), (2.966, -.075), (outer - .004, -.060), (outer - .004, .060), (2.966, .075), (2.918, .040)], .0055, (0, 0, high + .0026), edge=.0015, rounds=1)
-                        for y in (-.045, .045):
-                            stud((2.985, y, high + .0053), None, .0085)
-                        stud((2.940, 0, high + .0053), None, .0085)
+                        for x, y in ((2.985, -.045), (2.985, .045), (2.940, 0)):
+                            if clear(V((x, y)), a + half, side):
+                                stud((x, y, high + .0053), None, .0085)
     # the hoop, open below where the stone of the sill holds the ring
     a, b = math.radians(-62), math.radians(242)
-    line = [(HOOP - .012, -high - .010), (HOOP, -high - .010), (HOOP, high + .010), (HOOP - .012, high + .010), (HOOP - .012, -high - .010)]
+    line = [(HOOP - .012, -high - .004), (HOOP, -high - .004), (HOOP, high + .004), (HOOP - .012, high + .004), (HOOP - .012, -high - .004)]
     with placed((0, 0, MIDDLE), seen(1)):
         lathe("iron_forged", line, sides=150, start=a, end=b)
         for t in range(-3, 14):                          # distance pieces between the two rings, behind the blades

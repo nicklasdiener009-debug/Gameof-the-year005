@@ -237,13 +237,16 @@ def pinnacle(s):
 
 # ------------------------------------------------------------------------------------------------ stairs and sill
 
+SLOT = .138                             # half the width of the slot in the sill, in which the toothed rings run
+
+
 def stairs():
     rise = SILL / STEPS
     for f in (-1, 1):
         for i in range(STEPS):
             z1 = rise * (i + 1)
             front = TOP + TREAD * (STEPS - 1 - i)
-            back = front - TREAD - .04 if i < STEPS - 1 else .072
+            back = front - TREAD - .04 if i < STEPS - 1 else SLOT
             count = 4 if i % 2 else 5
             cuts = [-WAY + 2 * WAY * k / count + (0 if k in (0, count) else dice().uniform(-.10, .10)) for k in range(count + 1)]
             for a, b in zip(cuts, cuts[1:]):
@@ -255,10 +258,10 @@ def stairs():
     for f in (-1, 1):
         for k in range(4):
             a, b = -1.79 + 3.58 * k / 4, -1.79 + 3.58 * (k + 1) / 4
-            box("steel", (b - a - .003, .055, .012), ((a + b) / 2, f * .0935, SILL + .001), edge=.003, rounds=1)
-            box("steel", (b - a - .003, .010, .20), ((a + b) / 2, f * .069, SILL - .094), edge=0)
+            box("steel", (b - a - .003, .055, .012), ((a + b) / 2, f * (SLOT + .0215), SILL + .001), edge=.003, rounds=1)
+            box("steel", (b - a - .003, .010, .20), ((a + b) / 2, f * (SLOT + .003), SILL - .094), edge=0)
             for x in (a + .12, (a + b) / 2, b - .12):
-                lathe("iron_forged", [(0, .0025), (.010, .0025), (.013, 0)][::-1], (x, f * .097, SILL + .0068), sides=10)
+                lathe("iron_forged", [(0, .0025), (.010, .0025), (.013, 0)][::-1], (x, f * (SLOT + .025), SILL + .0068), sides=10)
 
 
 def cheek(s, f):

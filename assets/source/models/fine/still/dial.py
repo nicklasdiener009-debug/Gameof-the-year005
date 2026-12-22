@@ -23,7 +23,8 @@ Z_STAR, Z_WHEEL, Z_HANG = 3.42, 3.535, 3.60     # the star, the arms above it, t
 HANG = 2.15                             # radius on which they hang
 FULL, TIP = rad(-45), rad(135)          # under the worm, over the funnel
 OVER = rad(128)
-CRANK = .105                            # from the trunnion to the roller of a flask
+CRANK = .535                            # trunnion to roller: longer than the flask reaches, so no flask meets the rail
+LEAN = -OVER / 2                        # the crank leans out, so that the rail stays under the wheel's arms
 FUNNEL = TOWER + polar(2.52, TIP)
 WAY = -1 if DRIVER > 0 else 1           # the dial turns against its driver
 
@@ -75,8 +76,8 @@ def star_outline():
         m = V((math.cos(b), math.sin(b))) * CENTRE
         half = 1.9
         n = 10
-        for k in range(n + 1):
-            t = b + pi - half + 2 * half * k / n
+        for k in range(n + 1):           # against the hollow's own middle, so that the outline keeps its way
+            t = b + pi + half - 2 * half * k / n
             p = m + V((math.cos(t), math.sin(t))) * SHIELD
             if p.length < STAR * .985 and abs(((math.atan2(p.y, p.x) - b + pi) % (2 * pi)) - pi) < pi / N - (w + .035) / STAR:
                 out.append(tuple(p))
@@ -97,16 +98,18 @@ def wheel():
             outline = star_outline()
             plate("iron_forged", outline, .040, (0, 0, Z_STAR), holes=[circle(.985, 64)], edge=.004)
             lathe("bronze", [(.985, Z_STAR - .034), (1.030, Z_STAR - .034), (1.030, Z_STAR + .020), (1.045, Z_STAR + .024), (1.045, Z_WHEEL + .040), (1.020, Z_WHEEL + .055), (.985, Z_WHEEL + .055), (.985, Z_STAR - .034)], sides=72)
-            r = 1.74                    # the outer ring, moulded, with a toothed lower edge like a crown
+            r = 1.60                    # inside the reach of a tipping flask's foot: the outer ring, moulded, with a toothed lower edge like a crown
             lathe("bronze", [(r - .045, Z_WHEEL - .020), (r + .045, Z_WHEEL - .020), (r + .055, Z_WHEEL - .010), (r + .055, Z_WHEEL + .012), (r + .040, Z_WHEEL + .020), (r + .034, Z_WHEEL + .040), (r - .034, Z_WHEEL + .040), (r - .045, Z_WHEEL + .028), (r - .045, Z_WHEEL - .020)], sides=96)
             for i in range(N):
                 a = FULL + 2 * pi * i / N
                 with placed(turn=turned(0, 0, a)):
                     # a forked arm: two bars that part like a pointed arch and take the flask between them
-                    plate("iron_forged", [(1.03, -.045), (1.20, -.024), (1.55, -.020), (r, -.036), (r, .036), (1.55, .020), (1.20, .024), (1.03, .045)], .026, (0, 0, Z_WHEEL + .012), edge=.004)
+                    plate("iron_forged", [(1.03, -.045), (1.20, -.024), (1.40, -.020), (r, -.036), (r, .036), (1.40, .020), (1.20, .024), (1.03, .045)], .026, (0, 0, Z_WHEEL + .012), edge=.004)
                     for s in (-1, 1):
-                        path = bowed([(r - .01, s * .02, Z_WHEEL + .02), (r + .09, s * .11, Z_WHEEL + .02), (r + .20, s * .215, Z_WHEEL + .035), (HANG - .08, s * .262, Z_HANG), (HANG + .05, s * .262, Z_HANG)], 5)
-                        sweep("iron_forged", path, [(-.010, -.021), (.010, -.021), (.010, .021), (-.010, .021)], edge=.002)
+                        # it parts on the ring itself, so that the flask can swing through between the two
+                        path = [(r, s * .02, Z_WHEEL + .02), (r, s * .262, Z_WHEEL + .02), (HANG - .08, s * .262, Z_HANG), (HANG + .05, s * .262, Z_HANG)]
+                        for a_, b_ in zip(path, path[1:]):
+                            beam("iron_forged", a_, b_, .020, .042, edge=.002)
                         bush((HANG, s * .262, Z_HANG), Y, .013, .034, .013)
                     bolt((1.09, 0, Z_WHEEL + .025), UP, .024)
                     bolt((r, 0, Z_WHEEL + .038), UP, .024)
@@ -151,32 +154,37 @@ def flask(i):
         lathe("bronze", [(.070, -.462), (.120, -.458), (.126, -.446), (.126, -.420), (.118, -.418), (.080, -.442)], sides=24)
         for s in (-1, 1):
             rod("bronze", (0, s * .085, 0), (0, s * .290, 0), .0125, 12)
-        plate("iron_forged", drive.hull([(0, 0, .024), (0, -CRANK, .014)], 5), .010, (0, -.292, 0), X90, edge=.002)
-        rod("bronze", (0, -.294, -CRANK), (0, -.328, -CRANK), .017, 14)
+        with placed((0, -.292, 0), turned(0, LEAN, 0)):
+            plate("iron_forged", drive.hull([(0, 0, .024), (0, -CRANK, .014)], 5), .010, (0, 0, 0), X90, edge=.002)
+        roller = turned(0, LEAN, 0) @ V((0, 0, -CRANK))
+        rod("bronze", roller + V((0, -.294, 0)), roller + V((0, -.328, 0)), .017, 14)
     with moving(f"fill_{i}", (place @ V((0, 0, -.425))), place.to_3x3().to_4x4(), step=i, height=.30):
         lathe("liquid", [(0, 0), (.082, .003), (.142, .034), (.182, .092), (.193, .165), (.182, .236), (.158, .285), (.150, .287), (0, .285)], sides=20)
 
 
+def rail_point(step):
+    """A point of the rail, where the roller of the flask at this step lies against it, and the flask's trunnion there."""
+    place = flask_place(step)
+    lean = turned(0, LEAN, 0)
+    c = place @ (lean @ V((0, 0, -CRANK)) + V((0, -.311, 0)))
+    # beside the roller, across the crank, on the side that pushes
+    return c + place.to_3x3() @ (lean @ V((-1, 0, 0))) * .029, place
+
+
 def rail():
     """The fixed rail: it follows the roller, so that the flask must tip. Carried by two posts beside the funnel."""
-    points = []
-    for k in range(41):
-        step = N / 2 - 1.5 + 3.0 * k / 40
-        place = flask_place(step)
-        c = place @ V((0, -.311, -CRANK))
-        t = OVER * tipped(step)
-        # it lies against the roller on the side that pushes: behind it as seen from the turning flask
-        side = place.to_3x3() @ V((-1, 0, 0))
-        points.append(c + side * .029)
+    points = [rail_point(N / 2 - 1.5 + 3.0 * k / 40)[0] for k in range(41)]
     sweep("steel", points, .011, round_=0)
     for k in (8, 32):
-        p = points[k]
-        foot = V((p.x, p.y, 0)).normalized() * 1.80
-        foot = polar(2.62, math.atan2(p.y, p.x) + (.0 if k == 8 else .0))
-        rod("iron_forged", foot + Z * .10, foot + Z * 3.10, .022, 12)
+        p, place = rail_point(N / 2 - 1.5 + 3.0 * k / 40)
+        axis = place @ V((0, -.311, 0))
+        under = p + (p - axis).normalized() * .09           # out of the way of the cranks
+        foot = polar(math.hypot(under.x, under.y) + .08, math.atan2(under.y, under.x))
+        top = V((foot.x, foot.y, under.z - .14))
+        rod("iron_forged", foot + Z * .10, top, .022, 12)
         lathe("stone_cut", [(0, 0), (.13, 0), (.13, .07), (.10, .10), (0, .10)], foot, sides=16)
-        sweep("iron_forged", bowed([foot + Z * 3.08, foot + Z * 3.20 + (p - foot) * .1, p + V((0, 0, -.10)) + (foot - p).normalized() * .06, p], 5), .013, round_=0)
-        ring_on(foot + Z * 2.98, Z, .022, .05, .012, "bronze", sides=16)
+        sweep("iron_forged", bowed([top, top.lerp(under, .5) + Z * .03, under, p + (under - p) * .1], 5), .013, round_=0)
+        ring_on(top - Z * .10, Z, .022, .05, .012, "bronze", sides=16)
 
 
 def funnel():
@@ -234,11 +242,11 @@ def hand():
     """A fixed hand on the stem that points at the hour that has come, looking south-west to whoever walks up."""
     a = rad(-120)
     with placed(turn=turned(0, 0, a)):
-        path = bowed([(.80, 0, 3.92), (1.05, 0, 4.03), (1.45, 0, 4.06), (1.80, 0, 3.97)], 5)
+        path = bowed([(.80, 0, 4.08), (1.05, 0, 4.19), (1.40, 0, 4.22), (1.66, 0, 4.13)], 5)
         drawn("bronze", path, rect(.012, .040), lambda t: 1.1 - .4 * t, edge=.002)
         line = [(0, 0), (.055, .07), (.026, .10), (.040, .15), (0, .23), (-.040, .15), (-.026, .10), (-.055, .07)]
-        plate("bronze", line, .012, (1.80, 0, 3.975), turned(0, rad(118), 0) @ turned(0, 0, -pi / 2), edge=.002)
-        lathe("bronze", [(0, 0), (.075, 0), (.075, .015), (.045, .030), (.030, .05), (0, .05)], (.775, 0, 3.92), towards(X), 20)
+        plate("bronze", line, .012, (1.66, 0, 4.135), turned(0, rad(118), 0) @ turned(0, 0, -pi / 2), edge=.002)
+        lathe("bronze", [(0, 0), (.075, 0), (.075, .015), (.045, .030), (.030, .05), (0, .05)], (.775, 0, 4.08), towards(X), 20)
 
 
 def drops():

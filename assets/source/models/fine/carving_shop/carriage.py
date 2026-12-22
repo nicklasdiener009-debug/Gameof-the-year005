@@ -286,7 +286,7 @@ def case():
     ys = 2 * w
     end = pointed(ys, top, 9, .86)
     outline = flat([(-w, low), (w, low)] + end[::-1])
-    hole = flat([(-w + .055, BED - THICK - .02), (w - .055, BED - THICK - .02), (w - .055, top + .02)] + [(x * .82, z - .045) for x, z in end[::-1][2:-2]] + [(-w + .055, top + .02)])
+    hole = flat([(-w + .045, BED - THICK - .055), (w - .045, BED - THICK - .055), (w - .055, top + .02)] + [(x * .82, z - .045) for x, z in end[::-1][2:-2]] + [(-w + .055, top + .02)])
     plate("oak", outline, .040, (x1 - .02, mid, 0), SIDE, holes=[hole], edge=.004, grain=1)
     plate("oak", outline, .040, (x0 + .02, mid, 0), SIDE, edge=.004, grain=1)
     beaded((x1 + .003, mid, 0), turned(0, 0, pi / 2), [(-w, low)] + end + [(w, low)], .010)

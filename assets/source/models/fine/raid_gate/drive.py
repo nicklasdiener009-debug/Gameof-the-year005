@@ -54,7 +54,7 @@ def field():
         line = [spot(s, top, a0 * .72 + (crown(top) - a0 * .72) * i / 24, 0) for i in range(25)]
         high += [(p.x, p.z - MIDDLE) for p in (line if s > 0 else line[-2::-1])]
     with placed((0, 0, MIDDLE), X90):
-        plate("glass", clean(high + low[::-1]), .008, edge=0)
+        plate("glass", clean(high + low[::-1]), .008, holes=[circle(.034, 16, (x, y - MIDDLE)) for x, y in ((-SX, SZ), (0, BZ), (SX, SZ))], edge=0)
 
         def upto(a):
             """How far out the field reaches at this angle."""
@@ -70,10 +70,14 @@ def field():
             a = pi * i / 36
             out = upto(a)
             if out - HOOP > .16:
-                sweep("lead", [polar(HOOP, a), polar(out, a)], flatbar)
+                if i == 18:                                    # the beam's shaft goes through this one
+                    sweep("lead", [polar(HOOP, a), polar(BZ - MIDDLE - .038, a)], flatbar)
+                    sweep("lead", [polar(BZ - MIDDLE + .038, a), polar(out, a)], flatbar)
+                else:
+                    sweep("lead", [polar(HOOP, a), polar(out, a)], flatbar)
         for k in range(1, 7):
             r = HOOP + .155 * k
-            run = [pi * i / 144 for i in range(145) if upto(pi * i / 144) > r]
+            run = [pi * i / 144 for i in range(145) if upto(pi * i / 144) > r and not (k == 1 and abs(i - 72) < 1)]
             for part in ([a for a in run if a < pi / 2 + .001], [a for a in run if a > pi / 2 - .001]):
                 if len(part) > 2 and (k > 3 or part[0] < 1.2):
                     sweep("lead", [polar(r, a) for a in part], flatbar)
@@ -146,7 +150,7 @@ def train():
                         lathe("iron_forged", [(.030, GEARS[1] + .016), (.040, GEARS[1] + .016), (.040, TRAIN[0] - .003), (.030, TRAIN[0] - .003)], sides=20)
                     else:
                         lathe("iron_forged", [(.030, .070), (.042, .070), (.042, .080), (.038, .084), (.038, TRAIN[0] - .003), (.030, TRAIN[0] - .003)], sides=20)
-                    cog("brass", SMALL, TRAIN[1] - TRAIN[0], 6, .052, .030, TRAIN[0], rim=1.6)
+                    cog("brass", SMALL, TRAIN[1] - TRAIN[0], 6, .052, .030, TRAIN[0], rim=1.6, ring=False)      # the rams' forks pass close
                     cap(.176, .028)
     with moving("beam_shaft", (0, 0, BZ), motion="open", axis="y", amplitude=round(ROCK, 4)):
         rod("steel", (0, -.222, 0), (0, .222, 0), .030, 20, .002)
@@ -170,7 +174,7 @@ def rams():
                     lathe("iron_forged", [(0, .040), (.024, .040), (.026, .046), (.026, .058), (.020, .068), (.0135, .072)], sides=16)
                     for y in (-.0195, .0195):
                         plate("iron_forged", hull([(0, 0, .026), (0, .036, .022)], 5), .012, (0, y, 0), X90, edge=.002, rounds=1)
-                    rod("steel", (0, -.036, 0), (0, .036, 0), .0125, 12, .001)
+                    rod("steel", (0, -.034, 0), (0, .034, 0), .0125, 12, .001)
                     for y in (-1, 1):
                         lathe("iron_forged", [(.018, 0), (.018, .006), (.010, .009), (0, .009)], (0, y * .0258, 0), towards((0, y, 0)), 6)
         for f in (-1, 1):
@@ -185,10 +189,17 @@ def rams():
                 # band and arm to the rail
                 z = 6.585
                 tube("iron_forged", (0, 0, z - .017), (0, 0, z + .017), r + .0065, r - .001, 28, .0015)
-                box("iron_forged", (.044, .085, .034), (0, -f * (r + .044), z), edge=.003, rounds=1)
-                box("iron_forged", (.100, .010, .070), (0, -f * (BEAM_AT - .068), z), edge=.003, rounds=1)
-                for x in (-.035, .035):
-                    stud((x, -f * (BEAM_AT - .073), z), towards((0, f, 0)), .008)
+                if s != f:
+                    box("iron_forged", (.044, .085, .034), (0, -f * (r + .044), z), edge=.003, rounds=1)
+                    box("iron_forged", (.100, .010, .070), (0, -f * (BEAM_AT - .068), z), edge=.003, rounds=1)
+                    for x in (-.035, .035):
+                        stud((x, -f * (BEAM_AT - .073), z), towards((0, f, 0)), .008)
+                    continue
+                # on this side the great wheel runs between ram and rail: the arm goes over it
+                over = high + .040
+                box("iron_forged", (.044, BEAM_AT - .050, .022), (0, -f * (BEAM_AT - .050) / 2, over), edge=.003, rounds=1)
+                box("iron_forged", (.044, .012, over - z + .030), (0, -f * (BEAM_AT - .056), (over + z) / 2 - .005), edge=.003, rounds=1)
+                stud((0, -f * (BEAM_AT - .063), z), towards((0, f, 0)), .008)
 
 
 # ------------------------------------------------------------------------------------------------ the pipes

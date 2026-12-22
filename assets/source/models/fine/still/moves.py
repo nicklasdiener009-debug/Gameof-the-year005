@@ -72,7 +72,7 @@ def special(name, does, rest, film=True):
         a = does["climb"]
         def climb(u):
             z = 3.55 + 1.44 * u
-            return Matrix.Translation(Vector((-1.4, -3.1, 0)) + on_bell(a + .010 * math.sin(9 * u), z, -.052)), soft(u * 8) * soft((1 - u) * 14)
+            return Matrix.Translation(Vector((-1.4, -3.1, 0)) + on_bell(a + .010 * math.sin(9 * u), z, -.17)), soft(u * 8) * soft((1 - u) * 14)
         return row(4, climb, does["share"])
     if name.startswith(("bucket_", "load_")):
         hoist = feed.HOISTS[does["hoist"]]

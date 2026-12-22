@@ -22,7 +22,7 @@ BIG, SMALL = UP / (6 * pi), 2.25 / (6 * pi)     # chain wheels
 FRONT_Y, BACK_Y = -.150, -.045
 HALF = 1.05                                     # half the width of the grates
 XS = [-.84 + .21 * i for i in range(9)]
-FOOT_F, TOP_F, FOOT_B, TOP_B = .006, 1.55, 1.506, 3.03
+FOOT_F, TOP_F, FOOT_B, TOP_B = .006, 1.55, 1.506, 2.99
 CHAIN_X = 1.088
 M = .01
 WHEEL = V((0, .150, SHAFT - .60))
@@ -81,7 +81,7 @@ def front(parts_only=False):
             rivet((x, -.0225, z), towards((0, -1, 0)), .012, "gold")
         # rack on the stile, and the eye for the chain
         rack(s * 1.040, .036, FOOT_F + .02, TOP_F, 1)
-        box("steel", (.045, .030, .060), (s * 1.070, 0, TOP_F - .035), edge=.004, rounds=1)
+        box("steel", (.045, .018, .060), (s * 1.070, 0, TOP_F - .200), edge=.004, rounds=1)
     for x in (XS[2], XS[6]):                            # two gilded gears where the bars cross
         gear("gold", 12, .0088, .012, (x, -.020, zs[2]), X90, spokes=0, bore=.010, hub=.022)
     box("steel", (2 * HALF - .15, .010, .030), (0, -.0185, zs[0]), edge=.003, rounds=1)
@@ -121,9 +121,9 @@ def back():
 
 def chain_wheel(x, r, surface="steel"):
     """A wheel with pockets for the links between two gilded rims."""
-    lathe(surface, [(.030, -.018), (r * .55, -.012), (r - .016, -.012), (r - .014, 0), (r - .016, .012), (r * .55, .012), (.030, .018)], (x, 0, 0), Y90, sides=36)
+    lathe(surface, [(.030, -.030), (r * .55, -.024), (r - .016, -.024), (r - .022, 0), (r - .016, .024), (r * .55, .024), (.030, .030)], (x, 0, 0), Y90, sides=36)
     for s in (-1, 1):
-        lathe("gold", [(r - .030, s * .014 - .003), (r + .008, s * .014 - .003), (r + .008, s * .014 + .003), (r - .030, s * .014 + .003), (r - .030, s * .014 - .003)], (x, 0, 0), Y90, sides=48)
+        lathe("gold", [(r - .030, s * .027 - .003), (r + .008, s * .027 - .003), (r + .008, s * .027 + .003), (r - .030, s * .027 + .003), (r - .030, s * .027 - .003)], (x, 0, 0), Y90, sides=48)
     for i in range(12):
         a = pi / 6 * i
         box(surface, (.020, .018, .014), (x, (r - .010) * math.cos(a), (r - .010) * math.sin(a)), turned(a), edge=.003, rounds=1)
@@ -171,16 +171,16 @@ def escape_wheel():
     holes = [[(q * math.cos(m + d), q * math.sin(m + d)) for q, d in ((.048, -.30), (.100, -.40), (.106, 0), (.100, .40), (.048, .30))] for m in (pi / 3 * i for i in range(6))]
     plate("bronze", saw, .012, (0, .035, 0), X90, holes=holes + [circle(.012, 12)], edge=.002, rounds=1)
     gear("steel", 12, M, .034, (0, 0, 0), X90, spokes=0, bore=.012, hub=.030, phase=0)
-    rod("steel", (0, -.035, 0), (0, .060, 0), .012, 14)
+    rod("steel", (0, -.019, 0), (0, .060, 0), .012, 14)
 
 
 def anchor():
     """Two pallets over the escape wheel and a short bob."""
     arms = [(-.150, -.105), (-.128, -.118), (-.100, -.048), (-.030, .002), (.030, .002), (.100, -.048), (.128, -.118), (.150, -.105), (.124, -.028), (.040, .034), (0, .042), (-.040, .034), (-.124, -.028)]
     plate("steel", arms, .012, (0, 0, 0), X90, holes=[circle(.010, 12)], edge=.002, rounds=1)
-    rod("steel", (0, -.03, 0), (0, .030, 0), .010, 14)
-    drawn("steel", [(0, .012, 0), (0, .012, -.20), (0, .012, -.40)], rect(.016, .006), lambda t: 1.0 - .2 * t)
-    lathe("gold", [(0, -.012), (.030, -.010), (.050, 0), (.030, .010), (0, .012)], (0, .012, -.42), X90, sides=28)
+    rod("steel", (0, -.082, 0), (0, .030, 0), .010, 14)
+    drawn("steel", [(0, -.067, 0), (0, -.067, -.20), (0, -.067, -.40)], rect(.016, .006), lambda t: 1.0 - .2 * t)
+    lathe("gold", [(0, -.012), (.030, -.010), (.050, 0), (.030, .010), (0, .012)], (0, -.067, -.42), X90, sides=28)
 
 
 def fly():
@@ -195,13 +195,13 @@ def fly():
 
 def weight():
     """Lead in a bronze jacket, like the weight of a tall clock; its zero is its lower point."""
-    r = .098
-    lathe("bronze", [(0, 0), (.012, .004), (.020, .022), (.014, .038), (.030, .050), (.070, .080), (r - .006, .105), (r, .115), (r, .780), (r - .006, .790), (.060, .815), (.030, .826), (0, .830)], sides=36)
+    r = .065
+    lathe("bronze", [(0, 0), (.012, .004), (.020, .022), (.014, .038), (.030, .050), (.048, .080), (r - .006, .105), (r, .115), (r, .780), (r - .006, .790), (.042, .815), (.024, .826), (0, .830)], sides=36)
     for z in (.125, .330, .565, .770):
         lathe("gold", [(r - .002, -.012), (r + .005, -.008), (r + .007, 0), (r + .005, .008), (r - .002, .012)], (0, 0, z), sides=36)
     for i in range(12):                                 # a ring of pointed arches chased into the jacket
         a = pi / 6 * i
-        path = [((r + .001) * math.sin(a + x / r), -(r + .001) * math.cos(a + x / r), z) for x, z in [(-.019, .355)] + pointed(.038, .455, 4) + [(.019, .355)]]
+        path = [((r + .001) * math.sin(a + x / r), -(r + .001) * math.cos(a + x / r), z) for x, z in [(-.012, .355)] + pointed(.024, .455, 4) + [(.012, .355)]]
         sweep("gold", path, .0028, round_=0)
     sweep("steel", [(.018 * math.sin(t), 0, .850 - .024 * math.cos(t)) for t in (2 * pi * i / 16 for i in range(16))], .006, closed=True, round_=0)
 
@@ -220,12 +220,9 @@ def stands_still():
                 b = pi / n
                 p = V((s * x, r * math.cos(a), SHAFT + r * math.sin(a)))
                 chain("iron_forged", p - V((0, -math.sin(a), math.cos(a))) * r * b * .46, p + V((0, -math.sin(a), math.cos(a))) * r * b * .46, .062, .0062)
-        # bearing of the shaft on a bracket of the pier
-        plate("iron_forged", [(-.075, -.12), (-.035, -.16), (.035, -.16), (.075, -.12), (.058, .040), (.030, .062), (-.030, .062), (-.058, .040)], .030, (s * .955, 0, SHAFT), SIDE, holes=[circle(.0245, 20)], edge=.003, rounds=1)
-        tube("bronze", (s * .955 - .026, 0, SHAFT), (s * .955 + .026, 0, SHAFT), .036, .0245, 24)
-        box("iron_forged", (.17, .15, .026), (s * 1.03, .0, SHAFT - .172), edge=.004, rounds=1)
+    # the shaft's ends lie in the stone beside the wheels; a bracket there would stand in the way of the back grate
     # bar behind the wheels with an arm up to the top axle, and short arms to the quick ones
-    y = .196
+    y = .198
     arms = [((-1.0, WHEEL.z), (1.0, WHEEL.z), .046), ((0, WHEEL.z), (0, SHAFT + .05), .040), ((ESCAPE.x, WHEEL.z), (ESCAPE.x, ANCHOR.z + .035), .034), ((FLY.x, WHEEL.z), (FLY.x, FLY.z + .035), .034)]
     for (x0, z0), (x1, z1), wide in arms:
         beam("steel", (x0, y, z0), (x1, y, z1), .012 if z0 != z1 else wide, wide if z0 != z1 else .012, edge=.003) if False else \

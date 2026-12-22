@@ -160,9 +160,10 @@ def table():
     for y in (y0 + .05, y1 - .05):
         box("iron_cast", (1.56, .07, .11), (SAW, y, BED - .085), edge=.006)
         for s in (-1, 1):
+            out = .72 if s > 0 else -.36           # the west legs stand clear of the climbing trough
             post = [(-.075, 0), (.075, 0), (.070, .03), (.040, .07), (.030, .20), (.026, .80), (.034, .90), (.075, .93)]
-            plate("iron_cast", [(-.075, .93), (-.034, .90), (-.026, .80), (-.030, .20), (-.040, .07), (-.070, .03)] + post, .06, (SAW + s * .72, y, FLOOR), FRONT, edge=.006)
-            lathe("gold", [(.030, -.012), (.046, -.012), (.050, 0), (.046, .012), (.030, .012)], (SAW + s * .72, y, FLOOR + .55), sides=4, turn=turned(0, 0, pi / 4))
+            plate("iron_cast", [(-.075, .93), (-.034, .90), (-.026, .80), (-.030, .20), (-.040, .07), (-.070, .03)] + post, .06, (SAW + out, y, FLOOR), FRONT, edge=.006)
+            lathe("gold", [(.030, -.012), (.046, -.012), (.050, 0), (.046, .012), (.030, .012)], (SAW + out, y, FLOOR + .55), sides=4, turn=turned(0, 0, pi / 4))
     # the house: oak on an iron frame, its roof one more small hood, leather strips before the opening
     a, b, w, low, spring = -1.24, -.46, .88, BED - .20, 1.86
     peak = .93
@@ -192,11 +193,11 @@ def table():
 def water():
     """The copper box with sand and water on the cross beam, and its two spouts."""
     with placed((SAW, Y, 0)):
-        stack("copper_old", [(.030, 3.30), (.006, 3.42), (0, 3.44), (0, 3.60), (-.008, 3.61), (-.008, 3.625), (0, 3.63)], .34, .26, edge=.003)
+        stack("copper_old", [(.030, 3.44), (.006, 3.54), (0, 3.55), (0, 3.70), (-.008, 3.71), (-.008, 3.725), (0, 3.73)], .34, .26, edge=.003)
         for s in (-1, 1):
-            rod("iron_forged", (s * .15, 0, 3.55), (s * .15, 0, 3.80), .008, 10, edge=0)
+            rod("iron_forged", (s * .15, 0, 3.65), (s * .15, 0, 3.90), .008, 10, edge=0)
             y = s * (BACK_CUT - FRONT_CUT) / 2
-            sweep("copper", [(0, s * .06, 3.33), (0, s * .075, 3.24), (0, y + s * .06, 3.10), (0, y + s * .065, 2.75), (0, y + s * .03, 2.45), (0, y, 2.36)], .010, round_=1)
+            sweep("copper", [(0, s * .06, 3.47), (0, s * .075, 3.34), (0, y + s * .06, 3.10), (0, y + s * .065, 2.75), (0, y + s * .03, 2.45), (0, y, 2.36)], .010, round_=1)
             lathe("brass", [(.009, -.012), (.017, -.012), (.017, .012), (.009, .012)], (0, y + s * .0645, 2.80), sides=12)
             sweep("brass", [(-.025, y + s * .064, 2.80), (.025, y + s * .064, 2.80)], .004, round_=0)
 

@@ -12,7 +12,7 @@ from still.common import *
 from hearth import furnace, props
 
 RW = .240                               # radius of the band on its wheels
-FAR, HEAD_Z = (2.25, (BELL - FEET[1]).length - 2.86), 9.05       # the upper axle: how far beyond the foot, how high
+FAR, HEAD_Z = (2.25, (BELL - FEET[1]).length - 3.073), 9.05      # the upper axle: how far beyond the foot, how high; the east one so that 15 buckets pass in 24 turns
 DOOR = (rad(195), rad(330))
 BUCKET = .60                            # about how far the buckets stand apart
 OFF = .235                              # from the middle of the hoist to the middle of a stringer
@@ -255,10 +255,11 @@ def ties(h):
     y = (HOOP - FOOT_Z) / h.w.y
     here = stringer_point(h, y, 0) - BELL
     a = math.atan2(here.y, here.x)
+    near = 1 if h.axle.dot(here) < 0 else -1            # the hoist beside the bell is tied from that side only: no strut crosses its buckets
     for s in (-1, 1):
         end = BELL + polar(r, a + s * .16 * (1 if h.axle.dot(polar(1, a + pi / 2)) > 0 else -1), HOOP)
         for off in (0, 1):
-            start = stringer_point(h, y + (0 if off == 0 else -.75), s * OFF, -.07)
+            start = stringer_point(h, y + (0 if off == 0 else -.75), (near if h.i == 0 else s) * OFF, -.07)
             if off == 0:
                 beam("iron_forged", start, end, .022, .044, edge=.003)
                 ring_on(start.lerp(end, .5), end - start, .024, .05, .008, "bronze", sides=14)

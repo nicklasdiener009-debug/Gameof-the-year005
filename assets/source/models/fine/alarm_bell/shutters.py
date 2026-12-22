@@ -16,6 +16,8 @@ PINS = 1.20                                 # circle of the pins
 M, RING_T, PIN_T = .02, 108, 12             # toothed ring and pinions: 1.08 + .12
 SHAFT = 3 * pi / 4                          # where the shaft from the works comes up
 SWING = -60
+LOW = -.130                                  # the shutters lie under the ring, each slanted so that it lies on the next
+TILT = (math.radians(2.8), math.radians(2))
 
 
 def blade():
@@ -32,19 +34,19 @@ def blade():
         return w * (1 if t >= 0 else math.sqrt(max(0, 1 - (t / .16) ** 2)))
     ts = [-.16, -.14, -.10, -.05] + [i / 14 for i in range(14)] + [.975]
     outline = [point(t, half(t)) for t in ts] + [point(t, -half(t)) for t in reversed(ts)]
-    tilt = turned(math.radians(2.6))
-    plate("bronze", flat(outline)[::-1], .007, (0, 0, -.052), tilt, edge=.0015, rounds=1)
-    with placed((0, 0, -.052), tilt):                    # below, where one looks up at it: a rib, a gilded edge, a pierced eye
+    tilt = turned(*TILT, 0)
+    plate("bronze", flat(outline)[::-1], .007, (0, 0, LOW), tilt, edge=.0015, rounds=1)
+    with placed((0, 0, LOW), tilt):                    # below, where one looks up at it: a rib, a gilded edge, a pierced eye
         for w0, big, surface in ((0, .009, "bronze"), (-.80, .0055, "gold"), (.80, .0055, "gold")):
             sweep(surface, [(*point(t, w0 * half(t)), -.0045) for t in ([i / 14 for i in range(14)] if not w0 else [.03 + i / 14 for i in range(13)])], big, round_=0)
         for t in (.12, .30, .48):
             lathe("gold", [(.016, 0), (.016, .005), (.008, .009), (0, .010)], (*point(t, .42 * half(t)), -.0035), turned(pi), sides=12)
             lathe("gold", [(.016, 0), (.016, .005), (.008, .009), (0, .010)], (*point(t, -.42 * half(t)), -.0035), turned(pi), sides=12)
-    lathe("bronze", [(0, -.072), (.030, -.070), (.046, -.060), (.050, -.052), (.050, -.044), (0, -.044)], sides=24)
+    lathe("bronze", [(0, LOW - .030), (.030, LOW - .028), (.046, LOW - .010), (.050, LOW), (.050, -.044), (0, -.044)], sides=24)
 
 
 def pinion():
-    rod("steel", (0, 0, -.045), (0, 0, .088), .020, 20)
+    rod("steel", (0, 0, -.050), (0, 0, .088), .020, 20)
     gear("gold", PIN_T, M, .024, (0, 0, .036), spokes=0, bore=.019, hub=.055, phase=pi / PIN_T)
     nut((0, 0, .062), size=.034, surface="steel")
 
@@ -57,13 +59,13 @@ def ring():
     """What stands still: the round frame, its lower plate that holds the pins, a graceful outer ring."""
     with placed((0, 0, Z)):
         lathe("bronze", [(1.150, -.036), (1.440, -.036), (1.440, -.022), (1.150, -.022), (1.150, -.036)], sides=96, edge=.003, rounds=1)
-        lathe("steel", [(1.405, -.075), (1.440, -.075), (1.446, -.062), (1.446, .050), (1.440, .062), (1.405, .062), (1.405, -.075)], sides=96, edge=.003, rounds=1)
-        for z, r in ((-.066, 1.449), (.052, 1.449)):
+        lathe("steel", [(1.405, -.036), (1.440, -.036), (1.446, -.024), (1.446, .050), (1.440, .062), (1.405, .062), (1.405, -.036)], sides=96, edge=.003, rounds=1)
+        for z, r in ((-.022, 1.449), (.052, 1.449)):
             lathe("gold", [(r - .006, z - .013), (r + .004, z - .008), (r + .007, z), (r + .004, z + .008), (r - .006, z + .013)], sides=96)
         for i in range(36):                             # a row of small pointed arches in relief round the outside
             a = (i + .5) * pi / 18
             if i % 3 == 1:
-                rivet((1.446 * math.cos(a), 1.446 * math.sin(a), -.006), towards((math.cos(a), math.sin(a), 0)), .014)
+                rivet((1.446 * math.cos(a), 1.446 * math.sin(a), .014), towards((math.cos(a), math.sin(a), 0)), .012)
         for _, a in pins(pi / 12):                      # rollers on which the toothed ring lies
             c = V((math.cos(a), math.sin(a), 0))
             if abs(a - SHAFT) < .01:

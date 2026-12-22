@@ -218,7 +218,7 @@ def pusher():
             c = i * pi * m
             teeth += [(c - .78 * m, -1.2 * m), (c - .40 * m, m), (c + .40 * m, m), (c + .78 * m, -1.2 * m)]
         plate("steel", flat([(teeth[0][0] - .01, -.030), (teeth[0][0] - .01, -1.2 * m)] + teeth + [(teeth[-1][0] + .02, -1.2 * m), (teeth[-1][0] + .02, -.030)]), .018, (0, y, z - .095), SIDE @ turned(pi), edge=.001)
-    for k in (0, 1, 2, 3):
+    for k in (0, 1):
         with by_law(f"bundle_{k}", lambda T: moves.bundle(k, T)[0]):
             n = dice()
             for i in range(6):

@@ -166,7 +166,7 @@ def bundle(k, T, film=True):
         lying = 5 if t < .30 else 6 if t < PUSHED else math.floor(t - .30)
         return at((0, P.DONE, TABLE)), lying / 6
     t = t + (k - 1) * P.BUNDLE
-    if t < PUSHED or t > PUSHED + PUSH + 4:
+    if t < PUSHED or t > PUSHED + PUSH + .25:          # at the port the belt of the world takes it over
         return at((0, P.DONE, TABLE)), OFF
     way = P.soft((t - PUSHED) / PUSH) * .86 if t < PUSHED + PUSH else .86 + .8 * (t - PUSHED - PUSH)
     down = P.soft((way - .52) / .30) * (TABLE - 1.0)

@@ -222,7 +222,7 @@ def bubbles():
             lathe("lime", [(big * .985, 0), (big * 1.05, .004), (big * 1.10, 0)], sides=18)
     for i in range(20):
         a, big = rad(150 + 11.6 * i + d.uniform(-4, 4)), d.uniform(.022, .060)
-        with moving(f"rise_{i}", tuple(on_bell(a, 3.6, -.052)), climb=round(a, 5), share=round(i * .618 % 1, 3)):
+        with moving(f"rise_{i}", tuple(on_bell(a, 3.6, -.17)), climb=round(a, 5), share=round(i * .618 % 1, 3)):
             lathe("glass_clear", [(0, -big), (big * .5, -big * .87), (big * .87, -big * .5), (big, 0), (big * .87, big * .5), (big * .5, big * .87), (0, big)], sides=14)
             lathe("lime", [(big * .35, big * .955), (big * .50, big * .88), (big * .62, big * .80)][::-1], sides=10)
 

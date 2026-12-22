@@ -101,7 +101,7 @@ def split(thing, film=True):
         turns = ROUND * count / 9
     else:
         long = (c.FLOOR_RUN if kind == "flight" else c.CLIMB).long
-        turns = long / c.SCRAPES
+        turns = ROUND * count / round(ROUND * count * c.SCRAPES / long)       # a whole number of links in a round of the work
 
         def place(u):
             return link_place(kind, u * long), 1.0

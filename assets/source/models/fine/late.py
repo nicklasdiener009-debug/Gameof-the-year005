@@ -8,6 +8,7 @@ Only one picture is drawn at a time on a computer, so that several people can wo
 """
 import fcntl
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,7 +57,7 @@ make.surface = surface
 
 if __name__ == "__main__":
     if "look" in sys.argv[1:2]:
-        with open("/tmp/one_picture_at_a_time", "w") as turn_:
+        with open(Path(tempfile.gettempdir()) / "one_picture_at_a_time", "w") as turn_:
             fcntl.flock(turn_, fcntl.LOCK_EX)
             make.main()
     else:

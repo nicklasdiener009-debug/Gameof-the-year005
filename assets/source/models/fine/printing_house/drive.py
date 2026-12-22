@@ -20,7 +20,7 @@ SOOT = []
 F = P.FLOOR
 SPUR = 1.15                             # x of the spur wheels
 PULLEY = -1.35
-BEARINGS = (-5.45, -3.62, -.56, .56, 1.75, 3.62, 5.45)
+BEARINGS = (-5.45, -3.78, -.56, .56, 1.75, 3.78, 5.45)
 LAY_ENDS = 3.95
 
 
@@ -219,7 +219,7 @@ def middle_stand():
         plate("iron_forged", spider, .020, (0, 0, z + .016), holes=[circle(.036, 24)], edge=.003)
         lathe("bronze", [(.0345, z - .030), (.056, z - .030), (.060, z - .020), (.060, z + .006), (.072, z + .010), (.072, z + .034), (.060, z + .040), (.056, z + .070), (.0345, z + .070), (.0345, z - .030)], sides=28)
     for y in (-.27, .27):                                         # the tips lean to the bearing
-        sweep("iron_forged", bent([(0, y, peak + .03), (0, y * .75, peak + .10), (0, y * .25, peak + .03)], .06, 6), rect(.030, .014), edge=.002)
+        sweep("iron_forged", bent([(0, y, peak + .03), (0, y * .75, peak + .06), (0, y * .25, peak + .01)], .06, 6), rect(.030, .014), edge=.002)
 
 
 def line_drive():
@@ -237,7 +237,7 @@ def line_drive():
         for y in (-.15, .15):
             for q in (-.055, .055):
                 bolt((-P.WALL_IN + .014, y, z + q), towards((1, 0, 0)), .020)
-    with placed((-P.WALL_IN, 0, 1.74)):                           # a scrolled strut under the lower one
+    with placed((-P.WALL_IN, -.13, 1.74)):                        # a scrolled strut under the lower one, beside the shaft
         m = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
         bracket("iron_forged", .84, .62, .026, .020, (0, 0, -.012), m)
     corners = {2: (P.WX, P.Y1 - P.R), 3: (P.WX, P.Y2() + P.R), 4: (P.EX, P.Y2() + P.R), 5: (P.EX, P.YN - P.R), 6: (-P.CX, P.YN - P.R)}
@@ -450,9 +450,9 @@ def make():
     lay_shaft()
     for x in BEARINGS:
         shell(x, P.SHAFT)
-        if abs(x) in (3.62, 1.75):
+        if abs(x) in (3.78, 1.75):
             shaft_stand(x)
-    for x in (-2.02, 3.92, -3.92):
+    for x in (-2.02,):
         for s in (-1, 1):
             sweep("iron_forged", bent([(x, s * .22, F + .010), (x, s * .16, F + .010), (x, s * .045, P.LAY - .055)], .05, 6), rect(.022, .034), edge=.003)
         plate("bronze", hull([(0, 0, .048), (-.062, -.045, .012), (.062, -.045, .012)]), .046, (x, 0, P.LAY), SIDE, holes=[circle(.031, 22)], edge=.003)
