@@ -3,7 +3,7 @@
     python late.py build OUT still/glass            as make.py
     python late.py look OUT picture.jpg still/...   as make.py; light goes through panes, and what lies behind them shows
 
-Surfaces `glass`, `glass_red`, `glass_blue`, `glass_gold`, `glass_green` are panes. Everything else goes to make.py.
+Surfaces `glass_clear` (the only one the game draws see-through, near by, on the still), `glass`, `glass_red`, `glass_blue`, `glass_gold`, `glass_green` are panes. Everything else goes to make.py.
 Only one picture is drawn at a time on a computer, so that several people can work on it: the others wait their turn.
 """
 import fcntl
@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make  # noqa: E402
 
-PANES = {"glass": ((.80, .90, .85), .0), "glass_red": ((.95, .06, .04), .35), "glass_blue": ((.06, .20, .95), .35),
+PANES = {"glass": ((.80, .90, .85), .0), "glass_clear": ((.80, .90, .85), .0), "glass_red": ((.95, .06, .04), .35), "glass_blue": ((.06, .20, .95), .35),
          "glass_gold": ((1.0, .58, .10), .35), "glass_green": ((.10, .70, .20), .35)}
 _plain = make.surface
 

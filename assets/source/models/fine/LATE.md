@@ -70,8 +70,14 @@ Must look exactly like a true key part in its cage from three metres: same cage,
 
 ## States
 
-The drawing side was asked for this; it may still change.
+Agreed with the drawing side:
 
 - `state="ready ringing"`: the part is drawn only in these states. Without it, always.
-- `runs="state"` on a part that moves by the table: its row starts when the state began and counts seconds, not turns.
-- `open` parts go from 0 to 1: `amplitude` in degrees round `axis`, or with `rise` in metres along it.
+- The first node in level 0 carries `states="ready ringing cut"`, all states in their order; the game sends the number. The first one must look right with all others hidden; keep the others small. Walls: `states="whole cracked broken"`, by health.
+- `runs="state"` on a part that moves by the table: its row starts when the state began, its turns are rounds a second. `once=True`: it stops at its end.
+- Gates: the first two states are always `open shut`, then `wedged`. Their moving parts go from 0 to 1 with `open`: `amplitude` in degrees round `axis`, or with `rise` in metres along it.
+- See-through glass (`glass_clear`) only on the still, only in the near level. All other panes are closed, painted glass in the game: put nothing behind them that has to be seen.
+
+## State of the work (2026-12-22)
+
+Shapes and movements in work, no model is finished, judged or made for the game yet: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop. Not begun: blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower.

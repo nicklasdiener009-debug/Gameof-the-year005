@@ -95,5 +95,10 @@
   "metres": 0.8,
   "sources": [],
   "changes": "made by more_surfaces.py, licence: own"
+ },
+ "glass_clear": {
+  "metres": 0.8,
+  "sources": [],
+  "changes": "made by more_surfaces.py, licence: own"
  }
 }
