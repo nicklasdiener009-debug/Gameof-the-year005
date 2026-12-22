@@ -358,6 +358,9 @@ impl World {
         if matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. })) {
             self.may_change_walls(who.team, site)?;
         }
+        if self.factory.key_part(&self.content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
         let mut costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
@@ -440,6 +443,9 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.reached(&content, next.stage)) {
             return Err(Refusal::NotUnlocked {});
         }
+        if next.key_part.is_some() || self.factory.key_part(&content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
         let bag = self.bag_with(who, |bag| bag.take(&next.build_cost))?;
 
         self.set_bag(who, bag);
@@ -448,11 +454,20 @@ impl World {
         Ok(())
     }
 
+    /// From signing up for a raid until it is over, what raiders may take stays where it is.
+    fn may_touch_parts(&self, team: TeamId) -> Result<(), Refusal> {
+        if self.raids().parts_locked(team) {
+            return Err(Refusal::Busy {});
+        }
+        Ok(())
+    }
+
     fn place_part(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
         let site = self.own(who, entity, HAND_REACH_MM)?;
         if self.factory.key_part(&self.content, entity) != Some(item) {
             return Err(Refusal::NotPossibleHere {});
         }
+        self.may_touch_parts(who.team)?;
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let part = vec![(item, 1)];
