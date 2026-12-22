@@ -21,6 +21,9 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `plan` | `reach`, `wish` | see below |
 | `lines` | | `lines` [{id, name, product}] |
 | `line` | `id`, `per_min` (0 = twice what it makes) | `makes`, `wanted`, `steps` [{process, have, worth, need, add, keeps_up_with, idle, why}], `narrow` [{kind: machines/belt/power, about, keeps_up_with}] tightest first, `raw`, `power_need_kw`, `power_have_kw` |
+| `raid` | | the raid hour of now or the next: `phase` (open, signed, nobody, running or ""), `starts_s`, `closes_s`, `ends_s`, `members` [{name, me, online, active, agrees, abroad}], `agree_need`, `refused` (stage, hours, absent, suffered, busy or ""), `bonus_pct`, `bonus_days`, `report` (is there one) |
+| `raid_report` | | the last raid hour: `raided_by` and `raided` (names of teams, or ""), `lost`, `won`, `dropped` [{item, amount, how: part/sack/mine, machine, tier}], `walls_broken`, `bonus_pct`, `bonus_days` |
+| `wall_store` | `entity` | `walls` [{structure, count, weakest_pct}], `eats` [{item, per_day, inside, carried}], `lasts_h` (null when nothing eats), `pct`, `parts` [{tier, count, points}], `joined`, `tools` [{text, id, on}], `tools_most` |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
 `have` is what the player carries, `stock` adds the team's chests.
@@ -31,12 +34,13 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 
 ## Wishes: `{"do": ...}`
 
-`set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}.
+`set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}, `raid_agree` {yes}.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
 
 **Tasks of lessons.** The conditions come from `content/extra/first_hour.json`. The core fills `Deeds`: what was made by hand, what was made since the lesson began, finished runs, which kinds of machine are joined, what lies in them. A done task goes into `ticked` and must be kept in the save, because goods that were asked for are spent later.
 
 `sample/first-hour.json` is a game in its second lesson; start Godot with `FF_GAME=first-hour` to use it.
+`sample/raid.json` is a game in stage 3 before a raid hour.
 
 ## Checks
 
