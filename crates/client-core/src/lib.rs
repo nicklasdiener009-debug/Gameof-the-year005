@@ -26,10 +26,11 @@ mod texts;
 mod times;
 mod view;
 mod walker;
+mod work;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
-pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
+pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Ghost, Grip, Hit, Part, Run, Section};
 pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
@@ -37,7 +38,7 @@ pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
-use ff_content::{Amounts, Content, ItemId};
+use ff_content::{Amounts, Content, ItemId, RecipeId};
 use ff_factory::Factory;
 use ff_terrain::Map;
 use offline::Offline;
@@ -45,6 +46,7 @@ use online::{Address, Online};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use view::View;
+pub use work::Left;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
 
@@ -85,6 +87,33 @@ pub struct Client {
 enum Source {
     Offline(Box<Offline>),
     Online(Box<Online>),
+}
+
+impl Source {
+    fn wish(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
+        match self {
+            Source::Offline(s) => s.send(command),
+            Source::Online(s) => s.send(view, command),
+        }
+    }
+
+    fn factory(&self, view: &View, entity: EntityId) -> Option<(&Factory, f32)> {
+        let site = view.site_of(entity)?;
+        match self {
+            Source::Offline(s) => Some(s.factory()),
+            Source::Online(s) => s.factory(site),
+        }
+    }
+}
+
+impl work::Game for Source {
+    fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
+        self.wish(view, command)
+    }
+
+    fn recipe(&self, view: &View, machine: EntityId) -> Option<RecipeId> {
+        self.factory(view, machine)?.0.view(&view.content, machine)?.recipe
+    }
 }
 
 impl Client {
@@ -150,19 +179,21 @@ impl Client {
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
             return 0;
         }
-        match &mut self.source {
-            Source::Offline(s) => s.send(command),
-            Source::Online(s) => s.send(&mut self.view, command),
-        }
+        self.source.wish(&mut self.view, command)
     }
 
     /// Lets time pass, once a frame. Gives how far we are on the way to the next step,
     /// 0 to 999.
     pub fn update(&mut self, microseconds: u64) -> u32 {
+        let before = self.view.notes.len();
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
         }
+        for note in self.view.notes.iter().skip(before) {
+            self.view.hands.work.hear(note);
+        }
+        self.work(microseconds as f64 / 1e6);
         self.view.walker.part()
     }
 
@@ -244,11 +275,7 @@ impl Client {
     }
 
     fn factory(&self, entity: EntityId) -> Option<(&Factory, f32)> {
-        let site = self.view.site_of(entity)?;
-        match &self.source {
-            Source::Offline(s) => Some(s.factory()),
-            Source::Online(s) => s.factory(site),
-        }
+        self.source.factory(&self.view, entity)
     }
 
     /// The tick that is drawn, and the way from there to the next one, 0 to 1. Everything
