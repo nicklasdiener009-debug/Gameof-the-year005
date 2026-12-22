@@ -10,7 +10,8 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Shape, Sight, State,
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Shape,
+    Sight, State,
 };
 use ff_animals::carts;
 use ff_api::{

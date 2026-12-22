@@ -100,7 +100,9 @@ impl Site {
         let main = self.main_of(end);
         let moved = main.and_then(|m| m.moved).filter(|m| m.1 > 0);
         PipeView {
-            network: main.and_then(|m| if m.stale { m.spots.iter().min() } else { m.spots.first() }).map_or(end.entity, |s| s.entity),
+            network: main
+                .and_then(|m| if m.stale { m.spots.iter().min() } else { m.spots.first() })
+                .map_or(end.entity, |s| s.entity),
             liquid: moved.map(|m| m.0).or(main.and_then(|m| m.stored)),
             litres: moved.map_or(0, |m| m.1),
         }

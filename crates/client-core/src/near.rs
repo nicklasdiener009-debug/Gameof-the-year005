@@ -117,7 +117,10 @@ fn entry(content: &Content, site: SiteId, entity: EntityId, shape: &Shape) -> Op
             (Box3::standing(*pos, size, *turn), 0.0)
         }
         Shape::Line { kind, points, .. } => {
-            if !matches!(content.transport(*kind)?.kind, TransportKind::Belt | TransportKind::Lift | TransportKind::Pipe) {
+            if !matches!(
+                content.transport(*kind)?.kind,
+                TransportKind::Belt | TransportKind::Lift | TransportKind::Pipe
+            ) {
                 return None;
             }
             let length = |w: &[Pos]| {

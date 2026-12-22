@@ -530,7 +530,10 @@ impl Tool {
             .into_iter()
             .filter(|s| match &self.start {
                 None => true,
-                Some(a) => a.port.entity != s.port.entity && (kind == PortKind::Shaft || a.flow != s.flow || a.flow == Flow::Both),
+                Some(a) => {
+                    a.port.entity != s.port.entity
+                        && (kind == PortKind::Shaft || a.flow != s.flow || a.flow == Flow::Both)
+                }
             })
             .filter_map(|s| score(&s).map(|d| (d, s)))
             .min_by(|a, b| a.0.total_cmp(&b.0))

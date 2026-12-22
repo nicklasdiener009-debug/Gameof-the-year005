@@ -400,9 +400,10 @@ fn a_cross_sends_water_several_ways() {
     assert_conserved(&l.f, "crosses");
 
     // A save holds the crosses, and the half that is cut off gets no more.
-    let saved = bytes(&l.f);
-    let again = Factory::load(&l.c, &mut Reader::new(&saved)).unwrap();
-    assert_eq!(bytes(&again), saved);
+    let saved = bytes(&l.f, 0);
+    let mut again = Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+    assert_eq!(bytes(&again, 0), saved);
     l.change(SiteChange::Remove { entity: EntityId(21) });
     let views = [40, 41, 42].map(|p| l.f.pipe_view(EntityId(p)).unwrap().network);
     assert!(views[0] != views[1] && views[1] == views[2], "{views:?}");
@@ -428,4 +429,26 @@ fn two_liquids_never_mix_in_a_cross() {
     assert_eq!(l.count(11, "coal_tar"), 0);
     assert_eq!(l.count(20, "coal_tar"), litres(&l, "empty_coal_tar", "coal_tar"));
     assert_conserved(&l.f, "two liquids at a cross");
+}
+
+/// Water that nobody on the pipes can use, and no tank can keep, doesn't hold up the tar.
+#[test]
+fn a_cross_keeps_nothing_so_useless_water_blocks_nobody() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    driven(&mut l, 20, "cooperage", "empty_coal_tar");
+    for (item, amount) in l.c.recipe(l.c.find_recipe("empty_coal_tar").unwrap()).unwrap().inputs.clone() {
+        l.change(SiteChange::Put { entity: EntityId(20), item, amount });
+    }
+    l.junction(10, "pipe_cross").unwrap();
+    l.machine(11, "boiling_vat");
+    l.recipe(11, "pitch").unwrap();
+    let (water, tar, vat) = (out(&l, 1, "water_intake"), out(&l, 20, "cooperage"), into(&l, 11, "boiling_vat"));
+    l.pipe(30, water, (10, 0)).unwrap();
+    l.pipe(31, tar, (10, 1)).unwrap();
+    l.pipe(32, (10, 2), vat).unwrap();
+    l.run(1200);
+    assert!(l.count(1, "water") > 0);
+    assert_eq!(l.count(11, "coal_tar"), litres(&l, "empty_coal_tar", "coal_tar"));
+    assert_conserved(&l.f, "useless water");
 }

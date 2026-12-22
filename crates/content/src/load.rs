@@ -489,7 +489,8 @@ impl Content {
             }
             if item.form == Form::Liquid {
                 let text: String = e.need("color")?;
-                let hex = text.strip_prefix('#').filter(|h| h.len() == 6 && !h.contains(|c| !"0123456789abcdef".contains(c)));
+                let hex =
+                    text.strip_prefix('#').filter(|h| h.len() == 6 && !h.contains(|c| !"0123456789abcdef".contains(c)));
                 match hex.and_then(|h| u32::from_str_radix(h, 16).ok()) {
                     Some(color) => item.color = color,
                     None => return e.wrong("color must be like #1e90ff"),
