@@ -408,7 +408,7 @@ fn same_start_same_fight() {
             .iter()
             .fold(sum, |sum, n| sum.wrapping_mul(1_000_003).wrapping_add(*n as u64))
     });
-    assert_eq!((seen.len(), sum), (15, 11_423_636_574_063_524_268));
+    assert_eq!((seen.len(), sum), (16, 9_849_863_693_955_726_596));
 }
 
 /// A guard counts when it is up on the defender's own screen, also when the server heard of it late.
@@ -1019,7 +1019,7 @@ fn many_can_fight_at_once() {
     for seed in 0..6 {
         let (fight, events) = melee(&r, seed, 1800);
         for e in &events {
-            if let Some(who) = e.who {
+            if let Some(who) = e.who.filter(|_| e.what != What::Breath) {
                 assert_ne!(e.by % 2, who % 2, "{e:?}");
             }
         }
@@ -1429,4 +1429,38 @@ fn impossible_fights_are_refused_or_harmless() {
     assert_eq!(Fight::from_bytes(&full.to_bytes()), Ok(full.clone()));
     full.fighters.push(Fighter::new(&r, 0));
     assert_eq!(Fight::from_bytes(&full.to_bytes()), Err(Bad::Value));
+}
+
+/// Whoever strikes an enemy down gets half a life and half the stamina back, never above full, and hurt parts stay hurt.
+/// A blow that lands after that meets the new life, also when its answer comes sooner. Who falls too gets nothing.
+#[test]
+fn striking_an_enemy_down_gives_new_breath() {
+    let r = rules();
+    let half = r.life * 1000 * r.breath.life_pct / 100;
+    for (life, back) in [(1000, half), (80_000, r.life * 1000 - 80_000)] {
+        let mut fight = Fight::default();
+        fight.join(stands(&r, 0, 0, -1000, 0));
+        fight.join(stands(&r, 1, 0, 0, 0));
+        fight.fighters[1].life = 1;
+        (fight.fighters[0].life, fight.fighters[0].health[3]) = (life, 700);
+        let events = strikes(&r, &mut fight, &[(70, 0), (1000, 0)], 160, None);
+        let breath: Vec<_> = events.iter().filter(|e| e.what == What::Breath).collect();
+        assert_eq!(breath.iter().map(|e| (e.by, e.who, e.damage)).collect::<Vec<_>>(), [(0, Some(0), back)]);
+        assert_eq!((fight.fighters[0].life, fight.fighters[0].health[3]), (life + back, 700));
+    }
+    // 0 strikes 1 down; 2 stands behind 0 and strikes `later` steps after that. Either may be slow.
+    for (late, third) in [(0, 0), (12, 0), (0, 12)] {
+        for (later, lives) in [(-3i32, false), (0, false), (3, true)] {
+            let mut fight = Fight::default();
+            fight.join(stands(&r, 0, 0, 0, 0));
+            fight.join(stands(&r, 1, 0, 1000, 0));
+            fight.join(stands(&r, 1, 0, -1000, 0));
+            (fight.fighters[0].life, fight.fighters[1].life) = (1000, 1);
+            let events = strikes(&r, &mut fight, &[(70, 0), (1000, late), ((70 + later) as u32, third)], 170, None);
+            assert_eq!(fight.fighters[0].alive, lives, "{later} later, {late} and {third} late: {events:?}");
+            assert_eq!(events.iter().any(|e| e.what == What::Breath && e.by == 0), lives);
+            // in the same step both fall
+            assert_eq!(fight.fighters[1].alive, later < 0, "{later} later, {late} and {third} late: {events:?}");
+        }
+    }
 }

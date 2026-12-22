@@ -22,6 +22,8 @@ pub enum What {
     Block,
     Parry,
     Death,
+    /// Whoever struck an enemy down gets new breath: `who` is the same as `by`, `damage` is the life that came back.
+    Breath,
 }
 
 /// `who` was hit, blocked or died. `None` for a clash. `by` is whose blade did it.
@@ -230,10 +232,18 @@ impl Fight {
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
         let mut settled = vec![];
+        let wait_of = |s: &Self, b: &Blow| s.delay(rules, b.by).max(s.delay(rules, b.on)) + rules.net.jitter_steps;
+        let still_open: Vec<(u32, usize)> =
+            blows.iter().filter(|b| i64::from(self.step - b.at) < wait_of(self, b)).map(|b| (b.at, b.on)).collect();
+        let mut breaths: Vec<Event> = vec![];
         for mut b in blows {
+            // new breath comes before a later blow, and after all of the same step
+            while breaths.first().is_some_and(|breath| breath.step < b.at) {
+                self.breathe(rules, breaths.remove(0), events);
+            }
             let struck = b.on;
             let longer = self.delay(rules, b.by).max(self.delay(rules, struck));
-            let wait = longer + rules.net.jitter_steps;
+            let wait = wait_of(self, &b);
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
             let d = &self.fighters[struck];
@@ -256,9 +266,12 @@ impl Fight {
                 let locked = &mut self.fighters[struck].locked;
                 *locked = (wait - waited).max(*locked);
             }
-            // the blows are in the order in which they landed: an earlier one may have killed one of the two before
-            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck);
-            let settles = waited >= wait && !self.blows.iter().any(earlier);
+            // the blows are in the order in which they landed: an earlier one may have killed one of the two before, or
+            // may give new breath to the one who is struck
+            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck || e.by == struck);
+            // who falls in the same step gets no new breath, so that has to be known first
+            let together = still_open.contains(&(b.at, b.by));
+            let settles = waited >= wait && !together && !self.blows.iter().any(earlier);
             let Some(verdict) = b.verdict.filter(|_| settles) else {
                 self.blows.push(b);
                 continue;
@@ -300,15 +313,14 @@ impl Fight {
                 if wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way) {
                     self.players[struck].died = Some(b.at);
                     events.push(event(What::Death, 0));
+                    breaths.push(Event { who: Some(b.by), part: None, ..event(What::Breath, 0) });
                 }
             }
         }
+        breaths.drain(..).for_each(|breath| self.breathe(rules, breath, events));
         // free to strike again, unless another blow on the same fighter is still waiting
         for who in settled {
-            let waits = |b: &Blow| {
-                let longer = self.delay(rules, b.by).max(self.delay(rules, who));
-                longer + rules.net.jitter_steps - i64::from(self.step - b.at)
-            };
+            let waits = |b: &Blow| wait_of(self, b) - i64::from(self.step - b.at);
             let still = self.blows.iter().filter(|b| b.on == who && b.verdict.is_some()).map(waits).max();
             self.fighters[who].locked = still.unwrap_or(0);
         }
@@ -316,6 +328,18 @@ impl Fight {
         for b in self.blows.iter().filter(|b| b.verdict.is_some()) {
             let locked = &mut self.fighters[b.on].locked;
             *locked = (*locked).max(2);
+        }
+    }
+
+    /// Whoever struck an enemy down and still stands gets a part of life and stamina back. Hurt parts stay hurt.
+    fn breathe(&mut self, rules: &Rules, breath: Event, events: &mut Vec<Event>) {
+        let f = &mut self.fighters[breath.by];
+        if f.alive {
+            let whole = rules.life * 1000;
+            let life = (f.life + whole * rules.breath.life_pct / 100).min(whole);
+            events.push(Event { damage: life - f.life, ..breath });
+            f.life = life;
+            f.stamina = (f.stamina + 1000 * rules.breath.stamina_pct).min(100_000);
         }
     }
 
