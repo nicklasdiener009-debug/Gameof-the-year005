@@ -268,7 +268,9 @@ impl Server {
 
     fn tell_the_hour(&mut self) -> Result<(), String> {
         let world = &self.game.world;
-        if let Some(command) = hours::due((self.options.clock)(), world.tick(), world.raids().next_hour()) {
+        if let Some(command) = hours::due((self.options.clock)(), world.tick(), world.raids().next_hour(), |hour| {
+            world.raids().is_over(hour)
+        }) {
             let _ = self.carry_out(&Entry::Server { command })?;
         }
         Ok(())
