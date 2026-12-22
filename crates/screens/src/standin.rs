@@ -188,6 +188,14 @@ impl Screens {
                 part.wounds.extend(t.leaves);
                 part.health = (part.health + t.heals).min(part.most);
             }
+            "raid_agree" => {
+                let raid = &mut self.game.raid;
+                if raid.phase != "open" || !raid.refused.is_empty() {
+                    return Err("not_possible_here");
+                }
+                let me = raid.members.iter_mut().find(|m| m.me).ok_or("invalid")?;
+                me.agrees = wish["yes"].as_bool().unwrap_or(false);
+            }
             _ => return Err("invalid"),
         }
         Ok(())
@@ -210,6 +218,44 @@ mod tests {
     }
     fn wish(s: &mut Screens, what: &str, entity: u64) -> Value {
         s.send(&json!({"do": what, "entity": entity}))
+    }
+
+    #[test]
+    fn agreeing_can_be_taken_back_until_signing_up_closes() {
+        let mut s = sample();
+        s.game.raid.phase = "open".into();
+        s.game.raid.members = vec![crate::Member { me: true, ..Default::default() }];
+        let agree = |s: &mut Screens, yes: bool| s.send(&json!({"do": "raid_agree", "yes": yes}));
+        let agrees = |s: &Screens| s.ask(&json!({"ask": "raid"}))["members"][0]["agrees"].clone();
+        agree(&mut s, true);
+        assert_eq!(agrees(&s), true);
+        agree(&mut s, false);
+        assert_eq!(agrees(&s), false);
+        s.game.raid.phase = "signed".into();
+        assert_eq!(agree(&mut s, true)["refused"], "not_possible_here");
+    }
+
+    #[test]
+    fn a_wall_store_lasts_as_long_as_what_runs_out_first() {
+        let mut s = sample();
+        let stack = |item: &str, amount| crate::Stack { item: item.into(), amount };
+        let eats = |item: &str, per_day| crate::Eats { item: item.into(), per_day };
+        s.game.machines.push(crate::Standing {
+            entity: 9000,
+            machine: "wall_store".into(),
+            holds: vec![stack("brick", 60), stack("iron_strap", 5)],
+            ..Default::default()
+        });
+        s.game.wall_stores.push(crate::WallStore {
+            entity: 9000,
+            eats: vec![eats("brick", 60.0), eats("iron_strap", 20.0)],
+            ..Default::default()
+        });
+        let ask = |s: &Screens| s.ask(&json!({"ask": "wall_store", "entity": 9000}));
+        assert_eq!(ask(&s)["lasts_h"], 6.0);
+        assert_eq!(ask(&s)["eats"][1]["inside"], 5);
+        s.game.wall_stores[0].eats.clear();
+        assert!(ask(&s)["lasts_h"].is_null(), "nothing to feed");
     }
 
     #[test]
