@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// How far hands reach (starting value).
-const HAND_REACH_MM: u64 = 6000;
+pub(crate) const HAND_REACH_MM: u64 = 6000;
 /// How far away something can be put up or taken down (starting value).
-const BUILD_REACH_MM: u64 = 25_000;
+pub(crate) const BUILD_REACH_MM: u64 = 25_000;
 /// Between two items on a belt (starting value).
 const ITEM_SPACING_MM: u64 = 600;
 /// An extractor stands at most this far above or below its deposit. Less than the height
@@ -30,10 +30,10 @@ const DELIVERY_PCT: u16 = 100;
 
 /// The player who gave the command.
 #[derive(Clone, Copy)]
-struct Who {
-    id: PlayerId,
-    team: TeamId,
-    pos: Pos,
+pub(crate) struct Who {
+    pub id: PlayerId,
+    pub team: TeamId,
+    pub pos: Pos,
 }
 
 impl World {
@@ -117,6 +117,8 @@ impl World {
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            PlayerCommand::Mount { entity } => self.mount(who, entity),
+            PlayerCommand::Dismount {} => self.dismount(who),
         }?;
         self.players.stop_mining(id);
         Ok(())
@@ -141,6 +143,7 @@ impl World {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
             BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
             BuildKind::Structure { id } => (content.structure(id).map(|s| s.size), team.may_build_structure(id)),
+            BuildKind::Vehicle { id } => return self.place_mount(who, id, pos, turn),
         };
         let size = size.ok_or(Refusal::NoSuchThing {})?;
         if turn > 3 {
@@ -154,7 +157,8 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         let site = self.map.site_at(pos.x, pos.z);
-        let bodies: Vec<Box3> = self.players.all().map(|(_, p)| body(p.pos)).collect();
+        let people = self.players.all().map(|(_, p)| body(p.pos));
+        let bodies: Vec<Box3> = people.chain(self.animals.boxes()).collect();
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
@@ -172,7 +176,7 @@ impl World {
                 Some(SiteChange::AddMachine { entity, kind: id, deposit })
             }
             BuildKind::Junction { id } => Some(SiteChange::AddJunction { entity, kind: id }),
-            BuildKind::Structure { .. } => None,
+            BuildKind::Structure { .. } | BuildKind::Vehicle { .. } => None,
         };
         if let Some(change) = &change {
             self.factory.check(&content, site, change)?;
@@ -254,6 +258,9 @@ impl World {
     /// Takes something down together with the lines that hang on it. Everything inside and
     /// the full cost must fit into the bag.
     fn remove(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.remove_mount(who, entity);
+        }
         let content = Arc::clone(&self.content);
         let site = self.own(who, entity, BUILD_REACH_MM)?;
         // Lines first: the factory doesn't let go of a machine that has some.
@@ -290,6 +297,7 @@ impl World {
                 BuildKind::Machine { id } => c.machine(id).map(|m| m.build_cost.clone()),
                 BuildKind::Junction { id } => c.transport(id).map(|t| t.build_cost.clone()),
                 BuildKind::Structure { id } => c.structure(id).map(|s| s.build_cost.clone()),
+                BuildKind::Vehicle { .. } => None,
             },
             Some(Shape::Line { kind, points, .. }) => c.transport(*kind).map(|t| {
                 let length: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
@@ -319,6 +327,9 @@ impl World {
     }
 
     fn take(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.unload(who, entity, stack);
+        }
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
@@ -331,6 +342,9 @@ impl World {
     }
 
     fn put(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if self.animals.get(entity).is_some() {
+            return self.load(who, entity, stack);
+        }
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let change = SiteChange::Put { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
@@ -355,7 +369,8 @@ impl World {
         self.set_bag(who, bag);
         self.count(|b| &mut b.delivered, &items);
         let event = match done {
-            None => return Ok(()),
+            // Clocks and lessons get their own commands and events; nothing here reaches them.
+            None | Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
             Some(Done::Unlocked(unlock)) => Event::Unlocked { unlock },
             Some(Done::StageReached(stage)) => Event::StageReached { stage },
             Some(Done::Finished) => Event::Finished {},
@@ -416,19 +431,23 @@ impl World {
     }
 
     /// The id for something new, and the one after it.
-    fn new_entity(&self) -> Result<(EntityId, u32), Refusal> {
+    pub(crate) fn new_entity(&self) -> Result<(EntityId, u32), Refusal> {
         let next = self.next_entity.checked_add(1).ok_or(Refusal::NoRoom {})?;
         Ok((EntityId(self.next_entity), next))
     }
 
     /// The player's bag as it would be after `change`.
-    fn bag_with(&self, who: Who, change: impl FnOnce(&mut Bag) -> Result<(), Refusal>) -> Result<Bag, Refusal> {
+    pub(crate) fn bag_with(
+        &self,
+        who: Who,
+        change: impl FnOnce(&mut Bag) -> Result<(), Refusal>,
+    ) -> Result<Bag, Refusal> {
         let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
         change(&mut bag)?;
         Ok(bag)
     }
 
-    fn set_bag(&mut self, who: Who, new: Bag) {
+    pub(crate) fn set_bag(&mut self, who: Who, new: Bag) {
         if let Some(bag) = self.players.bag_mut(who.id) {
             *bag = new;
         }
@@ -442,7 +461,7 @@ impl World {
         }
     }
 
-    fn got(&mut self, who: Who, items: &[Stack]) {
+    pub(crate) fn got(&mut self, who: Who, items: &[Stack]) {
         let mut sum = BTreeMap::<ItemId, u32>::new();
         for s in items {
             let all = sum.entry(s.item).or_default();

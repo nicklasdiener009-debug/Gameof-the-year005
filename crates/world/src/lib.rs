@@ -1,13 +1,16 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
-//! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `state.rs` how
-//! a world is written and read, and the proof that no item appears or vanishes.
+//! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
+//! those for horses and hand carts, `state.rs` how a world is written and read, and the
+//! proof that no item appears or vanishes.
 
 mod commands;
+mod mounts;
 mod state;
 
 pub use state::Balance;
 
+use ff_animals::Animals;
 use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Building;
@@ -35,6 +38,7 @@ pub struct World {
     players: Players,
     building: Building,
     factory: Factory,
+    animals: Animals,
     balance: BTreeMap<ItemId, Balance>,
     /// Waiting to be taken by the server. Not part of the state.
     events: Vec<(Audience, Event)>,
@@ -42,9 +46,11 @@ pub struct World {
 }
 
 impl World {
-    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Self {
+    /// Refused only for content in which a number is missing.
+    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, LoadError> {
+        let animals = Animals::new(ff_animals::Rules::new(&content)?);
         let factory = Factory::new(&content, map.sites());
-        Self {
+        Ok(Self {
             content,
             map,
             seed,
@@ -55,19 +61,21 @@ impl World {
             players: Players::new(),
             building: Building::new(),
             factory,
+            animals,
             balance: BTreeMap::new(),
             events: vec![],
             changes: vec![],
-        }
+        })
     }
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        let carried = self.ride();
         // `Done` names only the products, so what each player is making is noted before.
         let ids = self.players.all().map(|(id, _)| id);
         let mut making: BTreeMap<PlayerId, RecipeId> =
             ids.filter_map(|id| self.players.crafting(id).next().map(|(recipe, _)| (id, recipe))).collect();
-        for done in self.players.step(&self.content, &*self.map, &self.building) {
+        for done in self.players.step(&self.content, &carried, &*self.map, &self.building) {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
@@ -124,6 +132,9 @@ impl World {
     }
     pub fn players(&self) -> &Players {
         &self.players
+    }
+    pub fn animals(&self) -> &Animals {
+        &self.animals
     }
     pub fn progress(&self) -> &Progress {
         &self.progress

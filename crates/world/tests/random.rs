@@ -36,7 +36,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(15) {
+    match r.below(18) {
         0 => PlayerCommand::Place { kind: BuildKind::Machine { id: MachineId(id) }, pos, turn: r.below(6) as u8 },
         1 => PlayerCommand::Place { kind: BuildKind::Junction { id: TransportId(id) }, pos, turn: 1 },
         2 => PlayerCommand::Place { kind: BuildKind::Structure { id: StructureId(id) }, pos, turn: 2 },
@@ -59,6 +59,9 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id), item, amount },
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
+        14 => PlayerCommand::Place { kind: BuildKind::Vehicle { id: TransportId(id) }, pos, turn: r.below(6) as u8 },
+        15 => PlayerCommand::Mount { entity },
+        16 => PlayerCommand::Dismount {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -84,7 +87,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         let (item, n) = *pick(rng, &w.progress().wants(c, me.team, goal).ok()?)?;
         let amount = n.min(me.bag.count(item)).min(1 + rng.below(20) as u32);
         match (amount, goal) {
-            (0, _) => conjure(item),
+            (0, _) | (_, Goal::Clock(_) | Goal::Bonus(..)) => conjure(item),
             (_, Goal::Unlock(unlock)) => Some(PlayerCommand::GiveForUnlock { unlock, item, amount }),
             (_, Goal::Stage) => Some(PlayerCommand::GiveForStage { item, amount }),
         }
@@ -107,6 +110,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             BuildKind::Machine { id } => (&c.machine(id)?.build_cost, &c.machine(id)?.extracts),
             BuildKind::Junction { id } => (&c.transport(id)?.build_cost, &[]),
             BuildKind::Structure { id } => (&c.structure(id)?.build_cost, &[]),
+            BuildKind::Vehicle { id } => (&c.transport(id)?.build_cost, &[]),
         };
         if let Some((item, _)) = cost.iter().find(|(i, n)| me.bag.count(*i) < *n) {
             return conjure(*item);
@@ -132,6 +136,35 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         } else if team.may_build_machine(chest) {
             return place(BuildKind::Machine { id: chest }, rng);
         }
+    }
+
+    // Horses and hand carts: riding, loading and unloading, also what lies there of others.
+    if rng.below(8) == 0 {
+        let near = |mm| {
+            let all = w.animals().all().filter(move |(_, m)| m.pos.within(me.pos, mm));
+            all.map(|(e, _)| e).collect::<Vec<EntityId>>()
+        };
+        if w.animals().held_by(id).is_some() && rng.below(12) == 0 {
+            return Some(PlayerCommand::Dismount {});
+        }
+        let kinds = ["riding_horse", "cargo_rope"].map(|id| c.find_transport(id).unwrap());
+        let kinds: Vec<TransportId> = kinds.into_iter().filter(|t| team.may_build_transport(*t)).collect();
+        return match rng.below(8) {
+            0 => place(BuildKind::Vehicle { id: *pick(rng, &kinds)? }, rng),
+            1 | 2 => Some(PlayerCommand::Mount { entity: *pick(rng, &near(3000))? }),
+            3 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
+            3..=5 => {
+                let Stack { item, amount } = slot(rng)?;
+                let amount = 1 + rng.below(amount.into()) as u32;
+                Some(PlayerCommand::Put { entity: *pick(rng, &near(6000))?, item, amount })
+            }
+            _ => {
+                let entity = *pick(rng, &near(6000))?;
+                let inside: Vec<(ItemId, u32)> = w.animals().get(entity)?.luggage.items().collect();
+                let (item, amount) = *pick(rng, &inside)?;
+                Some(PlayerCommand::Take { entity, item, amount: 1 + rng.below(amount.into()) as u32 })
+            }
+        };
     }
 
     match rng.below(24) {
@@ -388,7 +421,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
         p.done,
         p.refused
     );
-    assert_eq!(p.done.len(), 17, "some command was never carried out");
+    assert_eq!(p.done.len(), 19, "some command was never carried out");
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");

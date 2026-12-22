@@ -1,6 +1,7 @@
 //! How a world is written and read, and where every item went.
 
 use crate::{LoadError, World};
+use ff_animals::{Animals, Rules};
 use ff_api::{BuildKind, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
@@ -21,6 +22,7 @@ const PROGRESS: u32 = 4;
 const BUILDING: u32 = 5;
 /// One for each site, told apart by `instance`.
 const SITE: u32 = 6;
+const ANIMALS: u32 = 7;
 const VERSION: u16 = 1;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
@@ -74,6 +76,7 @@ impl World {
         add(PLAYERS, 0, &|out| self.players.write(out));
         add(PROGRESS, 0, &|out| self.progress.write(out));
         add(BUILDING, 0, &|out| self.building.write(out));
+        add(ANIMALS, 0, &|out| self.animals.write(out));
         for site in 0..self.map.sites() {
             add(SITE, site.into(), &|out| self.factory.write_site(SiteId(site), out));
         }
@@ -100,7 +103,7 @@ impl World {
         let names = table.as_ref();
         let ((seed, epoch, step, next_entity), balance) =
             read::<((u64, u32, u64, u32), BTreeMap<ItemId, Balance>)>("core", part(CORE, 0)?, names, Wire::get)?;
-        let mut world = Self { epoch, step, next_entity, balance, ..Self::new(content, map, seed) };
+        let mut world = Self { epoch, step, next_entity, balance, ..Self::new(content, map, seed)? };
         if step > LAST_STEP || world.balance.keys().any(|i| world.content.item(*i).is_none()) {
             return Err("core: a number is out of range".into());
         }
@@ -110,6 +113,8 @@ impl World {
         let now = world.tick();
         world.progress = read("progress", part(PROGRESS, 0)?, names, |r| Progress::read(&c, now, r))?;
         world.building = read("building", part(BUILDING, 0)?, names, |r| Building::read(&c, r))?;
+        let rules = Rules::new(&c)?;
+        world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -125,6 +130,14 @@ impl World {
     fn fits_together(&self) -> Result<(), LoadError> {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
+        }
+        for (entity, mount) in self.animals.all() {
+            let rider = mount.rider.map(|p| self.players.get(p));
+            // Their place may be another one in a forged save, but only until the next step.
+            let good = rider.is_none_or(|p| p.is_some_and(|p| p.team == mount.team));
+            if !good || self.building.get(entity).is_some() || self.progress.team(mount.team).is_none() {
+                return Err(format!("horse or cart {}: it doesn't fit to the rest", entity.0));
+            }
         }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
@@ -156,6 +169,7 @@ impl World {
         for s in bags.chain(self.players.items_in_work(&self.content)) {
             add(s.item, s.amount.into(), &[], &[]);
         }
+        self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);

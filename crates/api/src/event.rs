@@ -27,5 +27,9 @@ wire_enum! {
         8 StageReached { stage: StageId },
         /// The team has made the last delivery of the last stage.
         9 Finished {},
+        /// It was hurt too much and lies down for a while. Until then anybody can open its
+        /// luggage. `thrown` rode it.
+        40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },
+        41 HorseUp { entity: EntityId },
     }
 }

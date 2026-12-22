@@ -35,6 +35,11 @@ wire_enum! {
         /// At a Market Hall of the team, within reach. The team gets the coins.
         13 Sell { market: EntityId, item: ItemId, amount: u32 },
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
+        /// Into the saddle of a horse, or to the handles of a hand cart. From then on `Move`
+        /// steers it, and the player is where it is.
+        30 Mount { entity: EntityId },
+        /// Off again, to a free place beside it.
+        31 Dismount {},
     }
 }
 
@@ -44,6 +49,8 @@ wire_enum! {
         /// A splitter, merger or gearbox. Lines go through `PlaceLine`.
         2 Junction { id: TransportId },
         3 Structure { id: StructureId },
+        /// A riding horse or a hand cart. Once it stands there it is no building any more.
+        4 Vehicle { id: TransportId },
     }
 }
 

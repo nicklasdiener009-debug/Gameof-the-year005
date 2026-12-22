@@ -53,7 +53,7 @@ pub fn easy_content(all_unlocked: bool) -> Content {
 pub fn world(c: Content) -> World {
     let c = Arc::new(c);
     let map = Arc::new(Map::test_map(&c));
-    World::new(c, map, 7)
+    World::new(c, map, 7).unwrap()
 }
 
 pub fn loaded(w: &World, sections: &[Section]) -> Result<World, String> {
@@ -79,7 +79,14 @@ pub fn port(entity: EntityId, port: u8) -> PortRef {
 
 pub fn kind(c: &Content, id: &str) -> BuildKind {
     let machine = c.find_machine(id).map(|id| BuildKind::Machine { id });
-    let junction = c.find_transport(id).map(|id| BuildKind::Junction { id });
+    let junction = c.find_transport(id).map(|id| {
+        let mount = matches!(c.transport(id).unwrap().kind, TransportKind::Mount | TransportKind::HandCart);
+        if mount {
+            BuildKind::Vehicle { id }
+        } else {
+            BuildKind::Junction { id }
+        }
+    });
     machine
         .or(junction)
         .or(c.find_structure(id).map(|id| BuildKind::Structure { id }))
@@ -91,6 +98,7 @@ pub fn size(c: &Content, kind: &BuildKind) -> Option<Pos> {
         BuildKind::Machine { id } => c.machine(id).map(|m| m.size),
         BuildKind::Junction { id } => c.transport(id).map(|t| t.size),
         BuildKind::Structure { id } => c.structure(id).map(|s| s.size),
+        BuildKind::Vehicle { .. } => Some(Pos::new(1400, 2400, 1400)),
     }
 }
 

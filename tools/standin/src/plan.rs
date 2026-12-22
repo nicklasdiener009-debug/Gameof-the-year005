@@ -6,7 +6,7 @@ use ff_content::{Amounts, Content, Flow, Port, PortKind, TransportKind};
 fn size(content: &Content, kind: &BuildKind) -> Option<Pos> {
     Some(match kind {
         BuildKind::Machine { id } => content.machine(*id)?.size,
-        BuildKind::Junction { id } => content.transport(*id)?.size,
+        BuildKind::Junction { id } | BuildKind::Vehicle { id } => content.transport(*id)?.size,
         BuildKind::Structure { id } => content.structure(*id)?.size,
     })
 }
@@ -15,7 +15,7 @@ fn ports<'a>(content: &'a Content, kind: &BuildKind) -> &'a [Port] {
     match kind {
         BuildKind::Machine { id } => content.machine(*id).map_or(&[], |m| &m.ports),
         BuildKind::Junction { id } => content.transport(*id).map_or(&[], |t| &t.ports),
-        BuildKind::Structure { .. } => &[],
+        BuildKind::Structure { .. } | BuildKind::Vehicle { .. } => &[],
     }
 }
 
@@ -41,7 +41,9 @@ pub fn cost(content: &Content, shape: &Shape) -> Amounts {
     let none = Amounts::new();
     let (each, times) = match shape {
         Shape::Block { kind: BuildKind::Machine { id }, .. } => (content.machine(*id).map(|m| &m.build_cost), 1),
-        Shape::Block { kind: BuildKind::Junction { id }, .. } => (content.transport(*id).map(|t| &t.build_cost), 1),
+        Shape::Block { kind: BuildKind::Junction { id } | BuildKind::Vehicle { id }, .. } => {
+            (content.transport(*id).map(|t| &t.build_cost), 1)
+        }
         Shape::Block { kind: BuildKind::Structure { id }, .. } => (content.structure(*id).map(|s| &s.build_cost), 1),
         Shape::Line { kind, points, .. } => {
             let t = content.transport(*kind);

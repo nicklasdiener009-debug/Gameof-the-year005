@@ -92,6 +92,7 @@ impl Animals {
         &self,
         content: &Content,
         kind: TransportId,
+        team: TeamId,
         pos: Pos,
         ground: &dyn Ground,
         solids: &dyn Solids,
@@ -99,6 +100,9 @@ impl Animals {
         content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
         if !is_mount(content, kind) {
             return Err(Refusal::NotPossibleHere {});
+        }
+        if self.all.values().filter(|m| m.team == team).count() >= self.rules.each_team {
+            return Err(Refusal::NoRoom {});
         }
         let free = gait::fits(pos, ground, solids) && self.boxes().all(|b| !b.overlaps(&body(pos)));
         free.then_some(()).ok_or(Refusal::Blocked {})

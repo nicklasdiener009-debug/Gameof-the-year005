@@ -316,11 +316,28 @@ impl Players {
         sum.into_iter().map(|(item, amount)| Stack { item, amount }).collect()
     }
 
-    /// One step (1/60 s): walking, falling, jumping, gathering, crafting.
-    pub fn step(&mut self, content: &Content, ground: &dyn Ground, solids: &dyn Solids) -> Vec<Done> {
+    /// Puts a player somewhere, standing still. The caller has checked that the place is free.
+    pub fn carry_to(&mut self, player: PlayerId, pos: Pos) {
+        if let Some(who) = self.all.get_mut(&player) {
+            (who.player.pos, who.motion) = (pos, Motion::default());
+        }
+    }
+
+    /// One step (1/60 s): walking, falling, jumping, gathering, crafting. Whoever is in
+    /// `carried` doesn't walk: something else takes them to the place it says.
+    pub fn step(
+        &mut self,
+        content: &Content,
+        carried: &BTreeMap<PlayerId, Pos>,
+        ground: &dyn Ground,
+        solids: &dyn Solids,
+    ) -> Vec<Done> {
+        carried.iter().for_each(|(player, pos)| self.carry_to(*player, *pos));
         let mut done = Vec::new();
         for (&player, who) in &mut self.all {
-            walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
+            if !carried.contains_key(&player) {
+                walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
+            }
             if !who.player.here {
                 continue;
             }

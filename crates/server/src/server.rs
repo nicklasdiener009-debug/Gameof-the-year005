@@ -95,7 +95,7 @@ impl Server {
         let make = |_: Head, sections| Game::from_sections(content.clone(), map.clone(), sections);
         let (game, store, world) = match (ff_save::recover(folder, make), options.new) {
             (Err(ff_save::Error::NoSave), Some(seed)) => {
-                let game = Game::new(content.clone(), map.clone(), seed);
+                let game = Game::new(content.clone(), map.clone(), seed)?;
                 let (world, sections) = (files::new_world_id(seed), game.sections());
                 let head = Head::new(game.step(), world, content.hash, &sections);
                 files::make_private(folder)?;

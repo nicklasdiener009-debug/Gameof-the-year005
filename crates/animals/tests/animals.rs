@@ -260,7 +260,7 @@ fn a_deep_fall_throws_the_rider() {
 fn a_new_one_needs_free_ground() {
     let mut g = Game::new(flat(vec![wall((9000, 0, 9000), (9500, 3000, 9500))]));
     let horse = kind(&g.c, "riding_horse");
-    let check = |g: &Game, kind, pos| g.a.check_add(&g.c, kind, pos, &g.land, &g.land);
+    let check = |g: &Game, kind, pos| g.a.check_add(&g.c, kind, RED, pos, &g.land, &g.land);
     let free = Pos::new(20_000, 0, 0);
     assert_eq!(check(&g, horse, free), Ok(()));
     for taken in [(1000, 0, 1000), (9800, 0, 9200), (20_000, -1, 0), (200_001, 0, 0)] {
@@ -274,6 +274,12 @@ fn a_new_one_needs_free_ground() {
     }
     assert_eq!(g.a.remove(HORSE).map(|m| m.team), Some(RED));
     assert_eq!(check(&g, horse, Pos::new(1000, 0, 1000)), Ok(()));
+    // A team can have only so many. That doesn't count against others.
+    for n in 0..15 {
+        g.a.add(&g.c, EntityId(100 + n), horse, RED, Pos::new(0, 0, 50_000), 0);
+    }
+    assert_eq!(check(&g, horse, free), Err(Refusal::NoRoom {}));
+    assert_eq!(g.a.check_add(&g.c, horse, BLUE, free, &g.land, &g.land), Ok(()));
 }
 
 #[test]

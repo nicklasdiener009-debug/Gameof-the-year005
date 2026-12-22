@@ -416,6 +416,20 @@ fn damaged_saves_never_panic() {
     g.connect("belt_1", port(bench, 1), port(chest, 0));
     g.connect("shaft_1", port(mill, 1), port(bench, 2));
     g.place("timber_wall", x - 3000, z + 9000, 1);
+    // A ridden horse and a full hand cart.
+    let mut mounts = vec![];
+    for (id, z) in [("riding_horse", z - 2000), ("cargo_rope", z - 4500)] {
+        let kind = kind(g.w.content(), id);
+        let (BuildKind::Vehicle { id: number }, c) = (&kind, g.w.content().clone()) else { panic!("{id}") };
+        for (item, _) in &c.transport(*number).unwrap().build_cost {
+            g.conjure(&[&c.item(*item).unwrap().id]);
+        }
+        let pos = floor(&g.w, size(&c, &kind).unwrap(), x, z, 0);
+        g.act(PlayerCommand::Place { kind, pos, turn: 0 });
+        mounts.push(g.w.animals().all().last().unwrap().0);
+    }
+    g.act(PlayerCommand::Put { entity: mounts[1], item: g.item("plank"), amount: 7 });
+    g.act(PlayerCommand::Mount { entity: mounts[0] });
     let good = g.w.sections();
     assert!(loaded(&g.w, &good).unwrap().sections() == good);
 
@@ -440,7 +454,7 @@ fn damaged_saves_never_panic() {
     for _ in 0..12_000 {
         let mut bad = good.clone();
         // The names are long and dull: damage them less often.
-        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 5, 6][rng.below(15) as usize];
+        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7][rng.below(18) as usize];
         let bytes = &mut bad[i].bytes;
         for _ in 0..=rng.below(3) {
             let at = rng.below(bytes.len().max(1) as u64) as usize;
@@ -461,10 +475,13 @@ fn damaged_saves_never_panic() {
         }
         let _ = w.imbalance();
         let _ = w.apply(&join("Ada", 0));
-        for entity in (0..8).map(EntityId) {
+        for entity in (0..8).map(EntityId).chain(mounts.iter().copied()) {
             for command in [
                 PlayerCommand::SetSwitch { entity, on: false },
                 PlayerCommand::Take { entity, item: g.item("nail"), amount: 1 },
+                PlayerCommand::Put { entity, item: g.item("nail"), amount: 1 },
+                PlayerCommand::Mount { entity },
+                PlayerCommand::Dismount {},
                 PlayerCommand::Remove { entity },
             ] {
                 let _ = w.apply(&Command::Player { player: g.me, command });

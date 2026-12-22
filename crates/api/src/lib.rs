@@ -67,6 +67,16 @@ mod tests {
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
+            (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
+            (PlayerCommand::Dismount {}, &[31]),
+            (
+                PlayerCommand::Place {
+                    kind: BuildKind::Vehicle { id: TransportId(3) },
+                    pos: Pos::new(1, -1, 2),
+                    turn: 3,
+                },
+                &[2, 4, 3, 2, 1, 4, 3],
+            ),
         ];
         for (command, bytes) in cases {
             assert_eq!(command.to_bytes(), bytes, "{command:?}");
@@ -78,11 +88,13 @@ mod tests {
     }
 
     #[test]
-    fn golden_progress_events() {
+    fn golden_events() {
         let cases = [
             (Event::Unlocked { unlock: UnlockId(7) }, vec![7, 7]),
             (Event::StageReached { stage: StageId(2) }, vec![8, 2]),
             (Event::Finished {}, vec![9]),
+            (Event::HorseDown { entity: EntityId(200), thrown: Some(PlayerId(4)) }, vec![40, 200, 1, 1, 4]),
+            (Event::HorseUp { entity: EntityId(200) }, vec![41, 200, 1]),
         ];
         for (event, bytes) in cases {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");
