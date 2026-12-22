@@ -1,0 +1,37 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/plain_view.gd" id="1"]
+[ext_resource type="Shader" path="res://game/grid_floor.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="mat"]
+shader = ExtResource("2")
+
+[sub_resource type="ProceduralSkyMaterial" id="skymat"]
+sky_top_color = Color(0.3, 0.5, 0.75, 1)
+sky_horizon_color = Color(0.85, 0.8, 0.7, 1)
+ground_horizon_color = Color(0.85, 0.8, 0.7, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("skymat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[node name="PlainView" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Land" type="MeshInstance3D" parent="."]
+material_override = SubResource("mat")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-42, -35, 0)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 0.75
+shadow_enabled = true
+
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
