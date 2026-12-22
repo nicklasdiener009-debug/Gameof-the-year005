@@ -34,8 +34,8 @@ Fix real crossings (water intake first), then far levels and game files.
 
 ## Paused: fitting the upgrade parts (2026-12-22)
 `power/fit.py` moves or shrinks each added part until it stays in the machine's space and clear of its parts, and
-writes `power/fit.json`, which `grow.py` follows. It has run for cistern, horse mill, windmill, water intake and weight
-tower; great cistern onwards is not run (it takes several minutes a machine). Parts it could not place are left out,
+writes `power/fit.json`, which `grow.py` follows. It has finished for the cistern only. Horse mill to great cistern were cut
+off by a 200 s time limit (allow 15 minutes or more a machine); the other eight are not run. Parts it could not place are left out,
 mostly the domes, ribs and planets that rise above a machine's height. Level pictures not redrawn since. The level
 names in `content/data/machines` also differ: horse mill, windmill, cisterns and weight tower have no tiers there, and
 the engines have fewer than four.
