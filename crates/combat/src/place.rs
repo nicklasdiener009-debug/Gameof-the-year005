@@ -111,7 +111,9 @@ impl Field {
         input: &Input,
     ) -> Vec<Contact> {
         let mut all: Vec<Fighter> = [*own].into_iter().chain(ghosts.iter().map(|g| g.0)).collect();
-        let walls = self.walls(solids, &all);
+        // a ghost that isn't alive is not near, and nothing around it matters
+        let near: Vec<Fighter> = [*own].into_iter().chain(ghosts.iter().map(|g| g.0).filter(|g| g.alive)).collect();
+        let walls = self.walls(solids, &near);
         let land = |x: i64, z: i64| {
             let at = self.place(v(x, 0, z));
             (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))

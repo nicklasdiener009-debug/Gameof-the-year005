@@ -16,6 +16,12 @@ const REST_PITCH: i32 = 50_000;
 const KEPT_STEPS: u64 = 90;
 /// Whoever wasn't named for so long, while others were, has put the sword away.
 const SILENT_STEPS: u64 = 12;
+/// When the server goes on talking and says nothing of fights for so long, there are none. That they are over is said for
+/// a second, but the line may have been dead then.
+const OVER_STEPS: u64 = 60;
+/// More than any server has in one place, so that one that lies can't fill the memory or stop the clock.
+const MOST_OTHERS: usize = 64;
+const MOST_PLACES: usize = 128;
 /// Whoever is further away than this can't touch the own fighter in the next step, in millimetres.
 const NEAR_MM: u64 = 6000;
 
@@ -203,7 +209,7 @@ impl Own {
             .values()
             .filter_map(|places| {
                 let one = |step| ghost(places, step, &self.field, whole);
-                let (mut a, mut b) = (one(swing.seen)?, one(swing.seen + 1)?);
+                let (mut a, mut b) = (one(swing.seen)?, one(swing.seen.saturating_add(1))?);
                 let near = places.back().is_some_and(|(_, b)| b.pos.within(me, NEAR_MM));
                 (a.alive, b.alive) = (a.alive && near, b.alive && near);
                 Some((a, b))
@@ -245,9 +251,15 @@ impl Fights {
     /// Others with a sword in the hand.
     pub fn heard(&mut self, step: u64, list: Vec<Blade>) {
         for blade in list {
+            if self.others.len() >= MOST_OTHERS && !self.others.contains_key(&blade.player) {
+                continue;
+            }
             let places = self.others.entry(blade.player).or_default();
             if places.back().is_none_or(|(at, _)| *at < step) {
                 places.push_back((step, blade));
+                if places.len() > MOST_PLACES {
+                    places.pop_front();
+                }
             }
         }
     }
@@ -257,6 +269,14 @@ impl Fights {
         let new = step > self.last;
         self.last = self.last.max(step);
         new
+    }
+
+    /// The newest step of which the server has said anything at all.
+    pub fn quiet(&mut self, step: u64) {
+        if self.last.saturating_add(OVER_STEPS) < step {
+            self.own = None;
+            self.others.retain(|_, places| places.back().is_some_and(|(at, _)| at.saturating_add(OVER_STEPS) >= step));
+        }
     }
 
     /// The server's word on the own fighter. `then`: what we thought it was at that step.
@@ -328,10 +348,10 @@ impl Fights {
         out.clear();
         let last = self.last;
         self.others.retain(|_, places| {
-            while places.len() > 2 && places[1].0 + KEPT_STEPS < last {
+            while places.len() > 2 && places[1].0.saturating_add(KEPT_STEPS) < last {
                 places.pop_front();
             }
-            places.back().is_some_and(|(at, _)| at + SILENT_STEPS >= last)
+            places.back().is_some_and(|(at, _)| at.saturating_add(SILENT_STEPS) >= last)
         });
         let part = f64::from(walker.part()) / 1000.0;
         if let (Some(own), Some((player, team))) = (&self.own, me) {

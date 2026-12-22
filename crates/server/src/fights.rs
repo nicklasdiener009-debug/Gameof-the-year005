@@ -1,6 +1,6 @@
 //! What the server tells a player about fights.
 
-use ff_api::{PlayerId, TeamId};
+use ff_api::{Event, PlayerId, TeamId};
 use ff_base::Pos;
 use ff_protocol::{Blade, OwnFighter, ServerMessage, PARTS};
 use ff_world::World;
@@ -53,4 +53,15 @@ pub fn health(world: &World, player: PlayerId) -> Option<ServerMessage> {
 
 pub fn whole() -> ServerMessage {
     ServerMessage::Health { life: 100, parts: vec![100; PARTS], lies: None }
+}
+
+/// How much life somebody loses or gets back is for those whom it concerns. Everybody else sees the blow, and no number.
+pub fn as_told(event: &Event, to: PlayerId) -> Event {
+    let mut event = event.clone();
+    match &mut event {
+        Event::Struck { by, who, damage, .. } if *by != to && *who != to => *damage = 0,
+        Event::NewBreath { who, life } if *who != to => *life = 0,
+        _ => {}
+    }
+    event
 }

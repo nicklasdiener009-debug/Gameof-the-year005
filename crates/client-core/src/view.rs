@@ -151,8 +151,10 @@ pub struct View {
     pub walker: Walker,
     /// What the player wants to do with a sword in the hand: the last `Fight`, unless a `Move` came after it.
     pub swing: Option<Swing>,
-    /// A step has gone by with it.
-    pub swing_used: bool,
+    /// Buttons that were down since the last step, also those that no longer are.
+    pub pressed: u8,
+    /// The own sword is in the hand.
+    pub armed: bool,
     pub swords: Vec<Sword>,
     pub health: Health,
     pub others: Vec<Other>,
@@ -188,7 +190,8 @@ impl View {
             team: TeamId(0),
             walker: Walker::default(),
             swing: None,
-            swing_used: true,
+            pressed: 0,
+            armed: false,
             swords: vec![],
             health: Health::default(),
             others: vec![],
@@ -607,7 +610,25 @@ impl View {
         }
     }
 
+    /// Lies on the ground, as far as we know.
+    pub fn lies(&self) -> bool {
+        self.health.lies_until.is_some()
+    }
+
+    /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
+    fn hands_free(&self, command: &PlayerCommand) -> bool {
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, Sheathe, SignUp, StopCrafting};
+        match command {
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => true,
+            Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
+            _ => !self.lies() && !self.armed,
+        }
+    }
+
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        if !self.hands_free(command) {
+            return Err(Refusal::Busy {});
+        }
         if let Some(answer) = self.use_carts(command) {
             return answer;
         }

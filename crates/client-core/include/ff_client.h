@@ -317,7 +317,7 @@ enum {
     FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
     FF_FELL = 5,      /* by, who */
     FF_GOT_UP = 6,    /* who */
-    FF_NEW_BREATH = 7 /* who; damage is the life that came back */
+    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
 };
 
 typedef struct FfBlow {
@@ -325,7 +325,8 @@ typedef struct FfBlow {
     uint32_t by;
     uint32_t who;
     int32_t part;  /* 0 head, 1 chest, 2 belly, 3 left and 4 right arm, 5 left and 6 right leg, or -1 */
-    float damage;  /* in points; a whole life has 100. 0 when a blow only pushes */
+    float damage;  /* in points; a whole life has 100. 0 when a blow only pushes,
+                    * and for a blow between others: how badly they are hurt is not told */
     uint32_t reserved;
     FfPoint at;
 } FfBlow;
@@ -741,7 +742,7 @@ FfClient *ff_open(uint32_t version, const FfOpen *how, char *why, size_t why_siz
 void ff_close(FfClient *client);
 
 /* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
- * FF_MOVE and for a wish that can't be read. */
+ * FF_MOVE, FF_FIGHT and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
 /* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
  * something to build the cost is also there when it is refused, if it is known. */

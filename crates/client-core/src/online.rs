@@ -568,7 +568,9 @@ impl Online {
 
     fn bodies(&mut self, view: &mut View, step: u64, your_move: u32, you: &OwnBody, list: Vec<Body>) {
         // with a sword in the hand it is the fight that says where we are
-        if self.times.heard(step) && !self.fights.is_armed() {
+        let news = self.times.heard(step);
+        self.fights.quiet(self.times.last());
+        if news && !self.fights.is_armed() {
             self.correct(view, your_move, you);
         }
         for body in list {
@@ -637,23 +639,32 @@ impl Online {
     /// The next step of the own body, on foot or with a sword in the hand.
     fn stride(&mut self, view: &mut View) -> Stride {
         let number = self.next_move;
-        let swing = view.swing.map(|s| Swing { number, seen: self.times.shown_steps() as u64, ..s });
-        view.swing_used = true;
+        let (seen, pressed) = (self.times.shown_steps() as u64, std::mem::take(&mut view.pressed));
+        let swing = view.swing.map(|s| Swing { number, seen, buttons: s.buttons | pressed, ..s });
+        let lies = view.lies();
         let View { walker, land, building, .. } = view;
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;
-                Swing { number, seen: self.times.shown_steps() as u64, right, forward, turn, ..at_rest() }
+                Swing { number, seen, right, forward, turn, ..at_rest() }
             });
             self.held = walker.input;
             walker.input.jump = false;
             self.fights.step(walker, (land, building), &swing);
             return Stride::Fight(swing);
         }
+        let wanted = walker.input;
+        if lies {
+            // whoever lies there goes nowhere, on the server neither
+            walker.input = Input { turn: wanted.turn, ..Input::default() };
+        }
         let used = walker.step(land, building);
+        if lies {
+            walker.input = Input { jump: false, ..wanted };
+        }
         self.held = used;
         let Input { right, forward, turn, jump, sprint } = used;
-        swing.map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint }), Stride::Fight)
+        swing.filter(|_| !lies).map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint }), Stride::Fight)
     }
 
     fn walk(&mut self, view: &mut View, microseconds: u64) {
@@ -741,6 +752,7 @@ impl Online {
         }
         let me = view.player.map(|p| (p, view.team));
         self.fights.show(now, me, &view.walker, &mut view.swords);
+        view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {

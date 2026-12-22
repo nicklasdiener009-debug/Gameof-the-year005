@@ -158,17 +158,20 @@ impl Client {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
-            self.view.swing = None;
+            (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
         }
         if let PlayerCommand::Fight { yaw, pitch, turn, reach, buttons, right, forward, .. } = command {
             let (right, forward) = (right.get(), forward.get());
             // without a sword in the hand this is walking
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump: false, sprint: false });
+            self.view.walker.input.jump = false;
+            // no fighter can do more, and the server refuses it
+            let (yaw, pitch) = (yaw.clamp(-180_000, 180_000), pitch.clamp(-180_000, 180_000));
+            let (reach, buttons) = (reach.clamp(-1, 1), buttons & 7);
             // a click between two steps doesn't get lost
-            let buttons = buttons | self.view.swing.filter(|_| !self.view.swing_used).map_or(0, |s| s.buttons);
+            self.view.pressed |= buttons;
             self.view.swing = Some(Swing { yaw, pitch, turn, reach, buttons, right, forward, ..fights::at_rest() });
-            self.view.swing_used = false;
             return 0;
         }
         match &mut self.source {

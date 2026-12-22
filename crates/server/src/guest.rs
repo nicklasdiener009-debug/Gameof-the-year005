@@ -302,7 +302,7 @@ impl Guest {
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
-        out.extend(ServerMessage::events(events.map(|(_, e)| e.clone()).collect()));
+        out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
         let turn = (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS);
         out.extend(self.look(game, me, news, turn));
         if turn || self.yards_new {
