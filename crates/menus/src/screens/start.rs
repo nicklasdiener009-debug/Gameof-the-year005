@@ -118,16 +118,20 @@ impl Start {
         let p = ui.painter().clone();
         let hub = pos2(screen.left() + HUB, screen.center().y + 26.0);
         let at = |a: f32, r: f32| hub + vec2(a.cos(), a.sin()) * r;
+        // In a low window the dial reaches up beside the title, which then makes room.
+        let up = hub.y - screen.top() - 92.0;
+        let rim = hub.x + ((DIAL + 14.0).powi(2) - up * up).max(0.0).sqrt() + 18.0;
+        let title = rim.max(screen.left() + 48.0);
         kit.write(
             &p,
-            pos2(screen.left() + 48.0, screen.top() + 58.0),
+            pos2(title, screen.top() + 58.0),
             Align2::LEFT_CENTER,
             &kit.say("start.title"),
             54.0,
             HEAD,
             Weight::Title,
         );
-        fine::rod(&p, pos2(screen.left() + 48.0, screen.top() + 92.0), 330.0);
+        fine::rod(&p, pos2(title, screen.top() + 92.0), 330.0);
 
         let last = list(&self.about["worlds"]).iter().find(|w| w["days"].is_number());
         let mut items: Vec<(&str, Option<Page>)> = vec![
