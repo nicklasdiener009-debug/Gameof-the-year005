@@ -289,7 +289,9 @@ def outside(data, name, baked, slack=0.15):
     if not one:
         return None
     w, h, d = metres(one["size_cm"])
-    boxes = [(metres(b["from"]), metres(b["to"])) for b in one.get("boxes_cm", ())] or [((-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))]
+    # The leaves of a door fill the way through; whether they are open is nothing the boxes say.
+    parts = one.get("boxes_cm", ()) if one["kind"] != "gate" else ()
+    boxes = [(metres(b["from"]), metres(b["to"])) for b in parts] or [((-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))]
     for m in baked.values():
         for north, up, east in m["at"]:
             if not any(all(low[k] - slack <= v <= high[k] + slack for k, v in enumerate((east, up, north))) for low, high in boxes):
