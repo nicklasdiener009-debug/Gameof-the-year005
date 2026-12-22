@@ -1,19 +1,22 @@
-# Handover: power and liquid machines (2026-12-22)
+# Power and liquid machines: handover (2026-12-22, paused)
 
-**Branch** `claude/project-thread-veph0i`, no pull request yet. It sits on the model scripts of pull request 115, which is on main.
+Paused: gameplay comes first, visuals later. No pull request yet.
 
-**Machines** (ten): horse mill, windmill, water intake, coal engine and cistern build and are drawn (pictures on the progress page, corner/420 to 424). Weight tower, oil well, oil engine, great cistern and Blackfire engine are not started.
+## Where it is
+Branch `claude/project-thread-veph0i`, folders `assets/source/models/fine/`:
+`power/` (shared parts, `DESIGN.md` for all ten), `horse_mill/`, `windmill/`, `water_intake/`, `coal_engine/`,
+`cistern/`, `weight_tower/`, `great_cistern/`, `oil_well/`, `oil_engine/`, `great_engine/`.
 
-**Next, in this order**
-1. `clash.py` on the first four: water cups cross the wheel, its guides and fixed parts; some coal engine links cross (check pin eyes first, which are meant to cross). Horse mill and windmill pairs look like bearings, not checked one by one.
-2. The other five from `fine/power/DESIGN.md`.
-3. `far_shapes.py` and game files for all. Final surfaces wait for the hearth.
+## State
+- All ten have a first shape with named moving nodes and build with `make.py`; each was drawn and looked at.
+- Not done: movement never judged on film; no far levels (`far_shapes.py`, `far.py`); no game files;
+  final surfaces wait for the hearth's judgement; `tools/ci/check.py` not run.
+- `clash.py`: coal engine, windmill, horse mill, water intake (cups and wheel, real), oil well and oil engine
+  (pitmans, stills, beams) still report crossings. Blackfire engine: rib and gallery crossings fixed; what it
+  reports now are pins in eyes, bearings and gear teeth. Cistern, great cistern, weight tower not checked.
+- Full models of the two largest are heavy (Blackfire about 3.6 million triangles) because `make.py` adds points
+  to large flat parts; `far.py` has to bring the near level under 150,000.
 
-**Agreed with other threads**
-- No opening of the ten moves; pipes end exactly like `pipe_1`; each engine has one shaft, west.
-- The wind has no direction: sails face south. The spring or seep can lie anywhere inside the footprint, so nothing may depend on the exact middle.
-- The game gives the cistern's fill (0 to 1). It gives no height for the weight yet; build the moving part anyway.
-- Cistern and water intake belong here, not to the models thread.
-- Triangles also for large machines: near at most 8 surfaces; level 1 at most 4 surfaces, about 8,000 triangles, never above 12,000; levels 2 and 3 one surface.
-
-**Weak or untested:** movement of all five is not judged by eye yet. `linen` has no scanned surface yet.
+## Next, when work resumes
+1. Fix real crossings (water intake first), then far levels and game files.
+2. After that, new machines from the depth design: ore washer, rendering vat, millpond wheel, deep shaft.
