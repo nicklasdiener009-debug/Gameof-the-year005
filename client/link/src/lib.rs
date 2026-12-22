@@ -473,7 +473,9 @@ impl Running {
                 }
                 d
             }
-            Ghost::Mark { entities } => {
+            // Nobody can take one in the hand in this client; it only says that it is one.
+            Ghost::Section { .. } => vdict! { "kind" => "section" },
+            Ghost::Mark { entities, .. } => {
                 let list: Vec<i64> = entities.iter().map(|e| i64::from(e.0)).collect();
                 vdict! { "kind" => "mark", "entities" => &PackedInt64Array::from(list) }
             }
