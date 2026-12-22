@@ -54,7 +54,7 @@
    "disconnectBodySeconds": 300,
    "respawnSeconds": 600,
    "respawnAddSeconds": 300,
-   "sackHours": 0.25,
+   "sackHours": 0.5,
    "sackSpeedMps": 4,
    "outerGrabSeconds": 90,
    "outerSackHours": 0.02,
@@ -257,9 +257,9 @@
   }
  },
  "fight": {
-  "note": "Placeholder from ../duel. Replace slope, duelSeconds and helperPoints with the blade results.",
-  "slope": 0.043,
-  "duelSeconds": 31,
+  "note": "slope and duelSeconds from ../fair (skill gaps 0.1 to 0.4, median fight). helperPoints and wounds are still guesses.",
+  "slope": 0.053,
+  "duelSeconds": 53,
   "helperPoints": 45,
   "homePoints": 3,
   "woundPoints": 30,
@@ -274,7 +274,7 @@
  "sim": {
   "note": "Assumptions about players, not rules.",
   "tickSeconds": 20,
-  "partHours": 1.0,
+  "partHours": 0.01,
   "kitHours": 0.06,
   "kitHoursHome": 0.02,
   "guardBuildShare": 0.4,

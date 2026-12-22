@@ -32,7 +32,7 @@ export function many(D, a, b, n, seed = 1) {
   T.sort((x, y) => x - y); const p = win / n, d = n - out || 1;
   return { win: +(p * 100).toFixed(1), ci: +(196 * Math.sqrt(p * (1 - p) / n)).toFixed(1), median_s: +T[n >> 1].toFixed(1), p90_s: +T[Math.floor(n * .9)].toFixed(1), hits_to_kill: +(hits / d).toFixed(1), first_wins: Math.round(first / (firstN || 1) * 100), half_comeback: Math.round(half / (halfN || 1) * 100), blocks: +(blocks / n).toFixed(1), parries: +(parries / n).toFixed(1), clashes: +(clashes / n).toFixed(1), trades: +(trades / n).toFixed(1), limit_pct: +(out / n * 100).toFixed(1), one_shot: one, n };
 }
-export const TRICKS = ['guard', 'never', 'feint', 'nofeint', 'oneside', 'thrust', 'tap', 'parry', 'counter', 'clock'];
+export const TRICKS = ['guard', 'never', 'feint', 'nofeint', 'oneside', 'thrust', 'tap', 'parry', 'counter', 'clock', 'early'];
 if (import.meta.url === `file://${process.argv[1]}`) {
   const D = load(), n = +(process.argv[2] ?? 2000), res = {}; let seed = 1;
   for (const x of (process.env.SET ?? '').split(',').filter(Boolean)) { const [k, v] = x.split('='); const ks = k.split('.'); let o = D; for (const q of ks.slice(0, -1)) o = o[q]; o[ks.at(-1)] = JSON.parse(v); }
