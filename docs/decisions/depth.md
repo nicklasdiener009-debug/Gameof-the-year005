@@ -29,6 +29,24 @@ Two factories at the same stage should look and run differently.
 - **Moving goods:** belts, lifts, horse carts, pipes; later flow limits and pumps, so liquids need planning.
 - **Already there:** speed setting, tiers with key parts, by-products.
 
+## New machines
+Each does its job in a way no machine does yet. They are other ways to make things, never a required step, so hours stay the same.
+
+| Machine | What it does differently | Stage | Model by |
+|---|---|---|---|
+| Charcoal Clamp | huge slow batches, needs no force | 1 | Workshop machines |
+| Ore Washer | more metal from the same ore, needs water, leaves mud | 2 | Power and liquid machines |
+| Tunnel Oven | warms up: gets faster while fed, cools when starved | 2 | Workshop machines |
+| Waste-Heat Forge | faster when built against a burning furnace | 2 | Workshop machines |
+| Rendering Vat | turns slag, tar and dirty water into useful goods | 2 | Power and liquid machines |
+| Millpond Wheel | saves water and gives a surge when the line needs it | 2 | Power and liquid machines |
+| Treadwheel Crane | a player or ox drives it; moves whole loads at once | 1 | Farm and storage buildings |
+| Glasshouse | grows crops anywhere if it gets water and heat | 3 | Farm and storage buildings |
+| Deep Shaft | richer ore, but stops unless water is pumped out | 3 | Power and liquid machines |
+| Fractionating Tower | you choose which of its products it makes more of | 3 | Late-stage machines |
+| Pattern Loom | works through up to three recipes in turn | 4 | Late-stage machines |
+| Clockwork Assembler | many parts at once, only as fast as the slowest one arrives | 4 | Late-stage machines |
+
 ## Ways to play
 Each is a full way to help the team; nobody is locked into one.
 - **Builder:** designs lines, picks parts and recipes. Most progress comes from here.
@@ -79,6 +97,7 @@ Each is one small pull request with a two-player check.
 | 8 | Raids and expeditions | Recipes, parts and gear drop; what is lost on death; trades outside fights | counted in the playtime check |
 | 9 | Models and characters | Fitted parts on machines; weapons and armour on the body | clip |
 | 10 | Content (factory) | Pumps and flow limits | a line that needs them runs for two players |
+| 12 | Content | New machines, one at a time: data, then the rule it needs; models follow from the table | each runs for two players; playtime check unchanged |
 | 11 | Sword fighting | Bind and wind, shove, half-swording, kick | judged on a clip |
 
 1, 2 and 4 can start now and in parallel.
