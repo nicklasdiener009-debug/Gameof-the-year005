@@ -1,0 +1,170 @@
+//! A raid hour between the two teams, with people of their own so that nobody else in the
+//! script is kept from what they do. In the end there is a raid that runs: one raider has
+//! brought goods home, one was struck down and their sack goes back, one still carries a
+//! sack and fights, a wall is broken and a defender lies on the ground.
+
+use super::{Near, Script};
+use ff_api::*;
+use ff_base::{STEPS_PER_SECOND, TICKS_PER_SECOND};
+use ff_content::Content;
+
+const HOUR: u32 = 500_000;
+
+/// New teams may raid at once, after a short sign-up, walls break quickly, and a team has
+/// room for the people of this part.
+pub fn with_early_raids(mut c: Content) -> Content {
+    let numbers = [
+        ("team_most_players", 8),
+        ("raid_sign_up_closes_seconds", 10),
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("raid_agree_least", 1),
+        ("raid_agree_pct", 12),
+        ("raid_ram_health_1", 400),
+        ("raid_ram_health_2", 400),
+        ("raid_ram_health_3", 400),
+        ("raid_sack_value_stage_1", 1_000_000),
+        ("raid_sack_value_stage_2", 1_000_000),
+        ("raid_sack_value_stage_3", 1_000_000),
+    ];
+    for (id, value) in numbers {
+        assert!(c.balance.insert(id.into(), value).is_some(), "{id} is not in the balance files");
+    }
+    c
+}
+
+/// Who still fights in the end.
+pub struct War {
+    defender: PlayerId,
+    raider: PlayerId,
+}
+
+/// `callers` sign up, one of each team.
+pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
+    let [jo, kim] = ["Jo", "Kim"].map(|name| s.join(name, 1));
+    let [gil, hal, ivo] = ["Gil", "Hal", "Ivo"].map(|name| s.join(name, 0));
+    s.visit(jo, blue, -330, 0);
+    let chest = s.machine(jo, "chest", blue(-330, -45), 0);
+    s.put(jo, chest, "plank", 100);
+    let wall = s.structure(jo, "timber_wall", blue(-330, 50), 0);
+
+    let in_ticks = (20 * TICKS_PER_SECOND) as u32;
+    s.server(ServerCommand::HourAhead { hour: HOUR, in_ticks });
+    callers.iter().for_each(|who| s.act(*who, PlayerCommand::SignUp { hour: HOUR }));
+    s.until(60, "raid hour", |s| s.game.world.raids().needs_match(s.game.world.tick()) == Some(HOUR));
+    s.server(ServerCommand::MatchHere { hour: HOUR });
+
+    // Gil breaks the wall, takes goods and carries them home, then stops playing before
+    // they are handed out.
+    s.visit(gil, blue, -330, 20);
+    for _ in 0..600 {
+        if s.game.world.raids().is_broken(wall) {
+            break;
+        }
+        let _ = s.attempt(gil, PlayerCommand::Damage { structure: wall });
+        s.run(STEPS_PER_SECOND);
+    }
+    assert!(s.game.world.raids().is_broken(wall));
+    s.fill_sack(gil, blue, chest, 20);
+    let back = blue(-330, 0);
+    s.walk(gil, back.0, back.1);
+    let home = s.game.world.map().start(TeamId(0));
+    while s.game.world.raids().visitors().any(|(who, ..)| who == gil) {
+        let at = s.pos(gil);
+        let (dx, dz) = (home.x - at.x, home.z - at.z);
+        let most = dx.abs().max(dz.abs());
+        let part = |d: i32| (i64::from(d) * 127 / i64::from(most)) as i8;
+        s.steer(gil, part(dx), part(dz), false);
+        s.run(1);
+    }
+    s.server(ServerCommand::Leave { player: gil });
+
+    // Hal strikes Kim down, who defends and so lies long. Then Jo strikes Hal down, and what
+    // Hal took goes back.
+    s.fill_sack(hal, blue, chest, 15);
+    s.fill_sack(ivo, blue, chest, 10);
+    s.visit(ivo, blue, -350, 0);
+    s.visit(kim, blue, -300, 0);
+    s.strike(hal, kim, |s| s.game.world.fights().has_fallen(kim));
+    s.put_away(hal);
+    s.strike(jo, hal, |s| s.game.world.fights().has_fallen(hal));
+    s.put_away(jo);
+    // The next hour can already be told while the raids of this one run.
+    s.until(60, "end of the hour", |s| s.game.world.raids().next_hour().is_none());
+    let in_ticks = (1800 * TICKS_PER_SECOND) as u32;
+    s.server(ServerCommand::HourAhead { hour: HOUR + 1, in_ticks });
+    War { defender: jo, raider: ivo }
+}
+
+impl War {
+    /// Jo wounds Ivo, and both keep their swords in their hands.
+    pub fn last_blows(&self, s: &mut Script) {
+        let (jo, ivo) = (self.defender, self.raider);
+        s.strike(jo, ivo, |s| s.game.world.fights().hurt(ivo).is_some());
+        s.act(ivo, PlayerCommand::Draw {});
+        for who in [jo, ivo] {
+            let command = s.blade(0, 0, 0);
+            s.act(who, command);
+        }
+    }
+}
+
+impl Script {
+    /// From the raided team's chest.
+    #[track_caller]
+    fn fill_sack(&mut self, who: PlayerId, blue: Near, chest: EntityId, amount: u32) {
+        self.visit(who, blue, -330, -20);
+        let item = self.item("plank");
+        self.act(who, PlayerCommand::Take { entity: chest, item, amount });
+    }
+
+    /// A sword with the hand on the left.
+    fn blade(&self, turn: u16, buttons: u8, forward: i8) -> PlayerCommand {
+        PlayerCommand::Fight {
+            seen: self.game.world.step() + 1,
+            yaw: -70_000,
+            pitch: 30_000,
+            turn,
+            reach: 0,
+            buttons,
+            right: Axis::new(0),
+            forward: Axis::new(forward),
+        }
+    }
+
+    /// `by` steps south of `who`, draws and strikes until `enough`.
+    #[track_caller]
+    fn strike(&mut self, by: PlayerId, who: PlayerId, enough: impl Fn(&Self) -> bool) {
+        let at = self.pos(who);
+        self.walk(by, at.x, at.z - 1100);
+        self.act(by, PlayerCommand::Draw {});
+        for n in 0..6000 {
+            if enough(self) {
+                return;
+            }
+            let (from, to) = (self.pos(by), self.pos(who));
+            let (x, z) = (f64::from(to.x - from.x), f64::from(to.z - from.z));
+            // A whole turn is 65,536, and 0 looks along z.
+            let turn = x.atan2(z) / std::f64::consts::TAU * 65_536.0;
+            let forward = if x.hypot(z) > 1200.0 { 127 } else { 0 };
+            let command = self.blade((turn.round() as i32) as u16, u8::from(n % 90 < 20), forward);
+            self.act(by, command);
+            self.run(1);
+        }
+        panic!("no blow of {by:?} told on {who:?}: {:?} and {:?}", self.pos(by), self.pos(who));
+    }
+
+    /// Not in the middle of a blow, so it may take a moment.
+    #[track_caller]
+    fn put_away(&mut self, who: PlayerId) {
+        for _ in 0..600 {
+            if self.attempt(who, PlayerCommand::Sheathe {}).is_ok() {
+                return;
+            }
+            let command = self.blade(0, 0, 0);
+            self.act(who, command);
+            self.run(1);
+        }
+        panic!("the sword stays in the hand");
+    }
+}

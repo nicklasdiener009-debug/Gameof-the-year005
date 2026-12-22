@@ -239,7 +239,7 @@ impl<'a> Maker<'a> {
         let team = TeamId(1 + u16::from(self.rng.below(4) == 0));
         // Once, before the search: otherwise content of more stages means fewer machines.
         if self.rng.below(100) < 45 {
-            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1", "gearbox_1", "sorter"];
+            let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1", "goods_post", "sorter"];
             let names = if self.rng.below(8) == 0 { &["programmable_sorter"] } else { &names[..] };
             let cross = self.pipes() && self.rng.below(4) == 0;
             let name = if cross { "pipe_cross" } else { self.pick(names).unwrap() };

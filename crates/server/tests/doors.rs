@@ -217,7 +217,7 @@ fn engines_show_and_take_the_code() {
             code: code.map_or(null(), CStr::as_ptr),
         };
         let mut why = [0; 200];
-        let client = unsafe { ff_open(1, &how, why.as_mut_ptr(), why.len()) };
+        let client = unsafe { ff_open(ff_version(), &how, why.as_mut_ptr(), why.len()) };
         assert!(!client.is_null(), "{:?}", unsafe { CStr::from_ptr(why.as_ptr()) });
         client
     };

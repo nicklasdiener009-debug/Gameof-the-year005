@@ -101,6 +101,21 @@ impl World {
         &self.hours.raids
     }
 
+    /// The tick at which each player was last seen.
+    pub fn seen(&self) -> impl Iterator<Item = (PlayerId, u64)> + '_ {
+        self.hours.seen.iter().map(|(player, tick)| (*player, *tick))
+    }
+
+    /// Ticks that each team has played.
+    pub fn played(&self) -> impl Iterator<Item = (TeamId, u64)> + '_ {
+        self.hours.played.iter().map(|(team, ticks)| (*team, *ticks))
+    }
+
+    /// Teams that have played since the day of this world began.
+    pub fn played_today(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.hours.today.iter().copied()
+    }
+
     /// One member agrees to a raid.
     pub(crate) fn sign_up(&mut self, who: Who, hour: u32) -> Result<(), Refusal> {
         let now = self.tick();

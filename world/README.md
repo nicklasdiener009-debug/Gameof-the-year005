@@ -2,6 +2,7 @@
 
 - `build_map.py` turns the planning map of 16 m squares (`docs/plan/world-art/map/tools`) into real land: a height every 2 m, rivers with banks and fords, roads, forests, rocks. About 4 minutes; needs `numpy` and `scipy`. It cuts paths until nobody can get stuck and every site, ore place and camp can be reached on foot, or it stops.
 - `shaped.json` holds what is shaped by hand on top of that: the brook and the level yard in the ore valley.
+- `yard_blocks.py` puts what stands about the team's start and stops a body (woodshed, carts, casks, fences) round the edge of the yard, clear of the building ground. `build_map.py` adds it to the pack and writes it alone as `world.ffblocks`, which goes beside the map for drawing.
 - `pack.py` writes the map pack. The layout is in [crates/terrain/PACK.md](../crates/terrain/PACK.md); `crates/terrain` reads it for the simulation, `client/world/native` for drawing.
 - `map.json` names the map everybody uses, by its hash. The pack is 18 MB and stays out of git. Your own build can differ in single centimetres on another processor, so for playing together take the file with that hash.
 - `make_test_pack.py` writes the tiny map in the tests of `crates/terrain`.
@@ -16,6 +17,8 @@ After every build, and every night, a second check with its own code looks at th
 
     python3 world/build_abbey.py abbey.ffmap
     FF_ABBEY=$PWD/abbey.ffmap cargo test --release -p ff-terrain --test playable -- --ignored abbey
+
+`build_extraction.py OUT_FOLDER` drafts the land of the three extraction maps at 2 x 2 km, with places, paths, cover and loot, draws them from above and checks that all of it is reached on foot. Names, positions and ways out come from the lists in `extraction/`; for the salt mine it also draws the three tunnel levels and checks them. It writes no map pack; the game does not read it.
 
 ## The land in Unreal
 

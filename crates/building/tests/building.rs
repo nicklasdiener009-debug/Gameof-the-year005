@@ -763,7 +763,7 @@ fn use_it(c: &Content, mut b: Building) {
 
 #[test]
 fn damaged_bytes_never_panic() {
-    let s = random_site(9, 90);
+    let s = random_site(10, 90);
     let whole = s.bytes();
     assert!(s.b.all().any(|(_, b)| matches!(b.shape, Shape::Line { .. })));
     assert!(s.b.all().any(|(e, _)| s.b.shut(e) == Some(true)));
@@ -796,4 +796,18 @@ fn damaged_bytes_never_panic() {
             use_it(&s.c, b);
         }
     }
+}
+
+/// A ladder is solid like any piece, and the walk hears that it is one.
+#[test]
+fn a_ladder_is_named_as_one() {
+    let mut s = Site::new();
+    let ladder = structure(&s.c, "timber_ladder");
+    let wall = structure(&s.c, "timber_wall");
+    s.put(wall, 0, 0, 0, 0);
+    let entity = s.put(ladder, 0, 0, -200, 0);
+    let all = Box3 { low: Pos::new(-10_000, 0, -10_000), high: Pos::new(10_000, 10_000, 10_000) };
+    let mut found = vec![];
+    ff_api::Solids::ladders(&s.b, &all, &mut |b| found.push(*b));
+    assert_eq!(found, [s.b.solid(entity).unwrap()]);
 }

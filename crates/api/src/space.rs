@@ -50,6 +50,9 @@ pub trait Ground {
 pub trait Solids {
     /// Calls `each` for every solid box that overlaps `area`, always in the same order.
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3));
+    /// Calls `each` for every ladder that overlaps `area`, in the same way. A ladder is
+    /// solid as well, so `solids` names it too.
+    fn ladders(&self, _area: &Box3, _each: &mut dyn FnMut(&Box3)) {}
 }
 
 /// Two sorts of solids at once, for example the trees of the land and the buildings.
@@ -57,6 +60,10 @@ impl<A: Solids + ?Sized, B: Solids + ?Sized> Solids for (&A, &B) {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.0.solids(area, each);
         self.1.solids(area, each);
+    }
+    fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.0.ladders(area, each);
+        self.1.ladders(area, each);
     }
 }
 

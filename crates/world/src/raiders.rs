@@ -428,8 +428,13 @@ impl World {
         Ok(())
     }
 
+    /// Raids between teams of this world, what was taken in them and the walls that lie open.
+    pub fn raiders(&self) -> &Raiders {
+        &self.hours.raiders
+    }
+
     /// Everything that belongs to raids and is in no bag or store.
-    pub(crate) fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
+    pub fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
         self.hours.raiders.goods()
     }
 
