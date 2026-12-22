@@ -26,7 +26,11 @@ class Turns:
         self.waiting, self.now, self.names, self.wrong = {}, None, [], None
 
     def ask(self, **what):
-        return self.world.ask(**what)
+        """With a real connection an answer takes time, and then the world has gone on."""
+        back = self.world.ask(**what)
+        if isinstance(back, dict):
+            self.step += back.get("waited", 0)
+        return back
 
     def wait(self, steps, **until):
         me = threading.current_thread().name
@@ -125,15 +129,15 @@ class Partner(Works):
             n = min(100, wants[item])
             self.plan_.claimed[self.name, (u["id"], item)] = n
             self.obtain(item, n)
-            del self.plan_.claimed[self.name, (u["id"], item)]
             self.do("GiveForUnlock", unlock=u["id"], item=item, amount=n)
+            del self.plan_.claimed[self.name, (u["id"], item)]
             if u["id"] in self.look()["unlocked"]:
                 self.hours(f"unlocked {u['id']}")
             return
         self.w.wait(10 * SECOND)
 
-    def unlock_all(self, helper):
-        while "great_foundations" not in self.look()["unlocked"]:
+    def unlock_all(self, helper, last="great_foundations"):
+        while last not in self.look()["unlocked"]:
             self.pay(helper)
 
     def anna(self):

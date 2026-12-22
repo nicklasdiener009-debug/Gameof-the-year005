@@ -1,12 +1,16 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, PlayerCommand, PortRef, QuarterTurn, Stack};
+use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Stack};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
 use serde_json::{json, Map, Value};
 
-type Read<T> = Result<T, String>;
+pub type Read<T> = Result<T, String>;
+
+pub fn whole(v: &Value) -> Read<u32> {
+    v.as_u64().and_then(|n| n.try_into().ok()).ok_or(format!("{v} is no fitting number"))
+}
 
 fn number<T: TryFrom<u64>>(from: &Value, key: &str) -> Read<T> {
     from[key].as_u64().and_then(|n| n.try_into().ok()).ok_or(format!("{key} is missing or not a fitting number"))
@@ -61,6 +65,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
         "CraftByHand" => {
             PlayerCommand::CraftByHand { recipe: id!(find_recipe "recipe"), times: number(from, "times")? }
         }
+        "StopCrafting" => PlayerCommand::StopCrafting {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),
             item: id!(find_item "item"),
@@ -141,6 +146,13 @@ pub fn thing(c: &Content, shape: &Shape, carries: usize, machine: Option<Machine
         all["power_pct"] = json!(m.power_pct);
     }
     all
+}
+
+/// How high the land is at each [x, z].
+pub fn ground(land: &ff_terrain::Map, places: &[Value]) -> Read<Value> {
+    let at = |p: &Value, i: usize| p[i].as_i64().and_then(|n| i32::try_from(n).ok()).ok_or("a place is [x, z]");
+    let height = |p| Ok(land.height(at(p, 0)?, at(p, 1)?));
+    places.iter().map(height).collect::<Read<Vec<i32>>>().map(|all| json!(all))
 }
 
 pub fn deposits(c: &Content, land: &ff_terrain::Map) -> Vec<Value> {

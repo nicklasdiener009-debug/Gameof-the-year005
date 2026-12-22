@@ -17,12 +17,12 @@
 //!
 //! All lengths are millimetres. 60 steps are a second.
 
-use ff_api::{Audience, Command, Deposit, EntityId, Ground, PlayerId, ServerCommand, SiteChange, SiteId, TeamId};
+use ff_api::{Audience, Command, Deposit, EntityId, PlayerId, ServerCommand, SiteChange, SiteId, TeamId};
 use ff_client_core::Shape;
 use ff_content::{Content, MachineId, RecipeId};
 use ff_factory::Factory;
 use ff_player::legs::Legs;
-use ff_player::words;
+use ff_player::words::{self, whole as number};
 use ff_progress::Goal;
 use ff_terrain::Map;
 use ff_world::World;
@@ -58,10 +58,6 @@ fn open(words: &[String]) -> Result<Alone, String> {
     let begin = Command::Server { command: ServerCommand::Started { epoch: 1 } };
     world.apply(&begin).map_err(|e| format!("{e:?}"))?;
     Ok(Alone { world, legs: BTreeMap::new(), news: vec![] })
-}
-
-fn number(v: &Value) -> Result<u32, String> {
-    v.as_u64().and_then(|n| n.try_into().ok()).ok_or(format!("{v} is no fitting number"))
 }
 
 impl Alone {
@@ -180,9 +176,7 @@ impl Alone {
             return Ok(json!({ "waited": self.world.step() - from, "so": so }));
         }
         if let Some(places) = ask["ground"].as_array() {
-            let at = |p: &Value, i: usize| p[i].as_i64().and_then(|n| i32::try_from(n).ok()).ok_or("a place is [x, z]");
-            let height = |p| Ok(self.world.map().height(at(p, 0)?, at(p, 1)?));
-            return places.iter().map(height).collect::<Result<Vec<i32>, String>>().map(|all| json!(all));
+            return words::ground(self.world.map(), places);
         }
         if ask["possible"] == true {
             return Ok(possible(self.world.content()));

@@ -15,6 +15,14 @@ path = "src/main.rs"
 name = "ff-alone"
 path = "src/alone.rs"
 
+[[bin]]
+name = "ff-stage"
+path = "src/stage.rs"
+
+[[bin]]
+name = "ff-endure"
+path = "src/endure.rs"
+
 # Hours of game time have to pass in seconds.
 [profile.dev]
 opt-level = 2
@@ -22,10 +30,15 @@ opt-level = 2
 [dependencies]
 ff-api = { path = "../../crates/api" }
 ff-base = { path = "../../crates/base" }
+ff-building = { path = "../../crates/building" }
 ff-client-core = { path = "../../crates/client-core" }
 ff-content = { path = "../../crates/content" }
 ff-factory = { path = "../../crates/factory" }
+ff-net = { path = "../../crates/net", features = ["relay"] }
 ff-progress = { path = "../../crates/progress" }
+ff-protocol = { path = "../../crates/protocol" }
+ff-save = { path = "../../crates/save" }
+ff-server = { path = "../../crates/server" }
 ff-terrain = { path = "../../crates/terrain" }
 ff-world = { path = "../../crates/world" }
 serde_json = "1"

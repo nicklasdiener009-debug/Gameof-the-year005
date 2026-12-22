@@ -5,11 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import alone
+import endure
 import gaps
 import many
 import pair
 import pytest
 import real
+import stage
 import together
 import works
 from real import Broken
@@ -107,6 +109,37 @@ def test_a_wrong_floor_is_noticed(floors, wrong):
             many.check_floors([worker], floors)
     else:
         many.check_floors([worker], floors)
+
+
+def day(**other):
+    usual = dict(things=100, machines=50, running=30, save_bytes=10_000, memory_kb=20_000, tick_us=10.0)
+    return usual | other
+
+
+@pytest.mark.parametrize("worse, wrong", [
+    (lambda n: {}, None),
+    (lambda n: {"tick_us": 10.0 + 30 * (n == 5)}, None),            # one slow day is the machine, not the game
+    (lambda n: {"save_bytes": 10_000 + 100 * n}, "the save grows"),
+    (lambda n: {"memory_kb": 20_000 + 1000 * n}, "the memory grows"),
+    (lambda n: {"tick_us": 10.0 + 2 * n}, "gets slower"),
+    (lambda n: {"things": 100 + n}, "keep its size"),
+    (lambda n: {"running": 3}, "proves little"),
+])
+def test_what_gets_worse_day_by_day_is_noticed(worse, wrong):
+    found = endure.judge([day(things=50), *(day(**worse(n)) for n in range(8))], grow=1)
+    assert [w for w in found if wrong and wrong in w] == found and bool(found) == bool(wrong), found
+
+
+@pytest.mark.slow
+def test_a_workshop_survives_drop_outs_and_power_cuts_of_the_real_server():
+    """The first 1.3 hours of play. The whole stage takes a quarter of an hour: `python3 stage.py`."""
+    _, report, *_ = stage.play("mobile", drop=10, kill=10, faster=40, seed=4, until="weaving", stage=False)
+    assert report["drops"] >= 5 and report["kills"] >= 3 and report["compared"] >= 2, report
+
+
+@pytest.mark.slow
+def test_a_world_stays_healthy_for_many_days():
+    endure.play()
 
 
 def test_the_player_program_is_tidy():

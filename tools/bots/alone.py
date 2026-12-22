@@ -24,8 +24,8 @@ KINDS = ("shaping_bench", "mill", "kiln", "joiner_bench", "weaving_shed", "heart
 class Alone:
     """The program with the world in it."""
 
-    def __init__(self, programs, content=ROOT / "content/data"):
-        self.process = subprocess.Popen([programs / "ff-alone", "--content", str(content)],
+    def __init__(self, programs, content=ROOT / "content/data", program="ff-alone", more=()):
+        self.process = subprocess.Popen([programs / program, "--content", str(content), *map(str, more)],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.step = 0
 
