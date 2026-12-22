@@ -14,9 +14,8 @@
 
 namespace
 {
-	/// Where the hand is, seen from the feet, in centimetres: ahead, to the right, up.
-	const FVector Hand(30.0, 18.0, 130.0);
-	constexpr double Blade = 90.0;
+	// Where the rules have the hand and the blade, in centimetres: the arm starts at the shoulder.
+	constexpr double Shoulder = 140.0, Arm = 47.0, Blade = 95.0;
 	const FLinearColor Teams[] = {{0.55f, 0.12f, 0.08f}, {0.08f, 0.18f, 0.5f}, {0.12f, 0.35f, 0.1f}, {0.55f, 0.4f, 0.05f}, {0.3f, 0.1f, 0.4f}};
 }
 
@@ -89,7 +88,8 @@ void AFFStandIns::Tick(float DeltaTime)
 		One.Head->SetVisibility(!Is.own);
 		One.Blade->SetVisibility(!bLies);
 		const FRotator Points(Is.pitch, Is.yaw, 0.0);
-		const FVector From = Hand + FVector(Is.reach * 100.0, 0.0, Is.lift * 100.0);
+		const FVector From = FVector(0.0, 0.0, Shoulder + Is.lift * 100.0)
+			+ FRotator(0.45 * Is.pitch - 32.0, 0.62 * Is.yaw, 0.0).Vector() * (Arm + Is.reach * 100.0);
 		One.Blade->SetRelativeLocationAndRotation(From + Points.Vector() * (Blade / 2.0), Points);
 		if (One.Body->GetNumMaterials() > 0)
 		{
