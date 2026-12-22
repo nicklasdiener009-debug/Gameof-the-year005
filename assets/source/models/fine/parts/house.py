@@ -605,7 +605,7 @@ def sack(place, size=.55, turn=0.0, surface="linen", seed=1, lying=False):
         with placed((0, .36 * size if lying else 0, -.45 * size if lying else 0)):
             coarse(finish(raw(points, faces), surface, None, 0, grain=2))
             tie_ = [(bulge[2] * .8 * size + .098 * size * math.cos(a), bulge[3] * .8 * size + .080 * size * math.sin(a), 1.01 * size) for a in (2 * pi * i / 12 for i in range(12))]
-            coarse(sweep("rope", tie_, .014 * size / .55, closed=True, round_=0))
+            coarse(sweep("leather", tie_, .014 * size / .55, closed=True, round_=0))
 
 
 def crate(place, size=(.70, .55, .50), turn=0.0, surface="oak", seed=1, lid=True):
