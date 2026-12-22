@@ -4,7 +4,7 @@ Exit code 1 when a text is missing, or when an expedition pays outside its targe
 import json, math, pathlib, sys
 H = pathlib.Path(__file__).resolve().parent; X = H/"extra"; bad = []
 L = lambda k: {e["id"]: e for f in sorted((H/"data"/k).glob("*.json")) for e in json.loads(f.read_text())}
-I,R,M,T,U,S,ST,RES = (L(k) for k in "items recipes machines transports unlocks stages structures resources".split())
+I,R,M,T,U,S,ST,RES,CLOCKS = (L(k) for k in "items recipes machines transports unlocks stages structures resources clocks".split())
 def put(p, d): p = X/p; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, ensure_ascii=False, indent=1)+"\n")
 order = {s["id"]: s["order"] for s in S.values()}
 # --- loot -------------------------------------------------------------------------------------------------
@@ -64,25 +64,16 @@ for g in G["grades"]:
     g["goods"] = [{"item": w.split()[1], "amount": int(w.split()[0])} for w in g["goods"].split(", ")]
     stage = next(s for s in S if order[s] == g["stage"]); g["stage"] = stage; hours = val(g["goods"])*(1+share)/(pace[stage]*240)
     if not .1 <= hours <= .6: bad.append(f"mending a {g['name']} costs {hours:.2f} hours of a team's work in its stage, 0.1 to 0.6 is the aim")
-def nice(n):   # two digits, so that amounts read well
-    d = 10**max(0, len(str(round(n)))-2); return max(1, round(n/d)*d)
 clocks = []
-for l in (H/"source/guild_clocks.txt").read_text().splitlines():
-    if not l or l.startswith("#"): continue
-    k, name, region, grade, at, local = l.split(" | "); g = G["grades"][int(grade)-1]; x, z = map(int, at.split())
-    goods = g["goods"]+[{"item": local, "amount": nice(val(g["goods"])*share/I[local]["value"])}]
+for c in CLOCKS.values():
+    grade = next(i for i, g in enumerate(G["grades"], 1) if g["stage"] == c["stage"]); goods = c["goods"]
     for p in goods:
-        if order[I[p["item"]]["stage"]] > order[g["stage"]]: bad.append(f"{name} needs {p['item']} from a later stage")
-    if len({p["item"] for p in goods}) < len(goods): bad.append(f"{name} needs {local} twice")
-    if goods[-1]["amount"] > 20*I[local]["stack"]: bad.append(f"{name} needs {goods[-1]['amount']} {local}, more than 20 stacks")
-    clocks.append({"id": k, "name": name, "region": region, "grade": int(grade), "stage": g["stage"], "x_m": x, "z_m": z, "reach_m": g["reach_m"], "strength_pct": g["strength_pct"], "goods": goods})
-if len({c["id"] for c in clocks}) < len(clocks): bad.append("two guild clocks have the same id")
+        if order[I[p["item"]]["stage"]] > order[c["stage"]]: bad.append(f"{c['name']} needs {p['item']} from a later stage")
+    if goods[-1]["amount"] > 20*I[goods[-1]["item"]]["stack"]: bad.append(f"{c['name']} needs {goods[-1]['amount']} {goods[-1]['item']}, more than 20 stacks")
+    clocks.append({**{k: v for k, v in c.items() if k != "at_m"}, "grade": grade, "x_m": c["at_m"][0], "z_m": c["at_m"][1]})
 put("guild_clocks.json", {**G, "clocks": clocks})
 # --- the first hour: everything the first playable factory needs, and when a task counts as done ------------
-steps = sorted((u for u in U.values() if order[u["stage"]] == 1 and u["how"] in ("start", "milestone")), key=lambda u: u.get("order", 0)); F = {}
-for l in (H/"source/first_hour.txt").read_text().splitlines():
-    if l and not l.startswith("#"):
-        u, n, c = l.split(" | "); F.setdefault(u, {})[n] = [w.split() for w in c.split(", ")]
+steps = sorted((u for u in U.values() if order[u["stage"]] == 1 and u["how"] in ("start", "milestone")), key=lambda u: u.get("order", 0)); F = {k for k, u in U.items() if "tasks" in u}
 steps = [u for u in steps if u["id"] in F]; ask = {}; owned = {"recipes": set(), "machines": set(), "transports": set(), "structures": set()}; hour = []
 if len(steps) != len(F) or [u.get("order", 0) for u in steps] != list(range(len(steps))): bad.append("first hour: the steps are not the first ones of stage 1")
 RAW = {r["item"] for r in RES.values()}; seen_raw = set()
@@ -93,15 +84,13 @@ for u in steps:
         if p["item"] not in can: bad.append(f"first hour, {u['name']}: {p['item']} can't be made yet")
         if p["item"] in RAW: seen_raw.add(p["item"])
     tasks = []
-    for n, cs in sorted(F[u["id"]].items()):
-        out = []
+    for n, cs in enumerate(u["tasks"], 1):
         for c in cs:
-            ok = {"hold": lambda: c[1] in can, "make": lambda: c[1] in can, "by_hand": lambda: c[1] in owned["recipes"] and R[c[1]].get("by_hand"), "build": lambda: c[1] in owned["machines"], "join": lambda: {c[1], *c[2].split("/")} <= owned["machines"],
-                  "run": lambda: c[1] in owned["machines"] and c[2] in owned["recipes"] and c[1] in R[c[2]]["machines"], "feed": lambda: c[1] in owned["machines"] and c[2] in {f["item"] for f in M[c[1]].get("fuels", [])} | {p["item"] for r in owned["recipes"] if c[1] in R[r]["machines"] for p in R[r]["inputs"]}}
-            if c[0] not in ok or not ok[c[0]](): bad.append(f"first hour, {u['name']} task {n}: {' '.join(c)} can't be done yet")
-            keys = {"hold": ("item", "amount"), "make": ("item", "amount"), "by_hand": ("item", "amount"), "build": ("machine", "amount"), "join": ("from", "to"), "run": ("machine", "recipe", "runs"), "feed": ("machine", "item")}[c[0]]
-            out.append({"kind": c[0], **{k: v.split("/") if k == "to" else int(v) if v.isdigit() else v for k, v in zip(keys, c[1:])}})
-        tasks.append({"text": f"unlock.{u['id']}.task_{n}", "done_when": out})
+            m, i, r = c.get("machine"), c.get("item"), c.get("recipe")
+            ok = {"hold": lambda: i in can, "make": lambda: i in can, "by_hand": lambda: any(R[r]["outputs"][0]["item"] == i and R[r].get("by_hand") for r in owned["recipes"]), "build": lambda: m in owned["machines"], "join": lambda: {c["from"], *c["to"]} <= owned["machines"],
+                  "run": lambda: m in owned["machines"] and r in owned["recipes"] and m in R[r]["machines"], "feed": lambda: m in owned["machines"] and i in {f["item"] for f in M[m].get("fuels", [])} | {p["item"] for r in owned["recipes"] if m in R[r]["machines"] for p in R[r]["inputs"]}}
+            if not ok[c["kind"]](): bad.append(f"first hour, {u['name']} task {n}: {c} can't be done yet")
+        tasks.append({"text": f"unlock.{u['id']}.task_{n}", "done_when": cs})
     hour.append({"unlock": u["id"], "lesson": f"unlock.{u['id']}.lesson", "story": f"unlock.{u['id']}.story", "cost": u.get("cost", []), "gives": u["gives"], "tasks": tasks})
 used = sorted({p["item"] for r in owned["recipes"] for p in R[r]["inputs"]+R[r]["outputs"]} | seen_raw | {p["item"] for k, T_ in (("machines", M), ("transports", T), ("structures", ST)) for m in owned[k] for p in T_[m]["build_cost"]} | {f["item"] for m in owned["machines"] for f in M[m].get("fuels", []) if f["item"] != "fodder"})
 put("first_hour.json", {"note": "Made from source/first_hour.txt and data/. The first steps of stage 1, about 70 minutes for one player and less for a team. The numbers in done_when are starting values.",
