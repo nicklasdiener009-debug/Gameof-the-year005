@@ -1,6 +1,6 @@
 use crate::*;
 use ff_base::{hash32, Pos, TICK_MS};
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error as _};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -86,7 +86,7 @@ impl<'de> serde::de::Visitor<'de> for OnceVisitor {
     type Value = serde_json::Value;
 
     fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("JSON")
+        f.write_str("JSON with whole numbers")
     }
     fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
         Ok(v.into())
@@ -95,9 +95,6 @@ impl<'de> serde::de::Visitor<'de> for OnceVisitor {
         Ok(v.into())
     }
     fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
-        Ok(v.into())
-    }
-    fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
         Ok(v.into())
     }
     fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
@@ -115,9 +112,10 @@ impl<'de> serde::de::Visitor<'de> for OnceVisitor {
     }
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut all = Json::new();
-        while let Some((field, Once(v))) = map.next_entry::<String, Once>()? {
+        while let Some(field) = map.next_key::<String>()? {
+            let Once(v) = map.next_value().map_err(|e| A::Error::custom(format!("{field}: {e}")))?;
             if all.contains_key(&field) {
-                return Err(serde::de::Error::custom(format!("field {field} appears twice")));
+                return Err(A::Error::custom(format!("field {field} appears twice")));
             }
             all.insert(field, v);
         }
