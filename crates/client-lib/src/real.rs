@@ -4,9 +4,9 @@
 //! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
 //! is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
+use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{Condition, Content, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
+use ff_content::{Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
@@ -59,6 +59,11 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "invite" {
             return invite(self.client);
+        }
+        if question["ask"] == "machine" {
+            if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
+                return sorter;
+            }
         }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
@@ -408,6 +413,46 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     })
 }
 
+/// A sorting gate of the own team: the rule of each exit, and what can be named in one.
+fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let gate = content.transport(id).filter(|t| t.rules_per_exit > 0)?;
+    let view = client.machine(entity)?;
+    let name = |i: &ItemId| content.item(*i).map_or("", |i| i.id.as_str());
+    let exits: Vec<Value> = view
+        .filters
+        .iter()
+        .map(|(port, filter)| {
+            let (rule, items) = match filter {
+                Filter::Nothing {} => ("nothing", vec![]),
+                Filter::Anything {} => ("anything", vec![]),
+                Filter::Items { items } => ("items", items.iter().map(name).collect()),
+                Filter::Unnamed {} => ("unnamed", vec![]),
+                Filter::Overflow {} => ("overflow", vec![]),
+            };
+            json!({"port": port, "rule": rule, "items": items})
+        })
+        .collect();
+    // What the team's machines can make or dig by now, and what is carried.
+    let unlocked = client.unlocks();
+    let mut can: BTreeSet<ItemId> = client.bag().into_keys().collect();
+    for unlock in unlocked.iter().filter_map(|u| content.unlock(*u)) {
+        for recipe in unlock.recipes.iter().filter_map(|r| content.recipe(*r)) {
+            can.extend(recipe.inputs.iter().chain(&recipe.outputs).map(|(i, _)| *i));
+        }
+    }
+    let solid = |i: &ItemId| content.item(*i).is_some_and(|i| i.form == Form::Solid);
+    // What is carried comes first: that is most likely what one wants to name.
+    let carried = client.bag();
+    let mut choices: Vec<ItemId> = can.into_iter().filter(solid).collect();
+    choices.sort_by_key(|i| (!carried.contains_key(i), name(i)));
+    let choices: Vec<&str> = choices.iter().map(name).collect();
+    Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
+}
+
 /// How rich the vein under a machine is that digs; 100 for every other.
 fn richness(client: &Client, machine: &Machine, pos: ff_base::Pos) -> f64 {
     let fits = client.land().deposits().filter(|(_, d)| machine.extracts.contains(&d.resource));
@@ -455,6 +500,22 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        "set_filter" => {
+            let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
+            let filter = match text("rule") {
+                "nothing" => Filter::Nothing {},
+                "anything" => Filter::Anything {},
+                "unnamed" => Filter::Unnamed {},
+                "overflow" => Filter::Overflow {},
+                "items" => {
+                    let named = wish["items"].as_array().ok_or("invalid")?;
+                    let find = |v: &Value| v.as_str().and_then(|i| content.find_item(i)).ok_or("invalid");
+                    Filter::Items { items: named.iter().map(find).collect::<Result<_, _>>()? }
+                }
+                _ => return Err("invalid"),
+            };
+            PlayerCommand::SetFilter { entity: entity()?, port, filter }
+        }
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

@@ -67,6 +67,9 @@ impl Machine {
             inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
             return if w.closed { Next::Close } else { Next::Stay };
         }
+        if !a["sorter"].is_null() {
+            return self.sorter(ui, kit, &a);
+        }
         let id = text_of(&a["machine"]);
         let crafts = a["kind"] == "crafter";
         let speeds = list(&a["speeds"]).len();
@@ -548,6 +551,96 @@ impl Machine {
                 }
             });
         }
+        next
+    }
+
+    /// A sorting gate: one rule for each exit, and the products that it names.
+    fn sorter(&mut self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(1000.0, 620.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let gate = &a["sorter"];
+        let exits = list(&gate["exits"]);
+        // The exit whose products are being named.
+        if let Some(port) = self.picking.clone() {
+            let Some(exit) = exits.iter().find(|e| e["port"].as_u64() == port.parse().ok()) else {
+                self.picking = None;
+                return next;
+            };
+            let named: Vec<&str> = list(&exit["items"]).iter().map(text_of).collect();
+            let head = cut_top(&mut room, 38.0);
+            let back = Rect::from_min_size(head.min, vec2(84.0, 36.0));
+            if kit.button_at(ui, back, &kit.say("machine.back"), Kind::Plain, true).clicked() {
+                self.picking = None;
+            }
+            let most = num(&gate["most"]) as usize;
+            let note = kit.words.with("machine.sorter.pick", &[("n", &most.to_string())]);
+            kit.write_in(
+                ui.painter(),
+                pos2(back.right() + 18.0, head.top() + 8.0),
+                700.0,
+                &note,
+                BODY,
+                SOFT,
+                Weight::Regular,
+            );
+            scrolled(ui, room, "products", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for item in list(&gate["choices"]).iter().map(text_of) {
+                        let on = named.contains(&item);
+                        let kind = if on { Kind::Main } else { Kind::Plain };
+                        let name = kit.words.name("item", item);
+                        // One rule takes the place of another when there is room for only one.
+                        let can = on || most == 1 || named.len() < most;
+                        if kit.button(ui, &name, kind, can, vec2(228.0, 34.0)).clicked() {
+                            let items: Vec<&str> = if on {
+                                named.iter().copied().filter(|i| *i != item).collect()
+                            } else if most == 1 {
+                                vec![item]
+                            } else {
+                                named.iter().copied().chain([item]).collect()
+                            };
+                            let rule = if items.is_empty() { "nothing" } else { "items" };
+                            next = self
+                                .wish(json!({"do": "set_filter", "port": exit["port"], "rule": rule, "items": items}));
+                        }
+                    }
+                });
+            });
+            return next;
+        }
+        scrolled(ui, room, "exits", |ui| {
+            for (n, exit) in exits.iter().enumerate() {
+                let number = (n + 1).to_string();
+                let rule = text_of(&exit["rule"]);
+                let names: Vec<String> =
+                    list(&exit["items"]).iter().map(|i| kit.words.name("item", text_of(i))).collect();
+                let now = match rule {
+                    "items" => names.join(&kit.say("machine.comma")),
+                    _ => kit.say(&format!("machine.sorter.{rule}")),
+                };
+                kit.heading(ui, &kit.words.with("machine.sorter.exit", &[("n", &number), ("rule", &now)]));
+                ui.push_id(n, |ui| {
+                    ui.horizontal(|ui| {
+                        for choice in ["items", "anything", "unnamed", "overflow", "nothing"] {
+                            let kind = if choice == rule { Kind::Main } else { Kind::Plain };
+                            let label = kit.say(&format!("machine.sorter.set_{choice}"));
+                            let button = kit.button(ui, &label, kind, true, vec2(180.0, 34.0));
+                            kit.speak(&button, &format!("{number}: {label}"), true);
+                            if !button.clicked() {
+                                continue;
+                            }
+                            if choice == "items" {
+                                self.picking = Some(exit["port"].to_string());
+                            } else {
+                                next = self.wish(json!({"do": "set_filter", "port": exit["port"], "rule": choice}));
+                            }
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+            }
+        });
         next
     }
 

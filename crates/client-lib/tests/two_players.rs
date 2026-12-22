@@ -309,6 +309,30 @@ fn springs_let_the_speed_lever_go_higher_for_both() {
     assert_eq!(see(&mut g, 0)["speed"], 150.0);
 }
 
+#[test]
+fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
+    let mut g = Game::new("menus-sorter");
+    g.stage.conjure(0, &["gear_pair", "steel_plate", "bronze_bearing", "plank"]);
+    let at = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_transport("sorter").unwrap();
+    let pos = ff_base::Pos::new(at.x + 4000, at.y, at.z);
+    let kind = ff_api::BuildKind::Junction { id };
+    let gate = g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    g.run(30);
+    g.open(0, Screen::Machine(u64::from(gate.0)));
+    g.click(0, "1: Products");
+    g.run(10);
+    g.click(0, "Plank");
+    g.run(120);
+    let shown = g.ask(1, json!({"ask": "machine", "entity": gate.0}));
+    let first = &shown["sorter"]["exits"][0];
+    assert_eq!((&first["rule"], &first["items"]), (&json!("items"), &json!(["plank"])), "{shown}");
+    let wish = json!({"do": "set_filter", "entity": gate.0, "port": first["port"], "rule": "overflow"});
+    assert_eq!(g.send(1, wish), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": gate.0}))["sorter"]["exits"][0]["rule"], "overflow");
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
