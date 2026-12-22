@@ -15,6 +15,8 @@ Steps:
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
+              --out=FOLDER, see Data/costs.json. About five minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -313,6 +315,41 @@ def land():
     shutil.copyfile(shots / "times.txt", target / "times.txt")
 
 
+def costs():
+    sys.path.insert(0, str(HERE / "Make"))
+    import costs as part
+    from PIL import Image
+    target = out()
+    name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
+    about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
+    plan = part.plan(about, name, HERE / "Data/Made")
+    where = about["places"][name]
+    shots = HERE / "Saved/Costs"
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    (shots / "plan.json").write_text(json.dumps(plan), "utf-8")
+    more = ["-FFBare"] if where.get("bare") else []
+    if "sample" in where:
+        more.append(f"-FFFactorySample={where['sample']}")
+    if "light" in where:
+        more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
+    # With the game's own settings, and as fast as it can.
+    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFCosts={shots / 'plan.json'}", f"-FFCostsOut={shots}", *more,
+         "-ExecCmds=r.VSync 0,t.MaxFPS 0", level=where.get("level", "/Game/Made/Maps/Yard"))
+    if not (shots / "costs.csv").exists():
+        stop("nothing was measured")
+    for shot, called in part.pictures(plan, shots).items():
+        Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
+    text = part.table(part.read(shots / "costs.csv"))
+    (target / "costs.txt").write_text(text, "utf-8")
+    print(text)
+    for file in ("costs.csv", "settings.txt"):
+        if (shots / file).exists():
+            shutil.copyfile(shots / file, target / file)
+    if not (shots / "settings.txt").exists():
+        stop("the game ended before the last trial; costs.txt holds what it got to")
+
+
 def looks():
     """One job after the other. A job is ready when it holds a file called `ready`, which is copied last."""
     if "FF_HOME" not in os.environ:
@@ -356,7 +393,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

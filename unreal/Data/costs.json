@@ -1,0 +1,54 @@
+{
+	"about": "What make.py costs tries out, one after the other, against the game's own settings. Levels of a group (sg.) must all come before single settings, which would hold on to theirs. Views are x east, y up, z south in metres; those of the yard, hearths and factory from the yard's middle. hide leaves out copies of models whose names begin like that, beyond so many metres.",
+	"settle": 30,
+	"measure": 40,
+	"normal_every": 4,
+	"trials": [
+		{ "name": "bounced light off", "set": { "sg.GlobalIlluminationQuality": 0 } },
+		{ "name": "bounced light high", "set": { "sg.GlobalIlluminationQuality": 2 } },
+		{ "name": "reflections off", "set": { "sg.ReflectionQuality": 0 } },
+		{ "name": "bounced light and reflections off", "set": { "sg.GlobalIlluminationQuality": 0, "sg.ReflectionQuality": 0 } },
+		{ "name": "shadows medium", "set": { "sg.ShadowQuality": 1 } },
+		{ "name": "shadows low", "set": { "sg.ShadowQuality": 0 } },
+		{ "name": "post processing low", "set": { "sg.PostProcessQuality": 0 } },
+		{ "name": "smoothing of edges medium", "set": { "sg.AntiAliasingQuality": 1 } },
+		{ "name": "effects low", "set": { "sg.EffectsQuality": 0 } },
+		{ "name": "materials low", "set": { "sg.ShadingQuality": 0 } },
+		{ "name": "all medium", "set": { "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 1, "sg.PostProcessQuality": 1, "sg.AntiAliasingQuality": 1, "sg.EffectsQuality": 1, "sg.FoliageQuality": 1, "sg.ShadingQuality": 1, "sg.ViewDistanceQuality": 1 } },
+		{ "name": "all low", "set": { "sg.GlobalIlluminationQuality": 0, "sg.ReflectionQuality": 0, "sg.ShadowQuality": 0, "sg.PostProcessQuality": 0, "sg.AntiAliasingQuality": 0, "sg.EffectsQuality": 0, "sg.FoliageQuality": 0, "sg.ShadingQuality": 0, "sg.ViewDistanceQuality": 0 } },
+		{ "name": "resolution 50", "set": { "r.ScreenPercentage": 50 } },
+		{ "name": "resolution 80", "set": { "r.ScreenPercentage": 80 } },
+		{ "name": "resolution 100", "set": { "r.ScreenPercentage": 100 } },
+		{ "name": "an empty world", "set": { "ShowFlag.InstancedStaticMeshes": 0, "ShowFlag.StaticMeshes": 0 } },
+		{ "name": "no copies of anything", "set": { "ShowFlag.InstancedStaticMeshes": 0 } },
+		{ "name": "no grass and ferns", "only": ["brook"], "hide": ["grass", "fern", "nettle", "celandine"] },
+		{ "name": "no trees beyond 40 m", "only": ["brook"], "hide": ["oak", "fir"], "beyond": 40 },
+		{ "name": "no trees", "only": ["brook"], "hide": ["oak", "fir"] },
+		{ "name": "leaves without holes", "set": { "r.Nanite.AllowMaskedMaterials": 0 } },
+		{ "name": "no shadows", "set": { "ShowFlag.DynamicShadows": 0 } },
+		{ "name": "virtual shadows", "set": { "r.Shadow.Virtual.Enable": 1 } },
+		{ "name": "without Nanite", "set": { "r.Nanite": 0 } },
+		{ "name": "Nanite coarser", "set": { "r.Nanite.MaxPixelsPerEdge": 3 } },
+		{ "name": "no fog in the air", "set": { "r.VolumetricFog": 0 } },
+		{ "name": "no clouds", "set": { "r.VolumetricCloud": 0 } },
+		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
+		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
+		{ "name": "no contact shadows", "set": { "r.ContactShadows": 0 } },
+		{ "name": "older smoothing of edges", "set": { "r.AntiAliasingMethod": 2 } }
+	],
+	"places": {
+		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "views": "brook/stage.json", "light": "brook/light.json" },
+		"yard": { "views": [
+			{ "name": "yard-front", "eye": [-1.6, 1.7, 13.6], "on": [-1, 2.6, -3] },
+			{ "name": "yard-hearth", "eye": [-1.2, 1.7, 3.8], "on": [-7.6, 1.3, -2.8] }
+		] },
+		"hearths": { "sample": 6, "views": [
+			{ "name": "hearths-belt", "eye": [3, 1.7, 80], "on": [0, 1, 68] },
+			{ "name": "hearths-all", "eye": [18, 7, 100], "on": [4, 1, 68] }
+		] },
+		"factory": { "sample": 40000, "views": [
+			{ "name": "factory-between", "eye": [606, 1.7, 3234], "on": [601, 1.2, 3180] },
+			{ "name": "factory-above", "eye": [600, 35, 3290], "on": [600, 0, 3140] }
+		] }
+	}
+}

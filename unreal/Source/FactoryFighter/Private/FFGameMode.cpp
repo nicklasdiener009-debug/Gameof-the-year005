@@ -16,7 +16,8 @@ AFFGameMode::AFFGameMode()
 void AFFGameMode::StartPlay()
 {
 	FString Folder;
-	const bool bStage = FParse::Value(FCommandLine::Get(), TEXT("FFStage="), Folder);
+	const bool bStage = FParse::Value(FCommandLine::Get(), TEXT("FFStage="), Folder)
+		|| FParse::Param(FCommandLine::Get(), TEXT("FFBare"));
 	for (const FSoftClassPath& Part : bStage ? StageParts : Parts)
 	{
 		if (UClass* Class = Part.TryLoadClass<AActor>())
