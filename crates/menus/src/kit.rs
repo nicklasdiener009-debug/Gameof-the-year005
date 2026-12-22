@@ -133,17 +133,9 @@ impl Kit {
 
     pub fn heading(&self, ui: &mut Ui, words: &str) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if self.look.fine.get() {
-            self.text(ui, words, 18.0, HEAD, Weight::Bold);
-            let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
-            fine::rod(ui.painter(), place.min + vec2(0.0, 2.0), place.width() - 8.0);
-            ui.spacing_mut().item_spacing.y = GAP;
-            return;
-        }
-        self.text(ui, words, BIG, HEAD, Weight::Bold);
-        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
-        let rule = Rect::from_min_size(place.min - vec2(4.0, 1.0), vec2(132.0, 10.0));
-        self.look.plate(ui.painter(), "rule", rule);
+        self.text(ui, words, 18.0, HEAD, Weight::Bold);
+        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
+        fine::rod(ui.painter(), place.min + vec2(0.0, 2.0), place.width() - 8.0);
         ui.spacing_mut().item_spacing.y = GAP;
     }
 
@@ -173,9 +165,6 @@ impl Kit {
         let (place, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
         let p = ui.painter();
         self.look.plate(p, name, place);
-        if response.hovered() {
-            self.look.glow(p, place.center(), size * 0.7, EMBER.gamma_multiply(0.35));
-        }
         self.draw_icon(p, &format!("item.{item}"), place.shrink(size * 0.13), Color32::WHITE);
         if let Some(n) = amount.filter(|n| *n > 0.0) {
             self.count(p, place.right_bottom() - vec2(5.0, 2.0), &self.words.amount(item, n));
@@ -237,10 +226,8 @@ impl Kit {
         let p = ui.painter();
         let box_ = Rect::from_center_size(place.left_center() + vec2(14.0, 0.0), Vec2::splat(21.0));
         self.look.plate(p, "sunk", box_);
-        if on && self.look.fine.get() {
+        if on {
             fine::tick(p, box_.center(), 15.0);
-        } else if on {
-            self.draw_icon(p, "ui.tick", box_.shrink(2.0), Color32::WHITE);
         }
         let colour = if r.hovered() || r.has_focus() { GOLD } else { TEXT };
         self.write(p, place.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, words, BODY, colour, Weight::Regular);
@@ -278,21 +265,9 @@ impl Kit {
 
     pub fn bar(&self, p: &Painter, place: Rect, part: f32, colour: Color32) {
         self.look.plate(p, "track", place);
-        if self.look.fine.get() {
-            let full = place.shrink(2.0);
-            let done = vec2(full.width() * part.clamp(0.0, 1.0), full.height());
-            p.rect_filled(Rect::from_min_size(full.min, done), 0.0, colour);
-            return;
-        }
-        let full = place.shrink(2.5);
-        let done = Rect::from_min_size(full.min, vec2(full.width() * part.clamp(0.0, 1.0), full.height()));
-        if done.width() > 1.0 {
-            let round = full.height() / 2.0;
-            p.rect_filled(done, round, colour.gamma_multiply(0.85));
-            let shine = Rect::from_min_max(done.min, pos2(done.right(), done.center().y))
-                .shrink2(vec2(round.min(done.width() / 2.0), 1.0));
-            p.rect_filled(shine, round, Color32::from_white_alpha(38));
-        }
+        let full = place.shrink(2.0);
+        let done = vec2(full.width() * part.clamp(0.0, 1.0), full.height());
+        p.rect_filled(Rect::from_min_size(full.min, done), 0.0, colour);
     }
 
     /// One line of a price: a tick or a cross, and "12 of 30".
@@ -330,13 +305,10 @@ impl Kit {
 
     /// Enough or not enough, beside the number that says the same.
     fn sign(&self, p: &Painter, enough: bool, at: Pos2, size: f32) {
-        match (self.look.fine.get(), enough) {
-            (true, true) => fine::tick(p, at, size),
-            (true, false) => fine::seal(p, at, size),
-            (_, enough) => {
-                let on = Rect::from_center_size(at, Vec2::splat(size + 1.0));
-                self.draw_icon(p, if enough { "ui.tick" } else { "ui.cross" }, on, Color32::WHITE);
-            }
+        if enough {
+            fine::tick(p, at, size);
+        } else {
+            fine::seal(p, at, size);
         }
     }
 
@@ -371,51 +343,12 @@ impl Kit {
 
     // Windows
 
-    /// The frame, the page and the title. Returns the room for the content and whether the
+    /// The plate and the title. Returns the room for the content and whether the
     /// player wants to close it. `top` is the room beside the title.
     pub fn window(&self, ui: &mut Ui, title: &str, size: Vec2) -> Window {
         let screen = ui.ctx().content_rect();
         let place =
             Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
-        if self.look.fine.get() {
-            return self.fine_window(ui, title, place);
-        }
-        let p = ui.painter();
-        p.rect_filled(screen, 0.0, Color32::from_rgba_unmultiplied(8, 5, 3, 150));
-        self.look.page(p, place.shrink(14.0));
-        // The fire of the forge shines on the foot of the page.
-        let lit = p.with_clip_rect(place.shrink(14.0));
-        self.look.glow(
-            &lit,
-            pos2(place.center().x, place.bottom() + 60.0),
-            place.width() * 0.5,
-            EMBER.gamma_multiply(0.10),
-        );
-        self.look.plate(p, "window", place);
-        let mut inner = place.shrink2(vec2(34.0, 32.0));
-        let letter = Rect::from_min_size(place.min + vec2(24.0, -3.0), vec2(68.0, 88.0));
-        self.look.plate(p, "initial", letter);
-        let first: String = title.chars().take(1).collect();
-        self.look.glow(p, letter.center() + vec2(0.0, 6.0), 30.0, CALM.gamma_multiply(0.45));
-        self.write(p, letter.center() + vec2(1.0, 7.0), Align2::CENTER_CENTER, &first, 50.0, COAL, Weight::Title);
-        self.write(p, letter.center() + vec2(0.0, 5.0), Align2::CENTER_CENTER, &first, 50.0, GOLD, Weight::Title);
-        let rest: String = title.chars().skip(1).collect();
-        let head =
-            Rect::from_min_max(pos2(letter.right() + 6.0, place.top() + 28.0), pos2(inner.right(), place.top() + 68.0));
-        let wide =
-            self.write(p, head.left_center() - vec2(4.0, 0.0), Align2::LEFT_CENTER, &rest, TITLE, HEAD, Weight::Title);
-        inner.min.y = place.top() + 84.0;
-        let close = Rect::from_min_size(pos2(head.right() - 78.0, head.top() + 2.0), vec2(78.0, 34.0));
-        let closed = self.button_at(ui, close, &self.say("kit.close"), Kind::Plain, true).clicked();
-        let top = Rect::from_min_max(
-            pos2(head.left() + wide + 22.0, head.top() + 2.0),
-            pos2(close.left() - 12.0, head.bottom() - 4.0),
-        );
-        Window { room: inner, top, closed }
-    }
-
-    /// The same in the new look, with the same room inside.
-    fn fine_window(&self, ui: &mut Ui, title: &str, place: Rect) -> Window {
         let p = ui.painter();
         p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
         fine::window(p, place);

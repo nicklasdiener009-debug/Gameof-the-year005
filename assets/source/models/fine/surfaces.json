@@ -95,6 +95,18 @@
   ],
   "changes": "colour, contrast and roughness adjusted"
  },
+ "copper_old": {
+  "metres": 0.9,
+  "sources": [
+   {
+    "name": "Metal008",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Metal008",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "copper, browned, dulled and with a little green by old_copper.py"
+ },
  "brick_fire": {
   "metres": 1.0,
   "sources": [

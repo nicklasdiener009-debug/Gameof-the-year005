@@ -48,7 +48,7 @@ Risky means: simulation, messages, saves, or an interface version.
 
 **Same result on every change:** a new build replays the recorded games. If a change alters results on purpose, the pull request says so and records them again. The reviewer checks that the difference is the intended one.
 
-**Where they run:** the repository is public, so [GitHub's standard machines are free](https://docs.github.com/en/billing/concepts/product-billing/github-actions). `.github/workflows/checks.yml` runs the fast checks on every pull request and on main, divided over two machines so that they stay under ten minutes; `fast checks` is green only when both are. Threads run the same `tools/ci/check.py` before they push. The nightly set runs on GitHub too.
+**Where they run:** the repository is public, so [GitHub's standard machines are free](https://docs.github.com/en/billing/concepts/product-billing/github-actions). `.github/workflows/checks.yml` runs the fast checks on every pull request and on main, divided over several machines (`MACHINES` in `check.py`) so that they stay well under ten minutes; `fast checks` is green only when all are. Threads run the same `tools/ci/check.py` before they push. The nightly set runs on GitHub too.
 
 **Everything here can be read by anyone,** also after it is deleted. No names, addresses, chat texts, tokens or folders of our own machines. Assets only when their licence allows sharing the files themselves. The `secrets` check looks for what a pattern can find; the author and the reviewer look for the rest.
 

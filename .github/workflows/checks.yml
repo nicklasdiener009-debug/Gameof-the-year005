@@ -9,10 +9,33 @@ permissions:
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  # A pull request is checked as it would be merged, so what it changes is the difference with that commit's
+  # first parent, main. On main itself everything runs.
+  SINCE: ${{ github.event_name == 'pull_request' && '--since HEAD^1' || '' }}
 jobs:
-  # Two machines side by side: on one, a change of the lowest crates took longer than the ten minutes allowed.
-  rust:
-    name: rust
+  # What can this change affect? Model scripts and texts need one machine, code needs all.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      machines: ${{ steps.plan.outputs.machines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 tools/ci/check.py --plan $SINCE >> "$GITHUB_OUTPUT"
+        id: plan
+  # Several machines side by side; tools/ci/check.py says which steps run on which.
+  machine:
+    name: ${{ matrix.machine }}
+    needs: plan
+    strategy:
+      fail-fast: false   # one round shows everything that is red
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -22,72 +45,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # GitHub keeps 10 GB of caches and one of ours takes 2, so only main saves one: when every pull
+          fetch-depth: 2
+      # GitHub keeps 10 GB of caches, so only main saves them: when every pull
       # request did, they pushed main's out and every build started from nothing.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.machine != 'quick'
         id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          key: ${{ matrix.machine }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
           # After a change of an outside library, start from the last build instead of from nothing.
           restore-keys: |
-            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            ${{ matrix.machine }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            ${{ matrix.machine }}-
             rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
+        if: matrix.machine != 'quick'
       - run: python3 tools/ci/check.py --setup
-      - run: python3 tools/ci/check.py rust screens
+      - run: python3 tools/ci/check.py --machine ${{ matrix.machine }} $SINCE
       # Also after a red check, and by a pull request that found none, so the next run is a fast one.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
+        if: ${{ !cancelled() && matrix.machine != 'quick' && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
         with:
           path: |
             ~/.cargo/registry
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-  rest:
-    name: the rest
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      CARGO_INCREMENTAL: 0        # a fresh machine gains nothing from it
-      CARGO_PROFILE_DEV_DEBUG: 0  # no debugger here: builds faster, and the cache is smaller
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # GitHub keeps 10 GB of caches and one of ours takes 2, so only main saves one: when every pull
-      # request did, they pushed main's out and every build started from nothing.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: rest-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
-          # After a change of an outside library, start from the last build instead of from nothing.
-          restore-keys: |
-            rest-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
-            rest-
-            rust-
-      - run: rustup toolchain install   # reads rust-toolchain.toml
-      - run: python3 tools/ci/check.py --setup
-      - run: python3 tools/ci/check.py --all-but rust screens
-      # Also after a red check, and by a pull request that found none, so the next run is a fast one.
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-  # The one that main asks for: green only when every step ran and was green on both.
+  # The one that main asks for: green only when every step ran and was green on all machines.
   fast:
     name: fast checks
-    needs: [rust, rest]
+    needs: [plan, machine]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.rust.result }} ${{ needs.rest.result }}" = "success success"
+      - run: test "${{ needs.plan.result }} ${{ needs.machine.result }}" = "success success"

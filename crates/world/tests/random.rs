@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(19) {
+    match r.below(20) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -80,6 +80,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
         17 => PlayerCommand::Dismount {},
+        18 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -239,24 +240,25 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         12..=14 => {
             let lines = (0..c.transports.len() as u16).map(TransportId).filter(|t| {
-                use TransportKind::{Belt, Lift, Shaft};
-                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Shaft)
+                use TransportKind::{Belt, Lift, Pipe, Shaft};
+                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Pipe | Shaft)
             });
-            let (shafts, belts): (Vec<_>, Vec<_>) =
-                lines.partition(|t| c.transport(*t).unwrap().kind == TransportKind::Shaft);
-            let kinds = if rng.below(2) == 0 { shafts } else { belts };
-            let kind = *pick(rng, &kinds)?;
+            let port_kind = |t: &TransportId| match c.transport(*t).unwrap().kind {
+                TransportKind::Shaft => PortKind::Shaft,
+                TransportKind::Pipe => PortKind::Pipe,
+                _ => PortKind::Belt,
+            };
+            let wanted = *pick(rng, &[PortKind::Shaft, PortKind::Belt, PortKind::Pipe])?;
+            let kind = *pick(rng, &lines.filter(|t| port_kind(t) == wanted).collect::<Vec<_>>())?;
             let missing = c.transport(kind)?.build_cost.iter().find(|(i, _)| me.bag.count(*i) < 20);
             if let Some((item, _)) = missing {
                 return conjure(*item);
             }
-            let shaft = c.transport(kind)?.kind == TransportKind::Shaft;
             let blocks = near(25_000);
             let free = |flow: Flow| {
                 let ports = blocks.iter().flat_map(|e| (0..12).map(|p| port(*e, p)));
                 let fits = |p: &PortRef| {
                     let known = w.building().port(c, *p);
-                    let wanted = if shaft { PortKind::Shaft } else { PortKind::Belt };
                     known.is_some_and(|k| k.kind == wanted && k.flow == flow) && !w.factory().port_used(*p)
                 };
                 ports.filter(fits).collect::<Vec<PortRef>>()
@@ -275,6 +277,10 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 .map(RecipeId)
                 .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
+        }
+        18 if rng.below(2) == 0 => {
+            let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
+            Some(PlayerCommand::SetDoor { entity: *pick(rng, &doors.collect::<Vec<_>>())?, shut: rng.below(2) == 0 })
         }
         18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
         19 => {
@@ -467,7 +473,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 20 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 21 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

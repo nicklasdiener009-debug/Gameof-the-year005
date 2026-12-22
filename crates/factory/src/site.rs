@@ -1,7 +1,8 @@
 //! One site: what is built on it, and how it changes.
 
 use crate::belt::{Belt, LONGEST_TRAVEL};
-use crate::node::{Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, What, Works, NONE};
+use crate::node::{Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, NONE};
+use crate::pipes::Main;
 use crate::power::Net;
 use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange, Stack};
@@ -32,6 +33,11 @@ pub enum Built {
         a: PortRef,
         b: PortRef,
     },
+    Pipe {
+        kind: TransportId,
+        from: PortRef,
+        to: PortRef,
+    },
 }
 
 /// Places in the lists depend on the order of building. Nothing that can be seen from
@@ -43,6 +49,9 @@ pub struct Site {
     pub ports: BTreeMap<PortRef, EntityId>,
     pub nodes: Slab<Node>,
     pub nets: Slab<Net>,
+    pub mains: Slab<Main>,
+    /// The main of each opening that has a pipe. See `pipes.rs`.
+    pub mains_at: BTreeMap<PortRef, u32>,
     pub floor: Floor,
 }
 
@@ -51,6 +60,7 @@ pub enum Plan {
     Node(EntityId, Box<Node>),
     Belt { entity: EntityId, kind: TransportId, ends: [End; 2], travel: u32, gap: u32 },
     Shaft { entity: EntityId, kind: TransportId, ends: [End; 2] },
+    Pipe { entity: EntityId, kind: TransportId, ends: [End; 2] },
     Remove(EntityId),
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
@@ -74,7 +84,7 @@ pub fn ports_of(content: &Content, kind: Kind) -> &[Port] {
 }
 
 /// The amounts of a recipe, with an item that is listed twice added up.
-fn parts(content: &Content, amounts: &[(ItemId, u32)]) -> Vec<Part> {
+fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> {
     let mut sums: Vec<(ItemId, u32)> = vec![];
     for (item, n) in amounts {
         match sums.iter_mut().find(|s| s.0 == *item) {
@@ -82,7 +92,7 @@ fn parts(content: &Content, amounts: &[(ItemId, u32)]) -> Vec<Part> {
             None => sums.push((*item, *n)),
         }
     }
-    sums.into_iter().map(|(item, n)| Part::new(content, item, n)).collect()
+    sums.into_iter().map(|(item, n)| Part::new(content, item, n).lasting(ticks)).collect()
 }
 
 /// Without anything to do.
@@ -110,19 +120,22 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
         MachineKind::Extractor => What::Works(extractor(content, m, deposit.ok_or(Refusal::NotPossibleHere {})?)?),
         MachineKind::Crafter => What::Works(crafter(content, m, kind, None)?),
         MachineKind::Generator => {
-            let mut fuels: Vec<_> = m.fuels.iter().filter(|f| is_solid(content, f.item)).collect();
+            let mut fuels: Vec<_> = m.fuels.iter().filter(|f| flows_or_lies(content, f.item)).collect();
             fuels.sort_by_key(|f| f.item);
             fuels.dedup_by_key(|f| f.item);
             fuels.truncate(usize::from(u8::MAX));
             What::Engine(Engine {
                 watts: m.generates_w,
                 free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
-                fuels: fuels.iter().map(|f| (Part::new(content, f.item, 1), f.ticks.max(1))).collect(),
+                fuels: fuels
+                    .iter()
+                    .map(|f| (Part::new(content, f.item, 1).lasting(f.ticks.into()), f.ticks.max(1)))
+                    .collect(),
                 burning: None,
                 run: Run::default(),
             })
         }
-        MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
+        MachineKind::Storage => storage(m),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
     })
 }
@@ -134,8 +147,15 @@ pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
         MachineKind::Generator => {
             What::Engine(Engine { watts: 0, free: false, fuels: vec![], burning: None, run: Run::default() })
         }
-        MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
+        MachineKind::Storage => storage(m),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
+    }
+}
+
+fn storage(m: &Machine) -> What {
+    match m.slots {
+        0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
+        slots => What::Store(Store { slots, items: vec![] }),
     }
 }
 
@@ -150,15 +170,15 @@ pub fn junction(kind: TransportKind) -> Option<What> {
 pub fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<RecipeId>) -> Result<Works, Refusal> {
     let Some(id) = recipe else { return Ok(works(machine.power_w)) };
     let r = content.recipe(id).ok_or(Refusal::NoSuchThing {})?;
-    let solid = |list: &[(ItemId, u32)]| list.iter().all(|(i, _)| is_solid(content, *i));
+    let known = |list: &[(ItemId, u32)]| list.iter().all(|(i, _)| flows_or_lies(content, *i));
     let fits = r.machines.iter().any(|m| Kind::Machine(*m) == kind) && machine.needs.is_empty();
-    if !fits || !solid(&r.inputs) || !solid(&r.outputs) {
+    if !fits || !known(&r.inputs) || !known(&r.outputs) {
         return Err(Refusal::NotPossibleHere {});
     }
     Ok(Works {
         recipe,
-        inputs: parts(content, &r.inputs),
-        outputs: parts(content, &r.outputs),
+        inputs: parts(content, &r.inputs, r.ticks.into()),
+        outputs: parts(content, &r.outputs, r.ticks.into()),
         work: u64::from(r.ticks.max(1)) * 100,
         speed: 1,
         ..works(r.power_w.unwrap_or(machine.power_w))
@@ -171,7 +191,7 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
         return Err(Refusal::Invalid {});
     }
     let known = machine.extracts.iter().any(|r| content.resource(*r).is_some_and(|r| r.item == deposit.item));
-    if !known || !is_solid(content, deposit.item) {
+    if !known || !flows_or_lies(content, deposit.item) {
         return Err(Refusal::NotPossibleHere {});
     }
     let speed = u64::from(machine.extract_per_min) * u64::from(deposit.purity_pct);
@@ -179,7 +199,7 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     let per = (speed * 100).div_ceil(ITEM_WORK).max(1);
     Ok(Works {
         deposit: Some(deposit),
-        outputs: vec![Part::new(content, deposit.item, per as u32)],
+        outputs: vec![Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (speed * 100).max(1))],
         work: per * ITEM_WORK,
         speed,
         ..works(machine.power_w)
@@ -188,6 +208,11 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
 
 pub fn is_solid(content: &Content, item: ItemId) -> bool {
     content.item(item).is_some_and(|i| i.form == Form::Solid)
+}
+
+/// Solids go over belts and liquids through pipes. Nothing carries gases yet.
+pub fn flows_or_lies(content: &Content, item: ItemId) -> bool {
+    content.item(item).is_some_and(|i| i.form != Form::Gas)
 }
 
 impl Site {
@@ -202,6 +227,7 @@ impl Site {
         }
         self.floor.clock.end(list);
         self.weigh_due();
+        self.share_out(content);
     }
 
     pub(crate) fn node(&self, entity: EntityId) -> Result<u32, Refusal> {
@@ -296,6 +322,23 @@ impl Site {
                 }
                 Ok(Plan::Shaft { entity: *entity, kind: *kind, ends })
             }
+            SiteChange::AddPipe { entity, kind, from, to } => {
+                unused(entity)?;
+                if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Pipe {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                let ends = [
+                    self.end(content, *from, PortKind::Pipe, Some(Flow::Out))?,
+                    self.end(content, *to, PortKind::Pipe, Some(Flow::In))?,
+                ];
+                // Two tanks with different liquids never get together.
+                if let (Some(a), Some(b)) = (self.stored(*from), self.stored(*to)) {
+                    if a != b {
+                        return Err(Refusal::NotPossibleHere {});
+                    }
+                }
+                Ok(Plan::Pipe { entity: *entity, kind: *kind, ends })
+            }
             SiteChange::Remove { entity } => match self.built.get(entity) {
                 None => Err(Refusal::NoSuchThing {}),
                 Some(Built::Node(_)) if self.has_lines(*entity) => Err(Refusal::PortTaken {}),
@@ -323,7 +366,7 @@ impl Site {
             }
             SiteChange::Take { entity, item, amount } => {
                 let n = self.node(*entity)?;
-                content.item(*item).ok_or(Refusal::NoSuchThing {})?;
+                in_hand(content, *item)?;
                 if *amount == 0 {
                     return Err(Refusal::Invalid {});
                 }
@@ -335,7 +378,7 @@ impl Site {
             }
             SiteChange::Put { entity, item, amount } => {
                 let n = self.node(*entity)?;
-                content.item(*item).ok_or(Refusal::NoSuchThing {})?;
+                in_hand(content, *item)?;
                 if *amount == 0 {
                     return Err(Refusal::Invalid {});
                 }
@@ -343,7 +386,7 @@ impl Site {
                 let room = match &self.nodes[n].what {
                     What::Works(w) => w.inputs.iter().find(|p| p.item == *item).map(part),
                     What::Engine(e) => e.fuels.iter().find(|(p, _)| p.item == *item).map(|(p, _)| part(p)),
-                    What::Store(s) if is_solid(content, *item) => Some(s.room(content, *item)),
+                    What::Store(s) => Some(s.room(content, *item)),
                     _ => None,
                 };
                 if room.ok_or(Refusal::NotPossibleHere {})? < *amount {
@@ -358,10 +401,11 @@ impl Site {
         self.ports.range(PortRef { entity, port: 0 }..=PortRef { entity, port: u8::MAX }).next().is_some()
     }
 
-    /// Carries out what `plan` found possible. Gives back the items that come out.
-    pub fn apply(&mut self, plan: Plan) -> Vec<Stack> {
+    /// Carries out what `plan` found possible. Gives back the items that come out. Liquids
+    /// run into the ground, which counts as used.
+    pub fn apply(&mut self, content: &Content, plan: Plan) -> Vec<Stack> {
         let next = self.floor.clock.now + 1;
-        let out = match plan {
+        let mut out = match plan {
             Plan::Node(entity, node) => {
                 let n = self.nodes.insert(*node);
                 self.built.insert(entity, Built::Node(n));
@@ -385,6 +429,13 @@ impl Site {
                 self.ports.insert(a.port, entity);
                 self.ports.insert(b.port, entity);
                 self.link(a.node, b.node);
+                vec![]
+            }
+            Plan::Pipe { entity, kind, ends: [a, b] } => {
+                self.built.insert(entity, Built::Pipe { kind, from: a.port, to: b.port });
+                self.ports.insert(a.port, entity);
+                self.ports.insert(b.port, entity);
+                self.link_pipe(entity, a.port, b.port);
                 vec![]
             }
             Plan::Remove(entity) => {
@@ -419,11 +470,19 @@ impl Site {
                 vec![]
             }
         };
+        for s in out.extract_if(.., |s| !is_solid(content, s.item)) {
+            self.spill(s.item, s.amount);
+        }
         for s in &out {
             let f = self.floor.flow(s.item);
             f.taken = f.taken.saturating_add(u64::from(s.amount));
         }
         out
+    }
+
+    pub(crate) fn spill(&mut self, item: ItemId, amount: u32) {
+        let f = self.floor.flow(item);
+        f.used = f.used.saturating_add(amount.into());
     }
 
     fn remove(&mut self, entity: EntityId) {
@@ -451,10 +510,15 @@ impl Site {
                     self.unlink(a, b);
                 }
             }
+            Some(Built::Pipe { from, to, .. }) => {
+                self.ports.remove(&from);
+                self.ports.remove(&to);
+                self.unlink_pipe(from);
+            }
         }
     }
 
-    /// Everything inside one thing; `all` counts the inputs being worked on.
+    /// Everything inside one thing, liquids too; `all` counts the inputs being worked on.
     pub fn stacks(&self, entity: EntityId, all: bool) -> Vec<Stack> {
         to_stacks(match self.built.get(&entity) {
             Some(Built::Node(n)) => held(&self.nodes[*n], all),
@@ -465,7 +529,7 @@ impl Site {
                 }
                 sum
             }
-            Some(Built::Shaft { .. }) | None => BTreeMap::new(),
+            Some(Built::Shaft { .. } | Built::Pipe { .. }) | None => BTreeMap::new(),
         })
     }
 }
@@ -489,6 +553,12 @@ pub fn to_stacks(sums: BTreeMap<ItemId, u64>) -> Vec<Stack> {
     sums.into_iter().map(|(item, n)| Stack { item, amount: n.min(u64::from(u32::MAX)) as u32 }).collect()
 }
 
+/// Only solids can be carried.
+fn in_hand(content: &Content, item: ItemId) -> Result<(), Refusal> {
+    content.item(item).ok_or(Refusal::NoSuchThing {})?;
+    is_solid(content, item).then_some(()).ok_or(Refusal::NotPossibleHere {})
+}
+
 /// What is inside; `all` counts the inputs being worked on.
 pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
     let mut sum = BTreeMap::new();
@@ -507,6 +577,7 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
         }
         What::Engine(e) => e.fuels.iter().for_each(|(p, _)| add(p.item, p.have)),
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
+        What::Tank(t) => add(t.item, t.have),
         What::Nothing | What::Junction(_) => {}
     }
     sum
@@ -535,7 +606,7 @@ fn take(node: &mut Node, stack: Stack) {
             s.items.iter_mut().filter(|e| e.0 == stack.item).for_each(|e| from(&mut e.1));
             s.items.retain(|e| e.1 > 0);
         }
-        What::Nothing | What::Junction(_) => {}
+        What::Nothing | What::Tank(_) | What::Junction(_) => {}
     }
 }
 
@@ -544,6 +615,6 @@ fn put(node: &mut Node, s: Stack) {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Engine(e) => e.fuels.iter_mut().filter(|(p, _)| p.item == s.item).for_each(|(p, _)| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
-        What::Nothing | What::Junction(_) => {}
+        What::Nothing | What::Tank(_) | What::Junction(_) => {}
     }
 }
