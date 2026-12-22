@@ -90,6 +90,8 @@ pub struct View {
     pub speed: u8,
     /// The highest speed that can be set; `None` for things that have only one.
     pub fastest: Option<u8>,
+    /// What is in the slots: tool, drive and mount.
+    pub parts: [Option<ItemId>; 3],
     /// What it draws while it works, at this speed.
     pub watts: u32,
     /// Of a sorter: each exit, as a port, and what it lets through.

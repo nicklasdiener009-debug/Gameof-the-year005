@@ -512,6 +512,12 @@ impl Site {
                 let mut new = node.clone();
                 new.parts[slot] = *item;
                 new.fit(content);
+                // The count to a free run begins anew, or parts swapped just before it would
+                // give it without their price.
+                if let What::Works(w) = &mut new.what {
+                    w.runs = 0;
+                    w.drop_free_run();
+                }
                 Ok(Plan::Part(n, new.parts, Box::new(new.what)))
             }
             SiteChange::ResetPin { entity } => {
@@ -592,6 +598,9 @@ impl Site {
     fn graded(&self, content: &Content, n: u32, grade: Grade) -> Result<Plan, Refusal> {
         let mut node = Node { grade, ..self.nodes[n].clone() };
         node.fit(content);
+        if let What::Works(w) = &mut node.what {
+            w.drop_free_run();
+        }
         Ok(Plan::Grade(n, grade, Box::new(node.what)))
     }
 

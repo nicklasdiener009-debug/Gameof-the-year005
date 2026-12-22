@@ -837,3 +837,26 @@ fn parts_give_something_and_take_something() {
     l.change(part(0, None));
     assert_eq!(l.f.parts(entity), [None; 3]);
 }
+
+/// A save with parts loads into content that no longer has them: they are parked, not lost.
+/// A forged one can't overflow the count.
+#[test]
+fn a_part_the_content_dropped_is_parked() {
+    let mut l = Lab::new();
+    l.machine(1, "hearth");
+    let entity = EntityId(1);
+    let lining = l.item("thick_lining");
+    l.change(SiteChange::SetPart { entity, slot: 0, item: Some(lining) });
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    l.c.parts.retain(|p| p.item != lining);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(again.parts(entity), [None; 3]);
+    assert_eq!(again.contents(&l.c, entity), vec![Stack { item: lining, amount: 1 }]);
+    // Cut short anywhere in the slots, it is refused and not a panic.
+    for short in 1..6 {
+        let cut = &bytes[..bytes.len() - short];
+        let _ = ff_factory::Factory::new(&l.c, 1).read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(cut));
+    }
+}

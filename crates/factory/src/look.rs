@@ -277,6 +277,7 @@ impl Site {
             power_pct,
             speed,
             fastest,
+            parts: node.parts,
             watts,
             most_items: rules(content, node.kind),
             filters,

@@ -444,6 +444,17 @@ impl Works {
     pub fn set_speed(&mut self, curve: &[(u32, u32)], speed: u8) {
         (self.speed, self.draw) = (speed, power_at(curve, self.watts, speed));
     }
+    /// A crafter's run for which nothing left its inputs: only a part gives such a run.
+    pub fn runs_for_free(&self) -> bool {
+        let nothing = !self.inputs.is_empty() && self.inputs.iter().all(|p| p.taken == 0);
+        self.deposit.is_none() && self.job != Job::Idle && nothing
+    }
+    /// Without such a part the run ends. Nothing goes with it, since nothing was taken.
+    pub fn drop_free_run(&mut self) {
+        if self.free_every == 0 && self.runs_for_free() {
+            self.job = Job::Idle;
+        }
+    }
     pub fn supplied(&self) -> bool {
         self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
     }

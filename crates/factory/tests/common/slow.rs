@@ -219,6 +219,10 @@ impl Slow {
         }
         let every = self.free_every(&n);
         n.runs = if every == 0 { 0 } else { n.runs.min(every - 1) };
+        let has_inputs = n.recipe.and_then(|r| self.content.recipe(r)).is_some_and(|r| !r.inputs.is_empty());
+        if every == 0 && n.deposit.is_none() && has_inputs && n.taken.is_empty() {
+            (n.left, n.blocked) = (None, false);
+        }
         self.nodes.insert(entity, n);
     }
 
@@ -980,7 +984,8 @@ impl Slow {
                 self.refit(entity);
             }
             SiteChange::SetPart { entity, slot, item } => {
-                self.nodes.get_mut(&entity).unwrap().parts[usize::from(slot)] = item;
+                let n = self.nodes.get_mut(&entity).unwrap();
+                (n.parts[usize::from(slot)], n.runs) = (item, 0);
                 self.refit(entity);
             }
             SiteChange::ResetPin { entity } => {
@@ -1093,6 +1098,7 @@ impl Slow {
             progress,
             power_pct,
             speed: n.speed,
+            parts: n.parts,
             fastest: self.fastest(n),
             watts,
             state: if self.is_stuck(entity, n) { State::NoExit } else { self.state(n, power_pct) },

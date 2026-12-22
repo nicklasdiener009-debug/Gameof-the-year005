@@ -254,18 +254,25 @@ impl Site {
             *site.floor.flow(item) = f;
         }
         spilt.into_iter().for_each(|(item, n)| site.spill(item, n));
-        if r.left() == 0 {
-            return Ok(site);
-        }
-        let mut last = None;
-        for _ in 0..r.length()? {
-            let (entity, kind, from, to) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
-            rising(&mut last, entity)?;
-            let plan = site.plan(content, &SiteChange::AddPipe { entity, kind, from, to }).map_err(|_| Bad::Value)?;
-            site.apply(content, plan);
+        // Sites from before there were pipes end here, and those without parts after them.
+        if r.left() > 0 {
+            let mut last = None;
+            for _ in 0..r.length()? {
+                let (entity, kind, from, to) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
+                rising(&mut last, entity)?;
+                let plan =
+                    site.plan(content, &SiteChange::AddPipe { entity, kind, from, to }).map_err(|_| Bad::Value)?;
+                site.apply(content, plan);
+            }
         }
         if r.left() > 0 {
             site.read_parts(content, r)?;
+        }
+        // Only now is it known which runs a part may have given for free.
+        for node in (0..site.nodes.len()).map(|n| &site.nodes[n]) {
+            if let What::Works(w) = &node.what {
+                check(w.free_every > 0 || !w.runs_for_free())?;
+            }
         }
         Ok(site)
     }
@@ -288,7 +295,10 @@ impl Site {
                 check(is_solid(content, item))?;
                 match content.part(item).filter(|_| works).and_then(|p| fits(p, slot, id)) {
                     Some(_) => *inside = Some(item),
-                    None => *self.nodes[n].parked.entry(item).or_default() += 1,
+                    None => {
+                        let parked = self.nodes[n].parked.entry(item).or_default();
+                        *parked = parked.checked_add(1).ok_or(Bad::Value)?;
+                    }
                 }
             }
             let runs = u8::get(r)?;
@@ -298,6 +308,9 @@ impl Site {
                 w.runs = runs;
             }
             node.fit(content);
+            if let What::Works(w) = &mut node.what {
+                w.drop_free_run();
+            }
             self.repace(n);
         }
         Ok(())
@@ -377,7 +390,7 @@ impl Site {
                 check(had_work || (inputs.is_empty() && outputs.is_empty() && job == Job::Idle))?;
                 match w.deposit {
                     Some(d) => check(inputs.is_empty() && taken.is_empty() && outputs.keys().all(|i| *i == d.item))?,
-                    // A run that a part gave for free has taken nothing.
+                    // Whether the run may have taken nothing is checked once the parts are read.
                     None => {}
                 }
                 if fits && all_in(&inputs, &w.inputs) && all_in(&taken, &w.inputs) && all_in(&outputs, &w.outputs) {
