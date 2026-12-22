@@ -13,7 +13,7 @@ use crate::vec3::{Facing, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Side of a square in metres.
-pub const SQUARE: f32 = 32.0;
+pub const SQUARE: f32 = 64.0;
 /// Seconds between two ticks of the simulation.
 pub const TICK: f64 = 0.05;
 /// Turns of the drive shaft in one cycle, so parts may turn at any multiple of an eighth.
