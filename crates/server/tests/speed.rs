@@ -271,3 +271,67 @@ fn a_large_world() {
     show("all ticks without the flush", &mut without);
     show("the flush, which waits for the disk", &mut flushes);
 }
+
+/// Twenty people of one team within sight of each other. All of them walk, and each does
+/// something every second: puts something in, takes it out, builds, takes away, crafts.
+#[test]
+#[ignore]
+fn twenty_close_together() {
+    let mut content = easy_content();
+    content.balance.insert("team_most_players".into(), 20);
+    let mut s = Stage::with("crowd", FAST, content);
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { limits: Limits { per_address: 100, ..Limits::server() }, ..open() });
+    let mut chests = vec![];
+    for n in 0..20u16 {
+        let who = s.join(&format!("P{n}"), 0);
+        s.conjure(who, &["plank", "peg", "nail"]);
+        let at = s.players[who].client.me().pos;
+        let places = (0..36).map(|i| (at.x + i % 6 * 3000 - 7500, at.z + i / 6 * 3000 - 7500));
+        chests.push(places.into_iter().find_map(|(x, z)| {
+            let chest = s.players[who].placing("chest", x, z);
+            let done = s.attempt(who, chest).is_ok();
+            done.then(|| (s.server().game().world.building().all().last().unwrap().0, x, z))
+        }));
+    }
+    let chests: Vec<_> = chests.into_iter().map(|c| c.expect("room for a chest")).collect();
+    s.run(120);
+    assert!(s.players.iter().all(|p| p.client.others().len() == 19), "all see each other");
+    let (seconds, before) = (60, s.server().bytes_out);
+    s.players.iter_mut().for_each(|p| p.notes.clear());
+    let (mut done, mut sent) = (0, 0);
+    for n in 0..seconds * 60 {
+        for (i, p) in s.players.iter_mut().enumerate() {
+            if (n + i) % 45 == 0 {
+                p.client.send([walk(127, 0), walk(-127, 0)][(n + i) / 45 % 2].clone());
+            }
+            if (n + 3 * i) % 60 == 0 {
+                let (_, x, z) = chests[i];
+                let at = p.client.me().pos;
+                let near = chests.iter().min_by_key(|(_, x, z)| x.abs_diff(at.x).max(z.abs_diff(at.z)));
+                let chest = near.unwrap().0;
+                let (x, z) = (x, z - 17_000);
+                let second = p.client.building().all().find(|(_, b)| match b.shape {
+                    ff_client_core::Shape::Block { pos, .. } => (pos.x, pos.z) == (x, z),
+                    _ => false,
+                });
+                let second = second.map(|(e, _)| e);
+                let command = match (n + 3 * i) / 60 % 5 {
+                    0 => p.put(chest, "nail", 1),
+                    1 => PlayerCommand::Take { entity: chest, item: p.item("nail"), amount: 1 },
+                    2 => p.placing("chest", x, z),
+                    3 => PlayerCommand::Remove { entity: second.unwrap_or_default() },
+                    _ => p.conjuring("nail"),
+                };
+                sent += 1;
+                p.client.send(command);
+            }
+        }
+        s.frame();
+        for p in &mut s.players {
+            done += p.notes.drain(..).filter(|n| matches!(n, ff_client_core::Note::Done { .. })).count();
+        }
+    }
+    let each = (s.server().bytes_out - before) as f64 / seconds as f64 / 20.0;
+    println!("{done} of {sent} wishes done; {each:.0} bytes a second for each player, {:.1} kbit/s", each * 0.008);
+}

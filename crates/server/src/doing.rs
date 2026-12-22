@@ -1,0 +1,199 @@
+//! What people see each other do, worked out beside the world: from the commands that were
+//! carried out, from events, and from what the world says is still going on. It is in no
+//! log, no save and no hash, and the world never asks for it.
+
+use ff_api::{Audience, EntityId, Event, PlayerCommand, PlayerId};
+use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_content::{ItemId, RecipeId};
+use ff_protocol::{BodyNews, Doing, Worn, ONE_ACT_TICKS};
+use ff_world::World;
+use std::collections::BTreeMap;
+
+struct One {
+    look_up: i8,
+    /// The last single act, and the tick from which it no longer shows.
+    act: Option<(Doing, Option<EntityId>, u64)>,
+    /// They gather, and something must come into the bag up to this step, once a second. If
+    /// not, it is full and the world has stopped it.
+    gathers: Option<u64>,
+    /// What their hands have to make, as it was when it last changed, and the tick by which it
+    /// changes again. If not, it waits for ingredients or for room in the bag.
+    crafts: Option<(Queue, u64)>,
+    shows: BodyNews,
+}
+
+/// The recipe in work, how often it is still to be made, and how many entries there are.
+type Queue = (RecipeId, u16, usize);
+
+#[derive(Default)]
+pub struct Doings {
+    all: BTreeMap<PlayerId, One>,
+}
+
+/// What somebody has on them for all to see.
+#[derive(Default)]
+struct Outfit {
+    /// Something so large that it takes both hands.
+    carries: bool,
+    in_hand: Option<ItemId>,
+    worn: Worn,
+}
+
+/// The one place for raids and fights to fill in: stolen parts that are carried, weapons and
+/// armour. Never what is only in the bag.
+fn outfit(_world: &World, _player: PlayerId) -> Outfit {
+    Outfit::default()
+}
+
+fn queue(world: &World, player: PlayerId) -> Option<Queue> {
+    let mut all = world.players().crafting(player);
+    all.next().map(|(recipe, times)| (recipe, times, 1 + all.count()))
+}
+
+impl Doings {
+    fn one(&mut self, player: PlayerId) -> &mut One {
+        let new = || One { look_up: 0, act: None, gathers: None, crafts: None, shows: BodyNews::nothing(player) };
+        self.all.entry(player).or_insert_with(new)
+    }
+
+    pub fn looks_up(&mut self, player: PlayerId, look_up: i8) {
+        self.one(player).look_up = look_up;
+    }
+
+    pub fn look_up(&self, player: PlayerId) -> i8 {
+        self.all.get(&player).map_or(0, |one| one.look_up)
+    }
+
+    /// The world has carried out this command of theirs in this step.
+    pub fn did(&mut self, player: PlayerId, command: &PlayerCommand, step: u64) {
+        let one = self.one(player);
+        match command {
+            // Who walks or jumps no longer gathers. Looking around is fine.
+            PlayerCommand::Move { right, forward, jump, .. } => {
+                if right.get() != 0 || forward.get() != 0 || *jump {
+                    one.gathers = None;
+                }
+                return;
+            }
+            PlayerCommand::StopCrafting {} => return,
+            _ => one.gathers = None,
+        }
+        match Doing::of(command) {
+            Some((Doing::Gathering {}, _)) => (one.act, one.gathers) = (None, Some(step + STEPS_PER_SECOND)),
+            // The world says how long that takes. If the last piece was finished in this tick, the
+            // queue looks as before, so the time is counted anew.
+            Some((Doing::Crafting {}, _)) => (one.act, one.crafts) = (None, None),
+            Some((doing, at)) => one.act = Some((doing, at, step / STEPS_PER_TICK + 1 + ONE_ACT_TICKS)),
+            None => {}
+        }
+    }
+
+    /// What happened in the step that ended with `step`.
+    pub fn heard(&mut self, events: &[(Audience, Event)], step: u64) {
+        for (to, event) in events {
+            match (to, event) {
+                (_, Event::Placed { entity, by, .. }) => {
+                    if let Some((Doing::Building {}, at, _)) = &mut self.one(*by).act {
+                        *at = Some(*entity);
+                    }
+                }
+                (Audience::Player { player }, Event::GotItems { .. }) => {
+                    if let Some(until) = &mut self.one(*player).gathers {
+                        *until = step + STEPS_PER_SECOND;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The connection is over: the body only stands there.
+    pub fn left(&mut self, player: PlayerId) {
+        let one = self.one(player);
+        (one.look_up, one.act, one.gathers, one.crafts) = (0, None, None, None);
+    }
+
+    /// Once at the end of each tick, before anybody is told.
+    pub fn tick(&mut self, world: &World) {
+        let (step, tick) = (world.step(), world.step() / STEPS_PER_TICK);
+        self.all.retain(|player, _| world.players().get(*player).is_some_and(|p| !p.put_away));
+        for (player, body) in world.bodies() {
+            let one = self.one(player);
+            one.act = one.act.filter(|(_, _, until)| tick < *until);
+            one.gathers = one.gathers.filter(|until| step <= *until);
+            let queue = queue(world, player).filter(|_| body.here);
+            if one.crafts.map(|(old, _)| old) != queue {
+                let ticks = |q: &Queue| world.content().recipe(q.0).map_or(0, |r| r.ticks.into());
+                one.crafts = queue.map(|q| (q, tick + ticks(&q)));
+            }
+            let outfit = outfit(world, player);
+            let (doing, at) = if !body.here {
+                (Doing::Idle {}, None)
+            } else if let Some((doing, at, _)) = one.act {
+                (doing, at)
+            } else if outfit.carries {
+                (Doing::Carrying {}, None)
+            } else if one.gathers.is_some() {
+                (Doing::Gathering {}, None)
+            } else if one.crafts.is_some_and(|(_, until)| tick <= until) {
+                (Doing::Crafting {}, None)
+            } else {
+                (Doing::Idle {}, None)
+            };
+            let since = if doing == one.shows.doing { one.shows.since } else { tick };
+            one.shows = BodyNews { player, doing, since, at, in_hand: outfit.in_hand, worn: outfit.worn };
+        }
+    }
+
+    pub fn of(&self, player: PlayerId) -> BodyNews {
+        self.all.get(&player).map_or(BodyNews::nothing(player), |one| one.shows)
+    }
+
+    /// All that somebody is at now.
+    pub fn things(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.all.values().filter_map(|one| one.shows.at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_api::{Command, ServerCommand, TeamId};
+    use std::sync::Arc;
+
+    /// The next piece is ordered in the very tick in which the last one is finished: the queue
+    /// looks as before, but the hands go on.
+    #[test]
+    fn the_next_piece_in_the_same_tick() {
+        let mut c = ff_client_core::content().unwrap();
+        let nail = c.find_item("nail").unwrap();
+        let mut long = c.recipes[0].clone();
+        (long.id, long.ticks, long.inputs) = ("~~long".into(), 40, vec![]);
+        (long.outputs, long.by_hand) = (vec![(nail, 1)], true);
+        let recipe = RecipeId(c.recipes.len() as u16);
+        c.recipes.push(long);
+        for u in &mut c.unlocks {
+            (u.how, u.recipes) = (ff_content::How::Start, vec![recipe]);
+        }
+        let c = Arc::new(c);
+        let map = Arc::new(ff_terrain::Map::test_map(&c));
+        let mut world = World::new(c, map, 1).unwrap();
+        let join = ServerCommand::Join { name: "Ada".into(), team: TeamId(0) };
+        let player = world.apply(&Command::Server { command: join }).unwrap().unwrap();
+        let mut doings = Doings::default();
+        let command = PlayerCommand::CraftByHand { recipe, times: 1 };
+        for step in 0..=240 {
+            // The first one is finished in step 120, the last of its tick.
+            if [0, 119, 239].contains(&step) {
+                world.apply(&Command::Player { player, command: command.clone() }).unwrap();
+                doings.did(player, &command, world.step());
+            }
+            world.advance();
+            doings.heard(&world.take_events_with_audience(), world.step());
+            if world.step().is_multiple_of(STEPS_PER_TICK) {
+                doings.tick(&world);
+                assert_eq!(doings.of(player).doing, Doing::Crafting {}, "step {}", world.step());
+            }
+        }
+    }
+}

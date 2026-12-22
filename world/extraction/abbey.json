@@ -1,0 +1,33 @@
+{"size_m": [2000, 2000], "axes": "x east, y north, metres from the south-west corner", "name": "Abbey Valley (working name)",
+ "features": {"river": "enters north-west, runs through the abbey lake in the middle, leaves south-east through a gorge", "kings_road": "west edge to east edge, south of the abbey", "rail": "old ore track from the north-east hills down to the south-east"},
+ "places": [
+  {"id": 1, "name": "Sunken Abbey", "x": 1000, "y": 1050, "r": 170, "size": "large", "what": "flooded church and crypt, richest drawings"},
+  {"id": 2, "name": "The Fallen Hand", "x": 1500, "y": 520, "r": 160, "size": "large", "what": "the great clock's minute hand, 260 m long, lies across the gorge as a bridge"},
+  {"id": 3, "name": "Tolling Tower", "x": 1010, "y": 1620, "r": 80, "size": "large", "what": "ringing the bell shows every player on the map for a moment, the ringer too"},
+  {"id": 4, "name": "Drowned Foundry", "x": 470, "y": 760, "r": 150, "size": "large", "what": "drains at set hours; machine parts in the casting pits"},
+  {"id": 5, "name": "Hanging Market", "x": 560, "y": 1380, "r": 110, "size": "large", "what": "stalls on chains over the river; a cut chain drops a stall"},
+  {"id": 6, "name": "Sleeping Giant", "x": 1580, "y": 1480, "r": 150, "size": "large", "what": "a clockwork giant half buried in a hill; wind it and it walks, opening its chest"},
+  {"id": 7, "name": "Rail Yard", "x": 1720, "y": 980, "r": 110, "size": "medium", "what": "release the runaway wagon: a fast ride out that everyone hears"},
+  {"id": 8, "name": "Gear Vault", "x": 300, "y": 1720, "r": 70, "size": "medium", "what": "two players turn wheels 15 m apart to open it"},
+  {"id": 9, "name": "Pendulum Cut", "x": 1330, "y": 1770, "r": 90, "size": "medium", "what": "a rock passage with a swinging weight; cross on the beat"},
+  {"id": 10, "name": "Dial Mere", "x": 1330, "y": 1180, "r": 90, "size": "medium", "what": "a clock face on the bed of a shallow lake; its hand sweeps and uncovers hatches"},
+  {"id": 11, "name": "Bellfounders' Village", "x": 650, "y": 1060, "r": 100, "size": "medium", "what": "lived-in ruin: tables laid, moulds cold"},
+  {"id": 12, "name": "Toll Bridge Inn", "x": 820, "y": 560, "r": 80, "size": "medium", "what": "road, inn, caravan stop"},
+  {"id": 13, "name": "Orrery Hill", "x": 1780, "y": 1760, "r": 80, "size": "medium", "what": "a brass sky model that shows where the giant and caravan are"},
+  {"id": 14, "name": "Charcoal Woods", "x": 250, "y": 350, "r": 170, "size": "medium", "what": "smoke, stacks, poor light, easy to hide"},
+  {"id": 15, "name": "Broken Aqueduct", "x": 720, "y": 1700, "r": 120, "size": "medium", "what": "a high walkway with long views and no cover"},
+  {"id": 16, "name": "Keywinders' Graveyard", "x": 1200, "y": 360, "r": 80, "size": "medium", "what": "graves with winding keys"},
+  {"id": 17, "name": "Salt Caves", "x": 1800, "y": 250, "r": 90, "size": "small", "what": "a dark way under the gorge"},
+  {"id": 18, "name": "Gallows Crossroad", "x": 420, "y": 520, "r": 40, "size": "small", "what": "signs, a hanging lantern, a good ambush"},
+  {"id": 19, "name": "Hour Stones", "x": 1130, "y": 1420, "r": 50, "size": "small", "what": "twelve standing stones casting a sundial"},
+  {"id": 20, "name": "Leaning Mill", "x": 260, "y": 1150, "r": 50, "size": "small", "what": "wheel still turning on one bearing"},
+  {"id": 21, "name": "Beast Pens", "x": 1500, "y": 800, "r": 60, "size": "small", "what": "broken cages, something got out"},
+  {"id": 22, "name": "Watch Ruin", "x": 1850, "y": 620, "r": 40, "size": "small", "what": "overlook of the gorge"},
+  {"id": 23, "name": "Tinkers' Camp", "x": 850, "y": 250, "r": 60, "size": "small", "what": "fire still warm"},
+  {"id": 24, "name": "Ferry Steps", "x": 220, "y": 1500, "r": 40, "size": "small", "what": "boat landing"}
+ ],
+ "exits": [
+  {"name": "West road gate", "x": 10, "y": 640}, {"name": "East road gate", "x": 1990, "y": 690}, {"name": "Ferry", "x": 40, "y": 1520}, {"name": "North pass", "x": 900, "y": 1990},
+  {"name": "Vault tunnel", "x": 150, "y": 1960}, {"name": "Orrery lift", "x": 1960, "y": 1850}, {"name": "Rail wagon run", "x": 1985, "y": 330}, {"name": "Gorge rope", "x": 1620, "y": 30},
+  {"name": "Charcoal track", "x": 30, "y": 90}, {"name": "Cave mouth", "x": 1930, "y": 40}, {"name": "South ford", "x": 960, "y": 10}, {"name": "Balloon mast", "x": 1990, "y": 1300}
+ ]}

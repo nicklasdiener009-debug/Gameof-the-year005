@@ -35,7 +35,7 @@ Sites, team starts, ore places and resources: at most 65,534 of each. Sites, ore
 
 ## Buildings that stand from the start
 
-An extraction map goes on after its last tile with its buildings; the big world ends there. Read and written by `src/blocks.rs`, made by `world/abbey_blocks.py`. The same bytes also stand alone in a file with the ending `.ffblocks`, for drawing.
+A map may go on after its last tile with boxes that stand from the start: the buildings of an extraction map, and what stands about the team's start on the big one. Read and written by `src/blocks.rs`, made by `world/abbey_blocks.py` and `world/yard_blocks.py`. The same bytes also stand alone in a file with the ending `.ffblocks`, for drawing.
 
     magic      4 bytes "FFBL"
     version    2 bytes, little-endian, 1
