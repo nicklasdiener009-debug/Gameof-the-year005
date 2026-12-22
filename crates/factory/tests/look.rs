@@ -21,7 +21,7 @@ impl Line {
         let mut l = Self { f: Factory::new(&c, 1), c };
         for (e, name) in [(1, "chest"), (3, "hearth"), (5, "chest"), (6, "water_wheel")] {
             let kind = l.c.find_machine(name).unwrap();
-            l.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None });
+            l.change(SiteChange::AddMachine { entity: EntityId(e), kind, deposit: None, team: TeamId(0) });
         }
         let kind = l.c.find_transport("belt_1").unwrap();
         let gap = l.c.transport(kind).unwrap().gap_ticks;

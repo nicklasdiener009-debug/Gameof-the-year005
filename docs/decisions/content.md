@@ -30,7 +30,7 @@
 
 **2026-12-22, stage 3 asks for half.** One bot needed about 125 hours for stage 3, most of it to build lines for the great delivery: two of 296 machines for the libraries alone. That is one pair of hands paying the full price; the 18 planned hours are for four people. Still, building the same large line twice teaches nothing, so the delivery is halved and the prices of the stage's unlocks go down by a third. For a team of four the hours checker goes from 23.6 to 21.6 hours and from 853 to 689 machines; the rest is mostly planning.
 
-**2026-12-22, small teams deliver less.** One player delivers 30% of the amount for a stage, two 55%, three 80%, four 100% (`team_delivery_pct_1` to `_4` in the balance data, source `content/source/team_sizes.json`). `ff-progress` can do it already and never lowers a share during a stage, so nobody gains by leaving a team for a while. The world still counts 100% for everybody until its code reads these numbers. Prices of unlocks are the same for every team.
+**2026-12-22, small teams deliver less.** One player delivers 30% of the amount for a stage, two 55%, three 80%, four 100% (`team_delivery_pct_1` to `_4` in the balance data, source `content/source/team_sizes.json`). `ff-progress` can do it already and never lowers a share during a stage, so nobody gains by leaving a team for a while. The world counts everybody who ever joined the team. Prices of unlocks are the same for every team.
 
 **2026-12-22, stairs of 25 cm.** Both stairs have sixteen steps instead of eight, like their models, so feet stand on what is drawn.
 

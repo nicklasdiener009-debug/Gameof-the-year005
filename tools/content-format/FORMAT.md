@@ -29,7 +29,7 @@ Split a kind over as many files as you like (one per stage works well), so that 
 
 Fields marked * are required.
 
-**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
 
 **recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
 
@@ -55,14 +55,16 @@ Fields marked * are required.
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
 | pipe, pump | `litres_per_min` |
+| pipe_cross (joins up to four pipes, either way) | nothing |
 | shaft, gearbox | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
 Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
 
-**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`, `leaf_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
+- `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.
 
 **resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur). Every region must have every basic resource.
 

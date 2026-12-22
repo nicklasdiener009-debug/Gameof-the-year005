@@ -2,15 +2,20 @@
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
-//! site is whose, `state.rs` how a world is written and read, and the proof that no item
-//! appears or vanishes.
+//! site is whose, `raids.rs` the raid hours, `raiders.rs` raids between two teams of this
+//! world, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the
+//! proof that no item appears or vanishes.
 
 mod carts;
 mod commands;
+mod fights;
 mod mounts;
+mod raiders;
+mod raids;
 mod sites;
 mod state;
 
+pub use fights::{Fights, Group, Hurt};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
@@ -22,6 +27,7 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -44,7 +50,9 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     carts: Carts,
+    fights: Fights,
     sites: Sites,
+    hours: RaidHours,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -60,7 +68,9 @@ impl World {
         let animals = Animals::new(ff_animals::Rules::new(&content)?);
         let carts = Carts::new(&content)?;
         let factory = Factory::new(&content, map.sites());
+        let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
+        let hours = RaidHours::new(&content)?;
         Ok(Self {
             content,
             map,
@@ -74,7 +84,9 @@ impl World {
             factory,
             animals,
             carts,
+            fights,
             sites,
+            hours,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -84,7 +96,12 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
-        let carried = self.ride();
+        let mut carried = self.ride();
+        for player in self.fights.held() {
+            if let Some(p) = self.players.get(player) {
+                carried.entry(player).or_insert(p.pos);
+            }
+        }
         // Trees and rocks belong to the land.
         let solids = (&*self.map, &self.building);
         for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
@@ -102,26 +119,28 @@ impl World {
                 }
             }
         }
+        self.fight();
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
         }
         self.step += 1;
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
-        self.left.retain(|player, left| {
-            let keep = self.step < *left + stays;
-            if !keep {
-                // Who is gone for long no longer keeps a horse from the others.
-                let solids = (&*self.map, &self.building);
-                if let Ok(pos) = self.animals.dismount(*player, &*self.map, &solids) {
-                    self.players.put(*player, pos);
-                }
-                self.players.put_away(*player);
+        let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
+        let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
+        for player in going {
+            // Who is gone for long no longer keeps a horse from the others.
+            let solids = (&*self.map, &self.building);
+            if let Ok(pos) = self.animals.dismount(player, &*self.map, &solids) {
+                self.players.put(player, pos);
             }
-            keep
-        });
+            self.left.remove(&player);
+            self.players.put_away(player);
+        }
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
             self.watch_sites();
+            self.tick_raids();
+            self.tick_raiders();
         }
     }
 
@@ -165,6 +184,9 @@ impl World {
     }
     pub fn carts(&self) -> &Carts {
         &self.carts
+    }
+    pub fn fights(&self) -> &Fights {
+        &self.fights
     }
     /// The players whose bodies stand in the world: those who are here, and for a while
     /// those who have left. After that a body is put away. Nobody sees it or bumps into

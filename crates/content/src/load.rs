@@ -240,7 +240,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         MachineKind::Crafter if m.power_w == 0 => "power_w",
         MachineKind::Generator if m.generates_w == 0 => "generates_w",
         MachineKind::Generator if m.source.is_none() => "source",
-        MachineKind::Storage if m.slots == 0 && !given("tank_l") => "slots or tank_l",
+        MachineKind::Storage if m.slots == 0 && m.tank_l == 0 => "slots or tank_l",
         MachineKind::PowerStorage if !["stores_kj", "max_in_w", "max_out_w"].into_iter().all(given) => {
             "stores_kj, max_in_w and max_out_w"
         }
@@ -248,7 +248,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         _ if m.power_w > 0 && !shaft(Flow::In) => "a shaft port in, because it uses power",
         _ if m.generates_w > 0 && !shaft(Flow::Out) => "a shaft port out, because it makes power",
         _ if (m.source == Some(Source::Fuel)) == m.fuels.is_empty() => "fuels and source fuel together",
-        _ if m.kind != MachineKind::Generator && !m.needs.is_empty() => "to be a generator to have needs",
+        _ if m.source != Some(Source::Fuel) && !m.needs.is_empty() => "to burn fuel to have needs",
         _ => return Ok(()),
     };
     e.wrong(&format!("needs {missing}"))
@@ -334,7 +334,8 @@ fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, 
 
 /// A splitter has its entrance south (port 0) and exits west, north, east (1 to 3).
 /// A merger is the same the other way round: exit north (0), entrances west, south,
-/// east (1 to 3). A gearbox joins shafts on all four sides.
+/// east (1 to 3). A gearbox joins shafts on all four sides, and a
+/// pipe cross pipes.
 fn junction_ports(kind: TransportKind) -> Vec<Port> {
     let side = |x: i32, z: i32, kind, flow| Port {
         kind,
@@ -356,8 +357,15 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
+        TransportKind::PipeCross => {
+            [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
+        }
         _ => vec![],
     }
+}
+
+fn leaf(one: Option<raw::Solid>, size: Pos, at: &str) -> Result<Option<(Pos, Pos)>, String> {
+    Ok(boxes(one.into_iter().collect(), size, &format!("{at}: leaf"))?.pop())
 }
 
 /// All entries of one kind, in the order of their ids.
@@ -462,7 +470,7 @@ impl Content {
 
         let mut items = Vec::new();
         for (id, mut e) in each("items") {
-            let item = Item {
+            let mut item = Item {
                 id,
                 name: e.need("name")?,
                 form: match e.need::<String>("form")?.as_str() {
@@ -472,12 +480,25 @@ impl Content {
                     f => return e.wrong(&format!("form {f}")),
                 },
                 stack: e.or("stack")?,
+                color: 0,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
                 value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {
                 return e.wrong("solid items need a stack, others have none");
+            }
+            if e.fields.contains_key("color") != (item.form == Form::Liquid) {
+                return e.wrong("liquids need a color, others have none");
+            }
+            if item.form == Form::Liquid {
+                let text: String = e.need("color")?;
+                let hex =
+                    text.strip_prefix('#').filter(|h| h.len() == 6 && !h.contains(|c| !"0123456789abcdef".contains(c)));
+                match hex.and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(color) => item.color = color,
+                    None => return e.wrong("color must be like #1e90ff"),
+                }
             }
             e.skip(&["category", "description", "tags", "rarity", "disposable"]);
             e.done()?;
@@ -557,7 +578,11 @@ impl Content {
                 if f.per_min == 0 {
                     return e.wrong("needs: per_min must be above 0");
                 }
-                needs.push((ItemId(n.find(&e.at, "items", &f.item)?), f.per_min));
+                let item = ItemId(n.find(&e.at, "items", &f.item)?);
+                if needs.iter().any(|(i, _)| *i == item) || fuels.iter().any(|f| f.item == item) {
+                    return e.wrong(&format!("needs: {} is there twice, or a fuel", f.item));
+                }
+                needs.push((item, f.per_min));
             }
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -588,6 +613,12 @@ impl Content {
                 });
             }
             let extracts = e.or("extracts")?;
+            let speed_curve: Vec<(u32, u32)> = e.or("speed_curve")?;
+            let rising = speed_curve.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1);
+            let from_nothing = speed_curve.iter().any(|(speed, power)| *speed == 0 || !(1..=10_000).contains(power));
+            if !speed_curve.is_empty() && (!rising || from_nothing || !speed_curve.contains(&(100, 100))) {
+                return e.wrong("speed_curve has to rise from above 0 through [100, 100]");
+            }
             let machine = Machine {
                 id,
                 kind: match e.need::<String>("kind")?.as_str() {
@@ -617,25 +648,16 @@ impl Content {
                 needs,
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
+                speed_curve,
                 slots: e.or("slots")?,
+                tank_l: e.or("tank_l")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
-            e.skip(&[
-                "name",
-                "description",
-                "speed_curve",
-                "min_w",
-                "max_w",
-                "stores_kj",
-                "max_in_w",
-                "max_out_w",
-                "tank_l",
-                "upkeep_range_cm",
-            ]);
+            e.skip(&["name", "description", "min_w", "max_w", "stores_kj", "max_in_w", "max_out_w", "upkeep_range_cm"]);
             e.done()?;
             machines.push(machine);
         }
@@ -658,6 +680,7 @@ impl Content {
                 "boat" => TransportKind::Boat,
                 "mount" => TransportKind::Mount,
                 "hand_cart" => TransportKind::HandCart,
+                "pipe_cross" => TransportKind::PipeCross,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;
@@ -680,13 +703,14 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                rules_per_exit: e.or("rules_per_exit")?,
                 speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
                 size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
             };
-            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm", "rules_per_exit"]);
+            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
             e.done()?;
             transports.push(transport);
         }
@@ -701,6 +725,7 @@ impl Content {
                 stage: stage(&mut e)?,
                 size,
                 boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
+                leaf: leaf(e.maybe("leaf_cm")?, size, &e.at)?,
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
@@ -865,6 +890,10 @@ mod tests {
         assert_eq!(c.item(ItemId(u16::MAX)).map(|i| &i.id), None);
         let engine = c.machine(c.find_machine("coal_engine").unwrap()).unwrap();
         assert!(engine.needs.iter().any(|(i, per_min)| *i == c.find_item("water").unwrap() && *per_min > 0));
+        let hearth = c.machine(bar.machines[0]).unwrap();
+        assert!(hearth.speed_curve.contains(&(100, 100)) && engine.speed_curve.is_empty());
+        let rules = |id| c.transport(c.find_transport(id).unwrap()).unwrap().rules_per_exit;
+        assert_eq!((rules("sorter"), rules("splitter")), (1, 0));
         let merger = |id| c.transport(c.find_transport(id).unwrap()).unwrap().priority;
         assert_eq!((merger("merger"), merger("priority_merger")), (false, true));
         let first = &c.unlock(c.find_unlock("first_camp").unwrap()).unwrap().tasks;
@@ -887,6 +916,8 @@ mod tests {
         assert_eq!(get("timber_stairs").boxes.len(), 16);
         assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 250, -1750)));
         assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
+        assert_eq!(get("timber_door").leaf, Some((Pos::new(-600, 0, -50), Pos::new(600, 2500, 50))));
+        assert_eq!(get("timber_wall").leaf, None);
     }
 
     #[test]

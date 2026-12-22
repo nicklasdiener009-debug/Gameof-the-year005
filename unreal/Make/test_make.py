@@ -163,8 +163,10 @@ class Make(unittest.TestCase):
         self.assertLess(max(walk["pictures"]), walk["seconds"])
 
     def test_the_import_shows_a_window_only_when_it_must(self):
-        """Without a window first; once more with one when the editor left no result; a failed script is not tried twice."""
-        for said, starts in ((["good look 3 s"], 1), ([None, "good look 3 s"], 2), (["failed look"], 1), ([None, None], 2)):
+        """Never on somebody's computer; elsewhere at the last try. A failed script is not tried twice."""
+        good, no, yes = "good look 3 s", False, True
+        for home, said, windows in (({}, [good], [no]), ({}, [None, None, good], [no, no, yes]), ({}, ["failed look"], [no]),
+                                    ({"FF_HOME": "/x"}, [None, good], [no, no]), ({"FF_HOME": "/x"}, [None, None], [no, no])):
             with tempfile.TemporaryDirectory() as folder:
                 here, seen, answers = Path(folder), [], iter(said)
                 (here / "Saved").mkdir()
@@ -174,13 +176,15 @@ class Make(unittest.TestCase):
                     if text := next(answers):
                         (here / "Saved/assets.txt").write_text(text, "utf-8")
 
-                with mock.patch.multiple(make, HERE=here, editor=lambda: "editor"), mock.patch.object(make.subprocess, "run", start), mock.patch("builtins.print"):
-                    if said[-1] == "good look 3 s":
+                without = {k: v for k, v in os.environ.items() if k != "FF_HOME"}
+                with mock.patch.multiple(make, HERE=here, editor=lambda: "editor"), mock.patch.object(make.subprocess, "run", start), \
+                        mock.patch("builtins.print"), mock.patch.dict(os.environ, {**without, **home}, clear=True):
+                    if said[-1] == good:
                         make.assets()
                     else:
                         with self.assertRaises(SystemExit):
                             make.assets()
-                self.assertEqual(seen, [False, True][:starts])
+                self.assertEqual(seen, windows)
 
 
 if __name__ == "__main__":

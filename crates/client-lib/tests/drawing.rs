@@ -1,6 +1,6 @@
 //! The running game, as it is handed out to be drawn.
 
-use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
+use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
 use ff_base::Pos;
 use ff_client_core::{content, Client, Note};
 use ff_content::{Flow, PortKind};
@@ -23,6 +23,8 @@ model timber_wall
 model horse_mill
 model shaft_1
 model shaft_leg
+model riding_horse
+model cargo_rope
 ";
 
 struct Game {
@@ -205,6 +207,58 @@ fn a_shaft_turns_while_it_carries_power() {
 
     g.send(PlayerCommand::Remove { entity: shaft });
     assert_eq!((g.count(Kind::Belt, 6), g.count(Kind::Leg, 7)), (0, 0));
+}
+
+#[test]
+fn a_horse_is_drawn_where_it_gallops() {
+    ride("riding_horse", 8);
+}
+
+#[test]
+fn a_hand_cart_is_drawn_with_its_load() {
+    ride("cargo_rope", 9);
+}
+
+/// It is where the simulation has it, and moves away with its player.
+fn ride(name: &str, model: u32) {
+    let mut g = Game::new();
+    let (me, id) = (g.client.me().pos, g.client.content().find_transport(name).unwrap());
+    let (x, z) = (me.x + 1500, me.z);
+    let y = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| g.client.land().height(x + a, z + b)));
+    let pos = Pos::new(x, y.into_iter().flatten().max().unwrap(), z);
+    assert!(g.drawing.table.moved.is_empty());
+    g.send(PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn: QuarterTurn::new(1) });
+    let horse = g.client.vehicles()[0].entity;
+    g.frame();
+    let shown = |g: &Game| {
+        let [one] = g.drawing.table.moved[..] else { panic!("one horse: {:?}", g.drawing.table.moved) };
+        let [x, y, z] = g.client.vehicles()[0].feet.map(|mm| (mm / 1000.0) as f32);
+        assert!((one.at - Vec3::new(x, y, z)).length() < 0.01, "{one:?}");
+        assert_eq!((one.entity, one.model), (horse.0, model));
+        one
+    };
+    assert_eq!(shown(&g).data[2], 0.0);
+    let item = g.client.content().find_item("plank").unwrap();
+    g.send(PlayerCommand::Put { entity: horse, item, amount: 5 });
+    (0..30).for_each(|_| _ = g.frame());
+    let table = &g.drawing.table;
+    let load = |t: &Table| t.piles.iter().find(|p| p.item == u32::from(item.0)).map_or(0, |p| p.count);
+    // A horse has bags, and nothing lies on its back.
+    assert_eq!(load(table) > 0, model == 9);
+
+    g.send(PlayerCommand::Mount { entity: horse });
+    let (right, forward) = (Axis::new(0), Axis::new(127));
+    g.client.send(PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true });
+    let start = shown(&g).at;
+    let mut fastest = 0.0f32;
+    for _ in 0..180 {
+        g.frame();
+        let one = shown(&g);
+        fastest = fastest.max((one.at - one.before).length() * 60.0);
+    }
+    let (far, last) = ((shown(&g).at - start).length(), shown(&g));
+    assert!(far > 5.0 && fastest < 20.0 && last.data[1] > 0.0, "{far} m, at most {fastest} m/s: {last:?}");
+    assert!(g.drawing.missing().is_none());
 }
 
 /// What an engine sees doesn't depend on when it began to look.

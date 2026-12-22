@@ -2,7 +2,7 @@
 
     land = Land()                        after make_files.py
     land.cover(n, e, half)               what lies on the ground around a place, every 2 m
-    land.sprouts(n, e, facing, wide)     what grows there, by the game's own rules
+    land.sprouts(n, e)                   what grows there, by the game's own rules
 
 The rules are unreal/Source/FFWorld/Public/FFCover.h and FFGrowth.h, compiled here as they are.
 """
@@ -31,6 +31,13 @@ class RegionMap(ctypes.Structure):
 class Tile(ctypes.Structure):
     _fields_ = [("heights", ctypes.c_void_p), ("kinds", ctypes.c_void_p), ("levels", ctypes.c_void_p), ("dry", ctypes.c_float),
                 ("trees", ctypes.c_void_p), ("tree_count", ctypes.c_size_t), ("north", ctypes.c_double), ("east", ctypes.c_double), ("where", RegionMap), ("lodes", ctypes.c_void_p), ("lode_count", ctypes.c_size_t)]
+
+
+class Skin(ctypes.Structure):
+    _fields_ = [("colour", ctypes.c_float * 3), ("stain", ctypes.c_float), ("earth", ctypes.c_float), ("stones", ctypes.c_float), ("damp", ctypes.c_float), ("of", ctypes.c_int32)]
+
+
+LODE = np.dtype([("north", "<f4"), ("east", "<f4"), ("skin", f"V{ctypes.sizeof(Skin)}")])
 
 
 def library():
@@ -66,11 +73,12 @@ class Land:
         self.reach = [self.lib.ff_reach(k) for k in range(3)]
         self.square = [self.lib.ff_square(k) for k in range(3)]
         self.things = dict(self._things())
-        self.lib.ff_ore.restype = ctypes.POINTER(ctypes.c_float)
+        self.lib.ff_ore.restype = ctypes.POINTER(Skin)
+        assert self.lib.ff_lode() == LODE.itemsize
         self.lib.ff_ore.argtypes = [ctypes.c_char_p]
         self.lib.ff_lean.argtypes = [ctypes.c_float] * 3 + [ctypes.c_void_p]
-        # For each ore place: its number, north, east, percent, and colour and stain.
-        self.ores = [(k, n, e, pure, np.array(look[:4])) for k, (name, n, e, pure) in enumerate(about["ores"]) if (look := self.lib.ff_ore(name.encode()))]
+        # For each place with something to dig or gather: its number, north, east, percent, and its ground.
+        self.ores = [(k, n, e, pure, look[0]) for k, (name, n, e, pure) in enumerate(about["ores"]) if (look := self.lib.ff_ore(name.encode()))]
         self.known = {}
 
     def _things(self):
@@ -106,8 +114,8 @@ class Land:
             near = (a[:, 0] > north - 9) & (a[:, 0] < north + SIDE + 9) & (a[:, 1] > east - 9) & (a[:, 1] < east + SIDE + 9)
             trees.append(np.stack([a[near, 0] - north, a[near, 1] - east, np.full(near.sum(), dark)], 1))
         trees = np.ascontiguousarray(np.concatenate(trees).astype("f4"))
-        lodes = np.array([[n - north, e - east, *look] for _, n, e, _, look in self.ores
-                          if -13 < n - north < SIDE + 13 and -13 < e - east < SIDE + 13], "f4").reshape(-1, 6)
+        lodes = np.array([(n - north, e - east, bytes(skin)) for _, n, e, _, skin in self.ores
+                          if -13 < n - north < SIDE + 13 and -13 < e - east < SIDE + 13], LODE)
         address = lambda a: a.ctypes.data
         t = Tile(address(heights), address(kinds), address(levels), DRY + 1, address(trees), len(trees), north, east,
                  RegionMap(address(self.where), 512, self.corner, 16.0), address(lodes), len(lodes))
@@ -140,17 +148,17 @@ class Land:
     def ledges(self, n, e, reach):
         """The rocks at ore places near by: (north, east, up), (yaw, pitch, roll) in degrees, size, pick, colour."""
         room, lean = np.zeros(32, LEDGE), np.zeros(2, "f4")
-        for number, north, east, pure, look in self.ores:
-            if np.hypot(north - n, east - e) > reach:
+        for number, north, east, pure, skin in self.ores:
+            if skin.of >= 0 or np.hypot(north - n, east - e) > reach:
                 continue
             for one in room[:self.lib.ff_ledges(number, pure, room.ctypes.data_as(ctypes.c_void_p))]:
                 y, x = north + float(one["north"]), east + float(one["east"])
                 here, ahead, aside = (float(self.height(*at)) for at in ((y, x), (y + 1, x), (y, x + 1)))
                 self.lib.ff_lean(ahead - here, aside - here, float(one["yaw"]), lean.ctypes.data)
-                yield (y, x, here), (float(one["yaw"]), *np.degrees(lean)), float(one["size"]), int(one["pick"]), look[:3]
+                yield (y, x, here), (float(one["yaw"]), *np.degrees(lean)), float(one["size"]), int(one["pick"]), skin.colour[:]
 
-    def sprouts(self, n, e):
-        """Everything that grows around a place, with `at` in metres in the world, and its band."""
+    def sprouts(self, n, e, near=1.0):
+        """Everything that grows around a place, with `at` in metres in the world; `near` is ff.Land.Reach."""
         out, room = [], np.zeros(60000, SPROUT)
         for band, (side, reach) in enumerate(zip(self.square, self.reach)):
             every = int(SIDE // side)
@@ -162,5 +170,5 @@ class Land:
                     a = room[:many].copy()
                     a["at"] = a["at"] / 100 + [t.north, t.east, 0]
                     far = np.hypot(a["at"][:, 0] - n, a["at"][:, 1] - e)
-                    out.append(a[far < reach])
+                    out.append(a[far < reach * near])
         return np.concatenate(out)
