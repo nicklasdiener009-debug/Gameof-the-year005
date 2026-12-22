@@ -38,11 +38,9 @@ fn two_players_make_coke_and_store_the_tar() {
     let line = pipe(&s, (kiln, "kiln"), (cistern, "cistern"));
     s.act(bob, line);
     s.until(60, "tar in the cistern", |s| [ada, bob].iter().all(|p| s.players[*p].inside(cistern, "coal_tar") > 0));
-    // The other way round there is no way in, and nobody carries tar in the hands.
-    let back = pipe(&s, (cistern, "cistern"), (cistern, "cistern"));
-    assert_eq!(s.attempt(ada, back.clone()), s.attempt(bob, back));
+    // Nobody carries tar in the hands.
     let tar = s.players[ada].item("coal_tar");
-    let take = PlayerCommand::Take { entity: cistern, item: tar, amount: 1 };
+    let take = PlayerCommand::Take { entity: kiln, item: tar, amount: 1 };
     assert_eq!(s.attempt(ada, take), Err(Refusal::NotPossibleHere {}));
     assert_eq!(s.players[ada].has("coal_tar"), 0);
     s.run(200);

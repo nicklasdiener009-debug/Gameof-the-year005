@@ -338,7 +338,7 @@ fn many_thousands_of_pipes() {
     });
     let shaft = c.find_transport("shaft_1").unwrap();
     for i in 0..ROWS {
-        let e = 20 * i;
+        let e = 21 * i;
         for (n, name) in
             [(0, "water_intake"), (1, "cistern"), (2, "boiling_vat"), (3, "water_wheel"), (4, "water_wheel")]
         {

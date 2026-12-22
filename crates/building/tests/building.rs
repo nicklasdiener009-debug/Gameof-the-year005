@@ -239,6 +239,7 @@ fn belts_have_the_right_length_cost_and_ends() {
     assert_eq!(s.line("belt_1", into, out(2), &[]), wrong);
     assert_eq!(s.line("belt_1", out(0), into, &[]), wrong);
     assert_eq!(s.line("shaft_1", out(2), into, &[]), wrong);
+    assert_eq!(s.line("pipe_1", out(2), into, &[]), wrong);
     assert_eq!(s.line("belt_1", out(9), into, &[]), wrong);
     assert_eq!(s.line("belt_1", out(2), s.port(b, PortKind::Shaft, Flow::In), &[]), wrong);
     // Nonsense.
@@ -252,7 +253,7 @@ fn belts_have_the_right_length_cost_and_ends() {
             assert_eq!(s.line("belt_1", out(2), into, &[p]), Err(Refusal::NotPossibleHere {}));
         }
     }
-    for id in ["pipe_1", "cart", "splitter"] {
+    for id in ["cart", "splitter"] {
         assert_eq!(s.line(id, out(2), into, &[]), Err(Refusal::NotPossibleHere {}));
     }
     // Something in the way, and the land.
