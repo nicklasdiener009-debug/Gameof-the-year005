@@ -1,0 +1,6 @@
+team of 2, none: base robbed with 0 at home 82%, 1 at home 24%
+team of 2, bell: base robbed with 0 at home 36%, 1 at home 9%
+team of 3, none: base robbed with 0 at home 81%, 1 at home 29%, 2 at home 21%
+team of 3, bell: base robbed with 0 at home 37%, 1 at home 12%, 2 at home 11%
+team of 4, none: base robbed with 0 at home 81%, 1 at home 34%, 2 at home 26%
+team of 4, bell: base robbed with 0 at home 40%, 1 at home 15%, 2 at home 13%

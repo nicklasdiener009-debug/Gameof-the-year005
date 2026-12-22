@@ -1,3 +1,4 @@
+use crate::state::LONGEST_RAID;
 use ff_base::TICKS_PER_SECOND;
 use ff_content::Content;
 
@@ -22,6 +23,12 @@ pub struct Rules {
     pub leave_counts: u64,
     pub leave_bonus_pct: u64,
     pub leave_bonus_days: u64,
+    /// Of the bonus, with half of the team out there. All of it needs everybody.
+    pub half_out_pct: u64,
+    /// What somebody counts who went out but never touched the other base.
+    pub only_outside_pct: u64,
+    /// Blows against walls after which somebody has really attacked the base.
+    pub base_blows: u64,
     pub leave_bonus_tier: u64,
 
     pub cross_wait: u64,
@@ -52,6 +59,17 @@ pub struct Rules {
     pub upkeep_points: [(u64, u64); 8],
     pub part_points: [u64; 3],
     pub tools_per_site: u64,
+    /// An alarm that went off is quiet for this long.
+    pub alarm_again: u64,
+    /// How long it takes to beat a defence tool.
+    pub beat: u64,
+    pub smoke: u64,
+    pub bait: u64,
+    pub portcullis: u64,
+    pub homing: u64,
+    pub geese_mm: u64,
+    pub geese_soft_mm: u64,
+    pub mirror_mm: u64,
 }
 
 /// Longest time a number may stand for: ten years. With this and `MOST`, no sum can overflow.
@@ -100,6 +118,9 @@ impl Rules {
             leave_counts: time("leave_counts_seconds")?,
             leave_bonus_pct: pct("leave_bonus_pct")?,
             leave_bonus_days: get("leave_bonus_days")?,
+            half_out_pct: pct("half_out_bonus_pct")?.min(100),
+            only_outside_pct: pct("only_outside_pct")?.min(100),
+            base_blows: some("base_blows")?,
             leave_bonus_tier: get("leave_bonus_tier")?,
             cross_wait: time("cross_wait_seconds")?,
             no_cross_after_hit: time("no_cross_after_hit_seconds")?,
@@ -122,7 +143,19 @@ impl Rules {
             upkeep_points,
             part_points: list(|i| get(&format!("part_points_tier_{}", i + 2)))?,
             tools_per_site: get("tools_per_site")?,
+            alarm_again: time("alarm_again_seconds")?,
+            beat: time("beat_tool_seconds")?,
+            smoke: time("smoke_seconds")?,
+            bait: time("bait_seconds")?,
+            portcullis: time("portcullis_seconds")?,
+            homing: time("homing_seconds")?,
+            geese_mm: some("geese_metres")? * 1000,
+            geese_soft_mm: get("geese_soft_metres")? * 1000,
+            mirror_mm: some("mirror_metres")? * 1000,
         };
+        if rules.length > LONGEST_RAID {
+            return Err("raid_length_seconds".into());
+        }
         // A raid that opened as late as allowed can still count.
         if rules.present + rules.opens_within > rules.length {
             return Err("raid_present_seconds".into());
@@ -135,6 +168,21 @@ impl Rules {
         let active = u64::from(active.max(1));
         let least = self.agree_least.min(active);
         (active * self.agree_pct).div_ceil(100).max(least).min(active) as u8
+    }
+
+    /// The bonus of a team of `active`, of whom `out` went out and `attacked` of those really
+    /// attacked the base. Half the team brings most of it, so leaving a guard costs little.
+    pub fn bonus(&self, active: u8, out: u64, attacked: u64) -> u64 {
+        let active = u64::from(active.max(1));
+        let out = out.min(active);
+        let attacked = attacked.min(out);
+        let share = (attacked * 100 + (out - attacked) * self.only_outside_pct) / active;
+        let of_bonus = if share <= 50 {
+            self.half_out_pct * share / 50
+        } else {
+            self.half_out_pct + (100 - self.half_out_pct) * (share - 50) / 50
+        };
+        self.leave_bonus_pct * of_bonus / 100
     }
 
     /// Whether one more defence tool may stand at a site that has `standing` of them.
