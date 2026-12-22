@@ -902,14 +902,17 @@ impl FactoryView {
             let before: f32 = path[..=part].windows(2).map(|p| (p[1] - p[0]).length()).sum();
             let length = (path[part + 1] - path[part]).length();
             let (x, y, z) = frame((path[part + 1] - path[part]) / length.max(1e-6));
+            let turn = |i: usize| if (1..path.len() - 1).contains(&i) { turn_at(path, i) } else { 0.0 };
+            let (first, last) = (turn(part), turn(part + 1));
             let laid = detail <= self.looks.belt_pieces_to;
             let density = run.state.goods_per_metre;
             let (cycle, per_metre) = if laid { (run.slats, NEAR_CYCLES_PER_METRE) } else { (run.painted, density) };
             let pieces = if laid { length.round().max(1.0) } else { 1.0 };
             for i in 0..pieces as usize {
+                let cut = cut(if i == 0 { first } else { 0.0 }, if i + 1 == pieces as usize { last } else { 0.0 });
                 let start = length * i as f32 / pieces;
                 let phase = (cycle.phase - (before + start) * per_metre).rem_euclid(1.0);
-                let free = [phase, cycle.rate, belt.good as f32, density];
+                let free = [phase, cycle.rate, belt.good as f32 + cut, density];
                 out.extend(copy(x, y, z * (length / pieces), path[part] + z * start, free));
             }
         }
@@ -972,6 +975,30 @@ impl FactoryView {
         out
     }
 }
+
+/// By how many radians the path turns to its own side at this point, seen from above.
+fn turn_at(path: &[Vector3], i: usize) -> f32 {
+    let (a, b) = (path[i] - path[i - 1], path[i + 1] - path[i]);
+    (a.z * b.x - a.x * b.z).atan2(a.x * b.x + a.z * b.z)
+}
+
+/// Belt pieces in a bend are cut slanted at both ends, so that they meet without a gap. This is how
+/// much, in half turns up to CUT_MOST, as two numbers from 0 to 62 behind the point; 31 is straight.
+fn cut(first: f32, last: f32) -> f32 {
+    let number = |turn: f32| {
+        let half = turn / 2.0;
+        // Sharper than this is no bend but a corner.
+        if half.abs() > CUT_MOST {
+            31.0
+        } else {
+            (half / CUT_MOST * 31.0).round() + 31.0
+        }
+    };
+    (number(first) * 64.0 + number(last)) / 4096.0
+}
+
+/// Radians. The belt shader knows the same number.
+const CUT_MOST: f32 = 0.2;
 
 impl Drop for FactoryView {
     fn drop(&mut self) {
@@ -1047,7 +1074,21 @@ fn batch(shape: Shape, buffer: &[f32], bounds: Aabb, scenario: Rid, shadow: Shad
 
 #[cfg(test)]
 mod tests {
-    use super::chosen;
+    use super::{chosen, cut, turn_at};
+    use godot::builtin::Vector3;
+
+    #[test]
+    fn bends_are_cut_by_half_their_turn() {
+        let v = Vector3::new;
+        // A belt along z has its side along x.
+        let path = [Vector3::ZERO, v(0.0, 0.0, 1.0), v(0.2, 0.0, 2.0)];
+        assert!((turn_at(&path, 1) - 0.2_f32.atan2(1.0)).abs() < 1e-5);
+        assert_eq!(cut(0.0, 0.0), (31.0 * 64.0 + 31.0) / 4096.0);
+        assert_eq!(cut(0.4, -0.4), (62.0 * 64.0) / 4096.0);
+        assert_eq!(cut(1.5, 0.0), cut(0.0, 0.0));
+        // Survives beside the largest item number.
+        assert_eq!((511.0 + cut(0.1, 0.2)) - 511.0, cut(0.1, 0.2));
+    }
 
     #[test]
     fn shaders_come_in_two_kinds() {
