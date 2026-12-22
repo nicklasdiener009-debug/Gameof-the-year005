@@ -78,6 +78,10 @@ void AFFSky::BeginPlay()
 	const TSharedPtr<FJsonObject> K = Light->GetObjectField(TEXT("sky"));
 	SkyLight->SetIntensity(K->GetNumberField(TEXT("light")));
 	SkyLight->SetLightColor(Colour(K));
+	// Light that comes back from the land, also where the land isn't drawn.
+	const TArray<TSharedPtr<FJsonValue>>& B = K->GetArrayField(TEXT("below"));
+	SkyLight->bLowerHemisphereIsBlack = true;
+	SkyLight->SetLowerHemisphereColor(FLinearColor(B[0]->AsNumber(), B[1]->AsNumber(), B[2]->AsNumber()));
 	const float Seen = K->GetNumberField(TEXT("seen"));
 	Sky->SetSkyLuminanceFactor(FLinearColor(Seen, Seen, Seen));
 
