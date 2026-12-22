@@ -69,8 +69,11 @@ class Player:
         return self.w.ask(player=self.me, send=what, **body)["refused"]
 
     def do(self, what, **body):
-        if why := self.wish(what, **body):
-            raise Broken(f"{what} {body} was refused: {why}")
+        end = self.w.step + 300 * SECOND
+        while (why := self.wish(what, **body)) == "Blocked" and what == "Place" and self.w.step < end:
+            self.w.wait(10 * SECOND)        # another player may stand there; what was built twice stays in the way
+        if why:
+            raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
 
     def go(self, x, z, near=1500):
         begin = self.w.step
