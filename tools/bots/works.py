@@ -39,6 +39,8 @@ class Cell:
 
 
 class Works(Player):
+    raw, rows_z = RAW, ROWS
+
     # ---- what is needed ----
     def needs(self, delivery):
         """How often each recipe has to run for the delivery."""
@@ -46,12 +48,12 @@ class Works(Player):
 
         def add(item, n):
             made[item] += n
-            if item in RAW:
+            if item in self.raw:
                 return
             recipe = self.recipes[item]
             each = amounts(recipe["outputs"])[item]
             before = runs.get(recipe["id"], 0)
-            runs[recipe["id"]] = -(-made[item] // each)
+            runs[recipe["id"]] = max(before, -(-made[item] // each))
             for i, k in amounts(recipe["inputs"], runs[recipe["id"]] - before).items():
                 add(i, k)
 
@@ -64,10 +66,10 @@ class Works(Player):
         cells = []
         for name, n in runs.items():
             recipe = self.d["recipes"][name]
-            count = -(-n * recipe["duration_ms"] // int(hours * 3_600_000))
+            count = -(-n * recipe["duration_ms"] // int(hours * 36_000 * self.speed(recipe["machines"][0])))
             for k in range(count):
                 cells.append(Cell(recipe, n // count + (k < n % count)))
-        watts = lambda c: self.d["machines"][c.recipe["machines"][0]]["power_w"]
+        watts = lambda c: self.watts(c.recipe["machines"][0], self.speed(c.recipe["machines"][0]))
         groups = []
         for cell in sorted(cells, key=watts, reverse=True):
             group = next((g for g in groups if len(g) < SLOTS - 1 and sum(map(watts, g)) + watts(cell) <= LOAD * MILL_W), None)
@@ -79,7 +81,7 @@ class Works(Player):
     def rows(self, groups):
         """Which group goes where: a list of (side, row, first slot), a mill after every group."""
         strips = []                                     # slots beside each other that are flat enough for a mill
-        for z in sorted(ROWS, key=abs):
+        for z in sorted(self.rows_z, key=abs):
             for side in (1, -1):
                 flat = [k for k in range(SLOTS) if self.is_flat(self.first_slot(side) + k * PITCH, self.home[2] + z)]
                 strips += [[side, z, [k for _, k in run]] for _, run in groupby(enumerate(flat), lambda p: p[1] - p[0])]
@@ -117,6 +119,23 @@ class Works(Player):
         p = next(p for p in self.d["machines"][kind]["ports"] if p["id"] == name)["pos_cm"]
         return 10 * p[0], 10 * p[2]
 
+    def belts(self, kind, flow):
+        return [p["id"] for p in self.d["machines"][kind]["ports"] if p["kind"] == "belt" and p["flow"] == flow]
+
+    def begin(self, machine, cell):
+        self.do("SetRecipe", entity=machine[1], recipe=cell.recipe["id"])
+        if (speed := self.speed(machine[0])) < 100:
+            self.do("SetSpeed", entity=machine[1], speed=speed)
+
+    def speed(self, kind):
+        """In percent: as fast as one horse mill can turn it."""
+        return next(v for v in range(100, 0, -1) if self.watts(kind, v) <= MILL_W)
+
+    def watts(self, kind, speed):
+        m = self.d["machines"][kind]
+        (v0, p0), (v1, p1) = next((a, b) for a, b in zip([[0, 0], *m["speed_curve"]], m["speed_curve"]) if a[0] < speed <= b[0])
+        return m["power_w"] * (p0 + (p1 - p0) * (speed - v0) / (v1 - v0)) / 100
+
     def join_up(self, transport, a, out, b, into, **more):
         self.do("PlaceLine", transport=transport, **{"from": [a[1], self.port(a[0], out)]}, to=[b[1], self.port(b[0], into)], **more)
 
@@ -143,7 +162,7 @@ class Works(Player):
     def build_group(self, cells, side, row, slot):
         hz = self.home[2]
         kinds = [c.recipe["machines"][0] for c in cells]
-        chests = sum(len(c.fed) for c in cells) + sum(k.count("mill") + 1 for k in kinds) + 1
+        chests = sum(len(c.fed) for c in cells) + sum(len(self.belts(k, "out")) for k in kinds) + 1
         self.afford([*kinds, "horse_mill", *["chest"] * chests], {"plank": 4 * chests + 12 * len(cells), "peg": 6 * len(cells), "rope": 2 * chests})
         z = hz + row
         # The shaft of a horse mill comes out in the west, so it stands at the eastern end.
@@ -153,14 +172,13 @@ class Works(Player):
             x = first + k * PITCH
             self.to_aisle(x, z - 12 * M)
             machine = (kind, self.put_up(kind, x, z))
-            for item, port in zip(cell.fed, ("belt_in_1", "belt_in_2")):
+            for item, port in zip(cell.fed, self.belts(kind, "in")):
                 cell.chests[item] = self.chest_at(machine, x, z, port, True)
-            for port in ("belt_out_1", "belt_out_2")[:1 + (kind == "mill")]:
-                cell.outs.append(self.chest_at(machine, x, z, port, False))
+            cell.outs = [self.chest_at(machine, x, z, port, False) for port in self.belts(kind, "out")]
             # Within reach of the machine, in the gap beside it.
             self.go(x + PITCH // 2, z - 12 * M, 500)
             self.go(x + PITCH // 2, z - 5 * M, 500)
-            self.do("SetRecipe", entity=machine[1], recipe=cell.recipe["id"])
+            self.begin(machine, cell)
             self.go(x + PITCH // 2, z - 12 * M, 500)
             if last:
                 self.join_up("shaft_1", last, "drive_2", machine, "drive")
@@ -177,9 +195,9 @@ class Works(Player):
 
     def extractor(self, item, neighbour=None):
         """On its ore, with a chest behind it. A horse mill beside it, or a long shaft from the one before it in the east."""
-        kind = RAW[item]
+        kind = self.raw[item]
         self.afford([kind, "chest"] if neighbour else [kind, "horse_mill", "chest", "chest"], {"plank": 60, "peg": 30, "rope": 6})
-        x, _, z = next(d["pos"] for d in self.near(item))
+        x, _, z = next(d["pos"] for d in self.near(item) if self.is_free(d["pos"]))
         half = self.d["machines"][kind]["size_cm"][0] * 5
         x -= min(4 * M, half - 1500)                    # the ore has to stay under it
         stand = (x + 7500, z - 11 * M)
@@ -200,13 +218,24 @@ class Works(Player):
         return machine, x
 
     def near(self, item):
-        return sorted((d for d in self.deposits if d["item"] == item), key=lambda d: abs(d["pos"][0] - self.home[0]))
+        here = [d for d in self.deposits if d["item"] == item and abs(d["pos"][0] - self.home[0]) < 125 * M]  # our own site
+        return sorted(here, key=lambda d: (abs(d["pos"][2] - self.home[2]), abs(d["pos"][0] - self.home[0])))
+
+    def is_free(self, place):
+        """No shaft from one extractor to the next goes over it, and nothing stands there."""
+        things, (x, _, z) = self.look()["things"], place
+        for t in things.values():
+            ends = [t["pos"]] if "pos" in t else [things[str(e)]["pos"] for e, _ in (t["from"], t["to"])]
+            (x0, x1), (z0, z1) = (sorted((ends[0][i], ends[-1][i])) for i in (0, 2))
+            if x0 - 6 * M < x < x1 + 6 * M and z0 - 6 * M < z < z1 + 6 * M:
+                return False
+        return True
 
     def extractors(self):
         """From east to west, north and south of the start: only the first of each row has a horse mill."""
         for north in (True, False):
             last = None
-            here = [i for i in RAW if (self.near(i)[0]["pos"][2] > self.home[2]) == north]
+            here = [i for i in self.raw if (self.near(i)[0]["pos"][2] > self.home[2]) == north]
             for item in sorted(here, key=lambda i: -self.near(i)[0]["pos"][0]):
                 last = self.extractor(item, last)
 
