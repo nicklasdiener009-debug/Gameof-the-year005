@@ -2,6 +2,7 @@
 
 use crate::{Condition, Lesson, Screens};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 impl Screens {
     /// The newest unlock that comes with tasks. None once the last lesson is over.
@@ -15,7 +16,7 @@ impl Screens {
     }
 
     /// How much of a condition there is and how much it takes, and what to draw for it.
-    fn measure(&self, c: &Condition) -> (u32, u32, String) {
+    pub(crate) fn measure(&self, c: &Condition) -> (u32, u32, String) {
         let deeds = &self.game.deeds;
         let pair = |a: &String, b: &String| (a.clone(), b.clone());
         match c {
@@ -63,6 +64,22 @@ impl Screens {
         self.game.deeds.ticked.extend(done);
     }
 
+    /// The machines the lesson of now asks for. Empty once the last lesson is over.
+    pub fn lesson_machines(&self) -> BTreeSet<String> {
+        let tasks = self.lesson_now().into_iter().flat_map(|(_, l)| &l.tasks);
+        let mut all = BTreeSet::new();
+        for c in tasks.flat_map(|t| &t.done_when) {
+            match c {
+                Condition::Build { machine, .. } | Condition::Run { machine, .. } | Condition::Feed { machine, .. } => {
+                    all.insert(machine.clone());
+                }
+                Condition::Join { from, to } => all.extend(to.iter().chain([from]).cloned()),
+                Condition::Hold { .. } | Condition::Make { .. } | Condition::ByHand { .. } => {}
+            }
+        }
+        all
+    }
+
     pub(crate) fn lesson(&self) -> Value {
         let Some((n, lesson)) = self.lesson_now() else {
             return json!({"unlock": "", "stage": self.game.stage});
@@ -81,12 +98,25 @@ impl Screens {
                 json!({"done": done, "parts": parts})
             })
             .collect();
+        let open = (0..lesson.tasks.len()).find(|t| !self.is_done(lesson, *t));
+        let mut hint = open.map_or(Value::Null, |t| {
+            let unmet = |c: &&Condition| {
+                let (have, need, _) = self.measure(c);
+                have < need
+            };
+            let mut hint = lesson.tasks[t].done_when.iter().find(unmet).map_or(Value::Null, |c| self.hint(c));
+            hint["task"] = json!(t);
+            hint
+        });
         let next = self.all.lessons.get(n + 1).and_then(|l| self.all.unlocks.get(&l.unlock)).map(|u| {
             let (cost, can_pay) = self.price(&u.cost);
+            if open.is_none() {
+                hint = self.towards(&u.cost);
+            }
             json!({"unlock": u.id, "cost": cost, "can_pay": can_pay})
         });
         json!({"unlock": lesson.unlock, "stage": self.game.stage, "order": n + 1, "of": self.all.lessons.len(),
-            "tasks": tasks, "done": tasks.iter().all(|t| t["done"] == true), "next": next})
+            "tasks": tasks, "done": tasks.iter().all(|t| t["done"] == true), "next": next, "hint": hint})
     }
 
     /// The pages of the notebook the team has found, in the order of the path.

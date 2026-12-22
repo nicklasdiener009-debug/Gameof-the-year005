@@ -59,6 +59,10 @@ impl Path {
         self.points[0]
     }
 
+    pub fn end(&self) -> Vec3 {
+        self.points[self.points.len() - 1]
+    }
+
     /// Place and way at some distance from the start.
     pub fn at(&self, far: f32) -> (Vec3, Vec3) {
         let i = self.far.partition_point(|&f| f < far).clamp(1, self.points.len() - 1);

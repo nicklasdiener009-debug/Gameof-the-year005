@@ -117,3 +117,23 @@ fn every_screen_draws_with_the_running_game() {
         assert!(shapes > 0 && menus.is_open(), "{name}");
     }
 }
+
+/// The hint of the lesson follows what the player does in the running game.
+#[test]
+fn the_lesson_says_what_to_do_next() {
+    let mut g = Game::new();
+    let hint = |g: &mut Game| g.ask(json!({"ask": "lesson"}))["hint"].clone();
+    // Offline everything is unlocked, so it is the last lesson: a joiner's bench makes cogs.
+    assert_eq!(hint(&mut g), json!({"say": "hint.build", "machine": "joiner_bench", "task": 0}));
+    let bench = g.put_up("joiner_bench", 6000);
+    let choose = json!({"say": "hint.choose", "machine": "joiner_bench", "recipe": "cog_wheel", "task": 0});
+    assert_eq!(hint(&mut g), choose);
+    let set = json!({"do": "set_recipe", "entity": bench.0, "recipe": "cog_wheel"});
+    assert_eq!(g.send(set), json!({"ok": true}));
+    g.client.update(20_000);
+    let feed = json!({"say": "hint.feed", "machine": "joiner_bench", "item": "plank", "task": 0});
+    assert_eq!(hint(&mut g), feed);
+    assert_eq!(g.send(json!({"do": "set_switch", "entity": bench.0, "on": false})), json!({"ok": true}));
+    g.client.update(20_000);
+    assert_eq!(hint(&mut g)["say"], "hint.off");
+}

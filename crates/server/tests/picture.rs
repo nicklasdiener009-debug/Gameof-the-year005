@@ -173,6 +173,8 @@ fn an_engine_in_c_plays_here() {
         .unwrap();
     assert!(done.success());
     let mut child = std::process::Command::new(program)
+        // Cargo's own search path would find the library of an earlier `cargo build` first.
+        .env_remove("LD_LIBRARY_PATH")
         .args([s.server().invitation().as_str(), "Ada", "the token of Ada, long enough"])
         .spawn()
         .unwrap();

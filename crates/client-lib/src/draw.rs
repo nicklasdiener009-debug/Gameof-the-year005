@@ -5,7 +5,7 @@ use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
 use ff_content::{Content, Flow, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use ff_drawing::{read, wrapped, Cycle, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Goods are drawn within this many metres of the player, every tick.
 const GOODS_WITHIN: f64 = 80.0;
@@ -27,10 +27,21 @@ pub struct Drawing {
     known: BTreeMap<EntityId, Known>,
     /// The blocks in each square of land, for the legs of belts.
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    /// `None` after a shaft was built or taken away.
+    drives: Option<Drives>,
     tick: Option<u64>,
     /// Never goes back, or every movement would jump.
     now: f64,
     pub table: Table,
+}
+
+/// What hangs together on drive shafts.
+#[derive(Default)]
+struct Drives {
+    /// The number of the drive that a machine or gearbox belongs to.
+    of: BTreeMap<EntityId, usize>,
+    /// The shafts of each drive, and whether the power comes from their end.
+    shafts: Vec<Vec<(EntityId, bool)>>,
 }
 
 struct Known {
@@ -49,6 +60,7 @@ impl Drawing {
             told: 0,
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
+            drives: None,
             tick: None,
             now: 0.0,
             table: Table::default(),
@@ -106,6 +118,10 @@ impl Drawing {
 
     fn take_away(&mut self, entity: EntityId) {
         let Some(known) = self.known.remove(&entity) else { return };
+        let on = |d: &Drives| d.of.contains_key(&entity) || d.shafts.iter().flatten().any(|s| s.0 == entity);
+        if self.drives.as_ref().is_some_and(on) {
+            self.drives = None;
+        }
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -150,8 +166,13 @@ impl Drawing {
                 }
                 Shape::Line { kind, points, .. } => {
                     let points: Vec<Vec3> = points.iter().map(metres).collect();
-                    self.scene.build_line(entity.0, model, &points, belt_speed(content, *kind));
-                    self.scene.line_state(entity.0, true);
+                    if is_shaft(content, *kind) {
+                        self.drives = None;
+                        self.scene.build_shaft(entity.0, model, &points);
+                    } else {
+                        self.scene.build_line(entity.0, model, &points, belt_speed(content, *kind));
+                        self.scene.line_state(entity.0, true);
+                    }
                     self.stand(client, entity, *kind);
                 }
             }
@@ -166,10 +187,15 @@ impl Drawing {
     }
 
     fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {
-        let belt = client.content().transport(kind).is_some_and(|t| t.kind == TransportKind::Belt);
-        let Some(leg) = self.scene.model("belt_leg").filter(|_| belt) else { return };
+        // Which stand, and for what height it is made.
+        let (name, made) = match client.content().transport(kind).map(|t| t.kind) {
+            Some(TransportKind::Belt) => ("belt_leg", 1.0),
+            Some(TransportKind::Shaft) => ("shaft_leg", 1.5),
+            _ => return,
+        };
+        let Some(leg) = self.scene.model(name) else { return };
         let Self { scene, blocks, known, .. } = self;
-        scene.stand_line(line.0, leg, |at| {
+        scene.stand_line(line.0, leg, made, |at| {
             let [x, y, z] = [at.x, at.y, at.z].map(|m| (m * 1000.0) as i32);
             let mut ground = client.land().height(x, z);
             for block in blocks.get(&square(x, z)).into_iter().flatten() {
@@ -193,7 +219,9 @@ impl Drawing {
     fn look(&mut self, client: &Client, tick: u64, first: bool) {
         let middle = client.me().feet;
         if first || tick.is_multiple_of(STATES_EVERY) {
-            self.states(client.content(), &client.near(middle, STATES_WITHIN * 1000.0));
+            let near = client.near(middle, STATES_WITHIN * 1000.0);
+            self.states(client.content(), &near);
+            self.shafts(client.content(), &near);
         }
         let near = client.near(middle, GOODS_WITHIN * 1000.0);
         self.states(client.content(), &near);
@@ -225,6 +253,69 @@ impl Drawing {
             // An empty belt runs, a full one that isn't emptied stops.
             self.scene.line_state(b.entity, on.is_empty() || on.iter().any(|g| g.along_next > g.along));
         }
+    }
+
+    /// A shaft turns while an engine on it runs, or while a machine works that needs one.
+    fn shafts(&mut self, content: &Content, near: &Near) {
+        if self.drives.is_none() {
+            self.drives = Some(self.find_drives(content));
+        }
+        let Some(drives) = self.drives.as_ref().filter(|_| near.waiting == 0) else { return };
+        // Of a drive without any machine nearby nothing is known, so it goes on as it is.
+        let mut turns: BTreeMap<usize, bool> = BTreeMap::new();
+        for m in &near.machines {
+            let Some(&drive) = drives.of.get(&EntityId(m.entity)) else { continue };
+            let kind = self.machine(m.entity).and_then(|id| content.machine(id));
+            if kind.is_some_and(|k| k.power_w > 0 || k.kind == MachineKind::Generator) {
+                *turns.entry(drive).or_default() |= m.state == MachineState::Runs as u32;
+            }
+        }
+        for (drive, turns) in turns {
+            for &(shaft, back) in &drives.shafts[drive] {
+                let speed = if back { -SHAFT } else { SHAFT };
+                self.scene.shaft_turns(shaft.0, if turns { speed } else { 0.0 });
+            }
+        }
+    }
+
+    /// Follows the shafts from the engines on.
+    fn find_drives(&self, content: &Content) -> Drives {
+        let mut at: BTreeMap<EntityId, Vec<(EntityId, EntityId, bool)>> = BTreeMap::new();
+        for (&shaft, known) in &self.known {
+            if let Shape::Line { kind, from, to, .. } = &known.shape {
+                if is_shaft(content, *kind) {
+                    at.entry(from.entity).or_default().push((shaft, to.entity, false));
+                    at.entry(to.entity).or_default().push((shaft, from.entity, true));
+                }
+            }
+        }
+        let is_engine = |e: &EntityId| {
+            let kind = self.machine(e.0).and_then(|id| content.machine(id)).map(|m| m.kind);
+            kind == Some(MachineKind::Generator)
+        };
+        let (engines, others): (Vec<_>, Vec<_>) = at.keys().copied().partition(is_engine);
+        let (mut out, mut seen) = (Drives::default(), BTreeSet::new());
+        for first in engines.into_iter().chain(others) {
+            let drive = out.shafts.len();
+            if out.of.contains_key(&first) {
+                continue;
+            }
+            out.of.insert(first, drive);
+            out.shafts.push(vec![]);
+            let mut open = VecDeque::from([first]);
+            while let Some(here) = open.pop_front() {
+                for &(shaft, next, back) in &at[&here] {
+                    if seen.insert(shaft) {
+                        out.shafts[drive].push((shaft, back));
+                    }
+                    out.of.entry(next).or_insert_with(|| {
+                        open.push_back(next);
+                        drive
+                    });
+                }
+            }
+        }
+        out
     }
 
     fn machine(&self, entity: u32) -> Option<MachineId> {
@@ -290,6 +381,10 @@ fn square(x: i32, z: i32) -> (i32, i32) {
 fn metres(p: &Pos) -> Vec3 {
     let m = |mm: i32| (f64::from(mm) / 1000.0) as f32;
     Vec3::new(m(p.x), m(p.y), m(p.z))
+}
+
+fn is_shaft(content: &Content, kind: TransportId) -> bool {
+    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Shaft)
 }
 
 /// Metres per second.

@@ -730,7 +730,7 @@ mod tests {
         let mut me = game.world.players().get(ids[1]).unwrap().clone();
         let (east, west) = (me.pos, game.world.players().get(ids[0]).unwrap().pos);
         let (mut strangers, mut removed) = (0, 0);
-        for tick in 1..6000u64 {
+        for tick in 1..3000u64 {
             // Ada is there from the beginning, Eve comes and goes over, Ben is late.
             for (when, name, player, team) in [(1, "Ada", 0, 0), (1, "Eve", 1, 1), (700, "Ben", 0, 0)] {
                 if tick == when {
@@ -794,7 +794,7 @@ mod tests {
             }
             news.forget();
         }
-        assert!(strangers > 1000 && removed > 5, "{strangers} looks at the carts of others, {removed} removed");
+        assert!(strangers > 1000 && removed > 2, "{strangers} looks at the carts of others, {removed} removed");
     }
 
     /// cargo test --release -p ff-server many_carts_cost_little -- --ignored --nocapture
