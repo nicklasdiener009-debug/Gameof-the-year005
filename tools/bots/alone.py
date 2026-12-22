@@ -33,7 +33,7 @@ class Alone:
         self.process.stdin.write(json.dumps(what) + "\n")
         self.process.stdin.flush()
         back = json.loads(self.process.stdout.readline() or '{"wrong": "the program ended"}')
-        if "wrong" in back:
+        if isinstance(back, dict) and "wrong" in back:
             raise Broken(f"{what}: {back['wrong']}")
         return back
 

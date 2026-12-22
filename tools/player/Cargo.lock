@@ -289,6 +289,7 @@ dependencies = [
  "ff-base",
  "ff-client-core",
  "ff-content",
+ "ff-factory",
  "ff-progress",
  "ff-terrain",
  "ff-world",

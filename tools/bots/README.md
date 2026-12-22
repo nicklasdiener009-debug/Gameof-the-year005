@@ -18,6 +18,8 @@ Needs only Python, and pytest for the tests.
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
 | `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
 | `alone.py` | One player with a workshop in the real world of the server, without the server (`ff-alone` in `tools/player`): 53 hours of play in a quarter of a minute. |
+| `works.py` | The player of `alone.py` builds a real factory for the first great delivery: extractors on the ore, long shafts, rows of machines between chests. |
+| `gaps.py` | Which goods the real rules can't make yet, for each stage. It asks the factory itself. |
 | `together.py` | Two players build one factory on the real server, drop out and come back while the server loses its power. |
 | `many.py` | 25 players on the real server over bad lines, who drop out all the time, and a count of every floor they laid. |
 | `record.py` | Records a game as its list of commands, and plays it again to the same end. |
@@ -61,6 +63,8 @@ It found that on a bad line a wish can overtake the last steps: whoever stops an
 
 - By the real rules (2026-12-22, `alone.py --stage`), one player who automates nothing has all unlocks of stage 1 after 10.4 hours of game time and the full great delivery after 53.3. Seven of the unlocks are paid within 47 minutes with what hands make. Of the 53 hours, 31 are spent at a machine that is loaded and emptied by hand, 11 gathering, 6 walking and 5 making things by hand. No item was lost or came from nowhere. The land is the small test map, where every ore is within 220 m of the start.
 - `alone.py --line`: as soon as belts are unlocked, the same player builds a line from trees to planks in a chest, two belts and two shafts, turned by one horse mill. It stands after 34 minutes of game time and makes 45 planks a minute, exactly what the recipe promises.
+- `works.py`: with a factory the same player ends stage 1 after 25.2 hours instead of 53.3: 10.4 for the unlocks by hand, 5 for building 7 extractors and 25 machines, 10 for running them. Fuel decides, not machines. A horse mill burns 10 barley a minute whether one bench works or twenty, and a farmstead grows 60. With a mill for every two machines the factory starved. With one mill for a row, loaded with up to 2.5 times what it can turn, it ran. The player still carries all goods between the machines, so this isn't the end of what a good player can do.
+- `gaps.py`, on this state of the simulation: 38 of 38 goods of stage 1 can be made, 4 of 64 of stage 2, 3 of 237 after that. Every refused recipe has a liquid in it; the factory knows no pipes yet. Water wheels and windmills can't be placed either, and engines that need water don't run.
 
 ## Limits
 

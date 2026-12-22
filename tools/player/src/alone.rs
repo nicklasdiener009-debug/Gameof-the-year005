@@ -10,20 +10,23 @@
 //!     "arrived": N   "bag": [N, item, amount]   "inside": [entity, item, amount]
 //! {"player": N, "look": true}   where it stands, what it has, what stands there, what happened
 //! {"player": N, "wants": UNLOCK}   what that unlock still costs; null asks for the stage
+//! {"ground": [[x, z], ...]}   how high the land is there
+//! {"possible": true}   what the factory rules can do today: recipes in some machine, and what can be dug or grown
 //! {"check": true}   items that came from nowhere or were lost; has to be empty
 //!
 //! All lengths are millimetres. 60 steps are a second.
 
-use ff_api::{Audience, Command, EntityId, PlayerId, ServerCommand, TeamId};
+use ff_api::{Audience, Command, Deposit, EntityId, Ground, PlayerId, ServerCommand, SiteChange, SiteId, TeamId};
 use ff_client_core::Shape;
-use ff_content::Content;
+use ff_content::{Content, MachineId, RecipeId};
+use ff_factory::Factory;
 use ff_player::legs::Legs;
 use ff_player::words;
 use ff_progress::Goal;
 use ff_terrain::Map;
 use ff_world::World;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::Arc;
@@ -161,6 +164,14 @@ impl Alone {
             so = so || !ask["until"].is_null() && self.so(&ask["until"])?;
             return Ok(json!({ "waited": self.world.step() - from, "so": so }));
         }
+        if let Some(places) = ask["ground"].as_array() {
+            let at = |p: &Value, i: usize| p[i].as_i64().and_then(|n| i32::try_from(n).ok()).ok_or("a place is [x, z]");
+            let height = |p| Ok(self.world.map().height(at(p, 0)?, at(p, 1)?));
+            return places.iter().map(height).collect::<Result<Vec<i32>, String>>().map(|all| json!(all));
+        }
+        if ask["possible"] == true {
+            return Ok(possible(self.world.content()));
+        }
         if ask["check"] == true {
             let wrong = self.world.imbalance();
             let c = self.world.content();
@@ -199,6 +210,33 @@ impl Alone {
         }
         Err("nothing I know".into())
     }
+}
+
+/// Asks the factory itself, so this list can't fall behind it. The world adds rules of its own
+/// about where something stands; those are not in here.
+fn possible(c: &Content) -> Value {
+    let (site, entity) = (SiteId(0), EntityId(1));
+    let (mut recipes, mut resources) = (BTreeSet::new(), BTreeSet::new());
+    for (kind, machine) in (0u16..).map(MachineId).zip(&c.machines) {
+        for resource in machine.extracts.iter().filter_map(|r| c.resource(*r)) {
+            let deposit = Some(Deposit { item: resource.item, purity_pct: 100 });
+            let add = SiteChange::AddMachine { entity, kind, deposit };
+            if Factory::new(c, 1).check(c, site, &add).is_ok() {
+                resources.insert(&resource.id);
+            }
+        }
+        let mut factory = Factory::new(c, 1);
+        if factory.change(c, site, &SiteChange::AddMachine { entity, kind, deposit: None }).is_err() {
+            continue;
+        }
+        for (id, recipe) in (0u16..).map(RecipeId).zip(&c.recipes) {
+            let set = SiteChange::SetRecipe { entity, recipe: Some(id) };
+            if recipe.machines.contains(&kind) && factory.check(c, site, &set).is_ok() {
+                recipes.insert(&recipe.id);
+            }
+        }
+    }
+    json!({ "recipes": recipes, "resources": resources })
 }
 
 fn main() {

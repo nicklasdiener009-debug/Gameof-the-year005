@@ -4,10 +4,12 @@ from collections import Counter
 from types import SimpleNamespace
 
 import alone
+import gaps
 import many
 import pytest
 import real
 import together
+import works
 
 
 def test_two_players_build_a_line_drop_out_and_come_back(tmp_path):
@@ -35,6 +37,31 @@ def test_a_line_makes_what_its_recipe_promises():
     """Forester, belt, bench, belt, chest, all turned by one horse mill, paid and built by a player."""
     real, promised = alone.line()
     assert abs(real - promised) <= 0.02 * promised
+
+
+def test_the_rules_can_make_everything_of_the_first_stage():
+    """Content that the simulation can't play yet has to show up here, not in a game."""
+    report = gaps.ask()
+    first = report["settlement"]
+    assert not any(first[what] for what in ("missing", "refused with a liquid", "refused for another reason", "closed unlocks", "undeliverable"))
+    print({stage: f"{r['goods'] - len(r['missing'])} of {r['goods']}" for stage, r in report.items()})
+
+
+def test_a_refused_recipe_closes_what_depends_on_it():
+    data = gaps.tables(gaps.ROOT / "content/data")
+    everything = {"recipes": set(data["recipes"]), "resources": set(data["resources"])}
+    whole = gaps.gaps(data, everything)
+    assert not any(r["missing"] or r["closed unlocks"] or r["undeliverable"] for r in whole.values())
+    first = gaps.gaps(data, {**everything, "recipes": everything["recipes"] - {"quicklime"}})["settlement"]
+    assert {"quicklime", "mortar", "brick_panel", "foundation_course"} <= set(first["missing"])
+    assert "great_foundations" in first["closed unlocks"] and "foundation_course" in first["undeliverable"]
+
+
+@pytest.mark.slow
+def test_a_factory_beats_the_workshop():
+    """Extractors, long shafts, rows of machines: the whole delivery in half the time of a player without lines."""
+    hours, _ = works.play()
+    assert hours < 30
 
 
 @pytest.mark.slow

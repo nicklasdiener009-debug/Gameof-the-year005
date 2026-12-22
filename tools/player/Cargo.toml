@@ -24,6 +24,7 @@ ff-api = { path = "../../crates/api" }
 ff-base = { path = "../../crates/base" }
 ff-client-core = { path = "../../crates/client-core" }
 ff-content = { path = "../../crates/content" }
+ff-factory = { path = "../../crates/factory" }
 ff-progress = { path = "../../crates/progress" }
 ff-terrain = { path = "../../crates/terrain" }
 ff-world = { path = "../../crates/world" }
