@@ -158,10 +158,12 @@ impl Drawing {
             match shape {
                 Shape::Block { kind, pos, turn } => {
                     let (at, turn) = (metres(pos), f32::from(*turn) * std::f32::consts::FRAC_PI_2);
-                    if matches!(kind, BuildKind::Structure { .. }) {
-                        self.scene.build_structure(entity.0, model, at, turn);
-                    } else {
-                        self.scene.build_machine(entity.0, Machine { model, at, turn, speed: SHAFT });
+                    match kind {
+                        BuildKind::Structure { .. } => self.scene.build_structure(entity.0, model, at, turn),
+                        BuildKind::Junction { id } if !is_gearbox(content, *id) => {
+                            self.scene.build_junction(entity.0, model, at, turn)
+                        }
+                        _ => self.scene.build_machine(entity.0, Machine { model, at, turn, speed: SHAFT }),
                     }
                 }
                 Shape::Line { kind, points, .. } => {
@@ -381,6 +383,10 @@ fn square(x: i32, z: i32) -> (i32, i32) {
 fn metres(p: &Pos) -> Vec3 {
     let m = |mm: i32| (f64::from(mm) / 1000.0) as f32;
     Vec3::new(m(p.x), m(p.y), m(p.z))
+}
+
+fn is_gearbox(content: &Content, kind: TransportId) -> bool {
+    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Gearbox)
 }
 
 fn is_shaft(content: &Content, kind: TransportId) -> bool {

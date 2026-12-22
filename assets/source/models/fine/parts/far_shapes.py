@@ -180,3 +180,66 @@ class SHAFT_LEG:
         d.bar([(-.15, 0, 1.43), (.15, 0, 1.43)], .15, .11, (0, 0, 1), 3, reach=.04)
 
     LEVELS = {1: (one, 200, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+def _corner(s):
+    """Both hands of the sharp corner, see belt_corner.py. Far away the rollers stand still."""
+    from parts import belt_corner as c
+    fan = c.Fan(s)
+    line = lambda r, z, steps, a=0, b=1: fan.arc(r, z, a, b, steps)
+
+    def strip(d, near_, far_, **more):
+        """A bent face between two lines that run the way of the goods; seen from above when the first lies inside."""
+        d.skin([[p, q][::s] for p, q in zip(near_, far_)], closed=False, reach=.03, deep=.08, **more)
+
+    def cheek(d, steps, faces):
+        lo, hi = AXLE - TALL, AXLE + TALL
+        if "o" in faces:
+            strip(d, line(c.OUTER, hi, steps), line(c.OUTER, lo, steps))
+        if "t" in faces:
+            strip(d, line(c.OUTER - (OUT - IN), hi, steps), line(c.OUTER, hi, steps))
+        if "i" in faces:
+            strip(d, line(c.OUTER - (OUT - IN), lo, steps), line(c.OUTER - (OUT - IN), hi, steps))
+
+    def hub(d, sides, r=.10):
+        x, y = c.MIDDLE * s, -c.MIDDLE
+        d.bar([(x, y, AXLE - TALL - .02), (x, y, AXLE + TALL + .022)], 2 * r, 2 * r, (1, 0, 0), sides, ends=True, reach=.03)
+
+    class Corner:
+        SIZE, GRID, MARKS, POINTS, INSIDE, OWN = 512, .3, {}, {}, {}, {}
+        near = staticmethod(lambda area, node, low, high, size: None if size < 2e-6 else .0025 if node else .0033)
+
+        def one(d):
+            cheek(d, 8, "oti")
+            inner, outer = [], []
+            for i in range(c.COUNT):                # each roller as a roof: two slopes, the valley between them baked
+                for q, low in ((i, 1), (i + .5, 0)):
+                    inner.append(fan.spot(c.FROM, q / c.COUNT, TOP - .008 * low))
+                    outer.append(fan.spot(c.TO, q / c.COUNT, TOP - .030 * low))
+            inner.append(fan.spot(c.FROM, 1, TOP - .008))
+            outer.append(fan.spot(c.TO, 1, TOP - .030))
+            strip(d, inner, outer)
+            strip(d, line(c.TO, TOP - .075, 4), line(c.FROM, TOP - .02, 4))
+            hub(d, 8)
+            d.bar(line(c.OUTER - .0045, RAIL, 6), .024, .012, (0, 0, 1), 4, reach=.015)
+            for q in (1 / 6, .5, 5 / 6):
+                a, b = fan.spot(c.OUTER + .004, q, AXLE - .062), fan.spot(c.OUTER + .004, q, RAIL - .012)
+                d.bar([a, b], .010, .028, tuple(fan.out(q)), 4, reach=.02)
+
+        def two(d):
+            cheek(d, 3, "oi")
+            strip(d, line(c.FROM, TOP, 3), line(c.OUTER, TOP, 3))
+            strip(d, line(c.OUTER, TOP - .075, 1), line(c.FROM, TOP - .02, 1))
+            hub(d, 4)
+            d.bar(line(c.OUTER - .0045, RAIL, 3), .024, .012, (0, 0, 1), 2, reach=.015)
+
+        def three(d):
+            cheek(d, 2, "o")
+            strip(d, line(c.INNER, TOP, 2), line(c.OUTER, TOP, 2))
+            strip(d, line(c.OUTER, AXLE, 1), line(c.INNER, AXLE, 1))
+
+        LEVELS = {1: (one, 0, 1, 0), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+    return Corner
+
+
+BELT_CORNER_RIGHT, BELT_CORNER_LEFT = _corner(1), _corner(-1)

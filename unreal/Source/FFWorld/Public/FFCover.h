@@ -17,7 +17,7 @@ namespace FFCover
 	constexpr int Points = 65, Waters = 17;
 	/// Metres between two points of the ground, and of the water.
 	constexpr float Cell = 2.f, WaterCell = 8.f;
-	/// Heights come with one more row on every side, and so do the levels of the water.
+	/// Heights and kinds come with one more row on every side, and so do the levels of the water.
 	constexpr int Wide = Points + 2, WideWaters = Waters + 2;
 	/// Metres from which trees of the neighbours still drop their leaves on this tile.
 	constexpr float Shed = 9.f;
@@ -59,7 +59,7 @@ namespace FFCover
 	{
 		/// Wide * Wide metres, rows from south to north.
 		const float* Heights;
-		/// Points * Points.
+		/// Wide * Wide, like the heights.
 		const uint8_t* Kinds;
 		/// WideWaters * WideWaters metres; what lies below Dry is no water.
 		const float* Levels;
@@ -152,7 +152,7 @@ namespace FFCover
 			{{.25f, .18f, .05f, 0, 0, 0}, {1.12f, .92f, .74f}},
 			{{0, .12f, .22f, 0, .62f, 0}, {1, 1, 1}},
 			{{0, .72f, .12f, 0, 0, 0}, {1.75f, 1.55f, 1.20f}},
-			{{0, .88f, .14f, 0, 0, 0}, {.98f, .92f, .86f}},
+			{{0, .88f, .14f, 0, 0, 0}, {1.50f, 1.20f, .88f}},
 			{{0, .25f, .70f, .3f, 0, 0}, {.92f, .94f, .88f}},
 			{{.10f, .90f, 0, .72f, 0, 0}, {1.02f, .98f, .80f}},
 			{{0, 0, 0, 0, 0, 0}, {1.05f, 1.06f, .92f}},
@@ -196,16 +196,27 @@ namespace FFCover
 				const float Steep = std::sqrt(Dn * Dn + De * De);
 				const float Broad = Noise(North, East, 34, 21), Small = Noise(North, East, 9, 22), Tiny = Noise(North, East, 3.6f, 23);
 				const float Patchy = Broad * .3f + Small * .4f + Tiny * .3f;
-				const uint8_t Own = T.Kinds[R * Points + C] < Kinds ? T.Kinds[R * Points + C] : uint8_t(Grass);
-				Soil From = SoilOf(Own);
-				// Moss on the humps of a marsh, wet peat between them.
-				float Hollow = 1;
-				if (Own == Marsh)
+				// One kind of ground runs into the next: the points around count too, or every border is a hard line.
+				float Own[Kinds] = {};
+				Soil From{};
+				for (int K = 0; K < 9; ++K)
 				{
-					Hollow = Smooth(Small * .65f + Tiny * .35f, .40f, .72f);
-					From.Lies[Earth] *= Hollow;
-					From.Lies[Damp] *= .35f + .65f * Hollow;
+					const int Row = K / 3, Column = K % 3;
+					const uint8_t One = T.Kinds[(R + Row) * Wide + C + Column];
+					const float Much = (Row == 1 ? .5f : .25f) * (Column == 1 ? .5f : .25f);
+					Own[One < Kinds ? One : uint8_t(Grass)] += Much;
 				}
+				for (int K = 0; K < Kinds; ++K)
+				{
+					for (int I = 0; I < Layers; ++I) From.Lies[I] += Own[K] * SoilOf(uint8_t(K)).Lies[I];
+					for (int I = 0; I < 3; ++I) From.Tint[I] += Own[K] * SoilOf(uint8_t(K)).Tint[I];
+				}
+				// And the border is ragged: grass creeps in here, earth is trodden out there.
+				From.Lies[Earth] = std::clamp(From.Lies[Earth] + (Patchy - .5f) * 2.2f * From.Lies[Earth] * (1 - From.Lies[Earth]), 0.f, 1.f);
+				// Moss on the humps of a marsh, wet peat between them.
+				const float Hollow = 1 - Own[Marsh] * (1 - Smooth(Small * .65f + Tiny * .35f, .40f, .72f));
+				From.Lies[Earth] *= Hollow;
+				From.Lies[Damp] *= .35f + .65f * Hollow;
 
 				// The level between the points of the water, from those that have any; a square with a dry one has none.
 				const float Wy = R * Cell / WaterCell + 1, Wx = C * Cell / WaterCell + 1;
@@ -266,17 +277,17 @@ namespace FFCover
 				}
 
 				const float Free = std::max(0.f, 1 - L[Litter] - L[Earth] - L[Stones] - L[Cliff] - L[White]);
-				const float Dry = Smooth(Above, .06f, .30f), Way = Own == Road ? 0.f : 1.f;
+				const float Dry = Smooth(Above, .06f, .30f), Way = 1 - Smooth(Own[Road], .15f, .75f);
 				float* H = P.Likes;
-				H[Meadow] = Way * Dry * Free * (Own == Heath ? .35f : Own == Marsh || Own == Sand ? .1f : 1.f);
+				H[Meadow] = Way * Dry * Free * (1 - .65f * Own[Heath] - .9f * (Own[Marsh] + Own[Sand]));
 				H[Under] = Way * Dry * L[Litter];
-				H[Heather] = Way * Dry * (Own == Heath ? std::min(1.f, Free + .5f * L[Litter]) : 0.f);
+				H[Heather] = Way * Dry * Own[Heath] * std::min(1.f, Free + .5f * L[Litter]);
 				H[Bank] = Near && Way > 0 ? Smooth(Above, -.12f, .05f) * (1 - Smooth(Above, .35f, .95f)) * (1 - L[Cliff]) : 0.f;
 				H[InWater] = Covered ? Smooth(-Above, .02f, .12f) * (1 - Smooth(-Above, .5f, .9f)) : 0.f;
-				H[Swamp] = Own == Marsh ? 1.f : 0.f;
+				H[Swamp] = Own[Marsh];
 				H[Bare] = Way * std::min(1.f, L[Cliff] * .8f + L[Stones]);
-				H[Bloom] = Own == Flowers ? Dry * Free : 0.f;
-				H[Shore] = Own == Sand ? 1.f : 0.f;
+				H[Bloom] = Own[Flowers] * Dry * Free;
+				H[Shore] = Own[Sand];
 			}
 		}
 		return Out;

@@ -33,12 +33,14 @@ float3 colour[6] = {C0, C1, C2, C3, C4, C5}, relief[6] = {B0, B1, B2, B3, B4, B5
 float dull[6] = {ROUGH};
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
+float green = 1;
 for (int i = 0; i < 5; i++)
 {
 	float s = saturate((mask[i] + (relief[i + 1].z - now.z) * .45 - .38) * 4.5 + (mask[i] - .5));
 	c = lerp(c, colour[i + 1], s);
 	now = lerp(now, relief[i + 1], s);
 	Rough = lerp(Rough, dull[i + 1], s);
+	green *= 1 - s;
 }
 float damp = Mask.a;
 Rough = saturate(Rough - damp * .42);
@@ -49,6 +51,8 @@ c *= float3(far.zw, lerp(1, Blue.x, Full));
 float2 q = P.xy / 100;
 float wide = .5 + .25 * sin(q.x * .37 + 2 * sin(q.y * .23)) + .25 * sin(q.y * .41 + 1.7 * sin(q.x * .19));
 c *= lerp(lerp(float3(.74, .76, .72), float3(1.18, 1.13, 1.04), wide), float3(1, 1, 1), Full * .6);
+// Where the blades end, the ground takes over the colour that they gave the meadow.
+c *= lerp(float3(1, 1, 1), float3(MEADOW), Full * green * smoothstep(3000, 11000, Far));
 return c * lerp(float3(1, 1, 1), float3(DAMP), damp);
 """
 
@@ -171,7 +175,8 @@ def soil(names):
     g = Graph("M_Soil", TO)
     g.owner.set_editor_property("used_with_nanite", True)
     place = g.node("WorldPosition")
-    sources = {"P": place, "Mask": paint(g), "More": g.coordinate(1), "Warm": g.coordinate(2), "Blue": g.coordinate(3), "Full": g.scalar("Full", 1.0)}
+    sources = {"P": place, "Mask": paint(g), "More": g.coordinate(1), "Warm": g.coordinate(2), "Blue": g.coordinate(3), "Full": g.scalar("Full", 1.0),
+               "Far": g.node("PixelDepth")}
     for k, (name, (size, tint, turn, _)) in enumerate(zip(names, numbers.SOIL)):
         at = os.path.join(FROM, f"pictures/soil_{name}")
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
@@ -182,7 +187,7 @@ def soil(names):
         sources[f"C{k}"] = g.of("Multiply", (sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, at), "RGB"), g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
         sources[f"B{k}"] = g.code(f"float s, c; sincos({turn}, s, c); float2 n = N.xy * 2 - 1; return float3(c * n.x + s * n.y, -s * n.x + c * n.y, N.z);",
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
-    text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP)))
+    text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     look = g.code(text, sources, outs=("Rough", "Side", "Up"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
@@ -230,6 +235,8 @@ def water():
     g.end(g.node("Constant3Vector", constant=unreal.LinearColor(0, 0, 0, 1)), "BASE_COLOR")
     g.end(g.node("Constant", r=.06), "ROUGHNESS")
     g.end(g.node("Constant", r=.25), "SPECULAR")
+    # Left out, it is 1: light never gets into the water, and it is black.
+    g.end(g.node("Constant", r=0.0), "OPACITY")
     g.end(g.code(RIPPLES, {"P": g.node("WorldPosition"), "Time": g.node("Time"), "Far": g.node("PixelDepth")}, name="ripples"), "NORMAL")
     inside = g.node("SingleLayerWaterMaterialOutput")
     # Per cm: a clear brook, brown-green from the peat it comes through.
