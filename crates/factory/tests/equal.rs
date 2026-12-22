@@ -2,7 +2,9 @@
 
 mod common;
 
-use common::{assert_busy, assert_conserved, bytes, content, nonsense, rebalanced, slow::Slow, with_wide_tanks, Maker};
+use common::{
+    assert_busy, assert_conserved, bytes, content, fast, nonsense, rebalanced, slow::Slow, with_wide_tanks, Maker,
+};
 use ff_api::*;
 use ff_base::{Reader, Rng};
 use ff_content::*;
@@ -18,6 +20,7 @@ struct Seen {
     changes: u64,
     full_belts: u64,
     states: BTreeSet<String>,
+    speeds: BTreeSet<u8>,
     refused: u64,
     parked: u64,
     old_runs: u64,
@@ -53,6 +56,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).map(|p| p.item));
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
+            seen.speeds.insert(v.speed);
             seen.states.insert(format!("{:?}", v.state));
             let liquid = |i: &Stack| m.c.item(i.item).unwrap().form == Form::Liquid;
             seen.tanks += u64::from(v.state == State::Rests && v.inside.iter().any(liquid));
@@ -65,14 +69,18 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
 
 #[test]
 fn equals_the_slow_reference() {
-    let c = with_wide_tanks();
+    let c = fast(with_wide_tanks());
     let mut seen = Seen::default();
     let mut rng = Rng::new(3, "updates");
-    let updates = [rebalanced(&c, &mut rng), rebalanced(&c, &mut rng)];
-    for seed in 0..16 {
+    let mut updates = [rebalanced(&c, &mut rng), rebalanced(&c, &mut rng)];
+    // The second one slows down what is too fast now.
+    updates[1].balance.insert("speed_pct_without_parts".into(), 120);
+    // In game 1 the few machines are torn down before they have made anything. The last one
+    // has a sorter with two exits for what is too much.
+    for seed in (0..17).filter(|seed| *seed != 1).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
-        m.build(&mut f, 22 + seed as usize * 3 + seed as usize % 2 * 20, &mut |change, _| {
+        m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
             s.change(change);
         });
         for tick in 1..=4000 {
@@ -139,7 +147,8 @@ fn equals_the_slow_reference() {
     assert!(seen.piped.len() >= 4 && seen.tanks > 1000);
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
-    assert_eq!(seen.states.len(), 7, "{:?}", seen.states);
+    assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
+    assert!(seen.speeds.len() > 12, "{:?}", seen.speeds);
     assert!(seen.refused > 1000 && seen.parked > 100 && seen.old_runs > 5);
 }
 
@@ -154,7 +163,15 @@ fn taking_from_every_kind_of_thing() {
         let (it, kind) = (EntityId(1), MachineId(id as u16));
         let deposits = m.extracts.iter().map(|r| Deposit { item: c.resource(*r).unwrap().item, purity_pct: 100 });
         let deposit = deposits.into_iter().find(|d| solid(&vec![(d.item, 1)]));
-        if change_both(&mut f, &mut s, &c, &SiteChange::AddMachine { entity: it, kind, deposit }, &m.id).is_none() {
+        if change_both(
+            &mut f,
+            &mut s,
+            &c,
+            &SiteChange::AddMachine { entity: it, kind, deposit, team: TeamId(0) },
+            &m.id,
+        )
+        .is_none()
+        {
             continue;
         }
         let change = |f: &mut Factory, s: &mut Slow, change| change_both(f, s, &c, &change, &m.id);
@@ -175,7 +192,7 @@ fn taking_from_every_kind_of_thing() {
         change(
             &mut f,
             &mut s,
-            SiteChange::AddMachine { entity: EntityId(2), kind: find("water_wheel"), deposit: None },
+            SiteChange::AddMachine { entity: EntityId(2), kind: find("water_wheel"), deposit: None, team: TeamId(0) },
         );
         if let Some(p) = m.ports.iter().position(|p| p.kind == PortKind::Shaft) {
             let (a, b) = (PortRef { entity: EntityId(2), port: 0 }, PortRef { entity: it, port: p as u8 });
@@ -218,10 +235,10 @@ fn taking_from_every_kind_of_thing() {
     let gap = c.transport(belt).unwrap().gap_ticks;
     let (chest, junction) = (find("chest"), |name| c.find_transport(name).unwrap());
     for change in [
-        SiteChange::AddMachine { entity: EntityId(1), kind: chest, deposit: None },
-        SiteChange::AddJunction { entity: EntityId(2), kind: junction("splitter") },
-        SiteChange::AddJunction { entity: EntityId(3), kind: junction("gearbox_1") },
-        SiteChange::AddJunction { entity: EntityId(4), kind: junction("gearbox_1") },
+        SiteChange::AddMachine { entity: EntityId(1), kind: chest, deposit: None, team: TeamId(0) },
+        SiteChange::AddJunction { entity: EntityId(2), kind: junction("splitter"), team: TeamId(0) },
+        SiteChange::AddJunction { entity: EntityId(3), kind: junction("gearbox_1"), team: TeamId(0) },
+        SiteChange::AddJunction { entity: EntityId(4), kind: junction("gearbox_1"), team: TeamId(0) },
         SiteChange::AddBelt { entity: EntityId(5), kind: belt, from: port(1, 1), to: port(2, 0), travel: 5 * gap, gap },
         SiteChange::AddShaft { entity: EntityId(6), kind: junction("shaft_1"), a: port(3, 0), b: port(4, 0) },
         SiteChange::Put { entity: EntityId(1), item: plank, amount: 50 },

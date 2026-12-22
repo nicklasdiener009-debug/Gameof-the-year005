@@ -54,7 +54,7 @@ fn every_recipe_with_a_liquid_can_be_chosen() {
     for r in c.recipes.iter().filter(|r| liquid(&r.inputs) || liquid(&r.outputs)) {
         tried += 1;
         let kind = r.machines[0];
-        l.change(SiteChange::AddMachine { entity: EntityId(tried), kind, deposit: None });
+        l.change(SiteChange::AddMachine { entity: EntityId(tried), kind, deposit: None, team: TeamId(0) });
         assert_eq!(l.recipe(tried, &r.id), Ok(vec![]), "{}", r.id);
     }
     assert!(tried > 50);

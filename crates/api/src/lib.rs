@@ -8,7 +8,7 @@ mod space;
 
 pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
-pub use site::{Deposit, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 
 /// No name of a player has more characters. One takes at most 4 bytes.
@@ -108,6 +108,9 @@ mod tests {
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::SetSpeed { entity: EntityId(1), speed: 200 }, &[16, 1, 200, 1]),
+            (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
+            (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
             (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
@@ -163,7 +166,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, &[(19, 34), (36, 38)]);
+        tags_with::<PlayerCommand>(18, &[(19, 34), (36, 38)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -277,9 +280,15 @@ mod tests {
         let entity = EntityId(300);
         let deposit = Some(Deposit { item: ItemId(5), purity_pct: 150 });
         golden(vec![
-            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit }, &[1, 172, 2, 3, 1, 5, 150, 1]),
-            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit: None }, &[1, 172, 2, 3, 0]),
-            (SiteChange::AddJunction { entity, kind: TransportId(4) }, &[2, 172, 2, 4]),
+            (
+                SiteChange::AddMachine { entity, kind: MachineId(3), deposit, team: TeamId(0) },
+                &[1, 172, 2, 3, 1, 5, 150, 1, 0],
+            ),
+            (
+                SiteChange::AddMachine { entity, kind: MachineId(3), deposit: None, team: TeamId(0) },
+                &[1, 172, 2, 3, 0, 0],
+            ),
+            (SiteChange::AddJunction { entity, kind: TransportId(4), team: TeamId(0) }, &[2, 172, 2, 4, 0]),
             (
                 SiteChange::AddBelt {
                     entity,
@@ -305,8 +314,20 @@ mod tests {
                 SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
                 &[10, 172, 2, 4, 5, 1, 6, 0],
             ),
+            (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
+            (SiteChange::ResetPin { entity }, &[12, 172, 2]),
+            (SiteChange::Online { team: TeamId(3), online: true }, &[13, 3, 1]),
+            (
+                SiteChange::SetFilter {
+                    entity,
+                    port: 1,
+                    filter: Filter::Items { items: [ItemId(7), ItemId(2)].into() },
+                },
+                &[14, 172, 2, 1, 3, 2, 2, 7],
+            ),
         ]);
-        tags::<SiteChange>(10);
+        tags::<SiteChange>(14);
+        tags::<Filter>(5);
     }
 
     /// What the server says about raids, and for what clients hear of them.

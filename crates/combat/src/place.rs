@@ -62,8 +62,9 @@ impl Field {
             return;
         }
         let way = (fighter.x - old.0, fighter.z - old.1);
-        // further than anybody walks in a step: they were put there
-        if way.0.abs().max(way.1.abs()) > 500 * MM {
+        // further than anybody walks in a step: they were put there. No fighter may have a higher speed than this one,
+        // or a save could not be read again.
+        if way.0.abs().max(way.1.abs()) > 300 * MM {
             (fighter.vx, fighter.vz) = (0, 0);
             return;
         }

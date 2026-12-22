@@ -1,6 +1,7 @@
-use crate::EntityId;
+use crate::{EntityId, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Pos};
 use ff_content::{ItemId, MachineId, RecipeId, TransportId};
+use std::collections::BTreeSet;
 
 wire_struct! {
     #[derive(PartialOrd, Ord, Copy)]
@@ -33,15 +34,31 @@ wire_struct! {
 }
 
 wire_enum! {
+    /// What an exit of a sorter lets through.
+    #[derive(PartialOrd, Ord)]
+    pub enum Filter {
+        1 Nothing {},
+        2 Anything {},
+        /// At least one, and at most as many as the content allows for an exit.
+        3 Items { items: BTreeSet<ItemId> },
+        /// What no exit of the sorter names in `Items`.
+        4 Unnamed {},
+        /// What no other exit has room for at this moment, or ever.
+        5 Overflow {},
+    }
+}
+
+wire_enum! {
     /// The only way to change a factory from outside. The world checks and applies it;
     /// the server sends the applied ones to clients that mirror the site. The same
     /// changes at the same ticks give the same site, so a mirror needs nothing else.
     pub enum SiteChange {
-        1 AddMachine { entity: EntityId, kind: MachineId, deposit: Option<Deposit> },
-        /// Splitter, merger or gearbox.
-        2 AddJunction { entity: EntityId, kind: TransportId },
+        1 AddMachine { entity: EntityId, kind: MachineId, deposit: Option<Deposit>, team: TeamId },
+        /// Splitter, merger, sorter or gearbox. A new sorter lets anything through.
+        2 AddJunction { entity: EntityId, kind: TransportId, team: TeamId },
         /// `travel` and `gap` in ticks: the way along the belt, and between two items.
         3 AddBelt { entity: EntityId, kind: TransportId, from: PortRef, to: PortRef, travel: u32, gap: u32 },
+        /// Joins only what belongs to one team.
         4 AddShaft { entity: EntityId, kind: TransportId, a: PortRef, b: PortRef },
         /// Takes it out. Refused with `PortTaken` while a belt or shaft still hangs on it.
         /// Everything inside comes back, see `Factory::contents`.
@@ -52,6 +69,15 @@ wire_enum! {
         8 Take { entity: EntityId, item: ItemId, amount: u32 },
         9 Put { entity: EntityId, item: ItemId, amount: u32 },
         10 AddPipe { entity: EntityId, kind: TransportId, from: PortRef, to: PortRef },
+        /// In percent, of a crafter or extractor.
+        11 SetSpeed { entity: EntityId, speed: u8 },
+        /// Puts the broken safety pin of a shaft network back, at a generator or gearbox.
+        12 ResetPin { entity: EntityId },
+        /// Somebody of the team is in the game now, or nobody any more. Every site gets it.
+        /// Refused when it is so already.
+        13 Online { team: TeamId, online: bool },
+        /// Of the exit `port` of a sorter. What already waits at that exit still goes out there.
+        14 SetFilter { entity: EntityId, port: u8, filter: Filter },
     }
 }
 
