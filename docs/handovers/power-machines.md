@@ -1,6 +1,6 @@
 # Power and liquid machines: handover (2026-12-22, paused)
 
-Paused: gameplay comes first, visuals later. No pull request yet.
+Concept work only for now (designs, rough models, pictures); nothing is finished for Unreal yet. No pull request.
 
 ## Where it is
 Branch `claude/project-thread-veph0i`, folders `assets/source/models/fine/`:
@@ -17,6 +17,9 @@ Branch `claude/project-thread-veph0i`, folders `assets/source/models/fine/`:
 - Full models of the two largest are heavy (Blackfire about 3.6 million triangles) because `make.py` adds points
   to large flat parts; `far.py` has to bring the near level under 150,000.
 
-## Next, when work resumes
-1. Fix real crossings (water intake first), then far levels and game files.
-2. After that, new machines from the depth design: ore washer, rendering vat, millpond wheel, deep shaft.
+## Also drawn
+`ore_washer/`, `rendering_vat/`, `millpond_wheel/`, `deep_shaft/`: first rough concepts, sizes chosen here, not in
+`content/` as far as checked; movement and crossings not checked.
+
+## Later, when models are finished for the game
+Fix real crossings (water intake first), then far levels and game files.
