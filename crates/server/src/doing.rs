@@ -80,8 +80,9 @@ impl Doings {
         }
         match Doing::of(command) {
             Some((Doing::Gathering {}, _)) => (one.act, one.gathers) = (None, Some(step + STEPS_PER_SECOND)),
-            // The world says how long that takes.
-            Some((Doing::Crafting {}, _)) => one.act = None,
+            // The world says how long that takes. If the last piece was finished in this tick, the
+            // queue looks as before, so the time is counted anew.
+            Some((Doing::Crafting {}, _)) => (one.act, one.crafts) = (None, None),
             Some((doing, at)) => one.act = Some((doing, at, step / STEPS_PER_TICK + 1 + ONE_ACT_TICKS)),
             None => {}
         }
@@ -151,5 +152,48 @@ impl Doings {
     /// All that somebody is at now.
     pub fn things(&self) -> impl Iterator<Item = EntityId> + '_ {
         self.all.values().filter_map(|one| one.shows.at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_api::{Command, ServerCommand, TeamId};
+    use std::sync::Arc;
+
+    /// The next piece is ordered in the very tick in which the last one is finished: the queue
+    /// looks as before, but the hands go on.
+    #[test]
+    fn the_next_piece_in_the_same_tick() {
+        let mut c = ff_client_core::content().unwrap();
+        let nail = c.find_item("nail").unwrap();
+        let mut long = c.recipes[0].clone();
+        (long.id, long.ticks, long.inputs) = ("~~long".into(), 40, vec![]);
+        (long.outputs, long.by_hand) = (vec![(nail, 1)], true);
+        let recipe = RecipeId(c.recipes.len() as u16);
+        c.recipes.push(long);
+        for u in &mut c.unlocks {
+            (u.how, u.recipes) = (ff_content::How::Start, vec![recipe]);
+        }
+        let c = Arc::new(c);
+        let map = Arc::new(ff_terrain::Map::test_map(&c));
+        let mut world = World::new(c, map, 1).unwrap();
+        let join = ServerCommand::Join { name: "Ada".into(), team: TeamId(0) };
+        let player = world.apply(&Command::Server { command: join }).unwrap().unwrap();
+        let mut doings = Doings::default();
+        let command = PlayerCommand::CraftByHand { recipe, times: 1 };
+        for step in 0..=240 {
+            // The first one is finished in step 120, the last of its tick.
+            if [0, 119, 239].contains(&step) {
+                world.apply(&Command::Player { player, command: command.clone() }).unwrap();
+                doings.did(player, &command, world.step());
+            }
+            world.advance();
+            doings.heard(&world.take_events_with_audience(), world.step());
+            if world.step().is_multiple_of(STEPS_PER_TICK) {
+                doings.tick(&world);
+                assert_eq!(doings.of(player).doing, Doing::Crafting {}, "step {}", world.step());
+            }
+        }
     }
 }

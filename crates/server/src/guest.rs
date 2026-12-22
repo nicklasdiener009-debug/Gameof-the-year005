@@ -940,6 +940,166 @@ mod tests {
         assert_eq!(tell(&mut guest, &near, None), []);
     }
 
+    /// Six people of two teams do everything at random, walk in and out of sight, quit, are put
+    /// away and come back. Each client, which knows only what it was told, knows of exactly
+    /// those in sight what they do, and never hears of a thing that it wasn't told of.
+    #[test]
+    fn whatever_people_do_is_told_right() {
+        let mut c = ff_client_core::content().unwrap();
+        c.unlocks.iter_mut().for_each(|u| u.how = ff_content::How::Start);
+        c.machines.iter_mut().for_each(|m| m.build_cost.clear());
+        c.balance.insert("away_body_seconds".into(), 4);
+        let nail = c.find_item("nail").unwrap();
+        // Needs nothing, so whoever makes it is at work without a break.
+        let mut long = c.recipes[0].clone();
+        (long.id, long.ticks, long.inputs) = ("~~long".into(), 25, vec![]);
+        (long.outputs, long.by_hand) = (vec![(nail, 1)], true);
+        let recipe = ff_content::RecipeId(c.recipes.len() as u16);
+        c.recipes.push(long);
+        c.unlocks.iter_mut().for_each(|u| u.recipes.push(recipe));
+        let chest = BuildKind::Machine { id: c.find_machine("chest").unwrap() };
+        let c = Arc::new(c);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
+        let (mut rng, mut news) = (ff_base::Rng::new(9, "doings"), News::default());
+        let start = game.world.map().start(TeamId(0));
+        let solid = |r| c.item(c.resource(r).unwrap().item).unwrap().form == ff_content::Form::Solid;
+        let ores = game.world.map().deposits().filter(|(_, d)| solid(d.resource)).map(|(id, d)| (id, d.pos));
+        let ore = ores.min_by_key(|(_, p)| p.distance2(start)).unwrap();
+        // Teams 0 and 2 start at the same site.
+        let names = [("Ada", 0), ("Bob", 0), ("Cat", 0), ("Eve", 2), ("Fay", 2), ("Gus", 2)];
+        type Copy = (Guest, BTreeSet<EntityId>, BTreeMap<PlayerId, BodyNews>);
+        let mut guests: BTreeMap<&str, Copy> = BTreeMap::new();
+        let (mut crafted, mut gathered, mut hidden, mut away, mut most) = (0, 0, 0, 0, 0);
+        for tick in 0..12_000u64 {
+            let mut busy = vec![];
+            for _ in 0..STEPS_PER_TICK {
+                for (name, team) in names {
+                    let mut near = |mm: u64| rng.below(2 * mm) as i32 - mm as i32;
+                    let Some((guest, ..)) = guests.get(name) else {
+                        if tick == 0 || near(600) == 0 {
+                            let (name, team) = (name.to_string(), TeamId(team));
+                            let entry = Entry::Join { name: name.clone(), team, token: [0; 32], run: 1, code: None };
+                            game.carry_out(&entry).unwrap();
+                            let player = game.world.players().all().find(|(_, p)| p.name == name).unwrap().0;
+                            let welcome = ServerMessage::Pong { id: 0, step: 0 };
+                            let guest = Guest::new(&game, name, player, team, welcome);
+                            guests.insert(
+                                names.iter().find(|n| n.0 == guest.name).unwrap().0,
+                                (guest, Default::default(), Default::default()),
+                            );
+                        }
+                        continue;
+                    };
+                    let player = guest.player;
+                    let pos = game.world.players().get(player).unwrap().pos;
+                    let command = match near(300) {
+                        0 => {
+                            let (x, z) = (pos.x + near(5000), pos.z + near(5000));
+                            let pos = Pos::new(x, game.world.map().height(x, z) + 300, z);
+                            PlayerCommand::Place { kind: chest.clone(), pos, turn: Default::default() }
+                        }
+                        n @ (1 | 2) => {
+                            let all: Vec<EntityId> = game.world.building().all().map(|(e, _)| e).collect();
+                            let entity = all.get(near(200) as usize % 97).copied().unwrap_or_default();
+                            match n {
+                                1 => PlayerCommand::Remove { entity },
+                                _ => PlayerCommand::Put { entity, item: nail, amount: 1 },
+                            }
+                        }
+                        // To the ore, somewhere else, or nowhere.
+                        n @ (3 | 4 | -9..0) => {
+                            let to = |way: i32| if way.abs() < 900 { 0 } else { 127 * way.signum() };
+                            let (right, forward) = match n {
+                                -9 | -8 => (127 * (near(99) % 2), 127 * (near(99) % 2)),
+                                -7..0 => (to(ore.1.x - pos.x), to(ore.1.z - pos.z)),
+                                _ => (0, 0),
+                            };
+                            let axis = |v| ff_api::Axis::new(v as i8);
+                            let (right, forward) = (axis(right), axis(forward));
+                            PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
+                        }
+                        5 | -14..-9 => PlayerCommand::Mine { deposit: ore.0 },
+                        6..12 => PlayerCommand::CraftByHand { recipe, times: 1 + near(2).unsigned_abs() as u16 },
+                        12 => PlayerCommand::StopCrafting {},
+                        13 if near(9) == 0 => {
+                            let command = ff_api::ServerCommand::Leave { player };
+                            game.carry_out(&Entry::Server { command }).unwrap();
+                            news.doings.left(player);
+                            guests.remove(name);
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    let done = game.world.apply(&Command::Player { player, command: command.clone() });
+                    if done.is_ok() {
+                        news.doings.did(player, &command, game.world.step());
+                    }
+                }
+                game.world.advance();
+                let events = game.world.take_events_with_audience();
+                news.doings.heard(&events, game.world.step());
+                for (to, event) in &events {
+                    match (to, event) {
+                        (ff_api::Audience::Player { player }, Event::Crafted { .. }) => {
+                            crafted += 1;
+                            busy.push(*player);
+                        }
+                        (ff_api::Audience::Player { player }, Event::GotItems { item, .. }) if *item != nail => {
+                            gathered += 1;
+                            busy.push(*player);
+                        }
+                        _ => {}
+                    }
+                }
+                news.events.extend(events);
+            }
+            // Both take longer than a tick. So whoever has finished one was seen at it in the
+            // last tick.
+            for player in busy {
+                assert_ne!(news.doings.of(player).doing, Doing::Idle {}, "tick {tick}: {player:?} was at work");
+            }
+            news.doings.tick(&game.world);
+            let bodies: BTreeSet<PlayerId> = game.world.bodies().map(|(id, _)| id).collect();
+            away += names.len() - bodies.len();
+            most = most.max(game.world.building().all().count());
+            for (guest, known, told) in guests.values_mut() {
+                let before = known.clone();
+                let mut in_sight = BTreeSet::from([guest.player]);
+                for message in guest.tell(&game, &mut news, true) {
+                    match message {
+                        ServerMessage::Buildings { placed, removed } => {
+                            removed.iter().for_each(|e| assert!(known.remove(e)));
+                            known.extend(placed.iter().map(|p| p.entity));
+                        }
+                        ServerMessage::Doing { step, list } => {
+                            assert!(ServerMessage::Doing { step, list: list.clone() }.encode().is_ok());
+                            assert_eq!(step, game.world.step());
+                            for n in list {
+                                assert!(n.at.is_none_or(|e| known.contains(&e) || before.contains(&e)), "{n:?}");
+                                hidden += usize::from(n.at.is_none() && news.doings.of(n.player).at.is_some());
+                                assert_ne!(told.insert(n.player, n), Some(n), "told twice");
+                            }
+                        }
+                        ServerMessage::Bodies { list, .. } => in_sight.extend(list.iter().map(|b| b.player)),
+                        _ => {}
+                    }
+                }
+                // Whoever goes out of sight is forgotten, here as in the client.
+                told.retain(|p, _| in_sight.contains(p));
+                assert!(told.keys().eq(&in_sight) && in_sight.is_subset(&bodies));
+                assert!(guest.doings.keys().eq(&in_sight));
+                for (player, n) in told {
+                    let is = news.doings.of(*player);
+                    assert_eq!(BodyNews { at: None, ..*n }, BodyNews { at: None, ..is });
+                    assert!(n.at == is.at || n.at.is_none());
+                }
+            }
+            news.forget();
+        }
+        println!("{crafted} made, {gathered} got, {hidden} hidden, {away} away, {most} built, {}", guests.len());
+        assert!(crafted > 500 && gathered > 50 && away > 100, "{crafted} made, {gathered} got, {away} away");
+    }
+
     #[test]
     fn parts_wait_for_a_slow_line() {
         let parts = ServerMessage::site_snapshot(SiteId(1), 1, &[7; 100_000]).unwrap();
