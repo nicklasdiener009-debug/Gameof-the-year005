@@ -151,11 +151,9 @@ class StandIns(unittest.TestCase):
 
     def test_nothing_that_can_be_built_is_invisible(self):
         drawn = {*self.pieces, *self.same, "hearth"}
-        # Carts, animals and pumps are not built with the building menu.
-        moving = {"cart", "mount", "pump"}
         for folder in ("machines", "structures", "transports"):
             for one in standin.read(self.data, folder):
-                if one["kind"] not in moving or folder == "machines":
+                if one["kind"] not in standin.MOVING or folder == "machines":
                     self.assertIn(one["id"], drawn)
         self.assertTrue(set(self.same.values()) | set(self.goods.values()) <= set(self.pieces))
         self.assertEqual((self.goods["iron_bar"], "iron_ore" in self.goods, "water" in self.goods), ("item_any_bar", False, False))
