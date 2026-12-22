@@ -279,8 +279,12 @@ mod tests {
             (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+            (
+                SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
+                &[10, 172, 2, 4, 5, 1, 6, 0],
+            ),
         ]);
-        tags::<SiteChange>(9);
+        tags::<SiteChange>(10);
     }
 
     /// What the server says about raids, and for what clients hear of them.

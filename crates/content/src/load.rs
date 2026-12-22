@@ -240,7 +240,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         MachineKind::Crafter if m.power_w == 0 => "power_w",
         MachineKind::Generator if m.generates_w == 0 => "generates_w",
         MachineKind::Generator if m.source.is_none() => "source",
-        MachineKind::Storage if m.slots == 0 && !given("tank_l") => "slots or tank_l",
+        MachineKind::Storage if m.slots == 0 && m.tank_l == 0 => "slots or tank_l",
         MachineKind::PowerStorage if !["stores_kj", "max_in_w", "max_out_w"].into_iter().all(given) => {
             "stores_kj, max_in_w and max_out_w"
         }
@@ -622,6 +622,7 @@ impl Content {
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
                 slots: e.or("slots")?,
+                tank_l: e.or("tank_l")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
@@ -637,7 +638,6 @@ impl Content {
                 "stores_kj",
                 "max_in_w",
                 "max_out_w",
-                "tank_l",
                 "upkeep_range_cm",
             ]);
             e.done()?;

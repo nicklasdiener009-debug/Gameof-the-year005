@@ -129,6 +129,8 @@ pub struct Machine {
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
     pub slots: u16,
+    /// Room for one liquid, in litres.
+    pub tank_l: u32,
     pub tiers: Vec<Tier>,
 }
 
