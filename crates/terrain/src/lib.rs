@@ -106,6 +106,14 @@ impl Map {
         (0u16..).map(DepositId).zip(&self.deposits)
     }
 
+    /// Does a water wheel that fills this space turn? The water in its middle reaches above
+    /// its floor, and its axle stays dry.
+    pub fn turns_a_wheel(&self, space: &Box3) -> bool {
+        let half = |low: i32, high: i32| low + (high - low) / 2;
+        let water = self.pack.land.water(half(space.low.x, space.high.x), half(space.low.z, space.high.z));
+        water.is_some_and(|w| space.low.y < w && w < half(space.low.y, space.high.y))
+    }
+
     /// How many teams can begin here.
     pub fn starts(&self) -> u16 {
         self.pack.starts.len() as u16

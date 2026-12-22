@@ -146,7 +146,7 @@ impl Site {
             }
             What::Engine(e) => {
                 node.on.put(out);
-                have(e.fuels.iter().map(|f| &f.0)).put(out);
+                have(e.parts()).put(out);
                 node.parked.put(out);
                 let burning = e.burning.and_then(|i| e.fuels.get(usize::from(i)));
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
@@ -342,10 +342,10 @@ impl Site {
             }
             What::Engine(e) => {
                 node.on = bool::get(r)?;
-                let mut fuels = read_amounts(content, r)?;
+                let mut inside = read_amounts(content, r)?;
                 node.parked = read_solids(content, r)?;
-                e.fuels.iter_mut().for_each(|(p, _)| p.have = fuels.remove(&p.item).unwrap_or(0));
-                park(&mut node.parked, fuels)?;
+                e.parts_mut().for_each(|p| p.have = inside.remove(&p.item).unwrap_or(0));
+                park(&mut node.parked, inside)?;
                 if let Some(item) = Option::<ItemId>::get(r)? {
                     check(content.item(item).is_some())?;
                     let left = u64::get(r)?;
