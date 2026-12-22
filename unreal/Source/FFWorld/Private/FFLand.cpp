@@ -591,6 +591,7 @@ void AFFLand::Spare()
 		}
 	}
 	Grown.Reset();
+	FFFCopies::SwitchShades(this, FFFSpare::Now().SimpleShades);
 	for (const auto& [At, Tile] : Drawn)
 	{
 		if (UStaticMeshComponent* Pool = Tile.Water.Get())
@@ -734,6 +735,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		FFFCopies Copies;
 		Copies.Places = MoveTemp(Group.Places);
 		Copies.Tints = MoveTemp(Group.Tints);
+		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
 		Copies.PutUp(this, Shape);
 	}
 	return true;

@@ -65,6 +65,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFLandLook> Things;
 
+	/// For a shape the simpler one that throws its shadow when ff.Land.SimpleShades is on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> Shades;
+
 	/// By the name of the plant in FFGrowth.h.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFGrowthLook> Growth;
