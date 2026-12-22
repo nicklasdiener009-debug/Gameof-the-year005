@@ -6,12 +6,14 @@
 use crate::draw::Drawing;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
+use crate::Lobby;
 use ff_api::EntityId;
-use ff_client_core::c::{ff_frame, with, write_text, FfClient, FfPoint};
+use ff_client_core::c::{ff_frame, read_sized, read_text, with, write_text, FfClient, FfPoint};
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
 use ff_menus::Door;
 use ff_sound::{Head, Speaker, Volumes};
+use ff_terrain::Map;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
@@ -362,15 +364,140 @@ impl Door for GameDoor {
             (0..f.note_count).map(|n| &*f.notes.add(n)).map(|n| (n.what, n.number, n.why)).collect()
         };
         let known = self.known.get_mut();
-        let ours =
-            answered.into_iter().filter(|(what, number, _)| matches!(*what, DONE | REFUSED) && known.sent(*number));
-        ours.filter(|(what, ..)| *what == REFUSED).map(|(.., why)| word(why).to_owned()).collect()
+        let ours = answered
+            .into_iter()
+            .filter(|(what, number, _)| matches!(*what, DONE | REFUSED | NOT_KNOWN) && known.sent(*number));
+        let words = ours.filter_map(|(what, _, why)| match what {
+            REFUSED => Some(word(why)),
+            NOT_KNOWN => Some("not_known"),
+            _ => None,
+        });
+        let mut remark = None;
+        // SAFETY: as in `open`.
+        unsafe { with(self.client, (), |c| remark = c.client.take_remark()) };
+        words.chain(remark).map(String::from).collect()
     }
+}
+
+/// What comes before the game.
+pub struct FfStart(Lobby);
+
+/// The same fields as in the header.
+#[repr(C)]
+pub struct FfStartHow {
+    size: u32,
+    folder: *const c_char,
+    map: *const u8,
+    map_size: usize,
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_start_open(
+    version: u32,
+    how: *const FfStartHow,
+    why: *mut c_char,
+    why_size: usize,
+) -> *mut FfStart {
+    let make = || -> Result<Lobby, String> {
+        // SAFETY: the caller passes a struct whose first field says how large it is, or null.
+        let how = unsafe { read_sized(how, size_of::<FfStartHow>()) }.filter(|_| version == ff_client_core::c::VERSION);
+        let how = how.ok_or("the header and the library do not belong together")?;
+        // SAFETY: the caller passes a text that ends with a zero, or null.
+        let folder = unsafe { read_text(how.folder) }.filter(|f| !f.is_empty()).ok_or("the folder is missing")?;
+        let content = Arc::new(ff_client_core::content()?);
+        let land = if how.map.is_null() {
+            Map::test_map(&content)
+        } else {
+            // SAFETY: the caller has `map_size` bytes at `map`.
+            let bytes = unsafe { std::slice::from_raw_parts(how.map, how.map_size) };
+            Map::from_pack(&content, bytes).map_err(|e| format!("the map can't be read: {e}"))?
+        };
+        Lobby::new(folder.into(), content, Arc::new(land))
+    };
+    match calm(Err("a mistake inside the library".into()), make) {
+        Ok(lobby) => Box::into_raw(Box::new(FfStart(lobby))),
+        Err(wrong) => {
+            // SAFETY: the caller has `why_size` bytes at `why`, or passes null.
+            unsafe { write_text(&wrong, why, why_size) };
+            null_mut()
+        }
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_start_update(start: *mut FfStart, microseconds: u64) -> *mut FfClient {
+    // SAFETY: the caller passes a handle that is open, or null.
+    let Some(start) = (unsafe { start.as_mut() }) else { return null_mut() };
+    let client = calm(None, || start.0.update(microseconds).map(|client| Box::new(FfClient::running(client))));
+    client.map_or(null_mut(), Box::into_raw)
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_start_problem(start: *mut FfStart, why: *mut c_char, why_size: usize) -> i32 {
+    // SAFETY: the caller passes a handle that is open, or null.
+    let Some(start) = (unsafe { start.as_mut() }) else { return BAD_CALL };
+    let Some(wrong) = calm(None, || start.0.problem()) else { return 0 };
+    // SAFETY: the caller has `why_size` bytes at `why`, or passes null.
+    unsafe { write_text(&wrong, why, why_size) };
+    1
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_start_leave(start: *mut FfStart) {
+    // SAFETY: the caller passes a handle that is open, or null.
+    if let Some(start) = unsafe { start.as_mut() } {
+        calm((), || start.0.leave());
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_start_close(start: *mut FfStart) {
+    if !start.is_null() {
+        // SAFETY: it comes from `ff_start_open` and is closed only once.
+        calm((), || drop(unsafe { Box::from_raw(start) }));
+    }
+}
+
+/// The lobby behind the main menu.
+struct StartDoor(*mut FfStart);
+
+impl Door for StartDoor {
+    fn ask(&self, question: &Value) -> Value {
+        // SAFETY: the caller of `ffm_open_start` promised that the start outlives the menus and is
+        // used by the same thread.
+        unsafe { self.0.as_ref() }.map_or(Value::Null, |start| start.0.ask(question))
+    }
+
+    fn send(&mut self, wish: &Value) -> Value {
+        // SAFETY: the same.
+        unsafe { self.0.as_mut() }.map_or(Value::Null, |start| start.0.send(wish))
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_open_start(version: u32, start: *mut FfStart) -> *mut FfmMenus {
+    if start.is_null() {
+        return null_mut();
+    }
+    ff_menus::c::start(version, || Some(Box::new(StartDoor(start)) as Box<dyn Door>))
 }
 
 /// `FfNote.what` of an answer to a wish.
 const DONE: u32 = 1;
 const REFUSED: u32 = 2;
+const NOT_KNOWN: u32 = 12;
 
 /// The words of the menus for the answers in `ff_client.h`.
 fn word(why: i32) -> &'static str {
