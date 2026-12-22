@@ -10,7 +10,7 @@ and dirty water is cleaned and used up by a coal engine.
 """
 from collections import Counter
 
-from standin import ASSUMED, TICKS, amounts, distance
+from standin import ASSUMED, TICKS, amounts, delivery, distance
 
 HAND_LIMIT_S = 240          # more hand work than this for one product, and a line is worth it
 FIRST_LINES = ["plank", "peg", "nail", "timber_beam", "iron_strap", "rope"]     # needed for every building
@@ -644,7 +644,6 @@ class StageBot:
         self.home = self.team.home
         while self.v["me"]["busy"] > self.v["tick"]:         # my hands still finish what I began before I dropped out
             yield from self.wait(20, "hands")
-        stage = self.d["stages"][self.stage]
         steps = sorted((u for u in self.d["unlocks"].values() if u["how"] == "milestone" and u["stage"] == self.stage), key=lambda u: u["order"])
         while left := [u for u in steps if u["id"] not in self.v["done"]]:
             u = next(u for u in left if all(n in self.v["done"] for n in u.get("needs", ())))
@@ -659,7 +658,7 @@ class StageBot:
             if ((yield from self.do("BuyUnlock", unlock=u["id"])) or {}).get("unlocked"):
                 self.log(f"unlocked {u['id']}", self.v["tick"])
             self.team.payer = None
-        want = amounts(stage["delivery"])
+        want = delivery(self.d, self.stage, self.v["delivery_pct"])
         while self.stage not in self.v["stages_done"]:
             short = self.short(want)
             for item, n in short.items():

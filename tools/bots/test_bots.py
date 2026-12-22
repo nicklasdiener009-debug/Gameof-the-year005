@@ -9,7 +9,7 @@ from leavers import Worker, crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
 from record import Recorder, content_hash, record, replay, state_hash, the_map
-from standin import ASSUMED, TICKS, World, distance
+from standin import ASSUMED, TICKS, World, delivery, distance
 from team import team_game
 from udp import play_one, serve
 
@@ -205,26 +205,42 @@ def test_a_team_moves_its_lines_into_a_goods_yard_and_rides(data):
     assert all(distance(a["pos"], b["pos"]) < YARD_CM * 1.5 for a in moved for b in moved)
 
 
+def test_a_small_team_delivers_its_share_and_no_more(data):
+    full = delivery(data, "settlement", 100)
+    share = delivery(data, "settlement", 33)
+    assert all(share[i] - 1 < n * 0.33 <= share[i] for i, n in full.items())       # rounded up
+    w = World(data, strict=True, delivery_pct=33)
+    w.join("a")["bag"].update(full)
+    w.made.update(full)
+    client = LocalClient(w, "a")
+    for item, n in full.items():
+        assert "settlement" not in w.stages_done
+        client.send({"do": "Deliver", "stage": "settlement", "item": item, "amount": n})
+    assert "settlement" in w.stages_done
+    assert +w.players["a"]["bag"] == {i: n - share[i] for i, n in full.items()}
+    w.check()
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("bots", [2, 4])
 def test_a_team_finishes_the_first_stage(data, bots):
     alone = game(data, 40)[0].tick
-    assert team_game(data, bots)[0].tick < 0.85 * alone
-    world, finished, crashes = team_game(data, bots, crash_hours=0.3)
+    assert team_game(data, bots, full=True)[0].tick < 0.85 * alone
+    world, finished, crashes = team_game(data, bots, crash_hours=0.3, full=True)
     assert finished and sum(crashes.values()) > 20
     print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
 
 
 @pytest.mark.slow
 def test_a_team_that_drops_out_all_the_time_finishes_two_stages(data):
-    world, finished, crashes = team_game(data, 3, stages=2, crash_hours=0.5, seed=7)
+    world, finished, crashes = team_game(data, 3, stages=2, crash_hours=0.5, seed=7, full=True)
     assert finished and sum(crashes.values()) > 100
     print(f"{world.tick / HOUR:.1f} hours, {sum(crashes.values())} drop-outs")
 
 
 @pytest.mark.long
 def test_one_bot_finishes_three_stages(data):
-    world, finished, _ = team_game(data, 1, stages=3, habits=["horse", "kit"])
+    world, finished, _ = team_game(data, 1, stages=3, habits=["horse", "kit"], full=True)
     assert finished and "windows" in world.stages_done
     print(f"{world.tick / HOUR:.1f} hours, {len(world.things)} things built")
 

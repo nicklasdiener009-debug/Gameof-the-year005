@@ -15,13 +15,14 @@ HOUR = 3600 * TICKS
 STAGES = ("settlement", "walls", "windows")
 
 
-def team_game(data, bots, stages=1, hours=250, crash_hours=0, seed=1, log=None, habits=(), spread=1):
+def team_game(data, bots, stages=1, hours=250, crash_hours=0, seed=1, log=None, habits=(), spread=1, full=False):
     """Plays until the stages are done. Bots drop out on average every `crash_hours`, stay away for
-    up to ten minutes and forget everything. Gives the world, whether it was finished, and the crashes."""
+    up to ten minutes and forget everything. A small team delivers its share, unless `full`. Gives the world, whether it was finished, and the crashes."""
     places = the_map(data, stages)
     for place in places:
         place["pos"] = [round(v * spread) for v in place["pos"]]
-    world = World(data, places, strict=True)
+    pct = 100 if full else data["balance"][f"team_delivery_pct_{bots}"]["value"]
+    world = World(data, places, strict=True, delivery_pct=pct)
     team, chance, crashes = Team(habits), random.Random(seed), Counter()
 
     def seat(name):
@@ -53,9 +54,10 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--habits", default="", help="yard, horse and kit, joined by commas")
     p.add_argument("--spread", type=float, default=1, help="how many times as far apart the ore places are")
+    p.add_argument("--full", action="store_true", help="deliver the full amount, whatever the size of the team")
     a = p.parse_args()
     say = lambda what, tick: print(f"{tick / HOUR:6.2f} h  {what}")
     world, finished, crashes = team_game(tables(a.content), a.bots, a.stages, crash_hours=a.crash_hours, seed=a.seed, log=say,
-                                         habits=filter(None, a.habits.split(",")), spread=a.spread)
+                                         habits=filter(None, a.habits.split(",")), spread=a.spread, full=a.full)
     print(f"{'finished' if finished else 'NOT FINISHED'} after {world.tick / HOUR:.1f} hours, "
           f"{len(world.things)} things built, {sum(crashes.values())} drop-outs")

@@ -51,6 +51,8 @@ Needs only Python, and pytest for the tests.
 
   At the end 11,464 things stood there, belts and shafts among them. A team would share this work; that is not measured yet. Five things stopped the bot on the way: a recipe that only unpacks what was packed, by-products that filled their chest until the line stood still, prices larger than a bag, no water left for a third library, and ore places that were booked by only looking for room. The game takes about twenty minutes to compute.
 
+- The same game after the great delivery of stage 3 was halved and its unlocks got a third cheaper, with the 30% that a player alone delivers (`team_delivery_pct_1`): stage 1 after 5.5 hours, stage 2 after 18.1, all unlocks of stage 3 after 52.8, the end after 91.0. So stage 3 takes 73 hours instead of 120: 35 for the unlocks and 38 for the delivery. One library line still takes 24 hours to build, for only 42 libraries, and that is nearly two thirds of the delivery. `team.py` gives every team its share now; `--full` turns that off.
+
 ## Limits
 
 - The stand-in has no walls, storeys, turned machines, splitters, lifts, carts or removal, and no second product on a chest. Everything the drafts leave open is a guess in `ASSUMED` at the top of `standin.py`.
