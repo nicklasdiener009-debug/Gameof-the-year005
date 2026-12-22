@@ -3,7 +3,7 @@
 
     python3 tools/ci/check.py            run everything
     python3 tools/ci/check.py rust deps  run only these
-    python3 tools/ci/check.py --all-but rust deps   run the others
+    python3 tools/ci/check.py --machine rust   run what GitHub runs on that machine
     python3 tools/ci/check.py --setup    install what the content check needs, in .venv
 
 Exit code 0 when all are green. Prints the time of each step.
@@ -51,11 +51,32 @@ def without_comments_and_text(code):
     return re.sub(r"//[^\n]*", "", code)
 
 
-def check_rust(root=ROOT):
+def check_lint(root=ROOT):
     return (run("cargo", "fmt", "--all", "--check", folder=root)
-            or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root)
-            # Tests that play over a real connection mostly wait, so more of them run at once than there are cores.
-            or run("cargo", "test", "--workspace", "--quiet", "--", "--test-threads=8", folder=root))
+            or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root))
+
+
+def check_rust(root=ROOT):
+    """The tests of all crates but the server, whose tests are the step below."""
+    return run("cargo", "test", "--workspace", "--exclude", "ff-server", "--quiet", folder=root)
+
+
+def server_programs(root=ROOT):
+    """What to ask cargo for, one for each test program of the server: together everything `cargo test` runs."""
+    said = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root, check=True, text=True, capture_output=True)
+    targets = next(p["targets"] for p in json.loads(said.stdout)["packages"] if p["name"] == "ff-server")
+    return [["--lib"], ["--bins"], ["--doc"], *(["--test", t["name"]] for t in targets if t["kind"] == ["test"])]
+
+
+def check_server(root=ROOT):
+    """Real servers and players. They mostly wait for a clock, so these programs run side by side."""
+    problems = run("cargo", "test", "-p", "ff-server", "--no-run", "--quiet", folder=root)
+    if problems:
+        return problems
+    # More tests at once than there are cores: most of them wait.
+    with ThreadPoolExecutor(4) as pool:
+        return sum(pool.map(lambda which: run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", "--test-threads=8", folder=root),
+                            server_programs(root)), [])
 
 
 def check_client_rust(root=ROOT):
@@ -292,9 +313,17 @@ def check_self(root=ROOT):
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
-         "self": check_self, "rust": check_rust, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
+         "self": check_self, "lint": check_lint, "rust": check_rust, "server": check_server, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
          "screens": check_screens, "budget": check_budget}
 ALONE = ("netsim", "budget")
+# GitHub divides the steps over these machines, side by side. Each step is on exactly one (test_check.py).
+MACHINES = {
+    "lint": ("lint", "screens", "client-rust", "files", "secrets", "deps", "simulation", "assets", "engine", "unreal", "self"),
+    "rust": ("rust",),
+    "server": ("server",),
+    "tools": ("tools", "netsim", "budget"),
+    "content": ("content", "proofs"),
+}
 
 
 def setup():
@@ -304,8 +333,8 @@ def setup():
 
 
 def main(names):
-    others = names[:1] == ["--all-but"]
-    names = names[1:] if others else names
+    if names[:1] == ["--machine"]:
+        names = [step for machine in names[1:] for step in MACHINES[machine]]
     unknown = [n for n in names if n not in STEPS]
     if unknown:
         sys.exit(f"unknown step {unknown[0]}; there are {', '.join(STEPS)}")
@@ -316,7 +345,7 @@ def main(names):
         return name, STEPS[name](), time.monotonic() - begin
 
     # The steps don't depend on each other, so they run side by side, except those that measure time.
-    names = [n for n in STEPS if n not in names] if others else list(names or STEPS)
+    names = list(names or STEPS)
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(timed, [n for n in names if n not in ALONE]))
     results += [timed(n) for n in names if n in ALONE]
