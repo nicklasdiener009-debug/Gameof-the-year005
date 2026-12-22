@@ -56,7 +56,7 @@ Fields marked * are required.
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
 | pipe, pump | `litres_per_min` |
 | shaft, gearbox | `max_power_w` |
-| cart, rail, boat, mount (an animal that a player rides) | `speed_cm_per_s` |
+| cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
 Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
 

@@ -1,0 +1,435 @@
+//! Horses and hand carts on made-up lands, with the numbers of the real content.
+
+use ff_animals::{body, ride, Animals, Luggage, Mount, Outcome, Reins, Rules, POINT};
+use ff_api::{Box3, EntityId, Ground, PlayerId, Refusal, Solids, TeamId};
+use ff_base::{Pos, Reader, Rng};
+use ff_content::{Content, ItemId, TransportId};
+use std::path::Path;
+
+struct Land {
+    height: fn(i32, i32) -> i32,
+    solids: Vec<Box3>,
+}
+
+impl Ground for Land {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        (self.height)(x, z)
+    }
+    fn inside(&self, x: i32, z: i32) -> bool {
+        x.abs() <= 200_000 && z.abs() <= 200_000
+    }
+}
+
+impl Solids for Land {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.solids.iter().filter(|b| b.overlaps(area)).for_each(each);
+    }
+}
+
+fn flat(solids: Vec<Box3>) -> Land {
+    Land { height: |_, _| 0, solids }
+}
+
+fn wall(low: (i32, i32, i32), high: (i32, i32, i32)) -> Box3 {
+    Box3 { low: Pos::new(low.0, low.1, low.2), high: Pos::new(high.0, high.1, high.2) }
+}
+
+fn content() -> Content {
+    Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
+}
+
+fn kind(c: &Content, id: &str) -> TransportId {
+    c.find_transport(id).unwrap()
+}
+
+const HORSE: EntityId = EntityId(7);
+const CART: EntityId = EntityId(8);
+const ANN: PlayerId = PlayerId(1);
+const BEN: PlayerId = PlayerId(2);
+const RED: TeamId = TeamId(1);
+const BLUE: TeamId = TeamId(2);
+/// To the north, at a gallop.
+const GALLOP: Reins = Reins { right: 0, forward: 127, turn: 0, sprint: true };
+const TROT: Reins = Reins { sprint: false, ..GALLOP };
+
+/// A horse in the middle and a hand cart 5 m to the east.
+struct Game {
+    c: Content,
+    land: Land,
+    a: Animals,
+    now: u64,
+}
+
+impl Game {
+    fn new(land: Land) -> Self {
+        let c = content();
+        let mut a = Animals::new(Rules::new(&c).unwrap());
+        a.add(&c, HORSE, kind(&c, "riding_horse"), RED, Pos::new(0, land.height(0, 0), 0), 0);
+        a.add(&c, CART, kind(&c, "cargo_rope"), RED, Pos::new(5000, land.height(5000, 0), 0), 0);
+        Self { c, land, a, now: 0 }
+    }
+    fn mount(
+        &mut self,
+        entity: EntityId,
+        player: PlayerId,
+        team: TeamId,
+        pos: Pos,
+    ) -> Result<Option<(PlayerId, Pos)>, Refusal> {
+        self.a.mount(entity, (player, team, pos), &|_| true, &self.land, &self.land)
+    }
+    fn ridden(land: Land) -> Self {
+        let mut g = Self::new(land);
+        assert_eq!(g.mount(HORSE, ANN, RED, g.horse().pos), Ok(None));
+        g
+    }
+    fn hurt(&mut self, entity: EntityId, points: u32) -> Option<Outcome> {
+        self.a.hurt(&self.c, entity, points, &self.land, &self.land)
+    }
+    fn run(&mut self, steps: u32, reins: Reins) -> Vec<Outcome> {
+        let mut all = vec![];
+        for _ in 0..steps {
+            all.extend(self.a.step(&self.c, self.now, &|_| Some(reins), &self.land, &self.land));
+            self.now += 1;
+        }
+        all
+    }
+    fn horse(&self) -> &Mount {
+        self.a.get(HORSE).unwrap()
+    }
+}
+
+#[test]
+fn gallops_trots_and_stops() {
+    let mut g = Game::ridden(flat(vec![]));
+    for (reins, metres) in [(GALLOP, 14), (TROT, 7)] {
+        g.run(240, reins);
+        let before = g.horse().pos;
+        g.run(60, reins);
+        let way = g.horse().pos.z - before.z;
+        assert!((way - metres * 1000).abs() <= 10, "{way}");
+        assert_eq!(g.horse().pos.x, 0);
+    }
+    g.run(240, GALLOP);
+    let before = g.horse().pos;
+    g.run(180, Reins::default());
+    let way = g.horse().pos.z - before.z;
+    assert!((8000..14_000).contains(&way), "from a gallop to a stand in {way} mm");
+    assert_eq!(g.horse().gait.speed, 0);
+}
+
+#[test]
+fn turns_wider_the_faster_it_goes() {
+    let width = |reins: Reins| {
+        let mut g = Game::ridden(flat(vec![]));
+        g.a.remove(CART);
+        g.run(300, reins);
+        let (mut low, mut high) = (i32::MAX, i32::MIN);
+        for _ in 0..2000 {
+            // The rider keeps looking to the right of the head.
+            let turn = g.horse().gait.heading.wrapping_add(7000);
+            g.run(1, Reins { turn, ..reins });
+            low = low.min(g.horse().pos.x);
+            high = high.max(g.horse().pos.x);
+        }
+        high - low
+    };
+    let (trot, gallop) = (width(TROT), width(GALLOP));
+    assert!(trot > 3000 && gallop > 2 * trot && gallop < 60_000, "{trot} {gallop}");
+}
+
+#[test]
+fn nothing_thin_is_jumped_over_and_stairs_are_too_high() {
+    for (what, solid, passes) in [
+        ("a thin wall", wall((-3000, 0, 40_000), (3000, 3000, 40_050)), false),
+        ("stairs", wall((-3000, 0, 40_000), (3000, 500, 50_000)), false),
+        ("a kerb", wall((-3000, 0, 40_000), (3000, 250, 50_000)), true),
+        ("a low bridge", wall((-3000, 2300, 40_000), (3000, 2500, 50_000)), false),
+        ("a high bridge", wall((-3000, 2400, 40_000), (3000, 2600, 50_000)), true),
+    ] {
+        let mut g = Game::ridden(flat(vec![solid]));
+        g.run(600, GALLOP);
+        let z = g.horse().pos.z;
+        assert_eq!(z > 60_000, passes, "{what}: {z}");
+        assert!(passes || (39_800..=40_000).contains(&(z + 700)), "{what}: {z}");
+    }
+}
+
+#[test]
+fn steep_land_stops_it() {
+    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) * 2, solids: vec![] });
+    g.run(600, GALLOP);
+    assert!(g.horse().pos.z < 21_000, "{:?}", g.horse().pos);
+    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) / 2, solids: vec![] });
+    g.run(600, GALLOP);
+    assert!(g.horse().pos.z > 60_000, "{:?}", g.horse().pos);
+}
+
+#[test]
+fn who_may_mount() {
+    let mut g = Game::new(flat(vec![wall((1500, 0, -5000), (1600, 3000, 5000))]));
+    let near = Pos::new(-1000, 0, 0);
+    assert_eq!(g.mount(HORSE, ANN, BLUE, near), Err(Refusal::NotYours {}));
+    assert_eq!(g.mount(EntityId(99), ANN, RED, near), Err(Refusal::NoSuchThing {}));
+    assert_eq!(g.mount(HORSE, ANN, RED, Pos::new(0, 0, 3001)), Err(Refusal::TooFar {}));
+    assert_eq!(g.mount(HORSE, ANN, RED, Pos::new(2000, 0, 0)), Err(Refusal::Blocked {}));
+    assert_eq!(g.mount(HORSE, ANN, RED, near), Ok(None));
+    assert_eq!(g.a.held_by(ANN), Some(HORSE));
+    assert_eq!(g.mount(HORSE, BEN, RED, near), Err(Refusal::Busy {}));
+    assert_eq!(g.mount(CART, ANN, RED, Pos::new(5000, 0, 0)), Err(Refusal::Busy {}));
+    assert_eq!(g.a.check_remove(HORSE, RED), Err(Refusal::Busy {}));
+    // Ann's connection is gone: a teammate takes the horse, and she stands beside it.
+    let taken = g.a.mount(HORSE, (BEN, RED, near), &|p| p != ANN, &g.land, &g.land);
+    assert_eq!(taken, Ok(Some((ANN, Pos::new(-1100, 0, 0)))));
+    assert_eq!((g.a.held_by(ANN), g.a.held_by(BEN)), (None, Some(HORSE)));
+}
+
+#[test]
+fn getting_off_never_leads_through_a_wall() {
+    // Walls close by on the left and the right, a thin one behind.
+    let mut walls = vec![
+        wall((-900, 0, -3000), (-800, 3000, 3000)),
+        wall((800, 0, -3000), (900, 3000, 3000)),
+        wall((-900, 0, -900), (900, 3000, -800)),
+    ];
+    let mut g = Game::ridden(flat(walls.clone()));
+    assert_eq!(g.a.dismount(ANN, &g.land, &g.land), Ok(Pos::new(0, 0, 1100)));
+    assert_eq!(g.a.dismount(ANN, &g.land, &g.land), Err(Refusal::NotPossibleHere {}));
+    // Closed on all sides: right where the horse stands.
+    walls.push(wall((-900, 0, 800), (900, 3000, 900)));
+    let mut g = Game::ridden(flat(walls));
+    assert_eq!(g.a.dismount(ANN, &g.land, &g.land), Ok(Pos::default()));
+}
+
+#[test]
+fn without_a_connection_or_a_rider_it_stops_and_waits() {
+    let mut g = Game::ridden(flat(vec![]));
+    g.run(240, GALLOP);
+    for _ in 0..180 {
+        g.a.step(&g.c, g.now, &|_| None, &g.land, &g.land);
+        g.now += 1;
+    }
+    assert_eq!((g.horse().gait.speed, g.horse().rider), (0, Some(ANN)));
+    let waits = g.horse().pos;
+    g.a.dismount(ANN, &g.land, &g.land).unwrap();
+    g.run(600, GALLOP);
+    assert_eq!(g.horse().pos, waits);
+}
+
+#[test]
+fn a_hurt_horse_lies_down_and_gets_up() {
+    let mut g = Game::ridden(flat(vec![]));
+    assert_eq!(g.a.may_open(HORSE, BLUE), Err(Refusal::NotYours {}));
+    assert_eq!(g.hurt(HORSE, 100), None);
+    g.run(60 * 60, Reins::default());
+    // 50 points were left, and 15 heal in a minute.
+    assert_eq!(g.horse().health, 65 * POINT);
+    let down = Outcome::Down { entity: HORSE, rider: Some((ANN, Pos::new(-1100, 0, 0))) };
+    assert_eq!(g.hurt(HORSE, 100), Some(down));
+    assert_eq!(g.hurt(HORSE, 100), None);
+    assert_eq!(g.a.may_open(HORSE, BLUE), Ok(()));
+    assert_eq!(g.mount(HORSE, ANN, RED, Pos::default()), Err(Refusal::Busy {}));
+    assert_eq!(g.a.check_remove(HORSE, RED), Err(Refusal::Busy {}));
+    assert_eq!(g.run(60 * 60 - 1, GALLOP), []);
+    assert_eq!(g.run(1, GALLOP), [Outcome::Up { entity: HORSE }]);
+    assert_eq!((g.horse().health, g.horse().down), (150 * POINT, 0));
+    assert_eq!(g.a.may_open(HORSE, BLUE), Err(Refusal::NotYours {}));
+    // A hand cart can't be hurt.
+    assert_eq!(g.hurt(CART, 1000), None);
+}
+
+#[test]
+fn a_deep_fall_throws_the_rider() {
+    let ledge = |deep: i32| wall((-5000, -deep, -5000), (5000, 0, 5000));
+    let mut g = Game::new(Land { height: |_, _| -3000, solids: vec![ledge(3000)] });
+    // Starts on the ledge and not on the land below it.
+    let on = |g: &mut Game| {
+        g.a.remove(HORSE);
+        g.a.add(&g.c, HORSE, kind(&g.c, "riding_horse"), RED, Pos::default(), 0);
+        g.mount(HORSE, ANN, RED, Pos::default()).unwrap();
+    };
+    on(&mut g);
+    assert_eq!(g.run(600, GALLOP), []);
+    assert_eq!((g.horse().pos.y, g.horse().health), (-3000, 150 * POINT));
+    let mut g = Game::new(Land { height: |_, _| -30_000, solids: vec![ledge(30_000)] });
+    on(&mut g);
+    let outcomes = g.run(600, GALLOP);
+    assert!(matches!(outcomes[..], [Outcome::Down { rider: Some((ANN, _)), .. }]), "{outcomes:?}");
+}
+
+#[test]
+fn a_new_one_needs_free_ground() {
+    let mut g = Game::new(flat(vec![wall((9000, 0, 9000), (9500, 3000, 9500))]));
+    let horse = kind(&g.c, "riding_horse");
+    let check = |g: &Game, kind, pos| g.a.check_add(&g.c, kind, pos, &g.land, &g.land);
+    let free = Pos::new(20_000, 0, 0);
+    assert_eq!(check(&g, horse, free), Ok(()));
+    for taken in [(1000, 0, 1000), (9800, 0, 9200), (20_000, -1, 0), (200_001, 0, 0)] {
+        let pos = Pos::new(taken.0, taken.1, taken.2);
+        assert_eq!(check(&g, horse, pos), Err(Refusal::Blocked {}), "{taken:?}");
+    }
+    assert_eq!(check(&g, TransportId(999), free), Err(Refusal::NoSuchThing {}));
+    for (n, t) in g.c.transports.iter().enumerate() {
+        let mount = ["riding_horse", "cargo_rope"].contains(&t.id.as_str());
+        assert_eq!(check(&g, TransportId(n as u16), free).is_ok(), mount, "{}", t.id);
+    }
+    assert_eq!(g.a.remove(HORSE).map(|m| m.team), Some(RED));
+    assert_eq!(check(&g, horse, Pos::new(1000, 0, 1000)), Ok(()));
+}
+
+#[test]
+fn luggage_is_all_or_nothing() {
+    let c = content();
+    let item = |id| c.find_item(id).unwrap();
+    let (iron, water) = (item("iron_bar"), item("water"));
+    let stack = c.item(iron).unwrap().stack;
+    let mut l = Luggage::new(2);
+    assert_eq!(l.put(&c, &vec![(iron, stack), (iron, stack)]), Ok(()));
+    let full = l.clone();
+    assert_eq!(l.put(&c, &vec![(iron, 1)]), Err(Refusal::NoRoom {}));
+    assert_eq!(l.put(&c, &vec![(iron, u32::MAX)]), Err(Refusal::NoRoom {}));
+    assert_eq!(l.put(&c, &vec![(water, 1)]), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(l.put(&c, &vec![(ItemId(u16::MAX), 1)]), Err(Refusal::NoSuchThing {}));
+    assert_eq!(l.take(&vec![(iron, stack), (iron, stack + 1)]), Err(Refusal::NotEnoughItems {}));
+    assert_eq!(l, full);
+    assert_eq!(l.take(&vec![(iron, stack), (iron, stack - 1)]), Ok(()));
+    assert_eq!((l.count(iron), l.used(&c)), (1, 1));
+    assert_eq!(l.take(&vec![(iron, 1)]), Ok(()));
+    assert_eq!((l.items().count(), l.used(&c)), (0, 0));
+}
+
+/// Steps and slopes, with boxes of all sizes on, in and above them.
+fn wild(rng: &mut Rng) -> Land {
+    fn height(x: i32, z: i32) -> i32 {
+        i32::from(x.abs() > 8000 || z.abs() > 8000) * ((x / 300 % 7 * 60) + z / 9).max(0)
+    }
+    let mut v = |low: i32, high: i32| low + rng.below((high - low) as u64) as i32;
+    let mut solids = vec![];
+    for _ in 0..120 {
+        let (x, y, z) = (v(-30_000, 30_000), v(-1000, 5000), v(-30_000, 30_000));
+        solids.push(wall((x, y, z), (x + v(20, 6000), y + v(100, 3000), z + v(20, 6000))));
+    }
+    let starts = [body(Pos::default()), body(Pos::new(5000, 0, 0))];
+    solids.retain(|b| starts.iter().all(|s| !b.overlaps(s)));
+    Land { height, solids }
+}
+
+/// After every step nothing stands in a solid or below the land, and a save in between
+/// changes nothing.
+#[test]
+fn random_rides_stay_out_of_everything() {
+    let mut far = 0;
+    for seed in 0..30 {
+        let mut rng = Rng::new(seed, "rides");
+        let mut g = Game::ridden(wild(&mut rng));
+        g.mount(CART, BEN, RED, Pos::new(5000, 0, 0)).unwrap();
+        let mut reins = GALLOP;
+        for step in 0..3000 {
+            if rng.below(40) == 0 {
+                reins = Reins {
+                    right: rng.below(256) as u8 as i8,
+                    forward: rng.below(128) as i8,
+                    turn: rng.below(65_536) as u16,
+                    sprint: rng.below(3) > 0,
+                };
+            }
+            let free = |space: &Box3| {
+                g.land.solids(space, &mut |b| panic!("seed {seed} step {step}: {space:?} inside {b:?}"));
+            };
+            let outcomes = g.a.step(&g.c, step, &|_| Some(reins), &g.land, &g.land);
+            for outcome in outcomes {
+                if let Outcome::Down { rider: Some((_, p)), .. } = outcome {
+                    free(&wall((p.x - 300, p.y, p.z - 300), (p.x + 300, p.y + 1800, p.z + 300)));
+                }
+            }
+            for (id, m) in g.a.all() {
+                assert!(m.pos.y >= g.land.height(m.pos.x, m.pos.z), "seed {seed} step {step} {id:?}");
+                free(&body(m.pos));
+            }
+            if step % 500 == 0 {
+                let mut bytes = vec![];
+                g.a.write(&mut bytes);
+                assert_eq!(read(&g.c, &bytes).as_ref(), Ok(&g.a));
+            }
+        }
+        let p = g.horse().pos;
+        far += i32::from(p.x.abs().max(p.z.abs()) > 10_000);
+    }
+    assert!(far > 10, "only {far} of 30 horses got away from their start");
+}
+
+fn read(c: &Content, bytes: &[u8]) -> Result<Animals, ff_base::Bad> {
+    let mut r = Reader::new(bytes);
+    let animals = Animals::read(Rules::new(c).unwrap(), c, 9, &mut r)?;
+    r.end().map(|()| animals)
+}
+
+#[test]
+fn a_floor_that_goes_away_is_noticed() {
+    let mut g = Game::new(flat(vec![wall((-2000, 0, -2000), (2000, 2000, 2000))]));
+    let horse = kind(&g.c, "riding_horse");
+    g.a.add(&g.c, HORSE, horse, RED, Pos::new(0, 2000, 0), 0);
+    g.run(100, Reins::default());
+    assert_eq!(g.horse().pos.y, 2000);
+    g.land.solids.clear();
+    g.run(120, Reins::default());
+    assert_eq!(g.horse().pos.y, 0);
+}
+
+#[test]
+fn damaged_bytes_are_refused_or_read_but_never_panic() {
+    let mut g = Game::ridden(flat(vec![]));
+    let mut luggage = g.horse().luggage.clone();
+    luggage.put(&g.c, &vec![(g.c.find_item("iron_bar").unwrap(), 250)]).unwrap();
+    g.a.set_luggage(HORSE, luggage);
+    g.run(50, GALLOP);
+    assert_eq!(g.a.inside().values().sum::<u64>(), 250);
+    let mut good = vec![];
+    g.a.write(&mut good);
+    assert_eq!(read(&g.c, &good).as_ref(), Ok(&g.a));
+    for n in 0..good.len() {
+        assert!(read(&g.c, &good[..n]).is_err());
+    }
+    let mut rng = Rng::new(5, "damage");
+    let mut accepted = 0;
+    for _ in 0..20_000 {
+        let mut bytes = good.clone();
+        for _ in 0..=rng.below(3) {
+            let at = rng.below(bytes.len() as u64) as usize;
+            bytes[at] = rng.below(256) as u8;
+        }
+        if let Ok(mut a) = read(&g.c, &bytes) {
+            // Whatever is accepted can be written the same way and played on.
+            accepted += 1;
+            let mut again = vec![];
+            a.write(&mut again);
+            assert_eq!(read(&g.c, &again).as_ref(), Ok(&a));
+            for now in 0..40 {
+                a.step(&g.c, now, &|_| Some(GALLOP), &g.land, &g.land);
+            }
+        }
+    }
+    assert!(accepted > 100, "{accepted}");
+}
+
+#[test]
+fn a_missing_number_is_named() {
+    let mut c = content();
+    c.balance.remove("horse_health");
+    assert!(Rules::new(&c).unwrap_err().contains("horse_health"));
+    c.balance.insert("horse_health".into(), -1);
+    assert!(Rules::new(&c).unwrap_err().contains("horse_health"));
+}
+
+/// A client takes the same steps ahead of the server's answer.
+#[test]
+fn the_riders_own_steps_are_the_servers() {
+    let mut g = Game::ridden(flat(vec![wall((-9000, 0, 30_000), (3000, 3000, 30_500))]));
+    let limits = Rules::new(&g.c).unwrap().limits(&g.c, g.horse().kind);
+    let (mut pos, mut gait) = (g.horse().pos, g.horse().gait);
+    for step in 0..600_u16 {
+        let reins = Reins { turn: step * 40, ..GALLOP };
+        g.run(1, reins);
+        ride(&mut pos, &mut gait, &reins, &limits, &g.land, &g.land);
+        assert_eq!((pos, gait), (g.horse().pos, g.horse().gait));
+    }
+}
