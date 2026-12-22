@@ -216,6 +216,12 @@ impl Fights {
     }
 
     /// Takes somebody out of their fight. The others go on as before.
+    /// Whoever is taken somewhere else is in no fight any more, and wants nothing with a sword.
+    pub(crate) fn send_off(&mut self, id: PlayerId) {
+        self.wishes.remove(&id);
+        self.take_out(id);
+    }
+
     fn take_out(&mut self, id: PlayerId) {
         let Some((g, i)) = self.place(id) else { return };
         let group = &mut self.groups[g];
@@ -437,9 +443,7 @@ impl World {
         self.fights.groups = fights;
         // a raider is taken home at once, so no fight may hold on to their body
         for who in fell {
-            if self.raider_fell(who) {
-                self.fights.take_out(who);
-            }
+            self.raider_fell(who);
         }
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));

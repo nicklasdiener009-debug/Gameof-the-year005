@@ -454,6 +454,25 @@ mod here {
         g.assert_balanced();
     }
 
+    /// A raider with a drawn sword who is sent home at the end stays there.
+    #[test]
+    fn who_is_sent_home_takes_no_fight_along() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let eve = all[1];
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z + 8000);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let there = g.w.players().get(eve).unwrap().pos;
+        seconds(&mut g, 2);
+        assert_eq!(g.w.players().get(eve).unwrap().pos, there);
+        assert!(raiders(&g).is_empty() && !g.w.fights().is_armed(eve));
+    }
+
     /// Whoever is still there at the end stands at home without the sack, and it goes back.
     #[test]
     fn who_is_late_loses_the_sack() {

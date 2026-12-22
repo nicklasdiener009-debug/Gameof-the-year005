@@ -235,21 +235,21 @@ impl World {
         self.hours.raiders.sack_to_team(m.raided, player);
         let hours = &mut self.hours;
         hours.raids.home_again(&hours.rules, now, player, alive);
+        // a fight would carry their body back to where it was
+        self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
         let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
         self.players.put(player, self.map.start(team));
         self.stand_free(player);
     }
 
-    /// A raider who falls is out of the raid at once: the sack stays, however the raid goes on. True if they were one.
-    pub(crate) fn raider_fell(&mut self, player: PlayerId) -> bool {
+    /// A raider who falls is out of the raid at once: the sack stays, however the raid goes on.
+    pub(crate) fn raider_fell(&mut self, player: PlayerId) {
         let now = self.tick();
-        let Some(pos) = self.players.get(player).map(|p| p.pos) else { return false };
+        let Some(pos) = self.players.get(player).map(|p| p.pos) else { return };
         let mut out = Vec::new();
         self.hours.raids.died(now, player, pos, &mut out);
-        let raided = !out.is_empty();
         self.carry_out(out);
-        raided
     }
 
     pub(crate) fn raider_is_gone(&mut self, player: PlayerId) {
