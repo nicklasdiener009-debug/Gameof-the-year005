@@ -23,8 +23,8 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 
 | From players | Commands |
 |---|---|
-| Movement | Move {direction, turn, jump, sprint}, one per step |
-| Building | Place {kind, position, rotation, path}, Remove, Upgrade, PlaceMany (blueprint) |
+| Movement | Move {right, forward, turn, jump, sprint}, one per step; right and forward from -127 to 127 |
+| Building | Place {kind, position, 0 to 3 quarter turns}, PlaceLine {kind, from, to, path}, Remove, Upgrade, PlaceMany (blueprint) |
 | Machines | SetRecipe, SetSpeed, SetFilter, SetSwitch, PlacePart |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, Mine |
 | Routes | SetRoute, AssignCart |
@@ -36,9 +36,11 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 
 | From the server | Commands |
 |---|---|
-| Session | Started {epoch, build, content hash}, Join, Leave |
+| Session | Started {epoch}, Join {name, team}, Leave {player} |
 | Clock | RaidOpens {match, raiders, defenders}, RaidCloses {match}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
+
+`Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
 
 Commands say what a player wants, never what happens. There is none that names a result such as "I now have 5 bars" or "I hit player 3". Each is checked against reach, ownership, cost and room, and answered with done or a refusal code.
 
