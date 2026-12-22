@@ -24,7 +24,7 @@ REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandin
 FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # The same for the plants of FFGrowth.h.
-UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble")
+UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep")
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
 float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
@@ -219,12 +219,12 @@ def soil(names):
     return g.done()
 
 
-def tar():
-    """Black and thick, with a skin that mirrors the sky."""
-    g = Graph("M_Tar", TO)
+def still(name, look):
+    """The skin of tar or of still water, which mirrors the sky."""
+    g = Graph(name, TO)
     for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
         g.owner.set_editor_property(use, True)
-    colour, rough, mirrors = numbers.TAR
+    colour, rough, mirrors = look
     g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 1)), "BASE_COLOR")
     g.end(g.node("Constant", r=rough), "ROUGHNESS")
     g.end(g.node("Constant", r=mirrors), "SPECULAR")
@@ -353,7 +353,7 @@ def make():
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
     for part, name in about["bark"].items():
         looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=taken.setdefault(name, pictures(name)))
-    looks["Tar"], looks["Ore"] = tar(), ore(taken[about["scans"]["ore_1"]])
+    looks["Tar"], looks["Well"], looks["Ore"] = still("M_Tar", numbers.TAR), still("M_Well", numbers.WELL), ore(taken[about["scans"]["ore_1"]])
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
@@ -364,7 +364,7 @@ def make():
     def dressed(name, mesh):
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
         return mesh
 

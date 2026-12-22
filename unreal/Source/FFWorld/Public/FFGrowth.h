@@ -40,6 +40,8 @@ namespace FFGrowth
 		/// And only where it rises at least so many. Whatever is higher than a step of 0.5 m stands where
 		/// nobody can walk, over 45 degrees, or one would walk through it: such things belong in the map.
 		float Gentlest = 0.f;
+		/// It grows only at places of this kind, whatever the ground there.
+		int Of = FFOre::Nothing;
 	};
 
 	constexpr Plant Plants[] = {
@@ -61,6 +63,19 @@ namespace FFGrowth
 		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
 		{"tar",            .030f, {0, .3f, .7f}, 1.2f, 4.0f, .0f, 1, 0, {0, 0, 0, .15f, 0, 1.3f, 0, 0, 0}, 26, .30f, .62f, {0, 0, 0, 1, 0}, AsWood, .07f},
 		{"stump",          .0030f, {.1f, .4f, .5f}, .6f, .9f, .05f, .2f, .04f, {.15f, 1, .1f, .1f, 0, .3f, 0, 0, 0}, 26, .40f, .75f, {1.1f, .7f, .8f, 1.3f, 1.2f}, AsWood},
+		// name            many  near  half  far   size          sunk  slope lean   only at one kind of place of FFOre.h
+		{"barley",         4.20f, {.45f, .30f, .25f}, .80f, 1.20f, .02f, .5f, .05f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Barley},
+		{"flax",           4.00f, {.50f, .30f, .20f}, .80f, 1.25f, .02f, .5f, .06f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Flax},
+		{"herbs",          2.60f, {.50f, .30f, .20f}, .70f, 1.30f, .02f, .7f, .08f, {}, 5, .05f, .45f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Herbs},
+		{"poppy",          3.20f, {.50f, .30f, .20f}, .75f, 1.25f, .02f, .5f, .08f, {}, 6, 0, .35f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Poppy},
+		{"woad",           3.00f, {.45f, .30f, .25f}, .90f, 1.40f, .02f, .5f, .06f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Woad},
+		{"madder",         3.00f, {.45f, .30f, .25f}, .90f, 1.40f, .02f, .5f, .06f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Madder},
+		{"antler",         .070f, {.4f, .3f, .3f}, .80f, 1.20f, .01f, 1, .04f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Hides},
+		{"wool",           .45f, {.5f, .3f, .2f}, .70f, 1.40f, .01f, 1, .10f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Wool},
+		{"silk",           .16f, {.2f, .3f, .5f}, .80f, 1.20f, .03f, .2f, .05f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Silk},
+		{"spring",         .040f, {0, .3f, .7f}, 1.10f, 2.60f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Spring},
+		{"spring_reed",    .42f, {.4f, .3f, .3f}, .45f, .80f, .05f, .2f, .05f, {}, 5, .30f, .60f, {1, 1, 1, 1, 1}, AsGrass, 1000.f, 0, FFOre::Spring},
+		{"seep",           .060f, {0, .3f, .7f}, 1.10f, 3.00f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Seep},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
 
@@ -109,6 +124,26 @@ namespace FFGrowth
 		Roll = -std::atan(Aside * Follows * std::cos(Pitch));
 	}
 
+	/// Whether a place of this kind comes near a square that begins at so many metres.
+	inline bool Reaches(const Tile& T, int Of, float North, float East, float Side)
+	{
+		for (size_t K = 0; K < T.LodeCount; ++K)
+		{
+			const FFOre::Lode& L = T.Lodes[K];
+			if (L.Ground.Of == Of && std::abs(L.North - North - Side / 2) < Side / 2 + FFOre::Reach && std::abs(L.East - East - Side / 2) < Side / 2 + FFOre::Reach) return true;
+		}
+		return false;
+	}
+
+	/// How much of the ground there belongs to a place of this kind.
+	inline float Share(const Tile& T, int Of, float North, float East)
+	{
+		float Most = 0;
+		for (size_t K = 0; K < T.LodeCount; ++K)
+			if (T.Lodes[K].Ground.Of == Of) Most = std::max(Most, FFOre::Much(std::hypot(North - T.Lodes[K].North, East - T.Lodes[K].East), Noise(T.North + North, T.East + East, 5, 31)));
+		return Most;
+	}
+
 	/// All that belongs to one square of a band. `Row` and `Column` count squares from the tile's corner.
 	inline void Grow(const Tile& T, const Point* Cover, int Band, int Row, int Column, std::vector<Sprout>& Out)
 	{
@@ -117,6 +152,7 @@ namespace FFGrowth
 		for (int K = 0; K < PlantCount; ++K)
 		{
 			const Plant& One = Plants[K];
+			if (One.Of != FFOre::Nothing && !Reaches(T, One.Of, Row * Side, Column * Side, Side)) continue;
 			Dice Any{Mix(Seed, K)};
 			const int Tries = int(One.Many * One.Share[Band] * Side * Side + Any.Roll());
 			for (int I = 0; I < Tries; ++I)
@@ -126,6 +162,7 @@ namespace FFGrowth
 				const Point Here = At(Cover, North, East);
 				float Chance = 0, Place = 0;
 				for (int H = 0; H < Habitats; ++H) Chance += One.Likes[H] * Here.Likes[H];
+				if (One.Of != FFOre::Nothing) Chance = Share(T, One.Of, North, East);
 				if (Chance <= Luck) continue;
 				for (int G = 0; G < Regions; ++G) Place += One.Region[G] * Here.Region[G];
 				const float Dense = Smooth(Noise(T.North + North, T.East + East, One.Drift, 100 + K), One.Low, One.High);

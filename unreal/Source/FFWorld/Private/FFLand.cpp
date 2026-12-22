@@ -407,13 +407,12 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Out->Heights.SetNumZeroed(W * W);
 	Out->Levels.SetNumZeroed(V * V);
 	TArray<FFCover::Tree> Trees;
-	TArray<FFOre::Lode> Lodes;
 	for (const FOre& Ore : Ores)
 	{
 		const float North = float(Ore.North - double(At.Y) * FF_TILE), East = float(Ore.East - double(At.X) * FF_TILE);
 		if (FMath::Max(FMath::Abs(North - FF_TILE / 2), FMath::Abs(East - FF_TILE / 2)) < FF_TILE / 2 + FFOre::Reach)
 		{
-			Lodes.Add({North, East, {Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]}, Ore.Look->Stain});
+			Out->Lodes.Add({North, East, Ore.Look->Ground});
 		}
 	}
 	// First the tile itself, then the row that each neighbour adds. At the edge of the map the last one goes on.
@@ -471,13 +470,11 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Table.North = Corner / 100.0 + double(At.Y) * FF_TILE;
 	Table.East = Corner / 100.0 + double(At.X) * FF_TILE;
 	Table.Where = Where;
-	Table.Lodes = Lodes.GetData();
-	Table.LodeCount = size_t(Lodes.Num());
+	Table.Lodes = Out->Lodes.GetData();
+	Table.LodeCount = size_t(Out->Lodes.Num());
 	Out->Cover = FFCover::Of(Table);
 	Table.Trees = nullptr;
 	Table.TreeCount = 0;
-	Table.Lodes = nullptr;
-	Table.LodeCount = 0;
 	if (FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y)) <= 1)
 	{
 		Near.Add(At, Out);
@@ -649,6 +646,10 @@ bool AFFLand::Mine()
 		return false;
 	}
 	const FOre& Ore = Ores[NextOre++];
+	if (Ore.Look->Ground.Of != FFOre::Nothing)
+	{
+		return true;
+	}
 	// Metres up, on the two flat triangles of a square.
 	const auto Up = [this](double North, double East) -> TOptional<float>
 	{
@@ -680,7 +681,8 @@ bool AFFLand::Mine()
 		const FIntPoint Square(FMath::FloorToInt32(Place.X / FFFCopies::Square), FMath::FloorToInt32(Place.Y / FFFCopies::Square));
 		FGroup& Group = Groups.FindOrAdd(MakeTuple(-1, int32(One.Pick % uint32(Look->Shapes.Num())), Square));
 		Group.Places.Emplace(FRotator(FMath::RadiansToDegrees(Pitch), One.Yaw, FMath::RadiansToDegrees(Roll)), Place, FVector(Size));
-		Group.Tints.Emplace(Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]);
+		const float* Colour = Ore.Look->Ground.Colour;
+		Group.Tints.Emplace(Colour[0], Colour[1], Colour[2]);
 	}
 	return true;
 }
