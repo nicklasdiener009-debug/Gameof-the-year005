@@ -129,10 +129,10 @@ fighter! {
     guard_side [-180_000 180_000],
     /// Steps since the guard began to beat the coming blade away. Below 0 until the button is let go.
     beat [-1 100],
+    /// Fighters of one team don't touch each other with their blades.
+    team [0 100_000],
     /// Steps left for a quick answer after a parry.
-    quick [0 200],
-    /// A client keeps seeing the same strike until the server's answer comes: it counts once.
-    stopped [0 100];
+    quick [0 200];
     /// What is left of each part of the body, in hundredths of a point.
     health 7 [0 100_000],
     /// Where the path of the hand began, and how fast it was there.
@@ -200,11 +200,13 @@ pub struct Pose {
     pub hand_dir: V3,
 }
 impl Fighter {
+    /// The first or the second of a duel, each for a team of their own.
     pub fn new(r: &Rules, who: usize) -> Fighter {
         let s = if who == 0 { -1 } else { 1 };
         let mut f = Fighter {
             z: s * r.mv.start_gap * MM / 2,
             body: if who == 0 { 0 } else { 180_000 },
+            team: who as i64,
             pitch: 50_000,
             aim_p: 50_000,
             stamina: 100_000,
