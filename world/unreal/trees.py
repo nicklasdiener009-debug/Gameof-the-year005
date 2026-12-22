@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Grows our trees: branches reach for points in the crown, as real ones reach for light.
 
-    python3 world/unreal/trees.py <folder>    writes oak_<n>.glb and fir_<n>.glb
+    python3 world/unreal/trees.py <folder>    writes oak_<n>.glb, fir_<n>.glb and birch_<n>.glb
 
-Written x north, y up, z east, in metres. Parts: Bark (one picture of bark covers a metre)
-and Leaf, Needle or Beard (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
+Written x north, y up, z east, in metres. Parts: Bark, Pine or Birch (one picture of bark covers a
+metre) and Leaf, Gold, Needle or Beard (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
 corner holds: red a tone for each leaf, green how far out in the crown, alpha the sway.
 """
 import json
@@ -20,14 +20,29 @@ UP = np.array([0.0, 1.0, 0.0])
 OAKS = [
     # seed, height, half width of the crown, thickness of the trunk, start of the crown, lean
     dict(seed=11, tall=13.0, wide=8.4, thick=.80, clear=2.5, lean=(.10, -.06), wild=.75, beard=1.0, leaves=17),
-    dict(seed=23, tall=15.0, wide=6.6, thick=.52, clear=4.2, lean=(-.04, .06), wild=.55, beard=.5),
+    dict(seed=23, tall=15.0, wide=6.6, thick=.52, clear=4.2, lean=(-.04, .06), wild=.55, beard=.5, knobs=13, uneven=.30),
     dict(seed=37, tall=11.0, wide=5.4, thick=.40, clear=2.8, lean=(.09, -.05), wild=.6, beard=.5),
+    # Low and broad, and one that lost half its crown.
+    dict(seed=41, tall=10.0, wide=8.0, thick=.62, clear=2.0, lean=(.05, .08), wild=.7, beard=.7, knobs=12, uneven=.34, leaves=7),
+    dict(seed=58, tall=14.0, wide=5.6, thick=.50, clear=3.4, lean=(-.08, -.05), wild=.65, beard=.6, knobs=9, uneven=.55),
+]
+
+# Slender, with a trunk that runs up through the crown, and small leaves.
+BIRCHES = [
+    dict(seed=61, tall=14.0, wide=2.7, thick=.17, clear=3.4, lean=(.03, .02), wild=.5, beard=0, knobs=22, uneven=.25, lead=.90, crooked=.05, leaf=.95, leaves=22, bark="Birch", crown="Gold"),
+    dict(seed=67, tall=11.5, wide=2.5, thick=.13, clear=2.2, lean=(-.05, .04), wild=.5, beard=0, knobs=18, uneven=.35, lead=.88, crooked=.07, leaf=.95, leaves=22, bark="Birch", crown="Gold"),
+]
+
+# What is left of old oaks: few boughs, bare.
+DEAD = [
+    dict(seed=71, tall=10.0, wide=4.6, thick=.46, clear=3.2, lean=(.06, -.08), wild=.8, beard=.9, knobs=8, uneven=.5, goals=900),
+    dict(seed=79, tall=8.0, wide=3.0, thick=.40, clear=4.0, lean=(-.12, .05), wild=.9, beard=1.0, knobs=5, uneven=.6, goals=420),
 ]
 
 FIRS = [
-    dict(seed=5, tall=19.0, wide=3.3, thick=.27, clear=1.6, lean=(.004, .0)),
-    dict(seed=8, tall=15.0, wide=2.9, thick=.21, clear=1.1, lean=(.0, .012)),
-    dict(seed=13, tall=22.0, wide=3.6, thick=.33, clear=3.4, lean=(-.006, .004)),
+    dict(seed=5, tall=19.0, wide=4.3, thick=.29, clear=1.6, lean=(.004, .0)),
+    dict(seed=8, tall=15.0, wide=3.9, thick=.21, clear=1.1, lean=(.0, .012)),
+    dict(seed=13, tall=22.0, wide=4.5, thick=.33, clear=3.4, lean=(-.006, .004)),
 ]
 
 
@@ -41,8 +56,14 @@ def crown(rng, one, many):
     """Points that the branches grow towards: thick at the outside, with hollows between the boughs."""
     p = unit(rng.normal(size=(many * 6, 3))) * rng.random((many * 6, 1)) ** .42
     p[:, 1] = np.where(p[:, 1] < 0, p[:, 1] * .62, p[:, 1])
-    knobs = unit(rng.normal(size=(19, 3)) * [1, .75, 1]) * rng.uniform(.52, .8, (19, 1))
+    k = one.get("knobs", 19)
+    knobs = unit(rng.normal(size=(k, 3)) * [1, .75, 1]) * rng.uniform(.52, .8, (k, 1))
     p = p[cKDTree(knobs).query(p)[0] < rng.uniform(.34, .50, len(p))][:many]
+    if "uneven" in one:
+        # Wider to one side, and lower on another.
+        round_, a = np.arctan2(p[:, 2], p[:, 0]), rng.random(2) * 6.3
+        far = np.hypot(p[:, 0], p[:, 2])[:, None]
+        p = p * np.where([True, False, True], 1 + one["uneven"] * np.cos(round_ - a[0])[:, None], 1 - one["uneven"] * .8 * far * (1 + np.cos(round_ - a[1])[:, None]) / 2)
     middle = one["clear"] + (one["tall"] - one["clear"]) * .40
     half = (one["tall"] - middle)
     return p * [one["wide"], half, one["wide"]] + [one["lean"][0] * one["tall"], middle, one["lean"][1] * one["tall"]]
@@ -51,12 +72,13 @@ def crown(rng, one, many):
 def grow(rng, one):
     """Nodes and, for each, its parent."""
     step = .22
-    goals = crown(rng, one, 5200)
+    goals = crown(rng, one, one.get("goals", 5200))
     at, parent = [np.zeros(3)], [-1]
     way = unit(np.array([one["lean"][0], 1.0, one["lean"][1]]))
-    while at[-1][1] < one["clear"]:
+    bend = one.get("crooked", .20)
+    while at[-1][1] < max(one["clear"], one["tall"] * one.get("lead", 0)):
         # An old trunk is never straight.
-        way = unit(way + rng.normal(size=3) * [.20, .0, .20] + UP * .10)
+        way = unit(way + rng.normal(size=3) * [bend, .0, bend] + UP * .10)
         at.append(at[-1] + way * step)
         parent.append(len(at) - 2)
     at = np.array(at)
@@ -242,7 +264,7 @@ def leaves(rng, at, parent, carried, one, each):
     up = unit(UP * .75 + out * .5 + rng.normal(size=(len(who), 3)) * .45)
     x = unit(np.cross(up, face))
     y = np.cross(face, x)
-    size = rng.uniform(.10, .155, len(who))
+    size = rng.uniform(.10, .155, len(who)) * one.get("leaf", 1.0)
     # They stand in bunches at the ends of short twigs.
     bunch = unit(rng.normal(size=(len(thin) * 3, 3)) + np.repeat(unit(at[thin] - middle), 3, 0) * .5) * rng.uniform(.08, .30, (len(thin) * 3, 1))
     pick = np.repeat(np.arange(len(thin)), each) * 3 + rng.integers(0, 3, len(who))
@@ -333,7 +355,7 @@ def oak(one, each=11, step=None):
         P.append(p); N.append(n); U.append(u); T.append(i + many); many += len(p)
         S.append(np.clip(1 - np.repeat(radius, len(p) // len(points)) / .12, 0, 1) ** 2)
     for k, (points, radius) in enumerate(roots(rng, one)):
-        if step and step > 1:
+        if step and step > 1 or one["thick"] < .2:
             continue
         points, radius = spare(points, radius, step)
         p, n, u, i = tube(points, radius, False, one["seed"] * 100 + k, step or 0)
@@ -344,7 +366,7 @@ def oak(one, each=11, step=None):
     lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, one.get("leaves", each))
     leaf = dict(p=lp, n=ln, uv=lu, i=li, c=np.stack([tone, depth, np.zeros(len(tone)), np.ones(len(tone))], 1))
     if step is not None:
-        return {"Bark": bark, "Leaf": fewer(leaf, 10, step)}
+        return {one.get("bark", "Bark"): bark, one.get("crown", "Leaf"): fewer(leaf, 10, step)}
     return {"Bark": bark, "Leaf": leaf, "Beard": beard(rng, at, r, one)}
 
 
@@ -408,7 +430,7 @@ def fir(one, step=None):
         left = 1 - y / tall
         for k in range(rng.integers(5, 8)):
             turn += 2.399 + rng.normal() * .25
-            reach = one["wide"] * left ** .78 * rng.uniform(.72, 1.1)
+            reach = one["wide"] * left ** .90 * rng.uniform(.72, 1.1)
             dead = y < one["clear"] * 1.7 and rng.random() < .55
             out = np.array([np.cos(turn), 0, np.sin(turn)])
             t = np.linspace(0, 1, max(4, int(reach / .16)))
@@ -428,7 +450,7 @@ def fir(one, step=None):
         y += .17 + .30 * left
     start, way, size = (np.array(x) for x in zip(*twigs))
     if step is not None:
-        return {"Bark": wooden(), "Needle": sprays(start, way, size, step)}
+        return {"Pine": wooden(), "Needle": sprays(start, way, size, step)}
     # Each twig is a comb: pairs of needles in small bunches, as thin triangles.
     pairs = np.maximum(3, (size / .036).astype(int))
     who = np.repeat(np.arange(len(size)), pairs)
@@ -448,7 +470,7 @@ def fir(one, step=None):
     uv = np.tile([[.45, .9], [.55, .9], [.5, .1]], (len(p) // 3, 1))
     needles = dict(p=p, n=np.concatenate(n), uv=uv, i=np.arange(len(p)).reshape(-1, 3),
                    c=np.stack([np.concatenate(tone), np.concatenate(depth), np.zeros(len(p)), np.full(len(p), .7)], 1))
-    return {"Bark": wooden(), "Needle": needles}
+    return {"Pine": wooden(), "Needle": needles}
 
 
 # ---- writing
@@ -473,7 +495,7 @@ def write(parts, path):
             COLOR_0=put((part["c"] * 65535).round().astype("u2"), "VEC4", 34962, normalized=True))))
     name = Path(path).stem
     head = json.dumps(dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=name)],
-                           meshes=[dict(name=name, primitives=prims)], materials=[dict(name=n, doubleSided=n != "Bark") for n in parts],
+                           meshes=[dict(name=name, primitives=prims)], materials=[dict(name=n, doubleSided=n not in ("Bark", "Pine", "Birch")) for n in parts],
                            buffers=[dict(byteLength=len(data))], bufferViews=views, accessors=reads)).encode()
     head += b" " * (-len(head) % 4)
     Path(path).write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(data)) + struct.pack("<II", len(head), 0x4E4F534A) + head
@@ -501,10 +523,37 @@ def make_leaf(path, size=512):
     Image.fromarray((np.clip(colour, 0, 1) * 255).astype("u1")).save(path)
 
 
+def make_birch(folder, size=1024):
+    """The skin of a birch, a metre of it: white paper, dark dashes that lie across, cracks where it is old."""
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(6)
+    round_ = lambda a, s: gaussian_filter(a, s, mode="wrap")
+    cloud = lambda *s: (lambda a: (a - a.min()) / (a.max() - a.min()))(round_(rng.random((size, size)), s))
+    dash = np.zeros((size, size))
+    y, x = np.mgrid[0:size, 0:size]
+    for _ in range(420):
+        cy, cx, long, high = rng.random() * size, rng.random() * size, rng.uniform(8, 60) * rng.uniform(.4, 1.6), rng.uniform(1.2, 4.0)
+        dy, dx = (y - cy + size / 2) % size - size / 2, (x - cx + size / 2) % size - size / 2
+        near = (abs(dy) < 3 * high) & (abs(dx) < 2 * long)
+        dash[near] = np.maximum(dash[near], np.exp(-(dy[near] / high) ** 2 - (dx[near] / long) ** 4))
+    old = np.clip((cloud(26, 60) - .66) * 6, 0, 1) * np.clip(cloud(3, 9) * 2.4 - .6, 0, 1)
+    dark = np.clip(np.maximum(dash * .9, old), 0, 1)
+    peel = cloud(2, 46)
+    tone = (.74 + (cloud(30, 60) - .5) * .22 + (peel - .5) * .20)[..., None] * np.array([1.0, .95, .86])
+    colour = tone * (1 - dark[..., None]) + np.array([.085, .070, .060]) * dark[..., None]
+    high = round_(peel * .5 - dark, 1.0)
+    slope = np.stack([-(np.roll(high, -1, 1) - np.roll(high, 1, 1)), np.roll(high, -1, 0) - np.roll(high, 1, 0), np.full(high.shape, .5)], -1)
+    grey = lambda a: np.clip(a, 0, 1)
+    for kind, a in (("colour", colour), ("normal", unit(slope) * .5 + .5), ("arm", np.stack([1 - dark * .4, .55 + dark * .35, dark * 0], -1))):
+        Image.fromarray((grey(a) * 255).astype("u1")).save(Path(folder) / f"birch_{kind}.jpg", quality=93, subsampling=0)
+    Image.fromarray((grey((high - high.min()) / (high.max() - high.min())) * 255).astype("u1")).save(Path(folder) / "birch_height.png")
+
+
 if __name__ == "__main__":
     to = Path(sys.argv[1])
     to.mkdir(parents=True, exist_ok=True)
     make_leaf(to / "leaf.png")
-    for kind, make, many in (("oak", oak, OAKS), ("fir", fir, FIRS)):
+    for kind, make, many in (("oak", oak, OAKS), ("fir", fir, FIRS), ("birch", oak, BIRCHES)):
         for n, one in enumerate(many, 1):
             print(f"{kind}_{n}: {write(make(one), to / f'{kind}_{n}.glb')} triangles")

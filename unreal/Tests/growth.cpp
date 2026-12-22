@@ -109,6 +109,32 @@ int main()
 		CHECK(Shares_ > 50);
 	}
 	CHECK(Leaning > 20);
+	// What belongs to one region only is looked for in a level marsh there, and must not grow in the same marsh elsewhere.
+	for (int K = 0; K < PlantCount; ++K)
+	{
+		int Homes = 0;
+		for (const float Much : Plants[K].Region) Homes += Much > 0;
+		if (Homes != 1) continue;
+		for (int G = 0; G < Regions; ++G)
+		{
+			std::vector<uint8_t> One(Bytes.size());
+			for (size_t I = 0; I < One.size(); ++I) One[I] = int(I % 4) == G ? 255 : 0;
+			Field Level(0, 0, {One.data(), 8, 0, 32});
+			std::fill(Level.Ground.begin(), Level.Ground.end(), uint8_t(Marsh));
+			for (float& Up_ : Level.Heights) Up_ = 70 + (Up_ - 60) * .05f;
+			std::fill(Level.Levels.begin(), Level.Levels.end(), -100000.f);
+			const std::vector<Point> There = Of(Level.Table);
+			std::vector<Sprout> All;
+			for (int Band = 0; Band < Bands; ++Band)
+			{
+				const int Side = int(TileSide / Square[Band]);
+				for (int Q = 0; Q < Side * Side; ++Q) Grow(Level.Table, There.data(), Band, Q / Side, Q % Side, All);
+			}
+			const auto Many = std::count_if(All.begin(), All.end(), [K](const Sprout& S) { return S.Plant == K; });
+			CHECK(!All.empty() && (Plants[K].Region[G] > 0) == (Many > 0));
+			Seen[K] += int(Many);
+		}
+	}
 	for (int K = 0; K < PlantCount; ++K)
 	{
 		if (!Seen[K]) return std::printf("no %s grows anywhere\n", Plants[K].Name), 1;

@@ -51,12 +51,18 @@ def amounts(stacks, times=1):
     return {s["item"]: s["amount"] * times for s in stacks}
 
 
+def delivery(data, stage, pct):
+    """What a team that delivers this share brings for a stage, rounded up like crates/progress does."""
+    return {i: -(-n * pct // 100) for i, n in amounts(data["stages"][stage]["delivery"]).items()}
+
+
 def distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
 class World:
-    def __init__(self, data, places=None, strict=False):
+    def __init__(self, data, places=None, strict=False, delivery_pct=100):
+        self.delivery_pct = delivery_pct
         self.strict = strict     # let mistakes in this file through, instead of calling the command unreadable
         self.data, self.tick, self.next_id = data, 0, 1
         self.things, self.players, self.events = {}, {}, []
@@ -357,7 +363,7 @@ class World:
     def do_deliver(self, p, stage, item, amount):
         s = self.data["stages"].get(stage)
         need(s and stage not in self.stages_done, "nothing to deliver there")
-        want, got = amounts(s["delivery"]), self.delivered.setdefault(stage, {})
+        want, got = delivery(self.data, stage, self.delivery_pct), self.delivered.setdefault(stage, {})
         n = min(self.whole(amount), want.get(item, 0) - got.get(item, 0), p["bag"][item])
         need(n > 0, "not wanted, or you have none")
         self.pay(p, {item: n})
@@ -548,7 +554,7 @@ class World:
         p = self.players[name]
         return {"tick": self.tick, "me": {"pos": self.where(p), "bag": dict(p["bag"]), "busy": p["busy"], "last": p["last"], "rides": "speed" in p},
                 "things": self.things, "places": self.places, "open": self.open, "done": self.done, "paid": self.paid,
-                "delivered": self.delivered, "stages_done": self.stages_done}
+                "delivered": self.delivered, "stages_done": self.stages_done, "delivery_pct": self.delivery_pct}
 
     def count(self):
         """Every item that exists, wherever it is."""
