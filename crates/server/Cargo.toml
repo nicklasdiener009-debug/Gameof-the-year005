@@ -12,6 +12,7 @@ ff-base = { path = "../base" }
 ff-content = { path = "../content" }
 ff-api = { path = "../api" }
 ff-animals = { path = "../animals" }
+ff-combat = { path = "../combat" }
 ff-building = { path = "../building" }
 ff-players = { path = "../players" }
 ff-world = { path = "../world" }

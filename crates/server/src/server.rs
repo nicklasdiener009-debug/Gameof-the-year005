@@ -267,8 +267,10 @@ impl Server {
         // The body goes there at the end of the step, so a movement taken out now comes
         // after the commands.
         let walked = guest.moves.done();
-        if let Some(command) = guest.moves.next_step().map(|m| m.command()) {
-            // An input holds until the next one, so only a new one has to be noted.
+        let armed = self.game.world.fights().is_armed(player);
+        if let Some(command) = guest.moves.next_step().map(|m| m.command(armed)) {
+            // An input holds until the next one, so only a new one has to be noted. That of a
+            // fight is always new: it says what the player has seen.
             if self.game.world.players().get(player).is_some_and(|p| !same_input(&p.input, &command)) {
                 let _ = self.carry_out(&Entry::Move { player, command })?;
             }
@@ -411,7 +413,7 @@ impl Server {
             return match message {
                 ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
                 // The lossy ones may overtake the first message.
-                ClientMessage::Moves { .. } | ClientMessage::Ping { .. } => Ok(()),
+                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Ping { .. } => Ok(()),
                 _ => self.throw_out(id, BAD_MESSAGE),
             };
         }
@@ -424,6 +426,7 @@ impl Server {
                 }
             }
             ClientMessage::Moves { list } => guest.moves.receive(&list),
+            ClientMessage::Swings { list } => guest.moves.receive(&list),
             ClientMessage::RequestSite { site } => {
                 if guest.ask_again(site, self.game.step()) {
                     // The same changes must give the same site, so this is a bug to look into.

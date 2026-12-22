@@ -119,6 +119,10 @@ impl Fights {
     pub fn has_fallen(&self, player: PlayerId) -> bool {
         self.fallen.contains_key(&player)
     }
+    /// The step at which somebody who lies on the ground gets up.
+    pub fn lies_until(&self, player: PlayerId) -> Option<u64> {
+        self.fallen.get(&player).copied()
+    }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
         self.fighter(player).is_some_and(|f| !f.bare)

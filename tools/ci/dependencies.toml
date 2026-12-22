@@ -15,7 +15,8 @@ progress = ["base", "content", "api"]
 trips = ["base", "content", "api"]
 world = ["base", "content", "api", "factory", "building", "players", "combat", "raids", "expeditions", "animals", "terrain", "progress", "trips"]
 save = ["base"]
-protocol = ["base", "content", "api"]
+# The own fighter travels whole, as the fight counts it.
+protocol = ["base", "content", "api", "combat"]
 ledger = ["base", "protocol"]
 lobby = ["base", "protocol"]
 net = ["base", "protocol"]
@@ -26,7 +27,7 @@ drawing = []
 menus = ["screens", "client-core", "content", "api", "base", "server", "terrain", "net", "save"]
 # The server reads bodies and buildings out of the world to tell clients about them. Only
 # its tests use the client core: real clients play on a real server.
-server = ["base", "content", "api", "players", "building", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
+server = ["base", "content", "api", "players", "building", "combat", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
 # What a player points at and what a click means. Client side, without an engine.
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
