@@ -19,3 +19,5 @@
 **2026-12-22, speed and level are heard, gently.** A faster machine beats more often, softer and a little higher; a higher level sounds lower, more even and more of iron. The game passes level 0 until it is wired to the tiers. The inn, the toll bridge, a writing room and four mine rooms (names chosen here: winding hall, pump room, salt cathedral, drowned gallery) have their own ambience, Ear::land 9 to 15.
 
 **2026-12-22, every sound measured, footsteps by ground and weight.** The fifteen weakest (takes too alike, harsh, mostly boom, or cut off) were remade. Grounds sound clearly different, heavier armour steps lower and louder, and there are jumping, landing and wading sounds. The game still passes armour 0. Nobody has listened yet.
+
+**2026-12-22, more life in each region, sounds kept as 16 bits.** Every region has more animals and small events that fit its one season; seasons don't change, since the clock is stopped. The made sounds had grown to 256 MB, so they are kept as whole numbers now, about 128 MB.

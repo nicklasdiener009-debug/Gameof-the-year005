@@ -129,6 +129,22 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
             all.push((format!("{folder}{}_{when}", land.name), s.all));
         }
     }
+    // Every call of a region once, one after the other, as near as it comes: the rare
+    // ones would hardly turn up in 40 seconds.
+    for land in &book.lands[1..6] {
+        // No land set around the listener: only the calls played here are heard.
+        let mut s = Scene::new(book, book.lands.len(), day())?;
+        let mut done = vec![];
+        for c in &land.calls {
+            if done.contains(&c.sound) {
+                continue;
+            }
+            done.push(c.sound);
+            s.ear.happen(c.sound, Some([0.0, 1.7 + c.high, c.near]), 1.0);
+            s.seconds(5);
+        }
+        all.push((format!("land_{}_calls", land.name), s.all));
+    }
 
     // The same machine alone: ordinary, slow, fast, and upgraded to the highest level.
     for name in ["joiner_bench", "mill"] {
@@ -218,7 +234,7 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
             let name = format!("event_{event}{part}");
             let sound = book.find(&name).ok_or_else(|| format!("no sound {name}"))?;
             let take = book.sounds[sound].takes[0].repeat(rounds);
-            all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [x, x]).collect()));
+            all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [ff_sound::value(x); 2]).collect()));
         }
     }
     Ok(all)
