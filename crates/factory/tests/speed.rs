@@ -412,5 +412,35 @@ fn many_thousands_of_pipes() {
     }
     let each = t.elapsed().as_secs_f64() * 1e3 / 100.0;
     println!("  cutting it and joining it again: {each:.3} ms");
-    assert!(many < 2.0 && long < 2.0 && each < 5.0, "over the budget: {many} {long} {each}");
+
+    // Without any tank: a row of crosses, each with an intake and a vat that has enough.
+    let mut f = Factory::new(&c, 1);
+    let cross = c.find_transport("pipe_cross").unwrap();
+    for i in 0..LONG {
+        let e = 10 * i;
+        for (n, name) in [(1, "water_intake"), (2, "water_wheel"), (3, "boiling_vat")] {
+            change(&mut f, &add(e + n, name));
+        }
+        change(&mut f, &SiteChange::AddJunction { entity: EntityId(e), kind: cross });
+        change(&mut f, &SiteChange::SetRecipe { entity: EntityId(e + 3), recipe: c.find_recipe("tannin") });
+        let (a, b) = (port(e + 2, 0), port(e + 1, drives[0]));
+        change(&mut f, &SiteChange::AddShaft { entity: EntityId(e + 4), kind: shaft, a, b });
+        change(&mut f, &pipe(e + 5, port(e + 1, opening("water_intake", Flow::Out)), port(e, 1)));
+        change(&mut f, &pipe(e + 6, port(e, 3), port(e + 3, opening("boiling_vat", Flow::In))));
+        if i > 0 {
+            change(&mut f, &pipe(e + 7, port(e - 10, 2), port(e, 0)));
+        }
+    }
+    (0..6000).for_each(|_| f.tick(&c));
+    let mut due: Vec<f64> = (0..400)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    due.sort_by(f64::total_cmp);
+    let crosses = due[390];
+    println!("2,000 crosses with intakes and full vats: {crosses:.3} ms, once a second");
+    assert!(many < 2.0 && long < 2.0 && each < 5.0 && crosses < 2.0, "over the budget: {many} {long} {each} {crosses}");
 }
