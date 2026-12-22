@@ -4,11 +4,16 @@
 #![allow(unsafe_code)]
 
 use crate::draw::Drawing;
+use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
 use ff_api::EntityId;
 use ff_client_core::c::{ff_frame, with, FfClient, FfPoint};
 use ff_drawing::{BatchHead, Good, Pile, Row};
+use ff_menus::c::{start, FfmMenus};
+use ff_menus::Door;
 use ff_sound::{Head, Speaker, Volumes};
+use serde_json::Value;
+use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
@@ -281,4 +286,72 @@ pub unsafe extern "C" fn ff_speaker_close(speaker: *mut FfSpeaker) {
         // SAFETY: it comes from `ff_sound_open` and is closed only once.
         drop(unsafe { Box::from_raw(speaker) });
     }
+}
+
+/// The running game behind the menus.
+struct GameDoor {
+    client: *mut FfClient,
+    known: RefCell<Known>,
+}
+
+impl GameDoor {
+    fn open(&self, act: impl FnOnce(&mut Real) -> Value) -> Value {
+        let mut answer = Value::Null;
+        let mut known = self.known.borrow_mut();
+        // SAFETY: the caller of `ffm_open_game` promised that the game outlives the menus and is
+        // used by the same thread.
+        unsafe { with(self.client, (), |c| answer = act(&mut known.door(&mut c.client))) };
+        answer
+    }
+}
+
+impl Door for GameDoor {
+    fn ask(&self, question: &Value) -> Value {
+        self.open(|door| door.ask(question))
+    }
+
+    fn send(&mut self, wish: &Value) -> Value {
+        self.open(|door| door.send(wish))
+    }
+
+    fn refused(&mut self) -> Vec<String> {
+        // SAFETY: as above; the frame and its notes stay until the next update.
+        let answered: Vec<(u32, u32, i32)> = unsafe {
+            let Some(f) = ff_frame(self.client).as_ref() else { return vec![] };
+            (0..f.note_count).map(|n| &*f.notes.add(n)).map(|n| (n.what, n.number, n.why)).collect()
+        };
+        let known = self.known.get_mut();
+        let ours =
+            answered.into_iter().filter(|(what, number, _)| matches!(*what, DONE | REFUSED) && known.sent(*number));
+        ours.filter(|(what, ..)| *what == REFUSED).map(|(.., why)| word(why).to_owned()).collect()
+    }
+}
+
+/// `FfNote.what` of an answer to a wish.
+const DONE: u32 = 1;
+const REFUSED: u32 = 2;
+
+/// The words of the menus for the answers in `ff_client.h`.
+fn word(why: i32) -> &'static str {
+    match why {
+        1 => "no_such_thing",
+        2 => "too_far",
+        3 => "not_yours",
+        4 => "not_unlocked",
+        5 => "not_enough_items",
+        6 => "no_room",
+        13 => "not_possible_here",
+        14 => "busy",
+        _ => "other",
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_open_game(version: u32, client: *mut FfClient) -> *mut FfmMenus {
+    if client.is_null() {
+        return null_mut();
+    }
+    start(version, || Some(Box::new(GameDoor { client, known: RefCell::new(Known::new("en").ok()?) })))
 }

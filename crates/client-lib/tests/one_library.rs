@@ -25,7 +25,7 @@ fn an_engine_opens_a_game_and_draws_a_menu_from_it() {
         compiler.arg("-I").arg(here.join(headers));
     }
     done(compiler.arg("-o").arg(&program).arg(here.join("tests/cpp/engine.cpp")).arg("-ldl"));
-    done(Command::new(program).arg(library()).arg(here.join("../..")));
+    done(Command::new(program).arg(library()));
 }
 
 /// Everything the headers declare can be found from outside, and nothing else.

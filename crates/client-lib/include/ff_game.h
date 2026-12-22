@@ -8,6 +8,7 @@
 
 #include "ff_client.h"
 #include "ff_draw.h"
+#include "ff_menus.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,12 @@ int32_t ff_draw_raise(FfClient *client, uint32_t entity, float metres);
 /* For the log: the text id of something that was built and has no model, each once. NULL: no more.
  * Valid until the next call. */
 const char *ff_draw_missing(FfClient *client);
+
+/* The menus of ff_menus.h on the running game: what they show is asked from `client`, what is
+ * clicked is sent to it, and why something was refused they show by themselves. Everything else
+ * goes as ff_menus.h says. Close them before the client, and use both from the same thread.
+ * NULL when `version` is not FFM_VERSION. */
+FfmMenus *ffm_open_game(uint32_t version, FfClient *client);
 
 /* Sound. Two handles, because two threads need them: FfSound belongs to the thread of the game,
  * FfSpeaker to the one that fills the sound card. Neither waits for the other.

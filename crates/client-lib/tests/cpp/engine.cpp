@@ -1,5 +1,5 @@
 // What an engine does with the one library: loads it while running, opens a game, plays a
-// moment, and draws a menu and a chest. Arguments: the library, the folder of the repository.
+// moment, and draws a menu and a chest. Argument: the library.
 #include "ff_game.h"
 #include "ff_menus.h"
 #include <atomic>
@@ -22,7 +22,7 @@
     CHECK(name != nullptr)
 
 int main(int argc, char **argv) {
-    CHECK(argc == 3);
+    CHECK(argc == 2);
     void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (library == nullptr) std::fprintf(stderr, "%s\n", dlerror());
     CHECK(library != nullptr);
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     FETCH(ff_speaker_close);
     FETCH(ff_close);
     FETCH(ffm_version);
-    FETCH(ffm_open_sample);
+    FETCH(ffm_open_game);
     FETCH(ffm_show);
     FETCH(ffm_frame);
     FETCH(ffm_close);
@@ -57,7 +57,8 @@ int main(int argc, char **argv) {
     FfClient *game = ff_open(FF_CLIENT_VERSION, &how, why, sizeof why);
     if (game == nullptr) std::fprintf(stderr, "%s\n", why);
     CHECK(game != nullptr);
-    FfmMenus *menus = ffm_open_sample(FFM_VERSION, argv[2]);
+    CHECK(ffm_open_game(FFM_VERSION + 1, game) == nullptr && ffm_open_game(FFM_VERSION, nullptr) == nullptr);
+    FfmMenus *menus = ffm_open_game(FFM_VERSION, game);
     CHECK(menus != nullptr);
 
     CHECK(ff_draw(game) == nullptr && ff_draw_models(game, "what") == FF_BAD_CALL);

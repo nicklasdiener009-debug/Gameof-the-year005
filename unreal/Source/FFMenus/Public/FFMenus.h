@@ -41,10 +41,10 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusHold, const FString&, const FStri
 
 /// The screens and the display during play. All of it is drawn in crates/menus.
 ///
-///     -FFMenusSample[=folder of the repository]   the made-up game answers, until the real one can
+///     -FFMenusSample[=folder of the repository]   a made-up game answers, to look at the screens
 ///     -FFMenusShow=build_menu, or machine:106     opens this screen at the start
 ///
-/// Without the first one nothing is shown yet: the library of the game doesn't answer menus so far.
+/// Without the first one the running game answers.
 UCLASS()
 class FFMENUS_API AFFMenus : public AActor
 {

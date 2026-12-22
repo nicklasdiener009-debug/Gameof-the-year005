@@ -20,9 +20,10 @@ public class FFLink : ModuleRules
 			throw new BuildException("ff_client.h is missing in " + Header);
 		}
 		PublicSystemIncludePaths.Add(Header);
-		// ff_game.h and the lists of what there is to draw.
+		// ff_game.h and what it names: the lists of what there is to draw, and the menus.
 		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/client-lib/include")));
 		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/drawing/include")));
+		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/menus/include")));
 
 		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_game.dll"
 			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_game.dylib" : "libff_game.so";

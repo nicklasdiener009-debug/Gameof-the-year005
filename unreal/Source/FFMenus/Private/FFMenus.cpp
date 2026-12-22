@@ -4,6 +4,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "FFLinkSubsystem.h"
 #include "FFMenusLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -37,7 +39,9 @@ void AFFMenus::BeginPlay()
 	{
 		Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
 	}
-	if (!Window || Root.IsEmpty())
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	FfClient* Game = Link ? Link->Client() : nullptr;
+	if (!Window || (Root.IsEmpty() && !Game))
 	{
 		return;
 	}
@@ -49,10 +53,11 @@ void AFFMenus::BeginPlay()
 		UE_LOG(LogFFMenus, Error, TEXT("%s"), *Wrong);
 		return;
 	}
-	FfmMenus* Menus = Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root));
+	// The running game is closed after all actors are gone, so it outlives the menus.
+	FfmMenus* Menus = Root.IsEmpty() ? Loaded->open_game(FFM_VERSION, Game) : Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root));
 	if (!Menus)
 	{
-		UE_LOG(LogFFMenus, Error, TEXT("The menus don't start with the sample game in %s"), *Root);
+		UE_LOG(LogFFMenus, Error, TEXT("The menus don't start with %s"), Root.IsEmpty() ? TEXT("the running game") : *Root);
 		return;
 	}
 	Library = Loaded;
