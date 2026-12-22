@@ -82,6 +82,32 @@ pub enum Source {
 pub struct Fuel {
     pub item: ItemId,
     pub ticks: u32,
+    /// What is left of it. The factory doesn't make it yet.
+    pub leaves: Vec<Leftover>,
+}
+
+/// `amount` of `item` after every `per_fuel` pieces that burnt.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Leftover {
+    pub item: ItemId,
+    pub amount: u32,
+    pub per_fuel: u32,
+}
+
+/// A better version of a machine that stands already. The first one in `Machine::tiers`
+/// is the second tier, because the plain machine is the first.
+#[derive(Clone, Debug)]
+pub struct Tier {
+    /// The name for people.
+    pub name: String,
+    pub stage: StageId,
+    /// Of the plain machine; for a generator what it makes. Always more than the tier before.
+    pub speed_pct: u32,
+    /// Of the plain machine; for a generator the fuel and running supplies it uses.
+    pub power_pct: u32,
+    pub build_cost: Amounts,
+    /// Has to be put in as well. Without it the machine works like one tier less.
+    pub key_part: Option<ItemId>,
 }
 
 #[derive(Clone, Debug)]
@@ -103,6 +129,7 @@ pub struct Machine {
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
     pub slots: u16,
+    pub tiers: Vec<Tier>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

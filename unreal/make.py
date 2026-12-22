@@ -275,6 +275,11 @@ def act():
     film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []))
 
 
+def duel():
+    """The recorded sword fight, from beginning to end."""
+    film(HERE / "Data/duel.json", "-FFDuel", "-FFBare")
+
+
 def pictures():
     game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
@@ -444,7 +449,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "act": act, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
