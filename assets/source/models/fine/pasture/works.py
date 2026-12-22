@@ -71,7 +71,11 @@ def trough():
     thick, low = .11, .20
     for y in (s + .40, n - .40):
         box("stone_cut", (e - w + .10, .30, low - FLOOR), ((w + e) / 2, y, (low + FLOOR) / 2), edge=.010, rounds=1, grain=0)
-    box("stone_cut", (e - w, n - s, .10), ((w + e) / 2, (s + n) / 2, low + .05), edge=.008, rounds=1)
+    # the floor, with a sunk channel in which the ring of teeth runs
+    a, b = GEAR_X - .07, GEAR_X + .07
+    for x0, x1 in ((w, a), (b, e)):
+        box("stone_cut", (x1 - x0, n - s, .10), ((x0 + x1) / 2, (s + n) / 2, low + .05), edge=.008, rounds=1)
+    box("stone_cut", (b - a, n - s, .03), (GEAR_X, (s + n) / 2, FLOOR + .015), edge=0)
     third = (n - s) / 3
     for x in (w + thick / 2, e - thick / 2):
         for i in range(3):
