@@ -216,6 +216,15 @@ def test():
         stop("tests")
 
 
+def settings():
+    """The levels of our own file, fresh for every run. The game keeps its settings when it ends, so a run at the
+    best level would otherwise change every later one, and what the player has set would change our pictures."""
+    file = HERE / "Saved/Runs/GameUserSettings.ini"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", file)
+    return f"-GameUserSettingsINI={file}"
+
+
 def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
     run(editor(), PROJECT, level, *cache(), "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
@@ -238,7 +247,7 @@ def walk():
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
@@ -250,7 +259,7 @@ def walk():
 
 
 def pictures():
-    game("-RenderOffScreen", "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
+    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-unattended", f"-FFPictures={out()}")
 
 
 def style_of(branch):
@@ -285,7 +294,7 @@ def look(job=None, target=None):
     room()
     # Here the picture counts, not the speed: the best levels, and every picture on a surface loaded whole.
     # Without a window: exactly this size on every screen, and nobody is disturbed.
-    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-FFLight={prepared / 'light.json'}",
          f"-dpcvars={','.join(BEST)}")
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
@@ -305,7 +314,7 @@ def land():
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     room()
-    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
