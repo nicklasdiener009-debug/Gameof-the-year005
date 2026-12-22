@@ -22,7 +22,7 @@
   {"id": "plan_portcullis", "name": "Plan: Portcullis", "stage": "voices", "how": "found", "gives": {"structures": ["portcullis"], "recipes": ["iron_grate"]}, "note": "Found on expeditions, before the milestone that also gives it. The factory still has to make the parts."},
   {"id": "plan_kennel", "name": "Plan: Guard Kennel", "stage": "voices", "how": "found", "gives": {"machines": ["kennel"], "recipes": ["iron_grate"]}, "note": "Found on expeditions, before the milestone that also gives it. The factory still has to make the parts."},
   {"id": "find_gold_ruby_glass", "name": "Gold Ruby Glass", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_gold_ruby_glass"]}},
-  {"id": "find_glued_leaf", "name": "Glued Leaf", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_glued_leaf"]}},
+  {"id": "find_leather_beaten_leaf", "name": "Leather-Beaten Leaf", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_leather_beaten_leaf"]}},
   {"id": "find_soft_silver_wire", "name": "Soft Silver Wire", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_soft_silver_wire"]}},
   {"id": "find_blackfire_steel", "name": "Blackfire Steel", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_blackfire_steel"]}},
   {"id": "find_lead_bell_metal", "name": "Lead Bell Metal", "stage": "voices", "how": "found", "gives": {"recipes": ["alt_lead_bell_metal"]}},
