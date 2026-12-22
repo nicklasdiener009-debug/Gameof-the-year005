@@ -7,3 +7,9 @@
 **2026-12-21, packs and playable versions stay out of GitHub.** Releases and the files of GitHub's checks can be downloaded by others, and publishing the game needs the person's yes. So packs and builds are kept in the project's shared folder.
 
 **2026-12-21, pull requests that are ready together are tested together** on top of main, then merged one by one. Afterwards main must hold exactly the files that were tested.
+
+**2026-12-22, the fast checks run on five machines**, and the server's test programs side by side, because half of the time went to tests that wait for a clock, one after the other. `MACHINES` in `tools/ci/check.py` divides the steps; a test makes sure that each step is on exactly one. Nothing compiles while the server's tests keep time.
+
+**2026-12-22, a pull request runs only the steps that its files can affect** (`AFFECTS` in `tools/ci/check.py`). Only places that no other step reads are listed there, any other place means everything, and a test looks for Rust that reads a file from a listed place. Main and the night always run everything, so a mistake in that list shows within minutes of the merge.
+
+**2026-12-22, numbers that must be unique are handed out**, not chosen: doors and pipes both had protocol 3. A gap in the numbers does no harm.
