@@ -141,6 +141,7 @@ impl World {
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
         let new = world.hours.clone();
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
+        world.break_again();
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -190,6 +191,9 @@ impl World {
             return Err("players: it is not clear who is away since when".into());
         }
         self.raids_fit()?;
+        if !self.raiders_fit() {
+            return Err("raids: raiders, sacks or walls that can't be".into());
+        }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
                 return Err(format!("building {}: its number has not been given out yet", entity.0));
@@ -223,6 +227,7 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
         }

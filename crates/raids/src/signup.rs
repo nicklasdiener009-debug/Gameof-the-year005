@@ -30,7 +30,7 @@ impl Raids {
     /// or have passed without this world, because its server was down. Then its sign-ups are
     /// void.
     pub fn hour_ahead(&mut self, now: u64, hour: u32, starts: u64) -> Result<Vec<Outcome>, Refusal> {
-        if starts <= now || starts - now > LONGEST_AHEAD {
+        if starts <= now || starts - now > LONGEST_AHEAD || self.is_over(hour) {
             return Err(Refusal::Invalid {});
         }
         let mut out = Vec::new();
@@ -53,6 +53,13 @@ impl Raids {
         self.next.map(|n| (n.hour, n.starts))
     }
 
+    /// No hour comes twice, also when somebody sets the clock back. A clock that was more than
+    /// a day ahead was simply wrong: then the right hours count, or there would be no raid for
+    /// as long as it was wrong.
+    pub fn is_over(&self, hour: u32) -> bool {
+        self.over.is_some_and(|over| hour <= over && over - hour <= 24)
+    }
+
     /// The time in which a raid of this hour can open is over.
     fn hour_is_over(&mut self, hour: u32, out: &mut Vec<Outcome>) {
         for (id, team) in self.teams.iter_mut().filter(|(_, t)| !t.agreed.is_empty()) {
@@ -64,6 +71,7 @@ impl Raids {
         }
         self.opened.clear();
         self.next = None;
+        self.over = Some(hour);
     }
 
     /// One member agrees, once. Returns how many have agreed, and how many must. A team that is in
@@ -234,6 +242,21 @@ impl Raids {
     pub fn speed_pct(&self, rules: &Rules, team: TeamId, tier: u8) -> u64 {
         let bonus = self.teams.get(&team).filter(|t| t.bonus_days > 0 && u64::from(tier) >= rules.leave_bonus_tier);
         100 + bonus.map_or(0, |t| t.bonus_pct.into())
+    }
+
+    /// Bound teams wait for an opponent, their hour has begun and nobody has opened a raid.
+    pub fn needs_match(&self, now: u64) -> Option<u32> {
+        let next = self.next.filter(|n| n.closed && now >= n.starts && self.opened.is_empty())?;
+        self.teams.values().any(|t| t.bound).then_some(next.hour)
+    }
+
+    pub fn bound_teams(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.teams.iter().filter(|(_, t)| t.bound).map(|(id, _)| *id)
+    }
+
+    /// Whether this team can be raided in this hour, after what it suffered lately.
+    pub fn can_be_raided(&self, rules: &Rules, team: TeamId, hour: u32) -> bool {
+        self.teams.get(&team).is_none_or(|t| t.raided.count(hour) < rules.suffered_per_day)
     }
 
     /// The team played on one more day.

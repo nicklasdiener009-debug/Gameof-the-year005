@@ -4,11 +4,16 @@
 
 **In the game** (`crates/world/src/raids.rs`; `crates/server/src/hours.rs` tells the full hour, in UTC, and again when the world runs more than two seconds late): signing up and taking it back, `HourAhead`, `RaidOpens`, `NoRaid`, `RaidCloses`, who counts as active and online, how long a team has played, the end of sign-up and of a raid, all with events for the team and in the save (section 9). While a team is raided nobody changes structures on its land, and from the end of sign-up the bodies of its members stay on its land. Tested with two teams in `crates/world/tests/raids.rs`.
 
-**Needed before players can raid**
-- The lobby, and somebody who gives `RaidOpens` and `NoRaid` for it. Until then every team hears `NoRaid` a minute after the full hour.
+**Raids inside a world** (`crates/world/src/raiders.rs`): the server gives `MatchHere` at the full hour. Raiders walk in, break walls (`Damage`), take goods (`Take` from the raided team's stores goes into the sack) and are home when they walk off the land. `World::may_hurt` says between whom life is lost. Sacks, waiting goods and broken walls are in the save and in the count of all items.
+
+**Needed next**
+- The lobby, for raids on other worlds. It takes over from `MatchHere`.
+- Blows: whoever falls as a raider has to go through `Raids::died`, and a hit through `Raids::hit`.
+- Walls can't be fed yet, so every wall counts as fed. Every store counts as standing at the base.
+- Clients have no notes for raid events yet (`crates/client-core/src/c.rs`).
 - The factory: machines with tiers and a place for the key part. It knows neither yet, so nothing can be stolen, and the bonus of `speed_pct` reaches no machine.
-- The world: lets raiders in, checks reach, carries out the outcomes that come from them (now passed over in `carry_out`). `People::online` has to count members who are away on a raid. A key part that comes back to a machine that is gone or full goes into the team's parcel.
-- The lobby and the trips between worlds.
+- Raids on other worlds: `People::online` has to count members who are away on a raid. A key part that comes back to a machine that is gone or full goes into the team's parcel.
+- The trips between worlds.
 
 **What the world must keep to**
 - While `parts_locked`, the team's key parts are not put in, taken out, swapped or given away.

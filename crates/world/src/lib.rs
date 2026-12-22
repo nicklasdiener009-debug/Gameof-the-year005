@@ -2,12 +2,14 @@
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
-//! site is whose, `raids.rs` the raid hours, `state.rs` how a world is written and read,
+//! site is whose, `raids.rs` the raid hours, `raiders.rs` raids
+//! between two teams of this world, `state.rs` how a world is written and read,
 //! and the proof that no item appears or vanishes.
 
 mod carts;
 mod commands;
 mod mounts;
+mod raiders;
 mod raids;
 mod sites;
 mod state;
@@ -127,6 +129,7 @@ impl World {
             self.factory.tick(&self.content);
             self.watch_sites();
             self.tick_raids();
+            self.tick_raiders();
         }
     }
 

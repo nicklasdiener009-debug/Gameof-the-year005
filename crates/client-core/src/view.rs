@@ -259,8 +259,14 @@ impl View {
         }
     }
 
+    /// A wall that is open is a broken one.
     pub fn set_door(&mut self, entity: EntityId, shut: bool) {
-        if self.building.set_door(entity, shut) {
+        let changed = if self.building.is_door(entity) {
+            self.building.set_door(entity, shut)
+        } else {
+            self.building.set_broken(entity, !shut)
+        };
+        if changed {
             self.notes.push(Note::Door { entity, shut });
         }
     }
