@@ -34,6 +34,10 @@ const HALF_BODY_MM: i32 = 300;
 const TALL_MM: i32 = 1800;
 /// The slope is measured this far to each side.
 const SLOPE_MM: i32 = 100;
+/// Up and down a ladder: four rungs of 0.30 m a second.
+const CLIMB: i64 = per_step(1200);
+/// So near in front of a ladder a body has hold of it.
+const GRIP_MM: i32 = 100;
 
 const fn per_step(mm_per_second: i64) -> i64 {
     mm_per_second * PARTS / STEPS_PER_SECOND as i64
@@ -200,6 +204,53 @@ fn wish(input: &Input) -> (i64, i64) {
     (speed * x / long, speed * z / long)
 }
 
+/// What a body at a ladder does there.
+enum Climb {
+    Up,
+    Down,
+    Hang,
+}
+
+/// The ladder in front of a body at `p`, and what its input means there. `None`: it walks or
+/// falls as anywhere else.
+fn ladder(
+    near: &Near,
+    solids: &dyn Solids,
+    p: Pos,
+    input: &Input,
+    wish: (i64, i64),
+    still: Option<bool>,
+) -> Option<Climb> {
+    // `still`: in the air without any speed, as only somebody who holds on is.
+    let held = still == Some(true);
+    let body = body(p);
+    let (mut low, mut high) = (body.low, body.high);
+    (low.x, low.z) = (low.x.saturating_sub(GRIP_MM), low.z.saturating_sub(GRIP_MM));
+    (high.x, high.z) = (high.x.saturating_add(GRIP_MM), high.z.saturating_add(GRIP_MM));
+    let mut climb = None;
+    solids.ladders(&Box3 { low, high }, &mut |b| {
+        // The ladder is climbed from its broad sides: `n` points from the body to it.
+        let along_x = b.high.x - b.low.x >= b.high.z - b.low.z;
+        let (at, from, to) = if along_x { (p.x, b.low.x, b.high.x) } else { (p.z, b.low.z, b.high.z) };
+        let (side, near_edge, far_edge) = if along_x { (p.z, b.low.z, b.high.z) } else { (p.x, b.low.x, b.high.x) };
+        let n: i64 = if side < near_edge { 1 } else { -1 };
+        if climb.is_some() || at < from || at > to || (side >= near_edge && side <= far_edge) || p.y >= b.high.y {
+            return;
+        }
+        let (toward, across) = if along_x { (wish.1 * n, wish.0) } else { (wish.0 * n, wish.1) };
+        let facing = i64::from(if along_x { cos(input.turn) } else { sin(input.turn) }) * n > 0;
+        climb = if input.forward < 0 && facing && held {
+            Some(Climb::Down)
+        } else if toward > 0 && toward * 2 >= across.abs() {
+            Some(Climb::Up)
+        } else {
+            (wish == (0, 0) && held).then_some(Climb::Hang)
+        };
+    });
+    // Going down ends on whatever is under the feet.
+    climb.filter(|c| !matches!(c, Climb::Down) || p.y > near.floor(p))
+}
+
 /// One step of one body. Clients use it, too, to show their own steps without waiting.
 pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Ground, solids: &dyn Solids) {
     let mut near = Near { ground, solids: Vec::new() };
@@ -227,6 +278,13 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
     }
 
     let (east, north) = wish(input);
+    let climb = if motion.up > 0 {
+        None
+    } else {
+        ladder(&near, solids, p, input, (east, north), (!standing).then_some(motion.up == 0))
+    };
+    // Down a ladder the back step is no step away from it.
+    let (east, north) = if matches!(climb, Some(Climb::Down)) { (0, 0) } else { (east, north) };
     let ((dx, rest_x), (dz, rest_z)) = (whole(motion.x, east), whole(motion.z, north));
     let long = isqrt((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u128) as i32;
     // Past a corner, but not against the player's own clear will, and never faster than walking.
@@ -255,7 +313,22 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
     }
 
     let floor = near.floor(p);
-    if standing && p.y.saturating_sub(floor) <= STAIR_MM {
+    if let Some(climb) = climb {
+        let (dy, rest) = whole(
+            motion.y,
+            match climb {
+                Climb::Up => CLIMB,
+                Climb::Down => -CLIMB,
+                Climb::Hang => 0,
+            },
+        );
+        let head = p.y.saturating_add(TALL_MM);
+        let ceiling = near.above_or_below(p).map(|b| b.low.y).filter(|y| *y >= head).min();
+        let highest = ceiling.map_or(i32::MAX, |y| y - TALL_MM);
+        p.y = p.y.saturating_add(dy).clamp(floor, highest.max(floor));
+        // Down on the floor again nothing is left over, or nobody there could jump.
+        (motion.y, motion.up) = (if p.y == floor { 0 } else { rest }, 0);
+    } else if standing && p.y.saturating_sub(floor) <= STAIR_MM {
         p.y = floor;
     } else {
         let up = i64::from(motion.up);

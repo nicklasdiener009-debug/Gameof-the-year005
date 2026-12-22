@@ -410,6 +410,186 @@
    "licence": "MIT",
    "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
    "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "client/game/feel/sounds/away_1.wav",
+   "sha256": "b7f123fe272d9bd3ab1def43742f52a23bcb893c403e4f01571ab091b22bc94e",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/away_2.wav",
+   "sha256": "2bfe53c6f35f6fe13250abc3de0c50106eebc447c4d83b4c103fcb22bb1d4f79",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/away_3.wav",
+   "sha256": "d3dbab6cf95802924b30858c479130fad42aeed2186e6661794da07670e97926",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_1.wav",
+   "sha256": "53dba899ef24ba9ae5750ea3ab7650e0f81b8841697556719ea4053dbc229326",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_2.wav",
+   "sha256": "ebcdead6a55a10c686c85196771e3f850d6ad06213cc99c432f81ab3db0a5125",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_3.wav",
+   "sha256": "17f09ce30d834f29745b6e5ee968ec4c00526d914c449e93cda6fda2e390e457",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_1.wav",
+   "sha256": "c68a36267bd9e4eca62563090b0c64ae5c2e84b072e839aca4c336455e4cc954",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_2.wav",
+   "sha256": "d22412a612a53ea6fe042e73cbabfa9b63e74c9abd4493b7c1edf52701754f5a",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_3.wav",
+   "sha256": "83c7722fba5345291d1b415f945467268af1df5d8e53d98243569bf032d8b256",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_1.wav",
+   "sha256": "57617a08b8ab63bad7618cfe71d8ecc766080202299899f72eacd7a162784989",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_2.wav",
+   "sha256": "80d84dbe19502a8a80041ee90712edff16d8faec4317a7ab9b88bb7110bd5e2a",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_3.wav",
+   "sha256": "ab2fe9eb85b18b94411d55e59807158672efe8cf0d2580f6e8082cec32ee699d",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_1.wav",
+   "sha256": "59b31f1284ee76ab839a15d995223c56bf4fbaf7670e7398084430cdebe76cb3",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_2.wav",
+   "sha256": "9af9eb7132cf3e700676a619ebaee72534d03a686dba4a3f4aff9c627ea66d30",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_3.wav",
+   "sha256": "734bd7bf3dd3ec504afea66fcc6f6ffa47a03fc33ec0066fddb0a00de752651f",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_1.wav",
+   "sha256": "b6bf223dadb47012a94d3a2bdd19be09c318d9dac7730acceeca0216ba731224",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_2.wav",
+   "sha256": "85ac9e40b49acfce7d2706a04c5bafaf1a0908f20a419e45822031810d5710ae",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_3.wav",
+   "sha256": "00e7df52dad16b8fd1232dcb4f1aa12906dfeff0766c2c7f3a4f1817f7122ad7",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
   }
  ]
 }
