@@ -244,7 +244,38 @@ impl Building {
         pos: Pos,
         turn: u8,
     ) -> Result<Plan, Refusal> {
-        let (size, cost, _) = block(content, kind)?;
+        let solid = self.room(content, ground, bodies, kind, pos, turn, false)?;
+        let cost = block(content, kind)?.1.clone();
+        let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
+        Ok(Plan { cost, built, length_mm: 0, solid: Some(solid) })
+    }
+
+    /// Whether a block could stand here, for plans of many things that build on each other.
+    /// `carried` is what another part of the plan will hold up.
+    pub fn may_stand(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        kind: &BuildKind,
+        pos: Pos,
+        turn: u8,
+        carried: bool,
+    ) -> Result<(), Refusal> {
+        self.room(content, ground, bodies, kind, pos, turn, carried).map(|_| ())
+    }
+
+    fn room(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        kind: &BuildKind,
+        pos: Pos,
+        turn: u8,
+        carried: bool,
+    ) -> Result<Solid, Refusal> {
+        let (size, ..) = block(content, kind)?;
         if turn > 3 {
             return Err(Refusal::Invalid {});
         }
@@ -269,7 +300,7 @@ impl Building {
         if above.iter().any(|a| *a < -MOST_UNDER_MM) {
             return Err(Refusal::TooSteep {});
         }
-        if above.iter().any(|a| *a > MOST_ABOVE_MM) && !self.on_a_block(&solid) {
+        if above.iter().any(|a| *a > MOST_ABOVE_MM) && !carried && !self.on_a_block(&solid) {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
@@ -284,8 +315,7 @@ impl Building {
         if self.grid.overlapping(&solid.whole).iter().any(in_the_way) || solid.parts().any(hits) {
             return Err(Refusal::Blocked {});
         }
-        let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
-        Ok(Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid) })
+        Ok(solid)
     }
 
     /// Everything solid that overlaps `area`: blocks in the order of their ids, and the
@@ -390,24 +420,32 @@ impl Building {
         if steep {
             return Err(Refusal::TooSteep {});
         }
-        for (place, space) in points.windows(2).flat_map(|p| line::pieces(p[0], p[1])) {
-            if !ground.inside(place.x, place.z) {
-                return Err(Refusal::NotPossibleHere {});
-            }
-            let under = i64::from(ground.height(place.x, place.z)) - i64::from(place.y);
-            let near = |end: PortRef, port: &Port, e| e == end.entity && port.pos.within(place, NEAR_PORT_MM);
-            let mut blocked = under > MOST_UNDER_MM;
-            self.whole_blocks_in(&space, |e| blocked |= !near(from, &first, e) && !near(to, &last, e));
-            if blocked {
-                return Err(Refusal::Blocked {});
-            }
-        }
+        self.way_free(ground, &points, [Some(from.entity), Some(to.entity)])?;
         Ok(Plan {
             cost: line_cost(transport, length),
             built: Built { team, site: a.site, shape: Shape::Line { kind, from, to, points } },
             length_mm: length as u32,
             solid: None,
         })
+    }
+
+    /// Whether nothing is in the way of a line through these points. Close to
+    /// its first and last point it may touch the thing it hangs on there.
+    pub fn way_free(&self, ground: &dyn Ground, points: &[Pos], ends: [Option<EntityId>; 2]) -> Result<(), Refusal> {
+        let (Some(first), Some(last)) = (points.first(), points.last()) else { return Err(Refusal::Invalid {}) };
+        for (place, space) in points.windows(2).flat_map(|p| line::pieces(p[0], p[1])) {
+            if !ground.inside(place.x, place.z) {
+                return Err(Refusal::NotPossibleHere {});
+            }
+            let under = i64::from(ground.height(place.x, place.z)) - i64::from(place.y);
+            let near = |end: Option<EntityId>, port: &Pos, e| end == Some(e) && port.within(place, NEAR_PORT_MM);
+            let mut blocked = under > MOST_UNDER_MM;
+            self.whole_blocks_in(&space, |e| blocked |= !near(ends[0], first, e) && !near(ends[1], last, e));
+            if blocked {
+                return Err(Refusal::Blocked {});
+            }
+        }
+        Ok(())
     }
 
     pub fn commit(&mut self, entity: EntityId, plan: Plan) {
