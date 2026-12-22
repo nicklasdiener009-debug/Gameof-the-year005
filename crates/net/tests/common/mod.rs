@@ -237,7 +237,7 @@ pub fn until<T>(seconds: u64, mut step: impl FnMut() -> Option<T>) -> T {
 
 /// Limits for many clients on one computer.
 pub fn roomy() -> Limits {
-    Limits { per_address: 1000, connections: 1000, handshakes: 1000, ..Limits::server() }
+    Limits { per_address: 1000, connections: 1000, newcomers: 1000, ..Limits::server() }
 }
 
 pub fn serve(limits: Limits) -> (Listener, Identity) {

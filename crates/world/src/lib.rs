@@ -15,7 +15,7 @@ use ff_animals::{Animals, Carts};
 use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Building;
-use ff_content::{Content, ItemId, RecipeId};
+use ff_content::{Content, ItemId};
 use ff_factory::Factory;
 use ff_players::{Done, Players};
 use ff_progress::Progress;
@@ -75,24 +75,20 @@ impl World {
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
         let carried = self.ride();
-        // `Done` names only the products, so what each player is making is noted before.
-        let ids = self.players.all().map(|(id, _)| id);
-        let mut making: BTreeMap<PlayerId, RecipeId> =
-            ids.filter_map(|id| self.players.crafting(id).next().map(|(recipe, _)| (id, recipe))).collect();
-        for done in self.players.step(&self.content, &carried, &*self.map, &self.building) {
+        // Trees and rocks belong to the land.
+        let solids = (&*self.map, &self.building);
+        for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
                     self.tell(player, Event::GotItems { item, amount });
                 }
-                Done::Crafted { player, item, amount } => {
-                    // Removed, so that a recipe with two products counts its inputs once.
-                    let content = Arc::clone(&self.content);
-                    if let Some(recipe) = making.remove(&player).and_then(|r| content.recipe(r)) {
-                        self.count(|b| &mut b.used, &recipe.inputs);
+                Done::Crafted { player, used, made } => {
+                    used.iter().for_each(|s| self.count(|b| &mut b.used, &[(s.item, s.amount)]));
+                    for Stack { item, amount } in made {
+                        self.count(|b| &mut b.crafted, &[(item, amount)]);
+                        self.tell(player, Event::Crafted { item, amount });
                     }
-                    self.count(|b| &mut b.crafted, &[(item, amount)]);
-                    self.tell(player, Event::Crafted { item, amount });
                 }
             }
         }

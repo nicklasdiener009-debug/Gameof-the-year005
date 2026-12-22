@@ -36,10 +36,16 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(18) {
-        0 => PlayerCommand::Place { kind: BuildKind::Machine { id: MachineId(id) }, pos, turn: r.below(6) as u8 },
-        1 => PlayerCommand::Place { kind: BuildKind::Junction { id: TransportId(id) }, pos, turn: 1 },
-        2 => PlayerCommand::Place { kind: BuildKind::Structure { id: StructureId(id) }, pos, turn: 2 },
+    match r.below(19) {
+        0 => PlayerCommand::Place {
+            kind: BuildKind::Machine { id: MachineId(id) },
+            pos,
+            turn: QuarterTurn::new(r.below(6) as u8),
+        },
+        1 => PlayerCommand::Place { kind: BuildKind::Junction { id: TransportId(id) }, pos, turn: QuarterTurn::new(1) },
+        2 => {
+            PlayerCommand::Place { kind: BuildKind::Structure { id: StructureId(id) }, pos, turn: QuarterTurn::new(2) }
+        }
         3 => {
             let (from, to) = (port(entity, r.below(5) as u8), port(EntityId(small(r)), r.below(5) as u8));
             PlayerCommand::PlaceLine {
@@ -59,15 +65,20 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id), item, amount },
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
-        14 => PlayerCommand::Place { kind: BuildKind::Vehicle { id: TransportId(id) }, pos, turn: r.below(6) as u8 },
-        15 => PlayerCommand::Mount { entity },
-        16 if id % 3 == 0 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
-        16 if id % 3 == 1 => {
+        14 => PlayerCommand::StopCrafting {},
+        15 => PlayerCommand::Place {
+            kind: BuildKind::Vehicle { id: TransportId(id) },
+            pos,
+            turn: QuarterTurn::new(r.below(6) as u8),
+        },
+        16 => PlayerCommand::Mount { entity },
+        17 if id % 3 == 0 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
+        17 if id % 3 == 1 => {
             let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
-        16 => PlayerCommand::Dismount {},
+        17 => PlayerCommand::Dismount {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -130,7 +141,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         let turn = rng.below(4) as u8;
         let pos = floor(w, size(c, &kind)?, x, z, turn);
-        Some(PlayerCommand::Place { kind, pos, turn })
+        Some(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })
     };
 
     // A full bag goes into a chest.
@@ -175,7 +186,8 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
 
     match rng.below(24) {
         0 => {
-            let (right, forward) = (rng.below(256) as u8 as i8, rng.below(256) as u8 as i8);
+            let mut axis = || Axis::new(rng.below(256) as u8 as i8);
+            let (right, forward) = (axis(), axis());
             let turn = rng.below(65536) as u16;
             Some(PlayerCommand::Move { right, forward, turn, jump: rng.below(4) == 0, sprint: false })
         }
@@ -185,13 +197,13 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             let deposits = w.map().deposits().filter(|(_, d)| w.map().site_at(d.pos.x, d.pos.z) == site);
             let places = deposits.map(|(_, d)| d.pos).chain([w.map().start(me.team)]).chain(hall(me.team));
             let places: Vec<Pos> = places.collect();
-            let to = places[((w.step() / 2000) as usize + id.0 as usize * 3) % places.len()];
+            let to = places[((w.step() / 2000) as usize + (id.0 as usize - 1) * 3) % places.len()];
             let (dx, dz) = (to.x - me.pos.x, to.z - me.pos.z);
             let most = dx.abs().max(dz.abs());
             if most < 5000 {
                 return Some(stand());
             }
-            let part = |d: i32| (i64::from(d) * 127 / i64::from(most)) as i8;
+            let part = |d: i32| Axis::new((i64::from(d) * 127 / i64::from(most)) as i8);
             Some(PlayerCommand::Move { right: part(dx), forward: part(dz), turn: 0, jump: false, sprint: true })
         }
         3 => Some(stand()),
@@ -242,7 +254,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 ports.filter(fits).collect::<Vec<PortRef>>()
             };
             let (from, to) = (*pick(rng, &free(Flow::Out))?, *pick(rng, &free(Flow::In))?);
-            Some(PlayerCommand::PlaceLine { kind, from, to, via: vec![] })
+            Some(PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) })
         }
         15 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
         15..=17 => {
@@ -300,7 +312,7 @@ fn from_server(w: &World, rng: &mut Rng) -> Command {
     let (name, team) = *pick(rng, &NAMES).unwrap();
     match rng.below(6) {
         0 => started(w.epoch() + rng.below(3) as u32),
-        1 | 2 => leave(PlayerId(rng.below(8) as u32)),
+        1 | 2 => leave(PlayerId(1 + rng.below(8) as u32)),
         _ => join(name, if rng.below(4) == 0 { 9 } else { team }),
     }
 }
@@ -347,11 +359,11 @@ fn play(seed: u64, commands: usize) -> Played {
         let command = waiting.pop().or_else(|| match rng.below(400) {
             0 => Some(from_server(&w, &mut rng)),
             1..=60 => {
-                let player = PlayerId(rng.below(8) as u32);
+                let player = PlayerId(1 + rng.below(8) as u32);
                 Some(Command::Player { player, command: nonsense(&mut rng) })
             }
             _ => {
-                let player = PlayerId(rng.below(7) as u32);
+                let player = PlayerId(1 + rng.below(7) as u32);
                 match w.players().get(player) {
                     Some(p) if !p.here => Some(join(&p.name, 0)),
                     _ => sensible(&w, player, &mut rng).map(|command| Command::Player { player, command }),
@@ -427,7 +439,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
         p.done,
         p.refused
     );
-    assert_eq!(p.done.len(), 19, "some command was never carried out");
+    assert_eq!(p.done.len(), 20, "some command was never carried out");
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");
@@ -439,8 +451,8 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
 
 #[test]
 fn whatever_players_do() {
-    // In this one they also light an engine.
-    let worked = check(22, 30_000);
+    // A seed with which every kind of machine work happens. Not every one has all of it.
+    let worked = check(1, 30_000);
     assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 

@@ -6,7 +6,7 @@
 //! and nothing has to wait for them.
 
 use ff_api::{SiteChange, SiteId};
-use ff_base::{Reader, StateHash};
+use ff_base::{Reader, StateHash, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_factory::Factory;
 use ff_protocol::{Blob, SnapshotParts};
@@ -15,6 +15,12 @@ use std::collections::VecDeque;
 /// The copy is not what the server has, or can't be made.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Differs;
+
+/// A copy that is a minute behind is not computed up to now: a server that lies about the
+/// time could keep us busy for ever. A new snapshot is quicker.
+const MOST_BEHIND: u64 = 60 * TICKS_PER_SECOND;
+/// So many changes never wait for one hash, which comes every second.
+const MOST_CHANGES: usize = 100_000;
 
 struct Copy {
     sure: Factory,
@@ -33,13 +39,25 @@ pub struct Mirror {
     /// Changes since the first part of a snapshot that is still arriving.
     waiting: Option<Vec<(u64, SiteChange)>>,
     copy: Option<Copy>,
+    /// The copy turned out wrong. It stands still, and costs nothing, until a new one is here.
+    wrong: bool,
+    /// The newest tick that was compared.
+    compared: u64,
     /// Hashes that were equal, for tests and measurements.
     pub confirmed: u64,
 }
 
 impl Mirror {
     pub fn new(site: SiteId) -> Self {
-        Self { site, parts: SnapshotParts::default(), waiting: None, copy: None, confirmed: 0 }
+        Self {
+            site,
+            parts: SnapshotParts::default(),
+            waiting: None,
+            copy: None,
+            wrong: false,
+            compared: 0,
+            confirmed: 0,
+        }
     }
 
     /// The site as it is drawn, and its tick.
@@ -58,42 +76,70 @@ impl Mirror {
         let later = self.waiting.take().unwrap_or_default().into();
         let shown = sure.clone();
         self.copy = Some(Copy { sure, sure_tick: tick, later, shown, shown_tick: tick, used: 0 });
+        (self.wrong, self.compared) = (false, 0);
         Ok(())
     }
 
-    pub fn changes(&mut self, list: Vec<(u64, SiteChange)>) {
+    pub fn changes(&mut self, list: Vec<(u64, SiteChange)>) -> Result<(), Differs> {
         if let Some(waiting) = &mut self.waiting {
             // The old copy, if there is one, stands still until the new one is complete.
-            waiting.extend(list);
-        } else if let Some(copy) = &mut self.copy {
+            if waiting.len() < MOST_CHANGES {
+                waiting.extend(list);
+            } else {
+                // The new copy will differ, and is asked for once more.
+                waiting.clear();
+            }
+        } else if let Some(copy) = self.copy.as_mut().filter(|_| !self.wrong) {
             copy.later.extend(list);
+            self.wrong = copy.later.len() > MOST_CHANGES;
         }
+        self.judge(Ok(()))
+    }
+
+    /// Once wrong, it stays wrong until a new snapshot is complete.
+    fn judge(&mut self, good: Result<(), Differs>) -> Result<(), Differs> {
+        self.wrong |= good.is_err();
+        if self.wrong && self.waiting.is_none() {
+            return Err(Differs);
+        }
+        Ok(())
     }
 
     /// Compares with the server. All changes up to there have arrived before.
     pub fn hash(&mut self, content: &Content, tick: u64, hash: StateHash) -> Result<(), Differs> {
-        let (site, Some(copy), None) = (self.site, &mut self.copy, &self.waiting) else { return Ok(()) };
-        copy.confirm(content, site, tick)?;
-        let mut bytes = Vec::new();
-        copy.sure.write_site(site, &mut bytes);
-        if StateHash::of(&bytes) != hash {
-            return Err(Differs);
+        if self.wrong {
+            return self.judge(Ok(()));
         }
-        self.confirmed += 1;
-        Ok(())
+        let (site, Some(copy), None) = (self.site, &mut self.copy, &self.waiting) else { return Ok(()) };
+        // An honest server counts up. Comparing costs something each time.
+        if tick <= self.compared {
+            return Ok(());
+        }
+        self.compared = tick;
+        let good = copy.confirm(content, site, tick).and_then(|()| {
+            let mut bytes = Vec::new();
+            copy.sure.write_site(site, &mut bytes);
+            (StateHash::of(&bytes) == hash).then_some(()).ok_or(Differs)
+        });
+        self.confirmed += u64::from(good.is_ok());
+        self.judge(good)
     }
 
     /// Computes up to `tick`, the one to be drawn.
     pub fn show(&mut self, content: &Content, tick: u64) -> Result<(), Differs> {
-        match (&mut self.copy, &self.waiting) {
-            (Some(copy), None) => copy.show(content, self.site, tick),
+        let good = match (&mut self.copy, &self.waiting) {
+            (Some(copy), None) if !self.wrong => copy.show(content, self.site, tick),
             _ => Ok(()),
-        }
+        };
+        self.judge(good)
     }
 }
 
 impl Copy {
     fn confirm(&mut self, content: &Content, site: SiteId, tick: u64) -> Result<(), Differs> {
+        if tick.saturating_sub(self.sure_tick) > MOST_BEHIND {
+            return Err(Differs);
+        }
         loop {
             while let Some((_, change)) = self.later.pop_front_if(|(at, _)| *at <= self.sure_tick) {
                 self.sure.change(content, site, &change).map_err(|_| Differs)?;
@@ -125,6 +171,14 @@ impl Copy {
         if self.later.get(self.used).is_some_and(|(at, _)| *at < self.shown_tick) {
             self.start_again();
         }
+        // After a long pause of the game, `sure` has been brought up to date already.
+        // Until then the drawing stays where it is: news is ahead of it.
+        if self.sure_tick > self.shown_tick && self.sure_tick <= tick {
+            self.start_again();
+        }
+        if tick.saturating_sub(self.shown_tick) > MOST_BEHIND {
+            return Err(Differs);
+        }
         loop {
             while let Some((_, change)) = self.later.get(self.used).filter(|(at, _)| *at <= self.shown_tick) {
                 self.shown.change(content, site, change).map_err(|_| Differs)?;
@@ -136,5 +190,59 @@ impl Copy {
             self.shown.tick_site(content, site);
             self.shown_tick += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_api::SiteId;
+
+    fn hash_at(content: &Content, tick: u64) -> StateHash {
+        let mut factory = Factory::new(content, 1);
+        (0..tick).for_each(|_| factory.tick_site(content, SiteId(0)));
+        bytes_hash(&factory)
+    }
+
+    fn bytes_hash(factory: &Factory) -> StateHash {
+        let mut bytes = vec![];
+        factory.write_site(SiteId(0), &mut bytes);
+        StateHash::of(&bytes)
+    }
+
+    fn mirror(content: &Content) -> Mirror {
+        let mut bytes = vec![];
+        Factory::new(content, 1).write_site(SiteId(0), &mut bytes);
+        let mut m = Mirror::new(SiteId(0));
+        m.part(content, 0, 0, 1, Blob(bytes)).unwrap();
+        m
+    }
+
+    /// The game stood still for longer than a copy may be behind, but the hashes came.
+    #[test]
+    fn a_long_pause_is_no_difference() {
+        let content = crate::content().unwrap();
+        let mut m = mirror(&content);
+        for second in 1..=70 {
+            m.hash(&content, second * 20, hash_at(&content, second * 20)).unwrap();
+        }
+        m.show(&content, 1400).unwrap();
+        assert_eq!((m.confirmed, m.shown().unwrap().1), (70, 1400));
+    }
+
+    #[test]
+    fn a_wrong_copy_costs_nothing_until_the_next() {
+        let content = crate::content().unwrap();
+        let mut m = mirror(&content);
+        assert_eq!(m.hash(&content, 1200, StateHash::of(&[])), Err(Differs));
+        let at = m.copy.as_ref().unwrap().sure_tick;
+        for n in 2..100 {
+            assert_eq!(m.hash(&content, n * 1200, StateHash::of(&[])), Err(Differs));
+        }
+        assert_eq!(m.copy.as_ref().unwrap().sure_tick, at);
+        let mut bytes = vec![];
+        Factory::new(&content, 1).write_site(SiteId(0), &mut bytes);
+        m.part(&content, 0, 0, 1, Blob(bytes)).unwrap();
+        m.hash(&content, 20, hash_at(&content, 20)).unwrap();
     }
 }

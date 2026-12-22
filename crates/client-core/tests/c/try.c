@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
         w.amount = 3;
         CHECK(wish(c, &w, 0));
         CHECK(ff_machine(c, cart.entity, &machine, inside, 8, &count) == FF_OK && count == 1 && inside[0].amount == 3);
-        w.what = FF_MOUNT;
+        w.what = FF_RIDE;
         CHECK(wish(c, &w, 0) && ff_frame(c)->riding == cart.entity);
         w.what = FF_DISMOUNT;
         CHECK(wish(c, &w, 0) && ff_frame(c)->riding == 0);
@@ -197,6 +197,8 @@ int main(int argc, char **argv) {
         w.stop_count = 0;
         puts("the horse cart works");
     }
+    w.what = FF_STOP_CRAFTING;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
 
     /* Mistakes of the caller are answered, never a crash. */
     CHECK(ff_send(c, NULL) == 0 && ff_can(NULL, &w, NULL, 0, NULL) == FF_BAD_CALL && ff_frame(NULL) == NULL);

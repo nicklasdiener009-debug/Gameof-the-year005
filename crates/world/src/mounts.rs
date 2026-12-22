@@ -23,8 +23,8 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
-        self.animals.check_add(&content, kind, who.team, pos, &*self.map, &self.building)?;
-        if !ff_animals::free_way(who.pos, pos, &self.building) {
+        self.animals.check_add(&content, kind, who.team, pos, &*self.map, &(&*self.map, &self.building))?;
+        if !ff_animals::free_way(who.pos, pos, &(&*self.map, &self.building)) {
             return Err(Refusal::Blocked {}); // not over a wall
         }
         let (entity, next) = self.new_entity()?;
@@ -101,7 +101,13 @@ impl World {
 
     pub(crate) fn mount(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let here = |p: PlayerId| self.players.get(p).is_some_and(|p| p.here);
-        let before = self.animals.mount(entity, (who.id, who.team, who.pos), &here, &*self.map, &self.building)?;
+        let before = self.animals.mount(
+            entity,
+            (who.id, who.team, who.pos),
+            &here,
+            &*self.map,
+            &(&*self.map, &self.building),
+        )?;
         if let Some((player, pos)) = before {
             self.players.carry_to(player, pos);
         }
@@ -112,7 +118,7 @@ impl World {
     }
 
     pub(crate) fn dismount(&mut self, who: Who) -> Result<(), Refusal> {
-        let pos = self.animals.dismount(who.id, &*self.map, &self.building)?;
+        let pos = self.animals.dismount(who.id, &*self.map, &(&*self.map, &self.building))?;
         self.players.carry_to(who.id, pos);
         Ok(())
     }
@@ -123,7 +129,7 @@ impl World {
             let i = self.players.get(player).filter(|p| p.here)?.input;
             Some(Reins { right: i.right, forward: i.forward, turn: i.turn, sprint: i.sprint })
         };
-        let outcomes = self.animals.step(&self.content, self.step, &reins, &*self.map, &self.building);
+        let outcomes = self.animals.step(&self.content, self.step, &reins, &*self.map, &(&*self.map, &self.building));
         for outcome in outcomes {
             let (entity, event) = match outcome {
                 Outcome::Down { entity, rider } => {

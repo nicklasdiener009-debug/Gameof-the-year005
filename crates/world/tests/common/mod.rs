@@ -70,7 +70,7 @@ pub fn leave(player: PlayerId) -> Command {
     Command::Server { command: ServerCommand::Leave { player } }
 }
 pub fn stand() -> PlayerCommand {
-    PlayerCommand::Move { right: 0, forward: 0, turn: 0, jump: false, sprint: false }
+    PlayerCommand::Move { right: Axis::default(), forward: Axis::default(), turn: 0, jump: false, sprint: false }
 }
 
 pub fn port(entity: EntityId, port: u8) -> PortRef {
@@ -102,11 +102,34 @@ pub fn size(c: &Content, kind: &BuildKind) -> Option<Pos> {
     }
 }
 
+/// The points for a line that leaves each port straight ahead and goes around the machines
+/// it joins, as a player would draw it. When nothing works, the straight way.
+pub fn way(w: &World, kind: TransportId, from: PortRef, to: PortRef) -> Vec<Pos> {
+    let c = w.content();
+    let end = |p| w.building().port(c, p);
+    let (Some(a), Some(b), Some(built)) = (end(from), end(to), w.building().get(from.entity)) else { return vec![] };
+    let ahead = |p: Port| p.pos.plus(Pos::new(p.out.x * 1000, 0, p.out.z * 1000));
+    let (p, q) = (ahead(a), ahead(b));
+    let (x, z) = (p.x.midpoint(q.x), p.z.midpoint(q.z));
+    let corner = |x, z| Pos::new(x, p.y, z);
+    let ways = [
+        vec![],
+        vec![p, q],
+        vec![p, corner(p.x, q.z), q],
+        vec![p, corner(q.x, p.z), q],
+        vec![p, corner(x, p.z), corner(x, q.z), q],
+        vec![p, corner(p.x, z), corner(q.x, z), q],
+    ];
+    let good = |via: &Vec<Pos>| w.building().plan_line(c, &**w.map(), built.team, kind, from, to, via).is_ok();
+    ways.into_iter().find(good).unwrap_or_default()
+}
+
 /// The lowest floor on which something can stand here without the land coming through.
 pub fn floor(w: &World, size: Pos, x: i32, z: i32, turn: u8) -> Pos {
     let space = Box3::standing(Pos::new(x, 0, z), size, turn);
-    let (xs, zs) = ([space.low.x, x, space.high.x], [space.low.z, z, space.high.z]);
-    let heights = xs.iter().flat_map(|x| zs.map(|z| w.map().height(*x, z)));
+    let every = |low: i32, high: i32| (low..high).step_by(500).chain([high]);
+    let places = every(space.low.x, space.high.x).flat_map(|x| every(space.low.z, space.high.z).map(move |z| (x, z)));
+    let heights = places.map(|(x, z)| w.map().height(x, z));
     Pos::new(x, heights.max().unwrap(), z)
 }
 
@@ -188,14 +211,16 @@ impl Game {
     pub fn try_place(&mut self, id: &str, x: i32, z: i32, turn: u8) -> Result<EntityId, Refusal> {
         let kind = kind(self.w.content(), id);
         let pos = floor(&self.w, size(self.w.content(), &kind).unwrap(), x, z, turn);
-        self.attempt(PlayerCommand::Place { kind, pos, turn })?;
+        self.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })?;
         Ok(self.newest())
     }
     pub fn place(&mut self, id: &str, x: i32, z: i32, turn: u8) -> EntityId {
         self.try_place(id, x, z, turn).unwrap_or_else(|e| panic!("{id}: {e:?}"))
     }
     pub fn connect(&mut self, id: &str, from: PortRef, to: PortRef) -> EntityId {
-        self.act(PlayerCommand::PlaceLine { kind: self.line(id), from, to, via: vec![] });
+        let kind = self.line(id);
+        let via = way(&self.w, kind, from, to);
+        self.act(PlayerCommand::PlaceLine { kind, from, to, via });
         self.newest()
     }
     pub fn newest(&self) -> EntityId {
@@ -212,7 +237,7 @@ impl Game {
                 self.run(1);
                 return;
             }
-            let part = |d: i32| (i64::from(d) * 127 / i64::from(most)) as i8;
+            let part = |d: i32| Axis::new((i64::from(d) * 127 / i64::from(most)) as i8);
             let command =
                 PlayerCommand::Move { right: part(dx), forward: part(dz), turn: 0, jump: false, sprint: true };
             self.w.apply(&Command::Player { player: self.me, command }).unwrap();

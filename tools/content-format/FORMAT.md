@@ -60,7 +60,9 @@ Fields marked * are required.
 
 Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
 
-**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+
+- `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 
 **resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur). Every region must have every basic resource.
 

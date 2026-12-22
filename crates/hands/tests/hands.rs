@@ -51,7 +51,7 @@ fn a_block_lands_on_the_grid_and_turns() {
         let Some(PlayerCommand::Place { pos, turn: t, .. }) = p.command() else { panic!("no place") };
         let size = c.machines[0].size;
         let (wide, deep) = if turn % 2 == 0 { (size.x, size.z) } else { (size.z, size.x) };
-        assert_eq!(((pos.x - wide / 2) % 500, (pos.z - deep / 2) % 500, pos.y, *t), (0, 0, 0, turn));
+        assert_eq!(((pos.x - wide / 2) % 500, (pos.z - deep / 2) % 500, pos.y, t.get()), (0, 0, 0, turn));
         tool.rotate(1);
     }
 }

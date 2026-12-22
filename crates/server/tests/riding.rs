@@ -15,7 +15,7 @@ fn far(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn turn_to(turn: u16) -> PlayerCommand {
-    PlayerCommand::Move { right: 0, forward: 127, turn, jump: false, sprint: true }
+    PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn, jump: false, sprint: true }
 }
 
 /// What everybody sees is what the server knows.

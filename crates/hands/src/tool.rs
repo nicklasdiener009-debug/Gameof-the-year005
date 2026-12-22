@@ -1,7 +1,7 @@
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
 use crate::{Hit, Scene, Socket, Thing, What};
-use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand};
+use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
 use ff_content::{Content, Flow, PortKind, TransportId, TransportKind};
 
@@ -95,14 +95,6 @@ fn form(content: &Content, kind: &BuildKind) -> Option<Form> {
     } else {
         Form::Other
     })
-}
-
-/// What to take in hand to build the same.
-fn alike(what: &What) -> Choice {
-    match what {
-        What::Block { kind, .. } => Choice::Block(kind.clone()),
-        What::Line { kind, .. } => Choice::Line(*kind),
-    }
 }
 
 #[derive(Default)]
@@ -201,13 +193,13 @@ impl Tool {
     /// From now on only things like the one in view go, or everything again.
     pub fn only_same(&mut self, scene: &Scene, look: &Look) -> bool {
         let seen = look.hit.and_then(|h| h.entity).and_then(|e| scene.get(e));
-        self.only = if self.only.is_some() { None } else { seen.map(|t| alike(&t.what)) };
+        self.only = if self.only.is_some() { None } else { seen.map(|t| t.what.alike()) };
         self.only.is_some()
     }
 
     fn goes(&self, scene: &Scene, look: &Look) -> Option<EntityId> {
         let entity = look.hit?.entity?;
-        let what = alike(&scene.get(entity)?.what);
+        let what = scene.get(entity)?.what.alike();
         (self.only.is_none() || self.only == Some(what)).then_some(entity)
     }
 
@@ -404,7 +396,8 @@ impl Tool {
     }
 
     fn placed(&self, kind: &BuildKind, places: Vec<Pos>, size: Pos) -> Proposal {
-        let place = |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: self.turn };
+        let place =
+            |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: QuarterTurn::new(self.turn) };
         let commands = places.iter().map(place).collect();
         Proposal { ghost: Ghost::Block { kind: kind.clone(), places, turn: self.turn, size }, commands, folded: false }
     }

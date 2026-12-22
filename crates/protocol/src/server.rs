@@ -1,9 +1,9 @@
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
-use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_COMMANDS, MOST_POINTS};
+use crate::{LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{ItemId, TransportId, UnlockId};
+use ff_content::{ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
@@ -12,6 +12,7 @@ const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
 const MOST_WAY: usize = 18;
 const MOST_STOPS: usize = 8;
+const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
 
 messages! {
@@ -46,6 +47,8 @@ messages! {
         12 Bye { reason: String, again: bool } Reliable 1024;
         /// No more news of this site: too far away, or no longer the team's alone.
         13 SiteLeft { site: SiteId } Reliable 8;
+        /// How the own team is doing, whenever that changes.
+        14 Team { news: TeamNews } Reliable 32 * 1024;
         /// Horses and hand carts that came into sight, whose luggage or rider changed, or that
         /// lay down or got up, and those that are gone.
         20 Mounts { step: u64, list: Vec<Mount>, gone: Vec<EntityId> } Reliable LIST_BYTES;
@@ -145,6 +148,34 @@ wire_struct! {
         /// It lies there and can't be ridden for a while.
         pub down: bool,
     }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct TeamNews {
+        pub stage: StageId,
+        /// The last delivery of the last stage is made.
+        pub finished: bool,
+        pub coins: u64,
+        /// The big delivery that ends the stage.
+        pub delivery: Vec<Delivery>,
+        /// Unlocks for which something was brought, in rising order, with what is still
+        /// missing. The others cost what the content says.
+        pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
+        /// What the market sells to this team.
+        pub offers: Vec<Offer>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct Delivery { pub item: ItemId, pub all: u32, pub missing: u32 }
+}
+
+wire_struct! {
+    /// `price` in coins for one piece; `left` pieces today.
+    #[derive(Copy)]
+    pub struct Offer { pub item: ItemId, pub price: u64, pub left: u32 }
 }
 
 wire_enum! {
@@ -328,9 +359,15 @@ impl ServerMessage {
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES
-                    && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME))
+                    && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME_BYTES))
             }
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
+            Self::Team { news } => {
+                let lists = [news.delivery.len(), news.begun.len(), news.offers.len()];
+                lists.iter().all(|n| *n <= MOST_WANTED)
+                    && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+            }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }

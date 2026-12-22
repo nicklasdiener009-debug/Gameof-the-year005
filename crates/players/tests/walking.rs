@@ -181,12 +181,12 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
     for step in 0..steps {
         for i in 0..36 {
             if rng.below(40) == 0 {
-                p.set_input(PlayerId(i), random_input(&mut rng)).unwrap();
+                p.set_input(PlayerId(1 + i), random_input(&mut rng)).unwrap();
             }
         }
         if step % 100 == 0 {
             // Something is built right around somebody.
-            let at = p.get(PlayerId(step / 100 % 36)).unwrap().pos;
+            let at = p.get(PlayerId(1 + step / 100 % 36)).unwrap().pos;
             town.add(solid(at.x - 100, at.y + 200, at.z - 100, 900, 700, 900));
         }
         p.step(&c, &BTreeMap::new(), &hills, &town);

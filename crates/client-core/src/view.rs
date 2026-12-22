@@ -1,15 +1,18 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
+use crate::hands::Hands;
+use crate::near::{around, Index};
 use crate::walker::Walker;
-use ff_animals::carts::{self, Built};
+use ff_animals::carts::{self, Built as _};
 use ff_api::{
     Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId, Stack,
     TeamId,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_building::{Building, Plan, Shape};
+use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
-use ff_protocol::{CartTrip, Moving};
+use ff_hands::What;
+use ff_protocol::{CartTrip, Moving, TeamNews};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -19,6 +22,10 @@ use std::sync::Arc;
 const HAND_REACH_MM: u64 = 6000;
 const BUILD_REACH_MM: u64 = 25_000;
 const DEPOSIT_DEPTH_MM: u32 = 3000;
+/// Nothing real is farther outside the map, higher or longer.
+const MARGIN_MM: i64 = 100_000;
+const HIGHEST_MM: i64 = 2_000_000;
+const LONGEST_LINE_MM: u64 = 1_000_000;
 
 /// How the connection is.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -137,9 +144,17 @@ pub struct View {
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
     pub building: Building,
+    /// The same things to point at, and what the player holds.
+    pub hands: Hands,
+    /// Where to find machines and belts quickly.
+    pub index: Index,
     pub slots: Vec<Option<Stack>>,
     /// What the team has unlocked. `None` on the made-up land: everything.
     pub unlocks: Option<BTreeSet<UnlockId>>,
+    /// Coins, stage, deliveries and offers of the team.
+    pub progress: TeamNews,
+    /// Counts the changes of `unlocks` and `progress`.
+    pub learned: u64,
     pub notes: Vec<Note>,
 }
 
@@ -157,8 +172,12 @@ impl View {
             routes: BTreeMap::new(),
             vehicles: vec![],
             building: Building::new(),
+            hands: Hands::default(),
+            index: Index::default(),
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
+            progress: TeamNews::default(),
+            learned: 0,
             notes: vec![],
         }
     }
@@ -180,14 +199,47 @@ impl View {
         }
     }
 
-    pub fn show(&mut self, entity: EntityId, built: ff_building::Built) {
-        let (team, shape) = (built.team, built.shape.clone());
+    pub fn show(&mut self, entity: EntityId, built: Built) {
+        let (team, site, shape) = (built.team, built.site, built.shape.clone());
+        if !self.believable(&shape) {
+            return;
+        }
+        self.hide(entity);
         if self.building.show(&self.content, entity, built) {
+            self.index.add(&self.content, site, entity, &shape);
+            let what = match shape.clone() {
+                Shape::Block { kind, pos, turn } => What::Block { kind, pos, turn },
+                Shape::Line { kind, from, to, points } => What::Line { kind, from, to, points },
+            };
+            self.hands.scene.add(&self.content, entity, what);
             self.notes.push(Note::Built { entity, team, shape });
         }
     }
 
+    /// Farther out nothing can be, and sums would no longer fit their numbers.
+    pub fn in_the_world(&self, p: Pos) -> bool {
+        let edge = i64::from(self.land.land().corner_mm().unsigned_abs()) + MARGIN_MM;
+        [p.x, p.y, p.z].iter().all(|v| i64::from(*v).abs() <= edge.max(HIGHEST_MM))
+    }
+
+    /// A hostile server could otherwise let us fill the memory with one endless belt.
+    fn believable(&self, shape: &Shape) -> bool {
+        let near = |p: &Pos| self.in_the_world(*p);
+        match shape {
+            Shape::Block { pos, .. } => near(pos),
+            Shape::Line { points, .. } => {
+                let long = around(points).is_some_and(|b| b.low.distance(b.high) > LONGEST_LINE_MM);
+                points.iter().all(near) && !long
+            }
+        }
+    }
+
     pub fn hide(&mut self, entity: EntityId) {
+        if let Some(built) = self.building.get(entity) {
+            self.index.remove(&self.content, entity, &built.shape);
+            self.hands.scene.remove(entity);
+            self.hands.grip.forget(entity);
+        }
         if self.building.remove(&self.content, entity).is_some() {
             self.notes.push(Note::Gone { entity });
         }
@@ -199,6 +251,12 @@ impl View {
 
     pub fn unlocked(&mut self, list: &[UnlockId]) {
         self.unlocks = Some(list.iter().copied().collect());
+        self.learned += 1;
+    }
+
+    pub fn team_news(&mut self, news: TeamNews) {
+        self.progress = news;
+        self.learned += 1;
     }
 
     /// Does something that the team has unlocked give this?
@@ -209,7 +267,7 @@ impl View {
     }
 
     /// Something of the own team, close enough to touch.
-    fn touch(&self, entity: EntityId, reach_mm: u64) -> Result<&ff_building::Built, Refusal> {
+    fn touch(&self, entity: EntityId, reach_mm: u64) -> Result<&Built, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != self.team {
             return Err(Refusal::NotYours {});
@@ -236,7 +294,7 @@ impl View {
         let (content, land) = (&*self.content, &*self.land);
         match command {
             PlayerCommand::Place { kind, pos, turn } => {
-                let space = Box3::standing(*pos, self.size(kind)?, *turn);
+                let space = Box3::standing(*pos, self.size(kind)?, turn.get());
                 if space.distance(self.walker.pos) > BUILD_REACH_MM {
                     return Err(Refusal::TooFar {});
                 }
@@ -251,7 +309,7 @@ impl View {
                 let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
                 bodies.extend(self.vehicles.iter().filter(ours).map(|v| ff_animals::body(v.pos)));
                 let site = land.site_at(pos.x, pos.z);
-                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, *turn)?;
+                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
                 Ok(plan)
             }
@@ -305,8 +363,8 @@ impl View {
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
         if !free
-            || !ff_animals::fits(pos, &*self.land, &self.building)
-            || !ff_animals::free_way(self.walker.pos, pos, &self.building)
+            || !ff_animals::fits(pos, &*self.land, &(&*self.land, &self.building))
+            || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
         {
             return Err(Refusal::Blocked {});
         }
@@ -356,8 +414,8 @@ impl View {
         let feet = Pos::new(x, y, z);
         // In a yard, the yard counts. News of leaving comes before it is seen.
         let yard = self.routes.get(&trip.route).and_then(|r| r.get(usize::from(trip.stop)));
-        let far = match yard.filter(|s| cart.speed == 0.0 && Built::distance(self, s.yard, feet) == 0) {
-            Some(stop) => Built::distance(self, stop.yard, self.walker.pos),
+        let far = match yard.filter(|s| cart.speed == 0.0 && carts::Built::distance(self, s.yard, feet) == 0) {
+            Some(stop) => carts::Built::distance(self, stop.yard, self.walker.pos),
             None => feet.distance(self.walker.pos),
         };
         if far > reach {
@@ -379,7 +437,7 @@ impl View {
     /// The same for horse carts and their routes. `None` if it is about something else.
     fn use_carts(&self, command: &PlayerCommand) -> Option<Result<Amounts, Refusal>> {
         let near = |stops: &[RouteStop]| {
-            let near = stops.iter().any(|s| Built::distance(self, s.yard, self.walker.pos) <= BUILD_REACH_MM);
+            let near = stops.iter().any(|s| carts::Built::distance(self, s.yard, self.walker.pos) <= BUILD_REACH_MM);
             near.then_some(()).ok_or(Refusal::TooFar {})
         };
         let count = |route| self.carts.iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
@@ -398,7 +456,7 @@ impl View {
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
                 near(stops)?;
-                carts::plan(stops, self, &*self.land, &self.building).map(|_| vec![])
+                carts::plan(stops, self, &*self.land, &(&*self.land, &self.building)).map(|_| vec![])
             })(),
             PlayerCommand::AssignCart { route, kind } => (|| {
                 let known = self.content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
@@ -470,6 +528,43 @@ impl View {
         (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 
+    /// The price of a line of this way. For ghosts of lines that can't be built or aren't
+    /// complete; the price that counts comes with the plan.
+    pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
+        let Some(t) = self.content.transport(kind) else { return vec![] };
+        let long: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
+        let times = if t.cost_per_mm == 0 { 1 } else { long.div_ceil(t.cost_per_mm.into()) };
+        let times = u32::try_from(times).unwrap_or(u32::MAX);
+        t.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
+    }
+
+    /// Like `can` for something to build, but with the price also when it is refused, if
+    /// it is known.
+    pub fn ask(&self, command: &PlayerCommand) -> (Result<(), Refusal>, Option<Amounts>) {
+        if let PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, .. } = command {
+            let cost = self.content.transport(*id).map(|t| t.build_cost.clone());
+            let paid = |c: Amounts| c.iter().try_for_each(|(item, n)| self.hold(*item, *n));
+            return (self.new_vehicle(*id, *pos).and_then(paid), cost);
+        }
+        match (self.plan(command), command) {
+            (Ok(plan), _) => {
+                let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
+                (paid, Some(plan.cost))
+            }
+            (Err(why), PlayerCommand::Place { kind, .. }) => {
+                let cost = match *kind {
+                    BuildKind::Machine { id } => self.content.machine(id).map(|m| m.build_cost.clone()),
+                    BuildKind::Junction { id } | BuildKind::Vehicle { id } => {
+                        self.content.transport(id).map(|t| t.build_cost.clone())
+                    }
+                    BuildKind::Structure { id } => self.content.structure(id).map(|s| s.build_cost.clone()),
+                };
+                (Err(why), cost)
+            }
+            (Err(why), _) => (Err(why), None),
+        }
+    }
+
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         if let Some(answer) = self.use_carts(command) {
             return answer;
@@ -491,9 +586,8 @@ impl View {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
-                let cost = self.plan(command)?.cost;
-                cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
-                return Ok(cost);
+                let (answer, cost) = self.ask(command);
+                return answer.map(|()| cost.unwrap_or_default());
             }
             PlayerCommand::Remove { entity } => {
                 self.touch(*entity, BUILD_REACH_MM)?;
@@ -524,7 +618,17 @@ impl View {
                 }
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
-            PlayerCommand::Move { .. } => {}
+            PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
+            // Raids are not part of the world yet.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }
@@ -534,7 +638,7 @@ impl View {
     }
 }
 
-impl Built for View {
+impl carts::Built for View {
     fn yard(&self, entity: EntityId) -> Result<Pos, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != self.team {
@@ -548,5 +652,51 @@ impl Built for View {
     }
     fn distance(&self, entity: EntityId, from: Pos) -> u64 {
         self.building.distance(&self.content, entity, from).unwrap_or(u64::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A server that lies must not make us fill the memory.
+    #[test]
+    fn endless_things_are_not_taken_in() {
+        let content = Arc::new(crate::content().unwrap());
+        let mut view = View::new(content.clone(), Arc::new(Map::test_map(&content)));
+        let kind = content.find_transport("belt_1").unwrap();
+        let port = PortRef { entity: EntityId(1), port: 0 };
+        let far = Pos::new(i32::MAX, i32::MIN, i32::MAX);
+        let mut line = |points: Vec<Pos>| {
+            let shape = Shape::Line { kind, from: port, to: port, points };
+            view.show(EntityId(9), Built { team: TeamId(0), site: SiteId(0), shape });
+            view.building.get(EntityId(9)).is_some()
+        };
+        assert!(!line(vec![Pos::new(i32::MIN, 0, i32::MIN), far]));
+        assert!(!line(vec![far, far]));
+        assert!(!line(vec![Pos::new(-1_000_000, 0, 0), Pos::new(1_000_000, 0, 0)]));
+        assert!(line(vec![Pos::new(0, 0, 0), Pos::new(9000, 0, 0)]));
+    }
+
+    /// The price beside an unfinished line is the one that the plan will ask for.
+    #[test]
+    fn lines_have_one_price() {
+        let content = Arc::new(crate::content().unwrap());
+        let mut view = View::new(content.clone(), Arc::new(Map::test_map(&content)));
+        view.unlocks = None;
+        let id = content.find_machine("chest").unwrap();
+        for (n, z) in [(1, 0), (2, 20_000)] {
+            let shape = Shape::Block { kind: BuildKind::Machine { id }, pos: Pos::new(-128_000, 5000, z), turn: 0 };
+            view.show(EntityId(n), Built { team: TeamId(0), site: SiteId(0), shape });
+        }
+        view.walker = Walker::at(Pos::new(-128_000, 5000, 0));
+        let port = |e, port| PortRef { entity: EntityId(e), port };
+        for (kind, x) in [("belt_1", 0), ("belt_1", 3333), ("belt_2", 7777)] {
+            let kind = content.find_transport(kind).unwrap();
+            let via = [6000, 12_000].map(|z| Pos::new(-128_000 + x, 6000, z)).to_vec();
+            let plan = view.plan(&PlayerCommand::PlaceLine { kind, from: port(1, 1), to: port(2, 0), via }).unwrap();
+            let Shape::Line { points, .. } = &plan.built.shape else { panic!() };
+            assert_eq!(view.line_price(kind, points), plan.cost);
+        }
     }
 }

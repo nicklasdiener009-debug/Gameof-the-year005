@@ -58,6 +58,11 @@ impl World {
             }
             ServerCommand::Join { name, team } => self.join(name, *team).map(Some),
             ServerCommand::Leave { player } => self.leave(*player).map(|()| None),
+            // Raids are not part of the world yet.
+            ServerCommand::HourAhead { .. }
+            | ServerCommand::RaidOpens { .. }
+            | ServerCommand::NoRaid { .. }
+            | ServerCommand::RaidCloses { .. } => Err(Refusal::NotPossibleHere {}),
         }
     }
 
@@ -91,10 +96,11 @@ impl World {
         let who = Who { id, team: player.team, pos: player.pos };
         match *command {
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
+                let (right, forward) = (right.get(), forward.get());
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
-            PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn),
+            PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),
             PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
@@ -111,12 +117,27 @@ impl World {
                 self.may_make(who, recipe)?;
                 self.players.craft(&self.content, id, recipe, times)
             }
+            // Says nothing about what the hands do now, so gathering goes on.
+            PlayerCommand::StopCrafting {} => {
+                self.players.stop_crafting(id);
+                return Ok(());
+            }
             PlayerCommand::GiveForUnlock { unlock, item, amount } => {
                 self.give(who, Goal::Unlock(unlock), Stack { item, amount })
             }
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            // Raids are not part of the world yet.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
@@ -148,9 +169,6 @@ impl World {
             BuildKind::Vehicle { id } => return self.place_mount(who, id, pos, turn),
         };
         let size = size.ok_or(Refusal::NoSuchThing {})?;
-        if turn > 3 {
-            return Err(Refusal::Invalid {});
-        }
         let space = Box3::standing(pos, size, turn);
         if space.distance(who.pos) > BUILD_REACH_MM {
             return Err(Refusal::TooFar {});
@@ -189,7 +207,7 @@ impl World {
         self.count(|b| &mut b.spent, &plan.cost);
         self.next_entity = next;
         self.building.commit(entity, plan);
-        self.animals.make_way(&self.building);
+        self.animals.make_way(&(&*self.map, &self.building));
         if let Some(change) = change {
             self.change(site, change);
         }
@@ -253,7 +271,7 @@ impl World {
         self.count(|b| &mut b.spent, &plan.cost);
         self.next_entity = next;
         self.building.commit(entity, plan);
-        self.animals.make_way(&self.building);
+        self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())
@@ -278,7 +296,7 @@ impl World {
         }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
-        let costs: Amounts = going.iter().flat_map(|e| self.cost(*e)).collect();
+        let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
         let mut back: Vec<Stack> = going.iter().flat_map(|e| self.factory.contents(&content, *e)).collect();
         back.extend(stacks(&costs));
         let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
@@ -299,28 +317,6 @@ impl World {
         }
         self.got(who, &back);
         Ok(())
-    }
-
-    /// What `Building::remove` will give back. It says so only when the thing is gone, but
-    /// the world has to know before whether it fits into the bag.
-    pub(crate) fn cost(&self, entity: EntityId) -> Amounts {
-        let c = &self.content;
-        let cost = match self.building.get(entity).map(|b| &b.shape) {
-            Some(Shape::Block { kind, .. }) => match *kind {
-                BuildKind::Machine { id } => c.machine(id).map(|m| m.build_cost.clone()),
-                BuildKind::Junction { id } => c.transport(id).map(|t| t.build_cost.clone()),
-                BuildKind::Structure { id } => c.structure(id).map(|s| s.build_cost.clone()),
-                BuildKind::Vehicle { .. } => None,
-            },
-            Some(Shape::Line { kind, points, .. }) => c.transport(*kind).map(|t| {
-                let length: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
-                let times = if t.cost_per_mm == 0 { 1 } else { length.div_ceil(u64::from(t.cost_per_mm)) };
-                let times = u32::try_from(times).unwrap_or(u32::MAX);
-                t.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
-            }),
-            None => None,
-        };
-        cost.unwrap_or_default()
     }
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {

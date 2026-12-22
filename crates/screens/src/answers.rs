@@ -32,6 +32,13 @@ impl Screens {
             "lesson" => Some(self.lesson()),
             "notebook" => Some(self.notebook()),
             "body" => Some(self.body()),
+            "raid" => {
+                let mut answer = json!(self.game.raid);
+                answer["report"] = json!(self.game.raid_report.is_some());
+                Some(answer)
+            }
+            "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
+            "wall_store" => self.wall_store(entity),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),
             "lines" => Some(json!({"lines": self.game.lines.iter()
@@ -272,6 +279,23 @@ impl Screens {
         Some(
             json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
         )
+    }
+
+    fn wall_store(&self, entity: u64) -> Option<Value> {
+        let inside = &self.game.machine(entity)?.holds;
+        let store = self.game.wall_stores.iter().find(|s| s.entity == entity)?;
+        let mut answer = json!(store);
+        let days = |e: &crate::Eats| f64::from(count(inside, &e.item)) / e.per_day;
+        // The walls go hungry as soon as one thing they eat is gone.
+        answer["lasts_h"] = match store.eats.iter().filter(|e| e.per_day > 0.0).map(days).reduce(f64::min) {
+            Some(days) => json!(days * 24.0),
+            None => Value::Null,
+        };
+        for (eats, to) in store.eats.iter().zip(answer["eats"].as_array_mut()?) {
+            to["inside"] = json!(count(inside, &eats.item));
+            to["carried"] = json!(self.game.carries(&eats.item));
+        }
+        Some(answer)
     }
 
     /// What the team stores and carries together.

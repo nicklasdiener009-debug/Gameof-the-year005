@@ -71,6 +71,7 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 		};
 		const uint32 Hearth = ModelNumber(Marks, TEXT("hearth"));
 		const uint32 Belt = ModelNumber(Marks, TEXT("belt_1"));
+		const uint32 Leg = ModelNumber(Marks, TEXT("belt_leg"));
 		for (int32 i = 0; i < Count; ++i)
 		{
 			const FVector3f At = PlaceOf(i);
@@ -84,6 +85,10 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 			{
 				const float Phase = 1.f - FMath::Frac(Piece / 4.f);
 				Add(FF_DRAW_BELT, Belt, At + FVector3f(0.f, 1.f, 2.5f + Piece), FVector4f(Phase, BeltSpeed / 4.f, 0.f, 0.f));
+			}
+			for (float Far = 1.f; Far < BeltLong; Far += 3.f)
+			{
+				Add(FF_DRAW_LEG, Leg, At + FVector3f(0.f, 0.f, 2.5f + Far), FVector4f(0.f, 0.f, 0.f, -1.f));
 			}
 		}
 		for (const TPair<FBatchKey, TArray<FfRow>>& Batch : Found)

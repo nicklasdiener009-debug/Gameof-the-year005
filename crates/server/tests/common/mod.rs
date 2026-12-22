@@ -86,7 +86,11 @@ impl Player {
         let (xs, zs) = ([space.low.x, x, space.high.x], [space.low.z, z, space.high.z]);
         let land = self.client.land();
         let y = xs.iter().flat_map(|x| zs.map(|z| land.height(*x, z))).max().unwrap();
-        PlayerCommand::Place { kind: BuildKind::Machine { id: machine }, pos: Pos::new(x, y, z), turn: 0 }
+        PlayerCommand::Place {
+            kind: BuildKind::Machine { id: machine },
+            pos: Pos::new(x, y, z),
+            turn: QuarterTurn::default(),
+        }
     }
     pub fn belt(&self, from: EntityId, to: EntityId) -> PlayerCommand {
         let kind = self.client.content().find_transport("belt_1").unwrap();
@@ -110,6 +114,7 @@ impl Player {
 }
 
 pub fn walk(right: i8, forward: i8) -> PlayerCommand {
+    let (right, forward) = (Axis::new(right), Axis::new(forward));
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }
 
@@ -127,7 +132,11 @@ pub struct Stage {
 
 impl Stage {
     pub fn new(name: &str, pace: Duration) -> Self {
-        let content = Arc::new(easy_content());
+        Self::with(name, pace, easy_content())
+    }
+
+    pub fn with(name: &str, pace: Duration, content: Content) -> Self {
+        let content = Arc::new(content);
         let map = Arc::new(Map::test_map(&content));
         let mut new = Self {
             server: None,
@@ -266,7 +275,11 @@ pub fn new_vehicle(s: &mut Stage, who: usize, id: &str, north: i32) -> EntityId 
     let (x, z) = (at.x + 2000, at.z + north);
     let corners = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| s.map.height(x + a, z + b)));
     let y = corners.into_iter().flatten().max().unwrap();
-    let command = PlayerCommand::Place { kind: BuildKind::Vehicle { id: kind }, pos: Pos::new(x, y, z), turn: 0 };
+    let command = PlayerCommand::Place {
+        kind: BuildKind::Vehicle { id: kind },
+        pos: Pos::new(x, y, z),
+        turn: QuarterTurn::new(0),
+    };
     assert!(s.players[who].client.can(&command).is_ok());
     s.act(who, command);
     let entity = s.server().game().world.animals().all().last().unwrap().0;

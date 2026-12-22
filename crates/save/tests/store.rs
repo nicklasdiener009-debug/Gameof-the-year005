@@ -3,11 +3,15 @@
 mod common;
 
 use common::{Toy, BUILD, CONTENT};
-use ff_save::{hash_sections, recover, Ending, Error, Section, State, Store, KEPT_SAVES};
+use ff_save::{hash_sections, recover, Ending, Error, Recovery, Section, State, Store, KEPT_SAVES};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
+
+fn how() -> Recovery {
+    Recovery::new(BUILD, CONTENT)
+}
 
 fn empty(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -46,11 +50,11 @@ fn tick(world: &mut Toy, store: &mut Store) {
 #[test]
 fn a_world_over_several_starts() {
     let folder = empty("starts");
-    assert!(matches!(recover(&folder, Toy::load), Err(Error::NoSave)));
+    assert!(matches!(recover(&folder, &how(), Toy::load), Err(Error::NoSave)));
     assert!(!folder.exists(), "asking for a world makes no folder");
     let mut world = toy();
     let mut store = Store::create(&folder, BUILD, &world.head(), &world.sections()).unwrap();
-    assert!(matches!(recover(&folder, Toy::load), Err(Error::Locked)));
+    assert!(matches!(recover(&folder, &how(), Toy::load), Err(Error::Locked)));
     for start in 1..=4u32 {
         assert_eq!(store.epoch(), start);
         assert_eq!(store.wait_save().unwrap().unwrap().step, world.step);
@@ -66,11 +70,11 @@ fn a_world_over_several_starts() {
             }
         }
         store.finish(world.step, world.head().hash).unwrap();
-        let r = recover(&folder, Toy::load).unwrap();
+        let r = recover(&folder, &how(), Toy::load).unwrap();
         assert_eq!((r.state(), r.report().differs), (&world, None));
         assert_eq!(r.report().logs.last().unwrap().ending, Ending::Closed);
         assert_eq!(r.report().logs[0].head.as_ref().unwrap().build, BUILD);
-        (world, store) = r.start(BUILD, CONTENT).unwrap();
+        (world, store) = r.start().unwrap();
     }
     assert_eq!(world, straight(world.step));
     assert_eq!((count(&folder, ".save"), count(&folder, ".log")), (KEPT_SAVES, KEPT_SAVES));
@@ -90,12 +94,11 @@ fn a_replay_that_differs_must_be_accepted() {
     }
     store.finish(world.step, world.head().hash).unwrap();
     let slips = |head, sections| Toy::load(head, sections).map(|t| Toy { slip_at: Some(61), ..t });
-    let r = recover(&folder, slips).unwrap();
+    let r = recover(&folder, &how(), slips).unwrap();
     assert_eq!(r.report().differs.unwrap().step, 63);
-    assert!(matches!(r.start(BUILD, CONTENT), Err(Error::Differs(d)) if d.step == 63));
-    let mut r = recover(&folder, slips).unwrap();
-    r.accept_difference();
-    assert_eq!(r.start(BUILD, CONTENT).unwrap().1.epoch(), 3);
+    assert!(matches!(r.start(), Err(Error::Differs(d)) if d.step == 63));
+    let r = recover(&folder, &Recovery { accept_difference: true, ..how() }, slips).unwrap();
+    assert_eq!(r.start().unwrap().1.epoch(), 3);
 }
 
 #[test]
@@ -122,17 +125,17 @@ fn a_clean_stop_lets_another_layout_take_over() {
     let new_layout = |head, sections| Toy::load(head, sections).map(|t| Toy { applied: t.applied + 1000, ..t });
     store.flush(world.step).unwrap();
     drop(store);
-    let r = recover(&folder, new_layout).unwrap();
+    let r = recover(&folder, &how(), new_layout).unwrap();
     assert_eq!(r.report().differs, None, "without hash records nobody can notice");
     drop(r);
 
-    let (_, mut store) = recover(&folder, Toy::load).unwrap().start(BUILD, CONTENT).unwrap();
+    let (_, mut store) = recover(&folder, &how(), Toy::load).unwrap().start().unwrap();
     store.begin_save(world.head(), world.sections()).unwrap();
     store.finish(world.step, last).unwrap();
-    let (new, store) = recover(&folder, new_layout).unwrap().start([1; 20], [2; 32]).unwrap();
+    let (new, store) = recover(&folder, &Recovery::new([1; 20], [2; 32]), new_layout).unwrap().start().unwrap();
     assert_eq!((new.applied, new.step), (world.applied + 1000, world.step));
     drop(store);
-    let r = recover(&folder, Toy::load).unwrap();
+    let r = recover(&folder, &how(), Toy::load).unwrap();
     assert_eq!((r.state(), r.report().differs), (&new, None));
     let head = r.report().logs[0].head.as_ref().unwrap();
     assert_eq!((head.build, head.content), ([1; 20], [2; 32]));
@@ -143,15 +146,18 @@ fn recovery_stops_at_a_newer_save_and_at_damage_inside_a_log() {
     let folder = empty("stops");
     let mut world = toy();
     let mut store = Store::create(&folder, BUILD, &world.head(), &world.sections()).unwrap();
-    (0..50).for_each(|_| tick(&mut world, &mut store));
+    for _ in 0..50 {
+        tick(&mut world, &mut store);
+        store.flush(world.step).unwrap();
+    }
     store.finish(world.step, world.head().hash).unwrap();
 
     let log = folder.join("0000000001.log");
     let good = std::fs::read(&log).unwrap();
     let mut bad = good.clone();
-    bad[200] ^= 1;
+    bad[150] ^= 1;
     std::fs::write(&log, bad).unwrap();
-    let error = recover(&folder, Toy::load).map(drop).unwrap_err();
+    let error = recover(&folder, &how(), Toy::load).map(drop).unwrap_err();
     assert!(matches!(&error, Error::In { error, .. } if matches!(**error, Error::LogDamaged { .. })), "{error}");
     std::fs::write(&log, good).unwrap();
 
@@ -161,13 +167,13 @@ fn recovery_stops_at_a_newer_save_and_at_damage_inside_a_log() {
     let crc = crc32fast::hash(&newer[..84]);
     newer[84..88].copy_from_slice(&crc.to_le_bytes());
     std::fs::write(folder.join("0000000002.save"), newer).unwrap();
-    let error = recover(&folder, Toy::load).map(drop).unwrap_err();
+    let error = recover(&folder, &how(), Toy::load).map(drop).unwrap_err();
     assert!(matches!(&error, Error::In { error, .. } if matches!(**error, Error::Newer { .. })), "{error}");
 
     std::fs::remove_file(folder.join("0000000002.save")).unwrap();
-    assert_eq!(recover(&folder, Toy::load).unwrap().state(), &world);
+    assert_eq!(recover(&folder, &how(), Toy::load).unwrap().state(), &world);
     std::fs::remove_file(folder.join("epoch")).unwrap();
-    assert!(matches!(recover(&folder, Toy::load), Err(Error::EpochLost)));
+    assert!(matches!(recover(&folder, &how(), Toy::load), Err(Error::EpochLost)));
 }
 
 /// The store may live on a thread of its own.
@@ -184,7 +190,7 @@ const CHILD: &str = "FF_SAVE_TEST_FOLDER";
 fn child() {
     let Some(folder) = std::env::var_os(CHILD) else { return };
     let folder = PathBuf::from(folder);
-    let (mut world, mut store) = match recover(&folder, Toy::load) {
+    let (mut world, mut store) = match recover(&folder, &how(), Toy::load) {
         Err(Error::NoSave) => {
             let world = toy();
             let store = Store::create(&folder, BUILD, &world.head(), &world.sections()).unwrap();
@@ -193,7 +199,7 @@ fn child() {
         r => {
             let r = r.unwrap();
             assert_eq!((r.state(), r.report().differs), (&straight(r.state().step), None));
-            r.start(BUILD, CONTENT).unwrap()
+            r.start().unwrap()
         }
     };
     println!("\nepoch {}", store.epoch());
@@ -246,7 +252,7 @@ fn killed_at_any_moment() {
                 flushed = flushed.max(step);
             }
         }
-        match recover(&folder, Toy::load) {
+        match recover(&folder, &how(), Toy::load) {
             Err(Error::NoSave) => assert_eq!(flushed, 0),
             r => {
                 let r = r.unwrap();

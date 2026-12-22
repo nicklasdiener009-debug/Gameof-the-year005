@@ -16,6 +16,8 @@ Needs only Python, and pytest for the tests.
 | `team.py` | Several bots of one team that share the work, drop out at random moments and come back. |
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
+| `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
+| `together.py` | Two players build one factory on the real server, drop out and come back while the server loses its power. |
 | `record.py` | Records a game as its list of commands, and plays it again to the same end. |
 | `film.py` | Turns a recorded game into a short film from above. Needs Pillow and ffmpeg; not covered by the tests. |
 | `udp.py` | The same over real sockets. |
@@ -29,6 +31,24 @@ Needs only Python, and pytest for the tests.
 - 80 planned crashes on each of four connections, one for almost every command, the first and second time, at five moments: nothing copied, lost or done twice, and every bot was back within 1.3 seconds.
 - 25 players in one world, each crashing six times, on three connections: the same result.
 - Taking away any one of three rules is noticed: the welcome tells the last command number, a repeated command is not carried out again, and packets of a connection that was given up are ignored.
+- Goods yard and riding horse (2026-12-22, `team.py --bots 1 --stages 2 --habits yard,horse,kit`, with `--spread 1.5` for the wide map). The yard is real here: all 52 lines end within 30 m of one point, over 15 km of belts in all, that the bot pays for.
+
+  | What the bot does | Map of the bots | Same map, 1.5 times as wide |
+  |---|---|---|
+  | content before the horse, on foot | 50.4 h | 70.5 h |
+  | rides, takes belts for a whole line along | 28.2 h | 36.2 h |
+  | the same, and all lines end in a yard | 30.9 h | 36.5 h |
+
+  The horse saves nearly all of the hours. The yard saves 4 to 7 more hours of walking, but the bot then waits that much longer or more for materials. Not in here: storehouses, splitters, saddlebags, carts, and sites 850 m apart.
+
+## On the real server (2026-12-22)
+
+    python3 together.py                          a minute and a half; needs Rust
+    python3 together.py --connection awful       the same over a bad line
+
+Every change plays this once on a direct line. It passes only if both players see the same factory, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
+
+It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
 
 ## Limits
 

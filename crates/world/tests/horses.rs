@@ -7,7 +7,9 @@ use common::*;
 use ff_api::*;
 use ff_base::Pos;
 
-const GALLOP: PlayerCommand = PlayerCommand::Move { right: 0, forward: 127, turn: 0, jump: false, sprint: true };
+fn gallop() -> PlayerCommand {
+    PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn: 0, jump: false, sprint: true }
+}
 
 struct Two {
     g: Game,
@@ -33,7 +35,7 @@ fn two() -> Two {
 fn place(g: &mut Game, id: &str, x: i32, z: i32) -> Result<EntityId, Refusal> {
     let kind = kind(g.w.content(), id);
     let pos = floor(&g.w, size(g.w.content(), &kind).unwrap(), x, z, 0);
-    g.attempt(PlayerCommand::Place { kind, pos, turn: 0 })?;
+    g.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) })?;
     Ok(g.w.animals().all().last().unwrap().0)
 }
 
@@ -66,7 +68,7 @@ fn a_ride_takes_player_and_goods_along() {
     t.g.act(t.mount());
     let start = t.at(t.g.me);
     assert_eq!(start, t.horse().pos);
-    t.g.act(GALLOP);
+    t.g.act(gallop());
     for _ in 0..180 {
         t.g.run(1);
         assert_eq!(t.at(t.g.me), t.horse().pos);
@@ -109,7 +111,7 @@ fn a_dropout_keeps_the_saddle_until_a_teammate_takes_it() {
     t.g.conjure(&["plank"]);
     t.g.act(t.put("plank", 10));
     t.g.act(t.mount());
-    t.g.act(GALLOP);
+    t.g.act(gallop());
     t.g.run(120);
     t.g.w.apply(&leave(t.g.me)).unwrap();
     t.g.run(240);
@@ -174,7 +176,7 @@ fn getting_one_is_checked_like_building() {
     assert_eq!(t.g.try_place("timber_wall", at.x, at.z, 0), Err(Refusal::Blocked {}));
     // As a junction it is nothing.
     let junction = BuildKind::Junction { id: t.g.line("riding_horse") };
-    let command = PlayerCommand::Place { kind: junction, pos: Pos { x: at.x + 5000, ..at }, turn: 0 };
+    let command = PlayerCommand::Place { kind: junction, pos: Pos { x: at.x + 5000, ..at }, turn: QuarterTurn::new(0) };
     assert_eq!(t.g.attempt(command), Err(Refusal::NotPossibleHere {}));
 }
 
@@ -253,7 +255,7 @@ fn afford(g: &mut Game, cost: &ff_content::Amounts) {
 /// Put one down, take the handles, let go, give it back: all without a step in between.
 fn hop(g: &mut Game, way: Pos, turn: u8) -> Result<(), Refusal> {
     let (kind, pos) = (kind(g.w.content(), "cargo_rope"), g.pos().plus(way));
-    g.attempt(PlayerCommand::Place { kind, pos, turn })?;
+    g.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })?;
     let entity = g.w.animals().all().last().unwrap().0;
     let done = g.attempt(PlayerCommand::Mount { entity }).and_then(|()| g.attempt(PlayerCommand::Dismount {}));
     g.attempt(PlayerCommand::Remove { entity })?;

@@ -6,6 +6,7 @@ use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId};
 use ff_content::{Content, ItemId, MachineId, RecipeId, TransportId};
+use std::collections::BTreeMap;
 
 /// No belt or no network.
 pub const NONE: u32 = u32::MAX;
@@ -32,6 +33,11 @@ pub struct Node {
     /// The belt at each belt port, entrances and exits apart, in the order of the ports.
     pub ins: Vec<u32>,
     pub outs: Vec<u32>,
+    /// The node at the other end of each shaft.
+    pub links: Vec<u32>,
+    /// Items from before the content changed that have no use here any more. They wait for
+    /// a player and hinder nothing. Only machines that work and generators have them.
+    pub parked: BTreeMap<ItemId, u32>,
     pub what: What,
 }
 
@@ -53,13 +59,16 @@ pub struct Part {
     /// Amount for one run.
     pub per: u32,
     pub have: u32,
+    /// Inputs in the run being worked on. They are `per`, unless the content has changed
+    /// since the run began.
+    pub taken: u32,
     /// Most a player can put in, or that products pile up to.
     pub limit: u32,
 }
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
-        Self { item, per, have: 0, limit: stack(content, item).max(per.saturating_mul(2)) }
+        Self { item, per, have: 0, taken: 0, limit: stack(content, item).max(per.saturating_mul(2)) }
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
@@ -247,10 +256,10 @@ impl Node {
 }
 
 impl Works {
-    fn supplied(&self) -> bool {
+    pub fn supplied(&self) -> bool {
         self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
     }
-    fn has_room(&self) -> bool {
+    pub fn has_room(&self) -> bool {
         self.outputs.iter().all(|p| u64::from(p.have) + u64::from(p.per) <= u64::from(p.limit))
     }
 
@@ -263,9 +272,9 @@ impl Works {
             self.job = Job::Blocked;
         }
         if self.job == Job::Blocked && self.has_room() {
-            for p in &self.inputs {
+            for p in &mut self.inputs {
                 let f = floor.flow(p.item);
-                f.used = f.used.saturating_add(u64::from(p.per));
+                f.used = f.used.saturating_add(u64::from(std::mem::take(&mut p.taken)));
             }
             for p in &mut self.outputs {
                 p.have += p.per;
@@ -278,6 +287,7 @@ impl Works {
         if self.job == Job::Idle && may_start && self.supplied() {
             for p in &mut self.inputs {
                 p.have -= p.per;
+                p.taken = p.per;
             }
             self.run.start(now, self.work.saturating_sub(extra).max(1));
             self.job = Job::Working;

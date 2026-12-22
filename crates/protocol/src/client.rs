@@ -1,6 +1,6 @@
 use crate::kinds::{messages, rising, split, HEAD};
-use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_POINTS};
-use ff_api::{PlayerCommand, SiteId, TeamId};
+use crate::{LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
+use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 
 /// Commands in one message.
@@ -51,7 +51,7 @@ impl Move {
     /// What the simulation gets.
     pub fn command(&self) -> PlayerCommand {
         let Self { right, forward, turn, jump, sprint, .. } = *self;
-        PlayerCommand::Move { right, forward, turn, jump, sprint }
+        PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
     }
 }
 
@@ -82,7 +82,7 @@ impl ClientMessage {
 
     pub(crate) fn fits(&self) -> bool {
         match self {
-            Self::Hello { name, token, .. } => name.len() <= LONGEST_NAME && token.0.len() <= LONGEST_TOKEN,
+            Self::Hello { name, token, .. } => name.len() <= LONGEST_NAME_BYTES && token.0.len() <= LONGEST_TOKEN,
             Self::Commands { list } => {
                 list.len() <= MOST_COMMANDS
                     && rising(list.iter().map(|(number, _)| *number))

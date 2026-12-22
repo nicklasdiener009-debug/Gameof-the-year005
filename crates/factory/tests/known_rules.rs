@@ -24,10 +24,6 @@ impl Yard {
     fn change(&mut self, change: SiteChange) {
         self.f.change(&self.c, SiteId(0), &change).unwrap_or_else(|e| panic!("{change:?}: {e:?}"));
     }
-    /// Items that a full belt brings in this time.
-    fn carries(&self, belt: &str, ticks: u32) -> u32 {
-        ticks / self.c.transport(self.c.find_transport(belt).unwrap()).unwrap().gap_ticks
-    }
     fn item(&self, name: &str) -> ItemId {
         self.c.find_item(name).unwrap()
     }
@@ -60,6 +56,12 @@ impl Yard {
         let (from, to) = (port(from.0, from.1), port(to.0, to.1));
         self.change(SiteChange::AddBelt { entity: EntityId(self.lines), kind, from, to, travel: places * gap, gap });
         self.lines
+    }
+    fn gap(&self, transport: &str) -> u32 {
+        self.c.transport(self.c.find_transport(transport).unwrap()).unwrap().gap_ticks
+    }
+    fn per_min(&self, transport: &str) -> u32 {
+        MINUTE / self.gap(transport)
     }
     fn put(&mut self, e: u32, item: &str, amount: u32) {
         let item = self.item(item);
@@ -135,7 +137,7 @@ fn a_blocked_belt_fills_up_with_items_touching() {
     y.machine(1, "chest");
     y.full_chest(2);
     y.put(1, "plank", 100);
-    let gap = y.c.transport(y.c.find_transport("belt_2").unwrap()).unwrap().gap_ticks;
+    let gap = y.gap("belt_2");
     let belt = y.belt("belt_2", (1, 1), (2, 0), 12);
     y.run(MINUTE);
     let standing: Vec<u32> = (0..=12).rev().map(|i| i * gap).collect();
@@ -176,7 +178,7 @@ fn a_splitter_shares_evenly_and_passes_over_a_blocked_exit() {
         }
         y.run(2 * MINUTE);
         let got: Vec<u32> = open.iter().map(|e| y.count(20 + e, "plank")).collect();
-        assert_eq!(got.iter().sum::<u32>(), y.carries("belt_3", 2 * MINUTE), "blocked {blocked}: {got:?}");
+        assert_eq!(got.iter().sum::<u32>(), 2 * y.per_min("belt_3"), "blocked {blocked}: {got:?}");
         assert!(got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "blocked {blocked}: {got:?}");
     }
 }
@@ -189,15 +191,20 @@ fn what_a_slow_exit_leaves_goes_to_the_others() {
     }
     y.junction(10, "splitter");
     y.put(1, "plank", 3000);
-    y.belt("belt_4", (1, 2), (10, 0), 10);
+    y.belt("belt_3", (1, 2), (10, 0), 10);
     y.belt("belt_1", (10, 1), (2, 0), 5);
-    y.belt("belt_4", (10, 2), (3, 0), 5);
+    y.belt("belt_3", (10, 2), (3, 0), 5);
     y.run(MINUTE);
     y.take_all(2, "plank");
     y.take_all(3, "plank");
     y.run(2 * MINUTE);
-    let [slow, all] = ["belt_1", "belt_4"].map(|b| y.carries(b, 2 * MINUTE));
-    assert_eq!((y.count(2, "plank"), y.count(3, "plank")), (slow, all - slow));
+    // A splitter holds nothing, so the slow exit gets the first plank that arrives once
+    // it is free again.
+    let (slow, fast) = (y.gap("belt_1"), y.gap("belt_3"));
+    let every = slow.next_multiple_of(fast);
+    assert!(every > fast);
+    let (all, few) = (2 * MINUTE / fast, 2 * MINUTE / every);
+    assert_eq!((y.count(2, "plank"), y.count(3, "plank")), (few, all - few));
 }
 
 #[test]
@@ -222,7 +229,7 @@ fn a_merger_takes_turns_and_skips_empty_entrances() {
         }
         y.run(3 * MINUTE);
         let got: Vec<u32> = goods[..full as usize].iter().map(|i| y.count(20, i)).collect();
-        assert_eq!(got.iter().sum::<u32>(), y.carries("belt_2", 3 * MINUTE), "{got:?}");
+        assert_eq!(got.iter().sum::<u32>(), 3 * y.per_min("belt_2"), "{got:?}");
         assert!(got.iter().max().unwrap() - got.iter().min().unwrap() <= 1, "{got:?}");
     }
 }
@@ -282,7 +289,8 @@ fn uneven_recipes_keep_a_steady_rate() {
 
 #[test]
 fn a_starved_machine_uses_all_that_the_belt_brings() {
-    // 60 ore a minute for two hearths that want 45 each: 40 bars, however it is shared.
+    // One slow belt for two hearths that together want more: all of it becomes bars,
+    // however it is shared.
     let mut y = Yard::new();
     y.machine(1, "storehouse");
     y.put(1, "iron_ore", 3000);
@@ -294,8 +302,13 @@ fn a_starved_machine_uses_all_that_the_belt_brings() {
         y.machine(e + 10, "chest");
         y.belt("belt_1", (e, 1), (e + 10, 0), 5);
     }
+    let r = y.c.recipe(y.c.find_recipe("iron_bar").unwrap()).unwrap();
+    let (ore, bars, ticks) = (r.inputs[0].1, r.outputs[0].1, r.ticks);
+    let brought = y.per_min("belt_1");
+    assert!(2 * ore * MINUTE / ticks > brought);
     y.run(2 * MINUTE);
     let start = y.made("iron_bar");
     y.run(10 * MINUTE);
-    assert!((y.made("iron_bar") - start).abs_diff(400) <= 4, "{}", y.made("iron_bar") - start);
+    let made = y.made("iron_bar") - start;
+    assert!(made.abs_diff(u64::from(10 * brought * bars / ore)) <= 4, "{made}");
 }

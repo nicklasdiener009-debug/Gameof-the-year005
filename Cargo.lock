@@ -392,6 +392,7 @@ dependencies = [
  "ff-building",
  "ff-content",
  "ff-factory",
+ "ff-hands",
  "ff-net",
  "ff-players",
  "ff-protocol",

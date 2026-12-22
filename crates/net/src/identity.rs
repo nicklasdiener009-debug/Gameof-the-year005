@@ -139,6 +139,13 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }
 
+/// From 0 up to 1, different on every computer.
+pub(crate) fn random() -> f64 {
+    let mut bytes = [0; 4];
+    // Without chance the middle is good enough.
+    provider().secure_random.fill(&mut bytes).map_or(0.5, |()| f64::from(u32::from_le_bytes(bytes)) / 2f64.powi(32))
+}
+
 fn sha256(bytes: &[u8]) -> [u8; 32] {
     let SupportedCipherSuite::Tls13(suite) = ring::cipher_suite::TLS13_AES_128_GCM_SHA256;
     let mut hash = [0; 32];

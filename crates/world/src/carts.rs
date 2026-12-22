@@ -50,7 +50,7 @@ impl World {
         self.carts.check_route(old, who.team)?;
         stops.iter().take(MOST_STOPS).try_for_each(|s| Of(self, who.team).yard(s.yard).map(|_| ()))?;
         self.stop_near(who, stops)?;
-        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &self.building)?;
+        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&*self.map, &self.building))?;
         let id = match old {
             Some(id) => id,
             None => {
@@ -158,7 +158,7 @@ impl Yards for World {
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
         // The team doesn't matter for distances.
-        road_free(road, ends, &Of(self, TeamId(0)), &*self.map, &self.building)
+        road_free(road, ends, &Of(self, TeamId(0)), &*self.map, &(&*self.map, &self.building))
     }
 }
 

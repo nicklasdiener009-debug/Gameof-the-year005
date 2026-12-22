@@ -12,17 +12,25 @@
 //! - Inputs count as inside until the products are there; `used` and `made` rise together.
 //!   Fuel is `burnt` when it is lit.
 //! - A machine that needs power starts only on a network. Each network is weighed once a
-//!   second, and at once when a shaft comes or goes. A switch works at once.
+//!   second, and at the start of the next tick when a shaft comes or goes. A switch works
+//!   at once.
+//! - After an update of the content, a machine whose items no longer fit its recipe loses
+//!   the recipe, and everything inside is parked: it waits for a player and hinders nothing.
+//!   A run goes on with what it took. A belt keeps the speed it was built with.
 //!
-//! Not there yet: pipes, liquids, carts, sorters, power storage, limits of shafts.
+//! Not there yet, and refused: pipes, liquids, carts, sorters, mergers with a priority,
+//! machines with a second supply. Power storage does nothing, and shafts have no limit.
 
 mod belt;
 mod clock;
+mod look;
 mod node;
 mod power;
 mod site;
 mod slab;
 mod state;
+
+pub use look::{Goods, MachineLook, Seen, State, Store, NO_PORT};
 
 use ff_api::{EntityId, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
@@ -49,6 +57,7 @@ pub struct Flows {
 pub struct View {
     pub recipe: Option<RecipeId>,
     pub on: bool,
+    pub state: State,
     /// Everything inside, without what is being worked on.
     pub inside: Vec<Stack>,
     /// 0 to 1000; `None` when it isn't working.
@@ -128,6 +137,20 @@ impl Factory {
 
     pub fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         self.site_of(entity)?.view(content, entity)
+    }
+
+    /// Looks at many things of one site at once: `each` gets every machine, junction and belt
+    /// of `wanted` (in rising order), with its place in that list. The rest is left out.
+    pub fn look<'a>(
+        &'a self,
+        content: &'a Content,
+        site: SiteId,
+        wanted: impl IntoIterator<Item = EntityId>,
+        each: impl FnMut(usize, Seen<'a>),
+    ) {
+        if let Some(s) = self.sites.get(usize::from(site.0)) {
+            s.look(content, wanted.into_iter(), each);
+        }
     }
 
     /// What `Remove` or a new recipe would hand back right now: everything inside, the

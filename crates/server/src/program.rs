@@ -15,13 +15,21 @@ use std::sync::Arc;
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
               [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
-              [--save-every TICKS] [--accept-difference]
+              [--save-every TICKS] [--accept-difference] [--accept-other-build]
+              [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
 ff-server hash SAVE
 ff-server check SAVE [--content DIR] [--map FILE]
 
 `run` listens on 127.0.0.1 unless --listen names another address. Its first line on the
-standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.";
+standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
+
+For a world that refuses to start; make a copy of its folder first:
+--accept-other-build   replay a log that another build or other content wrote
+--accept-difference    play on although the replay came to another state
+--recover-to STEP      drop everything from this step on, or from the first damage in a log
+--recover-to damage    drop only what can't be replayed because of damage
+What is dropped is listed, and the old files stay in the folder as *.dropped.";
 
 /// The exit code, and what to say about it.
 pub struct Failed(pub u8, pub String);
@@ -80,7 +88,7 @@ impl Words {
 }
 
 fn load(file: &str) -> Done<Vec<u8>> {
-    std::fs::read(file).map_err(|e| Failed(3, format!("{file}: {e}")))
+    ff_save::read_file(Path::new(file), ff_save::MAX_FILE).map_err(|e| Failed(3, format!("{file}: {e}")))
 }
 
 pub fn main(words: &[String]) -> Done {
@@ -95,8 +103,20 @@ pub fn main(words: &[String]) -> Done {
 }
 
 fn serve(words: &[String]) -> Done {
-    let known = ["world", "new", "listen", "content", "map", "ticks", "speed", "metrics", "hash-every", "save-every"];
-    let words = Words::read(words, &known, &["accept-difference"], 0)?;
+    let known = [
+        "world",
+        "new",
+        "listen",
+        "content",
+        "map",
+        "ticks",
+        "speed",
+        "metrics",
+        "hash-every",
+        "save-every",
+        "recover-to",
+    ];
+    let words = Words::read(words, &known, &["accept-difference", "accept-other-build"], 0)?;
     let folder: PathBuf = words.get("world")?.ok_or(wrong_use("--world is missing"))?;
     let ticks = |name| -> Done<Option<u64>> { Ok(words.get::<u64>(name)?.map(|n| n.saturating_mul(STEPS_PER_TICK))) };
     let speed = match words.options.get("speed").map(String::as_str) {
@@ -109,6 +129,11 @@ fn serve(words: &[String]) -> Done {
     options.hash_every_steps = ticks("hash-every")?.unwrap_or(options.hash_every_steps).max(1);
     options.save_every_steps = ticks("save-every")?.unwrap_or(options.save_every_steps).max(1);
     options.accept_difference = words.options.contains_key("accept-difference");
+    options.accept_other_build = words.options.contains_key("accept-other-build");
+    options.recover_to = match words.options.get("recover-to").map(String::as_str) {
+        Some("damage") => Some(u64::MAX),
+        _ => words.get("recover-to")?,
+    };
     let metrics = words.options.get("metrics").map(File::create).transpose();
     let metrics = metrics.map_err(|e| Failed(3, format!("--metrics: {e}")))?;
     let (content, map) = words.ground()?;

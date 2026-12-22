@@ -1,9 +1,11 @@
 //! The own body: moves at once, with the server's own code.
 
 use ff_animals::{Gait, Limits, Reins};
-use ff_api::{EntityId, Ground, Solids};
+use ff_api::EntityId;
 use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_building::Building;
 use ff_players::{walk, Input, Motion};
+use ff_terrain::Map;
 
 /// One step in the unit in which time is counted: microseconds times steps per second.
 const STEP: u64 = 1_000_000;
@@ -100,17 +102,49 @@ impl Walker {
     }
 
     /// Goes one step and gives the input that was used for it.
-    pub fn step(&mut self, ground: &dyn Ground, solids: &dyn Solids) -> Input {
+    pub fn step(&mut self, land: &Map, building: &Building) -> Input {
         let used = self.input;
         self.before = self.pos;
+        // Trees and rocks belong to the land, exactly as in the world.
+        let solids = (land, building);
         match &mut self.riding {
             Some(r) => {
                 let reins = reins(&used);
-                ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, ground, solids);
+                ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);
             }
-            None => walk(&mut self.pos, &mut self.motion, &used, ground, solids),
+            None => walk(&mut self.pos, &mut self.motion, &used, land, &solids),
         }
         self.input.jump = false;
         used
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_api::{Box3, Solids};
+    use std::sync::Arc;
+
+    #[test]
+    fn trees_stop_the_own_body() {
+        let content = Arc::new(crate::content().unwrap());
+        let map = Map::from_pack(&content, include_bytes!("../../terrain/tests/golden.ffmap")).unwrap();
+        let mut trees = vec![];
+        let all = Box3 { low: Pos::new(-100_000, -99_000, -100_000), high: Pos::new(100_000, 99_000, 100_000) };
+        map.solids(&all, &mut |b| trees.push(*b));
+        let building = Building::new();
+        let mut stopped = 0;
+        for tree in trees.iter().take(50) {
+            // From 3 m south straight to its middle.
+            let (x, z) = (tree.low.x.midpoint(tree.high.x), tree.low.z - 3000);
+            let mut w = Walker::at(map.land().on_ground(x, z));
+            w.hold(Input { forward: 127, ..Input::default() });
+            for _ in 0..200 {
+                w.step(&map, &building);
+                map.solids(&ff_players::body(w.pos), &mut |b| panic!("{:?} is inside {b:?}", w.pos));
+            }
+            stopped += u32::from(w.pos.z == tree.low.z - 300);
+        }
+        assert!(stopped > 10, "{stopped}");
     }
 }

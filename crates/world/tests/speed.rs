@@ -84,16 +84,14 @@ fn build(crew: &mut Crew, module: i32) {
         crew.each(|_, i| PlayerCommand::Place {
             kind: kind.clone(),
             pos: Pos::new(i as i32 * WIDE + x, 0, module * LONG + z),
-            turn: 0,
+            turn: QuarterTurn::default(),
         });
     }
     let line = |kind: &str, a: (u32, u8), b: (u32, u8)| {
         let kind = c.find_transport(kind).unwrap();
-        move |_: &World, i: usize| PlayerCommand::PlaceLine {
-            kind,
-            from: port(of(a.0, i), a.1),
-            to: port(of(b.0, i), b.1),
-            via: vec![],
+        move |w: &World, i: usize| {
+            let (from, to) = (port(of(a.0, i), a.1), port(of(b.0, i), b.1));
+            PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) }
         }
     };
     crew.each(line("belt_1", (0, 0), (1, 0)));
@@ -170,7 +168,7 @@ fn one_step_of_a_large_world() {
                 20 => {
                     let BuildKind::Structure { id } = kind(&c, "timber_wall") else { unreachable!() };
                     let pos = crew.w.players().get(player).unwrap().pos.plus(Pos::new(2000, 0, 3000));
-                    PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: 0 }
+                    PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: QuarterTurn::default() }
                 }
                 _ => continue,
             };
@@ -207,5 +205,6 @@ fn one_step_of_a_large_world() {
 }
 
 fn walk(right: i8, forward: i8) -> PlayerCommand {
+    let (right, forward) = (Axis::new(right), Axis::new(forward));
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }

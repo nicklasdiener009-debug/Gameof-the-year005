@@ -349,8 +349,8 @@ fn whatever_players_do_with_carts() {
                     let part = |d: i32| (d / 200).clamp(-127, 127) as i8;
                     let to = f.g.w.building().solid(yard).map_or(me, |b| b.low.plus(Pos::new(5000, 0, -2500)));
                     PlayerCommand::Move {
-                        right: part(to.x - me.x),
-                        forward: part(to.z - me.z),
+                        right: Axis::new(part(to.x - me.x)),
+                        forward: Axis::new(part(to.z - me.z)),
                         turn: 0,
                         jump: false,
                         sprint: true,

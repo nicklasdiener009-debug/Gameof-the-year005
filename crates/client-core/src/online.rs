@@ -7,10 +7,10 @@ use crate::view::{Cart, Note, Other, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
-use ff_base::{Pos, StateHash, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_factory::Factory;
-use ff_net::{Channel, Connection, Event, Fingerprint, Limits, Reason};
+use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::Motion;
 use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, Mount, MountPlace, Move, Opening, OwnBody, Placed, Reply,
@@ -24,6 +24,10 @@ use std::net::SocketAddr;
 const MOST_UNDER_WAY: u32 = 64;
 /// Between two tries to connect.
 const TRY_AGAIN_US: u64 = 1_000_000;
+/// Each failed try doubles the wait, up to this.
+const LONGEST_WAIT_US: u64 = 16_000_000;
+/// The server's clock can't be so far from what it said before: 10 minutes.
+const MOST_JUMP: u64 = 600 * STEPS_PER_SECOND;
 /// The server sends a site again at most every 10 seconds.
 const ASK_AGAIN_US: u64 = 11_000_000;
 /// Moves that the server hasn't confirmed yet: 5 seconds. More are not worth keeping.
@@ -161,6 +165,7 @@ pub struct Online {
     /// On this connection. It is the last of what is there from the beginning.
     bag_came: bool,
     try_at_us: u64,
+    wait_us: u64,
     next_ticket: u32,
     last_number: u32,
     wishes: VecDeque<Wish>,
@@ -173,6 +178,8 @@ pub struct Online {
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
+    /// Sites that this connection has sent. Copies from before it are out of date.
+    sent_sites: BTreeSet<SiteId>,
     /// After coming back: what we knew before and haven't heard of again.
     old: BTreeSet<EntityId>,
     /// How often a copy of a site was wrong. Each one is a bug.
@@ -193,6 +200,7 @@ impl Online {
             now_us: 0,
             bag_came: false,
             try_at_us: 0,
+            wait_us: TRY_AGAIN_US,
             next_ticket: 1,
             last_number: 0,
             wishes: VecDeque::new(),
@@ -205,6 +213,7 @@ impl Online {
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
+            sent_sites: BTreeSet::new(),
             old: BTreeSet::new(),
             differences: 0,
         })
@@ -221,6 +230,11 @@ impl Online {
         }
         self.wishes.push_back(Wish { ticket, number: None, command, sent: false });
         ticket
+    }
+
+    pub fn moment(&self) -> (u64, f32) {
+        let ticks = self.times.shown_steps() / STEPS_PER_TICK as f64;
+        (ticks as u64, ticks.fract() as f32)
     }
 
     /// The site of something that is mirrored, and the part of the way to its next tick.
@@ -264,7 +278,6 @@ impl Online {
         }
         view.state = State::Connecting;
         self.phase = Phase::Opening;
-        self.try_at_us = self.now_us + TRY_AGAIN_US;
         match Connection::open(self.address.socket, self.address.fingerprint, Limits::client()) {
             Ok(mut line) => {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
@@ -277,8 +290,11 @@ impl Online {
     /// Most breaks heal by themselves.
     fn broken(&mut self, view: &mut View, reason: Reason) {
         self.line = None;
-        self.try_at_us = self.now_us + TRY_AGAIN_US;
+        self.try_at_us = self.now_us + self.wait_us;
+        self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
         view.state = match reason {
+            // Slow for a moment, for example while the computer was asleep.
+            Reason::OurFault(Fault::NotReading) => State::Connecting,
             Reason::WrongServer | Reason::OurFault(_) => State::Ended(reason.to_string()),
             _ => State::Connecting,
         };
@@ -313,6 +329,9 @@ impl Online {
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
             ServerMessage::Welcome { player, team, step, done, map } => {
+                if done > u32::MAX / 2 {
+                    return self.impossible(view);
+                }
                 if map != self.map {
                     view.state = State::Ended("this server has another map than your game".into());
                     return;
@@ -323,18 +342,32 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
             ServerMessage::Unlocks { list } => view.unlocked(&list),
+            ServerMessage::Team { news } => view.team_news(news),
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
                 // The first bag comes after everything in sight: the rest is gone.
                 std::mem::take(&mut self.old).into_iter().for_each(|e| view.hide(e));
+                self.mirrors.retain(|site, _| self.sent_sites.contains(site));
+                self.wait_us = TRY_AGAIN_US;
             }
             ServerMessage::Buildings { placed, removed } => {
                 removed.into_iter().for_each(|e| view.hide(e));
                 placed.into_iter().for_each(|p| self.placed(view, p));
             }
             ServerMessage::Bodies { step, your_move, you, list } => {
-                if self.phase == Phase::Playing {
+                if self.phase != Phase::Playing {
+                    return;
+                }
+                let motion = Motion { x: you.rest.0, y: you.rest.1, z: you.rest.2, up: you.up };
+                if step.abs_diff(self.times.last()) > MOST_JUMP {
+                    // Perhaps we slept for long. `Welcome` sets the clock anew.
+                    return self.broken(view, Reason::Lost);
+                }
+                let places = list.iter().map(|b| b.pos).chain([you.pos]);
+                if !motion.possible() || !places.into_iter().all(|p| view.in_the_world(p)) {
+                    self.impossible(view);
+                } else {
                     self.bodies(view, step, your_move, &you, list);
                 }
             }
@@ -370,16 +403,22 @@ impl Online {
                 }
             }
             ServerMessage::SiteSnapshot { site, tick, part, parts, bytes } => {
+                if site.0 >= view.land.sites() {
+                    return self.impossible(view);
+                }
+                self.sent_sites.insert(site);
                 let mirror = self.mirrors.entry(site).or_insert_with(|| Mirror::new(site));
                 let good = mirror.part(&view.content, tick, part, parts, bytes);
                 self.check(site, good);
             }
             ServerMessage::SiteChanges { site, list } => {
-                if let Some(mirror) = self.mirrors.get_mut(&site) {
-                    mirror.changes(list);
-                }
+                let good = self.mirrors.get_mut(&site).map_or(Ok(()), |m| m.changes(list));
+                self.check(site, good);
             }
             ServerMessage::SiteHash { site, tick, hash } => {
+                if tick.saturating_mul(STEPS_PER_TICK).saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
                 let mirror = self.mirrors.get_mut(&site);
                 let good = mirror.map_or(Ok(()), |m| m.hash(&view.content, tick, hash));
                 self.check(site, good);
@@ -391,6 +430,10 @@ impl Online {
             ServerMessage::Bye { reason, again: false } => view.state = State::Ended(reason),
             ServerMessage::Bye { again: true, .. } => {}
         }
+    }
+
+    fn impossible(&mut self, view: &mut View) {
+        view.state = State::Ended("the server sent something impossible".into());
     }
 
     /// Everything that was not answered is sent again with its old number. What the server
@@ -408,6 +451,7 @@ impl Online {
         self.carts.clear();
         view.routes.clear();
         self.asked.clear();
+        self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
     }
 
@@ -425,10 +469,12 @@ impl Online {
             ff_protocol::Shape::Block { kind, pos, turn } => Shape::Block { kind, pos, turn },
             ff_protocol::Shape::Line { kind, from, to, points } => Shape::Line { kind, from, to, points },
         };
-        // Nothing built ever changes, and ids are used once.
         self.old.remove(&p.entity);
-        if view.building.get(p.entity).is_none() {
-            view.show(p.entity, Built { team: p.team, site: p.site, shape });
+        // Nothing built ever changes. But a server that went back to an older save gives
+        // the same ids once more.
+        let built = Built { team: p.team, site: p.site, shape };
+        if view.building.get(p.entity) != Some(&built) {
+            view.show(p.entity, built);
         }
     }
 
@@ -474,11 +520,9 @@ impl Online {
             Riding { entity, gait, limits }
         });
         for a in &mut self.ahead {
-            let ff_api::PlayerCommand::Move { right, forward, turn, jump, sprint } = a.input.command() else {
-                continue;
-            };
+            let Move { right, forward, turn, jump, sprint, .. } = a.input;
             again.input = ff_players::Input { right, forward, turn, jump, sprint };
-            again.step(&*view.land, &view.building);
+            again.step(&view.land, &view.building);
             (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
@@ -493,7 +537,7 @@ impl Online {
         }
         for _ in 0..steps {
             let View { walker, land, building, .. } = view;
-            let used = walker.step(&**land, building);
+            let used = walker.step(land, building);
             let input = Move {
                 number: self.next_move,
                 right: used.right,
@@ -549,7 +593,7 @@ impl Online {
 
         // Whoever hasn't been heard of for a while is out of sight.
         let last = self.times.last();
-        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at + 60 > last));
+        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(60) > last));
         view.others.clear();
         for seen in self.others.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };

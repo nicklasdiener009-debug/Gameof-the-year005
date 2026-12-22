@@ -8,6 +8,8 @@ pub mod hud;
 pub mod machine;
 pub mod notebook;
 pub mod planner;
+pub mod raid;
 pub mod settings;
 pub mod sheet;
 pub mod stage;
+pub mod wall_store;

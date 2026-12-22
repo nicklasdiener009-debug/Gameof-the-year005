@@ -24,8 +24,13 @@ struct Player {
 
 impl Player {
     fn new() -> Self {
+        Self::in_game("game")
+    }
+
+    /// One of the games in `crates/screens/sample`.
+    fn in_game(name: &str) -> Self {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let game = std::fs::read_to_string(root.join("crates/screens/sample/game.json")).unwrap();
+        let game = std::fs::read_to_string(root.join(format!("crates/screens/sample/{name}.json"))).unwrap();
         let all = ff_screens::Catalogue::load(&root.join("content"), "en").unwrap();
         let door = Sample(ff_screens::Screens::new(all, serde_json::from_str(&game).unwrap()));
         Self { menus: Menus::new(&door), door, now: 0.0 }
@@ -336,4 +341,34 @@ fn settings_change_at_once_and_show_only_what_works() {
 
     p.click("Leave the game");
     assert_eq!(p.menus.wants(), vec![Want::Leave]);
+}
+
+#[test]
+fn a_member_agrees_to_the_raid_hour_and_takes_it_back() {
+    let mut p = Player::in_game("raid");
+    p.open(Screen::Raid);
+    let agrees = |p: &Player| p.door.ask(&json!({"ask": "raid"}))["members"][0]["agrees"].clone();
+    p.click("Agree");
+    assert_eq!(agrees(&p), true);
+    p.click("Take it back");
+    assert_eq!(agrees(&p), false);
+    p.door.0.game.raid.refused = "stage".into();
+    p.open(Screen::Raid);
+    assert!(p.menus.place_of("Agree").is_none(), "a team that may not sign up has no button");
+    p.click("The last raid hour");
+    p.click("Next raid hour");
+    p.click("Close");
+    assert!(!p.menus.is_open());
+}
+
+#[test]
+fn walls_are_fed_from_the_bag() {
+    let mut p = Player::in_game("raid");
+    p.open(Screen::WallStore(301));
+    let brick = |p: &Player| p.door.ask(&json!({"ask": "wall_store", "entity": 301}))["eats"][0].clone();
+    assert_eq!((brick(&p)["inside"].clone(), brick(&p)["carried"].clone()), (json!(340), json!(100)));
+    p.click("Put in");
+    assert_eq!((brick(&p)["inside"].clone(), brick(&p)["carried"].clone()), (json!(440), json!(0)));
+    p.click("Look inside");
+    assert!(p.menus.place_of("Take all").is_some(), "the store opens as a chest");
 }

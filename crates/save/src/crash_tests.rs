@@ -1,13 +1,27 @@
 //! Stops the computer at every single file operation, restarts, recovers, compares.
 
 use crate::common::{Toy, BUILD, CONTENT};
+use crate::disk::Disk;
 use crate::sim::{Crash, Sim};
 use crate::store::recover_on;
-use crate::{Error, State, Store, KEPT_SAVES};
+use crate::{Error, Recovered, Recovery, State, Store, KEPT_SAVES};
 use ff_base::Rng;
+use std::io::ErrorKind;
 use std::sync::Arc;
 
-const CRASHES: [Crash; 3] = [Crash::Killed, Crash::PowerCut, Crash::PowerCutMixed];
+const CRASHES: [Crash; 4] = [Crash::Killed, Crash::PowerCut, Crash::PowerCutMixed, Crash::PowerCutSectors];
+
+fn how() -> Recovery {
+    Recovery::new(BUILD, CONTENT)
+}
+
+fn open(disk: &Sim, how: &Recovery) -> Result<Recovered<Toy>, Error> {
+    recover_on(Arc::new(disk.clone()), how, Toy::load)
+}
+
+fn is_full(e: &Error) -> bool {
+    matches!(e, Error::File { error, .. } if error.kind() == ErrorKind::StorageFull)
+}
 
 fn toy() -> Toy {
     Toy::new(3, 8)
@@ -24,6 +38,10 @@ struct Life {
     rng: Rng,
     /// Saves are written by a real thread instead of at a chosen step.
     threads: bool,
+    /// The longest command, in bytes.
+    longest: u64,
+    /// Saves that found no space while play went on.
+    failed_saves: u32,
 }
 
 /// How far a session comes, and what it does at the end.
@@ -36,7 +54,16 @@ struct Session {
 impl Life {
     fn new(seed: u64) -> Self {
         let rng = Rng::new(seed, "life");
-        Self { disk: Sim::new(), commands: vec![], promised: (0, 0), epochs: vec![], rng, threads: false }
+        Self {
+            disk: Sim::new(),
+            commands: vec![],
+            promised: (0, 0),
+            epochs: vec![],
+            rng,
+            threads: false,
+            longest: 4,
+            failed_saves: 0,
+        }
     }
 
     fn new_epoch(&mut self, epoch: u32) {
@@ -46,7 +73,7 @@ impl Life {
 
     /// Recovers and checks all promises.
     fn recover(&mut self) -> Result<Option<(Toy, Store)>, Error> {
-        let recovered = match recover_on(Arc::new(self.disk.clone()), Toy::load) {
+        let recovered = match open(&self.disk, &how()) {
             Err(Error::NoSave) => {
                 assert_eq!(self.promised, (0, 0), "the world is gone");
                 return Ok(None);
@@ -61,14 +88,17 @@ impl Life {
         assert_eq!(*state, toy().straight(&self.commands[..applied], state.step));
         self.commands.truncate(applied);
         self.promised = (applied, state.step);
-        recovered.start(BUILD, CONTENT).map(Some)
+        recovered.start().map(Some)
     }
 
-    /// Opens the world and plays. An error is only allowed when the computer is off.
+    /// Opens the world and plays. An error is only allowed when the computer is off or the
+    /// disk was full.
     fn play(&mut self, session: &Session) {
         match self.try_play(session) {
             Ok(()) => {}
-            Err(e) => assert!(self.disk.is_off(), "{e}"),
+            Err(e) => {
+                assert!(self.disk.is_off() || self.disk.has_failed() || (is_full(&e) && self.disk.was_full()), "{e}")
+            }
         }
     }
 
@@ -92,7 +122,8 @@ impl Life {
                 write_at = Some(world.step + self.rng.below(session.save_every));
             }
             for _ in 0..self.rng.below(3) {
-                let command: Vec<u8> = (0..1 + self.rng.below(4)).map(|_| self.rng.next_u64() as u8).collect();
+                let command: Vec<u8> =
+                    (0..1 + self.rng.below(self.longest)).map(|_| self.rng.next_u64() as u8).collect();
                 store.command(world.step, 1, &command)?;
                 world.apply(&command);
                 self.commands.push((world.step, command));
@@ -109,8 +140,12 @@ impl Life {
             if !self.threads && write_at.is_some_and(|at| at <= world.step) {
                 write_at = None;
                 while let Some(result) = store.wait_save() {
-                    if let Some(e) = result?.cleaning {
-                        return Err(e);
+                    match result {
+                        // Only the save has failed: play goes on.
+                        Err(e) if (is_full(&e) || self.disk.has_failed()) && !self.disk.is_off() => {
+                            self.failed_saves += 1
+                        }
+                        result => result?.cleaning.map_or(Ok(()), Err)?,
                     }
                 }
             }
@@ -122,17 +157,23 @@ impl Life {
         Ok(())
     }
 
+    /// After a session that wasn't stopped: nothing is left lying around.
+    fn check_few_files(&self) {
+        let names = self.disk.names();
+        let count = |end: &str| names.iter().filter(|n| n.ends_with(end)).count();
+        assert!(count(".save") <= KEPT_SAVES + 1 && count(".tmp") == 0, "{names:?}");
+    }
+
     /// Every way of falling back to an older save ends in the same state.
     fn check_older_saves(&self) {
         let saves: Vec<String> = self.disk.names().into_iter().filter(|n| n.ends_with(".save")).collect();
-        assert!(saves.len() <= KEPT_SAVES + 1, "{saves:?}");
         let mut expected = None;
         for bad in 0..saves.len() {
             let disk = self.disk.copy();
             for name in saves.iter().rev().take(bad) {
                 disk.change(name, |f| f[100] ^= 1);
             }
-            let r = recover_on(Arc::new(disk), Toy::load).unwrap();
+            let r = open(&disk, &how()).unwrap();
             assert_eq!(r.report().refused.len(), bad);
             assert!(r.report().differs.is_none(), "{bad} of {saves:?} bad: {:?}", r.report());
             assert_eq!(expected.get_or_insert_with(|| r.state().clone()), r.state(), "{bad} of {saves:?} bad");
@@ -161,6 +202,7 @@ fn stopped_at_every_operation() {
             life.disk.restart(crash);
             life.check_older_saves();
             life.play(&SHORT);
+            life.check_few_files();
             assert!(life.epochs.len() >= 2);
         }
     }
@@ -194,20 +236,85 @@ fn many_random_lives() {
         let mut life = Life::new(seed);
         // Every fourth with real threads, so that log and save are written at once.
         life.threads = seed % 4 == 0;
+        life.longest = [4, 4, 60][seed as usize % 3];
         for _ in 0..6 {
             let at = 1 + life.rng.below(150);
             life.disk.stop_in(at, seed);
+            if seed % 3 == 0 {
+                life.disk.leave_space(life.rng.below(3000) as usize);
+            }
             let session = Session {
                 steps: 20 + life.rng.below(80),
                 save_every: 3 * (1 + life.rng.below(8)),
                 finish: life.rng.below(3) == 0,
             };
             life.play(&session);
-            life.disk.restart(CRASHES[life.rng.below(3) as usize]);
+            life.disk.restart(CRASHES[life.rng.below(CRASHES.len() as u64) as usize]);
+            life.disk.leave_space(usize::MAX);
         }
         life.check_older_saves();
         life.play(&SHORT);
+        life.check_few_files();
     }
+}
+
+#[test]
+fn every_operation_may_fail() {
+    let mut whole = Life::new(1);
+    whole.play(&LONG);
+    for at in 1..=whole.disk.changes() {
+        for crash in CRASHES {
+            let mut life = Life::new(1);
+            life.disk.fail_in(at);
+            life.play(&LONG);
+            life.disk.restart(crash);
+            life.check_older_saves();
+            life.play(&SHORT);
+        }
+    }
+}
+
+/// The new log is there, but its flush was refused, so the old one goes on.
+#[test]
+fn a_started_log_that_was_given_up_is_passed_over() {
+    // After the hash in the old log: create, write, flush, flush the name.
+    for fails in [5, 6] {
+        let (mut world, disk) = (toy(), Sim::new());
+        let mut store = Store::create_on(Arc::new(disk.clone()), BUILD, &world.head(), &world.sections()).unwrap();
+        store.wait_save().unwrap().unwrap();
+        disk.stick("0000000002.log");
+        disk.fail_in(fails);
+        store.begin_save(world.head(), world.sections()).unwrap();
+        assert!(store.wait_save().unwrap().is_err());
+        store.command(0, 1, &[1, 2]).unwrap();
+        world.apply(&[1, 2]);
+        store.finish(0, world.head().hash).unwrap();
+        disk.restart(Crash::Killed);
+        assert!(disk.names().contains(&"0000000002.log".into()));
+        let r = open(&disk, &how()).unwrap();
+        assert_eq!((r.state(), r.report().differs), (&world, None));
+    }
+}
+
+#[test]
+fn a_full_disk_at_every_byte() {
+    let mut whole = Life::new(4);
+    whole.play(&LONG);
+    let mut played_on = 0;
+    for space in (0..6000).step_by(11) {
+        for crash in CRASHES {
+            let mut life = Life::new(4);
+            life.play(&SHORT);
+            life.disk.leave_space(space);
+            life.play(&LONG);
+            played_on += life.failed_saves;
+            life.disk.restart(crash);
+            life.disk.leave_space(usize::MAX);
+            life.play(&SHORT);
+            life.check_older_saves();
+        }
+    }
+    assert!(played_on > 100, "{played_on}");
 }
 
 #[test]
@@ -245,7 +352,7 @@ fn a_failed_save_loses_nothing() {
     assert_eq!(store.wait_save().unwrap().unwrap().number, 3);
     store.finish(world.step, world.head().hash).unwrap();
     disk.change("0000000003.save", |f| f.clear());
-    let r = recover_on(Arc::new(disk), Toy::load).unwrap();
+    let r = open(&disk, &how()).unwrap();
     assert_eq!((r.state(), r.report().save, r.report().logs.len()), (&world, 1, 3));
 }
 
@@ -257,9 +364,180 @@ fn a_missing_log_is_noticed() {
     let saves: Vec<String> = disk.names().into_iter().filter(|n| n.ends_with(".save")).collect();
     let newest = saves.last().unwrap();
     disk.change(newest, |f| f.clear());
-    crate::disk::Disk::remove(&disk, &saves[saves.len() - 2].replace("save", "log")).unwrap();
-    let r = recover_on(Arc::new(disk), Toy::load).unwrap();
+    disk.remove(&saves[saves.len() - 2].replace("save", "log")).unwrap();
+    let r = open(&disk, &how()).unwrap();
     let step = r.report().differs.unwrap().step;
     assert!(step > r.report().save_step, "{:?}", r.report());
-    assert!(matches!(r.start(BUILD, CONTENT), Err(Error::Differs(_))));
+    assert!(matches!(r.start(), Err(Error::Differs(_))));
+}
+
+/// Two hundred steps with a save every 30, and what happened in them.
+fn long_life(seed: u64) -> Life {
+    let mut life = Life::new(seed);
+    life.play(&Session { steps: 200, save_every: 30, finish: true });
+    life
+}
+
+#[test]
+fn restarts_do_not_push_out_older_saves() {
+    let mut life = long_life(5);
+    let older = saves(&life.disk);
+    for _ in 0..20 {
+        life.play(&Session { steps: 0, save_every: 1, finish: false });
+    }
+    let kept = saves(&life.disk);
+    assert_eq!(kept.len(), KEPT_SAVES);
+    assert_eq!(kept[..4], older[1..], "all restarts together count as one");
+    life.check_older_saves();
+}
+
+fn saves(disk: &Sim) -> Vec<String> {
+    disk.names().into_iter().filter(|n| n.ends_with(".save")).collect()
+}
+
+#[test]
+fn unreadable_saves_do_not_count_as_kept() {
+    let mut life = long_life(6);
+    let older = saves(&life.disk);
+    assert_eq!(older.len(), KEPT_SAVES);
+    // One is damaged, one has good checksums but can't be loaded.
+    let (rotten, refused) = (&older[2], older[4].clone());
+    life.disk.change(rotten, |f| f[100] ^= 1);
+    let step = crate::file::check(&life.disk.read(&refused, u64::MAX).unwrap()).unwrap().step;
+    let make = |head: crate::Head, sections| match Toy::load(head.clone(), sections) {
+        Ok(toy) if head.step != step => Ok(toy),
+        _ => Err("no"),
+    };
+    let r = recover_on(Arc::new(life.disk.clone()), &how(), make).unwrap();
+    assert_eq!(r.report().refused, [(refused, "no".into())]);
+    let (_, store) = r.start().unwrap();
+    drop(store);
+    assert_eq!(saves(&life.disk)[..5], older[..5], "four of these can be used, and the new one");
+    life.new_epoch(2);
+    life.play(&SHORT);
+}
+
+#[test]
+fn a_leftover_that_cannot_be_deleted_is_in_nobodys_way() {
+    let life = long_life(7);
+    let next = life.disk.names().iter().filter_map(|n| n.split('.').next()?.parse::<u64>().ok()).max().unwrap() + 1;
+    let name = format!("{next:010}.save.tmp");
+    drop(life.disk.create(&name).unwrap());
+    life.disk.stick(&name);
+    let (_, mut store) = open(&life.disk, &how()).unwrap().start().unwrap();
+    let saved = store.wait_save().unwrap().unwrap();
+    assert!(saved.number > next && saved.cleaning.is_some());
+}
+
+/// The log goes on when only the save has no space, and it gets the space back.
+#[test]
+fn a_save_that_does_not_fit_gives_the_space_back_to_the_log() {
+    let (mut world, disk) = (toy(), Sim::new());
+    let mut store = Store::create_on(Arc::new(disk.clone()), BUILD, &world.head(), &world.sections()).unwrap();
+    store.wait_save().unwrap().unwrap();
+    store.hold_saves = true;
+    // The new log fits, the save doesn't. The log first finds the disk full, too.
+    disk.leave_space(311);
+    store.begin_save(world.head(), world.sections()).unwrap();
+    let command = [5; 40];
+    disk.fill("0000000002.save.tmp");
+    store.command(0, 1, &command).unwrap();
+    world.apply(&command);
+    store.flush(1).unwrap();
+    assert!(disk.was_full() && is_full(&store.wait_save().unwrap().unwrap_err()));
+    assert!(disk.names().iter().all(|n| !n.ends_with(".tmp")), "{:?}", disk.names());
+    // Not even a new log fits.
+    disk.leave_space(50);
+    world.advance();
+    (0..2).for_each(|_| world.advance());
+    store.begin_save(world.head(), world.sections()).unwrap();
+    assert!(is_full(&store.wait_save().unwrap().unwrap_err()));
+    disk.leave_space(usize::MAX);
+    store.command(3, 1, &[6]).unwrap();
+    world.apply(&[6]);
+    store.flush(3).unwrap();
+    drop(store);
+    disk.restart(Crash::PowerCut);
+    assert_eq!(open(&disk, &how()).unwrap().state(), &world);
+}
+
+#[test]
+fn a_log_of_another_build_must_be_accepted() {
+    for finish in [true, false] {
+        // Without a save at its end; `a_clean_stop_lets_another_layout_take_over` has one.
+        let mut life = Life::new(8);
+        life.play(&Session { steps: 40, save_every: 100, finish });
+        for other in [Recovery::new([1; 20], CONTENT), Recovery::new(BUILD, [1; 32])] {
+            let error = open(&life.disk, &other).map(drop).unwrap_err();
+            assert!(
+                matches!(&error, Error::In { error, .. } if matches!(**error, Error::OtherBuild { .. })),
+                "{error}"
+            );
+            let accepted = open(&life.disk, &Recovery { accept_other_build: true, ..other }).unwrap();
+            assert_eq!(accepted.state(), open(&life.disk.copy(), &how()).unwrap().state());
+        }
+    }
+}
+
+/// Damages one log of a long life and goes back to different steps.
+#[test]
+fn an_operator_can_go_back() {
+    let life = long_life(9);
+    let logs: Vec<String> = life.disk.names().into_iter().filter(|n| n.ends_with(".log")).collect();
+    let whole = open(&life.disk.copy(), &how()).unwrap().report().save_step;
+    assert!(whole > 170);
+    for step in (90..=205).chain([u64::MAX]) {
+        for damaged in [None, Some(&logs[2])] {
+            let disk = life.disk.copy();
+            if let Some(log) = damaged {
+                // Everything after this log depends on it.
+                disk.change(log, |f| f[250] ^= 1);
+                saves(&disk).iter().skip(3).for_each(|s| disk.change(s, |f| f[100] ^= 1));
+                assert!(open(&disk, &how()).is_err());
+            }
+            let r = open(&disk, &Recovery { up_to: Some(step), ..how() }).unwrap();
+            let at = r.state().step;
+            let wanted = (step - step % 3).min(200u64.next_multiple_of(3));
+            assert!(if damaged.is_none() { at == wanted } else { at <= wanted }, "{at} {step} {damaged:?}");
+            let given: Vec<_> = life.commands.iter().filter(|c| c.0 < at).cloned().collect();
+            let applied = r.state().applied as usize;
+            assert!(applied == given.len() || damaged.is_some(), "{applied} of {} at {at}", given.len());
+            assert_eq!(*r.state(), toy().straight(&life.commands[..applied], at));
+            let dropped: usize = r.report().dropped.iter().map(|d| d.commands).sum();
+            let lost = life.commands.len() - applied;
+            assert!(if damaged.is_none() { dropped == lost } else { dropped <= lost }, "{:?}", r.report());
+            let damage = r.report().dropped.iter().any(|d| d.damage.is_some());
+            assert!(if step == u64::MAX { damage == damaged.is_some() } else { !damage || damaged.is_some() });
+            let state = r.state().clone();
+            let went_back = lost > 0;
+            let (_, store) = r.start().unwrap();
+            drop(store);
+            assert_eq!(open(&disk, &how()).unwrap().state(), &state);
+            assert!(!went_back || saves(&disk).len() == 1, "{:?}", disk.names());
+            assert!(!went_back || disk.names().contains(&format!("{}.dropped", logs[4])));
+        }
+    }
+}
+
+/// Stopped at any point of going back, the next start finds either the whole old world or
+/// the one that was chosen.
+#[test]
+fn stopped_while_going_back() {
+    let life = long_life(10);
+    let back = Recovery { up_to: Some(100), ..how() };
+    let chosen = open(&life.disk.copy(), &back).unwrap().state().clone();
+    let old = open(&life.disk.copy(), &how()).unwrap().state().clone();
+    let mut seen = [0, 0];
+    for at in 1..60 {
+        for crash in CRASHES {
+            let disk = life.disk.copy();
+            disk.stop_in(at, at);
+            let _ = open(&disk, &back).and_then(Recovered::start);
+            disk.restart(crash);
+            let r = open(&disk, &how()).unwrap();
+            assert!(*r.state() == chosen || *r.state() == old);
+            seen[usize::from(*r.state() == chosen)] += 1;
+        }
+    }
+    assert!(seen[0] > 5 && seen[1] > 5, "{seen:?}");
 }

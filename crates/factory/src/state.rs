@@ -2,10 +2,10 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
-use crate::node::{Job, Kind, Node, Part, What, NONE};
-use crate::site::{Built, Plan, Site};
+use crate::node::{Job, Kind, Node, Part, What, Works};
+use crate::site::{crafter, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site};
 use crate::Flows;
-use ff_api::{Deposit, EntityId, PortRef, SiteChange};
+use ff_api::{Deposit, EntityId, PortRef, Refusal, SiteChange};
 use ff_base::{Bad, Reader, Wire};
 use ff_content::{Content, ItemId, MachineId, MachineKind, RecipeId, TransportId};
 use std::collections::BTreeMap;
@@ -19,18 +19,28 @@ fn have<'a>(parts: impl Iterator<Item = &'a Part>) -> BTreeMap<ItemId, u32> {
     parts.filter(|p| p.have > 0).map(|p| (p.item, p.have)).collect()
 }
 
-/// Amounts by item. None is 0, and none is for an item that has no place here.
-fn read_have<'a>(r: &mut Reader, parts: impl Iterator<Item = &'a mut Part>) -> Result<(), Bad> {
-    let mut amounts = read::<BTreeMap<ItemId, u32>>(r)?;
-    for p in parts {
-        if let Some(n) = amounts.remove(&p.item) {
-            if n == 0 {
-                return Err(Bad::Value);
-            }
-            p.have = n;
-        }
+fn taken<'a>(parts: impl Iterator<Item = &'a Part>) -> BTreeMap<ItemId, u32> {
+    parts.filter(|p| p.taken > 0).map(|p| (p.item, p.taken)).collect()
+}
+
+/// Amounts by item. None is 0, and all can lie on a belt or in a chest.
+fn read_amounts(content: &Content, r: &mut Reader) -> Result<BTreeMap<ItemId, u32>, Bad> {
+    let amounts = read::<BTreeMap<ItemId, u32>>(r)?;
+    check(amounts.iter().all(|(i, n)| *n > 0 && is_solid(content, *i)))?;
+    Ok(amounts)
+}
+
+/// Is every item among these parts?
+fn all_in(amounts: &BTreeMap<ItemId, u32>, parts: &[Part]) -> bool {
+    amounts.keys().all(|i| parts.iter().any(|p| p.item == *i))
+}
+
+fn park(parked: &mut BTreeMap<ItemId, u32>, amounts: BTreeMap<ItemId, u32>) -> Result<(), Bad> {
+    for (item, n) in amounts {
+        let have = parked.entry(item).or_default();
+        *have = have.checked_add(n).ok_or(Bad::Value)?;
     }
-    check(amounts.is_empty())
+    Ok(())
 }
 
 fn check(ok: bool) -> Result<(), Bad> {
@@ -46,14 +56,6 @@ fn rising(last: &mut Option<EntityId>, entity: EntityId) -> Result<(), Bad> {
     check(*last < Some(entity))?;
     *last = Some(entity);
     Ok(())
-}
-
-/// Work left, at most `all`: it may have become less since the bytes were written, when
-/// they come from a save made with other content.
-fn read_left(r: &mut Reader, all: u64) -> Result<u64, Bad> {
-    let left = u64::get(r)?;
-    check(left > 0)?;
-    Ok(left.min(all))
 }
 
 impl Site {
@@ -90,7 +92,8 @@ impl Site {
                 (*entity, *kind, *a, *b).put(out);
             }
         }
-        let nets = (0..self.nets.len()).map(|k| &self.nets[k]).filter(|n| !n.members.is_empty());
+        // Networks that the next tick finds and weighs anew are left out.
+        let nets = (0..self.nets.len()).map(|k| &self.nets[k]).filter(|n| !n.members.is_empty() && !n.stale);
         nets.map(|n| (n.id, (n.pct, n.drawn))).collect::<BTreeMap<_, _>>().put(out);
         self.flows().map(|(i, f)| (i, FlowBytes(f.clone()))).collect::<BTreeMap<_, _>>().put(out);
     }
@@ -111,15 +114,17 @@ impl Site {
                 node.on.put(out);
                 have(w.inputs.iter()).put(out);
                 have(w.outputs.iter()).put(out);
+                node.parked.put(out);
                 match w.job {
                     Job::Idle => 0u8.put(out),
-                    Job::Working => (1u8, w.run.left(now)).put(out),
-                    Job::Blocked => 2u8.put(out),
+                    Job::Working => (1u8, taken(w.inputs.iter()), w.run.left(now)).put(out),
+                    Job::Blocked => (2u8, taken(w.inputs.iter())).put(out),
                 }
             }
             What::Engine(e) => {
                 node.on.put(out);
                 have(e.fuels.iter().map(|f| &f.0)).put(out);
+                node.parked.put(out);
                 let burning = e.burning.and_then(|i| e.fuels.get(usize::from(i)));
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
             }
@@ -151,13 +156,14 @@ impl Site {
             let (entity, kind) = <(EntityId, TransportId)>::get(r)?;
             rising(&mut last, entity)?;
             let (from, to, travel, gap) = <(PortRef, PortRef, u32, u32)>::get(r)?;
-            site.build(content, &SiteChange::AddBelt { entity, kind, from, to, travel, gap })?;
+            let plan = site.belt(content, entity, kind, [from, to], travel, gap).map_err(|_| Bad::Value)?;
+            site.apply(plan);
             let Some(Built::Belt { at, .. }) = site.built.get(&entity) else { return Err(Bad::Value) };
             let belt = &mut site.floor.belts[*at];
             let mut limit = Some(travel);
             for _ in 0..r.length()? {
                 let (item, behind) = <(ItemId, u32)>::get(r)?;
-                check(content.item(item).is_some())?;
+                check(is_solid(content, item))?;
                 let travelled = limit.and_then(|l| l.checked_sub(behind)).ok_or(Bad::Value)?;
                 check(belt.restore(item, travelled, now))?;
                 limit = travelled.checked_sub(gap);
@@ -167,22 +173,21 @@ impl Site {
         for _ in 0..r.length()? {
             let (entity, kind, a, b) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
             rising(&mut last, entity)?;
-            match site.plan(content, &SiteChange::AddShaft { entity, kind, a, b }) {
-                Ok(Plan::Shaft { entity, kind, ends }) => site.add_shaft(entity, kind, ends),
-                _ => return Err(Bad::Value),
-            }
+            let plan = site.plan(content, &SiteChange::AddShaft { entity, kind, a, b }).map_err(|_| Bad::Value)?;
+            site.apply(plan);
         }
 
         // Which networks there are follows from the shafts.
         let mut nets = read::<BTreeMap<EntityId, (u8, bool)>>(r)?;
-        for n in 0..site.nodes.len() {
-            if site.nodes[n].net == NONE {
-                if let Some(k) = site.join(n) {
-                    let net = &mut site.nets[k];
-                    let (pct, drawn) = nets.remove(&net.id).ok_or(Bad::Value)?;
-                    check(pct == 0 || (20..=100).contains(&pct))?;
-                    (net.pct, net.drawn) = (pct, drawn);
-                }
+        for k in 0..site.nets.len() {
+            let net = &mut site.nets[k];
+            // Free places have an id too: that of entity 0.
+            if net.members.is_empty() {
+                continue;
+            }
+            if let Some((pct, drawn)) = nets.remove(&net.id) {
+                check(pct == 0 || (20..=100).contains(&pct))?;
+                (net.pct, net.drawn, net.stale) = (pct, drawn, false);
             }
         }
         check(nets.is_empty())?;
@@ -198,67 +203,101 @@ impl Site {
         Ok(site)
     }
 
-    fn build(&mut self, content: &Content, change: &SiteChange) -> Result<(), Bad> {
-        let plan = self.plan(content, change).map_err(|_| Bad::Value)?;
-        self.apply(plan);
-        Ok(())
-    }
-
+    /// The content may have changed since the bytes were written. A machine that can't go on
+    /// with what it did loses its recipe, and everything inside is parked.
     fn read_node(&mut self, content: &Content, entity: EntityId, r: &mut Reader) -> Result<(), Bad> {
         let now = self.floor.clock.now;
-        if bool::get(r)? {
-            let kind = TransportId::get(r)?;
-            self.build(content, &SiteChange::AddJunction { entity, kind })?;
+        let mut node = if bool::get(r)? {
+            let id = TransportId::get(r)?;
+            let what = content.transport(id).and_then(|t| junction(t.kind)).ok_or(Bad::Value)?;
+            new_node(content, entity, Kind::Junction(id), what)
         } else {
-            let kind = MachineId::get(r)?;
-            let does = content.machine(kind).map(|m| m.kind);
-            let deposit = if does == Some(MachineKind::Extractor) { Some(Deposit::get(r)?) } else { None };
-            self.build(content, &SiteChange::AddMachine { entity, kind, deposit })?;
-            if does == Some(MachineKind::Crafter) {
-                let recipe = Option::<RecipeId>::get(r)?;
-                self.build(content, &SiteChange::SetRecipe { entity, recipe })?;
-            }
-        }
-        let Some(Built::Node(n)) = self.built.get(&entity) else { return Err(Bad::Value) };
-        let node = &mut self.nodes[*n];
+            let id = MachineId::get(r)?;
+            let (m, kind) = (content.machine(id).ok_or(Bad::Value)?, Kind::Machine(id));
+            let deposit = if m.kind == MachineKind::Extractor { Some(Deposit::get(r)?) } else { None };
+            let what = match machine(content, m, kind, deposit) {
+                Err(Refusal::NotPossibleHere {}) => idle_machine(m, deposit),
+                other => other.map_err(|_| Bad::Value)?,
+            };
+            new_node(content, entity, kind, what)
+        };
         match &mut node.what {
             What::Nothing => {}
             What::Works(w) => {
+                let mut fits = w.work > 0;
+                let mut had_work = w.deposit.is_some();
+                if let (None, Kind::Machine(id)) = (w.deposit, node.kind) {
+                    if let Some(number) = Option::<u16>::get(r)? {
+                        had_work = true;
+                        let m = content.machine(id).ok_or(Bad::Value)?;
+                        // A recipe can also be gone altogether.
+                        if let Ok(recipe) = r.content_id(RecipeId::KIND, number) {
+                            match crafter(content, m, node.kind, Some(RecipeId(recipe))) {
+                                Ok(new) => (*w, fits) = (new, true),
+                                Err(Refusal::NotPossibleHere {}) => {}
+                                Err(_) => return Err(Bad::Value),
+                            }
+                        }
+                    }
+                }
                 node.on = bool::get(r)?;
-                read_have(r, w.inputs.iter_mut())?;
-                read_have(r, w.outputs.iter_mut())?;
-                w.job = match r.byte()? {
+                let (inputs, outputs) = (read_amounts(content, r)?, read_amounts(content, r)?);
+                node.parked = read_amounts(content, r)?;
+                let job = match r.byte()? {
                     0 => Job::Idle,
                     1 => Job::Working,
                     2 => Job::Blocked,
                     _ => return Err(Bad::Value),
                 };
-                check(w.job == Job::Idle || w.work > 0)?;
-                if w.job == Job::Working {
-                    w.run.start(now, read_left(r, w.work)?);
+                let taken = if job == Job::Idle { BTreeMap::new() } else { read_amounts(content, r)? };
+                let left = if job == Job::Working { u64::get(r)? } else { 1 };
+                check(left > 0)?;
+                // Only a crafter with a recipe takes anything, and its runs always do.
+                check(had_work || (inputs.is_empty() && outputs.is_empty() && job == Job::Idle))?;
+                match w.deposit {
+                    Some(d) => check(inputs.is_empty() && taken.is_empty() && outputs.keys().all(|i| *i == d.item))?,
+                    None => check(job == Job::Idle || !taken.is_empty())?,
+                }
+                if fits && all_in(&inputs, &w.inputs) && all_in(&taken, &w.inputs) && all_in(&outputs, &w.outputs) {
+                    let amount = |from: &BTreeMap<ItemId, u32>, p: &Part| from.get(&p.item).copied().unwrap_or(0);
+                    w.inputs.iter_mut().for_each(|p| (p.have, p.taken) = (amount(&inputs, p), amount(&taken, p)));
+                    w.outputs.iter_mut().for_each(|p| p.have = amount(&outputs, p));
+                    w.job = job;
+                    if job == Job::Working {
+                        w.run.start(now, left.min(w.work));
+                    }
+                } else {
+                    *w = Works { deposit: w.deposit, ..works(w.watts) };
+                    for amounts in [inputs, taken, outputs] {
+                        park(&mut node.parked, amounts)?;
+                    }
                 }
             }
             What::Engine(e) => {
                 node.on = bool::get(r)?;
-                read_have(r, e.fuels.iter_mut().map(|f| &mut f.0))?;
+                let mut fuels = read_amounts(content, r)?;
+                node.parked = read_amounts(content, r)?;
+                e.fuels.iter_mut().for_each(|(p, _)| p.have = fuels.remove(&p.item).unwrap_or(0));
+                park(&mut node.parked, fuels)?;
                 if let Some(item) = Option::<ItemId>::get(r)? {
-                    let i = e.fuels.iter().position(|(p, _)| p.item == item).ok_or(Bad::Value)?;
-                    e.burning = Some(i as u8);
-                    e.run.start(now, read_left(r, u64::from(e.fuels[i].1))?);
+                    check(content.item(item).is_some())?;
+                    let left = u64::get(r)?;
+                    check(left > 0)?;
+                    // What burns is no longer inside: if it is no fuel any more, it goes out.
+                    if let Some(i) = e.fuels.iter().position(|(p, _)| p.item == item) {
+                        e.burning = Some(i as u8);
+                        e.run.start(now, left.min(u64::from(e.fuels[i].1)));
+                    }
                 }
             }
-            What::Store(s) => {
-                for (item, n) in read::<BTreeMap<ItemId, u32>>(r)? {
-                    check(n > 0 && content.item(item).is_some_and(|i| i.stack > 0))?;
-                    s.add(item, n);
-                }
-            }
+            What::Store(s) => read_amounts(content, r)?.into_iter().for_each(|(item, n)| s.add(item, n)),
             What::Junction(j) => {
                 (j.turn_in, j.turn_out) = Wire::get(r)?;
                 check(usize::from(j.turn_in) < node.ins.len().max(1))?;
                 check(usize::from(j.turn_out) < node.outs.len().max(1))?;
             }
         }
+        self.apply(Plan::Node(entity, Box::new(node)));
         Ok(())
     }
 }

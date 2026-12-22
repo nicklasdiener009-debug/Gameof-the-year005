@@ -38,10 +38,12 @@ fn travel(length_mm: u32, gap: u32) -> u32 {
 impl Offline {
     pub fn new(view: &mut View) -> Self {
         view.state = State::Playing;
-        view.player = Some(PlayerId(0));
+        view.player = Some(PlayerId(1));
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
         view.unlocks = None;
+        let first = (0u16..).zip(&view.content.stages).min_by_key(|(_, s)| s.order);
+        view.progress.stage = ff_content::StageId(first.map_or(0, |(i, _)| i));
         let factory = Factory::new(&view.content, view.land.sites());
         let animals = Rules::new(&view.content).ok().map(Animals::new);
         Self { factory, animals, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
@@ -58,6 +60,16 @@ impl Offline {
         (&self.factory, self.part)
     }
 
+    /// For measurements.
+    #[cfg(test)]
+    pub fn replace(&mut self, factory: Factory) {
+        self.factory = factory;
+    }
+
+    pub fn moment(&self) -> (u64, f32) {
+        (self.step / STEPS_PER_TICK, self.part)
+    }
+
     pub fn update(&mut self, view: &mut View, microseconds: u64) {
         for _ in 0..view.walker.steps(microseconds) {
             while let Some((number, command)) = self.waiting.pop_front() {
@@ -66,7 +78,7 @@ impl Offline {
             }
             self.ride(view);
             let View { walker, land, building, .. } = view;
-            walker.step(&**land, building);
+            walker.step(land, building);
             self.step += 1;
             if self.step.is_multiple_of(STEPS_PER_TICK) {
                 self.factory.tick(&view.content);
@@ -105,10 +117,21 @@ impl Offline {
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
             | PlayerCommand::CraftByHand { .. }
+            | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
+            // Nobody raids on the made-up land.
+            PlayerCommand::SignUp { .. }
+            | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::Damage { .. }
+            | PlayerCommand::Steal { .. }
+            | PlayerCommand::DropPart {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::PlacePart { .. }
+            | PlayerCommand::Cross { .. }
+            | PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}
@@ -123,7 +146,13 @@ impl Offline {
     /// The horses go the same steps as the player's own copy in `walker`.
     fn ride(&mut self, view: &mut View) {
         let (Some(animals), input) = (&mut self.animals, view.walker.input) else { return };
-        let outcomes = animals.step(&view.content, self.step, &|_| Some(reins(&input)), &*view.land, &view.building);
+        let outcomes = animals.step(
+            &view.content,
+            self.step,
+            &|_| Some(reins(&input)),
+            &*view.land,
+            &(&*view.land, &view.building),
+        );
         for outcome in outcomes {
             view.notes.push(Note::Event(match outcome {
                 Outcome::Down { entity, rider } => {
@@ -144,15 +173,15 @@ impl Offline {
         let c = view.content.clone();
         Some(match *command {
             PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn } => {
-                let free = animals.check_add(&c, id, view.team, pos, &*land, &view.building);
+                let free = animals.check_add(&c, id, view.team, pos, &*land, &(&*land, &view.building));
                 free.map(|()| {
-                    animals.add(&c, EntityId(self.next_entity), id, view.team, pos, u16::from(turn % 4) << 14);
+                    animals.add(&c, EntityId(self.next_entity), id, view.team, pos, u16::from(turn.get()) << 14);
                     self.next_entity += 1;
                 })
             }
             PlayerCommand::Mount { entity } => {
                 let who = (me, view.team, view.walker.pos);
-                let done = animals.mount(entity, who, &|_| true, &*land, &view.building);
+                let done = animals.mount(entity, who, &|_| true, &*land, &(&*land, &view.building));
                 if let (Ok(_), Some(m)) = (&done, animals.get(entity)) {
                     view.walker.put(m.pos);
                     let limits = animals.limits(&c, m.kind);
@@ -160,7 +189,9 @@ impl Offline {
                 }
                 done.map(|_| ())
             }
-            PlayerCommand::Dismount {} => animals.dismount(me, &*land, &view.building).map(|pos| view.walker.put(pos)),
+            PlayerCommand::Dismount {} => {
+                animals.dismount(me, &*land, &(&*land, &view.building)).map(|pos| view.walker.put(pos))
+            }
             PlayerCommand::Take { entity, item, amount } => {
                 let mut luggage = animals.get(entity)?.luggage.clone();
                 luggage.take(&vec![(item, amount)]).map(|()| animals.set_luggage(entity, luggage))

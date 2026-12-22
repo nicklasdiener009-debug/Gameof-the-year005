@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use ff_api::PlayerCommand;
+use ff_api::{Axis, PlayerCommand};
 use ff_base::STEPS_PER_SECOND;
 use ff_client_core::State;
 use ff_server::{run, Options, Server, Speed, Stop};
@@ -134,8 +134,8 @@ fn a_horse_and_its_goods_survive() {
         for n in 0..60 {
             // In circles near the cart, so that it stays within reach.
             s.players[ada].client.send(PlayerCommand::Move {
-                right: 0,
-                forward: 20,
+                right: Axis::new(0),
+                forward: Axis::new(20),
                 turn: (n * 3000) as u16,
                 jump: false,
                 sprint: false,

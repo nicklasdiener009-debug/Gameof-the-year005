@@ -161,10 +161,13 @@ fn crafting_by_hand() {
     assert_eq!(steps(&mut p, &c, 100), []);
     p.bag_mut(a).unwrap().add(&c, &[stack(log, 5)]).unwrap();
     assert_eq!(steps(&mut p, &c, 1), []);
-    assert_eq!((p.get(a).unwrap().bag.count(log), p.items_in_work(&c)), (3, vec![stack(log, 2)]));
+    assert_eq!((p.get(a).unwrap().bag.count(log), p.items_in_work()), (3, vec![stack(log, 2)]));
     assert_eq!(steps(&mut p, &c, long - 2), []);
-    assert_eq!(steps(&mut p, &c, 1), [Done::Crafted { player: a, item: plank, amount: 3 }]);
-    assert_eq!(p.items_in_work(&c), []);
+    assert_eq!(
+        steps(&mut p, &c, 1),
+        [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]
+    );
+    assert_eq!(p.items_in_work(), []);
     assert_eq!(steps(&mut p, &c, long).len(), 1);
     // The third run lacks a log and waits.
     assert_eq!(steps(&mut p, &c, 1000), []);
@@ -179,7 +182,7 @@ fn crafting_by_hand() {
     let all = u32::from(BAG_SLOTS) * c.item(ore).unwrap().stack;
     p.bag_mut(a).unwrap().add(&c, &[stack(ore, all)]).unwrap();
     assert_eq!(steps(&mut p, &c, 2 * long), []);
-    assert_eq!(p.items_in_work(&c), [stack(log, 2)]);
+    assert_eq!(p.items_in_work(), [stack(log, 2)]);
     p.bag_mut(a).unwrap().take(&vec![(ore, all)]).unwrap();
     p.leave(a).unwrap();
     assert_eq!(steps(&mut p, &c, 100), []);
@@ -201,6 +204,26 @@ fn crafting_by_hand() {
     assert_eq!(steps(&mut p, &c, 5 * long), []);
 }
 
+#[test]
+fn a_run_keeps_what_it_was_given() {
+    let mut c = content();
+    let (log, plank, rope) = (item(&c, "oak_log"), item(&c, "plank"), item(&c, "rope"));
+    let recipe = c.find_recipe("plank").unwrap();
+    let mut p = Players::new();
+    let a = p.join("a", TeamId(0), Pos::default()).unwrap();
+    p.bag_mut(a).unwrap().add(&c, &[stack(log, 2)]).unwrap();
+    p.craft(&c, a, recipe, 1).unwrap();
+    steps(&mut p, &c, 5);
+    // The save is read with a content in which planks are made of something else.
+    let saved = bytes(&p);
+    c.recipes[usize::from(recipe.0)].inputs = vec![(rope, 7)];
+    let mut p = read(&c, &saved).unwrap();
+    assert_eq!(p.items_in_work(), [stack(log, 2)]);
+    let long = c.recipe(recipe).unwrap().ticks * 3;
+    let done = steps(&mut p, &c, long);
+    assert_eq!(done, [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]);
+}
+
 /// Everybody gathers and crafts at random. Returns the bytes at the end.
 fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
     let mut rng = Rng::new(16, "busy");
@@ -215,7 +238,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
     let mut sum: BTreeMap<ItemId, i64> = BTreeMap::new();
     let mut made = 0;
     for step in 0..30_000 {
-        let who = PlayerId(rng.below(8) as u32);
+        let who = PlayerId(1 + rng.below(8) as u32);
         match rng.below(60) {
             0..=3 => drop(p.mine(who, raw[rng.below(5) as usize])),
             4 => drop(p.craft(c, who, recipes[rng.below(recipes.len() as u64) as usize], 1 + rng.below(4) as u16)),
@@ -228,22 +251,18 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
             6 if rng.below(4) == 0 => p.stop_crafting(who),
             _ => {}
         }
-        let queues: Vec<_> = (0..8).map(|i| p.crafting(PlayerId(i)).next()).collect();
         for done in p.step(c, &BTreeMap::new(), &Slope(0), &()) {
             match done {
                 Done::Mined { item, amount, .. } => *sum.entry(item).or_default() += i64::from(amount),
-                Done::Crafted { player, item, amount } => {
-                    let recipe = c.recipe(queues[player.0 as usize].unwrap().0).unwrap();
-                    *sum.entry(item).or_default() += i64::from(amount);
-                    if recipe.outputs[0].0 == item {
-                        recipe.inputs.iter().for_each(|(i, n)| *sum.entry(*i).or_default() -= i64::from(*n));
-                    }
+                Done::Crafted { used, made: new, .. } => {
+                    new.iter().for_each(|s| *sum.entry(s.item).or_default() += i64::from(s.amount));
+                    used.iter().for_each(|s| *sum.entry(s.item).or_default() -= i64::from(s.amount));
                     made += 1;
                 }
             }
         }
         if step % 50 == 0 {
-            let work: BTreeMap<ItemId, u32> = p.items_in_work(c).iter().map(|s| (s.item, s.amount)).collect();
+            let work: BTreeMap<ItemId, u32> = p.items_in_work().iter().map(|s| (s.item, s.amount)).collect();
             for i in (0..c.items.len() as u16).map(ItemId) {
                 let inside: u32 = p.all().map(|(_, x)| x.bag.count(i)).sum::<u32>() + work.get(&i).unwrap_or(&0);
                 assert_eq!(i64::from(inside), sum.get(&i).copied().unwrap_or(0), "{}", c.item(i).unwrap().id);
@@ -270,7 +289,7 @@ fn use_it(c: &Content, mut p: Players) {
     let ground = Hills::new(5, 3000, 1);
     let solids = boxes(&[solid(-1000, -1000, -1000, 5000, 3000, 5000)]);
     for id in ids {
-        p.items_in_work(c);
+        p.items_in_work();
         let _ = p.mine(id, ItemId(0));
         let _ = p.craft(c, id, RecipeId(0), 1);
         let _ = p.bag_mut(id).unwrap().add(c, &[stack(ItemId(0), u32::MAX)]);
@@ -296,11 +315,19 @@ fn damaged_bytes_never_panic() {
         p.mine(id, item(&c, "clay")).unwrap();
     }
     steps(&mut p, &c, 10);
-    p.set_input(PlayerId(1), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true }).unwrap();
+    p.set_input(PlayerId(2), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true }).unwrap();
     steps(&mut p, &c, 3);
-    p.leave(PlayerId(2)).unwrap();
+    p.leave(PlayerId(3)).unwrap();
     let whole = bytes(&p);
     assert_eq!(read(&c, &whole).unwrap(), p);
+    // Number 0 stands for the server: nobody has it or can get it.
+    assert!(p.all().all(|(id, _)| id.0 > 0));
+    assert_eq!(bytes(&Players::new()), [1, 0]);
+    assert!(read(&c, &[0, 0]).is_err());
+    let mut zero = whole.clone();
+    assert_eq!(zero[..3], [4, 3, 1], "the next number, how many there are, the first one");
+    zero[2] = 0;
+    assert!(read(&c, &zero).is_err());
     for n in 0..whole.len() {
         assert!(read(&c, &whole[..n]).is_err());
     }

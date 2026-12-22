@@ -1,10 +1,10 @@
 //! The rules of a factory once more, written as plainly as possible: every tick moves
-//! every item, lets every machine work and asks everybody. Takes only changes that the
-//! real factory has accepted.
+//! every item, lets every machine work and asks everybody. It also decides by itself which
+//! changes are allowed.
 
 use ff_api::*;
 use ff_content::*;
-use ff_factory::{Flows, View};
+use ff_factory::{Flows, State, View};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Bag = BTreeMap<ItemId, u32>;
@@ -28,6 +28,10 @@ struct Node {
     on: bool,
     input: Bag,
     output: Bag,
+    /// Inputs in the run being worked on.
+    taken: Bag,
+    /// What a change of the content left without a use.
+    parked: Bag,
     /// Work still to do on the run or the burning fuel.
     left: Option<i64>,
     burning: Option<ItemId>,
@@ -45,6 +49,8 @@ pub struct Slow {
     nodes: BTreeMap<EntityId, Node>,
     belts: BTreeMap<EntityId, Belt>,
     shafts: BTreeMap<EntityId, (PortRef, PortRef)>,
+    /// Ends of shafts that came or went since the last tick.
+    touched: BTreeSet<EntityId>,
     pub flows: BTreeMap<ItemId, Flows>,
 }
 
@@ -70,6 +76,7 @@ impl Slow {
             nodes: BTreeMap::new(),
             belts: BTreeMap::new(),
             shafts: BTreeMap::new(),
+            touched: BTreeSet::new(),
             flows: BTreeMap::new(),
         }
     }
@@ -123,6 +130,7 @@ impl Slow {
     }
 
     pub fn tick(&mut self) {
+        self.reweigh_touched();
         self.now += 1;
         for b in self.belts.values_mut() {
             let mut before: Option<u32> = None;
@@ -216,7 +224,7 @@ impl Slow {
                 }
                 if n.blocked && outputs.iter().all(|(i, per)| count(&n.output, *i) + per <= self.stack(*i).max(2 * per))
                 {
-                    inputs.iter().for_each(|(i, per)| self.flow(*i).used += u64::from(*per));
+                    std::mem::take(&mut n.taken).iter().for_each(|(i, c)| self.flow(*i).used += u64::from(*c));
                     for (i, per) in &outputs {
                         more(&mut n.output, *i, *per);
                         let f = self.flow(*i);
@@ -228,6 +236,7 @@ impl Slow {
                 if ready && !n.blocked && n.left.is_none() && inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per)
                 {
                     inputs.iter().for_each(|(i, per)| less(&mut n.input, *i, *per));
+                    n.taken = inputs.iter().copied().collect();
                     n.left = Some(ticks * 100 - extra);
                 }
                 for b in ins {
@@ -299,13 +308,147 @@ impl Slow {
         }
     }
 
-    fn reweigh_around(&mut self, ends: [EntityId; 2]) {
-        for e in ends {
-            self.nodes.get_mut(&e).unwrap().net = None;
+    fn reweigh_touched(&mut self) {
+        let ends = std::mem::take(&mut self.touched);
+        for e in &ends {
+            if let Some(n) = self.nodes.get_mut(e) {
+                n.net = None;
+            }
         }
-        for net in self.nets().iter().filter(|n| ends.iter().any(|e| n.contains(e))) {
+        for net in self.nets().iter().filter(|n| !n.is_disjoint(&ends)) {
             self.weigh(net);
         }
+    }
+
+    fn solid(&self, item: ItemId) -> bool {
+        self.content.item(item).is_some_and(|i| i.form == Form::Solid)
+    }
+
+    /// Can a new line of this kind end here?
+    fn is_open(&self, port: PortRef, kind: PortKind, flow: Option<Flow>) -> bool {
+        let Some(n) = self.nodes.get(&port.entity) else { return false };
+        let ports = match n.transport {
+            Some(t) => &self.content.transport(t).unwrap().ports,
+            None => &self.machine(n).unwrap().ports,
+        };
+        let right =
+            ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| f == p.flow));
+        right && self.belt_at(port).is_none() && !self.shafts.values().any(|(a, b)| *a == port || *b == port)
+    }
+
+    /// Is this change allowed right now?
+    pub fn allows(&self, change: &SiteChange) -> bool {
+        let c = &self.content;
+        let new = |e: &EntityId| !self.entities().contains(e);
+        match change {
+            SiteChange::AddMachine { entity, kind, deposit } => {
+                let Some(m) = c.machine(*kind) else { return false };
+                let place = match deposit {
+                    None => m.kind != MachineKind::Extractor,
+                    Some(d) => {
+                        m.kind == MachineKind::Extractor
+                            && (1..=1000).contains(&d.purity_pct)
+                            && self.solid(d.item)
+                            && m.extracts.iter().any(|r| c.resource(*r).unwrap().item == d.item)
+                    }
+                };
+                new(entity) && place && m.needs.is_empty()
+            }
+            SiteChange::AddJunction { entity, kind } => {
+                use TransportKind::*;
+                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Gearbox) && !t.priority;
+                new(entity) && c.transport(*kind).is_some_and(known)
+            }
+            SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
+                let is_belt = |t: &Transport| matches!(t.kind, TransportKind::Belt | TransportKind::Lift);
+                new(entity)
+                    && c.transport(*kind).is_some_and(|t| is_belt(t) && t.gap_ticks == *gap)
+                    && (*gap..=100_000).contains(travel)
+                    && self.is_open(*from, PortKind::Belt, Some(Flow::Out))
+                    && self.is_open(*to, PortKind::Belt, Some(Flow::In))
+            }
+            SiteChange::AddShaft { entity, kind, a, b } => {
+                new(entity)
+                    && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Shaft)
+                    && a != b
+                    && [a, b].iter().all(|p| self.is_open(**p, PortKind::Shaft, None))
+            }
+            SiteChange::Remove { entity } => {
+                let belts = self.belts.values().map(|b| (b.from, b.to));
+                let mut lines = belts.chain(self.shafts.values().copied());
+                !new(entity) && !lines.any(|(a, b)| a.entity == *entity || b.entity == *entity)
+            }
+            SiteChange::SetRecipe { entity, recipe } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let crafter = self.machine(n).is_some_and(|m| m.kind == MachineKind::Crafter && m.needs.is_empty());
+                let fits = |r: &Recipe| {
+                    r.machines.contains(&n.machine.unwrap())
+                        && r.inputs.iter().chain(&r.outputs).all(|(i, _)| self.solid(*i))
+                };
+                crafter && recipe.is_none_or(|r| c.recipe(r).is_some_and(fits))
+            }
+            SiteChange::SetSwitch { entity, .. } => {
+                use MachineKind::*;
+                let kind = self.nodes.get(entity).and_then(|n| self.machine(n)).map(|m| m.kind);
+                matches!(kind, Some(Extractor | Crafter | Generator))
+            }
+            SiteChange::Take { entity, item, amount } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let have: u32 = [&n.parked, &n.output, &n.input].iter().map(|b| count(b, *item)).sum();
+                (1..=have).contains(amount)
+            }
+            SiteChange::Put { entity, item, amount } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let Some(m) = self.machine(n).filter(|_| self.solid(*item)) else { return false };
+                let per = match m.kind {
+                    MachineKind::Storage => return (1..=self.room(n, *item)).contains(amount),
+                    MachineKind::Generator => m.fuels.iter().find(|f| f.item == *item).map(|_| 1),
+                    _ => self.job(n).and_then(|j| j.0.iter().find(|i| i.0 == *item).map(|i| i.1)),
+                };
+                let limit = per.map_or(0, |per| self.stack(*item).max(2 * per));
+                (1..=limit.saturating_sub(count(&n.input, *item))).contains(amount)
+            }
+        }
+    }
+
+    /// The content changes under a running factory. Belts stay as they were built.
+    pub fn new_content(&mut self, content: &Content) {
+        self.content = content.clone();
+        for (e, mut n) in self.nodes.clone() {
+            let Some(m) = self.machine(&n) else { continue };
+            if m.kind == MachineKind::Generator {
+                let time = |i: ItemId| m.fuels.iter().find(|f| f.item == i).map(|f| i64::from(f.ticks));
+                n.burning = n.burning.filter(|i| time(*i).is_some());
+                n.left = n.burning.and_then(time).zip(n.left).map(|(all, left)| left.min(all));
+                let (keep, park): (Bag, Bag) = n.input.iter().partition(|(i, _)| time(**i).is_some());
+                n.input = keep;
+                park.iter().for_each(|(i, c)| more(&mut n.parked, *i, *c));
+            }
+            if let Some(r) = n.recipe {
+                let r = content.recipe(r).unwrap();
+                let known = |bag: &Bag, list: &Amounts| bag.keys().all(|i| list.iter().any(|a| a.0 == *i));
+                if r.machines.contains(&n.machine.unwrap())
+                    && known(&n.input, &r.inputs)
+                    && known(&n.taken, &r.inputs)
+                    && known(&n.output, &r.outputs)
+                {
+                    n.left = n.left.map(|l| l.min(i64::from(r.ticks) * 100));
+                } else {
+                    let mut parked = n.parked.clone();
+                    let all = n.input.iter().chain(&n.taken).chain(&n.output);
+                    all.for_each(|(i, c)| more(&mut parked, *i, *c));
+                    n = Node { machine: n.machine, on: n.on, net: n.net, parked, ..Node::default() };
+                }
+            }
+            self.nodes.insert(e, n);
+        }
+    }
+
+    /// How many pieces are parked, and how many runs go on with other amounts than now.
+    pub fn leftovers(&self) -> (u64, u64) {
+        let parked = self.nodes.values().flat_map(|n| n.parked.values()).map(|c| u64::from(*c)).sum();
+        let old = |n: &&Node| !n.taken.is_empty() && self.job(n).is_some_and(|j| n.taken != j.0.into_iter().collect());
+        (parked, self.nodes.values().filter(old).count() as u64)
     }
 
     pub fn change(&mut self, change: &SiteChange) -> Vec<Stack> {
@@ -323,14 +466,14 @@ impl Slow {
             }
             SiteChange::AddShaft { entity, a, b, .. } => {
                 self.shafts.insert(entity, (a, b));
-                self.reweigh_around([a.entity, b.entity]);
+                self.touched.extend([a.entity, b.entity]);
             }
             SiteChange::Remove { entity } => {
                 out = self.contents(entity);
                 self.nodes.remove(&entity);
                 self.belts.remove(&entity);
                 if let Some((a, b)) = self.shafts.remove(&entity) {
-                    self.reweigh_around([a.entity, b.entity]);
+                    self.touched.extend([a.entity, b.entity]);
                 }
             }
             SiteChange::SetRecipe { entity, recipe } => {
@@ -341,13 +484,15 @@ impl Slow {
             SiteChange::SetSwitch { entity, on } => self.nodes.get_mut(&entity).unwrap().on = on,
             SiteChange::Take { entity, item, amount } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
-                let product = amount.min(count(&n.output, item));
-                if product > 0 {
-                    less(&mut n.output, item, product);
+                let mut left = amount;
+                for bag in [&mut n.parked, &mut n.output, &mut n.input] {
+                    let here = left.min(count(bag, item));
+                    if here > 0 {
+                        less(bag, item, here);
+                    }
+                    left -= here;
                 }
-                if amount > product {
-                    less(&mut n.input, item, amount - product);
-                }
+                assert_eq!(left, 0);
                 out = vec![Stack { item, amount }];
             }
             SiteChange::Put { entity, item, amount } => {
@@ -367,10 +512,8 @@ impl Slow {
             b.items.iter().for_each(|(i, _)| more(&mut bag, *i, 1));
         }
         if let Some(n) = self.nodes.get(&entity) {
-            n.input.iter().chain(&n.output).for_each(|(i, c)| more(&mut bag, *i, *c));
-            if n.left.is_some() || n.blocked {
-                self.job(n).iter().flat_map(|j| &j.0).for_each(|(i, per)| more(&mut bag, *i, *per));
-            }
+            let all = n.input.iter().chain(&n.output).chain(&n.parked).chain(&n.taken);
+            all.for_each(|(i, c)| more(&mut bag, *i, *c));
         }
         bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect()
     }
@@ -386,7 +529,7 @@ impl Slow {
     pub fn view(&self, entity: EntityId) -> Option<View> {
         let n = self.nodes.get(&entity)?;
         let mut bag = n.input.clone();
-        n.output.iter().for_each(|(i, c)| more(&mut bag, *i, *c));
+        n.output.iter().chain(&n.parked).for_each(|(i, c)| more(&mut bag, *i, *c));
         let job = self.job(n);
         let all = match (&job, n.burning) {
             (Some(j), _) => j.2 * 100,
@@ -396,13 +539,43 @@ impl Slow {
             _ => 1,
         };
         let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
-        let watts = job.map_or(self.machine(n).map_or(0, |m| m.power_w), |j| j.4);
+        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| m.power_w), |j| j.4);
+        let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         Some(View {
             recipe: n.recipe,
             on: n.on,
             inside: bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect(),
             progress,
-            power_pct: if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) },
+            power_pct,
+            state: self.state(n, power_pct),
         })
+    }
+
+    fn state(&self, n: &Node, power_pct: u8) -> State {
+        let Some(m) = self.machine(n) else { return State::Rests };
+        let busy = n.left.is_some() || n.blocked;
+        match m.kind {
+            MachineKind::Crafter | MachineKind::Extractor => {
+                if !n.on {
+                    return State::SwitchedOff;
+                }
+                let Some((inputs, outputs, ..)) = self.job(n) else { return State::NoRecipe };
+                let room = |(i, per): &(ItemId, u32)| count(&n.output, *i) + per <= self.stack(*i).max(2 * per);
+                if n.blocked && !outputs.iter().all(room) {
+                    State::OutputFull
+                } else if power_pct == 0 {
+                    State::NoPower
+                } else if busy || inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per) {
+                    State::Runs
+                } else {
+                    State::WaitsForInput
+                }
+            }
+            MachineKind::Generator if !n.on => State::SwitchedOff,
+            MachineKind::Generator if m.fuels.is_empty() => State::Runs,
+            MachineKind::Generator if !busy && n.input.is_empty() => State::WaitsForInput,
+            MachineKind::Generator if n.net.is_some_and(|x| x.1) => State::Runs,
+            _ => State::Rests,
+        }
     }
 }

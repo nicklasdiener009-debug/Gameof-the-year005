@@ -1,11 +1,14 @@
-//! A disk in memory that forgets what was not flushed, and a computer that stops at any
-//! chosen operation. For tests.
+//! A disk in memory that forgets what was not flushed and can be full, and a computer that
+//! stops at any chosen operation. For tests.
 
 use crate::disk::{Disk, DiskFile};
 use ff_base::Rng;
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// Smaller than on real disks, so that even small batches lie on several of them.
+const SECTOR: usize = 32;
 
 #[derive(Clone, Default)]
 struct Stored {
@@ -49,7 +52,13 @@ struct Inner {
     rng: Rng,
     done: u64,
     stop_at: Option<u64>,
+    fail_at: Option<u64>,
     off: bool,
+    /// Bytes that all files together may have, and whether that was ever too little.
+    space: usize,
+    was_full: bool,
+    /// This file can't be deleted.
+    stuck: Option<String>,
     lock: Option<u64>,
     locks: u64,
 }
@@ -62,6 +71,8 @@ pub enum Crash {
     PowerCut,
     /// Some of it survives, some half, some as rubbish.
     PowerCutMixed,
+    /// Each sector arrives or not, whatever came before it.
+    PowerCutSectors,
 }
 
 #[derive(Clone)]
@@ -81,7 +92,11 @@ impl Sim {
             rng: Rng::new(1, "sim"),
             done: 0,
             stop_at: None,
+            fail_at: None,
             off: false,
+            space: usize::MAX,
+            was_full: false,
+            stuck: None,
             lock: None,
             locks: 0,
         })))
@@ -105,6 +120,18 @@ impl Sim {
         inner.rng = Rng::new(seed, "sim");
     }
 
+    /// The n-th change from now is refused, everything after it works again.
+    pub fn fail_in(&self, n: u64) {
+        let mut inner = self.inner();
+        inner.fail_at = Some(inner.done + n);
+    }
+
+    /// Whether that has happened.
+    pub fn has_failed(&self) -> bool {
+        let inner = self.inner();
+        inner.fail_at.is_some_and(|at| at <= inner.done)
+    }
+
     pub fn changes(&self) -> u64 {
         self.inner().done
     }
@@ -113,8 +140,31 @@ impl Sim {
         self.inner().off
     }
 
+    /// From now on only this many more bytes fit.
+    pub fn leave_space(&self, bytes: usize) {
+        let mut inner = self.inner();
+        inner.space = inner.used().saturating_add(bytes);
+        inner.was_full = false;
+    }
+
+    /// Whether anything has not fitted since `leave_space`.
+    pub fn was_full(&self) -> bool {
+        self.inner().was_full
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.inner().names.keys().cloned().collect()
+    }
+
+    /// Puts a file into all the space that is left.
+    pub fn fill(&self, name: &str) {
+        let mut file = self.create(name).unwrap();
+        let _ = file.write(0, &[1; 100_000]);
+    }
+
+    /// From now on this file can't be deleted.
+    pub fn stick(&self, name: &str) {
+        self.inner().stuck = Some(name.into());
     }
 
     /// Changes a file behind the store's back.
@@ -133,10 +183,26 @@ impl Sim {
         if crash == Crash::Killed {
             return;
         }
-        let mixed = crash == Crash::PowerCutMixed;
+        let mixed = crash != Crash::PowerCut;
         for file in &mut inner.files {
             let waiting = std::mem::take(&mut file.waiting);
             if !mixed || waiting.is_empty() {
+                continue;
+            }
+            if crash == Crash::PowerCutSectors {
+                // The length of the file may arrive without what is in it.
+                for (at, bytes) in &waiting {
+                    let end = if inner.rng.below(2) == 0 { at + bytes.len() } else { 0 };
+                    file.durable.resize(file.durable.len().max(end), 0);
+                    let mut from = 0;
+                    while from < bytes.len() {
+                        let to = bytes.len().min((at + from) / SECTOR * SECTOR + SECTOR - at);
+                        if inner.rng.below(2) == 0 {
+                            lay(&mut file.durable, at + from, &bytes[from..to]);
+                        }
+                        from = to;
+                    }
+                }
                 continue;
             }
             let whole = inner.rng.below(waiting.len() as u64 + 1) as usize;
@@ -168,6 +234,9 @@ impl Inner {
             return Err(off());
         }
         self.done += 1;
+        if self.fail_at == Some(self.done) {
+            return Err(io::Error::other("this disk is worn out"));
+        }
         self.off = self.stop_at == Some(self.done);
         Ok(!self.off)
     }
@@ -181,6 +250,10 @@ impl Inner {
         whole.then_some(()).ok_or_else(off)
     }
 
+    fn used(&self) -> usize {
+        self.names.values().map(|&file| self.files[file].now().len()).sum()
+    }
+
     fn find(&self, name: &str) -> io::Result<usize> {
         if self.off {
             return Err(off());
@@ -192,16 +265,22 @@ impl Inner {
 struct Open {
     sim: Sim,
     file: usize,
-    at: usize,
 }
 
 impl DiskFile for Open {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let mut inner = self.sim.inner();
+    fn write(&mut self, at: u64, bytes: &[u8]) -> io::Result<()> {
+        let (mut inner, at) = (self.sim.inner(), at as usize);
         let whole = inner.change()?;
-        let n = if whole { bytes.len() } else { inner.rng.below(bytes.len() as u64 + 1) as usize };
-        inner.files[self.file].waiting.push((self.at, bytes[..n].to_vec()));
-        self.at += n;
+        let mut n = if whole { bytes.len() } else { inner.rng.below(bytes.len() as u64 + 1) as usize };
+        let length = inner.files[self.file].now().len();
+        let fits = length.saturating_add(inner.space.saturating_sub(inner.used())).saturating_sub(at);
+        let full = n > fits;
+        n = n.min(fits);
+        inner.files[self.file].waiting.push((at, bytes[..n].to_vec()));
+        inner.was_full |= full;
+        if full && whole {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
         whole.then_some(()).ok_or_else(off)
     }
     fn sync(&mut self) -> io::Result<()> {
@@ -243,20 +322,28 @@ impl Disk for Sim {
         }
         Ok(inner.names.keys().cloned().collect())
     }
-    fn read(&self, name: &str) -> io::Result<Vec<u8>> {
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
         let inner = self.inner();
-        Ok(inner.files[inner.find(name)?].now())
+        let bytes = inner.files[inner.find(name)?].now();
+        if bytes.len() as u64 > limit {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        Ok(bytes)
     }
     fn create(&self, name: &str) -> io::Result<Box<dyn DiskFile>> {
         let mut inner = self.inner();
+        if inner.used() >= inner.space {
+            inner.was_full = true;
+            return Err(io::ErrorKind::StorageFull.into());
+        }
         let file = inner.files.len();
         inner.files.push(Stored::default());
         inner.rename(vec![Naming::Link(name.into(), file)])?;
-        Ok(Box::new(Open { sim: self.clone(), file, at: 0 }))
+        Ok(Box::new(Open { sim: self.clone(), file }))
     }
-    fn open(&self, name: &str, at: u64) -> io::Result<Box<dyn DiskFile>> {
+    fn open(&self, name: &str) -> io::Result<Box<dyn DiskFile>> {
         let file = self.inner().find(name)?;
-        Ok(Box::new(Open { sim: self.clone(), file, at: at as usize }))
+        Ok(Box::new(Open { sim: self.clone(), file }))
     }
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         let mut inner = self.inner();
@@ -266,6 +353,9 @@ impl Disk for Sim {
     fn remove(&self, name: &str) -> io::Result<()> {
         let mut inner = self.inner();
         inner.find(name)?;
+        if inner.stuck.as_deref() == Some(name) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         inner.rename(vec![Naming::Unlink(name.into())])
     }
     fn sync_folder(&self) -> io::Result<()> {

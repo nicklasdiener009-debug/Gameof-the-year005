@@ -69,7 +69,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/content/` | loads and checks `content/` | content data |
 | `crates/protocol/` | messages, their encoding and version | networking and server |
 | `crates/server/` | the headless program | networking and server |
-| `crates/client-core/` | connection, mirror, prediction, C interface | networking and server |
+| `crates/client-core/`, `tools/client-core/` | connection, mirror, prediction, C interface; building the library for engines | networking and server |
 | `crates/hands/` | what a player points at, snapping, the ghost of a building; client side, without an engine | player and controls |
 | `crates/lobby/` | matching teams for raid hours, and groups for extraction rounds | networking and server |
 | `crates/drawing/` | from what the simulation says to lists of things to draw, for any engine | rendering and performance |
@@ -100,7 +100,7 @@ Files that more than one area needs, and their single owner:
 
 `base` ◄ `content`, `api` ◄ each system crate ◄ `world` ◄ `save`, `protocol` ◄ `server`, `client-core` ◄ engine.
 
-`client-core` also uses `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
+`client-core` also uses `hands`, and `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
 
 ## Names
 
