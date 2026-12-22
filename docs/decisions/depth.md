@@ -108,5 +108,21 @@ Each is one small pull request with a two-player check.
 
 1, 2 and 4 can start now and in parallel.
 
+## Wider world (after everything above)
+In this order. Each is built only when the one before works with two players.
+
+1. **Seasons and weather:** change crops, brook and wind power, and how raids go. Known in advance, so factories are planned around them.
+2. **Regions:** each has materials of its own, so factories differ and trade routes matter.
+3. **Markets and contracts:** deliver goods for rare parts and blueprints.
+4. **Blueprint hunting:** find old machines in ruins and rebuild them.
+5. **Caravans** that you run and others can ambush.
+6. **Animals:** breed horses, train hounds, hunt.
+7. **Defences you design:** traps, alarms, hidden rooms.
+8. **Quality and maker's marks:** a famous smith's sword is worth stealing.
+
+**World events** (a great fair, a plague, a siege) are very rare. Seeing or finding one is extraordinarily rewarding. They stand alone and can be left out without touching the rest.
+
+Seasons and events come from the world's seed and time, so every player and the server agree. Caravans and maker's marks use the same checked ownership as gear.
+
 ## Architecture
 No rebuild needed. Flying things (arrows, flasks, spells) and fighting from horseback are new parts of the fight code, the largest work here. Two new things. Each player has a guild, and each machine remembers the guild it was tuned with (one small number in the save). **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
