@@ -85,7 +85,10 @@ fn a_save_that_cannot_be_is_refused() {
     good.start(5);
     let two = good.depart(PlayerId(2), HOST, Goods::new()).unwrap();
     assert_eq!(reread(&good), Some(good.clone()));
-    let bad: [fn(&mut Trips); 7] = [
+    let bad: [fn(&mut Trips); 10] = [
+        |t| t.away.get_mut(&ADA).unwrap().trip.epoch = 0,
+        |t| t.away.get_mut(&ADA).unwrap().trip.counter = u32::MAX,
+        |t| t.epoch = u32::MAX,
         |t| t.away.get_mut(&ADA).unwrap().trip = t.away[&PlayerId(2)].trip,
         |t| t.away.get_mut(&ADA).unwrap().trip.home = 3,
         |t| t.away.get_mut(&ADA).unwrap().trip.epoch = 6,

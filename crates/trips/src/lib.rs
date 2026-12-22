@@ -172,12 +172,11 @@ impl Trips {
         trips.sort_unstable();
         let once = trips.windows(2).all(|two| two[0] != two[1]);
         let known = |t: &TripId| {
-            t.home == own.home
-                && t.counter > 0
-                && (t.epoch, t.counter) <= (own.epoch, own.counter.max(MANY * u32::from(t.epoch < own.epoch)))
+            let given_out = t.epoch < own.epoch || t.counter <= own.counter;
+            t.home == own.home && (1..=own.epoch).contains(&t.epoch) && (1..=MANY).contains(&t.counter) && given_out
         };
         let fine = once
-            && own.counter <= MANY
+            && own.counter.max(own.epoch) <= MANY
             && trips.iter().all(known)
             && own.away.values().all(|a| a.host != own.home && sound(&a.goods))
             && own.parcels.values().all(|g| !g.is_empty() && sound(g));

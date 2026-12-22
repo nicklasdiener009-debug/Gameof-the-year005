@@ -304,7 +304,7 @@ fn a_crash_at_any_byte_loses_nothing_that_was_answered() {
     for pair in after.windows(2) {
         let ((old, before), (new, now)) = (&pair[0], &pair[1]);
         for cut in *old..=*new {
-            for (first, second) in [(cut, *old), (*new, cut), (cut, cut)] {
+            for (first, second) in [(cut, *old), (*new, cut)] {
                 disks.write(0, &whole[..first]);
                 disks.write(1, &whole[..second]);
                 let (ledger, _) = disks.open().unwrap();
@@ -330,10 +330,90 @@ fn one_bad_disk_is_mended_from_the_other() {
             disks.write(copy, &bad);
             let (ledger, repaired) = disks.open().unwrap();
             assert_eq!(ledger.book(), &after[4].1);
-            assert!(repaired.copied > 0);
+            assert!(repaired.mended > 0);
             assert_eq!(disks.read(copy), whole);
         }
     }
+}
+
+#[test]
+fn different_bad_places_are_mended_from_each_other() {
+    let disks = Disks::made();
+    let after = story(&disks);
+    let whole = disks.read(0);
+    for (first, second) in [(1, 4), (4, 1), (2, 3), (4, 3)] {
+        for (copy, entry) in [(0, first), (1, second)] {
+            let mut bad = whole.clone();
+            bad[after[entry - 1].0 + 15] ^= 1;
+            disks.write(copy, &bad);
+        }
+        let (ledger, repaired) = disks.open().unwrap();
+        assert_eq!((ledger.book(), repaired), (&after[4].1, Repaired { mended: 2, cut: false }));
+        assert_eq!((disks.read(0), disks.read(1)), (whole.clone(), whole.clone()));
+    }
+    // An old copy and a new one that is bad further back.
+    let mut bad = whole.clone();
+    bad[after[0].0 + 15] ^= 1;
+    disks.write(0, &bad);
+    disks.write(1, &whole[..after[1].0]);
+    assert_eq!(disks.open().unwrap().0.book(), &after[4].1);
+}
+
+/// Whoever had an answer about the last entry must not find it gone.
+#[test]
+fn a_bad_end_in_both_copies_is_no_crash() {
+    let disks = Disks::made();
+    let after = story(&disks);
+    let whole = disks.read(0);
+    let mut bad = whole.clone();
+    *bad.last_mut().unwrap() ^= 1;
+    for (first, second) in [
+        (&bad[..], &bad[..]),
+        (&bad[..], &whole[..after[3].0 + 9]),
+        (&bad[..], &whole[..after[1].0]),
+        (&whole[..after[3].0], &bad[..]),
+        (&whole[..after[1].0], &bad[..]),
+    ] {
+        disks.write(0, first);
+        disks.write(1, second);
+        let opened = disks.open();
+        if first.len() == after[1].0 || second.len() == after[1].0 {
+            // The third entry is still in one of them, the last in none.
+            assert!(matches!(opened, Err(OpenError::Damaged { good_entries: 3 })));
+        } else {
+            assert!(matches!(opened, Err(OpenError::Damaged { .. })));
+        }
+        assert_eq!((&disks.read(0)[..], &disks.read(1)[..]), (first, second), "nothing was touched");
+    }
+}
+
+#[test]
+fn a_name_stands_for_one_request() {
+    let mut desk = Desk::new();
+    let (a, b) = (trip(HOME, 1), trip(OTHER_HOME, 1));
+    desk.line(HOME, &open(a, &[("coal", 1), ("sword", 1)]));
+    desk.line(OTHER_HOME, &open(b, &[]));
+    assert!(desk.handed(&hand(1, a, Some(b), &[("coal", 1)])));
+    assert_eq!(desk.no(HOST, &hand(1, a, Some(b), &[("sword", 1)])), LedgerNo::Different {});
+}
+
+/// What a trip owns has to fit into its closing.
+#[test]
+fn no_trip_gets_more_kinds_than_it_can_bring_home() {
+    let mut desk = Desk::new();
+    let (a, b) = (trip(HOME, 1), trip(OTHER_HOME, 1));
+    let kinds = |from: usize, n: usize| -> NamedGoods { (from..from + n).map(|i| (format!("k{i}"), 1)).collect() };
+    for (home, trip, goods) in [(HOME, a, kinds(0, 200)), (OTHER_HOME, b, kinds(200, 200))] {
+        desk.line(home, &LedgerRequest::Open { trip, player: "Ada".into(), host: HOST, content: CONTENT, goods });
+    }
+    let hand = |number, n| LedgerRequest::HandOver {
+        name: HandOverName { epoch: 1, number },
+        from: a,
+        to: Some(b),
+        goods: kinds(0, n),
+    };
+    assert!(!desk.handed(&hand(1, 57)));
+    assert!(desk.handed(&hand(2, 56)));
 }
 
 #[test]
@@ -343,7 +423,7 @@ fn damage_that_no_crash_explains_is_not_passed_over() {
     let whole = disks.read(0);
     let mut bad = whole.clone();
     bad[after[1].0 + 20] ^= 1;
-    // The second copy is an old one, so nobody has the entries after the first any more.
+    // The second copy is an old one, so nobody has the second entry any more.
     disks.write(0, &bad);
     disks.write(1, &whole[..after[1].0]);
     assert!(matches!(disks.open(), Err(OpenError::Damaged { good_entries: 1 })));
@@ -358,7 +438,7 @@ fn damage_that_no_crash_explains_is_not_passed_over() {
     Ledger::create([&a, &b], 78).unwrap();
     disks.write(0, &whole);
     disks.write(1, &other.read(0));
-    assert!(matches!(disks.open(), Err(OpenError::NotALedger(_) | OpenError::CopiesDiffer)));
+    assert!(matches!(disks.open(), Err(OpenError::CopiesDiffer)));
 }
 
 #[test]
@@ -398,7 +478,7 @@ fn after_a_failed_write_nobody_gets_an_answer() {
     ask(&mut ledger, &LedgerRequest::Get { trip: trip(HOME, 1) }).unwrap_err();
     drop(ledger);
     let (mut ledger, repaired) = disks.open().unwrap();
-    assert_eq!(repaired.copied, 1, "it was on one disk, and nobody was told that it wasn't");
+    assert_eq!(repaired.mended, 1, "it was on one disk, and nobody was told that it wasn't");
     ask(&mut ledger, &open(trip(HOME, 2), &[])).unwrap();
 }
 

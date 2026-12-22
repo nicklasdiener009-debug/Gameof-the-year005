@@ -1,4 +1,4 @@
-use ff_base::{wire_enum, wire_struct};
+use ff_base::{hash32, wire_enum, wire_struct, Wire};
 use ff_protocol::{
     HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, TripId, LONGEST_ID,
     LONGEST_NAME_BYTES, MOST_KINDS, MOST_LINES,
@@ -15,9 +15,9 @@ wire_enum! {
 }
 
 wire_struct! {
-    /// The last hand-over of a host and what it was told.
+    /// The last hand-over of a host, a hash of the whole request, and what it was told.
     #[derive(Copy)]
-    pub struct Last { pub host: u64, pub name: HandOverName, pub yes: bool }
+    pub struct Last { pub host: u64, pub name: HandOverName, pub request: [u8; 32], pub yes: bool }
 }
 
 wire_struct! {
@@ -36,8 +36,10 @@ wire_struct! {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Book {
     lines: BTreeMap<TripId, Line>,
-    /// Which line changed when, for `ListFor`.
-    changes: BTreeMap<u64, TripId>,
+    /// Which line changed when, by home and by host, for `ListFor`.
+    changes: BTreeMap<(u64, u64), TripId>,
+    /// The open trips to each host.
+    open: BTreeMap<u64, BTreeSet<TripId>>,
     last: BTreeMap<u64, Last>,
     shut: BTreeSet<u64>,
     /// The number of the newest change.
@@ -72,7 +74,7 @@ fn more(goods: &NamedGoods, part: &NamedGoods) -> Option<NamedGoods> {
         let there = sum.entry(id.clone()).or_default();
         *there = there.checked_add(*n)?;
     }
-    Some(sum)
+    (sum.len() <= MOST_KINDS).then_some(sum)
 }
 
 impl Book {
@@ -84,10 +86,21 @@ impl Book {
     pub fn apply(&mut self, change: Change) {
         for line in change.lines {
             if let Some(old) = self.lines.get(&line.trip) {
-                self.changes.remove(&old.changed);
+                self.changes.remove(&(old.trip.home, old.changed));
+                self.changes.remove(&(old.host, old.changed));
             }
             self.changed = self.changed.max(line.changed);
-            self.changes.insert(line.changed, line.trip);
+            self.changes.insert((line.trip.home, line.changed), line.trip);
+            self.changes.insert((line.host, line.changed), line.trip);
+            let open = self.open.entry(line.host).or_default();
+            if line.state == (LineState::Open {}) {
+                open.insert(line.trip);
+            } else {
+                open.remove(&line.trip);
+            }
+            if open.is_empty() {
+                self.open.remove(&line.host);
+            }
             self.lines.insert(line.trip, line);
         }
         if let Some(last) = change.last {
@@ -120,7 +133,10 @@ impl Book {
                 self.end(world, *trip, LineState::Closed { home: home.clone() })
             }
             LedgerRequest::Close { .. } => Err(LedgerNo::Invalid {}),
-            LedgerRequest::HandOver { name, from, to, goods } => self.hand_over(world, *name, *from, *to, goods),
+            LedgerRequest::HandOver { name, from, to, goods } => {
+                let last = Last { host: world, name: *name, request: hash32(&request.to_bytes()), yes: false };
+                self.hand_over(last, *from, *to, goods)
+            }
             LedgerRequest::Get { trip } => {
                 let line = self.lines.get(trip).ok_or(LedgerNo::Unknown {})?;
                 if trip.home != world && line.host != world {
@@ -129,9 +145,9 @@ impl Book {
                 self.show(*trip)
             }
             LedgerRequest::ListFor { since } => {
-                let later = self.changes.range(since.saturating_add(1)..).filter_map(|(_, t)| self.lines.get(t));
-                let own = later.filter(|l| l.trip.home == world || l.host == world);
-                Ok((LedgerAnswer::Lines { lines: own.take(MOST_LINES).cloned().collect() }, None))
+                let later = self.changes.range((world, since.saturating_add(1))..=(world, u64::MAX));
+                let lines = later.filter_map(|(_, t)| self.lines.get(t)).take(MOST_LINES).cloned().collect();
+                Ok((LedgerAnswer::Lines { lines }, None))
             }
             LedgerRequest::Shut {} => Ok(self.shut(world)),
             LedgerRequest::Void { .. } => Err(LedgerNo::NotYours {}),
@@ -191,10 +207,14 @@ impl Book {
     }
 
     /// A no is written down as well: the host may hear it late, and must hear the same again.
-    fn hand_over(&self, world: u64, name: HandOverName, from: TripId, to: Option<TripId>, goods: &NamedGoods) -> Done {
+    fn hand_over(&self, new: Last, from: TripId, to: Option<TripId>, goods: &NamedGoods) -> Done {
+        let (world, name) = (new.host, new.name);
         match self.last.get(&world) {
-            Some(last) if last.name == name => return Ok((LedgerAnswer::HandedOver { name, yes: last.yes }, None)),
             Some(last) if last.name > name => return Err(LedgerNo::TooOld {}),
+            Some(last) if last.name == name && last.request != new.request => return Err(LedgerNo::Different {}),
+            Some(last) if last.name == name => {
+                return Ok((LedgerAnswer::HandedOver { name, yes: last.yes }, None));
+            }
             _ => {}
         }
         let hosts = |trip: &TripId| self.lines.get(trip).is_none_or(|l| l.host == world);
@@ -207,7 +227,7 @@ impl Book {
         let moved = self.moved(from, to, goods);
         let yes = moved.is_some();
         let lines = self.numbered(moved.unwrap_or_default());
-        let last = Some(Last { host: world, name, yes });
+        let last = Some(Last { yes, ..new });
         Ok((LedgerAnswer::HandedOver { name, yes }, Some(Change { lines, last, shut: None })))
     }
 
@@ -225,11 +245,11 @@ impl Book {
     }
 
     fn open_to(&self, host: u64) -> impl Iterator<Item = &Line> {
-        self.lines.values().filter(move |l| l.host == host && l.state == LineState::Open {})
+        self.open.get(&host).into_iter().flatten().filter_map(|trip| self.lines.get(trip))
     }
 
     fn shut(&self, host: u64) -> (LedgerAnswer, Option<Change>) {
-        let open = u32::try_from(self.open_to(host).count()).unwrap_or(u32::MAX);
+        let open = self.open.get(&host).map_or(0, |trips| u32::try_from(trips.len()).unwrap_or(u32::MAX));
         let change = Change { lines: Vec::new(), last: None, shut: Some(host) };
         (LedgerAnswer::Shut { open }, (!self.shut.contains(&host)).then_some(change))
     }

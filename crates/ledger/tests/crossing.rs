@@ -152,6 +152,9 @@ struct Play {
     found: BTreeMap<ItemId, u64>,
     crashes: u32,
     lost_hosts: BTreeSet<u64>,
+    /// What was left of them. Some come back later.
+    ruins: Vec<(u64, Kept<Host>)>,
+    returned: u32,
     lose_hosts: bool,
     calm: bool,
 }
@@ -190,6 +193,8 @@ impl Play {
             found: BTreeMap::new(),
             crashes: 0,
             lost_hosts: BTreeSet::new(),
+            ruins: Vec::new(),
+            returned: 0,
             lose_hosts,
             calm: false,
         };
@@ -268,12 +273,19 @@ impl Play {
         }
         if self.lose_hosts && self.chance(500) {
             let id = self.pick(&hosts).unwrap();
-            self.hosts.remove(&id);
+            let mut host = self.hosts.remove(&id).unwrap();
+            host.crash();
+            self.ruins.push((id, host));
             self.lost_hosts.insert(id);
         }
         // An operator sees to it later.
         if self.chance(100) {
             self.void_lost();
+            // One of them was not lost after all, and goes on where it stopped.
+            if let Some((id, host)) = self.ruins.pop() {
+                self.returned += 1;
+                self.hosts.insert(id, host);
+            }
         }
     }
 
@@ -361,6 +373,11 @@ impl Play {
     /// What a round holds back for a trip belongs to that trip in the ledger too.
     fn compare(&self) {
         let book = self.ledger.as_ref().unwrap().book();
+        for kind in KINDS {
+            let (owns, brought) =
+                book.lines().fold((0, 0), |(o, b), l| (o + sum(&l.owns, kind), b + sum(&l.brought, kind)));
+            assert_eq!(owns, brought, "{kind}: a hand-over moves goods and makes none");
+        }
         for host in self.hosts.values().map(|h| &h.disk).filter(|h| h.round.to_ask().is_none()) {
             let mut held: BTreeMap<(TripId, ItemId), u64> = BTreeMap::new();
             for (_, pile) in host.round.piles() {
@@ -479,6 +496,14 @@ impl Play {
             (LedgerRequest::Close { trip, .. } | LedgerRequest::Cancel { trip }, LedgerAnswer::Now { .. }) => {
                 host.round.settled(*trip);
             }
+            // Its trips were ended without it: it was given up as lost. The round is over.
+            (
+                LedgerRequest::Close { .. } | LedgerRequest::Cancel { .. },
+                LedgerAnswer::No { why: LedgerNo::Different {} },
+            ) => {
+                assert!(self.lost_hosts.contains(&to));
+                self.delete(to);
+            }
             (LedgerRequest::HandOver { .. }, LedgerAnswer::HandedOver { name, yes }) => {
                 let got = host.round.answer(host.now, name.number, yes, &host.bags);
                 host.carry_out(got);
@@ -502,7 +527,7 @@ impl Play {
     fn delete(&mut self, id: u64) {
         let host = self.hosts.remove(&id).unwrap().disk;
         for (_, pile) in host.round.piles() {
-            assert_eq!(pile.of, None);
+            assert!(pile.of.is_none() || self.lost_hosts.contains(&id));
             *self.left.entry(pile.item).or_default() += u64::from(pile.amount);
         }
         host.found.iter().for_each(|(item, n)| *self.found.entry(*item).or_default() += n);
@@ -596,12 +621,16 @@ fn play(seed: u64, steps: u32, lose_hosts: bool) -> Vec<Line> {
         let brought: u64 = lines.iter().map(|l| sum(&l.brought, kind)).sum();
         let came: u64 = lines.iter().map(|l| back(l, kind)).sum();
         assert_eq!(play.at_homes(*item) + brought, before + came, "{kind}: each home did what the ledger says");
-        if !lose_hosts {
-            let (left, found) = (play.left.get(item).unwrap_or(&0), play.found.get(item).unwrap_or(&0));
+        let (left, found) = (play.left.get(item).unwrap_or(&0), play.found.get(item).unwrap_or(&0));
+        if lose_hosts {
+            let ruins = play.ruins.iter().filter_map(|(_, h)| h.disk.found.get(item)).sum::<u64>();
+            assert!(came <= brought + found + ruins, "{kind}: a lost host copies nothing");
+        } else {
             assert_eq!(brought + found, came + left, "{kind}: nothing copied, nothing lost");
         }
     }
     assert!(play.crashes > steps / 30);
+    assert!(!lose_hosts || play.returned > 0);
     lines
 }
 
@@ -654,4 +683,10 @@ fn trip_ids_are_never_used_twice() {
             assert!(seen.insert(trips.depart(PlayerId(player), 9, ff_trips::Goods::new()).unwrap()));
         }
     }
+}
+
+#[test]
+fn every_id_of_the_content_fits_into_the_ledger() {
+    let know = Know::new();
+    assert!(know.content.items.iter().all(|i| i.id.len() <= ff_protocol::LONGEST_ID));
 }
