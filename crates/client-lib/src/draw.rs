@@ -128,7 +128,9 @@ impl Drawing {
         let content = client.content();
         let name = match shape {
             Shape::Block { kind: BuildKind::Machine { id }, .. } => content.machine(*id).map(|m| &m.id),
-            Shape::Block { kind: BuildKind::Junction { id }, .. } => content.transport(*id).map(|t| &t.id),
+            Shape::Block { kind: BuildKind::Junction { id } | BuildKind::Vehicle { id }, .. } => {
+                content.transport(*id).map(|t| &t.id)
+            }
             Shape::Block { kind: BuildKind::Structure { id }, .. } => content.structure(*id).map(|s| &s.id),
             Shape::Line { kind, .. } => content.transport(*kind).map(|t| &t.id),
         };
