@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 /// Much more than any real request here, and much less than a forged length could ask for.
 const MOST_BYTES: usize = 64 << 20;
-const FORGED: usize = 6000;
+const FORGED: usize = 2000;
 
 #[test]
 fn a_damaged_file_is_refused() {
