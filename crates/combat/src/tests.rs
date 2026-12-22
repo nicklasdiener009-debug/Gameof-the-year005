@@ -2025,3 +2025,55 @@ fn an_edge_or_a_wall_saves_nobody() {
         }
     }
 }
+
+/// Somebody who falls past a striker is hit like anybody else, and a fight that went far down can still be saved.
+#[test]
+fn a_fall_is_no_way_out() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let mut landed = 0;
+    for late in [0u32, 14] {
+        for from in (0..3000).step_by(150) {
+            let mut fight = Fight::default();
+            for (who, x, up, looks) in [(0, -1000, 0, EAST), (1, 0, from, EAST * 3)] {
+                let mut f = Fighter::new(&r, who);
+                assert!(field.put(&mut f, Pos::new(x, up, 0), looks));
+                fight.join(f);
+            }
+            let mut said = vec![];
+            for n in 0..150u32 {
+                if n < 55 {
+                    // held up there until the strike is on its way
+                    (fight.fighters[1].floor, fight.fighters[1].fall) = (i64::from(from) * MM, 0);
+                }
+                let (yaw, pitch) = hand(90_000);
+                let seen = (fight.step + 1).saturating_sub(late);
+                let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                let a = Input { yaw, pitch, buttons, seen, face: Field::angle(EAST) as i32, ..Input::default() };
+                let face = Field::angle(EAST * 3) as i32;
+                let b = Input { yaw: 10_000, pitch: 55_000, seen, face, ..Input::default() };
+                said.extend(field.step(&mut fight, &r, &Land(0), &Built(vec![]), &[a, b]));
+            }
+            assert!(said.iter().all(|e| e.what != What::Missed), "{late} late, from {from}: {said:?}");
+            landed += said.iter().filter(|e| e.what == What::Wound).count();
+        }
+    }
+    assert!(landed > 10, "{landed}");
+    let mut fight = Fight::default();
+    let mut f = Fighter::new(&r, 0);
+    assert!(field.put(&mut f, Pos::new(0, -189_000, 0), 0));
+    fight.join(f);
+    struct Deep;
+    impl ff_api::Ground for Deep {
+        fn height(&self, _: i32, _: i32) -> i32 {
+            i32::MIN
+        }
+        fn inside(&self, _: i32, _: i32) -> bool {
+            true
+        }
+    }
+    for _ in 0..400 {
+        field.step(&mut fight, &r, &Deep, &Built(vec![]), &[Input::default()]);
+    }
+    assert!(Fight::from_bytes(&fight.to_bytes()).is_ok_and(|copy| copy == fight));
+}

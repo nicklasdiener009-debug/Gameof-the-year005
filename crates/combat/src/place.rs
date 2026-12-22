@@ -70,7 +70,7 @@ impl Field {
         let walls = self.walls(solids, &fight.fighters);
         let land = |x: i64, z: i64| {
             let at = self.place(v(x, 0, z));
-            ground.inside(at.x, at.z).then(|| self.up(ground.height(at.x, at.z)))
+            (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))
         };
         fight.step(rules, &Around { walls: &walls, land: &land }, input)
     }
@@ -86,11 +86,12 @@ impl Field {
     }
     /// Everything solid that these fighters can touch in the next step, each once and always in the same order.
     pub fn walls(&self, solids: &dyn Solids, fighters: &[Fighter]) -> Vec<Wall> {
-        let room = Pos::new(3000, 4000, 3000);
+        // far enough up for whoever is lifted by something that is built around them, and down for a fall during a strike
+        let room = Pos::new(3000, 8000, 3000);
         let mut found = BTreeSet::new();
         for f in fighters {
             let at = self.stands(f).0;
-            let area = Box3 { low: at.plus(Pos::new(-room.x, -1500, -room.z)), high: at.plus(room) };
+            let area = Box3 { low: at.plus(Pos::new(-room.x, -6000, -room.z)), high: at.plus(room) };
             solids.solids(&area, &mut |solid| {
                 found.extend(self.wall(solid));
             });

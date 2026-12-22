@@ -371,6 +371,10 @@ impl Fight {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
         let Some(mut body) = landed.get(b.on).copied() else { return true };
+        // the blade met the body before it fell on in that step
+        if let Some(before) = b.at.checked_sub(1).and_then(old).and_then(|then| then.get(b.on)) {
+            (body.floor, body.sunk) = (before.floor, before.sunk)
+        }
         for then in (b.at + 1..=self.step).filter_map(old) {
             let speed = then.get(b.on).map_or((0, 0), |f| (f.vx, f.vz));
             body.x += speed.0 / HZ;

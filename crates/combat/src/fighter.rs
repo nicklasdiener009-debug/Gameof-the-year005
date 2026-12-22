@@ -83,7 +83,7 @@ fighter! {
     /// Place: at most 200 m from the middle of the fight.
     x z [-20_000_000 20_000_000],
     /// Height of what they stand on, over the middle of the fight.
-    floor [-20_000_000 20_000_000],
+    floor [-25_000_000 25_000_000],
     /// How much lower than that the body still is on its way up a stair; below 0 on its way down.
     sunk [-50_000 50_000],
     /// How fast they fall.

@@ -19,13 +19,13 @@ const FASTEST_FALL: i64 = 50_000 * MM;
 #[derive(Clone, Copy)]
 pub struct Around<'a> {
     pub walls: &'a [Wall],
-    /// The height of the land at x and z, or nothing outside of the map.
-    pub land: &'a dyn Fn(i64, i64) -> Option<i64>,
+    /// The height of the land at x and z, and whether that is on the map.
+    pub land: &'a dyn Fn(i64, i64) -> (i64, bool),
 }
 impl<'a> Around<'a> {
     /// Level land with these walls on it.
     pub fn level(walls: &'a [Wall]) -> Self {
-        Self { walls, land: &|_, _| Some(0) }
+        Self { walls, land: &|_, _| (0, true) }
     }
 }
 
@@ -33,7 +33,7 @@ impl<'a> Around<'a> {
 struct Near<'a> {
     half: i64,
     walls: Vec<Wall>,
-    land: &'a dyn Fn(i64, i64) -> Option<i64>,
+    land: &'a dyn Fn(i64, i64) -> (i64, bool),
 }
 impl Near<'_> {
     fn over(&self, p: V3) -> impl Iterator<Item = &Wall> {
@@ -50,18 +50,18 @@ impl Near<'_> {
         self.over(p).filter(|w| Self::blocks(p, w)).map(|w| w.high.y).max()
     }
     fn floor(&self, p: V3) -> i64 {
-        let land = (self.land)(p.x, p.z).unwrap_or(p.y);
+        let land = (self.land)(p.x, p.z).0;
         self.over(p).map(|w| w.high.y).filter(|y| *y <= p.y).fold(land, i64::max)
     }
-    fn steep(&self, p: V3, here: i64) -> bool {
-        let h = |x: i64, z: i64| (self.land)(p.x + x, p.z + z).unwrap_or(here);
+    fn steep(&self, p: V3) -> bool {
+        let h = |x: i64, z: i64| (self.land)(p.x + x, p.z + z).0;
         let (x, z) = (h(SLOPE, 0) - h(-SLOPE, 0), h(0, SLOPE) - h(0, -SLOPE));
         i128::from(x).pow(2) + i128::from(z).pow(2) > i128::from(2 * SLOPE + 2 * SLOPE / 40).pow(2)
     }
     /// Where a body ends up that goes from `from` to `to` at the same height, or nothing if it can't.
     fn settle(&self, from: V3, to: V3, standing: bool) -> Option<V3> {
-        let land = (self.land)(to.x, to.z)?;
-        if land > to.y && (land - to.y > STEP || self.steep(to, land)) {
+        let (land, inside) = (self.land)(to.x, to.z);
+        if !inside || (land > to.y && (land - to.y > STEP || self.steep(to))) {
             return None;
         }
         let there = v(to.x, to.y.max(land), to.z);
@@ -109,7 +109,7 @@ pub(crate) fn carry(r: &Rules, f: &mut Fighter, was: (i64, i64), around: &Around
     let start = v(was.0, f.floor, was.1);
     let mut p = start;
     // the land or something built may have come to where the body is: up it goes
-    p.y = p.y.max((near.land)(p.x, p.z).unwrap_or(p.y));
+    p.y = p.y.max((near.land)(p.x, p.z).0);
     while let Some(top) = near.blocked(p) {
         p.y = top
     }
