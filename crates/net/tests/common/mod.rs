@@ -47,8 +47,8 @@ pub const MOBILE: Profile = profile("mobile", 90.0, 40.0, 0.03, 3.0, 0.005, 5_00
 pub const AWFUL: Profile = profile("awful", 200.0, 80.0, 0.08, 5.0, 0.02, 1_000.0);
 const QUEUE_MS: f64 = 200.0;
 
-/// Decides the fate of each packet in one direction.
-struct Line {
+/// Decides the fate of each packet in one direction. `ff_net::clockwork` uses it, too.
+pub struct Line {
     profile: Profile,
     rng: Rng,
     losing: bool,
@@ -59,8 +59,8 @@ struct Line {
 }
 
 impl Line {
-    fn new(profile: Profile, seed: u64, direction: &str) -> Self {
-        Self { profile, rng: Rng::new(seed, direction), losing: false, free_at: Instant::now(), packets: 0, lost: 0 }
+    pub fn new(profile: Profile, seed: u64, direction: &str, now: Instant) -> Self {
+        Self { profile, rng: Rng::new(seed, direction), losing: false, free_at: now, packets: 0, lost: 0 }
     }
 
     fn part(&mut self) -> f64 {
@@ -68,7 +68,7 @@ impl Line {
     }
 
     /// When the packet arrives: never, once or twice.
-    fn send(&mut self, now: Instant, size: usize) -> Vec<Instant> {
+    pub fn send(&mut self, now: Instant, size: usize) -> Vec<Instant> {
         let p = self.profile;
         self.packets += 1;
         // Always the same number of dice, so one packet's fate never shifts the next one's.
@@ -127,7 +127,8 @@ impl Relay {
         let address = outside.local_addr().unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let switches = Arc::new(Switches::default());
-        let lines = Arc::new(Mutex::new((Line::new(profile, seed, "up"), Line::new(profile, seed, "down"))));
+        let line = |direction| Line::new(profile, seed, direction, Instant::now());
+        let lines = Arc::new(Mutex::new((line("up"), line("down"))));
         let work = forward(outside, server, switches.clone(), lines.clone(), seed);
         std::thread::spawn(move || {
             runtime.block_on(async {

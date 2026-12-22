@@ -24,6 +24,8 @@ net = ["base", "protocol"]
 screens = []
 sound = []
 drawing = []
+# Day, night and weather from the tick alone, the same for every player.
+weather = ["base"]
 # The land is only for a picture of the map.
 menus = ["screens", "terrain"]
 # The server reads bodies and buildings out of the world to tell clients about them. Only
@@ -33,7 +35,7 @@ server = ["base", "content", "api", "players", "building", "combat", "animals", 
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
 # It also runs the server, for a world on the player's own computer.
-client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api", "protocol", "server", "terrain", "save"]
+client-lib = ["client-core", "menus", "screens", "drawing", "sound", "weather", "base", "content", "api", "protocol", "server", "terrain", "save"]
 # The client core walks, collides and checks a place to build with the server's own code.
 client-core = ["base", "content", "api", "factory", "players", "building", "animals", "combat", "terrain", "protocol", "net", "hands", "screens"]
 

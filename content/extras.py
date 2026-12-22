@@ -56,6 +56,10 @@ for (m, slot), tier in SLOTS.items():
     kinds = {"pipe" if I[p["item"]]["form"] == "liquid" else "belt" for q in PARTS.values() if q["slot"] == slot and m in q["fits"] for p in q["effects"].get("supply", [])}
     if kinds: e["supply_ports"] = [{"kind": k, "pos_cm": [x//2, 250 if k == "pipe" else 100, int(z/200+.5)*50*(-1 if slot == "tool" else 1)], "facing": "east"} for k in sorted(kinds)]
     slots.append(e)
+# The parts the game can fit already: only those whose every effect it carries out.
+BUILT = {"speed_pct", "power_pct", "free_run_every", "max_setting_pct"}
+put("../data/parts/all.json", [{"id": p["id"], "slot": p["slot"], "fits": [{"machine": m, "from_tier": SLOTS[m, p["slot"]]} for m in p["fits"]], **p["effects"]}
+    for p in PARTS.values() if set(p["effects"]) <= BUILT and p["slot"] != "works"])
 put("machine_parts.json", {"note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
     "parts": [{k: v for k, v in p.items() if k != "price"} for p in PARTS.values()], "slots": slots})
 # --- stopped guild clocks in the home world ---------------------------------------------------------------

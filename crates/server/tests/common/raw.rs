@@ -15,7 +15,7 @@ pub struct Raw {
 impl Raw {
     /// Opens the connection as everybody does.
     pub fn new(s: &mut Stage) -> Self {
-        let address = s.server().invitation();
+        let address = s.invitation();
         let (at, fingerprint) = address.split_once('#').unwrap();
         let mut line = Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
         line.send(Channel::Reliable, Opening::ours(s.content.hash).encode()).unwrap();

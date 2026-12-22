@@ -668,6 +668,42 @@ fn a_move_is_used_once_and_in_order() {
 }
 
 #[test]
+fn a_held_step_is_told_as_walked() {
+    let mut inbox = MoveInbox::default();
+    assert_eq!((inbox.next_step(), inbox.walked()), (None, 0));
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    // Two steps with nothing new: the body walked on.
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (1, 3));
+    // The late ones arrive together: what still waits is walked already.
+    inbox.receive(&[step(2), step(3), step(4)]);
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (2, 4));
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (4, 4));
+    // Never more than half a second ahead.
+    (0..100).for_each(|_| assert!(inbox.next_step().is_none()));
+    assert_eq!(inbox.walked(), 4 + MoveInbox::MOST_HELD);
+}
+
+/// A game that stood still made no movements for that time, so none are late.
+#[test]
+fn a_stall_is_forgotten_with_the_next_movement() {
+    let mut inbox = MoveInbox::default();
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    (0..60).for_each(|_| assert!(inbox.next_step().is_none()));
+    for n in 2..100 {
+        inbox.receive(&[step(n)]);
+        inbox.next_step();
+        assert_eq!((inbox.done(), inbox.walked()), (n, n));
+    }
+}
+
+#[test]
 fn nobody_saves_up_moves() {
     let mut inbox = MoveInbox::default();
     for n in 1..=100 {

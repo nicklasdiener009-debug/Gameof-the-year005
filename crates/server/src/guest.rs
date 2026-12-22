@@ -321,7 +321,7 @@ impl Guest {
         out.extend(self.bodies(game, me));
         let mut still = self.fights_over;
         let sees = |team, pos| self.sees(me, team, pos, 0);
-        out.extend(fights::fighters(world, self.player, self.moves.done(), &mut still, sees));
+        out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
         self.fights_over = still;
         let health = fights::health(world, self.player);
         if health != self.health {
@@ -588,7 +588,7 @@ impl Guest {
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
-        ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
+        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, near.map(body).collect())
     }
 }
 

@@ -5,7 +5,8 @@ use crate::raw::Raw;
 use ff_api::*;
 use ff_base::Pos;
 use ff_client_core::{Doing, State};
-use ff_net::relay::{Relay, GOOD};
+use ff_net::clockwork::Relay;
+use ff_net::relay::GOOD;
 use ff_protocol::{ClientMessage, ServerMessage, Swing};
 use std::sync::atomic::Ordering;
 
@@ -39,7 +40,7 @@ fn is_armed(s: &Stage, id: PlayerId) -> bool {
 #[test]
 fn a_sword_put_away_while_the_line_was_dead() {
     for own in [true, false] {
-        let mut s = Stage::new(if own { "cut-own" } else { "cut-other" }, REAL);
+        let mut s = Stage::clocked(if own { "cut-own" } else { "cut-other" });
         let relay = Relay::start(s.server().address(), GOOD, 5);
         let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
         let bob = s.join_at(&format!("{}#{secret}", relay.address), "Bob", 0);
@@ -68,7 +69,7 @@ fn a_sword_put_away_while_the_line_was_dead() {
 /// Pressed and let go between two steps: one strike, and the hand is free again.
 #[test]
 fn a_short_click_is_one_strike() {
-    let mut s = Stage::new("click", REAL);
+    let mut s = Stage::clocked("click");
     let ada = s.join("Ada", 0);
     let id = s.players[ada].client.me().player.unwrap();
     s.act(ada, PlayerCommand::Draw {});
@@ -89,7 +90,7 @@ fn a_short_click_is_one_strike() {
 /// Somebody without a sword is struck down and goes on pressing "forward". On their own screen they lie there, too.
 #[test]
 fn whoever_lies_there_goes_nowhere() {
-    let mut s = Stage::with("fallen", REAL, wounds());
+    let mut s = Stage::with("fallen", REAL, wounds()).on_the_clock();
     let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 2));
     let (a, e) = (s.players[ada].client.me().player.unwrap(), s.players[eve].client.me().player.unwrap());
     s.act(ada, PlayerCommand::Draw {});
