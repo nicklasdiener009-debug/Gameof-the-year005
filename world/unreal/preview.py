@@ -16,7 +16,9 @@ from mathutils import Euler, Matrix, Vector
 HERE = Path(__file__).resolve().parent
 SCANS = HERE / "scans"
 sys.path.insert(0, str(HERE))
+import guild  # noqa: E402
 import patch  # noqa: E402
+from trees import write  # noqa: E402
 from preview_views import VIEWS  # noqa: E402
 
 where, trees, view, out = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
@@ -140,13 +142,13 @@ def tree_material(part, bark):
     if part == "Bark":
         k.join(k.mix("MULTIPLY", 1.0, k.picture(SCANS / bark / "colour.jpg", False), (.85, .80, .74, 1)), k.b.inputs["Base Color"])
         k.b.inputs["Roughness"].default_value = .88
-        bump = k.add("Bump"); bump.inputs["Distance"].default_value = .05
+        bump = k.add("Bump"); bump.inputs["Distance"].default_value = .09
         k.join(k.picture(SCANS / bark / "height.png", True), bump.inputs["Height"]); k.join(bump.outputs[0], k.b.inputs["Normal"])
         return k.m
     c = k.add("VertexColor"); s = k.add("SeparateColor"); k.join(c.outputs[0], s.inputs[0])
     ramp = k.add("ValToRGB")
     tones = {"Leaf": [(0, (.075, .10, .022, 1)), (.72, (.16, .18, .035, 1)), (.93, (.36, .24, .04, 1)), (1, (.40, .16, .03, 1))],
-             "Needle": [(0, (.012, .028, .014, 1)), (1, (.045, .075, .030, 1))]}[part]
+             "Beard": [(0, (.07, .085, .06, 1)), (1, (.17, .19, .13, 1))], "Needle": [(0, (.012, .028, .014, 1)), (1, (.045, .075, .030, 1))]}[part]
     while len(ramp.color_ramp.elements) < len(tones):
         ramp.color_ramp.elements.new(.5)
     for e, (at, col) in zip(ramp.color_ramp.elements, tones):
@@ -159,6 +161,21 @@ def tree_material(part, bark):
     both = k.add("MixShader"); both.inputs[0].default_value = .45 if part == "Leaf" else .2
     k.join(col, k.b.inputs["Base Color"]); k.b.inputs["Roughness"].default_value = .5
     k.join(k.b.outputs[0], both.inputs[1]); k.join(glow.outputs[0], both.inputs[2]); k.join(both.outputs[0], k.o.inputs[0])
+    return k.m
+
+
+def guild_material():
+    k = Nodes("Guild")
+    paint, s = k.add("VertexColor"), k.add("SeparateColor")
+    k.join(paint.outputs[0], s.inputs[0])
+    stone = k.mix("MULTIPLY", 1.0, k.picture(SCANS / "mossy_rock/colour.jpg", False), (.42, .42, .40, 1))
+    high = k.picture(SCANS / "mossy_rock/height.png", True)
+    moss = k.mix("MIX", high, (.018, .028, .008, 1), (.075, .095, .025, 1))
+    much = k.maths("MINIMUM", k.maths("MAXIMUM", k.maths("MULTIPLY", k.maths("SUBTRACT", k.maths("ADD", s.outputs[0], k.maths("MULTIPLY", high, .5)), .62), 3.0), 0.0), 1.0)
+    k.join(k.mix("MIX", much, stone, moss), k.b.inputs["Base Color"])
+    k.b.inputs["Roughness"].default_value = .85
+    bump = k.add("Bump"); bump.inputs["Distance"].default_value = .06
+    k.join(high, bump.inputs["Height"]); k.join(bump.outputs[0], k.b.inputs["Normal"])
     return k.m
 
 
@@ -309,12 +326,23 @@ for mat in bpy.data.materials:
             hole = mat.node_tree.nodes.new("ShaderNodeTexImage"); hole.image = bpy.data.images.load(str(cut), check_existing=True)
             hole.image.colorspace_settings.name = "Non-Color"
             mat.node_tree.links.new(hole.outputs[0], b.inputs["Alpha"])
+for name, make in guild.SHAPES.items():
+    write({"Guild": make()}, where / f"{name}.glb")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(where / f"{name}.glb"))
+    ob = next(o for o in set(bpy.data.objects) - before if o.type == "MESH")
+    # From x north, y up, z east to x east, y north, z up.
+    ob.data.transform(Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) @ Matrix(((1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) @ ob.matrix_world.to_3x3().to_4x4())
+    ob.data.materials[0] = made.get("Guild") or made.setdefault("Guild", guild_material())
+    scene.collection.objects.unlink(ob)
+    parts[name] = ob.data
+parts["fir_2"] = tree(trees / "fir_2.glb", "jolcham_oak_bark_01")
 missing = []
 for key in data.files:
     if key.startswith("s_"):
         name = key[2:]
         if name in parts:
-            many(name, parts[name], seen(data[key], 115 if name.startswith(("grass_medium_02_e", "grass_medium_02_d", "fern", "tree", "dead")) else 170 if "rock" in name else 32 if "grass" in name else 45))
+            many(name, parts[name], seen(data[key], 115 if name.startswith(("grass_medium_02_e", "grass_medium_02_d", "fern", "tree", "dead")) else 170 if "rock" in name or "guild" in name or "fir" in name else 32 if "grass" in name else 45))
         elif name != "fallen_leaf":
             missing.append(name)
 print("missing", missing, list(parts)[:60] if missing else "")
@@ -344,13 +372,13 @@ many("leaf", me, seen(rows, 18))
 world = bpy.data.worlds.new("sky"); scene.world = world
 world.use_nodes = True
 sky = world.node_tree.nodes.new("ShaderNodeTexSky")
-sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(27), math.radians(-68), False
+sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(20), math.radians(-68), False
 back = world.node_tree.nodes["Background"]
 world.node_tree.links.new(sky.outputs[0], back.inputs[0])
-back.inputs[1].default_value = .16
+back.inputs[1].default_value = .115
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-sun.data.energy, sun.data.angle, sun.data.color = 5.0, .012, (1.0, .74, .48)
-sun.rotation_euler = Euler((math.radians(90 - 27), 0, math.radians(180 + 68)))
+sun.data.energy, sun.data.angle, sun.data.color = 4.2, .03, (1.0, .70, .42)
+sun.rotation_euler = Euler((math.radians(90 - 20), 0, math.radians(180 + 68)))
 scene.collection.objects.link(sun)
 cam = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
 scene.collection.objects.link(cam); scene.camera = cam
@@ -365,7 +393,7 @@ c.use_adaptive_sampling, c.adaptive_threshold, c.caustics_reflective, c.caustics
 r.resolution_x, r.resolution_y, r.use_persistent_data = width, width * 9 // 16, False
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
-scene.view_settings.exposure = .75
+scene.view_settings.exposure = 1.05
 r.filepath = out
 START = time.time()
 print('line ready', START - BEGUN, count)
@@ -376,7 +404,7 @@ print('line render', time.time() - START)
 k = Nodes("Mist")
 away = k.add("CameraData").outputs["View Distance"]
 glow = k.add("Emission")
-k.join(k.maths("SUBTRACT", 1.0, k.maths("EXPONENT", k.maths("DIVIDE", k.maths("MULTIPLY", away, -1.0), 190.0))), glow.inputs["Strength"])
+k.join(k.maths("SUBTRACT", 1.0, k.maths("EXPONENT", k.maths("DIVIDE", k.maths("MULTIPLY", away, -1.0), 105.0))), glow.inputs["Strength"])
 k.join(glow.outputs[0], k.o.inputs[0])
 scene.view_layers[0].material_override = k.m
 c.samples, c.use_denoising, back.inputs[1].default_value, sun.hide_render = 4, False, 0, True
@@ -388,12 +416,12 @@ from PIL import Image  # noqa: E402
 picture = np.asarray(Image.open(out).convert("RGB")).astype("f4") / 255
 mist = np.asarray(Image.open(r.filepath).convert("L")).astype("f4")[..., None] / 255
 sky_ = mist < .004
-mist = np.clip(mist * 1.15, 0, .82)
+mist = np.clip(mist * 1.1, 0, .86)
 # Warmer towards the sun, on the left.
 x = np.linspace(1, 0, picture.shape[1])[None, :, None] ** 1.5
-fog = np.array([.60, .66, .72]) * (1 - x) + np.array([.95, .80, .62]) * x
+fog = np.array([.40, .45, .47]) * (1 - x) + np.array([.80, .62, .42]) * x
 y = np.linspace(0, 1, picture.shape[0])[:, None, None]
-low = np.clip(1 - abs(y - .48) / .45, 0, 1) ** 1.5 * .55
+low = np.clip(1 - abs(y - .5) / .75, 0, 1) ** .8 * .72
 mist = np.where(sky_, low, mist)
 Image.fromarray((np.clip(picture * (1 - mist) + fog * mist, 0, 1) * 255).astype("u1")).save(out)
 Path(r.filepath).unlink()

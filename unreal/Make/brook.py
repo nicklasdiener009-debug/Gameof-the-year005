@@ -136,6 +136,24 @@ def tones(name, stops, leaf=None, much=.45):
     return g.done()
 
 
+def stone(got, high):
+    """The guild's stones: the scan where they are bare, moss where the corners say so."""
+    g = Graph("M_Guild", TO)
+    for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
+        g.owner.set_editor_property(use, True)
+    colour, arm = sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR), sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS)
+    look = g.code("""float much = saturate((Paint.r + High * .5 - .62) * 3);
+Rough = lerp(Arm.g, .95, much);
+return lerp(Scan * float3(.42, .42, .40), lerp(float3(.018, .028, .008), float3(.075, .095, .025), High), much) * lerp(1, Arm.r, .8);""",
+                  {"Paint": (g.node("VertexColor"), "RGBA"), "Scan": (colour, "RGB"), "Arm": (arm, "RGB"),
+                   "High": (sample(g, "height", high, KINDS.SAMPLERTYPE_MASKS), "R")}, outs=("Rough",), name="guild stone")
+    g.end(look, "BASE_COLOR")
+    g.end((look, "Rough"), "ROUGHNESS")
+    g.end((sample(g, "normal", got["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
+    g.end(g.node("Constant", r=.3), "SPECULAR")
+    return g.done()
+
+
 def soil(names):
     g = Graph("M_Soil", TO)
     g.owner.set_editor_property("used_with_nanite", True)
@@ -224,6 +242,8 @@ def make():
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     looks["Leaf"] = tones("M_OakLeaf", [(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], leaf)
     looks["Needle"] = tones("M_Needle", [(0, (.012, .028, .014)), (1, (.045, .075, .030))], None, .25)
+    looks["Beard"] = tones("M_Beard", [(0, (.07, .085, .06)), (1, (.17, .19, .13))], None, .3)
+    looks["Guild"] = stone(pictures(about["stone"]), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
     looks["Dead"] = tones("M_DeadLeaf", [(0, (.10, .045, .015)), (1, (.34, .17, .05))], leaf, .2)
     looks["Soil"], looks["Water"] = soil(about["soil"]), water()
 
@@ -232,7 +252,7 @@ def make():
         mesh = shapes[name] = shape(name, name != "water")
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Leaf", "Needle", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Scan", "Bark", "Leaf", "Needle", "Beard", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     save()

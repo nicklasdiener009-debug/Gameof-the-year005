@@ -181,13 +181,18 @@ def dress(g):
         for k, name in enumerate(kinds):
             s.out.setdefault(name, []).append(rows[k::len(kinds)])
 
-    beyond(["grass_medium_02_e", "grass_medium_02_d"], 34000, 28, 115, (1.2, 2.6), .02, .08)
-    beyond([f"fern_02_{k}" for k in "abcd"], 2600, 34, 120, (1.1, 2.3), .03, .08)
+    beyond(["grass_medium_02_e", "grass_medium_02_d"], 52000, 28, 115, (1.2, 2.6), .02, .08)
+    beyond([f"fern_02_{k}" for k in "abcd"], 9000, 34, 120, (1.1, 2.3), .03, .08)
+    beyond(["fir_2"], 700, 34, 170, (.07, .30), .1, .04)
     beyond(list(rocks), 420, 32, 170, (.25, 1.5), .22, .2)
     beyond(["tree_stump_01", "dead_tree_trunk_02"], 60, 34, 120, (.7, 1.2), .06)
     # By hand: a fallen trunk that reaches into the water, a stump, and stones to step on.
-    s.one("dead_tree_trunk_02", 2040.4, 1787.2, .55, 1.15, -.12)
+    s.one("dead_tree_trunk_02", 2040.4, 1787.2, .55, 1.15, -.16, (.25, 0.0))
     s.one("tree_stump_01", 2053.2, 1790.8, 1.2, .85, -.02)
+    # What the guild left: a gear that sank into the bank, a gateway on the slope, a boundary stone.
+    s.one("guild_gear", 2050.6, 1783.4, 3.85, 1.0, -.95, (.0, .0))
+    s.one("guild_arch", 2062.5, 1783.6, 3.43, 1.2, -.15)
+    s.one("guild_boundary", 2041.6, 1783.6, 3.75, .95, -.03, (.10, .06))
     for k, (n, e, size) in enumerate(((2045.9, 1777.6, .5), (2046.2, 1778.9, .42), (2045.8, 1780.2, .52), (2046.3, 1781.6, .45))):
         at = s.look("up", np.array([n]), np.array([e]))[0]
         s.one(f"rock_moss_set_02_rock{[9, 12, 10, 9][k]:02}", n, e, k * 1.9, size, max(0.0, 113.71 - at - size * .28))

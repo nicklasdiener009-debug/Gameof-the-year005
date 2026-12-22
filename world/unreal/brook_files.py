@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import guild
 import patch
 import trees
 
@@ -27,7 +28,7 @@ from preview_views import VIEWS  # noqa: E402
 
 QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
 SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles"]
-BARK = "jolcham_oak_bark_01"
+BARK, STONE = "jolcham_oak_bark_01", "mossy_rock"
 CENTRED = ("rock", "bark", "dead", "dry", "tree")
 
 
@@ -102,7 +103,7 @@ def sheet(up, step, start, keep, colour):
 
 def places(data, file):
     """things.bin of version 2, see FFThingsFile.h."""
-    kinds = {k[2:]: data[k] for k in data.files if k.startswith("s_")}
+    kinds = {k[2:]: list(data[k]) for k in data.files if k.startswith("s_")}
     for kind, shapes, size in (("oak", ["oak_1", "oak_2", "oak_3"], .62), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
         for i, (n, e, up, yaw, s) in enumerate(data["t_" + kind]):
             mine = np.hypot(n - data["oak"][0], e - data["oak"][1]) < .1
@@ -130,12 +131,12 @@ def main():
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
     about = {"scans": {}, "shapes": {}, "cut": []}
-    for name in SOIL + [BARK]:
+    for name in SOIL + [BARK, STONE]:
         pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
     wanted = {k[2:] for k in data.files if k.startswith("s_")}
     for scan in sorted(json.loads((HERE / "scans.json").read_text("utf-8"))):
-        if scan in SOIL + [BARK]:
+        if (SCANS / scan / "colour.jpg").exists():      # a material, no shape
             continue
         parts = {name: part for name, part in scanned(scan).items() if name in wanted}
         for name, (p, n, uv, i) in parts.items():
@@ -148,11 +149,14 @@ def main():
     leaf, uv, tri = trees.leaf_shape()
     about["shapes"]["fallen_leaf"] = trees.write({"Dead": dict(p=leaf, n=np.tile([0., 1, 0], (len(leaf), 1)), uv=uv, i=tri, c=np.ones((len(leaf), 4)))},
                                                  OUT / "shapes/fallen_leaf.glb")
-    wanted.discard("fallen_leaf")
-    assert not wanted, f"no shape for {wanted}"
+    for name, make in guild.SHAPES.items():
+        about["shapes"][name] = trees.write({"Guild": make()}, OUT / f"shapes/{name}.glb")
     for kind, make, many in (("oak", trees.oak, trees.OAKS), ("fir", trees.fir, trees.FIRS)):
         for k, one in enumerate(many, 1):
             about["shapes"][f"{kind}_{k}"] = trees.write(make(one), OUT / f"shapes/{kind}_{k}.glb")
+
+    wanted -= set(about["shapes"])
+    assert not wanted, f"no shape for {wanted}"
 
     # The ground: every ten centimetres in the piece, every two metres around it.
     up, shore, layers = data["g_up"][::2, ::2], data["g_shore"][::2, ::2], data["g_layers"][::2, ::2]
@@ -172,12 +176,17 @@ def main():
     trees.write({"Soil": sheet(high, 2.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
 
     about["things"] = places(data, OUT / "things.bin")
-    about["soil"], about["bark"] = SOIL, BARK
+    about["soil"], about["bark"], about["stone"] = SOIL, BARK, STONE
     (OUT / "patch.npz").unlink()
     # The views, for unreal/Source/FFLook's stage: x east, y up, z south.
     see = lambda v: [v[1], v[2] + 114, -v[0]]
     views = [{"name": name, "eye": see(eye), "on": see(on), "wide": round(2 * np.degrees(np.arctan(18 / lens)), 1)} for name, (eye, on, lens) in VIEWS.items()]
     (OUT / "stage.json").write_text(json.dumps({"things": [], "effects": [], "lamps": [], "views": views}, indent=1), "utf-8")
+    light = json.loads((HERE.parents[1] / "unreal/Data/light.json").read_text("utf-8"))
+    light["sun"].update(height=16, colour=[1.0, .72, .46], lux=light["sun"]["lux"] * .8)
+    light["sky"]["light"] *= .75
+    light["fog"].update(colour=[.52, .53, .50], density=light["fog"]["density"] * 2.2, start=12)
+    (OUT / "light.json").write_text(json.dumps(light, indent=1), "utf-8")
     (OUT / "brook.json").write_text(json.dumps(about, indent=1), "utf-8")
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"{OUT.name}: {size / 1e6:.0f} MB, {sum(about['things'].values())} things of {len(about['things'])} shapes")

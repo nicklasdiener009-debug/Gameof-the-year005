@@ -1,9 +1,12 @@
 """Tests of the land that need no Unreal: python3 -m unittest -q test_world, in this folder."""
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 from world_parts import plan, shaders
 
@@ -36,6 +39,29 @@ class World(unittest.TestCase):
         for shape in ("oak", "pine", "grass", "boulder"):
             for part in ("Leaf", "Bark", "Stone", "Ore"):
                 self.assertIn(plan.material_of(shape, part)[0], ("M_Leaf", "M_Solid"))
+
+    def test_the_brook_grows_the_same_every_time_and_faces_outwards(self):
+        try:
+            import scipy  # noqa: F401
+        except ImportError:
+            self.skipTest("scipy is not installed")
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import guild
+        import trees
+
+        def inside(p, i):
+            return np.einsum("ij,ij->i", p[i[:, 0]], np.cross(p[i[:, 1]], p[i[:, 2]])).sum() / 6
+
+        for name, make in guild.SHAPES.items():
+            one = make()
+            self.assertTrue(np.isfinite(one["p"]).all() and np.isfinite(one["n"]).all(), name)
+            self.assertGreater(inside(one["p"], one["i"]), .1, f"{name} is inside out")
+        first, again = (trees.oak(trees.OAKS[2]) for _ in range(2))
+        for part in first:
+            self.assertTrue(np.isfinite(first[part]["p"]).all(), part)
+            self.assertTrue((first[part]["p"] == again[part]["p"]).all(), part)
+            self.assertLess(first[part]["i"].max(), len(first[part]["p"]))
+        self.assertGreater(inside(first["Bark"]["p"], first["Bark"]["i"]), .1)
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
     def test_the_game_reads_all_things(self):

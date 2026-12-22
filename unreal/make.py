@@ -303,7 +303,8 @@ def land():
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     room()
-    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}",
+         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", f"-dpcvars={','.join(BEST)}", level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
