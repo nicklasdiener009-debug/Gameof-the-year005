@@ -2,8 +2,10 @@
 
 How it runs: the main shaft turns (1 turn of it is the measure of every `ratio`). Its 24-tooth pinion drives the 72-tooth
 wheel on the crank, so the crank makes one turn in three. Each crank pin runs in the level slot of a crosshead, which can
-only slide up and down on two guide rods and so lifts and sinks its bellows evenly: a true sine, no slanting rods.
-Three pairs of bevel wheels take the force down, along under the machine and up again to the mould wheel, at a third of the speed.
+only slide up and down on two legs of the bellows' own frame and so lifts and sinks its bellows evenly: a true sine, no
+slanting rods. Three pairs of bevel wheels take the force down, along under the machine and up to the height of the dial, a
+fourth lays it level again: the cross shaft hands over a third of a turn per turn of the main shaft. The pair on the dial's
+own axle (dial.py, 1 to 4) makes one step of it, a twelfth of a turn.
 
 Extras of the nodes. T = turns of the main shaft:
     spin="x", ratio                         turned by 360 * ratio * T degrees round its own x
@@ -19,20 +21,27 @@ BX, BY = -2.15, .75             # middle of a bellows, north; south is the same 
 THROW = .12
 REST = pi / 3                   # the crank's place in the rest pose
 MODULE = (CRANK - SHAFT) / 48
-NECK = .245                     # radius of the leather under its hoops
-STILL, MOVING = .475, 1.925     # faces of the end plates that hold the leather, upper one at mid stroke
+BOARD = .336                    # radius of the oak boards
+FOLD, RIDGE = .246, .338        # radius of the leather under its hoops and at the edge of a fold
+STILL, MOVING = .475, 1.925     # faces of the boards that hold the leather, upper one at mid stroke
 WHEEL_X = -2.585
-FRAMES = (-2.42, -1.88)
-GUIDES = (.33, 1.17)
+FRAMES = (-2.42, -1.88)         # the two arches that carry the crank
+OUT = .42                       # from the middle of a bellows to the legs of its frame
+LEG_Y, LEG_X = .036, .040       # a leg that guides: its size in y and x
+GUIDES = (BY - OUT, BY + OUT)
+SPRING, SHARP = 2.55, .95       # where the arches over the bellows begin to bend, and how steep they are
 PIPE = .075
-RISER = (-1.62, -.45)
-FLANGE = V((-1.240, -.15, 2.98))       # the branch of the air ring ends here, its pipe middle stands at x -1.10
-UPRIGHT_X, UPRIGHT_Y, HANDOVER = -.736, 1.62, 1.27     # the upright shaft of wheel.py ends here in half a coupling
+CHEST = (-1.66, -.47)           # the wind chest, the riser stands on it
+FLANGE = V((-1.238, -.15, 3.28))       # the branch of the air ring ends here, looking west
+TAKE_X = -1.34                  # here the force for the dial leaves the main shaft
+DIAL = V((-.75, 1.10, 1.80))    # the upright shaft and the cross shaft meet here
+HANDOVER = -.60                 # face of the half coupling on the cross shaft
 LAY = .56                       # height of the low shaft
+POST_X = -.645                  # forged post beside the upright shaft
 SOLE = .30
-BEARINGS = ((-2.7, 0), (-1.35, 0), (1.165, SOLE), (2.7, 0))      # x, and what the stand stands on
+BEARINGS = ((-2.7, 0), (-1.52, 0), (1.165, SOLE), (2.7, 0))      # x, and what the stand stands on
 
-SOOT = [((-1.0, -.15, 2.95), .75, .55), ((0, -.1, 1.95), 1.15, .6)]
+SOOT = [((-1.0, -.15, 3.25), .75, .55), ((0, -.1, 1.95), 1.15, .6)]
 
 YZ = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))      # drawn x, y become y, z; thickness along x
 UP, DOWN = Matrix(), towards((0, 0, -1))
@@ -46,6 +55,16 @@ def box(*a, **more):
 
 def plate(*a, **more):
     return kit.plate(*a, **{"rounds": 1, **more})
+
+
+def lathe(surface, profile, place=(0, 0, 0), turn=None, sides=48, edge=0, **more):
+    """As in the kit; small ones need fewer sides."""
+    wide = max(r for r, _ in profile)
+    return kit.lathe(surface, profile, place, turn, min(sides, 16 if wide < .03 else 24 if wide < .08 else 28 if wide < .13 else 48), edge, **{"rounds": 1, **more})
+
+
+def tube(*a, **more):
+    return kit.tube(*a, **{"rounds": 1, **more})
 
 
 def gear(*a, **more):
@@ -78,15 +97,117 @@ def bolt(place, turn=None, size=.03, surface="iron_forged", washer=True):
 
 
 def nut(place, turn=None, size=.03, surface="iron_forged"):
+    """Square nut on a washer, the end of its bolt riveted over."""
     here = at(place, turn) @ turned(0, 0, dice().random() * 6)
     _fixing("disc", circle(size * .95, 12), 0, .16, .06, here, size, surface)
-    _fixing("six", circle(size * .62, 6), .14, .76, .12, here, size, surface)
-    _fixing("rest", circle(size * .3, 8), .74, 1.06, .2, here, size, surface)
+    _fixing("four", rect(size * 1.1, size * 1.1), .14, .72, .10, here, size, surface)
+    _fixing("rest", circle(size * .3, 8), .70, .98, .25, here, size, surface)
+
+
+def nail(place, turn=None, size=.016, surface="iron_forged"):
+    """Forged nail: a low four-sided rose head."""
+    def head():
+        s, h = size / 2, size * .42
+        points = [(x * s, y * s, z) for z, k in ((0, 1), (h * .30, 1)) for x, y in ((-k, -k), (k, -k), (k, k), (-k, k))] + [(0, 0, h)]
+        faces = [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)] + [(4 + i, 4 + (i + 1) % 4, 8) for i in range(4)]
+        return finish(raw(points, faces), surface, edge=0, sharp=20)
+    kit._repeat(("nail", size, surface), head, at(place, turn) @ turned(0, 0, dice().uniform(-.2, .2)))
+
+
+def wedge(place, along, flat, long=.075, high=.018, thick=.008, surface="iron_forged"):
+    """A wedge driven through a slot. along: the way it was driven, flat: the way its broad sides look."""
+    x, z = V(along).normalized(), V(flat).normalized()
+    turn = Matrix((x, z.cross(x), z)).transposed().to_4x4()
+    h, l = high / 2, long / 2
+    plate(surface, [(-l, -h), (l, -h), (l, h * .1), (-l + .006, h * 1.25), (-l, h * 1.1)], thick, place, turn, edge=.0015)
+
+
+def stack(surface, profile, wide, deep, place=(0, 0, 0), turn=None, **more):
+    """A squared block with mouldings. profile: [(how far its sides stand back, height), ...] from the bottom up."""
+    points = [(sx * (wide / 2 - b), sy * (deep / 2 - b), z) for b, z in profile for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    n = len(profile)
+    faces = [(3, 2, 1, 0), tuple(range(4 * n - 4, 4 * n))] + [(4 * k + i, 4 * k + (i + 1) % 4, 4 * k + 4 + (i + 1) % 4, 4 * k + 4 + i) for k in range(n - 1) for i in range(4)]
+    return finish(raw(points, faces), surface, at(place, turn), **{"edge": .004, "rounds": 1, "sharp": 20, **more})
+
+
+def stopped(surface, wide, deep, low, high, off=.022, stop=.05, place=(0, 0, 0), turn=None):
+    """A post whose corners are cut off between two stops."""
+    points, rings = [], ((low, .0015), (low + stop, .0015), (low + stop + off * 1.4, off), (high - stop - off * 1.4, off), (high - stop, .0015), (high, .0015))
+    for z, c in rings:
+        x, y = wide / 2, deep / 2
+        points += [(p, q, z) for p, q in ((-x + c, -y), (x - c, -y), (x, -y + c), (x, y - c), (x - c, y), (-x + c, y), (-x, y - c), (-x, -y + c))]
+    n = len(rings)
+    faces = [tuple(range(7, -1, -1)), tuple(range(8 * n - 8, 8 * n))] + [(8 * k + i, 8 * k + (i + 1) % 8, 8 * k + 8 + (i + 1) % 8, 8 * k + 8 + i) for k in range(n - 1) for i in range(8)]
+    return finish(raw(points, faces), surface, at(place, turn), edge=.0025, rounds=1, grain=2, sharp=20)
+
+
+def foot_stone(x, y, high, wide=.15, deep=.15, low=0):
+    stack("stone_cut", [(0, low), (0, low + high * .62), (.012, low + high * .74), (.012, low + high * .82), (.022, low + high)], wide, deep, (x, y, 0), edge=.005)
+
+
+def band(wide, deep, high, place, thick=.006, nails=True):
+    """A flat collar round a squared post, nailed."""
+    plate("iron_forged", rect(wide + 2 * thick, deep + 2 * thick), high, place, holes=[rect(wide - .001, deep - .001)], edge=.0018)
+    if nails:
+        x, y, z = place
+        for s in (-1, 1):
+            for t in (-1, 1):
+                nail((x + s * (wide / 2 + thick), y + t * deep * .28, z), towards((s, 0, 0)), .013)
+                nail((x + t * wide * .24, y + s * (deep / 2 + thick), z), towards((0, s, 0)), .013)
+
+
+def twist(surface, a, b, wide, turns=1.0, plain=.22, steps=56):
+    """A square bar, plain at both ends and twisted between."""
+    a, b, rings = V(a), V(b), []
+    for i in range(steps + 1):
+        t = i / steps
+        w = 2 * pi * turns * smooth(plain * .8, 1 - plain * .8, t)
+        rings += [a.lerp(b, t) + V((wide * .7071 * math.cos(w + pi / 4 + pi / 2 * k), wide * .7071 * math.sin(w + pi / 4 + pi / 2 * k), 0)) for k in range(4)]
+    faces = [(3, 2, 1, 0), tuple(range(4 * steps, 4 * steps + 4))] + [(4 * i + k, 4 * i + (k + 1) % 4, 4 * i + 4 + (k + 1) % 4, 4 * i + 4 + k) for i in range(steps) for k in range(4)]
+    finish(raw(rings, faces), surface, edge=.0015, rounds=1, grain=2, sharp=50)
+
+
+def arch_bar(clear, foot, spring, high, thick, place, turn, sharp=1.0, flare=.016, surface="iron_forged", edge=.004):
+    """A pointed arch forged from one flat bar, its feet drawn out a little."""
+    line = pointed(clear, spring, 18, sharp)
+    w = clear / 2
+    inner = [(-w, foot)] + line + [(w, foot)]
+    outer = [(-w - high - flare, foot), (-w - high - flare * .7, foot + .02), (-w - high - flare * .2, foot + .07), (-w - high, foot + .13)] + outward(line, high)
+    outer += [(-x, y) for x, y in outer[3::-1]]
+    plate(surface, outer + inner[::-1], thick, place, turn, edge=edge)
+
+
+def curved_spokes(count, inner, outer, thick, z=0, bend=.42, slim=.026, wide=(.044, .080), rivets=0, side=1, start=0, surface="iron_forged"):
+    """Flat spokes, forged to a curve, their ends drawn wide. Round z."""
+    for i in range(count):
+        a0, left, right = start + 2 * pi * i / count, [], []
+        def spot(u):
+            r, a = inner + (outer - inner) * u, a0 + bend * u ** 1.7
+            return V((r * math.cos(a), r * math.sin(a)))
+        for q in range(19):
+            u = q / 18
+            half = (slim + (wide[0] - slim) * (1 - u) ** 5 + (wide[1] - slim) * smooth(.68, 1, u)) / 2
+            d = (spot(min(1, u + .01)) - spot(max(0, u - .01))).normalized()
+            p = spot(u)
+            if u == 1:                                           # the end follows the rim
+                turn = math.atan2(p.y, p.x)
+                e = half / outer
+                right.append((outer * math.cos(turn - e), outer * math.sin(turn - e)))
+                left.append((outer * math.cos(turn + e), outer * math.sin(turn + e)))
+            else:
+                right.append((p.x + d.y * half, p.y - d.x * half))
+                left.append((p.x - d.y * half, p.y + d.x * half))
+        plate(surface, right + left[::-1], thick, (0, 0, z), edge=.003)
+        if rivets:
+            turn = math.atan2(spot(1).y, spot(1).x)
+            for e in (-1, 1):
+                r = outer - .016
+                rivet((r * math.cos(turn + e * .024 / r), r * math.sin(turn + e * .024 / r), z + side * thick / 2), UP if side > 0 else DOWN, rivets)
 
 
 def rivet(place, turn=None, radius=.014, surface="iron_forged"):
     r = radius
-    kit._repeat(("button", r, surface), lambda: lathe(surface, [(r, 0), (r * .92, r * .36), (r * .6, r * .68), (0, r * .84)], sides=10), at(place, turn))
+    kit._repeat(("button", r, surface), lambda: lathe(surface, [(r, 0), (r * .92, r * .36), (r * .6, r * .68), (0, r * .84)], sides=8), at(place, turn))
 
 
 def smooth(a, b, x):
@@ -108,7 +229,7 @@ def bent(points, radius, steps=10):
     return out + [points[-1]]
 
 
-def hull(discs, steps=20):
+def hull(discs, steps=12):
     """The outline round some discs (x, y, radius): eyes, webs, levers."""
     cloud = sorted({(round(x + r * math.cos(2 * pi * i / (4 * steps)), 6), round(y + r * math.sin(2 * pi * i / (4 * steps)), 6))
                     for x, y, r in discs for i in range(4 * steps)})
@@ -130,24 +251,21 @@ def long_hole(half, high, steps=10):
            [(-half + r + r * math.cos(a), r * math.sin(a)) for a in (pi / 2 + pi * i / steps for i in range(steps + 1))]
 
 
-def grease_cup(place, turn=None, size=1.0):
+def oil_cup(place, size=1.0):
+    """A small open cup for tallow."""
     s = size
-    lathe("brass", [(0, 0), (.009 * s, 0), (.009 * s, .010 * s), (.007 * s, .013 * s), (.007 * s, .020 * s), (.017 * s, .027 * s), (.020 * s, .034 * s),
-                    (.020 * s, .050 * s), (.023 * s, .052 * s), (.023 * s, .060 * s), (.018 * s, .065 * s), (.008 * s, .070 * s), (.0055 * s, .074 * s),
-                    (.0075 * s, .080 * s), (.005 * s, .086 * s), (0, .087 * s)], place, turn, 16)
+    lathe("bronze", [(0, 0), (.011 * s, 0), (.011 * s, .012 * s), (.015 * s, .018 * s), (.022 * s, .032 * s), (.024 * s, .046 * s), (.021 * s, .047 * s), (.018 * s, .032 * s), (0, .026 * s)], place, sides=16)
 
 
-def collar(x, y, z, axis, radius, wide=.022, more=.016, surface="steel"):
-    """A set collar with its screw, in the middle of a shaft along this axis."""
+def collar(x, y, z, axis, radius, wide=.022, more=.013):
+    """A forged ring on a shaft, held by a wedge between them."""
     d = V(axis)
     p = V((x, y, z))
     r = radius + more
-    lathe(surface, [(radius - .002, -wide / 2), (r - .004, -wide / 2), (r, -wide / 2 + .004), (r, wide / 2 - .004), (r - .004, wide / 2), (radius - .002, wide / 2)], p, towards(d), 24)
+    lathe("iron_forged", [(radius - .003, -wide / 2), (r - .003, -wide / 2), (r, -wide / 2 + .003), (r, wide / 2 - .003), (r - .003, wide / 2), (radius - .003, wide / 2)], p, towards(d), 20)
     side = V((0, -1, 0)) if abs(d.y) < .5 else V((-1, 0, 0))
-    bolt(p + side * (r - .001), towards(side), .010, "steel", washer=False)
+    wedge(p + side * (radius + more * .45), d, side.cross(d), wide + .008, more * .8, .012)
 
-
-# ------------------------------------------------------------------------------------------------ bevel wheels
 
 def bevel(surface, teeth, mate, module, apex, out, to_mate, gap=False, bore=.016, share=.32, hub=None):
     """A bevel wheel with straight teeth that all run to the point where both axles cross.
@@ -161,7 +279,7 @@ def bevel(surface, teeth, mate, module, apex, out, to_mate, gap=False, bore=.016
     def spot(h, a, k=1.0):
         r, z = (far * s + h * c) * k, (far * c - h * s) * k
         return (r * math.cos(a), r * math.sin(a), z * 1.0)
-    flank = ((-.66, -1.2), (-.50, -.3), (-.36, .4), (-.20, 1), (.20, 1), (.36, .4), (.50, -.3), (.66, -1.2))
+    flank = ((-.64, -1.2), (-.45, 0), (-.20, 1), (.20, 1), (.45, 0), (.64, -1.2))
     line = [(h * module, 2 * pi / teeth * (i + (.5 if gap else 0)) + pi / teeth * f) for i in range(teeth) for f, h in flank]
     n, deep = len(line), -2.7 * module
     points = [spot(h, a) for h, a in line] + [spot(h, a, near) for h, a in line] + \
@@ -188,7 +306,7 @@ def bevel(surface, teeth, mate, module, apex, out, to_mate, gap=False, bore=.016
         # a dished web from the toothed ring to the hub
         lathe(surface, [(bore, z0 - .002), (hub * .86, z0 - .002), (hub, z0 + .003), (hub, z0 + .006), (r0 + .001, z0 + .004), (r1 + .002, z1 - .002), (r1 - .004, z1 + .002),
                         (hub + .006, z1 + .001), (hub, z1 + .006), (hub, back - .003), (hub - .003, back), (bore, back), (bore, z0 - .002)], sides=32)
-        bolt((0, -hub, back - .008), towards((0, -1, 0)), .008, "steel", washer=False)
+        bolt((0, -hub, back - .008), towards((0, -1, 0)), .008, "iron_forged", washer=False)
     return far
 
 
@@ -200,167 +318,191 @@ def sprocket(x):
     step, line = 2 * pi / teeth, []
     for i in range(teeth):
         a = i * step
-        for q in range(5):      # the seat of a roller
-            b = pi + math.radians(62) * (q / 2 - 1)
+        for q in range(3):      # the seat of a roller
+            b = pi + math.radians(62) * (q - 1)
             line.append((a, r + roll * math.cos(b), -roll * math.sin(b)))
         line += [(a + step / 2, r + .0135, -.0045), (a + step / 2, r + .0135, .0045)]
     outline = [(p * math.cos(a) - q * math.sin(a), p * math.sin(a) + q * math.cos(a)) for a, p, q in line]
-    holes = []
-    for i in range(6):                          # pointed windows, tips to the hub
-        c, s_ = math.cos(pi / 3 * i), math.sin(pi / 3 * i)
-        lying = [(-.030, .010), (-.022, 0), (.022, 0), (.030, .010), *pointed(.060, .018, 7, 1.0)[::-1]]
-        holes.append([((.150 - v) * c - u * s_, (.150 - v) * s_ + u * c) for u, v in lying])
     with placed((x, 0, 0), Y90):
-        plate("iron_cast", outline, .0105, holes=holes + [circle(.045, 40)], edge=.0014)
+        plate("iron_forged", outline, .0105, holes=[circle(.146, 64)], edge=.0014)
         for s in (-1, 1):
-            tube("iron_cast", (0, 0, s * .00525 - .003), (0, 0, s * .00525 + .003), .172, .158, 60, 0)
-        lathe("iron_cast", [(.044, -.036), (.066, -.036), (.071, -.031), (.071, -.013), (.080, -.005), (.080, .005), (.071, .013), (.071, .031), (.066, .036), (.044, .036), (.044, -.036)], sides=24)
-        for i in range(2):
-            bolt((.071 * math.cos(i * pi / 2), .071 * math.sin(i * pi / 2), .022), towards((math.cos(i * pi / 2), math.sin(i * pi / 2), 0)), .012, "steel", washer=False)
+            tube("iron_forged", (0, 0, s * .0062 - .004), (0, 0, s * .0062 + .004), .172, .144, 60, .0015)
+        curved_spokes(5, .055, .152, .012, bend=.55, slim=.020, wide=(.040, .050))
+        lathe("iron_forged", [(.040, -.036), (.060, -.036), (.066, -.030), (.066, -.012), (.074, -.009), (.074, .009), (.066, .012), (.066, .030), (.060, .036), (.040, .036), (.040, -.036)], sides=24)
+        for a in (.4, .4 + pi):
+            wedge((.052 * math.cos(a), .052 * math.sin(a), 0), (0, 0, 1), (math.cos(a), math.sin(a), 0), .100, .018, .012)
 
 
 def coupling(side):
-    """Half a flanged coupling, its face at x = 3."""
+    """Half a coupling, its face at x = 3: a forged disc shrunk on the shaft and keyed with two wedges."""
     with placed((side * 3, 0, 0), towards((-side, 0, 0))):
-        lathe("iron_cast", [(0, .012), (.030, .012), (.034, 0), (.094, 0), (.100, .005), (.100, .024), (.095, .029), (.082, .030), (.076, .034), (.069, .044), (.066, .056),
-                            (.066, .112), (.070, .114), (.070, .126), (.065, .131), (.045, .131)], sides=64)
-        for i in range(6):
-            a = 2 * pi * i / 6
-            nut((.084 * math.cos(a), .084 * math.sin(a), .0295), UP, .016)
-        bolt((0, .066, .085), towards((0, 1, 0)), .014, "steel", washer=False)
-        box("steel", (.012, .012, .062), (.045, 0, .150), edge=.0015)
+        lathe("iron_forged", [(0, .010), (.032, .010), (.036, 0), (.093, 0), (.097, .004), (.097, .022), (.093, .026), (.074, .028), (.066, .034), (.063, .044), (.063, .098),
+                              (.069, .101), (.071, .106), (.071, .120), (.069, .125), (.062, .128), (.040, .128)], sides=32)
+        for i in range(4):
+            a = pi / 4 + pi * i / 2
+            nut((.081 * math.cos(a), .081 * math.sin(a), .0262), UP, .018)
+        for s in (-1, 1):
+            wedge((0, s * .050, .118), (0, 0, -1), (0, s, 0), .072, .022, .013)
 
 
 def main_shaft():
+    """Forged with eight sides, round and bright only where it runs."""
     with moving("main_shaft", (0, 0, SHAFT), spin="x", ratio=1.0):
-        line = [(0, -2.985), (.043, -2.985), (.045, -2.98), (.045, 2.98), (.043, 2.985), (0, 2.985)]
-        lathe("steel", line, turn=Y90, sides=32)
+        turns = [(x - .0725, x + .0725) for x, _ in BEARINGS]
+        edges = [-2.985] + [e for pair in turns for e in pair] + [2.985]
+        for a, b in zip(edges[::2], edges[1::2]):
+            r = .0465
+            lathe("iron_forged", [(0, a), (r - .003, a), (r, a + .004), (r, b - .004), (r - .003, b), (0, b)], turn=Y90 @ turned(0, 0, pi / 8), sides=8, edge=.0025, rounds=1)
+        for a, b in turns:
+            lathe("steel", [(.045, a - .002), (.045, b + .002)], turn=Y90, sides=32)
         for side in (-1, 1):
             coupling(side)
         for x, _ in BEARINGS:
             for s in (-1, 1):
                 if (x, s) != (-2.7, 1):         # there the pinion's hub does it
-                    collar(x + s * .071, 0, 0, (1, 0, 0), .045, .018)
-        gear("steel", 24, MODULE, .05, (WHEEL_X, 0, 0), Y90, spokes=0, bore=.0445, hub=.078)
-        for q in range(6):                      # turned face and pins of the pinion
-            a = pi * q / 3
-            rivet((WHEEL_X - .025, .13 * math.cos(a), .13 * math.sin(a)), towards((-1, 0, 0)), .012, "bronze")
-        for s in (-1, 1):
-            tube("steel", (WHEEL_X + s * .025 - .002, 0, 0), (WHEEL_X + s * .025 + .002, 0, 0), .178, .166, 60, 0)
-        sprocket(.62)
-        bevel("bronze", 20, 20, .0085, (UPRIGHT_X, 0, 0), (-1, 0, 0), (0, 0, -1), bore=.0445, hub=.058)
-
-
-def pedestal(x, foot):
-    """Cast stand with a plummer block: bronze shells, cap with two nuts, grease cup."""
-    top = SHAFT - .078
-    span = top - .040 - foot
-    k = span / (top - .040)
-    windows_at = ((.150, foot + .08 * k, foot + .40 * k), (.118, foot + .70 * k, foot + 1.07 * k))
-    with placed((x, 0, 0)):
-        def side(s, inset):
-            """Half of the waisted outline, from the foot up."""
-            return [(s * (.105 + .095 * (1 - t) ** 2.6 - inset), foot + .022 + span * t) for t in (i / 16 for i in range(17))]
-        outer = side(1, 0) + side(-1, 0)[::-1]
-        inner = [(a, min(max(b, foot + .034), top - .032)) for a, b in side(1, .014) + side(-1, .014)[::-1]]
-        plate("iron_cast", outer, .094, turn=YZ, holes=[inner], edge=.004)
-        windows = []
-        for wide, low, spring in windows_at:
-            windows.append([(-wide / 2, low), *pointed(wide, spring, 10, 1.3), (wide / 2, low)][::-1])
-        web = [(a, min(max(b, foot + .030), top - .026)) for a, b in side(1, .010) + side(-1, .010)[::-1]]
-        plate("iron_cast", web, .018, turn=YZ, holes=windows, edge=.003)
-        for wide, low, spring in windows_at:
-            ring = [(-wide / 2, low), *pointed(wide, spring, 10, 1.3), (wide / 2, low)]
-            out = [(-wide / 2 - .010, low - .010), *outward(pointed(wide, spring, 10, 1.3), .010), (wide / 2 + .010, low - .010)]
-            plate("iron_cast", out[::-1], .034, turn=YZ, holes=[ring], edge=.003)
-        box("iron_cast", (.118, .46, .024), (0, 0, foot + .012), edge=.005)
-        for y in (-.2125, .2125):
-            bolt((0, y, foot + .024), UP, .022)
-        if x == -2.7:                            # maker's plate: a gear on a round plate
-            with placed((-.009, 0, foot + .645 * k), towards((-1, 0, 0))):
-                lathe("brass", [(.034, 0), (.034, .003), (.031, .0045), (.029, .003), (0, .003)], sides=32)
-                plate("brass", [(q * math.cos(a), q * math.sin(a)) for i in range(12) for f, q in ((-.3, .017), (-.17, .022), (.17, .022), (.3, .017)) for a in (2 * pi * (i + f) / 12,)], .003, (0, 0, .0045), holes=[circle(.010, 20)], edge=.0006)
-        box("iron_cast", (.112, .27, .020), (0, 0, top - .010), edge=.004)
-        for t, high in ((.645, .013), (.955, .010)):              # mouldings round the stand
-            half = .105 + .095 * (1 - t) ** 2.6
+                    tight = (x, s) == (-1.52, 1)         # the bevel wheel is close there
+                    collar(x + s * (.089 if tight else .097), 0, 0, (1, 0, 0), .046, .026 if tight else .030, .009 if tight else .015)
+        gear("iron_forged", 24, MODULE, .05, (WHEEL_X, 0, 0), Y90, spokes=0, bore=.043, hub=.078)
+        with placed((WHEEL_X, 0, 0), Y90):
             for s in (-1, 1):
-                box("iron_cast", (.106, .020, high), (0, s * (half - .004), foot + .022 + span * t), edge=.004)
-        # the block
-        base = [(-.125, 0), (.125, 0), (.125, .020), (.088, .026), (.078, .040), (.078, .0765), (.0465, .0765)] + \
-               [(.0465 * math.cos(a), .078 + .0465 * math.sin(a)) for a in (-pi * i / 14 for i in range(1, 14))] + [(-.0465, .0765), (-.078, .0765), (-.078, .040), (-.088, .026), (-.125, .020)]
-        plate("iron_cast", base, .092, (0, 0, top), YZ, edge=.004)
-        arc = [(.068 * math.cos(a), .068 * math.sin(a)) for a in (math.radians(12 + 156 * i / 18) for i in range(19))]
-        cap = [(.0465, .0025), (.098, .0025), (.098, .020), (.071, .024)] + arc[2:-2] + [(-.071, .024), (-.098, .020), (-.098, .0025), (-.0465, .0025)] + \
-              [(-.0465 * math.cos(a), .0025 + .0465 * math.sin(a)) for a in (pi * i / 14 for i in range(1, 14))]
-        plate("iron_cast", cap, .084, (0, 0, SHAFT), YZ, edge=.004)
+                tube("iron_forged", (0, 0, s * .026 - .004), (0, 0, s * .026 + .004), .180, .150, 48, .002)
+                for i in range(8):
+                    a = pi / 4 * i
+                    rivet((.165 * math.cos(a), .165 * math.sin(a), s * .030), UP if s > 0 else DOWN, .009)
+            wedge((0, .052, 0), (0, 0, 1), (0, 1, 0), .088, .020, .012)
+        sprocket(.62)
+        bevel("bronze", 20, 20, .0085, (TAKE_X, 0, 0), (1, 0, 0), (0, 0, -1), bore=.044, hub=.060)
+
+
+def curved_brace(y, z, side, thick=.055):
+    """Half a pointed arch of oak from the sill at y up to the post at z; drawn in y, z."""
+    low, inner, reach = .205, .083, y - .083
+    line = [(reach * math.cos(t), (z - low) * math.sin(t)) for t in (pi / 2 * i / 12 for i in range(13))]
+    out = [(inner + p, low + q) for p, q in line] + [(inner - .004, z)]
+    back = [(inner - .004, z - .085)] + [(inner + max(0, reach - .062) * math.cos(t), low + (z - low - .075) * math.sin(t)) for t in (pi / 2 * i / 12 for i in range(12, -1, -1))]
+    outline = out + back
+    plate("oak", [(side * a, b) for a, b in outline][::side], thick, turn=YZ, edge=.005)
+
+
+def stand(x, foot):
+    """Oak post on carved stone, with a carved head; the bronze shells are held by a forged strap, two pins and their wedges."""
+    head, low = SHAFT - .165, foot + (.30 if x == -1.52 else .22)
+    wide, deep = .104, .165
+    with placed((x, 0, 0)):
+        braced = abs(x) > 2
+        if braced:                                               # room for a sill with two curved braces
+            stack("stone_cut", [(0, 0), (0, .058), (.014, .074), (.014, .10)], .20, .84, edge=.006)
+            end = [(-.375, .172), (-.372, .150), (-.352, .138), (-.340, .118), (-.318, .100)]
+            plate("oak", end + [(-p, q) for p, q in end[::-1]] + [(.375, .204), (.369, .210), (-.369, .210), (-.375, .204)], .130, turn=YZ, edge=.005)
+            low = .208
+            for s in (-1, 1):
+                curved_brace(.315, .86, s)
+                for q, z in ((.285, .178), (.050, .80)):         # pegs
+                    for t in (-1, 1):
+                        rod("oak_dark", (t * (.0645 if z < .3 else .0515), s * q, z), (t * (.071 if z < .3 else .058), s * q, z), .008, 8, 0)
+        elif foot:
+            stack("stone_cut", [(0, foot), (0, foot + .075), (.010, foot + .090), (.010, foot + .105), (.020, foot + .125), (.020, low - .015), (.024, low)], .185, .30, edge=.005)
+        else:                                                    # shared with the footstep of the upright shaft
+            for z0, z1 in ((0, .150), (.153, low)):
+                stack("stone_cut", [(0 if z0 == 0 else .010, z0), (0 if z0 == 0 else .010, z1 - .02), (.006 if z0 == 0 else .026, z1)], .345, .34, (.084, 0, 0), edge=.005)
+        stopped("oak", wide, deep, low, head + .01, stop=.075 if head - low > .9 else .06)
+        band(wide, deep, .034, (0, 0, low + .032))
+        band(wide, deep, .034, (0, 0, head - .030))
+        # the carved head
+        side = [(-.215, SHAFT - .052), (-.215, SHAFT - .078), (-.200, SHAFT - .086), (-.196, SHAFT - .104), (-.182, SHAFT - .124), (-.160, SHAFT - .135), (-.156, SHAFT - .150), (-.146, head)]
+        shell = [(.061 * math.cos(a), SHAFT + .061 * math.sin(a)) for a in (-.37 - (pi - .74) * i / 14 for i in range(15))]
+        plate("oak", side + [(-p, q) for p, q in side[::-1]] + [(.212, SHAFT - .022), (.0575, SHAFT - .022)] + shell[1:-1] + [(-.0575, SHAFT - .022), (-.212, SHAFT - .022)], .118, turn=YZ, edge=.005, grain=1)
         for s in (-1, 1):
-            nut((0, s * .086, SHAFT + .020), UP, .020)
-            box("iron_cast", (.040, .020, .014), (0, s * .110, top + .024), edge=.004)
-            lathe("bronze", [(.0455, 0), (.0585, 0), (.060, .002), (.060, .008), (.0585, .010), (.0455, .010), (.0455, 0)], (s * .046 - (.010 if s < 0 else 0), 0, SHAFT), Y90, 32)
-            for y in (-.109, .109):
-                bolt((s * .034, y, top + .020), UP, .013)
-        lathe("bronze", [(.0455, -.046), (.0466, -.046), (.0466, .046), (.0455, .046), (.0455, -.046)], (0, 0, SHAFT), Y90, 32)
-        lathe("iron_cast", [(.016, -.004), (.016, .004), (.013, .007), (0, .007)], (0, 0, SHAFT + .068), sides=24)
-        grease_cup((0, 0, SHAFT + .074))
+            for t in (-1, 1):
+                rod("oak_dark", (s * .0585, t * .040, head + .045), (s * .0645, t * .040, head + .045), .009, 8, 0)
+        if x == -2.7:                                            # the guild's sign: a small gear nailed on the post
+            with placed((-wide / 2, 0, 1.12), towards((-1, 0, 0))):
+                plate("brass", [(q * math.cos(a), q * math.sin(a)) for i in range(12) for f, q in ((-.3, .026), (-.17, .034), (.17, .034), (.3, .026)) for a in (2 * pi * (i + f) / 12,)], .004, (0, 0, .002), holes=[circle(.0045, 10)], edge=.001)
+                tube("brass", (0, 0, .003), (0, 0, .0055), .021, .017, 24, .0006)
+                nail((0, 0, .004), UP, .012)
+        # shells, strap, pins
+        for s in (-1, 1):
+            lathe("bronze", [(.0455, 0), (.066, 0), (.068, .002), (.068, .007), (.066, .009), (.0455, .009), (.0455, 0)], (s * .060 - (.009 if s < 0 else 0), 0, SHAFT), Y90, 32)
+        lathe("bronze", [(.0455, -.061), (.0605, -.061), (.0605, .061), (.0455, .061), (.0455, -.061)], (0, 0, SHAFT), Y90, 32)
+        def omega(r, k):
+            return [(-.170, SHAFT - .022 + k), (-r - .012, SHAFT - .022 + k), (-r - .001, SHAFT - .010 + k * .6)] + [(-r * math.cos(a), SHAFT + r * math.sin(a)) for a in (.12 + (pi - .24) * i / 16 for i in range(17))] + \
+                   [(r + .001, SHAFT - .010 + k * .6), (r + .012, SHAFT - .022 + k), (.170, SHAFT - .022 + k)]
+        plate("iron_forged", omega(.0705, .009) + omega(.0610, 0)[::-1], .058, turn=YZ, edge=.002)
+        for s in (-1, 1):
+            y = s * .128
+            box("iron_forged", (.018, .018, .195), (0, y, SHAFT - .100), edge=.002)
+            box("iron_forged", (.030, .030, .013), (0, y, SHAFT - .0065), edge=.004)
+            plate("iron_forged", rect(.044, .040), .005, (0, y, head - .003), edge=.001)
+            wedge((0, y, head - .016), (1, 0, 0), (0, 1, 0), .088, .018, .007)
+        oil_cup((0, 0, SHAFT + .069), 1.0)
 
 
 # ------------------------------------------------------------------------------------------------ bellows
 
-def leather_shape(low, high, seam, folds=7, inner=NECK, outer=.344):
-    """Pleats of soft leather between two necks. Returns radius(angle, t) and height(a, t), t 0..1 along the whole."""
-    d = random.Random(int(low * 1000 + high * 3000 + seam * 10))
-    neck = .036 / (high - low)
-    waves = [[(k, d.uniform(.5, 1), d.random() * 2 * pi) for k in (17, 23, 31, 41)] for _ in range(folds + 1)]
-    broad = [[(k, d.uniform(.4, 1), d.random() * 2 * pi) for k in (2, 3, 5, 8)] for _ in range(folds)]
-    sizes = [d.uniform(-.0035, .0035) for _ in range(folds)]
+def leather_shape(high, seed, folds=7):
+    """Soft leather folded between two boards: it starts and ends on the edge of a fold, hoops pull it in between.
+    Returns radius(angle, t) and height(angle, t), t 0..1 from below."""
+    d = random.Random(seed)
+    broad = [[(k, d.uniform(.5, 1), d.random() * 2 * pi) for k in (2, 3, 5, 7)] for _ in range(folds + 1)]
+    sizes = [d.uniform(-.006, .004) for _ in range(folds + 1)]
+    gathers = []
+    for _ in range(folds + 1):                                   # creases that start under a hoop and run out over the fold
+        ring, a = [], d.random()
+        while a < 2 * pi - .10:
+            ring.append((a, d.uniform(.030, .062), d.choice((.45, .7, .95, 1.25)) * d.uniform(.85, 1.1), d.uniform(.009, .021), d.uniform(-.16, .16), d.random() < .5))
+            a += d.uniform(.12, .33)
+        gathers.append(ring)
 
-    def pleat(t):
-        q = (t - neck) / (1 - 2 * neck) * folds
-        return (None, 0) if q <= 0 or q >= folds else (int(q), q - int(q))
+    def spot(t):
+        s = .5 + t * folds
+        i = min(folds, int(s))
+        return i, s - i, smooth(0, .035, t) * (1 - smooth(.965, 1, t))
+
+    def soft_edge(q):                                            # 0 under the hoop, 1 on the edge of the fold, which is no knife's edge
+        return 1 - (math.sqrt((2 * q - 1) ** 2 + .014) - .1183) / .8887
+
+    def crease(i, q, a):
+        flank = 1 - abs(2 * q - 1)                               # 0 under the hoop, 1 on the edge of the fold
+        ring, out = gathers[i if q < .5 else min(folds, i + 1)], 0
+        for mid, wide, reach, deep, lean, below in ring:
+            if below == (q < .5) and reach < .9:
+                deep *= .35
+            off = (a - mid - lean * flank + pi) % (2 * pi) - pi
+            if abs(off) < 3 * wide:
+                w = wide * (.75 + .7 * flank)
+                out += deep * (math.exp(-(off / w) ** 2) - .35 * math.exp(-((abs(off) - 1.7 * w) / w) ** 2)) * smooth(.0, .16, flank) * (1 - smooth(reach * .45, reach, flank))
+        return out
 
     def radius(a, t):
-        i, q = pleat(t)
-        out = inner
-        if i is not None:
-            fold = math.sin(pi * q)
-            soft = sum(s * math.sin(k * a + p) for k, s, p in broad[i]) / 2
-            # a flank that runs out from the hoop to a soft round edge
-            belly = 1.08 * fold ** 1.15 / (1 + .08 * fold ** 6)
-            out += (outer - inner + sizes[i] + .0055 * soft) * belly
-            # gathers: deep beside the hoop, running out towards the edge of the fold
-            near = waves[i] if q < .5 else waves[i + 1]
-            far = min(q, 1 - q)
-            pull = smooth(.02, .13, far) * (1 - smooth(.16, .52, far))
-            ripple = sum(s * math.sin(k * a + p) for k, s, p in near) / 2.0
-            out += .0125 * pull * (ripple - .45 * abs(ripple))
-        off = abs((a - seam + pi) % (2 * pi) - pi) * inner
-        return out + .0035 * (1 - smooth(.017, .021, off))
+        i, q, free = spot(t)
+        flank = soft_edge(q)
+        fold = .35 * math.sin(pi / 2 * flank) + .65 * flank
+        soft = sum(s * math.sin(k * a + p) for k, s, p in broad[i]) / 2.5
+        return FOLD + (RIDGE - FOLD + free * (sizes[i] + .006 * soft)) * min(1.01, fold) - free * crease(i, q, a)
 
     def height(a, t):
-        i, q = pleat(t)
-        z = low + (high - low) * t
-        if i is not None:                                       # each fold hangs over the hoop below it
-            fold = math.sin(pi * q)
-            z -= (.021 + .005 * math.sin(2 * a + broad[i][0][2]) + .003 * math.sin(5 * a + broad[i][1][2])) * fold ** 1.5
-        return z
-    return radius, height, neck
+        i, q, free = spot(t)
+        flank = soft_edge(q)
+        wave = .008 * math.sin(3 * a + broad[i][1][2]) + .005 * math.sin(7 * a + broad[i][3][2]) + .25 * (crease(i, .75, a) - crease(i, .25, a))
+        return high * t - free * (.026 + wave) * flank ** 1.6    # the edge hangs, each one a little differently
+    return radius, height
 
 
-def leather(low, high, seam, folds=7, around=96, rows=10):
-    """The leather with its sewn seam, seen from its lower end at z 0, and a thin hoop in each fold."""
-    radius, height, neck = leather_shape(low, high, seam, folds)
-    turns = [2 * pi * i / around for i in range(around)]
-    for s in (-.021, -.017, .017, .021):                        # points where the seam's edge steps
-        turns.append((seam + s / NECK) % (2 * pi))
-    turns = sorted(turns)
-    n = len(turns)
-    heights = [0, neck * .5] + [neck + (1 - 2 * neck) * (i + q / rows) / folds for i in range(folds) for q in range(rows)] + [1 - neck, 1 - neck * .5, 1]
+def leather(high, seam, seed, folds=7, around=98, rows=8):
+    """The leather with its stitched seam, its lower end at z 0, and a forged hoop in each fold."""
+    shape, height = leather_shape(high, seed, folds)
+
+    def radius(a, t):                                            # the seam lies double
+        off = abs((a - seam + pi) % (2 * pi) - pi) * .29
+        return shape(a, t) + .0035 * (1 - smooth(.017, .021, off))
+    turns = sorted([2 * pi * i / around for i in range(around)] + [(seam + s / .29) % (2 * pi) for s in (-.021, -.017, .017, .021)])
+    n, heights = len(turns), [i / (folds * rows) for i in range(folds * rows + 1)]
     points = [(radius(a, t) * math.cos(a), radius(a, t) * math.sin(a), height(a, t)) for t in heights for a in turns]
     faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(heights) - 1) for i in range(n)]
     mesh = raw(points, faces)
     run = [0]
-    for k in range(1, len(heights)):
-        run.append(run[-1] + math.dist((radius(1, heights[k]), height(1, heights[k])), (radius(1, heights[k - 1]), height(1, heights[k - 1]))))
+    for t0, t1 in zip(heights, heights[1:]):
+        run.append(run[-1] + math.dist((radius(1, t1), height(1, t1)), (radius(1, t0), height(1, t0))))
     layer, c = mesh.uv_layers.new(name="UVMap"), 0
     du, dv = dice().random() * 3, dice().random() * 3
     for k in range(len(heights) - 1):
@@ -370,80 +512,54 @@ def leather(low, high, seam, folds=7, around=96, rows=10):
                 layer.data[c].uv = (u + du, v + dv)
                 c += 1
     finish(mesh, "leather", edge=0, uv=False)
-    # two rows of stitches, one drop-shaped thread after the other
-    points, faces = [], []
+    points, faces = [], []                                       # two rows of stitches
     for side in (-.0115, .0115):
         a = seam + side / .30
-        way, t, last = 0, neck * 1.1, None
-        while t < 1 - neck * 1.1:
+        way, t, last = 0, .008, None
+        while t < .992:
             here = V((radius(a, t) * math.cos(a), radius(a, t) * math.sin(a), height(a, t)))
             if last is not None:
                 way += (here - last).length
             last = here
-            if way > .023:
+            if way > .030:
                 way = 0
-                before, after = (V((radius(a, t + e), 0, height(a, t + e))) for e in (-.0006, .0006))
+                before, after = (V((radius(a, t + e), 0, height(a, t + e))) for e in (-.0008, .0008))
                 d = (after - before).normalized()
                 along = V((d.x * math.cos(a), d.x * math.sin(a), d.z))
                 across = V((-math.sin(a), math.cos(a), 0))
                 up, base = across.cross(along), len(points)
-                for x, r in ((-.0078, .0007), (0, .0026), (.0078, .0007)):
-                    points += [here + along * x + (across * math.cos(b) + up * math.sin(b)) * r for b in (2 * pi * j / 4 for j in range(4))]
-                for k in range(2):
-                    faces += [(base + k * 4 + j, base + k * 4 + (j + 1) % 4, base + k * 4 + 4 + (j + 1) % 4, base + k * 4 + 4 + j) for j in range(4)]
-                faces += [tuple(base + j for j in range(3, -1, -1)), tuple(base + 8 + j for j in range(4))]
-            t += .0004
+                for x, r in ((-.0092, .0007), (0, .0028), (.0092, .0007)):
+                    points += [here + along * x + (across * math.cos(b) + up * math.sin(b)) * r for b in (-.35, pi / 2, pi + .35)]
+                for k in range(2):                           # open below, where it lies on the leather
+                    faces += [(base + k * 3 + j, base + k * 3 + j + 1, base + k * 3 + 4 + j, base + k * 3 + 3 + j) for j in range(2)]
+            t += .0005
     finish(raw(points, faces), "rope", edge=0)
-    def high_at(t):
-        return low + (high - low) * t
-    for i in range(1, folds):                                   # the hoops, each drawn tight with a small screw
-        t = neck + (1 - 2 * neck) * i / folds
-        r = NECK + .0055
-        lathe("iron_forged", [(r + .0055 * math.cos(b), .0065 * math.sin(b)) for b in (2 * pi * j / 6 for j in range(7))], (0, 0, high_at(t)), sides=48)
-        a = seam + math.radians(16)
-        with placed((0, 0, high_at(t)), turned(0, 0, a)):
-            for s in (-1, 1):
-                box("iron_forged", (.022, .006, .014), (r + .013, s * .007, 0), edge=.0015)
-            rod("steel", (r + .016, -.018, 0), (r + .016, .018, 0), .003, 10, 0)
-            for s in (-1, 1):
-                plate("steel", circle(.0062, 6), .005, (r + .016, s * .0125, 0), X90, edge=.0006)
+    for i in range(1, folds + 1):                                # the hoops, their ends lapped and riveted
+        z = high * (i - .5) / folds
+        r = FOLD + .0045
+        lathe("iron_forged", [(r + .005 * math.cos(b), .0085 * math.sin(b)) for b in (2 * pi * j / 5 for j in range(6))], (0, 0, z), sides=32)
 
 
-def lugged(radius=.362, lug=.044):
-    """Round end plate with an eye on each side for the guide rods, drawn round its middle."""
-    out = (GUIDES[1] - GUIDES[0]) / 2
-    line = []
-    for s in (1, -1):
-        base = pi / 2 if s > 0 else -pi / 2
-        line += [(radius * math.cos(a), radius * math.sin(a)) for a in (base - pi / 2 + (pi / 2 - .24) * i / 18 for i in range(19))]
-        line += [(lug * math.cos(a), s * out + lug * math.sin(a)) for a in (base - pi / 2 + pi * i / 14 for i in range(15))]
-        line += [(radius * math.cos(a), radius * math.sin(a)) for a in (base + .24 + (pi / 2 - .24) * i / 18 for i in range(18))]
-    return line
+def board(z, up, seam):
+    """A round board of four oak planks whose inner face lies at z; up +1 for the lower one. The leather is nailed on its edge."""
+    thick, r = .034, BOARD
+    mid, ys = z - up * thick / 2, (-r, -.172, 0, .172, r)
+    for a, b in zip(ys, ys[1:]):
+        a, b = a + .0015, b - .0015
+        a, b = max(a, -r + .001), min(b, r - .001)
+        rim = [(math.sqrt(max(0, r * r - y * y)), y) for y in (a + (b - a) * i / 10 for i in range(11))]
+        plate("oak", rim + [(-x, y) for x, y in rim[::-1]], thick, (0, 0, mid), edge=.003, grain=0)
+    lathe("leather", [(r + .0005, mid - thick / 2 + .003), (r + .004, mid - thick / 2 + .002), (r + .0045, mid), (r + .004, mid + thick / 2 - .0005), (r - .012, mid + up * thick / 2 + up * .001)], sides=64)
+    lathe("iron_forged", [(r + .003, mid - .009), (r + .0072, mid - .009), (r + .0078, mid - .0075), (r + .0078, mid + .0075), (r + .0072, mid + .009), (r + .003, mid + .009)], sides=64)
+    for i in range(28):
+        a = seam + 2 * pi * (i + .5) / 28
+        nail(((r + .0074) * math.cos(a), (r + .0074) * math.sin(a), mid), towards((math.cos(a), math.sin(a), 0)), .013)
 
 
-def neck_band(z, up, seam):
-    """The strap that holds the end of the leather on the collar of an end plate."""
-    r, mid = NECK, z + up * .018
-    lathe("iron_forged", [(r - .001, mid - .011), (r + .007, mid - .011), (r + .0085, mid - .0095), (r + .0085, mid + .0095), (r + .007, mid + .011), (r - .001, mid + .011)], sides=64)
-    with placed((0, 0, mid), turned(0, 0, seam + math.radians(16))):
-        for s in (-1, 1):
-            box("iron_forged", (.030, .006, .022), (r + .020, s * .009, 0), edge=.0015)
-        nut((r + .024, .012, 0), towards((0, 1, 0)), .012)
-        bolt((r + .024, -.012, 0), towards((0, -1, 0)), .012)
-
-
-def end_plate(z, up):
-    """An end plate whose face towards the leather lies at z; up +1 for the lower one."""
-    thick = .022
-    mid = z - up * thick / 2
-    out = (GUIDES[1] - GUIDES[0]) / 2
-    plate("iron_cast", lugged(), thick, (0, 0, mid), holes=[circle(.022, 24, (0, s * out)) for s in (-1, 1)], edge=.004)
-    # the collar under the leather, a raised rim, ribs to the middle
-    lathe("iron_cast", [(.194, z - up * .002), (NECK - .0025, z - up * .002), (NECK - .0025, z + up * .036), (NECK - .009, z + up * .040), (.198, z + up * .040), (.194, z - up * .002)][::up], sides=64)
-    back = z - up * thick
-    lathe("iron_cast", [(.336, back + up * .002), (.336, back - up * .007), (.340, back - up * .011), (.350, back - up * .011), (.354, back - up * .007), (.354, back + up * .002)][::-up], sides=64)
-    for s in (-1, 1):
-        lathe("iron_cast", [(.024, back + up * .001), (.040, back + up * .001), (.036, back - up * .018), (.024, back - up * .018)][::-up], (0, s * out, 0), sides=32)
+def leg_eye(y, z, high, west=.0):
+    """A squared eye round a leg of the frame, 3 mm free."""
+    x0, x1, h = -LEG_X / 2 - .018 - west, LEG_X / 2 + .018, LEG_Y / 2 + .018
+    plate("iron_forged", [(x0, -h), (x1, -h), (x1, h), (x0, h)], high, (0, y, z), holes=[rect(LEG_X + .006, LEG_Y + .006)], edge=.003)
 
 
 def bellows(name, off, phase):
@@ -451,182 +567,172 @@ def bellows(name, off, phase):
     seam = pi + .55 if name == "north" else -.55 + 0            # seams look to the south-west in both
     does = dict(amount=THROW, ratio=-1 / 3, phase=phase)
     with placed((BX, 0, 0), None if name == "north" else turned(0, 0, pi)):
-        guides()
+        cage()
         with placed((0, BY, 0)):
-            end_plate(STILL, 1)
-            neck_band(STILL, 1, seam)
-            for i in range(8):                                   # ribs from the air chest to the rim
-                a = 2 * pi * (i + .5) / 8
-                rib = [(.095, 0), (.330, 0), (.330, -.012), (.17, -.030), (.095, -.075)]
-                plate("iron_cast", rib[::-1], .012, (0, 0, STILL - .022), turned(0, 0, a) @ X90, edge=.002)
-            for s in (-1, 1):                                    # pinch screws on the guide rods
-                y = s * (GUIDES[1] - GUIDES[0]) / 2
-                bolt((-.043, y, STILL - .011), towards((-1, 0, 0)), .013)
+            board(STILL, 1, seam)
         with moving(f"bellows_{name}_pleats", (0, BY, STILL), stretch="z", length=MOVING + off - STILL, **does):
-            leather(0, MOVING + off - STILL, seam)
+            leather(MOVING + off - STILL, seam, 3 if name == "north" else 8)
         with moving(f"bellows_{name}_plate", (0, BY, MOVING + off), slide="z", **does):
-            end_plate(0, -1)
-            neck_band(0, -1, seam)
-            crosshead(CRANK - MOVING, seam)
+            board(0, -1, seam)
+            crosshead(CRANK - MOVING)
 
 
-def crosshead(z, seam):
-    """What sits on the moving plate: ribs, two air flaps, the pull rod and the slotted beam on the guide rods. z: height of the slot."""
-    top, out = .022, (GUIDES[1] - GUIDES[0]) / 2
-    lathe("iron_cast", [(0, top - .002), (.078, top - .002), (.078, top + .006), (.058, top + .014), (.040, top + .032), (.034, top + .046), (0, top + .046)], sides=24)
-    for i in range(6):
-        a = 2 * pi * (i + .5) / 6
-        plate("iron_cast", [(.034, 0), (.334, 0), (.334, .010), (.16, .018), (.040, .044)], .012, (0, 0, top), turned(0, 0, a) @ X90, edge=.002)
-    for s in (-1, 1):                                            # air comes in under leather flaps
-        with placed((s * .175, 0, top)):
-            lathe("bronze", [(.0, -.002), (.062, -.002), (.062, .004), (.058, .007), (.046, .007), (.044, .004), (0, .004)], sides=32)
-            plate("leather", hull([(0, 0, .050), (-s * .0, .060, .026)]), .006, (0, 0, .0105), edge=.002)
-            plate("iron_forged", circle(.034, 32), .004, (0, 0, .0155), edge=.001)
-            box("iron_forged", (.056, .018, .005), (0, .068, .016), edge=.0015)
-            for t in (-1, 1):
-                rivet((t * .018, .068, .0185), UP, .006)
-            rivet((0, 0, .0175), UP, .009, "bronze")
-    # pull rod
-    lathe("steel", [(0, top + .04), (.016, top + .04), (.016, top + .10), (.0125, top + .115), (.0125, z - .075), (.016, z - .062), (.016, z + .07), (.014, z + .073), (0, z + .073)], sides=24)
-    plate("iron_forged", circle(.027, 6), .020, (0, 0, top + .057), edge=.002)
+def cage():
+    """Two forged arches crossed over a bellows. The legs north and south of it are its guides."""
+    clear = 2 * OUT - LEG_Y
+    with placed((0, BY, 0)):
+        arch_bar(clear, .16, SPRING, LEG_Y, LEG_X, (0, 0, 0), YZ, SHARP)
+        arch_bar(clear, .16, SPRING, LEG_Y, LEG_X, (0, 0, 0), X90, SHARP)
+        for s in (-1, 1):
+            foot_stone(s * OUT, 0, .150)
+            if s > 0:
+                foot_stone(0, OUT, .150)
+            for x, y in ((s * (OUT + .004), 0), (0, s * (OUT + .004))):
+                box("iron_forged", (.082, .074, .014) if x else (.074, .082, .014), (x, y, .157), edge=.003)
+            for low, high in ((MOVING - THROW - .012, MOVING + THROW + .066), (CRANK - THROW - .064, CRANK + THROW + .064)):
+                box("steel", (LEG_X + .0010, LEG_Y + .0010, high - low), (0, s * OUT, (low + high) / 2), edge=.003)      # bright where the eyes run
+        top = tip(clear, SPRING, SHARP)
+        # the crown: a forged boss over the crossing, a flower below, a spike above
+        stack("iron_forged", [(.010, top - .020), (0, top - .010), (0, top + .050), (.012, top + .062), (.020, top + .064)], .086, .086, edge=.003)
+        lathe("iron_forged", [(0, top - .075), (.006, top - .072), (.011, top - .060), (.008, top - .048), (.016, top - .040), (.030, top - .026), (.032, top - .016), (0, top - .016)], sides=16)
+        lathe("iron_forged", [(0, top + .062), (.024, top + .062), (.026, top + .068), (.014, top + .080), (.012, top + .090), (.021, top + .102), (.022, top + .112), (.014, top + .134), (.006, top + .175), (.002, top + .235), (0, top + .238)], sides=16)
+        # collars where the arches begin
+        for x, y in ((OUT, 0), (-OUT, 0), (0, OUT), (0, -OUT)):
+            a, b = (LEG_Y, LEG_X) if x else (LEG_X, LEG_Y)
+            band(a, b, .026, (x, y, SPRING + .012), .007, nails=False)
+        # the bearer of the lower board: a ring with four arms, wedged behind the legs
+        z = STILL - .034 - .014
+        tube("iron_forged", (0, 0, z - .014), (0, 0, z + .013), .140, .104, 40, .003)
+        for i in range(4):
+            with placed((0, 0, z), turned(0, 0, pi / 2 * i)):
+                far, k = (OUT + .055), .013
+                plate("iron_forged", [(.130, -.024), (.20, -.015), (.340, -.015), (.385, -.026), (.400, -.026), (.400, -.010), (far, -.010), (far, .010), (.400, .010), (.400, .026), (.385, .026), (.340, .015), (.20, .015), (.130, .024)], 2 * k, edge=.003)
+                wedge((OUT + LEG_Y / 2 + .010, 0, .002), (0, 0, -1), (0, 1, 0), .072, .017, .008)
+                nail((.30, 0, -k), DOWN, .014)
+
+
+def crosshead(z):
+    """What sits on the moving board: straps, two air flaps, the pull rod and the slotted beam on the legs. z: height of the slot."""
+    top = .034
+    # the long strap with an eye on each leg
+    half = [(0, -.044), (.060, -.036), (.090, -.020), (.250, -.017), (.330, -.026), (OUT - LEG_Y / 2 - .014, -.030)]
+    side = half + [(p, -q) for p, q in half[::-1]]
+    plate("iron_forged", [(p, q) for p, q in side] + [(-p, q) for p, q in (half + [(p, -q) for p, q in half[::-1]])[::-1] if p], .012, (0, 0, top + .006), turned(0, 0, pi / 2), edge=.003)
     for s in (-1, 1):
-        plate("iron_forged", circle(.026, 6), .018, (0, 0, z + s * .052), edge=.002)
+        leg_eye(s * OUT, top + .004, .056)
+        for y in (.125, .200, .290):
+            nail((0, s * y, top + .012), UP, .017)
+        plate("oak", [(-.022, -.205), (.022, -.205), (.022, .205), (-.022, .205)], .020, (s * .245, 0, top + .010), edge=.004)      # battens
+        for y in (-.17, -.085, .0, .085, .17):
+            nail((s * .245, y, top + .020), UP, .013)
+        with placed((s * .150, 0, top)):                         # air comes in under leather flaps
+            lathe("bronze", [(0, -.002), (.058, -.002), (.058, .003), (.055, .005), (0, .005)], sides=32)
+            plate("leather", hull([(0, 0, .047), (0, .066, .024)]), .006, (0, 0, .0085), edge=.002)
+            strap = [(-.007, -.030), (0, -.040), (.007, -.030), (.006, .030), (.016, .060), (.010, .086), (-.010, .086), (-.016, .060), (-.006, .030)]
+            plate("iron_forged", strap, .004, (0, 0, .0135), edge=.001)
+            for y in (-.020, .012):
+                nail((0, y, .0155), UP, .009)
+            nail((0, .068, .0155), UP, .013)
+    stack("iron_forged", [(0, top + .010), (0, top + .024), (.012, top + .034), (.016, top + .060), (.018, top + .060)], .072, .072, edge=.003)
+    twist("iron_forged", (0, 0, top + .05), (0, 0, z - .03), .026, 1.5)
     # three blocks on the back of the beam
-    face = -.052
-    for y, bore in ((-out, .0265), (0, .016), (out, .0265)):
-        r = .040 if y else .034
-        shape = [(-r * .80, 0), (r * .80, 0)]
+    for y in (-OUT, OUT):
         with placed((0, y, z)):
-            lathe("iron_cast", [(bore, -.043), (r - .004, -.043), (r, -.039), (r, .039), (r - .004, .043), (bore, .043), (bore, -.043)], sides=24)
-            box("iron_cast", (-face - r * .6, .088 if y else .070, .062), ((face - r * .6) / 2, 0, 0), edge=.004)
-            if y:
-                lathe("bronze", [(.0205, -.056), (.032, -.056), (.034, -.053), (.034, -.045), (.0265, -.043), (.0265, .043), (.034, .045), (.034, .053), (.032, .056), (.0205, .056), (.0205, -.056)], sides=32)
+            leg_eye(0, 0, .096, .014)
             for t in (-1, 1):
-                bolt((face - .024, t * (.030 if y else .024), 0), towards((-1, 0, 0)), .015)
-    # the beam, drawn with y from the shaft's middle line
+                plate("bronze", rect(LEG_X + .026, LEG_Y + .026), .006, (0, 0, t * .050), holes=[rect(LEG_X + .003, LEG_Y + .003)], edge=.0015)
+                nail((-.076, t * .020, 0), towards((-1, 0, 0)), .019)
+    box("iron_forged", (.072, .058, .070), (-.016, 0, z), edge=.004)
+    box("iron_forged", (.022, .022, .075), (0, 0, z + .062), edge=.002)
+    wedge((0, 0, z + .046), (0, 1, 0), (1, 0, 0), .082, .020, .008)
+    for t in (-1, 1):
+        nail((-.076, t * .018, z), towards((-1, 0, 0)), .017)
+
+    # the beam, drawn with y from the shaft's middle line: a flat bar, wide round the slot, drawn slim, broad again at each eye
     def depth(y):
-        """Half its height: full round the slot, slimmer to the outer end."""
-        return .062 if y < .10 else .062 - .022 * smooth(.10, .34, y)
-    end = GUIDES[1] + .056
-    ys = [-.150 + .37 * i / 12 for i in range(13)] + [.22 + (end - .03 - .22) * i / 20 for i in range(1, 21)]
+        eyes = sum(math.exp(-((y - g) / .040) ** 2) for g in (GUIDES[0], BY, GUIDES[1]))
+        return .062 if y < .10 else .062 - .042 * smooth(.10, .30, y) + min(1, eyes) * .018 * smooth(.2, .32, y)
+    end = GUIDES[1] + .070
+    ys = [-.150 + .37 * i / 12 for i in range(13)] + [.22 + (end - .22) * i / 44 for i in range(1, 45)]
     low = [(y, -depth(y)) for y in ys]
     nose = [(-.150 - .062 * math.sin(a), -.062 * math.cos(a)) for a in (pi - pi * i / 12 for i in range(1, 12))]
-    tail = [(end - .03 + .0, -depth(1)), (end, -depth(1) + .03), (end, depth(1) - .03)]
-    outline = low + tail[1:] + [(y, -h) for y, h in low[::-1]] + nose
-    holes = [long_hole(.166, .068)]
-    for a, b in ((.40, .52), (.55, .67), (.83, .95), (.98, 1.10)):      # pointed openings lying on their side
-        lying = pointed(.034, (b - a) - .040, 8, 1.2)
-        holes.append([(a + y, x) for x, y in [(-.017, 0), *lying, (.017, 0)]])
+    outline = low + [(end + .016, 0)] + [(y, -h) for y, h in low[::-1]] + nose
     with placed((-.064, -BY, z), YZ):
-        plate("iron_forged", outline, .024, holes=holes, edge=.0035)
+        plate("iron_forged", outline, .024, holes=[long_hole(.166, .068)], edge=.0035)
         plate("bronze", long_hole(.174, .084), .032, holes=[long_hole(.157, .053)], edge=.002)
         for s in (-1, 1):
             for y in (-.10, 0, .10):
                 rivet((y, s * .0505, -.012), DOWN, .0065)
 
 
-def guides():
-    """Two turned guide rods with feet, for one side."""
-    for y in GUIDES:
-        lathe("steel", [(0, .03), (.0200, .03), (.0200, 2.600), (0, 2.600)], (0, y, 0), sides=32)
-        lathe("iron_cast", [(0, 0), (.066, 0), (.068, .003), (.068, .015), (.064, .019), (.050, .021), (.040, .030), (.033, .050), (.031, .075), (.035, .080), (.035, .092), (.031, .097), (.0195, .097)],
-              (0, y, 0), sides=32)
-        for i in range(3):
-            a = pi / 2 + 2 * pi * i / 3
-            bolt((.0535 * math.cos(a), y + .0535 * math.sin(a), .0195), UP, .013)
-        nut((0, y, 2.657), UP, .034)
-        rod("steel", (0, y, 2.59), (0, y, 2.66), .013)
-
-
 # ------------------------------------------------------------------------------------------------ crank and its frame
 
-def arch_frame(x, out):
-    """Slender pointed frame over the shaft that carries a crank bearing. out: the side its ribs look to."""
-    wide, band, spring = .60, .064, 1.714
-    line = pointed(wide, spring, 18)
-    with placed((x, 0, 0), YZ):
-        inner = [(-wide / 2, .02)] + line + [(wide / 2, .02)]
-        outer = [(-wide / 2 - band - .036, .02), (-wide / 2 - band - .030, .06), (-wide / 2 - band - .010, .16), (-wide / 2 - band, .30)] + outward(line, band) + \
-                [(wide / 2 + band, .30), (wide / 2 + band + .010, .16), (wide / 2 + band + .030, .06), (wide / 2 + band + .036, .02)]
-        plate("iron_cast", outer + inner[::-1], .016, edge=.003)
-        # flanges along both edges
-        edge_in = [(-wide / 2, .02)] + line + [(wide / 2, .02)]
-        edge_in2 = [(-wide / 2 - .011, .02)] + outward(line, .011) + [(wide / 2 + .011, .02)]
-        plate("iron_cast", edge_in2 + edge_in[::-1], .046, edge=.003)
-        rim = outer[:4] + outward(line, band) + outer[-4:]
-        rim2 = [(p + (.011 if p < 0 else -.011), q) for p, q in outer[:4]] + outward(line, band - .011) + [(p - .011, q) for p, q in outer[-4:]]
-        plate("iron_cast", rim + rim2[::-1], .046, edge=.003)
-        for s in (-1, 1):
-            box("iron_cast", (.150, .020, .086), (s * (wide / 2 + band / 2 + .012), .010, 0), edge=.004)
-            for t in (-1, 1):
-                bolt((s * (wide / 2 + band / 2 + .012) + s * .012, .020, t * .032), towards((0, 1, 0)), .014)
-            # a cross rib where the arch springs
-            box("iron_cast", (band - .010, .012, .044), (s * (wide / 2 + band / 2), spring - .06, 0), edge=.002)
-            box("iron_cast", (band - .010, .012, .044), (s * (wide / 2 + band / 2), .90, 0), edge=.002)
-    with placed((x, 0, CRANK)):                                  # the bearing on its tip
-        half = .036
-        lower = [(-.092, -.002), (-.092, -.022), (-.070, -.034), (-.055, -.075), (.055, -.075), (.070, -.034), (.092, -.022), (.092, -.002), (.036, -.002)] + \
+def crank_arch(x):
+    """Pointed forged frame over the shaft; the crank's bearing sits on its tip."""
+    arch_bar(.60, .144, 1.714, .046, .034, (x, 0, 0), YZ)
+    for s in (-1, 1):
+        box("iron_forged", (.074, .092, .014), (x, s * .328, .137), edge=.003)
+        with placed((x, s * .323, 1.70)):
+            band(.034, .046, .030, (0, 0, 0), .007, nails=False)
+    with placed((x, 0, CRANK)):
+        half = .034
+        lower = [(-.100, -.002), (-.100, -.020), (-.074, -.030), (-.050, -.052), (-.060, -.115), (-.030, -.090), (.030, -.090), (.060, -.115), (.050, -.052), (.074, -.030), (.100, -.020), (.100, -.002), (.036, -.002)] + \
                 [(.036 * math.cos(a), .036 * math.sin(a)) for a in (-pi * i / 14 for i in range(1, 14))] + [(-.036, -.002)]
-        plate("iron_cast", lower, half * 2, turn=YZ, edge=.004)
-        upper = [(.036, .002), (.092, .002), (.092, .018), (.060, .022)] + [(.056 * math.cos(a), .056 * math.sin(a)) for a in (math.radians(28 + 124 * i / 14) for i in range(15))] + \
-                [(-.060, .022), (-.092, .018), (-.092, .002), (-.036, .002)] + [(-.036 * math.cos(a), .036 * math.sin(a)) for a in (pi * i / 14 for i in range(1, 14))]
-        plate("iron_cast", upper, half * 1.8, turn=YZ, edge=.004)
-        lathe("bronze", [(.0325, -.046), (.044, -.046), (.046, -.044), (.046, -.036), (.0362, -.036), (.0362, .036), (.046, .036), (.046, .044), (.044, .046), (.0325, .046), (.0325, -.046)], turn=Y90, sides=32)
+        plate("iron_forged", lower, half * 2, turn=YZ, edge=.004)
+        def omega(r, k):
+            return [(-.100, k), (-r - .012, k), (-r - .001, .010 + k)] + [(-r * math.cos(a), r * math.sin(a)) for a in (.36 + (pi - .72) * i / 14 for i in range(15))] + [(r + .001, .010 + k), (r + .012, k), (.100, k)]
+        plate("iron_forged", omega(.046, .008) + omega(.038, 0)[::-1], .046, turn=YZ, edge=.002)
+        lathe("bronze", [(.0325, -.046), (.044, -.046), (.046, -.044), (.046, -.036), (.0378, -.036), (.0378, .036), (.046, .036), (.046, .044), (.044, .046), (.0325, .046), (.0325, -.046)], turn=Y90, sides=32)
         for s in (-1, 1):
-            nut((0, s * .076, .0175), UP, .016)
-        grease_cup((0, 0, .054), size=.9)
+            box("iron_forged", (.015, .015, .078), (0, s * .082, -.012), edge=.002)
+            box("iron_forged", (.024, .024, .010), (0, s * .082, .013), edge=.003)
+            wedge((0, s * .082, -.036), (1, 0, 0), (0, 1, 0), .092, .014, .006)
+        oil_cup((0, 0, .045), .8)
 
 
 def frame():
     for x in FRAMES:
-        arch_frame(x, 1)
-    for s in (-1, 1):                                            # ties between the two frames, through a block on the guide rod
+        crank_arch(x)
+    for s in (-1, 1):
         y = s * GUIDES[0]
-        for z in (.30, 1.70):
-            rod("iron_forged", (FRAMES[0] - .030, y, z), (FRAMES[1] + .030, y, z), .011, 20)
-            box("iron_cast", (.062, .058, .046), (BX, y, z), edge=.006)
-            tube("iron_cast", (BX, y, z - .032), (BX, y, z + .032), .030, .0195, 32, .003)
-            for x, d in ((FRAMES[0] - .008, -1), (FRAMES[1] + .008, 1)):
-                nut((x, y, z), towards((d, 0, 0)), .020)
-                nut((x - d * .016, y, z), towards((-d, 0, 0)), .020)
-    # top beam: a flanged casting over all four guide rods, its lower edge two flat pointed arches
-    z, end = 2.62, GUIDES[1] + .055
-    with placed((BX, 0, 0)):
-        low = []
-        for i in range(61):
-            y = -end + 2 * end * i / 60
-            near = min(abs(abs(y) - g) for g in GUIDES)
-            low.append((y, z - .010 - .028 * (1 - smooth(.035, .16, near)) if abs(y) <= end else z))
-        plate("iron_cast", low + [(end, z + .024), (-end, z + .024)], .014, turn=YZ, edge=.003)
-        box("iron_cast", (.070, 2 * end, .012), (0, 0, z + .025), edge=.004)
-        for s in (-1, 1):
-            for g in GUIDES:
-                lathe("iron_cast", [(.013, z - .040), (.032, z - .040), (.034, z - .037), (.030, z - .028), (.030, z + .022), (.034, z + .0305), (.034, z + .034), (.032, z + .0365), (.013, z + .0365), (.013, z - .040)], (0, s * g, 0), sides=24)
-    for s in (-1, 1):                                            # stays from the beam down to the shoulders of both frames
-        for x in FRAMES:
-            d = 1 if x > BX else -1
-            a, b = V((BX + d * .012, s * .235, z + .015)), V((x - d * .012, s * .235, 2.132))
-            sweep("iron_forged", bent([a, a + V((d * .085, 0, 0)), V((b.x, b.y, b.z + .10)), b + V((0, 0, -.060))], .05, 6), rect(.028, .008), edge=.0015)
-            bolt((x - d * .016, s * .235, 2.078), towards((-d, 0, 0)), .014)
-            bolt((BX + d * .048, s * .235, z + .010), DOWN, .012)
+        for i in range(2):                                       # a kerb of two stones under both arches and the leg between
+            stack("stone_cut", [(0, 0), (0, .092), (.012, .110), (.012, .130)], .362, .160, (-2.53 + .1815 + .365 * i, y, 0), edge=.005)
+        box("stone_cut", (.082, .090, .020), (BX, y, .140), edge=.004)
+        for z in (.62, 1.68):                                    # flat ties through both arches, a collar on the leg between
+            plate("iron_forged", [(-.330, -.008), (-.318, -.012), (.318, -.012), (.330, -.008), (.330, .008), (.318, .012), (-.318, .012), (-.330, .008)], .008, (BX, y - s * .024, z), X90, edge=.0015)
+            band(LEG_X, LEG_Y + .016, .040, (BX, y - s * .008, z), .007, nails=False)
+            for x, d in ((FRAMES[0], -1), (FRAMES[1], 1)):
+                band(.034, .070, .034, (x, y - s * .014, z), .006, nails=False)
+                wedge((x + d * .031, y - s * .024, z), (0, 0, -1), (1, 0, 0), .070, .016, .008)
 
 
 def crank():
     pin = V((0, math.cos(REST) * THROW, math.sin(REST) * THROW))
     with moving("crank", (0, 0, CRANK), spin="x", ratio=-1 / 3):
-        gear("iron_cast", 72, MODULE, .046, (WHEEL_X, 0, 0), Y90, spokes=6, hub=.085, bore=.0315, rim=.038, phase=pi / 72)
-        for i in range(6):                       # a rib along each spoke, front and back
-            with placed((WHEEL_X, 0, 0), Y90 @ turned(0, 0, pi / 3 * i)):
-                for s in (-1, 1):
-                    plate("iron_cast", [(.082, -.021), (.30, -.014), (.560, -.017), (.560, .017), (.30, .014), (.082, .021)], .012, (0, 0, s * .027), turned(), edge=.003)
-                    plate("iron_cast", circle(.010, 12), .008, (.545, 0, s * .036), edge=.002)
-        lathe("bronze", [(.0315, -.052), (.046, -.052), (.050, -.046), (.050, -.036), (.0315, -.036)], (WHEEL_X, 0, 0), Y90, 40)
-        lathe("steel", [(0, WHEEL_X - .066), (.028, WHEEL_X - .066), (.032, WHEEL_X - .062), (.032, BX - .096), (0, BX - .096)], turn=Y90, sides=24)
-        lathe("steel", [(0, BX + .096), (.032, BX + .096), (.032, FRAMES[1] + .066), (.028, FRAMES[1] + .070), (0, FRAMES[1] + .070)], turn=Y90, sides=24)
-        plate("iron_forged", circle(.030, 6), .016, (WHEEL_X - .058, 0, 0), Y90, edge=.002)
-        collar(FRAMES[0] + .058, 0, 0, (1, 0, 0), .032, .018, .013)
-        collar(FRAMES[1] - .058, 0, 0, (1, 0, 0), .032, .018, .013)
-        collar(FRAMES[1] + .058, 0, 0, (1, 0, 0), .032, .018, .013)
+        ring = 72 * MODULE / 2
+        with placed((WHEEL_X, 0, 0), Y90):                       # a forged ring with teeth, curved flat spokes riveted on, a hub of two discs
+            root, half = ring - 1.25 * MODULE, .023
+            flank = ((-.62, root), (-.50, ring - .3 * MODULE), (-.36, ring + .45 * MODULE), (-.22, ring + MODULE), (.22, ring + MODULE), (.36, ring + .45 * MODULE), (.50, ring - .3 * MODULE), (.62, root))
+            teeth = [(q * math.cos(a), q * math.sin(a)) for i in range(72) for f, q in flank for a in (2 * pi * i / 72 + pi / 72 + pi / 72 * f,)]
+            plate("iron_forged", teeth, 2 * half, holes=[circle(root - .024, 72)], edge=.002)
+            tube("iron_forged", (0, 0, -.008), (0, 0, .008), root - .020, root - .070, 72, .002)
+            curved_spokes(8, .050, root - .026, .014, z=-.015, bend=.62, slim=.034, wide=(.042, .105), rivets=.010, side=-1)
+            for s in (-1, 1):
+                z = -.015 + s * .012
+                tube("iron_forged", (0, 0, z - .005), (0, 0, z + .005), .112, .030, 48, .002)
+                for i in range(8):
+                    a = pi / 4 * i + .05
+                    rivet((.088 * math.cos(a), .088 * math.sin(a), z + s * .005), UP if s > 0 else DOWN, .010)
+            lathe("iron_forged", [(.030, -.052), (.050, -.052), (.056, -.046), (.060, -.030), (.060, .010), (.054, .034), (.050, .040), (.030, .040), (.030, -.052)], sides=32)
+            for a in (.3, .3 + pi):
+                wedge((.040 * math.cos(a), .040 * math.sin(a), -.010), (0, 0, 1), (math.cos(a), math.sin(a), 0), .116, .018, .010)
+        for a, b in ((WHEEL_X - .070, BX - .096), (BX + .096, FRAMES[1] + .094)):
+            lathe("iron_forged", [(0, a), (.026, a), (.0315, a + .006), (.0315, b - .001), (0, b)], turn=Y90, sides=24)
+        for x in FRAMES:
+            lathe("steel", [(.0322, -.056), (.0322, .056)], (x, 0, 0), Y90, 24)
+        collar(FRAMES[0] + .070, 0, 0, (1, 0, 0), .032, .018, .012)
+        collar(FRAMES[1] - .070, 0, 0, (1, 0, 0), .032, .018, .012)
+        collar(FRAMES[1] + .070, 0, 0, (1, 0, 0), .032, .018, .012)
         for x, thick, ends in ((BX - .105, .026, (0, 1)), (BX, .050, (-1, 1)), (BX + .105, .026, (0, -1))):
             discs = [(e * pin.y, e * pin.z, .038) for e in ends if e] + [(0, 0, .050)]
             if len(ends) == 2 and 0 in ends:                     # a weight opposite the pin
@@ -634,8 +740,9 @@ def crank():
                 discs = [(e * pin.y, e * pin.z, .038), (0, 0, .054), (-e * pin.y * .28, -e * pin.z * .28, .054)]
             plate("iron_forged", hull(discs), thick, (x, 0, 0), YZ, edge=.005)
             for e in ends:
-                if e:
-                    lathe("steel", [(0, 0), (.022, 0), (.022, .003), (.018, .0045), (0, .0045)], (x + (thick / 2 if x > BX else -thick / 2), e * pin.y, e * pin.z), towards((1 if x > BX else -1, 0, 0)), 28) if x != BX else None
+                if e and x != BX:
+                    d = 1 if x > BX else -1
+                    rivet((x + d * thick / 2, e * pin.y, e * pin.z), towards((d, 0, 0)), .022)
         for s in (-1, 1):
             a, b = sorted((BX + s * .095, BX + s * .022))
             rod("steel", (a, -s * pin.y, -s * pin.z), (b, -s * pin.y, -s * pin.z), .019, 28, 0)
@@ -644,75 +751,97 @@ def crank():
 
 # ------------------------------------------------------------------------------------------------ air
 
-def joint(place, way, wide=.116, both=True, radius=PIPE):
+def joint(place, way, wide=.116, both=True, radius=PIPE, count=4):
     """Two bolted flanges with leather between them; the joint lies at `place`."""
     with placed(place, towards(way)):
         for s in ((-1, 1) if both else (-1,)):
             line = [(radius - .002, .002), (wide - .002, .002), (wide, .004), (wide, .014), (wide - .003, .017), (radius + .016, .017), (radius + .010, .022), (radius + .008, .034), (radius - .002, .036)]
             lathe("bronze", [(r, s * z) for r, z in line][::s], sides=32)
         tube("leather", (0, 0, -.002), (0, 0, .002), wide - .005, radius, 40, 0)
-        for i in range(6):
-            a = 2 * pi * (i + .5) / 6
+        for i in range(count):
+            a = 2 * pi * (i + .5) / count
             p = ((radius + wide + .008) / 2 * math.cos(a), (radius + wide + .008) / 2 * math.sin(a))
             bolt((*p, -.017), DOWN, .015)
             if both:
                 nut((*p, .017), UP, .015)
 
 
+def sleeve(place, way, radius=PIPE):
+    """Where one length of pipe is pushed into the next: a forged band over the joint."""
+    lathe("iron_forged", [(radius - .001, -.022), (radius + .007, -.022), (radius + .009, -.019), (radius + .009, .019), (radius + .007, .022), (radius - .001, .022)], place, towards(way), 32)
+
+
+def chest():
+    """The wind chest: oak staves in two hoops, on a stone. Both bellows blow into it, the riser stands on its lid."""
+    x, y = CHEST
+    r, n, low, high = .128, 10, .068, .405
+    with placed((x, y, 0)):
+        plate("stone_cut", circle(.150, 8, start=pi / 8), .068, (0, 0, .034), edge=.008)
+        for i in range(n):
+            with placed(turn=turned(0, 0, 2 * pi * i / n)):
+                w = 2 * r * math.tan(pi / n)
+                k = (r - .024) / r
+                plate("oak", [(r, -w / 2 + .001), (r + .004, 0), (r, w / 2 - .001), (r - .024, w / 2 * k - .001), (r - .024, -w / 2 * k + .001)], high - low, (0, 0, (low + high) / 2), edge=.002, grain=2)
+        plate("oak", circle(r - .022, 20), .020, (0, 0, high - .020), edge=.002, grain=0)
+        for z in (.100, .372):
+            plate("iron_forged", circle((r + .010) / math.cos(pi / 20), 20), .024, (0, 0, z), holes=[circle((r + .002) / math.cos(pi / 20), 20)], edge=.002)
+        lathe("iron_forged", [(PIPE - .002, high - .012), (.103, high - .012), (.103, high - .004), (.092, high), (.084, high + .012), (.082, high + .040), (PIPE - .002, high + .042)], sides=32)
+        for i in range(6):
+            a = 2 * pi * (i + .5) / 6
+            nail((.096 * math.cos(a), .096 * math.sin(a), high - .003), UP, .012)
+
+
 def air():
-    rx, ry = RISER
-    low = .24
-    for s in (1, -1):
-        y = s * BY
-        lathe("bronze", [(PIPE, .335), (PIPE + .003, .350), (.092, .375), (.094, .455), (.090, .455)], (BX, y, 0), sides=32)
-        lathe("bronze", [(.093, .392), (.099, .396), (.099, .404), (.093, .408)], (BX, y, 0), sides=32)
-        path = bent([(BX, y, .345), (BX, y, low), (rx, y, low), (rx, ry + s * .10, low)], .125, 9)
-        sweep("bronze", path, PIPE, round_=5)
-        joint((BX + .235, y, low), (1, 0, 0))
-        saddle((BX + .40, y, 0), low, 0)
-    joint((rx, .40, low), (0, 1, 0))
-    saddle((rx, .02, 0), low, pi / 2)
-    # the tee
-    with placed((rx, ry, low)):
-        lathe("bronze", [(PIPE - .001, -.112), (.088, -.112), (.091, -.109), (.091, -.098), (.086, -.092), (.086, .092), (.091, .098), (.091, .109), (.088, .112), (PIPE - .001, .112)], turn=X90, sides=24)
-        lathe("bronze", [(.086, 0), (.086, .092), (.080, .104), (PIPE - .001, .110)], sides=24)
-    joint((rx, ry, low + .165), (0, 0, 1))
-    # up, and over to the ring round the furnace
-    top = [(rx, ry, low), (rx, ry, FLANGE.z), (rx, FLANGE.y, FLANGE.z), FLANGE - V((.004, 0, 0))]
-    sweep("bronze", bent(top, .125, 9), PIPE, round_=5)
-    joint(FLANGE, (1, 0, 0), wide=.120, both=False)
+    x, y = CHEST
+    low, foot = .24, .012
+    for way in ([(BX, BY, .400), (BX, BY, low), (-1.715, .40, low), (-1.715, -.18, low), (x - .02, y + .09, low)],
+                [(BX, -BY, .400), (BX, -BY, low), (x - .09, y - .05, low)]):
+        sweep("iron_forged", bent(way, .115, 6), PIPE, round_=4)
+        s = way[0]
+        lathe("iron_forged", [(PIPE - .001, .345), (PIPE + .006, .347), (PIPE + .010, .372), (.103, .398), (.103, .4405), (.098, .4405)], (s[0], s[1], 0), sides=32)
+        a, b = V(way[-2]), V(way[-1])
+        d = (b - a).normalized()
+        end = V((x, y, low)) - d * .134                          # a nailed rosette where it enters the chest
+        lathe("iron_forged", [(PIPE - .001, -.026), (PIPE + .006, -.026), (PIPE + .010, -.010), (.098, -.003), (.098, .012), (PIPE - .001, .012)], end, towards(d), 32)
+        for a, b in zip(way[1:], way[2:]):
+            a, b = V(a), V(b)
+            if (b - a).length > .45:
+                sleeve(a.lerp(b, .5), b - a)
+    pipe_rest(-1.715, .22, low)
+    chest()
+    sweep("bronze", bent([(x, y, .40), (x, y, FLANGE.z), (x, FLANGE.y, FLANGE.z), FLANGE - V((.004, 0, 0))], .125, 9), PIPE, round_=5)
+    joint(FLANGE, (1, 0, 0), wide=.120, both=False, count=6)
     with placed(FLANGE, towards((1, 0, 0))):                    # their nuts, behind the flange of the ring
         for i in range(6):
             a = 2 * pi * (i + .5) / 6
             nut((.1015 * math.cos(a), .1015 * math.sin(a), .016), UP, .0125)
-    joint((rx, ry, 2.72), (0, 0, 1))
-    joint((rx, ry, 1.98), (0, 0, 1))
-    valve((rx, ry, 1.28))
-    for z in (1.66,):                                            # held by the frame's leg
-        with placed((rx, ry, z)):
-            leg = V((FRAMES[1] - rx + .023, -.345 - ry, 0))
-            tube("iron_forged", (0, 0, -.016), (0, 0, .016), PIPE + .006, PIPE - .001, 40, 0)
+    for z in (.92, 2.08, 3.06):                                  # beads where the lengths of copper sheet are lapped
+        lathe("bronze", [(PIPE - .001, -.014), (PIPE + .005, -.013), (PIPE + .009, -.006), (PIPE + .009, .006), (PIPE + .005, .013), (PIPE - .001, .014)], (x, y, z), sides=32)
+    valve((x, y, 1.28))
+    for z in (.62, 1.72):                                        # held by the leg of the crank's frame
+        with placed((x, y, z)):
+            leg = V((FRAMES[1] - x + .017, -.323 - y, 0))
+            tube("iron_forged", (0, 0, -.015), (0, 0, .015), PIPE + .006, PIPE - .001, 40, .0015)
             d = leg.normalized()
-            foot = V((leg.x, leg.y, 0))
-            sweep("iron_forged", [d * (PIPE + .003), foot - V((-.010, 0, 0))], rect(.010, .032), edge=.002)
-            box("iron_forged", (.010, .046, .070), (leg.x + .004, leg.y, 0), edge=.002)
+            sweep("iron_forged", [d * (PIPE + .003), leg + V((.012, 0, 0))], rect(.010, .030), edge=.002)
+            box("iron_forged", (.010, .044, .086), (leg.x + .005, leg.y, 0), edge=.002)
             for t in (-1, 1):
-                bolt((leg.x + .009, leg.y, t * .024), towards((1, 0, 0)), .013)
+                nail((leg.x + .010, leg.y, t * .030), towards((1, 0, 0)), .016)
             e = V((-d.y, d.x, 0))
             for t in (-1, 1):
-                box("iron_forged", (.022, .008, .032), e * t * (PIPE + .014), turned(0, 0, math.atan2(e.y, e.x)), edge=.0015)
+                box("iron_forged", (.024, .008, .030), e * t * (PIPE + .016), turned(0, 0, math.atan2(e.y, e.x)), edge=.0015)
+                nut(e * t * (PIPE + .018) - d * .004, towards(-d), .010)
 
 
-def saddle(place, high, turn):
-    """A small cast foot under a pipe that runs along x."""
-    with placed(place, turned(0, 0, turn)):
-        box("iron_cast", (.060, .19, .014), (0, 0, .007), edge=.004)
-        cup = [(-.030, .012), (.030, .012), (.030, high * .42), (.066, high - .046)] + \
-              [((PIPE - .001) * math.cos(a), high + (PIPE - .001) * math.sin(a)) for a in (-math.radians(38 + 104 * i / 14) for i in range(15))] + [(-.066, high - .046), (-.030, high * .42)]
-        plate("iron_cast", cup, .030, turn=YZ, edge=.003)
-        tube("iron_forged", (-.012, 0, high), (.012, 0, high), PIPE + .005, PIPE - .001, 40, 0)
-        for s in (-1, 1):
-            bolt((0, s * .072, .014), UP, .016)
+def pipe_rest(x, y, high):
+    """A small oak chock under the long pipe, with a forged strap over it."""
+    r = PIPE + .001
+    cup = [(-.105, 0), (.105, 0), (.105, .040), (.092, .052), (.088, high - .055)] + [(r * math.cos(a), high + r * math.sin(a)) for a in (-math.radians(48 + 84 * i / 12) for i in range(13))] + [(-.088, high - .055), (-.092, .052), (-.105, .040)]
+    plate("oak", cup, .070, (x, y, 0), X90, edge=.004)
+    tube("iron_forged", (x, y - .014, high), (x, y + .014, high), PIPE + .006, PIPE - .001, 40, .0015)
+    for s in (-1, 1):
+        box("iron_forged", (.006, .028, .100), (x + s * .083, y, high - .058), turned(0, -s * .07, 0), edge=.0015)
+        nail((x + s * .0905, y, high - .085), towards((s, 0, 0)), .013)
 
 
 def valve(place):
@@ -737,90 +866,114 @@ def valve(place):
         with moving("air_valve", (0, -.120, 0), swing="y", amount=70):
             a = math.radians(45)
             d = V((math.cos(a), 0, math.sin(a)))
-            rod("steel", (0, .02, 0), (0, -.037, 0), .010, 20)
+            rod("iron_forged", (0, .02, 0), (0, -.037, 0), .010, 20)
             with placed((0, -.0225, 0), X90):
                 plate("iron_forged", hull([(0, 0, .019), (.118 * d.x, .118 * d.z, .010)]), .008, edge=.002)
-            plate("steel", circle(.012, 6), .008, (0, -.0325, 0), X90, edge=.001)
+            plate("iron_forged", rect(.020, .020), .008, (0, -.0325, 0), X90, edge=.0015)
             lathe("iron_forged", [(0, .100), (.0095, .100), (.0085, .120), (.0065, .140), (.0065, .185), (.009, .192), (.014, .200), (.016, .211), (.014, .222), (.008, .229), (0, .231)], (0, -.0225, 0), towards(d), 24)
 
 
-# ------------------------------------------------------------------------------------------------ to the mould wheel
+# ------------------------------------------------------------------------------------------------ to the dial
 
-def step_bearing(x, y, z):
-    """Bronze footstep in a cast cup, for the lower end of an upright shaft."""
-    lathe("iron_cast", [(0, z), (.072, z), (.074, z + .003), (.074, z + .013), (.070, z + .017), (.046, z + .020), (.036, z + .034), (.034, z + .062), (.038, z + .067), (.038, z + .077), (.034, z + .081), (.026, z + .081)], (x, y, 0), sides=32)
-    lathe("bronze", [(.0165, z + .060), (.027, z + .060), (.027, z + .086), (.024, z + .090), (.0165, z + .090)], (x, y, 0), sides=32)
-    for i in range(4):
-        a = pi / 4 + pi * i / 2
-        bolt((x + .058 * math.cos(a), y + .058 * math.sin(a), z + .0175), UP, .013)
-
-
-def small_bearing(place, way):
-    """Cast ring with bronze bush and oil cup; way: the shaft's direction."""
+def small_bearing(place, way, bore=.0165, size=1.0, h=.017):
+    """Forged eye with a bronze bush; way: the shaft's direction."""
     with placed(place, towards(way)):
-        lathe("iron_cast", [(.0225, -.022), (.034, -.022), (.037, -.019), (.037, .019), (.034, .022), (.0225, .022), (.0225, -.022)], sides=24)
-        lathe("bronze", [(.0165, -.029), (.027, -.029), (.029, -.027), (.029, -.022), (.023, -.020), (.023, .020), (.029, .022), (.029, .027), (.027, .029), (.0165, .029), (.0165, -.029)], sides=32)
+        r = .036 * size
+        lathe("iron_forged", [(bore + .005, -h), (r - .003, -h), (r, -h + .003), (r, h - .003), (r - .003, h), (bore + .005, h), (bore + .005, -h)], sides=24)
+        lathe("bronze", [(bore, -h - .007), (bore + .009, -h - .007), (bore + .010, -h - .001), (bore + .0055, -h), (bore + .0055, h), (bore + .010, h + .001), (bore + .009, h + .007), (bore, h + .007), (bore, -h - .007)], sides=24)
 
 
-def lay_stand(y, foot):
-    """Slender stand with a pointed opening for the low shaft along y."""
-    with placed((UPRIGHT_X, y, 0), X90):
-        h = LAY - foot - .030
-        out = [(-.070, foot + .010), (-.052, foot + .030), (-.040, foot + .10 * h + .03), (-.026, LAY - .024), (.026, LAY - .024), (.040, foot + .10 * h + .03), (.052, foot + .030), (.070, foot + .010)]
-        hole = [(-.024, foot + .034), *pointed(.040, foot + .034 + h * .45, 8, 1.6), (.024, foot + .034)]
-        plate("iron_cast", out[::-1], .020, holes=[hole], edge=.003)
-        box("iron_cast", (.172, .014, .058), (0, foot + .007, 0), edge=.004)
+def footstep(place):
+    """A forged cup with a bronze pad for the lower end of an upright shaft; its rim is at `place`."""
+    with placed(place):
+        lathe("iron_forged", [(0, -.062), (.028, -.062), (.034, -.056), (.032, -.040), (.030, -.004), (.027, 0), (.021, 0)], sides=24)
+        lathe("bronze", [(.0165, -.020), (.0215, -.020), (.0215, .003), (.024, .005), (.023, .009), (.0165, .009)], sides=24)
+
+
+def arched_rest(place, way, foot):
+    """A small pointed arch of flat iron on a stone, with an eye on its tip for the low shaft."""
+    x, y, z = place
+    turn = turned(0, 0, math.atan2(way[1], way[0]) - pi / 2)      # its plane stands across the shaft
+    with placed((x, y, 0), turn):
+        stack("stone_cut", [(0, foot), (0, foot + .040), (.012, foot + .055)], .190, .090, edge=.005)
+        clear = .112
+        spring = z - .036 - .012 - .75 * clear * .866 - .02
+        arch_bar(clear, foot + .055, spring, .014, .026, (0, 0, 0), X90, .9, flare=.018, edge=.002)
         for s in (-1, 1):
-            bolt((s * .071, foot + .014, 0), towards((0, 1, 0)), .014)
-    small_bearing((UPRIGHT_X, y, LAY), (0, 1, 0))
-    grease_cup((UPRIGHT_X, y, LAY + .034), size=.6)
+            nail((s * .066, -.013, foot + .085), X90, .011)
+    small_bearing(place, way)
 
 
 def train():
-    x, y, m, r = UPRIGHT_X, UPRIGHT_Y, .0085, .016
-    with moving("train_down", (x, 0, SHAFT), spin="z", ratio=-1.0):
-        lathe("steel", [(0, SOLE + .062 - SHAFT), (r, SOLE + .062 - SHAFT), (r, -.052), (r - .002, -.050), (0, -.050)], sides=24)
-        bevel("bronze", 20, 20, m, (0, 0, 0), (0, 0, -1), (-1, 0, 0), gap=True)
-        bevel("steel", 16, 32, m, (0, 0, LAY - SHAFT), (0, 0, 1), (0, 1, 0))
-        collar(0, 0, .985 - SHAFT + .040, (0, 0, 1), r, .016, .010)
-    step_bearing(x, 0, SOLE)
-    # a turned column beside it with an arm that keeps it upright
-    cx, z = x + .135, .985
-    lathe("iron_cast", [(0, SOLE), (.066, SOLE), (.068, SOLE + .003), (.068, SOLE + .013), (.064, SOLE + .017), (.042, SOLE + .021), (.030, SOLE + .038), (.026, SOLE + .058), (.030, SOLE + .064), (.030, SOLE + .073), (.025, SOLE + .079),
-                        (.021, SOLE + .20), (.018, z - .060), (.023, z - .055), (.026, z - .047), (.023, z - .039), (.023, z + .036), (.026, z + .042), (.020, z + .058), (.007, z + .068), (.011, z + .078), (.007, z + .088), (0, z + .089)], (cx, 0, 0), sides=32)
-    for i in range(4):
-        a = pi / 4 + pi * i / 2
-        bolt((cx + .053 * math.cos(a), .053 * math.sin(a), SOLE + .0175), UP, .012)
-    small_bearing((x, 0, z), (0, 0, 1))
-    lathe("iron_cast", [(.020, z - .026), (.033, z - .026), (.035, z - .023), (.035, z + .023), (.033, z + .026), (.020, z + .026)], (cx, 0, 0), sides=32)
-    sweep("iron_cast", [(cx - .031, 0, z), (x + .033, 0, z)], rect(.018, .034), edge=.003)
-    bolt((cx, -.034, z), towards((0, -1, 0)), .012)
+    m, r = .0085, .016
+    fine = .0065
+    start, end = V((TAKE_X, 0, LAY)), V((DIAL.x, DIAL.y, LAY))
+    way, long = (end - start).normalized(), (end - start).length
+    # down beside the bearing
+    top = .30
+    with moving("train_down", (TAKE_X, 0, SHAFT), spin="z", ratio=1.0):
+        lathe("iron_forged", [(0, top + .042 - SHAFT), (r, top + .042 - SHAFT), (r, -.052), (r - .002, -.050), (0, -.050)], sides=16)
+        bevel("bronze", 20, 20, m, (0, 0, 0), (0, 0, -1), (1, 0, 0), gap=True)
+        bevel("iron_forged", 16, 32, m, (0, 0, LAY - SHAFT), (0, 0, -1), way)
+        collar(0, 0, 1.06 - SHAFT + .040, (0, 0, 1), r, .016, .010)
+    footstep((TAKE_X, 0, top + .062))
+    plate("iron_forged", rect(.092, .092), .008, (TAKE_X, 0, top + .004), edge=.002)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            nail((TAKE_X + s * .036, t * .036, top + .008), UP, .012)
+    small_bearing((TAKE_X, 0, 1.06), (0, 0, 1))
+    post = BEARINGS[1][0] + .052
+    sweep("iron_forged", [(TAKE_X - .033, 0, 1.06), (post + .006, 0, 1.06)], rect(.030, .024), edge=.003)
+    plate("iron_forged", [(-.024, -.075), (0, -.095), (.024, -.075), (.018, 0), (.024, .075), (0, .095), (-.024, .075), (-.018, 0)], .008, (post + .004, 0, 1.06), YZ, edge=.002)
+    for s in (-1, 1):
+        nail((post + .008, 0, 1.06 + s * .062), towards((1, 0, 0)), .017)
 
-    with moving("train_lay", (x, 0, LAY), spin="y", ratio=1 / 2):
-        lathe("steel", [(0, .050), (r - .002, .050), (r, .052), (r, y - .052), (r - .002, y - .050), (0, y - .050)], turn=towards((0, 1, 0)), sides=24)
-        bevel("bronze", 32, 16, m, (0, 0, 0), (0, 1, 0), (0, 0, 1), gap=True, hub=.032)
-        bevel("steel", 16, 24, m, (0, y, 0), (0, -1, 0), (0, 0, 1))
-        for q in (.215, 1.385):
+    # along, straight from one to the other, close over the sole
+    with moving("train_lay", start, turned(0, 0, math.atan2(way.y, way.x) - pi / 2), spin="y", ratio=1 / 2):
+        lathe("iron_forged", [(0, .050), (r - .002, .050), (r, .052), (r, long - .052), (r - .002, long - .050), (0, long - .050)], turn=towards((0, 1, 0)), sides=16)
+        bevel("bronze", 32, 16, m, (0, 0, 0), (0, 1, 0), (0, 0, -1), gap=True, hub=.032)
+        bevel("iron_forged", 16, 24, fine, (0, long, 0), (0, -1, 0), (0, 0, 1))
+        for q in (.258, 1.082):
             collar(0, q, 0, (0, 1, 0), r, .016, .010)
-    lay_stand(.170, SOLE)
-    lay_stand(.795, SOLE)
-    lay_stand(1.430, 0)
+    arched_rest(start + way * .300, way, SOLE)
+    arched_rest(start + way * 1.040, way, 0)
+
+    # up again beside a forged post
+    x, y = DIAL.x, DIAL.y
     with moving("train_up", (x, y, LAY), spin="z", ratio=1 / 3):
-        head = HANDOVER - LAY
-        lathe("steel", [(0, .062 - LAY), (r, .062 - LAY), (r, head - .040), (0, head - .040)], sides=24)
-        bevel("bronze", 24, 16, m, (0, 0, 0), (0, 0, 1), (0, -1, 0), gap=True)
-        lathe("iron_cast", [(r, head - .058), (.023, head - .058), (.025, head - .054), (.025, head - .022), (.030, head - .016), (.046, head - .0145), (.048, head - .0125), (.048, head - .0015), (.046, head - .0003), (0, head - .0003)], sides=32)
+        head = DIAL.z - LAY
+        lathe("iron_forged", [(0, -.078), (r, -.078), (r, head - .038), (r - .002, head - .036), (0, head - .036)], sides=16)
+        bevel("bronze", 24, 16, fine, (0, 0, 0), (0, 0, 1), -way, gap=True)
+        bevel("iron_forged", 16, 16, fine, (0, 0, head), (0, 0, -1), (1, 0, 0))
+        collar(0, 0, 1.12 - LAY + .040, (0, 0, 1), r, .016, .010)
+    foot_stone(POST_X, y, .16, .100, .15)
+    bar = V((POST_X, y, 0))
+    plate("iron_forged", [(-.050, .160), (-.046, .172), (-.026, .186), (-.022, .26), (-.022, 1.70), (-.030, 1.765), (.030, 1.765), (.022, 1.70), (.022, .26), (.026, .186), (.046, .172), (.050, .160)], .018, bar, YZ, edge=.003)
+    footstep((x, y, LAY - .058))
+    small_bearing((x, y, 1.12), (0, 0, 1))
+    small_bearing((x, y, 1.62), (0, 0, 1))
+    for z, near in ((LAY - .090, .028), (1.12, .033), (1.62, .033)):      # arms with a tenon through the post
+        sweep("iron_forged", [(x + near, y, z), (POST_X + .034, y, z)], rect(.020, .028), edge=.003)
+        band(.018, .044, .046, (POST_X, y, z), .006, nails=False)
+        wedge((POST_X + .025, y, z), (0, 0, -1), (0, 1, 0), .068, .014, .007)
+    # the cross shaft, from the wheel through the head of the post to the coupling
+    with moving("train_cross", DIAL, spin="x", ratio=1 / 3):
+        far, thick = HANDOVER - x, .018
+        lathe("iron_forged", [(0, .036), (thick - .002, .036), (thick, .038), (thick, far - .010), (0, far - .010)], turn=Y90, sides=20)
+        bevel("bronze", 16, 16, fine, (0, 0, 0), (1, 0, 0), (0, 0, -1), gap=True, bore=thick)
+        lathe("iron_forged", [(thick - .002, far - .017), (.043, far - .017), (.046, far - .014), (.046, far - .003), (.043, far - .0005), (0, far - .0005)], turn=Y90, sides=32)
         for k in range(4):
-            a = -(k * pi / 2 + .4)
-            nut((.037 * math.cos(a), .037 * math.sin(a), head - .0148), DOWN, .0095, "steel")
-        bolt((0, -.0245, head - .040), towards((0, -1, 0)), .008, "steel", washer=False)
-    step_bearing(x, y, 0)
+            a = pi / 2 * k + pi / 4
+            nail((far - .017, .0365 * math.cos(a), .0365 * math.sin(a)), towards((-1, 0, 0)), .010)
+    small_bearing((POST_X, y, DIAL.z), (1, 0, 0), .0185, 1.05, .015)
+    for s in (-1, 1):                                            # the post opens into two cheeks round the eye
+        sweep("iron_forged", [(POST_X, y + s * .022, 1.755), (POST_X, y + s * .036, 1.775), (POST_X, y + s * .038, 1.800)], rect(.018, .012), edge=.002)
 
 
 def make():
     main_shaft()
     for x, low in BEARINGS:
-        pedestal(x, low)
+        stand(x, low)
     up = math.sin(REST) * THROW
     bellows("north", up, REST / (2 * pi))
     bellows("south", -up, REST / (2 * pi) + .5)

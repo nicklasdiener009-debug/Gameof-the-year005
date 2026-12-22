@@ -1,65 +1,67 @@
-"""Raised walkway, 4 m along x and 1.2 m deep, top of the planks at z 0, its middle at 0, 0.
+"""Raised walkway, 4 m along x and 1.32 m deep, top of the planks at z 0, its middle at 0, 0.
 
-It hangs on the wall at its +y side: the brackets' feet lie on y 0.74, at x -1.92, -0.70, 0.70 and 1.92 where the wall
-has timbers. The gap of 0.14 m leaves room for the rain pipe.
+It hangs on the posts of the wall at its +y side: the brackets' feet lie on y WALL at x -1.92 and 1.92. The gap of
+0.18 m between planks and wall leaves room for the rain pipe.
 """
 from parts.shared import *
 
-WALL = .74
-JOIST, HIGH = (-.46, .46), .130
-UNDER = -.040
+HALF = .66                               # half the depth
+WALL = .84
+THICK = .045
+BEAMS, WIDE, HIGH = (-.50, .50), .14, .22
+ARM = (-THICK - HIGH - .130, -THICK - HIGH)      # arm of the bracket, under the beams
 
 
-def joist(y):
-    """Cast joist: two flanges, a web pierced by a row of pointed arches."""
-    top, low = UNDER, UNDER - HIGH
-    for z in (top - .005, low + .005):
-        box("iron_cast", (3.996, .060, .010), (0, y, z), edge=.002, grain=0)
-    holes, n = [], 20
-    each = 3.96 / n
-    for i in range(n):
-        x = -1.98 + each * (i + .5)
-        if min(abs(x - b) for b in (-1.92, -.70, .70, 1.92)) < .075:
-            continue
-        holes.append([(x + p, low + q) for p, q in arch_outline(.140, .024, .045, .62, 8)])
-    plate("iron_cast", [(-1.998, low + .009), (1.998, low + .009), (1.998, top - .009), (-1.998, top - .009)], .010, (0, y, 0), FRONT, holes=holes, edge=.0015)
+def support(x):
+    """Bracket: a piece on the wall post, an arm with a carved end, between them half a pointed arch. Pegged."""
+    low, high = ARM
+    drop, wide = .98, .115
+    foot = high - drop - .13
+    # Wall piece; its foot is carved to a hanging point.
+    line = [(WALL, high), (WALL - .085, high), (WALL - .085, foot + .10), (WALL - .078, foot + .085), (WALL - .078, foot + .070)]
+    line += [(WALL - .078 * math.cos(t), foot + .070 - .070 * math.sin(t)) for t in (pi / 2 * i / 6 for i in range(1, 7))]
+    plate("oak", flat(line), wide, (x, 0, 0), SIDE, edge=.005, rounds=1, grain=1)
+    # Arm: hollow and round at its end, as the carpenter ends a beam.
+    e, h = -HALF + .010, high - low
+    end = [(e, high), (e, high - h * .34)]
+    end += [(e + .050 * math.sin(t), high - h * .34 - h * .28 * (1 - math.cos(t))) for t in (pi / 2 * i / 5 for i in range(1, 6))]
+    end += [(e + .062 + .070 * (1 - math.cos(t)), high - h * .62 - h * .38 * math.sin(t)) for t in (pi / 2 * i / 6 for i in range(7))]
+    plate("oak", flat(end + [(WALL - .086, low), (WALL - .086, high)]), wide, (x, 0, 0), SIDE, edge=.005, rounds=1, grain=0)
+    # Brace.
+    run, rise, band = 1.06, drop - (high - low) - .02, .095
+    outer = quarter(run, rise, 14)[0]
+    inner = outward(outer, -band)
+    top = max(i for i, p in enumerate(inner) if p[1] < 0)
+    ring = [(p, z) for p, z in outer] + [(outer[-1][0], 0)] + [(inner[top][0], 0)] + inner[top::-1]
+    ring = [(max(0, p), min(0, z)) for p, z in ring]
+    start = WALL - .086
+    plate("oak", flat([(start - p, low - .001 + z) for p, z in ring]), .080, (x, 0, 0), SIDE, edge=.005, rounds=1, grain=1)
+    for s in (-1, 1):
+        for y, z, out in ((WALL - .045, high - .045, wide), (WALL - .045, high - .095, wide), (start - .040, low - rise + .080, .080), (start - run + .115, low - .028, .080)):
+            peg((x + s * out / 2, y, z), (s, 0, 0), .012, .006)
+    # Forged strap over the wall piece: it goes through to the post and is wedged there.
+    for z in (high - .28, foot + .22):
+        box("iron_forged", (wide + .036, .008, .036), (x, WALL - .089, z), edge=.002, rounds=1)
+        for s in (-1, 1):
+            box("iron_forged", (.008, .089, .036), (x + s * (wide / 2 + .0045), WALL - .0445, z), edge=.002, rounds=1)
+            lathe("iron_forged", [(.0, 0), (.011, 0), (.009, .007), (0, .010)], (x + s * .030, WALL - .093, z), towards((0, -1, 0)), sides=6)
 
 
 def make():
-    n = 24
+    n = 20
     each = 4 / n
     for i in range(n):
         x = -2 + each * (i + .5)
-        box("oak", (each - .004, 1.2 + dice().uniform(-.002, .002), .040 - dice().uniform(0, .001)), (x, 0, -.0202), edge=.005, grain=1)
-        for y in JOIST:
+        box("oak", (each - .006, 2 * HALF + dice().uniform(-.006, .002), THICK - dice().uniform(0, .0015)), (x, 0, -THICK / 2 - .0005), turned(0, dice().uniform(-.0015, .0015)), edge=.005, rounds=1, grain=1)
+        for y in BEAMS:
             for s in (-1, 1):
-                rivet((x + s * .045, y + s * .016, -.0004), radius=.0085)
-    # Edge irons keep the ends of the planks in line.
-    for s in (-1, 1):
-        box("iron_forged", (3.996, .006, .048), (0, s * .6045, -.022), edge=.0015, grain=0)
-        for i in range(12):
-            lathe("iron_forged", [(.008, 0), (.007, .003), (.003, .0045), (0, .0045)], (-2 + 4 * (i + .5) / 12, s * .6075, -.020), towards((0, s, 0)), sides=14)
-    for y in JOIST:
-        joist(y)
-    low = UNDER - HIGH
-    for x in (-1.31, 0, 1.31):           # cross ties between the joists
-        rod("iron_forged", (x, JOIST[0], low + .062), (x, JOIST[1], low + .062), .009, 14)
-        for y, s in ((JOIST[0], -1), (JOIST[1], 1)):
-            for t in (-1, 1):
-                nut((x, y + t * .005, low + .062), towards((0, t, 0)), size=.018)
-    for x in (-1.92, -.70, .70, 1.92):
-        # Bracket of three pieces: pierced plate, wall plate, top flange.
-        reach, drop = WALL - .010 + .52, .56
-        bracket("iron_cast", reach, drop, .030, .016, (x, WALL - .010, low - .010), turned(0, 0, pi) @ SIDE, bar=.026, edge=.003)
-        inner = quarter(reach - .030, drop - .026, 18)[0]
-        sweep("iron_cast", [(x, WALL - .010 - p - .030, low - .036 + q) for p, q in inner], rect(.008, .048), edge=.002)
-        box("iron_cast", (.060, reach + .01, .010), (x, WALL - (reach + .01) / 2, low - .005), edge=.002, grain=1)
-        plate("iron_cast", [(-.045, low - drop + .02), (0, low - drop - .025), (.045, low - drop + .02), (.045, low + .10), (-.045, low + .10)], .014, (x, WALL - .007, 0), FRONT, edge=.003)
-        for s in (-1, 1):
-            for z in (low + .065, low - .20, low - drop + .055):
-                bolt((x + s * .029, WALL - .014, z), towards((0, -1, 0)), size=.018)
-        for y in JOIST:
-            for t in (-1, 1):
-                bolt((x + t * .019, y + t * .019, low + .010), size=.014)
-        ball = [(.020, 0), (.022, .004), (.014, .010), (.009, .016), (.016, .026), (.017, .034), (.010, .044), (0, .048)]
-        lathe("iron_cast", ball, (x, -.52 + .020, low - .010), towards((0, 0, -1)), sides=20, edge=.001)
+                nail((x + s * .055, y + s * .018, -.0012), (0, 0, 1), .014)
+    for y in BEAMS:
+        z = -THICK - HIGH / 2 - .001
+        timber("oak", (-1.999, y, z), (1.999, y, z), WIDE, HIGH, .016, .24)
+    for s in (-1, 1):                    # edge strip
+        box("iron_forged", (3.998, .006, .040), (0, s * (HALF + .0035), -.0240), edge=.0015, rounds=1, grain=0)
+        for i in range(10):
+            nail((-2 + .4 * (i + .5) + .1 * (i % 2 - .5), s * (HALF + .0065), -.024), (0, s, 0), .013)
+    for x in (-1.92, 1.92):
+        support(x)

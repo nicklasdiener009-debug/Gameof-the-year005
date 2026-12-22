@@ -108,27 +108,97 @@ def bracket(surface, reach, drop, band, thick, place, turn, bar=None, edge=.002)
 
 def peg(place, direction, radius=.012, out=.006):
     """Head of an oak peg that locks a joint: slightly proud, eight-sided as split with a knife."""
-    lathe("oak_dark", [(radius, -.02), (radius, out * .5), (radius * .7, out), (0, out)], place, towards(direction, dice().random()), sides=8, edge=.001)
+    kit._repeat(("peg", radius, out), lambda: lathe("oak_dark", [(radius, -.002), (radius, out * .5), (radius * .7, out), (0, out)], sides=8),
+                at(place, towards(direction, dice().random())))
 
 
-def bevel_wheel(surface, teeth, radius, face, place, turn, hub=.4):
-    """One wheel of a mitre pair. Its big end lies at z 0, the point of its cone at z = radius."""
-    m = 2 * radius / teeth
-    flank = ((-.80, -1.0), (-.52, -.3), (-.36, .45), (-.2, .9), (.2, .9), (.36, .45), (.52, -.3), (.80, -1.0))
-    ring = [((radius + q * m) * math.cos(a), (radius + q * m) * math.sin(a)) for i in range(teeth) for f, q in flank for a in (2 * pi * i / teeth + pi / teeth * f,)]
-    k, n = 1 - face / radius, len(ring)
-    points = [(x, y, 0) for x, y in ring] + [(x * k, y * k, face) for x, y in ring] + [(0, 0, 0), (0, 0, face)]
-    faces = [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)] + [((i + 1) % n, i, 2 * n) for i in range(n)] + [(i + n, (i + 1) % n + n, 2 * n + 1) for i in range(n)]
-    finish(raw(points, faces), surface, at(place, turn), 0)
-    lathe(surface, [(0, -radius * .45), (radius * hub * .9, -radius * .45), (radius * hub, -radius * .38), (radius * hub, -radius * .2), (radius * .86, -radius * .1), (radius * .90, 0), (0, 0)], place, turn, sides=24, edge=.001)
+def timber(surface, a, b, wide, high, chamfer=.012, stop=.12, edge=.0025, times=1.0, turn=None, **more):
+    """Sawn timber or forged bar from a to b whose long edges are chamfered, the chamfers stopping short of both ends.
+    `wide` lies across, `high` upright (for an upright one: along y)."""
+    a, b = V(a), V(b)
+    long, w, h = (b - a).length, wide / 2, high / 2
+
+    def ring(z, c):
+        return [(x, y, z) for x, y in ((c - w, -h), (w - c, -h), (w, c - h), (w, h - c), (w - c, h), (c - w, h), (-w, h - c), (-w, c - h))]
+    e, run = edge, chamfer * 1.6
+    rows = [(0, e), (stop, e), (stop + run, chamfer), (long - stop - run, chamfer), (long - stop, e), (long, e)] if chamfer > e else [(0, e), (long, e)]
+    points = [p for z, c in rows for p in ring(z, c)]
+    n = len(rows)
+    faces = [tuple(range(7, -1, -1)), tuple(range(8 * n - 8, 8 * n))]
+    faces += [(i * 8 + q, i * 8 + (q + 1) % 8, i * 8 + 8 + (q + 1) % 8, i * 8 + 8 + q) for i in range(n - 1) for q in range(8)]
+    way = (b - a).normalized()
+    if turn is None:
+        up = V((0, 1, 0)) if abs(way.z) > .9 else V((0, 0, 1))
+        side = up.cross(way).normalized()
+        turn = Matrix((side, way.cross(side), way)).transposed().to_4x4()
+    thing = finish(raw(points, faces), surface, at(a, turn), 0, grain=2, **more)
+    return finer(thing, times) if times != 1 else thing
 
 
-def turned_post(surface, high, radius, place=(0, 0, 0), turn=None, sides=20, foot=2.4, middle=True):
-    """Turned iron post: moulded foot, ring in the middle, neck and collar at the top."""
-    r, h = radius, high
-    line = [(0, 0), (r * foot, 0), (r * foot, r * .5), (r * foot * .86, r * .75), (r * 1.5, r * 1.1), (r * 1.35, r * 1.6), (r * 1.6, r * 2.0), (r * 1.6, r * 2.4), (r * 1.05, r * 2.8), (r, r * 3.6)]
-    if middle:
-        line += [(r, h * .5 - r * 2.2), (r * 1.25, h * .5 - r * 1.9), (r * 1.25, h * .5 - r * 1.5), (r * 1.05, h * .5 - r * 1.3), (r * 1.6, h * .5 - r * .6), (r * 1.75, h * .5),
-                 (r * 1.6, h * .5 + r * .6), (r * 1.05, h * .5 + r * 1.3), (r * 1.25, h * .5 + r * 1.5), (r * 1.25, h * .5 + r * 1.9), (r, h * .5 + r * 2.2)]
-    line += [(r * .9, h - r * 3), (r * 1.4, h - r * 2.6), (r * 1.4, h - r * 2.1), (r, h - r * 1.7), (r * 1.5, h - r * .5), (r * 1.5, h), (0, h)]
-    lathe(surface, line, place, turn, sides=sides)
+def nail(place, direction, size=.012, surface="iron_forged"):
+    """Square forged nail with a rose head of four facets."""
+    h = size / 2
+    kit._repeat(("nail", size, surface), lambda: finish(raw([(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0), (-h, -h, h * .3), (h, -h, h * .3), (h, h, h * .3), (-h, h, h * .3), (0, 0, h * .8)],
+                                                            [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 8), (5, 6, 8), (6, 7, 8), (7, 4, 8)]), surface, None, 0),
+                at(place, towards(direction, dice().uniform(-.25, .25))))
+
+
+def drawn(surface, path, section, scale, twist=None, **more):
+    """A sweep whose section shrinks along the path as a smith draws it out: scale(0..1) gives its size, twist(0..1)
+    how far it is turned about the path."""
+    thing = sweep(surface, path, section, **more)
+    n, last = len(section), len(path) - 1
+    for i, p in enumerate(path):
+        for q in range(n):
+            v = thing.data.vertices[i * n + q]
+            off = (v.co - V(p)) * scale(i / last)
+            if twist:
+                way = V(path[min(i + 1, last)]) - V(path[max(i - 1, 0)])
+                off = Matrix.Rotation(twist(i / last), 3, way.normalized()) @ off
+            v.co = V(p) + off
+    return thing
+
+
+def scroll(start, out, up, radius, turns=1.2, steps=16, shrink=.35):
+    """Points of a scroll that leaves `start` along `out` and rolls towards `up` (both of length 1)."""
+    start, out, up = V(start), V(out), V(up)
+    points, middle = [], start + up * radius
+    for i in range(steps + 1):
+        t = turns * 2 * pi * i / steps
+        r = radius * (1 - (1 - shrink) * i / steps)
+        points.append(middle + (out * math.sin(t) - up * math.cos(t)) * r)
+    return points
+
+
+def cramp(x, y, z, turn=None, big=1.0):
+    """Iron cramp across a joint, set in lead: two dovetails, its middle on the joint."""
+    turn = turn or Matrix()
+    shape = [(-.080 * big, -.024), (0, -.010), (.080 * big, -.024), (.080 * big, .024), (0, .010), (-.080 * big, .024)]
+    plate("iron_forged", shape, .010, (x, y, z - .0038), turn, edge=.0015, rounds=1)
+
+
+def mitred(surface, profile, a, b, left=True, right=True, place=(0, 0, 0), turn=None, edge=.004, **more):
+    """A moulded length along x from a to b. profile: [(out, z)], out to -y. At a mitred end every point goes as far
+    as it stands out, so that the next side of a square closes the corner."""
+    points = [(a - (o if left else 0), -o, z) for o, z in profile] + [(b + (o if right else 0), -o, z) for o, z in profile]
+    n = len(profile)
+    mesh = raw(points, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(q, q + n, (q + 1) % n + n, (q + 1) % n) for q in range(n)])
+    shape = bmesh.new()
+    shape.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(shape, faces=shape.faces)
+    shape.to_mesh(mesh)
+    shape.free()
+    return finish(mesh, surface, at(place, turn), edge, rounds=1, grain=0, **more)
+
+
+def shoe(x, y, wide, deep, z, high=.15, thick=.007, faces=(0, 1, 2, 3)):
+    """Forged shoe round the foot of a post: on every side a plate that ends in a point, nailed."""
+    for i in faces:
+        w, off = (wide, deep / 2) if i % 2 == 0 else (deep, wide / 2)
+        way = ((0, -1), (1, 0), (0, 1), (-1, 0))[i]
+        h = w / 2 + (thick if i % 2 == 0 and len(faces) == 4 else -.001)
+        shape = [(-h, 0), (h, 0), (h, high * .55), (h * .42, high * .64), (0, high * 1.3), (-h * .42, high * .64), (-h, high * .55)]
+        plate("iron_forged", shape, thick, (x + way[0] * (off + thick / 2), y + way[1] * (off + thick / 2), z), FRONT if i % 2 == 0 else SIDE, edge=.0015, rounds=1)
+        for p, q in ((-h * .62, high * .3), (h * .62, high * .3), (0, high * .95)):
+            spot = (x + way[0] * (off + thick) + (p if i % 2 == 0 else 0), y + way[1] * (off + thick) + (p if i % 2 else 0), z + q)
+            nail(spot, (*way, 0), .015)

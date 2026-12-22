@@ -1,220 +1,219 @@
 """Wall of a building: 4 m wide along x, 4 m high, its middle plane at y 0, the outside looks to -y.
 
-Stone plinth, oak frame with pegged joints, brick below and round the window, lime above, one pointed window of
-dressed stone with lead lights and iron bars. Timbers for things to hang on: x -1.92, -0.70, 0.70, 1.92, and the
-rail at z 1.40 to 1.54.
+Two oak posts and a head beam carry it; carved stone and brick only fill the frame. make() has one large pointed
+window with stone tracery and lead lights, make(window=False) two blind arches. Inside it is limed between the timbers.
+Things hang on the posts: x -1.92 and 1.92, their outside at y -0.12.
 """
 from parts.shared import *
 
-D = .16                                  # timber through the wall
-POST, STUD = 1.92, .70
-SILL, RAIL, TOP = (.45, .61), (1.40, 1.54), (3.84, 4.0)
-WIDE, LOW, SPRING, BAND = .74, 1.84, 2.74, .115     # window
+POST, WIDE, DEEP = 1.92, .16, .24        # posts: place, width, depth
+IN = POST - WIDE / 2                     # the filling reaches from -IN to IN
+FOOT, SILL = .60, .70                    # stone foot, top of its sloping course
+COURSE, HEAD = 3.50, 3.72                # moulded course, head beam above it
+FACE = -.075                             # outside of the bricks
+FIELDS = {True: ((0, 1.50, 1.90),), False: ((-.92, 1.04, 2.26), (.92, 1.04, 2.26))}      # middle, clear width, springing
+BANDS = .205                             # width of the two stone orders
 
 
-def timber(a, b, wide, deep=D, **more):
-    """Post or beam in the plane of the wall."""
-    a, b = V((a[0], 0, a[1])), V((b[0], 0, b[1]))
-    turn = Matrix() if abs(a.x - b.x) < 1e-6 else Y90
-    size = (wide, deep, (b - a).length)
-    return box("oak", size, (a + b) / 2, turn, edge=.005, grain=2, **more)
-
-
-def pegs(x, z, across, out=D / 2):
-    """Two pegs through a joint, at both faces of the wall."""
+def joint(x, z, across):
+    """Two pegs through a joint, seen on both faces."""
     for s in (-1, 1):
         for d in (-1, 1):
-            peg((x + (d * .036 if across else 0), s * out, z + (0 if across else d * .036)), (0, s, 0))
+            peg((x + d * .034 if across else x + d * .022, s * DEEP / 2, z + (d * .022 if across else d * .045)), (0, s, 0), .013, .007)
 
 
-def bricks(x0, x1, z0, z1, hole=None):
-    """Brick panel in lime. hole: closed outline (x, z) that is kept free; bricks at it are cut to fit."""
-    panel = box("lime", (x1 - x0, .088, z1 - z0), ((x0 + x1) / 2, 0, (z0 + z1) / 2), edge=0)
-    rows = round((z1 - z0) / .073)
-    row, joint = (z1 - z0) / rows, .009
-    n = max(1, round((x1 - x0) / .225))
-    each = (x1 - x0) / n
-    if hole:
-        cut(panel, plate("lime", hole, .5, turn=FRONT, edge=0))
-    tool = hole and plate("lime", hole, .5, turn=FRONT, edge=0)
-    line = hole and hole + hole[:1]
-    for r in range(rows):
-        x = x0 - (each / 2 if r % 2 else 0)
-        while x < x1 - 1e-6:
-            a, b = max(x, x0) + joint / 2, min(x + each, x1) - joint / 2
-            x += each
-            c, d = z0 + r * row + joint / 2, z0 + (r + 1) * row - joint / 2
-            if hole:
-                shape = [(a, c), (b, c), (b, d), (a, d)]
-                share = clipped(shape, hole)
-                share = area(share) / area(shape) if share else 0
-                if share > .86:
-                    continue
-            thing = box("brick_fire", (b - a, .108 + dice().uniform(-.002, .002), d - c), ((a + b) / 2, 0, (c + d) / 2), edge=.005, rounds=1, grain=0)
-            if hole and share > 0:
-                away = thing.modifiers.new("cut", "BOOLEAN")
-                away.operation, away.solver, away.object = "DIFFERENCE", "EXACT", tool
-                thing.modifiers.move(1, 0)
-    if hole:
-        parts[:] = [(t, k) for t, k in parts if t is not tool]
-
-
-def bay(a, b):
-    """Side field between two uprights: brick below, a pointed arch of two curved braces above."""
-    bricks(a, b, SILL[1], RAIL[0])
-    middle, wide = (a + b) / 2, b - a
-    mid = 2.72
-    timber((a, mid), (b, mid), .10, .14)
-    for x, s in ((a, 1), (b, -1)):
-        pegs(x - s * .03, mid, False)
-    for z0, z1 in ((RAIL[1], mid - .05), (mid + .05, TOP[0])):
-        box("lime", (wide - .001, .104, z1 - z0 - .001), (middle, 0, (z0 + z1) / 2), edge=.002)
-    # Braces: they rise along the uprights and meet under the top plate.
-    band, z0 = .095, mid + .052
-    outer, r, top = quarter(wide / 2, TOP[0] - .002 - z0, 18)
-    inner = [(band + (r - band) * (1 - math.cos(t)), (r - band) * math.sin(t)) for t in (top * i / 18 for i in range(24))]
-    inner = [p for p in inner if p[0] < wide / 2 - .0015]
-    f = r - band
-    y = math.sqrt(max(0, f * f - (f + band - wide / 2 + .0015) ** 2))
-    inner.append((wide / 2 - .0015, y))
+def frame():
     for s in (-1, 1):
-        ring = [(x, y_ + (outer[-1][1] - outer[0][1])) for x, y_ in outer]
-        ring[-1] = (wide / 2 - .0015, ring[-1][1])
-        shape = flat(inner + ring[::-1])
-        shape = [((x if s > 0 else wide - x) + a, y_ + z0) for x, y_ in shape]
-        plate("oak", shape, .132, turn=FRONT, edge=.004, grain=1)
-        for d in (-1, 1):
-            peg((a + .045 if s > 0 else b - .045, d * .066, z0 + .10), (0, d, 0), .010)
-            peg((middle - s * .085, d * .066, TOP[0] - .125), (0, d, 0), .010)
+        x = s * POST
+        box("stone_cut", (WIDE - .003, .34, .13), (x, 0, .065), edge=.008, rounds=1)
+        timber("oak", (x, 0, .131), (x, 0, HEAD), WIDE, DEEP, .020, .30)
+        shoe(x, 0, WIDE, DEEP, .132, .15, faces=(0, 2))
+        joint(x, HEAD - .075, False)
+        joint(x, HEAD + .10, True)
+    timber("oak", (-2, 0, (HEAD + 4) / 2), (2, 0, (HEAD + 4) / 2), DEEP, 4 - HEAD, .024, .26)
 
 
-def window():
-    outer = flat([(-WIDE / 2 - BAND, LOW - .10), (WIDE / 2 + BAND, LOW - .10)] + outward(pointed(WIDE, SPRING, 16), BAND)[::-1])
-    bricks(-STUD + .07, STUD - .07, RAIL[1], TOP[0], [(x * 1.006, z) for x, z in outer])
-    deep = .20
-    pointed_stones("stone_cut", WIDE, SPRING, BAND, deep, stones=6, edge=.006)
-    rows, g = 4, .004
-    for i in range(rows):
-        a, b = LOW + (SPRING - LOW) * i / rows, LOW + (SPRING - LOW) * (i + 1) / rows
+def foot():
+    for c, half in enumerate((.170, .158)):
+        n, shift = 5, (-.11, .11)[c]
+        cuts = [-IN + 2 * IN * i / n + (shift if 0 < i < n else 0) for i in range(n + 1)]
+        for a, b in zip(cuts, cuts[1:]):
+            box("stone_cut", (b - a - .004, 2 * half, .296), ((a + b) / 2, 0, .15 + .3 * c), edge=.008, rounds=1, grain=0)
+    for low, high, deep in ((.004, SILL - .02, .22), (COURSE + .01, HEAD - .01, .20)):      # mortar core: no light through the joints
+        box("lime", (2 * IN - .02, deep, high - low), (0, 0, (low + high) / 2), edge=0)
+    slope = [(-.195, FOOT), (.13, FOOT), (.13, SILL), (-.125, SILL), (-.195, FOOT + .040)]
+    course = [(-.13, COURSE), (.125, COURSE), (.125, HEAD - .002), (-.185, HEAD - .002), (-.185, HEAD - .075), (-.172, HEAD - .088)]
+    course += [(-.172 + .040 * math.sin(t), HEAD - .088 - .062 * (1 - math.cos(t))) for t in (pi / 2 * i / 5 for i in range(1, 6))] + [(-.140, COURSE + .062), (-.140, COURSE + .028)]
+    for i in range(4):
+        x = -IN + 2 * IN * (i + .5) / 4
+        for line in (slope, course):
+            plate("stone_cut", line, IN / 2 - .004, (x, 0, 0), SIDE, edge=.004, rounds=1, grain=2)
+
+
+def reach(z, wide, spring, more):
+    """Half the width of a pointed opening at height z, `more` further out; 0 above it."""
+    if z < spring:
+        return wide / 2 + more
+    left = (wide + more) ** 2 - (z - spring) ** 2
+    return max(0, math.sqrt(left) - wide / 2) if left > 0 else 0
+
+
+def brickwork(x0, x1, z0, z1, face, thick, spans):
+    """Bricks, a long and a short one in turn. spans(z) gives the stretches that are free of stone at that height."""
+    rows = round((z1 - z0) / .0755)
+    row = (z1 - z0) / rows
+    long, short = .238, .120
+    for c in range(rows):
+        z, k = z0 + (c + .5) * row, 0
+        free = spans(z)
+        x = x0 - (.0595 if c % 2 else 0) - (0 if c % 2 else .0)
+        while x < x1:
+            a, b = max(x, x0), min(x + (long if (k + c) % 2 == 0 else short), x1)
+            x += long if (k + c) % 2 == 0 else short
+            k += 1
+            for p, q in free:
+                u, v = max(a, p), min(b, q)
+                if v - u > .030:
+                    out = dice().uniform(-.0025, .0025)
+                    box("brick_fire", (v - u - .009, thick, row - .009), ((u + v) / 2, face + thick / 2 + out, z), turned(0, 0, dice().uniform(-.004, .004)), edge=.005, rounds=1, grain=0)
+
+
+def orders(x, wide, spring):
+    """Pointed arch in two stepped rings of single stones, with a roll at the inner edge and a hood that sheds rain."""
+    n = 8 if wide > 1.2 else 6
+    with placed((x, 0, 0)):
+        pointed_stones("stone_cut", wide, spring, .100, .160, (0, 0, 0), stones=n, joint=.003, edge=.008)
+        pointed_stones("stone_cut", wide + .206, spring, .102, .230, (0, -.015, 0), sharp=(wide + .103) / (wide + .206), stones=n, joint=.003, edge=.010)
+        roll = pointed(wide, spring, 16)
+        sweep("stone_cut", [(p, -.086, z) for p, z in outward(roll, .006)], .018, round_=1)
+        hood = [(-.030, -.024), (.030, -.024), (.030, .004), (.006, .026), (-.030, .026)]
+        curve = outward(roll, BANDS + .014)
+        for s in (-1, 1):                # two halves that meet in the point
+            half = [(p, z) for p, z in curve[:len(roll) // 2 + 1]]
+            half[-1] = (-.001, half[-1][1])
+            sweep("stone_cut", [(-s * p, -.150, z) for p, z in half], [(q * (1 if s < 0 else -1), r) for q, r in hood], edge=.005, rounds=1)
+            # Its stop: a small bud.
+            lathe("stone_cut", [(0, -.052), (.012, -.046), (.026, -.026), (.030, -.006), (.024, .008), (.034, .012), (.034, .020), (0, .020)], (s * (wide / 2 + BANDS + .014), -.150, spring - .018), sides=12)
+
+
+def jamb(x, s, spring):
+    """Stones beside an opening and the slim shaft in front of them, with foot and capital."""
+    n = 5
+    each = (spring - SILL) / n
+    for i in range(n):
+        w = .200 if i % 2 else .285
+        box("stone_cut", (w, .230, each - .004), (x + s * w / 2, -.005, SILL + each * (i + .5)), edge=.007, rounds=1)
+    h = spring - SILL
+    line = [(0, 0), (.070, 0), (.070, .045), (.060, .055), (.066, .070), (.066, .082), (.050, .098), (.052, .108), (.043, .118), (.043, h - .172), (.052, h - .168), (.052, h - .154), (.043, h - .150),
+            (.046, h - .115), (.056, h - .078), (.072, h - .052), (.078, h - .044), (.078, h - .002), (0, h - .002)]
+    lathe("stone_cut", line, (x + s * .074, -.118, SILL), sides=18)
+
+
+def tracery(x, wide, spring):
+    """Two lights and a rose of twelve petals, cut from slabs of stone; lead lights behind them."""
+    low, high = SILL + .075, tip(wide, spring)
+    sill = [(-.150, SILL + .001), (.10, SILL + .001), (.10, low + .010), (-.02, low + .010), (-.150, SILL + .030)]
+    plate("stone_cut", sill, wide - .004, (x, 0, 0), SIDE, edge=.005, rounds=1, grain=2)
+    post = .058                          # stone between the two lights and beside them
+    light = wide / 2 - post * 1.5
+    start, up, big = spring - .125, spring + .745, .345
+    arch = pointed(light, start, 12)
+    holes, lights = [], []
+    for s in (-1, 1):
+        q = s * (post + light) / 2
+        shape = flat([(q + p, z) for p, z in [(-light / 2, low + .045)] + arch + [(light / 2, low + .045)]])
+        holes.append(shape)
+        lights.append(shape[::-1])
+    petals = []
+    r0, r1, w = .118, big - .026, .098
+    bud = pointed(w, 0, 6)
+    top = tip(w, 0)
+    for i in range(12):
+        t = pi / 2 + i * pi / 6
+        shape = [(r0, -w * .20)] + [(r1 - top + z, p) for p, z in bud] + [(r0, w * .20)]
+        petals.append([(p * math.cos(t) - q * math.sin(t), up + p * math.sin(t) + q * math.cos(t)) for p, q in shape])
+    outline = flat([(-wide / 2 - .02, low)] + outward(pointed(wide, spring, 18), .02) + [(wide / 2 + .02, low)])
+    with placed((x, 0, 0)):
+        plate("stone_cut", outline, .096, (0, .018, 0), FRONT, holes=holes + petals, edge=.010, rounds=2)
+        for s in (-1, 1):                # rolls round the lights, a shaft on the mullion, a ring round the rose
+            q = s * (post + light) / 2
+            line = [(-light / 2 - .013, low + .02)] + outward(arch, .013) + [(light / 2 + .013, low + .02)]
+            sweep("stone_cut", [(q + p, -.032, z) for p, z in line], .010, round_=0)
+        lathe("stone_cut", [(0, 0), (.030, 0), (.030, .030), (.024, .040), (.018, .050), (.018, start - low - .055), (.026, start - low - .050), (.020, start - low - .040), (.030, start - low), (.030, start - low + .012), (0, start - low + .012)], (0, -.036, low + .004), sides=14)
+        lathe("stone_cut", [(big - .012, 0), (big - .012, .006), (big - .002, .015), (big + .010, .015), (big + .018, .006), (big + .018, 0)], (0, -.028, up), towards((0, -1, 0)), sides=48)
+        lathe("stone_cut", [(.098, 0), (.098, .008), (.088, .016), (0, .016)], (0, -.028, up), towards((0, -1, 0)), sides=32)
+        gear("bronze", 16, .0088, .012, (0, -.050, up), FRONT, spokes=6, bore=.012, hub=.024, rim=.012)
+        y = .040
+        for shape in lights:
+            lead(shape, light, low + .045, y)
+        for shape in petals:             # one pane to a petal
+            m = V((sum(p for p, _ in shape) / len(shape), sum(z for _, z in shape) / len(shape)))
+            pane([(p + (p - m.x) * .06, z + (z - m.y) * .06) for p, z in shape][::-1], y, .015)
+        # Saddle bars carry the lead; they are let into the stone.
         for s in (-1, 1):
-            box("stone_cut", (BAND, deep, b - a - g), (s * (WIDE + BAND) / 2, 0, (a + b) / 2), edge=.006)
-    # Mortar core, so that no light comes through the joints.
-    core = flat([(-WIDE / 2 - BAND + .006, LOW - .02)] + outward(pointed(WIDE, SPRING, 16), BAND - .006) + [(WIDE / 2 + BAND - .006, LOW - .02)])
-    near = [(-WIDE / 2 - .006, LOW - .02)] + outward(pointed(WIDE, SPRING, 16), .006) + [(WIDE / 2 + .006, LOW - .02)]
-    plate("lime", core + near[::-1], .12, turn=FRONT, edge=0)
-    # Sill with a slope and a drip, cut from one stone.
-    line = [(-.100, LOW - .10), (.100, LOW - .10), (.100, LOW - .002), (.03, LOW - .002), (-.150, LOW - .030), (-.150, LOW - .060), (-.138, LOW - .066), (-.128, LOW - .060), (-.100, LOW - .078)]
-    plate("stone_cut", line, WIDE + 2 * BAND, (0, 0, 0), SIDE, edge=.004, grain=2)
-    # Hood mould that throws the rain off, on two small stops.
-    back = deep / 2
-    curve = outward(pointed(WIDE, SPRING, 20), BAND - .018)
-    sweep("stone_cut", [(x, -back - .010, z) for x, z in [(-WIDE / 2 - BAND + .018, SPRING - .06)] + curve + [(WIDE / 2 + BAND - .018, SPRING - .06)]], rect(.034, .028), edge=.006)
-    for s in (-1, 1):
-        lathe("stone_cut", [(0, 0), (.026, 0), (.028, .012), (.018, .026), (0, .034)], (s * (WIDE / 2 + BAND - .018), -back, SPRING - .075), towards((0, -1, 0)), sides=20, edge=.002)
-    # Iron frame in the middle of the stone, with a mullion that splits into two small arches.
-    W = WIDE - .004
-    b = .022
-    hole = [(-W / 2 + b, LOW + b), (W / 2 - b, LOW + b)] + outward(pointed(W, SPRING, 18), -b)[::-1]
-    plate("iron_forged", arch_outline(W, LOW, SPRING, steps=18), .030, turn=FRONT, holes=[flat(hole)], edge=.002)
-    half = W / 2
-    small = pointed(half, SPRING, 12)
-    for s in (-1, 1):
-        sweep("iron_forged", [(x + s * half / 2, 0, z) for x, z in small], rect(.014, .026), edge=.0015)
-    sweep("iron_forged", [(x, 0, z) for x, z in ((0, LOW), (0, SPRING))], rect(.014, .026), edge=.0015)
-    ring_z, ring_r = SPRING + .559 * W, .238 * W        # touches the big arch and both small ones
-    sweep("iron_forged", [(ring_r * math.cos(t), 0, ring_z + ring_r * math.sin(t)) for t in (2 * pi * i / 32 for i in range(32))], rect(.012, .026), closed=True, edge=.0015)
-    # Lead lights.
-    dx, dz = W / 8, W / 8 * 1.45
-    full = arch_outline(W - .036, LOW + .018, SPRING, steps=16)
-    panes = []
-    for i in range(-5, 6):
-        for k in range(0, 24):
+            q = s * (post + light) / 2
+            for z in (low + .045 + .29, low + .045 + .60, start + .06):
+                box("iron_forged", (light + .02, .010, .018), (q, y - .014, z), edge=.002, rounds=1)
+
+
+def pane(shape, y, tilt=.022):
+    """A pane, never quite in line with its neighbours. The kit has no glass yet: polished steel and brass stand for it."""
+    mx, mz = sum(p[0] for p in shape) / len(shape), sum(p[1] for p in shape) / len(shape)
+    name = "brass" if dice().random() < .80 else "steel"
+    plate(name, [(p - mx, z - mz) for p, z in shape], .003, (mx, y, mz), FRONT @ turned(dice().uniform(-tilt, tilt), dice().uniform(-tilt, tilt)), edge=0)
+
+
+def lead(full, wide, low, y):
+    """Lozenges set in lead, cut to the light's outline (turning left)."""
+    middle = sum(p[0] for p in full[:1] + full[-1:]) / 2
+    dx = wide / 6
+    dz = dx * 1.5
+    top = max(z for _, z in full)
+    for i in range(-3, 4):
+        for k in range(int((top - low) / dz) + 2):
             if (i + k) % 2:
                 continue
-            x, z = i * dx, LOW + k * dz
-            whole = [(x - dx, z), (x, z - dz), (x + dx, z), (x, z + dz)]
-            for shape in halves(whole):
-                shape = clipped(shape, full)
-                if shape and area(shape) > 2e-4:
-                    panes.append(shape)
-    for shape in panes:
-        mx, mz = sum(p[0] for p in shape) / len(shape), sum(p[1] for p in shape) / len(shape)
-        plate("steel", [(x - mx, z - mz) for x, z in shape], .003, (mx, 0, mz), FRONT @ turned(dice().uniform(-.022, .022), dice().uniform(-.022, .022)), edge=0)
+            px, pz = middle + i * dx, low + k * dz
+            shape = clipped([(px - dx, pz), (px, pz - dz), (px + dx, pz), (px, pz + dz)], full)
+            if shape and area(shape) > 1.5e-4:
+                pane(shape, y)
+    came = [(-.0045, -.004), (-.002, -.0058), (.002, -.0058), (.0045, -.004), (.0045, .004), (-.0045, .004)]
     for d in (-1, 1):
-        for k in range(-16, 28):
-            # Lines x = d * (z - z0) * dx / dz, cut to the frame.
-            z0 = LOW + 2 * k * dz * .5
-            if k % 2:
-                continue
-            a, b = V((-W, z0 - d * W * dz / dx)), V((W, z0 + d * W * dz / dx))
-            inside = [t / 400 for t in range(401) if within(a.lerp(b, t / 400), full)]
-            if len(inside) > 4:
+        for k in range(-8, 24, 2):
+            z0 = low + k * dz
+            a, b = V((middle - wide, z0 - d * wide * dz / dx)), V((middle + wide, z0 + d * wide * dz / dx))
+            inside = [t / 300 for t in range(301) if within(a.lerp(b, t / 300), full)]
+            if len(inside) > 5:
                 a, b = a.lerp(b, inside[0]), a.lerp(b, inside[-1])
-                sweep("iron_cast", [(a.x, 0, a.y), (b.x, 0, b.y)], [(-.0045, -.004), (-.002, -.0058), (.002, -.0058), (.0045, -.004), (.0045, .004), (.002, .0058), (-.002, .0058), (-.0045, .004)])
-    # Bars outside the glass: uprights with spear heads through three flats that are let into the stone.
-    y = -.052
-    flats = [LOW + .10, LOW + .10 + .37, LOW + .10 + .74]
-    for z in flats:
-        box("iron_forged", (WIDE + .010, .012, .030), (0, y, z), edge=.002)
-    for i in range(5):
-        x = (i - 2) * WIDE / 5.0
-        head = SPRING + (.40, .30, .02)[abs(i - 2)] - (.02 if i == 2 else 0)
-        rod("iron_forged", (x, y, LOW - .012), (x, y, head), .0075, 12)
-        lathe("iron_forged", [(.0075, 0), (.012, .004), (.012, .010), (.008, .015), (.009, .022), (.014, .040), (.010, .062), (0, .095)], (x, y, head - .002), sides=12)
-        for z in flats:
-            lathe("iron_forged", [(.0075, -.019), (.0125, -.0165), (.0125, -.015), (.0125, .015), (.0125, .0165), (.0075, .019)], (x, y, z), sides=14)
-        lathe("iron_forged", [(.014, 0), (.013, .006), (.0075, .010)], (x, y, LOW - .016), sides=14)
-
-
-def halves(shape):
-    """Panes at the mullion are cut by it."""
-    if min(x for x, _ in shape) < -1e-6 and max(x for x, _ in shape) > 1e-6:
-        big = 9
-        return [clipped(shape, [(-big, -big), (0, -big), (0, big), (-big, big)]), clipped(shape, [(0, -big), (big, -big), (big, big), (0, big)])]
-    return [shape]
+                sweep("iron_cast", [(a.x, y, a.y), (b.x, y, b.y)], came)
 
 
 def within(p, shape):
     return all((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0 for a, b in zip(shape, shape[1:] + shape[:1]))
 
 
-def make():
-    n = 4
-    for c, (z0, z1, half) in enumerate(((0, .205, .110), (.205, .385, .100))):
-        count = n + c
-        for i in range(count):
-            a, b = -2 + 4 * i / count, -2 + 4 * (i + 1) / count
-            box("stone_cut", (b - a - .004, 2 * half, z1 - z0 - .004), ((a + b) / 2, 0, (z0 + z1) / 2), edge=.007, grain=0)
-    cap = [(-.112, .387), (.112, .387), (.112, .418), (.084, .449), (-.084, .449), (-.112, .418)]
-    for i in range(n):
-        plate("stone_cut", cap, 1 - .004, (-1.5 + i, 0, 0), SIDE, edge=.005, grain=2)
-    timber((-2, sum(SILL) / 2), (2, sum(SILL) / 2), SILL[1] - SILL[0])
-    timber((-2, sum(TOP) / 2), (2, sum(TOP) / 2), TOP[1] - TOP[0])
-    g = .001
-    for x, wide in ((-POST, .16), (-STUD, .14), (STUD, .14), (POST, .16)):
-        timber((x, SILL[1] + g), (x, TOP[0] - g), wide)
-        for z in (SILL[1] - .055, TOP[0] + .055):
-            pegs(x, z, True)
-    r = sum(RAIL) / 2
-    for a, b in ((-POST + .08, -STUD - .07), (-STUD + .07, STUD - .07), (STUD + .07, POST - .08)):
-        timber((a + g, r), (b - g, r), RAIL[1] - RAIL[0])
-        for x in (a - .035, b + .035):
-            pegs(x, r, False)
-    bay(-POST + .08, -STUD - .07)
-    bay(STUD + .07, POST - .08)
-    bricks(-STUD + .07, STUD - .07, SILL[1], RAIL[0])
-    window()
-    # Iron straps tie the corner posts to sill and top plate.
-    for s in (-1, 1):
-        for y in (-1, 1):
-            for low, high in ((SILL[0] + .03, .735), (3.62, TOP[1] - .03)):
-                strap(s * (POST + .02), y, low, high)
+def make(window=True):
+    fields = FIELDS[window]
+    frame()
+    foot()
 
-
-def strap(x, y, low, high):
-    """Flat iron with pointed ends on the face of a joint."""
-    w = .020
-    shape = [(-w, low + .03), (0, low), (w, low + .03), (w, high - .03), (0, high), (-w, high - .03)]
-    plate("iron_forged", shape, .006, (x, y * (D / 2 + .003), 0), FRONT, edge=.0015)
-    for z in (low + .05, high - .05, (low + high) / 2 + (.02 if low < 1 else -.02)):
-        bolt((x, y * (D / 2 + .006), z), towards((0, y, 0)), size=.016)
+    def spans(z):
+        cuts = sorted((x - reach(z, w, s, .13), x + reach(z, w, s, .13)) for x, w, s in fields if reach(z, w, s, .13) > 0)
+        ends = [-IN] + [q for c in cuts for q in c] + [IN]
+        return list(zip(ends[::2], ends[1::2]))
+    brickwork(-IN, IN, SILL, COURSE, FACE, .090, spans)
+    holes = [flat([(x - w / 2 - .06, SILL + .01)] + [(x + p, z) for p, z in outward(pointed(w, s, 16), .06)] + [(x + w / 2 + .06, SILL + .01)]) for x, w, s in fields]
+    slab = [(-IN, SILL), (IN, SILL), (IN, COURSE), (-IN, COURSE)]
+    plate("lime", slab, .080, (0, FACE + .009 + .040, 0), FRONT, holes=holes, edge=0)       # mortar, a little behind the bricks
+    plate("lime", slab, .080, (0, .061, 0), FRONT, holes=holes if window else (), edge=0)       # plaster inside
+    for x, w, s in fields:
+        for side_ in (-1, 1):
+            jamb(x + side_ * w / 2, side_, s)
+        orders(x, w, s)
+        if window:
+            tracery(x, w, s)
+        else:
+            top = tip(w, s)
+            brickwork(x - w / 2 - .02, x + w / 2 + .02, SILL, top + .03, -.010, .060, lambda z: [(x - reach(z, w, s, .03), x + reach(z, w, s, .03))])
+            back = flat([(x - w / 2 - .055, SILL)] + [(x + p, z) for p, z in outward(pointed(w, s, 16), .055)] + [(x + w / 2 + .055, SILL)])
+            plate("lime", back, .030, (0, .014, 0), FRONT, edge=0)
