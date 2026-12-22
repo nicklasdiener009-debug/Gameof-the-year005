@@ -11,7 +11,7 @@
 use ff_api::{Box3, Ground, SiteId, Solids, TeamId};
 use ff_base::Pos;
 use ff_content::{Content, MachineKind};
-use ff_terrain::{Blocks, Land, Map, Pack, PackDeposit, Place, Site, CELL_MM, TILE_CELLS};
+use ff_terrain::{Land, Map, Pack, PackDeposit, Place, Site, CELL_MM, TILE_CELLS};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 use std::path::Path;
@@ -337,7 +337,6 @@ fn the_abbey_is_playable() {
 /// Where a body can stand in and on the buildings of a map, on points half a metre apart.
 struct Climbs<'a> {
     map: &'a Map,
-    blocks: &'a Blocks,
 }
 
 /// A point on the grid and the height that a body stands at, in millimetres.
@@ -356,7 +355,7 @@ impl Climbs<'_> {
             high: Pos::new(x + HALF_BODY_MM, y + TALL_MM, z + HALF_BODY_MM),
         };
         let mut free = true;
-        (self.map, self.blocks).solids(&body, &mut |_| free = false);
+        self.map.solids(&body, &mut |_| free = false);
         free
     }
 
@@ -376,7 +375,7 @@ impl Climbs<'_> {
         };
         let land = self.map.height(x, z);
         let mut floor = land;
-        (self.map, self.blocks).solids(&below, &mut |b| {
+        self.map.solids(&below, &mut |b| {
             if b.high.y <= highest {
                 floor = floor.max(b.high.y);
             }
@@ -411,10 +410,9 @@ impl Climbs<'_> {
 #[test]
 #[ignore = "needs the map that world/build_abbey.py makes; see above"]
 fn the_abbeys_buildings_are_playable() {
-    let file = std::path::PathBuf::from(std::env::var("FF_ABBEY").expect("FF_ABBEY names the map pack"));
-    let blocks = Blocks::read(&std::fs::read(file.with_extension("ffblocks")).unwrap()).unwrap();
+    let file = std::env::var("FF_ABBEY").expect("FF_ABBEY names the map pack");
     let map = Map::from_pack(&content(), &std::fs::read(file).unwrap()).unwrap();
-    let climbs = Climbs { map: &map, blocks: &blocks };
+    let (climbs, blocks) = (Climbs { map: &map }, map.blocks());
     let on_grid = |p: &Place| {
         let (c, r) = (p.x / GRID_MM, p.z / GRID_MM);
         (c, r, map.height(c * GRID_MM, r * GRID_MM))
@@ -441,7 +439,7 @@ fn the_abbeys_buildings_are_playable() {
         (-3..=3)
             .any(|a| (-3..=3).any(|b| walked.range((c + a, r + b, y - 600)..=(c + a, r + b, y + 600)).next().is_some()))
     };
-    for spot in blocks.spots.iter().filter(|s| !near(s.pos.x, s.pos.y, s.pos.z)) {
+    for spot in blocks.spots.iter().filter(|s| s.kind != "lamp" && !near(s.pos.x, s.pos.y, s.pos.z)) {
         faults.push(format!("no way to the {} in {} at {:?}", spot.kind, spot.place, spot.pos));
     }
     for place in map.places().iter().filter(|p| p.kind.starts_with("stairs") || p.kind.contains("ex")) {

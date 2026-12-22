@@ -61,6 +61,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TObjectPtr<UMaterialInterface> PlainWater;
 
+	/// What plain boxes are built of. They have no picture coordinates; the picture lies along the world.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> Stone;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> Timber;
+
 	/// By the name of the sort in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFLandLook> Things;

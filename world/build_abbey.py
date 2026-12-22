@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the land of the first extraction map, the Sunken Abbey.
 
-    python3 world/build_abbey.py OUT.ffmap      a few seconds; writes OUT.ffblocks too, its buildings
+    python3 world/build_abbey.py OUT.ffmap      a few seconds; OUT.ffblocks is its buildings alone
 
 The plan is docs/plan/world-art/map/expedition.json; this gives it ground, water, paths and
 trees, in the same map pack as the big world. The valley is closed all round by cliffs. Nobody
@@ -193,9 +193,10 @@ def build(plan):
     places += [("stairs", *mm(p)) for p in plan["stairs"]] + [("stairs_down", *mm(p, ASIDE)) for p in plan["stairs"]]
     places += [(p["name"].lower().replace("'", "").replace(" ", "_"), *mm(p)) for p in plan["buildings"]]
     places += [(p["name"].lower().replace(" ", "_"), *mm(p, ASIDE)) for p in plan["crypt"]]
+    # Whoever looks at the map without a round begins on the green before the church's north door.
     head = {
         "regions": ["greatwood"], "resources": [], "site_kinds": ["expedition"],
-        "sites": [("sunken_abbey", 0, 1, 0, 0, RIM)], "starts": [0], "deposits": [], "places": places,
+        "sites": [("sunken_abbey", 0, 1, 0, 0, RIM), ("green", 0, 1, 45_000, 100_000, 10)], "starts": [1], "deposits": [], "places": places,
         "roads": [[(round(a * 1000), round(b * 1000)) for a, b in line[::5]] for line in lines],
     }
     coarse = water[::4, ::4]
@@ -208,13 +209,13 @@ def main():
     a.add_argument("out", type=pathlib.Path)
     plan = json.load(open(land.ROOT / "docs/plan/world-art/map/expedition.json"))
     head, heights, *rest = build(plan)
-    data = pack.write(head, heights, *rest)
     out = a.parse_args().out
-    out.write_bytes(data)
     at = lambda x, z: float(heights[round((z + SIZE / 2) / CELL), round((x + SIZE / 2) / CELL)]) / 100
     blocks, boxes, spots = abbey_blocks.build(plan, at, CRYPT_FLOOR, ASIDE)
+    data = pack.write(head, heights, *rest) + blocks
+    out.write_bytes(data)
     out.with_suffix(".ffblocks").write_bytes(blocks)
-    print(json.dumps({"bytes": len(data), "sha256": pack.sha256(data), "blocks": len(boxes), "spots": len(spots), "blocks_sha256": pack.sha256(blocks)}))
+    print(json.dumps({"bytes": len(data), "sha256": pack.sha256(data), "blocks": len(boxes), "spots": len(spots)}))
 
 
 if __name__ == "__main__":

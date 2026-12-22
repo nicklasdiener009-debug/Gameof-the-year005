@@ -39,6 +39,10 @@ class Place:
         for x, z in at:
             self.spot("guard", x, z, y)
 
+    def lamps(self, *at, y=2.6):
+        for x, z in at:
+            self.spot("lamp", x, z, y)
+
     def cover(self, *at, long=2.0, deep=.8, high=COVER, kind="cover"):
         """Something to crouch behind; a negative `long` turns it."""
         for one in at:
@@ -217,6 +221,7 @@ def bell_tower(p):
 def halls(p, high, rooms, gates):
     """One long roof over a middle way with rooms to both sides."""
     w, d = p.w - 3, p.d - 3
+    p.lamps((-w / 2, 0), (w / 2, 0))
     p.room(-w, -d, w, d, high, gates, .8)
     p.box("roof", -w - .4, -d - .4, w + .4, d + .4, high, high + .5)
     for side in (-1, 1):
@@ -355,6 +360,10 @@ def crypt(halls_):
         high = 6.5 if p is hall else 4.5
         p.box("roof", -p.w - 2, -p.d - 2, p.w + 2, p.d + 2, high, 9)
     _, tunnel, west, east = halls_
+    hall.lamps(*((x, z) for x in (-45, -15, 15, 45) for z in (-20, 20)), y=3.4)
+    tunnel.lamps(*((0, z) for z in range(-90, 61, 30)))
+    for vault in (west, east):
+        vault.lamps((-45, 0), (-15, 0), (15, 0), (45, 0))
     for x in range(-50, 51, 10):
         for z in range(-25, 26, 10):
             if abs(x) > 5 or abs(z) > 10:
