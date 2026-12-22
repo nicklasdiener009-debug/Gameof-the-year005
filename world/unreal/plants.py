@@ -4,7 +4,7 @@ and our own reeds, heather and dye plants.
 
     python3 world/unreal/plants.py <folder>      after scans.py; writes <shape>.glb
 
-One piece of turf stands for thirty tufts, so a meadow is a few thousand copies instead of a hundred
+One piece of turf stands for more than twenty tufts, so a meadow is a few thousand copies instead of a hundred
 thousand. Written x north, y up, z east, in metres. Our own plants have one material, Herb: red
 at a corner picks a colour of HERBS, green how light it is.
 """
@@ -22,11 +22,11 @@ DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER = range(8)
 
 # Which tufts, how many, over what radius, and how much smaller they get at the rim.
 TURF = {
-    "turf_1": ("grass_medium_01", {"mid_b": 9, "mid_a": 5, "small_a": 8, "large_b": 4}, .62),
-    "turf_2": ("grass_medium_01", {"mid_b": 12, "small_a": 8, "large_a": 3, "tall_c": 3}, .66),
-    "turf_3": ("grass_medium_01", {"mid_a": 6, "mid_c": 7, "small_b": 8, "tall_a": 4, "tall_b": 4}, .60),
-    "turf_high_1": ("grass_medium_02", {"d": 6, "e": 9, "c": 6}, .52),
-    "turf_high_2": ("grass_medium_02", {"e": 12, "d": 4, "b": 5}, .60),
+    "turf_1": ("grass_medium_01", {"mid_b": 9, "small_a": 7, "small_b": 6, "tall_c": 5}, .62),
+    "turf_2": ("grass_medium_01", {"mid_b": 11, "small_a": 6, "small_b": 5, "tall_a": 5}, .66),
+    "turf_3": ("grass_medium_01", {"mid_b": 6, "mid_c": 4, "small_b": 9, "tall_a": 4, "tall_b": 5}, .60),
+    "turf_high_1": ("grass_medium_02", {"d": 3, "e": 7, "c": 7, "a": 4}, .52),
+    "turf_high_2": ("grass_medium_02", {"e": 9, "c": 6, "a": 6}, .60),
 }
 
 
