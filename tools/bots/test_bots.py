@@ -2,13 +2,13 @@ import asyncio
 import json
 
 import pytest
-from brain import StageBot
+from brain import YARD_CM, StageBot
 from client import LocalClient, play
 from leavers import crowd, run, small_world, sweeps
 from net import NetServer
 from netsim import Relay, load_profile
 from record import Recorder, content_hash, record, replay, state_hash
-from standin import ASSUMED, TICKS, World
+from standin import ASSUMED, TICKS, World, distance
 from team import team_game
 from udp import play_one, serve
 
@@ -134,6 +134,17 @@ def test_a_team_builds_together_and_drops_out(data):
     world, finished, crashes = team_game(data, 3, hours=2.5, crash_hours=0.2)
     assert not finished and set(crashes) == {"bot0", "bot1", "bot2"}
     assert "moving_goods" in world.done
+
+
+def test_a_team_moves_its_lines_into_a_goods_yard_and_rides(data):
+    world, _, crashes = team_game(data, 2, hours=5.5, crash_hours=1, habits=["yard", "horse", "kit"], spread=1.5)
+    assert crashes and "into_the_saddle" in world.done
+    assert all("speed" in p for p in world.players.values())
+    chests = [t for t in world.things.values() if t["kind"] == "chest"]
+    fed = {t["ends"][1][0]: t["ends"][0][0] for t in world.things.values() if "travel" in t}
+    moved = [c for c in chests if world.things.get(fed.get(c["id"]), {}).get("kind") == "chest"]
+    assert len(moved) >= 5                                              # chest to chest: a line that was moved
+    assert all(distance(a["pos"], b["pos"]) < YARD_CM * 1.5 for a in moved for b in moved)
 
 
 @pytest.mark.slow

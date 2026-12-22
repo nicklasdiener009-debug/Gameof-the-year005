@@ -171,7 +171,7 @@ class World:
     def do_move(self, p, to, **_):
         need(len(to) == 2 and all(type(v) is int and abs(v) < 10 ** 7 for v in to), "bad place")
         self.stop(p)
-        ticks = int(distance(p["pos"], to) / ASSUMED["walk_cm_per_tick"]) + 1
+        ticks = int(distance(p["pos"], to) / p.get("speed", ASSUMED["walk_cm_per_tick"])) + 1
         p["walk"] = (list(p["pos"]), self.tick, list(to), self.tick + ticks)
         return {"arrives": self.tick + ticks}
 
@@ -206,6 +206,10 @@ class World:
         group = "machines" if kind in self.data["machines"] else "transports"
         spec = self.data[group].get(kind)
         need(spec and f"{group}/{kind}" in self.open, "not unlocked")
+        if spec["kind"] == "mount":                  # always at hand, and it carries nothing yet
+            self.pay(p, amounts(spec["build_cost"]))
+            p["speed"] = spec["speed_cm_per_s"] // TICKS
+            return {"rides": kind}
         return self.place_machine(p, spec, pos) if group == "machines" else self.place_line(p, spec, path)
 
     def place_machine(self, p, spec, pos):
@@ -530,7 +534,7 @@ class World:
     def view(self, name):
         """All a player of the owning team may know. Real clients get this from the mirror."""
         p = self.players[name]
-        return {"tick": self.tick, "me": {"pos": self.where(p), "bag": dict(p["bag"]), "busy": p["busy"], "last": p["last"]},
+        return {"tick": self.tick, "me": {"pos": self.where(p), "bag": dict(p["bag"]), "busy": p["busy"], "last": p["last"], "rides": "speed" in p},
                 "things": self.things, "places": self.places, "open": self.open, "done": self.done,
                 "delivered": self.delivered, "stages_done": self.stages_done}
 
