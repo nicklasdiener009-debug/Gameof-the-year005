@@ -30,4 +30,4 @@
 - How dogs and the clockwork guard move and fight.
 - The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
 - Fights: feints don't pay, and always striking from one side isn't punished. An honest slow connection still loses often (28 to 38% against a fast one). The cure is matching by connection, which belongs to the lobby and the choice of world.
-- Fights of several people and carried-over wounds are guesses in the raid model.
+- Fights of several people: the doorway in the measurements is a rule for the computer fighters, not a real wall. Measure it again once walls stop blades and bodies in the fight code. The entrances the game offers have to be narrow enough for it.
