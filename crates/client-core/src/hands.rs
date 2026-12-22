@@ -75,10 +75,10 @@ impl Client {
             Some(Choice::Block(BuildKind::Machine { id })) => content.machine(*id).is_some(),
             Some(Choice::Block(BuildKind::Structure { id })) => content.structure(*id).is_some(),
             Some(Choice::Block(BuildKind::Junction { id })) => {
-                use TransportKind::{Gearbox, Merger, PipeCross, Sorter, Splitter};
+                use TransportKind::{Gearbox, Merger, PipeCross, Post, Sorter, Splitter};
                 content
                     .transport(*id)
-                    .is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross))
+                    .is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross))
             }
             Some(Choice::Block(BuildKind::Vehicle { id })) => ff_animals::is_mount(content, *id),
             Some(Choice::Line(id)) => {

@@ -1,0 +1,257 @@
+{
+ "name": "King's Road",
+ "size_m": [
+  2000,
+  2000
+ ],
+ "axes": "x east, y north, metres from the south-west corner",
+ "features": {
+  "kings_road": "winds from the west edge (y 900) to the east edge (y 1100)",
+  "river": "crosses north to south at about x 800, bridged by the toll bridge",
+  "land": "farms, vineyards on southern slopes, beech woods north, open fields"
+ },
+ "places": [
+  {
+   "id": 1,
+   "name": "Toll Bridge",
+   "x": 800,
+   "y": 930,
+   "r": 100,
+   "size": "large",
+   "what": "the wagons halt here"
+  },
+  {
+   "id": 2,
+   "name": "Inn Yard",
+   "x": 1400,
+   "y": 1040,
+   "r": 100,
+   "size": "large",
+   "what": "second halt; stables, cellars"
+  },
+  {
+   "id": 3,
+   "name": "Customs House",
+   "x": 1600,
+   "y": 1350,
+   "r": 100,
+   "size": "large",
+   "what": "strongroom behind two keys"
+  },
+  {
+   "id": 4,
+   "name": "Vineyard Terraces",
+   "x": 1400,
+   "y": 420,
+   "r": 170,
+   "size": "large",
+   "what": "rows for cover, a wine cellar"
+  },
+  {
+   "id": 5,
+   "name": "Hill Abbey Chapel",
+   "x": 600,
+   "y": 1500,
+   "r": 80,
+   "size": "medium",
+   "what": "bell and crypt"
+  },
+  {
+   "id": 6,
+   "name": "Old Watchtower",
+   "x": 300,
+   "y": 1300,
+   "r": 70,
+   "size": "medium",
+   "what": "sees the whole road"
+  },
+  {
+   "id": 7,
+   "name": "The Long Farm",
+   "x": 350,
+   "y": 450,
+   "r": 140,
+   "size": "large",
+   "what": "barns, animals loose, bread on the table"
+  },
+  {
+   "id": 8,
+   "name": "Mill Weir",
+   "x": 850,
+   "y": 450,
+   "r": 90,
+   "size": "medium",
+   "what": "wheel and sluice; drop the sluice to flood the lower fields"
+  },
+  {
+   "id": 9,
+   "name": "Gallows Bend",
+   "x": 1000,
+   "y": 1150,
+   "r": 60,
+   "size": "small",
+   "what": "the road's best ambush"
+  },
+  {
+   "id": 10,
+   "name": "Fair Field",
+   "x": 1100,
+   "y": 700,
+   "r": 140,
+   "size": "large",
+   "what": "an abandoned fair: a clockwork carousel still turning"
+  },
+  {
+   "id": 11,
+   "name": "Stone Quarry",
+   "x": 1650,
+   "y": 700,
+   "r": 120,
+   "size": "medium",
+   "what": "cranes and a counterweight lift"
+  },
+  {
+   "id": 12,
+   "name": "Beech Hollow",
+   "x": 1200,
+   "y": 1650,
+   "r": 130,
+   "size": "medium",
+   "what": "robbers' camp in the trees"
+  },
+  {
+   "id": 13,
+   "name": "Fallen Milestone Giant",
+   "x": 480,
+   "y": 900,
+   "r": 60,
+   "size": "small",
+   "what": "a marker taller than a house, across the road"
+  },
+  {
+   "id": 14,
+   "name": "Charity Well",
+   "x": 1850,
+   "y": 1200,
+   "r": 40,
+   "size": "small",
+   "what": "a lantern that answers"
+  },
+  {
+   "id": 15,
+   "name": "Clockmaker's Waystation",
+   "x": 250,
+   "y": 900,
+   "r": 60,
+   "size": "medium",
+   "what": "wind the signal to stop the wagons"
+  },
+  {
+   "id": 16,
+   "name": "Burnt Hamlet",
+   "x": 1750,
+   "y": 1650,
+   "r": 100,
+   "size": "medium",
+   "what": "chimneys and ash"
+  },
+  {
+   "id": 17,
+   "name": "Orchard Press",
+   "x": 900,
+   "y": 1800,
+   "r": 90,
+   "size": "small",
+   "what": "cider and hiding lofts"
+  },
+  {
+   "id": 18,
+   "name": "Ferry House",
+   "x": 790,
+   "y": 160,
+   "r": 60,
+   "size": "small",
+   "what": "boat rope"
+  },
+  {
+   "id": 19,
+   "name": "Hunter's Blinds",
+   "x": 1700,
+   "y": 250,
+   "r": 70,
+   "size": "small",
+   "what": "long views"
+  },
+  {
+   "id": 20,
+   "name": "Cloth Barges",
+   "x": 800,
+   "y": 1250,
+   "r": 70,
+   "size": "small",
+   "what": "goods moored on the river"
+  }
+ ],
+ "exits": [
+  {
+   "name": "Post road east",
+   "x": 1990,
+   "y": 1100
+  },
+  {
+   "name": "West gate",
+   "x": 10,
+   "y": 900
+  },
+  {
+   "name": "Ferry",
+   "x": 760,
+   "y": 10
+  },
+  {
+   "name": "Shepherd's gate",
+   "x": 500,
+   "y": 1990
+  },
+  {
+   "name": "Quarry lift",
+   "x": 1990,
+   "y": 700
+  },
+  {
+   "name": "Vineyard stairs",
+   "x": 1450,
+   "y": 10
+  },
+  {
+   "name": "Smuggler's gap",
+   "x": 1990,
+   "y": 200
+  },
+  {
+   "name": "Beech path",
+   "x": 1300,
+   "y": 1990
+  },
+  {
+   "name": "Old ford",
+   "x": 800,
+   "y": 1990
+  },
+  {
+   "name": "Barley lane",
+   "x": 10,
+   "y": 250
+  },
+  {
+   "name": "Hill track",
+   "x": 10,
+   "y": 1600
+  },
+  {
+   "name": "Charcoal way",
+   "x": 1990,
+   "y": 1850
+  }
+ ]
+}
