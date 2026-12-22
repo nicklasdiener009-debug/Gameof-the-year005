@@ -1,0 +1,55 @@
+# What one picture may cost (draft, 2026-12-22)
+
+Goal: 60 pictures a second on a MacBook Air M5 with 16 GB, at 1920 x 1080 drawn at 65% and scaled up, so 16.6 ms a picture, also when the computer is warm. Owner: rendering and performance.
+
+**This is a draft.** "Measured" comes from one run of `make.py costs` in the forge yard, on a nearly empty battery, with a whole picture drifting between 43 and 62 ms; only differences above about 10 ms can be trusted. The limits are set by hand so that they add up. Both are replaced after the next run on a charged Mac.
+
+## Time on the graphics chip
+
+The graphics chip decides: the game itself needed 2.5 ms and works at the same time.
+
+| Part | Measured in the yard | Limit | Owner |
+|---|---|---|---|
+| Shadows of the sun and lamps | about 25 ms the old way, 6 ms with virtual shadows | 3.5 ms | rendering |
+| Sky | 10 to 12 ms with Unreal's clouds | 0.5 ms with our own | look |
+| Smoothing of edges and scaling up | 8 to 11 ms more than the older kind | 2.0 ms | rendering |
+| Bounced light and reflections | no difference that can be trusted | 3.0 ms | look, rendering |
+| Machines, belts and goods | not known alone | 2.5 ms | models, rendering |
+| Buildings and structures | not known alone | 1.0 ms | look, models |
+| Land, grass, trees | not known in the yard; the brook as a whole 81 to 98 ms | 2.0 ms | terrain |
+| Water, fire, smoke, haze | too small to trust | 0.6 ms | terrain, look |
+| People and animals | nothing there yet | 0.3 ms | combat, animals |
+| Menus | nothing measured | 0.2 ms | UI |
+| Kept free for a warm computer and bad moments | | 1.0 ms | |
+| **Together** | **43 to 62 ms** | **16.6 ms** | |
+
+What that says so far: with virtual shadows, our own sky and the older smoothing about 20 ms should be left of the 58 (58 less 18, 11 and 9, if the savings add up). A run that did nearly the same took 25 and 29 ms. On an earlier, cooler moment dearer settings took 26 to 31 ms instead of 43 to 62. So 60 in the yard looks within reach on a charged Mac, is not shown yet, and is far away at the brook.
+
+## Triangles
+
+Per thing, for the levels 0 to 3. A level counts from the distance behind it.
+
+| Thing | near | middle | far | farthest |
+|---|---|---|---|---|
+| Belt, per metre | 2,000 | 300 from 12 m | 60 from 25 m | 12 from 80 m |
+| Trestle under a belt | 800 | 150 | 40 | 12 |
+| End piece of a belt | 3,000 | 500 | 80 | 12 |
+| Machine of the first stages | 60,000 to 80,000, at most 150,000 | 12,000 | 2,000 | 200 |
+| Wall, floor, stairs | 1,500 | 300 | 60 | 12 |
+| Door | 2,500 | 400 | 80 | 12 |
+| Post | 400 | 80 | 24 | 12 |
+| Tree | 100,000 | 10,000 from 25 m | 1,500 from 60 m | a flat picture from 150 m |
+
+- As few materials per level as possible, on far levels one: every material is one more thing to draw for each square of land and each shadow.
+- Grass and small plants cast no shadow of their own.
+- See-through things, such as smoke, never fill the picture: they cost by the area they cover, several times over.
+- Lamps cast no shadow unless they are one of the few that matter in the place.
+- A picture on a surface is 2,048 wide at most, 1,024 for what is smaller than a person.
+
+## Memory
+
+The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everything else that runs: 8 GB for the whole program is the limit.
+
+## How it is measured
+
+`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.

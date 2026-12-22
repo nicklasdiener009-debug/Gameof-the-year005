@@ -75,6 +75,13 @@ void AFFStage::BeginPlay()
 		Leave();
 		return;
 	}
+	FString Plan;
+	if (FParse::Value(FCommandLine::Get(), TEXT("FFCosts="), Plan))
+	{
+		// Only the models: FFCosts looks at them itself.
+		SetActorTickEnabled(false);
+		return;
+	}
 	Face(Views[0]);
 }
 
