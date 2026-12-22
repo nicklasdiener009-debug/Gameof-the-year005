@@ -1,5 +1,6 @@
 """Brings the models of Make/stage.py into Unreal, only to look at them. See `look` in unreal/make.py."""
 import glob
+import json
 import os
 
 import unreal
@@ -37,13 +38,16 @@ def pictured():
 def surfaces(wanted):
     """{name: material} for the names that we know; the others keep what came with the model."""
     made, parent = {}, None
+    with open(FROM + "/stage.json", encoding="utf-8") as file:
+        shine = json.load(file)["glow"]
+    nothing = {"colour": ASSETS.load_asset("/Engine/EngineResources/Black"), "normal": ASSETS.load_asset("/Engine/EngineMaterials/DefaultNormal")}
     for name in sorted(wanted):
         files = {kind: f"{FROM}/{name}_{kind}.png" for kind in KINDS}
         files = {kind: file for kind, file in files.items() if os.path.exists(file)}
         if files:
             parent = parent or pictured()
-            got = {kind: picture(file, FOLDER + "/Pictures", KINDS[kind]) for kind, file in files.items()}
-            made[name] = variant("MI_" + name, FOLDER, parent, {"Glow": 3.0 if "glow" in files else 0.0}, pictures=got)
+            got = {**nothing, **{kind: picture(file, FOLDER + "/Pictures", KINDS[kind]) for kind, file in files.items()}}
+            made[name] = variant("MI_" + name, FOLDER, parent, {"Glow": shine.get(name, 3.0) if "glow" in files else 0.0}, pictures=got)
         elif ASSETS.does_asset_exist(f"{style.TO}/MI_{name}"):
             made[name] = ASSETS.load_asset(f"{style.TO}/MI_{name}")
     return made
