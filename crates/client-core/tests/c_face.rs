@@ -30,3 +30,39 @@ fn an_engine_in_c_can_use_it() {
     let done = Command::new(build()).output().unwrap();
     assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
 }
+
+/// Every struct of the library has the size and offsets that a compiler of C++ finds in the
+/// header, as an engine would.
+#[test]
+fn header_and_library_agree_in_every_field() {
+    let mut code = String::from("#include \"ff_client.h\"\n#include <cstddef>\n");
+    let mut names = vec![];
+    for (name, size, fields) in ff_client_core::layout() {
+        let name = if name.starts_with("Ff") { name.to_string() } else { format!("Ff{name}") };
+        code += &format!("static_assert(sizeof({name}) == {size}, \"size of {name}\");\n");
+        for (field, offset, size) in *fields {
+            code += &format!("static_assert(offsetof({name}, {field}) == {offset}, \"{name}.{field}\");\n");
+            code += &format!("static_assert(sizeof({name}::{field}) == {size}, \"size of {name}.{field}\");\n");
+        }
+        names.push(name);
+    }
+    let include = Path::new(env!("CARGO_MANIFEST_DIR")).join("include");
+    let header = std::fs::read_to_string(include.join("ff_client.h")).unwrap();
+    // Every struct that has fields in the header is in the list.
+    let ends = header.lines().filter_map(|l| l.split_once("} Ff").map(|e| e.1.split(';').next().unwrap()));
+    let in_header: Vec<String> = ends.map(|e| format!("Ff{e}")).collect();
+    names.sort();
+    let mut sorted = in_header.clone();
+    sorted.sort();
+    assert_eq!(names, sorted);
+
+    let file = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("layout.cpp");
+    std::fs::write(&file, code).unwrap();
+    let done = Command::new("c++")
+        .args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-fsyntax-only", "-I"])
+        .arg(include)
+        .arg(file)
+        .output()
+        .expect("a C++ compiler");
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+}

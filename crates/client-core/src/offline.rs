@@ -54,6 +54,16 @@ impl Offline {
         (&self.factory, self.part)
     }
 
+    /// For measurements.
+    #[cfg(test)]
+    pub fn replace(&mut self, factory: Factory) {
+        self.factory = factory;
+    }
+
+    pub fn moment(&self) -> (u64, f32) {
+        (self.step / STEPS_PER_TICK, self.part)
+    }
+
     pub fn update(&mut self, view: &mut View, microseconds: u64) {
         for _ in 0..view.walker.steps(microseconds) {
             while let Some((number, command)) = self.waiting.pop_front() {

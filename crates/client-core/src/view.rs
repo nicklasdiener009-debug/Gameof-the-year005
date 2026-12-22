@@ -1,5 +1,6 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
+use crate::near::{around, Index};
 use crate::walker::Walker;
 use ff_api::{
     Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, SiteId, Stack, TeamId,
@@ -17,6 +18,10 @@ use std::sync::Arc;
 const HAND_REACH_MM: u64 = 6000;
 const BUILD_REACH_MM: u64 = 25_000;
 const DEPOSIT_DEPTH_MM: u32 = 3000;
+/// Nothing real is farther outside the map, higher or longer.
+const MARGIN_MM: i64 = 100_000;
+const HIGHEST_MM: i64 = 2_000_000;
+const LONGEST_LINE_MM: u64 = 1_000_000;
 
 /// How the connection is.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -87,6 +92,8 @@ pub struct View {
     pub walker: Walker,
     pub others: Vec<Other>,
     pub building: Building,
+    /// Where to find machines and belts quickly.
+    pub index: Index,
     pub slots: Vec<Option<Stack>>,
     /// What the team has unlocked. `None` on the made-up land: everything.
     pub unlocks: Option<BTreeSet<UnlockId>>,
@@ -104,6 +111,7 @@ impl View {
             walker: Walker::default(),
             others: vec![],
             building: Building::new(),
+            index: Index::default(),
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             notes: vec![],
@@ -124,13 +132,34 @@ impl View {
     }
 
     pub fn show(&mut self, entity: EntityId, built: Built) {
-        let (team, shape) = (built.team, built.shape.clone());
+        let (team, site, shape) = (built.team, built.site, built.shape.clone());
+        if !self.believable(&shape) {
+            return;
+        }
+        self.hide(entity);
         if self.building.show(&self.content, entity, built) {
+            self.index.add(&self.content, site, entity, &shape);
             self.notes.push(Note::Built { entity, team, shape });
         }
     }
 
+    /// A hostile server could otherwise let us fill the memory with one endless belt.
+    fn believable(&self, shape: &Shape) -> bool {
+        let edge = i64::from(self.land.land().corner_mm().unsigned_abs()) + MARGIN_MM;
+        let near = |p: &Pos| [p.x, p.y, p.z].iter().all(|v| i64::from(*v).abs() <= edge.max(HIGHEST_MM));
+        match shape {
+            Shape::Block { pos, .. } => near(pos),
+            Shape::Line { points, .. } => {
+                let long = around(points).is_some_and(|b| b.low.distance(b.high) > LONGEST_LINE_MM);
+                points.iter().all(near) && !long
+            }
+        }
+    }
+
     pub fn hide(&mut self, entity: EntityId) {
+        if let Some(built) = self.building.get(entity) {
+            self.index.remove(&self.content, entity, &built.shape);
+        }
         if self.building.remove(&self.content, entity).is_some() {
             self.notes.push(Note::Gone { entity });
         }
@@ -288,5 +317,29 @@ impl View {
 
     pub fn site_of(&self, entity: EntityId) -> Option<SiteId> {
         self.building.get(entity).map(|b| b.site)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A server that lies must not make us fill the memory.
+    #[test]
+    fn endless_things_are_not_taken_in() {
+        let content = Arc::new(crate::content().unwrap());
+        let mut view = View::new(content.clone(), Arc::new(Map::test_map(&content)));
+        let kind = content.find_transport("belt_1").unwrap();
+        let port = PortRef { entity: EntityId(1), port: 0 };
+        let far = Pos::new(i32::MAX, i32::MIN, i32::MAX);
+        let mut line = |points: Vec<Pos>| {
+            let shape = Shape::Line { kind, from: port, to: port, points };
+            view.show(EntityId(9), Built { team: TeamId(0), site: SiteId(0), shape });
+            view.building.get(EntityId(9)).is_some()
+        };
+        assert!(!line(vec![Pos::new(i32::MIN, 0, i32::MIN), far]));
+        assert!(!line(vec![far, far]));
+        assert!(!line(vec![Pos::new(-1_000_000, 0, 0), Pos::new(1_000_000, 0, 0)]));
+        assert!(line(vec![Pos::new(0, 0, 0), Pos::new(9000, 0, 0)]));
     }
 }

@@ -147,6 +147,11 @@ impl Online {
         ticket
     }
 
+    pub fn moment(&self) -> (u64, f32) {
+        let ticks = self.times.shown_steps() / STEPS_PER_TICK as f64;
+        (ticks as u64, ticks.fract() as f32)
+    }
+
     /// The site of something that is mirrored, and the part of the way to its next tick.
     pub fn factory(&self, site: SiteId) -> Option<(&Factory, f32)> {
         let (factory, tick) = self.mirrors.get(&site)?.shown()?;

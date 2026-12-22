@@ -170,13 +170,74 @@ typedef struct FfFrame {
     size_t note_count;
     const FfStack *slots; /* the whole own bag */
     size_t slot_count;
+    uint64_t tick;        /* of 50 ms, that is drawn of all factories */
+    float tick_part;      /* 0 to 1: the way to the next one */
+    uint32_t reserved;
 } FfFrame;
+
+/* What a machine is doing, or the first thing that keeps it from working. */
+enum {
+    FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6
+};
+
+/* A machine, chest, splitter, merger or gearbox. */
+typedef struct FfNearMachine {
+    uint32_t entity;
+    uint32_t state;
+    int32_t progress; /* 0 to 1000, -1 when it isn't working */
+    uint32_t power;   /* percent */
+    int32_t recipe;   /* -1 for none */
+    uint32_t first_store, store_count; /* its part of FfNear.stores */
+} FfNearMachine;
+
+/* Goods that lie behind an opening: an ingredient, fuel or product. Several can share an
+ * opening. A chest shows at each exit what leaves next. */
+typedef struct FfNearStore {
+    uint32_t port; /* place in the list of ports; 255 when no belt reaches it */
+    int32_t item;
+    uint32_t amount;
+    uint32_t most; /* that can lie there; 0 when that depends on what else is inside */
+} FfNearStore;
+
+typedef struct FfNearBelt {
+    uint32_t entity;
+    uint32_t first_good, good_count; /* its part of FfNear.goods, from its end to its start */
+    float length; /* metres, along FfBuilt.points */
+} FfNearBelt;
+
+/* Lies along + (along_next - along) * tick_part metres behind the start of its belt. It
+ * gets on at 0 and is gone in the tick in which it reaches `length`. */
+typedef struct FfNearGood {
+    int32_t item;
+    float along, along_next;
+} FfNearGood;
+
+/* The factories around a place, all at the same tick. The tables change only with `tick`
+ * and when a player does something, so it is enough to hand them on once a tick, and to
+ * move the goods in between by FfFrame.tick_part. */
+typedef struct FfNear {
+    uint32_t size;
+    uint32_t waiting; /* so many sites stand still, because they are sent again */
+    uint64_t tick;
+    float tick_part;
+    uint32_t reserved;
+    const FfNearMachine *machines;
+    size_t machine_count;
+    const FfNearStore *stores;
+    size_t store_count;
+    const FfNearBelt *belts;
+    size_t belt_count;
+    const FfNearGood *goods;
+    size_t good_count;
+} FfNear;
 
 typedef struct FfMachine {
     int32_t recipe;   /* -1 for none */
     uint32_t on;
     int32_t progress; /* 0 to 1000, -1 when it isn't working */
     uint32_t power;   /* percent */
+    uint32_t state;   /* FF_RUNS and so on */
 } FfMachine;
 
 typedef struct FfOnBelt {
@@ -202,6 +263,10 @@ int32_t ff_can(FfClient *client, const FfWish *wish, FfStack *cost, size_t room,
 /* Lets time pass, once a frame. */
 void ff_update(FfClient *client, uint64_t microseconds);
 const FfFrame *ff_frame(FfClient *client);
+
+/* Every machine and belt of the own team that reaches into the ball around `middle`.
+ * Valid until the next ff_near, ff_update or ff_close. */
+const FfNear *ff_near(FfClient *client, const FfPoint *middle, double metres);
 
 /* A machine, chest or junction, and up to `room` stacks of what is inside. */
 int32_t ff_machine(FfClient *client, uint32_t entity, FfMachine *machine, FfStack *inside, size_t room, size_t *count);

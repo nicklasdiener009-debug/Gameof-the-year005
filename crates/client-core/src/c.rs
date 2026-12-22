@@ -1,10 +1,11 @@
 //! The C interface. `include/ff_client.h` says what each part means; the structs here must
-//! have the same fields in the same order (`tests/c/try.c` would notice).
+//! have the same fields in the same order (`tests/c_face.rs` compares them).
 //!
 //! The only place with unsafe code. Callers promise what the header says about pointers.
 #![allow(unsafe_code)]
 
-use crate::{Client, Note, Shape, State};
+use crate::layout::c_structs;
+use crate::{Client, Near, NearBelt, NearGood, NearMachine, NearStore, Note, Shape, State};
 use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, Stack, TeamId};
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -19,144 +20,155 @@ const BAD_CALL: i32 = -1;
 /// More points than any line may have.
 const MOST_VIA: usize = 1024;
 
-#[repr(C)]
-pub struct FfOpen {
-    size: u32,
-    team: u32,
-    address: *const c_char,
-    name: *const c_char,
-    token: *const c_char,
-}
+c_structs! {
+    LAYOUT
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct FfPos {
-    x: i32,
-    y: i32,
-    z: i32,
-}
+    pub struct FfOpen {
+        pub size: u32,
+        pub team: u32,
+        pub address: *const c_char,
+        pub name: *const c_char,
+        pub token: *const c_char,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct FfPoint {
-    x: f64,
-    y: f64,
-    z: f64,
-}
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPos {
+        pub x: i32,
+        pub y: i32,
+        pub z: i32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct FfPort {
-    entity: u32,
-    port: u32,
-}
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPoint {
+        pub x: f64,
+        pub y: f64,
+        pub z: f64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FfStack {
-    item: i32,
-    amount: u32,
-}
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPort {
+        pub entity: u32,
+        pub port: u32,
+    }
 
-#[repr(C)]
-pub struct FfWish {
-    size: u32,
-    what: u32,
-    right: i32,
-    forward: i32,
-    turn: u32,
-    jump: u32,
-    sprint: u32,
-    on: u32,
-    entity: u32,
-    list: u32,
-    id: i32,
-    amount: u32,
-    pos: FfPos,
-    from: FfPort,
-    to: FfPort,
-    via: *const FfPos,
-    via_count: usize,
-    item: i32,
-}
+    #[derive(Clone, Copy)]
+    pub struct FfStack {
+        pub item: i32,
+        pub amount: u32,
+    }
 
-#[repr(C)]
-#[derive(Default)]
-pub struct FfMe {
-    player: i64,
-    feet: FfPoint,
-    speed: FfPoint,
-    pos: FfPos,
-    turn: u32,
-    on_ground: u32,
-}
+    pub struct FfWish {
+        pub size: u32,
+        pub what: u32,
+        pub right: i32,
+        pub forward: i32,
+        pub turn: u32,
+        pub jump: u32,
+        pub sprint: u32,
+        pub on: u32,
+        pub entity: u32,
+        pub list: u32,
+        pub id: i32,
+        pub amount: u32,
+        pub pos: FfPos,
+        pub from: FfPort,
+        pub to: FfPort,
+        pub via: *const FfPos,
+        pub via_count: usize,
+        pub item: i32,
+    }
 
-#[repr(C)]
-pub struct FfBody {
-    player: u32,
-    turn: u32,
-    moving: u32,
-    reserved: u32,
-    feet: FfPoint,
-}
+    #[derive(Default)]
+    pub struct FfMe {
+        pub player: i64,
+        pub feet: FfPoint,
+        pub speed: FfPoint,
+        pub pos: FfPos,
+        pub turn: u32,
+        pub on_ground: u32,
+    }
 
-#[repr(C)]
-pub struct FfBuilt {
-    entity: u32,
-    team: u32,
-    list: u32,
-    id: i32,
-    turn: u32,
-    pos: FfPos,
-    from: FfPort,
-    to: FfPort,
-    points: *const FfPos,
-    point_count: usize,
-}
+    pub struct FfBody {
+        pub player: u32,
+        pub turn: u32,
+        pub moving: u32,
+        pub reserved: u32,
+        pub feet: FfPoint,
+    }
 
-#[repr(C)]
-pub struct FfNote {
-    what: u32,
-    number: u32,
-    why: i32,
-    player: u32,
-    entity: u32,
-    item: i32,
-    amount: u32,
-    reserved: u32,
-    text: *const c_char,
-}
+    pub struct FfBuilt {
+        pub entity: u32,
+        pub team: u32,
+        pub list: u32,
+        pub id: i32,
+        pub turn: u32,
+        pub pos: FfPos,
+        pub from: FfPort,
+        pub to: FfPort,
+        pub points: *const FfPos,
+        pub point_count: usize,
+    }
 
-#[repr(C)]
-pub struct FfFrame {
-    size: u32,
-    state: i32,
-    ended: *const c_char,
-    me: FfMe,
-    bodies: *const FfBody,
-    body_count: usize,
-    built: *const FfBuilt,
-    built_count: usize,
-    gone: *const u32,
-    gone_count: usize,
-    notes: *const FfNote,
-    note_count: usize,
-    slots: *const FfStack,
-    slot_count: usize,
-}
+    pub struct FfNote {
+        pub what: u32,
+        pub number: u32,
+        pub why: i32,
+        pub player: u32,
+        pub entity: u32,
+        pub item: i32,
+        pub amount: u32,
+        pub reserved: u32,
+        pub text: *const c_char,
+    }
 
-#[repr(C)]
-pub struct FfMachine {
-    recipe: i32,
-    on: u32,
-    progress: i32,
-    power: u32,
-}
+    pub struct FfFrame {
+        pub size: u32,
+        pub state: i32,
+        pub ended: *const c_char,
+        pub me: FfMe,
+        pub bodies: *const FfBody,
+        pub body_count: usize,
+        pub built: *const FfBuilt,
+        pub built_count: usize,
+        pub gone: *const u32,
+        pub gone_count: usize,
+        pub notes: *const FfNote,
+        pub note_count: usize,
+        pub slots: *const FfStack,
+        pub slot_count: usize,
+        pub tick: u64,
+        pub tick_part: f32,
+        pub reserved: u32,
+    }
 
-#[repr(C)]
-pub struct FfOnBelt {
-    item: i32,
-    along: f32,
+    pub struct FfMachine {
+        pub recipe: i32,
+        pub on: u32,
+        pub progress: i32,
+        pub power: u32,
+        pub state: u32,
+    }
+
+    pub struct FfOnBelt {
+        pub item: i32,
+        pub along: f32,
+    }
+
+    pub struct FfNear {
+        pub size: u32,
+        pub waiting: u32,
+        pub tick: u64,
+        pub tick_part: f32,
+        pub reserved: u32,
+        pub machines: *const NearMachine,
+        pub machine_count: usize,
+        pub stores: *const NearStore,
+        pub store_count: usize,
+        pub belts: *const NearBelt,
+        pub belt_count: usize,
+        pub goods: *const NearGood,
+        pub good_count: usize,
+    }
 }
 
 /// The handle. Everything a frame points to lives here until the next update.
@@ -172,6 +184,8 @@ pub struct FfClient {
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
+    near: Near,
+    near_face: FfNear,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -305,6 +319,24 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
     })
 }
 
+fn near_face(near: &Near) -> FfNear {
+    FfNear {
+        size: size_of::<FfNear>() as u32,
+        waiting: near.waiting,
+        tick: near.tick,
+        tick_part: near.part,
+        reserved: 0,
+        machines: near.machines.as_ptr(),
+        machine_count: near.machines.len(),
+        stores: near.stores.as_ptr(),
+        store_count: near.stores.len(),
+        belts: near.belts.as_ptr(),
+        belt_count: near.belts.len(),
+        goods: near.goods.as_ptr(),
+        good_count: near.goods.len(),
+    }
+}
+
 impl FfClient {
     fn new(client: Client) -> Self {
         let frame = FfFrame {
@@ -322,6 +354,9 @@ impl FfClient {
             note_count: 0,
             slots: null(),
             slot_count: 0,
+            tick: 0,
+            tick_part: 0.0,
+            reserved: 0,
         };
         let mut new = Self {
             client,
@@ -334,6 +369,8 @@ impl FfClient {
             notes: vec![],
             texts: vec![],
             slots: vec![],
+            near: Near::default(),
+            near_face: near_face(&Near::default()),
             broken: false,
         };
         new.fill();
@@ -379,6 +416,7 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        (f.tick, f.tick_part) = self.client.moment();
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
         (f.built, f.built_count) = (self.built.as_ptr(), self.built.len());
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
@@ -562,6 +600,21 @@ pub unsafe extern "C" fn ff_frame(client: *mut FfClient) -> *const FfFrame {
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_near(client: *mut FfClient, middle: *const FfPoint, metres: f64) -> *const FfNear {
+    unsafe {
+        with(client, null(), |c| {
+            // SAFETY: the caller passes a point or null.
+            let Some(m) = middle.as_ref() else { return null() };
+            c.near = c.client.near([m.x, m.y, m.z].map(|v| v * 1000.0), metres * 1000.0);
+            c.near_face = near_face(&c.near);
+            &c.near_face as *const FfNear
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_machine(
     client: *mut FfClient,
     entity: u32,
@@ -579,6 +632,7 @@ pub unsafe extern "C" fn ff_machine(
                     on: view.on.into(),
                     progress: view.progress.map_or(-1, i32::from),
                     power: view.power_pct.into(),
+                    state: view.state as u32,
                 });
             }
             let n = write_list(view.inside.iter().map(stack), inside, room);
