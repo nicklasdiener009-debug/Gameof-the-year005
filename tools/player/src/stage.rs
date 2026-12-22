@@ -255,7 +255,7 @@ impl Stage {
                     }
                     Note::NotKnown { number } => seat.answers.push((number, Some("NotKnown".into()))),
                     Note::Event(e) => seat.news.push(words::event(&content, &e)),
-                    Note::Built { .. } | Note::Gone { .. } => {}
+                    Note::Built { .. } | Note::Gone { .. } | Note::Door { .. } => {}
                 }
             }
             if let State::Ended(why) = client.state() {

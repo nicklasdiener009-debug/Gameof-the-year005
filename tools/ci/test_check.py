@@ -168,7 +168,7 @@ class Checks(unittest.TestCase):
         files = [f.stem if f.is_file() else f.name for f in (check.ROOT / "crates/server/tests").iterdir()
                  if f.suffix == ".rs" or (f / "main.rs").exists()]
         self.assertEqual(sorted(p[1] for p in programs if p[0] == "--test"), sorted(files))
-        for other in (["--lib"], ["--bins"], ["--doc"]):
+        for other in (["--lib"], ["--bins"]):
             self.assertIn(other, programs)
 
     def test_failing_command_is_red(self):

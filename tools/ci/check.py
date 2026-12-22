@@ -63,15 +63,17 @@ def check_rust(root=ROOT):
 
 
 def server_programs(root=ROOT):
-    """What to ask cargo for, one for each test program of the server: together everything `cargo test` runs."""
+    """What to ask cargo for, one for each test program of the server: with the examples in its documentation everything `cargo test` runs."""
     said = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root, check=True, text=True, capture_output=True)
     targets = next(p["targets"] for p in json.loads(said.stdout)["packages"] if p["name"] == "ff-server")
-    return [["--lib"], ["--bins"], ["--doc"], *(["--test", t["name"]] for t in targets if t["kind"] == ["test"])]
+    return [["--lib"], ["--bins"], *(["--test", t["name"]] for t in targets if t["kind"] == ["test"])]
 
 
 def check_server(root=ROOT):
     """Real servers and players. They mostly wait for a clock, so these programs run side by side."""
-    problems = run("cargo", "test", "-p", "ff-server", "--no-run", "--quiet", folder=root)
+    # The examples in the documentation are compiled when they run, and that would disturb those who keep time.
+    problems = (run("cargo", "test", "-p", "ff-server", "--no-run", "--quiet", folder=root)
+                or run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root))
     if problems:
         return problems
     # More tests at once than there are cores: most of them wait.
