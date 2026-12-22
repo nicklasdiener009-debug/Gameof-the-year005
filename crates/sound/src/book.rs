@@ -46,6 +46,13 @@ pub struct Kind {
     pub beats: Vec<Beat>,
 }
 
+impl Kind {
+    /// Nothing is heard while it runs: a chest.
+    pub fn silent(&self) -> bool {
+        self.bed.is_none() && self.beats.is_empty()
+    }
+}
+
 /// What a bed or a call of the land depends on; all of a list are multiplied.
 #[derive(Clone, Copy, Debug)]
 pub enum By {
@@ -83,7 +90,7 @@ pub struct Book {
     pub grounds: Vec<(String, usize, f32)>,
     /// Pitches that machines of one kind take, so that many of them sound together.
     pub scale: Vec<f32>,
-    /// The wild first, then the regions in the order of the content.
+    /// The wild first, then the regions in the order of the content, then the expedition places.
     pub lands: Vec<Land>,
 }
 

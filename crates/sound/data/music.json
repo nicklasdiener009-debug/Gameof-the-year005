@@ -3,6 +3,10 @@
  "rest": [180, 360],
  "rest_after_raid": 90,
  "rest_after_fight": 60,
+ "scenes": {
+  "menu": {"first_rest": [1, 2], "rest": [10, 20]},
+  "expedition": {"first_rest": [5, 10], "rest": [40, 80]}
+ },
  "clock": {"steps": [1, 5, 3, 4, 5, 7, 5, 4, 3, 2, 0, 1], "tempo": 60},
  "instruments": {
   "lute":       {"level": -31, "pan": -0.25, "attack": 0.002, "release": 0.35, "dull": 5500},
@@ -163,6 +167,81 @@
      {"play": "recorder", "or": "psaltery", "level": 0, "notes": "bb4:2 d5:2 | a4:1 f5:1 d5:2 | f5:1 d5:1 bb4:1.5 c5:.5 | a4:3 r:1 | g5:1 bb4:1 d5:2 | f5:1 e5:.5 d5:.5 a4:2 | g4:1 e5:1 c5:2 | d5:3 r:1"}]},
     "C": {"chords": "Dm C Bb Dm Gm F C Dm", "lines": [
      {"play": "viol", "notes": "d3:4 | e3:3 c3:1 | d3:2 f3:2 | a3:3 r:1 | g3:3 bb3:1 | a3:2 f3:2 | g3:2 e3:2 | d3:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Before the twelfth", "scene": "menu", "tonic": "d4", "mode": "aeolian", "tempo": 60, "bar": 4,
+   "forms": ["A B A", "A A B A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . 3 . 4 . 3 .", "1 . . 2 3 . 4 ."], "level": -5},
+    {"play": "low_strings", "drone": [38, 45], "level": -10},
+    {"play": "voices", "hold": [50, 65], "level": -2, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Dm F C Dm Bb F C Am", "lines": [
+     {"play": "fiddle", "or": "viol", "level": 3, "notes": "d4:2 a4:2 | f4:1 g4:1 a4:2 | c5:2 g4:1 a4:1 | f4:2 d4:1 e4:1 | f4:2 bb4:2 | a4:1.5 g4:.5 f4:2 | e4:2 g4:1 e4:1 | e4:2 c4:1 r:1"}]},
+    "B": {"chords": "Gm Dm Bb F Gm Bb C Dm", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 1, "notes": "g4:1 bb4:1 d5:2 | a4:1.5 g4:.5 f4:2 | d5:2 f5:2 | c5:3 r:1 | bb4:1 a4:1 g4:2 | f4:1 g4:1 d5:2 | e5:1.5 d5:.5 c5:2 | d5:3 r:1"},
+     {"play": "viol", "level": -5, "notes": "g3:4 | f3:2 a3:2 | bb3:4 | a3:2 c4:2 | g3:4 | f3:2 d3:2 | e3:2 g3:2 | d3:3 r:1"}]}
+   }
+  },
+  {
+   "name": "The drowned nave", "scene": "expedition", "tonic": "d4", "mode": "phrygian", "tempo": 48, "bar": 4,
+   "forms": ["A B A", "A A B", "B A B A"],
+   "with": [
+    {"play": "low_strings", "drone": [38, 45], "level": -7},
+    {"play": "voices", "hold": [50, 65], "level": -4, "chance": 0.7},
+    {"play": "psaltery", "pattern": [". . . . . . 4 .", ". . . 3 . . . ."], "up": 12, "level": -10, "chance": 0.8},
+    {"play": "great_drum", "beats": "x . o . . . . .", "level": -9, "chance": 0.4}
+   ],
+   "sections": {
+    "A": {"chords": "D5 D5 Eb D5 D5 Cm Eb D5", "lines": [
+     {"play": "viol", "level": 1, "notes": "d3:4 | r:2 a3:2 | g3:3 bb3:1 | a3:3 r:1 | r:2 d3:2 | eb3:2 g3:2 | bb3:3 g3:1 | d3:3 r:1"}]},
+    "B": {"chords": "D5 Eb D5 Cm D5 Eb Cm D5", "lines": [
+     {"play": "recorder", "level": -3, "notes": "r:4 | r:2 bb4:2 | a4:3 r:1 | r:4 | r:2 d5:2 | eb5:3 r:1 | r:2 g4:2 | a4:3 r:1"},
+     {"play": "bell", "level": -9, "notes": "r:4 | r:4 | d3:4 | r:4 | r:4 | r:4 | g3:4 | r:4"}]}
+   }
+  }
+ ],
+ "cues": [
+  {
+   "name": "A wheel turns again", "tonic": "d4", "mode": "aeolian", "tempo": 96, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "voices", "hold": [50, 65], "level": -2},
+    {"play": "lute", "pattern": ["1 . 2 . 3 . 4 ."], "level": -5}
+   ],
+   "sections": {
+    "A": {"chords": "Dm F C", "lines": [
+     {"play": "dulcimer", "level": 3, "notes": "d4:.5 f4:.5 a4:.5 d5:.5 a4:.5 d5:.5 f5:1 | c5:1 a4:.5 c5:.5 f5:2 | e5:1 d5:.5 c5:.5 g5:2"},
+     {"play": "bell", "level": -2, "notes": "r:4 | r:1 g3:1 f3:2 | e3:1 c3:3"}]}
+   }
+  },
+  {
+   "name": "The walls held", "tonic": "d4", "mode": "mixolydian", "tempo": 100, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "frame_drum", "beats": "x . . o x . o .", "level": -3},
+    {"play": "viol", "bass": true, "level": -5},
+    {"play": "lute", "pattern": ["1 . 3 . 4 . 3 ."], "level": -4}
+   ],
+   "sections": {
+    "A": {"chords": "D G C D", "lines": [
+     {"play": "fiddle", "level": 3, "notes": "d5:.5 f#5:.5 a5:1 f#5:1 d5:1 | b4:1 d5:1 g5:2 | e5:1 g5:1 c5:2 | d5:3 r:1"},
+     {"play": "dulcimer", "level": -4, "notes": "r:4 | r:2 b4:1 d5:1 | r:4 | a4:.5 d5:.5 f#5:2 r:1"}]}
+   }
+  },
+  {
+   "name": "What was carried off", "tonic": "d4", "mode": "phrygian", "tempo": 66, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "low_strings", "drone": [38, 45], "level": -6},
+    {"play": "great_drum", "beats": "x . . . . . . .", "level": -6}
+   ],
+   "sections": {
+    "A": {"chords": "Gm Eb D5", "lines": [
+     {"play": "viol", "level": 3, "notes": "bb3:2 g3:1 a3:1 | g3:2 eb3:2 | d3:3 r:1"},
+     {"play": "bell", "level": -4, "notes": "d3:4 | r:4 | r:4"}]}
    }
   }
  ],

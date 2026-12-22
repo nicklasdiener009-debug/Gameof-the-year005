@@ -38,6 +38,7 @@ struct FFLINK_API FFFWayIn
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
 ///     -FFMenu         begins with the main menu. A finished game, without the editor, does so by itself
 ///                     unless there is a server or -FFPlay.
+///     -FFWeather=hour=18.5,rain=0.6   without a server: holds the sky still for a film, see ff_weather in ff_game.h
 UCLASS()
 class FFLINK_API UFFLinkSubsystem : public UGameInstanceSubsystem
 {
@@ -66,6 +67,10 @@ public:
 	/// Null when there is no game. What it holds is valid until the next `Advance`.
 	const FfFrame* Frame() const;
 
+	/// Day, night and weather at this moment, the same for every player. Null until the player is in, and in runs without a person that
+	/// don't ask for weather, so that films and measurements keep the fixed light of Data/light.json.
+	const FfWeather* Weather() const { return bWeather ? &Sky : nullptr; }
+
 	/// Gives the number that the answer will carry, 0 for walking.
 	uint32 Send(const FfWish& Wish);
 
@@ -90,7 +95,14 @@ private:
 	/// A game the main menu gave, until the level has started again for it.
 	FfClient* Entering = nullptr;
 	bool bFromMenu = false;
+	/// Gives false when -FFWeather can't be read.
+	bool LookUp();
+
 	FFFLibrary Lib;
 	FfClient* Running = nullptr;
 	FString Wrong;
+	FfWeather Sky = {};
+	FString HeldWeather;
+	bool bWantsWeather = false;
+	bool bWeather = false;
 };

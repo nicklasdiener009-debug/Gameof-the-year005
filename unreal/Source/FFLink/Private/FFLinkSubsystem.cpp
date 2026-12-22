@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -110,6 +111,20 @@ void UFFLinkSubsystem::Begin()
 		UE_LOG(LogFFLink, Error, TEXT("The game doesn't start: %s"), *Wrong);
 		return;
 	}
+	const TCHAR* Options = FCommandLine::Get();
+	HeldWeather.Reset();
+	// false: up to the next space, commas and all.
+	const bool bHeld = FParse::Value(Options, TEXT("FFWeather="), HeldWeather, false);
+	bWantsWeather = (bHeld && In.Server.IsEmpty()) || !FApp::IsUnattended();
+	if (bHeld && !In.Server.IsEmpty())
+	{
+		UE_LOG(LogFFLink, Warning, TEXT("With a server the weather is the server's; -FFWeather is left out."));
+		HeldWeather.Reset();
+	}
+	if (!LookUp())
+	{
+		UE_LOG(LogFFLink, Error, TEXT("-FFWeather=%s can't be read, see ff_weather in ff_game.h."), *HeldWeather);
+	}
 	if (!In.Prepared.IsEmpty())
 	{
 		FString Steps;
@@ -201,7 +216,22 @@ void UFFLinkSubsystem::Advance(double Seconds)
 		Wrong = Now->ended ? FString(UTF8_TO_TCHAR(Now->ended)) : TEXT("The game has ended.");
 		UE_LOG(LogFFLink, Warning, TEXT("%s"), *Wrong);
 	}
+	LookUp();
 	OnFrame.Broadcast(*Now);
+}
+
+bool UFFLinkSubsystem::LookUp()
+{
+	if (!bWantsWeather)
+	{
+		return true;
+	}
+	Sky.size = sizeof(Sky);
+	const bool bRead = Lib.weather(Running, HeldWeather.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*HeldWeather), &Sky) == FF_OK;
+	// The hour is only known once the server has let the player in.
+	const FfFrame* Now = Lib.frame(Running);
+	bWeather = bRead && Now && Now->state != FF_CONNECTING;
+	return bRead;
 }
 
 const FfFrame* UFFLinkSubsystem::Frame() const

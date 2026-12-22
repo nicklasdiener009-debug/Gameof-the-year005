@@ -83,6 +83,8 @@ wire_enum! {
         15 Upgrade { entity: EntityId },
         /// The key part of its tier goes in, or comes out: a player's or a thief's.
         16 KeyPart { entity: EntityId, inside: bool },
+        /// Puts a part into a slot (0 tool, 1 drive, 2 mount), or takes it out.
+        17 SetPart { entity: EntityId, slot: u8, item: Option<ItemId> },
     }
 }
 

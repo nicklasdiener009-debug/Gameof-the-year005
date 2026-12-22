@@ -29,7 +29,8 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 | `FFPlayer` | Input, eyes, building, the fixed walk, the other players as plain shapes |
 | `FFYard` | The forge yard |
 | `FFLook` | Sun, sky, air and picture |
-| `FFFactory` | Machines, belts and goods |
+| `FFFactory` | Machines, belts and goods, and what hangs on machines: fire, smoke, steam, sparks, dust |
+| `FFEffects` | Rain, falling leaves, and the wind and light that all effects need |
 | `FFWorld`, `FFWorldEditor` | Land, trees, water |
 | `FFMenus` | Screens and the display during play |
 | `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
@@ -54,6 +55,20 @@ material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, s
 - `ff.Quality` 0, 1 or 2 on the console: low, middle or high, see `Data/quality.json`. `make.py costs --place=yard --out=FOLDER --levels` measures all three and says which one reaches 60 on this computer.
 - `stat FFFactory` on the console shows what it costs.
 - Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.
+
+## Fire, smoke and weather
+
+Every effect is a mesh of loose squares that its material puts in their place from the clock alone, so a thousand
+chimneys cost the processor nothing. How they look is text in `Make/effects_parts`: numbers in `looks.py`, shader code in
+the `.hlsl` files. `python3 Make/effects_parts/preview.py FOLDER [--film] [day|late|against|night|forge|chimney|rain|autumn]`
+draws them without Unreal. The moments of smoke and fire come from a small simulation in `assets/effects/source`.
+
+A model says where it gives off what, with empty nodes: `fire_1`, `smoke_1`, `steam_1`, `sparks_1`, `dust_1`. Extras:
+`size` makes one larger or smaller (1). For sparks `per` is how many strokes fall in one cycle of 24 turns of the shaft, a
+whole number, and `at` at which share of a stroke it strikes. They only show while the machine works.
+
+Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still
+for a film; without it, runs without a person have none.
 
 ## Looking at a model
 
