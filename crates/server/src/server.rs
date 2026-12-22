@@ -7,6 +7,7 @@ use crate::files;
 use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
 use crate::guest::{Guest, News};
+use crate::hours;
 use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
 use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
@@ -64,6 +65,8 @@ pub struct Options {
     pub one_team: bool,
     /// Only who has the token with this hash founds the first team. Until then all others wait.
     pub owner: Option<[u8; 32]>,
+    /// The time since 1970. Tests bring their own.
+    pub clock: fn() -> Duration,
     pub limits: Limits,
 }
 
@@ -83,6 +86,7 @@ impl Default for Options {
             open_teams: false,
             one_team: false,
             owner: None,
+            clock: hours::clock,
             limits: Limits::server(),
         }
     }
@@ -245,6 +249,9 @@ impl Server {
             self.listen_again()?;
         }
         self.send_away_silent_ones();
+        if self.game.step().is_multiple_of(STEPS_PER_SECOND) {
+            self.tell_the_hour()?;
+        }
         let playing: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in playing {
             self.act(id)?;
@@ -276,6 +283,14 @@ impl Server {
             return Err(format!("{error}. This happened {count} times, so the server stops"));
         }
         say(&error);
+        Ok(())
+    }
+
+    fn tell_the_hour(&mut self) -> Result<(), String> {
+        let world = &self.game.world;
+        if let Some(command) = hours::due((self.options.clock)(), world.tick(), world.raids().next_hour()) {
+            let _ = self.carry_out(&Entry::Server { command })?;
+        }
         Ok(())
     }
 
