@@ -6,10 +6,10 @@
 //! portal yet: that needs the trips between worlds.
 
 use crate::commands::Who;
-use crate::raiders::Raiders;
+use crate::raiders::{part_in, Raiders};
 use crate::{LoadError, World};
 use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
-use ff_base::{Bad, Reader, Wire, TICKS_PER_SECOND};
+use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
 use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules};
@@ -28,6 +28,8 @@ pub(crate) struct RaidHours {
     played: BTreeMap<TeamId, u64>,
     /// Teams that have played since the day of this world began.
     today: BTreeSet<TeamId>,
+    /// Where a key part lies, by the raid of the raided team.
+    pub(crate) lying: BTreeMap<u64, Pos>,
 }
 
 /// The tick at which each player was last seen, looked at every second.
@@ -68,6 +70,7 @@ impl RaidHours {
             seen: Seen::new(),
             played: BTreeMap::new(),
             today: BTreeSet::new(),
+            lying: BTreeMap::new(),
         })
     }
 
@@ -77,13 +80,17 @@ impl RaidHours {
         self.seen.put(out);
         self.played.put(out);
         self.today.put(out);
+        self.lying.put(out);
     }
 
     /// What `write` gave, with the rules of this new one.
-    pub fn read(self, now: u64, r: &mut Reader) -> Result<Self, Bad> {
+    pub fn read(self, now: u64, version: u16, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Raids::read(now, r)?;
         let raiders = Wire::get(r)?;
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
+        // Version 1 had no key parts.
+        let lying = if version >= 2 { Wire::get(r)? } else { BTreeMap::new() };
+        let read = Self { lying, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
@@ -169,8 +176,9 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.note_who_plays(now);
         }
+        let (content, factory) = (&self.content, &self.factory);
         let (rules, raids, here) = self.hours.ask(&self.players, now);
-        let outcomes = raids.tick(rules, now, &here, &|_| None);
+        let outcomes = raids.tick(rules, now, &here, &|machine| part_in(content, factory, machine));
         self.carry_out(outcomes);
     }
 
@@ -210,13 +218,20 @@ impl World {
                     }
                     continue;
                 }
-                // Key parts and tools can't be touched yet.
-                Outcome::PartPulled { .. }
-                | Outcome::PartDropped { .. }
-                | Outcome::PartBack { .. }
-                | Outcome::ToolBeaten { .. }
-                | Outcome::WasFalse { .. }
-                | Outcome::WasReal { .. } => continue,
+                Outcome::PartPulled { machine, part, .. } => {
+                    self.part_pulled(machine, part);
+                    continue;
+                }
+                Outcome::PartDropped { raid, pos, .. } => {
+                    self.part_dropped(raid, pos);
+                    continue;
+                }
+                Outcome::PartBack { raid, machine, part } => {
+                    self.part_back(raid, machine, part);
+                    continue;
+                }
+                // Tools can't be placed yet.
+                Outcome::ToolBeaten { .. } | Outcome::WasFalse { .. } | Outcome::WasReal { .. } => continue,
             };
             self.tell_team(team, event);
         }

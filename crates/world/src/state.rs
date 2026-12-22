@@ -30,6 +30,8 @@ const RAIDS: u32 = 9;
 /// Who fights whom, and who is hurt. Worlds from before that have none.
 const FIGHTS: u32 = 10;
 const VERSION: u16 = 1;
+/// Since version 2 the raids know where a key part lies.
+const RAIDS_VERSION: u16 = 2;
 /// In the order in which they are written; the sites follow.
 const BEFORE_SITES: [u32; 9] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS, FIGHTS];
 
@@ -100,15 +102,19 @@ impl World {
             FIGHTS => self.fights.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
-        Section { id, instance: site.into(), version: VERSION, bytes }
+        let version = if id == RAIDS { RAIDS_VERSION } else { VERSION };
+        Section { id, instance: site.into(), version, bytes }
     }
 
     /// Reads what `sections` gave, also when the content has changed in between. Bytes may
     /// come from a damaged file: they are checked and never cause a panic.
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, sections: &[Section]) -> Result<Self, LoadError> {
         let mut parts = BTreeMap::new();
+        let mut raids_version = VERSION;
         for s in sections {
-            if s.version != VERSION {
+            if s.id == RAIDS && s.version == RAIDS_VERSION {
+                raids_version = s.version;
+            } else if s.version != VERSION {
                 return Err(format!("section {}/{} has the unknown version {}", s.id, s.instance, s.version));
             }
             if parts.insert((s.id, s.instance), s.bytes.as_slice()).is_some() {
@@ -143,7 +149,7 @@ impl World {
         world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
         let new = world.hours.clone();
-        world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
+        world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, raids_version, r))?;
         if let Ok(bytes) = part(FIGHTS, 0) {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
         }

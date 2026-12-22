@@ -165,6 +165,9 @@ impl World {
             PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
+                if right != 0 || forward != 0 {
+                    self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
+                }
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
@@ -203,13 +206,13 @@ impl World {
             // Nobody can go to another world yet.
             PlayerCommand::UseHomingStone {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::Steal { .. }
-            | PlayerCommand::DropPart {}
-            | PlayerCommand::PickUpPart {}
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
+            PlayerCommand::Steal { machine } => self.steal(who, machine),
+            PlayerCommand::DropPart {} => self.drop_part(who),
+            PlayerCommand::PickUpPart {} => self.pick_up_part(who),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
