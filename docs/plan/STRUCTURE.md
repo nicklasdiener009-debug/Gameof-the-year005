@@ -77,7 +77,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/weather/` | day, night and weather from the tick alone, the same for every player | effects and weather |
 | `crates/sound/` | what is heard, and the mix, for any engine; the sounds as text | UI |
 | `crates/save/` | save files, action log, upgrades of old saves | saving and loading |
-| `crates/trips/`, `crates/ledger/` | carrying items between worlds, exactly once | saving and loading |
+| `crates/trips/`, `crates/ledger/` | carrying items between worlds, exactly once | raiding and defence |
 | `content/` | items, recipes, machines, numbers | content data |
 | `world/` | map sources and the exported map | world and terrain |
 | `client/game/` | input, camera, player | player and controls |

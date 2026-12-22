@@ -98,7 +98,11 @@ pub struct Plan {
 }
 /// The rules of a strike and a guard for one step, and where the arms have to go.
 pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
-    if !f.alive {
+    if f.bare {
+        // a blow may have thrown them into another phase, but there is nothing to come back from
+        (f.phase, f.t, f.spent, f.caught, f.locked) = (FREE, 0, 0, 0, 0);
+    }
+    if !f.alive || f.bare {
         f.aim_vy = 0;
         f.aim_vp = 0;
         f.guard = 0;
@@ -339,6 +343,15 @@ fn at_ease(r: &Rules, i: &Input) -> i64 {
 
 pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     let m = &r.mv;
+    if f.bare {
+        // whoever moves them has already said how fast; see `Field::follow`
+        (f.kx, f.kz, f.turning) = (0, 0, 0);
+        f.rest = (f.rest + 1).min(1_000_000);
+        if f.rest > r.stamina.back_after_steps {
+            f.stamina = (f.stamina + r.stamina.back_per_s * 1000 / HZ).min(100_000)
+        }
+        return;
+    }
     f.kx = f.kx * m.knock_keep_pct / 100;
     f.kz = f.kz * m.knock_keep_pct / 100;
     if !f.alive {

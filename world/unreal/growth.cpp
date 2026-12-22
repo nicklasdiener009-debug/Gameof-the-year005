@@ -18,12 +18,13 @@ extern "C"
 	/// The colours of a region: ground, rock, grass, leaf, needle.
 	const float* ff_look(int Region) { return LookOf(Region).Ground; }
 
-	/// The look of an ore: colour and stain, or nothing.
-	const float* ff_ore(const char* Name)
+	/// The ground of a place with something to dig or gather, or nothing.
+	const FFOre::Skin* ff_ore(const char* Name)
 	{
 		const FFOre::Look* One = FFOre::LookOf(Name);
-		return One ? One->Colour : nullptr;
+		return One ? &One->Ground : nullptr;
 	}
+	int ff_lode() { return sizeof(FFOre::Lode); }
 	/// The ledges of an ore place, 32 at most; how many there are.
 	int ff_ledges(uint32_t Place, uint32_t Purity, FFOre::Ledge* Out)
 	{

@@ -68,6 +68,11 @@ def identifier(v):
         raise Bad(f"must be a snake_case id of at most 48 characters, got {v!r}")
 
 
+def colour(v):
+    if not isinstance(v, str) or not re.fullmatch("#[0-9a-f]{6}", v):
+        raise Bad(f"must be a colour like #1e90ff, got {v!r}")
+
+
 def list_of(check, low=0, unique=None):
     def run(v):
         if not isinstance(v, list) or len(v) < low:
@@ -166,7 +171,8 @@ FIELDS = {
          "stage": identifier, "category": identifier},
         {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
          "tags": list_of(identifier, unique=str), "raw": boolean,
-         "rarity": identifier, "disposable": boolean, "value": integer(1)}),
+         "rarity": identifier, "disposable": boolean, "value": integer(1),
+         "color": colour}),
     "recipes": record(
         {"id": identifier, "name": text, "stage": identifier,
          "machines": list_of(identifier, 1, unique=str),
@@ -205,7 +211,8 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart"),
+                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart",
+                        "pipe_cross"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
          "cost_per_cm": integer(1), "per_min": integer(1),
@@ -347,6 +354,8 @@ def check_links(data, problems):
             ref(f"items/{item['id']}", "rarities", item["rarity"])
         if (item["form"] == "solid") != ("stack" in item):
             problems.append(f"items/{item['id']}: stack is for solid items, and every solid item needs it")
+        if (item["form"] == "liquid") != ("color" in item):
+            problems.append(f"items/{item['id']}: color is for liquids, and every liquid needs it")
 
     for r in data["recipes"].values():
         where = f"recipes/{r['id']}"
@@ -420,8 +429,10 @@ def check_links(data, problems):
             ref(f"{where}.needs", "items", n["item"])
         ports_for(left, "out", "burnt fuels")
         ports_for({n["item"] for n in m.get("needs", ())}, "in", "running supplies")
-        if "needs" in m and m["kind"] != "generator":
-            problems.append(f"{where}: needs is for generators; other machines use recipes")
+        if "needs" in m and m.get("source") != "fuel":
+            problems.append(f"{where}: needs is for generators that burn fuel; other machines use recipes")
+        for item in {n["item"] for n in m.get("needs", ())} & {f["item"] for f in m.get("fuels", ())}:
+            problems.append(f"{where}: {item} is a fuel, so it can't be in needs too")
         if ("min_w" in m) != ("max_w" in m):
             problems.append(f"{where}: min_w and max_w go together")
         elif "min_w" in m and not m["min_w"] <= m.get("generates_w", -1) <= m["max_w"]:
@@ -455,7 +466,7 @@ def check_links(data, problems):
                     "mount": "speed_cm_per_s", "hand_cart": "speed_cm_per_s"}
     for t in data["transports"].values():
         where = f"transports/{t['id']}"
-        if need_by_kind[t["kind"]] not in t:
+        if t["kind"] in need_by_kind and need_by_kind[t["kind"]] not in t:
             problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
         if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
             problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "

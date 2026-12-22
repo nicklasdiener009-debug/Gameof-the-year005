@@ -264,6 +264,7 @@ mod tests {
         // Built between that tick and the next.
         let chest = SiteChange::AddMachine {
             entity: ff_api::EntityId(1),
+            team: ff_api::TeamId(0),
             kind: content.find_machine("chest").unwrap(),
             deposit: None,
         };

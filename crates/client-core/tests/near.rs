@@ -3,6 +3,7 @@
 use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, PortRef};
 use ff_base::Pos;
 use ff_client_core::*;
+use ff_content::{Flow, How, PortKind};
 use std::sync::Arc;
 
 const FRAME: u64 = 16_667;
@@ -110,4 +111,45 @@ fn only_what_reaches_into_the_ball() {
     c.send(PlayerCommand::Remove { entity: a });
     c.update(FRAME);
     assert_eq!(seen(&c, me, 1e30), [b]);
+}
+
+/// Tar from a kiln runs through a pipe into a cistern, and the picture knows it.
+#[test]
+fn pipes_show_what_runs_through_them() {
+    let mut content = content().unwrap();
+    content.unlocks.iter_mut().for_each(|u| u.how = How::Start);
+    content.machines.iter_mut().for_each(|m| m.power_w = 0);
+    let mut c = Client::offline(Arc::new(content));
+    let put = |c: &mut Client, name: &str, north: i32| {
+        let (me, id) = (c.me().pos, c.content().find_machine(name).unwrap());
+        let high = [-5000, 0, 5000].map(|a| [-5000, 0, 5000].map(|b| c.land().height(me.x + a, me.z + north + b)));
+        let pos = Pos::new(me.x, high.into_iter().flatten().max().unwrap(), me.z + north);
+        build(c, PlayerCommand::Place { kind: BuildKind::Machine { id }, pos, turn: ff_api::QuarterTurn::new(0) })
+    };
+    let (kiln, cistern) = (put(&mut c, "kiln", 6000), put(&mut c, "cistern", 20_000));
+    let opening = |c: &Client, entity, name: &str, flow| {
+        let ports = &c.content().machine(c.content().find_machine(name).unwrap()).unwrap().ports;
+        let port = ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8;
+        PortRef { entity, port }
+    };
+    let (from, to) = (opening(&c, kiln, "kiln", Flow::Out), opening(&c, cistern, "cistern", Flow::In));
+    let kind = c.content().find_transport("pipe_1").unwrap();
+    let pipe = build(&mut c, PlayerCommand::PlaceLine { kind, from, to, via: vec![] });
+    let middle = c.me().feet;
+    let seen = c.near(middle, 100_000.0).pipes;
+    assert_eq!(seen, [NearPipe { entity: pipe.0, network: kiln.0, liquid: -1, litres: 0 }]);
+
+    let (coal, tar) = (c.content().find_item("coal").unwrap(), c.content().find_item("coal_tar").unwrap());
+    let recipe = c.content().find_recipe("coke");
+    c.send(PlayerCommand::SetRecipe { entity: kiln, recipe });
+    c.send(PlayerCommand::Put { entity: kiln, item: coal, amount: 20 });
+    let (mut ran, mut stood) = (0, 0);
+    for _ in 0..60 * 60 {
+        c.update(FRAME);
+        let seen = c.near(middle, 100_000.0).pipes[0];
+        if seen.liquid == i32::from(tar.0) {
+            *(if seen.litres > 0 { &mut ran } else { &mut stood }) += 1;
+        }
+    }
+    assert!(ran >= 60 && stood > 0, "a second at least, and then it stands in the pipe: {ran} {stood}");
 }

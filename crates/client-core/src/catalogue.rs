@@ -77,7 +77,7 @@ c_structs! {
         pub stage: i32,
         pub raw: u32,
         pub value: u32,
-        pub reserved: u32,
+        pub color: u32,
     }
 
     pub struct FfRecipe {
@@ -182,7 +182,11 @@ impl Keep {
         };
         self.ports.keep(list.iter().map(|p| FfOpening {
             carries: carries(p.kind),
-            out: (p.flow == Flow::Out).into(),
+            out: match p.flow {
+                Flow::In => 0,
+                Flow::Out => 1,
+                Flow::Both => 2,
+            },
             pos: (&p.pos).into(),
             way: (&p.out).into(),
         }))
@@ -222,6 +226,7 @@ fn transport_sort(kind: TransportKind) -> u32 {
         Boat => 22,
         Mount => 23,
         HandCart => 24,
+        PipeCross => 25,
     }
 }
 
@@ -343,7 +348,7 @@ impl Catalogue {
                 stage: number(i.stage),
                 raw: i.raw.into(),
                 value: i.value,
-                reserved: 0,
+                color: i.color,
             });
         }
         let mut recipes = vec![];
