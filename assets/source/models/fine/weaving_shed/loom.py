@@ -124,9 +124,9 @@ RAIL_LOW, RAIL_HIGH = -.348, .372
 def heddle_frame(k):
     with moving(f"frame_{k}", (0, FRAMES[k], LEVEL), slide="z"):
         for z, h in ((RAIL_LOW, .040), (RAIL_HIGH, .046)):
-            box("oak_dark", (2.60, .026, h), (0, 0, z), edge=.004)
+            box("oak", (2.60, .026, h * 1.25), (0, 0, z), edge=.004, grain=0)
         for s in (-1, 1):
-            box("oak_dark", (.030, .024, RAIL_HIGH - RAIL_LOW + .10), (s * 1.285, 0, (RAIL_LOW + RAIL_HIGH) / 2), edge=.003)
+            box("oak", (.030, .024, RAIL_HIGH - RAIL_LOW + .10), (s * 1.285, 0, (RAIL_LOW + RAIL_HIGH) / 2), edge=.003)
             for z in (RAIL_LOW, RAIL_HIGH):
                 plate("iron_forged", [(-.05, -.018), (.020, -.018), (.020, .018), (-.05, .018), (-.068, 0)][::1] if s > 0 else [(-.020, -.018), (.05, -.018), (.068, 0), (.05, .018), (-.020, .018)], .003, (s * 1.285, -.0145, z), FRONT, edge=0)
         for z in (RAIL_LOW + .034, RAIL_HIGH - .038):       # the thin rods on which the heddles ride
@@ -138,7 +138,7 @@ def heddle_frame(k):
         for x in mine:
             for s in (-1, 1):
                 lines.append([(x, s * .0055, low), (x, s * .0022, low + .08), (x, s * .0015, -.05), (x, s * .0050, -.008), (x, s * .0050, .008), (x, s * .0015, .05), (x, s * .0022, high - .08), (x, s * .0055, high)])
-        threads("linen", lines, .0017)
+        threads("linen", lines, .0022)
         uncut(many(lambda: lathe("brass", [(.0050, -.0022), (.0078, -.0022), (.0078, .0022), (.0050, .0022), (.0050, -.0022)], sides=8), [at((x, 0, 0), FRONT) for x in mine]))
         # rods up to the levers, with a wedge to set the height
         for s in (-1, 1):
@@ -164,7 +164,7 @@ def guides():
         plate("oak", [(y0, z0 + .02), (y0 + .02, z0), (y1 - .02, z0), (y1, z0 + .02), (y1, z1 - .03), (y1 - .03, z1), (y0 + .03, z1), (y0, z1 - .03)], .020, (s * 1.334, 0, 0), YZ, holes=holes, edge=.004, rounds=1, grain=1)
         for y in ys:
             box("oak", (.030, .034, z1 - z0 - .02), (s * 1.309, y, (z0 + z1) / 2), edge=.004, grain=2)
-        for y in (-.98, -.30):
+        for y in (-.98 - SOUTHWARD, -.30 - SOUTHWARD):
             forged([(s * (LX - .03), y, SIDEZ + .03), (s * 1.50, y, SIDEZ + .035), (s * 1.38, y, SIDEZ + .08), (s * 1.349, y, SIDEZ + .16), (s * 1.349, y, SIDEZ + .30)], (0, 1, 0), .034, .010)
             drive.nail((s * 1.354, y, SIDEZ + .26), towards((s, 0, 0)), .014)
             drive.nail((s * 1.354, y, SIDEZ + .19), towards((s, 0, 0)), .014)
@@ -187,9 +187,10 @@ def sley_():
             box("iron_forged", (.048, .13, .030), (s * 1.455, .005, -.075), edge=.002)
             # arm to the roller in the track
             y, z = ARM
-            arm = [(.075, z + .20), (.20, z + .115), (.45, z + .05), (.80, z + .012), (y, z)]
+            k = y / .95
+            arm = [(.075, z + .20), (.20 * k, z + .115), (.45 * k, z + .05), (.80 * k, z + .012), (y, z)]
             forged([(s * 1.488, p, q) for p, q in arm], (1, 0, 0), .014, lambda t: .052 - .022 * t)
-            forged([(s * 1.488, p, q) for p, q in ((.085, z - .30), (.20, z - .16), (.42, z - .035), (.60, z + .018))], (1, 0, 0), .012, .020)
+            forged([(s * 1.488, p, q) for p, q in ((.085, z - .30), (.20 * k, z - .16), (.42 * k, z - .035), (.60 * k, z + .018))], (1, 0, 0), .012, .020)
             lathe("iron_forged", [(0, 0), (.026, 0), (.026, .020), (0, .020)], (s * 1.488 - .010, y, z), Y90, sides=20)
             rod("steel", (s * 1.480, y, z), (s * (TRACK_X - .009), y, z), .012, 12, 0)
             lathe("steel", [(0, -.016), (TRACK_ROLL - .002, -.016), (TRACK_ROLL, -.013), (TRACK_ROLL, .013), (TRACK_ROLL - .002, .016), (0, .016)], (s * (TRACK_X - .030), y, z), Y90, sides=28)
@@ -255,10 +256,12 @@ def shuttle():
             half, w, h = .170, .029, .022
             outline = lambda k: [(x, y * k) for x, y in ((-.128, -w * .72), (-.09, -w * .94), (-.04, -w), (.04, -w), (.09, -w * .94), (.128, -w * .72), (.128, w * .72), (.09, w * .94), (.04, w), (-.04, w), (-.09, w * .94), (-.128, w * .72))]
             well = [(-.075, -.013), (.075, -.013), (.082, 0), (.075, .013), (-.075, .013), (-.082, 0)]
-            plate("oak_dark", outline(1), 2 * h, holes=[well], edge=.007, rounds=2, grain=0)
+            plate("oak", outline(1), 2 * h, holes=[well], edge=.007, rounds=2, grain=0)
+            for y in (-w * .66, w * .66):          # brass shoes along its back
+                box("brass", (.20, .012, .005), (0, y, h + .002), edge=.001, rounds=1)
             plate("oak_dark", outline(.8), .006, (0, 0, -h + .006), edge=.001, rounds=1, grain=0)
             for s in (-1, 1):
-                lathe("brass", [(.0205, 0), (.0195, .008), (.0135, .024), (.0050, .040), (0, .042)], (s * .127, 0, 0), towards((s, 0, 0)), sides=20)
+                lathe("brass", [(.0245, 0), (.0230, .012), (.0155, .034), (.0055, .056), (0, .058)], (s * .127, 0, 0), towards((s, 0, 0)), sides=20)
             lathe("linen", [(0, -.066), (.006, -.066), (.0125, -.045), (.0125, .040), (.005, .064), (0, .064)], turn=Y90, sides=14)
             for y in (-w * .98, w * .98):
                 rod("brass", (.030, y * .93, .004), (.030, y * 1.04, .004), .006, 10, 0)
@@ -416,3 +419,4 @@ def make():
     take_up()
     spare()
     spare(("oak", "linen"), .2)
+    lean()

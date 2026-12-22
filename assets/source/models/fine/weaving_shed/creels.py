@@ -14,7 +14,9 @@ from workshops.shared import *
 R0, R1 = .435, .665                     # the bobbins lie between these radii
 ARCH_Y, CLEAR = -4.075, 1.64
 SPRING, SHARP = 2.60, .82
-BOX = (.475, -4.46, -3.44)              # half width, south and north side of the box
+BOX = (.475, -4.46, -3.44)              # half width, south and north side of the open frame over the belt's end
+COPS = 1.76                             # top of its lid, where the cops stand
+LEADER = (-3.74, 3.44, .045, 2.10, .40)  # the roller behind a rosette: y, z, radius, x of its middle, half its length
 
 
 def petal(i):
@@ -23,11 +25,11 @@ def petal(i):
 
 def bobbin():
     """Turned from oak, wound with thread; z runs along it."""
-    lathe("oak_dark", [(0, 0), (.030, 0), (.079, .004), (.084, .010), (.080, .017), (.030, .021)], sides=14)
+    lathe("oak_dark", [(0, 0), (.030, 0), (.079, .004), (.084, .010), (.080, .017), (.030, .021)], sides=10)
     long = R1 - R0
-    lathe("oak_dark", [(.030, long - .021), (.080, long - .017), (.084, long - .010), (.079, long - .004), (.030, long), (0, long)], sides=14)
+    lathe("oak_dark", [(.030, long - .021), (.080, long - .017), (.084, long - .010), (.079, long - .004), (.030, long), (0, long)], sides=10)
     line = [(.028, .019)] + [(.068 * (1 - .22 * abs(2 * t - 1) ** 3), .021 + (long - .042) * t) for t in (q / 6 for q in range(7))] + [(.028, long - .019)]
-    lathe("linen", line, sides=16)
+    lathe("linen", line, sides=12)
 
 
 def rosette(s):
@@ -58,30 +60,41 @@ def rosette(s):
 
 
 def fans():
+    """From the bobbins to a roller behind the rosette, over it in one even sheet to the comb under the gable; and the yarn
+    from the cops on the box up to the bobbins."""
     lines = []
     y1, z1 = GAP
+    ry, rz, rr, mid, half = LEADER
     for s in (-1, 1):
-        mine = [w for w in WARP if w * s > 0]
+        mine = sorted(w for w in WARP if w * s > 0)
         x, y, z = s * CREEL[0], CREEL[1], CREEL[2]
         spots = []
         for i in range(12):
             u = V((math.cos(petal(i)), 0, math.sin(petal(i))))
-            spots.append(V((x, y, z)) + u * (R0 + R1) / 2 + V((0, .062, 0)))
-        # sorted as they meet the comb, so that few of them cross
-        top = V((s * .585, y1, z1))
-        spots.sort(key=lambda p: math.atan2(p.x - top.x, top.z - p.z))
-        for i, p in enumerate(spots):
-            u = (p - V((x, y + .062, z))).normalized()
-            for q in range(4):
-                lines.append([p + u * (q - 1.5) * .030 + V((0, -.008, 0)), (mine[4 * i + q], y1, z1)])
-    threads("linen", lines, .0030)
-    # what the box gives up to the bobbins
+            spots.append(V((x, y, z)) + u * (R0 + R1) / 2 + V((0, .085, 0)))
+        spots.sort(key=lambda p: (round(p.x, 2), p.z))
+        even = [s * mid + half * (2 * (j + .5) / len(mine) - 1) for j in range(len(mine))]
+        for j, at_roll in enumerate(even):
+            spot = spots[j // 4]
+            lines.append([spot, (at_roll, ry - rr - .004, rz), (at_roll, ry - (rr + .004) * .7, rz + (rr + .004) * .7), (at_roll, ry, rz + rr + .002), (mine[j], y1, z1)])
+        rod("oak", (s * mid - half - .03, ry, rz), (s * mid + half + .03, ry, rz), rr - .004, 14, 0)
+        for t in (-1, 1):
+            end = s * mid + t * (half + .045)
+            rod("steel", (end - t * .02, ry, rz), (end + t * .02, ry, rz), .014, 8, 0)
+            tube("iron_forged", (end - t * .014, ry, rz), (end - t * .004, ry, rz), rr + .022, rr - .004, 14, 0)
+            forged([(end, ry, rz), (end, ARCH_Y + .12, rz - .02), (s * CREEL[0] + (end - s * CREEL[0]) * .9, ARCH_Y, rz - .08)], (1, 0, 0), .016, .010)
+    threads("linen", lines, .0034)
     feed = []
     for s in (-1, 1):
         x, y, z = s * CREEL[0], CREEL[1], CREEL[2]
+        cops = [(x + d, -4.09) for d in (-.32, -.20, -.08, .08, .20, .32)]
+        for cx, cy in cops:
+            lathe("oak_dark", [(0, 0), (.062, 0), (.062, .012), (.014, .018), (.012, .235), (0, .245)], (cx, cy, COPS), sides=10)
+            lathe("linen", [(.014, .020), (.056, .030), (.064, .060), (.022, .205), (.014, .212)], (cx, cy, COPS), sides=14)
         for i in range(12):
             u = V((math.cos(petal(i)), 0, math.sin(petal(i))))
-            feed.append([(x + (i - 5.5) * .004, -4.050, 1.940), V((x, y - .098, z)) + u * (R0 + .02 if u.z < .9 else R0 + .02)])
+            cx, cy = cops[i // 2 if i < 6 else (11 - i) // 2]
+            feed.append([(cx, cy, COPS + .21), V((x, y - .098, z)) + u * (R0 + .02 if u.z > 0 else R1)])
     threads("linen", feed, .0022)
 
 
@@ -99,15 +112,13 @@ def arch(s):
     box("iron_forged", (2 * half + .15, .016, .046), (x, y, CREEL[2]), edge=.002, rounds=1)
     for t in (-1, 1):
         wedge((x + t * (half + .058), y, CREEL[2]), (0, 0, -1), (0, 1, 0), .085, .018, .009)
-    box("iron_forged", (.040, .016, CREEL[2] - 1.888), (x, y, (CREEL[2] + 1.888) / 2), edge=.002, rounds=1)
+    box("iron_forged", (.040, .016, CREEL[2] - COPS), (x, y, (CREEL[2] + COPS) / 2), edge=.002, rounds=1)
     rod("steel", (x, y - .030, CREEL[2]), (x, CREEL[1] + .09, CREEL[2]), .018, 16, .002)
     nut((x, y - .012, CREEL[2]), towards((0, -1, 0)), .032)
-    # brass comb where the feeding threads leave the box
-    plate("brass", [(-.060, 0), (.060, 0), (.060, .020), (.040, .042), (0, .056), (-.040, .042), (-.060, .020)], .010, (x, -4.050, 1.888), FRONT, edge=.002, rounds=1)
 
 
 def carrier_box(s):
-    """Boarded box in an oak frame: the belt ends inside behind leather strips."""
+    """Open oak frame over the belt's end: one sees the yarn go in; on its lid stand the cops."""
     x0 = s * BELT
     half, y0, y1 = BOX
     low, high = .60, 1.735
@@ -115,88 +126,49 @@ def carrier_box(s):
         for a in (-1, 1):
             for y in (y0 + .04, y1 - .04):
                 foot_stone(a * (half - .04), y, .12, .15, .15)
-                stopped("oak", .080, .080, .12, high, .011, .06, (a * (half - .04), y, 0))
+                stopped("oak", .070, .070, .12, high, .010, .06, (a * (half - .04), y, 0))
             for z in (low, high - .045):
-                box("oak", (.060, y1 - y0 - .16, .090), (a * (half - .042), (y0 + y1) / 2, z), edge=.004, grain=1, rounds=1)
-            # upright boards between the rails
-            n = 6
-            w = (y1 - y0 - .16) / n
-            for i in range(n):
-                box("oak", (.018, w - .003, high - low - .13), (a * (half - .046), y0 + .08 + w * (i + .5), (low + high) / 2 - .022), edge=.002, rounds=1, grain=2)
-            for z in (low, high - .045):
-                for y in (y0 + .04, y1 - .04):
-                    peg((a * half, y, z), (a, 0, 0), .009)
+                box("oak", (.055, y1 - y0 - .14, .080), (a * (half - .042), (y0 + y1) / 2, z), edge=.004, grain=1, rounds=1)
+            for y in (y0 + .04, y1 - .04):
+                for t, z in ((1, high - .085), ):
+                    way = 1 if y < (y0 + y1) / 2 else -1
+                    forged([(a * (half - .042), y + way * .03, z - .24), (a * (half - .042), y + way * .08, z - .09), (a * (half - .042), y + way * .24, z)], (1, 0, 0), .024, .010)
+                peg((a * half, y, high - .045), (a, 0, 0), .009)
         for y in (y0 + .04, y1 - .04):
-            box("oak", (2 * half - .16, .060, .090), (0, y, high - .045), edge=.004, rounds=1, grain=0)
-        box("oak", (2 * half - .16, .060, .090), (0, y1 - .04, low), edge=.004, rounds=1, grain=0)
-        n = 6
-        w = (2 * half - .16) / n
+            box("oak", (2 * half - .14, .055, .080), (0, y, high - .045), edge=.004, rounds=1, grain=0)
+        box("oak", (2 * half - .14, .055, .080), (0, y1 - .04, low), edge=.004, rounds=1, grain=0)
+        n = 5
+        w = (y1 - y0 + .04) / n
         for i in range(n):
-            box("oak", (w - .003, .018, high - low - .13), (-half + .08 + w * (i + .5), y1 - .046, (low + high) / 2 - .022), edge=.002, rounds=1, grain=2)
-        # the mouth: a pointed arch cut in two boards, leather strips behind it
-        clear, spring = .730, 1.36
-        line = pointed(clear, spring, 10, .72)
-        top = high - .09
-        face = [(-half + .08, spring - .12), (-half + .08, top), (half - .08, top), (half - .08, spring - .12)]
-        line = [(p, min(q, top - .012)) for p, q in line]
-        for t in (-1, 1):
-            shape = [(t * clear / 2, 1.10)] + [(t * abs(p), q) for p, q in line[:11]] + [(0, top), (t * (half - .08), top), (t * (half - .08), 1.10)]
-            plate("oak_dark", shape[::-t], .030, (0, y0 + .040, 0), FRONT, edge=.003, rounds=1, grain=0)
-        for i in range(9):
-            q = (i - 4) * .078
-            forged([(q, y0 + .068, 1.685), (q, y0 + .072 + .004 * (i % 2), 1.40), (q + .003 * (i % 3 - 1), y0 + .082 + .010 * (i % 2), 1.115)], (1, 0, 0), .074, .005, surface="leather", edge=0)
-        # blind arches on the three closed sides, cut from one board each
-        for a in (-1, 1):
-            span = y1 - y0 - .16
-            arcade(span, low + .045, high - .09, (a * (half - .022), (y0 + y1) / 2, 0), Matrix(((0, 0, a), (a, 0, 0), (0, 1, 0))).to_4x4())
-        arcade(2 * half - .16, low + .045, high - .09, (0, y1 - .018, 0), Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).to_4x4())
-        # a hipped lid of boards with a lead-grey iron cap, like the roof of a small shrine
-        w, d = half + .055, (y1 - y0) / 2 + .055
-        m = (y0 + y1) / 2
-        box("oak", (2 * w - .03, 2 * d - .03, .024), (0, m, high + .012), edge=.004, rounds=1, grain=0)
-        rings = [(w, d, high + .020), (w, d, high + .044), (w * .66, d * .66, high + .078), (w * .30, d * .30, high + .134), (.075, .075, high + .165)]
-        points = [V((q * a, m + r * b + (0 if a else 0), z)) for q, r, z in rings for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        # its top stands under the arch, a little south of the middle
-        points = [V((p.x + ((CREEL[0] - BELT) * s * (p.z - high - .044) / .121 if p.z > high + .05 else 0), p.y + ((-4.05 - m) * (p.z - high - .044) / .121 if p.z > high + .05 else 0), p.z)) for p in points]
-        for i in range(1, 4):
-            for q in range(4):                      # each side of its own boards, slightly apart at the hips
-                a_, b_, c_, d_ = points[i * 4 + q], points[i * 4 + (q + 1) % 4], points[i * 4 + 4 + (q + 1) % 4], points[i * 4 + 4 + q]
-                n = (b_ - a_).cross(d_ - a_).normalized()
-                lap = [a_ + (d_ - a_) * -.10 + n * .012, b_ + (c_ - b_) * -.10 + n * .012, c_ + n * .002, d_ + n * .002]
-                low_ = [p - n * .014 for p in lap]
-                finish(raw(lap + low_, [(0, 1, 2, 3), (7, 6, 5, 4), (1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)]), "oak_green", None, 0, grain=0 if q % 2 == 0 else 1)
-        for q in range(4):                          # iron straps on the hips
-            forged([points[i * 4 + q] + V((0, 0, .016)) for i in (1, 2, 3, 4)], V((points[4 + q].y - m, -points[4 + q].x, 0)), .030, .005, edge=0)
-
-
-def arcade(span, low, high, place, turn):
-    """A board with three narrow pointed openings, laid on the boards behind it."""
-    with placed(place, turn):
-        n = 3
-        w = span / n
-        clear = w - .070
-        holes = [[(p + w * (i - 1), q) for p, q in arch_outline(clear, low + .060, high - .055 - clear * .87, 1.0, 6)][::-1] for i in range(n)]
-        plate("oak", [(-span / 2, low), (span / 2, low), (span / 2, high), (-span / 2, high)], .020, holes=holes, edge=.005, rounds=1, grain=1)
+            box("oak_dark", (2 * half + .03, w - .006, .024), (0, y0 - .02 + w * (i + .5), COPS - .012), edge=.003, rounds=1, grain=0)
 
 
 def hood():
-    """Low box under the cloth where the finished good comes out: boards on two iron stands, leather strips in the north."""
-    y0, y1, half, high = -1.500, -.985, .455, 1.735
+    """Where the finished cloth comes out: a lid on two iron stands, open to the sides, the rolled bolts laid on it."""
+    y0, y1, half, high = -1.500, -.985, .455, 1.621
     for a in (-1, 1):
-        box("oak", (.022, y1 - y0, high - 1.10), (a * half, (y0 + y1) / 2, (high + 1.10) / 2), edge=.003, rounds=1, grain=1)
         for y in (y0 + .08, y1 - .08):
             box("iron_forged", (.010, .034, high - .13), (a * (half + .016), y, .13 + (high - .13) / 2 - .02), edge=.002, rounds=1)
             foot_stone(a * (half + .016), y, .13, .12, .12)
-            for z in (1.22, 1.62):
-                bolt((a * (half + .021), y, z), towards((a, 0, 0)), .016)
-    box("oak", (2 * half - .024, .020, high - 1.12), (0, y0 + .010, (high + 1.12) / 2), edge=.003, rounds=1, grain=0)
+        box("oak", (.035, y1 - y0, .050), (a * half, (y0 + y1) / 2, high - .025), edge=.003, rounds=1, grain=1)
     for i in range(3):
         w = (y1 - y0 + .03) / 3
         box("oak", (2 * half + .05, w - .003, .022), (0, y0 + w * (i + .5), high + .009), edge=.003, rounds=1, grain=0)
-    box("oak_dark", (2 * half - .024, .030, .060), (0, y1 - .016, high - .032), edge=.004, rounds=1, grain=0)
-    for i in range(11):
-        q = (i - 5) * .076
-        forged([(q, y1 - .006, high - .010), (q, y1 - .002 + .003 * (i % 2), 1.45), (q + .003 * (i % 3 - 1), y1 + .010 + .008 * (i % 2), 1.105)], (1, 0, 0), .073, .005, surface="leather", edge=0)
+
+
+def bolts():
+    """Rolled cloth that leaves: three bolts on a low stand beside the belt at the north end."""
+    r, x, y = .095, .72, 5.30
+    for t in (-1, 1):
+        box("oak", (.44, .050, .045), (x, y + t * .24, .80), edge=.004, grain=0)
+        for q in (-1, 1):
+            stopped("oak", .050, .050, .0, .78, .008, .05, (x + q * .19, y + t * .24, 0))
+    for d, z in ((-.10, 0), (.10, 0), (0, .165)):
+        place = (x + d, y, .823 + r + z)
+        lathe("linen", [(.030, -.34), (r - .012, -.35), (r, -.335), (r, .335), (r - .012, .35), (.030, .34)], place, X90, sides=20)
+        rod("oak_dark", (x + d, y - .37, place[2]), (x + d, y + .37, place[2]), .028, 8, 0)
+        for q in (-.20, .20):
+            tube("leather", (x + d, y + q - .014, place[2]), (x + d, y + q + .014, place[2]), r + .004, r - .004, 20, 0)
 
 
 def belts():
@@ -222,5 +194,7 @@ def make():
         arch(s)
         carrier_box(s)
     hood()
+    bolts()
     spare()
     spare(("oak", "leather", "stone_cut"), .9)
+    lean()

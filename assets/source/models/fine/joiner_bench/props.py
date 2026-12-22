@@ -1,8 +1,9 @@
 """What the joiners need: racks between the posts, planes, augers, templates, a saw, a stack of boards, shavings; the two
 lanterns and the key part in its cage."""
 import kit
-from hearth.drive import box, hull, lathe, nail, nut, plate, rivet, tube
+from hearth.drive import YZ, box, hull, lathe, nail, nut, plate, rivet, tube
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from joiner_bench.house import BEAM, PX, ROWS, under
 from parts.shared import flat
 from workshops.shared import *
@@ -172,7 +173,73 @@ def lantern(x, y, number):
         mark(f"light_{number}", (0, 0, .07))
 
 
+def sawing():
+    """The work in hand: a long plank clamped over the south rim of the bench, a great saw standing in its cut."""
+    y = m.BY - 1.075
+    box("rope", (1.80, .27, .070), (.05, y, 1.037), edge=.006)
+    for x in (-.40, .34):                                          # iron screw clamps that hold it to the rim
+        side = [(-.20, 1.135), (.055, 1.135), (.055, 1.095), (-.155, 1.095), (-.155, .785), (.09, .785), (.09, .745), (-.20, .745)]
+        plate("iron_forged", side, .042, (x, y, 0), YZ, edge=.004)
+        for z0, z1 in ((1.074, 1.215), (.66, .80)):
+            rod("steel", (x, y, z0), (x, y, z1), .014, 10, edge=0)
+        rod("oak_dark", (x - .075, y, 1.205), (x + .075, y, 1.205), .015, 8, edge=0)
+        lathe("iron_forged", [(0, 1.072), (.036, 1.072), (.030, 1.088), (0, 1.09)], (x, y, 0), sides=12)
+    # the saw, leaning to the east, its teeth in the wood
+    with placed((.66, y - .02, 1.03), turned(0, -.42)):
+        n = 22
+        teeth = [(-.52 + .90 * (i + f) / n, z) for i in range(n) for f, z in ((0, .0), (.75, -.042))]
+        plate("steel", teeth + [(.38, 0), (.40, .25), (-.52, .12)], .008, turn=X90, edge=0)
+        grip = [(.37, -.02), (.50, -.05), (.60, .03), (.62, .24), (.54, .33), (.38, .27)]
+        hole = [(.45, .06), (.53, .07), (.55, .19), (.46, .21)]
+        plate("oak", grip, .045, turn=X90, holes=[hole], edge=.008)
+        for p, q in ((.40, .04), (.40, .19)):
+            for t in (-1, 1):
+                rivet((p, t * .023, q), towards((0, t, 0)), .020, "brass")
+
+
+def finished_wheel():
+    """What leaves the bench, set up beside the way out: a great oak cog, rimmed with iron, on two chocks."""
+    R, n = .62, 20
+    with placed((-1.75, 2.35, 0), turned(0, 0, -.72)):
+        z = R + .13
+        rim = [(k * math.cos(a), z + k * math.sin(a)) for i in range(n) for f, k in ((-.32, R - .085), (-.17, R), (.17, R), (.32, R - .085)) for a in (2 * pi * (i + f) / n,)]
+        holes = []
+        for j in range(6):
+            a0, a1 = 2 * pi * j / 6 + .13, 2 * pi * (j + 1) / 6 - .13
+            holes.append([(r * math.cos(a), z + r * math.sin(a)) for r, a in [(.40, a0 + (a1 - a0) * q / 5) for q in range(6)] + [(.17, a1 - .12), (.17, a0 + .12)]])
+        plate("rope", rim, .11, turn=X90, holes=holes, edge=.008)
+        for s in (-1, 1):
+            plate("iron_forged", [(.47 * math.cos(2 * pi * i / 40), z + .47 * math.sin(2 * pi * i / 40)) for i in range(40)], .012, (0, s * .060, 0), X90,
+                  holes=[[(.425 * math.cos(2 * pi * i / 40), z + .425 * math.sin(2 * pi * i / 40)) for i in range(40)]], edge=.002)
+            lathe("brass", [(0, 0), (.105, 0), (.105, .022), (.06, .03), (.05, .07), (0, .072)], (0, s * .055, z), towards((0, s, 0)), 20)
+            for j in range(6):
+                a = 2 * pi * j / 6
+                peg((.445 * math.cos(a), s * .066, z + .445 * math.sin(a)), (0, s, 0), .020)
+        for s in (-1, 1):
+            plate("oak", [(s * .16, 0), (s * .52, 0), (s * .52, .12), (s * .44, .30), (s * .20, .13)], .24, turn=X90, edge=.008)
+
+
+def finished_frame():
+    """A pegged frame with its brace and iron corners, ready to be taken away."""
+    with placed((1.80, 2.15, 0), turned(0, 0, .45)):
+        for x in (-.48, .48):
+            box("rope", (.12, .12, 1.30), (x, 0, .70), edge=.008)
+        for z in (.16, 1.24):
+            box("rope", (1.20, .11, .12), (0, 0, z), edge=.008)
+        a, b = V((-.42, 0, .22)), V((.42, 0, 1.18))
+        box("rope", (.09, .085, (b - a).length), (a + b) / 2, towards(b - a), edge=.006)
+        for x in (-.48, .48):
+            for z in (.16, 1.24):
+                box("iron_forged", (.17, .014, .17), (x, -.064, z), edge=.003)
+                for p in (-.05, .05):
+                    peg((x + p, -.072, z + p), (0, -1, 0), .018)
+        box("oak", (1.35, .34, .10), (0, 0, .05), edge=.008)
+
+
 def make():
+    sawing()
+    finished_wheel()
+    finished_frame()
     a, b = ROWS[2], ROWS[3]
     rack(-1, a, b)
     with placed((0, 0, 0), on_rack(-1, a, b)):
@@ -191,3 +258,4 @@ def make():
     lantern(-2.02, -1.45, 1)
     lantern(2.02, -1.45, 2)
     heart((-PX, ROWS[0] - OUT, 1.95), pi / 2)
+    slim()

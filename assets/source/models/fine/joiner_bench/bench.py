@@ -6,6 +6,7 @@ out, and the pin slides up and down through it. The plate turns on a collar of t
 runs on six small rollers at the legs."""
 from hearth.drive import box, hull, lathe, nail, nut, plate, rivet, tube
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from parts.shared import flat, quarter
 from workshops.shared import *
 
@@ -177,3 +178,4 @@ def make():
     for k, a in enumerate(m.JAWS):
         jaw(k, a)
     scroll_plate()
+    slim()

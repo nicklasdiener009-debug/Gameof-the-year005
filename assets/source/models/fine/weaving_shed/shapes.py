@@ -86,3 +86,15 @@ def spare(surfaces=("iron_forged", "steel", "brass", "bronze", "iron_cast", "oak
         if thing.name.split(".")[0] in surfaces and thing.data.users == 1 and size[2] > .18 and size[1] < wide and thing.matrix_world.to_scale().x < 2 \
                 and all(m.type in ("BEVEL", "SOLIDIFY") for m in thing.modifiers):
             uncut(thing)
+
+
+def lean():
+    """No round edge where nobody sees it (3 mm and less), and one cut for the small ones: a fifth of the triangles."""
+    for thing, _ in parts:
+        edge = thing.modifiers.get("edge")
+        if edge:
+            wide = edge.width * thing.matrix_world.to_scale().x
+            if wide <= .0031:
+                thing.modifiers.remove(edge)
+            elif wide <= .0061:
+                edge.segments = 1

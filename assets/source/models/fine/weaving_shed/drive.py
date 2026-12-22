@@ -106,3 +106,4 @@ def make():
     # the heart
     heart((-LX, FORE - .075, 1.62), pi / 2)
     spare(wide=2)
+    lean()

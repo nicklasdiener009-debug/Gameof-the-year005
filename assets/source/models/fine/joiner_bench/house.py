@@ -1,4 +1,5 @@
-"""The hall: eight slim posts, four hammer-beam trusses, a tiled roof with a raised strip of windows along the ridge, a
+"""The hall: seven slim posts (none in the middle of the western front, where a deep beam spans instead, so that
+the bench is seen), high eaves, four hammer-beam trusses, a tiled roof with a raised strip of windows along the ridge, a
 hoist beam in the south gable.
 
 Slopes are described by x (from the middle), y and n (metres out of the underside of the common rafters)."""
@@ -6,22 +7,23 @@ import kit
 from hearth.drive import box, lathe, nail, nut, plate, rivet, tube
 from hearth.frame import end_grain, hewn, slab
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from parts.shared import flat, quarter
 from workshops.shared import *
 
 PX = 3.12                                   # posts
 ROWS = (-4.15, -1.45, 1.45, 4.15)
-S = .62                                     # rise of the roof
+S = .48                                     # rise of the roof
 TILT = math.atan(S)
 C, N = math.cos(TILT), math.sin(TILT)
-Z0 = 3.330                                  # underside of the rafters over the posts
+Z0 = 3.766                                  # underside of the rafters over the posts
 END = 4.72                                  # the roof ends here, south and north
 EAVE = 3.44
 RAFTER, BOARD = .085, .018
 SKIN = RAFTER + BOARD                       # tiles lie on this
 LX, LY = .50, 3.32                          # half the lantern
-BEAM = (3.100, 3.240)                       # hammer beam
-PLATE = (3.240, 3.355)
+BEAM = (3.536, 3.676)                       # hammer beam
+PLATE = (3.676, 3.791)
 HX = 2.17                                   # hammer posts
 COLLAR = (4.36, 4.48)
 
@@ -43,9 +45,15 @@ def slope(s, x, y, n=0.0):
 
 # ------------------------------------------------------------------------------------------------ posts and trusses
 
+def gone(x, y):
+    return x < 0 and y == ROWS[1]
+
+
 def posts():
     for x in (-PX, PX):
         for y in ROWS:
+            if gone(x, y):
+                continue
             stack("stone_cut", [(0, 0), (0, .20), (.012, .222), (.012, .24), (.030, .262), (.036, .30)], .30, .30, (x, y, 0), edge=.006)
             stopped("oak", .165, .165, .30, BEAM[0], .022, .55, (x, y, 0))
             for z in (.345, .66):
@@ -62,14 +70,15 @@ def truss(y):
         # hammer beam with its carved nose, brace from the post
         z = sum(BEAM) / 2
         carved((s * 3.33, y, z), (s * (HX - .16), y, z), .125, BEAM[1] - BEAM[0], (True, True))
-        brace((s * (PX - .0825), y, 2.44), (-s, 0, 0), BEAM[0], .8, .115, .085, 1.02)
+        if not gone(s * PX, y):
+            brace((s * (PX - .0825), y, 2.88), (-s, 0, 0), BEAM[0], .8, .115, .085, 1.02)
         for q in (-.03, .03):
             peg((s * (PX + q), y - .0625, z + q * .5), (0, -1, 0))
             peg((s * (PX + q), y + .0625, z + q * .5), (0, 1, 0))
         # hammer post with a turned drop under it
         top = under(HX) - .155
         stopped("oak", .105, .105, BEAM[1], top + .06, .014, .07, (s * HX, y, 0))
-        lathe("oak_dark", [(0, 2.975), (.012, 2.978), (.022, 2.995), (.014, 3.016), (.030, 3.028), (.044, 3.050), (.040, 3.072), (.052, 3.084), (.052, 3.1005), (0, 3.1005)], (s * HX, y, 0), sides=16)
+        lathe("oak_dark", [(0, 2.975), (.012, 2.978), (.022, 2.995), (.014, 3.016), (.030, 3.028), (.044, 3.050), (.040, 3.072), (.052, 3.084), (.052, 3.1005), (0, 3.1005)], (s * HX, y, BEAM[0] - 3.10), sides=16)
         for t in (-1, 1):
             peg((s * HX, y + t * .0625, z), (0, t, 0))
         # principal rafter
@@ -79,7 +88,7 @@ def truss(y):
         loft("oak", [[(p, q, z_) for p, q in eight(.110, .140, c)] for z_, c in ((0, .004), (.32, .004), (.36, .016), (long - .12, .016), (long - .08, .004), (long, .004))],
              place=at(a, Matrix((V((0, 1, 0)), d.cross(V((0, 1, 0))), d)).transposed().to_4x4()), edge=0, grain=2)
         # arch from the hammer post up to the collar
-        reach, drop = HX - .0525 - .02, COLLAR[0] - 3.40
+        reach, drop = HX - .0525 - .02, COLLAR[0] - BEAM[1] - .08
         inner = quarter(reach, drop, 12)[0]
         outer = outward(inner, .088)
         shape = [(p, q) for p, q in inner] + [(reach, .02)] + [(p, min(q, .02)) for p, q in reversed(outer) if p < reach]
@@ -101,9 +110,13 @@ def truss(y):
 def long_timbers():
     for s in (-1, 1):
         carved((s * PX, -END - .03, sum(PLATE) / 2), (s * PX, END + .03, sum(PLATE) / 2), .125, PLATE[1] - PLATE[0])
-        for a, b in zip(ROWS, ROWS[1:]):
+        rows = [y for y in ROWS if not gone(s * PX, y)]
+        for a, b in zip(rows, rows[1:]):
+            wide = b - a > 4
             for y, t in ((a, 1), (b, -1)):
-                brace((s * PX, y + t * .0825, 2.62), (0, t, 0), PLATE[0], .7, .095, .075, .95)
+                brace((s * PX, y + t * .0825, 2.55 if wide else 3.06), (0, t, 0), BEAM[0] - .24 if wide else PLATE[0], 1.5 if wide else .7, .095, .075, 2.0 if wide else .95)
+            if wide:                                                # the deep beam that carries the truss without a post
+                carved((s * PX, a, BEAM[0] - .12), (s * PX, b, BEAM[0] - .12), .14, .24)
             for x in (2.62, 1.42):                                  # purlins let into the principals
                 p, q = on(s, x, a + .055, -.050), on(s, x, b - .055, -.050)
                 timber_along(p, q, .085, .100, s)
@@ -151,12 +164,12 @@ def rafters():
 
 # ------------------------------------------------------------------------------------------------ tiles
 
-WIDE, LONG, LAP = .1775, .1790, .132         # short enough to stay whole in make.py's shade grid
+WIDE, LONG, LAP = .200, .205, .153
 
 
 def one_tile():
     """A flat clay tile with a rounded lower edge, a hair thicker there. Lies on y 0 (its lower tip) to LONG."""
-    w, h = .0890, .0125
+    w, h = WIDE / 2 + .0002, .0125
     line = [(w, LONG), (-w, LONG), (-w, .046), (-w * .52, .005), (w * .52, .005), (w, .046)]
     n, bite = len(line), .003
     points = [(x, y, 0) for x, y in line] + [(x * (1 - bite / w), y + (bite if y < .06 else 0), h) for x, y in line]
@@ -214,7 +227,7 @@ def tiles():
 
 # ------------------------------------------------------------------------------------------------ the strip of windows
 
-SILL = 5.095
+SILL = 5.135
 HEAD = 5.535
 LS = .60                                    # rise of its roof
 
@@ -349,3 +362,4 @@ def make():
     lantern()
     gables()
     hoist()
+    slim()

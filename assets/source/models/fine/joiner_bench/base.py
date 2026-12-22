@@ -1,6 +1,7 @@
 """The floor of flagstones, the three belts, the two corners and the roller tables that lead into the bench."""
 import kit
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from parts import belt_corner, belt_end, belt_trestle
 from parts.belt_straight import *
 
@@ -117,3 +118,4 @@ def make():
     plate("iron_forged", arc + [(.325, .088), (-.325, .088)], .010, (0, 0, .994), edge=.002, rounds=1)
     for s in (-1, 1):
         box("iron_forged", (.030, .070, .012), (s * .322, .055, .983), edge=.001)
+    slim()

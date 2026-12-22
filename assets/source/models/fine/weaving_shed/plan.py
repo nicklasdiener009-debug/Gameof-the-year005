@@ -40,6 +40,9 @@ def roof(x):
     return RIDGE - SLOPE * abs(x)
 
 
+# The loom stands this far south of the shaft's cams, near the open gable: longer levers, a longer arm to the sley's track.
+SOUTHWARD = .70
+
 # the threads
 COUNT = 96
 WARP = [(-1.17 + 2.34 * i / (COUNT - 1)) for i in range(COUNT)]
@@ -47,24 +50,24 @@ CREEL = (2.42, -3.9, 2.64)              # middle of the eastern rosette, a littl
 COMB = (-2.62, 4.50)
 GAP = (COMB[0] - .012, COMB[1] + .034)   # where the threads lie between its teeth
 BELT = 2.5
-TOP_ROLL = (-2.44, 4.56, .050)          # y, z, radius
+TOP_ROLL = (-2.44, 4.56, .075)          # y, z, radius
 BACK_ROLL = (2.60, 4.36, .050)
 BACK_BEAM = (2.60, 2.10, .050)
 LEVEL = 2.15                            # height of the closed warp
-LEASE = 1.10                            # the lease rods; from here to the cloth the threads move
-FELL = -1.49                            # where the reed lays the thread
-BREAST = (-1.74, 2.09, .06)
-ROLL = (-1.80, 1.25, .26)               # cloth roller
+LEASE = 1.10 - SOUTHWARD                            # the lease rods; from here to the cloth the threads move
+FELL = -1.44 - SOUTHWARD                            # where the reed lays the thread
+BREAST = (-1.74 - SOUTHWARD, 2.09, .06)
+ROLL = (-1.80 - SOUTHWARD, 1.25, .26)               # cloth roller
 TEETH = 48
 
 # the loom's frame
 LX = 1.74                               # its side frames
-FORE, MAIN, NEAR, BACK = -1.80, -1.22, .80, 2.60       # y of its posts
+FORE, MAIN, NEAR, BACK = -1.80 - SOUTHWARD, -1.22 - SOUTHWARD, .80, 2.60       # y of its posts
 PIVOT = (MAIN, 4.0)                     # the sley hangs from here
 
 # frames
-FRAMES = (-.40, -.56, -.72, -.88)
-TRAVEL = [.22 * (y - FELL) for y in FRAMES]
+FRAMES = tuple(y - SOUTHWARD for y in (-.40, -.56, -.72, -.88))
+TRAVEL = [.245 * (y - FELL) for y in FRAMES]
 LEVER = (NEAR, 3.21)                    # y, z of the bar on which the levers turn
 CAM_LOW, ROLLER = .105, .040
 LIFT = [t * NEAR / (NEAR - y) for t, y in zip(TRAVEL, FRAMES)]
@@ -73,8 +76,8 @@ CAM_X = [.36 + .27 * k for k in range(4)]
 
 # sley
 REED = PIVOT[1] - LEVEL
-TO_BACK, TO_BEAT = .0433, -.1355        # its angle
-ARM = (.95, -.955)                      # the roller of its track, from the pivot
+TO_BACK, TO_BEAT = .055, -.110        # its angle
+ARM = (.95 + SOUTHWARD, -1.155)                      # the roller of its track, from the pivot
 TRACK_X, TRACK_ROLL = 1.560, .036
 RACE = 2.078
 STICK = (1.635, -.033, RACE - PIVOT[1] - .235)      # pin of the eastern picking stick, from the pivot

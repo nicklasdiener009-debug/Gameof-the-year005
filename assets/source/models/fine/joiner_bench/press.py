@@ -5,6 +5,7 @@ never comes below z 1.65. By hand the pin is drawn from the wheel and the grips 
 from hearth.drive import YZ, box, hull, lathe, nail, nut, plate, rivet, tube
 from hearth.frame import tusk
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from joiner_bench.moves import press_ends
 from joiner_bench.work import fork
 from parts.shared import shoe
@@ -138,3 +139,4 @@ def make():
     frame_()
     screw()
     rod_()
+    slim()

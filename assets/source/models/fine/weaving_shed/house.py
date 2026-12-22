@@ -637,3 +637,4 @@ def make():
     north_gable()
     spare(("iron_forged", "steel", "brass", "iron_cast", "oak_dark"), 9)
     spare(("oak",), 9)
+    lean()

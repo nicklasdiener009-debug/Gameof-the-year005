@@ -6,6 +6,7 @@ its bell crank pushes the link, the link swings the plate."""
 import kit
 from hearth.drive import YZ, bent, box, hull, lathe, nail, nut, plate, rivet, tube
 from joiner_bench import motion as m
+from joiner_bench.slim import slim
 from workshops.portal import lifted_shaft
 from workshops.shared import *
 
@@ -144,6 +145,8 @@ def frames():
         # head of the rear post
         stack("oak", [(.010, 2.125), (-.012, 2.14), (-.012, 2.165), (.006, 2.180), (.040, 2.215), (.062, 2.245), (.0665, 2.250)], .135, .135, (x, 1.05, 0), edge=.003)
     rod("steel", (-m.CHEEK - .055, hy, hz), (m.CHEEK + .055, hy, hz), .0205, 24, rounds=1)
+    for s in (-1, 1):                                              # broad brass caps over the ends of the pivot
+        lathe("brass", [(0, 0), (.072, 0), (.072, .016), (.050, .024), (.030, .030), (0, .032)], (s * (m.CHEEK + .058), hy, hz), towards((s, 0, 0)), 24)
     for s in (-1, 1):
         wedge((s * (m.CHEEK + .042), hy, hz), (0, 0, -1), (1, 0, 0), .075, .016, .008)
     # tie between the rear posts, under it two small braces
@@ -171,7 +174,7 @@ def frames():
 # ------------------------------------------------------------------------------------------------ the mallets
 
 def sizes(k):
-    return {"light": (.052, .070), "middle": (.062, .082), "heavy": (.078, .098)}[k["name"]]
+    return {"light": (.076, .100), "middle": (.090, .118), "heavy": (.108, .138)}[k["name"]]
 
 
 def eye_z(k):
@@ -199,6 +202,8 @@ def mallet(k):
         with placed(turn=along):
             for z, p, q in ((.105, w * 1.12, h * 1.05), (.275, w * 1.12, h * 1.05), (far - k["deep"] / 2 - .055, w * .86, h * .84)):
                 band((0, 0, z), (0, 0, 1), (1, 0, 0), p, q, .024, .0045)
+            # an iron flitch along the top of the arm, pinned through: it reads from afar
+            box("steel", (w * .34, .007, far - .46), (0, h * .43 + .004, .30 + (far - .46) / 2), edge=.0015)
             key((0, 0, far + k["deep"] / 2 + .040), (0, -1, 0), (0, 0, 1), h + .055, .024, .011)
         head(k)
         # cast hub with a socket for the helve and a fork root for the horn
@@ -336,9 +341,34 @@ def fork(p, way, across, long=.070):
     box("iron_forged", (.036, .032, .047), p + way * (long + .012), turn, edge=.004)
 
 
+GUIDE = -.70                                # y of the comb that leads the arms
+TEETH = (-.335, -.118, .118, .335)          # one iron bar each side of every arm
+
+
+def guide():
+    """A comb that stands on the bench: two posts in the fields between two jaws, a sill and a head, and between them
+    iron bars in which each arm rises and falls."""
+    low, high = 1.50, 2.30
+    for s in (-1, 1):
+        x = s * m.CHEEK
+        box("iron_forged", (.17, .15, .020), (x, GUIDE, 1.010), edge=.003)
+        stopped("oak", .105, .095, 1.02, high, .014, .10, (x, GUIDE, 0))
+        for z in (1.06, high - .10):
+            drive.band(.105, .095, .030, (x, GUIDE, z))
+        brace((x - s * .0525, GUIDE, 2.02), (-s, 0, 0), high, .22, .060, .055, .55)
+    for z, tall in ((low, .075), (high + .055, .110)):
+        hewn_beam((-m.CHEEK - .09, GUIDE, z), (m.CHEEK + .09, GUIDE, z), .085, tall, ((.14, 2 * m.CHEEK + .04),), .012)
+        for x in TEETH:
+            box("iron_forged", (.050, .100, .014), (x, GUIDE, z + (tall / 2 if z < 2 else -tall / 2)), edge=.002)
+    for x in TEETH:
+        rod("steel", (x, GUIDE, low), (x, GUIDE, high + .05), .016, 12, edge=0)
+
+
 def make():
+    guide()
     lifted_shaft(4.5, m.HIGH, m.PORTAL, (-m.CHEEK, m.CHEEK), carried)
     frames()
     for k in m.MALLETS:
         mallet(k)
     rods()
+    slim()
