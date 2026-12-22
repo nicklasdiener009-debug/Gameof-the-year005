@@ -178,11 +178,12 @@ mod tests {
             Busy {},
             NotInGame {},
             Invalid {},
+            TooManySites {},
         ];
         for (tag, refusal) in (1..).zip(all) {
             golden(vec![(refusal, &[tag])]);
         }
-        tags::<Refusal>(16);
+        tags::<Refusal>(17);
     }
 
     #[test]

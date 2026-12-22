@@ -1,0 +1,529 @@
+//! One connection: what it may send, what it may see, and what it has been told already.
+
+use crate::game::{Game, KEPT_ANSWERS};
+use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_base::{Pos, Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_building::Built;
+use ff_players::Player;
+use ff_protocol::{
+    Answer, Answered, Body, Delivery, MoveInbox, Moving, Numbered, Offer, OwnBody, Placed, ServerMessage, Shape,
+    TeamNews,
+};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// How far a team sees its own things, and those of others (starting values).
+const OWN_SIGHT_MM: u64 = 300_000;
+const SIGHT_MM: u64 = 80_000;
+/// What is in sight goes out of it only this much farther away, so nothing flickers.
+const MARGIN_MM: u64 = 20_000;
+/// Looking around is not done every tick, and the players take turns. What is newly built
+/// shows at once. Nothing may show later than half a second after it comes into sight, and
+/// the way to the client is part of that.
+const LOOK_EVERY_TICKS: u64 = 8;
+/// So many who have just come look around for the first time in one tick. The others wait.
+const FIRST_LOOKS: u32 = 4;
+/// Commands a second, and how many may come at once.
+const COMMANDS_PER_SECOND: u64 = 40;
+const MOST_AT_ONCE: u64 = 40;
+/// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
+const MOST_WAITING: usize = KEPT_ANSWERS;
+/// A command waits so long for the movement that came before it: movements get lost.
+const WAIT_FOR_MOVE_STEPS: u64 = STEPS_PER_SECOND / 2;
+/// Ticks between two parts of a snapshot, so that other messages get in between. About
+/// 330 kB a second, and less on a line that is slower.
+const PART_EVERY_TICKS: u64 = 2;
+/// A site is sent anew at most this often.
+const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
+
+/// A site this client computes along.
+struct Mirrored {
+    /// Parts of the snapshot that still have to go out.
+    parts: VecDeque<ServerMessage>,
+    since: u64,
+}
+
+impl Mirrored {
+    fn next_part(&mut self, tick: u64, room: bool) -> Option<ServerMessage> {
+        (room && tick.is_multiple_of(PART_EVERY_TICKS)).then(|| self.parts.pop_front())?
+    }
+}
+
+/// What happened in the last tick, for everybody.
+#[derive(Default)]
+pub struct News {
+    /// Each with those who may know.
+    pub events: Vec<(ff_api::Audience, Event)>,
+    pub changes: Vec<(SiteId, u64, SiteChange)>,
+    /// States of sites somebody asked for in this tick.
+    states: BTreeMap<SiteId, Vec<u8>>,
+    /// And their hashes, also of sites whose state nobody needs.
+    hashes: BTreeMap<SiteId, StateHash>,
+    first_looks: u32,
+    /// How the teams of the guests are doing in this tick.
+    teams: BTreeMap<TeamId, TeamNews>,
+}
+
+impl News {
+    /// Everybody has been told.
+    pub fn forget(&mut self) {
+        self.events.clear();
+        self.changes.clear();
+        self.states.clear();
+        self.hashes.clear();
+        self.first_looks = 0;
+        self.teams.clear();
+    }
+
+    fn team(&mut self, game: &Game, team: TeamId) -> &TeamNews {
+        self.teams.entry(team).or_insert_with(|| team_news(game, team))
+    }
+
+    /// The state of the world, if somebody has written it in this tick already.
+    pub fn learn(&mut self, sections: &[Section]) {
+        let sites = sections.iter().filter(|s| s.id == ff_world::SITE);
+        self.hashes = sites.map(|s| (SiteId(s.instance as u16), StateHash::of(&s.bytes))).collect();
+    }
+
+    fn hash(&mut self, game: &Game, site: SiteId) -> StateHash {
+        if let Some(hash) = self.hashes.get(&site) {
+            return *hash;
+        }
+        let hash = StateHash::of(self.state(game, site));
+        self.hashes.insert(site, hash);
+        hash
+    }
+
+    pub fn state(&mut self, game: &Game, site: SiteId) -> &[u8] {
+        self.states.entry(site).or_insert_with(|| {
+            let mut bytes = Vec::new();
+            game.world.factory().write_site(site, &mut bytes);
+            bytes
+        })
+    }
+}
+
+pub struct Guest {
+    pub player: PlayerId,
+    pub team: TeamId,
+    pub name: String,
+    pub moves: MoveInbox,
+    /// Each with the step at which it came.
+    waiting: VecDeque<(u64, Numbered)>,
+    /// The number of the last command that came in.
+    last: u32,
+    /// Counts in parts of a command, `STEPS_PER_SECOND` for each.
+    allowance: u64,
+    answers: Vec<Answered>,
+    welcome: Option<ServerMessage>,
+    /// Everything the client knows of, with the site if it is part of the own team's factory.
+    seen: BTreeMap<EntityId, Option<SiteId>>,
+    /// How many of them there are on each site.
+    own: BTreeMap<SiteId, u32>,
+    /// From where it looked around the last time. `seen` is always what can be seen from there.
+    looked: Option<Pos>,
+    sites: BTreeMap<SiteId, Mirrored>,
+    bag: Option<Vec<Option<Stack>>>,
+    unlocks: usize,
+    told: Option<TeamNews>,
+}
+
+fn team_news(game: &Game, team: TeamId) -> TeamNews {
+    let (world, content) = (&game.world, game.world.content());
+    let Some(t) = world.progress().team(team) else { return TeamNews::default() };
+    let delivery = t.delivery(content).into_iter().map(|(item, all, missing)| Delivery { item, all, missing });
+    let offers = world.progress().offers(content, team, world.tick()).unwrap_or_default();
+    TeamNews {
+        stage: t.stage(),
+        finished: t.finished(),
+        coins: t.coins(),
+        delivery: delivery.collect(),
+        begun: t.begun(content),
+        offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
+    }
+}
+
+fn has_factory_part(shape: &ff_building::Shape) -> bool {
+    !matches!(shape, ff_building::Shape::Block { kind: BuildKind::Structure { .. }, .. })
+}
+
+fn sight(own: bool) -> u64 {
+    if own {
+        OWN_SIGHT_MM
+    } else {
+        SIGHT_MM
+    }
+}
+
+impl Guest {
+    pub fn new(game: &Game, name: String, player: PlayerId, team: TeamId, welcome: ServerMessage) -> Self {
+        Self {
+            player,
+            team,
+            last: game.person(&name).map_or(0, |p| p.done),
+            name,
+            moves: MoveInbox::default(),
+            waiting: VecDeque::new(),
+            allowance: 0,
+            answers: vec![],
+            welcome: Some(welcome),
+            seen: BTreeMap::new(),
+            own: BTreeMap::new(),
+            looked: None,
+            sites: BTreeMap::new(),
+            bag: None,
+            unlocks: 0,
+            told: None,
+        }
+    }
+
+    /// Takes in commands. An error breaks the rules and ends the connection.
+    pub fn receive(&mut self, game: &Game, list: Vec<Numbered>) -> Result<(), &'static str> {
+        for command in list {
+            let number = command.number;
+            if number <= self.last {
+                // Still waiting: the answer will come. Carried out before: the old answer.
+                if let Some(person) = game.person(&self.name).filter(|p| number <= p.done) {
+                    let forgotten = Answered { number, step: game.world.step(), answer: Answer::Forgotten {} };
+                    self.answers.push(person.answer(number).cloned().unwrap_or(forgotten));
+                }
+                continue;
+            }
+            if Some(number) != self.last.checked_add(1) {
+                return Err("The numbers of your game's commands don't follow each other.");
+            }
+            if self.waiting.len() >= MOST_WAITING {
+                return Err("Your game sent too many commands.");
+            }
+            self.last = number;
+            self.waiting.push_back((game.world.step(), command));
+        }
+        // More answers than anybody can have asked for with sense.
+        if self.answers.len() > 4 * KEPT_ANSWERS {
+            return Err("Your game sent too many commands.");
+        }
+        Ok(())
+    }
+
+    /// The next command that may be carried out in this step. `walked`: the number of the
+    /// last movement that is inside the body already.
+    pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
+        self.allowance.checked_sub(STEPS_PER_SECOND)?;
+        let ready = |c: &mut (u64, Numbered)| c.1.after <= walked || step >= c.0 + WAIT_FOR_MOVE_STEPS;
+        let (_, next) = self.waiting.pop_front_if(ready)?;
+        self.allowance -= STEPS_PER_SECOND;
+        Some((next.number, next.command))
+    }
+
+    /// Once a step.
+    pub fn refill(&mut self) {
+        self.allowance = (self.allowance + COMMANDS_PER_SECOND).min(MOST_AT_ONCE * STEPS_PER_SECOND);
+    }
+
+    pub fn answered(&mut self, answer: Answered) {
+        self.answers.push(answer);
+    }
+
+    /// "My copy differs." True when the site will be sent again.
+    pub fn ask_again(&mut self, site: SiteId, step: u64) -> bool {
+        let old = self.sites.get(&site).is_some_and(|m| m.parts.is_empty() && step >= m.since + SITE_AGAIN_STEPS);
+        if old {
+            self.sites.remove(&site);
+        }
+        old
+    }
+
+    fn sees(&self, me: &Player, team: TeamId, pos: Pos, more: u64) -> bool {
+        me.pos.within(pos, sight(team == self.team) + more)
+    }
+
+    /// Everything new for this client after a tick, in the order in which it must arrive.
+    /// `room`: the line has taken most of what was sent before.
+    pub fn tell(&mut self, game: &Game, news: &mut News, room: bool) -> Vec<ServerMessage> {
+        let world = &game.world;
+        let Some(me) = world.players().get(self.player) else { return vec![] };
+        let tick = world.step() / STEPS_PER_TICK;
+        let mut out: Vec<ServerMessage> = self.welcome.take().into_iter().collect();
+        if let Some(team) = world.progress().team(self.team).filter(|t| t.unlocked().len() != self.unlocks) {
+            self.unlocks = team.unlocked().len();
+            out.push(ServerMessage::Unlocks { list: team.unlocked().iter().copied().collect() });
+        }
+        let news_of_team = news.team(game, self.team);
+        if self.told.as_ref() != Some(news_of_team) {
+            self.told = Some(news_of_team.clone());
+            out.push(ServerMessage::Team { news: news_of_team.clone() });
+        }
+        out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
+        let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
+        out.extend(ServerMessage::events(events.map(|(_, e)| e.clone()).collect()));
+        let turn = (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS);
+        out.extend(self.look(game, me, news, turn));
+        self.mirror(game, news, tick, room, &mut out);
+        if self.bag.as_deref() != Some(me.bag.slots()) {
+            self.bag = Some(me.bag.slots().to_vec());
+            out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
+        }
+        out.extend(self.bodies(game, me));
+        out
+    }
+
+    fn may_know(&self, game: &Game, me: &Player, to: &ff_api::Audience, event: &Event) -> bool {
+        use ff_api::Audience::*;
+        match to {
+            Player { player } => *player == self.player,
+            Team { team } => *team == self.team,
+            World {} => true,
+            Place { pos } => {
+                let by = match event {
+                    Event::Placed { by, .. } | Event::Removed { by, .. } => game.world.players().get(*by),
+                    _ => None,
+                };
+                self.sees(me, by.map_or(TeamId(u16::MAX), |p| p.team), *pos, 0)
+            }
+        }
+    }
+
+    /// What came into sight and what went out of it: all that was built or removed in this
+    /// tick, and with `turn` also what the player's own way has changed.
+    fn look(&mut self, game: &Game, me: &Player, news: &mut News, turn: bool) -> impl Iterator<Item = ServerMessage> {
+        let (mut placed, mut removed) = (Vec::new(), Vec::new());
+        if let Some(from) = self.looked {
+            for (_, event) in &news.events {
+                if let Event::Placed { entity, .. } | Event::Removed { entity, .. } = event {
+                    self.check(game, from, *entity, &mut placed, &mut removed);
+                }
+            }
+            if turn && from != me.pos {
+                self.look_from(game, me.pos, &mut placed, &mut removed);
+            }
+        } else if news.first_looks < FIRST_LOOKS {
+            news.first_looks += 1;
+            self.look_from(game, me.pos, &mut placed, &mut removed);
+        }
+        // What a line hangs on is older than the line and comes first.
+        placed.sort_unstable_by_key(|p| p.entity);
+        ServerMessage::buildings(placed, removed)
+    }
+
+    /// Looks around from a new place. Pieces of land where nothing can have changed since the
+    /// last time are passed over, so this costs little however much is built.
+    fn look_from(&mut self, game: &Game, pos: Pos, placed: &mut Vec<Placed>, removed: &mut Vec<EntityId>) {
+        let building = game.world.building();
+        let before = self.looked.replace(pos);
+        let moved = before.map_or(0, |b| b.distance(pos) + 1);
+        for own in [true, false] {
+            let far = sight(own);
+            for patch in building.around(pos, far + MARGIN_MM + moved) {
+                let (near, far_side) = (patch.space.distance(pos), patch.farthest(pos));
+                let stays = before.is_some_and(|b| patch.farthest(b) <= far) && far_side <= far + MARGIN_MM;
+                let out = before.is_none_or(|b| patch.space.distance(b) > far + MARGIN_MM) && near > far;
+                if stays || out {
+                    continue;
+                }
+                for entity in &patch.things {
+                    if building.get(*entity).is_some_and(|b| (b.team == self.team) == own) {
+                        self.check(game, pos, *entity, placed, removed);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Does this one come into sight or go out of it, looked at from here?
+    fn check(
+        &mut self,
+        game: &Game,
+        from: Pos,
+        entity: EntityId,
+        placed: &mut Vec<Placed>,
+        removed: &mut Vec<EntityId>,
+    ) {
+        let building = game.world.building();
+        let built = building.get(entity);
+        let known = self.seen.contains_key(&entity);
+        let reach = |b: &Built| sight(b.team == self.team) + if known { MARGIN_MM } else { 0 };
+        let distance = building.distance(game.world.content(), entity, from);
+        let visible = built.filter(|b| distance.is_some_and(|d| d <= reach(b)));
+        match visible {
+            Some(b) if !known => {
+                let own = (b.team == self.team && has_factory_part(&b.shape)).then_some(b.site);
+                if let Some(site) = own {
+                    *self.own.entry(site).or_default() += 1;
+                }
+                self.seen.insert(entity, own);
+                placed.push(shown(entity, b));
+            }
+            None if known => {
+                if let Some(site) = self.seen.remove(&entity).flatten() {
+                    if let Some(n) = self.own.get_mut(&site) {
+                        *n -= 1;
+                    }
+                    self.own.retain(|_, n| *n > 0);
+                }
+                removed.push(entity);
+            }
+            _ => {}
+        }
+    }
+
+    /// Sites of the own team where this client sees something that belongs to the factory.
+    /// The state of a site shows what is in every chest, so nobody else may ever get it.
+    fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, room: bool, out: &mut Vec<ServerMessage>) {
+        let mut wanted: BTreeSet<SiteId> = self.own.keys().copied().collect();
+        wanted.retain(|s| game.world.owner(*s) == Some(self.team));
+        for site in self.sites.keys().filter(|s| !wanted.contains(s)) {
+            out.push(ServerMessage::SiteLeft { site: *site });
+        }
+        self.sites.retain(|s, _| wanted.contains(s));
+
+        for (site, m) in &mut self.sites {
+            let list = news.changes.iter().filter(|c| c.0 == *site).map(|(_, tick, c)| (*tick, c.clone())).collect();
+            out.extend(ServerMessage::site_changes(*site, list));
+            out.extend(m.next_part(tick, room));
+        }
+        for site in wanted {
+            self.sites.entry(site).or_insert_with(|| {
+                let parts = ServerMessage::site_snapshot(site, tick, news.state(game, site)).unwrap_or_default();
+                let mut parts = VecDeque::from(parts);
+                out.extend(parts.pop_front());
+                Mirrored { parts, since: game.world.step() }
+            });
+            if tick.is_multiple_of(TICKS_PER_SECOND) {
+                let hash = news.hash(game, site);
+                out.push(ServerMessage::SiteHash { site, tick, hash });
+            }
+        }
+    }
+
+    fn bodies(&self, game: &Game, me: &Player) -> impl Iterator<Item = ServerMessage> {
+        let players = game.world.players();
+        let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
+        let body = |(player, p): (PlayerId, &Player)| {
+            let mut moving = if p.input.right == 0 && p.input.forward == 0 {
+                Moving::STANDS
+            } else if p.input.sprint {
+                Moving::SPRINTS
+            } else {
+                Moving::WALKS
+            };
+            if players.motion(player).is_some_and(|m| m.up != 0 || m.y != 0) {
+                moving = moving.and(Moving::IN_AIR);
+            }
+            Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving }
+        };
+        let m = players.motion(self.player).unwrap_or_default();
+        let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up };
+        ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
+    }
+}
+
+fn shown(entity: EntityId, built: &Built) -> Placed {
+    let shape = match built.shape.clone() {
+        ff_building::Shape::Block { kind, pos, turn } => Shape::Block { kind, pos, turn },
+        ff_building::Shape::Line { kind, from, to, points } => Shape::Line { kind, from, to, points },
+    };
+    Placed { entity, team: built.team, site: built.site, shape }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::Entry;
+    use ff_api::{Command, Ground};
+    use std::sync::Arc;
+
+    /// Two teams build and take down at random while somebody runs and jumps across the
+    /// land. What they are told is what looking at every single thing would give.
+    #[test]
+    fn nothing_in_sight_is_missed() {
+        let mut c = ff_client_core::content().unwrap();
+        c.unlocks.iter_mut().for_each(|u| u.how = ff_content::How::Start);
+        c.machines.iter_mut().for_each(|m| m.build_cost.clear());
+        c.structures.iter_mut().for_each(|s| s.build_cost.clear());
+        let kinds = [
+            BuildKind::Machine { id: c.find_machine("chest").unwrap() },
+            BuildKind::Structure { id: c.find_structure("timber_wall").unwrap() },
+        ];
+        let c = Arc::new(c);
+        let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1);
+        for (name, team) in [("Ada", 0), ("Eve", 1)] {
+            game.carry_out(&Entry::Join { name: name.into(), team: TeamId(team), token: [0; 32], run: 1, code: None })
+                .unwrap();
+        }
+        let ids: Vec<PlayerId> = game.world.players().all().map(|(id, _)| id).collect();
+        let mut me = game.world.players().get(ids[0]).unwrap().clone();
+        let welcome = ServerMessage::Pong { id: 0, step: 0 };
+        let mut guest = Guest::new(&game, "Ada".into(), ids[0], TeamId(0), welcome);
+        let (mut rng, mut news) = (ff_base::Rng::new(6, "sight"), News::default());
+        let mut told = BTreeSet::new();
+        let (mut came, mut went, mut looks) = (0, 0, 0);
+        for tick in 0..6000u64 {
+            for player in &ids {
+                let pos = game.world.players().get(*player).unwrap().pos;
+                let mut near = |mm: u64| rng.below(2 * mm) as i32 - mm as i32;
+                let (x, z) = (pos.x + near(20_000), pos.z + near(20_000));
+                let command = match near(20) {
+                    0..4 => {
+                        let kind = kinds[(near(9) & 1) as usize].clone();
+                        let pos = Pos::new(x, game.world.map().height(x, z) + 300, z);
+                        PlayerCommand::Place { kind, pos, turn: Default::default() }
+                    }
+                    4 => {
+                        let mine = game.world.building().all().filter(|(_, b)| b.team.0 as u32 + 1 == player.0);
+                        let mine: Vec<EntityId> = mine.map(|(e, _)| e).collect();
+                        PlayerCommand::Remove { entity: mine.get(near(200) as usize % 97).copied().unwrap_or_default() }
+                    }
+                    5 => {
+                        let mut axis = || ff_api::Axis::new(near(127) as i8);
+                        PlayerCommand::Move { right: axis(), forward: axis(), turn: 0, jump: false, sprint: true }
+                    }
+                    _ => continue,
+                };
+                let _ = game.world.apply(&Command::Player { player: *player, command });
+            }
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            news.events = game.world.take_events_with_audience();
+            // Mostly running, sometimes standing still, and now and then somewhere else.
+            let mut near = |mm: u64| rng.below(2 * mm) as i32 - mm as i32;
+            match tick % 700 {
+                0 => me.pos = Pos::new(near(250_000), near(50_000), near(250_000)),
+                1..600 => me.pos.x += [700, -700][(tick / 700 % 2) as usize],
+                _ => {}
+            }
+            let turn = tick.is_multiple_of(LOOK_EVERY_TICKS);
+            for message in guest.look(&game, &me, &mut news, turn).collect::<Vec<_>>() {
+                let ServerMessage::Buildings { placed, removed } = message else { panic!("{message:?}") };
+                (came, went) = (came + placed.len(), went + removed.len());
+                assert!(removed.iter().all(|e| told.remove(e)), "never told of it");
+                assert!(placed.iter().all(|p| told.insert(p.entity)), "told twice");
+            }
+            news.forget();
+            assert!(told.iter().eq(guest.seen.keys()));
+            assert!(!turn || guest.looked == Some(me.pos));
+            let (building, from) = (game.world.building(), guest.looked.unwrap());
+            let mut own = BTreeMap::new();
+            for (entity, b) in building.all() {
+                let far = building.distance(&c, entity, from).unwrap();
+                let sight = sight(b.team == TeamId(0));
+                assert!(far > sight || told.contains(&entity), "{entity:?} is missing, {far} mm away");
+                assert!(far <= sight + MARGIN_MM || !told.contains(&entity), "{entity:?} stays, {far} mm away");
+                if told.contains(&entity) && b.team == TeamId(0) && has_factory_part(&b.shape) {
+                    *own.entry(b.site).or_insert(0) += 1;
+                }
+                looks += 1;
+            }
+            assert_eq!(guest.own, own);
+            assert!(told.iter().all(|e| building.get(*e).is_some()));
+        }
+        assert!(came > 1000 && went > 500 && looks > 100_000, "{came} came, {went} went, {looks} looks");
+    }
+
+    #[test]
+    fn parts_wait_for_a_slow_line() {
+        let parts = ServerMessage::site_snapshot(SiteId(1), 1, &[7; 100_000]).unwrap();
+        let mut m = Mirrored { parts: parts.clone().into(), since: 0 };
+        assert!((0..100).all(|tick| m.next_part(tick, false).is_none()));
+        let sent: Vec<_> = (0..100).filter_map(|tick| Some((tick, m.next_part(tick, true)?))).collect();
+        assert!(sent.iter().map(|(_, part)| part).eq(&parts));
+        assert!(sent.windows(2).all(|two| two[1].0 - two[0].0 == PART_EVERY_TICKS));
+    }
+}

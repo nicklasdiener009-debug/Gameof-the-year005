@@ -202,7 +202,7 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
 }
 def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
 def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
-BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,400,400), 16),
+BOXES = {"timber_stairs": steps((400,400,400), 8), "stone_stairs": steps((400,400,400), 8),
  "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
 structures=[]
 for i,(nm,k,st,sz,h,c,u,n) in STRUCT.items():
@@ -294,8 +294,9 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  *({"id":f"market_special_per_day_stage_{n}","value":v,"unit":"items_per_team","min":v//4,"max":v*5,"note":"For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."} for n,v in ((3,3000),(4,6000),(5,20000))),
  {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
-balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
+balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note":"The one where the team begins counts."},
+ {"id":"site_lapse_hours","value":24,"unit":"hours","min":1,"max":720,"note":"So long the empty start site of a team stays its own when no machine works there."}]
 
 # when each task of a lesson counts as done
 FIELDS={"hold":("item","amount"),"make":("item","amount"),"by_hand":("item","amount"),"build":("machine","amount"),"join":("from","to"),"run":("machine","recipe","runs"),"feed":("machine","item")}
@@ -336,6 +337,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 put("balance","raids",json.loads((H/"raids.json").read_text()))
-put("balance","fights",json.loads((H/"fights.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

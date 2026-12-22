@@ -20,18 +20,15 @@ def data(content):
 
 
 def pytest_addoption(parser):
-    parser.addoption("--slow", action="store_true", help="also play the first two stages")
-    parser.addoption("--long", action="store_true", help="also play the first three stages, about twenty minutes")
+    parser.addoption("--slow", action="store_true", help="also play the whole first stage")
 
 
 def pytest_collection_modifyitems(config, items):
-    for word in ("slow", "long"):
-        if not config.getoption("--" + word):
-            for i in items:
-                if word in i.keywords:
-                    i.add_marker(pytest.mark.skip(reason=f"needs --{word}"))
+    if not config.getoption("--slow"):
+        for i in items:
+            if "slow" in i.keywords:
+                i.add_marker(pytest.mark.skip(reason="needs --slow"))
 
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: takes more than ten seconds")
-    config.addinivalue_line("markers", "long: takes more than ten minutes")

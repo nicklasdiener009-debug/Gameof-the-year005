@@ -43,6 +43,7 @@ c_structs! {
         pub token: *const c_char,
         pub map: *const u8,
         pub map_size: usize,
+        pub code: *const c_char,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -106,7 +107,7 @@ c_structs! {
         pub player: u32,
         pub turn: u32,
         pub moving: u32,
-        pub reserved: u32,
+        pub team: u32,
         pub feet: FfPoint,
     }
 
@@ -187,6 +188,7 @@ c_structs! {
         pub begun_count: usize,
         pub offers: *const FfOffer,
         pub offer_count: usize,
+        pub join_code: *const c_char,
     }
 
     pub struct FfLook {
@@ -289,6 +291,7 @@ struct Team {
     missing: Lists<FfStack>,
     begun: Vec<FfBegun>,
     offers: Vec<FfOffer>,
+    join_code: CString,
     face: Box<FfTeam>,
 }
 
@@ -314,9 +317,18 @@ impl Default for Team {
             begun_count: 0,
             offers: null(),
             offer_count: 0,
+            join_code: null(),
         };
         let (missing, begun) = (Lists::default(), vec![]);
-        Self { learned: None, delivery: vec![], missing, begun, offers: vec![], face: Box::new(face) }
+        Self {
+            learned: None,
+            delivery: vec![],
+            missing,
+            begun,
+            offers: vec![],
+            join_code: CString::default(),
+            face: Box::new(face),
+        }
     }
 }
 
@@ -338,6 +350,7 @@ impl Team {
         }
         let offer = |o: &Offer| FfOffer { item: o.item.0.into(), left: o.left, price: o.price };
         self.offers = news.offers.iter().map(offer).collect();
+        self.join_code = text(client.join_code().unwrap_or_default());
         *self.face = FfTeam {
             team: client.view.team.0.into(),
             stage: news.stage.0.into(),
@@ -349,6 +362,7 @@ impl Team {
             begun_count: self.begun.len(),
             offers: self.offers.as_ptr(),
             offer_count: self.offers.len(),
+            join_code: client.join_code().map_or(null(), |_| self.join_code.as_ptr()),
             ..*self.face
         };
     }
@@ -667,7 +681,7 @@ impl FfClient {
             player: o.player.0,
             turn: o.turn.into(),
             moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
-            reserved: 0,
+            team: o.team.0.into(),
             feet: metres(o.feet),
         };
         self.bodies = self.client.others().iter().map(other).collect();
@@ -722,6 +736,7 @@ impl FfClient {
             }
             Note::Done { number } => (new.what, new.number) = (1, number),
             Note::Refused { number, why } => (new.what, new.number, new.why) = (2, number, code(&why)),
+            Note::NotKnown { number } => (new.what, new.number) = (12, number),
             Note::Event(event) => match event {
                 Event::Joined { player, name, .. } => {
                     self.texts.push(text(&name));
@@ -811,8 +826,10 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         let (Some(address), Some(name), Some(token)) = texts else {
             return Err("address, name or token is missing".into());
         };
+        // SAFETY: the same.
+        let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
-        Client::connect(content, land, address, name, team, token)
+        Client::connect_with_code(content, land, address, name, team, token, code)
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {

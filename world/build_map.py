@@ -30,13 +30,13 @@ N = SIZE // CELL
 LAKE = 12.0
 GROUND = {name: i for i, name in enumerate(pack.GROUNDS)}
 PROP = {name: i for i, (name, _, _) in enumerate(pack.PROPS)}
-# Share of the land under trees, and how many of them stand on a wooded square.
+# Share of the land under trees, and how much rougher than average the ground is.
 LOOK = {
     "iron_hills": {"trees": .24, "pine": .8, "ground": "grass", "patch": "red_rock", "patches": .30},
     "stonevale": {"trees": .10, "pine": .1, "ground": "grass", "patch": "pale_rock", "patches": .34},
     "dyers_meadow": {"trees": .10, "pine": .0, "ground": "grass", "patch": "flowers", "patches": .48},
     "tar_marsh": {"trees": .16, "pine": .2, "ground": "grass", "patch": "marsh", "patches": .55},
-    "greatwood": {"trees": .62, "apart": .30, "pine": .25, "ground": "forest", "patch": "grass", "patches": .25},
+    "greatwood": {"trees": .62, "pine": .25, "ground": "forest", "patch": "grass", "patches": .25},
     None: {"trees": .24, "pine": .6, "ground": "heath", "patch": "grass", "patches": .12},
 }
 ROAD_HALF, ROAD_SHOULDER = 2.6, 11.0
@@ -150,8 +150,6 @@ def carve_brooks(h, shaped):
     away, i = cKDTree(line).query(np.stack([c, r], 1) * float(CELL) - SIZE / 2)
     d, level = np.full((N, N), FAR, np.float32), np.zeros((N, N), np.float32)
     d[near], level[near] = away, level_at[i]
-    # Water is kept and drawn in squares of 8 m. The bed follows that, or a steep brook comes and goes.
-    level = np.where(d < 45, between(level[::4, ::4], 4), level)
     bank = level + .25 + np.maximum(0, d - 3) * .03
     h = np.where(near & (d < 16), np.maximum(h, bank), h)
     h = np.where(near, np.minimum(h, level + .25 + np.maximum(0, d - 3) * .55), h)
@@ -159,16 +157,6 @@ def carve_brooks(h, shaped):
     x, z = np.arange(N) * CELL - SIZE / 2, np.arange(N)[:, None] * CELL - SIZE / 2
     h = np.where(outside(yard["level"], *in_yard(shaped, x, z)) == 0, yard["height"], h)
     return np.where(d < 3, np.minimum(h, bed), h), d, level
-
-
-def between(a, step):
-    """From a coarse grid to a fine one by two flat triangles a square, as the simulation reads it."""
-    a = np.pad(a, (0, 1), mode="edge")
-    at = np.arange(N)
-    whole, t = at // step, (at % step / step).astype(np.float32)
-    v, u, r, c = t[:, None], t[None, :], whole[:, None], whole[None, :]
-    low, high = a[r, c], a[r + 1, c + 1]
-    return np.where(u >= v, low + (a[r, c + 1] - low) * u + (high - a[r, c + 1]) * v, low + (a[r + 1, c] - low) * v + (high - a[r + 1, c]) * u)
 
 
 def level_places(h, places):
@@ -274,9 +262,7 @@ def shape_yard(h, shaped, x, z, noise):
     h = h + rise * (1 + .06 * noise(26))
     w = 1 - smooth(1, 34, d)
     w = np.where(north > 0, np.minimum(w, 1 - smooth(0, 14, north)), w)
-    # Around the level ground the meadow still has hollows to lie in.
-    swell = smooth(2, 9, d) * (.20 * noise(24) + .09 * noise(9))
-    return h * (1 - w) + (yard["height"] + swell) * w
+    return h * (1 - w) + yard["height"] * w
 
 
 def build(plan_dir):
@@ -398,7 +384,7 @@ def build(plan_dir):
         wood = smooth(limit - .08, limit + .25, cover)
         kind = np.where(wood > .5, GROUND["forest"], kind)
         ground = np.where(here, kind, ground).astype(np.uint8)
-        trees = np.where(here, .012 + look.get("apart", .62) * wood, trees)
+        trees = np.where(here, .012 + .62 * wood, trees)
         pines = np.where(here, look["pine"], pines)
     pines = np.maximum(pines, smooth(110, 220, h))
     steep = slope + .08 * fine
@@ -420,16 +406,13 @@ def build(plan_dir):
     ground[(about < 190) & (ground == GROUND["heath"])] = GROUND["grass"]
     ground[(about < 190) & (ground == GROUND["red_rock"]) & (slope < .5)] = GROUND["grass"]
     # Firs behind the wall, a mixed wood at the sides and past the meadow, open to the south-east.
-    # No wood ends in a straight line.
-    ragged = Noise(plan["seed"] + 5000)
-    e_, s_ = e + 6 * ragged(28) + 2 * ragged(9), s + 6 * ragged(28) + 2 * ragged(9)
-    wood = smooth(0, 9, outside([-32, -27, 32, 51], e_, s_)) * (1 - smooth(95, 135, about))
-    behind = s_ < -24
-    wood = np.where(behind, wood, wood * (.8 - .68 * smooth(-8, 8, e_) * smooth(-18, -2, s_)) * smooth(-.5, .2, noise(30)))
+    wood = smooth(0, 9, outside([-32, -27, 32, 51], e, s)) * (1 - smooth(95, 135, about))
+    behind = s < -24
+    wood = np.where(behind, wood, wood * np.where((e > 0) & (s > -10), .12, .8) * smooth(-.5, .2, noise(30)))
     trees = np.where(about < 135, .85 * wood, trees)
     pines = np.where(about < 135, np.where(behind, .9, .35), pines)
     ground[(about < 135) & (wood > .45) & (slope < .6)] = GROUND["forest"]
-    ground[outside(yard["level"], e, s) < 3 + 5 * np.clip(ragged(14), -.6, 2)] = GROUND["grass"]
+    ground[outside(yard["level"], e, s) < 3 + 2 * fine] = GROUND["grass"]
     for box in yard["trodden"]:
         ground[outside(box, e, s) < 1.2 - .7 * np.clip(fine, -1.5, 1.5)] = GROUND["road"]
     for path in yard["paths"]:
@@ -474,9 +457,6 @@ def build(plan_dir):
     # Old, tall trees around the yard, and its two great oaks.
     far = np.hypot(*in_yard(shaped, props[:, 1] / 100 - SIZE / 2, props[:, 2] / 100 - SIZE / 2))
     props[:, 4] = np.where((far < 110) & (props[:, 0] < PROP["dead_tree"]), props[:, 4] * 1.4, props[:, 4])
-    # The great wood is great: half as tall again.
-    great = (looks == 1 + regions.index("greatwood"))[iz[use], ix[use]][~in_level] & (props[:, 0] <= PROP["dead_tree"])
-    props[:, 4] = np.where(great & (far > 110), props[:, 4] * 1.6, props[:, 4])
     oaks = [[PROP["oak"], round((yard["x"] + a + SIZE / 2) * 100), round((yard["z"] - b + SIZE / 2) * 100), 40 + 90 * i, 165]
             for i, (a, b) in enumerate(yard["oaks"])]
     props = np.concatenate([props, np.array(oaks, np.int64)])

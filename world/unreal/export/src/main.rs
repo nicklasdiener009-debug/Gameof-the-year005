@@ -39,13 +39,7 @@ fn export(pack: &Path, folder: &Path) -> Result<(), Box<dyn Error>> {
     let heights: Vec<u8> = land::heights(land).iter().flat_map(|h| h.to_le_bytes()).collect();
     fs::write(folder.join("heights.r16"), heights)?;
     picture(&folder.join("ground.png"), land.points(), png::ColorType::Rgb, &land::ground(&pack))?;
-    let regions = land::regions(&pack);
-    picture(&folder.join("regions.png"), land::REGION_POINTS, png::ColorType::Rgba, &regions)?;
-    // The same without a picture around it, for the game itself; and what ff_tile gives it, for tools without a game.
-    fs::write(folder.join("regions.bin"), regions)?;
-    fs::write(folder.join("kinds.bin"), land.grounds())?;
-    let levels = land.water_levels().iter().map(|&w| if w == 0 { land::DRY } else { (land.base_cm() + i32::from(w) - 1) as f32 / 100.0 });
-    fs::write(folder.join("levels.f32"), levels.flat_map(f32::to_le_bytes).collect::<Vec<u8>>())?;
+    picture(&folder.join("regions.png"), land::REGION_POINTS, png::ColorType::Rgba, &land::regions(&pack))?;
     let things = land::things(&pack);
     fs::write(folder.join("things.bin"), land::write_things(&things))?;
     let water = land::water(land);

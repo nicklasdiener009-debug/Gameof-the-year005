@@ -67,35 +67,38 @@ impl Path {
         (a.lerp(b, part), b - a)
     }
 
-    /// Sideways slant at a point, half of the bend there.
-    fn slant(&self, i: usize) -> f32 {
-        if i == 0 || i + 1 == self.points.len() {
-            return 0.0;
-        }
-        let (a, b) = (self.points[i] - self.points[i - 1], self.points[i + 1] - self.points[i]);
-        let turn = (a.z * b.x - a.x * b.z).atan2(a.x * b.x + a.z * b.z);
-        // A sharp corner has its own model.
-        if turn.abs() < 0.7 {
-            (turn / 2.0).tan()
-        } else {
-            0.0
-        }
-    }
-
-    pub fn pieces(&self) -> impl Iterator<Item = Piece> + '_ {
-        self.points.windows(2).enumerate().flat_map(move |(i, ends)| {
+    pub fn pieces(&self) -> Vec<Piece> {
+        let slant = |i: usize| {
+            if i == 0 || i + 1 == self.points.len() {
+                return 0.0;
+            }
+            let (a, b) = (self.points[i] - self.points[i - 1], self.points[i + 1] - self.points[i]);
+            let turn = (a.z * b.x - a.x * b.z).atan2(a.x * b.x + a.z * b.z);
+            // A sharp corner has its own model.
+            if turn.abs() < 0.7 {
+                (turn / 2.0).tan()
+            } else {
+                0.0
+            }
+        };
+        let mut out = vec![];
+        for (i, ends) in self.points.windows(2).enumerate() {
             let way = ends[1] - ends[0];
             let count = way.length().round().max(1.0);
             let length = way.length() / count;
-            let (facing, first, last) = (Facing::along(way), self.slant(i), -self.slant(i + 1));
-            (0..count as usize).map(move |n| Piece {
-                at: ends[0] + way * (n as f32 / count),
-                facing,
-                length,
-                far: self.far[i] + length * n as f32,
-                slant: [if n == 0 { first } else { 0.0 }, if n + 1 == count as usize { last } else { 0.0 }],
-            })
-        })
+            for n in 0..count as usize {
+                let first = if n == 0 { slant(i) } else { 0.0 };
+                let last = if n + 1 == count as usize { -slant(i + 1) } else { 0.0 };
+                out.push(Piece {
+                    at: ends[0] + way * (n as f32 / count),
+                    facing: Facing::along(way),
+                    length,
+                    far: self.far[i] + length * n as f32,
+                    slant: [first, last],
+                });
+            }
+        }
+        out
     }
 }
 
@@ -148,7 +151,7 @@ mod tests {
     #[test]
     fn pieces_fill_the_whole_way() {
         let p = path(&[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 3.4], [2.0, 1.0, 3.4]]);
-        let pieces: Vec<Piece> = p.pieces().collect();
+        let pieces = p.pieces();
         let mut far = 0.0;
         for piece in &pieces {
             assert!((piece.far - far).abs() < 1e-4 && (0.7..1.5).contains(&piece.length));
@@ -162,8 +165,7 @@ mod tests {
     /// The ends of two pieces at both edges of the belt lie on each other.
     #[test]
     fn pieces_in_a_bend_meet_without_a_gap() {
-        let p = path(&[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.3, 0.0, 1.95], [0.9, 0.0, 2.75]]);
-        let p: Vec<Piece> = p.pieces().collect();
+        let p = path(&[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.3, 0.0, 1.95], [0.9, 0.0, 2.75]]).pieces();
         for pair in p.windows(2) {
             for right in [-0.4, 0.4] {
                 let corner = |p: &Piece, end: usize| {

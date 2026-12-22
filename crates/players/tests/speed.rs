@@ -19,7 +19,7 @@ fn forty_players_under_a_millisecond() {
     let mut p = Players::new();
     for i in 0..40 {
         let mut any = || rng.below(512_000) as i32;
-        p.join(&i.to_string(), TeamId(i / 4), Pos::new(any(), 0, any())).unwrap();
+        p.join(&i.to_string(), TeamId(i / 4), Pos::new(any(), 0, any()), 4).unwrap();
     }
     let mut times = vec![];
     for step in 0..20_000 {

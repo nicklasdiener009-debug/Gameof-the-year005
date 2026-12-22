@@ -776,31 +776,31 @@
    "id": "crate_windows_1",
    "stage": "windows",
    "tier": 1,
-   "worth": 179,
+   "worth": 344,
    "one_of": [
     {
-     "item": "blue_glass",
+     "item": "purple_cloth",
      "amount": 25
     },
     {
-     "item": "red_cloth",
-     "amount": 25
-    },
-    {
-     "item": "sealed_canvas",
-     "amount": 25
-    },
-    {
-     "item": "illustrated_sheet",
+     "item": "tripwire_set",
      "amount": 30
     },
     {
-     "item": "tarred_rope",
-     "amount": 30
+     "item": "oil_lantern",
+     "amount": 20
+    },
+    {
+     "item": "press_screw",
+     "amount": 35
     },
     {
      "item": "blue_cloth",
-     "amount": 20
+     "amount": 45
+    },
+    {
+     "item": "bronze_valve",
+     "amount": 45
     }
    ],
    "recipe_chance_pct": 0,
@@ -830,31 +830,31 @@
    "id": "crate_windows_2",
    "stage": "windows",
    "tier": 2,
-   "worth": 359,
+   "worth": 688,
    "one_of": [
     {
-     "item": "purple_cloth",
-     "amount": 25
+     "item": "tapestry",
+     "amount": 19
     },
     {
-     "item": "tripwire_set",
-     "amount": 30
+     "item": "book_block",
+     "amount": 17
     },
     {
-     "item": "oil_lantern",
-     "amount": 20
+     "item": "stained_panel",
+     "amount": 16
     },
     {
-     "item": "press_screw",
-     "amount": 35
+     "item": "piston_pump",
+     "amount": 15
     },
     {
-     "item": "blue_cloth",
-     "amount": 45
+     "item": "embroidered_banner",
+     "amount": 14
     },
     {
-     "item": "bronze_valve",
-     "amount": 45
+     "item": "reading_desk",
+     "amount": 14
     }
    ],
    "recipe_chance_pct": 2,
@@ -910,31 +910,31 @@
    "id": "crate_windows_3",
    "stage": "windows",
    "tier": 3,
-   "worth": 538,
+   "worth": 1032,
    "one_of": [
     {
-     "item": "oil_lantern",
-     "amount": 35
-    },
-    {
-     "item": "purple_cloth",
-     "amount": 35
-    },
-    {
-     "item": "tapestry",
-     "amount": 15
-    },
-    {
-     "item": "tripwire_set",
-     "amount": 45
-    },
-    {
      "item": "book_block",
-     "amount": 13
+     "amount": 25
+    },
+    {
+     "item": "piston_pump",
+     "amount": 25
     },
     {
      "item": "stained_panel",
-     "amount": 13
+     "amount": 25
+    },
+    {
+     "item": "tapestry",
+     "amount": 30
+    },
+    {
+     "item": "embroidered_banner",
+     "amount": 20
+    },
+    {
+     "item": "reading_desk",
+     "amount": 20
     }
    ],
    "recipe_chance_pct": 6,
@@ -1000,31 +1000,31 @@
    "id": "crate_windows_4",
    "stage": "windows",
    "tier": 4,
-   "worth": 897,
+   "worth": 1720,
    "one_of": [
     {
-     "item": "tapestry",
-     "amount": 25
-    },
-    {
-     "item": "book_block",
-     "amount": 20
-    },
-    {
-     "item": "piston_pump",
-     "amount": 20
-    },
-    {
-     "item": "stained_panel",
-     "amount": 20
-    },
-    {
      "item": "embroidered_banner",
-     "amount": 18
+     "amount": 35
     },
     {
      "item": "reading_desk",
-     "amount": 18
+     "amount": 35
+    },
+    {
+     "item": "book_block",
+     "amount": 40
+    },
+    {
+     "item": "piston_pump",
+     "amount": 40
+    },
+    {
+     "item": "stained_panel",
+     "amount": 40
+    },
+    {
+     "item": "tapestry",
+     "amount": 45
     }
    ],
    "recipe_chance_pct": 15,
@@ -1090,31 +1090,31 @@
    "id": "crate_windows_5",
    "stage": "windows",
    "tier": 5,
-   "worth": 1256,
+   "worth": 2409,
    "one_of": [
     {
      "item": "embroidered_banner",
-     "amount": 25
+     "amount": 50
     },
     {
      "item": "reading_desk",
-     "amount": 25
-    },
-    {
-     "item": "book_block",
-     "amount": 30
+     "amount": 50
     },
     {
      "item": "piston_pump",
-     "amount": 30
+     "amount": 55
     },
     {
      "item": "stained_panel",
-     "amount": 30
+     "amount": 55
+    },
+    {
+     "item": "book_block",
+     "amount": 60
     },
     {
      "item": "tapestry",
-     "amount": 35
+     "amount": 65
     }
    ],
    "recipe_chance_pct": 35,

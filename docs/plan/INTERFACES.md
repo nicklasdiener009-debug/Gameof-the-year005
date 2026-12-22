@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 1 |
+| Messages | networking and server | `crates/protocol/` | 2 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | saving and loading | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -46,6 +46,8 @@ Commands say what a player wants, never what happens. There is none that names a
 
 **Commands run one after another**, in log order, at the start of a step. Each sees what the one before it did, and changes all systems it needs in one go: a `Place` takes the planks from the bag and puts up the wall, or does neither. So two commands in the same step can never spend the same planks twice. A site that lags behind is brought up to date before a command touches it.
 
+**Whose site it is.** The first team that puts a machine, junction or line on a site has it until its last such thing is gone; walls and floors claim nothing. The site where a team begins is its own also when empty, until no machine has worked there for 24 hours of world time*. Placing a machine, junction or line on a site of another team is refused with `NotYours`, also during raids. A sixth site* is refused with `TooManySites`, and the start site counts. The numbers with * are the balance numbers `site_lapse_hours` and `sites_per_team`.
+
 **Limits per player:** one Move a step; 40 other commands a second; PlaceMany counts each part, and large ones are spread over several ticks.
 
 ## 2. Events and letters: what comes out
@@ -61,18 +63,18 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 | From | Message | Channel | Contents |
 |---|---|---|---|
-| client | Hello | reliable | name, team, access token or ticket. The first use of a name claims it for that token; the team counts only then |
-| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out, hash of the map. Never the world seed: with it, loot could be calculated in advance |
-| client | Commands | reliable | number and body, several at once. The numbers of a player rise by one across all connections |
+| client | Hello | reliable | name, team, access token or ticket, the random number of this run of the program, and the join code of the team. The first use of a name claims it for that token; team and code count only then |
+| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team. Never the world seed: with it, loot could be calculated in advance |
+| client | Commands | reliable | number, number of the last move made before it, and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
-| server | Answers | reliable | command number, step at which it was carried out, done or refusal |
+| server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
-| server | SiteLeft | reliable | this site is no longer sent: out of sight, or somebody else has built there |
+| server | SiteLeft | reliable | this site is no longer sent: out of sight, or no longer the team's |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: position, turn, action |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion, then visible players, animals, carts: whose team, position, turn, action |
 | server | Events | reliable | what happened, by audience |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
 | server | GoTo | reliable | address of another server and a ticket |
@@ -80,15 +82,21 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 **Two ways to show a factory**
 
-- **Mirror**, for the owning team: the client receives the site once and then only the changes that came from outside, already decided by the server ("10 bars left chest 7 at tick 812"), and computes the belts itself with the same code. Traffic does not grow with the size of the factory. If a hash differs, the client asks for the site again and the difference is logged as a bug.
-- **View**, for everyone else: the server sends only what can be seen within 80 m (starting value). Contents of chests, routes and plans are never sent.
+- **Mirror**, for the team that has the site (see section 1): the client receives the site once and then only the changes that came from outside, already decided by the server ("10 bars left chest 7 at tick 812"), and computes the belts itself with the same code. Traffic does not grow with the size of the factory. If a hash differs, the client asks for the site again and the difference is logged as a bug.
+- **View**, for everyone else: the server sends only what can be seen within 80 m (starting value). Contents of chests, routes and plans are never sent. Something built shows at once. What a player's own way brings into sight shows within half a second, because players take turns in looking around.
 - Bodies and events of other teams follow the same rule as View, with a small margin so that nobody pops up at a corner. This limits, but cannot fully prevent, seeing through walls near an edge.
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
 
-**Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that is neither known nor the next one ends the connection.
+**Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that skips some ends the connection.
 
-**Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (starting value). After that: on a host it counts as dying there; at home the player lies down, and is put safely away unless a raid is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
+**Who comes in.** Only teams with a start on the map exist. The first player of an empty team founds it, and the server makes its join code: 8 letters, random, noted in the log together with the command that founds the team. All members see it. A new player of a team with members needs it. After a wrong code the address (IPv6: its /56 network) waits 1 s, then twice as long each time, up to 10 minutes; meanwhile no code from there is looked at. A team has at most `team_most_players` players. What is refused is not noted, so strangers leave no trace. `--open-teams` lets everybody into every team, up to 1000 players in all: for tests, bots and playing at home.
+
+**Two programs of one player** continue the same row of numbers. Each picks a random number when it starts. If another run has given commands since, `Welcome` says so. Then the client doesn't repeat what was under way, but reports it as "not known whether done".
+
+**A command after a move.** Commands and moves travel apart, and moves get lost. So the server holds a player's commands, in their order, until the body has made the move that the command names, or for half a second after it came, or until the player leaves. Move numbers begin at 1 on each connection; a command that is repeated on a new one names move 0.
+
+**Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (`away_body_seconds`). After that: on a host it counts as dying there; at home it is put safely away. Nobody sees it or bumps into it, and it comes back at the same place, or on top of what was built there. Once the world has raids, it stays while one is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
 
 **Never trusted from a client**: positions beyond walking speed, reach, hits, amounts, time, ids.
 
@@ -155,7 +163,7 @@ Then batches. Each flush writes exactly one:
     ff-server run --content DIR --world DIR [--new SEED] [--listen ADDR]
               [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE] [--map FILE]
               [--hash-every TICKS] [--save-every TICKS] [--accept-difference]
-              [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+              [--open-teams] [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
     ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
     ff-server hash SAVE                          prints the state hash, then one line per section
     ff-server check SAVE                         loads, checks and reports the version
@@ -181,7 +189,7 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, what was built and removed, events since the last frame, own inventory, coins and stage. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. An engine draws between two ticks with `tick_part`. Libraries are built by `tools/client-core/build.py`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, what was built and removed, events since the last frame, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. An engine draws between two ticks with `tick_part`. Libraries are built by `tools/client-core/build.py`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

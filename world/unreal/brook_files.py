@@ -10,7 +10,6 @@ import json
 import shutil
 import struct
 import sys
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +17,6 @@ from PIL import Image
 
 import guild
 import patch
-import plants
 import trees
 
 HERE = Path(__file__).resolve().parent
@@ -29,8 +27,7 @@ import stage  # noqa: E402  the reader of glTF tables, of the shared Unreal proj
 from preview_views import VIEWS  # noqa: E402
 
 QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
-# The layers of the ground, from the meadow up: FFCover.h's, damp left out.
-SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles", "rock_face_03", "snow_02"]
+SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles"]
 BARK, STONE = "jolcham_oak_bark_01", "mossy_rock"
 CENTRED = ("rock", "bark", "dead", "dry", "tree")
 
@@ -54,30 +51,12 @@ def scanned(name):
     return out
 
 
-def soil_pictures(name, to):
-    """Two pictures instead of four, or the ground reads two dozen at every point: the colour with
-    its hollows darkened, and the relief's two directions with the height."""
-    folder = SCANS / name
-    open_ = lambda file: np.asarray(Image.open(folder / file)).astype("f4")
-    colour, normal, arm, high = open_("colour.jpg"), open_("normal.jpg"), open_("arm.jpg"), open_("height.png")
-    high = high if high.ndim == 2 else high[..., 0]
-    low, top = np.percentile(high, (.5, 99.5))
-    high = np.clip((high - low) / (top - low), 0, 1) * 255
-    if name == "snow_02":                   # Its few dark cracks would show where the picture repeats.
-        colour = np.maximum(colour, np.median(colour) * .96)
-    for kind, a in (("a", colour * (.25 + .75 * arm[..., :1] / 255)), ("b", np.dstack([normal[..., :2], high]))):
-        Image.fromarray(a.round().astype("u1")).save(to / f"soil_{name}_{kind}.jpg", quality=92, subsampling=0)
-
-
 def pictures(name, to):
     """colour, normal, orm of a scan; where leaves are cut out, the cut goes in the colour's alpha."""
     folder = SCANS / name
     if (folder / "colour.jpg").exists():
-        for kind in ("colour", "arm"):
+        for kind in ("colour", "normal", "arm"):
             shutil.copyfile(folder / f"{kind}.jpg", to / f"{name}_{kind}.jpg")
-        # These come with green down, those of the models with green up; Unreal is told that all are green up.
-        red, green, blue = Image.open(folder / "normal.jpg").convert("RGB").split()
-        Image.merge("RGB", (red, green.point(lambda v: 255 - v), blue)).save(to / f"{name}_normal.jpg", quality=93, subsampling=0)
         # 16 bits are more than the blend of two layers needs.
         high = np.asarray(Image.open(folder / "height.png")).astype("f4")
         high = (high - high.min()) / (high.max() - high.min())
@@ -144,11 +123,6 @@ def places(data, file):
     return {k: len(v) for k, v in sorted(kinds.items())}
 
 
-def tree(kind, which, step, to):
-    make, one = (trees.oak, trees.OAKS[which]) if kind == "oak" else (trees.fir, trees.FIRS[which])
-    return trees.write(make(one, step=step), to)
-
-
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -157,20 +131,10 @@ def main():
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
     about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM}
-    for name in (BARK, STONE):
+    for name in SOIL + [BARK, STONE]:
         pictures(name, OUT / "pictures")
-    for name in SOIL:
-        soil_pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
-    grown = plants.main(OUT / "shapes", scanned)
-    for name, (many, scan) in grown.items():
-        about["shapes"][name] = many
-        if scan:
-            about["scans"][name] = scan
-            if scan not in about["cut"] and pictures(scan, OUT / "pictures"):
-                about["cut"].append(scan)
-    about["growth"] = plants.SHAPES
-    wanted = {k[2:] for k in data.files if k.startswith("s_")} | {name for many in plants.SHAPES.values() for name in many} - set(grown)
+    wanted = {k[2:] for k in data.files if k.startswith("s_")}
     for scan in sorted(json.loads((HERE / "scans.json").read_text("utf-8"))):
         if (SCANS / scan / "colour.jpg").exists():      # a material, no shape
             continue
@@ -180,33 +144,27 @@ def main():
             about["shapes"][name] = trees.write({"Scan": dict(p=p, n=n, uv=uv, i=i, c=c)}, OUT / f"shapes/{name}.glb")
             about["scans"][name] = scan
             wanted.discard(name)
-        if parts and scan not in about["cut"] and pictures(scan, OUT / "pictures"):
+        if parts and pictures(scan, OUT / "pictures"):
             about["cut"].append(scan)
     leaf, uv, tri = trees.leaf_shape()
     about["shapes"]["fallen_leaf"] = trees.write({"Dead": dict(p=leaf, n=np.tile([0., 1, 0], (len(leaf), 1)), uv=uv, i=tri, c=np.ones((len(leaf), 4)))},
                                                  OUT / "shapes/fallen_leaf.glb")
     for name, make in guild.SHAPES.items():
         about["shapes"][name] = trees.write({"Guild": make()}, OUT / f"shapes/{name}.glb")
-    # Growing trees takes most of the time, so all cores do it at once.
-    with ProcessPoolExecutor() as pool:
-        jobs = {}
-        for kind, many in (("oak", trees.OAKS), ("fir", trees.FIRS)):
-            for k in range(len(many)):
-                name = f"{kind}_{k + 1}"
-                # The great oak stands only once and has no lighter versions.
-                every = [None] if name == "oak_1" else range(len(trees.FROM))
-                jobs[name] = [pool.submit(tree, kind, k, step, OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in every]
-        for name, many in jobs.items():
-            many = [job.result() for job in many]
-            about["shapes"][name] = many[0]
-            if len(many) > 1:
-                about["steps"][name] = many
+    for kind, make, many in (("oak", trees.oak, trees.OAKS), ("fir", trees.fir, trees.FIRS)):
+        for k, one in enumerate(many, 1):
+            name = f"{kind}_{k}"
+            if name == "oak_1":
+                about["shapes"][name] = trees.write(make(one), OUT / f"shapes/{name}.glb")
+                continue
+            many = [trees.write(make(one, step=step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(len(trees.FROM))]
+            about["shapes"][name], about["steps"][name] = many[0], many
 
     # A dead tree is an oak with its bark and lichen only.
     bare = trees.oak(trees.OAKS[2])
     about["shapes"]["dead_oak"] = trees.write({part: bare[part] for part in ("Bark", "Beard")}, OUT / "shapes/dead_oak.glb")
 
-    wanted -= set(about["shapes"]) | {f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))}
+    wanted -= set(about["shapes"])
     assert not wanted, f"no shape for {wanted}"
 
     # The ground: every ten centimetres in the piece, every metre around it.

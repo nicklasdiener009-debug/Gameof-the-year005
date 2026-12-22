@@ -15,8 +15,6 @@ pub const ZERO: i32 = 32768;
 const WET: usize = 128;
 /// Points along one side of the picture of regions, 16 m each.
 pub const REGION_POINTS: usize = 512;
-/// Metres of water level where it is dry, as in ff_client.h.
-pub const DRY: f32 = -100_000.0;
 
 /// The map with its edge drawn out, so that it fills whole components.
 pub struct Frame {

@@ -1,6 +1,6 @@
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
-use crate::{LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
+use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
@@ -17,9 +17,13 @@ messages! {
     pub enum ServerMessage {
         /// You are in. Never carries the world seed. A known name comes back into its old
         /// `team`. `done` is the number of the last command of this player that was carried
-        /// out, 0 if none. `map` is the hash of the map pack: walking is only predicted
-        /// rightly on the same land.
-        1 Welcome { player: PlayerId, team: TeamId, step: u64, done: u32, map: StateHash } Reliable 64;
+        /// out, 0 if none. `same_run`: no other program of this player has given commands
+        /// since the last connection, so the numbers up to `done` mean the same to both
+        /// sides. `map` is the hash of the map pack: walking is only predicted
+        /// rightly on the same land. `code` lets others into this team.
+        1 Welcome {
+            player: PlayerId, team: TeamId, step: u64, done: u32, same_run: bool, map: StateHash, code: JoinCode,
+        } Reliable 128;
         /// What became of commands. Sent only when it is safely on the server's disk.
         2 Answers { list: Vec<Answered> } Reliable 2048;
         /// One part of the full state of a site at a tick. See `SnapshotParts`.
@@ -42,7 +46,7 @@ messages! {
         /// The server ends the connection, and why, for a person to read. `again`: the
         /// client may come back by itself, for example after a restart.
         12 Bye { reason: String, again: bool } Reliable 1024;
-        /// No more news of this site: too far away, or no longer the team's alone.
+        /// No more news of this site: too far away, or nothing of the team is left there.
         13 SiteLeft { site: SiteId } Reliable 8;
         /// How the own team is doing, whenever that changes.
         14 Team { news: TeamNews } Reliable 32 * 1024;
@@ -97,6 +101,8 @@ wire_enum! {
     pub enum Answer {
         1 Done {},
         2 Refused { why: Refusal },
+        /// The number is too old: nobody knows any more what became of it.
+        3 Forgotten {},
     }
 }
 
@@ -116,7 +122,7 @@ wire_enum! {
 
 wire_struct! {
     #[derive(Copy)]
-    pub struct Body { pub player: PlayerId, pub pos: Pos, pub turn: u16, pub moving: Moving }
+    pub struct Body { pub player: PlayerId, pub team: TeamId, pub pos: Pos, pub turn: u16, pub moving: Moving }
 }
 
 /// How a body moves, for its animation. A sum of the constants.
@@ -234,7 +240,8 @@ impl ServerMessage {
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
-            Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
+            Self::Welcome { code, .. } => code.text().len() <= JoinCode::LONGEST,
+            Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }
 }

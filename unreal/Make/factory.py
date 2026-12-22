@@ -25,16 +25,15 @@ import unreal_style  # noqa: E402
 
 TO = "/Game/Made/Factory"
 FROM = os.path.join(MODELS, "factory")
-# How much of the picture's height a thing fills when the next level takes over. A belt has to reach its
-# last level within 260 m, because from there on it is drawn in longer pieces made of that level.
-SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.03, 0.012, 0.005]}
+# How much of the picture's height a thing fills when the next level takes over.
+SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "belt": [1.0, 0.06, 0.02, 0.006], "good": [1.0, 0.03, 0.012, 0.005]}
 WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0}
 
 meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 
 
 def what_is(name):
-    return "good" if name.startswith("item_") else "belt" if bake.LAID.match(name.removesuffix(f"_x{bake.LONG}")) else "machine"
+    return "good" if name.startswith("item_") else "belt" if bake.LAID.match(name) else "machine"
 
 
 # ---- materials
@@ -342,19 +341,19 @@ def settle(mesh, level):
 
 
 def make_mesh(name, levels, surfaces):
-    """All levels as one mesh. The first becomes the mesh, the others are put into it."""
+    """The four levels as one mesh. The first becomes the mesh, the others are put into it."""
     what = what_is(name)
-    parts = [bring_in(levels[str(n)]["file"]) for n in range(len(levels))]
+    parts = [bring_in(levels[str(n)]["file"]) for n in range(4)]
     mesh = files.duplicate_asset(f"{TO}/Parts/{parts[0].get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
     without_nanite(mesh)
-    for n in range(1, len(parts)):
+    for n in range(1, 4):
         if meshes.set_lod_from_static_mesh(mesh, n, parts[n], 0, True) != n:
             fail(f"{name}: level {n} did not go in")
-    for n in range(len(parts)):
+    for n in range(4):
         settle(mesh, n)
         if meshes.get_num_uv_channels(mesh, n) != 7:
             fail(f"{name}: level {n} lost the coordinates that hold its movement")
-    if not meshes.set_lod_screen_sizes(mesh, SCREEN_SIZES[what][:len(parts)]):
+    if not meshes.set_lod_screen_sizes(mesh, SCREEN_SIZES[what]):
         fail(f"{name}: the screen sizes were refused")
     for number, slot in enumerate(mesh.get_editor_property("static_materials")):
         mesh.set_material(number, surfaces.get(str(slot.get_editor_property("material_slot_name")), what))

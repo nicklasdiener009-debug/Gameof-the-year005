@@ -1,6 +1,5 @@
 """Tests of the land that need no Unreal: python3 -m unittest -q test_world, in this folder."""
 import json
-import re
 import subprocess
 import sys
 import tempfile
@@ -81,34 +80,11 @@ class World(unittest.TestCase):
         self.assertGreater(inside(first["Bark"]["p"], first["Bark"]["i"]), .1)
 
     def test_a_tile_is_drawn_as_a_body_walks_on_it(self):
-        self.runs("tile")
-
-    def test_what_grows_is_the_same_everywhere_and_stands_on_the_ground(self):
-        self.runs("growth")
-
-    def runs(self, name):
         with tempfile.TemporaryDirectory() as folder:
-            program = Path(folder) / name
+            program = Path(folder) / "tile"
             subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O1", f"-I{UNREAL / 'Source/FFWorld/Public'}",
-                            str(UNREAL / f"Tests/{name}.cpp"), "-o", str(program)], check=True)
+                            str(UNREAL / "Tests/tile.cpp"), "-o", str(program)], check=True)
             subprocess.run([str(program)], check=True)
-
-    def test_every_plant_and_every_thing_has_its_shapes(self):
-        try:
-            import scipy  # noqa: F401
-        except ImportError:
-            self.skipTest("scipy is not installed")
-        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
-        import land_numbers
-        import plants
-        rules = (UNREAL / "Source/FFWorld/Public/FFGrowth.h").read_text("utf-8")
-        self.assertEqual(set(re.findall(r'^\t\t\{"(\w+)"', rules, re.M)), set(plants.SHAPES))
-        self.assertEqual(len(land_numbers.SOIL), 6)
-        for make in plants.OWN.values():
-            part = make()["Herb"]
-            self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
-            self.assertLess(part["i"].max(), len(part["p"]))
-            self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
 
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
     def test_the_game_reads_all_things(self):

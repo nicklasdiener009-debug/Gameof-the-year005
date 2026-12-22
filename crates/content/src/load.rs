@@ -710,8 +710,8 @@ mod tests {
         let c = Content::load(&folder("content/data")).unwrap();
         let get = |id| c.structure(c.find_structure(id).unwrap()).unwrap();
         assert!(get("timber_wall").boxes.is_empty());
-        assert_eq!(get("timber_stairs").boxes.len(), 16);
-        assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 250, -1750)));
+        assert_eq!(get("timber_stairs").boxes.len(), 8);
+        assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 500, -1500)));
         assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
     }
 

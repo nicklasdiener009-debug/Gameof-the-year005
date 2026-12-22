@@ -13,19 +13,25 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
     use ClientMessage::*;
     vec![
         (
-            Hello { name: "Al".into(), team: TeamId(3), token: Token("xyz".into()) },
+            Hello {
+                name: "Al".into(),
+                team: TeamId(3),
+                token: Token("xyz".into()),
+                run: 300,
+                code: JoinCode::typed("k"),
+            },
             Reliable,
-            vec![1, 2, 65, 108, 3, 3, 120, 121, 122],
+            vec![1, 2, 65, 108, 3, 3, 120, 121, 122, 172, 2, 1, 75],
         ),
         (
             Commands {
                 list: vec![
-                    (1, PlayerCommand::Mine { deposit: DepositId(4) }),
-                    (300, PlayerCommand::Remove { entity: EntityId(200) }),
+                    Numbered { number: 1, after: 0, command: PlayerCommand::Mine { deposit: DepositId(4) } },
+                    Numbered { number: 300, after: 200, command: PlayerCommand::Remove { entity: EntityId(200) } },
                 ],
             },
             Reliable,
-            vec![2, 2, 1, 9, 4, 172, 2, 4, 200, 1],
+            vec![2, 2, 1, 0, 9, 4, 172, 2, 200, 1, 4, 200, 1],
         ),
         (
             Moves { list: vec![step(1), step(2)] },
@@ -60,24 +66,42 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     use ServerMessage::*;
     let mut hash = vec![5, 2, 200, 1];
     hash.extend([7; 16]);
-    let mut welcome = vec![1, 4, 3, 172, 2, 200, 1];
+    let mut welcome = vec![1, 4, 3, 172, 2, 200, 1, 1];
     welcome.extend([7; 16]);
+    welcome.extend(b"\x08JBAAAAAA");
     let answered = |number, answer| Answered { number, step: 300, answer };
     let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1 };
-    let body =
-        Body { player: PlayerId(4), pos: Pos::new(1, -1, 2), turn: 300, moving: Moving::WALKS.and(Moving::IN_AIR) };
+    let body = Body {
+        player: PlayerId(4),
+        team: TeamId(1),
+        pos: Pos::new(1, -1, 2),
+        turn: 300,
+        moving: Moving::WALKS.and(Moving::IN_AIR),
+    };
     vec![
         (
-            Welcome { player: PlayerId(4), team: TeamId(3), step: 300, done: 200, map: StateHash([7; 16]) },
+            Welcome {
+                player: PlayerId(4),
+                team: TeamId(3),
+                step: 300,
+                done: 200,
+                same_run: true,
+                map: StateHash([7; 16]),
+                code: JoinCode::from_random(28),
+            },
             Reliable,
             welcome,
         ),
         (
             Answers {
-                list: vec![answered(1, Answer::Done {}), answered(2, Answer::Refused { why: Refusal::NoRoom {} })],
+                list: vec![
+                    answered(1, Answer::Done {}),
+                    answered(2, Answer::Refused { why: Refusal::NoRoom {} }),
+                    answered(3, Answer::Forgotten {}),
+                ],
             },
             Reliable,
-            vec![2, 2, 1, 172, 2, 1, 2, 172, 2, 2, 6],
+            vec![2, 3, 1, 172, 2, 1, 2, 172, 2, 2, 6, 3, 172, 2, 3],
         ),
         (
             SiteSnapshot { site: SiteId(2), tick: 9, part: 0, parts: 1, bytes: Blob(vec![255, 0]) },
@@ -99,7 +123,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Bodies { step: 300, your_move: 9, you, list: vec![body] },
             Lossy,
-            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 1, 4, 2, 1, 4, 172, 2, 5],
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 1, 4, 1, 2, 1, 4, 172, 2, 5],
         ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
@@ -225,15 +249,29 @@ fn random_and_mutated_bytes_never_panic() {
 #[test]
 fn limits_hold_in_both_directions() {
     use ff_base::Wire;
-    let mine = |n| (n, PlayerCommand::Mine { deposit: DepositId(4) });
+    let mine = |number| Numbered { number, after: 0, command: PlayerCommand::Mine { deposit: DepositId(4) } };
     let point = Pos::new(0, 0, 0);
     let port = PortRef { entity: EntityId(1), port: 0 };
-    let line =
-        |points| (1, PlayerCommand::PlaceLine { kind: TransportId(1), from: port, to: port, via: vec![point; points] });
+    let numbered = |number, command| Numbered { number, after: u32::MAX, command };
+    let line = |points| {
+        numbered(1, PlayerCommand::PlaceLine { kind: TransportId(1), from: port, to: port, via: vec![point; points] })
+    };
     let bad = [
-        ClientMessage::Hello { name: "x".repeat(LONGEST_NAME_BYTES + 1), team: TeamId(1), token: Token(String::new()) },
-        ClientMessage::Hello { name: "x".into(), team: TeamId(1), token: Token("x".repeat(513)) },
-        ClientMessage::Commands { list: vec![(1, step(1).command())] },
+        ClientMessage::Hello {
+            name: "x".repeat(LONGEST_NAME_BYTES + 1),
+            team: TeamId(1),
+            token: Token(String::new()),
+            run: 1,
+            code: JoinCode::default(),
+        },
+        ClientMessage::Hello {
+            name: "x".into(),
+            team: TeamId(1),
+            token: Token("x".repeat(513)),
+            run: 1,
+            code: JoinCode::default(),
+        },
+        ClientMessage::Commands { list: vec![numbered(1, step(1).command())] },
         ClientMessage::Commands { list: vec![mine(2), mine(2)] },
         ClientMessage::Commands { list: (0..65).map(mine).collect() },
         ClientMessage::Commands { list: vec![line(255)] },
@@ -276,12 +314,24 @@ fn the_largest_values_fit() {
         name: "x".repeat(LONGEST_NAME_BYTES),
         team: TeamId(u16::MAX),
         token: Token("x".repeat(512)),
+        run: u64::MAX,
+        code: JoinCode::typed(&"x".repeat(100)),
     };
     assert!(hello.encode().is_ok());
     assert!(ClientMessage::RequestSite { site: SiteId(u16::MAX) }.encode().is_ok());
     assert!(ClientMessage::Ping { id: u64::MAX }.encode().is_ok());
     let (player, team, map) = (PlayerId(u32::MAX), TeamId(u16::MAX), StateHash([255; 16]));
-    assert!(ServerMessage::Welcome { player, team, step: u64::MAX, done: u32::MAX, map }.encode().is_ok());
+    assert!(ServerMessage::Welcome {
+        player,
+        team,
+        step: u64::MAX,
+        done: u32::MAX,
+        same_run: true,
+        map,
+        code: JoinCode::typed(&"x".repeat(100))
+    }
+    .encode()
+    .is_ok());
     assert!(ServerMessage::SiteLeft { site: SiteId(u16::MAX) }.encode().is_ok());
     assert!(ServerMessage::Pong { id: u64::MAX, step: u64::MAX }.encode().is_ok());
     let hash = StateHash([255; 16]);
@@ -298,7 +348,13 @@ fn the_largest_values_fit() {
 fn long_lists_are_split() {
     let far = Pos::new(i32::MIN, i32::MAX, i32::MIN);
     let bodies: Vec<Body> = (0..300)
-        .map(|i| Body { player: PlayerId(u32::MAX - i), pos: far, turn: u16::MAX, moving: Moving::STANDS })
+        .map(|i| Body {
+            player: PlayerId(u32::MAX - i),
+            team: TeamId(u16::MAX),
+            pos: far,
+            turn: u16::MAX,
+            moving: Moving::STANDS,
+        })
         .collect();
     let mut back = Vec::new();
     let you = OwnBody { pos: far, rest: (u16::MAX, u16::MAX, u16::MAX), up: i32::MIN };
@@ -316,7 +372,7 @@ fn long_lists_are_split() {
         to: PortRef { entity: EntityId(1), port: 0 },
         via: vec![far; 254],
     };
-    let list: Vec<_> = (1..=200).map(|n| (n, point.clone())).collect();
+    let list: Vec<_> = (1..=200).map(|n| Numbered { number: n, after: n, command: point.clone() }).collect();
     let sizes: Vec<usize> = ClientMessage::commands(list)
         .map(|m| {
             assert!(m.encode().is_ok());
@@ -395,8 +451,14 @@ fn wrong_snapshot_parts_are_refused() {
 
 #[test]
 fn a_token_is_never_shown() {
-    let hello = ClientMessage::Hello { name: "Al".into(), team: TeamId(1), token: Token("secret".into()) };
-    assert!(!format!("{hello:?}").contains("secret"));
+    let hello = ClientMessage::Hello {
+        name: "Al".into(),
+        team: TeamId(1),
+        token: Token("secret".into()),
+        run: 1,
+        code: JoinCode::typed("SECRET"),
+    };
+    assert!(!format!("{hello:?}").to_lowercase().contains("secret"));
 }
 
 fn drain(inbox: &mut MoveInbox) -> Vec<u32> {
@@ -460,4 +522,18 @@ fn moves_over_a_bad_line() {
     }
     assert!(used.windows(2).all(|two| two[0] < two[1]));
     assert!(used.len() > 5900, "only {} of 6000", used.len());
+}
+
+#[test]
+fn a_join_code_can_be_read_out() {
+    let mut rng = Rng::new(4, "codes");
+    let mut letters = std::collections::BTreeSet::new();
+    for _ in 0..1000 {
+        let code = JoinCode::from_random(rng.next_u64());
+        assert_eq!(code.text().len(), 8);
+        letters.extend(code.text().chars());
+        let (a, b) = code.text().split_at(4);
+        assert_eq!(JoinCode::typed(&format!(" {} - {b}\n", a.to_lowercase())), code);
+    }
+    assert_eq!(letters.iter().collect::<String>(), "ABCDEFGHJKMNPRSTWXYZ");
 }
