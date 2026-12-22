@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make  # noqa: E402
-from mathutils import Vector  # noqa: E402  only there once bpy is
+from mathutils import Matrix, Vector  # noqa: E402  only there once bpy is
 
 
 def painted(things, plus, paint):
@@ -53,7 +53,28 @@ def islands(mesh):
     return out
 
 
-def grown(things, plus, lift, swell):
+def taller_mine_head(things, up):
+    """The Timber Mine Head's movement on the grown frame: the wheel sits higher, the rod is longer and the shaft deeper.
+
+    A smaller pinion on the wheel's axle makes the same rack turn it further, so the crank stays as it is.
+    """
+    from mine_head_1 import laws as L
+    more = (L.LIFT + up) / L.LIFT
+    L.AXLE += up
+    L.ROD += up
+    L.LIFT += up
+    L.LOW = L.TOP - L.LIFT
+    L.RACK_R /= more
+    L.BELL = (L.BELL[0], L.BELL[1], L.BELL[2] + up)
+    L.CLAP += up
+    for thing in things:
+        if thing.name.startswith("rope_") and "length" in thing.keys():
+            thing.data.transform(Matrix.Diagonal((1, 1, more * 1.05, 1)))
+            thing["length"] *= more * 1.05
+            thing["above"] *= more * 1.05
+
+
+def grown(things, plus, lift, swell, film=False):
     """Longer only where a straight member crosses the height; everything else keeps its shape and moves whole.
 
     Rungs, links and other small pieces that repeat up a member are repeated into the new stretch.
@@ -62,6 +83,8 @@ def grown(things, plus, lift, swell):
         if thing.type != "MESH" or thing in plus:
             continue
         name = thing.name.split(".")[0]
+        if film and len(thing.keys()) and name != "rod":      # the movement places these
+            continue
         here, back = thing.matrix_world.copy(), thing.matrix_world.inverted()
         axle = here.translation
         by = swell.get(name)
@@ -128,6 +151,7 @@ def main():
     ask.add_argument("--lift", nargs=2, type=float, action="append", default=[])
     ask.add_argument("--swell", nargs=4, action="append", default=[])
     ask.add_argument("--paint", nargs=3, action="append", default=[])
+    ask.add_argument("--film", nargs=2, type=float, metavar=("FRAMES", "TURNS"), help="PICTURE is then a folder")
     ask.add_argument("--eye", nargs=3, type=float, required=True)
     ask.add_argument("--on", nargs=3, type=float, required=True)
     a = ask.parse_args()
@@ -143,10 +167,14 @@ def main():
         split = len(things) - parts
         base, extra = things[:split], things[split:]
         base = painted(base, extra, [(o, n, float(z)) for o, n, z in a.paint])
-        return grown(base, extra, a.lift, {n: [float(v) for v in f] for n, *f in a.swell}) + extra
+        out = grown(base, extra, a.lift, {n: [float(v) for v in f] for n, *f in a.swell}, bool(a.film)) + extra
+        if a.film and a.lift:
+            taller_mine_head(out, a.lift[0][1])
+        return out
 
     make.fetch = fetch
-    make.look(a.out, a.picture, a.areas, a.eye, a.on, 38, (1000, 900), False, 16, False, None, 0.0)
+    film = a.film and (0, int(a.film[0]), a.film[1])
+    make.look(a.out, a.picture, a.areas, a.eye, a.on, 38, (600, 840) if film else (1000, 900), False, 8 if film else 16, False, None, 0.0, film)
 
 
 if __name__ == "__main__":
