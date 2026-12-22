@@ -10,7 +10,7 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
+use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::What;
 use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
 use ff_terrain::Map;
@@ -348,6 +348,13 @@ impl View {
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
+                if let BuildKind::Machine { id } = kind {
+                    ff_factory::takes(content, *id)?;
+                    let machine = content.machine(*id).ok_or(Refusal::NoSuchThing {})?;
+                    if machine.source == Some(Source::Water) && !land.turns_a_wheel(&space) {
+                        return Err(Refusal::NotPossibleHere {});
+                    }
+                }
                 Ok(plan)
             }
             PlayerCommand::PlaceLine { kind, from, to, via } => {
