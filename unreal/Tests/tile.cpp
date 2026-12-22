@@ -1,0 +1,115 @@
+// The shape of a tile against what a body walks on, without the engine.
+#include "FFTileShape.h"
+
+#include <cstdio>
+#include <cstdlib>
+
+using namespace FFTileShape;
+
+#define CHECK(What) if (!(What)) return std::printf("line %d: %s\n", __LINE__, #What), 1
+
+/// Any land that has no even places. Metres, from points 2 m apart.
+static float Land(int Row, int Column)
+{
+	return float(100 + 9 * std::sin(Row * .13) + 7 * std::cos(Column * .21 + Row * .05) + ((Row * 7919 + Column * 104729) % 13) * .11);
+}
+
+static std::vector<float> Heights(int FirstRow, int FirstColumn)
+{
+	std::vector<float> Out;
+	for (int R = -1; R <= Points; ++R)
+		for (int C = -1; C <= Points; ++C) Out.push_back(Land(FirstRow + R, FirstColumn + C));
+	return Out;
+}
+
+/// As crates/client-core/tests/tables.rs stands on it: north and east in metres from the corner.
+static double Stands(double North, double East)
+{
+	const int R = int(North / 2), C = int(East / 2);
+	const double Fz = North / 2 - R, Fx = East / 2 - C, A = Land(R, C), D = Land(R + 1, C + 1);
+	if (Fx >= Fz)
+	{
+		const double B = Land(R, C + 1);
+		return A + (B - A) * Fx + (D - B) * Fz;
+	}
+	const double B = Land(R + 1, C);
+	return A + (B - A) * Fz + (D - B) * Fx;
+}
+
+/// The height of the shape at a place, in cm, or -1 when no or more than one triangle lies there. Counts only what faces up.
+static double Drawn(const Shape& S, double X, double Y)
+{
+	double Found = -1;
+	for (size_t I = 0; I < S.Triangles.size(); I += 3)
+	{
+		const Corner &A = S.Corners[S.Triangles[I]], &B = S.Corners[S.Triangles[I + 1]], &C = S.Corners[S.Triangles[I + 2]];
+		// Unreal's front is where the cross product in reverse points.
+		const double Area = double(C.X - A.X) * (B.Y - A.Y) - double(C.Y - A.Y) * (B.X - A.X);
+		if (Area <= 0) continue;
+		const double U = ((X - A.X) * (B.Y - A.Y) - (Y - A.Y) * (B.X - A.X)) / Area, V = ((C.X - A.X) * (Y - A.Y) - (C.Y - A.Y) * (X - A.X)) / Area;
+		if (U < 0 || V < 0 || U + V > 1) continue;
+		if (Found >= 0) return -1;
+		Found = A.Z + V * (B.Z - A.Z) + U * (C.Z - A.Z);
+	}
+	return Found;
+}
+
+int main()
+{
+	std::vector<uint8_t> Kinds(Points * Points);
+	for (size_t I = 0; I < Kinds.size(); ++I) Kinds[I] = uint8_t(I % 14);
+	const std::vector<float> Here = Heights(0, 0), East = Heights(0, Points - 1), North = Heights(Points - 1, 0);
+
+	const Shape Fine = Ground(Here.data(), Kinds.data(), 1);
+	std::srand(1);
+	for (int I = 0; I < 600; ++I)
+	{
+		const double N = (std::rand() % 127990 + 3.7) / 1000, E = (std::rand() % 127990 + 5.3) / 1000;
+		CHECK(std::abs(Drawn(Fine, N * 100, E * 100) - Stands(N, E) * 100) < .05);
+	}
+	for (const Corner& One : Fine.Corners)
+	{
+		CHECK(std::abs(One.Nx * One.Nx + One.Ny * One.Ny + One.Nz * One.Nz - 1) < 1e-4 && One.Nz > 0);
+		for (const float Much : One.Lies) CHECK(Much >= 0 && Much <= 1);
+	}
+
+	// Next to each other: the same heights and the same light along the shared edge, north and east.
+	const Shape Right = Ground(East.data(), Kinds.data(), 1), Up = Ground(North.data(), Kinds.data(), 1);
+	for (int I = 0; I < Points; ++I)
+	{
+		const Corner &A = Fine.Corners[I * Points + Points - 1], &B = Right.Corners[I * Points];
+		const Corner &C = Fine.Corners[(Points - 1) * Points + I], &D = Up.Corners[I];
+		CHECK(A.Z == B.Z && A.Nx == B.Nx && A.Ny == B.Ny && C.Z == D.Z && C.Nx == D.Nx && C.Ny == D.Ny);
+	}
+
+	// Every step fills the whole tile once, and its hanging edges face outwards.
+	for (const int Step : {1, 2, 4, 8})
+	{
+		const Shape S = Ground(Here.data(), Kinds.data(), Step);
+		const int Side = (Points - 1) / Step;
+		CHECK(S.Triangles.size() == size_t(6 * Side * Side + 24 * Side));
+		CHECK(Drawn(S, 6399.1, 777.7) > 0 && Drawn(S, 12799, 12798) > 0 && Drawn(S, 1, 2) > 0);
+		for (size_t I = size_t(6 * Side * Side); I < S.Triangles.size(); I += 3)
+		{
+			const Corner &A = S.Corners[S.Triangles[I]], &B = S.Corners[S.Triangles[I + 1]], &C = S.Corners[S.Triangles[I + 2]];
+			const double Bx = B.X - A.X, By = B.Y - A.Y, Bz = B.Z - A.Z, Cx = C.X - A.X, Cy = C.Y - A.Y, Cz = C.Z - A.Z;
+			const double Nx = Cy * Bz - Cz * By, Ny = Cz * Bx - Cx * Bz;
+			const double Mx = (A.X + B.X + C.X) / 3 - 6400, My = (A.Y + B.Y + C.Y) / 3 - 6400;
+			const bool OnNorthSouth = A.X == B.X && B.X == C.X;
+			CHECK(OnNorthSouth ? Nx * Mx > 0 : Ny * My > 0);
+		}
+	}
+
+	// Water: one dry corner takes its squares away.
+	std::vector<float> Levels(Waters * Waters, 3.5f);
+	CHECK(Water(Levels.data(), -99999.f).Triangles.size() == 16 * 16 * 6);
+	Levels[5 * Waters + 5] = -100000.f;
+	const Shape Pool = Water(Levels.data(), -99999.f);
+	CHECK(Pool.Triangles.size() == (16 * 16 - 4) * 6 && Pool.Corners.size() == Waters * Waters - 1);
+	CHECK(std::abs(Drawn(Pool, 100, 130) - 350) < 1e-3 && Drawn(Pool, 4100, 4130) < 0);
+	for (float& One : Levels) One = -100000.f;
+	CHECK(Water(Levels.data(), -99999.f).Triangles.empty());
+
+	CHECK(StepAt(0) == 1 && StepAt(2) == 1 && StepAt(18) == 8 && StepAt(19) == 0);
+	return 0;
+}

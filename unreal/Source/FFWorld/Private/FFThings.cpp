@@ -1,21 +1,13 @@
 #include "FFThings.h"
 
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
+#include "FFCopies.h"
 #include "FFThingsFile.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFWorld, Log, All);
-
-namespace
-{
-	/// Copies are grouped by squares of this many cm, so that whole groups out of sight cost nothing.
-	constexpr double Square = 102400.0;
-	/// Further off, in cm, nobody sees the wind.
-	constexpr int32 Windless = 9000;
-}
 
 AFFThings::AFFThings()
 {
@@ -48,38 +40,24 @@ void AFFThings::BeginPlay()
 		TMap<FIntPoint, TArray<const FFThingsFile::Thing*>> Squares;
 		for (const FFThingsFile::Thing& Thing : Kind.Things)
 		{
-			Squares.FindOrAdd(FIntPoint(FMath::FloorToInt32(Thing.X / Square), FMath::FloorToInt32(Thing.Y / Square))).Add(&Thing);
+			Squares.FindOrAdd(FIntPoint(FMath::FloorToInt32(Thing.X / FFFCopies::Square), FMath::FloorToInt32(Thing.Y / FFFCopies::Square))).Add(&Thing);
 		}
 		for (const auto& [Where, Things] : Squares)
 		{
-			UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this);
-			Copies->SetMobility(EComponentMobility::Static);
-			Copies->SetStaticMesh(*Shape);
-			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Copies->SetCanEverAffectNavigation(false);
-			Copies->SetWorldPositionOffsetDisableDistance(Windless);
-			Copies->SetNumCustomDataFloats(3);
+			FFFCopies Copies;
+			Copies.Shadow = !Shadowless.Contains(FName(*Name));
 			if (const float* Far = Reach.Find(FName(*Name)))
 			{
-				Copies->SetCullDistances(FMath::RoundToInt32(*Far * 0.7f), FMath::RoundToInt32(*Far));
+				Copies.Reach = *Far;
 			}
-			Copies->SetupAttachment(RootComponent);
-			TArray<FTransform> Stand;
-			Stand.Reserve(Things.Num());
+			Copies.Places.Reserve(Things.Num());
+			Copies.Tints.Reserve(Things.Num());
 			for (const FFThingsFile::Thing* Thing : Things)
 			{
-				Stand.Emplace(FRotator(Thing->Pitch, Thing->Yaw, Thing->Roll), FVector(Thing->X, Thing->Y, Thing->Z), FVector(Thing->Size));
+				Copies.Places.Emplace(FRotator(Thing->Pitch, Thing->Yaw, Thing->Roll), FVector(Thing->X, Thing->Y, Thing->Z), FVector(Thing->Size));
+				Copies.Tints.Emplace(Thing->Tint[0] / 255.f, Thing->Tint[1] / 255.f, Thing->Tint[2] / 255.f);
 			}
-			Copies->AddInstances(Stand, false, true);
-			for (int32 i = 0; i < Things.Num(); ++i)
-			{
-				const uint8* Tint = Things[i]->Tint;
-				const float Numbers[] = {Tint[0] / 255.f, Tint[1] / 255.f, Tint[2] / 255.f};
-				Copies->SetCustomData(i, Numbers, false);
-			}
-			// Registered last: everything reaches the graphics card in one go.
-			Copies->RegisterComponent();
-			AddInstanceComponent(Copies);
+			Copies.PutUp(this, *Shape);
 			Many += Things.Num();
 		}
 	}

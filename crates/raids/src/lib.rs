@@ -10,12 +10,14 @@
 //!
 //! There is no clock here. The server says when the next full hour begins ([`Raids::hour_ahead`]).
 
+mod alarms;
 mod host;
 mod rules;
 mod signup;
 mod state;
 mod walls;
 
+pub use alarms::{Alarm, Beating, Sign, Standing, Tool, Trick};
 pub use host::{Blow, WallNow};
 pub use rules::Rules;
 pub use signup::{Asking, Opening};

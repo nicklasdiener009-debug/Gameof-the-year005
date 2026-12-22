@@ -1,0 +1,553 @@
+#include "FFHands.h"
+
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "FFLinkSubsystem.h"
+#include "Materials/MaterialInterface.h"
+
+namespace
+{
+	const FLinearColor Good(0.25f, 0.75f, 1.6f, 0.75f);
+	const FLinearColor Bad(1.8f, 0.22f, 0.12f, 0.75f);
+	const FLinearColor Going(1.9f, 0.6f, 0.1f, 0.75f);
+	const FLinearColor Into(0.15f, 0.55f, 2.0f, 0.95f);
+	const FLinearColor Out(2.0f, 0.85f, 0.12f, 0.95f);
+	const FLinearColor Caught(2.0f, 1.7f, 0.5f, 0.95f);
+
+	/// cm.
+	constexpr double Thin = 1.2;
+	constexpr double Thick = 2.4;
+	/// Seconds in which the sketch does most of its way to a new place.
+	constexpr double Glide = 0.045;
+	/// Farther than this it jumps.
+	constexpr double GlideMost = 400.0;
+	constexpr double SaidFor = 1.2;
+
+	/// What the number keys take in hand, until players can fill the bar themselves.
+	const TPair<const TCHAR*, const TCHAR*> Bar[] = {
+		{TEXT("machine"), TEXT("hearth")}, {TEXT("machine"), TEXT("shaping_bench")}, {TEXT("line"), TEXT("belt_1")},
+		{TEXT("junction"), TEXT("splitter")}, {TEXT("junction"), TEXT("merger")}, {TEXT("line"), TEXT("lift_1")},
+		{TEXT("structure"), TEXT("plank_floor")}, {TEXT("structure"), TEXT("timber_stairs")},
+		{TEXT("structure"), TEXT("timber_wall")}, {TEXT("structure"), TEXT("timber_door")},
+	};
+
+	FString Why(int32 Reason)
+	{
+		switch (Reason)
+		{
+		case FF_TOO_FAR: return TEXT("Too far away");
+		case FF_BLOCKED: return TEXT("Something is in the way");
+		case FF_PORT_TAKEN: return TEXT("Already connected");
+		case FF_WRONG_PORT: return TEXT("These two don't fit together");
+		case FF_TOO_LONG: return TEXT("Too long for one piece");
+		case FF_TOO_STEEP: return TEXT("Too steep");
+		case FF_NOT_ENOUGH_ITEMS: return TEXT("Not enough materials");
+		case FF_NO_ROOM: return TEXT("No room in the bag");
+		case FF_NOT_UNLOCKED: return TEXT("Not discovered yet");
+		case FF_TURNS_BACK: return TEXT("It would run back over itself");
+		case FF_NOT_POSSIBLE_HERE: return TEXT("Needs something to stand on");
+		case FF_NOT_YOURS: return TEXT("Belongs to another team");
+		default: return TEXT("Not possible here");
+		}
+	}
+
+	uint32 ListOf(const FString& Kind)
+	{
+		return Kind == TEXT("machine") ? FF_MACHINE
+			: Kind == TEXT("structure") ? FF_STRUCTURE
+			: Kind == TEXT("line") || Kind == TEXT("junction") ? FF_TRANSPORT
+			: Kind == TEXT("remove") ? FF_REMOVER : FF_NOTHING;
+	}
+
+	bool IsLine(uint32 Sort)
+	{
+		return Sort == FF_BELT || Sort == FF_LIFT || Sort == FF_PIPE || Sort == FF_SHAFT;
+	}
+
+	FfPoint Point(const FVector& V)
+	{
+		// The other way round than FFPlace::FromMetres.
+		return {V.Y / 100.0, V.Z / 100.0, V.X / 100.0};
+	}
+
+	FRotator Quarters(uint32 Turn)
+	{
+		return FRotator(0.0, 90.0 * Turn, 0.0);
+	}
+
+	/// Half of what a thing fills, before turning.
+	FVector Half(const FfPos& Extent)
+	{
+		return FFPlace::Vector(Extent) / 2.0;
+	}
+}
+
+void AFFHands::FSketch::Rod(const FVector& From, const FVector& To, double Width)
+{
+	const FVector Along = To - From;
+	const double Length = Along.Size();
+	if (Length < 0.1)
+	{
+		return;
+	}
+	// The engine's cube is 1 m wide. A little longer, so that corners close.
+	Rods.Emplace(FRotationMatrix::MakeFromX(Along).ToQuat(), (From + To) / 2.0, FVector(Length + Width, Width, Width) / 100.0);
+	Numbers.Append({Colour.R, Colour.G, Colour.B, Colour.A});
+}
+
+void AFFHands::FSketch::Box(const FTransform& Where, const FVector& Size)
+{
+	// `Where` is the middle of the floor.
+	const auto Corner = [&](int32 I)
+	{
+		return Where.TransformPosition(FVector(I & 1 ? Size.X : -Size.X, I & 2 ? Size.Y : -Size.Y, I & 4 ? 2.0 * Size.Z : 0.0));
+	};
+	for (int32 I = 0; I < 8; ++I)
+	{
+		for (const int32 Side : {1, 2, 4})
+		{
+			if (!(I & Side))
+			{
+				// What touches the floor is stronger: it tells where the thing stands.
+				Rod(Corner(I), Corner(I | Side), !(I & 4) && Side != 4 ? Thick : Thin);
+			}
+		}
+	}
+}
+
+void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort)
+{
+	const double Side = Sort == FF_BELT || Sort == FF_LIFT ? 45.0 : Sort == FF_PIPE ? 22.0 : 8.0;
+	for (int32 I = 1; I < Points.Num(); ++I)
+	{
+		const FVector Along = Points[I] - Points[I - 1];
+		const double Length = Along.Size();
+		if (Length < 1.0)
+		{
+			continue;
+		}
+		const FVector Way = Along / Length;
+		const FVector Across = (FMath::Abs(Way.Z) > 0.99 ? FVector::RightVector : FVector::CrossProduct(FVector::UpVector, Way).GetSafeNormal()) * Side;
+		Rod(Points[I - 1] + Across, Points[I] + Across, Thick);
+		Rod(Points[I - 1] - Across, Points[I] - Across, Thick);
+		const int32 Ties = FMath::Max(1, FMath::RoundToInt32(Length / 50.0));
+		for (int32 Tie = 0; Tie <= Ties; ++Tie)
+		{
+			const FVector At = Points[I - 1] + Along * (double(Tie) / Ties);
+			Rod(At - Across, At + Across, Thin);
+		}
+	}
+}
+
+void AFFHands::FSketch::Arrow(const FVector& From, const FVector& Way)
+{
+	const FVector Tip = From + Way * 60.0;
+	const FVector Side = FVector::CrossProduct(FMath::Abs(Way.Z) > 0.9 ? FVector::ForwardVector : FVector::UpVector, Way) * 16.0;
+	Rod(From, Tip, Thick);
+	Rod(Tip, Tip - Way * 20.0 + Side, Thick);
+	Rod(Tip, Tip - Way * 20.0 - Side, Thick);
+}
+
+void AFFHands::FSketch::Ring(const FVector& Middle)
+{
+	constexpr int32 Sides = 12;
+	const auto At = [&Middle](int32 I)
+	{
+		const double Angle = UE_DOUBLE_TWO_PI * I / Sides;
+		return Middle + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * 55.0;
+	};
+	for (int32 I = 0; I < Sides; ++I)
+	{
+		Rod(At(I), At(I + 1), Thick);
+	}
+}
+
+AFFHands::AFFHands()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Rods = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Rods"));
+	RootComponent = Rods;
+	Rods->SetMobility(EComponentMobility::Movable);
+	Rods->SetNumCustomDataFloats(4);
+	Rods->SetCastShadow(false);
+	Rods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Rods->SetVisibility(false);
+	for (const TPair<const TCHAR*, const TCHAR*>& Slot : Bar)
+	{
+		Now.Slots.Emplace(Slot.Key, Slot.Value);
+	}
+}
+
+void AFFHands::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Line = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Made/Player/M_Line.M_Line"), nullptr, LOAD_NoWarn);
+	if (!Line)
+	{
+		UE_LOG(LogFFLink, Error, TEXT("M_Line is missing: run unreal/make.py assets player. Nothing shows where something will be built."));
+		return;
+	}
+	Rods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Rods->SetMaterial(0, Line);
+}
+
+const FfBuildable* AFFHands::Buildable(uint32 List, int32 Id) const
+{
+	const FfBuildable* const* Found = Kinds.Find({List, Id});
+	return Found ? *Found : nullptr;
+}
+
+TPair<FString, FString> AFFHands::Words(uint32 List, int32 Id) const
+{
+	if (List == FF_REMOVER)
+	{
+		return {TEXT("remove"), FString()};
+	}
+	const FfBuildable* Kind = Buildable(List, Id);
+	if (!Kind)
+	{
+		return {};
+	}
+	const TCHAR* Word = List == FF_MACHINE ? TEXT("machine")
+		: List == FF_STRUCTURE ? TEXT("structure")
+		: IsLine(Kind->sort) ? TEXT("line") : TEXT("junction");
+	return {Word, UTF8_TO_TCHAR(Kind->key)};
+}
+
+void AFFHands::Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& Id)
+{
+	if (FfClient* Client = Game.Client())
+	{
+		const uint32 List = ListOf(Kind);
+		const bool bThing = List != FF_NOTHING && List != FF_REMOVER;
+		Game.Library().hold(Client, List, bThing ? Game.Library().find(Client, List, TCHAR_TO_UTF8(*Id)) : 0);
+	}
+}
+
+void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
+{
+	if (KindsOf != Game.Client())
+	{
+		KindsOf = Game.Client();
+		Kinds.Empty();
+		Standing.Empty();
+		if (const FfCatalogue* All = Game.Library().catalogue(Game.Client()))
+		{
+			for (const FfBuildable& Kind : MakeArrayView(All->buildables, All->buildable_count))
+			{
+				Kinds.Add({Kind.list, Kind.id}, &Kind);
+			}
+		}
+	}
+	for (const uint32 Entity : MakeArrayView(Frame.gone, Frame.gone_count))
+	{
+		Standing.Remove(Entity);
+	}
+	for (const FfBuilt& Built : MakeArrayView(Frame.built, Frame.built_count))
+	{
+		FStanding& One = Standing.Add(Built.entity, {Built.list, Built.id, Built.turn, FFPlace::Vector(Built.pos), {}});
+		for (const FfPos& Place : MakeArrayView(Built.points, Built.point_count))
+		{
+			One.Points.Add(FFPlace::Vector(Place));
+		}
+	}
+	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
+	{
+		if (Note.what == FF_REFUSED)
+		{
+			Say(Why(Note.why), true);
+		}
+	}
+}
+
+void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector& Way, const FFFFingers& Fingers, double Seconds, bool bAway)
+{
+	const FfFrame* Frame = Game.Frame();
+	if (!Frame)
+	{
+		return;
+	}
+	Clock += Seconds;
+	const FFFHandsShown Before = Now;
+	Remember(Game, *Frame);
+
+	if (!bAway && Now.Slots.IsValidIndex(Fingers.Slot))
+	{
+		const TPair<FString, FString>& Slot = Now.Slots[Fingers.Slot];
+		const uint32 List = ListOf(Slot.Key);
+		Game.Library().swap(Game.Client(), List, Game.Library().find(Game.Client(), List, TCHAR_TO_UTF8(*Slot.Value)));
+	}
+
+	FfFingers Down = {};
+	Down.size = sizeof(Down);
+	Down.held = Fingers.Held;
+	Down.pressed = Fingers.Pressed;
+	Down.raise = Fingers.Raise;
+	Down.seconds = Seconds;
+	Down.away = bAway;
+	const FfPoint From = Point(Eyes), Towards = Point(Way);
+	const FfHands* Hands = Game.Library().hands(Game.Client(), &From, &Towards, &Down);
+	if (!Hands)
+	{
+		return;
+	}
+	Now.Held = Words(Hands->list, Hands->id);
+	Now.TakingAway = Hands->removing;
+	Feel(*Hands);
+	Help(*Hands);
+	Draw(*Hands->look, Seconds);
+	if (!(Now == Before))
+	{
+		OnShown.Broadcast(Now);
+	}
+}
+
+void AFFHands::Feel(const FfHands& Hands)
+{
+	for (const FfFelt& Felt : MakeArrayView(Hands.felt, Hands.felt_count))
+	{
+		switch (Felt.what)
+		{
+		case FF_FELT_USES:
+			if (const FStanding* One = Standing.Find(Felt.entity))
+			{
+				const FfBuildable* Kind = Buildable(One->List, One->Id);
+				if (Kind && One->List == FF_MACHINE)
+				{
+					OnUse.Broadcast(Kind->sort == FF_STORAGE ? TEXT("chest") : TEXT("machine"), Felt.entity);
+				}
+			}
+			break;
+		case FF_FELT_REFUSES:
+			Say(Why(Felt.why), true);
+			break;
+		case FF_FELT_FINE:
+			Say(Felt.on ? TEXT("Fine grid") : TEXT("Normal grid"), false);
+			break;
+		case FF_FELT_ONLY_SAME:
+			Say(Felt.on ? TEXT("Only the same kind") : TEXT("Everything"), false);
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void AFFHands::Say(const FString& Text, bool bBad)
+{
+	Now.Hint = Text;
+	Now.bHintIsBad = bBad;
+	SaidUntil = Clock + SaidFor;
+}
+
+void AFFHands::Help(const FfHands& Hands)
+{
+	if (Clock < SaidUntil)
+	{
+		return;
+	}
+	const FfLook& Look = *Hands.look;
+	Now.Hint.Reset();
+	Now.bHintIsBad = false;
+	if (Hands.list == FF_NOTHING)
+	{
+		if (Standing.IsEmpty())
+		{
+			Now.Hint = TEXT("W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  B everything to build");
+		}
+		return;
+	}
+	if (Hands.list == FF_REMOVER)
+	{
+		Now.Hint = TEXT("Hold the button to take away");
+		if (Look.marked_count > 1)
+		{
+			Now.Hint += FString::Printf(TEXT("  ·  %d"), int32(Look.marked_count));
+		}
+		Now.Hint += TEXT("  ·  Ctrl picks more  ·  X done");
+		return;
+	}
+	if (Look.ghost == FF_NO_GHOST)
+	{
+		return;
+	}
+	if (Look.why != FF_OK)
+	{
+		Now.Hint = Why(Look.why);
+		Now.bHintIsBad = true;
+	}
+	else if (Look.ghost == FF_GHOST_LINE)
+	{
+		if (Look.point_count < 2)
+		{
+			Now.Hint = TEXT("Click an opening to start");
+			return;
+		}
+		double Length = 0.0;
+		for (size_t I = 1; I < Look.point_count; ++I)
+		{
+			Length += FVector::Dist(FFPlace::Vector(Look.points[I - 1]), FFPlace::Vector(Look.points[I]));
+		}
+		Now.Hint = FString::Printf(TEXT("%s  ·  %.0f m"),
+			Look.ready ? TEXT("Click to connect") : TEXT("Click an opening, or the ground for a corner"), Length / 100.0);
+	}
+	else if (Hands.kept)
+	{
+		Now.Hint = TEXT("Arrows and Page up / down move it  ·  C lets go");
+	}
+	else if (Look.point_count > 1)
+	{
+		Now.Hint = FString::Printf(TEXT("%d in a row"), int32(Look.point_count));
+	}
+	else
+	{
+		Now.Hint = TEXT("R turn  ·  C keep in place  ·  Wheel height  ·  G fine grid");
+	}
+}
+
+void AFFHands::DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const
+{
+	for (const FfOpening& Port : MakeArrayView(Kind.ports, Kind.port_count))
+	{
+		const FVector At = FFPlace::Vector(Port.pos);
+		const FVector Way = FFPlace::Vector(Port.way).GetSafeNormal();
+		Sketch.Colour = Port.out ? Out : Into;
+		Sketch.Arrow(Port.out ? At + Way * 8.0 : At + Way * 68.0, Port.out ? Way : -Way);
+	}
+}
+
+void AFFHands::DrawStanding(FSketch& Sketch, const FStanding& One) const
+{
+	const FfBuildable* Kind = Buildable(One.List, One.Id);
+	if (!Kind)
+	{
+		return;
+	}
+	if (One.Points.Num() > 1)
+	{
+		Sketch.Line(One.Points, Kind->sort);
+	}
+	else
+	{
+		// A finger wider than the thing itself, or the lines would lie inside its walls.
+		Sketch.Box(FTransform(Quarters(One.Turn), One.Place), Half(Kind->extent) + 2.0);
+	}
+}
+
+void AFFHands::Draw(const FfLook& Look, double Seconds)
+{
+	FSketch Sketch;
+	Sketch.Colour = Look.ghost == FF_GHOST_MARK ? Going : Look.why == FF_OK ? Good : Bad;
+	FTransform Place = FTransform::Identity;
+	bool bGlides = false;
+	const FfBuildable* Kind = Buildable(Look.list, Look.id);
+
+	switch (Look.ghost)
+	{
+	case FF_GHOST_BLOCK:
+		// A sketch in its own space, so that moving and turning it makes nothing anew.
+		Place = FTransform(Quarters(Look.turn), FFPlace::Vector(Look.pos));
+		bGlides = true;
+		for (const FfPos& Piece : MakeArrayView(Look.points, Look.point_count))
+		{
+			Sketch.Box(FTransform(Place.InverseTransformPosition(FFPlace::Vector(Piece)).GridSnap(0.1)), Half(Look.extent));
+		}
+		if (Kind)
+		{
+			DrawPorts(Sketch, *Kind);
+		}
+		break;
+	case FF_GHOST_LINE:
+	{
+		TArray<FVector> Points;
+		for (const FfPos& Corner : MakeArrayView(Look.points, Look.point_count))
+		{
+			Points.Add(FFPlace::Vector(Corner));
+		}
+		if (Points.IsEmpty())
+		{
+			break;
+		}
+		// Relative to its start: single numbers are not exact enough so far from the middle.
+		Place = FTransform(Points[0]);
+		for (int32 I = Points.Num() - 1; I >= 0; --I)
+		{
+			Points[I] -= Points[0];
+		}
+		Sketch.Line(Points, Kind ? Kind->sort : FF_BELT);
+		Sketch.Colour = Caught;
+		if (Look.from.entity || Points.Num() == 1)
+		{
+			Sketch.Ring(Points[0]);
+		}
+		if (Look.to.entity)
+		{
+			Sketch.Ring(Points.Last());
+		}
+		break;
+	}
+	case FF_GHOST_MARK:
+		for (const uint32 Entity : MakeArrayView(Look.marked, Look.marked_count))
+		{
+			if (const FStanding* One = Standing.Find(Entity))
+			{
+				if (Sketch.Rods.IsEmpty())
+				{
+					Place = FTransform(One->Place);
+				}
+				FStanding Near = *One;
+				Near.Place -= Place.GetLocation();
+				for (FVector& Corner : Near.Points)
+				{
+					Corner -= Place.GetLocation();
+				}
+				DrawStanding(Sketch, Near);
+			}
+		}
+		break;
+	default:
+		break;
+	}
+
+	const bool bWas = bVisible;
+	bVisible = !Sketch.Rods.IsEmpty();
+	if (bVisible != bWas)
+	{
+		Rods->SetVisibility(bVisible);
+	}
+	if (!bVisible)
+	{
+		return;
+	}
+
+	const FTransform Old = GetActorTransform();
+	if (bGlides && bWas && FVector::Dist(Old.GetLocation(), Place.GetLocation()) < GlideMost)
+	{
+		const double Part = 1.0 - FMath::Exp(-Seconds / Glide);
+		SetActorLocationAndRotation(FMath::Lerp(Old.GetLocation(), Place.GetLocation(), Part),
+			FQuat::Slerp(Old.GetRotation(), Place.GetRotation(), Part));
+	}
+	else
+	{
+		SetActorLocationAndRotation(Place.GetLocation(), Place.GetRotation());
+	}
+
+	TArray<float> Same = Sketch.Numbers;
+	for (const FTransform& Rod : Sketch.Rods)
+	{
+		const FVector3f At(Rod.GetLocation()), Size(Rod.GetScale3D());
+		const FQuat4f Turn(Rod.GetRotation());
+		Same.Append({At.X, At.Y, At.Z, Size.X, Turn.X, Turn.Y, Turn.Z, Turn.W});
+	}
+	if (Same == Drawn)
+	{
+		return;
+	}
+	Drawn = MoveTemp(Same);
+	Rods->ClearInstances();
+	Rods->AddInstances(Sketch.Rods, false);
+	for (int32 I = 0; I < Sketch.Rods.Num(); ++I)
+	{
+		Rods->SetCustomData(I, MakeArrayView(&Sketch.Numbers[I * 4], 4), I == Sketch.Rods.Num() - 1);
+	}
+}

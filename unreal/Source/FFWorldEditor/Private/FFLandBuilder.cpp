@@ -1,6 +1,7 @@
 #include "FFLandBuilder.h"
 
 #include "Editor.h"
+#include "Engine/StaticMesh.h"
 #include "Landscape.h"
 #include "LandscapeInfo.h"
 #include "Materials/MaterialInterface.h"
@@ -61,4 +62,24 @@ ALandscape* UFFLandBuilder::BuildLandscape(const FString& File, int32 Points, in
 	Land->PostEditChange();
 	Land->MarkPackageDirty();
 	return Land;
+}
+
+bool UFFLandBuilder::SetSteps(UStaticMesh* Mesh, const TArray<float>& From)
+{
+	if (!Mesh || From.Num() != Mesh->GetNumSourceModels())
+	{
+		UE_LOG(LogFFLand, Error, TEXT("%s has not %d steps."), *GetNameSafe(Mesh), From.Num());
+		return false;
+	}
+	// Unreal counts in the share of the screen's height that the shape fills, here with 46 degrees from top to bottom.
+	const float Fills = Mesh->GetBounds().SphereRadius / FMath::Tan(FMath::DegreesToRadians(23.f));
+	Mesh->Modify();
+	Mesh->SetAutoComputeLODScreenSize(false);
+	for (int32 i = 0; i < From.Num(); ++i)
+	{
+		Mesh->GetSourceModel(i).ScreenSize = FPerPlatformFloat(i ? Fills / From[i] : 2.f);
+	}
+	Mesh->PostEditChange();
+	Mesh->MarkPackageDirty();
+	return true;
 }

@@ -1,5 +1,5 @@
 use crate::*;
-use ff_api::{EntityId, Refusal};
+use ff_api::{EntityId, Refusal, SiteId};
 use ff_base::{Pos, Reader, Rng, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,7 +17,8 @@ const WALL: EntityId = EntityId(50);
 /// The numbers of the tests. The game's own numbers are in `content/`.
 const NUMBERS: &str = "length_seconds 3600 sign_up_closes_seconds 300 opens_within_seconds 60 agree_pct 50
     agree_least 2 active_days 14 first_stage 3 first_played_hours 30 suffered_per_day 2 present_seconds 2700
-    absent_ban_hours 24 leave_counts_seconds 300 leave_bonus_pct 10 leave_bonus_days 3 leave_bonus_tier 4 cross_wait_seconds 120
+    absent_ban_hours 24 leave_counts_seconds 300 leave_bonus_pct 10 leave_bonus_days 3 half_out_bonus_pct 70
+    only_outside_pct 60 base_blows 60 leave_bonus_tier 4 cross_wait_seconds 120
     no_cross_after_hit_seconds 20 defender_out_seconds 600 body_stays_seconds 300 steal_tier 3 parts_per_day 1
     pull_seconds 90 pull_least_pct 30 dropped_returns_seconds 60 bound_days 7 sack_value_stage_1 0
     sack_value_stage_2 0 sack_value_stage_3 9000 sack_value_stage_4 17000 sack_value_stage_5 26000
@@ -26,7 +27,10 @@ const NUMBERS: &str = "length_seconds 3600 sign_up_closes_seconds 300 opens_with
     wall_hunger_seconds 172800 site_metres 250 upkeep_pct_team_1 50 upkeep_pct_team_2 70 upkeep_pct_team_3 85
     upkeep_pct_team_4 100 upkeep_pct_at_0 60 upkeep_pct_at_5 100 upkeep_pct_at_10 170 upkeep_pct_at_20 285
     upkeep_pct_at_40 480 upkeep_pct_at_80 810 upkeep_pct_at_160 1360 upkeep_pct_at_320 2290
-    part_points_tier_3 1 part_points_tier_4 2 part_points_tier_5 3 tools_per_site 3";
+    part_points_tier_3 1 part_points_tier_4 2 part_points_tier_5 3 tools_per_site 3
+    alarm_again_seconds 30 beat_tool_seconds 4 smoke_seconds 60 bait_seconds 90
+    portcullis_seconds 120 homing_seconds 20 geese_metres 12 geese_soft_metres 3
+    mirror_metres 150";
 
 fn content() -> &'static Content {
     static C: OnceLock<Content> = OnceLock::new();
@@ -111,7 +115,8 @@ fn stolen() -> (Raids, u64) {
     assert_eq!(r.tick(rules(), START + 90 * S - 1, &all(), &machine), []);
     let now = START + 90 * S;
     let taken = Outcome::PartPulled { raid: RAID, player: raider(0), machine: EntityId(1), part: part(1) };
-    assert_eq!(r.tick(rules(), now, &all(), &machine), [taken]);
+    let attacked = Outcome::Attacked { raid: RAID, player: raider(0) };
+    assert_eq!(r.tick(rules(), now, &all(), &machine), [taken, attacked]);
     assert_eq!(r.carries(raider(0)), Some(part(1)));
     (r, now)
 }
@@ -249,7 +254,7 @@ fn two_who_pull_at_once_get_one_part() {
         r.steal(rules(), START, raider(i), EntityId(i + 1), US, machine(EntityId(i + 1)), 100).unwrap();
     }
     let out = r.tick(rules(), START + 90 * S, &all(), &machine);
-    assert_eq!(out.len(), 1);
+    assert_eq!(out.iter().filter(|o| matches!(o, Outcome::PartPulled { .. })).count(), 1);
     assert_eq!((r.carries(raider(0)), r.carries(raider(1))), (Some(part(1)), None));
     // Whoever is through first, also when the tick comes late.
     let mut r = raided();
@@ -404,20 +409,20 @@ fn quick_clicks_break_no_wall() {
 fn a_sack_has_a_limit() {
     let mut r = raided();
     r.admit(START, RAID, raider(0)).unwrap();
-    r.fill_sack(rules(), START, raider(0), US, 6000).unwrap();
-    assert_eq!(r.fill_sack(rules(), START, raider(0), US, 3001), Err(Refusal::NoRoom {}));
-    assert_eq!(r.fill_sack(rules(), START, raider(0), US, u64::MAX), Err(Refusal::NoRoom {}));
-    r.fill_sack(rules(), START, raider(0), US, 3000).unwrap();
+    r.fill_sack(rules(), START, raider(0), US, 6000, true).unwrap();
+    assert_eq!(r.fill_sack(rules(), START, raider(0), US, 3001, true), Err(Refusal::NoRoom {}));
+    assert_eq!(r.fill_sack(rules(), START, raider(0), US, u64::MAX, true), Err(Refusal::NoRoom {}));
+    r.fill_sack(rules(), START, raider(0), US, 3000, true).unwrap();
     // Coming back doesn't make room.
     r.leave(rules(), START, raider(0)).unwrap();
     r.admit(START, RAID, raider(0)).unwrap();
-    assert_eq!(r.fill_sack(rules(), START, raider(0), US, 1), Err(Refusal::NoRoom {}));
+    assert_eq!(r.fill_sack(rules(), START, raider(0), US, 1, true), Err(Refusal::NoRoom {}));
 }
 
 #[test]
 fn going_out_pays_and_hiding_does_not() {
     let speeds = |r: &Raids| (r.speed_pct(rules(), US, 3), r.speed_pct(rules(), US, 4));
-    let out = |went: u32, home: Option<u64>| {
+    let out = |went: u32, attacked: u32, home: Option<u64>| {
         let mut r = signed();
         r.open(rules(), START, opening(RAID, Side::Raiding {}), &all()).unwrap();
         for i in 0..went {
@@ -426,14 +431,25 @@ fn going_out_pays_and_hiding_does_not() {
                 r.home_again(rules(), START + after, member(US, i), true);
             }
         }
+        // The word of the other world counts for people who went, and only once.
+        (0..attacked).chain(0..attacked).for_each(|i| r.attacked_there(RAID, member(US, i)));
         play(&mut r, START, END, &all());
         r
     };
     // The share of the team that really went out counts, not one step through the portal.
-    for (went, home, pct) in
-        [(0, None, 100), (2, None, 105), (4, None, 110), (4, Some(300 * S), 110), (4, Some(299 * S), 100)]
-    {
-        let mut r = out(went, home);
+    // Half the team brings most of it, and only those who attacked the base count fully.
+    for (went, attacked, home, pct) in [
+        (0, 0, None, 100),
+        (0, 4, None, 100),
+        (1, 1, None, 103),
+        (2, 2, None, 107),
+        (4, 4, None, 110),
+        (2, 0, None, 104),
+        (4, 0, None, 107),
+        (4, 4, Some(300 * S), 110),
+        (4, 4, Some(299 * S), 100),
+    ] {
+        let mut r = out(went, attacked, home);
         assert_eq!(speeds(&r), (100, pct));
         (0..3).for_each(|_| r.day_played(US));
         assert_eq!(speeds(&r), (100, 100));
@@ -637,7 +653,7 @@ impl Yard {
         at.extend(self.raids.raids.values().filter_map(|r| r.loose).map(|l| l.part.number));
         at.sort_unstable();
         assert_eq!(at, (1..10).collect::<Vec<u64>>());
-        assert!(self.raids.sound(rules(), now));
+        assert!(self.raids.sound(now));
     }
 }
 
@@ -656,7 +672,7 @@ fn wild_hour(seed: u64, reload: Option<u64>) -> Yard {
         now += rng.below(15 * S);
         let who = raider(rng.below(5) as u32);
         let before = y.raids.clone();
-        let done = match rng.below(16) {
+        let done = match rng.below(20) {
             0 | 1 => y.raids.admit(now, RAID, who).is_ok(),
             2..=4 => {
                 let m = EntityId(1 + rng.below(9) as u32);
@@ -700,6 +716,18 @@ fn wild_hour(seed: u64, reload: Option<u64>) -> Yard {
             }
             10 => y.raids.rescue_part(US).map(|o| y.apply([o])).is_ok(),
             11 => y.raids.strike_wall(rules(), now, who, WALL, US, wall(true, 1)).is_ok(),
+            16 => {
+                let kinds = [
+                    (Tool::Dogs {}, Trick::Bait {}),
+                    (Tool::Portcullis {}, Trick::Wedge {}),
+                    (Tool::RealHeart {}, Trick::Touchstone {}),
+                ];
+                let (kind, trick) = kinds[rng.below(3) as usize];
+                y.raids.beat(rules(), now, Beating { player: who, trick, on: tool(60, kind) }).is_ok()
+            }
+            17 if rng.below(4) == 0 => y.raids.go_home(rules(), now, who).is_ok(),
+            18 => y.raids.steal_false(rules(), now, who, tool(61, Tool::FalseHeart {}), 30).is_ok(),
+            19 => y.raids.notice(rules(), now, who, tool(62, Tool::Bell {}), Sign::Blow, None).is_some(),
             _ => true,
         };
         assert!(done || y.raids == before, "a refused command changed something");
@@ -712,7 +740,7 @@ fn wild_hour(seed: u64, reload: Option<u64>) -> Yard {
             let mut bytes = vec![];
             y.raids.write(&mut bytes);
             let mut r = Reader::new(&bytes);
-            y.raids = Raids::read(rules(), now, &mut r).unwrap();
+            y.raids = Raids::read(now, &mut r).unwrap();
             r.end().unwrap();
         }
         if y.raids.raids.is_empty() {
@@ -750,7 +778,10 @@ fn damaged_bytes_never_panic() {
     let (mut r, now) = stolen();
     r.admit(now, RAID, raider(1)).unwrap();
     r.strike_wall(rules(), now, raider(1), WALL, US, wall(true, 0)).unwrap();
-    r.fill_sack(rules(), now, raider(1), US, 5).unwrap();
+    r.fill_sack(rules(), now, raider(1), US, 5, true).unwrap();
+    let bait = Beating { player: raider(1), trick: Trick::Bait {}, on: tool(60, Tool::Dogs {}) };
+    r.beat(rules(), now, bait).unwrap();
+    r.notice(rules(), now, raider(1), tool(61, Tool::Bell {}), Sign::Blow, None).unwrap();
     let mut bytes = vec![];
     r.write(&mut bytes);
     let mut rng = Rng::new(1, "damage");
@@ -766,12 +797,14 @@ fn damaged_bytes_never_panic() {
                 b[i] = rng.below(256) as u8;
             }
         }
-        if let Ok(mut r) = Raids::read(rules(), now, &mut Reader::new(&b)) {
+        if let Ok(mut r) = Raids::read(now, &mut Reader::new(&b)) {
             read += 1;
             r.tick(rules(), now + 1, &all(), &machine);
             let later = now + 30 * S;
             let _ = r.strike_wall(rules(), later, raider(1), WALL, US, wall(true, 0));
-            let _ = r.fill_sack(rules(), later, raider(1), US, 5);
+            let _ = r.fill_sack(rules(), later, raider(1), US, 5, true);
+            let _ = r.beat(rules(), later, bait);
+            let _ = r.go_home(rules(), later, raider(1));
             let _ = r.leave(rules(), later, raider(0));
             r.tick(rules(), later, &all(), &machine);
             // Everything ends, whatever the file said.
@@ -819,8 +852,8 @@ fn a_running_raid_survives_new_numbers() {
     play(&mut r, START, now, &all());
     let mut bytes = Vec::new();
     r.write(&mut bytes);
-    let shorter = Rules { length: 1800 * S, present: 1200 * S, ..rules().clone() };
-    assert_eq!(Raids::read(&shorter, now, &mut Reader::new(&bytes)).unwrap(), r);
+    // Reading knows nothing of the content, so a change there can't make a save unreadable.
+    assert_eq!(Raids::read(now, &mut Reader::new(&bytes)).unwrap(), r);
 }
 
 #[test]
@@ -829,4 +862,311 @@ fn a_carrier_hit_at_the_very_end_does_not_get_out() {
     r.hit(END - 10 * S, raider(0));
     assert!(r.leave(rules(), END - 5 * S, raider(0)).is_err());
     assert!(r.tick(rules(), END, &all(), &machine).contains(&back()));
+}
+
+#[test]
+fn a_very_long_raid_can_be_saved() {
+    let long = Rules { length: 14_400 * S, present: 10_800 * S, ..rules().clone() };
+    let mut r = signed();
+    r.open(&long, START, opening(RAID, Side::Raided {}), &all()).unwrap();
+    let now = START + 10_800 * S;
+    (START..=now).step_by(S as usize).for_each(|t| drop(r.tick(&long, t, &all(), &machine)));
+    let mut bytes = Vec::new();
+    r.write(&mut bytes);
+    assert_eq!(Raids::read(now, &mut Reader::new(&bytes)).unwrap(), r);
+}
+
+#[test]
+fn who_attacks_the_base_is_told_once() {
+    let told = |out: Vec<Outcome>| out.iter().filter(|o| matches!(o, Outcome::Attacked { .. })).count();
+    // Sixty blows, also with a trip home in between.
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    let strong = WallNow { health: 1_000_000, fed: true, guards: 0 };
+    for n in 1..=60 {
+        if n == 30 {
+            r.leave(rules(), START + n * S, raider(0)).unwrap();
+            r.admit(START + n * S, RAID, raider(0)).unwrap();
+        }
+        assert_eq!(told(r.tick(rules(), START + n * S, &all(), &machine)), 0);
+        r.strike_wall(rules(), START + n * S, raider(0), WALL, US, strong).unwrap();
+    }
+    assert_eq!(told(r.tick(rules(), START + 60 * S, &all(), &machine)), 1);
+    assert_eq!(told(r.tick(rules(), START + 61 * S, &all(), &machine)), 0);
+    // A base without walls: half a sack counts, a handful doesn't.
+    for (value, times) in [(4499, 0), (4500, 1)] {
+        let mut r = raided();
+        r.admit(START, RAID, raider(0)).unwrap();
+        r.fill_sack(rules(), START, raider(0), US, value, true).unwrap();
+        assert_eq!(told(r.tick(rules(), START + 1, &all(), &machine)), times);
+    }
+}
+
+fn tool(id: u32, tool: Tool) -> Standing {
+    Standing { id: EntityId(id), tool, site: SiteId(4), owner: US }
+}
+const SEEN: fn(u64) -> Sign = |m| Sign::Seen { mm: m * 1000, raiders: 2 };
+const NEAR: fn(u64) -> Sign = |m| Sign::Near { mm: m * 1000, soft: false };
+
+#[test]
+fn every_alarm_notices_its_own_thing() {
+    let bell = tool(60, Tool::Bell {});
+    let all = [tool(61, Tool::Tripwire {}), tool(62, Tool::Geese {}), bell, tool(63, Tool::Mirror {})];
+    let soft = |m: u64| Sign::Near { mm: m * 1000, soft: true };
+    for (sign, who) in [
+        (Sign::Through, vec![61]),
+        (Sign::Blow, vec![60]),
+        (NEAR(12), vec![62]),
+        (NEAR(13), vec![]),
+        (soft(4), vec![]),
+        (soft(3), vec![62]),
+        (SEEN(150), vec![63]),
+        (SEEN(151), vec![]),
+    ] {
+        let mut r = raided();
+        // Nobody hears what is no raider here.
+        assert!(all.iter().all(|t| r.notice(rules(), START, raider(0), *t, sign, None).is_none()));
+        r.admit(START, RAID, raider(0)).unwrap();
+        let rang: Vec<_> =
+            all.iter().filter_map(|t| r.notice(rules(), START, raider(0), *t, sign, None)).map(|a| a.tool.0).collect();
+        assert_eq!(rang, who, "{sign:?}");
+    }
+    // Only the bell carries to another world, and with it what the mirror sees.
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    let mut mirror = |now, bell| r.notice(rules(), now, raider(0), all[3], SEEN(100), bell);
+    let seen = Alarm { tool: EntityId(63), site: Some(SiteId(4)), raiders: Some(2), across: false };
+    assert_eq!(mirror(START, None), Some(seen));
+    assert_eq!(mirror(START + 30 * S - 1, None), None);
+    assert_eq!(mirror(START + 30 * S, Some(bell.id)), Some(Alarm { across: true, ..seen }));
+    // Another team's tools are none of this raid's business.
+    let theirs = Standing { owner: TeamId(9), ..bell };
+    assert_eq!(r.notice(rules(), START, raider(0), theirs, Sign::Blow, None), None);
+}
+
+#[test]
+fn every_tool_can_be_beaten_once_the_work_is_done() {
+    let kinds = [
+        (Tool::Tripwire {}, Trick::Cutters {}, None),
+        (Tool::Bell {}, Trick::Felt {}, None),
+        (Tool::Mirror {}, Trick::Smoke {}, Some(60)),
+        (Tool::Dogs {}, Trick::Bait {}, Some(90)),
+        (Tool::Portcullis {}, Trick::Wedge {}, None),
+        (Tool::Clockwork {}, Trick::Key {}, None),
+        (Tool::FalseHeart {}, Trick::Touchstone {}, None),
+    ];
+    for (kind, trick, lasts) in kinds {
+        let on = tool(60, kind);
+        let by = Beating { player: raider(0), trick, on };
+        let mut r = raided();
+        assert!(r.beat(rules(), START, by).is_err());
+        r.admit(START, RAID, raider(0)).unwrap();
+        for (other, ..) in kinds.iter().filter(|(k, ..)| *k != kind) {
+            let wrong = Beating { on: tool(60, *other), ..by };
+            assert_eq!(r.beat(rules(), START, wrong), Err(Refusal::NotPossibleHere {}));
+        }
+        // A hit breaks it off.
+        r.beat(rules(), START, by).unwrap();
+        assert_eq!(r.beat(rules(), START, by), Err(Refusal::Busy {}));
+        r.hit(START + 1, raider(0));
+        assert_eq!(r.tick(rules(), START + 4 * S, &all(), &machine), []);
+        r.beat(rules(), START + 4 * S, by).unwrap();
+        assert_eq!(r.tick(rules(), START + 8 * S - 1, &all(), &machine), []);
+        let done = START + 8 * S;
+        let until = lasts.map_or(END, |l| done + l * S);
+        let beaten = Outcome::ToolBeaten { raid: RAID, player: raider(0), tool: on.id, until };
+        assert_eq!(r.tick(rules(), done, &all(), &machine), [beaten]);
+        assert!(!r.works(until - 1, on.id) && r.works(until, on.id));
+        for sign in [Sign::Through, Sign::Blow, NEAR(1), SEEN(1)] {
+            assert_eq!(r.notice(rules(), done, raider(0), on, sign, None), None);
+        }
+        // It is remembered in a save, and over when the raid is.
+        let mut bytes = Vec::new();
+        r.write(&mut bytes);
+        assert_eq!(Raids::read(done, &mut Reader::new(&bytes)).unwrap(), r);
+        r.tick(rules(), END, &all(), &machine);
+        assert!(r.works(done, on.id));
+    }
+}
+
+#[test]
+fn dogs_follow_whoever_carries_the_part() {
+    let dogs = tool(60, Tool::Dogs {});
+    let (mut r, now) = stolen();
+    assert_eq!(r.scent(now, dogs), Some(raider(0)));
+    assert_eq!(r.scent(now, Standing { owner: TeamId(9), ..dogs }), None);
+    r.beat(rules(), now, Beating { player: raider(0), trick: Trick::Bait {}, on: dogs }).unwrap();
+    r.tick(rules(), now + 4 * S, &all(), &machine);
+    assert_eq!((r.scent(now + 94 * S - 1, dogs), r.scent(now + 94 * S, dogs)), (None, Some(raider(0))));
+    r.drop_part(now, raider(0), HERE).unwrap();
+    assert_eq!(r.scent(now + 94 * S, dogs), None);
+}
+
+#[test]
+fn hands_do_one_thing_at_a_time() {
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    let by = Beating { player: raider(0), trick: Trick::Felt {}, on: tool(60, Tool::Bell {}) };
+    let pull = |r: &mut Raids| r.steal(rules(), START, raider(0), EntityId(1), US, machine(EntityId(1)), 100);
+    r.beat(rules(), START, by).unwrap();
+    pull(&mut r).unwrap();
+    assert_eq!(r.beat(rules(), START, by), Err(Refusal::Busy {}));
+    assert_eq!(r.tick(rules(), START + 5 * S, &all(), &machine), []);
+    assert!(r.works(START + 5 * S, EntityId(60)));
+}
+
+#[test]
+fn a_false_heart_costs_time_and_tells_nothing_before() {
+    let heart = tool(60, Tool::FalseHeart {});
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    r.admit(START, RAID, raider(1)).unwrap();
+    let real = r.steal(rules(), START, raider(1), EntityId(1), US, machine(EntityId(1)), 100);
+    let begun = r.steal_false(rules(), START, raider(0), heart, 100);
+    assert_eq!((real, begun), (Ok(()), Ok(())));
+    assert_eq!(r.steal_false(rules(), START, raider(0), heart, 100), Err(Refusal::Busy {}));
+    r.stop_pulling(raider(1));
+    assert_eq!(r.tick(rules(), START + 90 * S - 1, &all(), &machine), []);
+    let attacked = Outcome::Attacked { raid: RAID, player: raider(0) };
+    let was = Outcome::WasFalse { raid: RAID, player: raider(0), machine: heart.id };
+    assert_eq!(r.tick(rules(), START + 90 * S, &all(), &machine), [was, attacked]);
+    assert_eq!(r.carries(raider(0)), None);
+    // Everybody knows it now, and nothing is lost.
+    assert_eq!(r.steal_false(rules(), START + 91 * S, raider(1), heart, 100), Err(Refusal::NoSuchThing {}));
+    r.steal(rules(), START + 91 * S, raider(1), EntityId(1), US, machine(EntityId(1)), 100).unwrap();
+    // While a part is out, or none may leave, a false heart refuses like a real machine.
+    let (mut r, now) = stolen();
+    r.admit(now, RAID, raider(1)).ok();
+    let fake = r.steal_false(rules(), now, raider(1), heart, 100);
+    assert_eq!(fake, r.steal(rules(), now, raider(1), EntityId(1), US, machine(EntityId(1)), 100));
+    assert!(fake.is_err());
+}
+
+#[test]
+fn a_portcullis_falls_when_a_part_is_pulled_at_its_site() {
+    let gate = tool(60, Tool::Portcullis {});
+    let here = |_| SiteId(4);
+    let elsewhere = |_| SiteId(5);
+    assert!(!raided().is_shut(START, gate, &here));
+    let (mut r, now) = stolen();
+    assert!(r.is_shut(now, gate, &here) && !r.is_shut(now, gate, &elsewhere));
+    assert!(!r.is_shut(now, tool(60, Tool::Bell {}), &here));
+    assert!(r.is_shut(now + 119 * S, gate, &here) && !r.is_shut(now + 121 * S, gate, &here));
+    // Dropping the part and picking it up again doesn't shut it anew.
+    r.drop_part(now + S, raider(0), HERE).unwrap();
+    r.pick_up_part(now + 50 * S, raider(0)).unwrap();
+    assert!(!r.is_shut(now + 121 * S, gate, &here));
+    // A wedge opens it.
+    r.beat(rules(), now + 50 * S, Beating { player: raider(0), trick: Trick::Wedge {}, on: gate }).unwrap();
+    r.tick(rules(), now + 54 * S, &all(), &machine);
+    assert!(!r.is_shut(now + 55 * S, gate, &here));
+}
+
+#[test]
+fn the_homing_stone_takes_one_raider_home_and_no_loot() {
+    let mut r = raided();
+    for i in 0..2 {
+        r.admit(START, RAID, raider(i)).unwrap();
+    }
+    r.go_home(rules(), START, raider(0)).unwrap();
+    assert_eq!(r.go_home(rules(), START, raider(0)), Err(Refusal::Busy {}));
+    // Any hit breaks it.
+    r.hit(START + 5 * S, raider(0));
+    assert_eq!(r.tick(rules(), START + 25 * S, &all(), &machine), []);
+    r.go_home(rules(), START + 25 * S, raider(0)).unwrap();
+    r.go_home(rules(), START + 25 * S, raider(1)).unwrap();
+    let home = Outcome::WentHome { raid: RAID, player: raider(0) };
+    assert_eq!(r.tick(rules(), START + 45 * S, &all(), &machine), [home]);
+    // Once in a raid, and only one of them.
+    assert_eq!(r.tick(rules(), START + 60 * S, &all(), &machine), []);
+    assert_eq!(r.go_home(rules(), START + 60 * S, raider(1)), Err(Refusal::NotPossibleHere {}));
+    // They live, so they may come back.
+    r.admit(START + 200 * S, RAID, raider(0)).unwrap();
+    // Not with a key part.
+    let (mut r, now) = stolen();
+    assert_eq!(r.go_home(rules(), now, raider(0)), Err(Refusal::NotPossibleHere {}));
+}
+
+#[test]
+fn a_late_word_about_a_short_trip_still_counts() {
+    // Out for a minute, attacks, comes home, goes out again for long. The other world tells
+    // about an attack only once, and the word is on its way while the raider is at home.
+    let mut r = signed();
+    r.open(rules(), START, opening(RAID, Side::Raiding {}), &all()).unwrap();
+    for i in 0..4 {
+        r.cross(rules(), START, RAID, member(US, i), US).unwrap();
+        r.home_again(rules(), START + 60 * S, member(US, i), true);
+        r.attacked_there(RAID, member(US, i));
+        r.cross(rules(), START + 180 * S, RAID, member(US, i), US).unwrap();
+    }
+    play(&mut r, START, END, &all());
+    assert_eq!(r.speed_pct(rules(), US, 4), 110);
+}
+
+#[test]
+fn the_bonus_never_falls_when_more_people_do_more() {
+    for active in 1..=5u8 {
+        for out in 0..=6u64 {
+            for attacked in 0..=6u64 {
+                let b = rules().bonus(active, out, attacked);
+                assert!(b <= 10 && b <= rules().bonus(active, out + 1, attacked));
+                assert!(b <= rules().bonus(active, out, attacked + 1));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_touchstone_tells_only_when_the_work_is_done() {
+    let real = Beating { player: raider(0), trick: Trick::Touchstone {}, on: tool(1, Tool::RealHeart {}) };
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    for now in [START, START + 10 * S] {
+        // The same answers as at a false heart, and no machine is out of order afterwards.
+        assert_eq!(r.beat(rules(), now, real), Ok(()));
+        assert_eq!(r.tick(rules(), now + 4 * S - 1, &all(), &machine), []);
+        let was = Outcome::WasReal { raid: RAID, player: raider(0), machine: EntityId(1) };
+        assert_eq!(r.tick(rules(), now + 4 * S, &all(), &machine), [was]);
+        assert!(r.works(now + 4 * S, EntityId(1)));
+    }
+}
+
+#[test]
+fn a_pulled_part_leaves_the_work_of_others_alone() {
+    let mut r = raided();
+    for i in 0..3 {
+        r.admit(START, RAID, raider(i)).unwrap();
+    }
+    let gate = tool(60, Tool::Portcullis {});
+    r.steal(rules(), START, raider(0), EntityId(1), US, machine(EntityId(1)), 100).unwrap();
+    r.go_home(rules(), START + 70 * S, raider(2)).unwrap();
+    r.beat(rules(), START + 86 * S, Beating { player: raider(1), trick: Trick::Wedge {}, on: gate }).unwrap();
+    // All three are done in the same tick.
+    let out = r.tick(rules(), START + 90 * S, &all(), &machine);
+    assert!(out.contains(&Outcome::WentHome { raid: RAID, player: raider(2) }));
+    assert!(out.contains(&Outcome::ToolBeaten { raid: RAID, player: raider(1), tool: gate.id, until: END }));
+    assert_eq!(r.carries(raider(0)), Some(part(1)));
+}
+
+#[test]
+fn the_gate_stays_shut_when_the_part_is_gone_and_opens_when_it_is_back() {
+    let gate = tool(60, Tool::Portcullis {});
+    let here = |_| SiteId(4);
+    let (mut r, now) = stolen();
+    assert_eq!(r.leave(rules(), now + S, raider(0)), Ok(Some(part(1))));
+    assert!(r.is_shut(now + 119 * S, gate, &here) && !r.is_shut(now + 120 * S, gate, &here));
+    let (mut r, now) = stolen();
+    r.drop_part(now, raider(0), HERE).unwrap();
+    r.rescue_part(US).unwrap();
+    assert!(!r.is_shut(now + S, gate, &here));
+}
+
+#[test]
+fn goods_from_an_open_mine_are_no_attack_on_the_base() {
+    for at_base in [false, true] {
+        let mut r = raided();
+        r.admit(START, RAID, raider(0)).unwrap();
+        r.fill_sack(rules(), START, raider(0), US, 9000, at_base).unwrap();
+        assert_eq!(r.tick(rules(), START + 1, &all(), &machine).len(), usize::from(at_base));
+    }
 }

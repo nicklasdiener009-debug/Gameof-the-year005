@@ -25,6 +25,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, float> Reach;
 
+	/// What throws no shadow: small growth, of which there is so much that its shadows cost more than all else.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TArray<FName> Shadowless;
+
 	/// The places, in Data/Made.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	FString Places = TEXT("world/things.bin");
