@@ -45,23 +45,35 @@ def crossbow(x, t):
 
 
 def thrown(x, t):
-    """A knife, then a throwing axe, then a javelin of three winged darts, with what holds them."""
-    n = 2 + t
-    box("leather", (.075 * n, .04, .16), (x, .02, .22 + .0), edge=.012)
-    for i in range(n):
-        u = x + (i - (n - 1) / 2) * .072
-        if t == 1:
-            plate("iron_forged", [(-.014, 0), (.014, 0), (.018, .2), (0, .27), (-.018, .2)], .006, (u, -.012, .22), FRONT, edge=.001)
-        elif t == 2:
-            plate("steel", [(0, 0), (.028, .14), (.008, .12), (.006, .3), (0, .34), (-.006, .3), (-.008, .12), (-.028, .14)], .006, (u, -.012, .22), FRONT, edge=.001)
-        else:
-            rod("oak_dark", (u, -.012, .12), (u, -.012, .78), .008, 10)
-            plate("steel", [(0, 0), (.026, .05), (0, .15), (-.026, .05)], .006, (u, -.012, .77), FRONT, edge=.001)
-            for s in (-1, 1):
-                plate("brick_fire", [(0, 0), (s * .03, -.03), (s * .03, .05), (0, .09)], .002, (u, -.012, .5), FRONT, edge=0)
-            gear("bronze", 10, .0032, .016, (u, -.012, .75), FRONT, spokes=0, bore=.003)
-    if t == 3:
-        box("bronze", (.075 * n + .02, .05, .025), (x, .02, .3), edge=.005)
+    """Weighted knives in a roll, then a pair of throwing axes, then a rack of winged darts."""
+    if t == 1:
+        box("leather", (.3, .04, .18), (x, .02, .24), edge=.02)
+        for i in range(3):
+            u = x + (i - 1) * .085
+            plate("iron_forged", [(-.022, 0), (.022, 0), (.03, .22), (0, .34), (-.03, .22)], .008, (u, -.012, .2), FRONT, edge=.002)
+            rod("rope", (u, -.02, .1), (u, -.02, .22), .014, 8)
+            rod("leather", (u, -.02, .06), (u, -.02, .11), .018, 8)
+        return
+    if t == 2:
+        box("oak", (.5, .05, .06), (x, .02, .52), edge=.012)
+        for s in (-1, 1):
+            u = x + s * .13
+            haft(u, .08, .55, .015)
+            head = [(.0, -.04), (s * .06, -.06), (s * .12, -.11), (s * .14, 0), (s * .1, .07), (0, .035), (-s * .06, .012), (-s * .06, -.012)]
+            plate("steel", head, .014, (u, -.02, .48), FRONT, edge=.003)
+            gear("bronze", 10, .0035, .03, (u, -.02, .48), FRONT, spokes=0, bore=.004)
+        return
+    for z in (.14, .42):
+        box("oak_dark", (.52, .05, .05), (x, .02, z), edge=.01)
+    for s in (-1, 1):
+        box("bronze", (.035, .06, .5), (x + s * .26, .02, .26), edge=.008)
+    for i in range(5):
+        u = x + (i - 2) * .095
+        rod("oak_dark", (u, -.012, .06), (u, -.012, .86), .01, 10)
+        plate("steel", [(0, 0), (.032, .06), (0, .2), (-.032, .06)], .008, (u, -.012, .84), FRONT, edge=.002)
+        for s in (-1, 1):
+            plate("brick_fire", [(0, 0), (s * .042, -.04), (s * .042, .07), (0, .12)], .003, (u, -.012, .62), FRONT, edge=0)
+        gear("bronze", 10, .0038, .02, (u, -.012, .82), FRONT, spokes=0, bore=.004)
 
 
 def make():
