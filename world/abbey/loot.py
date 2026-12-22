@@ -247,7 +247,7 @@ def room_of(piece_name):
     return math.hypot(size[0], size[1]) / 2
 
 
-def spots(out, big_map=None):
+def spots(out, big_map=None, shells=()):
     """A spot for every container and set piece: spread round its place, none touching another. `turn` faces it to the
     middle of the place (0: its front looks south). No spot falls where spotcheck.py knows of water, a road, the gorge,
     the map's edge or an abbey wall."""
@@ -273,7 +273,7 @@ def spots(out, big_map=None):
                     part = .12 + .88 * (1 - (tier or 3) / 6)
                     q = min(most, reach * part * (.6 + .4 * ((k * 7 + go) % 10) / 10) + most * go / 1200)
                     x, y = round(cx + q * math.cos(a), 1), round(cy + q * math.sin(a), 1)
-                    if not wrong(name, place, x, y, room_of(what)) and all(math.dist((x, y), (u, v)) > room_of(what) + r + .8 for u, v, r, l in taken if l == level):
+                    if not wrong(name, place, x, y, room_of(what), level, shells) and all(math.dist((x, y), (u, v)) > room_of(what) + r + .8 for u, v, r, l in taken if l == level):
                         break
                 else:
                     raise SystemExit(f"{name}: no room for {what} at {place}")
@@ -294,7 +294,10 @@ if __name__ == "__main__":
     (HERE / "loot_places.json").write_text(json.dumps(out, separators=(",", ":")) + "\n", "utf-8")
     # The big map's place list is not in the repository yet: give its file to get its spots too.
     big = json.loads(Path(sys.argv[1]).read_text("utf-8")) if len(sys.argv) > 1 else None
-    rows = spots(out, big)
+    from shells import all_shells
+    shells = all_shells(big)
+    (HERE / "building_shells.json").write_text("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in shells) + "\n]\n", "utf-8")
+    rows = spots(out, big, shells)
     (HERE / "loot_spots.json").write_text("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n]\n", "utf-8")
     for name in ("extraction", "kings_road", "salt_mine"):
         print(name, sum(r["map"] == name for r in rows), "spots")

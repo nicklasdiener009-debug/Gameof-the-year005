@@ -4,9 +4,9 @@ What is known differs from map to map:
 - big map: its size, the river, brook, leat, lakes and gorge as drawn for the world plan (world-art/extraction/map.py
   in the project files; control points copied below), its road and rail. The abbey stands in its lake and is checked
   against the abbey plan's walls instead, with the church's middle on the abbey's point: an assumption until the
-  2 km plan places it. Other places have no walls yet.
-- King's Road: its size, the road and the river from expedition_more.py. No walls yet.
-- salt mine: rooms are only points. No walls or water to check against; only the spread inside a room.
+  2 km plan places it. Other places have rough shells (shells.py).
+- King's Road: its size, the road and the river from expedition_more.py, rough shells.
+- salt mine: a rough rock chamber round every room, open towards its links. No water (the flood comes in the round).
 
 `python spotcheck.py` (needs the abbey models' Python) exits 1 when a spot fails."""
 import json
@@ -55,8 +55,8 @@ def abbey_walls():
     return _walls
 
 
-def wrong(map_, place, x, y, r):
-    """Why a thing of radius r can't stand at x, y (north or z), or None."""
+def terrain(map_, place, x, y, r):
+    """Why water, a road, the edge or the abbey's walls forbid a thing of radius r at x, y (north or z), or None."""
     if map_ == "extraction":
         if not (r < x < 2000 - r and r < y < 2000 - r):
             return "off the map"
@@ -82,10 +82,33 @@ def wrong(map_, place, x, y, r):
     return None
 
 
+def wrong(map_, place, x, y, r, level=None, shells=()):
+    """As terrain(), and the walls and doorways of the rough shells (shells.py)."""
+    why = terrain(map_, place, x, y, r)
+    if why:
+        return why
+    from shells import walls
+    for shell in shells:
+        if shell["map"] != map_ or shell.get("level") != level or abs(x - shell["x"]) > shell["w"] / 2 + r + 1 or abs(y - shell["y"]) > shell["d"] / 2 + r + 1:
+            continue
+        solid, clear = walls(shell)
+        for boxes, what in ((solid, "in a wall"), (clear, "in a doorway")):
+            if any(x0 - r < x < x1 + r and y0 - r < y < y1 + r for x0, y0, x1, y1 in boxes):
+                return what
+    return None
+
+
 def main():
     from loot import room_of
     rows = json.loads((HERE / "loot_spots.json").read_text("utf-8"))
-    bad = [(row, why) for row in rows if (why := wrong(row["map"], row["place"], row["x"], row.get("y", row.get("z")), room_of(row["piece"])))]
+    shells = json.loads((HERE / "building_shells.json").read_text("utf-8"))
+    bad = [(row, why) for row in rows if (why := wrong(row["map"], row["place"], row["x"], row.get("y", row.get("z")), room_of(row["piece"]), row.get("level"), shells))]
+    for k, shell in enumerate(shells):                          # walls stand on dry ground and don't run into each other
+        x, y, w, d = shell["x"], shell["y"], shell["w"], shell["d"]
+        if shell["map"] != "salt_mine" and any(terrain(shell["map"], shell["place"], x + u * w / 2, y + v * d / 2, 0) for u in (-1, 0, 1) for v in (-1, 0, 1)):
+            bad.append(({"map": shell["map"], "piece": shell["kind"], "place": shell["place"], "x": x, "y": y}, "stands in water, on a road or off the map"))
+        if len(shell["doors"]) < 2 or any(o["map"] == shell["map"] and o.get("level") == shell.get("level") and abs(x - o["x"]) < (w + o["w"]) / 2 and abs(y - o["y"]) < (d + o["d"]) / 2 for o in shells[k + 1:]):
+            bad.append(({"map": shell["map"], "piece": shell["kind"], "place": shell["place"], "x": x, "y": y}, "overlaps another or has under two doors"))
     for i, a in enumerate(rows):
         for b in rows[i + 1:]:
             if (a["map"], a.get("level")) == (b["map"], b.get("level")) and math.dist(
