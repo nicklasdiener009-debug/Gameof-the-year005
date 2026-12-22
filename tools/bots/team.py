@@ -8,16 +8,17 @@ from collections import Counter
 
 from brain import StageBot, Team
 from client import LocalClient, play
-from standin import TICKS, World, tables, test_map
+from record import the_map
+from standin import TICKS, World, tables
 
 HOUR = 3600 * TICKS
-STAGES = ("settlement", "walls")
+STAGES = ("settlement", "walls", "windows")
 
 
-def team_game(data, bots, stages=1, hours=150, crash_hours=0, seed=1, log=None, habits=(), spread=1):
+def team_game(data, bots, stages=1, hours=250, crash_hours=0, seed=1, log=None, habits=(), spread=1):
     """Plays until the stages are done. Bots drop out on average every `crash_hours`, stay away for
     up to ten minutes and forget everything. Gives the world, whether it was finished, and the crashes."""
-    places = test_map(data, 11, 200, True) if stages > 1 else test_map(data)
+    places = the_map(data, stages)
     for place in places:
         place["pos"] = [round(v * spread) for v in place["pos"]]
     world = World(data, places, strict=True)
@@ -47,7 +48,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("content")
     p.add_argument("--bots", type=int, default=2)
-    p.add_argument("--stages", type=int, choices=(1, 2), default=1)
+    p.add_argument("--stages", type=int, choices=(1, 2, 3), default=1)
     p.add_argument("--crash-hours", type=float, default=0)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--habits", default="", help="yard, horse and kit, joined by commas")

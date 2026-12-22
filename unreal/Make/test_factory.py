@@ -4,6 +4,7 @@ The movement baked into the meshes is the same as in the models, and the code of
 compiles as HLSL. Unreal puts the code of a Custom node into a function with the inputs as arguments;
 `program` does the same. It needs `glslangValidator`; without it that part is left out.
 """
+import json
 import math
 import random
 import shutil
@@ -17,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / "factory_parts"))
 import bake  # noqa: E402
 import nodes  # noqa: E402
+import standin  # noqa: E402
 import turn  # noqa: E402
 
 
@@ -111,10 +113,91 @@ class Baked(unittest.TestCase):
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
 
+    def test_eight_far_pieces_are_one(self):
+        rust = (Path(__file__).parents[2] / "crates/drawing/src/scene.rs").read_text("utf-8")
+        self.assertIn(f"pub const LONG: u32 = {bake.LONG};", rust)
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(__file__).parents[2] / "content/data"
+            listed = bake.make([], folder, data)
+            same = json.loads((Path(folder) / "same.json").read_text("utf-8"))["models"]
+            known = (Path(folder) / "marks.txt").read_text("utf-8").split("\n")
+            laid = [name for name in {**listed, **same} if bake.LAID.match(name)]
+            self.assertIn("belt_1", laid)
+            for name in laid:
+                self.assertIn(f"model {name}_x{bake.LONG}", known)
+            long = bake.Glb(Path(folder) / "belt_1_x8_level0.glb")
+            one = bake.Glb(Path(folder) / "belt_1_level3.glb")
+            size = [[a for a in g.json["accessors"] if "min" in a] for g in (one, long)]
+            for a, b in zip(*size):
+                self.assertEqual(b["count"], a["count"] * bake.LONG)
+                # In the axes of the engine: along the belt, up, across.
+                self.assertAlmostEqual(b["min"][0], a["min"][0], places=5)
+                self.assertAlmostEqual(b["max"][0], a["max"][0] + bake.LONG - 1, places=5)
+                self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
+
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
             bake.motion({"motion": "wobble"}, (0, 0, 0, 1))
 
+
+
+class StandIns(unittest.TestCase):
+    """What has no finished model yet gets a plain piece."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = Path(__file__).parents[2] / "content/data"
+        cls.pieces, cls.same, cls.goods = standin.all_of(cls.data, {"hearth", "item_iron_ore"})
+
+    def test_nothing_that_can_be_built_is_invisible(self):
+        drawn = {*self.pieces, *self.same, "hearth"}
+        for folder in ("machines", "structures", "transports"):
+            for one in standin.read(self.data, folder):
+                if one["kind"] not in standin.MOVING or folder == "machines":
+                    self.assertIn(one["id"], drawn)
+        self.assertTrue(set(self.same.values()) | set(self.goods.values()) <= set(self.pieces))
+        self.assertEqual((self.goods["iron_bar"], "iron_ore" in self.goods, "water" in self.goods), ("item_any_bar", False, False))
+        self.assertNotIn("hearth", self.pieces)
+
+    def test_they_stay_inside_their_size(self):
+        for folder in ("machines", "structures"):
+            for one in standin.read(self.data, folder):
+                if one["id"] == "hearth":
+                    continue
+                east, up, north = (v / 100 for v in one["size_cm"])
+                for level in self.pieces[one["id"]][0]:
+                    for x, y, z in (v for m in level.values() for v in m["at"]):
+                        self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
+
+    def test_solids_are_closed_and_face_outwards(self):
+        p = standin.Piece()
+        p.box("oak", (0, 0, 0), (1, 2, 3))
+        p.rod("oak", (5, 0, 0), (5, 1, 0), 0.5, 24)
+        p.rod("oak", (0, 0, 9), (0, 0, 8), 0.5, 24)
+        p.rod("oak", (8, 0, 0), (9, 0, 0), 0.5, 24)
+        m = p.out["plain_oak"]
+        at, volume = m["at"], 0.0
+        for i in range(0, len(m["index"]), 3):
+            a, b, c = (at[k] for k in m["index"][i:i + 3])
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+        self.assertAlmostEqual(volume, 6 + 3 * 12 * 0.25 * math.sin(math.tau / 24), 6)
+
+    def test_the_world_has_their_surfaces(self):
+        sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
+        import unreal_style
+        used = {material.removeprefix("plain_") for levels, _ in self.pieces.values() for level in levels for material in level}
+        self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_stairs_that_rise_the_wrong_way_are_noticed(self):
+        for level in self.pieces["timber_stairs"][0]:
+            self.assertIsNone(standin.outside(self.data, "timber_stairs", level))
+            back = {name: {"at": [(-n, u, -e) for n, u, e in m["at"]]} for name, m in level.items()}
+            self.assertIsNotNone(standin.outside(self.data, "timber_stairs", back))
+
+    def test_far_levels_are_light(self):
+        for name, (levels, _) in self.pieces.items():
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
 
 
 class Script(unittest.TestCase):
@@ -140,9 +223,13 @@ class Script(unittest.TestCase):
                 head = dict(glb.json, scenes=[{"nodes": [1, 2, 3, 4]}])
                 head["nodes"] = [{"mesh": 0}] + [{"name": f"{name}_lod{n}", "children": [0]} for n in range(4)]
                 turn.write(source / f"{name}.glb", head, glb.bytes)
-            bake.make(source, Path(folder) / "models/factory")
+            bake.make([source], Path(folder) / "models/factory", Path(__file__).parents[2] / "content/data")
+            for end in ("colour", "orm"):
+                (Path(folder) / f"models/factory/stone_cut_{end}.png").touch()
+            (Path(folder) / "models/factory/layers.json").write_text('{"stone_cut": {"Wear": 0.2, "WearColour": [1, 1, 1]}}')
+            marks = (Path(folder) / "models/factory/marks.txt").read_text("utf-8")
             slot = mock.MagicMock()
-            slot.get_editor_property.return_value = "oak"
+            slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
             files = engine.EditorAssetLibrary
             files.duplicate_asset.return_value.get_editor_property.return_value = [slot]
             with mock.patch.dict(sys.modules, unreal=engine):
@@ -153,8 +240,8 @@ class Script(unittest.TestCase):
                     factory.make()
         given = {c.args[0]: c.args[1] for c in engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset
                  .return_value.set_editor_property.call_args_list}
-        self.assertEqual(len(given["models"]), 4)
-        self.assertEqual(list(given["goods"]), ["iron_ore"])
+        self.assertEqual(len(given["models"]), marks.count("model "))
+        self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(given["goods"]))
 
 
 @unittest.skipUnless(TOOL, "glslangValidator is not installed")
