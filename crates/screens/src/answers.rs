@@ -1,5 +1,6 @@
 //! Turns a question into an answer. `README.md` lists them.
 
+use crate::start::Start;
 use crate::{count, line, plan, process, Amount, Catalogue, Game, Open, Setup, Standing, Transport, Wish};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Screens {
     pub all: Catalogue,
     pub game: Game,
+    /// What comes before the game. Only the stand-in keeps it here.
+    pub start: Start,
 }
 
 /// Stages opened by what the player asks to plan with.
@@ -16,7 +19,7 @@ fn until(reach: &str) -> Option<&str> {
 
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
-        Self { all, game }
+        Self { all, game, start: Start::default() }
     }
 
     /// Answers `{"ask": "...", ...}`. An unknown or broken question gets `{"error": "..."}`.
@@ -48,7 +51,7 @@ impl Screens {
                 let wanted = question["per_min"].as_f64().unwrap_or(0.0);
                 line(&self.all, &self.game, &self.open("now"), id, wanted).map(|a| json!(a))
             }
-            _ => None,
+            _ => self.start.ask(question),
         };
         answer.unwrap_or_else(|| json!({"error": "unknown question or thing"}))
     }

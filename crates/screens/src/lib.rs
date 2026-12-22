@@ -17,6 +17,7 @@ mod line;
 mod plan;
 mod simplex;
 pub mod standin;
+pub mod start;
 
 pub use answers::Screens;
 pub use catalogue::*;

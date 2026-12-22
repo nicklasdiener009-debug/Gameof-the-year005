@@ -98,7 +98,7 @@ class Land:
             return self.known[row, column]
         north, east = self.corner + row * SIDE, self.corner + column * SIDE
         heights = self._cut(self.heights, row * 64 - 1, column * 64 - 1, POINTS + 2)
-        kinds = self._cut(self.kinds, row * 64, column * 64, POINTS)
+        kinds = self._cut(self.kinds, row * 64 - 1, column * 64 - 1, POINTS + 2)
         levels = self._cut(self.levels, row * 16 - 1, column * 16 - 1, WATERS + 2)
         trees = []
         for name, dark in SHED.items():

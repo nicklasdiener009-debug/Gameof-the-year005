@@ -1,0 +1,303 @@
+//! What comes before the game: the worlds this player knows, invitations of friends, and how the
+//! line to a world is doing. No network and no files: whoever holds the [`Book`] keeps it and
+//! carries out each [`Enter`].
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// The longest name of a player or a world, in letters.
+pub const LONGEST_NAME: usize = 24;
+/// More worlds than this and the oldest invitation is forgotten.
+const MOST_WORLDS: usize = 50;
+
+/// What a friend sends: where a world is, and the code of a team in it.
+/// `host:port#fingerprint/CODE`, or without the last part to begin a team of one's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Invitation {
+    /// `host:port#fingerprint`, as the client core takes it.
+    pub address: String,
+    /// Empty when there is none.
+    pub code: String,
+}
+
+impl std::str::FromStr for Invitation {
+    type Err = ();
+
+    /// Finds it in the middle of a message, too.
+    fn from_str(text: &str) -> Result<Self, ()> {
+        let word = text.split_whitespace().find(|w| w.contains('#')).ok_or(())?;
+        let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && !"[]".contains(c));
+        let (place, rest) = word.split_once('#').ok_or(())?;
+        let (fingerprint, code) = rest.split_once('/').unwrap_or((rest, ""));
+        let (host, port) = place.rsplit_once(':').ok_or(())?;
+        let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric());
+        let code: String = code.chars().filter(|c| *c != '-').collect();
+        let whole = !host.is_empty()
+            && port.parse::<u16>().is_ok_and(|p| p > 0)
+            && fingerprint.len() == 64
+            && fingerprint.chars().all(|c| c.is_ascii_hexdigit())
+            && plain(&code);
+        if !whole {
+            return Err(());
+        }
+        Ok(Self { address: format!("{place}#{fingerprint}"), code: code.to_uppercase() })
+    }
+}
+
+impl std::fmt::Display for Invitation {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.address)?;
+        if self.code.is_empty() {
+            return Ok(());
+        }
+        write!(f, "/{}", self.code)
+    }
+}
+
+/// A world this player has started or joined.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct World {
+    /// Never used twice, also the name of its folder when it is our own.
+    pub id: u64,
+    /// Our own have one; those of friends are known by their address.
+    pub name: String,
+    /// It runs on this computer.
+    pub mine: bool,
+    /// In a world of our own: other teams may begin here, too.
+    pub open: bool,
+    pub address: String,
+    pub code: String,
+    /// Proves to this one world that we are who we were. Never the same for two worlds, or the
+    /// owner of one could play as us in the other. Never leaves this computer otherwise.
+    pub token: String,
+    /// Seconds since 1970 of the last time in it, or 0.
+    pub played: u64,
+}
+
+/// What is kept between two evenings.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Book {
+    pub version: u32,
+    /// How friends see this player.
+    pub name: String,
+    pub worlds: Vec<World>,
+    next: u64,
+}
+
+/// Go into this world now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Enter {
+    pub world: u64,
+    /// It is our own and doesn't exist yet.
+    pub new: bool,
+}
+
+/// How the line to the world is doing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Link {
+    /// `none`, `connecting`, `playing` or `ended`.
+    pub state: String,
+    /// We were in this world already and were cut off.
+    pub before: bool,
+    /// Seconds until the next try; 0 while one runs.
+    pub wait_s: f64,
+    /// Why it ended, by the words of `link.why.*` in the menus.
+    pub why: String,
+    /// Or in words for a person, when it is none of those.
+    pub text: String,
+    /// The world, for a person.
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Start {
+    pub book: Book,
+    pub link: Link,
+    /// Seconds since 1970.
+    pub now: u64,
+}
+
+fn tidy(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    words.join(" ").chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect()
+}
+
+impl Start {
+    /// Answers `start`, `invitation` and `link`.
+    pub fn ask(&self, question: &Value) -> Option<Value> {
+        match question["ask"].as_str()? {
+            "start" => {
+                let mut worlds: Vec<&World> = self.book.worlds.iter().collect();
+                worlds.sort_by_key(|w| (std::cmp::Reverse(w.played), w.id));
+                let shown = worlds.iter().map(|w| {
+                    let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
+                    let host = w.address.split('#').next().unwrap_or_default();
+                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "host": host, "days": days})
+                });
+                Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
+            }
+            "invitation" => {
+                let read = question["text"].as_str().unwrap_or_default().parse::<Invitation>();
+                let known = |i: &Invitation| self.book.worlds.iter().any(|w| !w.mine && w.address == i.address);
+                Some(match read {
+                    Ok(i) => json!({"ok": true, "team": !i.code.is_empty(), "known": known(&i)}),
+                    Err(()) => json!({"ok": false}),
+                })
+            }
+            "link" => Some(json!(self.link)),
+            _ => None,
+        }
+    }
+
+    /// Carries out `start_world`, `join_world`, `play_world`, `forget_world` and `rename_player`.
+    /// `None`: not one of these. `secret` makes a new token.
+    pub fn send(
+        &mut self,
+        wish: &Value,
+        secret: &mut dyn FnMut() -> String,
+    ) -> Option<Result<Option<Enter>, &'static str>> {
+        let text = |key: &str| wish[key].as_str().unwrap_or_default();
+        let known = wish["world"].as_u64().and_then(|id| self.book.worlds.iter().position(|w| w.id == id));
+        let missing = Some(Err("no_such_thing"));
+        Some(match wish["do"].as_str()? {
+            "rename_player" => {
+                self.book.name = tidy(text("name"));
+                Ok(None)
+            }
+            "forget_world" => {
+                // A world of our own is a folder full of work. Nothing here throws that away.
+                let Some(n) = known.filter(|n| !self.book.worlds[*n].mine) else { return missing };
+                self.book.worlds.remove(n);
+                Ok(None)
+            }
+            "start_world" | "join_world" | "play_world" if self.book.name.is_empty() => Err("no_name"),
+            "start_world" => {
+                let name = tidy(text("name"));
+                if name.is_empty() {
+                    return Some(Err("no_world_name"));
+                }
+                let open = wish["open"].as_bool().unwrap_or(false);
+                Ok(Some(self.add(World { name, mine: true, open, token: secret(), ..World::default() })))
+            }
+            "join_world" => match text("invitation").parse::<Invitation>() {
+                Err(()) => Err("bad_invitation"),
+                Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && w.address == i.address) {
+                    // The same person as before, now with the code of a team.
+                    Some(world) => {
+                        if !i.code.is_empty() {
+                            world.code = i.code;
+                        }
+                        Ok(Some(Enter { world: world.id, new: false }))
+                    }
+                    None => {
+                        let new = World { address: i.address, code: i.code, token: secret(), ..World::default() };
+                        Ok(Some(Enter { new: false, ..self.add(new) }))
+                    }
+                },
+            },
+            "play_world" => {
+                let Some(n) = known else { return missing };
+                Ok(Some(Enter { world: self.book.worlds[n].id, new: false }))
+            }
+            _ => return None,
+        })
+    }
+
+    fn add(&mut self, mut world: World) -> Enter {
+        let worlds = &mut self.book.worlds;
+        self.book.next = worlds.iter().map(|w| w.id).max().unwrap_or(0).max(self.book.next) + 1;
+        world.id = self.book.next;
+        if worlds.len() >= MOST_WORLDS {
+            let old = (0..worlds.len()).filter(|n| !worlds[*n].mine).min_by_key(|n| worlds[*n].played);
+            old.map(|n| worlds.remove(n));
+        }
+        worlds.push(world);
+        Enter { world: self.book.next, new: true }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PRINT: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn send(start: &mut Start, wish: Value) -> Result<Option<Enter>, &'static str> {
+        let n = start.book.worlds.len();
+        start.send(&wish, &mut || format!("secret {n}")).unwrap()
+    }
+
+    #[test]
+    fn an_invitation_is_found_in_a_message() {
+        let whole = format!("play.example:4020#{PRINT}/ABCDEFGH");
+        let read: Invitation = format!("Come and play!\n  <{whole}>, tonight #fun").parse().unwrap();
+        assert_eq!((read.address.as_str(), read.code.as_str()), (&whole[..whole.len() - 9], "ABCDEFGH"));
+        assert_eq!(read.to_string(), whole);
+        let typed: Invitation = format!("[::1]:4020#{PRINT}/abcd-efgh").parse().unwrap();
+        assert_eq!((typed.to_string(), typed.code), (format!("[::1]:4020#{PRINT}/ABCDEFGH"), "ABCDEFGH".into()));
+        let own: Invitation = format!("10.0.0.2:4020#{PRINT}").parse().unwrap();
+        assert_eq!(own.code, "");
+        for bad in [
+            "",
+            "hello",
+            "#",
+            "host#",
+            "host:1#ab/",
+            &whole[..60],
+            &format!("host:0#{PRINT}"),
+            &format!("host#{PRINT}"),
+        ] {
+            assert!(bad.parse::<Invitation>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_world_is_started_joined_and_found_again() {
+        let mut s = Start { now: 10 * 86_400, ..Start::default() };
+        let begin = json!({"do": "start_world", "name": "  Our   valley ", "open": true});
+        assert_eq!(send(&mut s, begin.clone()), Err("no_name"));
+        send(&mut s, json!({"do": "rename_player", "name": "Ada"})).unwrap();
+        assert_eq!(send(&mut s, json!({"do": "start_world", "name": " "})), Err("no_world_name"));
+        assert_eq!(send(&mut s, begin), Ok(Some(Enter { world: 1, new: true })));
+        let join = |code: &str| json!({"do": "join_world", "invitation": format!("friend:4020#{PRINT}{code}")});
+        assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
+        // The code comes later: still the same person in the same world.
+        assert_eq!(send(&mut s, join("/ABCDEFGH")), Ok(Some(Enter { world: 2, new: false })));
+        let [ours, theirs] = &s.book.worlds[..] else { panic!() };
+        assert_eq!((ours.name.as_str(), ours.open, ours.mine), ("Our valley", true, true));
+        assert_eq!((theirs.code.as_str(), theirs.token.as_str()), ("ABCDEFGH", "secret 1"));
+        assert_ne!(ours.token, theirs.token, "nobody may play as us elsewhere");
+
+        s.book.worlds[1].played = 7 * 86_400;
+        let shown = s.ask(&json!({"ask": "start"})).unwrap();
+        assert_eq!((&shown["worlds"][0]["host"], &shown["worlds"][0]["days"]), (&json!("friend:4020"), &json!(3)));
+        assert_eq!(shown["worlds"][1]["days"], Value::Null);
+        assert!(!shown.to_string().contains("secret"), "the menus need no secrets");
+
+        assert_eq!(send(&mut s, json!({"do": "forget_world", "world": 1})), Err("no_such_thing"), "our own work");
+        assert_eq!(send(&mut s, json!({"do": "forget_world", "world": 2})), Ok(None));
+        assert_eq!(send(&mut s, json!({"do": "play_world", "world": 2})), Err("no_such_thing"));
+        // Its number isn't used again, so that no old folder gets a new world.
+        assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 3, new: false })));
+
+        let kept: Book = serde_json::from_str(&serde_json::to_string(&s.book).unwrap()).unwrap();
+        assert_eq!(kept, s.book);
+    }
+
+    #[test]
+    fn many_invitations_never_push_out_a_world_of_our_own() {
+        let mut s = Start::default();
+        s.book.name = "Ada".into();
+        send(&mut s, json!({"do": "start_world", "name": "Home"})).unwrap();
+        for port in 1..=80 {
+            send(&mut s, json!({"do": "join_world", "invitation": format!("host:{port}#{PRINT}")})).unwrap();
+        }
+        assert_eq!(s.book.worlds.len(), MOST_WORLDS);
+        assert!(s.book.worlds[0].mine);
+        assert_eq!(s.book.worlds.last().unwrap().id, 81);
+    }
+}

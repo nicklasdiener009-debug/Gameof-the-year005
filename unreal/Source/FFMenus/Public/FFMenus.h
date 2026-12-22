@@ -34,14 +34,18 @@ struct FFFMenusSettings
 	/// What is written on the key of each action, such as "bag": "I". The actions are the
 	/// settings.key.* of crates/menus/text/settings.json.
 	TMap<FString, FString> Keys;
-	/// OnKey and OnUsualKeys are carried out: the player may change keys.
-	bool bKeysChange = false;
+	/// The same keys, for each action that can get another one. Whoever fills it carries out OnKeys
+	/// and OnUsualKeys.
+	TMap<FString, FKey> Changeable;
+	/// Keys that do something fixed, so that no action can get them.
+	TArray<FKey> Taken;
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusOpen, bool);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSettings, const FFFMenusSettings&);
 DECLARE_MULTICAST_DELEGATE(FFFOnMenusLeave);
-DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusKey, const FString&, const FKey&);
+using FFFChangedKeys = TMap<FString, FKey>;
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusKeys, const FFFChangedKeys&);
 DECLARE_MULTICAST_DELEGATE(FFFOnMenusUsualKeys);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusHold, const FString&, const FString&);
 
@@ -71,6 +75,8 @@ public:
 	bool IsOpen() const;
 	void SetPlay(const FFFMenusPlay& Play);
 	void SetSettings(const FFFMenusSettings& New);
+	/// The open settings wait for a key for this action, as after a click on it.
+	bool ChangeKey(const FString& Action);
 	/// Why something was refused, by its word in crates/api such as "no_room".
 	void Refuse(const FString& Why);
 
@@ -82,9 +88,11 @@ public:
 	FFFOnMenusSettings OnSettings;
 	/// The player leaves the game.
 	FFFOnMenusLeave OnLeave;
-	/// The player gave an action, by its name in settings.key.*, another key. Keep it and pass in
-	/// the new names with SetSettings.
-	FFFOnMenusKey OnKey;
+	/// The world is over for this player: back to the main menu.
+	FFFOnMenusLeave OnHome;
+	/// These actions, by their names in settings.key.*, got another key. Keep it and pass in what
+	/// is written on it with SetSettings.
+	FFFOnMenusKeys OnKeys;
 	/// Every action gets its first key back. Pass in the names afterwards too.
 	FFFOnMenusUsualKeys OnUsualKeys;
 

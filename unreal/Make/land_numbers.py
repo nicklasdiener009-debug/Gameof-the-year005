@@ -5,6 +5,8 @@ world/unreal/valley.py for test pictures, so that both show the same land."""
 SOIL = [(2.0, (.62, .74, .34), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
         (5.4, (.36, .42, .50), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
 DAMP = (.42, .40, .38)
+# How much lighter a meadow is with its blades than its bare ground, for where they are too far to draw.
+MEADOW = (1.55, 1.38, 1.15)
 BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .74)}
 # Tar in its pools: colour, how rough, how much it mirrors.
 TAR = ((.006, .005, .004), .12, .24)
