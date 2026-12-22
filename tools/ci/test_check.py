@@ -79,8 +79,11 @@ class Checks(unittest.TestCase):
 
     def test_assets(self):
         entry = {"path": "a.glb", "sha256": "0", "size": 1, "pack": "p", "source": "s", "author": "a", "licence": "CC0-1.0"}
+        self.write("NOTICE.txt", "This permission\nnotice shall be included in all copies")
+        self.write("empty.txt", "")
         for change, count in (({}, 0), ({"licence": ""}, 1), ({"licence": "CC-BY-NC-4.0"}, 1), ({"source": ""}, 1),
-                              ({"licence": "OFL-1.1"}, 1), ({"licence": "OFL-1.1", "path": "a.ttf"}, 0)):
+                              ({"licence": "OFL-1.1"}, 1), ({"licence": "OFL-1.1", "path": "a.ttf"}, 0),
+                              ({"licence": "MIT"}, 1), ({"licence": "MIT", "notice": "empty.txt"}, 1), ({"licence": "MIT", "notice": "NOTICE.txt"}, 0)):
             with self.subTest(change):
                 self.write("assets/assets.json", json.dumps({"files": [{**entry, **change}]}))
                 self.assertEqual(len(check.check_assets(self.root)), count)
@@ -118,23 +121,58 @@ class Checks(unittest.TestCase):
                 self.assertEqual(len(check.check_unreal(self.root)), count)
 
     def test_github_runs_every_step(self):
-        """checks.yml divides the steps over two machines: what one names, the other must leave out."""
-        for name in ("checks.yml", "nightly.yml"):
-            text = (check.ROOT / ".github/workflows" / name).read_text("utf-8")
-            only = re.findall(r"check\.py ((?!--).+)", text)
-            others = re.findall(r"check\.py --all-but (.+)", text)
-            self.assertEqual((len(only), only), (1, others), name)
-            self.assertLessEqual(set(only[0].split()), set(check.STEPS))
-        asked = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8").split("\n  fast:\n")[1]
-        for part in ("name: fast checks", "needs: [rust, rest]", "if: always()", '= "success success"'):
+        """The machines divide the steps: none forgotten, none twice, and GitHub starts them all."""
+        divided = [step for steps in check.MACHINES.values() for step in steps]
+        self.assertEqual(sorted(divided), sorted(check.STEPS))
+        text = (check.ROOT / ".github/workflows/checks.yml").read_text("utf-8")
+        self.assertIn("check.py --plan $SINCE >> ", text)
+        self.assertIn("machine: ${{ fromJSON(needs.plan.outputs.machines) }}\n", text)
+        self.assertIn("check.py --machine ${{ matrix.machine }} $SINCE\n", text)
+        asked = text.split("\n  fast:\n")[1]
+        for part in ("name: fast checks", "needs: [plan, machine]", "if: always()", '= "success success"'):
             self.assertIn(part, asked)
+        nightly = (check.ROOT / ".github/workflows/nightly.yml").read_text("utf-8")
+        run = re.findall(r"check\.py --machine (.+)", nightly)
+        self.assertEqual(sorted(" ".join(run).split()), sorted(check.MACHINES))
 
-    def test_all_but(self):
+    def test_one_machine_runs_only_its_steps(self):
         ran = []
         steps = {name: lambda name=name: ran.append(name) or [] for name in ("a", "b", "netsim")}
-        with mock.patch.object(check, "STEPS", steps), mock.patch("builtins.print"):
-            self.assertFalse(check.main(["--all-but", "a"]))
-        self.assertEqual(sorted(ran), ["b", "netsim"])
+        with mock.patch.object(check, "STEPS", steps), mock.patch.object(check, "MACHINES", {"x": ("a", "netsim"), "y": ("b",)}), \
+                mock.patch("builtins.print"):
+            self.assertFalse(check.main(["--machine", "x"]))
+        self.assertEqual(ran, ["a", "netsim"])
+
+    def test_what_a_change_can_affect(self):
+        light = set(check.ALWAYS)
+        self.assertEqual(set(check.affected(["assets/source/models/build.py", "docs/a/b.md", "README.md"])), light)
+        self.assertEqual(set(check.affected(["unreal/Make/yard.py"])), light | {"tools"})
+        self.assertEqual(set(check.affected(["docs/proofs/x.py"])), light | {"proofs"})
+        for path in ("crates/base/src/lib.rs", "content/data/a.json", "tools/ci/check.py", ".github/workflows/checks.yml",
+                     "Cargo.lock", "assets/assets.json", "unreal/Data/factory.json", "a new place/x", "tools/bots/README.md"):
+            self.assertEqual(check.affected(["README.md", path]), list(check.STEPS), path)
+
+    def test_no_rust_reads_a_file_that_counts_as_harmless(self):
+        for folder in ("crates", "client", "tools"):
+            for file in (check.ROOT / folder).rglob("*.rs"):
+                if "target" in file.parts:
+                    continue
+                code = file.read_text("utf-8")
+                for name in re.findall(r'include(?:_str|_bytes)?!\(\s*"([^"]+)"', code):
+                    read = (file.parent / name).resolve()
+                    if read.is_relative_to(check.ROOT):
+                        self.assertEqual(check.affected([str(read.relative_to(check.ROOT))]), list(check.STEPS), f"{file}: {name}")
+                for name in re.findall(r'"((?:\.\./)+(?:docs|assets|unreal|world)/[^"]*)"', code):
+                    path = name.replace("../", "")
+                    self.assertEqual(check.affected([path]), list(check.STEPS), f"{file}: {name}")
+
+    def test_every_test_program_of_the_server_runs(self):
+        programs = check.server_programs()
+        files = [f.stem if f.is_file() else f.name for f in (check.ROOT / "crates/server/tests").iterdir()
+                 if f.suffix == ".rs" or (f / "main.rs").exists()]
+        self.assertEqual(sorted(p[1] for p in programs if p[0] == "--test"), sorted(files))
+        for other in (["--lib"], ["--bins"]):
+            self.assertIn(other, programs)
 
     def test_failing_command_is_red(self):
         self.assertEqual(check.run("git", "--version"), [])

@@ -19,6 +19,7 @@ namespace
 			{TEXT("sprint"), EKeys::LeftShift},
 			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
+			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
@@ -34,6 +35,9 @@ namespace
 			{TEXT("build_pick"), EKeys::MiddleMouseButton},
 			{TEXT("build_remove"), EKeys::X},
 			{TEXT("build_many"), EKeys::LeftControl},
+			{TEXT("build_copy"), EKeys::V},
+			{TEXT("build_undo"), EKeys::Z},
+			{TEXT("build_redo"), EKeys::Y},
 			{TEXT("interact"), EKeys::E},
 		};
 	}

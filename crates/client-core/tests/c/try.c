@@ -18,6 +18,8 @@ static void nap(void);
 /* One frame. Remembers the newest thing built, and the answer to `number`. */
 static uint32_t newest;
 static uint32_t newest_list;
+static uint32_t door;
+static int door_shut;
 static int answered;
 static int32_t why;
 static void frame(FfClient *c, uint32_t number) {
@@ -27,6 +29,10 @@ static void frame(FfClient *c, uint32_t number) {
     for (size_t i = 0; i < f->built_count; i++) {
         newest = f->built[i].entity;
         newest_list = f->built[i].list;
+    }
+    for (size_t i = 0; i < f->door_count; i++) {
+        door = f->doors[i].entity;
+        door_shut = (int)f->doors[i].shut;
     }
     for (size_t i = 0; i < f->note_count; i++) {
         if (number != 0 && f->notes[i].number == number && (f->notes[i].what == FF_DONE || f->notes[i].what == FF_REFUSED)) {
@@ -133,6 +139,98 @@ int main(int argc, char **argv) {
         }
         CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
     }
+
+    /* On the made-up land everything can be built: a sorter whose first exit lets one item through,
+     * and the second what is too much for the others. */
+    if (how.address == NULL) {
+        w.what = FF_PLACE;
+        w.list = FF_TRANSPORT;
+        w.id = ff_find(c, FF_TRANSPORT, "sorter");
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.z += 4000;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        CHECK(wish(c, &w, 1));
+        uint32_t sorter = newest;
+        const FfSettings *set = ff_settings(c, sorter);
+        CHECK(set != NULL && set->size == sizeof(FfSettings) && set->fastest == 0 && set->most_items == 1);
+        CHECK(set->exit_count == 3 && set->exits[2].port == 3 && set->exits[2].lets == FF_LETS_ANYTHING);
+        int32_t names[2] = {ff_find(c, FF_ITEM, "plank"), ff_find(c, FF_ITEM, "clay")};
+        w.what = FF_SET_FILTER;
+        w.from.entity = sorter;
+        w.from.port = set->exits[0].port;
+        w.id = FF_LETS_ITEMS;
+        w.items = names;
+        w.item_count = 1;
+        CHECK(wish(c, &w, 0));
+        w.from.port = 2;
+        w.id = FF_LETS_OVERFLOW;
+        CHECK(wish(c, &w, 0));
+        set = ff_settings(c, sorter);
+        CHECK(set->exits[0].lets == FF_LETS_ITEMS && set->exits[0].item_count == 1);
+        CHECK(set->exits[0].items[0] == names[0]);
+        CHECK(set->exits[1].lets == FF_LETS_OVERFLOW && set->exits[1].item_count == 0);
+        w.id = FF_LETS_ITEMS;
+        w.items = NULL;
+        CHECK(ff_send(c, &w) == 0);
+        w.id = 6;
+        CHECK(ff_send(c, &w) == 0);
+        /* A wish from before there were filters is shorter. */
+        w.what = FF_SET_SWITCH;
+        w.entity = ends[0];
+        w.size = offsetof(FfWish, items);
+        CHECK(ff_send(c, &w) != 0);
+        w.size = sizeof w;
+        /* A machine gets better: first the tier, then its key part. */
+        w.what = FF_PLACE;
+        w.list = FF_MACHINE;
+        w.id = ff_find(c, FF_MACHINE, "hearth");
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.x += 5000;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        CHECK(wish(c, &w, 1));
+        w.entity = newest;
+        set = ff_settings(c, w.entity);
+        CHECK(set->tier == 0 && set->tiers > 1 && set->key_part == -1 && set->part_missing == 0);
+        uint32_t plain = set->watts;
+        w.what = FF_UPGRADE;
+        FfStack price[8];
+        size_t count = 0;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count > 0 && price[0].amount > 0);
+        CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_ENOUGH_ITEMS); /* the part first */
+        set = ff_settings(c, w.entity);
+        CHECK(set->tier == 1 && set->key_part >= 0 && set->part_missing == 1 && set->watts == plain);
+        w.what = FF_PLACE_PART;
+        w.id = set->key_part;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count == 1 && price[0].item == w.id);
+        CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_POSSIBLE_HERE);
+        set = ff_settings(c, w.entity);
+        CHECK(set->part_missing == 0 && set->watts > plain);
+        /* A chest has no speed, and nothing there can be broken. */
+        CHECK(ff_settings(c, ends[0])->exit_count == 0 && ff_settings(c, 9999) == NULL);
+        w.what = FF_SET_SPEED;
+        w.amount = 50;
+        CHECK(ff_send(c, &w) != 0);
+        w.what = FF_RESET_PIN;
+        CHECK(ff_send(c, &w) != 0);
+    }
+    /* A door is built open, and shuts. */
+    w.what = FF_PLACE;
+    w.list = FF_STRUCTURE;
+    w.id = ff_find(c, FF_STRUCTURE, "timber_door");
+    w.pos = ff_frame(c)->me.pos;
+    w.pos.z -= 3000;
+    w.pos.y = ff_height(c, w.pos.x, w.pos.z) + 500;
+    CHECK(wish(c, &w, 1) && newest_list == FF_STRUCTURE);
+    w.what = FF_SET_DOOR;
+    w.entity = newest;
+    w.on = 1;
+    uint32_t mine = newest;
+    door_shut = -1;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+    for (int i = 0; i < 60 && door_shut < 0; i++) frame(c, 0);
+    CHECK(door == mine && door_shut == 1);
 
     /* A hand cart, when the bag has what it takes (on the made-up land). */
     w.what = FF_PLACE;

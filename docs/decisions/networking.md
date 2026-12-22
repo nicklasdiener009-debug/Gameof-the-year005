@@ -39,3 +39,7 @@ None of these is a decision of the person.
 **2026-12-22, a team is founded by its first player and opened by a code.** Eight letters out of 20 that nobody mixes up when read out, 25 thousand million in all. An address gets about twelve tries an hour. It is in the saves and logs of the world, because a replay needs it: whoever passes those on passes on the code. The code never changes, so somebody who has it and leaves can still tell it on; a new code on wish is for later. Strangers can still found the empty teams of a server, one for each start on the map. The answer to that is a list of known players or a password for the server.
 
 **2026-12-22, bodies of players who are gone are put away, not removed.** After 5 minutes the world steps over them. The player keeps place, bag and what was being made. If something stands there by then, they come back on top of it. Other way: back to the start, which would be a free journey home.
+
+**2026-12-22, names that look alike are refused.** No space at the start, the end or twice in a row, and no signs that can't be seen. Letters of all languages stay possible, so an "А" of another alphabet can still pass for an "A": whoever must be sure looks at the team.
+
+**2026-12-22, a long log is ended early by a save.** Refused commands stand in the log too, so many players who send as much as they may could reach its limit (1 GiB) between two saves, and then the server stops. Now a quarter of that starts a save, and with it a new log.

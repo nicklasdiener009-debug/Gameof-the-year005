@@ -1,6 +1,8 @@
+use crate::section::{Section, MOST_PIECES};
 use crate::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
-use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, Refusal};
-use ff_content::Content;
+use ff_api::{EntityId, Ground, PlayerCommand, Refusal};
+use ff_content::{Content, RecipeId};
+use std::sync::Arc;
 
 /// Seconds that taking away takes.
 const REMOVE_AFTER: f64 = 0.45;
@@ -32,6 +34,12 @@ pub mod key {
     pub const LEFT: u32 = 1 << 11;
     pub const AWAY: u32 = 1 << 12;
     pub const NEAR: u32 = 1 << 13;
+    /// Chooses what to copy: a click takes one thing, a pull everything in an area. The
+    /// copy is in hand when the button is let go; with `MANY` more can be added first.
+    pub const COPY: u32 = 1 << 14;
+    /// Takes back what was built or taken away last, and does it again.
+    pub const UNDO: u32 = 1 << 15;
+    pub const REDO: u32 = 1 << 16;
 }
 
 /// What the fingers do in one frame.
@@ -53,6 +61,8 @@ pub struct Sight<'a> {
     pub look: Look,
     /// The direction of the look, 1/65536 of a turn clockwise from north.
     pub turn: u16,
+    /// What a machine makes, as far as that is known.
+    pub recipe: &'a dyn Fn(EntityId) -> Option<RecipeId>,
 }
 
 /// What happened in the hands, for sounds, movements and lines of text.
@@ -71,6 +81,13 @@ pub enum Felt {
     Fine(bool),
     /// Only one kind goes now, or everything.
     OnlySame(bool),
+    /// So many pieces are copied.
+    Copied(usize),
+    /// A step was taken back, or done again; `any` is false when there was none.
+    Back {
+        again: bool,
+        any: bool,
+    },
 }
 
 /// What there is to show and to send after one frame.
@@ -81,6 +98,10 @@ pub struct Shown {
     /// Why the click would be refused.
     pub why: Option<Refusal>,
     pub commands: Vec<PlayerCommand>,
+    /// To be built as a whole. Never together with `commands`.
+    pub section: Option<Arc<Section>>,
+    /// What the machines of `commands` make.
+    pub recipe: Option<RecipeId>,
     pub felt: Vec<Felt>,
 }
 
@@ -169,7 +190,8 @@ impl Grip {
         let proposal = self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look);
         out.why = proposal.as_ref().and_then(&mut *can);
         // Keeping needs the ghost that is seen now.
-        if fingers.pressed & key::LOCK != 0 && matches!(self.tool.choice(), Some(Choice::Block(_))) {
+        if fingers.pressed & key::LOCK != 0 && matches!(self.tool.choice(), Some(Choice::Block(_) | Choice::Section(_)))
+        {
             self.row = false;
             self.locked = self.tool.lock(proposal.as_ref());
             out.felt.push(Felt::Ticks);
@@ -218,14 +240,22 @@ impl Grip {
         self.armed |= !down;
         if self.row && !down {
             self.row = false;
-            self.place(proposal, out);
+            if self.tool.choice() == Some(&Choice::Copy) {
+                self.copy(sight, fingers, proposal, out);
+            } else {
+                self.place(proposal, out);
+            }
         } else if self.armed && pressed(key::PLACE) && self.tool.choice() != Some(&Choice::Remove) {
             if let Some(p) = proposal {
                 self.row = self.tool.press(p, &sight.look);
-                if !self.row {
+                if !self.row && self.tool.choice() != Some(&Choice::Copy) {
                     self.place(proposal, out);
                 }
             }
+        }
+        if pressed(key::COPY) {
+            let copies = self.tool.choice() == Some(&Choice::Copy);
+            self.choose((!copies).then_some(Choice::Copy));
         }
         let Some(entity) = sight.look.hit.and_then(|h| h.entity) else { return };
         if pressed(key::USE) && self.tool.choice().is_none() {
@@ -236,6 +266,33 @@ impl Grip {
                 out.felt.push(Felt::OnlySame(self.tool.only_same(sight.scene, &sight.look)));
             } else if let Some(thing) = sight.scene.get(entity) {
                 self.choose(Some(thing.what.alike()));
+                self.tool.set_recipe((sight.recipe)(entity));
+            }
+        }
+    }
+
+    /// The button was let go over what is to be copied.
+    fn copy(&mut self, sight: &Sight, fingers: Fingers, proposal: Option<&Proposal>, out: &mut Shown) {
+        let Some(Ghost::Mark { entities, .. }) = proposal.map(|p| &p.ghost) else { return };
+        if fingers.held & key::MANY != 0 {
+            self.tool.pick_all(entities);
+            out.felt.push(Felt::Ticks);
+            return;
+        }
+        let chosen = entities.iter().copied().collect();
+        let section = Section::of(sight.scene, &chosen, sight.recipe).and_then(|s| s.loose(sight.content));
+        match section {
+            Some(s) if s.len() <= MOST_PIECES => {
+                out.felt.push(Felt::Copied(s.len()));
+                self.choose(Some(Choice::Section(Arc::new(s))));
+            }
+            Some(_) => {
+                self.tool.back();
+                out.felt.push(Felt::Refuses(Some(Refusal::TooLong {})));
+            }
+            None => {
+                self.tool.back();
+                out.felt.push(Felt::Ticks);
             }
         }
     }
@@ -253,7 +310,7 @@ impl Grip {
         let Some(proposal) = proposal else { return };
         if proposal.folded || out.why.is_some() {
             // A row that can't be built is given up, the piece stays in hand.
-            if matches!(proposal.ghost, Ghost::Block { kind: BuildKind::Structure { .. }, .. }) && !self.locked {
+            if matches!(proposal.ghost, Ghost::Block { .. }) && !self.locked {
                 self.tool.lock(None);
             }
             out.felt.push(Felt::Refuses(out.why.clone()));
@@ -265,9 +322,13 @@ impl Grip {
             return;
         }
         out.commands.extend(self.tool.click(proposal));
+        out.recipe = proposal.recipe;
+        if let Ghost::Section { section, .. } = &proposal.ghost {
+            out.section = Some(section.clone());
+        }
         out.felt.push(Felt::Strikes);
         self.locked = false;
-        if matches!(proposal.ghost, Ghost::Block { .. }) {
+        if matches!(proposal.ghost, Ghost::Block { .. } | Ghost::Section { .. }) {
             self.calm = CALM;
         }
     }
@@ -283,7 +344,13 @@ impl Grip {
         let down = fingers.held & key::REMOVE != 0;
         let removes = self.tool.choice() == Some(&Choice::Remove);
         if fingers.pressed & key::REMOVE != 0 {
+            // What was chosen for copying can go as well.
+            let chosen = match (self.tool.choice(), proposal.map(|p| &p.ghost)) {
+                (Some(Choice::Copy), Some(Ghost::Mark { entities, .. })) => entities.clone(),
+                _ => vec![],
+            };
             self.choose((!removes).then_some(Choice::Remove));
+            self.tool.pick_all(&chosen);
             self.key_down = (!removes).then_some(0.0);
             return;
         }
@@ -306,7 +373,7 @@ impl Grip {
             self.tool.pick(sight.scene, &sight.look);
         }
         let marked = match proposal.map(|p| &p.ghost) {
-            Some(Ghost::Mark { entities }) => entities.as_slice(),
+            Some(Ghost::Mark { entities, .. }) => entities.as_slice(),
             _ => &[],
         };
         let going = down || (self.armed && fingers.held & key::PLACE != 0);

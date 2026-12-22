@@ -5,6 +5,7 @@
 
 mod bytes;
 mod contact;
+mod feet;
 mod fight;
 mod fighter;
 pub mod maths;
@@ -14,6 +15,7 @@ mod strike;
 mod walls;
 
 pub use contact::{step, Contact, Ghost, Kind, Pairs};
+pub use feet::Around;
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
 pub use numbers::{Rules, PARTS_OF_BODY};

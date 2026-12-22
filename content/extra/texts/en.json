@@ -1358,6 +1358,8 @@
  "transport.pipe_1.name": "Copper Pipe",
  "transport.pipe_2.description": "A wide lead pipe that carries more than copper can.",
  "transport.pipe_2.name": "Lead Pipe",
+ "transport.pipe_cross.description": "Four openings, no opinion. Joins pipes, or sends one pipe three ways.",
+ "transport.pipe_cross.name": "Pipe Cross",
  "transport.priority_merger.description": "Joins belts, but one of them always goes first. The others wait politely.",
  "transport.priority_merger.name": "Toll Merger",
  "transport.programmable_sorter.description": "A sorting gate that can read a list. Give each exit as many products as you need.",
