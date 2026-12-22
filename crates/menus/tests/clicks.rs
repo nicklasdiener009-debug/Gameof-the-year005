@@ -61,6 +61,7 @@ impl Player {
 
     fn click(&mut self, words: &str) {
         let at = self.menus.place_of(words).unwrap_or_else(|| panic!("nothing says {words}")).center();
+        assert!(at.y < 690.0, "{words} is out of sight, scroll first");
         self.mouse(at, true);
         self.mouse(at, false);
         self.rest();
@@ -162,4 +163,177 @@ fn every_machine_of_the_sample_has_a_window_and_the_display_shows() {
     p.click("Close");
     p.rest();
     assert!(p.frame(vec![]) > 0, "the display");
+}
+
+impl Player {
+    fn scroll(&mut self, at: Pos2, by: f32) {
+        self.frame(vec![Event::PointerMoved(at)]);
+        self.frame(vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, by),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Default::default(),
+        }]);
+        for _ in 0..10 {
+            self.rest();
+        }
+    }
+
+    fn carries(&self, item: &str) -> f64 {
+        let bag = self.door.ask(&json!({"ask": "bag"}));
+        let of = |s: &&Value| s["item"] == item;
+        bag["stacks"].as_array().unwrap().iter().filter(of).map(|s| s["amount"].as_f64().unwrap()).sum()
+    }
+}
+
+#[test]
+fn the_bag_makes_things_by_hand() {
+    let mut p = Player::new();
+    p.open(Screen::Bag);
+    let (planks, pegs) = (p.carries("plank"), p.carries("peg"));
+    p.click("Oak Peg");
+    p.click("Make 5");
+    assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
+    p.click("Charcoal");
+    assert!(p.menus.place_of("Make once").is_none(), "its wood is missing");
+}
+
+#[test]
+fn a_chest_gives_and_takes() {
+    let mut p = Player::new();
+    p.open(Screen::Chest(126));
+    let rope = p.carries("rope");
+    p.click("bag.inside Laid Rope");
+    assert_eq!(p.carries("rope"), rope + 41.0);
+    p.click("bag.bag Laid Rope");
+    assert_eq!(p.carries("rope"), 0.0, "what lies in two stacks goes in two presses, or was one");
+}
+
+#[test]
+fn storing_what_a_chest_already_has_leaves_the_rest() {
+    let mut p = Player::new();
+    p.open(Screen::Chest(126));
+    let salve = p.carries("herbal_salve");
+    p.click("Store what");
+    assert_eq!((p.carries("plank"), p.carries("herbal_salve")), (0.0, salve));
+}
+
+#[test]
+fn goods_go_to_the_great_delivery() {
+    let mut p = Player::new();
+    p.open(Screen::Stage);
+    let done = |p: &Player| p.door.ask(&json!({"ask": "stage"}))["delivery"][0]["done"].as_f64().unwrap();
+    let before = done(&p);
+    p.click("Deliver");
+    assert_eq!(done(&p), before + 135.0);
+    p.click("Tin, Lead");
+    assert!(p.menus.place_of("Unlock").is_none(), "it costs more than the player carries");
+}
+
+#[test]
+fn a_wound_is_treated_by_pressing_the_figure() {
+    let mut p = Player::new();
+    p.open(Screen::Health);
+    let bleeds = |p: &Player| p.door.ask(&json!({"ask": "body"}))["parts"][1]["wounds"].to_string();
+    assert!(bleeds(&p).contains("bleeding"));
+    // The chest of the figure, away from its card.
+    p.mouse(pos2(382.0, 330.0), true);
+    p.mouse(pos2(382.0, 330.0), false);
+    p.rest();
+    p.click("Use");
+    assert!(!bleeds(&p).contains("bleeding"));
+}
+
+#[test]
+fn a_new_line_is_planned_and_changed() {
+    let mut p = Player::new();
+    p.open(Screen::Planner);
+    p.click("Foundation Course");
+    p.click("+");
+    p.click("List");
+    for step in ["Brick Panel", "Lime Mortar", "Quicklime"] {
+        assert!(p.menus.place_of(step).is_some(), "the plan has {step}");
+    }
+    p.click("Lime Mortar");
+    p.click("Bring it");
+    assert!(p.menus.place_of("Quicklime").is_none(), "nothing makes mortar any more");
+    // Later looks at the core keep the plan as the player left it.
+    for _ in 0..60 {
+        p.rest();
+    }
+    assert!(p.menus.place_of("Quicklime").is_none());
+    p.scroll(pos2(1066.0, 400.0), -400.0);
+    p.click("Make it here");
+    assert!(p.menus.place_of("Quicklime").is_some());
+}
+
+#[test]
+fn the_drawing_can_be_pressed_and_a_typed_amount_counts() {
+    let mut p = Player::new();
+    p.open(Screen::Planner);
+    p.click("Foundation Course");
+    p.click("Brick Panel");
+    p.click("Back to");
+    p.click("amount");
+    let all = egui::Modifiers { command: true, ctrl: true, ..Default::default() };
+    p.frame(vec![Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: all }]);
+    p.frame(vec![Event::Text("400".into())]);
+    p.frame(vec![Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }]);
+    p.rest();
+    p.click("List");
+    p.click("Foundation Course");
+    p.click("Check a line");
+    p.click("Foundation yard");
+    p.click("Plan a new");
+    assert!(p.menus.place_of("Brick Panel").is_some(), "the plan is still there");
+}
+
+#[test]
+fn the_notebook_opens_any_page() {
+    let mut p = Player::new();
+    p.open(Screen::Notebook);
+    p.click("First Tools");
+    p.click("How it began");
+    p.click("Close");
+    assert!(!p.menus.is_open());
+}
+
+#[test]
+fn settings_change_at_once_and_show_only_what_works() {
+    let mut p = Player::new();
+    p.menus.settings.insert("view".into(), json!(94));
+    p.menus.settings.insert("upside_down".into(), json!(false));
+    p.menus.play.keys.insert("bag".into(), "I".into());
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Mouse speed").is_none(), "nobody passed it in");
+    p.click("Turn mouse");
+    assert_eq!(p.menus.wants(), vec![Want::Set { what: "upside_down".into(), to: json!(true) }]);
+    assert!(p.menus.is_open());
+
+    let bar = p.menus.place_of("Width of view").unwrap();
+    p.mouse(bar.right_center(), true);
+    // On beyond the end, still held.
+    p.frame(vec![Event::PointerMoved(bar.right_center() + egui::vec2(200.0, 0.0))]);
+    p.mouse(bar.right_center(), false);
+    assert_eq!(p.menus.wants().last(), Some(&Want::Set { what: "view".into(), to: json!(120.0) }));
+
+    // The keyboard reaches it too.
+    let press =
+        |key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    // First "Close", then the first bar.
+    for key in [Key::Tab, Key::Tab, Key::ArrowLeft] {
+        p.frame(vec![press(key)]);
+        p.rest();
+    }
+    assert_eq!(p.menus.wants(), vec![Want::Set { what: "view".into(), to: json!(119.0) }]);
+
+    p.click("Leave the game");
+    assert_eq!(p.menus.wants(), vec![Want::Leave]);
 }

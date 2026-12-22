@@ -17,7 +17,7 @@ Questions and wishes go through `Door`, in the words of [crates/screens](../scre
 
     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0
 
-`machine 106` and `hud 0` are the others; the top of `examples/shot.rs` lists the options, such as `click=Words`. The answers come from the made-up game of `crates/screens`.
+`machine 106`, `chest 126`, `bag 0`, `stage 0`, `health 0`, `notebook 0`, `planner 0`, `settings 0` and `hud 0` are the others; the top of `examples/shot.rs` lists the options, such as `click=Words`. The answers come from the made-up game of `crates/screens`.
 
 ## Rules
 

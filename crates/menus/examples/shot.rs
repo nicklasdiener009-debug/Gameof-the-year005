@@ -157,8 +157,20 @@ fn main() {
     menus.play.hint = option("hint=").unwrap_or("").to_owned();
     menus.play.hint_is_bad = option("bad=").is_some();
     menus.play.taking = option("taking=").map_or(0.0, |n| n.parse().expect("0 to 1"));
-    menus.play.keys =
-        [("notebook", "F1"), ("stage", "N"), ("health", "H")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
+    menus.play.keys = [
+        ("help", "F1"),
+        ("stage", "N"),
+        ("health", "H"),
+        ("bag", "I"),
+        ("move_forward", "W"),
+        ("build_place", "Left mouse"),
+    ]
+    .map(|(a, k)| (a.to_owned(), k.to_owned()))
+    .into();
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60)] {
+        menus.settings.insert(what.into(), to.into());
+    }
+    menus.settings.insert("upside_down".into(), true.into());
     if let Some(s) = Screen::named(screen, about.parse().unwrap_or(0)) {
         menus.open(s);
     }

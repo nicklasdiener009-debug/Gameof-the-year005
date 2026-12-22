@@ -33,6 +33,11 @@ impl Words {
         Self { ours, catalogue }
     }
 
+    /// The stages in order, the first product of each recipe and more, as the core gave it.
+    pub fn catalogue(&self) -> &Value {
+        &self.catalogue
+    }
+
     pub fn say(&self, key: &str) -> String {
         self.ours.get(key).cloned().unwrap_or_else(|| key.to_owned())
     }
