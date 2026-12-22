@@ -25,6 +25,25 @@ The graphics chip decides: the game itself needed 2.5 ms and works at the same t
 
 What that says so far: with virtual shadows, our own sky and the older smoothing about 20 ms should be left of the 58 (58 less 18, 11 and 9, if the savings add up). A run that did nearly the same took 25 and 29 ms. On an earlier, cooler moment dearer settings took 26 to 31 ms instead of 43 to 62. So 60 in the yard looks within reach on a charged Mac, is not shown yet, and is far away at the brook.
 
+## Three quality levels
+
+Low, middle and high stand in `unreal/Data/quality.json`; the game switches with `ff.Quality` 0, 1 and 2. All three aim at 16.6 ms, each on its own computer. The table above is the middle one. The limits below are a draft too, set by hand; nothing is measured with these levels yet, and nothing at all on an RTX 4060.
+
+| Part | Low: MacBook Air M5, warm or on battery | Middle: MacBook Air M5 on its charger | High: RTX 4060 |
+|---|---|---|---|
+| Drawn at, then scaled up to 1920 x 1080 | 55% | 65% | 75% |
+| Shadows | 2.5 ms | 3.5 ms | 3.5 ms |
+| Sky | 0.5 ms | 0.5 ms | 0.5 ms |
+| Smoothing and scaling up | 1.5 ms, older kind | 2.0 ms, older kind | 2.0 ms, newer kind |
+| Bounced light and reflections | 0.5 ms, only the light of the sky | 3.0 ms | 4.0 ms |
+| Machines, belts, goods, buildings | 3.0 ms, simpler from nearer | 3.5 ms | 3.0 ms, detailed for longer |
+| Land, grass, trees | 1.5 ms | 2.0 ms | 2.0 ms |
+| Water, fire, people, menus | 1.1 ms | 1.1 ms | 1.1 ms |
+| Kept free | 6.0 ms, because a warm Mac is slower | 1.0 ms | 0.5 ms |
+| **Together** | **16.6 ms** | **16.6 ms** | **16.6 ms** |
+
+Whatever carries the look stays in all three: colours, our own sky, the light of lamps and forges, moving machines and goods. If a place looks wrong on low, that is a fault of the level, not of the place.
+
 ## Triangles
 
 Per thing, for the levels 0 to 3. A level counts from the distance behind it.
@@ -52,4 +71,4 @@ The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everythin
 
 ## How it is measured
 
-`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
+`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.

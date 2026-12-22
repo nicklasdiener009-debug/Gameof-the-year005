@@ -1,5 +1,7 @@
 //! The own body: moves at once, with the server's own code.
 
+use ff_animals::{Gait, Limits, Reins};
+use ff_api::EntityId;
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
 use ff_players::{walk, Input, Motion};
@@ -10,12 +12,21 @@ const STEP: u64 = 1_000_000;
 /// After a long pause it does not try to catch up on everything.
 const MOST_STEPS: u64 = 15;
 
+/// What the player rides or pushes. It moves then, and takes the player along.
+#[derive(Clone, Copy)]
+pub struct Riding {
+    pub entity: EntityId,
+    pub gait: Gait,
+    pub limits: Limits,
+}
+
 #[derive(Default)]
 pub struct Walker {
     pub pos: Pos,
     /// One step earlier, to draw in between.
     pub before: Pos,
     pub motion: Motion,
+    pub riding: Option<Riding>,
     pub input: Input,
     late: u64,
     /// What is drawn is this far from what is right, in millimetres. It fades away, so a
@@ -38,6 +49,10 @@ pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
 pub fn fade(offset: &mut [f64; 3], microseconds: u64) {
     let part = (-(microseconds as f64) / HALF_US).exp2();
     offset.iter_mut().for_each(|o| *o *= part);
+}
+
+pub fn reins(input: &Input) -> Reins {
+    Reins { right: input.right, forward: input.forward, turn: input.turn, sprint: input.sprint }
 }
 
 impl Walker {
@@ -76,8 +91,14 @@ impl Walker {
     pub fn correct(&mut self, right: &Self) {
         let old = self.feet();
         (self.pos, self.before, self.motion) = (right.pos, right.before, right.motion);
+        self.riding = right.riding;
         self.offset = [0.0; 3];
         self.offset = offset(old, self.feet());
+    }
+
+    /// Somewhere else, on foot. What is drawn glides over.
+    pub fn put(&mut self, pos: Pos) {
+        self.correct(&Self::at(pos));
     }
 
     /// Goes one step and gives the input that was used for it.
@@ -85,7 +106,14 @@ impl Walker {
         let used = self.input;
         self.before = self.pos;
         // Trees and rocks belong to the land, exactly as in the world.
-        walk(&mut self.pos, &mut self.motion, &used, land, &(land, building));
+        let solids = (land, building);
+        match &mut self.riding {
+            Some(r) => {
+                let reins = reins(&used);
+                ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);
+            }
+            None => walk(&mut self.pos, &mut self.motion, &used, land, &solids),
+        }
         self.input.jump = false;
         used
     }

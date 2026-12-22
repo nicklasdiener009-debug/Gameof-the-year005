@@ -56,7 +56,9 @@ pub struct Scene {
 pub fn body_of<'a>(content: &'a Content, kind: &BuildKind) -> Option<(Pos, &'a [Port])> {
     match kind {
         BuildKind::Machine { id } => content.machine(*id).map(|m| (m.size, m.ports.as_slice())),
-        BuildKind::Junction { id } => content.transport(*id).map(|t| (t.size, t.ports.as_slice())),
+        BuildKind::Junction { id } | BuildKind::Vehicle { id } => {
+            content.transport(*id).map(|t| (t.size, t.ports.as_slice()))
+        }
         BuildKind::Structure { id } => content.structure(*id).map(|s| (s.size, [].as_slice())),
     }
 }
