@@ -8,9 +8,9 @@
 //! Squares beyond [`FAR`] look the same and cost less: nothing moves that far away, so belts that stop
 //! are not told, fires are left out, and eight straight pieces of a belt are one copy of a longer model.
 
-use crate::belt::{moved, OnBelt, Path, Piece, Source};
+use crate::belt::{moved, OnBelt, Path, Piece, Source, NOSE, ROUND};
 use crate::clock::{wrapped, Cycle};
-use crate::inside::{Inside, Work};
+use crate::inside::{Inside, Way, Work};
 use crate::marks::{EffectKind, Model};
 use crate::moving::{Moved, Mover, Moving};
 use crate::vec3::{Facing, Vec3};
@@ -42,8 +42,13 @@ pub const BELT_CYCLE: f32 = 4.0;
 const INSIDE_SPEED: f32 = 1.6;
 /// A belt that starts this close to an opening gets its goods from there.
 const JOINED: f32 = 0.5;
+/// Where a belt meets a machine or another belt, they are not further apart than this.
+const TOUCHES: f32 = 0.2;
 /// Metres between the legs of a belt, and from its start to the first one.
 const LEGS: f32 = 3.0;
+/// Which side of the corner at a point, see [`Scene::closing`].
+const BEFORE: usize = 0x4000;
+const BEHIND: usize = 0x8000;
 const FIRST_LEG: f32 = 1.0;
 /// A belt this close to the ground needs none.
 const LOW: f32 = 0.4;
@@ -99,8 +104,9 @@ pub struct Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Part {
     id: u32,
-    first: u32,
-    count: u32,
+    /// Small, because there are half a million of them. No belt has 65 km.
+    first: u16,
+    count: u16,
 }
 
 /// One copy of a model. `data` holds
@@ -155,6 +161,8 @@ struct Line {
     legs: (u32, Vec<(Vec3, f32, f32)>),
     cycle: Cycle,
     moving: bool,
+    /// All of it turns as one, instead of running along.
+    shaft: bool,
     goods: Vec<OnBelt>,
     seen: u64,
     source: Source,
@@ -190,6 +198,12 @@ pub struct Scene {
     eye: Option<Vec3>,
     /// Machines that forget soon that they switched.
     settling: BTreeSet<u32>,
+    /// The model that closes a belt where it ends free, for each model of a belt: `belt_end` for `belt_1`.
+    end_of: Vec<Option<u32>>,
+    /// Those for its corners to the left and to the right: `belt_corner_left` and `belt_corner_right`.
+    corners_of: Vec<Option<[u32; 2]>>,
+    /// Where belts begin and end and where machines have openings for them, by the [`mark`] of their [`cell`], and whose they are.
+    tips: BTreeSet<(u32, u32)>,
     /// The ways out of machines, by the metre they are in.
     openings: BTreeMap<[i32; 3], Vec<(u32, Vec3, f32)>>,
     /// Counts what was built and removed.
@@ -206,6 +220,16 @@ fn metre(p: Vec3) -> [i32; 3] {
     [p.x, p.y, p.z].map(|v| v.floor() as i32)
 }
 
+/// Places in the middle and at the edge of a metre are well inside such a cell, so that few have to be searched.
+fn cell(p: Vec3) -> [i32; 3] {
+    [p.x, p.y, p.z].map(|v| (v - 0.25).floor() as i32)
+}
+
+/// A cell as one number. Two cells may have the same, so who searches has to look at the place too.
+fn mark([x, y, z]: [i32; 3]) -> u32 {
+    (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77) ^ (z as u32).wrapping_mul(0xc2b2_ae3d)
+}
+
 fn key(kind: Kind, model: u32, at: Vec3) -> Key {
     Key { kind, model, east: (at.x / SQUARE).floor() as i32, north: (at.z / SQUARE).floor() as i32 }
 }
@@ -216,7 +240,7 @@ fn parts(id: u32, keys: impl Iterator<Item = Key>) -> Vec<(Key, Part)> {
     for (n, key) in keys.enumerate() {
         match out.last_mut().filter(|o| o.0 == key) {
             Some(o) => o.1.count += 1,
-            None => out.push((key, Part { id, first: n as u32, count: 1 })),
+            None => out.push((key, Part { id, first: n as u16, count: 1 })),
         }
     }
     out
@@ -253,7 +277,14 @@ impl Scene {
         let named = |name: String| models.iter().position(|m| m.name == name).map(|i| i as u32);
         let others = |m: &Model| (2..).map_while(|n| named(format!("{}_{n}", m.name))).collect::<Vec<_>>();
         let versions = (0..).zip(&models).map(|(i, m)| [vec![i], others(m)].concat()).collect();
-        Self { models, long, versions, ..Default::default() }
+        let end = |m: &Model| named(format!("{}_end", m.name.rsplit_once('_')?.0));
+        let end_of = models.iter().map(end).collect();
+        let corners = |m: &Model| {
+            let kind = m.name.rsplit_once('_')?.0;
+            Some([named(format!("{kind}_corner_left"))?, named(format!("{kind}_corner_right"))?])
+        };
+        let corners_of = models.iter().map(corners).collect();
+        Self { models, long, versions, end_of, corners_of, ..Default::default() }
     }
 
     /// Where the eye is, for every picture. Without it nothing is far.
@@ -303,6 +334,74 @@ impl Scene {
         self.models.iter().position(|m| m.name == name).map(|i| i as u32)
     }
 
+    /// Its openings for belts, or its beginning and its end.
+    fn tips(&self, id: u32) -> Vec<Vec3> {
+        if let Some(m) = self.machines.get(&id) {
+            let ways = self.models.get(m.is.model as usize).map(|m| &m.ways);
+            let all =
+                ways.into_iter().flat_map(|w| w.into.iter().map(Way::start).chain(w.out.iter().map(|w| w.end().0)));
+            return all.map(|at| m.is.at + at.turned(m.is.turn)).collect();
+        }
+        self.lines.get(&id).map_or(vec![], |l| vec![l.path.start(), l.path.end()])
+    }
+
+    /// Everything else that touches this place.
+    fn touching(&self, id: u32, at: Vec3) -> Vec<u32> {
+        let ([a, b, c], [d, e, f]) =
+            (cell(at - Vec3::new(TOUCHES, TOUCHES, TOUCHES)), cell(at + Vec3::new(TOUCHES, TOUCHES, TOUCHES)));
+        let cells = (a..=d).flat_map(|x| (b..=e).flat_map(move |y| (c..=f).map(move |z| [x, y, z])));
+        let mut found: Vec<u32> =
+            cells.flat_map(|c| self.tips.range((mark(c), 0)..=(mark(c), u32::MAX))).map(|t| t.1).collect();
+        found.retain(|&o| o != id && self.tips(o).iter().any(|t| (*t - at).length() < TOUCHES));
+        found
+    }
+
+    /// The batches of the pieces that close a belt at its beginning and its end, 0 and 1, of its corners, which count
+    /// from 2, and of the ends of the belt before and behind them, [`BEFORE`] and [`BEHIND`].
+    fn closing(&self, id: u32) -> Vec<(Key, Part)> {
+        let Some(l) = self.lines.get(&id) else { return vec![] };
+        let part = |first: usize| Part { id, first: first as u16, count: 1 };
+        let mut out = vec![];
+        if let Some(model) = self.end_of.get(l.model as usize).copied().flatten() {
+            let ends = [l.path.start(), l.path.end()].into_iter().enumerate();
+            out.extend(ends.map(|(n, at)| (key(Kind::Belt, model, at), part(n))));
+        }
+        if let Some(models) = self.corners_of.get(l.model as usize).copied().flatten() {
+            let corners = l.path.corners();
+            out.extend(corners.map(|(i, c)| (key(Kind::Belt, models[usize::from(c.right)], c.at), part(i + 1))));
+            if let Some(model) = self.end_of[l.model as usize] {
+                let noses = l
+                    .path
+                    .corners()
+                    .flat_map(|(i, _)| [BEFORE, BEHIND].into_iter().zip(l.path.noses(i)).map(move |n| (i, n)));
+                out.extend(noses.filter_map(|(i, (side, n))| Some((key(Kind::Belt, model, n?.at), part(side | i)))));
+            }
+        }
+        out
+    }
+
+    /// After something was built, or before it goes: what it touches gets or loses its closing piece.
+    fn meet(&mut self, id: u32, comes: bool) {
+        for at in self.tips(id) {
+            for other in self.touching(id, at) {
+                self.changed.extend(self.closing(other).into_iter().map(|(key, _)| (key, true)));
+            }
+            let tip = (mark(cell(at)), id);
+            if comes {
+                self.tips.insert(tip);
+            } else {
+                self.tips.remove(&tip);
+            }
+        }
+        for (key, part) in self.closing(id) {
+            if comes {
+                self.join(key, part);
+            } else {
+                self.leave(key, part);
+            }
+        }
+    }
+
     /// Something that has this number already is replaced.
     pub fn build_machine(&mut self, id: u32, is: Machine) {
         self.build(id, is, Cycle::new(scatter(id), is.speed as f64 / TURNS));
@@ -329,6 +428,7 @@ impl Scene {
         let inside = Inside::default();
         let new = Standing { is, state, cycle, switched: -1.0, settles: 0.0, raised: Some(0.0), inside, seen: 0 };
         self.machines.insert(id, new);
+        self.meet(id, true);
     }
 
     /// The ways out of a machine, and how hot goods are there.
@@ -340,7 +440,9 @@ impl Scene {
     /// A belt or lift, laid from copies of `model`. Without any length nothing is built.
     pub fn build_line(&mut self, id: u32, model: u32, points: &[Vec3], speed: f32) {
         self.remove(id);
-        let Some(path) = Path::new(points) else { return };
+        let round = self.corners_of.get(model as usize).is_some_and(Option::is_some);
+        let ends = self.end_of.get(model as usize).is_some_and(Option::is_some);
+        let Some(path) = Path::new(points).map(|p| p.rounded(round).nosed(ends)) else { return };
         for (key, part) in parts(id, path.pieces().map(|p| key(Kind::Belt, model, p.at))) {
             self.join(key, part);
         }
@@ -351,30 +453,65 @@ impl Scene {
             legs: (0, vec![]),
             cycle: Cycle::default(),
             moving: false,
+            shaft: false,
             goods: vec![],
             seen: 0,
             source: Source::default(),
             source_from: u64::MAX,
         };
         self.lines.insert(id, new);
+        self.meet(id, true);
     }
 
-    /// Puts legs under a belt, again after the ground changed. `ground` gives the height of what is
-    /// below a place, or `None` where no leg may stand.
-    pub fn stand_line(&mut self, id: u32, model: u32, ground: impl Fn(Vec3) -> Option<f32>) {
+    /// A drive shaft. It stands still until [`Self::shaft_turns`].
+    pub fn build_shaft(&mut self, id: u32, model: u32, points: &[Vec3]) {
+        self.build_line(id, model, points, 0.0);
+        if let Some(l) = self.lines.get_mut(&id) {
+            l.shaft = true;
+        }
+    }
+
+    /// Turns of a shaft per second; less than 0 when its power comes from the end. This also matters far away.
+    pub fn shaft_turns(&mut self, id: u32, speed: f32) {
+        if let Some(l) = self.lines.get_mut(&id).filter(|l| l.shaft && l.speed != speed) {
+            l.speed = speed;
+            self.set_rate(id, speed as f64 / TURNS);
+        }
+    }
+
+    /// Puts legs under a belt or shaft, again after the ground changed. `ground` gives the height of what
+    /// is below a place, or `None` where no leg may stand. The model is made for something `made` metres up.
+    pub fn stand_line(&mut self, id: u32, model: u32, made: f32, ground: impl Fn(Vec3) -> Option<f32>) {
         self.take_legs(id);
         let Some(l) = self.lines.get_mut(&id) else { return };
         let mut far = FIRST_LEG.min(l.path.length() / 2.0);
+        let mut last = f32::MIN;
         while far < l.path.length() {
-            let (at, way) = l.path.at(far);
+            // A corner hangs between the legs of the belts beside it.
+            let corner =
+                |far: f32| l.path.corners().map(|(_, c)| c.far + ROUND).find(|p| (far - p).abs() < ROUND + NOSE - 1e-3);
+            let round = corner(far);
+            let beside = round.map_or(far, |p| {
+                let before = p - ROUND - NOSE;
+                if before > last + ROUND {
+                    before
+                } else {
+                    (p + ROUND + NOSE).min(l.path.length())
+                }
+            });
             far += LEGS;
+            if corner(beside).is_some() {
+                continue;
+            }
+            last = beside;
+            let (at, way) = l.path.at(beside);
             let facing = Facing::along(way);
             // What is nearly upright is a lift, which stands by itself.
             if facing.rise.abs() > std::f32::consts::FRAC_PI_4 {
                 continue;
             }
             if let Some(height) = ground(at).map(|g| at.y - g).filter(|&h| h > LOW) {
-                l.legs.1.push((at - Vec3::up(height), height, facing.turn));
+                l.legs.1.push((at - Vec3::up(height), height / made, facing.turn));
             }
         }
         l.legs.0 = model;
@@ -394,6 +531,7 @@ impl Scene {
 
     pub fn remove(&mut self, id: u32) {
         self.take_legs(id);
+        self.meet(id, false);
         if let Some(m) = self.machines.remove(&id) {
             for (key, part) in self.places(id, &m.is) {
                 self.leave(key, part);
@@ -437,7 +575,7 @@ impl Scene {
                 EffectKind::Smoke => Kind::Smoke,
                 EffectKind::Light => Kind::Light,
             };
-            out.push((key(kind, 0, is.at + at.turned(is.turn)), part(n as u32)));
+            out.push((key(kind, 0, is.at + at.turned(is.turn)), part(n as u16)));
         }
         out
     }
@@ -516,14 +654,25 @@ impl Scene {
 
     /// Whether a belt runs. This also matters for belts far away.
     pub fn line_state(&mut self, id: u32, moving: bool) {
-        let now = self.now;
-        let Some(l) = self.lines.get_mut(&id).filter(|l| l.moving != moving) else { return };
+        let Some(l) = self.lines.get_mut(&id).filter(|l| l.moving != moving && !l.shaft) else { return };
         l.moving = moving;
-        l.cycle = l.cycle.with_rate(now, if moving { (l.speed / BELT_CYCLE) as f64 } else { 0.0 });
+        let rate = if moving { (l.speed / BELT_CYCLE) as f64 } else { 0.0 };
+        self.set_rate(id, rate);
+    }
+
+    fn set_rate(&mut self, id: u32, rate: f64) {
+        let now = self.now;
+        let Some(l) = self.lines.get_mut(&id) else { return };
+        l.cycle = l.cycle.with_rate(now, rate);
         for p in l.path.pieces() {
             let key = key(Kind::Belt, l.model, p.at);
             // Nobody sees it move there; it is told when the square comes near.
             if self.squares.get(&(key.east, key.north)) != Some(&true) {
+                self.changed.entry(key).or_default();
+            }
+        }
+        for (key, _) in self.closing(id) {
+            if !self.is_far(&key) {
                 self.changed.entry(key).or_default();
             }
         }
@@ -614,6 +763,7 @@ impl Scene {
         let (mut rows, mut longer) = (vec![], vec![]);
         for part in self.batches.get(&key).into_iter().flatten() {
             match key.kind {
+                Kind::Belt if self.closes(key.model) => rows.extend(self.closing_row(part, far)),
                 Kind::Belt => self.belt_rows(part, far && long.is_some(), &mut rows, &mut longer),
                 Kind::Fire | Kind::Smoke | Kind::Light if far => {}
                 _ => rows.extend(self.row(key.kind, part)),
@@ -629,11 +779,50 @@ impl Scene {
         }
     }
 
+    fn closes(&self, model: u32) -> bool {
+        self.end_of.contains(&Some(model)) || self.corners_of.iter().flatten().any(|c| c.contains(&model))
+    }
+
+    /// A corner, a round end of the belt beside it, or one that closes a belt where nothing else is. Far away nobody
+    /// sees that a belt isn't closed.
+    fn closing_row(&self, part: &Part, far: bool) -> Option<Row> {
+        let l = self.lines.get(&part.id)?;
+        let first = usize::from(part.first);
+        // A round end belongs behind the belt. Before it, it is turned round and runs backwards.
+        let round = |at: Vec3, way: Vec3, along: f32, length: f32, before: bool| {
+            let Facing { turn, rise } = Facing::along(way);
+            let phase = l.cycle.phase - along / BELT_CYCLE;
+            let (facing, phase, rate) = if before {
+                (Facing { turn: turn + std::f32::consts::PI, rise: -rise }, -phase, -l.cycle.rate)
+            } else {
+                (Facing { turn, rise }, phase, l.cycle.rate)
+            };
+            Row { at, facing, length, data: [phase.rem_euclid(1.0), rate, 0.0, 0.0] }
+        };
+        if first >= BEFORE {
+            let behind = first >= BEHIND;
+            let n = l.path.noses(first & (BEFORE - 1))[usize::from(behind)]?;
+            return Some(round(n.at, n.way, n.far, n.long, behind));
+        }
+        if first > 1 {
+            let c = l.path.corner(first - 1)?;
+            let phase = (l.cycle.phase - c.far / BELT_CYCLE).rem_euclid(1.0);
+            return Some(Row { at: c.at, facing: c.facing, length: 1.0, data: [phase, l.cycle.rate, 0.0, 0.0] });
+        }
+        if far {
+            return None;
+        }
+        let along = if first == 0 { 0.0 } else { l.path.length() };
+        let (at, way) = l.path.at(along);
+        self.touching(part.id, at).is_empty().then(|| round(at, way, along, 1.0, first == 0))
+    }
+
     /// Straight pieces of one length become longer ones where they can.
     fn belt_rows(&self, part: &Part, far: bool, rows: &mut Vec<Row>, longer: &mut Vec<Row>) {
         let Some(l) = self.lines.get(&part.id) else { return };
         let row = |p: &Piece| {
-            let phase = (l.cycle.phase - p.far / BELT_CYCLE).rem_euclid(1.0);
+            let behind = if l.shaft { 0.0 } else { p.far / BELT_CYCLE };
+            let phase = (l.cycle.phase - behind).rem_euclid(1.0);
             let data = [phase, l.cycle.rate, p.slant[0], p.slant[1]];
             Row { at: p.at, facing: p.facing, length: p.length, data }
         };
@@ -743,7 +932,7 @@ model belt
         let mut s = scene();
         s.changes();
         // The ground falls away, and something is in the way from 18 to 20 m.
-        s.stand_line(2, 4, |p| (!(18.0..20.0).contains(&p.z)).then_some((13.0 - p.z) * 0.1));
+        s.stand_line(2, 4, 1.0, |p| (!(18.0..20.0).contains(&p.z)).then_some((13.0 - p.z) * 0.1));
         let legs = s.changes();
         assert_eq!(legs.len(), 1);
         assert_eq!((legs[0].key.kind, legs[0].key.model), (Kind::Leg, 4));
@@ -752,12 +941,123 @@ model belt
         for r in &legs[0].rows {
             assert!((r.at.y + r.length - 1.0).abs() < 1e-5, "{r:?}");
         }
-        s.stand_line(2, 4, |_| Some(0.7));
+        s.stand_line(2, 4, 1.0, |_| Some(0.7));
         assert!(s.changes().iter().all(|b| b.rows.is_empty()), "too low for legs");
-        s.stand_line(2, 4, |_| Some(0.0));
+        s.stand_line(2, 4, 1.0, |_| Some(0.0));
         assert_eq!(s.changes()[0].rows.len(), 3);
         s.remove(2);
         assert!(s.changes().iter().all(|b| b.rows.is_empty()));
+    }
+
+    #[test]
+    fn a_belt_is_closed_where_it_ends_free() {
+        let models = "model hearth\nport_belt_in_1 0 1 -2.5\nport_belt_out_1 0 1 2.5\nmodel belt_1\nmodel belt_end\nmodel lift_1\n";
+        let mut s = Scene::new(crate::marks::read(models).unwrap());
+        let mut engine = BTreeMap::new();
+        let mut closed = |s: &mut Scene| {
+            for b in s.changes() {
+                engine.insert(b.key, b.rows);
+            }
+            let ends = engine.iter().filter(|(k, _)| k.model == 2).flat_map(|(_, rows)| rows.clone());
+            let mut at: Vec<_> = ends.map(|r| (r.at.z, (r.facing.turn.cos() * 10.0).round())).collect();
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            at
+        };
+        let at = |z| Vec3::new(10.0, 1.0, z);
+        // To the north, so the piece at its beginning looks south.
+        s.build_line(2, 1, &[at(12.5), at(22.0)], 1.2);
+        assert_eq!(closed(&mut s), [(12.5, -10.0), (22.0, 10.0)]);
+        // The hearth comes, another belt goes on from the end, a third one only passes near.
+        s.build_machine(1, Machine { model: 0, at: Vec3::new(10.0, 0.0, 10.0), turn: 0.0, speed: 0.5 });
+        assert_eq!(closed(&mut s), [(22.0, 10.0)]);
+        s.build_line(3, 1, &[at(22.0), at(30.0)], 1.2);
+        s.build_line(4, 1, &[at(30.5), at(40.0)], 1.2);
+        assert_eq!(closed(&mut s), [(30.0, 10.0), (30.5, -10.0), (40.0, 10.0)]);
+        // Lifts have their own ends.
+        s.build_line(5, 3, &[at(50.0), at(60.0)], 1.2);
+        s.remove(4);
+        assert_eq!(closed(&mut s), [(30.0, 10.0)]);
+        s.remove(1);
+        s.remove(3);
+        assert_eq!(closed(&mut s), [(12.5, -10.0), (22.0, 10.0)]);
+
+        // It runs with the belt: the end as if it were its next piece, the beginning the other way.
+        s.tick(3.0);
+        s.line_state(2, true);
+        let rows: Vec<Row> = s.changes().into_iter().filter(|b| b.key.model == 2).flat_map(|b| b.rows).collect();
+        let rates: Vec<f32> = rows.iter().map(|r| r.data[1]).collect();
+        assert!(rates.len() == 2 && rates[0] == -rates[1] && rates[0].abs() > 0.29, "{rates:?}");
+        // Nobody sees them from far away.
+        s.look(at(2000.0));
+        assert_eq!(closed(&mut s), []);
+        s.look(at(20.0));
+        assert_eq!(closed(&mut s).len(), 2);
+        (2..=5).for_each(|id| s.remove(id));
+        assert!(closed(&mut s).is_empty() && s.batches.is_empty() && s.tips.is_empty());
+    }
+
+    #[test]
+    fn a_belt_has_a_piece_for_each_corner() {
+        let models = "model belt_1\nmodel belt_corner_left\nmodel belt_corner_right\n";
+        let mut s = Scene::new(crate::marks::read(models).unwrap());
+        let at = |x, z| Vec3::new(x, 1.0, z);
+        s.build_line(2, 0, &[at(1.0, 1.0), at(1.0, 5.0), at(5.0, 5.0), at(5.0, 9.0)], 1.2);
+        let rows = |s: &mut Scene| -> Vec<(u32, Vec<Row>)> {
+            s.changes().into_iter().filter(|b| b.key.model > 0).map(|b| (b.key.model, b.rows)).collect()
+        };
+        let all = rows(&mut s);
+        let places: Vec<_> = all.iter().map(|(m, r)| (*m, r.len(), r[0].at)).collect();
+        assert_eq!(places, [(1, 1, at(5.0, 5.0)), (2, 1, at(1.0, 5.0))]);
+        assert!((all[0].1[0].facing.turn - std::f32::consts::FRAC_PI_2).abs() < 1e-3);
+        // They run and stop with the belt, are still there far away, and go with it.
+        s.line_state(2, true);
+        assert!(rows(&mut s).iter().all(|(_, r)| r[0].data[1] > 0.29));
+        s.look(at(0.0, 3000.0));
+        assert_eq!(rows(&mut s).len(), 2);
+        s.remove(2);
+        assert!(rows(&mut s).iter().all(|(_, r)| r.is_empty()) && s.batches.is_empty());
+    }
+
+    #[test]
+    fn round_ends_lie_beside_a_corner() {
+        let models = "model belt_1\nmodel belt_end\nmodel belt_corner_left\nmodel belt_corner_right\nmodel leg\n";
+        let at = |x, z| Vec3::new(x, 1.0, z);
+        // Along x after the corner at z = 5: pieces and round ends as from, to and how long they are drawn.
+        let laid = |wide: f32| {
+            let mut s = Scene::new(crate::marks::read(models).unwrap());
+            s.build_line(2, 0, &[at(0.0, 0.0), at(0.0, 5.0), at(wide, 5.0), at(wide, 9.0)], 1.2);
+            s.stand_line(2, 4, 1.0, |_| Some(0.0));
+            s.line_state(2, true);
+            // They stay when the belt is far away: without them there would be a gap.
+            s.look(at(0.0, 3000.0));
+            let all = s.changes();
+            let rows = |model| all.iter().filter(move |b| b.key.model == model).flat_map(|b| b.rows.clone());
+            let on = |r: &Row| (r.at.z - 5.0).abs() < 1e-3 && r.facing.turn.sin().abs() > 0.9;
+            let span = |r: Row, long: f32| {
+                let to = r.at.x + r.facing.turn.sin() * r.length * long;
+                (r.at.x.min(to), r.at.x.max(to), r.data[1] * r.facing.turn.sin())
+            };
+            let mut found: Vec<_> = rows(1).filter(on).map(|r| span(r, crate::belt::NOSE)).collect();
+            let ends = found.len();
+            found.extend(rows(0).filter(on).map(|r| span(r, 1.0)));
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // No gap and nothing twice between the two corners, and all of it runs the same way.
+            assert!(
+                (found[0].0 - 0.5).abs() < 1e-3 && (found[found.len() - 1].1 - (wide - 0.5)).abs() < 1e-3,
+                "{found:?}"
+            );
+            assert!(found.windows(2).all(|w| (w[0].1 - w[1].0).abs() < 1e-3), "{found:?}");
+            assert!(found.iter().all(|f| f.2 > 0.29), "{found:?}");
+            for leg in all.iter().filter(|b| b.key.kind == Kind::Leg).flat_map(|b| b.rows.clone()) {
+                let away = |x: f32| (leg.at.x - x).abs().max((leg.at.z - 5.0).abs());
+                assert!(away(0.0).min(away(wide)) > 1.1, "a leg under a corner: {leg:?}");
+            }
+            s.remove(2);
+            assert!(s.batches.is_empty());
+            ends
+        };
+        // Wide enough; a little shorter or longer ends; no room for them.
+        assert_eq!([12.0, 4.0, 3.0, 2.3, 2.0, 1.2].map(laid), [2, 2, 2, 2, 2, 0]);
     }
 
     #[test]

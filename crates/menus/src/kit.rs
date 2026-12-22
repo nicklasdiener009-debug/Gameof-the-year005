@@ -1,5 +1,6 @@
 //! The parts that every screen is made of: words, icons, cards, buttons, bars and windows.
 
+use crate::fine;
 use crate::look::*;
 use crate::words::Words;
 use egui::{
@@ -7,6 +8,8 @@ use egui::{
 };
 use serde_json::Value;
 
+/// Where the graduated rod lies in a window, from its top.
+const ROD: f32 = 65.5;
 /// Space between things.
 pub const GAP: f32 = 8.0;
 
@@ -130,6 +133,13 @@ impl Kit {
 
     pub fn heading(&self, ui: &mut Ui, words: &str) {
         ui.spacing_mut().item_spacing.y = 0.0;
+        if self.look.fine.get() {
+            self.text(ui, words, 18.0, HEAD, Weight::Bold);
+            let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
+            fine::rod(ui.painter(), place.min + vec2(0.0, 2.0), place.width() - 8.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            return;
+        }
         self.text(ui, words, BIG, HEAD, Weight::Bold);
         let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
         let rule = Rect::from_min_size(place.min - vec2(4.0, 1.0), vec2(132.0, 10.0));
@@ -141,7 +151,7 @@ impl Kit {
 
     /// The icon of an item without a picture of its own is that of its kind.
     pub fn icon_key(&self, key: &str) -> String {
-        if self.look.has_icon(key) {
+        if self.look.has_icon(key) || self.look.has_model(key) {
             return key.to_owned();
         }
         let kind = key.strip_prefix("item.").map(|item| format!("category.{}", self.words.category(item)));
@@ -227,7 +237,9 @@ impl Kit {
         let p = ui.painter();
         let box_ = Rect::from_center_size(place.left_center() + vec2(14.0, 0.0), Vec2::splat(21.0));
         self.look.plate(p, "sunk", box_);
-        if on {
+        if on && self.look.fine.get() {
+            fine::tick(p, box_.center(), 15.0);
+        } else if on {
             self.draw_icon(p, "ui.tick", box_.shrink(2.0), Color32::WHITE);
         }
         let colour = if r.hovered() || r.has_focus() { GOLD } else { TEXT };
@@ -266,6 +278,12 @@ impl Kit {
 
     pub fn bar(&self, p: &Painter, place: Rect, part: f32, colour: Color32) {
         self.look.plate(p, "track", place);
+        if self.look.fine.get() {
+            let full = place.shrink(2.0);
+            let done = vec2(full.width() * part.clamp(0.0, 1.0), full.height());
+            p.rect_filled(Rect::from_min_size(full.min, done), 0.0, colour);
+            return;
+        }
         let full = place.shrink(2.5);
         let done = Rect::from_min_size(full.min, vec2(full.width() * part.clamp(0.0, 1.0), full.height()));
         if done.width() > 1.0 {
@@ -285,7 +303,7 @@ impl Kit {
         let p = ui.painter();
         let at = |x: f32, size: f32| Rect::from_center_size(pos2(x, place.center().y), Vec2::splat(size));
         self.draw_icon(p, &format!("item.{item}"), at(place.left() + 13.0, 26.0), Color32::WHITE);
-        self.draw_icon(p, if enough { "ui.tick" } else { "ui.cross" }, at(place.right() - 9.0, 18.0), Color32::WHITE);
+        self.sign(p, enough, pos2(place.right() - 9.0, place.center().y), 15.0);
         let numbers = self.words.have_of_need(have, need);
         let colour = if enough { TEXT } else { BAD };
         let wide = self.write(
@@ -310,6 +328,18 @@ impl Kit {
         self.tip(response, &name);
     }
 
+    /// Enough or not enough, beside the number that says the same.
+    fn sign(&self, p: &Painter, enough: bool, at: Pos2, size: f32) {
+        match (self.look.fine.get(), enough) {
+            (true, true) => fine::tick(p, at, size),
+            (true, false) => fine::seal(p, at, size),
+            (_, enough) => {
+                let on = Rect::from_center_size(at, Vec2::splat(size + 1.0));
+                self.draw_icon(p, if enough { "ui.tick" } else { "ui.cross" }, on, Color32::WHITE);
+            }
+        }
+    }
+
     /// A price as pictures with numbers in one row.
     pub fn price_row(&self, p: &Painter, mut at: Pos2, cost: &[Value]) {
         for c in cost {
@@ -317,7 +347,7 @@ impl Kit {
             self.draw_icon(
                 p,
                 &format!("item.{}", text_of(&c["item"])),
-                Rect::from_min_size(at, Vec2::splat(22.0)),
+                Rect::from_min_size(at - vec2(1.0, 1.0), Vec2::splat(24.0)),
                 Color32::WHITE,
             );
             at.x += 25.0;
@@ -332,15 +362,10 @@ impl Kit {
                 Weight::Bold,
             );
             if !enough {
-                self.draw_icon(
-                    p,
-                    "ui.cross",
-                    Rect::from_min_size(at + vec2(2.0, 5.0), Vec2::splat(12.0)),
-                    Color32::WHITE,
-                );
-                at.x += 14.0;
+                self.sign(p, false, at + vec2(9.0, 11.0), 13.0);
+                at.x += 16.0;
             }
-            at.x += 11.0;
+            at.x += 9.0;
         }
     }
 
@@ -352,6 +377,9 @@ impl Kit {
         let screen = ui.ctx().content_rect();
         let place =
             Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
+        if self.look.fine.get() {
+            return self.fine_window(ui, title, place);
+        }
         let p = ui.painter();
         p.rect_filled(screen, 0.0, Color32::from_rgba_unmultiplied(8, 5, 3, 150));
         self.look.page(p, place.shrink(14.0));
@@ -384,6 +412,52 @@ impl Kit {
             pos2(close.left() - 12.0, head.bottom() - 4.0),
         );
         Window { room: inner, top, closed }
+    }
+
+    /// The same in the new look, with the same room inside.
+    fn fine_window(&self, ui: &mut Ui, title: &str, place: Rect) -> Window {
+        let p = ui.painter();
+        p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
+        fine::window(p, place);
+        let head = Rect::from_min_max(place.min + vec2(38.0, 24.0), pos2(place.right() - 38.0, place.top() + 56.0));
+        let wide = self.write(p, head.left_center(), Align2::LEFT_CENTER, title, 33.0, HEAD, Weight::Title);
+        fine::rod(p, pos2(head.left(), place.top() + ROD), head.width());
+        let room = Rect::from_min_max(pos2(head.left(), place.top() + 88.0), pos2(head.right(), place.bottom() - 28.0));
+        let close = Rect::from_min_size(pos2(head.right() - 108.0, head.top()), vec2(108.0, 32.0));
+        let closed = self.button_at(ui, close, &self.say("kit.close"), Kind::Plain, true).clicked();
+        let top =
+            Rect::from_min_max(pos2(head.left() + wide + 44.0, head.top()), pos2(close.left() - 12.0, head.bottom()));
+        Window { room, top, closed }
+    }
+
+    /// Words that stand on the rod of the window; an amber slider marks the open one and glides
+    /// to a new one. Says which was pressed.
+    pub fn tabs(&self, ui: &Ui, top: Rect, names: &[String], open: Option<usize>) -> Option<usize> {
+        let p = ui.painter();
+        let mut x = top.left();
+        let mut pressed = None;
+        for (i, name) in names.iter().enumerate() {
+            let here = open == Some(i);
+            let galley = p.layout_no_wrap(name.clone(), Weight::Medium.font(18.0), Color32::PLACEHOLDER);
+            let wide = galley.size().x;
+            let on = Rect::from_min_max(pos2(x - 12.0, top.top()), pos2(x + wide + 12.0, top.bottom() + 8.0));
+            let r = ui.interact(on, ui.scope_id().with(("tab", name)), Sense::click());
+            let near = r.hovered() || r.has_focus();
+            let colour = if here || near { fine::OPEN } else { SOFT };
+            p.galley(pos2(x, top.center().y - galley.size().y / 2.0 + 1.5), galley, colour);
+            if here {
+                let id = ui.scope_id().with("slider");
+                let from = ui.ctx().animate_value_with_time(id.with("from"), x - 7.0, 0.15);
+                let to = ui.ctx().animate_value_with_time(id.with("to"), x + wide + 7.0, 0.15);
+                fine::slider(p, top.top() - 24.0 + ROD, from, to);
+            }
+            self.speak(&r, name, true);
+            if r.clicked() {
+                pressed = Some(i);
+            }
+            x += wide + 27.0;
+        }
+        pressed
     }
 
     /// A sunk part of the page for things that belong together. Returns the room inside.

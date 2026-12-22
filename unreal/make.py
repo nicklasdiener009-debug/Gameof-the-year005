@@ -195,10 +195,15 @@ def compile_():
         *(["-MaxParallelActions=4"] if others() else []))
 
 
+# Every change to a mesh would build its distance field again, one or two seconds each time, and an import changes
+# each mesh about twenty times. So the import does without, and they are built once, when first drawn.
+NO_FIELDS = "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"
+
+
 def assets(**more):
     result = HERE / "Saved/assets.txt"
     result.unlink(missing_ok=True)
-    subprocess.run([str(editor()), str(PROJECT), *cache(), f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
+    subprocess.run([str(editor()), str(PROJECT), *cache(), NO_FIELDS, f"-ExecutePythonScript={HERE / 'Make/assets.py'}",
                     "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], env={**os.environ, **more})
     text = result.read_text("utf-8") if result.exists() else "failed: the editor ended before the scripts did"
     print(text)

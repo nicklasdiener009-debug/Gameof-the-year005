@@ -1,5 +1,5 @@
 //! The server's side of a fight: also fair between two of whom one has a slow connection.
-use crate::contact::{step, Contact, Kind, Pairs};
+use crate::contact::{step, Contact, Kind, Pairs, NEAR};
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
@@ -7,7 +7,9 @@ use crate::strike::{blocked, covers, faces, held, wound};
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
-const KEEP: usize = 64;
+pub(crate) const KEEP: usize = 64;
+/// More than ever meet in one fight: a world has 20 players.
+pub const MOST_FIGHTERS: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum What {
@@ -36,59 +38,59 @@ pub struct Event {
 }
 
 /// A blow that reached a body. What comes of it is decided when the one who was struck has seen it land.
-#[derive(Clone)]
-struct Blow {
-    by: usize,
-    on: usize,
-    part: usize,
-    damage: i64,
-    at: u32,
-    place: V3,
-    way: V3,
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Blow {
+    pub(crate) by: usize,
+    pub(crate) on: usize,
+    pub(crate) part: usize,
+    pub(crate) damage: i64,
+    pub(crate) at: u32,
+    pub(crate) place: V3,
+    pub(crate) way: V3,
     /// Where the striker stood.
-    stood: (i64, i64),
-    side: i64,
-    stab: bool,
+    pub(crate) stood: (i64, i64),
+    pub(crate) side: i64,
+    pub(crate) stab: bool,
     /// The blades met before it reached the body.
-    met: bool,
+    pub(crate) met: bool,
     /// It did reach the body, or would have without the guard.
-    reaches: bool,
-    verdict: Option<Verdict>,
+    pub(crate) reaches: bool,
+    pub(crate) verdict: Option<Verdict>,
 }
 
 /// How things stood when the blow landed on the defender's own screen.
-#[derive(Clone, Copy)]
-struct Verdict {
-    guarded: bool,
-    parry: bool,
-    near: bool,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Verdict {
+    pub(crate) guarded: bool,
+    pub(crate) parry: bool,
+    pub(crate) near: bool,
 }
 
 /// What the server knows about the player behind a fighter.
-#[derive(Clone, Default)]
-struct Player {
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Player {
     /// The newest step they have seen.
-    seen: u32,
+    pub(crate) seen: u32,
     /// Their least delay, in steps, in this half minute and in the one before.
     /// The least and not the average, or a player could gain by being slow now and then.
-    delay: [Option<i64>; 2],
+    pub(crate) delay: [Option<i64>; 2],
     /// When they came.
-    since: u32,
+    pub(crate) since: u32,
     /// When their fighter died. A blow that landed before still counts.
-    died: Option<u32>,
+    pub(crate) died: Option<u32>,
     /// When they left. Their place in the list is given to somebody else later.
-    left: Option<u32>,
+    pub(crate) left: Option<u32>,
 }
 
 /// All fighters who may meet each other. A fighter keeps its place in the list until it leaves.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct Fight {
     pub fighters: Vec<Fighter>,
     pub pairs: Pairs,
     pub step: u32,
-    past: VecDeque<Vec<Fighter>>,
-    blows: Vec<Blow>,
-    players: Vec<Player>,
+    pub(crate) past: VecDeque<Vec<Fighter>>,
+    pub(crate) blows: Vec<Blow>,
+    pub(crate) players: Vec<Player>,
 }
 
 /// Steps after which the least delay is measured anew.
@@ -106,19 +108,22 @@ impl Fight {
         fight
     }
 
-    /// Somebody comes. Gives their place in the list.
-    pub fn join(&mut self, fighter: Fighter) -> usize {
+    /// Somebody comes. Gives their place in the list, or `None` if the fight is full.
+    pub fn join(&mut self, fighter: Fighter) -> Option<usize> {
         let player = Player { since: self.step, ..Player::default() };
         // a place is free once nothing remembers who had it
         let free = |p: &Player| p.left.is_some_and(|at| self.step - at > KEEP as u32);
         if let Some(who) = self.players.iter().position(free) {
             self.fighters[who] = fighter;
             self.players[who] = player;
-            return who;
+            return Some(who);
+        }
+        if self.fighters.len() == MOST_FIGHTERS {
+            return None;
         }
         self.fighters.push(fighter);
         self.players.push(player);
-        self.fighters.len() - 1
+        Some(self.fighters.len() - 1)
     }
 
     /// Somebody leaves. What they did before still counts; nothing can happen to them any more.
@@ -237,11 +242,13 @@ impl Fight {
             let seen = i64::from(self.players[struck].seen) - i64::from(b.at);
             // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
             let extra = (longer - self.delay(rules, struck)) * rules.net.share_pct / 100;
-            if let Some(verdict) = &mut b.verdict {
+            if let Some(mut verdict) = b.verdict {
                 // that time can only help: a guard that held may be lowered again, and a step aside stays one
                 if seen <= extra && verdict.near {
                     verdict.guarded |= guarded;
                     verdict.parry |= parry;
+                    verdict.near = b.met || self.near(rules, &b);
+                    b.verdict = Some(verdict);
                 }
             } else if seen >= 0 || late {
                 b.verdict =
@@ -317,12 +324,15 @@ impl Fight {
     fn near(&self, rules: &Rules, b: &Blow) -> bool {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
-        let mut body = landed[b.on];
+        let Some(mut body) = landed.get(b.on).copied() else { return true };
         for then in (b.at + 1..=self.step).filter_map(old) {
-            body.x += then[b.on].vx / HZ;
-            body.z += then[b.on].vz / HZ;
+            let speed = then.get(b.on).map_or((0, 0), |f| (f.vx, f.vz));
+            body.x += speed.0 / HZ;
+            body.z += speed.1 / HZ;
         }
-        (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).any(|striker| {
+        // nobody strikes that far, and lengths beyond a few metres are too much for `closest`
+        let there = |s: &&Fighter| (s.x - body.x).abs().max((s.z - body.z).abs()) < NEAR;
+        (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).filter(there).any(|striker| {
             let blade = striker.pose(rules);
             (0..7).any(|i| {
                 let (from, to, radius) = body.part(rules, i);

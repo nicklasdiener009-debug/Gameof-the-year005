@@ -1,8 +1,9 @@
 use crate::contact::{step, Contact, Kind, Pairs};
+use crate::fight::Blow;
 use crate::maths::*;
 use crate::strike::wound;
 use crate::*;
-use ff_base::{Bad, Rng, Wire};
+use ff_base::{Bad, Pos, Rng, Wire};
 use ff_content::Content;
 use std::path::Path;
 
@@ -451,11 +452,20 @@ fn a_frozen_screen_gains_little() {
     }
 }
 
-/// Walking back after the blow has landed is too late, whoever has the slow connection.
+/// Walking back after the blow has landed is too late, for a slow connection too. Only who has the faster one gets a
+/// share of the extra time to step out, because the slower one has that time by itself. Later is too late for them too.
 #[test]
 fn nobody_walks_away_from_a_blow_that_landed() {
     let r = rules();
-    for late in [[0, 0], [14, 0], [0, 14]] {
+    let share = (14 * r.net.share_pct / 100) as u32;
+    let cases = [
+        ([0, 0], 0, What::Wound),
+        ([14, 14], 0, What::Wound),
+        ([0, 14], 0, What::Wound),
+        ([14, 0], 0, What::Missed),
+        ([14, 0], share, What::Wound),
+    ];
+    for (late, after, wanted) in cases {
         let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
         let (yaw, pitch) = hand(0);
@@ -465,13 +475,13 @@ fn nobody_walks_away_from_a_blow_that_landed() {
             let buttons = if (30..34).contains(&n) { POWER } else { 0 };
             let seen = late.map(|late| (n + 1).saturating_sub(late));
             let a = Input { yaw, pitch, buttons, seen: seen[0], ..Input::default() };
-            let gone = n > landing;
+            let gone = n > landing + after;
             let (forward, buttons) = if gone { (-100, DODGE) } else { (0, 0) };
             let still = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
             let b = Input { forward, buttons, seen: seen[1], ..still };
             found = found.or(duel.step(&r, &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
         }
-        assert_eq!(found, Some(What::Wound), "{late:?}");
+        assert_eq!(found, Some(wanted), "{late:?}, {after} steps after it landed");
     }
 }
 
@@ -1105,7 +1115,7 @@ fn players_come_and_go() {
         if rng.below(40) == 0 && (0..fight.fighters.len()).filter(|i| fight.is_here(*i)).count() < 8 {
             let team = rng.below(3) as i64;
             let place = |rng: &mut Rng| between(rng, -3000, 3000);
-            let who = fight.join(stands(&r, team, place(&mut rng), place(&mut rng), 0));
+            let who = fight.join(stands(&r, team, place(&mut rng), place(&mut rng), 0)).unwrap();
             assert!(fight.is_here(who) && (left[who] == 0 || n - left[who] > 60), "{who}");
         }
         for (who, left) in left.iter_mut().enumerate().take(fight.fighters.len()) {
@@ -1262,4 +1272,161 @@ fn a_blade_is_free_when_the_other_one_goes() {
         }
     }
     assert!(free.unwrap() - caught.unwrap() <= r.net.jitter_steps as u32 + 1, "{caught:?} {free:?}");
+}
+
+/// Saved and read again at any moment, a fight goes on exactly as if it had never stopped, also with blows under way
+/// and with players who come and go.
+#[test]
+fn a_saved_fight_goes_on_the_same() {
+    let r = rules();
+    let mut rng = Rng::new(9, "saves");
+    let (mut fight, _) = melee(&r, 2, 300);
+    let mut copy = Fight::from_bytes(&fight.to_bytes()).unwrap();
+    println!("{} bytes for eight fighters", fight.to_bytes().len());
+    let (mut crowd, mut waiting) = (Crowd::new(3), 0);
+    for n in 0..1500 {
+        if n == 200 {
+            fight.join(stands(&r, 1, 0, 0, 0));
+            copy.join(stands(&r, 1, 0, 0, 0));
+        }
+        if n == 400 {
+            fight.leave(3);
+            copy.leave(3);
+        }
+        if rng.below(20) == 0 || !fight.blows.is_empty() {
+            let bytes = copy.to_bytes();
+            copy = Fight::from_bytes(&bytes).unwrap();
+            assert_eq!(copy.to_bytes(), bytes);
+            waiting += usize::from(!fight.blows.is_empty());
+        }
+        let input: Vec<Input> = crowd
+            .input(&fight.fighters, fight.step)
+            .iter()
+            .map(|i| Input::from_bytes(&i.to_bytes()).unwrap())
+            .collect();
+        assert_eq!(fight.step(&r, &input), copy.step(&r, &input), "step {n}");
+        assert_eq!(fight, copy, "step {n}");
+    }
+    assert!(waiting > 50, "{waiting}");
+}
+
+/// Damaged bytes are refused, or give a fight that goes on without a fault.
+#[test]
+fn a_damaged_fight_does_no_harm() {
+    let r = rules();
+    let mut rng = Rng::new(10, "damage");
+    let mut fight = melee(&r, 1, 200).0;
+    let mut crowd = Crowd::new(1);
+    while fight.blows.is_empty() {
+        let input = crowd.input(&fight.fighters, fight.step);
+        fight.step(&r, &input);
+    }
+    // a short past, so that the damage hits the other parts often enough
+    fight.past.drain(..fight.past.len() - 4);
+    let bytes = fight.to_bytes();
+    let mut read = 0;
+    for _ in 0..20_000 {
+        let mut bad = bytes.clone();
+        for _ in 0..=rng.below(3) {
+            let at = rng.below(bad.len() as u64) as usize;
+            bad[at] = rng.next_u64() as u8;
+        }
+        if rng.below(10) == 0 {
+            bad.truncate(rng.below(bad.len() as u64) as usize);
+        }
+        let Ok(mut fight) = Fight::from_bytes(&bad) else { continue };
+        read += 1;
+        let i = Input { buttons: POWER, seen: fight.step, ..Input::default() };
+        let all = vec![i; fight.fighters.len()];
+        for _ in 0..3 {
+            fight.step(&r, &all);
+        }
+    }
+    assert!(read > 500, "{read}");
+}
+
+/// The world counts x to the east, a fight to the left: a place and a look come back the same, and left stays left.
+#[test]
+fn a_fight_lies_right_in_the_world() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(1_200_000, 35_000, -800_000) };
+    let mut rng = Rng::new(11, "field");
+    for _ in 0..5000 {
+        let mut any = || between(&mut rng, -130_000, 130_000) as i32;
+        let at = field.middle.plus(Pos::new(any(), 0, any()));
+        let looks = rng.next_u64() as u16;
+        let mut f = Fighter::new(&r, 0);
+        assert!(field.put(&mut f, at, looks));
+        assert_eq!(field.stands(&f), (at, looks));
+        assert!(field.holds(at) && Fighter::from_bytes(&f.to_bytes()).is_ok());
+    }
+    let mut f = Fighter::new(&r, 0);
+    assert!(!field.put(&mut f, field.middle.plus(Pos::new(0, 0, 190_001)), 0) && f == Fighter::new(&r, 0));
+    let corner = Field { middle: Pos::new(i32::MIN, 0, i32::MIN) };
+    assert!(!corner.holds(Pos::new(i32::MAX, 0, i32::MIN)) && !corner.holds(Pos::new(i32::MAX, 0, i32::MAX)));
+    // looks north and walks forward: north. Walks to the left: west, so x falls.
+    for (looks, left, forward, east, north) in
+        [(0, 0, 100, 0, 1), (0, 100, 0, -1, 0), (16_384, 0, 100, 1, 0), (16_384, 100, 0, 0, 1)]
+    {
+        let mut fight = Fight::default();
+        let mut f = Fighter::new(&r, 0);
+        assert!(field.put(&mut f, field.middle.plus(Pos::new(100_000, 0, 0)), looks));
+        fight.join(f);
+        let i = Input { left, forward, face: Field::angle(looks) as i32, ..Input::default() };
+        for _ in 0..60 {
+            fight.step(&r, &[i]);
+        }
+        let at = field.stands(&fight.fighters[0]).0;
+        let moved = (at.x - field.middle.x - 100_000, at.z - field.middle.z);
+        let sign = |n: i32| if n.abs() < 100 { 0 } else { n.signum() };
+        assert_eq!((sign(moved.0), sign(moved.1)), (east, north), "looks {looks}: {moved:?}");
+    }
+}
+
+/// What no fight can lead to but the bytes can say: places far apart in the past, and more of everything than there is.
+#[test]
+fn impossible_fights_are_refused_or_harmless() {
+    let r = rules();
+    let mut fight = Fight::duel(&r);
+    let i = Input { seen: 1, ..Input::default() };
+    for _ in 0..70 {
+        fight.step(&r, &[i, i]);
+    }
+    for seed in 0..300 {
+        let mut rng = Rng::new(seed, "apart");
+        let mut odd = fight.clone();
+        for past in &mut odd.past {
+            for (f, side) in past.iter_mut().zip([1, -1]) {
+                (f.x, f.z, f.vx, f.vz) = (side * 20_000_000, side * 20_000_000, -2_000_000, -2_000_000);
+                let mut any = || between(&mut rng, -180_000, 180_000);
+                (f.body, f.yaw, f.pitch, f.reach) = (any(), any(), any(), 100_000);
+            }
+        }
+        let (place, way) = (V3::default(), V3::default());
+        let blow = |at| Blow {
+            at,
+            place,
+            way,
+            by: 0,
+            on: 1,
+            part: 1,
+            damage: 100,
+            stood: (0, 0),
+            side: 0,
+            stab: false,
+            met: false,
+            reaches: true,
+            verdict: None,
+        };
+        odd.blows.push(blow(45));
+        Fight::from_bytes(&odd.to_bytes()).unwrap().step(&r, &[i, i]);
+        odd.blows = vec![blow(45); 17];
+        assert_eq!(Fight::from_bytes(&odd.to_bytes()), Err(Bad::Value));
+    }
+    let mut full = Fight::default();
+    assert!((0..MOST_FIGHTERS).all(|k| full.join(Fighter::new(&r, 0)) == Some(k)));
+    assert_eq!(full.join(Fighter::new(&r, 0)), None);
+    assert_eq!(Fight::from_bytes(&full.to_bytes()), Ok(full.clone()));
+    full.fighters.push(Fighter::new(&r, 0));
+    assert_eq!(Fight::from_bytes(&full.to_bytes()), Err(Bad::Value));
 }

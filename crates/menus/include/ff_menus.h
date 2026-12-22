@@ -118,13 +118,18 @@ void ffm_refuse(FfmMenus *menus, const char *why);
 void ffm_play(FfmMenus *menus, const FfmPlay *play);
 /* What the player can set and which key does what, as JSON. Gives 0 when it isn't of this form:
  *   {"values": {"view": 94, "mouse": 100, "camera": 100, "upside_down": false},
- *    "keys": {"move_forward": "W", "bag": "I", ...}}
+ *    "keys": {"move_forward": "W", "bag": "I", ...}, "keys_change": true}
  * view: degrees from left to right, 70 to 120. mouse: percent, 20 to 400. camera: percent of the
- * movement while walking. The actions are the settings.key.* of text/settings.json. Leave out what
+ * movement while walking. sound, machines: how loud everything and the factory are, percent.
+ * text: size of the menus, 80 to 115 percent, carried out here. keys_change: the player may change
+ * keys, and you listen to "key" and "usual_keys" below. The actions are the settings.key.* of text/settings.json. Leave out what
  * doesn't work yet: the page shows only what is given. */
 uint32_t ffm_settings(FfmMenus *menus, const char *settings);
 /* What else happened in the last frames, oldest first and each once, as JSON; NULL when that was all:
  *   {"set": "view", "to": 100}   the player changed a setting; carry it out and keep it
+ *   {"key": "bag"}               the next key or mouse button is for this action: keep it, and tell
+ *                                its name with ffm_settings. Pass Escape on as always; it ends this
+ *   {"usual_keys": true}         every action gets its first key back; tell them with ffm_settings
  *   {"leave": true}              the player leaves the game
  * Valid until the next call of ffm_news. */
 const char *ffm_news(FfmMenus *menus);
