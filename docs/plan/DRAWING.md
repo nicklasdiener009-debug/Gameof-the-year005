@@ -72,3 +72,7 @@ The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everythin
 ## How it is measured
 
 `make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
+
+## How far things are drawn
+
+Squares of 64 m. Beyond 260 m nothing built moves and eight belt pieces are one copy. Beyond 600 m belts, pipes, legs and effects are not given to the engine, only machines and buildings. Beyond 1,200 m nothing built is given. Coming back takes 40 m less than going away, so nobody walks to and fro over a border. In a test with 10,000 machines over 2 by 2 km, a corner gets 3,057 of them (`crates/drawing/tests/near.rs`). This limits what is drawn; what the game loads into memory is not changed by it.
