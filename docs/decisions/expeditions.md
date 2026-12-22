@@ -2,7 +2,7 @@
 
 All numbers are starting values in `content/source/expeditions.json`. Nobody has played them.
 
-- 2026-12-22: A round lasts 25 minutes, up to 12 players take part, and nobody comes in later than a minute after the start. So nobody walks in fresh behind those who have fought already.
+- 2026-12-22: A round lasts 25 minutes, up to 12 players take part, and nobody comes in later than a minute after the start. So nobody walks in fresh behind those who have fought already. Replaced the same day: see the end of this list.
 - 2026-12-22: A smaller group may go into a round for bigger ones, at its own risk. Sizes never mix the other way.
 - 2026-12-22: Dying, being left inside at the end, or being gone for two minutes costs everything in the bag. Only the pocket comes home, two slots of it.
 - 2026-12-22: Key parts don't fit into the pocket, or the most valuable find would carry no risk. Nothing goes in within ten seconds of a hit, so nobody saves the best piece in the middle of a losing fight.
@@ -17,3 +17,4 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 - 2026-12-22: A round tells the ledger when it takes nobody any more, and is deleted only when no trip is open to it. The simulation of whole trips showed why: a trip whose opening came late waited for ever for a round that was gone.
 - 2026-12-22: The ledger starts only when its two copies prove everything together. Two bad places in different entries mend each other. Two bad ends are refused, because one of them may have been answered already.
 - 2026-12-22: The tests of the ledger use the crates of trips and rounds. Only so the real parts are tested together. The programs still know nothing of each other.
+- 2026-12-22: Extraction maps are about 2 by 2 km (the person asked for double the size of Tarkov): 24 players and 40 minutes. The numbers are in `content/source/expeditions.json`; the map size is nowhere in the rules.
