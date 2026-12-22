@@ -132,10 +132,10 @@ Rules that keep it whole:
 - **What is safe:** goods in your base outside raid hours. **What is at risk:** what you carry, sacks in raid hours, everything taken into an expedition. The free basic gear is always replaceable.
 - **One source of truth for ownership:** gear and finds move between world, raid and expedition only through the server's ledger, so nothing exists twice.
 
-To settle before building (not broken yet, but could be):
-- Caravan ambush is a second kind of raid. It must obey raid sign-up and hours, or it hurts people who never chose it.
-- Hounds and traps must not beat a raid without a player present, and each needs its counter.
-- A rare event's prize must not decide the race between teams on its own.
+Also decided:
+- A caravan ambush is a raid: it obeys raid sign-up and hours.
+- Hounds and traps only delay. With no defender present they can never win or lose a raid alone.
+- A rare event's prize is strong, but cannot decide the race between teams by itself.
 
 ## Wider world (after everything above)
 In this order. Each is built only when the one before works with two players.
