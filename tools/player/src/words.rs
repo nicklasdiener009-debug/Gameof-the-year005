@@ -71,6 +71,8 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             };
             PlayerCommand::SetFilter { entity: entity()?, port: number(from, "port")?, filter }
         }
+        "Upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "PlacePart" => PlayerCommand::PlacePart { machine: entity()?, item: id!(find_item "item") },
         "ResetPin" => PlayerCommand::ResetPin { entity: entity()? },
         "Take" => PlayerCommand::Take { entity: entity()?, item: id!(find_item "item"), amount: amount()? },
         "Put" => PlayerCommand::Put { entity: entity()?, item: id!(find_item "item"), amount: amount()? },

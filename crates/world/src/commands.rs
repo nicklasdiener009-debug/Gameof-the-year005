@@ -179,11 +179,12 @@ impl World {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::UseHomingStone {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
+            PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
@@ -351,7 +352,8 @@ impl World {
         }
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
-        let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
+        let mut costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
+        costs.extend(going.iter().flat_map(|e| self.factory.built_in(&content, *e)));
         let mut back: Vec<Stack> = going.iter().flat_map(|e| self.factory.contents(&content, *e)).collect();
         back.extend(stacks(&costs));
         let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
@@ -395,6 +397,40 @@ impl World {
     fn set(&mut self, who: Who, entity: EntityId, change: SiteChange) -> Result<(), Refusal> {
         let site = self.own(who, entity, HAND_REACH_MM)?;
         self.factory.check(&self.content, site, &change)?;
+        self.change(site, change);
+        Ok(())
+    }
+
+    /// The team pays now; the key part, if the tier has one, follows with `PlacePart`.
+    fn upgrade(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let change = SiteChange::Upgrade { entity };
+        self.factory.check(&self.content, site, &change)?;
+        let content = Arc::clone(&self.content);
+        let next = self.factory.next_tier(&content, entity).ok_or(Refusal::NotPossibleHere {})?;
+        if !self.progress.team(who.team).is_some_and(|t| t.reached(&content, next.stage)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        let bag = self.bag_with(who, |bag| bag.take(&next.build_cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &next.build_cost);
+        self.change(site, change);
+        Ok(())
+    }
+
+    fn place_part(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        if self.factory.key_part(&self.content, entity) != Some(item) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let change = SiteChange::KeyPart { entity, inside: true };
+        self.factory.check(&self.content, site, &change)?;
+        let part = vec![(item, 1)];
+        let bag = self.bag_with(who, |bag| bag.take(&part))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &part);
         self.change(site, change);
         Ok(())
     }

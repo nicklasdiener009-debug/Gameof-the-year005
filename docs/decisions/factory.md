@@ -21,3 +21,7 @@
 **2026-12-22, a network taken apart lets go only of its own nodes.** Its list can still name the place of a machine that has gone, and a new machine there can hang on another network already. Until now it lost that network and stood still, but only until the next load, so a mirror could differ from the server.
 
 **2026-12-22, a junction has at most eight exits.** What waits at them lies inside the junction and not in lists of its own, because each list elsewhere in memory costs time in every tick. No content has more than three. The full world of 40,040 machines takes 8% more instructions than before pins, speeds and sorters.
+
+**2026-12-22, a better tier is bought first and gets its key part second.** `Upgrade` pays the tier's goods and `PlacePart` puts the part in; between the two the machine works like the tier before. A machine without its part can't get the next tier, so at most one part per machine is missing, and it is always clear which. The parts of the tiers below are built in for good: a thief gets only the last one. Speed and power change with the next tick, and the run that has begun goes on. For a generator the speed is what it makes and the power what it burns, both from the same tick on.
+
+**2026-12-22, removing a machine gives back all its tiers.** The goods of every tier and the key parts that are in come back with the rest, like the building costs do. So moving a machine costs nothing, which the players of such games are used to.

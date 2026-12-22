@@ -85,10 +85,12 @@ enum {
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
-    FF_ASSIGN_CART = 33  /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
+    FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
+    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
 };
 
 /* What an exit of a sorter lets through. */
@@ -399,6 +401,10 @@ typedef struct FfSettings {
     uint32_t fastest; /* the highest speed for FF_SET_SPEED; the lowest is 1. 0: it has only one speed */
     uint32_t watts;   /* what it draws while it works, at this speed */
     uint32_t most_items; /* that an exit can name with FF_LETS_ITEMS. 0: it is no sorter */
+    uint32_t tier;    /* how often it was improved; 0: the plain machine */
+    uint32_t tiers;   /* how often it can be */
+    int32_t key_part; /* the item its tier asks for, or -1 */
+    uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
     const FfExit *exits; /* of a sorter */
     size_t exit_count;
 } FfSettings;

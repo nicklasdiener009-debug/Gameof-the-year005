@@ -19,6 +19,8 @@ struct Seen {
     full_belts: u64,
     states: BTreeSet<String>,
     speeds: BTreeSet<u8>,
+    /// The tier of machines at work, and whether the key part was missing.
+    grades: BTreeSet<(u8, bool)>,
     refused: u64,
     parked: u64,
     old_runs: u64,
@@ -51,6 +53,9 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.speeds.insert(v.speed);
+            if v.progress.is_some() {
+                seen.grades.insert((v.tier, v.part_missing));
+            }
             seen.states.insert(format!("{:?}", v.state));
             seen.blocked += u64::from(v.progress == Some(1000));
         }
@@ -138,6 +143,7 @@ fn equals_the_slow_reference() {
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
     assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
     assert!(seen.speeds.len() > 12, "{:?}", seen.speeds);
+    assert!(seen.grades.len() > 4, "{:?}", seen.grades);
     assert!(seen.refused > 1000 && seen.parked > 100 && seen.old_runs > 5);
 }
 

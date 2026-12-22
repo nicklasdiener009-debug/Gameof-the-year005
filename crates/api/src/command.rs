@@ -77,6 +77,9 @@ wire_enum! {
         /// Puts one more cart on a route, at the nearest of its yards. `Remove` gives back
         /// a cart with everything on it.
         33 AssignCart { route: EntityId, kind: TransportId },
+        /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
+        /// that in.
+        35 Upgrade { entity: EntityId },
     }
 }
 

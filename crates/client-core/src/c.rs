@@ -311,6 +311,10 @@ c_structs! {
         pub fastest: u32,
         pub watts: u32,
         pub most_items: u32,
+        pub tier: u32,
+        pub tiers: u32,
+        pub key_part: i32,
+        pub part_missing: u32,
         pub exits: *const FfExit,
         pub exit_count: usize,
     }
@@ -695,6 +699,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
+        26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         32 => {
@@ -718,6 +723,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
+        35 => PlayerCommand::Upgrade { entity },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
@@ -1226,6 +1232,10 @@ pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *con
                 fastest: view.fastest.unwrap_or(0).into(),
                 watts: view.watts,
                 most_items: view.most_items,
+                tier: view.tier.into(),
+                tiers: view.tiers.into(),
+                key_part: view.key_part.map_or(-1, |i| i.0.into()),
+                part_missing: view.part_missing.into(),
                 exits: exits.as_ptr(),
                 exit_count: exits.len(),
             };

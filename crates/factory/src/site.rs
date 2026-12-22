@@ -3,8 +3,8 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    fastest, Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, What, Works, MOST_EXITS, MOST_SPEED, NONE,
-    PARTS,
+    fastest, Engine, Floor, Grade, Job, Junction, Kind, Node, Part, Run, Store, What, Works, MOST_EXITS, MOST_SPEED,
+    NONE, PARTS,
 };
 use crate::power::{Net, Pin};
 use crate::slab::Slab;
@@ -15,8 +15,8 @@ use ff_content::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Power and speed, both in percent.
-const FULL: u64 = 100 * 100;
+/// Power, speed and tier, all in percent.
+const FULL: u64 = 100 * 100 * 100;
 /// Work of one extracted item: a tick does `FULL` times the items per minute times the
 /// purity in percent.
 const ITEM_WORK: u64 = 1200 * 100 * FULL;
@@ -74,6 +74,7 @@ pub enum Plan {
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
     Speed(u32, Box<Works>),
+    Grade(u32, Grade, Box<What>),
     Pin(u32),
     Online(TeamId, bool),
     /// Node and number of the exit.
@@ -118,6 +119,7 @@ pub fn works(watts: u32) -> Works {
         outputs: vec![],
         work: 0,
         rate: 0,
+        gain: 100,
         watts,
         draw: watts,
         speed: 100,
@@ -142,6 +144,7 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
             fuels.truncate(usize::from(u8::MAX));
             What::Engine(Engine {
                 watts: m.generates_w,
+                burns: 100,
                 free: m.source != Some(Source::Fuel) && m.fuels.is_empty(),
                 fuels: fuels.iter().map(|f| (Part::new(content, f.item, 1), f.ticks.max(1))).collect(),
                 burning: None,
@@ -157,9 +160,14 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
 pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
     match m.kind {
         MachineKind::Extractor | MachineKind::Crafter => What::Works(Works { deposit, ..works(m.power_w) }),
-        MachineKind::Generator => {
-            What::Engine(Engine { watts: 0, free: false, fuels: vec![], burning: None, run: Run::default() })
-        }
+        MachineKind::Generator => What::Engine(Engine {
+            watts: 0,
+            burns: 100,
+            free: false,
+            fuels: vec![],
+            burning: None,
+            run: Run::default(),
+        }),
         MachineKind::Storage => What::Store(Store { slots: m.slots, items: vec![] }),
         MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
     }
@@ -194,6 +202,11 @@ pub fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<
     })
 }
 
+/// The speed of its best tier, in percent of the plain machine.
+fn best_tier(m: &Machine) -> u32 {
+    m.tiers.iter().map(|t| t.speed_pct).fold(100, u32::max)
+}
+
 fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<Works, Refusal> {
     content.item(deposit.item).ok_or(Refusal::NoSuchThing {})?;
     if deposit.purity_pct == 0 || deposit.purity_pct > RICHEST_PCT {
@@ -205,7 +218,8 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     }
     let rate = u64::from(machine.extract_per_min) * u64::from(deposit.purity_pct);
     // As many items per run as needed for a run to last a tick even at the highest speed.
-    let per = (rate * 100 * u64::from(MOST_SPEED)).div_ceil(ITEM_WORK).max(1);
+    let fastest = u64::from(MOST_SPEED) * u64::from(best_tier(machine));
+    let per = (rate * 100 * fastest).div_ceil(ITEM_WORK).max(1);
     Ok(Works {
         deposit: Some(deposit),
         outputs: vec![Part::new(content, deposit.item, per as u32)],
@@ -341,7 +355,8 @@ impl Site {
                         Some(m) if m.kind == MachineKind::Crafter => {
                             let mut new = crafter(content, m, kind, *recipe)?;
                             if let What::Works(old) = &self.nodes[n].what {
-                                new.set_speed(&m.speed_curve, old.speed);
+                                new.speed = old.speed;
+                                new.fit(content, m, self.nodes[n].grade);
                             }
                             Ok(Plan::Recipe(n, Box::new(new)))
                         }
@@ -370,6 +385,24 @@ impl Site {
                 let mut works = works.clone();
                 works.set_speed(content.machine(id).map_or(&[], |m| &m.speed_curve), *speed);
                 Ok(Plan::Speed(n, Box::new(works)))
+            }
+            SiteChange::Upgrade { entity } => {
+                let n = self.node(*entity)?;
+                let (node, m) = (&self.nodes[n], self.machine_at(content, n)?);
+                // One part at a time, or nobody could say which one is missing.
+                if node.grade.is_missing(m) {
+                    return Err(Refusal::NotEnoughItems {});
+                }
+                let next = m.tiers.get(usize::from(node.grade.tier)).ok_or(Refusal::NotPossibleHere {})?;
+                self.graded(content, n, Grade { tier: node.grade.tier + 1, part: next.key_part.is_none() })
+            }
+            SiteChange::KeyPart { entity, inside } => {
+                let n = self.node(*entity)?;
+                let (grade, m) = (self.nodes[n].grade, self.machine_at(content, n)?);
+                if grade.key_part(m).is_none() || grade.part == *inside {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                self.graded(content, n, Grade { part: *inside, ..grade })
             }
             SiteChange::ResetPin { entity } => {
                 let n = self.node(*entity)?;
@@ -439,6 +472,19 @@ impl Site {
         }
     }
 
+    fn machine_at<'a>(&self, content: &'a Content, n: u32) -> Result<&'a Machine, Refusal> {
+        match self.nodes[n].kind {
+            Kind::Machine(id) => content.machine(id).ok_or(Refusal::NoSuchThing {}),
+            Kind::Junction(_) => Err(Refusal::NotPossibleHere {}),
+        }
+    }
+
+    fn graded(&self, content: &Content, n: u32, grade: Grade) -> Result<Plan, Refusal> {
+        let mut node = Node { grade, ..self.nodes[n].clone() };
+        node.fit(content);
+        Ok(Plan::Grade(n, grade, Box::new(node.what)))
+    }
+
     fn has_lines(&self, entity: EntityId) -> bool {
         self.ports.range(PortRef { entity, port: 0 }..=PortRef { entity, port: u8::MAX }).next().is_some()
     }
@@ -494,6 +540,12 @@ impl Site {
             Plan::Speed(n, works) => {
                 self.nodes[n].what = What::Works(*works);
                 self.repace(n);
+                vec![]
+            }
+            Plan::Grade(n, grade, what) => {
+                (self.nodes[n].grade, self.nodes[n].what) = (grade, *what);
+                self.repace(n);
+                self.floor.clock.call(n, next);
                 vec![]
             }
             Plan::Pin(n) => {
@@ -582,6 +634,7 @@ impl Site {
 pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, what: What) -> Node {
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
+        grade: Grade::default(),
         entity,
         kind,
         team,

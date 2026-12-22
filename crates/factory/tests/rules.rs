@@ -746,3 +746,100 @@ fn a_speed_changes_only_the_pace() {
     l.recipe(1, "copper_bar").unwrap();
     assert_eq!(l.f.view(&l.c, EntityId(1)).unwrap().speed, 50);
 }
+
+/// Tiers of a hearth at the horse mill: speed, power and the work begun follow at once.
+#[test]
+fn a_better_tier_is_faster_and_draws_more() {
+    let mut l = Lab::new();
+    let hearth = l.c.find_machine("hearth").unwrap();
+    let recipe = l.c.find_recipe("iron_bar").unwrap();
+    let ticks = {
+        let r = &mut l.c.recipes[usize::from(recipe.0)];
+        (r.ticks, r.power_w) = (1300, Some(10_000));
+        r.ticks
+    };
+    let tiers: Vec<(u32, u32)> =
+        l.c.machine(hearth).unwrap().tiers.iter().map(|t| (t.speed_pct, t.power_pct)).collect();
+    let wheel = l.c.find_machine("water_wheel").unwrap();
+    l.c.machines[usize::from(wheel.0)].generates_w = 1_000_000;
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 0), (2, 2)).unwrap();
+    let ore = l.item("iron_ore");
+    let entity = EntityId(2);
+    let run_time = |l: &mut Lab| {
+        l.change(SiteChange::SetRecipe { entity, recipe: None });
+        l.change(SiteChange::SetRecipe { entity, recipe: Some(recipe) });
+        l.change(SiteChange::Put { entity, item: ore, amount: 20 });
+        let bar = l.item("iron_bar");
+        let made = |l: &Lab| l.f.flows().get(&bar).map_or(0, |f| f.made);
+        let before = made(l);
+        (0..=ticks + 25).find(|_| {
+            l.f.tick(&l.c);
+            made(l) > before
+        })
+    };
+    let near = |time: Option<u32>, pct: u32| time.unwrap().abs_diff(ticks * 100 / pct) <= 21;
+    assert!(near(run_time(&mut l), 100));
+    assert_eq!(l.try_change(SiteChange::KeyPart { entity, inside: true }), Err(Refusal::NotPossibleHere {}));
+    let mut before = (100, 100);
+    for now in tiers {
+        l.change(SiteChange::Upgrade { entity });
+        // Until the part is in, it is like the tier before.
+        assert!(l.f.view(&l.c, entity).unwrap().part_missing);
+        assert!(near(run_time(&mut l), before.0));
+        assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 100 * before.1);
+        assert_eq!(l.try_change(SiteChange::Upgrade { entity }), Err(Refusal::NotEnoughItems {}));
+        let without = l.f.built_in(&l.c, entity);
+        l.change(SiteChange::KeyPart { entity, inside: true });
+        assert_eq!(l.f.built_in(&l.c, entity).len(), without.len() + 1);
+        assert!(near(run_time(&mut l), now.0));
+        assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 100 * now.1);
+        // A thief takes it: one tier back, and nothing stands still.
+        l.change(SiteChange::KeyPart { entity, inside: false });
+        assert!(near(run_time(&mut l), before.0));
+        l.change(SiteChange::KeyPart { entity, inside: true });
+        before = now;
+    }
+    assert_eq!(l.try_change(SiteChange::Upgrade { entity }), Err(Refusal::NotPossibleHere {}));
+    // A chest has no tiers.
+    l.machine(9, "chest");
+    assert_eq!(l.try_change(SiteChange::Upgrade { entity: EntityId(9) }), Err(Refusal::NotPossibleHere {}));
+}
+
+/// A better burner gives more and eats more.
+#[test]
+fn a_better_generator_burns_faster() {
+    let mut l = Lab::new();
+    let mill = l.c.find_machine("horse_mill").unwrap();
+    let hearth = &l.c.machines[usize::from(l.c.find_machine("hearth").unwrap().0)];
+    let tiers = hearth.tiers.clone();
+    l.c.machines[usize::from(mill.0)].tiers = tiers;
+    let burnt = |upgraded: bool| {
+        let mut l = Lab { f: Factory::new(&l.c, 1), c: l.c.clone() };
+        l.machine(1, "horse_mill");
+        l.machine(2, "hearth");
+        l.recipe(2, "iron_bar").unwrap();
+        l.shaft(3, (1, 1), (2, 2)).unwrap();
+        l.c.recipes.iter_mut().for_each(|r| r.power_w = Some(26_000));
+        l.change(SiteChange::SetRecipe { entity: EntityId(2), recipe: None });
+        l.recipe(2, "iron_bar").unwrap();
+        if upgraded {
+            l.change(SiteChange::Upgrade { entity: EntityId(1) });
+            l.change(SiteChange::KeyPart { entity: EntityId(1), inside: true });
+        }
+        let (barley, ore) = (l.item("barley"), l.item("iron_ore"));
+        l.change(SiteChange::Put { entity: EntityId(1), item: barley, amount: 50 });
+        l.change(SiteChange::Put { entity: EntityId(2), item: ore, amount: 50 });
+        (0..100).for_each(|_| l.f.tick(&l.c));
+        let pct = l.f.view(&l.c, EntityId(2)).unwrap().power_pct;
+        // The hearth has work for longer.
+        (0..1100).for_each(|_| l.f.tick(&l.c));
+        (pct, l.f.flows()[&barley].burnt)
+    };
+    let (plain, better) = (burnt(false), burnt(true));
+    assert_eq!((plain.0, better.0), (76, 100));
+    // Barley lasts 120 ticks, and then 120 / 1.4.
+    assert_eq!((plain.1, better.1), (10, 14));
+}

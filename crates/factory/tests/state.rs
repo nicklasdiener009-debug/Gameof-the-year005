@@ -318,9 +318,9 @@ fn golden_site() {
     let id = |n: u16| n.to_bytes();
     let expected = [
         vec![25, 0, 2],
-        // Each chest: entity, "machine", kind, team, items.
-        [vec![1, 0], id(chest.0), vec![0, 1], id(oak.0), vec![3]].concat(),
-        [vec![2, 0], id(chest.0), vec![0, 0]].concat(),
+        // Each chest: entity, "machine", kind, team, tier, key part, items.
+        [vec![1, 0], id(chest.0), vec![0, 0, 0, 1], id(oak.0), vec![3]].concat(),
+        [vec![2, 0], id(chest.0), vec![0, 0, 0, 0]].concat(),
         // One belt with two items: 6 ticks before the end, and as close behind as can be.
         [vec![1, 3], id(belt.0), vec![1, 1, 2, 0, 30, 20, 2], id(oak.0), vec![6], id(oak.0), vec![0]].concat(),
         // No shafts, networks and pins, one item with what became of it: 5 put in.
@@ -341,8 +341,8 @@ fn golden_machine() {
     let expected = [
         // Teams 1 and 5 are in the game.
         vec![9, 2, 1, 5, 1],
-        // Entity, "machine", kind, team, recipe, switched on, speed.
-        [vec![1, 0], id(hearth.0), vec![5, 1], id(recipe.0), vec![1, 60]].concat(),
+        // Entity, "machine", kind, team, second tier, key part in, recipe, switched on, speed.
+        [vec![1, 0], id(hearth.0), vec![5, 2, 1, 1], id(recipe.0), vec![1, 60]].concat(),
         // 7 ore inside, 1 bar ready, 2 planks parked.
         [vec![1], id(ore.0), vec![7, 1], id(bar.0), vec![1, 1], id(plank.0), vec![2]].concat(),
         // A run that took 4 ore and has 100 left to do.
@@ -677,9 +677,10 @@ fn what_no_update_explains_is_refused() {
     let hearth = c.find_machine("hearth").unwrap().0.to_bytes();
     let recipe = c.find_recipe("iron_bar").unwrap().0.to_bytes();
     let item = |name: &str| c.find_item(name).unwrap().0.to_bytes();
-    // A hearth: team, recipe, on, speed, inputs, products, parked, job.
+    // A hearth: team, tier, key part, recipe, on, speed, inputs, products, parked, job.
     let read = |recipe: Vec<u8>, inside: Vec<u8>| {
-        let bytes = [vec![0, 0, 1, 1, 0], hearth.clone(), vec![0], recipe, vec![1, 100], inside, vec![0; 5]].concat();
+        let bytes =
+            [vec![0, 0, 1, 1, 0], hearth.clone(), vec![0; 3], recipe, vec![1, 100], inside, vec![0; 5]].concat();
         Factory::new(&c, 1).read_site(&c, SiteId(0), &mut Reader::new(&bytes))
     };
     let iron = [vec![1], recipe].concat();
@@ -711,7 +712,7 @@ fn belts_carry_only_solid_items() {
     let read = |name: &str| {
         let bytes = [
             vec![100, 0, 2],
-            [vec![1, 0], chest.clone(), vec![0, 0], vec![2, 0], chest.clone(), vec![0, 0]].concat(),
+            [vec![1, 0], chest.clone(), vec![0; 4], vec![2, 0], chest.clone(), vec![0; 4]].concat(),
             [vec![1, 3], belt.clone(), vec![1, 1, 2, 0, 40, 20, 1]].concat(),
             c.find_item(name).unwrap().0.to_bytes(),
             vec![6, 0, 0, 0, 0],

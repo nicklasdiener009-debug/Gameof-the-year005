@@ -2,7 +2,7 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
-use crate::node::{fastest, Job, Kind, Node, Part, What, Works, MOST_SPEED, NONE, PARTS};
+use crate::node::{fastest, Grade, Job, Kind, Node, Part, What, Works, MOST_SPEED, NONE, PARTS};
 use crate::power::Pin;
 use crate::site::{crafter, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site};
 use crate::Flows;
@@ -111,6 +111,9 @@ impl Site {
             Kind::Junction(id) => (true, id).put(out),
         }
         node.team.put(out);
+        if let Kind::Machine(_) = node.kind {
+            (node.grade.tier, node.grade.part).put(out);
+        }
         match &node.what {
             What::Nothing => {}
             What::Works(w) => {
@@ -232,12 +235,16 @@ impl Site {
             let id = MachineId::get(r)?;
             let (m, kind) = (content.machine(id).ok_or(Bad::Value)?, Kind::Machine(id));
             let team = TeamId::get(r)?;
+            let (tier, part) = <(u8, bool)>::get(r)?;
+            // The content may have fewer tiers than before.
+            let most = m.tiers.len().min(usize::from(u8::MAX)) as u8;
+            let grade = if tier > most { Grade { tier: most, part: true } } else { Grade { tier, part } };
             let deposit = if m.kind == MachineKind::Extractor { Some(Deposit::get(r)?) } else { None };
             let what = match machine(content, m, kind, deposit) {
                 Err(Refusal::NotPossibleHere {}) => idle_machine(m, deposit),
                 other => other.map_err(|_| Bad::Value)?,
             };
-            new_node(content, entity, kind, team, what)
+            Node { grade, ..new_node(content, entity, kind, team, what) }
         };
         match &mut node.what {
             What::Nothing => {}
@@ -312,7 +319,7 @@ impl Site {
                     // What burns is no longer inside: if it is no fuel any more, it goes out.
                     if let Some(i) = e.fuels.iter().position(|(p, _)| p.item == item) {
                         e.burning = Some(i as u8);
-                        e.run.start(now, left.min(u64::from(e.fuels[i].1)));
+                        e.run.start(now, left.min(u64::from(e.fuels[i].1) * 100));
                     }
                 }
             }
@@ -338,6 +345,7 @@ impl Site {
                 )?;
             }
         }
+        node.fit(content);
         self.apply(Plan::Node(entity, Box::new(node)));
         Ok(())
     }
