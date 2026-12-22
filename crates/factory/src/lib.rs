@@ -12,8 +12,15 @@
 //! - Inputs count as inside until the products are there; `used` and `made` rise together.
 //!   Fuel is `burnt` when it is lit.
 //! - A machine that needs power starts only on a network. Each network is weighed once a
-//!   second, and at the start of the next tick when a shaft comes or goes. A switch works
-//!   at once.
+//!   second, and at the start of the next tick when a shaft comes or goes. A switch and a
+//!   new speed work at once.
+//! - With too little power all machines of a network slow down evenly. When that lasts, or
+//!   is far too little, its safety pin breaks and it stands still until a player puts the
+//!   pin back. While nobody of the team is online, pins hold. Joined networks share a
+//!   broken pin, and both halves of a cut one keep it.
+//! - A splitter, merger or sorter takes in one item a tick, from its entrances in turn, for
+//!   the exit that has waited longest. Each exit has a place for one item, where it waits for
+//!   room on the belt. It keeps its place there when the belt goes or the filter changes.
 //! - After an update of the content, a machine whose items no longer fit its recipe loses
 //!   the recipe, and everything inside is parked: it waits for a player and hinders nothing.
 //!   A run goes on with what it took. A belt keeps the speed it was built with.
@@ -21,7 +28,7 @@
 //! - Liquids count in litres and never leave a machine by hand. How pipes work is in
 //!   `pipes.rs`. Whoever takes down a machine or changes its recipe loses the liquid in it.
 //!
-//! Not there yet, and refused: gases, pumps, pipes that branch, carts, sorters, mergers with a priority,
+//! Not there yet, and refused: gases, pumps, pipes that branch, carts, mergers with a priority,
 //! machines with a second supply. Power storage does nothing, and shafts have no limit.
 
 mod belt;
@@ -36,7 +43,9 @@ mod state;
 
 pub use look::{Goods, MachineLook, Seen, State, Store, NO_PORT};
 
-use ff_api::{EntityId, PortRef, Refusal, SiteChange, SiteId, Stack};
+pub use site::takes;
+
+use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
 use ff_content::{Content, ItemId, RecipeId};
 use site::{Built, Site};
@@ -68,6 +77,16 @@ pub struct View {
     pub progress: Option<u16>,
     /// 0 to 100; 100 for things that need no power.
     pub power_pct: u8,
+    /// Set by a player, in percent; 100 for things that have only one speed.
+    pub speed: u8,
+    /// The highest speed that can be set; `None` for things that have only one.
+    pub fastest: Option<u8>,
+    /// What it draws while it works, at this speed.
+    pub watts: u32,
+    /// Of a sorter: each exit, as a port, and what it lets through.
+    pub filters: Vec<(u8, Filter)>,
+    /// How many items one of them can name; 0 when it is no sorter.
+    pub most_items: u32,
 }
 
 /// A belt with everything on it, to draw it.
@@ -80,11 +99,14 @@ pub struct BeltView {
     pub items: Vec<(ItemId, u32, u32)>,
 }
 
-/// What went through all pipes that hang together in the last second, to draw it. Unknown
-/// (`None`) right after loading or building.
+/// What a pipe and all that hangs together with it does, to draw it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PipeView {
-    pub item: ItemId,
+    /// The same for all pipes that hang together: the first machine or tank on them.
+    pub network: EntityId,
+    /// What ran through in the last second, or else what waits in the tanks.
+    pub liquid: Option<ItemId>,
+    /// Through all of them in the last second. 0 right after loading or building.
     pub litres: u32,
 }
 
@@ -196,8 +218,7 @@ impl Factory {
     pub fn pipe_view(&self, entity: EntityId) -> Option<PipeView> {
         let site = self.site_of(entity)?;
         let Built::Pipe { from, .. } = site.built.get(&entity)? else { return None };
-        let (item, litres) = site.main_of(*from)?.moved?;
-        Some(PipeView { item, litres })
+        Some(site.pipe_view(*from))
     }
 
     /// Is something connected to this port?

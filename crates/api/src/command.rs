@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, PlayerId, PortRef, RouteStop, TeamId};
+use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 
@@ -37,6 +37,12 @@ wire_enum! {
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
         /// Empties the queue of `CraftByHand`. What has been begun is still finished.
         15 StopCrafting {},
+        /// How fast a machine works, in percent. Faster takes more power than it gives.
+        16 SetSpeed { entity: EntityId, speed: u8 },
+        /// Puts the broken safety pin of a shaft network back, at a generator or gearbox.
+        17 ResetPin { entity: EntityId },
+        /// What the exit `port` of a sorter lets through.
+        18 SetFilter { entity: EntityId, port: u8, filter: Filter },
         /// Raiders whose team has a homing stone standing at home: back there, without loot.
         /// The server finishes it; moving or a hit stops it. Once in a raid.
         19 UseHomingStone {},
@@ -106,6 +112,8 @@ wire_enum! {
         12 NoRaid { team: TeamId, hour: u32 },
         /// Called off: a server was down. Then it was as if there had been no raid.
         13 RaidCloses { raid: u64, called_off: bool },
+        /// This hour has begun and no lobby finds opponents: the world matches its own teams.
+        14 MatchHere { hour: u32 },
     }
 }
 

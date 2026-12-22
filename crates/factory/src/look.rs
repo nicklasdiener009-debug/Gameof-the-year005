@@ -1,9 +1,9 @@
 //! What there is to see of a site: what each machine does, and the goods on the belts.
 
 use crate::belt::Belt;
-use crate::node::{Job, Kind, Node, Part, What, Works, NONE};
+use crate::node::{fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
 use crate::site::{held, ports_of, to_stacks, Built, Site};
-use crate::View;
+use crate::{PipeView, View};
 use ff_api::EntityId;
 use ff_content::{Content, Flow, ItemId, PortKind, RecipeId};
 
@@ -20,9 +20,18 @@ pub enum State {
     Runs,
     WaitsForInput,
     OutputFull,
+    /// No shaft leads to it, or no generator there has anything to run on.
     NoPower,
     SwitchedOff,
     NoRecipe,
+    /// Works, but its network has too little power: `power_pct` of what it needs. If that
+    /// lasts, the pin breaks.
+    Slowed,
+    /// The network was overloaded. It stands still until somebody puts its safety pin back
+    /// at a generator or gearbox.
+    PinBroken,
+    /// Something has arrived at a sorter that none of its exits is for.
+    NoExit,
 }
 
 #[derive(Clone, Copy)]
@@ -33,6 +42,8 @@ pub struct MachineLook<'a> {
     pub progress: Option<u16>,
     /// 0 to 100; 100 for things that need no power.
     pub power_pct: u8,
+    /// Set by a player, in percent; 100 for things that have only one speed.
+    pub speed: u8,
     node: &'a Node,
     content: &'a Content,
 }
@@ -62,6 +73,7 @@ pub struct Goods<'a> {
 pub enum Seen<'a> {
     Machine(MachineLook<'a>),
     Belt(Goods<'a>),
+    Pipe(PipeView),
 }
 
 impl Goods<'_> {
@@ -78,20 +90,47 @@ fn share(left: u64, all: u64) -> Option<u16> {
     Some((all.saturating_sub(left) * 1000 / all.max(1)) as u16)
 }
 
-fn state_of(w: &Works, node: &Node, power_pct: u8) -> State {
+/// What a machine draws unless its recipe says something else.
+fn watts(content: &Content, kind: Kind) -> u32 {
+    match kind {
+        Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
+        Kind::Junction(_) => 0,
+    }
+}
+
+fn state_of(w: &Works, node: &Node, power_pct: u8, broken: bool) -> State {
     match w.job {
         _ if !node.on => State::SwitchedOff,
         _ if w.work == 0 => State::NoRecipe,
         Job::Blocked if !w.has_room() => State::OutputFull,
+        _ if broken && w.watts > 0 => State::PinBroken,
         _ if power_pct == 0 => State::NoPower,
         // Also what starts with the next tick, or nothing would ever run without a pause.
-        _ if w.job != Job::Idle || w.supplied() => State::Runs,
+        _ if w.job != Job::Idle || w.supplied() => match power_pct {
+            100 => State::Runs,
+            _ => State::Slowed,
+        },
         _ => State::WaitsForInput,
     }
 }
 
+/// How many items can be named for one exit of a sorter.
+pub fn rules(content: &Content, kind: Kind) -> u32 {
+    match kind {
+        Kind::Junction(id) => content.transport(id).map_or(0, |t| t.rules_per_exit),
+        Kind::Machine(_) => 0,
+    }
+}
+
+/// The ports at which belts lead away.
+fn exits_of(content: &Content, kind: Kind) -> impl Iterator<Item = u8> + '_ {
+    let ports = (0u8..).zip(ports_of(content, kind));
+    ports.filter(|(_, p)| p.kind == PortKind::Belt && p.flow == Flow::Out).map(|(i, _)| i)
+}
+
 impl MachineLook<'_> {
-    /// Ingredients, fuels and products, and of a chest what leaves next at each exit.
+    /// Ingredients, fuels and products, of a chest what leaves next at each exit, and of a
+    /// splitter, merger or sorter what waits there.
     pub fn stores(&self, mut each: impl FnMut(Store)) {
         let Node { kind, what, .. } = self.node;
         let mut find = |flow: Flow, parts: &mut dyn Iterator<Item = &Part>| {
@@ -110,19 +149,22 @@ impl MachineLook<'_> {
                 find(Flow::In, &mut w.inputs.iter());
                 find(Flow::Out, &mut w.outputs.iter());
             }
-            What::Engine(e) => find(Flow::In, &mut e.fuels.iter().map(|(p, _)| p)),
+            What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
                 let Some(&(item, amount)) = s.items.first() else { return };
-                for (port, p) in (0..).zip(ports_of(self.content, *kind)) {
-                    if p.kind == PortKind::Belt && p.flow == Flow::Out {
-                        each(Store { port, item, amount, most: 0 });
+                exits_of(self.content, *kind).for_each(|port| each(Store { port, item, amount, most: 0 }));
+            }
+            What::Junction(j) => {
+                for (exit, item) in exits_of(self.content, *kind).zip(&j.held) {
+                    if let Some(item) = *item {
+                        each(Store { port: exit, item, amount: 1, most: 1 });
                     }
                 }
             }
             What::Tank(t) if t.have > 0 => {
                 each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
             }
-            What::Nothing | What::Tank(_) | What::Junction(_) => {}
+            What::Nothing | What::Tank(_) => {}
         }
     }
 }
@@ -135,12 +177,10 @@ impl Site {
             NONE => 0,
             k => self.nets[k].pct,
         };
-        let watts = match node.kind {
-            Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
-            Kind::Junction(_) => 0,
-        };
-        let power_pct = power(watts);
-        let look = MachineLook { recipe: None, state: State::Rests, progress: None, power_pct, node, content };
+        let power_pct = power(watts(content, node.kind));
+        let broken = self.pin(node).broken;
+        let state = if broken { State::PinBroken } else { State::Rests };
+        let look = MachineLook { recipe: None, state, progress: None, power_pct, speed: 100, node, content };
         match &node.what {
             What::Works(w) => {
                 let power_pct = power(w.watts);
@@ -149,17 +189,25 @@ impl Site {
                     Job::Working => share(w.run.left(now), w.work),
                     Job::Blocked => Some(1000),
                 };
-                MachineLook { recipe: w.recipe, state: state_of(w, node, power_pct), progress, power_pct, ..look }
+                let state = state_of(w, node, power_pct, broken);
+                MachineLook { recipe: w.recipe, state, progress, power_pct, speed: w.speed, ..look }
             }
             What::Engine(e) => {
                 let state = match (node.on, e.fuelled()) {
                     (false, _) => State::SwitchedOff,
+                    _ if broken => State::PinBroken,
                     (_, false) => State::WaitsForInput,
                     _ if e.free || e.run.pace > 0 => State::Runs,
                     _ => State::Rests,
                 };
                 let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1));
                 MachineLook { state, progress: all.and_then(|all| share(e.run.left(now), all)), ..look }
+            }
+            What::Junction(j) if !j.filters.is_empty() => {
+                let belts = node.ins.iter().filter(|b| **b != NONE).map(|b| &self.floor.belts[*b]);
+                let mut arrived = belts.filter(|b| b.ready() <= now).filter_map(Belt::first);
+                let stuck = arrived.any(|item| j.is_lost(item, &node.outs));
+                MachineLook { state: if stuck { State::NoExit } else { State::Rests }, ..look }
             }
             What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
         }
@@ -188,14 +236,36 @@ impl Site {
                     let belt = &self.floor.belts[*at];
                     each(i, Seen::Belt(Goods { travel: belt.travel, belt, now: self.floor.clock.now }));
                 }
-                Built::Shaft { .. } | Built::Pipe { .. } => {}
+                Built::Pipe { from, .. } => each(i, Seen::Pipe(self.pipe_view(*from))),
+                Built::Shaft { .. } => {}
             }
         }
     }
 
     pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         let node = &self.nodes[self.node(entity).ok()?];
-        let MachineLook { recipe, state, progress, power_pct, .. } = self.look_at(content, node);
-        Some(View { recipe, on: node.on, state, inside: to_stacks(held(node, false)), progress, power_pct })
+        let MachineLook { recipe, state, progress, power_pct, speed, .. } = self.look_at(content, node);
+        let watts = match &node.what {
+            What::Works(w) => w.draw,
+            _ => watts(content, node.kind),
+        };
+        let fastest = fastest(content, node.kind, PARTS);
+        let filters = match &node.what {
+            What::Junction(j) => exits_of(content, node.kind).zip(j.filters.iter().cloned()).collect(),
+            _ => vec![],
+        };
+        Some(View {
+            recipe,
+            on: node.on,
+            state,
+            inside: to_stacks(held(node, false)),
+            progress,
+            power_pct,
+            speed,
+            fastest,
+            watts,
+            most_items: rules(content, node.kind),
+            filters,
+        })
     }
 }

@@ -5,8 +5,8 @@
 //! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
-use ff_client_core::{Client, Shape, State};
-use ff_content::{Content, ItemId, MachineKind};
+use ff_client_core::{Client, MachineState, Shape, State};
+use ff_content::{Content, ItemId, Machine, MachineKind};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
@@ -224,7 +224,9 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         Some(1000) => ("blocked", recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i)),
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
-        None if kind.kind == MachineKind::Generator => ("waiting", kind.fuels.first().map(|f| f.item)),
+        // A wheel turns without any run, and an engine rests while nobody draws its force.
+        None if kind.kind == MachineKind::Generator && view.state != MachineState::WaitsForInput => ("working", None),
+        None if kind.kind == MachineKind::Generator => ("waiting", lacks(kind, inside)),
         None => ("waiting", missing()),
     };
     // One entry for each slot, as the bag has them.
@@ -249,6 +251,15 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         holds,
         ..Standing::default()
     })
+}
+
+/// What an engine that stands waits for: a fuel, or else what it uses besides.
+fn lacks(engine: &Machine, inside: impl Fn(ItemId) -> u32) -> Option<ItemId> {
+    if engine.fuels.iter().any(|f| inside(f.item) > 0) {
+        engine.needs.first().map(|n| n.0)
+    } else {
+        engine.fuels.first().map(|f| f.item)
+    }
 }
 
 fn entity(from: &Value) -> Option<EntityId> {

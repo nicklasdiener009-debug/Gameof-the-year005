@@ -53,5 +53,9 @@ wire_enum! {
         /// A new route for horse carts, or new stops for an old one.
         42 RouteSet { route: EntityId, by: PlayerId },
         43 RouteGone { route: EntityId, by: PlayerId },
+        /// A broken wall stands again: the raid is over and nobody is in the way.
+        44 WallStands { structure: EntityId },
+        /// Taken from the raided team's stores. `room` is what the sack still holds, in value.
+        45 InSack { item: ItemId, amount: u32, room: u64 },
     }
 }
