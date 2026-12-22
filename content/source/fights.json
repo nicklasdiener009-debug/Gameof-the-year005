@@ -68,6 +68,7 @@
   {"id": "fight_strike_recover_stab", "value": 33, "unit": "steps", "min": 16, "max": 66},
   {"id": "fight_guard_width", "value": 38, "unit": "degrees", "min": 21, "max": 100, "note": "To each side of where the guard is held."},
   {"id": "fight_guard_width_stab", "value": 36, "unit": "degrees", "min": 20, "max": 80},
+  {"id": "fight_guard_front", "value": 75, "unit": "degrees", "min": 50, "max": 120, "note": "How far to each side of the body a striker may stand for the guard to help. Matters with several attackers."},
   {"id": "fight_guard_up", "value": 3, "unit": "steps", "min": 0, "max": 6},
   {"id": "fight_guard_beat", "value": 6, "unit": "steps", "min": 3, "max": 12, "note": "Strike pressed at most this long before the blow lands beats the blade away: a parry."},
   {"id": "fight_guard_beat_miss", "value": 15, "unit": "steps", "min": 6, "max": 30, "note": "How long the guard is out of place after pressing too early."},
