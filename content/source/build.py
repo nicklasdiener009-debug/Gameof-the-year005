@@ -353,6 +353,6 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     rarities.append({"id":i,"name":nm,"order":n,"color":col})
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
-for one in ("animals","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
+for one in ("animals","expeditions","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

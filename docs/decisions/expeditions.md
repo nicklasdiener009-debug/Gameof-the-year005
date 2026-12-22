@@ -1,0 +1,13 @@
+# Decisions: rounds on an extraction map
+
+All numbers are starting values in `content/source/expeditions.json`. Nobody has played them.
+
+- 2026-12-22: A round lasts 25 minutes, up to 12 players take part, and nobody comes in later than a minute after the start. So nobody walks in fresh behind those who have fought already.
+- 2026-12-22: A smaller group may go into a round for bigger ones, at its own risk. Sizes never mix the other way.
+- 2026-12-22: Dying, being left inside at the end, or being gone for two minutes costs everything in the bag. Only the pocket comes home, two slots of it.
+- 2026-12-22: Key parts don't fit into the pocket, or the most valuable find would carry no risk. Nothing goes in within ten seconds of a hit, so nobody saves the best piece in the middle of a losing fight.
+- 2026-12-22: The exits open after three minutes and want ten seconds of standing still. A hit begins that anew. Whoever isn't out when the time is over is lost, also in the ninth second.
+- 2026-12-22: Nobody comes into the same round twice, dead or alive, and at most 12 take part in all. Each player has their own trip, so one death costs no friend's bag.
+- 2026-12-22: When somebody drops things, what they found goes first. So what they brought stays with their trip, and the ledger is asked less often.
+- 2026-12-22: What a dead player leaves can be picked up once the ledger has closed their trip, normally within a moment. Otherwise it could come home twice when the host is lost in that moment.
+- 2026-12-22: The world asks the ledger one hand-over at a time, in the order of their numbers. The ledger ignores a number that was overtaken, so two at once could wait for ever. Each player waits for one answer at most, so nobody fills the queue of the others.
