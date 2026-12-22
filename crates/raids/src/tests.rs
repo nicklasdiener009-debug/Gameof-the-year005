@@ -120,6 +120,13 @@ fn back() -> Outcome {
 }
 
 #[test]
+fn the_games_own_numbers_are_there() {
+    let c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
+    let r = Rules::read(&c).unwrap();
+    assert!(r.sack_value[2] > 0 && r.pull > 0);
+}
+
+#[test]
 fn every_number_is_needed() {
     for name in content().balance.keys().filter(|n| n.starts_with("raid_")) {
         let mut c = content().clone();
