@@ -1,6 +1,6 @@
 # Sound plan
 
-Status: proposal, 2026-12-21. Nothing has been recorded or listened to yet.
+Status: proposal, 2026-12-21. Built as `crates/sound` on 2026-12-22, see its README; checks 1 and 2 below pass there. Check 3 is open: nobody has listened to it yet.
 
 ## In one line
 Your factory is the music, and the moment something is wrong you hear the hole in it.

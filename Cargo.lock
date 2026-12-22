@@ -399,6 +399,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-client-lib"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-client-core",
+ "ff-content",
+ "ff-drawing",
+ "ff-menus",
+ "ff-screens",
+ "ff-sound",
+ "serde_json",
+]
+
+[[package]]
 name = "ff-combat"
 version = "0.1.0"
 dependencies = [
@@ -550,6 +565,13 @@ dependencies = [
  "ff-save",
  "ff-terrain",
  "ff-world",
+]
+
+[[package]]
+name = "ff-sound"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
