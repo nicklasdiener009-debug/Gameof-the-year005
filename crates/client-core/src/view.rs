@@ -1,5 +1,6 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
+use crate::fights::{Health, Sword};
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
@@ -12,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, TransportId, Unlock, UnlockId};
 use ff_hands::What;
-use ff_protocol::{CartTrip, JoinCode, Moving, TeamNews};
+use ff_protocol::{CartTrip, JoinCode, Moving, Swing, TeamNews};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -148,6 +149,12 @@ pub struct View {
     pub player: Option<PlayerId>,
     pub team: TeamId,
     pub walker: Walker,
+    /// What the player wants to do with a sword in the hand: the last `Fight`, unless a `Move` came after it.
+    pub swing: Option<Swing>,
+    /// A step has gone by with it.
+    pub swing_used: bool,
+    pub swords: Vec<Sword>,
+    pub health: Health,
     pub others: Vec<Other>,
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
@@ -180,6 +187,10 @@ impl View {
             player: None,
             team: TeamId(0),
             walker: Walker::default(),
+            swing: None,
+            swing_used: true,
+            swords: vec![],
+            health: Health::default(),
             others: vec![],
             carts: vec![],
             routes: BTreeMap::new(),
@@ -653,6 +664,8 @@ impl View {
                 }
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
+            PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
             // Raids are not part of the world yet.
             PlayerCommand::SignUp { .. }
@@ -665,11 +678,7 @@ impl View {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {}
-            // Swords come with a step of their own.
-            | PlayerCommand::Draw {}
-            | PlayerCommand::Sheathe {}
-            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }

@@ -6,6 +6,7 @@ mod common;
 
 mod course;
 mod doorways;
+mod fencing;
 mod in_order;
 mod picture;
 mod riding;

@@ -4,7 +4,7 @@ use crate::kinds::split;
 use crate::{ServerMessage, LARGEST_LOSSY};
 use ff_api::{Axis, PlayerCommand, PlayerId, TeamId};
 use ff_base::{wire_struct, Pos};
-use ff_combat::Fighter;
+use ff_combat::{Field, Fighter, FREE, OPEN, RECOVER, SWING, WIND};
 
 /// The parts of a body that can be hurt.
 pub const PARTS: usize = ff_combat::PARTS_OF_BODY.len();
@@ -101,7 +101,8 @@ ff_base::wire_enum! {
         0 Nothing {},
         /// Draws back for a strike that comes after `steps` in all.
         1 WindsUp { stab: bool, steps: u8 },
-        2 Strikes { stab: bool },
+        /// `spent`: this strike has met something and does no more harm.
+        2 Strikes { stab: bool, spent: bool },
         /// Takes the blade back.
         3 Recovers {},
         /// Beaten back or exhausted.
@@ -113,8 +114,91 @@ ff_base::wire_enum! {
     }
 }
 
+/// In a fight: hundredths of a millimetre in one, and thousandths of a degree in what a `Blade` counts angles in.
+const MM: i64 = 100;
+const ANGLE: i64 = 10;
+
+impl Blade {
+    /// What can be seen of a fighter. A fight counts x and angles to the left, the world to the right.
+    pub fn of(player: PlayerId, field: &Field, f: &Fighter) -> Self {
+        let short = |n: i64| n.clamp(i16::MIN.into(), i16::MAX.into()) as i16;
+        let long = |n: i64| n.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+        let (mut pos, turn) = field.stands(f);
+        // on a stair the body is still on its way
+        pos.y = pos.y.saturating_sub(long(f.sunk / MM));
+        let doing = match f.phase {
+            _ if !f.alive => Doing::Lies {},
+            WIND => Doing::WindsUp { stab: f.stab, steps: (-f.spent).clamp(0, 255) as u8 },
+            SWING => Doing::Strikes { stab: f.stab, spent: f.spent != 0 },
+            RECOVER => Doing::Recovers {},
+            OPEN => Doing::Reels {},
+            _ if f.dodge > 0 => Doing::StepsAside {},
+            _ if f.braced => Doing::Guards {},
+            _ => Doing::Nothing {},
+        };
+        let guards = doing == Doing::Guards {};
+        Self {
+            player,
+            team: TeamId(f.team as u16),
+            pos,
+            turn,
+            going: (short(-(f.vx + f.kx) / MM), short((f.vz + f.kz) / MM)),
+            yaw: short(-f.yaw / ANGLE),
+            pitch: short(f.pitch / ANGLE),
+            yaw_speed: long(-f.wy / ANGLE),
+            pitch_speed: long(f.wp / ANGLE),
+            reach: short(f.reach / MM),
+            lift: short(f.lift / MM),
+            doing,
+            since: if guards { f.guard } else { f.t }.clamp(0, u16::MAX.into()) as u16,
+            side: short(-if guards { f.guard_side } else { f.side } / 1000),
+        }
+    }
+
+    /// The other way round, as far as others can touch or be touched by it. `whole` is a fighter as they begin.
+    pub fn fighter(&self, field: &Field, whole: Fighter) -> Fighter {
+        let mut f = whole;
+        // too far away from the middle to matter otherwise
+        f.alive = field.put(&mut f, self.pos, self.turn) && self.doing != Doing::Lies {};
+        f.team = self.team.0.into();
+        (f.vx, f.vz) = (-i64::from(self.going.0) * MM, i64::from(self.going.1) * MM);
+        // the server may lie, and no fight has other angles and speeds than these
+        let angle = |n: i16| (i64::from(n) * ANGLE).clamp(-180_000, 180_000);
+        let speed = |n: i32| (i64::from(n) * ANGLE).clamp(-10_000_000, 10_000_000);
+        (f.yaw, f.pitch) = (-angle(self.yaw), angle(self.pitch));
+        (f.wy, f.wp) = (-speed(self.yaw_speed), speed(self.pitch_speed));
+        (f.aim_y, f.aim_p) = (f.yaw, f.pitch);
+        let short = |n: i16| (i64::from(n) * MM).clamp(-100_000, 100_000);
+        (f.reach, f.lift) = (short(self.reach), short(self.lift));
+        (f.t, f.side) = (self.since.into(), -i64::from(self.side).clamp(-180, 180) * 1000);
+        f.spent = 0;
+        f.phase = match self.doing {
+            Doing::WindsUp { stab, steps } => {
+                (f.stab, f.spent) = (stab, -i64::from(steps));
+                WIND
+            }
+            Doing::Strikes { stab, spent } => {
+                (f.stab, f.spent) = (stab, spent.into());
+                SWING
+            }
+            Doing::Recovers {} => RECOVER,
+            Doing::Reels {} => OPEN,
+            Doing::Guards {} => {
+                (f.braced, f.guard, f.guard_side) = (true, f.t, f.side);
+                FREE
+            }
+            Doing::StepsAside {} => {
+                f.dodge = 1;
+                FREE
+            }
+            Doing::Nothing {} | Doing::Lies {} => FREE,
+        };
+        f
+    }
+}
+
 impl ServerMessage {
-    /// As many messages as the blades need, the own fighter only in the first. None if there is nothing to tell.
+    /// As many messages as the blades need, always at least one, the own fighter in the first.
     pub fn fighters(
         step: u64,
         your_move: u32,
@@ -122,10 +206,11 @@ impl ServerMessage {
         list: Vec<Blade>,
     ) -> impl Iterator<Item = Self> {
         let mut pieces = split(list, MOST_BLADES, LARGEST_LOSSY - OWN_BYTES);
-        if pieces.is_empty() && you.is_some() {
+        if pieces.is_empty() {
             pieces.push(Vec::new());
         }
-        pieces.into_iter().map(move |list| Self::Fighters { step, your_move, you: you.take(), list })
+        let all = (0..).zip(pieces);
+        all.map(move |(part, list)| Self::Fighters { step, your_move, part, you: you.take(), list })
     }
 }
 

@@ -8,13 +8,14 @@
 
 **Through the server:** `Swings` and `Fighters` (`crates/protocol/src/fight.rs`), `Health`. `MoveInbox` holds steps on foot and with the sword under one count. `crates/server/src/fights.rs` says what a player is told; tests with two real connections in `crates/server/tests/waits/swords.rs`.
 
+**In the client:** `crates/client-core/src/fights.rs`. The own fighter goes each step at once with `Field::foresee`; the server's word replaces it when they differ by more than nobody can see, and the steps since then are gone through again. Others are drawn a moment ago, with their blades going on at the speed they had. Engines read `FfFrame.fights` and send `FF_DRAW`, `FF_SHEATHE`, `FF_FIGHT`. Tests over bad lines with two real clients: `crates/server/tests/waits/fencing.rs`.
+
 **In Unreal** (`unreal/Source/FFCombat`): `python3 unreal/make.py duel --out=FOLDER` shows the recorded duel `unreal/Data/duel.txt` with two fighters in armour. The models are in the pack `fighters` (`FF_FIGHTERS`). `Make/fighter_files.py` prepares them, `Make/fighters.py` brings them into Unreal, `Make/test_fighters.py` tests bodies and cloth without Unreal. It compiles; nobody has seen it run in Unreal yet.
 
 **Next:**
 1. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
-2. `ff-client-core` may use `ff-combat` to show the own fighter at once. That needs a line in `tools/ci/dependencies.toml` from its owner.
-3. Live fighters in `FFCombat` instead of the recording, once the client core hands on the state of a duel.
-4. Axe, fists, colours and armour from the rules area.
+2. Live fighters in `FFCombat` instead of the recording, from `FfFrame.fights`.
+3. Axe, fists, colours and armour from the rules area.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 

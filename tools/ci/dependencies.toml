@@ -33,7 +33,7 @@ hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
 client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api"]
 # The client core walks, collides and checks a place to build with the server's own code.
-client-core = ["base", "content", "api", "factory", "players", "building", "animals", "terrain", "protocol", "net", "hands", "screens"]
+client-core = ["base", "content", "api", "factory", "players", "building", "animals", "combat", "terrain", "protocol", "net", "hands", "screens"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
 [outside]

@@ -76,7 +76,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | SiteLeft | reliable | this site is no longer sent: out of sight, or no longer the team's |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
 | server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, action |
-| server | Fighters | lossy | every tick while there is a drawn sword in sight: the own fighter with everything the fight knows of it, and of the others what can be seen: place, blade and its speed, what they do and since when. Never how tired or hurt they are |
+| server | Fighters | lossy | every tick while there is a drawn sword in sight and a second longer: the own fighter with everything the fight knows of it, and of the others what can be seen: place, blade and its speed, what they do and since when. Never how tired or hurt they are |
 | server | Health | reliable | own life and parts of the body in hundredths, and when somebody who fell gets up; only when it changes |
 | server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |

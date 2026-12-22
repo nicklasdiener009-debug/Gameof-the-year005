@@ -214,9 +214,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
         ),
         (
-            Fighters { step: 300, your_move: 9, you: None, list: vec![blade()] },
+            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
             Lossy,
-            vec![30, 172, 2, 9, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1],
+            vec![30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1],
         ),
         (
             Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
@@ -724,7 +724,7 @@ fn a_crowd_with_swords_is_split() {
         back.extend(list);
     }
     assert_eq!((back, own), (list, 1));
-    assert_eq!(ServerMessage::fighters(1, 1, None, vec![]).count(), 0);
+    assert_eq!(ServerMessage::fighters(1, 1, None, vec![]).count(), 1);
     assert_eq!(ServerMessage::fighters(1, 1, you, vec![]).count(), 1);
 }
 
@@ -765,4 +765,28 @@ fn a_join_code_can_be_read_out() {
         assert_eq!(JoinCode::typed(&format!(" {} - {b}\n", a.to_lowercase())), code);
     }
     assert_eq!(letters.iter().collect::<String>(), "ABCDEFGHJKMNPRSTWXYZ");
+}
+
+/// What is seen of a fighter is enough to put one there who looks the same.
+#[test]
+fn a_blade_makes_the_fighter_it_was_made_of() {
+    let whole = ff_combat::Fighter { alive: true, ..<_>::default() };
+    let field = ff_combat::Field { middle: Pos::new(5000, 100, -7000) };
+    let all = [
+        Doing::Nothing {},
+        Doing::WindsUp { stab: true, steps: 30 },
+        Doing::Strikes { stab: false, spent: true },
+        Doing::Strikes { stab: true, spent: false },
+        Doing::Recovers {},
+        Doing::Reels {},
+        Doing::Guards {},
+        Doing::StepsAside {},
+        Doing::Lies {},
+    ];
+    for doing in all {
+        let one = Blade { doing, ..blade() };
+        assert_eq!(Blade::of(one.player, &field, &one.fighter(&field, whole)), one);
+    }
+    // from very far away it takes no part
+    assert!(!blade().fighter(&ff_combat::Field { middle: Pos::new(300_000, 0, 0) }, whole).alive);
 }

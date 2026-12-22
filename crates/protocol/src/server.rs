@@ -69,9 +69,10 @@ messages! {
         23 Routes { list: Vec<RouteSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// Those in sight who have a sword in the hand, at the end of a step, and `you` if there is
         /// a fight around you, with a sword or without. More than fit are spread over several
-        /// messages. Whoever isn't named any more has put the sword away. `your_move` is the last
-        /// number of this client's `Moves` and `Swings` that is inside `you`.
-        30 Fighters { step: u64, your_move: u32, you: Option<OwnFighter>, list: Vec<Blade> } Lossy LARGEST_LOSSY;
+        /// messages, and `you` is in the one with `part` 0. When the last fight is over, that is said
+        /// for another second. `your_move` is the last number of this client's `Moves` and
+        /// `Swings` that is inside `you`.
+        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Vec<Blade> } Lossy LARGEST_LOSSY;
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;

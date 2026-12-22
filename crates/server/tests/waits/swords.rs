@@ -24,7 +24,7 @@ impl Sword {
     /// The newest thing that was said about swords here.
     fn told(&self) -> Option<(u64, u32, Option<OwnFighter>, Vec<Blade>)> {
         self.raw.heard.iter().rev().find_map(|m| match m {
-            ServerMessage::Fighters { step, your_move, you, list } => Some((*step, *your_move, *you, list.clone())),
+            ServerMessage::Fighters { step, your_move, you, list, .. } => Some((*step, *your_move, *you, list.clone())),
             _ => None,
         })
     }

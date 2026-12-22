@@ -157,6 +157,8 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// See `fights::fighters`.
+    fights_over: u32,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
 }
@@ -213,6 +215,7 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
+            fights_over: 0,
             health: None,
         }
     }
@@ -314,7 +317,10 @@ impl Guest {
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
         out.extend(self.bodies(game, me));
-        out.extend(fights::fighters(world, self.player, self.moves.done(), |team, pos| self.sees(me, team, pos, 0)));
+        let mut still = self.fights_over;
+        let sees = |team, pos| self.sees(me, team, pos, 0);
+        out.extend(fights::fighters(world, self.player, self.moves.done(), &mut still, sees));
+        self.fights_over = still;
         let health = fights::health(world, self.player);
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));

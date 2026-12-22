@@ -1,0 +1,148 @@
+//! Fights, as C sees them.
+
+use crate::c::{metres, FfPoint};
+use crate::layout::c_structs;
+use crate::{Client, Doing};
+use ff_api::Event;
+use ff_protocol::PARTS;
+use std::ptr::null;
+
+c_structs! {
+    LAYOUT
+
+    #[derive(Clone, Copy)]
+    pub struct FfSword {
+        pub player: u32,
+        pub team: u32,
+        pub feet: FfPoint,
+        pub turn: f32,
+        pub yaw: f32,
+        pub pitch: f32,
+        pub reach: f32,
+        pub lift: f32,
+        pub doing: u32,
+        pub stab: u32,
+        pub spent: u32,
+        pub since: f32,
+        pub length: f32,
+        pub side: f32,
+        pub own: u32,
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct FfBlow {
+        pub what: u32,
+        pub by: u32,
+        pub who: u32,
+        pub part: i32,
+        pub damage: f32,
+        pub reserved: u32,
+        pub at: FfPoint,
+    }
+
+    pub struct FfFights {
+        pub size: u32,
+        pub armed: u32,
+        pub swords: *const FfSword,
+        pub sword_count: usize,
+        pub blows: *const FfBlow,
+        pub blow_count: usize,
+        pub life: u32,
+        pub parts: [u32; 7],
+        pub lies: u32,
+        pub gets_up_in: f32,
+    }
+}
+
+const _: () = assert!(PARTS == 7);
+
+/// What the frame says about fights.
+pub struct Swords {
+    swords: Vec<FfSword>,
+    blows: Vec<FfBlow>,
+    pub face: Box<FfFights>,
+}
+
+impl Default for Swords {
+    fn default() -> Self {
+        let face = FfFights {
+            size: size_of::<FfFights>() as u32,
+            armed: 0,
+            swords: null(),
+            sword_count: 0,
+            blows: null(),
+            blow_count: 0,
+            life: 100,
+            parts: [100; 7],
+            lies: 0,
+            gets_up_in: 0.0,
+        };
+        Self { swords: vec![], blows: vec![], face: Box::new(face) }
+    }
+}
+
+fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
+    let (doing, stab, spent, length) = match s.doing {
+        Doing::Nothing {} => (0, false, false, 0),
+        Doing::WindsUp { stab, steps } => (1, stab, false, steps),
+        Doing::Strikes { stab, spent } => (2, stab, spent, 0),
+        Doing::Recovers {} => (3, false, false, 0),
+        Doing::Reels {} => (4, false, false, 0),
+        Doing::Guards {} => (5, false, false, 0),
+        Doing::StepsAside {} => (6, false, false, 0),
+        Doing::Lies {} => (7, false, false, 0),
+    };
+    let seconds = |steps: f64| (steps / ff_base::STEPS_PER_SECOND as f64) as f32;
+    FfSword {
+        player: s.player.0,
+        team: s.team.0.into(),
+        feet: metres(s.feet),
+        turn: s.turn as f32,
+        yaw: s.yaw as f32,
+        pitch: s.pitch as f32,
+        reach: (s.reach / 1000.0) as f32,
+        lift: (s.lift / 1000.0) as f32,
+        doing,
+        stab: stab.into(),
+        spent: spent.into(),
+        since: seconds(s.since),
+        length: seconds(length.into()),
+        side: s.side.into(),
+        own: (Some(s.player) == me).into(),
+    }
+}
+
+impl Swords {
+    /// Before the notes of an update.
+    pub fn clear(&mut self) {
+        self.blows.clear();
+    }
+
+    /// True if this belongs to a fight.
+    pub fn note(&mut self, event: &Event) -> bool {
+        let (what, by, who, part, damage, pos) = match *event {
+            Event::Struck { by, who, part, damage, pos } => (1, by.0, who.0, part.into(), damage, pos),
+            Event::Blocked { by, who, parry, pos } => (2 + u32::from(parry), by.0, who.0, -1, 0, pos),
+            Event::Clashed { by, pos } => (4, by.0, 0, -1, 0, pos),
+            Event::Fell { who, by } => (5, by.0, who.0, -1, 0, <_>::default()),
+            Event::GotUp { who } => (6, 0, who.0, -1, 0, <_>::default()),
+            Event::NewBreath { who, life } => (7, 0, who.0, -1, life, <_>::default()),
+            _ => return false,
+        };
+        let at = metres([pos.x.into(), pos.y.into(), pos.z.into()]);
+        self.blows.push(FfBlow { what, by, who, part, damage: damage as f32 / 100.0, reserved: 0, at });
+        true
+    }
+
+    pub fn fill(&mut self, client: &Client) {
+        let me = client.view.player;
+        self.swords = client.swords().iter().map(|s| sword(s, me)).collect();
+        let (health, f) = (client.health(), &mut self.face);
+        f.armed = self.swords.iter().any(|s| s.own != 0).into();
+        (f.swords, f.sword_count) = (self.swords.as_ptr(), self.swords.len());
+        (f.blows, f.blow_count) = (self.blows.as_ptr(), self.blows.len());
+        (f.life, f.parts) = (health.life.into(), health.parts.map(u32::from));
+        f.lies = health.lies_until.is_some().into();
+        f.gets_up_in = client.gets_up_in() as f32;
+    }
+}

@@ -2,6 +2,7 @@
 //!
 //! The world counts whole millimetres from the middle of the map, x to the east and z to the north. A fight counts
 //! 1/100 mm from its own middle, and x to the LEFT of somebody who looks along z. So x turns round on the way.
+use crate::contact::{self, Contact, Ghost, Pairs};
 use crate::feet::Around;
 use crate::fight::{Event, Fight};
 use crate::fighter::{Fighter, Input, HZ};
@@ -95,6 +96,31 @@ impl Field {
             (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))
         };
         fight.step(rules, &Around { walls: &walls, land: &land, wounds }, input)
+    }
+    /// One step of a client for its own fighter alone: the server's word on what a blow does comes later. `ghosts` are
+    /// the others as the screen shows them, before and after this step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn foresee(
+        &self,
+        own: &mut Fighter,
+        pairs: &mut Pairs,
+        rules: &Rules,
+        ground: &dyn Ground,
+        solids: &dyn Solids,
+        ghosts: &[Ghost],
+        input: &Input,
+    ) -> Vec<Contact> {
+        let mut all: Vec<Fighter> = [*own].into_iter().chain(ghosts.iter().map(|g| g.0)).collect();
+        let walls = self.walls(solids, &all);
+        let land = |x: i64, z: i64| {
+            let at = self.place(v(x, 0, z));
+            (self.up(ground.height(at.x, at.z)), ground.inside(at.x, at.z))
+        };
+        let around = Around { walls: &walls, land: &land, wounds: &|_, _| false };
+        let mut out = vec![];
+        contact::step(rules, &mut all, pairs, &[input.clean(rules)], Some(ghosts), &around, &mut out);
+        *own = all[0];
+        out
     }
     /// A height of the world in the fight. Nothing of a fight can be further away than the limit.
     fn up(&self, y: i32) -> i64 {

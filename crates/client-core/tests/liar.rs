@@ -1,11 +1,12 @@
 //! A server that lies can end the game, but never freeze or crash it.
 
 use ff_api::{PlayerId, SiteId, TeamId};
-use ff_base::{Pos, StateHash};
+use ff_base::{Pos, StateHash, Wire};
 use ff_client_core::{Client, State};
+use ff_combat::Fighter;
 use ff_factory::Factory;
 use ff_net::{Channel, Event, Identity, Limits, Listener};
-use ff_protocol::{Blob, Body, JoinCode, Moving, Opening, OwnBody, Reply, ServerMessage};
+use ff_protocol::{Blade, Blob, Body, Doing, JoinCode, Moving, Opening, OwnBody, OwnFighter, Reply, ServerMessage};
 use ff_terrain::Map;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -122,4 +123,48 @@ fn a_fall_faster_than_any() {
     let you = OwnBody { up: i32::MIN, ..OwnBody::default() };
     let fall = ServerMessage::Bodies { step: 61, your_move: 0, you, list: vec![] };
     assert!(matches!(after(60, vec![fall]), State::Ended(_)));
+}
+
+/// Fighters whose numbers are all as large as a message can hold, near and far.
+#[test]
+fn impossible_fighters() {
+    let mut bytes = vec![];
+    Fighter::extremes(&mut bytes);
+    let large = Fighter::from_bytes(&bytes).unwrap();
+    let near = Fighter { x: 0, z: 0, floor: 0, ..large };
+    let blade = |pos, n: i16, m: i32| Blade {
+        player: PlayerId(2),
+        team: TeamId(1),
+        pos,
+        turn: u16::MAX,
+        going: (n, n),
+        yaw: n,
+        pitch: n,
+        yaw_speed: m,
+        pitch_speed: m,
+        reach: n,
+        lift: n,
+        doing: Doing::Strikes { stab: false, spent: false },
+        since: u16::MAX,
+        side: n,
+    };
+    let here = Pos::new(0, 5000, 0);
+    let mut lies = vec![bodies(63, 0)];
+    let armed = |fighter| Some(OwnFighter { middle: here, fighter: Fighter { bare: false, ..fighter } });
+    for (n, own) in (0..).zip([armed(near), armed(large), armed(Fighter { alive: false, ..near }), None]) {
+        let list = vec![blade(here, i16::MIN, i32::MIN), blade(here, i16::MAX, i32::MAX)];
+        for m in ServerMessage::fighters(66 + n * 3, 0, own, list) {
+            lies.push(m);
+        }
+        lies.push(bodies(67 + n * 3, 0));
+    }
+    assert_eq!(after(60, lies), State::Connecting);
+    let far = Pos::new(i32::MAX, i32::MIN, i32::MAX);
+    let ends = |you, list| {
+        let mut all = vec![bodies(63, 0)];
+        all.extend(ServerMessage::fighters(66, 0, you, list));
+        matches!(after(60, all), State::Ended(_))
+    };
+    assert!(ends(Some(OwnFighter { middle: far, fighter: near }), vec![]));
+    assert!(ends(None, vec![blade(far, 0, 0)]));
 }

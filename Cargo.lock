@@ -390,6 +390,7 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-building",
+ "ff-combat",
  "ff-content",
  "ff-factory",
  "ff-hands",
