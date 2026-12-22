@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/GameInstance.h"
 #include "FFLinkSubsystem.h"
@@ -237,6 +238,26 @@ void AFFMenus::Hear(const FString& News)
 	if (Said->TryGetBoolField(TEXT("usual_keys"), bUsual) && bUsual)
 	{
 		OnUsualKeys.Broadcast();
+		return;
+	}
+	bool bHome = false;
+	if (Said->TryGetBoolField(TEXT("home"), bHome) && bHome)
+	{
+		OnHome.Broadcast();
+		return;
+	}
+	bool bPaste = false;
+	if (Said->TryGetBoolField(TEXT("paste"), bPaste) && bPaste)
+	{
+		FString Text;
+		FPlatformApplicationMisc::ClipboardPaste(Text);
+		Library->paste(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+		return;
+	}
+	FString Copied;
+	if (Said->TryGetStringField(TEXT("copy"), Copied))
+	{
+		FPlatformApplicationMisc::ClipboardCopy(*Copied);
 		return;
 	}
 	const TSharedPtr<FJsonObject>* Keys = nullptr;

@@ -425,6 +425,138 @@ fn some_keys_stay_what_they_are() {
     assert_eq!(p.menus.wants(), vec![]);
 }
 
+/// The player before any world, with those of `crates/screens/sample/start.json`.
+fn at_the_start(known: bool) -> Player {
+    let mut p = Player::new();
+    if known {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../screens/sample/start.json");
+        p.door.0.start = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
+    }
+    p.open(Screen::Start);
+    p
+}
+
+const FRIENDS: &str = "friends.example:4020#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+impl Player {
+    fn line(&mut self, state: &str, before: bool, why: &str) {
+        let wait = if state == "connecting" { 3.0 } else { 0.0 };
+        self.door.0.start.link =
+            serde_json::from_value(json!({"state": state, "before": before, "why": why, "wait_s": wait})).unwrap();
+        self.wait(0.3);
+    }
+
+    fn wait(&mut self, seconds: f64) {
+        (0..(seconds * 60.0) as usize).for_each(|_| {
+            self.frame(vec![]);
+        });
+    }
+}
+
+#[test]
+fn a_new_player_starts_a_world() {
+    let mut p = at_the_start(false);
+    assert!(p.menus.is_open());
+    assert!(p.menus.place_of("Play on").is_none(), "there is none yet");
+    p.click("Start a world");
+    // Nobody comes in without a name, and nothing is lost by trying.
+    p.click("Such as Copper Valley");
+    p.frame(vec![Event::Text("Mill Brook".into())]);
+    p.click("Other teams may begin here too");
+    p.click("Begin");
+    assert_eq!(p.door.0.start.book.worlds.len(), 0);
+    p.click("How friends see you");
+    p.frame(vec![Event::Text("Ada".into())]);
+    p.click("Begin");
+    p.wait(0.3);
+    let start = &p.door.0.start;
+    let world = &start.book.worlds[0];
+    assert_eq!((start.book.name.as_str(), world.name.as_str(), world.open), ("Ada", "Mill Brook", true));
+    assert_eq!((start.link.state.as_str(), start.link.name.as_str()), ("connecting", "Mill Brook"));
+    p.click("Stop");
+    assert_eq!(p.door.0.start.link.state, "");
+    assert!(p.menus.place_of("Join friends").is_some());
+}
+
+#[test]
+fn an_invitation_brings_the_player_to_friends() {
+    let mut p = at_the_start(true);
+    p.click("Join friends");
+    assert!(p.menus.place_of("Join them").is_none(), "without an invitation");
+    p.click("Paste");
+    assert_eq!(p.menus.wants(), vec![Want::Paste]);
+    p.menus.paste("nothing useful");
+    p.rest();
+    assert!(p.menus.place_of("Join them").is_none());
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open(), "there is nothing behind the main menu");
+    p.click("Join friends");
+    p.menus.paste(&format!("Come and play!\n{FRIENDS}/ABCDEFGH"));
+    p.rest();
+    p.click("Join them");
+    p.wait(0.3);
+    let world = p.door.0.start.book.worlds.last().unwrap();
+    assert_eq!((world.address.as_str(), world.code.as_str()), (FRIENDS, "ABCDEFGH"));
+
+    p.line("ended", false, "code");
+    p.click("Back");
+    assert_eq!(p.door.0.start.link.state, "");
+}
+
+#[test]
+fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
+    let mut p = at_the_start(true);
+    p.click("Play on");
+    assert_eq!(p.door.0.start.link.name, "Copper Valley");
+    p.click("Stop");
+    p.click("My worlds");
+    assert!(p.menus.place_of("Forget").is_none(), "our own work");
+    p.click("World of friends");
+    p.click("Forget");
+    assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");
+    p.click("Really forget");
+    assert_eq!(p.door.0.start.book.worlds.len(), 2);
+    p.click("The old mill");
+    // Other settings than the world's are changed from here too, and lead back.
+    p.click("Settings");
+    p.click("Close");
+    assert!(p.menus.place_of("The old mill").is_some());
+    p.click("Leave");
+    assert_eq!(p.menus.wants(), vec![Want::Leave]);
+    assert!(p.menus.is_open());
+}
+
+#[test]
+fn a_lost_line_is_told_and_takes_nothing_away() {
+    let mut p = Player::new();
+    p.open(Screen::Bag);
+    p.line("playing", true, "");
+    let calm = p.frame(vec![]);
+    // A hiccup says nothing.
+    p.line("connecting", true, "");
+    assert_eq!(p.frame(vec![]), calm);
+    p.line("playing", true, "");
+    assert_eq!(p.frame(vec![]), calm);
+    p.line("connecting", true, "");
+    p.wait(1.5);
+    assert!(p.frame(vec![]) > calm);
+    assert!(p.menus.place_of("Close").is_some(), "the bag stays open");
+    p.line("playing", true, "");
+    assert!(p.frame(vec![]) > calm, "it is back");
+    p.wait(3.5);
+    assert_eq!(p.frame(vec![]), calm);
+
+    // Over is over, whatever is open, and also while walking.
+    p.menus.close();
+    p.line("ended", true, "closed");
+    assert!(p.menus.is_open());
+    p.frame(vec![escape()]);
+    assert!(p.menus.is_open());
+    assert!(p.menus.place_of("Close").is_none());
+    p.click("To the main menu");
+    assert_eq!(p.menus.wants(), vec![Want::Home]);
+}
+
 #[test]
 fn everything_stays_in_sight_at_every_size_of_text() {
     let mut p = Player::new();
@@ -448,6 +580,31 @@ fn everything_stays_in_sight_at_every_size_of_text() {
             for word in words {
                 let on = p.menus.place_of(word).unwrap_or_else(|| panic!("{word} on {screen:?} at {text}"));
                 assert!(seen.contains_rect(on), "{word} on {screen:?} at {size:?}, {text}%: {on:?} in {points:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_start_fits_at_every_size_of_text() {
+    for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115), ([2560, 1080], 115)] {
+        let mut p = at_the_start(true);
+        p.size = size;
+        p.menus.settings.insert("text".into(), json!(text));
+        p.rest();
+        for (page, words) in [
+            ("My worlds", vec!["Play on", "Play", "Leave"]),
+            ("Start a world", vec!["Begin"]),
+            ("Join friends", vec!["Paste"]),
+        ] {
+            let at = p.menus.place_of(page).unwrap().center();
+            p.mouse(at, true);
+            p.mouse(at, false);
+            p.rest();
+            let seen = egui::Rect::from_min_size(Pos2::ZERO, p.menus.points());
+            for word in words {
+                let on = p.menus.place_of(word).unwrap_or_else(|| panic!("{word} on {page} at {text}"));
+                assert!(seen.contains_rect(on), "{word} on {page} at {size:?}, {text}%: {on:?} in {seen:?}");
             }
         }
     }

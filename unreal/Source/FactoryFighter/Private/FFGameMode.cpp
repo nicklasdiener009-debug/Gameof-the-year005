@@ -105,8 +105,8 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 		Now.bUpsideDown = New.UpsideDown.Get(Now.bUpsideDown);
 		Player.SetLooking(Now);
 	});
-	Menus.OnLeave.AddWeakLambda(&Player, [&Player]
-	{
-		UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false);
-	});
+	const auto Quit = [&Player] { UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false); };
+	Menus.OnLeave.AddWeakLambda(&Player, Quit);
+	// Until there is a level for the main menu.
+	Menus.OnHome.AddWeakLambda(&Player, Quit);
 }

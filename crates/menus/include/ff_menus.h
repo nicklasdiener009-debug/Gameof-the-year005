@@ -109,7 +109,7 @@ FfmMenus *ffm_open_sample(uint32_t version, const char *root);
 void ffm_close(FfmMenus *menus);
 
 /* "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", "raid",
- * "raid_report", or about an entity "machine", "chest" (tanks too) or "wall_store". Gives 0 when there is no such screen. */
+ * "raid_report", "start" (the main menu before any world), or about an entity "machine", "chest" (tanks too) or "wall_store". Gives 0 when there is no such screen. */
 uint32_t ffm_show(FfmMenus *menus, const char *screen, uint64_t about);
 /* Back to the display during play. */
 void ffm_hide(FfmMenus *menus);
@@ -134,8 +134,14 @@ uint32_t ffm_settings(FfmMenus *menus, const char *settings);
  *                                is written on it with ffm_settings
  *   {"usual_keys": true}         every action gets its first key back; tell them with ffm_settings
  *   {"leave": true}              the player leaves the game
+ *   {"home": true}               back to the main menu, the screen "start"
+ *   {"paste": true}              pass the text of the clipboard to ffm_paste
+ *   {"copy": "text"}             put this into the clipboard
  * Valid until the next call of ffm_news. */
 const char *ffm_news(FfmMenus *menus);
+
+/* What {"paste": true} asked for. */
+void ffm_paste(FfmMenus *menus, const char *text);
 
 /* A key or mouse button went down, by your name for it. 1: the settings waited for it, so don't pass it
  * on. Call it before ffm_key and ffm_button, for every key, while a screen is open. */

@@ -88,6 +88,8 @@ public:
 	FFFOnMenusSettings OnSettings;
 	/// The player leaves the game.
 	FFFOnMenusLeave OnLeave;
+	/// The world is over for this player: back to the main menu.
+	FFFOnMenusLeave OnHome;
 	/// These actions, by their names in settings.key.*, got another key. Keep it and pass in what
 	/// is written on it with SetSettings.
 	FFFOnMenusKeys OnKeys;

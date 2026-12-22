@@ -419,6 +419,12 @@ pub unsafe extern "C" fn ffm_key(menus: *mut FfmMenus, key: u32, down: u32, with
                 mac_cmd: false,
             };
             if let Some(key) = key_of(key) {
+                match key {
+                    Key::V if command && down != 0 => return m.tell(&json!({"paste": true})),
+                    Key::C if command && down != 0 => m.events.push(Event::Copy),
+                    Key::X if command && down != 0 => m.events.push(Event::Cut),
+                    _ => {}
+                }
                 m.events.push(Event::Key {
                     key,
                     physical_key: None,
@@ -438,7 +444,9 @@ pub unsafe extern "C" fn ffm_text(menus: *mut FfmMenus, text: *const c_char) {
     unsafe {
         with(menus, (), |m| {
             let text: String = read(text).unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
-            if !text.is_empty() {
+            // With Alt as well it is AltGr, which writes signs on many keyboards.
+            let shortcut = m.with.command && !m.with.alt;
+            if !text.is_empty() && !shortcut {
                 m.events.push(Event::Text(text));
             }
         });
@@ -470,6 +478,9 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
                     Want::Keys(changed) => m.tell(&json!({"keys": changed})),
                     Want::UsualKeys => m.tell(&json!({"usual_keys": true})),
                     Want::Leave => m.tell(&json!({"leave": true})),
+                    Want::Home => m.tell(&json!({"home": true})),
+                    Want::Paste => m.tell(&json!({"paste": true})),
+                    Want::Copy(text) => m.tell(&json!({"copy": text})),
                 }
             }
             m.kept.keep(painted, holds, m.menus.is_open())
@@ -535,6 +546,13 @@ pub unsafe extern "C" fn ffm_news(menus: *mut FfmMenus) -> *const c_char {
             None => null(),
         })
     }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ffm_paste(menus: *mut FfmMenus, text: *const c_char) {
+    unsafe { with(menus, (), |m| m.menus.paste(&read(text).unwrap_or_default())) }
 }
 
 /// Ours are the numbers that count up; the engine's own textures aren't used.

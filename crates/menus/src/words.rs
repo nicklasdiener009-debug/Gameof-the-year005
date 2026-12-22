@@ -11,11 +11,13 @@ const OURS: &[&str] = &[
     include_str!("../text/health.json"),
     include_str!("../text/hud.json"),
     include_str!("../text/kit.json"),
+    include_str!("../text/link.json"),
     include_str!("../text/machine.json"),
     include_str!("../text/planner.json"),
     include_str!("../text/raid.json"),
     include_str!("../text/settings.json"),
     include_str!("../text/stage.json"),
+    include_str!("../text/start.json"),
 ];
 
 pub struct Words {
