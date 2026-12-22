@@ -1,0 +1,203 @@
+{
+	"stage": "windows",
+	"unlocked": [
+		"first_camp",
+		"first_tools",
+		"the_first_field",
+		"fire_and_iron",
+		"first_mine",
+		"moving_goods",
+		"flax_and_copper",
+		"stone_and_lime",
+		"joinery",
+		"splitting_and_joining",
+		"weaving",
+		"water_wheels",
+		"strong_frames",
+		"faster_belts",
+		"choice_of_tools",
+		"field_dressings",
+		"great_foundations",
+		"coal_and_coke",
+		"crucible_craft",
+		"steel_shapes",
+		"cooperage",
+		"carts_and_roads",
+		"find_nailed_frame"
+	],
+	"bag_slots": 32,
+	"bag": [
+		{
+			"item": "brick",
+			"amount": 100
+		},
+		{
+			"item": "steel_plate",
+			"amount": 12
+		},
+		{
+			"item": "rope",
+			"amount": 20
+		}
+	],
+	"machines": [
+		{
+			"entity": 301,
+			"machine": "wall_store",
+			"holds": [
+				{
+					"item": "brick",
+					"amount": 200
+				},
+				{
+					"item": "brick",
+					"amount": 140
+				},
+				{
+					"item": "steel_plate",
+					"amount": 30
+				},
+				{
+					"item": "timber_beam",
+					"amount": 60
+				}
+			]
+		}
+	],
+	"raid": {
+		"phase": "open",
+		"starts_s": 1452,
+		"closes_s": 1152,
+		"ends_s": 5052,
+		"agree_need": 2,
+		"bonus_pct": 5,
+		"bonus_days": 2,
+		"members": [
+			{
+				"name": "Rowan",
+				"me": true,
+				"online": true,
+				"active": true
+			},
+			{
+				"name": "Ash",
+				"online": true,
+				"active": true,
+				"agrees": true
+			},
+			{
+				"name": "Linden",
+				"online": true,
+				"active": true,
+				"abroad": true
+			},
+			{
+				"name": "Hazel",
+				"active": true
+			}
+		]
+	},
+	"raid_report": {
+		"lost": [
+			{
+				"item": "pumped_heart",
+				"amount": 1,
+				"how": "part",
+				"machine": "crucible",
+				"tier": 2
+			},
+			{
+				"item": "bronze_bar",
+				"amount": 60,
+				"how": "sack"
+			}
+		],
+		"won": [
+			{
+				"item": "pumped_heart",
+				"amount": 1,
+				"how": "part"
+			},
+			{
+				"item": "glass_pane",
+				"amount": 120,
+				"how": "sack"
+			},
+			{
+				"item": "coal",
+				"amount": 80,
+				"how": "mine"
+			}
+		],
+		"dropped": [
+			{
+				"item": "steel_plate",
+				"amount": 45,
+				"how": "sack"
+			}
+		],
+		"walls_broken": 2,
+		"bonus_pct": 7.5,
+		"bonus_days": 3,
+		"raided_by": "The Ember Guild",
+		"raided": "Millbrook"
+	},
+	"wall_stores": [
+		{
+			"entity": 301,
+			"walls": [
+				{
+					"structure": "bound_wall",
+					"count": 14,
+					"weakest_pct": 64
+				},
+				{
+					"structure": "palisade",
+					"count": 6,
+					"weakest_pct": 100
+				}
+			],
+			"pct": 118,
+			"parts": [
+				{
+					"tier": 3,
+					"count": 4,
+					"points": 4
+				},
+				{
+					"tier": 4,
+					"count": 1,
+					"points": 2
+				}
+			],
+			"joined": 2,
+			"eats": [
+				{
+					"item": "brick",
+					"per_day": 198.2
+				},
+				{
+					"item": "steel_plate",
+					"per_day": 49.6
+				},
+				{
+					"item": "timber_beam",
+					"per_day": 14.2
+				}
+			],
+			"tools": [
+				{
+					"text": "structure",
+					"id": "tripwire",
+					"on": true
+				},
+				{
+					"text": "machine",
+					"id": "goose_pen",
+					"on": false
+				}
+			],
+			"tools_most": 3
+		}
+	]
+}

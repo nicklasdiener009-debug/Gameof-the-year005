@@ -1,0 +1,27 @@
+bonus {"teams":1800,"camping":0.18,"hopeless":0.002777777777777778,"progressPerHour":[0.727,0.915,1],"solo":[0.719,0.909,1],"weak":[0.77,0.945,1],"strong":[0.755,0.911,1.002],"peaceful":[0.951,0.993,1.002],"raidHoursPerWeek":[0,1.167,4.143],"partsLostPerWeek":[0,0.143,0.643],"partsLostPerWeekOfThoseWhoRaid":[0,0.167,0.714],"siteRaidSuccess":0.24,"lossPerRaidHour":0.17,"theftShareOfProgress":[-0.031,0,0.046],"solosTheft":[0,0.012,0.059],"weakTheft":[-0.015,0.001,0.041],"hoursPlayedPerPartLost":49.7,"matched":0.637,"good":0.819}
+slowdown {"teams":1800,"camping":0.11,"hopeless":0.002777777777777778,"progressPerHour":[0.704,0.882,0.949],"solo":[0.685,0.871,0.942],"weak":[0.731,0.905,0.95],"strong":[0.734,0.884,0.953],"peaceful":[0.899,0.927,0.958],"raidHoursPerWeek":[0,1.286,4.214],"partsLostPerWeek":[0,0.143,0.643],"partsLostPerWeekOfThoseWhoRaid":[0,0.154,0.643],"siteRaidSuccess":0.231,"lossPerRaidHour":0.156,"theftShareOfProgress":[-0.03,0,0.046],"solosTheft":[-0.001,0.013,0.053],"weakTheft":[-0.017,0.002,0.039],"hoursPlayedPerPartLost":49.5,"matched":0.643,"good":0.83}
+neither {"teams":1800,"camping":0.244,"hopeless":0,"progressPerHour":[0.717,0.922,1],"solo":[0.695,0.922,1],"weak":[0.754,0.958,1],"strong":[0.754,0.908,1],"peaceful":[0.966,1,1],"raidHoursPerWeek":[0,0.923,3.923],"partsLostPerWeek":[0,0.077,0.643],"partsLostPerWeekOfThoseWhoRaid":[0,0.154,0.692],"siteRaidSuccess":0.235,"lossPerRaidHour":0.164,"theftShareOfProgress":[-0.026,0,0.047],"solosTheft":[-0.003,0.007,0.053],"weakTheft":[-0.016,0,0.046],"hoursPlayedPerPartLost":58.1,"matched":0.611,"good":0.816}
+bonusNoGoods {"teams":1800,"camping":0.175,"hopeless":0,"progressPerHour":[0.748,0.913,1],"solo":[0.757,0.918,1],"weak":[0.784,0.952,1],"strong":[0.77,0.906,1],"peaceful":[0.957,0.993,1.001],"raidHoursPerWeek":[0,1.182,4.143],"partsLostPerWeek":[0,0.143,0.643],"partsLostPerWeekOfThoseWhoRaid":[0,0.214,0.692],"siteRaidSuccess":0.238,"lossPerRaidHour":0.001,"theftShareOfProgress":[0,0,0],"solosTheft":[0,0,0.001],"weakTheft":[0,0,0],"hoursPlayedPerPartLost":49.9,"matched":0.636,"good":0.826}
+slowdownHeavy {"teams":1800,"camping":0.049,"hopeless":0.0033333333333333335,"progressPerHour":[0.7,0.87,0.937],"solo":[0.696,0.862,0.924],"weak":[0.739,0.88,0.938],"strong":[0.729,0.871,0.938],"peaceful":[0.868,0.9,0.942],"raidHoursPerWeek":[0.083,1.5,4.214],"partsLostPerWeek":[0,0.154,0.643],"partsLostPerWeekOfThoseWhoRaid":[0,0.167,0.643],"siteRaidSuccess":0.227,"lossPerRaidHour":0.157,"theftShareOfProgress":[-0.03,0.001,0.047],"solosTheft":[-0.001,0.015,0.054],"weakTheft":[-0.019,0.004,0.042],"hoursPlayedPerPartLost":46,"matched":0.654,"good":0.822}
+bonusHeavy {"teams":1800,"camping":0.128,"hopeless":0.0011111111111111111,"progressPerHour":[0.733,0.913,1],"solo":[0.724,0.912,1],"weak":[0.769,0.945,1],"strong":[0.769,0.914,1.001],"peaceful":[0.945,0.992,1.004],"raidHoursPerWeek":[0,1.385,4.214],"partsLostPerWeek":[0,0.154,0.714],"partsLostPerWeekOfThoseWhoRaid":[0,0.214,0.714],"siteRaidSuccess":0.236,"lossPerRaidHour":0.166,"theftShareOfProgress":[-0.031,0.001,0.047],"solosTheft":[0,0.014,0.053],"weakTheft":[-0.017,0.001,0.05],"hoursPlayedPerPartLost":46.2,"matched":0.646,"good":0.817}
+teams 25 matched 0.105 good 0.736 night 2-8 4% morning 8-13 5% afternoon 13-18 10% evening 18-23 13%
+teams 50 matched 0.2 good 0.793 night 2-8 3% morning 8-13 12% afternoon 13-18 17% evening 18-23 26%
+teams 100 matched 0.31 good 0.789 night 2-8 4% morning 8-13 19% afternoon 13-18 30% evening 18-23 38%
+teams 200 matched 0.459 good 0.778 night 2-8 14% morning 8-13 31% afternoon 13-18 45% evening 18-23 55%
+teams 400 matched 0.602 good 0.801 night 2-8 19% morning 8-13 44% afternoon 13-18 58% evening 18-23 70%
+teams 800 matched 0.727 good 0.839 night 2-8 33% morning 8-13 60% afternoon 13-18 73% evening 18-23 81%
+teams 1600 matched 0.829 good 0.842 night 2-8 50% morning 8-13 76% afternoon 13-18 83% evening 18-23 89%
+50 as designed matched 0.181 good 0.797
+200 as designed matched 0.446 good 0.806
+50 raids every 2nd hour matched 0.26 good 0.778
+200 raids every 2nd hour matched 0.555 good 0.831
+50 raids every 3rd hour matched 0.3 good 0.768
+200 raids every 3rd hour matched 0.614 good 0.826
+50 stage may differ by 1 matched 0.303 good 0.401
+200 stage may differ by 1 matched 0.614 good 0.375
+50 skill up to 40 apart matched 0.224 good 0.683
+200 skill up to 40 apart matched 0.493 good 0.746
+50 same pair after 2 days matched 0.197 good 0.794
+200 same pair after 2 days matched 0.46 good 0.788
+50 all four matched 0.47 good 0.372
+200 all four matched 0.758 good 0.343

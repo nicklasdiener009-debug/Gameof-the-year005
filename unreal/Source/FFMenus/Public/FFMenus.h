@@ -1,0 +1,87 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "FFMenus.generated.h"
+
+class SFFMenus;
+struct FFFMenusLibrary;
+
+/// What the display during play shows; the player's side fills it.
+struct FFFMenusPlay
+{
+	/// What the number keys take in hand: kind and id.
+	TArray<TPair<FString, FString>> Slots;
+	TPair<FString, FString> Held;
+	/// One line of help, and whether it says that something can't be done.
+	FString Hint;
+	bool bHintIsBad = false;
+	/// How far taking away has come: 0 to 1.
+	float TakingAway = 0.f;
+};
+
+/// What the player can set. What isn't given isn't on the page, so leave out what does nothing yet.
+struct FFFMenusSettings
+{
+	/// Degrees from left to right: 70 to 120.
+	TOptional<double> View;
+	/// Percent: 20 to 400.
+	TOptional<double> Mouse;
+	/// Percent of the camera's movement while walking: 0 to 100.
+	TOptional<double> Camera;
+	TOptional<bool> UpsideDown;
+	/// What is written on the key of each action, such as "bag": "I". The actions are the
+	/// settings.key.* of crates/menus/text/settings.json.
+	TMap<FString, FString> Keys;
+};
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusOpen, bool);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSettings, const FFFMenusSettings&);
+DECLARE_MULTICAST_DELEGATE(FFFOnMenusLeave);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnMenusHold, const FString&, const FString&);
+
+/// The screens and the display during play. All of it is drawn in crates/menus.
+///
+///     -FFMenusSample[=folder of the repository]   a made-up game answers, to look at the screens
+///     -FFMenusShow=build_menu, or machine:106     opens this screen at the start
+///
+/// Without the first one the running game answers.
+UCLASS()
+class FFMENUS_API AFFMenus : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFFMenus();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
+
+	/// Null when this world has none.
+	static AFFMenus* Of(const UWorld* World);
+
+	/// "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", or about an entity
+	/// "machine" or "chest" (tanks too).
+	bool Show(const FString& Screen, uint64 About = 0);
+	void Hide();
+	bool IsOpen() const;
+	void SetPlay(const FFFMenusPlay& Play);
+	void SetSettings(const FFFMenusSettings& New);
+	/// Why something was refused, by its word in crates/api such as "no_room".
+	void Refuse(const FString& Why);
+
+	/// True: give us the mouse and let the body stand still. False: take it back.
+	FFFOnMenusOpen OnOpen;
+	/// Something to build was chosen: its kind ("machine", "structure", "line", ...) and its id.
+	FFFOnMenusHold OnHold;
+	/// The player changed something; this is all of it as it is now. Carry it out and keep it.
+	FFFOnMenusSettings OnSettings;
+	/// The player leaves the game.
+	FFFOnMenusLeave OnLeave;
+
+private:
+	void Hear(const FString& News);
+
+	FFFMenusSettings Settings;
+	TSharedPtr<SFFMenus> Widget;
+	/// Only its functions; the widget owns what is behind them.
+	TSharedPtr<FFFMenusLibrary> Library;
+};

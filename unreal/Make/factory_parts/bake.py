@@ -1,0 +1,320 @@
+"""Prepares the finished models for bulk drawing. Needs only Python, no engine.
+
+    python3 bake.py <folder with .glb files> <output folder> [<content/data>]
+
+A machine is drawn as one mesh however many wheels it has, so every corner must know how it moves.
+This writes, per model and level of detail, `<id>_level0.glb` to `_level3.glb` with one mesh in which
+the texture coordinates 3 to 6 hold that:
+
+    3: pivot north, pivot east      5: axis north, axis east
+    4: pivot up, kind + phase       6: axis up, turns
+
+in metres, in the axes of the engine after import (x north, y east, z up). Kinds are listed in KINDS.
+It also writes `marks.txt`, the openings and ways of every model for `ff_draw_models`, in the axes
+of the simulation, `models.json`, the list of files with the numbers that a check can compare, and
+`same.json`, what is drawn in the place of things that have no model of their own. A belt also gets `<id>_x8`, eight
+of its last level in a row, for far away. With content/data
+everything in there that has no finished model gets a plain piece, see standin.py.
+"""
+import json
+import math
+import re
+import struct
+import sys
+from array import array
+from pathlib import Path
+
+import standin
+
+STILL, SPIN, SWING, SLIDE, SIGNAL, SCROLL, ROLL = 0, 1, 2, 3, 4, 6, 7
+KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
+# A belt's picture repeats after this many metres; crates/drawing has the same number.
+BELT_CYCLE = 4.0
+# Laid one after the other along a way, so they begin at 0 instead of having their middle there.
+LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
+# Far away a belt is drawn in lengths of so many pieces; crates/drawing has the same number.
+LONG = 8
+# `plank_floor_2` is another look of `plank_floor`; crates/drawing chooses one by the place.
+VERSION = re.compile(r"_[2-9]$")
+# Edges this close to the end of such a piece go up to it, or one would see through the joints.
+ENDS = 0.02
+MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
+COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
+WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def turned(v):
+    """So that north, which is -z in the model, is x in the engine after its import."""
+    return (-v[2], v[1], v[0])
+
+
+def placed(v):
+    """The same as `turned`, but already in the order of the engine: north, east, up."""
+    return (-v[2], v[0], v[1])
+
+
+def rotate(q, v):
+    x, y, z, w = q
+    t = (2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0]))
+    return (v[0] + w * t[0] + y * t[2] - z * t[1],
+            v[1] + w * t[1] + z * t[0] - x * t[2],
+            v[2] + w * t[2] + x * t[1] - y * t[0])
+
+
+class Glb:
+    def __init__(self, path):
+        data = Path(path).read_bytes()
+        if data[:4] != b"glTF":
+            raise ValueError(f"{path}: not a .glb file")
+        length = struct.unpack_from("<I", data, 12)[0]
+        self.json = json.loads(data[20:20 + length])
+        self.bytes = data[28 + length:]
+        self.nodes = self.json["nodes"]
+
+    def top(self):
+        return [self.nodes[i] for i in self.json["scenes"][0]["nodes"]]
+
+    def read(self, number):
+        """The rows of an accessor."""
+        a = self.json["accessors"][number]
+        view = self.json["bufferViews"][a["bufferView"]]
+        letter, whole = COMPONENTS[a["componentType"]]
+        width = WIDTH[a["type"]]
+        row = struct.Struct(f"<{width}{letter}")
+        start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+        step = view.get("byteStride", row.size)
+        rows = [row.unpack_from(self.bytes, start + i * step) for i in range(a["count"])]
+        return [tuple(v / whole for v in r) for r in rows] if a.get("normalized") else rows
+
+
+def motion(extras, turn):
+    """Kind plus phase, axis times reach, turns."""
+    name = extras.get("motion")
+    # How full a store is or how far a gate is open. Nothing tells us that yet.
+    if name in (None, "level", "open"):
+        return STILL, (0.0, 0.0, 0.0), 0.0
+    axis = rotate(turn, extras.get("axis", (0.0, 0.0, 1.0)))
+    turns = extras.get("turns", 0.0)
+    phase = (extras.get("phase", 0.0) / 360.0) % 1.0
+    # Behind the point there must never be a full 1.
+    phase = min(phase, 0.999)
+    # The engine's space is mirrored, so everything turns the other way round there.
+    reach = -1.0
+    if name == "spin":
+        radius = extras.get("roll_radius", 0.0)
+        kind = ROLL if radius > 0 else SPIN
+        if radius > 0:
+            turns = float(max(1, round(BELT_CYCLE / (math.tau * radius))))
+    elif name in KINDS:
+        kind = KINDS[name]
+        if kind == SWING:
+            reach = -math.radians(extras.get("amplitude", 0.0))
+        elif kind == SLIDE:
+            reach = extras.get("amplitude", 0.0)
+        elif kind == SIGNAL and extras.get("side", 1) < 0:
+            reach = 1.0
+        elif kind == SCROLL:
+            turns = -1.0 if extras.get("sign", 1) < 0 else 1.0
+    else:
+        raise ValueError(f"unknown motion {name}")
+    return kind + (phase if kind in (SWING, SLIDE) else 0.0), tuple(a * reach for a in axis), turns
+
+
+def closed(along):
+    """Where a corner of a laid piece goes, which reaches half a metre both ways."""
+    return math.copysign(0.5, along) if 0.5 - ENDS < abs(along) < 0.5 else along
+
+
+def bake(glb, level, shift=0.0):
+    """One level as lists per material: every corner's numbers, and the triangles."""
+    out = {}
+    # Some are one mesh under the name of the level, others have a node for each part below it.
+    whole = [{**level, "children": []}] if "mesh" in level else []
+    for part in whole + [glb.nodes[i] for i in level.get("children", [])]:
+        at = part.get("translation", (0.0, 0.0, 0.0))
+        turn = part.get("rotation", (0.0, 0.0, 0.0, 1.0))
+        if any(abs(s - 1) > 1e-5 for s in part.get("scale", (1, 1, 1))):
+            raise ValueError(f"{part.get('name')}: a part must not be scaled")
+        kind, axis, turns = motion(part.get("extras", {}), turn)
+        pivot, axis = placed(at), placed(axis)
+        pivot = (pivot[0] + shift, pivot[1], pivot[2])
+        moves = ((pivot[0], pivot[1]), (pivot[2], kind), (axis[0], axis[1]), (axis[2], turns))
+        for p in glb.json["meshes"][part["mesh"]]["primitives"]:
+            a = p["attributes"]
+            name = glb.json["materials"][p["material"]]["name"] if "material" in p else "none"
+            to = out.setdefault(name, {"at": [], "normal": [], "tangent": [], "colour": [], "index": [],
+                                       "uv": [[] for _ in range(7)]})
+            first = len(to["at"])
+            for v in glb.read(a["POSITION"]):
+                v = turned([c + o for c, o in zip(rotate(turn, v), at)])
+                to["at"].append((closed(v[0]) + shift if shift else v[0], v[1], v[2]))
+            count = len(to["at"]) - first
+            to["normal"] += [turned(rotate(turn, n)) for n in glb.read(a["NORMAL"])]
+            if "TANGENT" in a:
+                to["tangent"] += [turned(rotate(turn, t[:3])) + (t[3],) for t in glb.read(a["TANGENT"])]
+            else:
+                to["tangent"] += [(1.0, 0.0, 0.0, 1.0)] * count
+            colours = glb.read(a["COLOR_0"]) if "COLOR_0" in a else [(1.0,) * 4] * count
+            to["colour"] += [(tuple(c) + (1.0,))[:4] for c in colours]
+            for n in range(3):
+                name = f"TEXCOORD_{n}"
+                to["uv"][n] += glb.read(a[name]) if name in a else [(0.0, 0.0)] * count
+            for n, pair in enumerate(moves):
+                to["uv"][3 + n] += [pair] * count
+            corners = [i[0] for i in glb.read(p["indices"])] if "indices" in p else range(count)
+            to["index"] += [first + i for i in corners]
+    return out
+
+
+def write(path, name, materials):
+    data = bytearray()
+    views, accessors, primitives = [], [], []
+
+    def add(rows, letter, kind, target, limits=False):
+        flat = array(letter, [v for r in rows for v in r] if kind != "SCALAR" else rows)
+        views.append({"buffer": 0, "byteOffset": len(data), "byteLength": len(flat) * 4, "target": target})
+        data.extend(flat.tobytes())
+        a = {"bufferView": len(views) - 1, "componentType": 5126 if letter == "f" else 5125,
+             "count": len(rows), "type": kind}
+        if limits:
+            a["min"], a["max"] = [min(c) for c in zip(*rows)], [max(c) for c in zip(*rows)]
+        accessors.append(a)
+        return len(accessors) - 1
+
+    for number, m in enumerate(materials.values()):
+        attributes = {"POSITION": add(m["at"], "f", "VEC3", 34962, True),
+                      "NORMAL": add(m["normal"], "f", "VEC3", 34962),
+                      "TANGENT": add(m["tangent"], "f", "VEC4", 34962),
+                      "COLOR_0": add(m["colour"], "f", "VEC4", 34962)}
+        for n, uv in enumerate(m["uv"]):
+            attributes[f"TEXCOORD_{n}"] = add(uv, "f", "VEC2", 34962)
+        primitives.append({"attributes": attributes, "indices": add(m["index"], "I", "SCALAR", 34963),
+                           "material": number})
+    text = json.dumps({
+        "asset": {"version": "2.0", "generator": "unreal/Make/factory_parts/bake.py"},
+        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "mesh": 0}],
+        "meshes": [{"name": name, "primitives": primitives}],
+        "materials": [{"name": m} for m in materials],
+        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(data)}],
+    }, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    Path(path).write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(data))
+                           + struct.pack("<I4s", len(text), b"JSON") + text
+                           + struct.pack("<I4s", len(data), b"BIN\0") + data)
+
+
+def puffs(count, radius, height):
+    """Many small squares for fire or smoke. Their places here only give the mesh its size: the
+    material puts every corner somewhere else, from its number (coordinate 1, the first half) and
+    its corner of the square (coordinate 0, 0 to 1)."""
+    m = {"at": [], "normal": [], "tangent": [], "colour": [], "index": [], "uv": [[] for _ in range(7)]}
+    for n in range(count):
+        first, turn = len(m["at"]), math.tau * n / count
+        for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            up = height * (n + v) / count
+            m["at"].append((radius * math.cos(turn + u), up, radius * math.sin(turn + u)))
+            for i in range(7):
+                m["uv"][i].append((0.0, 0.0))
+            m["uv"][0][-1], m["uv"][1][-1] = (float(u), float(v)), (n / count, 0.0)
+        m["index"] += [first + i for i in (0, 1, 2, 0, 2, 3)]
+    corners = len(m["at"])
+    m["normal"], m["tangent"] = [(0.0, 1.0, 0.0)] * corners, [(1.0, 0.0, 0.0, 1.0)] * corners
+    m["colour"] = [(1.0,) * 4] * corners
+    return m
+
+
+def marks(name, glb):
+    lines = [f"model {name}"]
+    for node in glb.top():
+        if not node["name"].startswith(MARKS):
+            continue
+        x, y, z = node.get("translation", (0.0, 0.0, 0.0))
+        line = f"{node['name']} {x:.4f} {y:.4f} {-z:.4f}"
+        extras = node.get("extras", {})
+        if extras.get("wait") is True:
+            line += " wait"
+        for key in ("at", "hot"):
+            if key in extras:
+                line += f" {key} {float(extras[key]):.4f}"
+        lines.append(line)
+    return lines
+
+
+def is_laid(baked):
+    """Whether it fills its metre, so that one piece meets the next."""
+    along = [v[0] for m in baked.values() for v in m["at"]]
+    return min(along) < ENDS and max(along) > 1.0 - ENDS
+
+
+def lengthened(piece):
+    """Several pieces in a row as one. It is only seen where nothing moves any more, so all of it is still."""
+    out = {}
+    for name, m in piece.items():
+        count = len(m["at"])
+        out[name] = {**{key: rows * LONG for key, rows in m.items() if key not in ("at", "index", "uv")},
+                     "at": [(x + n, y, z) for n in range(LONG) for x, y, z in m["at"]],
+                     "index": [i + n * count for n in range(LONG) for i in m["index"]],
+                     "uv": [uv * LONG for uv in m["uv"][:3]] + [[(0.0, 0.0)] * (count * LONG)] * 4}
+    return out
+
+
+def make(sources, target, content=None):
+    """Bakes every model in the folders, of two with one name the later, and plain pieces for the rest of the content. Gives what is in models.json."""
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    text, listed, last = [], {}, {}
+
+    def put(name, number, baked):
+        # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
+        file = f"{name}_level{number}.glb"
+        write(target / file, f"{name}_level{number}", baked)
+        kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
+        return {"file": file, "materials": list(baked), "kinds": kinds,
+                "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
+
+    files = {path.stem: path for source in sources for path in sorted(Path(source).glob("*.glb"))}
+    for path in (files[name] for name in sorted(files)):
+        glb, name = Glb(path), path.stem
+        levels = {}
+        for node in glb.top():
+            level = re.search(r"_lod(\d)$", node["name"])
+            if not level:
+                continue
+            levels[level[1]] = bake(glb, node, 0.5 if LAID.match(name) else 0.0)
+        if sorted(levels) != ["0", "1", "2", "3"]:
+            raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
+        if LAID.match(name) and not is_laid(levels["0"]):
+            print(f"{name}: is not a piece of one metre, so it can't be laid; a plain one is used")
+            continue
+        if content and (corner := standin.outside(Path(content), VERSION.sub("", name), levels["0"])):
+            print(f"{name}: {tuple(round(v, 2) for v in corner)} (east, up, north) is outside its boxes in content/data; a plain one is used")
+            continue
+        text += marks(name, glb)
+        listed[name] = {number: put(name, number, baked) for number, baked in sorted(levels.items())}
+        if LAID.match(name):
+            last[name] = levels["3"]
+    pieces, same, goods = standin.all_of(Path(content), set(listed)) if content else ({}, {}, {})
+    for name, (levels, openings) in pieces.items():
+        text += [f"model {name}", *openings]
+        listed[name] = {str(number): put(name, number, baked) for number, baked in enumerate(levels)}
+        if LAID.match(name):
+            last[name] = levels[-1]
+    for name, level in last.items():
+        long = f"{name}_x{LONG}"
+        text.append(f"model {long}")
+        listed[long] = {"0": put(long, 0, lengthened(level))}
+    same.update({f"{name}_x{LONG}": f"{drawn}_x{LONG}" for name, drawn in same.items() if drawn in last})
+    text += [f"model {name}" for name in same]
+    write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
+    write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
+    (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
+    (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")
+    (target / "same.json").write_text(json.dumps({"models": same, "goods": goods}, indent=1) + "\n", "utf-8")
+    return listed
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (3, 4):
+        sys.exit(__doc__)
+    for model, levels in make([sys.argv[1]], *sys.argv[2:]).items():
+        print(model, [level["triangles"] for level in levels.values()], levels["0"]["kinds"])

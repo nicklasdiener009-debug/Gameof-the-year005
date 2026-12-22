@@ -1,0 +1,290 @@
+# English texts for stages 1 and 2. key | text. Descriptions: at most 160 characters. No numbers that balancing may change.
+# ---- raw materials
+item.iron_ore.description | Red-brown rock with a heavy heart. A hearth turns it into iron.
+item.copper_ore.description | Green-stained stone. It melts easily and bends without complaint.
+item.limestone.description | Pale stone, good for dressing and for burning to lime.
+item.clay.description | Sticks to boots and shovels alike. Shape it, burn it, build with it.
+item.sand.description | Goes into mortar now, and into glass later.
+item.oak_log.description | Heavy, straight and patient. Half your village starts here.
+item.flax.description | A blue-flowered plant with a tough stem. Thread, rope and cloth begin with it.
+item.barley.description | Horses love it. So do brewers, but the horses were first.
+item.wild_herb.description | Bitter leaves that keep a wound clean. Grown in rows, though they still act wild.
+item.poppy.description | Dry seed heads. An alchemist can draw something out of them that dulls pain.
+item.coal.description | Burns longer than wood and hotter than you expect.
+item.water.description | Runs downhill for free. Uphill, it wants a pump.
+item.tin_ore.description | Dull black pebbles. A little tin makes a lot of copper much harder.
+item.lead_ore.description | Suspiciously heavy for its size.
+item.hide.description | Fresh from the pasture. Tan it soon, and stand upwind.
+# ---- wood
+item.plank.description | Sawn oak. You will never have enough of these.
+item.timber_beam.description | A thick beam for frames, mine heads and walls that have to last.
+item.peg.description | Holds wood to wood without a single nail.
+item.charcoal.description | Wood with the smoke burnt out. Clean fuel for kilns, and it goes into good steel.
+item.cog_wheel.description | A wooden wheel with teeth. It passes force along and complains loudly.
+item.pulley.description | One rope, one wheel, and a heavy thing becomes a lighter thing.
+item.timber_frame.description | Beams locked together with pegs. The bones of most early buildings.
+item.barrel_stave.description | A curved board that makes no sense until it meets its neighbours.
+item.barrel.description | Keeps liquids in, so that carts and belts can carry them. Send the empty ones back.
+item.oak_bark.description | Stripped from the log and full of tannin. Leather starts here, oddly enough.
+item.sawdust.description | Left over from every log. Press it with pitch and it burns like charcoal.
+item.wood_ash.description | Grey and light. Boil it and you get potash.
+item.cart_wheel.description | Oak spokes, iron rim. Rolls over most things, including careless feet.
+# ---- stone and earth
+item.wet_brick.description | Clay pressed into shape. Soft until the kiln has had a word with it.
+item.brick.description | Small, square and hard. Stack enough of them and it's a wall.
+item.cut_stone.description | Limestone with flat sides, so that it finally stacks.
+item.quicklime.description | Burnt limestone. Keep it dry, and keep your fingers out.
+item.mortar.description | Lime and sand. Goes on wet, stays for centuries.
+item.brick_panel.description | A ready piece of wall. Furnaces, vats and engines stand on these.
+item.foundation_course.description | One layer of the new Clock House, right where the old one stood. Everything else will rest on it.
+item.roof_tile.description | Glazed with lead, so the rain takes the short way down.
+item.vault_rib.description | A curved stone arm that carries a ceiling. Lean enough of them together and you get the guild's pointed arch.
+item.slag.description | What the furnace didn't want. It fills walls and paths, so don't throw it away.
+item.slag_block.description | Slag and clay, melted into a rough block. It costs little and heat doesn't bother it.
+item.sludge.description | Lime mud from the settling tank. Burn it and you have quicklime again.
+# ---- iron and copper
+item.iron_bar.description | Your first metal. Nails, straps, axles and chains are all waiting for it.
+item.nail.description | Small, sharp and always missing when you need one.
+item.iron_strap.description | A flat band that keeps wood from changing its mind.
+item.iron_axle.description | A straight iron rod. Wheels, rollers and gears turn around it.
+item.iron_fitting.description | Corners, brackets and hinges. Not pretty, but nothing falls down.
+item.iron_chain.description | Rope for jobs that eat rope.
+item.copper_bar.description | Warm in colour and soft in the hand. Good for pots, pipes and bronze.
+item.copper_foil.description | Copper beaten thin. It lines vats and becomes pipe.
+item.braced_frame.description | Wood and iron, finally on the same side. Needed for almost everything bigger than a shed.
+# ---- cloth, rope and leather
+item.flax_fibre.description | Flax with the straw combed out. Soft, pale and ready to spin.
+item.chaff.description | Straw left over from combing. Horses eat it, and it keeps the horse mill turning.
+item.fodder.description | Barley and chaff pressed into a bale. One bale keeps a horse busy for a good while.
+item.linen_thread.description | Spun flax. Thin by itself, strong in company.
+item.rope.description | Many weak threads that agreed on something.
+item.linen_cloth.description | Plain woven linen. For sails, sieves, bandages and paper.
+item.woven_belting.description | A thick woven band. It carries goods along your belts all day.
+item.leather.description | Tanned hide that won't rot, tear or smell. Well, it hardly smells.
+item.leather_belting.description | Stronger than woven belting, and quieter over the rollers.
+item.bellows.description | Lungs for a furnace. Squeeze, and the fire wakes up.
+# ---- moving parts
+item.belt_roller.description | Rolls under a belt, one after another. Dull work, done well.
+item.gear_shaft.description | A cog on an axle. It carries force around corners.
+item.windlass.description | A drum, a rope and a crank. Lifts buckets from deep places.
+item.builders_hoist.description | Lifts stone higher than any ladder. The Clock House wants many of these.
+item.cut_gear.description | A steel gear with clean teeth, twelve or a multiple of it. The guild insisted, and it turns out they had a point.
+item.gear_pair.description | Two gears made for each other. Please don't separate them.
+item.bronze_bearing.description | A smooth ring that lets a shaft spin without wearing itself out.
+item.gearbox.description | Gears, bearings and belting in one closed case. Each hall used to build half and blame the other half.
+item.goods_cart.description | Four wheels and a flat floor. Add a horse and a road.
+item.roof_truss.description | A leaded frame that spans a great hall without one pillar in the way.
+item.tower_crane.description | Stands on a tower and builds a taller one. A whole factory's work in one piece.
+item.workshop_heart.description | A key part, warm and faintly glowing, as the guild once made them. A machine runs faster with it. Raiders know this too.
+# ---- steel, bronze, tin and lead
+item.pig_iron.description | Raw iron straight from the crucible. Brittle and full of promise.
+item.steel_bar.description | Iron that learned to be hard and to bend. The next age of your works begins here.
+item.steel_plate.description | Flat and stiff. Goes into fast belts, machine housings and strong walls.
+item.steel_shaft.description | Straighter and tougher than iron. It carries the force of a whole workshop.
+item.steel_frame.description | Steel, stone and timber bound with chain. Tall machines stand in it.
+item.tin_bar.description | A soft, silvery metal. By itself modest, in bronze a star.
+item.lead_bar.description | Heavy, soft and quick to melt. Wash your hands afterwards.
+item.lead_sheet.description | Rolled lead for roofs, tanks and pipes. Water gives up on it.
+item.bronze_bar.description | Copper with a little tin. Harder than both, and it doesn't rust.
+# ---- coal, liquids and glass
+item.coke.description | Coal with the smoke baked out. Hot enough to melt iron.
+item.coal_tar.description | Black, sticky and left over from coke. Boil it to pitch, or the kiln stops when it's full.
+item.pitch.description | Thick black tar. Seals barrels, binds briquettes and never leaves your clothes.
+item.tannin.description | Brown bark water. It turns hide into leather.
+item.dirty_water.description | Nobody wants it. Let it settle with lime and most of it is clean again.
+item.potash.description | A white powder from boiled ash. Glass and paper both ask for it.
+item.glass_batch.description | Sand and potash, mixed and ready to melt.
+item.glass_pane.description | Clear enough to look through, if you don't mind bubbles.
+item.glass_jar.description | A small jar with a wide mouth. Keeps salve and wine where they belong.
+item.paper_pulp.description | Old linen beaten to porridge. It will be a page one day.
+item.paper.description | Made from rags. The guild kept it under lock and key, because anyone can read it.
+item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
+# ---- wounds
+item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
+item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.
+item.tourniquet.description | A strap and a peg to twist it. Stops heavy bleeding when nothing else will.
+item.boiled_bandage.description | Linen boiled with potash. Cleaner than clean, and kinder to a wound.
+item.herb_paste.description | Crushed herbs cooked with a little pitch. Smells like a forest after rain.
+item.herbal_salve.description | A jar of green ointment. It stings, and that's how you know it works.
+# ---- parts for machine slots
+item.broad_cutter.description | A wide blade for benches and mills. Works faster, and uses more force for each piece.
+item.fine_cutter.description | A thin blade that wastes nothing. Every so often a run costs no materials, but it is slow.
+item.thick_lining.description | Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
+item.strong_draught.description | More air, more fire, more speed. Also more slag, so have a plan for it.
+item.fine_sieve.description | Catches what the vat would waste. Now and then a batch costs nothing, but it drains slowly.
+item.quick_paddle.description | Geared paddles that stir a vat faster than any cook. They want more force in return.
+item.strong_yoke.description | Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
+item.light_yoke.description | For places with little force. The mine gives less, but it hardly needs turning.
+item.brisk_gears.description | Small wheel on big wheel. The whole machine runs faster and eats more force.
+item.patient_gears.description | Big wheel on small wheel. Slow, calm and very light on force. They can't be rushed far.
+item.greased_drive.description | Fast without much extra force. Keep the grease coming, or it's only a heavier machine.
+item.choke_plate.description | Gives an engine less air. It makes less force, and gets more out of each piece of fuel.
+item.forced_draught.description | Blows air into an engine. Much more force from one spot, and a much bigger appetite.
+# ---- machines
+machine.hearth.description | Melts ore into bars. One thing in, one thing out, and warm hands all winter.
+machine.shaping_bench.description | Saws, bends and hammers one material into one part. Your first real helper.
+machine.mill.description | A heavy hammer lifted by a turning shaft. It breaks stems and beats metal into sheets.
+machine.kiln.description | Burns bricks, lime and charcoal. Fuel comes in next to the goods, so feed both sides.
+machine.joiner_bench.description | Puts two parts together. If one side runs out, the other side waits.
+machine.weaving_shed.description | Turns thread into cloth and belting, row after row after row.
+machine.crucible.description | Melts and mixes up to three things at a heat no hearth can reach. Clear the slag, or it stops.
+machine.boiling_vat.description | Cooks solids and liquids together. Often gives back some foul water, which has to go somewhere.
+machine.cooperage.description | Fills barrels and empties them again. Handy when a pipe can't reach.
+machine.grand_workshop.description | A long hall where up to four products become one, as in the guild's days. Plan its belts before you build it.
+machine.mine_head_1.description | A timber tower over a vein. It digs day and night while you do something else.
+machine.mine_head_2.description | A stronger winch and deeper buckets. Swap it in when the old one can't keep up.
+machine.foresters_lodge.description | Fells oak and plants new ones. The grove never runs out, but it gives only so much a minute.
+machine.farmstead.description | Grows flax, barley, herbs or poppies, depending on the field it stands on.
+machine.pasture.description | A fenced yard with animals. Gives hides for leather.
+machine.water_intake.description | Draws water from a spring and pushes it into your pipes.
+machine.horse_mill.description | A horse walks in circles and your machines turn. Keep the feed box full.
+machine.water_wheel.description | The river does the work and never asks for food. Build it where the water runs.
+machine.windmill.description | Strong in a gale, lazy in a calm. Count on its weakest moment, not its best.
+machine.coal_engine.description | Burns coal and boils water for steady force anywhere. If either runs dry, everything on its shaft stops.
+machine.chest.description | A box for whatever you can't carry. Belts can fill it and empty it.
+machine.storehouse.description | Room for a whole line's goods, with two belts in and two out.
+machine.cistern.description | A tank that keeps a pipe calm when supply and demand don't agree.
+machine.market_hall.description | Buys what you have too much of. Useful for surplus, and for left-overs nobody wants.
+machine.wall_store.description | Bricks and iron go in, and the walls near it stay strong. When it's empty, they crumble.
+machine.expedition_gate.description | Leave through here to search the guild's ruins. What you carry back is yours. What you lose out there is gone.
+machine.cart_stop.description | Horse carts load and unload here. Build two, join them with a road, and stop carrying.
+# ---- walls
+structure.palisade.description | Pointed logs in a row. Stops the curious and slows down the determined.
+structure.brick_wall.description | Brick and mortar. It holds as long as its Wall Store is fed.
+# ---- moving goods and force
+transport.belt_1.description | Rope and boards. Slow, but it never gets tired.
+transport.belt_2.description | Runs on rollers and carries a good deal more than a rope belt.
+transport.belt_3.description | Steel plates under a wide band. For lines that outgrew everything else.
+transport.lift_1.description | A belt that goes straight up. Build your next floor on top.
+transport.lift_2.description | A faster lift, to match a roller belt.
+transport.lift_3.description | A steel lift, to match a steel belt.
+transport.splitter.description | One belt in, up to three out, each getting its turn.
+transport.merger.description | Up to three belts in, one out. Check that the one can carry them all.
+transport.sorter.description | Sends each product to its own exit. One rule per exit, and one exit can take the rest.
+transport.pipe_1.description | A copper pipe for water and other liquids.
+transport.pump_1.description | Two bellows that push liquid uphill, up to a point.
+transport.shaft_1.description | An oak shaft that carries force from a mill to your machines.
+transport.shaft_2.description | A steel shaft for a whole workshop's worth of force.
+transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
+transport.gearbox_2.description | Corners and branches for steel shafts.
+transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.
+transport.riding_horse.description | Far faster than running, and it knows the way home. Room for a little luggage.
+transport.cart.description | A horse, a cart and a route. It goes back and forth without being asked.
+# ---- lessons, step by step
+unlock.first_camp.lesson | Welcome. Pick up ore and wood near the camp and make your first parts by hand. Open a recipe to see what it needs.
+unlock.first_camp.task_1 | Gather oak logs and iron ore.
+unlock.first_camp.task_2 | Make planks and iron bars by hand.
+unlock.first_tools.lesson | A machine works for you as long as it has turning force. A horse mill gives that force, and a shaft carries it to the machine.
+unlock.first_tools.task_1 | Build a Horse Mill and put barley in its feed box.
+unlock.first_tools.task_2 | Build a Shaping Bench and join it to the mill with a shaft.
+unlock.first_tools.task_3 | Choose the plank recipe and add oak logs.
+unlock.the_first_field.lesson | Picking barley by hand gets old. A farmstead grows it for you, and a chest keeps what you don't need yet.
+unlock.the_first_field.task_1 | Build a Farmstead on a barley field and join it to your shaft.
+unlock.the_first_field.task_2 | Build a Goods Chest and store the rest in it.
+unlock.fire_and_iron.lesson | One product feeds the next. Ore becomes bars, and bars become nails and straps. That is a chain, and you will build many.
+unlock.fire_and_iron.task_1 | Build a Smelting Hearth and make iron bars.
+unlock.fire_and_iron.task_2 | Turn the bars into iron straps on a Shaping Bench.
+unlock.first_mine.lesson | A mine head keeps digging while you do something else. Every machine needs force, so watch the mill: one horse is no longer enough.
+unlock.first_mine.task_1 | Build a Timber Mine Head on an iron vein.
+unlock.first_mine.task_2 | Build a second Horse Mill on the same shaft.
+unlock.moving_goods.lesson | A belt carries goods from one machine to the next, so you don't have to. The slowest part sets the speed of the whole line.
+unlock.moving_goods.task_1 | Lay a Rope Belt from a mine head to a hearth.
+unlock.moving_goods.task_2 | Lay another from the hearth to a Shaping Bench, and watch it run by itself.
+unlock.flax_and_copper.lesson | Some machines give two products. Combing flax leaves chaff, and if nobody takes it, the mill stops. Your horses would like it. From here on, you choose what to unlock next.
+unlock.flax_and_copper.task_1 | Build a Trip Mill and comb flax.
+unlock.flax_and_copper.task_2 | Lead the chaff to a Horse Mill or into a chest.
+unlock.stone_and_lime.lesson | Fire needs fuel. A kiln takes charcoal next to its stone or clay, so bring two belts.
+unlock.stone_and_lime.task_1 | Build a Draught Kiln and burn charcoal from oak logs.
+unlock.stone_and_lime.task_2 | Feed clay blocks and charcoal to a second kiln and make bricks.
+unlock.joinery.lesson | A Joiner's Bench needs two different parts. Look at how much of each it uses a minute. If one side is short, the other side waits.
+unlock.joinery.task_1 | Build a Joiner's Bench and make wooden cogs from planks and pegs.
+unlock.joinery.task_2 | Count how many Shaping Benches one Joiner's Bench keeps busy.
+unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. Where two lines end near each other, let them share one Storehouse, and you'll save a walk.
+unlock.splitting_and_joining.task_1 | Feed three machines from one belt with splitters.
+unlock.splitting_and_joining.task_2 | Bring their products together with a merger.
+unlock.splitting_and_joining.task_3 | Build a Storehouse and lead two lines into it.
+unlock.weaving.lesson | Cloth is a long chain: field, comb, spin, weave. Work back from the loom and count the machines each step needs.
+unlock.weaving.task_1 | Build a Weaving Shed and make linen cloth.
+unlock.weaving.task_2 | Add machines to the slowest step until the shed never waits.
+unlock.water_wheels.lesson | A river gives more force than a horse and eats nothing. But it's where it is, so either build beside it or bring the force to you with shafts.
+unlock.water_wheels.task_1 | Build a Water Wheel in a river.
+unlock.water_wheels.task_2 | Carry its force to your machines, and use a coupling at the corners.
+unlock.into_the_saddle.lesson | Your works have grown wide. A horse is far faster than your own feet, and its saddlebags hold what you need for a new line.
+unlock.into_the_saddle.task_1 | Bale fodder and weave cloth for a saddle.
+unlock.into_the_saddle.task_2 | Saddle a horse and ride to a place you haven't seen.
+unlock.strong_frames.lesson | For the first time, your wood line and your iron line have to meet. Leave room where they do, because you'll want more of these.
+unlock.strong_frames.task_1 | Make iron fittings and pegged frames on separate lines.
+unlock.strong_frames.task_2 | Bring both to one Joiner's Bench and make braced frames.
+unlock.faster_belts.lesson | A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded piece and leave the rest.
+unlock.faster_belts.task_1 | Find a belt that is always full and make it a Roller Belt.
+unlock.faster_belts.task_2 | Build a line of Roller Belts from a mine to its hearths.
+unlock.choice_of_tools.lesson | Machines have a slot for a tool, and you choose what goes in. Nothing is best everywhere. Swap a tool whenever you like, you never lose it.
+unlock.choice_of_tools.task_1 | Put a Broad Cutter in a bench that holds up the rest.
+unlock.choice_of_tools.task_2 | Put a Fine Cutter in a bench where materials are short, and compare the two.
+unlock.field_dressings.lesson | Your cloth line can look after people too. Wounds need different things, so carry a few of each before you go anywhere dangerous.
+unlock.field_dressings.task_1 | Make linen bandages from your own cloth.
+unlock.field_dressings.task_2 | Make splints and a tourniquet, and put them in your pack.
+unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+unlock.great_foundations.task_1 | Build a line that makes foundation courses without your help.
+unlock.great_foundations.task_2 | Build a line for builder's hoists.
+unlock.great_foundations.task_3 | Deliver both to the building site. Sell what is left over in the Market Hall.
+unlock.coal_and_coke.lesson | Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is full the kiln stops, so boil the tar to pitch. With coal and water, a fire engine gives force anywhere.
+unlock.coal_and_coke.task_1 | Bake coke and lead the coal tar to a Boiling Vat.
+unlock.coal_and_coke.task_2 | Build a Coal Fire Engine and give it coal and water.
+unlock.crucible_craft.lesson | Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out as well. Press it into blocks or sell it, but keep it moving.
+unlock.crucible_craft.task_1 | Build a Crucible Furnace and make pig iron.
+unlock.crucible_craft.task_2 | Send the slag to its own line.
+unlock.crucible_craft.task_3 | Make your first steel bars.
+unlock.steel_shapes.lesson | Steel belts carry far more than your old ones. That makes it a good moment to rebuild your first lines instead of patching them again.
+unlock.steel_shapes.task_1 | Make steel plates and cut gears.
+unlock.steel_shapes.task_2 | Upgrade your main ore line to Steel Belts.
+unlock.cooperage.lesson | A liquid in a barrel can ride a belt or a cart. The empty barrels have to come back, or you'll be making new ones forever.
+unlock.cooperage.task_1 | Fill barrels with water in a Cooper's Filling House.
+unlock.cooperage.task_2 | Empty them somewhere else and send the barrels back.
+unlock.carts_and_roads.lesson | Coal, tin, lead, hides and springs aren't at home. Set up a small outpost at your second site and let horse carts bring the goods. You set the route once.
+unlock.carts_and_roads.task_1 | Make spoked wheels and goods carts at a Joiner's Bench.
+unlock.carts_and_roads.task_2 | Build two Cart Yards and send a cart between them.
+unlock.tanning.lesson | Leather makes foul water. Settle it with lime, and most of it can go back into the vat. The lime comes back too, if you burn the sludge.
+unlock.tanning.task_1 | Boil tannin from oak bark and tan your first hides.
+unlock.tanning.task_2 | Clean the foul water and pipe it back to the start.
+unlock.tin_lead_and_bronze.lesson | Bronze wants a lot of copper and only a little tin. When several products share one belt, a sorting gate sends each one home.
+unlock.tin_lead_and_bronze.task_1 | Make bronze bars in a Crucible Furnace.
+unlock.tin_lead_and_bronze.task_2 | Mix two products on one belt and split them again with a Sorting Gate.
+unlock.glass_and_paper.lesson | Glass and paper both want potash, and there's never quite enough. Decide who goes first, or build a second line.
+unlock.glass_and_paper.task_1 | Make potash from wood ash.
+unlock.glass_and_paper.task_2 | Run a glass line and a paper line at the same time.
+unlock.herbs_and_clean_cloth.lesson | Better treatment starts with clean water, glass and herbs. You make most of that already, so hang a small side line on it.
+unlock.herbs_and_clean_cloth.task_1 | Boil your linen bandages.
+unlock.herbs_and_clean_cloth.task_2 | Grow wild herbs and fill your first jars of salve.
+unlock.gears_to_choose.lesson | Bigger machines have a second slot, for gears. Think about the place. By a river, force is cheap, so go fast. Far from home, go easy on it.
+unlock.gears_to_choose.task_1 | Give Patient Gears to a machine that is short of force.
+unlock.gears_to_choose.task_2 | Fit a Greased Drive and keep it supplied with axle grease.
+unlock.heavy_frames.lesson | These are products made of products made of products. Start at the last machine and work back, one step at a time.
+unlock.heavy_frames.task_1 | Build a line for gear cases.
+unlock.heavy_frames.task_2 | Build a line for steel-bound frames.
+unlock.heavy_frames.task_3 | Plan the second great delivery: vault ribs, roof trusses and tower cranes.
+unlock.fire_and_sieve.lesson | Furnaces, vats and engines take parts as well. More slag can be a gift when a hungry machine stands next door.
+unlock.fire_and_sieve.task_1 | Try a Thick Lining and a Strong Draught in two furnaces and compare them.
+unlock.fire_and_sieve.task_2 | Fit a Choke Plate to an engine that is short of coal.
+unlock.heart_of_the_works.lesson | A Geared Heart makes a machine better. It's also the first thing raiders will look for. If they take it, the machine keeps running, one step weaker.
+unlock.heart_of_the_works.task_1 | Make a Geared Heart and fit it to the machine that needs it most.
+unlock.heart_of_the_works.task_2 | Think about where that machine stands, and who could reach it.
+# ---- building pieces
+structure.plank_floor.description | Something to stand on. Put it on posts and you have a second floor.
+structure.timber_stairs.description | Goes up exactly one storey, and down again if you turn around.
+structure.timber_post.description | Holds up the floor above. Leave enough of them standing.
+structure.timber_wall.description | Keeps out rain and wind. It won't keep out anyone with an axe.
+structure.timber_door.description | A boarded wall with a door in it. Wide enough for you and whatever you carry.
+structure.shingle_roof.description | A slope of wooden shingles, one storey high. Put it on a wall and the rain stays out.
+structure.shingle_ridge.description | Where two slopes meet. It also covers a small shed all by itself.
+structure.timber_gable.description | Boards cut to a point. They close the open end under a ridge.
+structure.timber_gable_half.description | Boards cut on a slant, for the open side of a sloping roof.
+structure.tile_roof.description | Glazed tiles on strong beams. It lasts longer than the people under it.
+structure.tile_ridge.description | The top row of a tiled roof, bedded so tight that no wind gets under it.
+structure.stone_gable.description | A brick triangle that closes the end of a roof.
+structure.stone_gable_half.description | Bricks laid on a slant, for the open side of a sloping roof.
+structure.stone_floor.description | Flat stone, set in mortar. It doesn't creak and it doesn't burn.
+structure.stone_stairs.description | One storey of stone steps, for boots that come and go all day.
+structure.stone_post.description | A slim stone pillar. It carries more than it looks like it could.
+structure.stone_wall.description | A thin brick wall for workshops. To stop raiders you need something thicker.
+structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.

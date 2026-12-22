@@ -1,0 +1,97 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "FFGrowth.h"
+#include "FFTileShape.h"
+#include "FFLand.generated.h"
+
+class UFFLandLooks;
+class UFFLinkSubsystem;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMeshComponent;
+
+/// Draws the land of the running game around the eyes: ground and water tile by tile, near ones
+/// exactly as a body walks on them, and every tree and rock. All of that comes from the simulation
+/// (ff_land and ff_tile), so what is seen is what stops a body. Near the eyes grows what nobody
+/// bumps into, by the rules in FFGrowth.h.
+UCLASS()
+class FFWORLD_API AFFLand : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFFLand();
+	virtual void BeginPlay() override;
+	virtual void Tick(float Seconds) override;
+
+	/// Tiles that are still to be drawn or are drawn too coarsely for where the eyes are.
+	int32 Waiting() const { return Todo.Num(); }
+
+private:
+	struct FTile
+	{
+		int32 Step = 0;
+		TWeakObjectPtr<UStaticMeshComponent> Ground, Water;
+	};
+	struct FRaw
+	{
+		TArray<float> Heights, Water;
+		TArray<uint8> Kinds;
+		/// Trees that shed, in metres from the tile's own corner.
+		TArray<FFCover::Tree> Trees;
+	};
+	/// A tile with what its neighbours add: enough to say what lies and grows on it.
+	struct FWhole
+	{
+		TArray<float> Heights, Levels;
+		TArray<uint8> Kinds;
+		std::vector<FFCover::Point> Cover;
+		FFCover::Tile Table{};
+	};
+
+	bool Find();
+	void Plan(FIntPoint Middle);
+	void Draw(FIntPoint At, int32 Step);
+	void Forget(FIntPoint At);
+	/// What ff_tile says, kept for a while: every tile also needs the heights next to it.
+	const FRaw* Read(FIntPoint At);
+	/// The tile and all that lies on it, or nothing outside the map.
+	TSharedPtr<FWhole> Whole(FIntPoint At);
+	/// Lets one more square of plants grow, or takes one away. False when all is as it should be.
+	bool Grow(const FVector& Eyes);
+	UStaticMeshComponent* Build(const FFTileShape::Shape& Shape, FIntPoint At, UMaterialInterface* Material, const TCHAR* Slot);
+	/// Collects trees and rocks from some more tiles, or puts one group of them up. False when all stand.
+	bool Plant();
+
+	UPROPERTY()
+	TObjectPtr<UFFLandLooks> Looks;
+
+	UFFLinkSubsystem* Link = nullptr;
+	/// Tiles along a side, and the south-west corner in cm.
+	int32 Tiles = 0;
+	double Corner = 0.0;
+	TMap<FIntPoint, FTile> Drawn;
+	TMap<FIntPoint, FRaw> Known;
+	/// Whole tiles near by, for what grows there.
+	TMap<FIntPoint, TSharedPtr<FWhole>> Near;
+	/// What has grown, by the square; the third number is the band.
+	TMap<FIntVector, TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>> Grown;
+	/// Shares of the regions, see FFCover::RegionMap.
+	TArray<uint8> Regions;
+	FFCover::RegionMap Where;
+	/// The nearest is last.
+	TArray<TPair<FIntPoint, int32>> Todo;
+	FIntPoint Around = FIntPoint(MIN_int32, MIN_int32);
+
+	struct FGroup
+	{
+		TArray<FTransform> Places;
+		TArray<FVector3f> Tints;
+	};
+	/// By the sort, which of its shapes, and the square of land.
+	TMap<TTuple<int32, int32, FIntPoint>, FGroup> Groups;
+	TArray<FName> Sorts;
+	int32 NextTile = 0;
+	bool Planted = false;
+};

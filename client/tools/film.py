@@ -44,7 +44,7 @@ def main():
         way = ["--rendering-method", "forward_plus"] if a.slow else ["--rendering-driver", "opengl3"]
         run = subprocess.run(
             ["xvfb-run", "-a", "-s", f"-screen 0 {a.size}x24", godot, "--path", str(CLIENT), *way,
-             "--resolution", a.size, "--write-movie", str(raw), "--fixed-fps", str(a.fps),
+             "--resolution", a.size, "--write-movie", str(raw), "--fixed-fps", str(a.fps), "--audio-driver", "Dummy",
              "--quit-after", str(round(a.seconds * a.fps)), a.scene, "--", *extra],
             env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         bad = [line for line in run.stdout.splitlines() if "ERROR" in line or "error:" in line.lower()]

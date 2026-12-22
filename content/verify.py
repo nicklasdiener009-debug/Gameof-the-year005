@@ -55,8 +55,14 @@ deliver(last_stage)
 def makeable_at(i): return S[I[i]["stage"]]["order"]
 for m in M.values():
     for t in m.get("tiers", []):
-        for i in [t["key_part"]] + [p["item"] for p in t["build_cost"]]: need(makeable_at(i) <= S[t["stage"]]["order"], f"tier {t['name']}: {i} comes in a later stage")
-need(have >= set(I), f"never makeable without finds: {sorted(set(I)-have)}")
+        for i in [t[k] for k in ("key_part",) if k in t] + [p["item"] for p in t["build_cost"]]: need(makeable_at(i) <= S[t["stage"]]["order"], f"tier {t['name']}: {i} comes in a later stage")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import parts as machine_parts
+PARTS, SLOTS = machine_parts.load(I, M, {k: s["order"] for k, s in S.items()})
+FOUND_PARTS = {i for i in PARTS if all(U[u]["how"] == "found" for u in U if i in U[u]["gives"].get("recipes", []))}  # optional parts that only expeditions bring
+need(have >= set(I)-FOUND_PARTS, f"never makeable without finds: {sorted(set(I)-FOUND_PARTS-have)}")
+for i in FOUND_PARTS: need(all(p["item"] in have for p in R[i]["inputs"]), f"found part {i} needs something that can't be made")
+for i, e in PARTS.items():
+    for p in e["effects"].get("supply", []): need(makeable_at(p["item"]) <= makeable_at(i), f"part {i}: supply {p['item']} comes in a later stage")
 # 1b. Unlocks can be taken in any order their `needs` allow: with only those and all earlier stages, the cost can be paid.
 def closure(u):
     out, todo = set(), list(u.get("needs", []))
@@ -82,6 +88,9 @@ for m in M.values():
     for f in m.get("fuels", []): use[f["item"]].add("fuel")
 for t in list(T.values())+list(ST.values()):
     for p in t["build_cost"]: use[p["item"]].add("build")
+for i in PARTS: use[i].add("machine slot")
+for i, e in I.items():
+    if e["category"] in ("treatment", "raid_tool"): use[i].add("players")
 for s in S.values():
     for p in s["delivery"]: use[p["item"]].add("delivery")
 for i in I:
@@ -101,6 +110,12 @@ for r in R.values():
         rate = p["amount"]*60000/r["duration_ms"]
         lim = 3000 if I[p["item"]]["form"]=="liquid" else 240
         need(rate <= lim, f"{r['id']}: {p['item']} at {rate:.0f} a minute is too fast")
+# 4. Openings sit on the 50 cm building grid and leave room for belts.
+for m in M.values():
+    for p in m["ports"]: need(not any(c % 50 for c in p["pos_cm"]), f"{m['id']}: opening {p['id']} is off the 50 cm grid")
+    for a in m["ports"]:
+        for b in m["ports"]:
+            if a["id"] < b["id"] and a["facing"] == b["facing"] and a["kind"] == b["kind"] == "belt": need(abs(a["pos_cm"][0]-b["pos_cm"][0]) >= 200, f"{m['id']}: {a['id']} and {b['id']} are closer than 2 m")
 print(f"{len(I)} items, {len(R)} recipes, {len(M)} machines, {len(order)} unlock steps, {len(bad)} problem(s)")
 for b in bad: print(" -", b)
 sys.exit(bool(bad))

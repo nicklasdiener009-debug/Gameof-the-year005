@@ -1,0 +1,64 @@
+/* What there is to draw of a factory. The client core hands it out, see ff_client.h.
+ *
+ * Places are metres, x east, y up, z north. Turns go clockwise from north, `rise` up from
+ * level, both in radians. The Rust side is crates/drawing/src/table.rs; keep both alike.
+ */
+#ifndef FF_DRAW_H
+#define FF_DRAW_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* FfBatch.kind */
+enum { FF_DRAW_MACHINE = 0, FF_DRAW_BELT = 1, FF_DRAW_FIRE = 2, FF_DRAW_SMOKE = 3, FF_DRAW_LIGHT = 4,
+    /* under a belt */ FF_DRAW_LEG = 5 };
+/* FfRow.data[2] of everything but belts */
+enum { FF_DRAW_RUNNING = 0, FF_DRAW_WAITING = 1, FF_DRAW_STUCK = 2, FF_DRAW_NO_POWER = 3 };
+
+/* One copy of a model. `data` is made for the material:
+ * - a belt: phase, cycles per second, slant of its start, slant of its end;
+ * - all others: phase, cycles per second, state, and when it started or stopped on the
+ *   clock of FfDraw (negative: long ago). */
+typedef struct FfRow {
+    float at[3];
+    float turn, rise;
+    float length; /* stretches it along its way, a leg upwards; 0 hides it */
+    float data[4];
+} FfRow;
+
+/* All copies of one model in one square of land of 64 m. It comes only when it changed. */
+typedef struct FfBatch {
+    uint32_t kind;
+    uint32_t model;      /* place in the text given to ff_draw_models; 0 for fire, smoke, light */
+    int32_t east, north; /* the square */
+    uint32_t moved;      /* 0: only `data` changed, and the rows are in the same order */
+    uint32_t first, count; /* in FfDraw.rows; count 0: the batch is gone */
+} FfBatch;
+
+typedef struct FfGood {
+    float at[3];
+    float before[3]; /* in the picture before this one */
+    float turn, rise;
+    float hot; /* 0 to 1 */
+} FfGood;
+
+/* All goods of one item. Comes for every picture, also when it is empty now. */
+typedef struct FfPile {
+    uint32_t item;
+    uint32_t first, count; /* in FfDraw.goods */
+} FfPile;
+
+typedef struct FfDraw {
+    uint32_t size;
+    float clock; /* seconds, starts again at 0 after 4096 */
+    const FfBatch *batches;
+    size_t batch_count;
+    const FfRow *rows;
+    size_t row_count;
+    const FfPile *piles;
+    size_t pile_count;
+    const FfGood *goods;
+    size_t good_count;
+} FfDraw;
+
+#endif

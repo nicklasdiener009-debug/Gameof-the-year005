@@ -1,0 +1,35 @@
+//! cargo test --release. Bands follow targets.md; where a target is missed the test guards the measured value and says so.
+use blade::{bot::*, core::*, data::*, math::*, net::*};
+const O: Opt = Opt { policy: Policy::HoldAll, limit: 60 * 240 };
+fn kit(d: &Data, w: &str, a: &str) -> Kit { Kit { w: d.weapons[w].clone(), a: d.armour.sets[a].clone(), dmg_pct: 100, soak_pct: 100 } }
+fn pl(d: &Data, team: u8, skill: f64, rtt: f64) -> Player { Player { team, brain: Brain { skill, aim: Aim::Mixed }, kit: kit(d, "sword", "none"), line: Line::new(rtt), hurt: None } }
+#[test] fn same_seed_same_fight() { let d = Data::load(); for (seed, loss) in [(1, 0.0), (2, 0.05), (3, 0.1)] { let mut p = [pl(&d, 0, 0.5, 130.), pl(&d, 1, 0.7, 40.)]; p[0].line.loss = loss; let (a, b) = (fight(&d, &p, seed, &O, None), fight(&d, &p, seed, &O, None)); assert_eq!(a.hash, b.hash); assert_eq!(a.ticks, b.ticks); }
+    let p = [pl(&d, 0, 0.5, 30.), pl(&d, 1, 0.5, 30.)]; assert_ne!(fight(&d, &p, 1, &O, None).hash, fight(&d, &p, 2, &O, None).hash); }
+#[test] fn step_is_mirrored() { // two fighters doing the same thing stay mirror images
+    let d = Data::load(); let k = [kit(&d, "sword", "mail"), kit(&d, "sword", "mail")]; let mut s = State { t: 0, f: vec![fighter(&d, 0, -900, 0, 0), fighter(&d, 1, 900, 0, 18000)], pend: vec![], ev: vec![] }; let mut r = Rng::new(9); let mut c = Input::default();
+    for t in 0..3000 { if t % 20 == 0 { c = Input { yaw: r.int(16000) - 8000, pitch: r.int(9000) - 3000, arm: r.int(3) as i8 - 1, full: r.f() < 0.6, guard: r.f() < 0.4, fwd: r.int(200) - 100, left: r.int(200) - 100, ..c } } c.frame = t;
+        s = step(&d, &k, &s, &[Some(Input { face: 0, ..c }), Some(Input { face: 18000, ..c })]); s.pend.clear(); let (a, b) = (&s.f[0], &s.f[1]);
+        assert!((a.yaw - b.yaw).abs() < 300 * SUB && (a.x + b.x).abs() < 40 * SUB && (a.stam - b.stam).abs() < 1500, "tick {t}: {} {} {}", (a.yaw - b.yaw) / SUB, (a.x + b.x) / SUB, a.stam - b.stam); } }
+#[test] fn numbers_stay_sane() { let d = Data::load(); for seed in 0..25 { let mut last: Option<State> = None; let ps: Vec<Player> = (0..4).map(|i| pl(&d, (i % 2) as u8, 0.5, 60.)).collect();
+    fight(&d, &ps, seed, &O, Some(&mut |s: &State| { for (i, f) in s.f.iter().enumerate() { assert!(f.stam >= 0 && f.stam <= d.stamina.max * 1000); assert!(f.blood <= d.wounds.blood * 1000); assert!(f.guard >= 0 && f.guard <= 1000); assert!(f.yaw.abs() <= (d.control.yaw_limit + 3000) * SUB, "yaw {}", f.yaw / SUB); for p in 0..PARTS { assert!(f.hp[p] <= d.part(p).health * 1000 && f.hp[p] >= 0, "{} {}", NAMES[p], f.hp[p]) }
+        if let Some(l) = &last { if !l.f[i].alive { assert!(!f.alive); assert_eq!(l.f[i].hp, f.hp, "the dead are not hit again"); assert_eq!((l.f[i].x, l.f[i].y), (f.x, f.y)); } } }
+        for e in &s.ev { if let Event::Touch(h) = e { let l = last.as_ref().unwrap(); assert!(l.f[h.att].alive && l.f[h.def].alive) } } last = Some(s.clone()); })); } }
+#[test] fn blades_do_not_pass_through_a_guard() { let d = Data::load(); let k = [kit(&d, "sword", "none"), kit(&d, "sword", "none")]; let mut stopped = 0; let all = [(0i64, -6000i64, 0i64), (9000, 0, 6000), (18000, 6000, 0), (4500, -5000, 3500), (13500, 5000, 3500)];
+    for (th, gy, gp) in all { let mut a = fighter(&d, 0, 0, 0, 0); let mut b = fighter(&d, 1, 1300, 0, 18000); a.guard = 0; a.yaw = 7000 * cos(th) / Q * SUB; a.pitch = (-300 + 7000 * sin(th) / Q) * SUB; b.yaw = gy * SUB; b.pitch = gp * SUB; b.roll = atan2(-gy, gp - d.control.guard_pitch_zero);
+        let ia = Input { yaw: -6500 * cos(th) / Q, pitch: -300 - 6500 * sin(th) / Q, full: true, ..Default::default() }; let ib = Input { yaw: gy, pitch: gp, guard: true, face: 18000, ..Default::default() }; let mut s = State { t: 0, f: vec![a, b], pend: vec![], ev: vec![] };
+        for _ in 0..40 { s = step(&d, &k, &s, &[Some(ia), Some(ib)]); if s.ev.iter().any(|e| matches!(e, Event::Clash { .. })) { stopped += 1; break } if s.ev.iter().any(|e| matches!(e, Event::Touch(h) if h.att == 0)) { break } } }
+    assert_eq!(stopped, all.len()); }
+#[test] fn treatment() { let d = Data::load(); let k = kit(&d, "sword", "none"); let base = fighter(&d, 0, 0, 0, 0); let ticks = |i: usize| d.item(i).seconds * 60; let go = |f: Fighter, item: u8, part: u8, t: i64| { let mut s = State { t: 0, f: vec![f], pend: vec![], ev: vec![] }; let mut done = 0; for _ in 0..t { s = step(&d, &[k.clone()], &s, &[Some(Input { treat: (if done == 0 { item } else { 0 }, part, 0), ..Default::default() })]); done += s.ev.iter().filter(|e| matches!(e, Event::Treated { .. })).count(); } (s.f[0], done) };
+    let mut f = base; f.deep[3] = 2; f.cuts[3] = 1; let (g, n) = go(f, 1, 3, ticks(0) + 1); assert_eq!((n, g.deep[3], g.cuts[3], g.dirty[3]), (1, 0, 1, true)); let (g, _) = go(f, 2, 3, ticks(1) + 1); assert_eq!((g.deep[3], g.cuts[3], g.dirty[3]), (0, 0, false)); assert_eq!(go(f, 2, 3, ticks(1) - 1).1, 0);
+    let (g, _) = go(f, 3, 3, ticks(2) + 60); assert!(g.tied[3] && limb(&d, &g, 3) == 60); let b = g.blood; let (h, _) = go(g, 0, 0, 120); assert!(h.blood >= b, "a tied arm does not bleed"); assert_eq!(go(f, 3, 1, 600).1, 0, "no tourniquet on the chest");
+    let mut f = base; f.hp[5] = 0; assert_eq!(limb(&d, &f, 5), d.wounds.ruined_leg_pct); let (g, _) = go(f, 4, 5, ticks(3) + 1); assert_eq!(limb(&d, &g, 5), 50); let (g, _) = go(f, 5, 5, ticks(4) + 1); assert_eq!(g.hp[5], d.parts.leg.health * 400); let (h, _) = go(g, 6, 5, ticks(5) + 1900); assert_eq!(h.hp[5], g.hp[5], "salve cannot pass the surgeon's limit");
+    let mut f = base; f.hp[1] = 40000; let (g, _) = go(f, 6, 1, ticks(5) + 1900); assert!((g.hp[1] - 85000).abs() < 1000, "{}", g.hp[1]);
+    // a hit breaks it off, a friend is faster
+    let mut f = base; f.cuts[1] = 1; let mut s = State { t: 0, f: vec![f, fighter(&d, 0, 900, 0, 18000)], pend: vec![], ev: vec![] }; let ks = [k.clone(), k.clone()]; let mut t = 0; while s.f[0].cuts[1] > 0 { s = step(&d, &ks, &s, &[None, Some(Input { treat: (2, 1, 0), ..Default::default() })]); t += 1; assert!(t < 400) } assert_eq!(t, ticks(1) * 60 / 100);
+    let mut s = State { t: 0, f: vec![f], pend: vec![], ev: vec![] }; for i in 0..ticks(1) + 5 { if i == 100 { s.f[0].flinch = 10 } s = step(&d, &ks[..1], &s, &[Some(Input { treat: (2, 1, 0), ..Default::default() })]); } assert_eq!(s.f[0].cuts[1], 1); }
+fn win(d: &Data, a: Player, b: Player, n: usize, seed: u32) -> Cell { many(d, &[a, b], n, seed, &O) }
+#[test] fn fair_for_both_seats_and_for_slow_lines() { let d = Data::load(); let n = 500; // 95% margin 4.4 points
+    let a = win(&d, pl(&d, 0, 0.5, 30.), pl(&d, 1, 0.5, 30.), n, 11).win; assert!((0.44..0.56).contains(&a), "equal {a}");
+    let c = win(&d, pl(&d, 0, 0.5, 130.), pl(&d, 1, 0.5, 30.), n, 12); assert!((0.42..0.58).contains(&c.win), "130 ms {}", c.win); assert!(c.betrayed < 0.02, "blocks lost {}", c.betrayed);
+    let b = win(&d, pl(&d, 0, 1.0, 30.), pl(&d, 1, 0.0, 30.), n, 13).win; assert!(b > 0.75, "skill {b}");
+    let mut p = pl(&d, 0, 0.5, 30.); p.line.fake = true; let f = win(&d, p, pl(&d, 1, 0.5, 30.), n, 14).win; assert!(f < 0.65, "target 55% is missed; fake delay {f}"); }

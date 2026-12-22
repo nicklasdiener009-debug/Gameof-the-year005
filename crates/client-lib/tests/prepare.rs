@@ -1,0 +1,108 @@
+//! The factory that builds itself for a film, and the film's way past it.
+
+use ff_api::{Axis, PlayerCommand};
+use ff_client_core::{content, Client};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn soft(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// The player of `make.py act`, as FFAct.cpp reads the file.
+struct Film {
+    client: Client,
+    deeds: Vec<Value>,
+    now: f64,
+    yaw: f64,
+    pitch: f64,
+}
+
+impl Film {
+    fn picture(&mut self) {
+        let (from, to) = (self.now, self.now + 1.0 / 30.0);
+        let (mut right, mut forward, mut sprint) = (0.0, 0.0, false);
+        for deed in &self.deeds {
+            let get = |f: &str| deed[f].as_f64().unwrap_or(0.0);
+            let (at, long) = (get("at"), get("for"));
+            if to <= at || from >= at + long {
+                continue;
+            }
+            right += get("right");
+            forward += get("forward");
+            sprint |= deed["sprint"] == true;
+            let part = soft((to - at) / long) - soft((from - at) / long);
+            self.yaw += get("turn") * part;
+            self.pitch += get("up") * part;
+        }
+        let axis = |x: f64| Axis::new((x.clamp(-1.0, 1.0) * 127.0).round() as i8);
+        let turn = (self.yaw.rem_euclid(360.0) / 360.0 * 65536.0) as u16;
+        self.client.send(PlayerCommand::Move { right: axis(right), forward: axis(forward), turn, jump: false, sprint });
+        self.client.update(33_333);
+        self.now = to;
+    }
+
+    /// Metres away, and degrees beside and above the middle of the picture.
+    fn sees(&self, at: [f64; 3]) -> [f64; 3] {
+        let feet = self.client.me().feet.map(|mm| mm / 1000.0);
+        let [x, y, z] = [at[0] - feet[0], at[1] - feet[1] - 1.66, at[2] - feet[2]];
+        let flat = x.hypot(z);
+        let beside = (x.atan2(z).to_degrees() - self.yaw + 180.0).rem_euclid(360.0) - 180.0;
+        [flat.hypot(y), beside, y.atan2(flat).to_degrees() - self.pitch]
+    }
+}
+
+const FILM: &str = include_str!("../../../unreal/Data/factory.json");
+
+fn game() -> Client {
+    Client::offline(Arc::new(content().unwrap()))
+}
+
+/// Everything in the file can be built, the hearth works all the time, and the way leads past it:
+/// ore going in, bars coming out, and the wall at the end are close and in the picture.
+#[test]
+fn the_film_shows_ore_going_in_and_bars_coming_out() {
+    let mut client = game();
+    let start = client.me().feet.map(|mm| mm / 1000.0);
+    ff_game::prepare(&mut client, FILM).unwrap();
+    let file: Value = serde_json::from_str(FILM).unwrap();
+    let deeds = file["do"].as_array().unwrap().clone();
+    let mut film = Film { client, deeds, now: 0.0, yaw: 0.0, pitch: 0.0 };
+    let (mut ore, mut bars) = (0, 0);
+    while film.now < file["seconds"].as_f64().unwrap() {
+        film.picture();
+        let c = film.client.content();
+        let (iron_ore, iron_bar) = (c.find_item("iron_ore").unwrap(), c.find_item("iron_bar").unwrap());
+        let near = film.client.near(film.client.me().feet, 60_000.0);
+        let hearth = near.machines.iter().find(|m| m.recipe >= 0).unwrap();
+        assert_eq!(hearth.state, ff_client_core::MachineState::Runs as u32, "at {}", film.now);
+        let lies = |item: u16| near.goods.iter().any(|g| g.item == i32::from(item));
+        // Within 5 m, and well inside of a picture 94 degrees wide and 62 high.
+        let shown = |east: f64, north: f64, far: f64| {
+            let [away, beside, above] = film.sees([start[0] + east, start[1] + 1.1, start[2] + north]);
+            away < far && beside.abs() < 35.0 && above.abs() < 20.0
+        };
+        ore += u32::from(shown(-3.5, 4.0, 5.0) && shown(-3.5, 5.5, 5.0) && lies(iron_ore.0));
+        bars += u32::from(shown(-3.5, 12.0, 5.0) && shown(-3.5, 10.5, 5.0) && lies(iron_bar.0));
+        if film.now > 25.0 {
+            assert!(shown(-5.5, 19.0, 15.0) && shown(-3.5, 10.5, 15.0), "at {}", film.now);
+        }
+    }
+    assert!(ore > 4 * 30 && bars > 4 * 30, "{ore} {bars}");
+}
+
+#[test]
+fn it_says_what_is_wrong() {
+    let why = |steps: Value| {
+        ff_game::prepare(&mut game(), &json!({"yard": {"steps": steps}}).to_string()).expect_err("it is wrong")
+    };
+    let chest = json!({"build": "chest", "as": "a", "north": 5});
+    assert!(ff_game::prepare(&mut game(), "{").is_err() && ff_game::prepare(&mut game(), "{}").is_err());
+    assert!(why(json!([{"build": "castle"}])).contains("there is no castle"));
+    assert!(why(json!([chest, chest])).contains("step 2") && why(json!([chest, chest])).contains("refused"));
+    assert!(why(json!([{"build": "chest", "north": 900}])).contains("TooFar"));
+    assert!(why(json!([chest, {"line": "belt_1", "from": "a.9", "to": "a.0"}])).contains("no opening 9"));
+    assert!(why(json!([{"put": "iron_ore", "in": "b", "amount": 1}])).contains("nothing is called b"));
+    assert!(why(json!([{"jump": 1}])).contains("no build"));
+}

@@ -1,0 +1,52 @@
+# World and terrain
+
+**2026-12-21, one height every 2 m, the whole map in memory.** 4,096 by 4,096 heights take 34 MB, less than the trouble of loading them in pieces. So a server knows all land at any moment, and only what stands on it is put up around the player. Other way: tiles from disk; needed only for a much larger map.
+
+**2026-12-21, two flat triangles per square, the same in the simulation and in the picture.** The simulation answers in whole millimetres. `ride.gd --check` lays a sheet 3 cm below and one 3 cm above to show that the drawn land lies between them.
+
+**2026-12-21, no mesh is built while riding.** A few hundred copies of one flat square read the heights on the graphics card, finer near the eye. Building a mesh per tile took 7 to 12 ms on the main thread in an earlier test, this takes 0.04 ms a frame.
+
+**2026-12-21, trees and rocks are part of the map pack.** They stop a body, so the server must know them. Their look is the client's own business. Felled trees will be changes on top of the pack, kept in the save.
+
+**2026-12-21, roads cross rivers through fords** 35 cm deep, until bridges can be built.
+
+**2026-12-21, grass, bushes and small stones are placed by the graphics card.** They sit on a grid that follows the eye, and the shader looks up what the ground is. Nobody can bump into them, so the simulation doesn't know them.
+
+**2026-12-21, one ore valley is shaped by hand** for the first yard: a level place, a brook that drives the water wheel, a wood behind the wall. `world/shaped.json` says where; heights stay in the same pack.
+
+**2026-12-21, all pictures of ground and plants are made by our own script** and lie next to the map, outside git. The style can change there without touching the land.
+
+**2026-12-21, the land is painted, not photographed.** `make_textures.py` goes over every picture with a flat brush, in the colour and in the height, so that light catches the strokes. Few large leaves, deep earthy colours, shapes a little stronger than real.
+
+**2026-12-21, hills break into crags, and footpaths lead through them.** Roads and brooks keep their gentle ground. `build_map.py` cuts a path to every camp and place that would be out of reach. Eight on the coast stay out of reach on foot, and the town is on an island.
+
+**2026-12-22, one rule for all land instead of places dressed by hand.** The piece by the brook showed the level of detail; dressing 67 square kilometres like it by hand is out of the question. So cover and plants follow from the map alone (`FFCover.h`, `FFGrowth.h`). They are plain C++: the game runs them, the tests run them, and the test pictures run them, so a picture made without Unreal shows what the game will place. Other way: Unreal's own tools for scattering plants; they can't be tested or seen without the engine.
+
+**2026-12-22, three bands of plants.** 1 in 7 is seen up to 125 m, half up to 62 m, all up to 30 m. Each band has squares of its own size, so walking changes few of them. Turf comes in pieces of some twenty tufts: 8,000 to 24,000 copies stand around a player instead of 130,000.
+
+**2026-12-22, a tree differs by its shape, not only by its size.** Five oaks (one low and broad, one that lost half its crown), three firs, two birches with a skin of their own, two dead oaks. `trees.py` grows each from one line of numbers. Pools of tar are a plant like any other in `FFGrowth.h`: they lie only where the marsh is nearly level, and the ground itself draws their shore. In the tar marsh half of the trees that shed their leaves are dead; that is in the map, because they stop a body.
+
+**2026-12-22, six layers of ground with two pictures each.** Colour with its hollows darkened, and relief with height. Four layers with four pictures cost more and had no rock and no snow.
+
+**2026-12-22, the bed of a brook follows the water as it is drawn.** Water has a level every 8 m; where a brook fell steeply its bed came out of the water between two levels.
+
+**2026-12-22, the great wood is great.** Its trees are 1.6 times as tall and half as many, or no light reaches the ground.
+
+## Measured on 2026-12-21
+
+4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
+
+| | |
+|---|---|
+| Reading the pack (18 MB), making the pictures for the graphics card | 0.3 s |
+| Until the land stands | 0.45 to 0.65 s |
+| Memory of the whole client, without drawing | 347 MB at most |
+| Following a rider at 10 m/s, with the detailed plants, per frame | 0.19 ms in the middle, 99% under 0.36, worst 1.7 |
+| The same over 2 km with the first simple shapes | 0.04 ms, 99% under 0.08, worst 1.6 |
+| Simple shapes at 40 m/s | 0.05 ms, 99% under 0.13, worst 0.7 |
+| Drawn in the yard of the ore valley, full renderer | 1.3 million triangles in 165 draw calls, and 0.6 million in 51 for the shadows |
+| Pictures on the graphics card in that view | 344 MB, not compressed yet |
+| Height at a place, for the simulation | 0.1 µs |
+| Trees and rocks around a body | 0.5 µs |
+
+**Not measured:** anything on a real graphics card: pictures a second, and hitches from sending new trees to the card.

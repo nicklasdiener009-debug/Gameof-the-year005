@@ -1,0 +1,89 @@
+#pragma once
+#include "Async/Future.h"
+#include "Components/SynthComponent.h"
+#include "CoreMinimal.h"
+#include "FFLibrary.h"
+#include "GameFramework/Actor.h"
+#include "FFSound.generated.h"
+
+/// What the thread of the sound card needs. It outlives neither the library nor the game: `Close`
+/// waits for the part that is being filled, and from then on there is silence.
+class FFFSpeaker
+{
+public:
+	FFFSpeaker(decltype(&::ff_speaker_fill) InFill, decltype(&::ff_speaker_close) InClose) : FillWith(InFill), CloseWith(InClose) {}
+	~FFFSpeaker() { Close(); }
+
+	void Open(FfSpeaker* New);
+	void Close();
+	/// Left and right in turn. Never waits.
+	void Fill(float* Samples, int32 Count);
+
+private:
+	FCriticalSection Using;
+	FfSpeaker* Speaker = nullptr;
+	decltype(&::ff_speaker_fill) FillWith;
+	decltype(&::ff_speaker_close) CloseWith;
+};
+
+UCLASS()
+class UFFSpeaker : public USynthComponent
+{
+	GENERATED_BODY()
+
+public:
+	TSharedPtr<FFFSpeaker> Speaker;
+
+protected:
+	virtual bool Init(int32& SampleRate) override;
+	virtual int32 OnGenerateAudio(float* Out, int32 Count) override;
+};
+
+/// Everything that is heard. What sounds when, where and how loud is decided in crates/sound.
+///
+/// Silent in runs without a person (-unattended) and with -nosound; -FFSound makes the first ones
+/// heard too. `ff.Volume 0.5` on the console.
+UCLASS()
+class FFSOUND_API AFFSound : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFFSound();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
+
+	/// Null when this world has none.
+	static AFFSound* Of(const UWorld* World);
+
+	/// Something that only Unreal knows of, such as "menu_open" or "swing_sword"; the names stand in
+	/// crates/sound/data/sounds.json. Without a place it comes from the player.
+	void Play(const ANSICHAR* Name, float Strength = 1.f);
+	void PlayAt(const ANSICHAR* Name, const FVector& At, float Strength = 1.f);
+
+	/// 0 to 1 each.
+	float Wind = 0.35f;
+	float Night = 0.f;
+	float People = 1.f;
+	float Factory = 1.f;
+	float Around = 1.f;
+	float Menus = 1.f;
+
+private:
+	struct FMade
+	{
+		FfSound* Sound = nullptr;
+		FfSpeaker* Speaker = nullptr;
+	};
+
+	void OnFrame(const FfFrame& Frame);
+
+	UPROPERTY() TObjectPtr<UFFSpeaker> Card;
+	TSharedPtr<FFFSpeaker> Speaker;
+	/// All sounds are made beside the loading of the game, which takes about a second.
+	TFuture<FMade> Making;
+	FfSound* Sound = nullptr;
+	const FFFLibrary* Library = nullptr;
+	FDelegateHandle Listening;
+	double Before = 0.0;
+};

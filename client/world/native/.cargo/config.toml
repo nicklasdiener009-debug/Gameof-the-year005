@@ -1,0 +1,3 @@
+# Next to the build of the workspace, so that no generated code lies in client/.
+[build]
+target-dir = "../../../target/world-native"

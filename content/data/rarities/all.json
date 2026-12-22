@@ -1,0 +1,7 @@
+[
+  {"id": "worn", "name": "Worn", "order": 1, "color": "#8a8a86"},
+  {"id": "forged", "name": "Forged", "order": 2, "color": "#4f9a4a"},
+  {"id": "fine", "name": "Fine", "order": 3, "color": "#3a7bd5"},
+  {"id": "masterwork", "name": "Masterwork", "order": 4, "color": "#8b4fc4"},
+  {"id": "royal", "name": "Royal", "order": 5, "color": "#e0a526"}
+]

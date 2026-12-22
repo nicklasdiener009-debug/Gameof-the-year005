@@ -1,0 +1,229 @@
+#include "FFMenus.h"
+
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "FFLinkSubsystem.h"
+#include "FFMenusLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "SFFMenus.h"
+
+IMPLEMENT_MODULE(FDefaultModuleImpl, FFMenus)
+
+AFFMenus::AFFMenus()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+AFFMenus* AFFMenus::Of(const UWorld* World)
+{
+	const TActorIterator<AFFMenus> Found(World);
+	return Found ? *Found : nullptr;
+}
+
+void AFFMenus::BeginPlay()
+{
+	Super::BeginPlay();
+	UGameViewportClient* Window = GetWorld()->GetGameViewport();
+	const TCHAR* Options = FCommandLine::Get();
+	FString Root;
+	if (!FParse::Value(Options, TEXT("FFMenusSample="), Root) && FParse::Param(Options, TEXT("FFMenusSample")))
+	{
+		Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
+	}
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	FfClient* Game = Link ? Link->Client() : nullptr;
+	if (!Window || (Root.IsEmpty() && !Game))
+	{
+		return;
+	}
+
+	const TSharedRef<FFFMenusLibrary> Loaded = MakeShared<FFFMenusLibrary>();
+	const FString Wrong = Loaded->Load();
+	if (!Wrong.IsEmpty())
+	{
+		UE_LOG(LogFFMenus, Error, TEXT("%s"), *Wrong);
+		return;
+	}
+	// The running game is closed after all actors are gone, so it outlives the menus.
+	FfmMenus* Menus = Root.IsEmpty() ? Loaded->open_game(FFM_VERSION, Game) : Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root));
+	if (!Menus)
+	{
+		UE_LOG(LogFFMenus, Error, TEXT("The menus don't start with %s"), Root.IsEmpty() ? TEXT("the running game") : *Root);
+		return;
+	}
+	Library = Loaded;
+	Widget = SNew(SFFMenus, Loaded, Menus);
+	Widget->OnOpen = [this](bool bOpen) { OnOpen.Broadcast(bOpen); };
+	Widget->OnHold = [this](const FString& Kind, const FString& Id) { OnHold.Broadcast(Kind, Id); };
+	Widget->OnNews = [this](const FString& News) { Hear(News); };
+	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
+
+	SetSettings(Settings);
+
+	FString Screen;
+	if (FParse::Value(Options, TEXT("FFMenusShow="), Screen))
+	{
+		FString Name = Screen, About;
+		Screen.Split(TEXT(":"), &Name, &About);
+		if (!Show(Name, FCString::Strtoui64(*About, nullptr, 10)))
+		{
+			UE_LOG(LogFFMenus, Error, TEXT("There is no screen %s"), *Screen);
+		}
+	}
+}
+
+void AFFMenus::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (Widget)
+	{
+		Widget->OnOpen = nullptr;
+		Widget->OnHold = nullptr;
+		Widget->OnNews = nullptr;
+		if (UGameViewportClient* Window = GetWorld()->GetGameViewport())
+		{
+			Window->RemoveViewportWidgetContent(Widget.ToSharedRef());
+		}
+		Widget.Reset();
+		Library.Reset();
+	}
+	Super::EndPlay(Why);
+}
+
+bool AFFMenus::Show(const FString& Screen, uint64 About)
+{
+	return Widget && Library->show(Widget->Menus(), TCHAR_TO_UTF8(*Screen), About) != 0;
+}
+
+void AFFMenus::Hide()
+{
+	if (Widget)
+	{
+		Library->hide(Widget->Menus());
+	}
+}
+
+bool AFFMenus::IsOpen() const
+{
+	return Widget && Widget->IsOpen();
+}
+
+void AFFMenus::Refuse(const FString& Why)
+{
+	if (Widget)
+	{
+		Library->refuse(Widget->Menus(), TCHAR_TO_UTF8(*Why));
+	}
+}
+
+void AFFMenus::SetSettings(const FFFMenusSettings& New)
+{
+	Settings = New;
+	if (!Widget)
+	{
+		return;
+	}
+	const TSharedRef<FJsonObject> Values = MakeShared<FJsonObject>();
+	const auto Number = [&Values](const TCHAR* Name, const TOptional<double>& Value)
+	{
+		if (Value)
+		{
+			Values->SetNumberField(Name, *Value);
+		}
+	};
+	Number(TEXT("view"), Settings.View);
+	Number(TEXT("mouse"), Settings.Mouse);
+	Number(TEXT("camera"), Settings.Camera);
+	if (Settings.UpsideDown)
+	{
+		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
+	}
+	const TSharedRef<FJsonObject> Keys = MakeShared<FJsonObject>();
+	for (const TPair<FString, FString>& Key : Settings.Keys)
+	{
+		Keys->SetStringField(Key.Key, Key.Value);
+	}
+	const TSharedRef<FJsonObject> All = MakeShared<FJsonObject>();
+	All->SetObjectField(TEXT("values"), Values);
+	All->SetObjectField(TEXT("keys"), Keys);
+	FString Text;
+	FJsonSerializer::Serialize(All, TJsonWriterFactory<>::Create(&Text));
+	Library->settings(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+}
+
+void AFFMenus::Hear(const FString& News)
+{
+	TSharedPtr<FJsonObject> Said;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(News), Said) || !Said)
+	{
+		return;
+	}
+	bool bLeave = false;
+	if (Said->TryGetBoolField(TEXT("leave"), bLeave) && bLeave)
+	{
+		OnLeave.Broadcast();
+		return;
+	}
+	FString What;
+	if (!Said->TryGetStringField(TEXT("set"), What))
+	{
+		return;
+	}
+	double Number = 0.0;
+	bool bYes = false;
+	if (What == TEXT("upside_down") && Said->TryGetBoolField(TEXT("to"), bYes))
+	{
+		Settings.UpsideDown = bYes;
+	}
+	else if (Said->TryGetNumberField(TEXT("to"), Number))
+	{
+		TOptional<double>* Value = What == TEXT("view") ? &Settings.View
+			: What == TEXT("mouse")                     ? &Settings.Mouse
+			: What == TEXT("camera")                    ? &Settings.Camera
+														: nullptr;
+		if (!Value)
+		{
+			return;
+		}
+		*Value = Number;
+	}
+	OnSettings.Broadcast(Settings);
+}
+
+void AFFMenus::SetPlay(const FFFMenusPlay& Play)
+{
+	if (!Widget)
+	{
+		return;
+	}
+	// The bytes of a text stay where they are when the list around them grows.
+	TArray<TArray<ANSICHAR>> Texts;
+	const auto Text = [&Texts](const FString& From)
+	{
+		const FTCHARToUTF8 Made(*From);
+		return reinterpret_cast<const char*>(Texts.Emplace_GetRef(reinterpret_cast<const ANSICHAR*>(Made.Get()), Made.Length() + 1).GetData());
+	};
+	TArray<FfmHold> Slots;
+	for (const TPair<FString, FString>& Slot : Play.Slots)
+	{
+		const char* Kind = Text(Slot.Key);
+		Slots.Add({Kind, Text(Slot.Value)});
+	}
+	FfmPlay To = {};
+	To.slots = Slots.GetData();
+	To.slot_count = size_t(Slots.Num());
+	To.held.kind = Text(Play.Held.Key);
+	To.held.id = Text(Play.Held.Value);
+	To.hint = Text(Play.Hint);
+	To.hint_is_bad = Play.bHintIsBad;
+	To.taking = Play.TakingAway;
+	Library->play(Widget->Menus(), &To);
+}

@@ -1,0 +1,93 @@
+#include "FFGameMode.h"
+
+#include "Engine/World.h"
+#include "FFBody.h"
+#include "FFKeys.h"
+#include "FFMenus.h"
+#include "FFPlayerController.h"
+#include "FFSound.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+AFFGameMode::AFFGameMode()
+{
+	DefaultPawnClass = AFFBody::StaticClass();
+	PlayerControllerClass = AFFPlayerController::StaticClass();
+}
+
+void AFFGameMode::StartPlay()
+{
+	FString Folder;
+	const bool bStage = FParse::Value(FCommandLine::Get(), TEXT("FFStage="), Folder)
+		|| FParse::Param(FCommandLine::Get(), TEXT("FFBare"));
+	for (const FSoftClassPath& Part : bStage ? StageParts : Parts)
+	{
+		if (UClass* Class = Part.TryLoadClass<AActor>())
+		{
+			GetWorld()->SpawnActor<AActor>(Class);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("No such part: %s"), *Part.ToString());
+		}
+	}
+	Super::StartPlay();
+	AFFMenus* Menus = AFFMenus::Of(GetWorld());
+	AFFPlayerController* Player = Cast<AFFPlayerController>(GetWorld()->GetFirstPlayerController());
+	if (Menus && Player)
+	{
+		Connect(*Menus, *Player);
+	}
+	if (AFFSound* Sound = AFFSound::Of(GetWorld()); Sound && Menus)
+	{
+		Menus->OnOpen.AddWeakLambda(Sound, [Sound](bool bOpen) { Sound->Play(bOpen ? "menu_open" : "menu_close"); });
+	}
+}
+
+void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
+{
+	// While a screen is open the mouse is its own, and the body stands still.
+	Menus.OnOpen.AddWeakLambda(&Player, [&Player](bool bOpen) { Player.SetInControl(!bOpen); });
+	Player.OnScreenWanted.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen) { Menus.Show(Screen); });
+
+	Menus.OnHold.AddWeakLambda(&Player, [&Player](const FString& Kind, const FString& Id) { Player.Take(Kind, Id); });
+	if (AFFHands* Hands = Player.Hands())
+	{
+		const auto Show = [&Menus](const FFFHandsShown& Now)
+		{
+			FFFMenusPlay Play;
+			Play.Slots = Now.Slots;
+			Play.Held = Now.Held;
+			Play.Hint = Now.Hint;
+			Play.bHintIsBad = Now.bHintIsBad;
+			Play.TakingAway = Now.TakingAway;
+			Menus.SetPlay(Play);
+		};
+		Hands->OnShown.AddWeakLambda(&Menus, Show);
+		Hands->OnUse.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen, uint32 Entity) { Menus.Show(Screen, Entity); });
+		Show(Hands->Shown());
+	}
+
+	const FFFLooking& Looking = Player.HowLooking();
+	FFFMenusSettings Settings;
+	Settings.View = Looking.View;
+	Settings.Mouse = Looking.Mouse;
+	Settings.Camera = Looking.Camera;
+	Settings.UpsideDown = Looking.bUpsideDown;
+	Settings.Keys = FFKeys::Labels();
+	Menus.SetSettings(Settings);
+	Menus.OnSettings.AddWeakLambda(&Player, [&Player](const FFFMenusSettings& New)
+	{
+		FFFLooking Now = Player.HowLooking();
+		Now.View = New.View.Get(Now.View);
+		Now.Mouse = New.Mouse.Get(Now.Mouse);
+		Now.Camera = New.Camera.Get(Now.Camera);
+		Now.bUpsideDown = New.UpsideDown.Get(Now.bUpsideDown);
+		Player.SetLooking(Now);
+	});
+	Menus.OnLeave.AddWeakLambda(&Player, [&Player]
+	{
+		UKismetSystemLibrary::QuitGame(&Player, &Player, EQuitPreference::Quit, false);
+	});
+}

@@ -56,6 +56,18 @@ def check_rust(root=ROOT):
             or run("cargo", "test", "--workspace", "--quiet", folder=root))
 
 
+def check_client_rust(root=ROOT):
+    """The client's own Rust workspaces, which build against the engine and are not part of the one above."""
+    for file in sorted((root / "client").rglob("Cargo.toml")):
+        if "[workspace]" in file.read_text("utf-8").splitlines():
+            problems = (run("cargo", "fmt", "--all", "--check", folder=file.parent)
+                        or run("cargo", "clippy", "--workspace", "--all-targets", "--locked", "--quiet", "--", "-D", "warnings", folder=file.parent)
+                        or run("cargo", "test", "--workspace", "--locked", "--quiet", folder=file.parent))
+            if problems:
+                return [f"{file.parent.relative_to(root)}: {problem}" for problem in problems]
+    return []
+
+
 def check_simulation(root=ROOT):
     """No source of different results in the simulation."""
     problems = []
@@ -125,6 +137,7 @@ SECRETS = {
     r"(?i)\b(password|passwd|secret|api_?key|access_?token)\b[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']": "a password or key",
     r"://[^/\s:@\"'`]+:[^/\s@\"'`]+@": "a password in an address",
     r"\b[\w.+-]+@(gmail|icloud|me|outlook|hotmail|live|yahoo|proton|protonmail)\.\w+": "a personal mail address",
+    r"\bSecurityToken\s*=": "a token that Unreal wrote into its settings",
     r"(?<![\w.])/(home|Users)/[A-Za-z0-9_.-]+/|(?<![\w.])/mnt/project[-]files|\b[A-Z]:\\Users\\": "a folder of someone's own machine",
 }
 
@@ -146,14 +159,15 @@ def check_secrets(root=ROOT):
 
 
 def check_assets(root=ROOT):
-    """Every asset has a source and an allowed licence."""
+    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text."""
     allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
     problems = []
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
         for field in ("path", "sha256", "size", "pack", "source", "author", "licence"):
             if not entry.get(field):
                 problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
-        if entry.get("licence") and entry["licence"] not in allowed:
+        font = Path(entry.get("path", "")).suffix in (".ttf", ".otf")
+        if entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
             problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
     return problems
 
@@ -164,7 +178,8 @@ ORIGINALS = {".glb", ".gltf", ".fbx", ".png", ".exr", ".wav", ".ogg", ".ttf", ".
 NOT_IN_CLIENT = {
     r"content/data": "the client must not read the content; ask the client core",
     r"@rpc\b|\bMultiplayer(API|Peer|Spawner|Synchronizer)\b|\bENetMultiplayerPeer\b": "engine multiplayer",
-    r"\b(RigidBody3D|CharacterBody3D|VehicleBody3D)\b": "engine physics decides movement; the client core does that",
+    r"\bDOREPLIFETIME|\bReplicated(Using)?\b|\bUFUNCTION\([^)]*\b(Server|Client|NetMulticast)\b": "engine multiplayer",
+    r"\b(RigidBody3D|CharacterBody3D|VehicleBody3D|U?CharacterMovementComponent)\b": "engine physics decides movement; the client core does that",
 }
 
 
@@ -175,9 +190,9 @@ def check_engine(root=ROOT):
         rel = file.relative_to(root)
         if rel.parts[0] in (".git", ".venv", "target", "docs") or not file.is_file():
             continue
-        if file.suffix in ENGINE_FILES and rel.parts[0] != "client":
-            problems.append(f"{rel}: engine files belong in client/")
-        if rel.parts[0] == "client" and file.suffix in (".gd", ".tscn", ".rs", ".cs", ".cpp", ".h"):
+        if file.suffix in ENGINE_FILES and rel.parts[0] not in ("client", "unreal"):
+            problems.append(f"{rel}: engine files belong in client/ or unreal/")
+        if rel.parts[0] in ("client", "unreal") and file.suffix in (".gd", ".tscn", ".rs", ".cs", ".cpp", ".h"):
             for number, line in enumerate(file.read_text("utf-8").splitlines(), 1):
                 for pattern, what in NOT_IN_CLIENT.items():
                     if re.search(pattern, line):
@@ -185,6 +200,47 @@ def check_engine(root=ROOT):
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
         if Path(entry.get("path", "")).suffix.lower() not in ORIGINALS:
             problems.append(f"assets.json: {entry.get('path')}: not a format every engine imports")
+    return problems
+
+
+# Unreal is not the place where work is stored: its own files are made by scripts, from text.
+UNREAL_BINARIES = {".uasset", ".umap", ".uexp", ".ubulk", ".uptnl", ".ucas", ".utoc", ".pak", ".upk", ".udk"}
+UNREAL_OUTPUT = {"Binaries", "Intermediate", "Saved", "DerivedDataCache", "Generated"}
+UNREAL_TEXT = {".h", ".hpp", ".c", ".cpp", ".mm", ".inl", ".cs", ".usf", ".ush", ".ini", ".py", ".sh", ".json",
+               ".uproject", ".uplugin", ".txt", ".md", ".toml", ".csv"}
+EPIC_LINE = re.compile("Copyright" + r".{0,40}\bEpic Games", re.I)
+EPIC_CONTENT = re.compile(r"(^|[/_ -])(StarterContent|Megascans|Quixel|Fab|MetaHumans?|Mannequins?|LevelPrototyping|EngineContent)([/_ .-]|$)", re.I)
+
+
+def check_unreal(root=ROOT):
+    """Text only in unreal/, and nothing of Epic's: this repository is public. Needs no engine."""
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root, capture_output=True, text=True)
+    if listed.returncode:
+        return ["git ls-files failed: " + listed.stderr.strip()]
+    names = sorted(name for name in listed.stdout.split("\0") if name and (root / name).is_file())
+    exceptions = root / "unreal/binary-files.json"
+    allowed = json.loads(exceptions.read_text("utf-8")) if exceptions.is_file() else {}
+    problems = [f"unreal/binary-files.json: {name}: {field} is missing" for name, entry in allowed.items()
+                for field in ("owner", "why") if not entry.get(field)]
+    problems += [f"unreal/binary-files.json: {name} does not exist" for name in allowed if name not in names]
+    for name in names:
+        path = Path(name)
+        inside = path.parts[0] == "unreal"
+        if path.suffix.lower() in UNREAL_BINARIES and name not in allowed:
+            problems.append(f"{name}: make this with a script; if that is impossible, list it in unreal/binary-files.json with owner and why")
+        if inside and UNREAL_OUTPUT & set(path.parts[:-1]):
+            problems.append(f"{name}: Unreal or a script made this; it does not belong in git")
+        if inside and EPIC_CONTENT.search(name):
+            problems.append(f"{name}: looks like content of Epic, which may not be shared here")
+        if inside and path.suffix.lower() in UNREAL_TEXT:
+            for number, line in enumerate((root / name).read_text("utf-8", errors="replace").splitlines(), 1):
+                if EPIC_LINE.search(line):
+                    problems.append(f"{name}:{number}: a file of Epic; if a template made it, write it yourself without this line")
+        if path.suffix == ".uproject":
+            try:
+                json.loads((root / name).read_text("utf-8"))
+            except ValueError as error:
+                problems.append(f"{name}: not valid JSON: {error}")
     return problems
 
 
@@ -203,12 +259,40 @@ def check_proofs(root=ROOT):
             + run(python(), "-m", "pytest", "-q", ".", folder=root / "docs/proofs/crossing-model"))
 
 
+def check_tools(root=ROOT):
+    """The test tools themselves: test factories, the bots, and what runs around Unreal."""
+    def tests(name):
+        return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
+    with ThreadPoolExecutor() as pool:
+        make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
+        return sum(pool.map(tests, ("bigfactory", "bots", "unreal", "unreal-check")), make.result())
+
+
+def check_netsim(root=ROOT):
+    """The bad connection. Its tests measure delays, so nothing else may run next to them."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/netsim")
+
+
+def check_budget(root=ROOT):
+    """The comparison of speed with main. It measures time too."""
+    return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/budget")
+
+
+def check_screens(root=ROOT):
+    """The factory planner in the game and the content checker give the same sums."""
+    return (run("cargo", "build", "-q", "-p", "ff-screens", folder=root)
+            or run(python(), str(root / "crates/screens/tests/agrees_with_checker.py"), str(root / "content"),
+                   str(root / "target/debug/ff-screens-standin"), folder=root))
+
+
 def check_self(root=ROOT):
     return run(python(), "-m", "unittest", "-q", "test_check", folder=root / "tools/ci")
 
 
-STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine,
-         "self": check_self, "rust": check_rust, "content": check_content, "proofs": check_proofs}
+STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
+         "self": check_self, "rust": check_rust, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "netsim": check_netsim,
+         "screens": check_screens, "budget": check_budget}
+ALONE = ("netsim", "budget")
 
 
 def setup():
@@ -227,9 +311,11 @@ def main(names):
         begin = time.monotonic()
         return name, STEPS[name](), time.monotonic() - begin
 
-    # The steps don't depend on each other, so they run side by side.
+    # The steps don't depend on each other, so they run side by side, except those that measure time.
+    names = list(names or STEPS)
     with ThreadPoolExecutor() as pool:
-        results = list(pool.map(timed, names or STEPS))
+        results = list(pool.map(timed, [n for n in names if n not in ALONE]))
+    results += [timed(n) for n in names if n in ALONE]
     for name, problems, seconds in results:
         print(f"{'RED  ' if problems else 'green'} {name:<11} {seconds:6.1f} s")
         for problem in problems:

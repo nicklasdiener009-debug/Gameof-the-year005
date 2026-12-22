@@ -1,0 +1,130 @@
+"""What a picture costs, and which part of it: the plan for FFFactory's FFCosts, and the table of what came out.
+Needs no Unreal. Used by `make.py costs --place=NAME --out=FOLDER`; what is tried stands in Data/costs.json.
+
+A MacBook Air has no fan and gets slower as it warms up. So the normal settings are measured again after
+every few trials, and each trial is compared with the normal ones just before and after it.
+"""
+import csv
+import json
+import re
+from pathlib import Path
+
+# From FFPlace.h: the forge yard's middle in metres, x east, y up, z north.
+YARD = (1769.6, 114.0, 2040.0)
+NORMAL = "normal"
+# Below this many milliseconds a difference may be chance.
+NOISE = 0.3
+
+
+def place(v, middle=(0.0, 0.0, 0.0)):
+    """x east, y up, z south in metres to Unreal's centimetres north, east, up."""
+    return [round(100 * n, 3) for n in (middle[2] - v[2], middle[0] + v[0], middle[1] + v[1])]
+
+
+def plan(costs, name, made, compare=False, only=()):
+    """For one place: the views and trials in the order they are measured. `compare` takes the whole sets instead,
+    `only` the views with these names."""
+    if name not in costs["places"]:
+        raise ValueError(f"unknown place {name}; there are {' '.join(costs['places'])}")
+    where = costs["places"][name]
+    views, middle = where["views"], YARD
+    if isinstance(views, str):
+        views, middle = json.loads((made / views).read_text("utf-8"))["views"], (0.0, 0.0, 0.0)
+    if unknown := set(only) - {v["name"] for v in views}:
+        raise ValueError(f"unknown views {' '.join(sorted(unknown))}; there are {' '.join(v['name'] for v in views)}")
+    views = [v for v in views if not only or v["name"] in only]
+    if compare:
+        return {**finished(costs, where, views, middle, turns(costs)), "step": costs["step"]}
+    single, trials = False, []
+    always = {k: str(v) for k, v in where.get("always", {}).items()}
+    for i, trial in enumerate(t for t in costs["trials"] if name in t.get("only", costs["places"])):
+        changes = trial.get("set", {})
+        groups = {key.startswith("sg.") for key in changes}
+        if single and True in groups:
+            raise ValueError(f"{trial['name']}: levels of a group come before single settings")
+        single = single or False in groups
+        if i % costs["normal_every"] == 0:
+            trials.append({"name": NORMAL, "set": always, "picture": i == 0})
+        trials.append({"name": trial["name"], "set": {**always, **{k: str(v) for k, v in changes.items()}}, "picture": True,
+                       "hide": trial.get("hide", []), "beyond": 100 * trial.get("beyond", 0)})
+    trials.append({"name": NORMAL, "set": always, "picture": False})
+    return finished(costs, where, views, middle, trials)
+
+
+def finished(costs, where, views, middle, trials):
+    return {"settle": where.get("settle", costs["settle"]), "measure": where.get("measure", costs["measure"]), "trials": trials,
+            "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
+
+
+def turns(costs):
+    """The whole sets, there and back again, so that a Mac that warms up slows all of them alike."""
+    whole = costs["whole"]
+    if any(one["set"].keys() != whole[0]["set"].keys() for one in whole):
+        raise ValueError("every whole set must name the same settings, or it keeps some of the one before it")
+    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0}
+            for n in range(costs["rounds"]) for one in (whole if n % 2 == 0 else whole[::-1])]
+
+
+def compared(rows):
+    """The middle of all rounds, per view and set."""
+    text = []
+    for view in dict.fromkeys(r["view"] for r in rows):
+        text.append(f"{view}: middle of the rounds, then each round")
+        for name in dict.fromkeys(r["trial"] for r in rows if r["view"] == view):
+            took = [float(r["frame_ms"]) for r in rows if (r["view"], r["trial"]) == (view, name)]
+            text.append(f"  {sorted(took)[len(took) // 2]:6.1f} ms  {name} ({', '.join(f'{t:.1f}' for t in took)})")
+        text.append("")
+    return "\n".join(text)
+
+
+def saved(rows):
+    """Per view the normal time, how much it drifted, and what each trial saves (negative: costs)."""
+    out = {}
+    for view in dict.fromkeys(r["view"] for r in rows):
+        mine = [r for r in rows if r["view"] == view]
+        normal = {i: float(r["frame_ms"]) for i, r in enumerate(mine) if r["trial"] == NORMAL}
+        if not normal:
+            continue
+        first = next(r for r in mine if r["trial"] == NORMAL)
+        trials = []
+        for i, r in enumerate(mine):
+            if r["trial"] == NORMAL:
+                continue
+            beside = [normal[n] for n in (max((n for n in normal if n < i), default=None), min((n for n in normal if n > i), default=None)) if n is not None]
+            took = float(r["frame_ms"])
+            trials.append((r["trial"], took, sum(beside) / len(beside) - took))
+        out[view] = {"normal": sorted(normal.values())[len(normal) // 2], "from": min(normal.values()), "to": max(normal.values()),
+                     "game": float(first["game_ms"]), "render": float(first["render_ms"]), "gpu": float(first["gpu_ms"]),
+                     "rhi": float(first["rhi_ms"]),
+                     "memory": float(first["memory_mb"]), "left": max(int(r["left"]) for r in mine), "trials": trials}
+    return out
+
+
+def table(rows):
+    text = []
+    for view, v in saved(rows).items():
+        text += [f"{view}: {v['normal']:.1f} ms a picture ({1000 / v['normal']:.0f} a second); between {v['from']:.1f} and {v['to']:.1f} during the run",
+                 f"  game {v['game']:.1f}, render thread {v['render']:.1f}, sending {v['rhi']:.1f}, graphics chip {v['gpu']:.1f} ms",
+                 f"  {v['memory'] / 1024:.1f} GB of memory"]
+        if v["left"]:
+            text.append(f"  up to {v['left']} things were still loading: don't trust this view")
+        for name, took, saves in sorted(v["trials"], key=lambda t: -t[2]):
+            text.append(f"  {saves:+7.1f} ms  {name} ({took:.1f}){'' if abs(saves) >= NOISE else '  maybe chance'}")
+        text.append("")
+    return "\n".join(text)
+
+
+def pictures(plan_, folder):
+    """Names from the engine, such as brook-03.png, to ones that say what was tried."""
+    out = {}
+    for file in sorted(Path(folder).glob("*.png")):
+        found = re.fullmatch(r"(.+)-(\d+)", file.stem)
+        if found and int(found[2]) < len(plan_["trials"]):
+            out[file] = f"{found[1]}-{found[2]}-{plan_['trials'][int(found[2])]['name'].replace(' ', '-')}"
+    return out
+
+
+def read(file):
+    with open(file, encoding="utf-8-sig", newline="") as text:
+        # The last line may be cut off by a crash.
+        return [r for r in csv.DictReader(text) if r.get("left") not in (None, "")]

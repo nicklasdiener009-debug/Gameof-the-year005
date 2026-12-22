@@ -40,6 +40,28 @@ class CheckContent(unittest.TestCase):
                               for f in ("in", "out")]
         self.assertEqual(self.problems_after("machines/basics.json", change), "")
 
+    def test_the_shared_mistakes_are_refused(self):
+        """mistakes.json: the loader of the game has to refuse every one of them, too (crates/content)."""
+        for m in json.loads((EXAMPLE.parent / "mistakes.json").read_text("utf-8")):
+            with self.subTest(m["mistake"]), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "content"
+                shutil.copytree(EXAMPLE, root)
+                before = (root / m["file"]).read_text("utf-8")
+                if "text" in m:
+                    after = before.replace(m["text"], m["by"], 1)
+                else:
+                    entries = place = json.loads(before)
+                    for step in m["at"][:-1]:
+                        place = place[step]
+                    if "to" in m:
+                        place[m["at"][-1]] = m["to"]
+                    else:
+                        del place[m["at"][-1]]
+                    after = json.dumps(entries)
+                self.assertNotEqual(before, after)
+                (root / m["file"]).write_text(after, "utf-8")
+                self.assertIn(m["names"], " | ".join(check(root)[1]))
+
     def test_mistakes_are_named(self):
         cases = [
             ("recipes/basics.json", lambda d: d[0].update(duration_ms=6010), "multiple of 50"),
@@ -58,6 +80,18 @@ class CheckContent(unittest.TestCase):
             ("machines/basics.json", lambda d: d[2].update(speed_curve=[[50, 40], [90, 90]]), "[100, 100]"),
             ("transports/basics.json", lambda d: d[0].update(per_min=70), "divide 1200"),
             ("regions/basics.json", lambda d: d[0]["resources"].pop(0), "lacks the basic"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0][0].update(kind="own"), "must be one of hold"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0][0].pop("amount"), "amount: is missing"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][1][0].update(to=["smeltr"]), "'smeltr' is not in machines"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0][0].update(item="logg"), "'logg' is not in items"),
+            ("unlocks/basics.json", lambda d: d[1].update(tasks=d[1]["tasks"] * 20), "more than 32"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][1][1].update(machine="chest"), "never come true"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0].append({"kind": "make", "item": "log", "amount": 1}), "never come true"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0].append({"kind": "by_hand", "item": "log", "amount": 1}), "never come true"),
+            ("unlocks/basics.json", lambda d: d[1]["tasks"][0].append({"kind": "feed", "machine": "chest", "item": "log"}), "never come true"),
+            ("clocks/basics.json", lambda d: d[0].update(at_m=[1]), "exactly 2"),
+            ("clocks/basics.json", lambda d: d[0].update(region="moon"), "'moon' is not in regions"),
+            ("clocks/basics.json", lambda d: d[0]["goods"][0].update(item="water"), "must be solid"),
             ("unlocks/basics.json", lambda d: d[1]["gives"].pop("machines"), "no unlock gives"),
             ("unlocks/basics.json", lambda d: d[1].pop("order"), "needs an order"),
             ("recipes/basics.json", lambda d: d[0]["outputs"][0].update(by_product=True), "main product"),
@@ -71,6 +105,10 @@ class CheckContent(unittest.TestCase):
             ("rarities/basics.json", lambda d: d[0].update(color="grey"), "must be a colour"),
             ("rarities/basics.json", lambda d: d[1].update(order=1), "same order"),
             ("structures/basics.json", lambda d: d[0]["upkeep"][0].update(item="water"), "must be solid"),
+            ("structures/basics.json", lambda d: d[1]["boxes_cm"][0].update(to=[-200, 400, 30]), "no room"),
+            ("structures/basics.json", lambda d: d[1]["boxes_cm"][0].update(to=[-60, 401, 30]), "out of size_cm"),
+            ("structures/basics.json", lambda d: d[1]["boxes_cm"].extend(d[1]["boxes_cm"] * 11), "more than 32"),
+            ("structures/basics.json", lambda d: d[1].update(boxes_cm=[]), "at least 1"),
             ("structures/basics.json", lambda d: d[0].pop("health"), "only makes sense with health"),
             ("machines/basics.json", lambda d: d[5].pop("upkeep_range_cm"), "no storage has"),
             ("balance/raids.json", lambda d: d[0].update(value=1), "outside"),

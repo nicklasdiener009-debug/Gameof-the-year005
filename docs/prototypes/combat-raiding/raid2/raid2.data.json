@@ -1,0 +1,464 @@
+{
+ "schemaVersion": 2,
+ "status": "Starting values. The person confirmed: max 4 players, each team signs up for any next full hour, a stolen key part drops one machine one tier, no fixed attack and defence times, no bubble, alarms are late or found. The rest is proposed.",
+ "units": "seconds, metres, whole health points, pct = whole percent, hours = hours of progress of the team that is meant",
+ "rules": {
+  "signup": {
+   "closesBeforeSeconds": 300,
+   "minOnlinePct": 50,
+   "minOnlineTeam": 2,
+   "minOnlineSolo": 1,
+   "activeMemberDays": 14,
+   "maxRaidsSufferedPerDay": 2,
+   "minStage": 3,
+   "newTeamPlayedHours": 30,
+   "countsAsOpenMinutes": 45,
+   "unmatchedCountsMaxInRow": 1,
+   "leaveGraceSeconds": 300,
+   "forfeitBanHours": 24
+  },
+  "match": {
+   "sameStage": true,
+   "sizeGapMax": 1,
+   "skillGapSteps": [
+    10,
+    15,
+    25
+   ],
+   "strengthMemoryDays": 30,
+   "samePairDays": 7,
+   "preferDifferentRaider": true,
+   "mutualAllowedBelowTeams": 3
+  },
+  "raid": {
+   "lengthSeconds": 3600,
+   "crossSeconds": 10,
+   "crossCooldownSeconds": 120,
+   "noCrossAfterHitSeconds": 20,
+   "gateSafeSeconds": 8,
+   "gateSafeRadiusM": 25,
+   "exit": "camp",
+   "campDistanceM": 400,
+   "maxPartsLostPerDay": 1,
+   "stealTiers": [
+    3,
+    4,
+    5
+   ],
+   "pullSeconds": 90,
+   "searchSeconds": 45,
+   "carrierSpeedMps": 3,
+   "runSpeedMps": 5,
+   "horseSpeedMps": 10,
+   "dropReturnSeconds": 60,
+   "disconnectBodySeconds": 300,
+   "respawnSeconds": 600,
+   "respawnAddSeconds": 300,
+   "sackHours": 0.5,
+   "sackSpeedMps": 4,
+   "outerGrabSeconds": 90,
+   "outerSackHours": 0.02,
+   "outerStashHours": 0.04,
+   "stonesFromWallPct": 35,
+   "toolsPerRaider": 1,
+   "defenceToolsPerSite": 3
+  },
+  "stolenPart": {
+   "boundDays": 7,
+   "usableByThief": true,
+   "ownPartFromFriendDays": 7
+  },
+  "parkedParts": {
+   "allowedPlaces": [
+    "machine",
+    "partRack"
+   ],
+   "bagSeconds": 600
+  },
+  "opening": {
+   "mode": "bonus",
+   "tierFrom": 4,
+   "afterPlayedDays": 3,
+   "slowdownTiers": 1,
+   "bonusSpeedPct": 10,
+   "bonusPlayedDays": 3,
+   "halfAwayPct": 70,
+   "outerCountsPct": 60
+  }
+ },
+ "walls": {
+  "rammingHealthPerSecond": [
+   0,
+   10,
+   14,
+   17,
+   20
+  ],
+  "fedDamagePct": 20,
+  "neglectedDamagePct": 100,
+  "fullStoreHours": 24,
+  "decayPctPerDayUnfed": 50,
+  "types": {
+   "palisade": {
+    "stage": 1,
+    "health": 1200,
+    "upkeep": {
+     "timber_beam": 2
+    }
+   },
+   "brick_wall": {
+    "stage": 2,
+    "health": 1500,
+    "upkeep": {
+     "brick": 6,
+     "iron_strap": 2
+    }
+   },
+   "bound_wall": {
+    "stage": 3,
+    "health": 2400,
+    "upkeep": {
+     "brick": 12,
+     "steel_plate": 3
+    }
+   },
+   "bastion_wall": {
+    "stage": 4,
+    "health": 2800,
+    "upkeep": {
+     "cut_stone": 6,
+     "crucible_steel": 1
+    }
+   }
+  },
+  "siteGroupMetres": 250,
+  "upkeepSizePct": [
+   0,
+   50,
+   70,
+   85,
+   100
+  ],
+  "ramStagePct": [
+   100,
+   100,
+   100,
+   133,
+   133
+  ],
+  "pointsPerTier": {
+   "3": 1,
+   "4": 2,
+   "5": 3
+  },
+  "upkeepByParts": [
+   [
+    0,
+    60
+   ],
+   [
+    5,
+    100
+   ],
+   [
+    10,
+    170
+   ],
+   [
+    20,
+    285
+   ],
+   [
+    40,
+    480
+   ],
+   [
+    80,
+    810
+   ],
+   [
+    160,
+    1360
+   ],
+   [
+    320,
+    2290
+   ]
+  ],
+  "note": "upkeep = pieces per day and per 4 m, times upkeepByParts (straight line between rows) for the points of all key parts at that site (in machines, racks and chests), times upkeepSizePct for the number of players that count"
+ },
+ "tools": {
+  "tripwire": {
+   "tier": "middle",
+   "hears": "world",
+   "detectPct": 90,
+   "counter": "wire_cutters",
+   "counteredPct": 35
+  },
+  "geese": {
+   "tier": "middle",
+   "hears": "world",
+   "detectPct": 80,
+   "counter": "soft_boots",
+   "counteredPct": 30
+  },
+  "gravel": {
+   "tier": "middle",
+   "hears": "site",
+   "detectPct": 70,
+   "counter": "soft_boots",
+   "counteredPct": 20
+  },
+  "bell": {
+   "tier": "late",
+   "hears": "portal",
+   "detectPct": 100,
+   "at": "wall",
+   "counter": "bell_felt",
+   "counteredPct": 45
+  },
+  "mirror": {
+   "tier": "late",
+   "hears": "world",
+   "detectPct": 95,
+   "at": "site",
+   "counter": "smoke_pot",
+   "counteredPct": 40
+  },
+  "portcullis": {
+   "tier": "late",
+   "extraExitSeconds": 120,
+   "counter": "iron_wedge",
+   "counteredSeconds": 40
+  },
+  "dogs": {
+   "tier": "late",
+   "chaseSpeedBonusPct": 50,
+   "counter": "marrow_bone",
+   "counteredBonusPct": 0
+  },
+  "homing_stone": {
+   "tier": "veryLate",
+   "channelSeconds": 20,
+   "usesPerTeamPerHour": 1,
+   "counter": "any hit during the 20 s breaks it; a feint lures it out"
+  },
+  "clockwork_guard": {
+   "tier": "veryLate",
+   "skill": 40,
+   "count": 1,
+   "counter": "winding_key",
+   "jamPct": 60
+  },
+  "false_heart": {
+   "tier": "veryLate",
+   "foolPct": 50,
+   "wastedSeconds": 90,
+   "counter": "touchstone",
+   "counteredPct": 15
+  }
+ },
+ "fight": {
+  "note": "slope and duelSeconds from ../fair (skill gaps 0.1 to 0.4, median fight). helperPoints and wounds are still guesses.",
+  "slope": 0.053,
+  "duelSeconds": 53,
+  "helperPoints": 45,
+  "homePoints": 3,
+  "woundPoints": 30,
+  "winnerHealthPct": [
+   30,
+   90
+  ],
+  "healToPct": 80,
+  "healSeconds": 60,
+  "carrierPenaltyPoints": 10
+ },
+ "sim": {
+  "note": "Assumptions about players, not rules.",
+  "tickSeconds": 20,
+  "partHours": 0.01,
+  "kitHours": 0.06,
+  "kitHoursHome": 0.02,
+  "guardBuildShare": 0.4,
+  "guardNoticePerMinute": 0.2,
+  "kitLootShare": 0.5,
+  "leaveBonusHours": 0.2,
+  "sizeOutput": [
+   0.3,
+   0.55,
+   0.8,
+   1
+  ],
+  "outerRunSeconds": 260,
+  "outerRideSeconds": 130,
+  "outerSeenPct": 50,
+  "outerWiredPct": 40,
+  "noiseAtSite": 5,
+  "voicePct": 90,
+  "startSpreadSeconds": [
+   60,
+   900
+  ],
+  "sites": [
+   {
+    "kind": "home",
+    "weight": 4,
+    "gateRun": 455,
+    "homeRide": 20
+   },
+   {
+    "kind": "near",
+    "weight": 2,
+    "gateRun": 448,
+    "homeRide": 86
+   },
+   {
+    "kind": "rich",
+    "weight": 2,
+    "gateRun": 191,
+    "homeRide": 126
+   },
+   {
+    "kind": "border",
+    "weight": 2,
+    "gateRun": 200,
+    "homeRide": 175
+   },
+   {
+    "kind": "mine",
+    "weight": 1,
+    "gateRun": 362,
+    "homeRide": 205
+   }
+  ],
+  "wall": {
+   "metresPerRootPart": 120,
+   "smallest": 4,
+   "hoursPerDay": 2,
+   "partsByStage": [
+    0,
+    0,
+    15,
+    60,
+    180
+   ]
+  },
+  "machineSpeedWeight": 0.35,
+  "funMean": 0.5,
+  "funSpread": 0.8,
+  "softness": 0.25,
+  "skillSpread": 12,
+  "ratingNoise": 6,
+  "playDaysPerWeek": [
+   2,
+   7
+  ],
+  "sessionHours": [
+   1,
+   3
+  ],
+  "presentPct": 75,
+  "stageAtHours": [
+   0,
+   10,
+   23,
+   41,
+   65
+  ],
+  "startProgress": [
+   0,
+   70
+  ],
+  "weeks": 14,
+  "teams": 300,
+  "timeCostHours": 1,
+  "activityByHour": [
+   35,
+   20,
+   12,
+   8,
+   6,
+   6,
+   8,
+   12,
+   18,
+   24,
+   30,
+   35,
+   40,
+   42,
+   45,
+   50,
+   58,
+   68,
+   80,
+   92,
+   100,
+   98,
+   85,
+   60
+  ],
+  "weekendFactor": 1.4,
+  "sizeWeights": [
+   25,
+   25,
+   20,
+   30
+  ],
+  "alarmByStage": {
+   "3": [
+    [
+     "none",
+     60
+    ],
+    [
+     "middle",
+     40
+    ]
+   ],
+   "4": [
+    [
+     "middle",
+     40
+    ],
+    [
+     "bell",
+     35
+    ],
+    [
+     "mirror",
+     25
+    ]
+   ],
+   "5": [
+    [
+     "bell",
+     25
+    ],
+    [
+     "mirror",
+     40
+    ],
+    [
+     "veryLate",
+     35
+    ]
+   ]
+  },
+  "wallSpreadPct": 30
+ },
+ "tierSpeedPct": [
+  100,
+  130,
+  170,
+  220,
+  300
+ ],
+ "sackValuePerHour": [
+  4180,
+  21400,
+  145000,
+  274000,
+  421000
+ ]
+}

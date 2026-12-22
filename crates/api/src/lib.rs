@@ -1,1 +1,296 @@
 //! What the areas of the simulation share: ids, commands, events, changes to sites.
+//! Owner: simulation core. A change here is announced to every area.
+
+mod command;
+mod event;
+mod site;
+mod space;
+
+pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use event::{Audience, Event};
+pub use site::{Deposit, PortRef, SiteChange, Stack};
+pub use space::{Box3, Ground, Solids};
+
+/// No name of a player has more characters. One takes at most 4 bytes.
+pub const LONGEST_NAME: usize = 24;
+
+ff_base::id! {
+    /// A player of this world. Given out by the world, never by a client. 0 is never given
+    /// out: in the action log it stands for the server.
+    PlayerId(u32);
+    TeamId(u16);
+    /// An ore place with the factory around it. Sites are computed apart from each other.
+    SiteId(u16);
+    /// Anything built: machine, belt, shaft, wall. Never used twice in a world.
+    EntityId(u32);
+    /// A place in the ground where something can be extracted.
+    DepositId(u16);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_base::{Bad, Pos, Reader, Wire};
+    use ff_content::*;
+    use std::fmt::Debug;
+
+    /// All of these, in this order, make exactly these bytes, and can be read back.
+    fn golden<T: Wire + PartialEq + Debug>(cases: Vec<(T, &[u8])>) {
+        for (value, bytes) in cases {
+            assert_eq!(value.to_bytes(), bytes, "{value:?}");
+            assert_eq!(T::from_bytes(bytes), Ok(value));
+        }
+    }
+
+    /// The tags of an enum are 1 to `last` and nothing else, so a new one needs a case here.
+    fn tags<T: Wire>(last: u8) {
+        tags_with::<T>(last, 0..0);
+    }
+
+    /// The same with a second group: areas have their own numbers.
+    fn tags_with<T: Wire>(last: u8, more: std::ops::Range<u8>) {
+        for tag in 0..=u8::MAX {
+            // What follows the tag may be wrong or missing, but only an unknown tag leaves
+            // everything behind it.
+            let bytes = [&[tag][..], &[0; 40]].concat();
+            let mut r = Reader::new(&bytes);
+            let known = T::get(&mut r).is_ok() || r.left() < 40;
+            assert_eq!(known, (1..=last).contains(&tag) || more.contains(&tag), "tag {tag}");
+        }
+    }
+
+    /// One of each player command, as bytes. These bytes are in every log ever written:
+    /// a change here means a new version of the action log.
+    #[test]
+    fn golden_commands() {
+        let port = |e, p| PortRef { entity: EntityId(e), port: p };
+        let cases: Vec<(PlayerCommand, &[u8])> = vec![
+            (
+                PlayerCommand::Move {
+                    right: Axis::new(-1),
+                    forward: Axis::new(127),
+                    turn: 300,
+                    jump: true,
+                    sprint: false,
+                },
+                &[1, 1, 254, 1, 172, 2, 1, 0],
+            ),
+            (
+                PlayerCommand::Place {
+                    kind: BuildKind::Machine { id: MachineId(3) },
+                    pos: Pos::new(1, -1, 2),
+                    turn: QuarterTurn::new(3),
+                },
+                &[2, 1, 3, 2, 1, 4, 3],
+            ),
+            (
+                PlayerCommand::PlaceLine {
+                    kind: TransportId(1),
+                    from: port(5, 0),
+                    to: port(6, 2),
+                    via: vec![Pos::new(0, 0, 0)],
+                },
+                &[3, 1, 5, 0, 6, 2, 1, 0, 0, 0],
+            ),
+            (PlayerCommand::Remove { entity: EntityId(200) }, &[4, 200, 1]),
+            (PlayerCommand::SetRecipe { entity: EntityId(1), recipe: Some(RecipeId(9)) }, &[5, 1, 1, 9]),
+            (PlayerCommand::SetSwitch { entity: EntityId(1), on: false }, &[6, 1, 0]),
+            (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
+            (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
+            (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
+            (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
+            (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
+            (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
+            (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
+            (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
+            (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
+            (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
+            (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
+            (PlayerCommand::DropPart {}, &[24]),
+            (PlayerCommand::PickUpPart {}, &[25]),
+            (PlayerCommand::PlacePart { machine: EntityId(5), item: ItemId(6) }, &[26, 5, 6]),
+            (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
+            (PlayerCommand::Exit {}, &[28]),
+        ];
+        golden(cases);
+        tags_with::<PlayerCommand>(15, 20..29);
+        golden(vec![
+            (
+                Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
+                &[1, 172, 2, 9, 4],
+            ),
+            (Command::Server { command: ServerCommand::Started { epoch: 300 } }, &[2, 1, 172, 2]),
+            (
+                Command::Server { command: ServerCommand::Join { name: "Al".into(), team: TeamId(1) } },
+                &[2, 2, 2, 65, 108, 1],
+            ),
+            (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
+        ]);
+        tags::<Command>(2);
+        tags_with::<ServerCommand>(3, 10..14);
+        golden(vec![
+            (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
+            (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
+            (BuildKind::Structure { id: StructureId(5) }, &[3, 5]),
+        ]);
+        tags::<BuildKind>(3);
+    }
+
+    #[test]
+    fn values_out_of_range_are_refused() {
+        let step = |right: u8, forward: u8| PlayerCommand::from_bytes(&[1, right, 1, forward, 1, 0, 0, 0]);
+        // 253 1 is -127, 254 1 is 127, 255 1 is -128.
+        assert!(step(253, 254).is_ok());
+        assert_eq!((step(255, 254), step(253, 255)), (Err(Bad::Value), Err(Bad::Value)));
+        assert_eq!((Axis::new(i8::MIN).get(), Axis::new(-127).get(), Axis::new(127).get()), (-127, -127, 127));
+        let place = |turn| PlayerCommand::from_bytes(&[2, 1, 3, 2, 1, 4, turn]);
+        assert!((0..4).all(|turn| place(turn).is_ok()));
+        assert!((4..128).all(|turn| place(turn) == Err(Bad::Value)));
+        assert_eq!(
+            place(1),
+            Ok(PlayerCommand::Place {
+                kind: BuildKind::Machine { id: MachineId(3) },
+                pos: Pos::new(1, -1, 2),
+                turn: QuarterTurn::new(5),
+            })
+        );
+    }
+
+    #[test]
+    fn golden_refusals() {
+        use Refusal::*;
+        let all = [
+            NoSuchThing {},
+            TooFar {},
+            NotYours {},
+            NotUnlocked {},
+            NotEnoughItems {},
+            NoRoom {},
+            Blocked {},
+            PortTaken {},
+            WrongPort {},
+            TooLong {},
+            TooSteep {},
+            AcrossSites {},
+            NotPossibleHere {},
+            Busy {},
+            NotInGame {},
+            Invalid {},
+        ];
+        for (tag, refusal) in (1..).zip(all) {
+            golden(vec![(refusal, &[tag])]);
+        }
+        tags::<Refusal>(16);
+    }
+
+    #[test]
+    fn golden_events() {
+        let (entity, site, by) = (EntityId(300), SiteId(2), PlayerId(4));
+        golden(vec![
+            (Event::Joined { player: by, name: "Al".into(), team: TeamId(1) }, &[1, 4, 2, 65, 108, 1]),
+            (Event::Left { player: by }, &[2, 4]),
+            (Event::Placed { entity, site, by }, &[3, 172, 2, 2, 4]),
+            (Event::Removed { entity, site, by }, &[4, 172, 2, 2, 4]),
+            (Event::GotItems { item: ItemId(5), amount: 200 }, &[5, 5, 200, 1]),
+            (Event::Crafted { item: ItemId(5), amount: 200 }, &[6, 5, 200, 1]),
+            (Event::Unlocked { unlock: UnlockId(7) }, &[7, 7]),
+            (Event::StageReached { stage: StageId(2) }, &[8, 2]),
+            (Event::Finished {}, &[9]),
+        ]);
+        tags_with::<Event>(9, 20..31);
+        golden(vec![
+            (Audience::Player { player: by }, &[1, 4]),
+            (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
+            (Audience::Place { pos: Pos::new(1, -1, 64) }, &[3, 2, 1, 128, 1]),
+            (Audience::World {}, &[4]),
+        ]);
+        tags::<Audience>(4);
+    }
+
+    #[test]
+    fn golden_site_changes() {
+        let port = |e, p| PortRef { entity: EntityId(e), port: p };
+        let entity = EntityId(300);
+        let deposit = Some(Deposit { item: ItemId(5), purity_pct: 150 });
+        golden(vec![
+            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit }, &[1, 172, 2, 3, 1, 5, 150, 1]),
+            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit: None }, &[1, 172, 2, 3, 0]),
+            (SiteChange::AddJunction { entity, kind: TransportId(4) }, &[2, 172, 2, 4]),
+            (
+                SiteChange::AddBelt {
+                    entity,
+                    kind: TransportId(4),
+                    from: port(5, 1),
+                    to: port(6, 0),
+                    travel: 200,
+                    gap: 9,
+                },
+                &[3, 172, 2, 4, 5, 1, 6, 0, 200, 1, 9],
+            ),
+            (
+                SiteChange::AddShaft { entity, kind: TransportId(4), a: port(5, 1), b: port(6, 0) },
+                &[4, 172, 2, 4, 5, 1, 6, 0],
+            ),
+            (SiteChange::Remove { entity }, &[5, 172, 2]),
+            (SiteChange::SetRecipe { entity, recipe: Some(RecipeId(9)) }, &[6, 172, 2, 1, 9]),
+            (SiteChange::SetRecipe { entity, recipe: None }, &[6, 172, 2, 0]),
+            (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
+            (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
+            (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+        ]);
+        tags::<SiteChange>(9);
+    }
+
+    /// What the server says about raids, and for what clients hear of them.
+    #[test]
+    fn golden_raids() {
+        let (raid, team, raiders) = (9, TeamId(1), 4);
+        let commands: Vec<(ServerCommand, &[u8])> = vec![
+            (ServerCommand::HourAhead { hour: 7, in_ticks: 300 }, &[10, 7, 172, 2]),
+            (
+                ServerCommand::RaidOpens { raid, hour: 7, team, side: RaidSide::Raided {}, raiders },
+                &[11, 9, 7, 1, 2, 4],
+            ),
+            (ServerCommand::NoRaid { team, hour: 7 }, &[12, 1, 7]),
+            (ServerCommand::RaidCloses { raid, called_off: true }, &[13, 9, 1]),
+        ];
+        for (command, bytes) in commands {
+            assert_eq!(command.to_bytes(), bytes, "{command:?}");
+            assert_eq!(ServerCommand::from_bytes(bytes), Ok(command));
+        }
+        let (machine, structure, item) = (EntityId(5), EntityId(5), ItemId(6));
+        let events: Vec<(Event, &[u8])> = vec![
+            (Event::SignedUp { hour: 7, agreed: 1, needed: 2 }, &[20, 7, 1, 2]),
+            (Event::SignUpClosed { hour: 7, enough: true }, &[21, 7, 1]),
+            (Event::NoRaid { hour: 7 }, &[22, 7]),
+            (Event::RaidStarted { raid, side: RaidSide::Raiding {} }, &[23, 9, 1]),
+            (Event::RaidEnded { raid, counted: true }, &[24, 9, 1]),
+            (Event::WallAttacked { structure }, &[25, 5]),
+            (Event::WallBroken { structure }, &[26, 5]),
+            (Event::PartStolen { machine, item }, &[27, 5, 6]),
+            (Event::PartDropped { pos: Pos::new(1, -1, 2) }, &[28, 2, 1, 4]),
+            (Event::PartBack { machine }, &[29, 5]),
+            (Event::PartLost { machine, item }, &[30, 5, 6]),
+        ];
+        for (event, bytes) in events {
+            assert_eq!(event.to_bytes(), bytes, "{event:?}");
+            assert_eq!(Event::from_bytes(bytes), Ok(event));
+        }
+    }
+
+    #[test]
+    fn boxes() {
+        let a = Box3::standing(Pos::new(0, 0, 0), Pos::new(1001, 10, 3000), 1);
+        assert_eq!((a.low, a.high), (Pos::new(-1500, 0, -500), Pos::new(1500, 10, 501)));
+        let beside = Box3::standing(Pos::new(3000, 0, 0), Pos::new(3000, 10, 10), 0);
+        assert!(!a.overlaps(&beside) && a.overlaps(&a));
+        assert_eq!((a.distance(Pos::new(0, 5, 0)), a.distance(Pos::new(1504, 13, 0))), (0, 5));
+        // A client can ask for any place.
+        for edge in [i32::MIN, i32::MAX].map(|n| Pos::new(n, n, n)) {
+            let far = Box3::standing(edge, Pos::new(i32::MAX, i32::MAX, i32::MAX), 1);
+            assert!(far.low <= far.high && far.distance(edge) == 0 && !far.overlaps(&a));
+        }
+    }
+}

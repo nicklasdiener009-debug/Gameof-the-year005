@@ -1,0 +1,490 @@
+# English texts for stages 3, 4 and 5. key | text. Descriptions: at most 160 characters. No numbers that balancing may change.
+# ==== STAGE 3: WINDOWS AND BOOKS
+# ---- raw materials
+item.rock_oil.description | Black oil that seeps out of the ground by itself. Boil it, and it becomes light, wax or a mess.
+item.brimstone.description | Yellow, crumbly and smells of old eggs. Alchemists get very excited about it.
+item.wool.description | Straight off the sheep. Spin it first, then forgive it for itching.
+item.madder.description | A plain root with a red secret. Boil it and see.
+item.woad.description | Green leaves that dye things blue. Don't ask the dyer to explain, it takes all day.
+item.silk_cocoon.description | A small white house, spun by a worm. Unwind it in hot water and you have silk.
+# ---- oil and wax
+item.lamp_oil.description | Rock oil, cleaned with lime. It lights lanterns, burns in engines and goes into ink.
+item.rock_wax.description | Pale wax boiled out of rock oil. Seals canvas, stiffens wicks and shapes bell moulds.
+item.heavy_oil.description | The thick part nobody asked for. Burn it in an engine or boil it to pitch, but don't let it pile up.
+item.tarred_rope.description | Rope that no longer minds the rain. Bells hang on it and boats are tied up with it.
+item.sealed_canvas.description | Linen rubbed with wax. Water runs off it, and so does most dirt.
+# ---- alchemy
+item.vitriol.description | A sour, biting liquid made from brimstone. It eats metal, so mind your sleeves.
+item.alum.description | Clear crystals that help dye hold on to wool. Without them, red is only a visitor.
+item.barley_mash.description | Warm barley porridge with ambitions. The still takes it from here.
+item.strong_wine.description | Barley mash, distilled and put in a jar. The alchemist says every drop is needed for the poppy brew.
+item.poppy_brew.description | Poppy drawn out in strong wine. It dulls pain, and a surgeon won't start without it.
+# ---- wool, dyes and silk
+item.madder_dye.description | A deep red bath for cloth. It works just as well on fingers.
+item.woad_dye.description | A blue bath for wool. Half of royal purple, too.
+item.wool_yarn.description | Spun wool, a little hairy. The loom doesn't mind.
+item.wool_cloth.description | Dense, warm cloth, treated with alum and ready for the dye bath.
+item.red_cloth.description | Wool dyed with madder. Tapestries want it, and so does anyone who likes to be noticed.
+item.blue_cloth.description | Wool dyed with woad. It goes into tapestries, book covers and maps of the sky.
+item.tapestry.description | Red and blue cloth woven into a picture. Keeps the draught out and the guests talking.
+item.reeled_silk.description | One very long thread from many small cocoons. Weave it, or wax it for a surgeon.
+item.silk_cloth.description | Light, smooth and stronger than it looks. Too good to leave undyed.
+item.purple_dye.description | Red and blue, joined in a still with a little alum. It looks far more expensive than either.
+item.purple_cloth.description | Silk in royal purple. Made for banners and court robes, and wasted on aprons.
+item.embroidered_banner.description | A tapestry edged with purple silk and silver. The library wants several, all hanging straight.
+# ---- silver and coloured glass
+item.silver_bar.description | Drawn out of lead ore with great patience. Most of the ore still ends up as lead.
+item.red_glass.description | Glass coloured with a little copper. The sun does the rest.
+item.blue_glass.description | Glass coloured with silver and alum. Used in windows, enamel and painted skies.
+item.lead_came.description | A thin lead strip with a groove on each side. It holds pieces of glass together in a window.
+item.stained_panel.description | Red, blue and clear glass held in lead. One piece of a much larger window.
+item.rose_window.description | A great round window in a frame of stone ribs. It paints the hours on the floor of the Clock House.
+# ---- printing and books
+item.soot.description | The blackest thing you own, and it gets everywhere. Printers pay for it, so sweep it up.
+item.ink.description | Lampblack stirred into lamp oil. Thick enough to stay on the page, and on the printer.
+item.glue.description | Boiled hides. It smells terrible, but books and wind chests don't fall apart.
+item.type_metal.description | Lead made harder with tin. It fills every corner of a letter's mould.
+item.movable_type.description | Small metal letters, all of them backwards. They wear down with printing, so keep more coming.
+item.press_screw.description | A steel screw that turns one strong arm into a great deal of pressure.
+item.printing_press.description | It does in an hour what a scribe does in a year. The scribe has asked not to discuss it.
+item.printed_sheet.description | Paper with something to say. Fold it into books, colour it, or draw the stars on it.
+item.illustrated_sheet.description | A printed page with a red woodcut picture. Everybody turns to these first.
+item.book_block.description | Pages and pictures, sewn and glued. A book without its coat.
+item.printed_book.description | A craft written down for anyone to read, in leather and azure cloth. The guild would have been furious.
+item.reading_desk.description | A sloped oak desk with its own lantern. Made for long evenings and stiff necks.
+item.scribes_library.description | Books, presses, banners and desks for the Clock House. No locks on the doors. Silence not included.
+# ---- pumps and springs
+item.steel_spring.description | Push it down and it comes back up. Pumps, gates and clocks all make use of this stubbornness.
+item.bronze_valve.description | A small door that opens only one way. Pumps need it, and later organs do too.
+item.piston_pump.description | A leather piston with a valve on each side. It moves water with real conviction.
+item.ring_of_pumps.description | Pumps and lead pipes for a town fountain. All that effort, so that water can fall down again.
+item.pumped_heart.description | The second key part, built around a Geared Heart. It beats harder, and so do the hearts of those who want it.
+# ---- lanterns and alarms
+item.lamp_wick.description | Linen thread dipped in wax. It burns slowly and lets the oil do the work.
+item.oil_lantern.description | Glass held in lead, bronze and a small flame. Now you can work nights as well, congratulations.
+item.iron_wire.description | Iron pulled thin. Good for traps, and for fences that keep geese in.
+item.hand_bell.description | A little bronze bell, cast in sand. It has only one thing to say, but it says it clearly.
+item.tripwire_set.description | Wire, posts and bells in one bundle. Stretch it where nobody ought to be walking.
+# ---- parts for machine slots
+item.catch_tray.description | Catches more of the left-overs, which is good only if you have a use for them. The machine runs a bit slower.
+item.lean_tray.description | Leaves you with fewer left-overs to clear away. Keeping things that clean takes extra force.
+item.stone_bed.description | A heavy base that swallows the shaking. The machine needs less force, but it runs a little slower.
+item.locked_hub.description | Chains and steel around the key part, so raiders need far longer to pull it out. A little speed is the price.
+item.open_hub.description | Nothing in the way, so the machine runs faster. Nothing in the way of raiders either.
+item.deep_hopper.description | Room for far more goods inside the machine, for when carts come late. It takes some extra force.
+item.storm_sails.description | Big sails for a windy place. Wonderful in a gale, close to useless in a calm.
+item.reefed_sails.description | Small, steady sails. They still turn when the air is calm, but a strong wind is wasted on them.
+# ---- machines
+machine.still.description | Boils a liquid, catches the steam and keeps the best part. For acids, spirits, dyes and fine finishes.
+machine.oil_well.description | Pumps rock oil from a seep in the ground. Wear old boots.
+machine.oil_engine.description | Burns lamp oil or heavy oil and needs no water. A fine end for the oil nobody wanted.
+machine.great_cistern.description | A lead-lined tank with room for a whole district's water, or oil. One liquid at a time.
+machine.weight_tower.description | Lifts a great weight when there is force to spare and lets it sink when there isn't.
+machine.rail_station.description | Rail carts load and unload here. Build one at each end, and leave room for the belts.
+machine.raid_gate.description | The halls once used these to visit each other. Raids begin here now. See to your own walls before you look at someone else's.
+machine.goose_pen.description | Geese call when a stranger comes near. They work for fodder and trust nobody.
+# ---- walls and alarms
+structure.bound_wall.description | Brick and stone held with steel. Its Wall Store has to supply brick and steel plate, or it crumbles.
+structure.gravel_path.description | Slag set loosely in mortar. Every step on it can be heard, and nobody has ever tiptoed over it.
+structure.tripwire.description | A wire at ankle height with bells on it. It stops no one, but you'll know they came.
+# ---- moving goods
+transport.belt_4.description | Leather on iron chain. For lines that make a steel belt look sleepy.
+transport.lift_4.description | A chain lift, to match a chain belt.
+transport.programmable_sorter.description | A sorting gate that can read a list. Give each exit as many products as you need.
+transport.priority_merger.description | Joins belts, but one of them always goes first. The others wait politely.
+transport.pipe_2.description | A wide lead pipe that carries more than copper can.
+transport.pump_2.description | Pushes liquid up a tall tower without losing its breath. For wide pipes and high floors.
+transport.rail_cart.description | A wagon on rails, for goods or liquids. Faster than any horse, and it never stops to eat.
+# ---- lessons, step by step
+unlock.oil_springs.lesson | Whatever you boil from rock oil, something else comes with it: lamp oil leaves pitch, and wax leaves heavy oil. Plan a place for both before you light the fire. If there's no seep near you, have the oil brought in barrels.
+unlock.oil_springs.task_1 | Build a Rock Oil Well on a seep, or bring rock oil in barrels.
+unlock.oil_springs.task_2 | Boil rock wax in one vat and lamp oil in another.
+unlock.oil_springs.task_3 | Boil the heavy oil to pitch, so that the wax vat never stops.
+unlock.oil_engines.lesson | A left-over can be a fuel. An oil engine burns heavy oil or lamp oil and needs no water, so a wax line can help to turn its own machines. The wax itself makes canvas watertight.
+unlock.oil_engines.task_1 | Build an Oil Fire Engine and pipe your heavy oil to it.
+unlock.oil_engines.task_2 | Make waxed canvas and tarred rope.
+unlock.pumps_and_pistons.lesson | A Pumped Heart is built around a Geared Heart, so yesterday's best product is now an ingredient. Fit it to a machine you already have. That often helps more than building another one.
+unlock.pumps_and_pistons.task_1 | Build a line for piston pumps.
+unlock.pumps_and_pistons.task_2 | Make a Pumped Heart and fit it to your slowest important machine.
+unlock.pumps_and_pistons.task_3 | Bring water to a high floor with a Piston Lift Pump.
+unlock.the_raid_gate.lesson | Your machines now hold parts that others would like to own. Decide what you can't afford to lose and build your walls around that first. A strong wall needs a full Wall Store, every day.
+unlock.the_raid_gate.task_1 | Put an Iron-Bound Wall around your most valuable machines.
+unlock.the_raid_gate.task_2 | Keep its Wall Store filled with brick and steel plate by belt.
+unlock.the_raid_gate.task_3 | Build a Raid Gate when you feel ready.
+unlock.hubs_and_beds.lesson | A Pumped Heart opens one more slot, the hub. You can use it for safety, for less force or for a bigger store. A machine at the edge of town needs something else than one in the middle.
+unlock.hubs_and_beds.task_1 | Fit a Locked Hub to a machine that raiders could reach.
+unlock.hubs_and_beds.task_2 | Give a Deep Hopper to a machine that waits for carts.
+unlock.hubs_and_beds.task_3 | Try a Catch Tray where you need more of a left-over.
+unlock.alchemy.lesson | A still turns brimstone and water into oil of vitriol, and many later products will ask for it. Not every raw material lies near your home. Trade for it, buy it at the Market Hall or bring it back from an expedition.
+unlock.alchemy.task_1 | Find a steady supply of brimstone.
+unlock.alchemy.task_2 | Build an Alchemist's Still and make oil of vitriol.
+unlock.alchemy.task_3 | Boil alum from clay and vitriol, and clean the foul water.
+unlock.wine_and_poppy.lesson | Three short steps, one after another, and each needs only a little. A small line like this can live on the spare barley of a bigger one. Even its left-over is useful: the mash gives fodder.
+unlock.wine_and_poppy.task_1 | Boil barley mash and send the fodder to your horses.
+unlock.wine_and_poppy.task_2 | Distil strong barley wine, and use some of it for poppy brew.
+unlock.wool_and_dyes.lesson | Two lines that look the same, one red and one blue. Build the first one well, then build it again. A tapestry takes as much of one colour as of the other, so the slower dye sets the pace.
+unlock.wool_and_dyes.task_1 | Weave fulled wool with alum.
+unlock.wool_and_dyes.task_2 | Dye half of it scarlet and half of it azure, each with its own pipe.
+unlock.wool_and_dyes.task_3 | Weave your first hall tapestry.
+unlock.rail_carts.lesson | Far-off places used to be too far. Rail carts carry goods and liquids over long distances at speed, so you can make things where the materials are and send home only the finished part.
+unlock.rail_carts.task_1 | Build a Rail Yard at home and one at a distant site.
+unlock.rail_carts.task_2 | Send a Rail Cart between them.
+unlock.rail_carts.task_3 | Make the belts behind your Rail Yard Chain Belts, so that it's never waiting.
+unlock.coloured_glass.lesson | Silver comes out of lead ore, and most of what you get is still lead. That's lucky, because a window needs strips of it. Look for left-overs that the same factory can use a few steps later.
+unlock.coloured_glass.task_1 | Smelt silver, and shape the lead into lead came.
+unlock.coloured_glass.task_2 | Melt red glass and blue glass.
+unlock.coloured_glass.task_3 | Bring both to a Grand Workshop with clear glass and make stained panels.
+unlock.ink_and_type.lesson | A press is a big job made of many tiny letters. The letters also wear out while you print, so this line never really finishes. Keep it running after the first press is done.
+unlock.ink_and_type.task_1 | Cast type metal and cut movable type from it.
+unlock.ink_and_type.task_2 | Mix printer's ink from lampblack and lamp oil.
+unlock.ink_and_type.task_3 | Make press screws and put your first Printing Press together.
+unlock.bookbinding.lesson | Printed sheets go straight into books, but some go through the woodcut first. When one product has two destinations, decide who is served first. A Clerk's Sorting Gate and a Toll Merger let you write that rule down.
+unlock.bookbinding.task_1 | Build a Printing House around your presses. Print sheets, and colour a part of them.
+unlock.bookbinding.task_2 | Sew them into book blocks and bind your first books.
+unlock.bookbinding.task_3 | Use a Toll Merger where one belt should always go first.
+unlock.silk_and_lanterns.lesson | A library needs more than books. Purple uses the red and blue you already make, lanterns use your wax and glass. Before you build a new line, see what the old ones have to spare.
+unlock.silk_and_lanterns.task_1 | Reel silk, weave it and dye it purple.
+unlock.silk_and_lanterns.task_2 | Make hanging lanterns and build reading desks with them.
+unlock.silk_and_lanterns.task_3 | Embroider your first banner.
+unlock.the_quiet_watch.lesson | These things don't stop anybody. They tell you that somebody is there, and that is often enough. Put them on the ways a thief would choose, not on the ways you use yourself.
+unlock.the_quiet_watch.task_1 | Lay a Gravel Path in front of your key machines. It uses up slag, too.
+unlock.the_quiet_watch.task_2 | Stretch a Tripwire with Bells across a quiet corner.
+unlock.the_quiet_watch.task_3 | Build a Goose Pen and lead fodder to it.
+unlock.windows_and_libraries.lesson | The third great delivery. Each piece is a very large job, so fill the stores in front of the last machine first. A Weight Tower saves up force for the busy hours.
+unlock.windows_and_libraries.task_1 | Build separate lines for rose windows, libraries and fountain works.
+unlock.windows_and_libraries.task_2 | Build a Weight Tower and let it fill while your machines are calm. Pick sails for your windmills that suit the wind there.
+unlock.windows_and_libraries.task_3 | Deliver them to the building site, together with more roof trusses.
+# ==== STAGE 4: BELLS AND CLOCKS
+# ---- raw materials
+item.gold_ore.description | Grey rock with a yellow glint. People get strange around it, so keep the cart covered.
+item.calamine.description | A dull stone nobody looks at twice. Roast it, melt it with copper, and you have brass.
+item.cinnabar.description | Red, pretty and not to be licked. Quicksilver is hiding inside.
+item.marble.description | White stone with grey veins. Too fine for a cellar.
+# ---- gold, silver and gilding
+item.gold_bar.description | Washed out of its ore with vitriol. Soft, heavy and always popular.
+item.gold_leaf.description | Gold beaten so thin that a sneeze can ruin the afternoon.
+item.silver_wire.description | Silver pulled thin and flexible. For organ keys, clock parts and fine sewing.
+item.varnish.description | Pitch and lamp oil, cooked until clear. It makes wood shine and keeps the damp out.
+item.carved_oak.description | Oak with leaves, vines and one small face the carver won't explain.
+item.gilded_panel.description | Carved oak under gold leaf and varnish. From the front it's solid gold.
+item.quicksilver.description | A metal that never learned to sit still. Keep it in the pipe and off your hands.
+item.gilding_amalgam.description | Gold dissolved in quicksilver. Brush it on brass, heat it, and only the gold stays.
+item.gilt_brass.description | Brass with gold burnt onto it, so it never flakes. Some of the quicksilver comes back out, and you can use it again.
+# ---- crucible steel, brass and bell metal
+item.crucible_steel.description | Steel melted under glass until every flaw floats out. For springs, blades and heavy machines.
+item.bell_metal.description | Bronze with far more tin. Too brittle for tools, but it sings.
+item.roasted_calamine.description | Calamine with the damp and the smell driven off. Ready to meet copper.
+item.brass_bar.description | Copper and calamine melted together. Easy to cut, slow to tarnish, loved by clockmakers.
+item.brass_sheet.description | Brass rolled flat. It becomes mirrors, wheels and small whistling things.
+item.brass_tube.description | A straight, smooth tube. Trumpet pipes, clock drives and star tubes all begin here.
+item.brass_screw.description | Smaller than a nail and much better behaved. It comes out again when you ask.
+# ---- bells
+item.bell_mould.description | Clay around a bell made of wax. The wax runs out, the metal runs in, and the mould is gone.
+item.bronze_bell.description | Fresh from the mould and still warm. It can't ring yet, but it's thinking about it.
+item.bell_clapper.description | An iron tongue on a woven strap. The bell has a voice, and this gives it something to say.
+item.bell_headstock.description | The strong beam a bell swings from. Skip the bearings and the whole town hears the squeak.
+item.hung_bell.description | Bell, clapper, beam and rope, ready for a tower. The old ones out in the ruins hang dead still.
+item.carillon.description | A row of bells that plays by itself. The neighbours will know the tune by heart.
+# ---- surgery
+item.surgeon_blade.description | Short, thin and very sharp. The oak handle keeps it steady.
+item.steel_needle.description | A fine steel needle. Tailors would love it, but the surgeon was first.
+item.silk_suture.description | Silk drawn through wax. It slides through easily and holds well.
+item.surgeon_tools.description | Blades, needles and thread in a brass case. Everything in its place, and please count it afterwards.
+item.surgeon_kit.description | Tools, clean bandages, salve and something for the pain. The best treatment you can pack.
+# ---- marble
+item.marble_slab.description | Marble sawn flat. The dust gets everywhere, so you may as well use it.
+item.marble_dust.description | White powder from every cut. Burn it and it turns into quicklime.
+item.marble_column.description | Marble slabs around a brick core, standing on lead. It looks ancient from the first day.
+item.marble_statue.description | A figure cut from one block. The rest of the block is now dust.
+item.choir_screen.description | Columns, statues, gold and lanterns in one long wall. Made for standing in front of quietly.
+# ---- clockwork
+item.clock_gear.description | A small bronze wheel with neat teeth. Drop one and you'll find it next spring.
+item.pinion.description | A tiny steel gear that does most of the turning. Hardened, because the big wheels never let go.
+item.gear_train.description | Wheels and pinions that turn a fast little spin into a slow, honest hour.
+item.mainspring.description | A long steel band, hardened in oil and wound up tight. All of a clock's strength is in here.
+item.fusee_chain.description | A chain so fine it looks like thread. It pulls evenly while the spring runs down.
+item.fusee_drive.description | Spring, chain and cone. It keeps a tired spring pulling as hard as a fresh one.
+item.escapement.description | It lets one tooth pass at a time. This is the part that says tick.
+item.clock_movement.description | A complete clock without a face. It keeps time, but won't tell you.
+item.clock_weight.description | Lead in a brass case, hung on a line. Gravity does the work for once.
+item.count_wheel.description | A notched wheel that knows how often to strike. It counts to twelve and starts again.
+item.strike_hammer.description | A small steel hammer on an oak handle. It has one job, every hour.
+item.strike_train.description | The part of a clock that makes noise. Wheels count, hammers fall, and everyone wakes up.
+item.enamel.description | Blue glass, silver and a line of soot, melted into a hard, bright skin. It never fades.
+item.clock_dial.description | A round enamel face behind glass. Finally, the clock can tell you what it knows.
+item.clock_case.description | Carved oak with gilt corners. Keeps dust out and makes the clock look rich.
+item.mechanical_clock.description | It ticks, it strikes, and it doesn't say seven minutes to twelve. People come from far away just to look at it.
+item.bell_tower_clock.description | Clocks and carillons for a whole tower. The first new guild clock in a lifetime, only without the guild.
+# ---- organs
+item.organ_metal.description | Tin and lead in the right mix. Pipes made of it have a warm, clear tone.
+item.organ_pipe.description | A metal pipe that gives one note for as long as it gets wind.
+item.reed_tongue.description | A thin brass strip that buzzes in the wind. Trumpet pipes borrow their voice from it.
+item.trumpet_pipe.description | A brass pipe with a reed inside. A few of these and nobody sleeps through the service.
+item.pipe_rank.description | One full row of pipes, from growl to whistle. An organ wants many rows.
+item.stop_action.description | Knobs, springs and levers that let wind in or keep it out. Here you decide which pipes may speak.
+item.wind_regulator.description | Bellows with a weight on top. The wind stays even, however hard the bellows work.
+item.wind_chest.description | The box the pipes stand on. It gives each pipe its breath at the right moment.
+item.organ_keyboard.description | Leather-lined oak keys on silver wire. Press gently, the pipes do the shouting.
+item.church_organ.description | Pipes, wind and gold, as big as a house. The first chord loosens dust from the last century.
+# ---- blackfire
+item.blackfire_cake.description | Coke, brimstone and oil pressed into a cake. Burns hot, long and with a bad temper.
+item.clinker.description | Hard black lumps from a blackfire engine. Quench it with lime, and it becomes slag you can use.
+# ---- alarms and key parts
+item.iron_grate.description | Crossed iron bars. Hang it in a gateway, or keep the dogs behind it.
+item.brass_mirror.description | Brass polished with vitriol. It throws light from a tower to wherever somebody should look.
+item.alarm_works.description | Striking works, weights and a big bell, all waiting for one bad moment.
+item.striking_heart.description | The third key part. Two clocks tick around a Pumped Heart, and the machine keeps step with its beat.
+# ---- parts for machine slots
+item.master_cutter.description | A Fine Cutter with a master's edge. Runs for free more often, but it's slower still and wants more force.
+item.hot_mantle.description | Wraps a furnace in steel and brick. Very fast, very hungry, and it leaves more slag.
+item.cooling_coil.description | Cold water around the vat, so less is lost and free batches come more often. It's slow and needs its own water pipe.
+item.racing_gears.description | The fastest gears for the greediest machines. Raiders get the key part out faster, too.
+item.hub_bell.description | A bell in the hub that rings when somebody goes for the key part. It costs a little extra force.
+# ---- machines
+machine.blast_works.description | A furnace as big as a barn. It makes the metals no crucible can, and needs force to match.
+machine.masters_hall.description | The greatest works are made here, slowly. The old masters met behind closed doors. Yours has big windows.
+machine.mine_head_3.description | Digs deeper and faster than any winch. For the veins you can't get enough from.
+machine.great_engine.description | Burns blackfire, drinks a small river and turns half a town. Keep the clinker moving out.
+machine.river_dock.description | Barges load and unload here. Build one at each end of the water.
+machine.kennel.description | Dogs that follow whoever carries a key part. Until then, they have excellent manners.
+# ---- walls and alarms
+structure.bastion_wall.description | The thickest wall you can build. Its Wall Store must be fed with dressed stone and crucible steel.
+structure.portcullis.description | An iron gate that drops from above. It eats a little iron, and it settles most arguments.
+structure.alarm_bell.description | A bell so loud that it's heard on the other side of a Raid Gate. Your team comes running.
+structure.mirror_tower.description | A tall tower with lanterns and mirrors. It shows which of your sites is under attack.
+# ---- moving goods and force
+transport.belt_5.description | Crucible steel running on bronze bearings. Quick, quiet and built to last.
+transport.lift_5.description | A bronze-link lift, to match a bronze-link belt.
+transport.shaft_3.description | A thick shaft that carries the force of a whole blackfire engine, and more.
+transport.gearbox_3.description | Corners and branches for line shafts. The gears inside weigh more than a horse.
+transport.boat.description | A slow giant for goods or liquids. It carries more than any cart, as long as there's water under it.
+# ---- lessons, step by step
+unlock.gold_washing.lesson | Gold is washed out of its ore with vitriol. Your alum needs vitriol as well, so one line now has two customers. Make it bigger before you add the second, or both will stand still by turns.
+unlock.gold_washing.task_1 | Make more oil of vitriol than your alum line uses.
+unlock.gold_washing.task_2 | Wash gold and send the foul water to your settling vats.
+unlock.gold_washing.task_3 | Beat the gold into leaf.
+unlock.the_blast_works.lesson | One Great Blast Works needs as much force as a whole street of benches. Build the engines first, then the furnace. If a shaft is overloaded, everything on it suffers.
+unlock.the_blast_works.task_1 | Add engines until you have force to spare.
+unlock.the_blast_works.task_2 | Build a Great Blast Works and make crucible steel.
+unlock.the_blast_works.task_3 | Put a Deep Mine Head on the vein that runs short first.
+unlock.calamine_and_brass.lesson | One brass bar can become a sheet, a tube or a handful of screws. Everything from here on wants all three, but never equally. Keep the bars in one place and let each bench take what it needs.
+unlock.calamine_and_brass.task_1 | Roast calamine and melt it with copper to make brass.
+unlock.calamine_and_brass.task_2 | Lead one brass belt past benches for sheets, tubes and screws.
+unlock.bell_founding.lesson | A bell mould is broken when the bell comes out, so each bell needs a new one. Making moulds is part of the job, not a preparation. Set up both lines at the same pace.
+unlock.bell_founding.task_1 | Shape bell moulds from clay and rock wax.
+unlock.bell_founding.task_2 | Cast bells in a Great Blast Works. Don't forget the water pipe.
+unlock.bell_founding.task_3 | Add clapper, headstock and rope, and hang your first bell.
+unlock.gilding.lesson | Carving leaves sawdust and varnish leaves heavy oil. You know what to do with both by now. When a new line starts, connect its left-overs to the places that already use them.
+unlock.gilding.task_1 | Build a Carving Shop, carve oak and send the sawdust to be pressed into fuel.
+unlock.gilding.task_2 | Distil varnish and lead the heavy oil to an engine or a pitch vat.
+unlock.gilding.task_3 | Make gilded panels.
+unlock.the_surgeon.lesson | Most of this kit exists already, in small lines all over your town. The new work is to bring it together. For small amounts from many places, a cart or a mixed belt is better than a belt for each.
+unlock.the_surgeon.task_1 | Make blades, needles and waxed silk thread.
+unlock.the_surgeon.task_2 | Bring boiled bandages, herbal salve and poppy brew to the same place.
+unlock.the_surgeon.task_3 | Pack a Surgeon's Kit before your next expedition.
+unlock.quicksilver.lesson | Gilding gives back a part of the quicksilver it used. Lead it back to the start and use it before the fresh one, or the pipe fills and the gilding stops. The brimstone from the cinnabar is useful as well.
+unlock.quicksilver.task_1 | Distil quicksilver from cinnabar.
+unlock.quicksilver.task_2 | Gild brass and pipe the returned quicksilver back.
+unlock.quicksilver.task_3 | Send the brimstone to your vitriol line.
+unlock.river_boats.lesson | A barge is slower than a rail cart, but it holds far more. Send heavy goods in bulk by water, and small or urgent ones by rail. A big store at both docks makes up for the wait.
+unlock.river_boats.task_1 | Build two River Docks.
+unlock.river_boats.task_2 | Send a River Barge between them with something you need a lot of.
+unlock.the_marble_yard.lesson | Every cut in marble makes dust. Burn the dust and you have quicklime, and quicklime makes the mortar that columns stand on. This line can feed a part of itself.
+unlock.the_marble_yard.task_1 | Saw marble slabs and burn the dust to quicklime.
+unlock.the_marble_yard.task_2 | Use that lime for the mortar in your columns.
+unlock.the_marble_yard.task_3 | Carve statues and plan a line for choir screens.
+unlock.clockwork.lesson | A clock movement is small, but its list of parts is long. Few of them take much material. Build it as one compact hall where the little parts travel only a short way, and start from the last bench.
+unlock.clockwork.task_1 | Cut clock gears and pinions, and join them to clock gearing.
+unlock.clockwork.task_2 | Make the fusee drive and the escapement on their own lines.
+unlock.clockwork.task_3 | Bring all of it together in a clock movement.
+unlock.organ_pipes.lesson | An organ is three products: pipes, wind and keys. Build a separate factory for each and finish one before you start the next. Watch the stop actions, because both the wind and the keys need them.
+unlock.organ_pipes.task_1 | Make organ pipes and trumpet pipes, and join them into pipe ranks.
+unlock.organ_pipes.task_2 | Make stop actions and split them between regulators and keyboards.
+unlock.organ_pipes.task_3 | Build your first wind chest.
+unlock.blackfire.lesson | Blackfire gives more force than anything before it, and asks for more care. Cakes and water go in, clinker comes out. Have the clearing line ready before you light the engine.
+unlock.blackfire.task_1 | Press blackfire cakes from coke, brimstone and your spare oils.
+unlock.blackfire.task_2 | Build a line that quenches clinker and uses the slag.
+unlock.blackfire.task_3 | Build a Blackfire Engine and join it to a Line Driveshaft.
+unlock.dials_and_clocks.lesson | A clock is four finished products put together: movement, dial, case and striking works. The clock needs one of each, so work out one rate and build all four lines for it.
+unlock.dials_and_clocks.task_1 | Fire enamel and make clock dials.
+unlock.dials_and_clocks.task_2 | Make clock cases and striking works at the same rate.
+unlock.dials_and_clocks.task_3 | Build your first mechanical clock, then a carillon.
+unlock.masters_tools.lesson | Many of these are older parts, made better. They do more of what you liked, and also more of what you didn't. Fit them where the drawback costs you nothing.
+unlock.masters_tools.task_1 | Put a Master's Cutter where a costly material is used, and add benches to make up for the speed.
+unlock.masters_tools.task_2 | Try a Hot Mantle beside a strong engine and a slag line.
+unlock.masters_tools.task_3 | Fit Racing Gears to the slowest machine, but only behind good walls.
+unlock.the_great_alarm.lesson | Good defence comes in layers. Something hears them, something shows you where, something slows them down, and then you arrive. Walk in as a thief would, and see which layer is missing.
+unlock.the_great_alarm.task_1 | Build a Great Alarm Bell and a Mirror Watchtower.
+unlock.the_great_alarm.task_2 | Close your main entrance with a Portcullis.
+unlock.the_great_alarm.task_3 | Put a Guard Kennel near your best key parts.
+unlock.the_masters_hall.lesson | The fourth great delivery. A Masters' Hall takes whole products as if they were nails, and one work keeps it busy for a long time. Fill its stores well before you start, and add halls rather than wait.
+unlock.the_masters_hall.task_1 | Build a Masters' Hall with enough force behind it.
+unlock.the_masters_hall.task_2 | Make church organs and tower clocks.
+unlock.the_masters_hall.task_3 | Deliver them with your choir screens and a great many printed books.
+# ==== STAGE 5: THE CLOCK OF HEAVENS
+# ---- raw materials
+item.rough_garnet.description | A dark red pebble with a stone inside worth cutting.
+item.amber.description | Old tree sap turned to stone. Some pieces come with a fly.
+item.sky_iron.description | Iron that fell from the sky. Nobody knows where it was before, and it isn't telling.
+item.rock_salt.description | Salt in solid lumps. Good on soup, but the alchemist has other plans.
+# ---- fine metals
+item.damask_steel.description | Hard and soft steel folded together until it flows like water. The strongest metal you can make.
+item.kings_water.description | An acid that dissolves gold. Few things can do that, and none of them should be spilled.
+item.fine_gold.description | Gold with everything else taken out. It was good before, and now it's certain.
+item.electrum.description | Fine gold and silver in one pale metal. It holds jewels and never rusts.
+item.sky_steel.description | Sky iron worked into steel. Light, springy and loyal to the north.
+item.sky_wire.description | Sky steel pulled thin. It bends all day without breaking, as a puppet's finger must.
+item.lodestone_needle.description | A needle that always points the same way. More than you can say for most advisers.
+# ---- lenses, jewels and light
+item.optical_glass.description | Glass without a single bubble. Look through it and you see the thing, not the glass.
+item.ground_lens.description | Glass ground to a gentle curve. Still cloudy, so polish it next.
+item.glass_dust.description | Fine powder from the grinding. Melt it down and you have window glass again.
+item.garnet_stone.description | A clean, hard, red stone. Too small for a crown and just right for a bearing.
+item.garnet_grit.description | What's left after cutting garnets. Hard enough to polish glass, so keep every grain.
+item.polishing_paste.description | Garnet grit in wax and oil. Rub in circles and don't rush it.
+item.polished_lens.description | A lens as clear as cold air. The stars come a good deal closer.
+item.jewel_bearing.description | A garnet set in electrum. A shaft turns in it for years and hardly leaves a mark.
+item.damask_pinion.description | A small gear cut from damask steel. The heavens lean on its teeth, and it holds.
+item.mirror_glass.description | Clear glass backed with tin and quicksilver. It shows you everything, including the soot on your nose.
+item.amber_oil.description | A golden oil drawn from amber. It burns clean, runs smoothly and smells of old forests.
+item.star_varnish.description | Varnish with gold and amber in it. Whatever it covers seems to glow a little.
+item.sun_lamp.description | Lenses and mirrors around a lantern flame. The brightest thing you'll ever light by hand.
+# ---- watching the sky
+item.star_chart.description | A map of places you can't walk to. Printed, backed with azure cloth and touched with gold.
+item.astrolabe.description | A sky small enough to hold. Turn the rings and it tells you the hour, the season and the way home.
+item.star_tube.description | Two lenses in a leather-wrapped tube. Hold still, and the moon has mountains.
+item.star_compass.description | A needle over a map of the stars. It knows north from above and from below.
+item.observatory_frame.description | Tube, compass and mirrors on a marble column. The sky never stopped, so the new clock is set by it.
+# ---- rings, arms and gears
+item.orbit_ring.description | A wide electrum ring. One planet will travel along it for ever.
+item.engraved_ring.description | An orbit ring with marks bitten into it by king's water. The wax decides where.
+item.epicycle_gear.description | A little wheel that rides on a bigger one. Planets take detours, and this explains them.
+item.deferent_arm.description | A long arm with a small wheel at the end. It carries the wandering stars on their rounds.
+item.planet_sphere.description | A blank enamel ball under a coat of gold. It hasn't been told yet which planet it is.
+item.planet_arm.description | A sphere, a ring and a jewelled joint. It moves so slowly that you must trust it.
+# ---- seven lights
+item.sun_sphere.description | A golden sphere with a lamp inside. Everything else in the clock is arranged around its pride.
+item.moon_sphere.description | A sphere with a silver face. It borrows its light and never mentions it.
+item.swift_star.description | The quickest of them all, coated with quicksilver. Blink and it's round the other side.
+item.evening_star.description | A sphere in warm copper and star varnish. First to come out, and it knows it's pretty.
+item.red_star.description | Sky steel, garnet and madder red. It looks angry, but it's only the colour.
+item.great_star.description | The largest wanderer, banded with tin and electrum. It takes up room and makes no apology.
+item.slow_star.description | Heavy with lead and wearing its own ring. It's in no hurry at all.
+item.inner_heavens.description | Sun, moon, Mercury and Venus in one set. The busy half of the sky.
+item.outer_heavens.description | Mars, Jupiter and Saturn on their long arms. The patient half of the sky.
+# ---- dials of heaven
+item.moon_dial.description | Shows the moon as it stands tonight, clouds or no clouds.
+item.eclipse_work.description | It knows when the sun will go dark. Handy for scholars, and for impressing people.
+item.leap_cam.description | A steel disc with one odd bump. It remembers the extra day, so that you don't have to.
+item.month_ring.description | The months in enamel around a ring. Soon they'll mean something again.
+item.feast_table.description | Every feast day of the year behind mirror glass. Cooks check it more often than priests.
+item.calendar_wheel.description | Months, feasts and leap years on one wheel. When it turns, the seasons turn with it.
+item.zodiac_tile.description | A blue enamel tile with a garnet for a star. Many of them make a sky.
+item.starry_vault.description | A ceiling of blue glass and golden stars. You'll want to lie on the floor for this one.
+# ---- automata
+item.automaton_joint.description | A jewelled elbow, knee or wrist. It bends without a sound, which is a bit unsettling.
+item.cam_stack.description | Shaped discs on one axle. Each bump is a movement, and together they are a performance.
+item.wax_face.description | A wax face with enamel eyes. It looks at you kindly from every side of the room.
+item.silk_robe.description | Purple silk, silver thread and an amber clasp. The figure inside is better dressed than you.
+item.automaton_figure.description | Joints, cams, face and robe. It bows at the right moment and never forgets its part.
+item.voice_pipe.description | A small pipe with its own bellows. It does one voice, and does it loudly.
+item.crowing_cock.description | A gilt rooster that flaps and crows at noon. It has been waiting for noon for a very long time.
+item.chime_drum.description | A barrel full of pegs. As it turns, each peg strikes a note at just the right time.
+# ---- the great movement
+item.balance_rod.description | Steel and brass that answer heat and cold in turn. Summer or winter, it swings the same.
+item.even_force_drive.description | It gives the clock the same small push every time, however the spring feels today.
+item.master_regulator.description | The clock that all other clocks follow. When the old one stopped, so did every other. Treat it with respect.
+item.clock_cabinet.description | A house of marble, mirrors and statues for the greatest clock. It needs a strong floor.
+item.planetary_train.description | All seven lights on their arms and gears. Turn one wheel and the whole sky follows.
+item.zodiac_dial.description | Calendar, stars and signs on one great face. People will travel for days to read it.
+item.automaton_procession.description | Figures, bells and a rooster come out and go round. Bring the children, and get there early.
+item.heavens_movement.description | The engine of the Clock of Heavens. One movement instead of five jealous hearts, and no part of it is a secret.
+# ---- key parts, last defences and the portal
+item.star_heart.description | The last key part, with every earlier heart somewhere inside it. It glows like a small dawn. Guard it well.
+item.guard_body.description | Damask steel on jewelled joints, with a Geared Heart in its chest. This one has been told when it may stop.
+item.homing_core.description | Needles and amber that remember one place. Set it in marble and that place is home.
+item.hollow_heart.description | Looks like a key part, glows like a key part and does nothing. That's the idea.
+item.portal_keystone.description | A stone rib around a Star Heart. A full arch of them opens the way to another valley.
+# ---- parts for machine slots
+item.star_grinder.description | A tool with jewelled edges for the costliest work. Free runs come most often, but nothing is slower.
+item.jewelled_drive.description | Turns so easily that the machine needs far less force. Only as long as the amber oil keeps flowing, though.
+# ---- machines
+machine.clockwork_guard.description | A guard of steel and springs, like those in the ruins but on your side. It never sleeps, eats or listens to excuses.
+machine.homing_stone.description | Brings a defender home from a raid at once. Put it where you'd want to arrive.
+machine.false_heart.description | Looks like a key part and is worth nothing. Let the thieves carry it all the way home.
+machine.portal.description | A ring of keystones, taller than your doubts. It drinks more force than anything else you'll build.
+# ---- moving goods
+transport.belt_6.description | Damask steel on jewelled bearings. The fastest belt there is, and it hardly makes a sound.
+transport.lift_6.description | A master lift, to match a master belt.
+# ---- lessons, step by step
+unlock.damask_steel.lesson | The finest steel needs plain pig iron again, next to your best crucible steel. Old lines come back into fashion now. Look at what your first furnaces can still give before you build new ones.
+unlock.damask_steel.task_1 | Bring pig iron, crucible steel and silver to a Great Blast Works.
+unlock.damask_steel.task_2 | Pipe in vitriol and make your first damask steel.
+unlock.damask_steel.task_3 | Give the slag somewhere to go.
+unlock.kings_water.lesson | Here you improve something that was already finished. Gold becomes fine gold, and fine gold with silver becomes electrum. Every step costs acid, so use the finest only where plain gold won't do.
+unlock.kings_water.task_1 | Distil king's water from rock salt, alum and vitriol.
+unlock.kings_water.task_2 | Refine gold bars to fine gold.
+unlock.kings_water.task_3 | Melt it with silver to make electrum.
+unlock.lens_grinding.lesson | Cutting garnets leaves grit, and that grit polishes your lenses. Two lines, and each needs the other. If one stands still, so does its partner, so give both a store in between.
+unlock.lens_grinding.task_1 | Cut garnets and set them as jewel bearings.
+unlock.lens_grinding.task_2 | Turn the grit into polishing paste and polish ground lenses with it.
+unlock.lens_grinding.task_3 | Melt the glass dust back into panes.
+unlock.master_belts.lesson | One master belt can do the work of several older ones. Use it for the main road through your factory and keep the side streets as they are. Slow machines don't get faster from a fast belt.
+unlock.master_belts.task_1 | Find a place where several belts carry the same product.
+unlock.master_belts.task_2 | Replace them with one Master Belt and split it at the end.
+unlock.sky_iron.lesson | Sky iron is hard to come by, but one bar gives a lot of wire and needles. Work out how much you really need before you build. A small, steady supply is worth more than a big pile.
+unlock.sky_iron.task_1 | Secure a steady supply of sky iron.
+unlock.sky_iron.task_2 | Make sky steel in a Great Blast Works.
+unlock.sky_iron.task_3 | Draw wire and make lodestone needles.
+unlock.star_charts.lesson | A sky map uses printed sheets, azure cloth, gold leaf and glue. You make all of them somewhere already. See which old line has something to spare, and add machines only where it doesn't.
+unlock.star_charts.task_1 | Take printed sheets and azure cloth from your book factory and print sky maps.
+unlock.star_charts.task_2 | Combine the maps with lenses, electrum and clock gears to make astrolabes.
+unlock.the_observatory.lesson | Mirrors and lenses both start as optical glass, and astrolabes want lenses too. One material now feeds the whole department. Give it more room than today's numbers ask for.
+unlock.the_observatory.task_1 | Make silvered mirrors and star tubes from the same glass line.
+unlock.the_observatory.task_2 | Make star compasses.
+unlock.the_observatory.task_3 | Set them on a marble column as an observatory frame.
+unlock.wandering_stars.lesson | A planet moves in a circle on a circle. For you that means the same few parts, again and again: pinions, jewels and rings. Send them along one shared belt and let every bench take from it.
+unlock.wandering_stars.task_1 | Make orbit rings and engrave a part of them.
+unlock.wandering_stars.task_2 | Build planet arms from rings, spheres, pinions and jewels.
+unlock.wandering_stars.task_3 | Make epicycle gears and deferent arms.
+unlock.amber_and_light.lesson | Amber oil goes three ways: into varnish, into lamps and later into the great works themselves. A Great Cistern in the middle keeps one of them from drinking the others dry.
+unlock.amber_and_light.task_1 | Distil amber oil and store it in a Great Cistern.
+unlock.amber_and_light.task_2 | Make star varnish from amber oil, varnish and fine gold.
+unlock.amber_and_light.task_3 | Build sun lamps in a Masters' Hall.
+unlock.jewelled_works.lesson | The last parts are the most extreme. One saves force and wants amber oil without end. The other wastes the least and takes the longest. Know your weakest point, then choose.
+unlock.jewelled_works.task_1 | Put a Star Grinder where your costliest material is used.
+unlock.jewelled_works.task_2 | Give a Jewelled Drive to a machine with an amber oil pipe nearby.
+unlock.seven_lights.lesson | Seven lights, and all of them begin as the same plain sphere. Build one good sphere line and let it branch at the end. The large planets take more than one sphere, so don't share them out evenly.
+unlock.seven_lights.task_1 | Send planet spheres to all seven finishing lines.
+unlock.seven_lights.task_2 | Collect sun, moon, Mercury and Venus for the inner heavens.
+unlock.seven_lights.task_3 | Collect Mars, Jupiter and Saturn, with planet arms, for the outer heavens.
+unlock.dials_of_heaven.lesson | Many different parts, and only a few of each. A separate belt for each would be a waste. Put them on one mixed belt and let sorting gates hand them out, but don't let one product fill it up.
+unlock.dials_of_heaven.task_1 | Make month rings, leap cams and feast tables for calendar wheels.
+unlock.dials_of_heaven.task_2 | Run a mixed belt with a Clerk's Sorting Gate at every stop.
+unlock.dials_of_heaven.task_3 | Make moon dials, eclipse works, zodiac tiles and starry vaults.
+unlock.automata.lesson | An automaton brings together silk, wax, steel and music, so almost every trade in your town has a hand in it. When it stops, walk back along the chain and look for the first empty belt. That's where the problem is.
+unlock.automata.task_1 | Make automaton joints and cam stacks.
+unlock.automata.task_2 | Add painted faces and court robes, and build your first figure.
+unlock.automata.task_3 | Make a crowing cock and a pinned chime drum.
+unlock.the_great_movement.lesson | The last great delivery, and everything you have built takes part in it. Four works make up the clock, so finish a small, complete line for each one first. Then find the slowest, make it bigger, and look again.
+unlock.the_great_movement.task_1 | Make master regulators and marble clock cabinets.
+unlock.the_great_movement.task_2 | Build a line for each of the four works of the clock.
+unlock.the_great_movement.task_3 | Deliver them, and listen for the first strike.
+unlock.last_defences.lesson | You can't guard every door, but you can make a thief choose the wrong one. Mix real guards with false key parts, and leave yourself a quick way home.
+unlock.last_defences.task_1 | Place a False Key Part where a thief will look first.
+unlock.last_defences.task_2 | Set a Clockwork Guard beside a real one.
+unlock.last_defences.task_3 | Put a Homing Stone close to what you most want to protect.
+unlock.the_portal.lesson | One last project, for those who still have force left over. Every keystone holds a Star Heart, so you choose between a better machine and a piece of the arch. Take your time, the clock is running anyway.
+unlock.the_portal.task_1 | Make portal keystones in a Masters' Hall.
+unlock.the_portal.task_2 | Save up enough force, then build the World Portal.
+# ---- machines that came later
+machine.printing_house.description | Two presses under one roof. Paper, type and ink go in, and a great many words come out.
+machine.carving_shop.description | Chisels, saws and grinding wheels on one shaft. Cuts oak, marble, garnets and glass, and leaves dust.
+item.wire_cutters.description | Quiet hands cut a tripwire before it rings. Good for one night's work.
+item.soft_boots.description | Wool under leather. Geese hear a lot, but not these.
+item.clapper_felt.description | Wrapped round a clapper, it turns a great bell into a dull thud.
+item.smoke_pot.description | Light it below a mirror tower and the watchman sees nothing but grey.
+item.drowsy_bait.description | Guard dogs like it. A minute later they like lying down.
+item.iron_wedge.description | Keeps a portcullis from coming down behind you. It won't open one for you.
+item.winding_key.description | Turn it backwards and a clockwork guard forgets its orders for a while.
+item.touchstone.description | Rub a key part on it. A false one leaves no mark.

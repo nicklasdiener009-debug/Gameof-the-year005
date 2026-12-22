@@ -1,0 +1,141 @@
+{
+ "schemaVersion": 1,
+ "note": "Numbers of the fair-fight rules. ms, degrees, points. Starting values from computer fighters, not from people.",
+ "life": 100,
+ "open_damage_pct": 140,
+ "limit_s": 180,
+ "stamina": {
+  "max": 100,
+  "back_per_s": 18,
+  "wait_ms": 600,
+  "redirect": 2,
+  "cancel": 4,
+  "parry_back": 12,
+  "empty_open_ms": 900,
+  "beat": 3
+ },
+ "windup": {
+  "min_ms": 250,
+  "redirect_ms": 50,
+  "answer_ms": 100
+ },
+ "guard": {
+  "turn_deg_s": 300,
+  "parry_ms": 110,
+  "parried_open_ms": 500,
+  "beat_out_ms": 250,
+  "beat_again_ms": 500
+ },
+ "hit": {
+  "stops_committed": false,
+  "stagger_ms": 300,
+  "clash_ms": 100,
+  "clash_rest_ms": 250
+ },
+ "wear": {
+  "full_at": 45,
+  "worst_pct": 75
+ },
+ "net": {
+  "wait": true,
+  "wait_cap_ms": 300,
+  "behind_ms": 33,
+  "same_wait": true,
+  "share": 0.5,
+  "clash_unseen": false
+ },
+ "parts": {
+  "head": 130,
+  "chest": 100,
+  "stomach": 100,
+  "arm": 75,
+  "leg": 75
+ },
+ "weapons": {
+  "sword": {
+   "strike": {
+    "damage": 24,
+    "commit_ms": 500,
+    "windup_ms": 250,
+    "recover_ms": 400,
+    "cost": 10,
+    "block_cost": 12,
+    "zone": 38
+   },
+   "thrust": {
+    "damage": 18,
+    "commit_ms": 520,
+    "windup_ms": 250,
+    "recover_ms": 550,
+    "cost": 8,
+    "block_cost": 9,
+    "zone": 36
+   },
+   "guard_zone_pct": 100
+  },
+  "axe": {
+   "strike": {
+    "damage": 27,
+    "commit_ms": 520,
+    "windup_ms": 280,
+    "recover_ms": 440,
+    "cost": 12,
+    "block_cost": 18,
+    "zone": 38
+   },
+   "thrust": {
+    "damage": 11,
+    "commit_ms": 540,
+    "windup_ms": 280,
+    "recover_ms": 500,
+    "cost": 8,
+    "block_cost": 9,
+    "zone": 36
+   },
+   "guard_zone_pct": 100
+  },
+  "fists": {
+   "strike": {
+    "damage": 17,
+    "commit_ms": 440,
+    "windup_ms": 180,
+    "recover_ms": 280,
+    "cost": 5,
+    "block_cost": 7,
+    "zone": 38
+   },
+   "thrust": {
+    "damage": 17,
+    "commit_ms": 470,
+    "windup_ms": 200,
+    "recover_ms": 320,
+    "cost": 5,
+    "block_cost": 7,
+    "zone": 36
+   },
+   "guard_zone_pct": 70
+  }
+ },
+ "tiers": {
+  "worn": {
+   "damage": 100,
+   "taken": 100
+  },
+  "forged": {
+   "damage": 104,
+   "taken": 97
+  },
+  "fine": {
+   "damage": 108,
+   "taken": 94
+  },
+  "masterwork": {
+   "damage": 112,
+   "taken": 91
+  },
+  "royal": {
+   "damage": 116,
+   "taken": 88
+  }
+ }
+}

@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol="gdext_rust_init"
+compatibility_minimum=4.4
+
+[libraries]
+linux.x86_64="res://bin/libff_factory_bench.so"
+windows.x86_64="res://bin/ff_factory_bench.dll"
+macos="res://bin/libff_factory_bench.dylib"

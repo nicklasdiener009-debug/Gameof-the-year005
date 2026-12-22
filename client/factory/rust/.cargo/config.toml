@@ -1,0 +1,3 @@
+# Outside client/, where the checks and the engine would look through it.
+[build]
+target-dir = "../../../target/factory"

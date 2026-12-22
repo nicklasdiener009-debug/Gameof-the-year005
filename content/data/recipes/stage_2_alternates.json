@@ -1,5 +1,4 @@
 [
-  {"id": "alt_washed_iron", "name": "Washed Iron", "stage": "walls", "machines": ["boiling_vat"], "inputs": [{"item": "iron_ore", "amount": 5}, {"item": "water", "amount": 40}], "outputs": [{"item": "iron_bar", "amount": 5}, {"item": "dirty_water", "amount": 20, "by_product": true}], "duration_ms": 8000, "alternate": true},
   {"id": "alt_slag_fed_iron", "name": "Slag-Fed Iron", "stage": "walls", "machines": ["crucible"], "inputs": [{"item": "iron_ore", "amount": 6}, {"item": "slag", "amount": 3}], "outputs": [{"item": "iron_bar", "amount": 5}], "duration_ms": 8000, "alternate": true},
   {"id": "alt_gang_sawn_plank", "name": "Gang-Sawn Plank", "stage": "walls", "machines": ["mill"], "inputs": [{"item": "oak_log", "amount": 5}], "outputs": [{"item": "plank", "amount": 9}, {"item": "sawdust", "amount": 2, "by_product": true}], "duration_ms": 6000, "alternate": true},
   {"id": "alt_split_pegs", "name": "Split Pegs", "stage": "walls", "machines": ["mill"], "inputs": [{"item": "oak_log", "amount": 2}], "outputs": [{"item": "peg", "amount": 16}, {"item": "sawdust", "amount": 1, "by_product": true}], "duration_ms": 8000, "alternate": true, "power_w": 10000},

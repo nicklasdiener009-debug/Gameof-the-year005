@@ -1,0 +1,63 @@
+# The game in Unreal
+
+Unreal 5.9. It draws the world and takes input; every rule is in the Rust library (`crates/client-lib`).
+**State: written as text, not compiled yet.**
+
+    python3 unreal/make.py            # models, library, compile, assets
+    python3 unreal/make.py play
+    python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
+    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,
+                                                # --script=unreal/Data/factory.json for a running factory that stands there from the beginning
+    python3 unreal/make.py duel --out=FOLDER    # two fighters fight the recorded duel (Data/duel.txt); needs the pack `fighters`
+
+`make.py` says what each step does. Tests without Unreal: `python3 -m unittest -q test_make` in `unreal/Make`.
+
+## Everything is text
+
+- **Modules** are in `Source/`, one for every area, each with one owner. An area uses only `FFLink`, never another area.
+  What an area draws is one actor, named in `Config/DefaultGame.ini`; the main module starts it.
+- **Assets** are made by one script per area, `Make/<area>.py` with `make()`, listed in `Make/assets.py`. They go to
+  `Content/Made/<Area>` and never into git. Nothing in `Content/Made` is edited by hand.
+- **Numbers** to tune are in `Data/`, such as the light and the fixed walk.
+- New files start with our own line, not with Epic's. No content from Epic or Fab.
+
+| Module | Holds |
+| --- | --- |
+| `FactoryFighter` | Starts the game |
+| `FFLink` | The Rust library: loaded while running, asked once a frame |
+| `FFPlayer` | Input, eyes, building, the fixed walk |
+| `FFYard` | The forge yard |
+| `FFLook` | Sun, sky, air and picture |
+| `FFFactory` | Machines, belts and goods |
+| `FFWorld`, `FFWorldEditor` | Land, trees, water |
+| `FFMenus` | Screens and the display during play |
+| `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
+| `FFCombat` | Fighting |
+| `FFTests` | Tests named `FactoryFighter.*` |
+
+## Directions
+
+X north, Y east, Z up, centimetres, from the middle of the map. A turn in the simulation is the yaw.
+`Source/FFLink/Public/FFPlace.h` is the only place that converts.
+Our models have x east, y up, z south. `Make/turn.py` turns them before Unreal reads them, so north is +X in every mesh.
+
+## Machines, belts and goods
+
+`crates/drawing` works out where everything is; the client core hands its lists to `FFFactory` (`crates/drawing/include/ff_draw.h`),
+which copies them into instanced meshes, one per model and square of land of 64 m. Models named `<id>_2`, `<id>_3` are other looks of a building piece, and the place decides which one is shown. Machines and belts are moved by their
+material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, so they cost the processor nothing until they change.
+
+- Models: a folder with the finished `.glb` files, named by `FF_MODELS` or in `assets/packs/models`, before `make.py models`.
+- `-FFFactorySample` shows a made-up line of hearths south of the yard, without the client core; `-FFFactorySample=40000` so many of them, to measure.
+- `stat FFFactory` on the console shows what it costs.
+- Tests without Unreal: `python3 -m unittest -q test_factory` in `Make`.
+
+## Looking at a model
+
+    python3 unreal/make.py look --job=FOLDER --out=FOLDER
+
+brings the `.glb` files of a folder into Unreal and takes five pictures in the light of the game, without the
+rest of the game. What else the folder may hold (places, views, light, lamps, pictures, a style from another
+branch) stands at the top of `Make/stage.py`. On the shared Mac `make.py looks` waits for such folders in
+`FF_HOME/looks/in/NAME/` and starts when a file called `ready` is there, so copy that one last. The pictures,
+`log.txt` and `times.txt` land in `FF_HOME/looks/out/NAME/`, and `done` comes last. Only the newest 20 are kept.

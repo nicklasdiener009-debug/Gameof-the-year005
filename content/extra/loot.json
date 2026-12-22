@@ -1,0 +1,2012 @@
+{
+ "note": "Not confirmed. How much a crate is worth, in player-minutes of factory work at the average pace of the stage. A loot tier is the loot_tier of a building on the expedition map. Goods pay about a third of factory time; the world area's survey maps and drawings carry the rest.",
+ "bag_crates": 6,
+ "crates_per_place": {
+  "1": 3,
+  "2": 4,
+  "3": 4,
+  "4": 5,
+  "5": 6
+ },
+ "maps": {
+  "note": "Each expedition map has its own strength. A chance is multiplied by this, in percent; what is not named stays at 100.",
+  "abbey": {
+   "recipe": 200,
+   "treatment": 150,
+   "special_raw": 50,
+   "machine_part": 50,
+   "paper": 130,
+   "weapon": 100
+  },
+  "salt_mine": {
+   "key_part": 250,
+   "special_raw": 150,
+   "machine_part": 150,
+   "recipe": 50,
+   "paper": 100,
+   "weapon": 80
+  },
+  "kings_road": {
+   "special_raw": 250,
+   "plan": 250,
+   "treatment": 100,
+   "key_part": 0,
+   "recipe": 50,
+   "paper": 80,
+   "weapon": 150
+  }
+ },
+ "wagons": [
+  {
+   "name": "first",
+   "tier": 5,
+   "crates": 4,
+   "sure": "paper"
+  },
+  {
+   "name": "second",
+   "tier": 5,
+   "crates": 4,
+   "sure": "weapon",
+   "key_part_chance_pct": 12
+  },
+  {
+   "name": "third",
+   "tier": 5,
+   "crates": 4,
+   "sure": "special_raw"
+  }
+ ],
+ "commission": {
+  "note": "Picked before leaving: one kind of thing is this much more likely in every crate this player opens.",
+  "kinds": [
+   "recipe",
+   "plan",
+   "key_part",
+   "machine_part",
+   "special_raw",
+   "treatment",
+   "paper",
+   "weapon"
+  ],
+  "chance_pct": 150
+ },
+ "weapon_kinds_pct": {
+  "sword": 55,
+  "axe": 45
+ },
+ "rules": [
+  "Only products whose recipe the team has unlocked.",
+  "Never a product that a stage delivery asks for.",
+  "A recipe is one the team does not have yet. When none is left for its stage, the crate gives a survey map or a drawing.",
+  "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.",
+  "Goods are always in the crate. What does not fit the bag stays behind.",
+  "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."
+ ],
+ "crates": [
+  {
+   "id": "crate_settlement_1",
+   "stage": "settlement",
+   "tier": 1,
+   "worth": 11,
+   "one_of": [
+    {
+     "item": "brick",
+     "amount": 11
+    },
+    {
+     "item": "charcoal",
+     "amount": 11
+    },
+    {
+     "item": "copper_bar",
+     "amount": 11
+    },
+    {
+     "item": "copper_foil",
+     "amount": 11
+    },
+    {
+     "item": "cut_stone",
+     "amount": 11
+    },
+    {
+     "item": "flax_fibre",
+     "amount": 11
+    }
+   ],
+   "recipe_chance_pct": 0,
+   "treatment": {
+    "items": [
+     "linen_bandage",
+     "splint",
+     "tourniquet"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_settlement_2",
+   "stage": "settlement",
+   "tier": 2,
+   "worth": 21,
+   "one_of": [
+    {
+     "item": "brick",
+     "amount": 20
+    },
+    {
+     "item": "charcoal",
+     "amount": 20
+    },
+    {
+     "item": "copper_bar",
+     "amount": 20
+    },
+    {
+     "item": "copper_foil",
+     "amount": 20
+    },
+    {
+     "item": "cut_stone",
+     "amount": 20
+    },
+    {
+     "item": "flax_fibre",
+     "amount": 20
+    }
+   ],
+   "recipe_chance_pct": 2,
+   "treatment": {
+    "items": [
+     "linen_bandage",
+     "splint",
+     "tourniquet"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "machine_part": {
+    "items": [
+     "broad_cutter",
+     "fine_cutter"
+    ],
+    "amount": 1,
+    "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_settlement_3",
+   "stage": "settlement",
+   "tier": 3,
+   "worth": 32,
+   "one_of": [
+    {
+     "item": "brick",
+     "amount": 30
+    },
+    {
+     "item": "charcoal",
+     "amount": 30
+    },
+    {
+     "item": "copper_bar",
+     "amount": 30
+    },
+    {
+     "item": "copper_foil",
+     "amount": 30
+    },
+    {
+     "item": "cut_stone",
+     "amount": 30
+    },
+    {
+     "item": "flax_fibre",
+     "amount": 30
+    }
+   ],
+   "recipe_chance_pct": 6,
+   "treatment": {
+    "items": [
+     "linen_bandage",
+     "splint",
+     "tourniquet"
+    ],
+    "amount": 2,
+    "chance_pct": 20
+   },
+   "machine_part": {
+    "items": [
+     "broad_cutter",
+     "fine_cutter"
+    ],
+    "amount": 1,
+    "chance_pct": 5
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_settlement_4",
+   "stage": "settlement",
+   "tier": 4,
+   "worth": 53,
+   "one_of": [
+    {
+     "item": "quicklime",
+     "amount": 25
+    },
+    {
+     "item": "timber_beam",
+     "amount": 25
+    },
+    {
+     "item": "belt_roller",
+     "amount": 18
+    },
+    {
+     "item": "cog_wheel",
+     "amount": 13
+    },
+    {
+     "item": "iron_axle",
+     "amount": 13
+    },
+    {
+     "item": "iron_fitting",
+     "amount": 13
+    }
+   ],
+   "recipe_chance_pct": 15,
+   "treatment": {
+    "items": [
+     "linen_bandage",
+     "splint",
+     "tourniquet"
+    ],
+    "amount": 2,
+    "chance_pct": 15
+   },
+   "machine_part": {
+    "items": [
+     "broad_cutter",
+     "fine_cutter"
+    ],
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
+   }
+  },
+  {
+   "id": "crate_settlement_5",
+   "stage": "settlement",
+   "tier": 5,
+   "worth": 74,
+   "one_of": [
+    {
+     "item": "belt_roller",
+     "amount": 25
+    },
+    {
+     "item": "cog_wheel",
+     "amount": 19
+    },
+    {
+     "item": "iron_axle",
+     "amount": 19
+    },
+    {
+     "item": "iron_fitting",
+     "amount": 19
+    },
+    {
+     "item": "linen_cloth",
+     "amount": 19
+    },
+    {
+     "item": "rope",
+     "amount": 19
+    }
+   ],
+   "recipe_chance_pct": 35,
+   "treatment": {
+    "items": [
+     "linen_bandage",
+     "splint",
+     "tourniquet"
+    ],
+    "amount": 2,
+    "chance_pct": 10
+   },
+   "machine_part": {
+    "items": [
+     "broad_cutter",
+     "fine_cutter"
+    ],
+    "amount": 1,
+    "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
+   }
+  },
+  {
+   "id": "crate_walls_1",
+   "stage": "walls",
+   "tier": 1,
+   "worth": 60,
+   "one_of": [
+    {
+     "item": "bronze_bar",
+     "amount": 30
+    },
+    {
+     "item": "glass_batch",
+     "amount": 30
+    },
+    {
+     "item": "herb_paste",
+     "amount": 30
+    },
+    {
+     "item": "iron_chain",
+     "amount": 30
+    },
+    {
+     "item": "lead_sheet",
+     "amount": 30
+    },
+    {
+     "item": "pig_iron",
+     "amount": 30
+    }
+   ],
+   "recipe_chance_pct": 0,
+   "treatment": {
+    "items": [
+     "boiled_bandage",
+     "herbal_salve",
+     "linen_bandage",
+     "splint"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_walls_2",
+   "stage": "walls",
+   "tier": 2,
+   "worth": 121,
+   "one_of": [
+    {
+     "item": "bronze_bearing",
+     "amount": 25
+    },
+    {
+     "item": "cart_wheel",
+     "amount": 25
+    },
+    {
+     "item": "leather_belting",
+     "amount": 25
+    },
+    {
+     "item": "cut_gear",
+     "amount": 30
+    },
+    {
+     "item": "glass_jar",
+     "amount": 30
+    },
+    {
+     "item": "glass_pane",
+     "amount": 30
+    }
+   ],
+   "recipe_chance_pct": 2,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 300,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "boiled_bandage",
+     "herbal_salve",
+     "linen_bandage",
+     "splint"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "machine_part": {
+    "items": [
+     "brisk_gears",
+     "choke_plate",
+     "fine_sieve",
+     "forced_draught",
+     "greased_drive",
+     "light_yoke",
+     "patient_gears",
+     "quick_paddle",
+     "strong_draught",
+     "strong_yoke",
+     "thick_lining"
+    ],
+    "amount": 1,
+    "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_walls_3",
+   "stage": "walls",
+   "tier": 3,
+   "worth": 181,
+   "one_of": [
+    {
+     "item": "barrel",
+     "amount": 25
+    },
+    {
+     "item": "steel_plate",
+     "amount": 25
+    },
+    {
+     "item": "steel_shaft",
+     "amount": 30
+    },
+    {
+     "item": "bellows",
+     "amount": 20
+    },
+    {
+     "item": "bronze_bearing",
+     "amount": 35
+    },
+    {
+     "item": "cart_wheel",
+     "amount": 35
+    }
+   ],
+   "recipe_chance_pct": 6,
+   "special_raw": {
+    "chance_pct": 20,
+    "amount": 400,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "boiled_bandage",
+     "herbal_salve",
+     "linen_bandage",
+     "splint"
+    ],
+    "amount": 2,
+    "chance_pct": 20
+   },
+   "machine_part": {
+    "items": [
+     "brisk_gears",
+     "choke_plate",
+     "fine_sieve",
+     "forced_draught",
+     "greased_drive",
+     "light_yoke",
+     "patient_gears",
+     "quick_paddle",
+     "strong_draught",
+     "strong_yoke",
+     "thick_lining"
+    ],
+    "amount": 1,
+    "chance_pct": 5
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_walls_4",
+   "stage": "walls",
+   "tier": 4,
+   "worth": 302,
+   "one_of": [
+    {
+     "item": "gear_pair",
+     "amount": 25
+    },
+    {
+     "item": "bellows",
+     "amount": 35
+    },
+    {
+     "item": "barrel",
+     "amount": 40
+    },
+    {
+     "item": "steel_plate",
+     "amount": 45
+    },
+    {
+     "item": "steel_shaft",
+     "amount": 50
+    },
+    {
+     "item": "bronze_bearing",
+     "amount": 60
+    }
+   ],
+   "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "boiled_bandage",
+     "herbal_salve",
+     "linen_bandage",
+     "splint"
+    ],
+    "amount": 2,
+    "chance_pct": 15
+   },
+   "machine_part": {
+    "items": [
+     "brisk_gears",
+     "choke_plate",
+     "fine_sieve",
+     "forced_draught",
+     "greased_drive",
+     "light_yoke",
+     "patient_gears",
+     "quick_paddle",
+     "strong_draught",
+     "strong_yoke",
+     "thick_lining"
+    ],
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
+   }
+  },
+  {
+   "id": "crate_walls_5",
+   "stage": "walls",
+   "tier": 5,
+   "worth": 423,
+   "one_of": [
+    {
+     "item": "gear_pair",
+     "amount": 35
+    },
+    {
+     "item": "bellows",
+     "amount": 45
+    },
+    {
+     "item": "barrel",
+     "amount": 55
+    },
+    {
+     "item": "gearbox",
+     "amount": 11
+    },
+    {
+     "item": "steel_plate",
+     "amount": 60
+    },
+    {
+     "item": "steel_frame",
+     "amount": 9
+    }
+   ],
+   "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "rare": {
+    "item": "workshop_heart",
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "treatment": {
+    "items": [
+     "boiled_bandage",
+     "herbal_salve",
+     "linen_bandage",
+     "splint"
+    ],
+    "amount": 2,
+    "chance_pct": 10
+   },
+   "machine_part": {
+    "items": [
+     "brisk_gears",
+     "choke_plate",
+     "fine_sieve",
+     "forced_draught",
+     "greased_drive",
+     "light_yoke",
+     "patient_gears",
+     "quick_paddle",
+     "strong_draught",
+     "strong_yoke",
+     "thick_lining"
+    ],
+    "amount": 1,
+    "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
+   }
+  },
+  {
+   "id": "crate_windows_1",
+   "stage": "windows",
+   "tier": 1,
+   "worth": 179,
+   "one_of": [
+    {
+     "item": "blue_glass",
+     "amount": 25
+    },
+    {
+     "item": "red_cloth",
+     "amount": 25
+    },
+    {
+     "item": "sealed_canvas",
+     "amount": 25
+    },
+    {
+     "item": "illustrated_sheet",
+     "amount": 30
+    },
+    {
+     "item": "tarred_rope",
+     "amount": 30
+    },
+    {
+     "item": "blue_cloth",
+     "amount": 20
+    }
+   ],
+   "recipe_chance_pct": 0,
+   "treatment": {
+    "items": [
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage",
+     "herbal_salve"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_windows_2",
+   "stage": "windows",
+   "tier": 2,
+   "worth": 359,
+   "one_of": [
+    {
+     "item": "purple_cloth",
+     "amount": 25
+    },
+    {
+     "item": "tripwire_set",
+     "amount": 30
+    },
+    {
+     "item": "oil_lantern",
+     "amount": 20
+    },
+    {
+     "item": "press_screw",
+     "amount": 35
+    },
+    {
+     "item": "blue_cloth",
+     "amount": 45
+    },
+    {
+     "item": "bronze_valve",
+     "amount": 45
+    }
+   ],
+   "recipe_chance_pct": 2,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 300,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage",
+     "herbal_salve"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "machine_part": {
+    "items": [
+     "catch_tray",
+     "deep_hopper",
+     "lean_tray",
+     "locked_hub",
+     "open_hub",
+     "reefed_sails",
+     "stone_bed",
+     "storm_sails"
+    ],
+    "amount": 1,
+    "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_windows_3",
+   "stage": "windows",
+   "tier": 3,
+   "worth": 538,
+   "one_of": [
+    {
+     "item": "oil_lantern",
+     "amount": 35
+    },
+    {
+     "item": "purple_cloth",
+     "amount": 35
+    },
+    {
+     "item": "tapestry",
+     "amount": 15
+    },
+    {
+     "item": "tripwire_set",
+     "amount": 45
+    },
+    {
+     "item": "book_block",
+     "amount": 13
+    },
+    {
+     "item": "stained_panel",
+     "amount": 13
+    }
+   ],
+   "recipe_chance_pct": 6,
+   "special_raw": {
+    "chance_pct": 20,
+    "amount": 400,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage",
+     "herbal_salve"
+    ],
+    "amount": 2,
+    "chance_pct": 20
+   },
+   "machine_part": {
+    "items": [
+     "catch_tray",
+     "deep_hopper",
+     "lean_tray",
+     "locked_hub",
+     "open_hub",
+     "reefed_sails",
+     "stone_bed",
+     "storm_sails"
+    ],
+    "amount": 1,
+    "chance_pct": 5
+   },
+   "plan": {
+    "unlocks": [
+     "plan_goose_pen",
+     "plan_open_hub",
+     "plan_reefed_sails",
+     "plan_storm_sails",
+     "plan_tripwire"
+    ],
+    "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_windows_4",
+   "stage": "windows",
+   "tier": 4,
+   "worth": 897,
+   "one_of": [
+    {
+     "item": "tapestry",
+     "amount": 25
+    },
+    {
+     "item": "book_block",
+     "amount": 20
+    },
+    {
+     "item": "piston_pump",
+     "amount": 20
+    },
+    {
+     "item": "stained_panel",
+     "amount": 20
+    },
+    {
+     "item": "embroidered_banner",
+     "amount": 18
+    },
+    {
+     "item": "reading_desk",
+     "amount": 18
+    }
+   ],
+   "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage",
+     "herbal_salve"
+    ],
+    "amount": 2,
+    "chance_pct": 15
+   },
+   "machine_part": {
+    "items": [
+     "catch_tray",
+     "deep_hopper",
+     "lean_tray",
+     "locked_hub",
+     "open_hub",
+     "reefed_sails",
+     "stone_bed",
+     "storm_sails"
+    ],
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "plan": {
+    "unlocks": [
+     "plan_goose_pen",
+     "plan_open_hub",
+     "plan_reefed_sails",
+     "plan_storm_sails",
+     "plan_tripwire"
+    ],
+    "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
+   }
+  },
+  {
+   "id": "crate_windows_5",
+   "stage": "windows",
+   "tier": 5,
+   "worth": 1256,
+   "one_of": [
+    {
+     "item": "embroidered_banner",
+     "amount": 25
+    },
+    {
+     "item": "reading_desk",
+     "amount": 25
+    },
+    {
+     "item": "book_block",
+     "amount": 30
+    },
+    {
+     "item": "piston_pump",
+     "amount": 30
+    },
+    {
+     "item": "stained_panel",
+     "amount": 30
+    },
+    {
+     "item": "tapestry",
+     "amount": 35
+    }
+   ],
+   "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "madder",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "rare": {
+    "item": "pumped_heart",
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "treatment": {
+    "items": [
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage",
+     "herbal_salve"
+    ],
+    "amount": 2,
+    "chance_pct": 10
+   },
+   "machine_part": {
+    "items": [
+     "catch_tray",
+     "deep_hopper",
+     "lean_tray",
+     "locked_hub",
+     "open_hub",
+     "reefed_sails",
+     "stone_bed",
+     "storm_sails"
+    ],
+    "amount": 1,
+    "chance_pct": 20
+   },
+   "plan": {
+    "unlocks": [
+     "plan_goose_pen",
+     "plan_open_hub",
+     "plan_reefed_sails",
+     "plan_storm_sails",
+     "plan_tripwire"
+    ],
+    "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
+   }
+  },
+  {
+   "id": "crate_voices_1",
+   "stage": "voices",
+   "tier": 1,
+   "worth": 690,
+   "one_of": [
+    {
+     "item": "clock_dial",
+     "amount": 25
+    },
+    {
+     "item": "fusee_drive",
+     "amount": 25
+    },
+    {
+     "item": "iron_grate",
+     "amount": 20
+    },
+    {
+     "item": "marble_column",
+     "amount": 20
+    },
+    {
+     "item": "bell_headstock",
+     "amount": 35
+    },
+    {
+     "item": "clock_case",
+     "amount": 35
+    }
+   ],
+   "recipe_chance_pct": 0,
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_voices_2",
+   "stage": "voices",
+   "tier": 2,
+   "worth": 1380,
+   "one_of": [
+    {
+     "item": "surgeon_tools",
+     "amount": 25
+    },
+    {
+     "item": "strike_train",
+     "amount": 30
+    },
+    {
+     "item": "bronze_bell",
+     "amount": 20
+    },
+    {
+     "item": "pipe_rank",
+     "amount": 19
+    },
+    {
+     "item": "organ_keyboard",
+     "amount": 18
+    },
+    {
+     "item": "wind_regulator",
+     "amount": 17
+    }
+   ],
+   "recipe_chance_pct": 2,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 300,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "machine_part": {
+    "items": [
+     "cooling_coil",
+     "hot_mantle",
+     "hub_bell",
+     "master_cutter",
+     "racing_gears"
+    ],
+    "amount": 1,
+    "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_voices_3",
+   "stage": "voices",
+   "tier": 3,
+   "worth": 2070,
+   "one_of": [
+    {
+     "item": "organ_keyboard",
+     "amount": 25
+    },
+    {
+     "item": "wind_regulator",
+     "amount": 25
+    },
+    {
+     "item": "pipe_rank",
+     "amount": 30
+    },
+    {
+     "item": "bronze_bell",
+     "amount": 35
+    },
+    {
+     "item": "hung_bell",
+     "amount": 17
+    },
+    {
+     "item": "clock_movement",
+     "amount": 16
+    }
+   ],
+   "recipe_chance_pct": 6,
+   "special_raw": {
+    "chance_pct": 20,
+    "amount": 400,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 20
+   },
+   "machine_part": {
+    "items": [
+     "cooling_coil",
+     "hot_mantle",
+     "hub_bell",
+     "master_cutter",
+     "racing_gears"
+    ],
+    "amount": 1,
+    "chance_pct": 5
+   },
+   "plan": {
+    "unlocks": [
+     "plan_alarm_bell",
+     "plan_hub_bell",
+     "plan_kennel",
+     "plan_mirror_tower",
+     "plan_portcullis",
+     "plan_racing_gears"
+    ],
+    "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_voices_4",
+   "stage": "voices",
+   "tier": 4,
+   "worth": 3450,
+   "one_of": [
+    {
+     "item": "clock_movement",
+     "amount": 25
+    },
+    {
+     "item": "wind_chest",
+     "amount": 25
+    },
+    {
+     "item": "hung_bell",
+     "amount": 30
+    },
+    {
+     "item": "wind_regulator",
+     "amount": 40
+    },
+    {
+     "item": "organ_keyboard",
+     "amount": 45
+    },
+    {
+     "item": "mechanical_clock",
+     "amount": 13
+    }
+   ],
+   "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 15
+   },
+   "machine_part": {
+    "items": [
+     "cooling_coil",
+     "hot_mantle",
+     "hub_bell",
+     "master_cutter",
+     "racing_gears"
+    ],
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "plan": {
+    "unlocks": [
+     "plan_alarm_bell",
+     "plan_hub_bell",
+     "plan_kennel",
+     "plan_mirror_tower",
+     "plan_portcullis",
+     "plan_racing_gears"
+    ],
+    "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
+   }
+  },
+  {
+   "id": "crate_voices_5",
+   "stage": "voices",
+   "tier": 5,
+   "worth": 4830,
+   "one_of": [
+    {
+     "item": "mechanical_clock",
+     "amount": 18
+    },
+    {
+     "item": "clock_movement",
+     "amount": 35
+    },
+    {
+     "item": "wind_chest",
+     "amount": 35
+    },
+    {
+     "item": "alarm_works",
+     "amount": 17
+    },
+    {
+     "item": "hung_bell",
+     "amount": 40
+    },
+    {
+     "item": "organ_keyboard",
+     "amount": 60
+    }
+   ],
+   "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "silk_cocoon",
+     "woad",
+     "wool"
+    ]
+   },
+   "rare": {
+    "item": "striking_heart",
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 10
+   },
+   "machine_part": {
+    "items": [
+     "cooling_coil",
+     "hot_mantle",
+     "hub_bell",
+     "master_cutter",
+     "racing_gears"
+    ],
+    "amount": 1,
+    "chance_pct": 20
+   },
+   "plan": {
+    "unlocks": [
+     "plan_alarm_bell",
+     "plan_hub_bell",
+     "plan_kennel",
+     "plan_mirror_tower",
+     "plan_portcullis",
+     "plan_racing_gears"
+    ],
+    "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
+   }
+  },
+  {
+   "id": "crate_heavens_1",
+   "stage": "heavens",
+   "tier": 1,
+   "worth": 1234,
+   "one_of": [
+    {
+     "item": "balance_rod",
+     "amount": 25
+    },
+    {
+     "item": "chime_drum",
+     "amount": 25
+    },
+    {
+     "item": "engraved_ring",
+     "amount": 25
+    },
+    {
+     "item": "red_star",
+     "amount": 25
+    },
+    {
+     "item": "silk_robe",
+     "amount": 25
+    },
+    {
+     "item": "cam_stack",
+     "amount": 30
+    }
+   ],
+   "recipe_chance_pct": 0,
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "paper_chance_pct": 3,
+   "weapon": {
+    "chance_pct": 12,
+    "colour_pct": {
+     "worn": 70,
+     "forged": 30,
+     "fine": 0,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_heavens_2",
+   "stage": "heavens",
+   "tier": 2,
+   "worth": 2468,
+   "one_of": [
+    {
+     "item": "even_force_drive",
+     "amount": 25
+    },
+    {
+     "item": "month_ring",
+     "amount": 25
+    },
+    {
+     "item": "moon_dial",
+     "amount": 25
+    },
+    {
+     "item": "planet_arm",
+     "amount": 25
+    },
+    {
+     "item": "slow_star",
+     "amount": 30
+    },
+    {
+     "item": "astrolabe",
+     "amount": 20
+    }
+   ],
+   "recipe_chance_pct": 2,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 300,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 25
+   },
+   "machine_part": {
+    "items": [
+     "jewelled_drive",
+     "star_grinder"
+    ],
+    "amount": 1,
+    "chance_pct": 2
+   },
+   "paper_chance_pct": 6,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 35,
+     "forged": 50,
+     "fine": 15,
+     "masterwork": 0,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_heavens_3",
+   "stage": "heavens",
+   "tier": 3,
+   "worth": 3702,
+   "one_of": [
+    {
+     "item": "observatory_frame",
+     "amount": 20
+    },
+    {
+     "item": "sun_sphere",
+     "amount": 20
+    },
+    {
+     "item": "astrolabe",
+     "amount": 35
+    },
+    {
+     "item": "month_ring",
+     "amount": 35
+    },
+    {
+     "item": "moon_dial",
+     "amount": 35
+    },
+    {
+     "item": "planet_arm",
+     "amount": 35
+    }
+   ],
+   "recipe_chance_pct": 6,
+   "special_raw": {
+    "chance_pct": 20,
+    "amount": 400,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 20
+   },
+   "machine_part": {
+    "items": [
+     "jewelled_drive",
+     "star_grinder"
+    ],
+    "amount": 1,
+    "chance_pct": 5
+   },
+   "plan": {
+    "unlocks": [
+     "plan_clockwork_guard",
+     "plan_false_heart",
+     "plan_homing_stone"
+    ],
+    "chance_pct": 3
+   },
+   "paper_chance_pct": 12,
+   "weapon": {
+    "chance_pct": 14,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 45,
+     "fine": 45,
+     "masterwork": 10,
+     "royal": 0
+    }
+   }
+  },
+  {
+   "id": "crate_heavens_4",
+   "stage": "heavens",
+   "tier": 4,
+   "worth": 6169,
+   "one_of": [
+    {
+     "item": "starry_vault",
+     "amount": 25
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 30
+    },
+    {
+     "item": "observatory_frame",
+     "amount": 35
+    },
+    {
+     "item": "sun_sphere",
+     "amount": 35
+    },
+    {
+     "item": "astrolabe",
+     "amount": 55
+    },
+    {
+     "item": "moon_dial",
+     "amount": 55
+    }
+   ],
+   "recipe_chance_pct": 15,
+   "special_raw": {
+    "chance_pct": 15,
+    "amount": 500,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 15
+   },
+   "machine_part": {
+    "items": [
+     "jewelled_drive",
+     "star_grinder"
+    ],
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "plan": {
+    "unlocks": [
+     "plan_clockwork_guard",
+     "plan_false_heart",
+     "plan_homing_stone"
+    ],
+    "chance_pct": 8
+   },
+   "paper_chance_pct": 20,
+   "weapon": {
+    "chance_pct": 16,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 15,
+     "fine": 53,
+     "masterwork": 29,
+     "royal": 3
+    }
+   }
+  },
+  {
+   "id": "crate_heavens_5",
+   "stage": "heavens",
+   "tier": 5,
+   "worth": 8637,
+   "one_of": [
+    {
+     "item": "starry_vault",
+     "amount": 30
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 40
+    },
+    {
+     "item": "sun_sphere",
+     "amount": 45
+    },
+    {
+     "item": "observatory_frame",
+     "amount": 50
+    },
+    {
+     "item": "astrolabe",
+     "amount": 80
+    },
+    {
+     "item": "month_ring",
+     "amount": 80
+    }
+   ],
+   "recipe_chance_pct": 35,
+   "special_raw": {
+    "chance_pct": 10,
+    "amount": 600,
+    "items": [
+     "amber",
+     "brimstone",
+     "calamine",
+     "cinnabar",
+     "gold_ore",
+     "madder",
+     "marble",
+     "rock_oil",
+     "rock_salt",
+     "rough_garnet",
+     "silk_cocoon",
+     "sky_iron",
+     "woad",
+     "wool"
+    ]
+   },
+   "rare": {
+    "item": "star_heart",
+    "amount": 1,
+    "chance_pct": 10
+   },
+   "treatment": {
+    "items": [
+     "surgeon_kit",
+     "poppy_brew",
+     "strong_wine",
+     "boiled_bandage"
+    ],
+    "amount": 2,
+    "chance_pct": 10
+   },
+   "machine_part": {
+    "items": [
+     "jewelled_drive",
+     "star_grinder"
+    ],
+    "amount": 1,
+    "chance_pct": 20
+   },
+   "plan": {
+    "unlocks": [
+     "plan_clockwork_guard",
+     "plan_false_heart",
+     "plan_homing_stone"
+    ],
+    "chance_pct": 20
+   },
+   "paper_chance_pct": 30,
+   "weapon": {
+    "chance_pct": 22,
+    "colour_pct": {
+     "worn": 0,
+     "forged": 0,
+     "fine": 40,
+     "masterwork": 46,
+     "royal": 14
+    }
+   }
+  }
+ ]
+}

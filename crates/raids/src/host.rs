@@ -1,0 +1,528 @@
+use crate::state::{At, Away, LastBlow, Loose, Pull, Raid, Shut, Visitor};
+use crate::{KeyPart, Outcome, People, RaidId, Raids, Rules, Side, Standing, Tool};
+use ff_api::{EntityId, PlayerId, Refusal, TeamId};
+use ff_base::{Pos, TICKS_PER_SECOND};
+
+/// A wall as it stands at this moment.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WallNow {
+    /// What is left of its health after hunger, see `Walls::health`.
+    pub health: u32,
+    pub fed: bool,
+    /// Defenders who stand at this wall and fight for it.
+    pub guards: u8,
+}
+
+/// What a blow did to a wall.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Blow {
+    /// Nobody struck this wall before in this raid.
+    pub first: bool,
+    /// It lies open until the raid is over. Then it stands again.
+    pub breaks: bool,
+}
+
+pub(crate) fn since(now: u64, then: Option<u64>, wait: u64) -> bool {
+    then.is_none_or(|t| now >= t.saturating_add(wait))
+}
+
+/// Going through the portal, seen from home.
+impl Raids {
+    /// A raider leaves home. The trip may not hold a key part; the world checks that.
+    pub fn cross(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        raid: RaidId,
+        player: PlayerId,
+        team: TeamId,
+    ) -> Result<(), Refusal> {
+        if self.away.contains_key(&player) {
+            return Err(Refusal::Busy {});
+        }
+        let r = self.raids.get_mut(&raid).ok_or(Refusal::NoSuchThing {})?;
+        if r.side != (Side::Raiding {}) || r.team != team {
+            return Err(Refusal::NotYours {});
+        }
+        if now >= r.ends || r.dead.contains(&player) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if let Some(p) = self.people.get(&player) {
+            if !since(now, p.back, rules.cross_wait) || !since(now, p.hit, rules.no_cross_after_hit) {
+                return Err(Refusal::Busy {});
+            }
+        }
+        self.away.insert(player, Away { raid, since: now });
+        Ok(())
+    }
+
+    /// The trip is settled and the player is home. Repeating it changes nothing.
+    pub fn home_again(&mut self, rules: &Rules, now: u64, player: PlayerId, alive: bool) {
+        let Some(away) = self.away.remove(&player) else { return };
+        if let Some(r) = self.raids.get_mut(&away.raid) {
+            if !alive {
+                r.dead.insert(player);
+            }
+            if !alive || since(now, Some(away.since), rules.leave_counts) {
+                r.went.insert(player);
+            }
+        }
+        self.people.entry(player).or_default().back = Some(now);
+    }
+
+    /// The other world says that this raider really attacked the base there. It comes over the
+    /// line between the two servers, also while the raider is still away.
+    pub fn attacked_there(&mut self, raid: RaidId, player: PlayerId) {
+        // Kept for everybody: `account` counts only those who really went.
+        if let Some(r) = self.raids.get_mut(&raid).filter(|r| r.side == Side::Raiding {}) {
+            r.attacked.insert(player);
+        }
+    }
+
+    /// A blow landed on this player, at home or as a visitor.
+    pub fn hit(&mut self, now: u64, player: PlayerId) {
+        match self.visitor(player) {
+            Some((_, v)) => {
+                v.hit = Some(now);
+                v.stop();
+            }
+            None => self.people.entry(player).or_default().hit = Some(now),
+        }
+    }
+
+    /// The key part arrived at the thieves' home. It can't be given away for a while.
+    pub fn part_arrived(&mut self, rules: &Rules, now: u64, part: KeyPart) {
+        self.bound.entry(part.number).or_insert(now.saturating_add(rules.bound));
+    }
+
+    pub fn part_is_bound(&self, now: u64, part: KeyPart) -> bool {
+        self.bound.get(&part.number).is_some_and(|until| now < *until)
+    }
+}
+
+/// Raiders in this world.
+impl Raids {
+    fn visitor(&mut self, player: PlayerId) -> Option<(RaidId, &mut Visitor)> {
+        self.raids.iter_mut().find_map(|(id, r)| r.visitors.get_mut(&player).map(|v| (*id, v)))
+    }
+
+    /// The raid this player is on as a visitor, while connected.
+    pub(crate) fn raider(&mut self, now: u64, player: PlayerId) -> Result<(RaidId, &mut Raid), Refusal> {
+        let (id, raid) =
+            self.raids.iter_mut().find(|(_, r)| r.visitors.contains_key(&player)).ok_or(Refusal::NotPossibleHere {})?;
+        if now >= raid.ends || raid.visitors[&player].gone.is_some() {
+            return Err(Refusal::NotInGame {});
+        }
+        Ok((*id, raid))
+    }
+
+    /// Whether this trip may come in. The ledger has checked that it exists. The world gives
+    /// the same person the same number for the whole raid, or the dead could come back.
+    pub fn admit(&mut self, now: u64, raid: RaidId, player: PlayerId) -> Result<(), Refusal> {
+        if self.visitor(player).is_some() {
+            return Err(Refusal::Busy {});
+        }
+        let r = self.raids.get_mut(&raid).ok_or(Refusal::NoSuchThing {})?;
+        if r.side != (Side::Raided {}) || now >= r.ends || r.dead.contains(&player) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if r.visitors.len() >= usize::from(r.raiders) {
+            return Err(Refusal::NoRoom {});
+        }
+        r.visitors.insert(player, Visitor::default());
+        Ok(())
+    }
+
+    /// One blow against a wall of the raided team. More raiders on one wall are faster,
+    /// but each adds less than the one before.
+    pub fn strike_wall(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        wall: EntityId,
+        owner: TeamId,
+        state: WallNow,
+    ) -> Result<Blow, Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if raid.team != owner {
+            return Err(Refusal::NotYours {});
+        }
+        if raid.broken.contains(&wall) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let me = raid.visitors.get_mut(&player).expect("raider() found it");
+        if !since(now, me.blow.map(|b| b.at), TICKS_PER_SECOND) {
+            return Err(Refusal::Busy {});
+        }
+        me.blow = Some(LastBlow { wall, at: now });
+        me.stop();
+        let blows = raid.blows.entry(player).or_default();
+        *blows = blows.saturating_add(1);
+        // Two seconds, because everybody strikes once a second and rarely at the same moment.
+        let recent =
+            |v: &&Visitor| v.blow.is_some_and(|b| b.wall == wall && now.saturating_sub(b.at) < 2 * TICKS_PER_SECOND);
+        let together = raid.visitors.values().filter(recent).count().clamp(1, rules.ram.len());
+        // Hundredths of a health point for this blow.
+        let mut damage = rules.ram[together - 1] * rules.ram_pct[usize::from(raid.stage.clamp(1, 5)) - 1];
+        if state.fed {
+            damage = damage * rules.fed_pct / 100;
+        }
+        // Somebody who defends alone against more can still hold the wall for a while.
+        if state.guards > 0 && usize::from(state.guards) < together {
+            damage = damage * rules.guarded_pct / 100;
+        }
+        let first = !raid.walls.contains_key(&wall);
+        let sum = raid.walls.entry(wall).or_default();
+        *sum = sum.saturating_add((damage / together as u64).max(1));
+        let breaks = *sum >= u64::from(state.health) * 100;
+        if breaks {
+            raid.broken.insert(wall);
+        }
+        Ok(Blow { first, breaks })
+    }
+
+    /// True while a wall lies open. Raiders and defenders can walk through.
+    pub fn is_broken(&self, wall: EntityId) -> bool {
+        self.raids.values().any(|r| r.broken.contains(&wall))
+    }
+
+    /// Starts to pull the key part out of a machine. `tick` finishes it, so a client can't
+    /// say that the time is over. `pull_pct` is what the machine's own fittings make of the time.
+    pub fn steal(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        machine: EntityId,
+        owner: TeamId,
+        part: Option<KeyPart>,
+        pull_pct: u16,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if raid.team != owner {
+            return Err(Refusal::NotYours {});
+        }
+        let part = part.ok_or(Refusal::NoSuchThing {})?;
+        if u64::from(part.tier) < rules.steal_tier {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.pull(rules, now, player, machine, Some(part), pull_pct)
+    }
+
+    /// The same at a false heart. Nothing may tell the raider before the time is over, so
+    /// every refusal is the one that a real machine would give.
+    pub fn steal_false(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        heart: Standing,
+        pull_pct: u16,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if raid.team != heart.owner {
+            return Err(Refusal::NotYours {});
+        }
+        if heart.tool != (Tool::FalseHeart {}) || !raid.works(now, heart.id) {
+            return Err(Refusal::NoSuchThing {});
+        }
+        self.pull(rules, now, player, heart.id, None, pull_pct)
+    }
+
+    fn pull(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        machine: EntityId,
+        part: Option<KeyPart>,
+        pull_pct: u16,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if !raid.may_lose {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if raid.loose.is_some() {
+            return Err(Refusal::Busy {});
+        }
+        let me = raid.visitors.get_mut(&player).expect("raider() found it");
+        if me.pull.is_some_and(|p| p.machine == machine && p.part == part) {
+            return Err(Refusal::Busy {});
+        }
+        let time = rules.pull * u64::from(pull_pct).max(rules.pull_least_pct) / 100;
+        me.stop();
+        me.pull = Some(Pull { machine, part, done: now.saturating_add(time.max(1)) });
+        Ok(())
+    }
+
+    /// The raider moved away or let go.
+    pub fn stop_pulling(&mut self, player: PlayerId) {
+        if let Some((_, v)) = self.visitor(player) {
+            v.stop();
+        }
+    }
+
+    /// Goods from the raided team's stores go into the sack. `value` is what they are worth
+    /// together. There is one sackful for each raider and raid, however often they come back,
+    /// and throwing something away doesn't make room. `at_base`: the store belongs to the
+    /// base and not to an open mine.
+    pub fn fill_sack(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        owner: TeamId,
+        value: u64,
+        at_base: bool,
+    ) -> Result<(), Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        if raid.team != owner {
+            return Err(Refusal::NotYours {});
+        }
+        let limit = rules.sack_value[usize::from(raid.stage.clamp(1, 5)) - 1];
+        let had = raid.sacks.get(&player).copied().unwrap_or(0);
+        let sum = had.checked_add(value).filter(|s| *s <= limit).ok_or(Refusal::NoRoom {})?;
+        raid.sacks.insert(player, sum);
+        if at_base {
+            let had = raid.looted.entry(player).or_default();
+            *had = had.saturating_add(value);
+        }
+        raid.visitors.get_mut(&player).expect("raider() found it").stop();
+        Ok(())
+    }
+
+    /// The key part this raider carries. The carrier glows, is slow and has one hand free.
+    pub fn carries(&self, player: PlayerId) -> Option<KeyPart> {
+        self.raids.values().filter_map(|r| r.loose).find(|l| l.at == At::Hands { player }).map(|l| l.part)
+    }
+
+    pub fn drop_part(&mut self, now: u64, player: PlayerId, pos: Pos) -> Result<Outcome, Refusal> {
+        let (id, raid) = self.raider(now, player)?;
+        raid.let_go(id, now, player, pos).ok_or(Refusal::NoSuchThing {})
+    }
+
+    /// Another raider, or the same one, picks it up again.
+    pub fn pick_up_part(&mut self, now: u64, player: PlayerId) -> Result<KeyPart, Refusal> {
+        let (_, raid) = self.raider(now, player)?;
+        let loose = raid.loose.as_mut().ok_or(Refusal::NoSuchThing {})?;
+        if matches!(loose.at, At::Hands { .. }) {
+            return Err(Refusal::NoSuchThing {});
+        }
+        loose.at = At::Hands { player };
+        let part = loose.part;
+        raid.visitors.get_mut(&player).expect("raider() found it").stop();
+        Ok(part)
+    }
+
+    /// A defender touches a part that lies on the ground. It goes back at once.
+    pub fn rescue_part(&mut self, team: TeamId) -> Result<Outcome, Refusal> {
+        let raided = |(_, r): &(&RaidId, &mut Raid)| r.team == team && r.side == Side::Raided {};
+        let (id, raid) = self.raids.iter_mut().find(raided).ok_or(Refusal::NotPossibleHere {})?;
+        match raid.loose {
+            Some(Loose { at: At::Ground { .. }, .. }) => raid.part_back(*id).ok_or(Refusal::NoSuchThing {}),
+            _ => Err(Refusal::NoSuchThing {}),
+        }
+    }
+
+    /// Out through the portal, alive. The answer is the key part that leaves this world for
+    /// good; it goes into the list with which the trip is closed.
+    pub fn leave(&mut self, rules: &Rules, now: u64, player: PlayerId) -> Result<Option<KeyPart>, Refusal> {
+        let (id, raid) = self.raider(now, player)?;
+        if !since(now, raid.visitors[&player].hit, rules.no_cross_after_hit) {
+            return Err(Refusal::Busy {});
+        }
+        raid.visitors.remove(&player);
+        if raid.loose.is_none_or(|l| l.at != At::Hands { player }) {
+            return Ok(None);
+        }
+        let part = raid.loose.take().map(|l| l.part);
+        let (team, hour) = (raid.team, raid.hour);
+        let team = self.teams.entry(team).or_default();
+        team.lost.add(hour);
+        let may_lose = team.lost.count(hour) < rules.parts_per_day;
+        self.raids.entry(id).and_modify(|r| r.may_lose = may_lose);
+        Ok(part)
+    }
+
+    /// A raider died. What they carried lies where they fell, and they can't come back.
+    pub fn died(&mut self, now: u64, player: PlayerId, pos: Pos, out: &mut Vec<Outcome>) {
+        let Some((id, raid)) = self.raids.iter_mut().find(|(_, r)| r.visitors.contains_key(&player)) else { return };
+        out.extend(raid.let_go(*id, now, player, pos));
+        raid.send_home(*id, player, out);
+    }
+
+    /// The connection is gone. A carried part falls at once, the body stays for a while.
+    pub fn disconnected(&mut self, now: u64, player: PlayerId, pos: Pos) -> Option<Outcome> {
+        let (id, raid) = self.raids.iter_mut().find(|(_, r)| r.visitors.contains_key(&player))?;
+        let dropped = raid.let_go(*id, now, player, pos);
+        let v = raid.visitors.get_mut(&player)?;
+        v.gone.get_or_insert(now);
+        v.stop();
+        dropped
+    }
+
+    /// Call it after `disconnected` of the old connection, never before.
+    pub fn connected(&mut self, player: PlayerId) {
+        if let Some((_, v)) = self.visitor(player) {
+            v.gone = None;
+        }
+    }
+
+    /// When somebody who died at home may stand up again: late, while their team is raided.
+    pub fn back_on_feet(&self, rules: &Rules, now: u64, team: TeamId) -> u64 {
+        let raided = self.raids.values().any(|r| r.team == team && r.side == Side::Raided {});
+        now.saturating_add(if raided { rules.defender_out } else { 0 })
+    }
+
+    /// Once every tick, after the commands. `part_in` says which key part is in a machine.
+    pub fn tick(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        people: &dyn People,
+        part_in: &dyn Fn(EntityId) -> Option<KeyPart>,
+    ) -> Vec<Outcome> {
+        let mut out = Vec::new();
+        self.close_sign_up(rules, now, people, &mut out);
+        for (id, raid) in &mut self.raids {
+            raid.count(now, people);
+            if now < raid.ends {
+                raid.time_passes(rules, *id, now, part_in, &mut out);
+            }
+        }
+        let over: Vec<RaidId> = self.raids.iter().filter(|(_, r)| now >= r.ends).map(|(id, _)| *id).collect();
+        for id in over {
+            self.end(rules, now, id, true, &mut out);
+        }
+        let wait = rules.cross_wait.max(rules.no_cross_after_hit);
+        self.people.retain(|_, p| !since(now, p.back, wait) || !since(now, p.hit, wait));
+        self.bound.retain(|_, until| now < *until);
+        out
+    }
+
+    /// The server ends a raid: its real time is over, or it is called off because a server
+    /// was down. A raid that has run its full length is never called off.
+    pub fn close(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        raid: RaidId,
+        called_off: bool,
+        people: &dyn People,
+    ) -> Result<Vec<Outcome>, Refusal> {
+        let r = self.raids.get_mut(&raid).ok_or(Refusal::NoSuchThing {})?;
+        r.count(now, people);
+        if !called_off {
+            // The hour is over, but a slow world didn't get through all of its ticks.
+            r.skipped = r.skipped.saturating_add(r.ends.saturating_sub(r.counted_to));
+        }
+        let time = !called_off || now >= r.ends;
+        let mut out = Vec::new();
+        self.end(rules, now, raid, time, &mut out);
+        Ok(out)
+    }
+
+    fn end(&mut self, rules: &Rules, now: u64, id: RaidId, time: bool, out: &mut Vec<Outcome>) {
+        let Some(mut raid) = self.raids.remove(&id) else { return };
+        out.extend(raid.part_back(id));
+        while let Some(player) = raid.visitors.keys().next().copied() {
+            raid.send_home(id, player, out);
+        }
+        // Whoever is still over there went out too.
+        let out_there = self.away.iter().filter(|(_, a)| a.raid == id && since(now, Some(a.since), rules.leave_counts));
+        raid.went.extend(out_there.map(|(p, _)| *p));
+        let counted = self.account(rules, &raid, time);
+        out.push(Outcome::RaidEnded { raid: id, team: raid.team, counted });
+    }
+}
+
+impl Raid {
+    /// Counts the time in which enough of the team are there. When this world stood still
+    /// for a while, nobody knows who was there, and nobody is blamed.
+    fn count(&mut self, now: u64, people: &dyn People) {
+        let until = now.min(self.ends);
+        let passed = until.saturating_sub(self.counted_to);
+        if passed > TICKS_PER_SECOND {
+            self.skipped = self.skipped.saturating_add(passed);
+        } else if people.online(self.team) >= self.needed {
+            self.present = self.present.saturating_add(passed);
+        }
+        self.counted_to = until.max(self.counted_to);
+    }
+
+    fn part_back(&mut self, raid: RaidId) -> Option<Outcome> {
+        let loose = self.loose.take()?;
+        self.shut = None;
+        Some(Outcome::PartBack { raid, machine: loose.machine, part: loose.part })
+    }
+
+    fn let_go(&mut self, raid: RaidId, now: u64, player: PlayerId, pos: Pos) -> Option<Outcome> {
+        let loose = self.loose.as_mut().filter(|l| l.at == At::Hands { player })?;
+        loose.at = At::Ground { since: now };
+        Some(Outcome::PartDropped { raid, part: loose.part, pos })
+    }
+
+    fn send_home(&mut self, raid: RaidId, player: PlayerId, out: &mut Vec<Outcome>) {
+        self.visitors.remove(&player);
+        self.dead.insert(player);
+        out.push(Outcome::SentHome { raid, player });
+    }
+
+    fn time_passes(
+        &mut self,
+        rules: &Rules,
+        id: RaidId,
+        now: u64,
+        part_in: &dyn Fn(EntityId) -> Option<KeyPart>,
+        out: &mut Vec<Outcome>,
+    ) {
+        if matches!(self.loose, Some(Loose { at: At::Ground { since: s }, .. }) if since(now, Some(s), rules.dropped_returns))
+        {
+            out.extend(self.part_back(id));
+        }
+        let gone = |v: &Visitor| v.gone.is_some_and(|g| since(now, Some(g), rules.body_stays));
+        let left: Vec<PlayerId> = self.visitors.iter().filter(|(_, v)| gone(v)).map(|(p, _)| *p).collect();
+        for player in left {
+            self.send_home(id, player, out);
+        }
+        self.beat_tools(id, now, out);
+        // Two raiders can pull at two machines. Whoever is through first gets the only part.
+        let mut done: Vec<(u64, PlayerId, Pull)> = Vec::new();
+        for (player, v) in &mut self.visitors {
+            if let Some(pull) = v.pull.take_if(|p| now >= p.done) {
+                done.push((pull.done, *player, pull));
+            }
+        }
+        done.sort_unstable_by_key(|(at, player, _)| (*at, *player));
+        for (_, player, Pull { machine, part, .. }) in done {
+            let Some(part) = part else {
+                self.beaten.insert(machine, self.ends);
+                out.push(Outcome::WasFalse { raid: id, player, machine });
+                if self.attacked.insert(player) {
+                    out.push(Outcome::Attacked { raid: id, player });
+                }
+                continue;
+            };
+            if self.may_lose && self.loose.is_none() && part_in(machine) == Some(part) {
+                self.loose = Some(Loose { part, machine, at: At::Hands { player } });
+                self.shut = Some(Shut { machine, until: now.saturating_add(rules.portcullis).min(self.ends) });
+                self.visitors.values_mut().for_each(|v| v.pull = None);
+                out.push(Outcome::PartPulled { raid: id, player, machine, part });
+                if self.attacked.insert(player) {
+                    out.push(Outcome::Attacked { raid: id, player });
+                }
+            }
+        }
+        // Enough blows, or half a sack from the base: whoever did that was not just standing outside.
+        let sack = rules.sack_value[usize::from(self.stage.clamp(1, 5)) - 1];
+        let blows = self.blows.iter().filter(|(_, n)| **n >= rules.base_blows).map(|(p, _)| *p);
+        let sacks = self.looted.iter().filter(|(_, v)| sack > 0 && **v >= sack / 2).map(|(p, _)| *p);
+        let now_known: Vec<PlayerId> = blows.chain(sacks).filter(|p| !self.attacked.contains(p)).collect();
+        for player in now_known {
+            if self.attacked.insert(player) {
+                out.push(Outcome::Attacked { raid: id, player });
+            }
+        }
+    }
+}

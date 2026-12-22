@@ -1,0 +1,160 @@
+/* Uses the client core as an engine would: walks, builds a line, reads the results.
+ * Without arguments on the made-up land; with an address, a name and a token on a server.
+ * Exit code 0 when all went well. */
+#include "../../include/ff_client.h"
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(what)                                                 \
+    do {                                                            \
+        if (!(what)) {                                              \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #what);      \
+            return 1;                                               \
+        }                                                           \
+    } while (0)
+
+static void nap(void);
+
+/* One frame. Remembers the newest thing built, and the answer to `number`. */
+static uint32_t newest;
+static uint32_t newest_list;
+static int answered;
+static int32_t why;
+static void frame(FfClient *c, uint32_t number) {
+    nap();
+    ff_update(c, 16667);
+    const FfFrame *f = ff_frame(c);
+    for (size_t i = 0; i < f->built_count; i++) {
+        newest = f->built[i].entity;
+        newest_list = f->built[i].list;
+    }
+    for (size_t i = 0; i < f->note_count; i++) {
+        if (number != 0 && f->notes[i].number == number && (f->notes[i].what == FF_DONE || f->notes[i].what == FF_REFUSED)) {
+            answered = 1;
+            why = f->notes[i].why;
+        }
+    }
+}
+
+/* Sends a wish and waits until it is answered and, if `see`, until the new thing shows. */
+static int wish(FfClient *c, const FfWish *w, int see) {
+    answered = 0;
+    newest = 0;
+    uint32_t number = ff_send(c, w);
+    if (number == 0) return 0;
+    for (int i = 0; i < 600 && !(answered && (why != 0 || !see || newest != 0)); i++) frame(c, number);
+    if (why != 0) fprintf(stderr, "refused: %d\n", why);
+    return answered && why == 0;
+}
+
+int main(int argc, char **argv) {
+    char text[200] = "";
+    FfOpen how = {0};
+    how.size = sizeof how;
+    CHECK(ff_version() == FF_CLIENT_VERSION);
+    CHECK(ff_open(FF_CLIENT_VERSION + 1, &how, text, sizeof text) == NULL && strlen(text) > 0);
+    if (argc > 3) {
+        how.address = argv[1];
+        how.name = argv[2];
+        how.token = argv[3];
+    }
+    FfClient *c = ff_open(FF_CLIENT_VERSION, &how, text, sizeof text);
+    if (c == NULL) {
+        fprintf(stderr, "%s\n", text);
+        return 1;
+    }
+    for (int i = 0; i < 600 && ff_frame(c)->state == FF_CONNECTING; i++) frame(c, 0);
+    const FfFrame *f = ff_frame(c);
+    if (f->ended != NULL) fprintf(stderr, "ended: %s\n", f->ended);
+    CHECK(f->size == sizeof(FfFrame) && f->state == FF_PLAYING && f->me.player >= 0);
+
+    int32_t chest = ff_find(c, FF_MACHINE, "chest"), belt = ff_find(c, FF_TRANSPORT, "belt_1");
+    CHECK(chest >= 0 && belt >= 0 && ff_find(c, FF_MACHINE, "no such thing") == -1);
+    CHECK(ff_name(c, FF_MACHINE, chest, text, 4) == 5 && strcmp(text, "che") == 0);
+
+    /* Two chests to the north, and a belt between them. */
+    FfWish w = {0};
+    w.size = sizeof w;
+    uint32_t ends[2];
+    for (int i = 0; i < 2; i++) {
+        w.what = FF_PLACE;
+        w.list = FF_MACHINE;
+        w.id = chest;
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.z += 4000 + 8000 * i;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        FfStack cost[8];
+        size_t parts = 0;
+        CHECK(ff_can(c, &w, cost, 8, &parts) == FF_OK);
+        CHECK(wish(c, &w, 1) && newest_list == FF_MACHINE);
+        ends[i] = newest;
+    }
+    w.what = FF_PLACE_LINE;
+    w.id = belt;
+    w.from.entity = ends[0];
+    w.from.port = 1;
+    w.to.entity = ends[1];
+    w.to.port = 0;
+    CHECK(wish(c, &w, 1));
+    uint32_t line = newest;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_PORT_TAKEN);
+
+    /* Walk east for a second. */
+    double before = ff_frame(c)->me.feet.x;
+    w.what = FF_MOVE;
+    w.right = 127;
+    CHECK(ff_send(c, &w) == 0);
+    for (int i = 0; i < 60; i++) frame(c, 0);
+    CHECK(ff_frame(c)->me.feet.x > before + 3);
+    w.right = 0;
+    ff_send(c, &w);
+
+    FfMachine machine;
+    FfStack inside[8];
+    size_t count = 0;
+    for (int i = 0; i < 300 && ff_machine(c, ends[0], &machine, inside, 8, &count) != FF_OK; i++) frame(c, 0);
+    CHECK(ff_machine(c, ends[0], &machine, inside, 8, &count) == FF_OK && machine.recipe == -1);
+
+    /* Something from the bag rides along the belt, if there is something in it. */
+    int32_t item = -1;
+    f = ff_frame(c);
+    for (size_t i = 0; i < f->slot_count && item < 0; i++) item = f->slots[i].item;
+    if (item >= 0) {
+        w.what = FF_PUT;
+        w.entity = ends[0];
+        w.id = item;
+        w.amount = 1;
+        CHECK(wish(c, &w, 0));
+        FfOnBelt on[4];
+        size_t seen = 0;
+        for (int i = 0; i < 300 && seen == 0; i++) {
+            frame(c, 0);
+            seen = ff_belt(c, line, on, 4);
+        }
+        CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
+    }
+
+    w.what = FF_STOP_CRAFTING;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+
+    /* Mistakes of the caller are answered, never a crash. */
+    CHECK(ff_send(c, NULL) == 0 && ff_can(NULL, &w, NULL, 0, NULL) == FF_BAD_CALL && ff_frame(NULL) == NULL);
+    w.size = 1;
+    CHECK(ff_send(c, &w) == 0);
+    ff_close(c);
+    ff_close(NULL);
+    puts("the C interface works");
+    return 0;
+}
+
+/* Only a server needs real time to pass. */
+#ifdef _WIN32
+#include <windows.h>
+static void nap(void) { Sleep(4); }
+#else
+#include <time.h>
+static void nap(void) {
+    struct timespec t = {0, 16667000};
+    nanosleep(&t, NULL);
+}
+#endif

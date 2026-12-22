@@ -1,0 +1,189 @@
+//! Belts and lifts: the pieces they are laid from, and the goods on them.
+
+use crate::vec3::{Facing, Vec3};
+
+/// The first piece of a belt, in metres, where goods fall onto it from a machine.
+const FALL_WITHIN: f32 = 0.3;
+/// Metres of belt after which a glowing good has lost most of its glow.
+const COOLING: f32 = 4.0;
+
+/// Goods as the simulation gives them, from the end of the belt to its start.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct OnBelt {
+    pub good: u32,
+    /// Metres from the start.
+    pub at: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Path {
+    points: Vec<Vec3>,
+    /// Metres from the start to each point.
+    far: Vec<f32>,
+}
+
+/// One piece of about a metre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Piece {
+    /// The middle of its start.
+    pub at: Vec3,
+    pub facing: Facing,
+    pub length: f32,
+    /// Metres from the start of the belt.
+    pub far: f32,
+    /// Sideways slant of both ends, as metres along per metre to the right. Pieces in a bend are cut
+    /// like this so that they meet without a gap.
+    pub slant: [f32; 2],
+}
+
+impl Path {
+    /// Points that lie on each other count once. `None` if there is no way left.
+    pub fn new(points: &[Vec3]) -> Option<Self> {
+        let mut out = Self { points: vec![], far: vec![] };
+        for &p in points {
+            let step = out.points.last().map_or(0.0, |&b| (p - b).length());
+            if out.points.is_empty() || step > 1e-3 {
+                out.far.push(out.length() + step);
+                out.points.push(p);
+            }
+        }
+        (out.points.len() > 1).then_some(out)
+    }
+
+    pub fn length(&self) -> f32 {
+        self.far.last().copied().unwrap_or(0.0)
+    }
+
+    pub fn start(&self) -> Vec3 {
+        self.points[0]
+    }
+
+    /// Place and way at some distance from the start.
+    pub fn at(&self, far: f32) -> (Vec3, Vec3) {
+        let i = self.far.partition_point(|&f| f < far).clamp(1, self.points.len() - 1);
+        let (a, b) = (self.points[i - 1], self.points[i]);
+        let part = ((far - self.far[i - 1]) / (self.far[i] - self.far[i - 1])).clamp(0.0, 1.0);
+        (a.lerp(b, part), b - a)
+    }
+
+    /// Sideways slant at a point, half of the bend there.
+    fn slant(&self, i: usize) -> f32 {
+        if i == 0 || i + 1 == self.points.len() {
+            return 0.0;
+        }
+        let (a, b) = (self.points[i] - self.points[i - 1], self.points[i + 1] - self.points[i]);
+        let turn = (a.z * b.x - a.x * b.z).atan2(a.x * b.x + a.z * b.z);
+        // A sharp corner has its own model.
+        if turn.abs() < 0.7 {
+            (turn / 2.0).tan()
+        } else {
+            0.0
+        }
+    }
+
+    pub fn pieces(&self) -> impl Iterator<Item = Piece> + '_ {
+        self.points.windows(2).enumerate().flat_map(move |(i, ends)| {
+            let way = ends[1] - ends[0];
+            let count = way.length().round().max(1.0);
+            let length = way.length() / count;
+            let (facing, first, last) = (Facing::along(way), self.slant(i), -self.slant(i + 1));
+            (0..count as usize).map(move |n| Piece {
+                at: ends[0] + way * (n as f32 / count),
+                facing,
+                length,
+                far: self.far[i] + length * n as f32,
+                slant: [if n == 0 { first } else { 0.0 }, if n + 1 == count as usize { last } else { 0.0 }],
+            })
+        })
+    }
+}
+
+/// Where goods came from when they start on a belt.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Source {
+    /// Metres that they fall onto the belt.
+    pub drop: f32,
+    /// How much they still glow, 0 to 1.
+    pub hot: f32,
+}
+
+impl Source {
+    /// Height above the belt.
+    pub fn above(&self, far: f32) -> f32 {
+        self.drop * (1.0 - (far / FALL_WITHIN).powi(2)).max(0.0)
+    }
+
+    pub fn heat(&self, far: f32) -> f32 {
+        self.hot * (-far / COOLING).exp()
+    }
+}
+
+/// How far each good moved since the tick before; `step` is the most it can have moved. Goods never
+/// overtake each other, so those that are missing left at the end.
+pub fn moved(before: &[OnBelt], now: &[OnBelt], step: f32) -> Vec<f32> {
+    // Room for numbers that were rounded on the way here.
+    let most = step * 1.5 + 0.002;
+    let way = |b: &OnBelt, n: &OnBelt| {
+        let d = n.at - b.at;
+        (b.good == n.good && (-0.002..=most).contains(&d)).then_some(d.max(0.0))
+    };
+    let fits = |left: &usize| before[*left..].iter().zip(now).all(|(b, n)| way(b, n).is_some());
+    let left = (0..=before.len()).find(fits).unwrap_or(before.len());
+    let same = &before[left..];
+    now.iter()
+        .enumerate()
+        .map(|(i, n)| same.get(i).and_then(|b| way(b, n)).unwrap_or(if n.at <= most { n.at } else { 0.0 }))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn path(points: &[[f32; 3]]) -> Path {
+        Path::new(&points.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect::<Vec<_>>()).expect("a way")
+    }
+
+    #[test]
+    fn pieces_fill_the_whole_way() {
+        let p = path(&[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 3.4], [2.0, 1.0, 3.4]]);
+        let pieces: Vec<Piece> = p.pieces().collect();
+        let mut far = 0.0;
+        for piece in &pieces {
+            assert!((piece.far - far).abs() < 1e-4 && (0.7..1.5).contains(&piece.length));
+            assert!((p.at(far).0 - piece.at).length() < 1e-3);
+            far += piece.length;
+        }
+        assert!((far - p.length()).abs() < 1e-3);
+        assert!(Path::new(&[Vec3::ZERO, Vec3::ZERO]).is_none());
+    }
+
+    /// The ends of two pieces at both edges of the belt lie on each other.
+    #[test]
+    fn pieces_in_a_bend_meet_without_a_gap() {
+        let p = path(&[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.3, 0.0, 1.95], [0.9, 0.0, 2.75]]);
+        let p: Vec<Piece> = p.pieces().collect();
+        for pair in p.windows(2) {
+            for right in [-0.4, 0.4] {
+                let corner = |p: &Piece, end: usize| {
+                    let along = p.length * end as f32 + p.slant[end] * right;
+                    p.at + Vec3::new(right, 0.0, along).turned(p.facing.turn)
+                };
+                let gap = (corner(&pair[0], 1) - corner(&pair[1], 0)).length();
+                assert!(gap < 1e-3, "{gap}: {pair:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn goods_are_recognised_from_tick_to_tick() {
+        let g = |good, at| OnBelt { good, at };
+        let before = [g(1, 9.98), g(1, 5.0), g(2, 4.0)];
+        assert_eq!(moved(&before, &[g(1, 5.0625), g(2, 4.0625), g(1, 0.03)], 0.06), [0.0625, 0.0625, 0.03]);
+        // A queue stands still.
+        assert_eq!(moved(&before, &before, 0.06), [0.0; 3]);
+        // Seen for the first time: nothing is known, so nothing slides.
+        assert_eq!(moved(&[], &[g(1, 5.0)], 0.06), [0.0]);
+    }
+}

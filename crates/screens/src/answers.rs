@@ -1,0 +1,448 @@
+//! Turns a question into an answer. `README.md` lists them.
+
+use crate::{count, line, plan, process, Amount, Catalogue, Game, Open, Setup, Standing, Transport, Wish};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct Screens {
+    pub all: Catalogue,
+    pub game: Game,
+}
+
+/// Stages opened by what the player asks to plan with.
+fn until(reach: &str) -> Option<&str> {
+    reach.strip_prefix("stage:")
+}
+
+impl Screens {
+    pub fn new(all: Catalogue, game: Game) -> Self {
+        Self { all, game }
+    }
+
+    /// Answers `{"ask": "...", ...}`. An unknown or broken question gets `{"error": "..."}`.
+    pub fn ask(&self, question: &Value) -> Value {
+        let entity = question["entity"].as_u64().unwrap_or(0);
+        let answer = match question["ask"].as_str().unwrap_or_default() {
+            "catalogue" => Some(self.catalogue()),
+            "build_menu" => Some(self.build_menu()),
+            "machine" => self.machine(entity),
+            "bag" => Some(self.bag()),
+            "chest" => self.chest(entity),
+            "stage" => Some(self.stage()),
+            "lesson" => Some(self.lesson()),
+            "notebook" => Some(self.notebook()),
+            "body" => Some(self.body()),
+            "raid" => {
+                let mut answer = json!(self.game.raid);
+                answer["report"] = json!(self.game.raid_report.is_some());
+                Some(answer)
+            }
+            "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
+            "wall_store" => self.wall_store(entity),
+            "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
+            "plan" => self.plan(question),
+            "lines" => Some(json!({"lines": self.game.lines.iter()
+                .map(|l| json!({"id": l.id, "name": l.name, "product": l.product})).collect::<Vec<_>>()})),
+            "line" => {
+                let id = question["id"].as_str().unwrap_or_default();
+                let wanted = question["per_min"].as_f64().unwrap_or(0.0);
+                line(&self.all, &self.game, &self.open("now"), id, wanted).map(|a| json!(a))
+            }
+            _ => None,
+        };
+        answer.unwrap_or_else(|| json!({"error": "unknown question or thing"}))
+    }
+
+    /// `now`, or `stage:<id>` for everything up to the end of that stage.
+    fn open(&self, reach: &str) -> Open {
+        match until(reach) {
+            Some(stage) => {
+                let mut unlocks = self.all.unlocks_until(stage);
+                unlocks.extend(self.game.unlocked.iter().cloned());
+                self.all.open(&unlocks)
+            }
+            None => self.all.open(&self.game.unlocked),
+        }
+    }
+
+    /// Names, texts and what an icon or unit needs. Asked once.
+    fn catalogue(&self) -> Value {
+        let all = &self.all;
+        let mut texts: Map<String, Value> = all.texts.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+        let mut names = |kind: &str, ids: Vec<&String>| {
+            for id in ids {
+                texts.insert(format!("{kind}.{id}.name"), json!(all.name(kind, id)));
+            }
+        };
+        names("item", all.items.keys().collect());
+        names("recipe", all.recipes.keys().collect());
+        names("machine", all.machines.keys().collect());
+        names("transport", all.transports.keys().collect());
+        names("structure", all.structures.keys().collect());
+        names("resource", all.resources.keys().collect());
+        names("stage", all.stages.keys().collect());
+        names("unlock", all.unlocks.keys().collect());
+        for u in all.unlocks.values() {
+            let from_data = format!("unlock.{}.name", u.id);
+            texts.entry(from_data).or_insert(json!(u.name));
+        }
+        let items: Map<String, Value> = all
+            .items
+            .values()
+            .map(|i| (i.id.clone(), json!({"form": i.form, "category": i.category, "stack": i.stack})))
+            .collect();
+        let makes: Map<String, Value> =
+            all.recipes.values().filter_map(|r| Some((r.id.clone(), json!(r.outputs.first()?.item)))).collect();
+        let mut stages: Vec<_> = all.stages.values().collect();
+        stages.sort_by_key(|s| s.order);
+        json!({"texts": texts, "items": items, "makes": makes, "stages": stages.iter().map(|s| &s.id).collect::<Vec<_>>()})
+    }
+
+    /// Cost with what the player carries beside it.
+    pub(crate) fn price(&self, cost: &[Amount]) -> (Vec<Value>, bool) {
+        let rows = cost.iter().map(|a| {
+            let have = self.game.carries(&a.item);
+            json!({"item": a.item, "need": a.amount, "have": have})
+        });
+        (rows.collect(), cost.iter().all(|a| f64::from(self.game.carries(&a.item)) >= a.amount))
+    }
+
+    fn build_menu(&self) -> Value {
+        const GROUPS: [&str; 7] = ["dig", "make", "force", "move", "store", "special", "walls"];
+        let open = self.open("now");
+        let last = self.all.stage_order(&self.game.stage);
+        let mut groups: BTreeMap<&str, Vec<(u32, u32, Value)>> = BTreeMap::new();
+        let mut add = |group, kind: &str, by: &str, id: &str, is_open: bool, cost: &[Amount], facts: Value| {
+            let unlock = self.all.given_by(by, id);
+            let stage = unlock.map_or(0, |u| self.all.stage_order(&u.stage));
+            if !is_open && (stage > last || unlock.is_none_or(|u| u.how == "found")) {
+                return;
+            }
+            let (cost, can_pay) = self.price(cost);
+            let locked_by = unlock.filter(|_| !is_open).map_or("", |u| u.id.as_str());
+            let entry = json!({"kind": kind, "text": by, "id": id, "cost": cost, "can_pay": can_pay, "locked_by": locked_by, "facts": facts});
+            groups.entry(group).or_default().push((stage, unlock.map_or(0, |u| u.order), entry));
+        };
+        for m in self.all.machines.values() {
+            let group = match m.kind.as_str() {
+                "extractor" => "dig",
+                "crafter" => "make",
+                "generator" | "power_storage" => "force",
+                "storage" => "store",
+                _ => "special",
+            };
+            let makes: Vec<&String> = self
+                .all
+                .recipes
+                .values()
+                .filter(|r| open.recipes.contains(&r.id) && r.machines.contains(&m.id))
+                .map(|r| &r.id)
+                .collect();
+            let digs: BTreeSet<&String> =
+                m.extracts.iter().filter_map(|r| self.all.resources.get(r)).map(|r| &r.item).collect();
+            let digs: Vec<_> =
+                digs.into_iter().filter(|i| self.all.stage_order(&self.all.items[*i].stage) <= last).collect();
+            let burns: Vec<_> = m.fuels.iter().map(|f| &f.item).collect();
+            let facts = json!({"size_cm": m.size_cm, "power_kw": m.power_w / 1000.0, "gives_kw": m.generates_w / 1000.0,
+                "per_min": m.extract_per_min, "slots": m.slots, "tank_l": m.tank_l, "makes": makes, "digs": digs, "burns": burns});
+            add(group, "machine", "machine", &m.id, open.machines.contains(&m.id), &m.build_cost, facts);
+        }
+        for t in self.all.transports.values() {
+            let kind = match t.kind.as_str() {
+                "belt" | "lift" | "pipe" | "shaft" | "rail" => "line",
+                "cart" | "boat" => "vehicle",
+                _ => "junction",
+            };
+            let Transport { per_min, litres_per_min, speed_cm_per_s, max_length_cm, .. } = t;
+            let facts = json!({"per_min": per_min, "litres_per_min": litres_per_min, "carries_kw": t.max_power_w / 1000.0,
+                "speed_m_s": speed_cm_per_s / 100.0, "slots": t.slots, "longest_m": max_length_cm / 100.0,
+                "metres_per_price": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
+            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox") { "force" } else { "move" };
+            add(group, kind, "transport", &t.id, open.transports.contains(&t.id), &t.build_cost, facts);
+        }
+        for s in self.all.structures.values() {
+            let facts = json!({"size_cm": s.size_cm, "health": s.health});
+            add("walls", "structure", "structure", &s.id, open.structures.contains(&s.id), &s.build_cost, facts);
+        }
+        let groups: Vec<Value> = GROUPS
+            .iter()
+            .filter_map(|g| {
+                let mut list = groups.remove(g)?;
+                list.sort_by_key(|e| (e.0, e.1));
+                Some(json!({"id": g, "entries": list.into_iter().map(|e| e.2).collect::<Vec<_>>()}))
+            })
+            .collect();
+        json!({"groups": groups})
+    }
+
+    fn machine(&self, entity: u64) -> Option<Value> {
+        let at = self.game.machine(entity)?;
+        let all = &self.all;
+        let m = all.machines.get(&at.machine)?;
+        let open = self.open("now");
+        let works = at.works_as(all);
+        let now = process(all, &at.work, &at.machine, &works);
+        let limit = |s: &Setup| {
+            let parts = s.parts.iter().filter_map(|p| all.parts.get(p));
+            parts.filter_map(|p| p.effects.max_setting_pct).fold(m.speed_range().1, f64::min)
+        };
+        let (low, _) = m.speed_range();
+        // Every place of the speed lever, so that the window can show it while it moves.
+        let mut speeds = Vec::new();
+        let mut speed = low;
+        while speed <= limit(&works) + 0.1 {
+            let set = Setup { speed, ..works.clone() };
+            if let Some(p) = process(all, &at.work, &at.machine, &set) {
+                speeds.push(json!({"speed": speed, "power_kw": p.power_kw, "inputs": p.inputs, "outputs": p.outputs}));
+            }
+            speed += 5.0;
+        }
+        let choices: Vec<Value> = open
+            .recipes
+            .iter()
+            .filter_map(|r| all.recipes.get(r))
+            .filter(|r| r.machines.contains(&m.id))
+            .filter_map(|r| process(all, &r.id, &m.id, &works))
+            .map(|p| json!({"recipe": p.of, "inputs": p.inputs, "outputs": p.outputs}))
+            .collect();
+        let tier = at.tier();
+        let slots: Vec<Value> = all
+            .slots
+            .iter()
+            .filter(|s| s.machine == m.id)
+            .map(|s| {
+                let fits = |p: &&crate::Part| p.slot == s.slot && p.fits.contains(&m.id);
+                let inside = at.setup.parts.iter().filter_map(|p| all.parts.get(p)).find(|p| p.slot == s.slot);
+                let choices: Vec<Value> = all
+                    .parts
+                    .values()
+                    .filter(fits)
+                    .map(|p| {
+                        let known = all
+                            .items
+                            .get(&p.id)
+                            .is_some_and(|i| all.stage_order(&i.stage) <= all.stage_order(&self.game.stage));
+                        json!({"part": p.id, "have": self.game.carries(&p.id), "known": known, "effects": p.listed})
+                    })
+                    .collect();
+                json!({"slot": s.slot, "open": s.from_tier <= tier, "from_tier": s.from_tier,
+                    "part": inside.map_or("", |p| p.id.as_str()), "choices": choices})
+            })
+            .collect();
+        let next =
+            m.tiers.get(at.setup.tier).filter(|t| all.stage_order(&t.stage) <= all.stage_order(&self.game.stage));
+        let next = next.map(|t| {
+            let mut cost = t.build_cost.clone();
+            cost.extend(t.key_part.iter().map(|k| Amount { item: k.clone(), amount: 1.0, by_product: false }));
+            let (cost, can_pay) = self.price(&cost);
+            json!({"name": t.name, "speed_pct": t.speed_pct, "power_pct": t.power_pct, "cost": cost, "can_pay": can_pay})
+        });
+        let key_part = at.setup.tier.checked_sub(1).and_then(|t| m.tiers.get(t)).and_then(|t| t.key_part.clone());
+        Some(json!({
+            "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
+            "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
+            "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
+            "work": at.work, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
+            "seconds": all.recipes.get(&at.work).zip(now.as_ref())
+                .map(|(r, p)| r.duration_ms / 1000.0 / (p.speed_pct / 100.0)),
+            "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
+            "now": now, "holds": at.holds.iter().map(|s| json!({"item": s.item, "amount": s.amount})).collect::<Vec<_>>(),
+            "choices": choices, "slots": slots,
+        }))
+    }
+
+    fn stacks(&self, stacks: &[crate::Stack]) -> Vec<Value> {
+        let most = |i: &str| self.all.items.get(i).map_or(0, |i| i.stack);
+        stacks.iter().map(|s| json!({"item": s.item, "amount": s.amount, "stack": most(&s.item)})).collect()
+    }
+
+    fn bag(&self) -> Value {
+        let by_hand: Vec<Value> = self
+            .open("now")
+            .recipes
+            .iter()
+            .filter_map(|r| self.all.recipes.get(r))
+            .filter(|r| r.by_hand)
+            .map(|r| {
+                let (inputs, _) = self.price(&r.inputs);
+                let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
+                json!({"recipe": r.id, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
+                    "times": times.fold(f64::INFINITY, f64::min)})
+            })
+            .collect();
+        json!({"slots": self.game.bag_slots, "stacks": self.stacks(&self.game.bag), "by_hand": by_hand})
+    }
+
+    fn chest(&self, entity: u64) -> Option<Value> {
+        let at = self.game.machine(entity)?;
+        let m = self.all.machines.get(&at.machine)?;
+        Some(
+            json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
+        )
+    }
+
+    fn wall_store(&self, entity: u64) -> Option<Value> {
+        let inside = &self.game.machine(entity)?.holds;
+        let store = self.game.wall_stores.iter().find(|s| s.entity == entity)?;
+        let mut answer = json!(store);
+        let days = |e: &crate::Eats| f64::from(count(inside, &e.item)) / e.per_day;
+        // The walls go hungry as soon as one thing they eat is gone.
+        answer["lasts_h"] = match store.eats.iter().filter(|e| e.per_day > 0.0).map(days).reduce(f64::min) {
+            Some(days) => json!(days * 24.0),
+            None => Value::Null,
+        };
+        for (eats, to) in store.eats.iter().zip(answer["eats"].as_array_mut()?) {
+            to["inside"] = json!(count(inside, &eats.item));
+            to["carried"] = json!(self.game.carries(&eats.item));
+        }
+        Some(answer)
+    }
+
+    /// What the team stores and carries together.
+    pub(crate) fn stock(&self, item: &str) -> u32 {
+        let chests = self
+            .game
+            .machines
+            .iter()
+            .filter(|m| self.all.machines.get(&m.machine).is_some_and(|k| k.kind == "storage"));
+        self.game.carries(item) + chests.map(|c| count(&c.holds, item)).sum::<u32>()
+    }
+
+    fn stage(&self) -> Value {
+        let all = &self.all;
+        let makes: BTreeMap<&str, f64> = self
+            .game
+            .lines
+            .iter()
+            .filter_map(|l| line(all, &self.game, &self.open("now"), &l.id, 1.0).map(|a| (l.product.as_str(), a.makes)))
+            .fold(BTreeMap::new(), |mut sum, (item, n)| {
+                *sum.entry(item).or_default() += n;
+                sum
+            });
+        let delivery: Vec<Value> = all
+            .stages
+            .get(&self.game.stage)
+            .into_iter()
+            .flat_map(|s| &s.delivery)
+            .map(|d| {
+                let done = self.game.delivered.get(&d.item).copied().unwrap_or(0);
+                json!({"item": d.item, "need": d.amount, "done": done, "carried": self.game.carries(&d.item),
+                    "stock": self.stock(&d.item), "per_min": makes.get(d.item.as_str()).copied().unwrap_or(0.0)})
+            })
+            .collect();
+        let mut steps: Vec<_> = all
+            .unlocks
+            .values()
+            .filter(|u| u.stage == self.game.stage && matches!(u.how.as_str(), "milestone" | "research"))
+            .collect();
+        steps.sort_by_key(|u| (u.how != "milestone", u.order, &u.id));
+        let steps: Vec<Value> = steps
+            .iter()
+            .map(|u| {
+                let ready = u.needs.iter().all(|n| self.game.unlocked.contains(n));
+                let (mut cost, can_pay) = self.price(&u.cost);
+                for c in &mut cost {
+                    c["stock"] = json!(self.stock(c["item"].as_str().unwrap_or_default()));
+                }
+                let state = match (self.game.unlocked.contains(&u.id), ready) {
+                    (true, _) => "done",
+                    (_, true) => "open",
+                    _ => "locked",
+                };
+                json!({"id": u.id, "state": state, "can_pay": can_pay, "cost": cost, "needs": u.needs,
+                    "gives": {"machine": u.gives.machines, "transport": u.gives.transports,
+                              "structure": u.gives.structures, "recipe": u.gives.recipes}})
+            })
+            .collect();
+        json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
+            "delivery": delivery, "steps": steps})
+    }
+
+    fn body(&self) -> Value {
+        let parts: Vec<Value> = self
+            .game
+            .body
+            .iter()
+            .map(|p| {
+                let can: Vec<Value> = self
+                    .game
+                    .treatments
+                    .iter()
+                    .filter(|t| t.parts.is_empty() || t.parts.contains(&p.id))
+                    .filter(|t| {
+                        let ruined = p.wounds.contains("ruined") && !t.cures.contains("ruined");
+                        t.cures.iter().any(|c| p.wounds.contains(c)) || (t.heals > 0.0 && p.health < p.most && !ruined)
+                    })
+                    .map(|t| json!({"item": t.item, "have": self.game.carries(&t.item), "seconds": t.seconds,
+                        "cures": t.cures.intersection(&p.wounds).collect::<Vec<_>>(), "leaves": t.leaves, "heals": t.heals}))
+                    .collect();
+                json!({"id": p.id, "health": p.health, "most": p.most, "wounds": p.wounds, "armour": p.armour, "treatments": can})
+            })
+            .collect();
+        json!({"parts": parts})
+    }
+
+    /// Everything that some machine can make, for the planner's list.
+    fn products(&self, reach: &str) -> Value {
+        let open = self.open(reach);
+        let made: BTreeSet<&str> = open
+            .recipes
+            .iter()
+            .filter_map(|r| self.all.recipes.get(r))
+            .filter(|r| r.machines.iter().any(|m| open.machines.contains(m)))
+            .map(Self::made)
+            .collect();
+        let goals: BTreeSet<&str> = self
+            .all
+            .stages
+            .get(&self.game.stage)
+            .into_iter()
+            .flat_map(|s| &s.delivery)
+            .map(|d| d.item.as_str())
+            .collect();
+        let mut list: Vec<_> = made.iter().filter_map(|i| self.all.items.get(*i)).collect();
+        list.sort_by_key(|i| (!goals.contains(i.id.as_str()), self.all.stage_order(&i.stage), &i.category, &i.name));
+        json!({"products": list.iter().map(|i| json!({"item": i.id, "stage": i.stage, "goal": goals.contains(i.id.as_str())}))
+            .collect::<Vec<_>>()})
+    }
+
+    fn made(r: &crate::Recipe) -> &str {
+        r.main()
+    }
+
+    fn plan(&self, question: &Value) -> Option<Value> {
+        let wish: Wish = serde_json::from_value(question["wish"].clone()).ok()?;
+        self.all.items.get(&wish.product)?;
+        let open = self.open(question["reach"].as_str().unwrap_or_default());
+        let answer = plan(&self.all, &open, &wish);
+        // The other ways to make each item, so that the player can choose.
+        let every = crate::processes(&self.all, &open, &BTreeMap::new());
+        let mut choices: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for s in answer.steps.iter().filter(|s| s.process.kind != "power") {
+            let same = every.iter().filter(|p| p.main == s.process.main).map(|p| p.id.as_str()).collect();
+            choices.insert(&s.process.main, same);
+        }
+        // How many of each engine would give the force.
+        let engines: Vec<Value> = every
+            .iter()
+            .filter(|p| p.kind == "power")
+            .map(|p| {
+                let count = (answer.peak_kw / p.gives_kw).ceil();
+                json!({"process": p.id, "machine": p.machine, "fuel": p.of, "count": count, "gives_kw": p.gives_kw,
+                    "inputs": p.inputs.iter().map(|i| json!({"item": i.item, "per_min": i.per_min * answer.peak_kw / p.gives_kw})).collect::<Vec<_>>()})
+            })
+            .collect();
+        let mut out = json!(answer);
+        out["choices"] = json!(choices);
+        out["engines"] = json!(engines);
+        for c in out["cost"].as_array_mut().into_iter().flatten() {
+            c["stock"] = json!(self.stock(c["item"].as_str().unwrap_or_default()));
+        }
+        Some(out)
+    }
+
+    /// The machine with this number, for `standin`.
+    pub(crate) fn standing(&mut self, entity: u64) -> Option<&mut Standing> {
+        self.game.machines.iter_mut().find(|m| m.entity == entity)
+    }
+}

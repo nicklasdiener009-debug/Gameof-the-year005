@@ -1,0 +1,25 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Unreal draws the world and takes input. Every rule is in the Rust library.",
+	"Modules": [
+		{ "Name": "FFLink", "Type": "Runtime", "LoadingPhase": "PreDefault" },
+		{ "Name": "FFPlayer", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFYard", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFLook", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFFactory", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFWorld", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFWorldEditor", "Type": "Editor", "LoadingPhase": "Default" },
+		{ "Name": "FFMenus", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFSound", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFCombat", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFTests", "Type": "DeveloperTool", "LoadingPhase": "Default" },
+		{ "Name": "FactoryFighter", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "AndroidFileServer", "Enabled": false }
+	]
+}

@@ -1,0 +1,19 @@
+[package]
+name = "ff-menus"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# The Rust library, and one with the C interface of include/ff_menus.h.
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+egui = { version = "0.38", default-features = false }
+png = "0.18"
+serde_json = "1"
+# The made-up game of `ffm_open_sample`.
+ff-screens = { path = "../screens" }
