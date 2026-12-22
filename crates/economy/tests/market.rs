@@ -315,3 +315,13 @@ fn proposal_ten_hour_spot_trace() {
     }
     assert_eq!(wallets, [7680, 6080, 4320, 4320]);
 }
+
+#[test]
+fn rejects_unpayable_peak_and_positional_data() {
+    let mut c = content();
+    let rope = c.find_item("rope").unwrap();
+    c.items[usize::from(rope.0)].value = u32::MAX;
+    let peak = hourly().replace("Minutes\":60", "Minutes\":1000000").replace("cordage\", 200", "cordage\", 1000000");
+    assert_eq!(Rules::load(&c, &peak).err(), Some(Error::Overflow));
+    assert_eq!(Rules::load(&c, "[20,60,140,40,10,5000,20,[],[]]").err(), Some(Error::InvalidContent));
+}

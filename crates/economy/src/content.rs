@@ -35,6 +35,10 @@ impl Rules {
     /// Weights are [item, hundredths of a coin]. Omitted items use the
     /// maximum bid, or one hundredth for items without a bid.
     pub fn load(content: &Content, json: &str) -> Result<Self, Error> {
+        // Derived struct deserialization also accepts positional arrays.
+        if !json.trim_start().starts_with('{') {
+            return Err(InvalidContent);
+        }
         let d: Data = serde_json::from_str(json).map_err(|_| InvalidContent)?;
         let minutes = d.bell_minutes;
         let ticks = u64::from(minutes) * 60 * TICKS_PER_SECOND;
@@ -80,7 +84,7 @@ impl Rules {
             }
         }
         validate_shop(content, &weights)?;
-        Ok(Self {
+        let rules = Self {
             minutes,
             ticks,
             goods,
@@ -93,7 +97,34 @@ impl Rules {
             tail: d.tail,
             content_hash: content.hash,
             market_hash: ff_base::hash32(json.as_bytes()),
-        })
+        };
+        rules.check_capacity()?;
+        Ok(rules)
+    }
+
+    // The highest rounded quotas and allowance coincide at the end of
+    // a 60-bell cycle. Check that a team can clear a saturated book (2Q
+    // of every good at ceiling, including Q fresh units) in one bell.
+    // Larger dumps and nonempty wallets are checked at settlement.
+    fn check_capacity(&self) -> Result<(), Error> {
+        let mut gross = 0i128;
+        let mut commands = 0i128;
+        for (&item, &hourly) in &self.goods {
+            let q = prorate(hourly.into(), self.minutes, 59);
+            let units = 2 * q;
+            let made = u64::try_from(units).map_err(|_| Overflow)?;
+            let flow = super::Flow { made, surrendered: 0 };
+            gross = gross.checked_add(flow.gross(self.values[&item], made, self.high, q)).ok_or(Overflow)?;
+            // Sell carries one item and a u32 quantity. Even a single
+            // command per tick must be enough to reach both clip points.
+            commands += (units + i128::from(u32::MAX) - 1) / i128::from(u32::MAX);
+        }
+        if commands > i128::from(self.ticks) {
+            return Err(InvalidContent);
+        }
+        let paid = self.payable(gross, 59)?;
+        u64::try_from((paid + 99) / 100).map_err(|_| Overflow)?;
+        Ok(())
     }
 }
 
