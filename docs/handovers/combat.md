@@ -1,0 +1,13 @@
+# Handover: combat
+
+**Done:** `crates/combat`: one duel between two fighters with swords. `Duel` decides on the server. `step` with a ghost is for a client that shows its own fighter at once.
+
+**How it hangs together:** `strike.rs` holds the rules (phases, guard, stamina, feet), `contact.rs` moves blades and bodies and finds what they touch, `duel.rs` waits for slow connections, `numbers.rs` reads the balance data.
+
+**Next:**
+1. A place in `docs/plan/INTERFACES.md` for the wishes of a fighter (hand direction, buttons, last step seen) and for the state sent back.
+2. `ff-world` starts and ends duels; feet and ground belong to `ff-players`.
+3. `ff-client-core` may use `ff-combat` to show the own fighter at once. That needs a line in `tools/ci/dependencies.toml` from its owner.
+4. Axe, fists, colours and armour from the rules area.
+
+**Watch out:** `same_start_same_fight` holds a sum over a whole fight. If you changed a rule or a number on purpose, put in the new one. If you didn't, something else is wrong.

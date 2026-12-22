@@ -1,0 +1,199 @@
+//! Every number of a fight, read from the balance data. Nothing is written in the code.
+use ff_content::Content;
+
+macro_rules! numbers {
+    ($($(#[$doc:meta])* $group:ident $id:literal { $($field:ident),* $(,)? })*) => {
+        $($(#[$doc])* #[derive(Clone, PartialEq, Eq, Debug)] pub struct $group { $(pub $field: i64),* }
+        impl $group {
+            fn read(content: &Content) -> Result<Self, String> {
+                Ok(Self { $($field: number(content, concat!($id, "_", stringify!($field)))?),* })
+            }
+        })*
+    };
+}
+
+fn number(content: &Content, id: &str) -> Result<i64, String> {
+    let id = format!("fight_{id}");
+    content.balance.get(&id).copied().ok_or(format!("the balance data has no {id}"))
+}
+
+numbers! {
+    /// One weapon: lengths in mm, turning in degrees a second.
+    Weapon "weapon" {
+        length,
+        accel,
+        top_speed,
+        inertia,
+        full_damage,
+    }
+    /// How strong and fast the arms are, in percent of the weapon's own numbers.
+    Strength "strength_pct" {
+        power,
+        light,
+        brace_inertia,
+        tired,
+        arm_hurt,
+        leg_hurt,
+        follow,
+    }
+    /// How far the arms can turn the blade, in degrees.
+    Limits "limits" {
+        yaw,
+        pitch_low,
+        pitch_high,
+        turn_per_s,
+    }
+    /// Where the hands go, in mm.
+    Arms "arms" {
+        shoulder_height,
+        hand_distance,
+        hand_yaw_pct,
+        hand_pitch_pct,
+        hand_pitch_offset,
+        pull_back,
+        thrust,
+        reach_accel,
+        reach_speed,
+        cut,
+        lift,
+        sink,
+        lift_speed,
+    }
+    /// Blades against blades and bodies.
+    Touch "contact" {
+        blade_gap,
+        bounce_pct,
+        bind_drag_pct,
+        bite,
+        bite_keep_pct,
+        body_kg,
+    }
+    /// Breath, in points of 100.
+    Stamina "stamina" {
+        clash_min,
+        clash_max,
+        back_per_s,
+        back_after_steps,
+        dodge,
+    }
+    /// A strike runs through fixed parts: wind-up, then committed. Steps of 1/60 s, degrees, points.
+    Strike "strike" {
+        wind,
+        wind_next,
+        wind_answer,
+        hang,
+        cut,
+        recover,
+        recover_miss,
+        next_after,
+        guard_after,
+        open,
+        broken,
+        flinch,
+        adjust,
+        redirect,
+        swing_accel,
+        swing_top,
+        swing_inertia,
+        open_pct,
+        stab_pct,
+        cost,
+        cost_redirect,
+        cost_cancel,
+        together,
+        live,
+        recover_stab,
+    }
+    /// A guard covers `width` degrees to each side, `width_stab` against a thrust.
+    Guard "guard" {
+        width,
+        width_stab,
+        up,
+        parry,
+        again,
+        turn_per_step,
+        reach,
+        cost,
+        parry_gain,
+        answer,
+        lift,
+        sink,
+        seek,
+    }
+    /// Feet, in mm and mm a second.
+    Move "move" {
+        forward,
+        back,
+        side,
+        accel,
+        dodge_speed,
+        dodge_steps,
+        dodge_rest_steps,
+        body_gap,
+        knock_mm_s,
+        knock_keep_pct,
+        arena_radius,
+        start_gap,
+    }
+    /// What is allowed for a slow connection, in steps and mm.
+    Net "net" {
+        wait_cap_steps,
+        evade_gap,
+    }
+}
+
+/// The seven parts of a body, in the order used everywhere.
+pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Rules {
+    pub weapon: Weapon,
+    pub strength_pct: Strength,
+    pub limits: Limits,
+    pub arms: Arms,
+    pub contact: Touch,
+    pub stamina: Stamina,
+    pub strike: Strike,
+    pub guard: Guard,
+    pub mv: Move,
+    pub net: Net,
+    pub life: i64,
+    /// What each part can take before it is worn out. Nobody dies from a worn part.
+    pub health: [i64; 7],
+    /// Damage to a part, in percent of the weapon's.
+    pub part_pct: [i64; 7],
+    /// Yaw and pitch of the guarding blade, for every 30 degrees of the clock.
+    pub poses: [[i64; 2]; 12],
+}
+
+impl Rules {
+    pub fn new(content: &Content) -> Result<Self, String> {
+        let mut rules = Self {
+            weapon: Weapon::read(content)?,
+            strength_pct: Strength::read(content)?,
+            limits: Limits::read(content)?,
+            arms: Arms::read(content)?,
+            contact: Touch::read(content)?,
+            stamina: Stamina::read(content)?,
+            strike: Strike::read(content)?,
+            guard: Guard::read(content)?,
+            mv: Move::read(content)?,
+            net: Net::read(content)?,
+            life: number(content, "life")?,
+            health: [0; 7],
+            part_pct: [0; 7],
+            poses: [[0; 2]; 12],
+        };
+        for (i, part) in PARTS_OF_BODY.iter().enumerate() {
+            rules.health[i] = number(content, &format!("health_{part}"))?;
+            rules.part_pct[i] = number(content, &format!("part_pct_{part}"))?;
+        }
+        for (i, pose) in rules.poses.iter_mut().enumerate() {
+            *pose = [
+                number(content, &format!("pose_{}_yaw", i * 30))?,
+                number(content, &format!("pose_{}_pitch", i * 30))?,
+            ];
+        }
+        Ok(rules)
+    }
+}
