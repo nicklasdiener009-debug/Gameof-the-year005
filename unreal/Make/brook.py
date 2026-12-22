@@ -23,6 +23,7 @@ TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), 
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50)}
 # Up to how many metres small growth is drawn.
 REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandine_01": 30, "nettle_plant": 40, "fallen_leaf": 25, "bark_debris_01": 40}
+SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
@@ -296,5 +297,6 @@ def make():
     things.set_editor_property("places", "brook/things.bin")
     things.set_editor_property("shapes", {name: shapes[name] for name in about["things"]})
     things.set_editor_property("reach", {name: 100.0 * far for name in about["things"] for start, far in REACH.items() if name.startswith(start)})
+    things.set_editor_property("shadowless", [name for name in about["things"] if name.startswith(SHADOWLESS)])
     levels.save_current_level() or fail(f"{LEVEL} can't be saved")
     save()

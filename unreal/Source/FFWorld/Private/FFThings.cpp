@@ -64,6 +64,7 @@ void AFFThings::BeginPlay()
 			Copies->SetStaticMesh(*Shape);
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Copies->SetCanEverAffectNavigation(false);
+			Copies->SetCastShadow(!Shadowless.Contains(FName(*Name)));
 			Copies->SetWorldPositionOffsetDisableDistance(Windless);
 			Copies->SetNumCustomDataFloats(3);
 			if (const float* Far = Reach.Find(FName(*Name)))

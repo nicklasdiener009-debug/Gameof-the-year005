@@ -15,7 +15,8 @@ Steps:
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
-              --fast takes them as the game itself draws, to see how long a picture takes
+              --fast takes them as the game itself draws, to see how long a picture takes;
+              --set=NAME=VALUE,... changes single settings on top, to see what each costs
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -299,6 +300,8 @@ def land():
     """Pictures of the piece by the brook, from the views in its stage.json. Its assets must be there."""
     from PIL import Image
     level = next((w[8:] for w in sys.argv[1:] if w.startswith("--level=")), "/Game/Made/Brook/L_Brook")
+    settings = [] if "--fast" in sys.argv else list(BEST)
+    settings += [one for w in sys.argv[1:] if w.startswith("--set=") for one in w[6:].split(",")]
     target, stage = out(), HERE / "Data/Made/stage"
     stage.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(HERE / "Data/Made/brook/stage.json", stage / "stage.json")
@@ -307,7 +310,7 @@ def land():
     shots.mkdir(parents=True)
     room()
     game("-RenderOffScreen", "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}",
-         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", *([] if "--fast" in sys.argv else [f"-dpcvars={','.join(BEST)}"]), level=level)
+         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", *([f"-dpcvars={','.join(settings)}"] if settings else []), level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
