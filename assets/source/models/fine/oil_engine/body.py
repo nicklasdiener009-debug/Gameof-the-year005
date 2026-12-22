@@ -35,7 +35,7 @@ def bridge():
         small_bearing((x, s.PIVOT_Y, s.PIVOT_Z), (1, 0, 0), bore=.11, size=3.2, h=.2)
         box("iron_cast", (.34, 1.0, .40), (x, s.PIVOT_Y, s.PIVOT_Z - .42), edge=.04)
     for y in (-1.45, .45):
-        beam("oak", (-3.4, s.PIVOT_Y + y + .5, 9.48), (3.4, s.PIVOT_Y + y + .5, 9.48), .24, edge=.015)
+        beam("oak", (-3.4, s.PIVOT_Y + y + .5, 8.86), (3.4, s.PIVOT_Y + y + .5, 8.86), .24, edge=.015)
 
 
 def cylinders():

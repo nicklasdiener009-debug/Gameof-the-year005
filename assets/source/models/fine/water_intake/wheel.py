@@ -79,8 +79,8 @@ def wheel():
                 ring(t)
             for i in range(s.CUPS):
                 a = EACH * (i + .5)             # spreaders keep the two sides apart, between the buckets
-                p, q = ray(2.750, a), ray(3.255, a)
-                for r_, w in ((p, .0125),) + (((q, .0125),) if i % 2 else ()):
+                p = ray(2.750, a)          # inside only: an outer one would hit the hanging buckets at the wheel's sides
+                for r_, w in ((p, .0125),):
                     rod("iron_forged", (*r_, -.432), (*r_, .432), w, 10, 0)
                     for t in (-1, 1):
                         kit._repeat(("boss",), lambda: lathe("iron_forged", [(.012, 0), (.026, 0), (.024, .010), (.019, .014), (.019, .020), (0, .023)], sides=10), at((*r_, t * .4205), UP if t > 0 else DOWN))
