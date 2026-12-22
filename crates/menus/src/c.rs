@@ -194,7 +194,9 @@ unsafe fn with<T>(menus: *mut FfmMenus, otherwise: T, act: impl FnOnce(&mut FfmM
     }
 }
 
-fn start(version: u32, door: impl FnOnce() -> Option<Box<dyn Door>>) -> *mut FfmMenus {
+/// For another crate in the same library, with a door of its own.
+#[doc(hidden)]
+pub fn start(version: u32, door: impl FnOnce() -> Option<Box<dyn Door>>) -> *mut FfmMenus {
     if version != VERSION {
         return null_mut();
     }
@@ -451,6 +453,9 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
         with(menus, null(), |m| {
             if width == 0 || height == 0 || !seconds.is_finite() {
                 return null();
+            }
+            for why in m.door.refused() {
+                m.menus.refuse(&why);
             }
             let events = std::mem::take(&mut m.events);
             let painted = m.menus.frame(&mut *m.door, [width, height], seconds, events);

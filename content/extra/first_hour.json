@@ -77,7 +77,11 @@
      "timber_stairs",
      "timber_post",
      "timber_wall",
-     "timber_door"
+     "timber_door",
+     "shingle_roof",
+     "shingle_ridge",
+     "timber_gable",
+     "timber_gable_half"
     ]
    },
    "tasks": [
@@ -583,7 +587,11 @@
   ],
   "structures": [
    "plank_floor",
+   "shingle_ridge",
+   "shingle_roof",
    "timber_door",
+   "timber_gable",
+   "timber_gable_half",
    "timber_post",
    "timber_stairs",
    "timber_wall"
