@@ -5,9 +5,10 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Next, Play, Want};
+use crate::{Next, Play, Want, ESCAPE};
 use egui::{vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 /// One thing to set. Without a range it is on or off.
 struct Knob {
@@ -54,9 +55,6 @@ const KNOBS: [(&str, &[Knob]); 3] = [
 pub const SMALLEST: f64 = 80.0;
 pub const LARGEST: f64 = 115.0;
 
-/// The key of this action always stays, or nobody could get back here.
-const FIXED: &str = "menu";
-
 /// The headlines on the right with the actions under them.
 const KEYS: [(&str, &[&str]); 3] = [
     (
@@ -82,12 +80,13 @@ const KEYS: [(&str, &[&str]); 3] = [
     ("settings.keys_open", &["interact", "bag", "planner", "stage", "health", "help", "menu"]),
 ];
 
-/// `waiting` is the action that gets the next key that is pressed.
+/// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
 pub fn show(
     ui: &mut Ui,
     kit: &Kit,
     values: &mut Map<String, Value>,
     play: &Play,
+    names: &BTreeMap<String, String>,
     waiting: &mut Option<String>,
 ) -> Next {
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
@@ -117,7 +116,7 @@ pub fn show(
     if kit.button_at(ui, foot, &kit.say("settings.leave"), Kind::Plain, true).clicked() {
         next = Next::Want(Want::Leave);
     }
-    if play.keys_change {
+    if !names.is_empty() {
         let foot = cut_bottom(&mut room, 38.0);
         let usual = Rect::from_min_size(foot.min, vec2(190.0, 38.0));
         if kit.button_at(ui, usual, &kit.say("settings.usual_keys"), Kind::Plain, true).clicked() {
@@ -137,9 +136,8 @@ pub fn show(
             for action in actions {
                 let Some(key) = play.keys.get(*action) else { continue };
                 let here = waiting.as_deref() == Some(*action);
-                if key_row(ui, kit, action, key, here, play.keys_change && *action != FIXED) {
+                if key_row(ui, kit, action, key, here, names.get(*action).is_some_and(|key| key != ESCAPE)) {
                     *waiting = Some((*action).to_owned());
-                    next = Next::Want(Want::Key((*action).to_owned()));
                 }
             }
             ui.add_space(10.0);

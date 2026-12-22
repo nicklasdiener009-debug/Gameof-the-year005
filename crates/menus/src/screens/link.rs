@@ -1,0 +1,161 @@
+//! How the line to the world is doing: a page before the game, a quiet plate over everything while
+//! a lost connection comes back, and the reason when it doesn't.
+
+use crate::fine;
+use crate::kit::*;
+use crate::look::*;
+use crate::{Door, Next, Want};
+use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Stroke, Ui, Vec2};
+use serde_json::{json, Value};
+use std::f32::consts::TAU;
+
+/// A hiccup shorter than this is never mentioned.
+const PATIENCE: f64 = 0.8;
+/// Seconds that "connected again" stays.
+const BACK: f64 = 3.0;
+
+/// Watches the line during play.
+#[derive(Default)]
+pub struct Link {
+    now: Value,
+    /// Since when the line is broken.
+    lost: Option<f64>,
+    /// When it came back after it had been seen broken.
+    back: Option<f64>,
+}
+
+impl Link {
+    pub fn refresh(&mut self, door: &dyn Door, now: f64) {
+        self.now = door.ask(&json!({"ask": "link"}));
+        match text_of(&self.now["state"]) {
+            "connecting" => drop(self.lost.get_or_insert(now)),
+            "playing" => {
+                if self.lost.take().is_some_and(|since| now - since > PATIENCE) {
+                    self.back = Some(now);
+                }
+            }
+            _ => self.lost = None,
+        }
+    }
+
+    /// The game is over, so nothing else can be done.
+    pub fn ended(&self) -> bool {
+        self.now["state"] == "ended"
+    }
+
+    /// Lies over the game and every open screen.
+    pub fn show(&self, ui: &mut Ui, kit: &Kit, now: f64) -> Option<Next> {
+        let screen = ui.ctx().content_rect();
+        if self.ended() {
+            ui.painter().rect_filled(screen, 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
+            return page(ui, kit, Rect::from_center_size(screen.center(), vec2(600.0, 330.0)), &self.now, true);
+        }
+        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("link")));
+        if let Some(since) = self.lost.filter(|since| now - since > PATIENCE) {
+            let seen = ((now - since - PATIENCE) / 0.3).clamp(0.0, 1.0) as f32;
+            let on = plate(&p, screen, vec2(430.0, 78.0), seen);
+            let p = faded(&p, seen);
+            searching(&p, on.left_center() + vec2(42.0, 0.0), 17.0, now);
+            let left = on.left() + 82.0;
+            let before = yes(&self.now["before"]);
+            let title = if before { kit.say("link.lost") } else { looking(kit, &self.now) };
+            kit.write(&p, pos2(left, on.top() + 25.0), Align2::LEFT_CENTER, &title, 19.0, fine::NAME, Weight::Bold);
+            let try_ = trying(kit, &self.now, "link.lost_trying", "link.lost_again");
+            let line = if before { format!("{try_} {}", kit.say("link.lost_calm")) } else { try_ };
+            kit.write(&p, pos2(left, on.top() + 50.0), Align2::LEFT_CENTER, &line, SMALL, TEXT, Weight::Regular);
+        } else if let Some(left) = self.back.map(|b| b + BACK - now).filter(|left| *left > 0.0) {
+            let seen = (left / 0.5).min(1.0) as f32;
+            let on = plate(&p, screen, vec2(250.0, 46.0), seen);
+            let p = faded(&p, seen);
+            fine::tick(&p, on.left_center() + vec2(30.0, 0.0), 18.0);
+            let at = on.left_center() + vec2(54.0, 0.0);
+            kit.write(&p, at, Align2::LEFT_CENTER, &kit.say("link.back"), BODY, fine::NAME, Weight::Bold);
+        }
+        None
+    }
+}
+
+/// Looking for a world, or why it can't be entered. `play`: the game runs already, and leaving it
+/// is all that is left.
+pub fn page(ui: &mut Ui, kit: &Kit, place: Rect, link: &Value, play: bool) -> Option<Next> {
+    let ended = link["state"] == "ended";
+    let before = yes(&link["before"]);
+    fine::window(ui.painter(), place);
+    let p = ui.painter();
+    let sign = pos2(place.center().x, place.top() + 74.0);
+    let title = if ended {
+        fine::seal(p, sign, 44.0);
+        kit.say(if before { "link.ended" } else { "link.not_in" })
+    } else {
+        searching(p, sign, 30.0, ui.input(|i| i.time));
+        looking(kit, link)
+    };
+    let at = pos2(place.center().x, place.top() + 144.0);
+    kit.write(p, at, Align2::CENTER_CENTER, &title, 30.0, HEAD, Weight::Title);
+    let line = if ended {
+        let key = format!("link.why.{}", text_of(&link["why"]));
+        match text_of(&link["text"]) {
+            "" if !kit.words.knows(&key) => kit.say("link.why.other"),
+            _ if kit.words.knows(&key) => kit.say(&key),
+            text => text.to_owned(),
+        }
+    } else {
+        trying(kit, link, "link.trying", "link.again")
+    };
+    let mut job = egui::text::LayoutJob::simple(line, Weight::Regular.font(BODY), TEXT, place.width() - 90.0);
+    job.halign = egui::Align::Center;
+    let galley = p.layout_job(job);
+    p.galley(at + vec2(0.0, 28.0), galley, TEXT);
+    let button = Rect::from_center_size(pos2(place.center().x, place.bottom() - 56.0), vec2(220.0, 42.0));
+    let words = kit.say(match (ended, play) {
+        (true, true) => "link.home",
+        (true, false) => "link.fine",
+        _ => "link.stop",
+    });
+    let kind = if ended { Kind::Main } else { Kind::Plain };
+    let clicked = kit.button_at(ui, button, &words, kind, true).clicked();
+    clicked.then(|| if play { Next::Want(Want::Home) } else { Next::Wish(json!({"do": "stop_joining"})) })
+}
+
+fn looking(kit: &Kit, link: &Value) -> String {
+    let name = match text_of(&link["name"]) {
+        "" => kit.say("link.a_world"),
+        name => name.to_owned(),
+    };
+    kit.words.with("link.looking", &[("name", &name)])
+}
+
+fn trying(kit: &Kit, link: &Value, now: &str, later: &str) -> String {
+    let wait = num(&link["wait_s"]).ceil();
+    if wait < 1.0 {
+        return kit.say(now);
+    }
+    kit.words.with(later, &[("n", &kit.words.number(wait, 0))])
+}
+
+/// A dial with a light that goes round.
+fn searching(p: &Painter, middle: Pos2, radius: f32, time: f64) {
+    fine::dial(p, middle, radius, radius / 7.5, 0.0, GOLD);
+    let start = (time * 2.4) as f32 % TAU;
+    let way = (0..=16).map(|i| {
+        let a = start + i as f32 / 16.0 * 1.3;
+        middle + vec2(a.sin(), -a.cos()) * radius
+    });
+    p.add(egui::Shape::line(way.collect(), Stroke::new(radius / 7.5, GOLD)));
+    p.ctx().request_repaint();
+}
+
+fn faded(p: &Painter, seen: f32) -> Painter {
+    let mut p = p.clone();
+    p.multiply_opacity(seen);
+    p
+}
+
+/// At the top in the middle, where nothing else of the game stands.
+fn plate(p: &Painter, screen: Rect, size: Vec2, seen: f32) -> Rect {
+    let on = Rect::from_min_size(pos2(screen.center().x - size.x / 2.0, screen.top() + 22.0), size);
+    let p = faded(p, seen);
+    p.rect(on, 0.0, fine::DEEP.gamma_multiply(0.93), fine::line(&p, 0.8), egui::StrokeKind::Inside);
+    p.rect_stroke(on.shrink(4.0), 0.0, fine::line(&p, 0.35), egui::StrokeKind::Inside);
+    on
+}
