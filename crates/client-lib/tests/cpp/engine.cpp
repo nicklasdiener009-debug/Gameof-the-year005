@@ -1,5 +1,5 @@
 // What an engine does with the one library: loads it while running, opens a game, plays a
-// moment, and draws a menu and a chest. Argument: the library.
+// moment, and draws a menu and a chest. Arguments: the library, and a folder for the player.
 #include "ff_game.h"
 #include "ff_menus.h"
 #include <atomic>
@@ -22,7 +22,7 @@
     CHECK(name != nullptr)
 
 int main(int argc, char **argv) {
-    CHECK(argc == 2);
+    CHECK(argc == 3);
     void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (library == nullptr) std::fprintf(stderr, "%s\n", dlerror());
     CHECK(library != nullptr);
@@ -45,6 +45,12 @@ int main(int argc, char **argv) {
     FETCH(ff_sound_close);
     FETCH(ff_speaker_close);
     FETCH(ff_close);
+    FETCH(ff_start_open);
+    FETCH(ff_start_update);
+    FETCH(ff_start_problem);
+    FETCH(ff_start_leave);
+    FETCH(ff_start_close);
+    FETCH(ffm_open_start);
     FETCH(ffm_version);
     FETCH(ffm_open_game);
     FETCH(ffm_show);
@@ -150,5 +156,21 @@ int main(int argc, char **argv) {
 
     ffm_close(menus);
     ff_close(game);
+
+    // The start of the game, as the header says: its menus, a way in that is given up, and the end.
+    why[0] = 0;
+    FfStartHow before{};
+    before.size = sizeof before;
+    CHECK(ff_start_open(FF_CLIENT_VERSION, &before, why, sizeof why) == nullptr && why[0] != 0);
+    before.folder = argv[2];
+    FfStart *start_of_game = ff_start_open(FF_CLIENT_VERSION, &before, why, sizeof why);
+    CHECK(start_of_game != nullptr);
+    menus = ffm_open_start(FFM_VERSION, start_of_game);
+    CHECK(menus != nullptr);
+    CHECK(ff_start_update(start_of_game, 16667) == nullptr);
+    CHECK(ff_start_problem(start_of_game, why, sizeof why) == 0);
+    ffm_close(menus);
+    ff_start_leave(start_of_game);
+    ff_start_close(start_of_game);
     return dlclose(library);
 }

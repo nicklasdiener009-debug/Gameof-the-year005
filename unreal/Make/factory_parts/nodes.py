@@ -55,7 +55,7 @@ if (What > 1.5)
     float heat = saturate(I.x * (1.0 - 0.42 * crust - 0.30 * saturate(Edge)) - 0.10 * (1.0 - I.x) * crust);
     return lerp(float3(0.55, 0.015, 0.0), float3(1.10, 0.22, 0.015), heat) * heat * heat * 1.9;
 }
-return Sheet * (What > 0.5 ? 0.0 : 3.0) * (I.z > 0.5 ? 0.12 : 1.0) * (0.85 + 0.15 * sin(Time * 9.0 + I.x * 50.0));
+return Sheet * (What > 0.5 ? 0.0 : 3.0) * (I.z > 0.5 && I.z < 3.5 ? 0.12 : 1.0) * (0.85 + 0.15 * sin(Time * 9.0 + I.x * 50.0));
 """, "in": {"Sheet": "float3", "I": "float4", "Time": "float", "What": "float", "P": "float3", "Edge": "float"}, "out": {}},
 }
 

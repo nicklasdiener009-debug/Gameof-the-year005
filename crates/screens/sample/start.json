@@ -6,7 +6,7 @@
 		"worlds": [
 			{"id": 1, "name": "Copper Valley", "mine": true, "token": "sample", "played": 1797900000},
 			{"id": 2, "name": "", "mine": false, "address": "play.example:4020#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "code": "ABCDEFGH", "token": "sample too", "played": 1797750000},
-			{"id": 3, "name": "The old mill", "mine": true, "open": true, "token": "sample three", "played": 1797300000}
+			{"id": 3, "name": "The old mill", "mine": true, "friends": true, "open": true, "token": "sample three", "played": 1797300000}
 		]
 	}
 }

@@ -1,0 +1,368 @@
+//! Two players with menus of their own on one real server, looking at the same machine.
+
+#[path = "../../server/tests/common/mod.rs"]
+mod common;
+
+use common::*;
+use egui::{Event, PointerButton};
+use ff_api::{Axis, EntityId, PlayerCommand, Refusal};
+use ff_client_core::Note;
+use ff_game::Known;
+use ff_menus::{Door, Menus, Screen, Want};
+use serde_json::{json, Value};
+
+/// The menus of one player.
+struct Desk {
+    menus: Menus,
+    known: Known,
+    now: f64,
+    refused: Vec<&'static str>,
+    /// Notes of the player that were passed on already.
+    heard: usize,
+}
+
+struct Game {
+    stage: Stage,
+    desks: Vec<Desk>,
+}
+
+fn word(why: &Refusal) -> &'static str {
+    match why {
+        Refusal::NotEnoughItems {} => "not_enough_items",
+        Refusal::NoSuchThing {} => "no_such_thing",
+        _ => "other",
+    }
+}
+
+impl Game {
+    fn new(name: &str) -> Self {
+        let mut stage = Stage::new(name, FAST);
+        let desks = ["Ada", "Bob"].map(|who| {
+            let n = stage.join(who, 0);
+            let mut known = Known::new("en").unwrap();
+            let menus = Menus::new(&known.door(&mut stage.players[n].client));
+            Desk { menus, known, now: 0.0, refused: vec![], heard: 0 }
+        });
+        Self { stage, desks: desks.into() }
+    }
+
+    fn draw(&mut self, who: usize, events: Vec<Event>) {
+        let (d, p) = (&mut self.desks[who], &mut self.stage.players[who]);
+        for note in &p.notes[d.heard..] {
+            let (number, why) = match note {
+                Note::Done { number } => (*number, None),
+                Note::Refused { number, why } => (*number, Some(word(why))),
+                _ => continue,
+            };
+            // What the test sends by itself isn't the menus' business.
+            if let (true, Some(why)) = (d.known.sent(number), why) {
+                d.menus.refuse(why);
+                d.refused.push(why);
+            }
+        }
+        d.heard = p.notes.len();
+        d.now += 1.0 / 60.0;
+        d.menus.frame(&mut d.known.door(&mut p.client), [1280, 720], d.now, events).textures.clear();
+    }
+
+    /// Lets both play on for so many steps, with their menus open.
+    fn run(&mut self, steps: usize) {
+        for _ in 0..steps {
+            self.stage.frame();
+            (0..2).for_each(|who| self.draw(who, vec![]));
+        }
+    }
+
+    fn open(&mut self, who: usize, screen: Screen) {
+        self.desks[who].menus.open(screen);
+        (0..6).for_each(|_| self.draw(who, vec![]));
+    }
+
+    /// Presses and lets go, before the server hears of it.
+    #[track_caller]
+    fn click(&mut self, who: usize, words: &str) {
+        let mut at = self.place(who, words);
+        // Turns the wheel until it is in sight.
+        for _ in 0..40 {
+            if (150.0..600.0).contains(&at.y) {
+                break;
+            }
+            let delta = egui::vec2(0.0, if at.y > 600.0 { -60.0 } else { 60.0 });
+            let (unit, phase) = (egui::MouseWheelUnit::Point, egui::TouchPhase::Move);
+            let (source, modifiers) = (egui::MouseWheelSource::Unknown, Default::default());
+            self.draw(who, vec![Event::PointerMoved(egui::pos2(at.x, 400.0))]);
+            self.draw(who, vec![Event::MouseWheel { unit, delta, phase, source, modifiers }]);
+            (0..20).for_each(|_| self.draw(who, vec![]));
+            let now = self.place(who, words);
+            if now == at {
+                break;
+            }
+            at = now;
+        }
+        assert!((0.0..720.0).contains(&at.y), "{words} is out of sight at {at}");
+        self.draw(who, vec![Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            let modifiers = Default::default();
+            self.draw(who, vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers }]);
+        }
+    }
+
+    #[track_caller]
+    fn place(&self, who: usize, words: &str) -> egui::Pos2 {
+        self.desks[who].menus.place_of(words).unwrap_or_else(|| panic!("nothing says {words}")).center()
+    }
+
+    fn sees(&self, who: usize, words: &str) -> bool {
+        self.desks[who].menus.place_of(words).is_some()
+    }
+
+    fn put_up(&mut self, id: &str, north: i32) -> EntityId {
+        let start = self.stage.players[0].client.me().pos;
+        let command = self.stage.players[0].placing(id, start.x + 4000, start.z + north);
+        self.stage.build(0, command)
+    }
+
+    fn total(&self, thing: EntityId, item: &str) -> (u32, u32, u32) {
+        let p = &self.stage.players;
+        (p[0].has(item), p[1].has(item), p[0].inside(thing, item))
+    }
+}
+
+const GOODS: [&str; 7] = ["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam"];
+
+#[test]
+fn two_players_use_the_same_chest() {
+    let mut g = Game::new("menus-chest");
+    g.stage.conjure(0, &GOODS);
+    let chest = g.put_up("chest", 0);
+    let had = g.stage.players[0].has("nail");
+    let put = g.stage.players[0].put(chest, "nail", 40);
+    g.stage.act(0, put);
+    let screen = Screen::Chest(u64::from(chest.0));
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, screen));
+    assert!((0..2).all(|who| g.sees(who, "Take all")));
+
+    // Both reach for the same nails before either hears of the other.
+    (0..2).for_each(|who| g.click(who, "Take all"));
+    g.run(120);
+    let (ada, bob, inside) = g.total(chest, "nail");
+    assert_eq!((ada + bob + inside, inside), (had, 0), "no nail is lost or made");
+    assert!(ada == had || bob == 40, "one of them has all: {ada}, {bob}");
+    let refused: Vec<usize> = g.desks.iter().map(|d| d.refused.len()).collect();
+    assert_eq!(refused.iter().sum::<usize>(), 1, "the other one is told: {refused:?}");
+    assert!((0..2).all(|who| !g.sees(who, "Take all")), "both see an empty chest");
+}
+
+#[test]
+fn two_players_look_at_the_same_machine() {
+    let mut g = Game::new("menus-machine");
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, Screen::Machine(u64::from(bench.0))));
+    let recipe = |g: &Game, who: usize| g.stage.players[who].client.machine(bench).unwrap().recipe;
+    let content = g.stage.content.clone();
+    let name = |g: &Game, r: &str| g.desks[0].known.name("recipe", r);
+    let (plank, beam) = (name(&g, "plank"), name(&g, "timber_beam"));
+
+    // Ada chooses in her window, and Bob's shows it.
+    g.click(0, &plank);
+    g.run(120);
+    assert_eq!(recipe(&g, 1), content.find_recipe("plank"));
+    // Then both choose at the same moment: whoever comes last at the server counts, for both.
+    g.click(1, &beam);
+    g.click(0, &plank);
+    g.run(120);
+    assert_eq!(recipe(&g, 0), recipe(&g, 1));
+    assert!(recipe(&g, 0).is_some());
+
+    // The machine is taken down while Bob looks at it.
+    g.stage.act(0, PlayerCommand::Remove { entity: bench });
+    g.run(60);
+    let gone = g.stage.attempt(1, PlayerCommand::SetSwitch { entity: bench, on: false });
+    assert_eq!(gone, Err(Refusal::NoSuchThing {}));
+    assert!(g.desks[1].menus.is_open(), "the window says that it is gone");
+    g.click(1, "Close");
+    assert!(!g.desks[1].menus.is_open());
+}
+
+impl Game {
+    fn ask(&mut self, who: usize, question: Value) -> Value {
+        self.desks[who].known.door(&mut self.stage.players[who].client).ask(&question)
+    }
+}
+
+#[test]
+fn the_build_menu_counts_the_real_bag() {
+    let mut g = Game::new("menus-build");
+    g.stage.conjure(0, &GOODS);
+    let chest = |g: &mut Game, who: usize| {
+        let menu = g.ask(who, json!({"ask": "build_menu"}));
+        let groups = menu["groups"].as_array().unwrap().clone();
+        let all = groups.iter().flat_map(|g| g["entries"].as_array().unwrap());
+        all.clone().find(|e| e["kind"] == "machine" && e["id"] == "chest").unwrap().clone()
+    };
+    assert_eq!((chest(&mut g, 0)["can_pay"].clone(), chest(&mut g, 1)["can_pay"].clone()), (json!(true), json!(false)));
+
+    // Chosen in the menu, then paid for on the server.
+    g.open(0, Screen::Build);
+    g.click(0, "Store");
+    let name = g.desks[0].known.name("machine", "chest");
+    g.click(0, &name);
+    g.click(0, "Build it");
+    let hold = Want::Hold { kind: "machine".into(), id: "chest".into() };
+    assert_eq!(g.desks[0].menus.wants(), vec![hold]);
+    let before = g.ask(0, json!({"ask": "bag"}));
+    g.put_up("chest", 0);
+    g.run(30);
+    assert_ne!(g.ask(0, json!({"ask": "bag"})), before);
+}
+
+#[test]
+fn things_made_by_hand_in_the_bag() {
+    let mut g = Game::new("menus-bag");
+    g.stage.conjure(0, &["plank"]);
+    g.run(30);
+    g.open(0, Screen::Bag);
+    let (planks, pegs) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
+    let name = g.desks[0].known.name("recipe", "peg");
+    g.click(0, &name);
+    g.click(0, "Make 5");
+    g.stage.until(60, "pegs", |s| s.players[0].has("peg") >= pegs + 40);
+    g.run(60);
+    let (left, made) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
+    assert_eq!((planks - left, made - pegs), (10, 40));
+}
+
+#[test]
+fn a_machine_says_what_it_waits_for() {
+    let mut g = Game::new("menus-states");
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
+    assert_eq!(see(&mut g, 1)["state"], "no_recipe");
+    let recipe = g.stage.content.find_recipe("peg");
+    g.stage.act(0, PlayerCommand::SetRecipe { entity: bench, recipe });
+    g.run(30);
+    let waits = see(&mut g, 1);
+    assert_eq!((waits["state"].as_str(), waits["about"].as_str()), (Some("waiting"), Some("plank")));
+
+    let put = g.stage.players[0].put(bench, "plank", 20);
+    g.stage.act(0, put);
+    g.run(30);
+    assert_eq!(see(&mut g, 1)["state"], "working");
+    g.stage.act(1, PlayerCommand::SetSwitch { entity: bench, on: false });
+    g.run(30);
+    assert_eq!(see(&mut g, 0)["state"], "off");
+
+    // Far away nothing is made up.
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": 99999})).get("state"), None);
+    let wish = json!({"do": "set_speed", "entity": bench.0, "speed": 150});
+    let answer = g.desks[0].known.door(&mut g.stage.players[0].client).send(&wish);
+    assert_eq!(answer, json!({"refused": "not_possible_here"}));
+}
+
+/// Who may know it, and that nobody gets in without it, is tested at the server.
+#[test]
+fn the_stage_shows_the_code_for_friends() {
+    let mut g = Game::new("menus-code");
+    let code = g.stage.players[0].client.join_code().expect("a code").to_owned();
+    assert_eq!(code.len(), 8);
+    for who in 0..2 {
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["join_code"], code, "both are in the same team");
+    }
+}
+
+#[test]
+fn the_sound_knows_friends_from_strangers() {
+    let mut g = Stage::new("sound-teams", FAST);
+    let (ada, _bob, carl) = (g.join("Ada", 0), g.join("Bob", 0), g.join("Carl", 1));
+    let friends = |g: &Stage, who: usize| {
+        let all = ff_game::walkers(&g.players[who].client);
+        assert!(all[0].own && all[1..].iter().all(|w| !w.own));
+        all[1..].iter().map(|w| w.friend).collect::<Vec<_>>()
+    };
+    g.until(20, "a friend in sight", |g| friends(g, ada) == [true]);
+    // Carl's team starts 256 m further east, and strangers are seen from 80 m.
+    let west =
+        PlayerCommand::Move { right: Axis::new(0), forward: Axis::new(127), turn: 49152, jump: false, sprint: true };
+    g.players[carl].client.send(west);
+    g.until(40, "a stranger in sight", |g| friends(g, ada).len() == 2);
+    assert_eq!(friends(&g, ada).iter().filter(|f| **f).count(), 1);
+    assert!(friends(&g, carl).iter().all(|f| !f));
+}
+
+#[test]
+fn the_settings_copy_an_invitation() {
+    let mut g = Game::new("menus-invite");
+    g.run(30);
+    g.open(1, Screen::Settings);
+    g.click(1, "Copy an invitation for friends");
+    let line = match &g.desks[1].menus.wants()[..] {
+        [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
+    assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
+    g.click(1, "Main menu");
+    assert_eq!(g.desks[1].menus.wants(), vec![Want::Home]);
+}
+
+/// The lobby brings a player in before the engine has a handle.
+#[test]
+#[allow(unsafe_code)]
+fn a_client_that_ran_before_tells_what_stands_there() {
+    use ff_client_core::c::{ff_close, ff_frame, ff_update, FfClient};
+    let mut g = Game::new("menus-early");
+    g.stage.conjure(0, &GOODS);
+    g.put_up("chest", 0);
+    let (content, land, address) = (g.stage.content.clone(), g.stage.map.clone(), g.stage.server().invitation());
+    let team = g.stage.players[0].client.team();
+    let secret = "the secret of the third one";
+    let mut cid = ff_client_core::Client::connect(content, land, &address, "Cid", team, secret).unwrap();
+    for _ in 0..2000 {
+        if cid.came_in() {
+            break;
+        }
+        g.stage.frame();
+        cid.update(STEP_US);
+    }
+    assert!(cid.came_in());
+    let handle = Box::into_raw(Box::new(FfClient::running(cid)));
+    // SAFETY: the handle is open until `ff_close`.
+    unsafe {
+        ff_update(handle, STEP_US);
+        assert_eq!((*ff_frame(handle)).built_count, 1);
+        ff_update(handle, STEP_US);
+        assert_eq!((*ff_frame(handle)).built_count, 0, "only once");
+        ff_close(handle);
+    }
+}
+
+/// What Ada does counts for Bob, too.
+#[test]
+fn a_team_learns_together() {
+    let mut g = Game::new("menus-lesson");
+    g.run(90);
+    let ask = |g: &mut Game| {
+        let (d, p) = (&mut g.desks[1], &mut g.stage.players[1]);
+        d.known.door(&mut p.client).ask(&json!({"ask": "lesson"}))["tasks"].clone()
+    };
+    // The last lesson: a bench that makes cogs, and fifty of them.
+    let before = ask(&mut g);
+    assert_eq!((&before[1]["done"], &before[1]["parts"][1]["have"]), (&json!(false), &json!(0)), "{before}");
+    g.stage.conjure(0, &["cog_wheel"]);
+    g.run(90);
+    let need = ask(&mut g)[1]["parts"][1].clone();
+    assert!(need["have"].as_u64() > Some(0) && need["need"] == 50, "{need}");
+
+    g.stage.conjure(0, &["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "cog_wheel"]);
+    g.stage.conjure(0, &["iron_ore", "oak_log"]);
+    g.run(90);
+    let lessons = &g.stage.players[1].client.progress().lessons;
+    let first = g.stage.content.unlocks.iter().position(|u| u.id == "first_camp").unwrap();
+    let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
+    assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
+}
