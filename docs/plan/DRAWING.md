@@ -25,6 +25,32 @@ The graphics chip decides: the game itself needed 2.5 ms and works at the same t
 
 What that says so far: with virtual shadows, our own sky and the older smoothing about 20 ms should be left of the 58 (58 less 18, 11 and 9, if the savings add up). A run that did nearly the same took 25 and 29 ms. On an earlier, cooler moment dearer settings took 26 to 31 ms instead of 43 to 62. So 60 in the yard looks within reach on a charged Mac, is not shown yet, and is far away at the brook.
 
+## The extraction map, 2 by 2 km
+
+Draft, set by hand: the map does not exist as a map pack yet, so nothing here is measured. It is thrown away after a raid and has no factories, so their time goes to places and people. The counts come from the plan of Abbey Valley (24 places, 24 players): from any spot at most 3 places lie within 150 m and at most 8 within 400 m, measured from their edges.
+
+| Part (middle level) | Limit |
+|---|---|
+| Shadows | 3.5 ms |
+| Sky | 0.5 ms |
+| Smoothing and scaling up | 2.0 ms |
+| Bounced light and reflections | 3.0 ms |
+| Places and buildings | 2.5 ms |
+| Land, grass, trees | 2.0 ms |
+| Players and animals (24 players) | 1.5 ms |
+| Water, fire, effects | 0.6 ms |
+| Menus | 0.2 ms |
+| Kept free | 0.8 ms |
+| **Together** | **16.6 ms** |
+
+| A place, by the distance to its edge | Triangles at most | Drawn things at most |
+|---|---|---|
+| under 150 m (3 places at most) | 400,000 | 600 |
+| 150 to 400 m (8 at most, these included) | 40,000 | 40 |
+| farther | 4,000, only what makes its outline | 2 |
+
+Players beyond 200 m are drawn without moving fingers and cloth; all 24 stay visible, since hiding one would change the game. What is measured first, when the pack exists: the view from the Tolling Tower, where the most lies in sight.
+
 ## Three quality levels
 
 Low, middle and high stand in `unreal/Data/quality.json`; the game switches with `ff.Quality` 0, 1 and 2. All three aim at 16.6 ms, each on its own computer. The table above is the middle one. The limits below are a draft too, set by hand; nothing is measured with these levels yet, and nothing at all on an RTX 4060.

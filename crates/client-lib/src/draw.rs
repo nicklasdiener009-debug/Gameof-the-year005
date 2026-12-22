@@ -185,6 +185,8 @@ impl Drawing {
                 id: v.entity.0,
                 what: match content.transport(v.kind).map(|t| t.kind) {
                     Some(TransportKind::Mount) => What::Horse,
+                    Some(TransportKind::Rail) => What::RailCart,
+                    Some(TransportKind::Boat) => What::Barge,
                     _ => What::HandCart,
                 },
                 model,
