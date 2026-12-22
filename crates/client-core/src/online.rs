@@ -305,6 +305,7 @@ impl Online {
                 removed.into_iter().for_each(|e| view.hide(e));
                 placed.into_iter().for_each(|p| self.placed(view, p));
             }
+            ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
                     return;
@@ -404,6 +405,9 @@ impl Online {
         let built = Built { team: p.team, site: p.site, shape };
         if view.building.get(p.entity) != Some(&built) {
             view.show(p.entity, built);
+        } else {
+            // It may have been shut when we last saw it. If it still is, that comes next.
+            view.set_door(p.entity, false);
         }
     }
 

@@ -37,6 +37,9 @@ wire_enum! {
         14 Buy { market: EntityId, item: ItemId, amount: u32 },
         /// Empties the queue of `CraftByHand`. What has been begun is still finished.
         15 StopCrafting {},
+        /// Shuts or opens a door or gate of the own team, within reach. `Blocked` when
+        /// somebody or a belt is in the way of its leaf.
+        16 SetDoor { entity: EntityId, shut: bool },
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },

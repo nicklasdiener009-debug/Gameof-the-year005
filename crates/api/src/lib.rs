@@ -104,6 +104,7 @@ mod tests {
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[16, 200, 1, 1]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -115,7 +116,7 @@ mod tests {
             (PlayerCommand::Exit {}, &[28]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, 20..29);
+        tags_with::<PlayerCommand>(16, 20..29);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -199,8 +200,9 @@ mod tests {
             (Event::Unlocked { unlock: UnlockId(7) }, &[7, 7]),
             (Event::StageReached { stage: StageId(2) }, &[8, 2]),
             (Event::Finished {}, &[9]),
+            (Event::DoorMoved { entity, shut: true, by }, &[10, 172, 2, 1, 4]),
         ]);
-        tags_with::<Event>(9, 20..31);
+        tags_with::<Event>(10, 20..31);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

@@ -18,6 +18,8 @@ static void nap(void);
 /* One frame. Remembers the newest thing built, and the answer to `number`. */
 static uint32_t newest;
 static uint32_t newest_list;
+static uint32_t door;
+static int door_shut;
 static int answered;
 static int32_t why;
 static void frame(FfClient *c, uint32_t number) {
@@ -27,6 +29,10 @@ static void frame(FfClient *c, uint32_t number) {
     for (size_t i = 0; i < f->built_count; i++) {
         newest = f->built[i].entity;
         newest_list = f->built[i].list;
+    }
+    for (size_t i = 0; i < f->door_count; i++) {
+        door = f->doors[i].entity;
+        door_shut = (int)f->doors[i].shut;
     }
     for (size_t i = 0; i < f->note_count; i++) {
         if (number != 0 && f->notes[i].number == number && (f->notes[i].what == FF_DONE || f->notes[i].what == FF_REFUSED)) {
@@ -133,6 +139,23 @@ int main(int argc, char **argv) {
         }
         CHECK(seen == 1 && on[0].item == item && on[0].along >= 0 && on[0].along <= 1);
     }
+
+    /* A door is built open, and shuts. */
+    w.what = FF_PLACE;
+    w.list = FF_STRUCTURE;
+    w.id = ff_find(c, FF_STRUCTURE, "timber_door");
+    w.pos = ff_frame(c)->me.pos;
+    w.pos.z -= 3000;
+    w.pos.y = ff_height(c, w.pos.x, w.pos.z) + 500;
+    CHECK(wish(c, &w, 1) && newest_list == FF_STRUCTURE);
+    w.what = FF_SET_DOOR;
+    w.entity = newest;
+    w.on = 1;
+    uint32_t mine = newest;
+    door_shut = -1;
+    CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+    for (int i = 0; i < 60 && door_shut < 0; i++) frame(c, 0);
+    CHECK(door == mine && door_shut == 1);
 
     w.what = FF_STOP_CRAFTING;
     CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));

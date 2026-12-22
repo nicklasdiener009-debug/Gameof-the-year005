@@ -79,7 +79,8 @@ enum {
     FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
-    FF_STOP_CRAFTING = 15 /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
+    FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
+    FF_SET_DOOR = 16     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
 };
 
 typedef struct FfWish {
@@ -209,6 +210,12 @@ typedef struct FfTeam {
                             * without a server, and until it has let us in */
 } FfTeam;
 
+/* A door or gate that has moved. */
+typedef struct FfDoor {
+    uint32_t entity;
+    uint32_t shut; /* 0 or 1 */
+} FfDoor;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -229,6 +236,8 @@ typedef struct FfFrame {
     float tick_part;      /* 0 to 1: the way to the next one */
     uint32_t reserved;
     const FfTeam *team;   /* never NULL */
+    const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
+    size_t door_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

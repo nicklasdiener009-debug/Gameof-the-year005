@@ -175,7 +175,7 @@ fn an_engine_in_c_plays_here() {
         s.frame();
         if let Some(done) = child.try_wait().unwrap() {
             assert!(done.success());
-            assert_eq!(s.server().game().world.building().all().count(), 3);
+            assert_eq!(s.server().game().world.building().all().count(), 4);
             return;
         }
     }

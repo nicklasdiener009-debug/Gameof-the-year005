@@ -199,7 +199,7 @@ FIELDS = {
          "kind": one_of("floor", "wall", "gate", "roof", "stairs", "support", "alarm", "decoration"),
          "size_cm": vector(1, 10000), "build_cost": stacks},
         {**COMMON_OPT, "description": text, "health": integer(1),
-         "boxes_cm": list_of(solid_box, 1),
+         "boxes_cm": list_of(solid_box, 1), "leaf_cm": solid_box,
          "upkeep": list_of(record({"item": identifier, "per_day": integer(1)}), 1,
                            unique=lambda u: u["item"])}),
     "transports": record(
@@ -379,11 +379,16 @@ def check_links(data, problems):
         low, high = (-w, 0, -d), (w, 2 * h, d)
         if len(s.get("boxes_cm", ())) > MOST_BOXES:
             problems.append(f"{where}: more than {MOST_BOXES} boxes")
-        for i, b in enumerate(s.get("boxes_cm", ())):
+        solids = {f"box {i}": b for i, b in enumerate(s.get("boxes_cm", ()))}
+        if "leaf_cm" in s:
+            solids["leaf"] = s["leaf_cm"]
+            if "boxes_cm" not in s:
+                problems.append(f"{where}: a leaf needs boxes_cm with an opening")
+        for name, b in solids.items():
             if any(a >= z for a, z in zip(b["from"], b["to"])):
-                problems.append(f"{where}: box {i} has no room between from and to")
+                problems.append(f"{where}: {name} has no room between from and to")
             if any(2 * a < l or 2 * z > r for a, z, l, r in zip(b["from"], b["to"], low, high)):
-                problems.append(f"{where}: box {i} reaches out of size_cm")
+                problems.append(f"{where}: {name} reaches out of size_cm")
 
     for m in data["machines"].values():
         where = f"machines/{m['id']}"

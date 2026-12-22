@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(16) {
+    match r.below(17) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -67,6 +67,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
         14 => PlayerCommand::StopCrafting {},
+        15 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -226,6 +227,10 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 .map(RecipeId)
                 .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
+        }
+        18 if rng.below(2) == 0 => {
+            let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
+            Some(PlayerCommand::SetDoor { entity: *pick(rng, &doors.collect::<Vec<_>>())?, shut: rng.below(2) == 0 })
         }
         18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
         19 => {
@@ -399,7 +404,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
         p.done,
         p.refused
     );
-    assert_eq!(p.done.len(), 18, "some command was never carried out");
+    assert_eq!(p.done.len(), 19, "some command was never carried out");
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");
@@ -412,7 +417,7 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
 #[test]
 fn whatever_players_do() {
     // A seed with which every kind of machine work happens. Not every one has all of it.
-    let worked = check(15, 30_000);
+    let worked = check(3, 30_000);
     assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 

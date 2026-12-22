@@ -274,7 +274,9 @@ impl Guest {
             World {} => true,
             Place { pos } => {
                 let by = match event {
-                    Event::Placed { by, .. } | Event::Removed { by, .. } => game.world.players().get(*by),
+                    Event::Placed { by, .. } | Event::Removed { by, .. } | Event::DoorMoved { by, .. } => {
+                        game.world.players().get(*by)
+                    }
                     _ => None,
                 };
                 self.sees(me, by.map_or(TeamId(u16::MAX), |p| p.team), *pos, 0)
@@ -301,7 +303,16 @@ impl Guest {
         }
         // What a line hangs on is older than the line and comes first.
         placed.sort_unstable_by_key(|p| p.entity);
-        ServerMessage::buildings(placed, removed)
+        let building = game.world.building();
+        let moved = news.events.iter().filter_map(|(_, event)| match event {
+            Event::DoorMoved { entity, .. } => Some(*entity).filter(|e| self.seen.contains_key(e)),
+            _ => None,
+        });
+        let new = placed.iter().map(|p| p.entity).filter(|e| building.shut(*e) == Some(true));
+        // Each once, as it is now.
+        let doors: BTreeSet<EntityId> = moved.chain(new).collect();
+        let doors = doors.into_iter().filter_map(|e| Some((e, building.shut(e)?))).collect();
+        ServerMessage::buildings(placed, removed).chain(ServerMessage::doors(doors))
     }
 
     /// Looks around from a new place. Pieces of land where nothing can have changed since the

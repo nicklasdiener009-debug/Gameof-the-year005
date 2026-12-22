@@ -79,15 +79,16 @@ struct Solid {
     whole: Box3,
     /// What stops bodies and lines, if that is less, as with stairs and doorways.
     parts: Vec<Box3>,
+    /// What stops them besides that while the door is shut.
+    leaf: Option<Box3>,
+    /// New doors are open.
+    shut: bool,
 }
 
 impl Solid {
-    fn parts(&self) -> &[Box3] {
-        if self.parts.is_empty() {
-            std::slice::from_ref(&self.whole)
-        } else {
-            &self.parts
-        }
+    fn parts(&self) -> impl Iterator<Item = &Box3> {
+        let parts = if self.parts.is_empty() { std::slice::from_ref(&self.whole) } else { &self.parts };
+        parts.iter().chain(self.leaf.as_ref().filter(|_| self.shut))
     }
 }
 
@@ -130,15 +131,20 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
 }
 
 fn solid(content: &Content, kind: &BuildKind, pos: Pos, size: Pos, turn: u8) -> Solid {
-    let boxes = match kind {
-        BuildKind::Structure { id } => content.structure(*id).map_or([].as_slice(), |s| &s.boxes),
-        _ => &[],
+    let structure = match kind {
+        BuildKind::Structure { id } => content.structure(*id),
+        _ => None,
     };
     let turned = |&(low, high): &(Pos, Pos)| {
         let (a, b) = (pos.plus(low.quarter_turns(turn)), pos.plus(high.quarter_turns(turn)));
         Box3 { low: Pos::new(a.x.min(b.x), a.y, a.z.min(b.z)), high: Pos::new(a.x.max(b.x), b.y, a.z.max(b.z)) }
     };
-    Solid { whole: Box3::standing(pos, size, turn), parts: boxes.iter().map(turned).collect() }
+    Solid {
+        whole: Box3::standing(pos, size, turn),
+        parts: structure.map_or(vec![], |s| s.boxes.iter().map(turned).collect()),
+        leaf: structure.and_then(|s| s.leaf.as_ref()).map(turned),
+        shut: false,
+    }
 }
 
 fn far(pos: Pos) -> bool {
@@ -166,6 +172,23 @@ fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
     };
     let times = u32::try_from(times).unwrap_or(u32::MAX);
     kind.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
+}
+
+/// Walls stand on the edges between squares, so where two of them meet, or one meets a roof,
+/// each reaches half its thickness into the other. That far, and no farther, they may.
+fn joined(a: &Box3, b: &Box3) -> bool {
+    let sides = |b: &Box3| [i64::from(b.high.x) - i64::from(b.low.x), i64::from(b.high.z) - i64::from(b.low.z)];
+    // As thick as this, if it is a wall: at least twice as long as thick.
+    let wall = |b: &Box3| {
+        let [x, z] = sides(b);
+        (x.min(z) * 2 <= x.max(z)).then_some(x.min(z))
+    };
+    let Some(thick) = [a, b].into_iter().filter_map(wall).min() else { return false };
+    let shared = [
+        i64::from(a.high.x.min(b.high.x)) - i64::from(a.low.x.max(b.low.x)),
+        i64::from(a.high.z.min(b.high.z)) - i64::from(a.low.z.max(b.low.z)),
+    ];
+    shared.iter().any(|s| s * 2 <= thick)
 }
 
 impl Building {
@@ -221,7 +244,13 @@ impl Building {
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
         let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part);
-        if !self.grid.overlapping(&solid.whole).is_empty() || solid.parts().iter().any(hits) {
+        let structure = |kind: &BuildKind| matches!(kind, BuildKind::Structure { .. });
+        let in_the_way = |(entity, whole): &(EntityId, Box3)| {
+            let other = self.get(*entity).map(|b| &b.shape);
+            let both = structure(kind) && matches!(other, Some(Shape::Block { kind, .. }) if structure(kind));
+            !(both && joined(&solid.whole, whole))
+        };
+        if self.grid.overlapping(&solid.whole).iter().any(in_the_way) || solid.parts().any(hits) {
             return Err(Refusal::Blocked {});
         }
         let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
@@ -232,9 +261,10 @@ impl Building {
     /// parts of each in the order of the content.
     fn blocks_in(&self, area: &Box3, mut each: impl FnMut(EntityId, &Box3)) {
         for (entity, whole) in self.grid.overlapping(area) {
-            let solid = self.all.get(&entity).and_then(|s| s.solid.as_ref());
-            let parts = solid.map_or(std::slice::from_ref(&whole), Solid::parts);
-            parts.iter().filter(|b| b.overlaps(area)).for_each(|b| each(entity, b));
+            match self.all.get(&entity).and_then(|s| s.solid.as_ref()) {
+                Some(solid) => solid.parts().filter(|b| b.overlaps(area)).for_each(|b| each(entity, b)),
+                None => each(entity, &whole),
+            }
         }
     }
 
@@ -451,6 +481,29 @@ impl Building {
         self.all.get(&entity)?.solid.as_ref().map(|s| s.whole)
     }
 
+    /// Whether a door or gate is shut; `None` for everything without a leaf.
+    pub fn shut(&self, entity: EntityId) -> Option<bool> {
+        let solid = self.all.get(&entity)?.solid.as_ref()?;
+        solid.leaf.map(|_| solid.shut)
+    }
+
+    /// Whether a door may be moved like this now, and if that changes anything. `bodies` are
+    /// the players: nobody is ever shut in by a leaf, or pushed away by it.
+    pub fn may_set_door(&self, entity: EntityId, shut: bool, bodies: &[Box3]) -> Result<bool, Refusal> {
+        let solid = self.all.get(&entity).ok_or(Refusal::NoSuchThing {})?.solid.as_ref();
+        let (leaf, old) = solid.and_then(|s| Some((s.leaf?, s.shut))).ok_or(Refusal::NotPossibleHere {})?;
+        if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf)) {
+            return Err(Refusal::Blocked {});
+        }
+        Ok(shut != old)
+    }
+
+    /// Moves the leaf without asking. False when nothing changed, or there is no leaf.
+    pub fn set_door(&mut self, entity: EntityId, shut: bool) -> bool {
+        let solid = self.all.get_mut(&entity).and_then(|s| s.solid.as_mut()).filter(|s| s.leaf.is_some());
+        solid.is_some_and(|s| std::mem::replace(&mut s.shut, shut) != shut)
+    }
+
     /// A port with its place in the world and the direction it looks.
     pub fn port(&self, content: &Content, port: PortRef) -> Option<Port> {
         let Shape::Block { kind, pos, turn } = &self.get(port.entity)?.shape else { return None };
@@ -471,10 +524,14 @@ impl Building {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         (self.all.len() as u64).put(out);
-        for (entity, Standing { built, .. }) in &self.all {
+        for (entity, Standing { built, solid }) in &self.all {
             entity.put(out);
             let (team, site) = (built.team, built.site);
+            let shut = solid.as_ref().is_some_and(|s| s.shut);
             let record = match &built.shape {
+                Shape::Block { kind, pos, turn } if shut => {
+                    Record::Shut { team, site, kind: kind.clone(), pos: *pos, turn: *turn }
+                }
                 Shape::Block { kind, pos, turn } => {
                     Record::Block { team, site, kind: kind.clone(), pos: *pos, turn: *turn }
                 }
@@ -497,14 +554,19 @@ impl Building {
         let mut new = Self::new();
         // Blocks first: lines need their ports.
         for (entity, record) in &records {
-            let Record::Block { team, site, kind, pos, turn } = record else { continue };
+            let (Record::Block { team, site, kind, pos, turn } | Record::Shut { team, site, kind, pos, turn }) = record
+            else {
+                continue;
+            };
             let (size, ..) = block(content, kind).map_err(|_| Bad::Value)?;
             if far(*pos) || *turn > 3 {
                 return Err(Bad::Value);
             }
             let shape = Shape::Block { kind: kind.clone(), pos: *pos, turn: *turn };
-            let solid = Some(solid(content, kind, *pos, size, *turn));
-            new.insert(*entity, Standing { built: Built { team: *team, site: *site, shape }, solid });
+            let mut solid = solid(content, kind, *pos, size, *turn);
+            // Kept also for what has no leaf in today's content; it is as good as open.
+            solid.shut = matches!(record, Record::Shut { .. });
+            new.insert(*entity, Standing { built: Built { team: *team, site: *site, shape }, solid: Some(solid) });
         }
         for (entity, record) in records {
             let Record::Line { team, site, kind, from, to, via } = record else { continue };

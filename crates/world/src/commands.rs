@@ -132,6 +132,7 @@ impl World {
                 self.change(site, change);
                 Ok(())
             }
+            PlayerCommand::SetDoor { entity, shut } => self.set_door(who, entity, shut),
             PlayerCommand::Take { entity, item, amount } => self.take(who, entity, Stack { item, amount }),
             PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
             PlayerCommand::CraftByHand { recipe, times } => {
@@ -327,6 +328,21 @@ impl World {
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }
         self.got(who, &back);
+        Ok(())
+    }
+
+    /// Only the own team has a hand on the latch. An open door lets everybody through.
+    fn set_door(&mut self, who: Who, entity: EntityId, shut: bool) -> Result<(), Refusal> {
+        self.own(who, entity, HAND_REACH_MM)?;
+        let bodies: Vec<Box3> = self.players.all().map(|(_, p)| body(p.pos)).collect();
+        if self.building.may_set_door(entity, shut, &bodies)? {
+            self.building.set_door(entity, shut);
+            let pos = match self.building.get(entity).map(|b| &b.shape) {
+                Some(Shape::Block { pos, .. }) => *pos,
+                _ => who.pos,
+            };
+            self.events.push((Audience::Place { pos }, Event::DoorMoved { entity, shut, by: who.id }));
+        }
         Ok(())
     }
 
