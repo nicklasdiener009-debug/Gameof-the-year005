@@ -68,7 +68,7 @@ class Checks(unittest.TestCase):
         # Put together here, so this file itself stays clean.
         for bad in ("gh" + "p_" + "a" * 36, "-----BEGIN RSA " + "PRIVATE KEY-----", "sk" + "-ant-" + "b" * 30,
                     "AKIA" + "C" * 16, "api_key" + " = 'abcdefgh1234'", "https://me" + ":word@example.com",
-                    "someone" + "@gmail.com", "/Users" + "/someone/game", "/mnt" + "/project-files/x"):
+                    "someone" + "@gmail.com", "/Users" + "/someone/game", "/mnt" + "/project-files/x", "Security" + "Token=1A2B3C"):
             with self.subTest(bad):
                 self.write("a.md", "fine\n" + bad)
                 problems = check.check_secrets(self.root)
