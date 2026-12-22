@@ -1,7 +1,7 @@
 //! Players in the real world of the server, without a server: nothing waits for the clock,
 //! so hours of play pass in seconds. One JSON object a line in, one line back for each.
 //!
-//!     ff-alone [--content DIR] [--map FILE]
+//!     ff-alone [--content DIR] [--map FILE]        "two-stages" is the test map with the ores of stage 2
 //!
 //! {"join": NAME, "team": 0}     gives the number of the player
 //! {"player": N, "send": "Put", ...}   a wish, in the words of ff-player; "refused" says why not
@@ -48,6 +48,7 @@ fn open(words: &[String]) -> Result<Alone, String> {
         None => ff_client_core::content()?,
     });
     let map = match after("--map") {
+        Some(two) if two == "two-stages" => ff_player::map::two_stages(&content)?,
         Some(file) => {
             let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
             Map::from_pack(&content, &bytes).map_err(|e| format!("{file}: {e}"))?
