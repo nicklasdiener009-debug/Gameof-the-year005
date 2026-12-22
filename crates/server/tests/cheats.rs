@@ -54,6 +54,9 @@ fn things_of_others_and_far_away() {
         Remove { entity: chest },
         Remove { entity: EntityId(u32::MAX) },
         SetSwitch { entity: chest, on: false },
+        SetSpeed { entity: chest, speed: u8::MAX },
+        ResetPin { entity: chest },
+        SetFilter { entity: chest, port: u8::MAX, filter: Filter::Items { items: [nail, plank].into() } },
         SetRecipe { entity: chest, recipe: None },
         s.players[0].belt(chest, chest),
         far(0),
@@ -335,6 +338,12 @@ fn the_newer_connection_wins() {
     assert_eq!(why(&s), ff_client_core::State::Ended("You are now playing from another place.".into()));
     assert_eq!(s.server().players(), 1);
     assert!(s.players[new].has("plank") > 0);
+    // The old one left, but somebody of the team is still there.
+    let online = |s: &Stage, online| {
+        let (world, news) = (&s.server().game().world, SiteChange::Online { team: TeamId(0), online });
+        (0..world.map().sites()).all(|site| world.factory().check(world.content(), SiteId(site), &news).is_err())
+    };
+    assert!(online(&s, true) && !online(&s, false));
     s.conjure(new, &["nail"]);
     assert_eq!(s.server().game().person("Ada").unwrap().done, 3);
 }

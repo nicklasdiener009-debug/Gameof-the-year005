@@ -15,8 +15,8 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, RouteStop,
-    Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -34,6 +34,7 @@ pub(crate) const TURNS_BACK: i32 = 100;
 const REMOVER: u32 = 100;
 /// More points than any line may have.
 const MOST_VIA: usize = 1024;
+const MOST_ITEMS: usize = 1024;
 
 c_structs! {
     LAYOUT
@@ -139,6 +140,8 @@ c_structs! {
         pub item: i32,
         pub stops: *const FfStop,
         pub stop_count: usize,
+        pub items: *const i32,
+        pub item_count: usize,
         pub yaw: f32,
         pub pitch: f32,
         pub reach: i32,
@@ -311,6 +314,25 @@ c_structs! {
         pub belt_count: usize,
         pub goods: *const NearGood,
         pub good_count: usize,
+        pub speeds: *const u32,
+    }
+
+    pub struct FfSettings {
+        pub size: u32,
+        pub on: u32,
+        pub speed: u32,
+        pub fastest: u32,
+        pub watts: u32,
+        pub most_items: u32,
+        pub exits: *const FfExit,
+        pub exit_count: usize,
+    }
+
+    pub struct FfExit {
+        pub port: u32,
+        pub lets: u32,
+        pub items: *const i32,
+        pub item_count: usize,
     }
 }
 
@@ -348,6 +370,7 @@ pub struct FfClient {
     slots: Vec<FfStack>,
     near: Near,
     near_face: FfNear,
+    settings: Option<Box<Settings>>,
     team: Team,
     look: Look,
     hands: Hands,
@@ -637,7 +660,7 @@ pub(crate) fn code(why: &Refusal) -> i32 {
 
 unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand> {
     // SAFETY: the caller passes a wish whose first field says how large it is, or null.
-    let w = unsafe { read_sized(wish, offset_of!(FfWish, yaw)) }?;
+    let w = unsafe { read_sized(wish, offset_of!(FfWish, items)) }?;
     let entity = EntityId(w.entity);
     let id = u16::try_from(w.id);
     let item = |id: i32| u16::try_from(id).ok().map(ItemId);
@@ -687,6 +710,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        19 => PlayerCommand::UseHomingStone {},
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         32 => {
@@ -712,6 +736,24 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
+        17 => PlayerCommand::ResetPin { entity },
+        18 => {
+            let filter = match w.id {
+                1 => Filter::Nothing {},
+                2 => Filter::Anything {},
+                3 if !w.items.is_null() && w.item_count <= MOST_ITEMS => {
+                    // SAFETY: the caller has `item_count` numbers at `items`.
+                    let items = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+                    Filter::Items { items: items.iter().map(|i| item(*i)).collect::<Option<_>>()? }
+                }
+                4 => Filter::Unnamed {},
+                5 => Filter::Overflow {},
+                _ => return None,
+            };
+            let PortRef { entity, port } = port(&w.from)?;
+            PlayerCommand::SetFilter { entity, port, filter }
+        }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
         37 => PlayerCommand::Sheathe {},
@@ -733,6 +775,20 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
     })
 }
 
+/// The tables behind the pointers of `face`.
+struct Settings {
+    face: FfSettings,
+    _exits: Vec<FfExit>,
+    _items: Vec<Vec<i32>>,
+}
+
+fn named(filter: &Filter) -> Vec<i32> {
+    match filter {
+        Filter::Items { items } => items.iter().map(|i| i.0.into()).collect(),
+        _ => vec![],
+    }
+}
+
 fn near_face(near: &Near) -> FfNear {
     FfNear {
         size: size_of::<FfNear>() as u32,
@@ -748,6 +804,7 @@ fn near_face(near: &Near) -> FfNear {
         belt_count: near.belts.len(),
         goods: near.goods.as_ptr(),
         good_count: near.goods.len(),
+        speeds: near.speeds.as_ptr(),
     }
 }
 
@@ -800,6 +857,7 @@ impl FfClient {
             slots: vec![],
             near: Near::default(),
             near_face: near_face(&Near::default()),
+            settings: None,
             team: Team::default(),
             look: Look::default(),
             hands: Hands::default(),
@@ -1196,6 +1254,39 @@ pub unsafe extern "C" fn ff_machine(
                 *count = n;
             }
             0
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
+    unsafe {
+        with(client, null(), |c| {
+            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
+            let exits = view.filters.iter().zip(&items);
+            let exits: Vec<FfExit> = exits
+                .map(|((port, filter), items)| FfExit {
+                    port: (*port).into(),
+                    // The numbers are those of the encoding.
+                    lets: filter.to_bytes()[0].into(),
+                    items: items.as_ptr(),
+                    item_count: items.len(),
+                })
+                .collect();
+            let face = FfSettings {
+                size: size_of::<FfSettings>() as u32,
+                on: view.on.into(),
+                speed: view.speed.into(),
+                fastest: view.fastest.unwrap_or(0).into(),
+                watts: view.watts,
+                most_items: view.most_items,
+                exits: exits.as_ptr(),
+                exit_count: exits.len(),
+            };
+            &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
         })
     }
 }

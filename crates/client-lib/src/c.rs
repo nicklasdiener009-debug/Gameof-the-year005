@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
+use std::sync::Arc;
 
 const BAD_CALL: i32 = -1;
 const NO_SUCH_THING: i32 = 1;
@@ -339,6 +340,15 @@ impl GameDoor {
 impl Door for GameDoor {
     fn ask(&self, question: &Value) -> Value {
         self.open(|door| door.ask(question))
+    }
+
+    fn land(&self) -> Option<Arc<ff_menus::relief::Shape>> {
+        let mut land = None;
+        self.open(|door| {
+            land = door.land();
+            Value::Null
+        });
+        land
     }
 
     fn send(&mut self, wish: &Value) -> Value {

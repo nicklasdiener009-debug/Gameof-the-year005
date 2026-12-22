@@ -478,3 +478,22 @@ fn drawing_again_gains_nothing() {
     };
     assert_eq!((delay(0), delay(120)), (12, 12));
 }
+
+/// Whoever drops out while running with a raised sword stands still when they are back, however soon that is.
+#[test]
+fn nobody_comes_back_running() {
+    let mut d = Duel::new(true);
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    let from = pos(&d.w, d.a);
+    for _ in 0..30 {
+        d.act(d.a, wish(&d.w, 0, LEFT, POWER, -127)).unwrap();
+        d.run(1);
+    }
+    assert!(from.z - pos(&d.w, d.a).z > 200);
+    d.w.apply(&Command::Server { command: ServerCommand::Leave { player: d.a } }).unwrap();
+    d.w.apply(&join("Ada", 0)).unwrap();
+    d.run(20);
+    let stopped = pos(&d.w, d.a);
+    d.run(60);
+    assert_eq!(pos(&d.w, d.a), stopped);
+}

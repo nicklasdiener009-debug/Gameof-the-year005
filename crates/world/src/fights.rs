@@ -384,6 +384,13 @@ impl World {
         Ok(())
     }
 
+    /// Whoever leaves wants nothing more, also when they are back.
+    pub(crate) fn let_go(&mut self, id: PlayerId) {
+        if let Some(wish) = self.fights.wishes.get_mut(&id) {
+            *wish = Wish { turn: wish.turn, pitch: 50_000, ..Wish::default() };
+        }
+    }
+
     pub(crate) fn sheathe(&mut self, who: Who) -> Result<(), Refusal> {
         let (g, i) = self.fights.place(who.id).ok_or(Refusal::NotPossibleHere {})?;
         let fight = &mut self.fights.groups[g].fight;
@@ -462,11 +469,8 @@ impl World {
             .who
             .iter()
             .map(|id| {
-                let here = self.players.get(*id).is_some_and(|p| p.here);
-                let last = wishes.get(id).copied().unwrap_or_default();
-                // somebody who is gone holds the sword and does nothing
-                let wish = if here { last } else { Wish { turn: last.turn, pitch: 50_000, ..Wish::default() } };
-                wish.input(began)
+                // somebody who is gone holds the sword and does nothing, see `let_go`
+                wishes.get(id).copied().unwrap_or_default().input(began)
             })
             .collect();
         let who = &g.who;

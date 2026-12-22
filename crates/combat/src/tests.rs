@@ -2238,3 +2238,15 @@ fn a_field_can_move() {
     let by = a.shift(&b);
     assert_eq!((x.x + by.x, x.floor + by.y, x.z + by.z), (y.x, y.floor, y.z));
 }
+
+/// However far somebody without a sword is moved in one step, their fight can be saved and read again.
+#[test]
+fn whoever_is_put_somewhere_can_be_saved() {
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    for far in (0..1000).step_by(7).chain([5000, 200_000]) {
+        let mut f = Fighter { bare: true, ..Fighter::default() };
+        field.follow(&mut f, Pos::new(-far, 0, far), 0);
+        assert_eq!(Fighter::from_bytes(&f.to_bytes()), Ok(f), "{far} mm");
+        assert_eq!(f.vx != 0, (1..=300).contains(&far));
+    }
+}

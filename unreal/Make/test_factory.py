@@ -269,6 +269,14 @@ class StandIns(unittest.TestCase):
         # The game gives liquids their colour, see make_liquid in factory.py.
         self.assertLessEqual(used - {"liquid"}, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
 
+    def test_a_lift_has_a_foot_and_a_head_where_goods_ride(self):
+        for end, port in (("foot", "port_belt_in_1 0 1 -1.0"), ("head", "port_belt_out_1 0 1 1.0")):
+            levels, marks = self.pieces[f"lift_1_{end}"]
+            self.assertEqual((len(levels), marks[0]), (4, port))
+            self.assertEqual(bake.what_is(f"lift_1_{end}"), "belt")
+            self.assertGreater(len(marks), 3)
+        self.assertEqual(self.same["lift_2"], "lift_1")
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]

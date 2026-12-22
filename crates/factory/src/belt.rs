@@ -80,14 +80,23 @@ impl Belt {
 
     /// Items with the ticks they have travelled, from the end to the start.
     pub fn items(&self, now: u64) -> impl Iterator<Item = (ItemId, u32)> + '_ {
-        self.riders.iter().enumerate().map(move |(i, r)| {
-            let (i, gap, travel) = (i as u64, u64::from(self.gap), u64::from(self.travel));
-            let mut p = (now - r.on()).min(travel - i * gap);
-            if self.left != 0 {
-                p = p.min((travel + now - self.left).saturating_sub((i + 1) * gap));
-            }
-            (r.item(), p as u32)
-        })
+        self.riders.iter().enumerate().map(move |(i, r)| (r.item(), self.travelled(i as u64, *r, now)))
+    }
+
+    fn travelled(&self, i: u64, rider: Rider, now: u64) -> u32 {
+        let (gap, travel) = (u64::from(self.gap), u64::from(self.travel));
+        let mut p = (now - rider.on()).min(travel - i * gap);
+        if self.left != 0 {
+            p = p.min((travel + now - self.left).saturating_sub((i + 1) * gap));
+        }
+        p as u32
+    }
+
+    /// Will there be room at the start in so many ticks, if the last item can go on? Unlike
+    /// `free`, this is the same before and after an item is taken off in this tick.
+    pub fn free_within(&self, ticks: u32, now: u64) -> bool {
+        let last = self.riders.len().saturating_sub(1) as u64;
+        self.riders.back().is_none_or(|r| self.travelled(last, *r, now) + ticks >= self.gap)
     }
 
     /// Puts an item behind all others at a place it has already travelled to. The places

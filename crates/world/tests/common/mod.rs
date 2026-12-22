@@ -37,6 +37,8 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     let free: Vec<Recipe> = free.collect();
     c.recipes.extend(free);
     c.machines.iter_mut().step_by(2).for_each(|m| m.power_w = 0);
+    // So that shaft networks are soon overloaded.
+    c.machines.iter_mut().for_each(|m| m.generates_w /= 10);
     let all = first..c.recipes.len() as u16;
     for u in &mut c.unlocks {
         if u.how == How::Start {
