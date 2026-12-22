@@ -1,0 +1,1160 @@
+//! The C interface. `include/ff_client.h` says what each part means; the structs here must
+//! have the same fields in the same order (`tests/c_face.rs` compares them).
+//!
+//! The only place with unsafe code. Callers promise what the header says about pointers.
+#![allow(unsafe_code)]
+
+use crate::catalogue::{Catalogue, FfCatalogue};
+use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
+use crate::land::{FfLand, FfTile, Land, Tile};
+use crate::layout::c_structs;
+use crate::texts::{text, Lists};
+use crate::{
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearStore, Note, Offer, Shape, Sight, State,
+};
+use ff_api::{
+    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, Stack, TeamId,
+};
+use ff_base::{Pos, Wire};
+use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_terrain::Map;
+use std::ffi::{c_char, CStr, CString};
+use std::mem::{offset_of, MaybeUninit};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ptr::{null, null_mut};
+use std::sync::Arc;
+
+const VERSION: u32 = 1;
+const BAD_CALL: i32 = -1;
+/// `FF_TURNS_BACK` and `FF_REMOVER`.
+pub(crate) const TURNS_BACK: i32 = 100;
+const REMOVER: u32 = 100;
+/// More points than any line may have.
+const MOST_VIA: usize = 1024;
+
+c_structs! {
+    LAYOUT
+
+    pub struct FfOpen {
+        pub size: u32,
+        pub team: u32,
+        pub address: *const c_char,
+        pub name: *const c_char,
+        pub token: *const c_char,
+        pub map: *const u8,
+        pub map_size: usize,
+    }
+
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPos {
+        pub x: i32,
+        pub y: i32,
+        pub z: i32,
+    }
+
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPoint {
+        pub x: f64,
+        pub y: f64,
+        pub z: f64,
+    }
+
+    #[derive(Clone, Copy, Default)]
+    pub struct FfPort {
+        pub entity: u32,
+        pub port: u32,
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct FfStack {
+        pub item: i32,
+        pub amount: u32,
+    }
+
+    pub struct FfWish {
+        pub size: u32,
+        pub what: u32,
+        pub right: i32,
+        pub forward: i32,
+        pub turn: u32,
+        pub jump: u32,
+        pub sprint: u32,
+        pub on: u32,
+        pub entity: u32,
+        pub list: u32,
+        pub id: i32,
+        pub amount: u32,
+        pub pos: FfPos,
+        pub from: FfPort,
+        pub to: FfPort,
+        pub via: *const FfPos,
+        pub via_count: usize,
+        pub item: i32,
+    }
+
+    #[derive(Default)]
+    pub struct FfMe {
+        pub player: i64,
+        pub feet: FfPoint,
+        pub speed: FfPoint,
+        pub pos: FfPos,
+        pub turn: u32,
+        pub on_ground: u32,
+    }
+
+    pub struct FfBody {
+        pub player: u32,
+        pub turn: u32,
+        pub moving: u32,
+        pub reserved: u32,
+        pub feet: FfPoint,
+    }
+
+    pub struct FfBuilt {
+        pub entity: u32,
+        pub team: u32,
+        pub list: u32,
+        pub id: i32,
+        pub turn: u32,
+        pub pos: FfPos,
+        pub from: FfPort,
+        pub to: FfPort,
+        pub points: *const FfPos,
+        pub point_count: usize,
+    }
+
+    pub struct FfNote {
+        pub what: u32,
+        pub number: u32,
+        pub why: i32,
+        pub player: u32,
+        pub entity: u32,
+        pub item: i32,
+        pub amount: u32,
+        pub reserved: u32,
+        pub text: *const c_char,
+    }
+
+    pub struct FfFrame {
+        pub size: u32,
+        pub state: i32,
+        pub ended: *const c_char,
+        pub me: FfMe,
+        pub bodies: *const FfBody,
+        pub body_count: usize,
+        pub built: *const FfBuilt,
+        pub built_count: usize,
+        pub gone: *const u32,
+        pub gone_count: usize,
+        pub notes: *const FfNote,
+        pub note_count: usize,
+        pub slots: *const FfStack,
+        pub slot_count: usize,
+        pub tick: u64,
+        pub tick_part: f32,
+        pub reserved: u32,
+        pub team: *const FfTeam,
+    }
+
+    pub struct FfDelivery {
+        pub item: i32,
+        pub all: u32,
+        pub missing: u32,
+    }
+
+    pub struct FfBegun {
+        pub unlock: i32,
+        pub reserved: u32,
+        pub missing: *const FfStack,
+        pub missing_count: usize,
+    }
+
+    pub struct FfOffer {
+        pub item: i32,
+        pub left: u32,
+        pub price: u64,
+    }
+
+    pub struct FfTeam {
+        pub size: u32,
+        pub team: u32,
+        pub stage: i32,
+        pub finished: u32,
+        pub coins: u64,
+        pub delivery: *const FfDelivery,
+        pub delivery_count: usize,
+        pub begun: *const FfBegun,
+        pub begun_count: usize,
+        pub offers: *const FfOffer,
+        pub offer_count: usize,
+    }
+
+    pub struct FfLook {
+        pub size: u32,
+        pub hit: u32,
+        pub entity: u32,
+        pub ore: i32,
+        pub point: FfPoint,
+        pub distance: f64,
+        pub ghost: u32,
+        pub list: u32,
+        pub id: i32,
+        pub turn: u32,
+        pub pos: FfPos,
+        pub extent: FfPos,
+        pub points: *const FfPos,
+        pub point_count: usize,
+        pub from: FfPort,
+        pub to: FfPort,
+        pub ready: u32,
+        pub why: i32,
+        pub cost: *const FfStack,
+        pub cost_count: usize,
+        pub marked: *const u32,
+        pub marked_count: usize,
+    }
+
+    pub struct FfMachine {
+        pub recipe: i32,
+        pub on: u32,
+        pub progress: i32,
+        pub power: u32,
+        pub state: u32,
+    }
+
+    pub struct FfOnBelt {
+        pub item: i32,
+        pub along: f32,
+    }
+
+    pub struct FfNear {
+        pub size: u32,
+        pub waiting: u32,
+        pub tick: u64,
+        pub tick_part: f32,
+        pub reserved: u32,
+        pub machines: *const NearMachine,
+        pub machine_count: usize,
+        pub stores: *const NearStore,
+        pub store_count: usize,
+        pub belts: *const NearBelt,
+        pub belt_count: usize,
+        pub goods: *const NearGood,
+        pub good_count: usize,
+    }
+}
+
+impl FfFrame {
+    /// The lists may have been half made when something went wrong: nobody reads them.
+    fn empty(&mut self) {
+        (self.bodies, self.body_count) = (null(), 0);
+        (self.built, self.built_count) = (null(), 0);
+        (self.gone, self.gone_count) = (null(), 0);
+        (self.notes, self.note_count) = (null(), 0);
+        (self.slots, self.slot_count) = (null(), 0);
+    }
+}
+
+/// The handle. Everything a frame points to lives here until the next update.
+pub struct FfClient {
+    client: Client,
+    frame: FfFrame,
+    ended: CString,
+    bodies: Vec<FfBody>,
+    built: Vec<FfBuilt>,
+    /// The ways of all new lines. Moving one of these lists doesn't move its points.
+    ways: Vec<Vec<FfPos>>,
+    gone: Vec<u32>,
+    notes: Vec<FfNote>,
+    texts: Vec<CString>,
+    slots: Vec<FfStack>,
+    near: Near,
+    near_face: FfNear,
+    team: Team,
+    look: Look,
+    hands: Hands,
+    eyes: Option<Box<FfEyes>>,
+    /// Made when somebody asks for them.
+    catalogue: Option<Catalogue>,
+    land: Option<Land>,
+    tile: Tile,
+    /// Something went wrong inside. The handle can only be closed.
+    broken: bool,
+}
+
+/// Holds what the frame says about the team.
+struct Team {
+    learned: Option<u64>,
+    delivery: Vec<FfDelivery>,
+    missing: Lists<FfStack>,
+    begun: Vec<FfBegun>,
+    offers: Vec<FfOffer>,
+    face: Box<FfTeam>,
+}
+
+/// Holds what an `FfLook` points to.
+struct Look {
+    points: Vec<FfPos>,
+    cost: Vec<FfStack>,
+    marked: Vec<u32>,
+    face: FfLook,
+}
+
+impl Default for Team {
+    fn default() -> Self {
+        let face = FfTeam {
+            size: size_of::<FfTeam>() as u32,
+            team: 0,
+            stage: 0,
+            finished: 0,
+            coins: 0,
+            delivery: null(),
+            delivery_count: 0,
+            begun: null(),
+            begun_count: 0,
+            offers: null(),
+            offer_count: 0,
+        };
+        let (missing, begun) = (Lists::default(), vec![]);
+        Self { learned: None, delivery: vec![], missing, begun, offers: vec![], face: Box::new(face) }
+    }
+}
+
+impl Team {
+    fn fill(&mut self, client: &Client) {
+        let learned = Some(client.view.learned);
+        if self.learned == learned {
+            return;
+        }
+        self.learned = learned;
+        let news = client.progress();
+        let delivery = |d: &Delivery| FfDelivery { item: d.item.0.into(), all: d.all, missing: d.missing };
+        self.delivery = news.delivery.iter().map(delivery).collect();
+        self.missing = Lists::default();
+        self.begun.clear();
+        for (unlock, missing) in &news.begun {
+            let (missing, missing_count) = self.missing.keep(missing.iter().map(amount));
+            self.begun.push(FfBegun { unlock: unlock.0.into(), reserved: 0, missing, missing_count });
+        }
+        let offer = |o: &Offer| FfOffer { item: o.item.0.into(), left: o.left, price: o.price };
+        self.offers = news.offers.iter().map(offer).collect();
+        *self.face = FfTeam {
+            team: client.view.team.0.into(),
+            stage: news.stage.0.into(),
+            finished: news.finished.into(),
+            coins: news.coins,
+            delivery: self.delivery.as_ptr(),
+            delivery_count: self.delivery.len(),
+            begun: self.begun.as_ptr(),
+            begun_count: self.begun.len(),
+            offers: self.offers.as_ptr(),
+            offer_count: self.offers.len(),
+            ..*self.face
+        };
+    }
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        let face = FfLook {
+            size: size_of::<FfLook>() as u32,
+            hit: 0,
+            entity: 0,
+            ore: -1,
+            point: FfPoint::default(),
+            distance: 0.0,
+            ghost: 0,
+            list: 0,
+            id: -1,
+            turn: 0,
+            pos: FfPos::default(),
+            extent: FfPos::default(),
+            points: null(),
+            point_count: 0,
+            from: FfPort::default(),
+            to: FfPort::default(),
+            ready: 0,
+            why: 0,
+            cost: null(),
+            cost_count: 0,
+            marked: null(),
+            marked_count: 0,
+        };
+        Self { points: vec![], cost: vec![], marked: vec![], face }
+    }
+}
+
+impl Look {
+    fn new(sight: &Sight) -> Self {
+        let mut new = Self::default();
+        let f = &mut new.face;
+        if let Some(hit) = &sight.hit {
+            (f.hit, f.point, f.distance) = (1, metres(hit.point), hit.distance / 1000.0);
+            f.entity = hit.entity.map_or(0, |e| e.0);
+        }
+        f.ore = sight.ore.map_or(-1, |o| o.0.into());
+        let Some(plan) = &sight.ghost else { return new };
+        match &plan.ghost {
+            Ghost::Block { kind, places, turn, size } => {
+                (f.list, f.id) = numbers(kind);
+                (f.ghost, f.turn, f.extent) = (1, (*turn).into(), size.into());
+                f.pos = places.first().map_or(FfPos::default(), FfPos::from);
+                new.points = places.iter().map(FfPos::from).collect();
+            }
+            Ghost::Line { kind, points, from, to } => {
+                (f.ghost, f.list, f.id) = (2, 4, kind.0.into());
+                let end = |s: &Option<ff_hands::Socket>| s.map_or(FfPort::default(), |s| port(&s.port));
+                (f.from, f.to) = (end(from), end(to));
+                new.points = points.iter().map(FfPos::from).collect();
+            }
+            Ghost::Mark { entities } => {
+                f.ghost = 3;
+                new.marked = entities.iter().map(|e| e.0).collect();
+            }
+        }
+        f.ready = plan.ready.into();
+        f.why = match &plan.allowed {
+            _ if plan.turns_back => TURNS_BACK,
+            Ok(()) => 0,
+            Err(why) => code(why),
+        };
+        new.cost = plan.cost.iter().map(amount).collect();
+        (f.points, f.point_count) = (new.points.as_ptr(), new.points.len());
+        (f.cost, f.cost_count) = (new.cost.as_ptr(), new.cost.len());
+        (f.marked, f.marked_count) = (new.marked.as_ptr(), new.marked.len());
+        new
+    }
+}
+
+/// Does the work for a handle. No panic ever gets across the border: the handle is then
+/// marked as broken and answers `bad` from there on.
+unsafe fn with<T: Copy>(client: *mut FfClient, bad: T, work: impl FnOnce(&mut FfClient) -> T) -> T {
+    // SAFETY: the caller passes a handle from `ff_open` that isn't closed or in use, or null.
+    let Some(c) = (unsafe { client.as_mut() }) else { return bad };
+    if c.broken {
+        return bad;
+    }
+    catch_unwind(AssertUnwindSafe(|| work(c))).unwrap_or_else(|_| {
+        c.broken = true;
+        c.frame.state = 2;
+        c.ended = text("a mistake inside the client core");
+        c.frame.ended = c.ended.as_ptr();
+        c.frame.empty();
+        *c.team.face = *Team::default().face;
+        bad
+    })
+}
+
+/// Copies as much as fits, and always ends with a zero.
+unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
+    if to.is_null() || size == 0 {
+        return;
+    }
+    let mut end = s.len().min(size - 1);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    // SAFETY: the caller has `size` bytes at `to`; `end` is less.
+    unsafe {
+        std::ptr::copy_nonoverlapping(s.as_ptr().cast(), to, end);
+        *to.add(end) = 0;
+    }
+}
+
+/// Reads a struct that begins with its size. A shorter one comes from an engine built with
+/// an older header: what it doesn't have is 0. `least` is its size in the first version.
+unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+    // SAFETY: the caller passes a struct whose first field says how large it is, or null.
+    let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
+    if !(least..=size_of::<T>()).contains(&size) {
+        return None;
+    }
+    let mut out = MaybeUninit::<T>::zeroed();
+    // SAFETY: `size` bytes are there on both sides. The structs hold only numbers and
+    // pointers, for which 0 is valid.
+    unsafe {
+        std::ptr::copy_nonoverlapping(from.cast::<u8>(), out.as_mut_ptr().cast(), size);
+        Some(out.assume_init())
+    }
+}
+
+unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+    // SAFETY: the caller passes a text that ends with a zero, or null.
+    (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
+}
+
+/// Copies up to `room` entries.
+unsafe fn write_list<T>(list: impl Iterator<Item = T>, to: *mut T, room: usize) -> usize {
+    let mut n = 0;
+    for entry in list {
+        if n < room && !to.is_null() {
+            // SAFETY: the caller has room for `room` entries at `to`.
+            unsafe { to.add(n).write(entry) };
+        }
+        n += 1;
+    }
+    n
+}
+
+fn stack(s: &Stack) -> FfStack {
+    FfStack { item: s.item.0.into(), amount: s.amount }
+}
+
+fn amount((item, amount): &(ItemId, u32)) -> FfStack {
+    FfStack { item: item.0.into(), amount: *amount }
+}
+
+fn port(p: &PortRef) -> FfPort {
+    FfPort { entity: p.entity.0, port: p.port.into() }
+}
+
+/// `FF_MACHINE` and so on, and the number in that list.
+pub(crate) fn numbers(kind: &BuildKind) -> (u32, i32) {
+    match kind {
+        BuildKind::Machine { id } => (3, id.0.into()),
+        BuildKind::Junction { id } => (4, id.0.into()),
+        BuildKind::Structure { id } => (5, id.0.into()),
+    }
+}
+
+impl From<&Pos> for FfPos {
+    fn from(p: &Pos) -> Self {
+        Self { x: p.x, y: p.y, z: p.z }
+    }
+}
+
+fn metres(mm: [f64; 3]) -> FfPoint {
+    FfPoint { x: mm[0] / 1000.0, y: mm[1] / 1000.0, z: mm[2] / 1000.0 }
+}
+
+/// The numbers of the refusals are those of the encoding.
+pub(crate) fn code(why: &Refusal) -> i32 {
+    why.to_bytes().first().map_or(BAD_CALL, |b| i32::from(*b))
+}
+
+unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
+    // SAFETY: the caller passes a wish whose first field says how large it is, or null.
+    let w = unsafe { read_sized(wish, size_of::<FfWish>()) }?;
+    let entity = EntityId(w.entity);
+    let id = u16::try_from(w.id);
+    let item = |id: i32| u16::try_from(id).ok().map(ItemId);
+    let at = |p: &FfPos| Pos::new(p.x, p.y, p.z);
+    let port = |p: &FfPort| Some(PortRef { entity: EntityId(p.entity), port: p.port.try_into().ok()? });
+    let axis = |v: i32| Axis::new(v.clamp(-127, 127) as i8);
+    Some(match w.what {
+        1 => PlayerCommand::Move {
+            right: axis(w.right),
+            forward: axis(w.forward),
+            turn: w.turn as u16,
+            jump: w.jump != 0,
+            sprint: w.sprint != 0,
+        },
+        2 => {
+            let id = id.ok()?;
+            let kind = match w.list {
+                3 => BuildKind::Machine { id: MachineId(id) },
+                4 => BuildKind::Junction { id: TransportId(id) },
+                5 => BuildKind::Structure { id: StructureId(id) },
+                _ => return None,
+            };
+            PlayerCommand::Place { kind, pos: at(&w.pos), turn: QuarterTurn::new((w.turn % 4) as u8) }
+        }
+        3 => {
+            if w.via_count > MOST_VIA || (w.via.is_null() && w.via_count > 0) {
+                return None;
+            }
+            let via = match w.via_count {
+                0 => vec![],
+                // SAFETY: the caller has `via_count` points at `via`.
+                n => unsafe { std::slice::from_raw_parts(w.via, n) }.iter().map(at).collect(),
+            };
+            PlayerCommand::PlaceLine { kind: TransportId(id.ok()?), from: port(&w.from)?, to: port(&w.to)?, via }
+        }
+        4 => PlayerCommand::Remove { entity },
+        5 if w.id < 0 => PlayerCommand::SetRecipe { entity, recipe: None },
+        5 => PlayerCommand::SetRecipe { entity, recipe: Some(RecipeId(id.ok()?)) },
+        6 => PlayerCommand::SetSwitch { entity, on: w.on != 0 },
+        7 => PlayerCommand::Take { entity, item: item(w.id)?, amount: w.amount },
+        8 => PlayerCommand::Put { entity, item: item(w.id)?, amount: w.amount },
+        9 => PlayerCommand::Mine { deposit: DepositId(id.ok()?) },
+        10 => PlayerCommand::CraftByHand { recipe: RecipeId(id.ok()?), times: w.amount.try_into().ok()? },
+        11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
+        12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
+        13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
+        15 => PlayerCommand::StopCrafting {},
+        _ => return None,
+    })
+}
+
+fn near_face(near: &Near) -> FfNear {
+    FfNear {
+        size: size_of::<FfNear>() as u32,
+        waiting: near.waiting,
+        tick: near.tick,
+        tick_part: near.part,
+        reserved: 0,
+        machines: near.machines.as_ptr(),
+        machine_count: near.machines.len(),
+        stores: near.stores.as_ptr(),
+        store_count: near.stores.len(),
+        belts: near.belts.as_ptr(),
+        belt_count: near.belts.len(),
+        goods: near.goods.as_ptr(),
+        good_count: near.goods.len(),
+    }
+}
+
+impl FfClient {
+    pub(crate) fn new(client: Client) -> Self {
+        let frame = FfFrame {
+            size: size_of::<FfFrame>() as u32,
+            state: 0,
+            ended: null(),
+            me: FfMe { player: -1, ..FfMe::default() },
+            bodies: null(),
+            body_count: 0,
+            built: null(),
+            built_count: 0,
+            gone: null(),
+            gone_count: 0,
+            notes: null(),
+            note_count: 0,
+            slots: null(),
+            slot_count: 0,
+            tick: 0,
+            tick_part: 0.0,
+            reserved: 0,
+            team: null(),
+        };
+        let mut new = Self {
+            client,
+            frame,
+            ended: CString::default(),
+            bodies: vec![],
+            built: vec![],
+            ways: vec![],
+            gone: vec![],
+            notes: vec![],
+            texts: vec![],
+            slots: vec![],
+            near: Near::default(),
+            near_face: near_face(&Near::default()),
+            team: Team::default(),
+            look: Look::default(),
+            hands: Hands::default(),
+            eyes: None,
+            catalogue: None,
+            land: None,
+            tile: Tile::default(),
+            broken: false,
+        };
+        new.fill();
+        new
+    }
+
+    /// Makes the frame anew.
+    fn fill(&mut self) {
+        self.built.clear();
+        self.ways.clear();
+        self.gone.clear();
+        self.notes.clear();
+        self.texts.clear();
+        for note in self.client.notes() {
+            self.note(note);
+        }
+        let other = |o: &crate::Other| FfBody {
+            player: o.player.0,
+            turn: o.turn.into(),
+            moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
+            reserved: 0,
+            feet: metres(o.feet),
+        };
+        self.bodies = self.client.others().iter().map(other).collect();
+        let empty = FfStack { item: -1, amount: 0 };
+        self.slots = self.client.slots().iter().map(|s| s.as_ref().map_or(empty, stack)).collect();
+
+        self.team.fill(&self.client);
+        if let Some(catalogue) = &mut self.catalogue {
+            catalogue.refresh(&self.client.view);
+        }
+
+        let me = self.client.me();
+        let f = &mut self.frame;
+        f.me = FfMe {
+            player: me.player.map_or(-1, |p| p.0.into()),
+            feet: metres(me.feet),
+            speed: metres([me.speed.x.into(), me.speed.y.into(), me.speed.z.into()]),
+            pos: (&me.pos).into(),
+            turn: me.turn.into(),
+            on_ground: me.on_ground.into(),
+        };
+        (f.state, f.ended) = match self.client.state() {
+            State::Connecting => (0, null()),
+            State::Playing => (1, null()),
+            State::Ended(why) => {
+                self.ended = text(why);
+                (2, self.ended.as_ptr())
+            }
+        };
+        (f.tick, f.tick_part) = self.client.moment();
+        f.team = &*self.team.face;
+        (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
+        (f.built, f.built_count) = (self.built.as_ptr(), self.built.len());
+        (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
+        (f.notes, f.note_count) = (self.notes.as_ptr(), self.notes.len());
+        (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
+    }
+
+    fn note(&mut self, note: Note) {
+        let mut new =
+            FfNote { what: 0, number: 0, why: 0, player: 0, entity: 0, item: -1, amount: 0, reserved: 0, text: null() };
+        match note {
+            Note::Built { entity, team, shape } => return self.new_thing(entity, team, &shape),
+            Note::Gone { entity } => {
+                // Came and went within one update: nobody has to hear of it.
+                let before = self.built.len();
+                self.built.retain(|b| b.entity != entity.0);
+                if self.built.len() == before {
+                    self.gone.push(entity.0);
+                }
+                return;
+            }
+            Note::Done { number } => (new.what, new.number) = (1, number),
+            Note::Refused { number, why } => (new.what, new.number, new.why) = (2, number, code(&why)),
+            Note::Event(event) => match event {
+                Event::Joined { player, name, .. } => {
+                    self.texts.push(text(&name));
+                    let name = self.texts.last().map_or(null(), |t| t.as_ptr());
+                    (new.what, new.player, new.text) = (3, player.0, name);
+                }
+                Event::Left { player } => (new.what, new.player) = (4, player.0),
+                Event::Placed { entity, by, .. } => (new.what, new.entity, new.player) = (5, entity.0, by.0),
+                Event::Removed { entity, by, .. } => (new.what, new.entity, new.player) = (6, entity.0, by.0),
+                Event::GotItems { item, amount } => (new.what, new.item, new.amount) = (7, item.0.into(), amount),
+                Event::Crafted { item, amount } => (new.what, new.item, new.amount) = (8, item.0.into(), amount),
+                Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
+                Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
+                Event::Finished {} => new.what = 11,
+                // No world sends these yet. They get notes of their own together with the raids.
+                Event::SignedUp { .. }
+                | Event::SignUpClosed { .. }
+                | Event::NoRaid { .. }
+                | Event::RaidStarted { .. }
+                | Event::RaidEnded { .. }
+                | Event::WallAttacked { .. }
+                | Event::WallBroken { .. }
+                | Event::PartStolen { .. }
+                | Event::PartDropped { .. }
+                | Event::PartBack { .. }
+                | Event::PartLost { .. } => return,
+            },
+        }
+        self.notes.push(new);
+    }
+
+    fn new_thing(&mut self, entity: EntityId, team: TeamId, shape: &Shape) {
+        let mut new = FfBuilt {
+            entity: entity.0,
+            team: team.0.into(),
+            list: 4,
+            id: 0,
+            turn: 0,
+            pos: FfPos::default(),
+            from: FfPort::default(),
+            to: FfPort::default(),
+            points: null(),
+            point_count: 0,
+        };
+        match shape {
+            Shape::Block { kind, pos: at, turn } => {
+                (new.list, new.id) = numbers(kind);
+                (new.pos, new.turn) = (at.into(), (*turn).into());
+            }
+            Shape::Line { kind, from, to, points } => {
+                (new.id, new.from, new.to) = (kind.0.into(), port(from), port(to));
+                let way: Vec<FfPos> = points.iter().map(FfPos::from).collect();
+                (new.points, new.point_count) = (way.as_ptr(), way.len());
+                self.ways.push(way);
+            }
+        }
+        self.built.push(new);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn ff_version() -> u32 {
+    VERSION
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_char, why_size: usize) -> *mut FfClient {
+    let start = || -> Result<Client, String> {
+        // SAFETY: the caller passes a struct whose first field says how large it is, or null.
+        let how = unsafe { read_sized(how, offset_of!(FfOpen, map)) }.filter(|_| version == VERSION);
+        let how = how.ok_or("the header and the library do not belong together")?;
+        let content = Arc::new(crate::content()?);
+        let land = Arc::new(if how.map.is_null() {
+            Map::test_map(&content)
+        } else {
+            // SAFETY: the caller has `map_size` bytes at `map`.
+            let bytes = unsafe { std::slice::from_raw_parts(how.map, how.map_size) };
+            Map::from_pack(&content, bytes).map_err(|e| format!("the map can't be read: {e}"))?
+        });
+        if how.address.is_null() {
+            return Ok(Client::offline_on(content, land));
+        }
+        // SAFETY: the caller passes texts that end with a zero.
+        let texts = unsafe { (read_text(how.address), read_text(how.name), read_text(how.token)) };
+        let (Some(address), Some(name), Some(token)) = texts else {
+            return Err("address, name or token is missing".into());
+        };
+        let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
+        Client::connect(content, land, address, name, team, token)
+    };
+    let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
+    match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {
+        Ok(client) => Box::into_raw(client),
+        Err(text) => {
+            // SAFETY: the caller has `why_size` bytes at `why`, or passes null.
+            unsafe { write_text(&text, why, why_size) };
+            null_mut()
+        }
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
+    if !client.is_null() {
+        // SAFETY: the handle comes from `ff_open` and is closed only once.
+        let client = unsafe { Box::from_raw(client) };
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(client)));
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
+    unsafe { with(client, 0, |c| command(wish).map_or(0, |command| c.client.send(command))) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_can(
+    client: *mut FfClient,
+    wish: *const FfWish,
+    cost: *mut FfStack,
+    room: usize,
+    count: *mut usize,
+) -> i32 {
+    unsafe {
+        with(client, BAD_CALL, |c| {
+            let Some(command) = command(wish) else { return code(&Refusal::Invalid {}) };
+            let (answer, parts) = match &command {
+                PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => c.client.view.ask(&command),
+                _ => (c.client.can(&command).map(|_| ()), None),
+            };
+            let (answer, parts) = (answer.map_or_else(|why| code(&why), |()| 0), parts.unwrap_or_default());
+            let n = write_list(parts.iter().map(amount), cost, room);
+            if let Some(count) = count.as_mut() {
+                *count = n;
+            }
+            answer
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
+    unsafe {
+        with(client, (), |c| {
+            c.client.update(microseconds);
+            c.fill();
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_frame(client: *mut FfClient) -> *const FfFrame {
+    // Also a broken one has a frame: it says that it is over.
+    unsafe { client.as_ref() }.map_or(null(), |c| &c.frame)
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_near(client: *mut FfClient, middle: *const FfPoint, metres: f64) -> *const FfNear {
+    unsafe {
+        with(client, null(), |c| {
+            // SAFETY: the caller passes a point or null.
+            let Some(m) = middle.as_ref() else { return null() };
+            c.near = c.client.near([m.x, m.y, m.z].map(|v| v * 1000.0), metres * 1000.0);
+            c.near_face = near_face(&c.near);
+            &c.near_face as *const FfNear
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_machine(
+    client: *mut FfClient,
+    entity: u32,
+    machine: *mut FfMachine,
+    inside: *mut FfStack,
+    room: usize,
+    count: *mut usize,
+) -> i32 {
+    unsafe {
+        with(client, BAD_CALL, |c| {
+            let Some(view) = c.client.machine(EntityId(entity)) else { return code(&Refusal::NoSuchThing {}) };
+            if !machine.is_null() {
+                machine.write(FfMachine {
+                    recipe: view.recipe.map_or(-1, |r| r.0.into()),
+                    on: view.on.into(),
+                    progress: view.progress.map_or(-1, i32::from),
+                    power: view.power_pct.into(),
+                    state: view.state as u32,
+                });
+            }
+            let n = write_list(view.inside.iter().map(stack), inside, room);
+            if let Some(count) = count.as_mut() {
+                *count = n;
+            }
+            0
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_belt(client: *mut FfClient, entity: u32, items: *mut FfOnBelt, room: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let list = c.client.belt(EntityId(entity));
+            write_list(list.iter().map(|i| FfOnBelt { item: i.item.0.into(), along: i.along }), items, room)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_land(client: *mut FfClient) -> *const FfLand {
+    unsafe {
+        with(client, null(), |c| {
+            let land = c.land.get_or_insert_with(|| Land::new(c.client.content(), c.client.land()));
+            &land.face as *const FfLand
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_tile(client: *mut FfClient, column: u32, row: u32) -> *const FfTile {
+    unsafe {
+        with(client, null(), |c| {
+            let there = c.tile.fill(c.client.land(), column, row);
+            if there {
+                &c.tile.face as *const FfTile
+            } else {
+                null()
+            }
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_catalogue(client: *mut FfClient) -> *const FfCatalogue {
+    unsafe {
+        with(client, null(), |c| {
+            let catalogue = c.catalogue.get_or_insert_with(|| Catalogue::new(c.client.content()));
+            catalogue.refresh(&c.client.view);
+            &catalogue.face as *const FfCatalogue
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hold(client: *mut FfClient, list: u32, id: i32) -> i32 {
+    unsafe {
+        with(client, 0, |c| {
+            let choice = choice(&c.client, list, id);
+            let known = choice.is_some();
+            (c.client.hold(choice.flatten()) && known).into()
+        })
+    }
+}
+
+/// `None` when there is no such thing, and `Some(None)` for empty hands.
+fn choice(client: &Client, list: u32, id: i32) -> Option<Option<Choice>> {
+    match (list, u16::try_from(id)) {
+        (0, _) => Some(None),
+        (REMOVER, _) => Some(Some(Choice::Remove)),
+        (3, Ok(id)) => Some(Some(Choice::Block(BuildKind::Machine { id: MachineId(id) }))),
+        (4, Ok(id)) => Some(Some(client.choice_of(TransportId(id)))),
+        (5, Ok(id)) => Some(Some(Choice::Block(BuildKind::Structure { id: StructureId(id) }))),
+        _ => None,
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_swap(client: *mut FfClient, list: u32, id: i32) -> i32 {
+    unsafe {
+        with(client, 0, |c| match choice(&c.client, list, id) {
+            Some(Some(choice)) => c.client.swap(choice).into(),
+            other => {
+                c.client.hold(None);
+                other.is_some().into()
+            }
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hands(
+    client: *mut FfClient,
+    eye: *const FfPoint,
+    direction: *const FfPoint,
+    fingers: *const FfFingers,
+) -> *const FfHands {
+    unsafe {
+        with(client, null(), |c| {
+            // SAFETY: the caller passes points and a struct that says how large it is, or null.
+            let (Some(eye), Some(d)) = (eye.as_ref(), direction.as_ref()) else { return null() };
+            let Some(fingers) = read_sized(fingers, size_of::<FfFingers>()) else { return null() };
+            let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
+            let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
+            c.look = Look::new(&sight);
+            c.hands.fill(c.client.grip(), &felt, &c.look.face)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_eyes(client: *mut FfClient, seconds: f64, motion: f64, turn: u32) -> *const FfEyes {
+    unsafe {
+        with(client, null(), |c| {
+            let (turn, feet) = (turn as u16, c.client.me().feet);
+            let new = eyes(c.client.eyes(seconds, motion, turn), feet, turn);
+            &**c.eyes.insert(Box::new(new)) as *const FfEyes
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_rotate(client: *mut FfClient, quarters: i32) {
+    unsafe { with(client, (), |c| c.client.rotate(quarters)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_raise(client: *mut FfClient, steps: i32) {
+    unsafe { with(client, (), |c| c.client.raise(steps)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_fine_grid(client: *mut FfClient, on: u32) {
+    unsafe { with(client, (), |c| c.client.fine_grid(on != 0)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_back(client: *mut FfClient) -> i32 {
+    unsafe { with(client, 0, |c| c.client.back().into()) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_look(
+    client: *mut FfClient,
+    eye: *const FfPoint,
+    direction: *const FfPoint,
+) -> *const FfLook {
+    unsafe {
+        with(client, null(), |c| {
+            // SAFETY: the caller passes points or null.
+            let (Some(eye), Some(d)) = (eye.as_ref(), direction.as_ref()) else { return null() };
+            let sight = c.client.look([eye.x, eye.y, eye.z].map(|v| v * 1000.0), [d.x, d.y, d.z]);
+            c.look = Look::new(&sight);
+            &c.look.face as *const FfLook
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_click(client: *mut FfClient) -> u32 {
+    unsafe { with(client, 0, |c| c.client.click()) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_height(client: *mut FfClient, x: i32, z: i32) -> i32 {
+    unsafe { with(client, 0, |c| c.client.land().height(x, z)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_find(client: *mut FfClient, list: u32, id: *const c_char) -> i32 {
+    unsafe {
+        with(client, -1, |c| {
+            let Some(id) = read_text(id) else { return -1 };
+            let names = c.client.names(list);
+            names.iter().position(|n| *n == id).map_or(-1, |i| i as i32)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_name(
+    client: *mut FfClient,
+    list: u32,
+    number: i32,
+    text: *mut c_char,
+    size: usize,
+) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let names = c.client.names(list);
+            let name = usize::try_from(number).ok().and_then(|n| names.get(n)).copied().unwrap_or("");
+            write_text(name, text, size);
+            name.len()
+        })
+    }
+}

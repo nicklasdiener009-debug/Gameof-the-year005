@@ -143,8 +143,8 @@ impl Link {
         let Some(run) = &mut self.run else { return };
         let byte = |v: f64| (v.clamp(-1.0, 1.0) * 127.0).round() as i8;
         run.core.send(PlayerCommand::Move {
-            right: byte(right),
-            forward: byte(forward),
+            right: ff_api::Axis::new(byte(right)),
+            forward: ff_api::Axis::new(byte(forward)),
             turn: turn.rem_euclid(65536) as u16,
             jump,
             sprint,

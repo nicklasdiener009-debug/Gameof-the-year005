@@ -119,6 +119,15 @@ impl Grip {
         self.choose((!same).then_some(choice));
     }
 
+    /// For those who make every move themselves instead of calling `step`.
+    pub fn tool(&self) -> &Tool {
+        &self.tool
+    }
+
+    pub fn tool_mut(&mut self) -> &mut Tool {
+        &mut self.tool
+    }
+
     pub fn choice(&self) -> Option<&Choice> {
         self.tool.choice()
     }

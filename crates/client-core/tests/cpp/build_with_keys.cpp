@@ -1,0 +1,86 @@
+// Builds and takes away with keys alone, as the engine does.
+#include "../../include/ff_client.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(what) do { if (!(what)) { std::printf("line %d: %s\n", __LINE__, #what); std::exit(1); } } while (0)
+
+FfClient *client;
+uint32_t before = 0, built = 0, gone = 0;
+FfPoint eye, down = {0, -1, 0.05};
+
+// One frame with these keys down.
+const FfHands *frame(uint32_t held, uint32_t away = 0) {
+    ff_update(client, 16667);
+    const FfFrame *f = ff_frame(client);
+    if (f->built_count) built = f->built[0].entity;
+    gone += (uint32_t)f->gone_count;
+    FfFingers fingers = {};
+    fingers.size = sizeof fingers;
+    fingers.held = held;
+    fingers.pressed = held & ~before;
+    fingers.seconds = 1.0 / 60.0;
+    fingers.away = away;
+    before = held;
+    const FfHands *hands = ff_hands(client, &eye, &down, &fingers);
+    CHECK(hands && hands->size == sizeof(FfHands) && hands->look && hands->look->size == sizeof(FfLook));
+    return hands;
+}
+
+bool felt(const FfHands *hands, uint32_t what) {
+    for (size_t i = 0; i < hands->felt_count; i++)
+        if (hands->felt[i].what == what) return true;
+    return false;
+}
+
+int main() {
+    char why[200] = "";
+    FfOpen how = {};
+    how.size = sizeof how;
+    client = ff_open(FF_CLIENT_VERSION, &how, why, sizeof why);
+    CHECK(client);
+    ff_update(client, 100000);
+    const FfPoint feet = ff_frame(client)->me.feet;
+    eye = {feet.x, feet.y + 6.0, feet.z + 6.0};
+
+    const FfEyes *eyes = ff_eyes(client, 1.0 / 60.0, 1.0, 0);
+    CHECK(eyes->size == sizeof(FfEyes) && std::fabs(eyes->place.y - feet.y - 1.66) < 0.05);
+
+    const int32_t chest = ff_find(client, FF_MACHINE, "chest");
+    CHECK(ff_swap(client, FF_MACHINE, chest) == 1 && frame(0)->id == chest);
+    CHECK(ff_swap(client, FF_MACHINE, chest) == 1 && frame(0)->list == FF_NOTHING);
+    CHECK(ff_swap(client, FF_MACHINE, 60000) == 0 && ff_hold(client, FF_MACHINE, chest) == 1);
+
+    // A click that belongs to a screen builds nothing, the next one does.
+    CHECK(frame(FF_KEY_PLACE, 1)->look->ghost == FF_NO_GHOST);
+    frame(FF_KEY_PLACE);
+    frame(0);
+    frame(0);
+    CHECK(built == 0);
+    CHECK(frame(FF_KEY_TURN)->look->turn == 1);
+    CHECK(felt(frame(FF_KEY_PLACE), FF_FELT_STRIKES));
+    for (int i = 0; i < 30; i++) frame(0);
+    CHECK(built != 0);
+
+    CHECK(felt(frame(FF_KEY_BACK), FF_FELT_HOLDS));
+    const FfHands *hands = frame(FF_KEY_USE);
+    CHECK(hands->felt_count == 1 && hands->felt[0].what == FF_FELT_USES && hands->felt[0].entity == built);
+    CHECK(frame(FF_KEY_SAME)->id == chest);
+
+    // Away with it, by holding the key.
+    float most = 0;
+    for (int i = 0; i < 40; i++) {
+        hands = frame(FF_KEY_REMOVE);
+        if (hands->removing > most) most = hands->removing;
+    }
+    CHECK(most > 0.9f && gone == 1);
+    frame(0);
+    CHECK(frame(0)->list == FF_NOTHING);
+
+    CHECK(ff_hands(client, &eye, &down, nullptr) == nullptr && ff_hands(nullptr, &eye, &down, nullptr) == nullptr);
+    CHECK(ff_eyes(nullptr, 0, 0, 0) == nullptr && ff_swap(nullptr, 0, 0) == 0);
+    ff_close(client);
+    std::printf("good\n");
+}
