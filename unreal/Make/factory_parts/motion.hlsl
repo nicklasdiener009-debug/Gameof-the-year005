@@ -39,7 +39,7 @@ float Stroke = (Moment < 0.68 ? smoothstep(0.0, 0.68, Moment) : 1.0 - Fall * Fal
 float Reach = 1.0;
 float Angle = 0.0;
 bool bTurns = true;
-if (Kind == 1 && !bBelt)
+if (Kind == 1)
 {
     Angle = 6.2831853 * frac(Turns);
 }

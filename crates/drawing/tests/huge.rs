@@ -73,7 +73,7 @@ fn ms(since: Instant) -> f64 {
 
 #[test]
 fn a_huge_factory_stays_cheap() {
-    let marks = "model hearth\nport_belt_in_1 0 1 -2.5\nport_belt_out_1 0 1 2.5\nfire_1 0 1 0\nsmoke_1 0 6 0\nlight_1 0 1 0\nmodel belt_1\nmodel belt_1_x8\n";
+    let marks = "model hearth\nport_belt_in_1 0 1 -2.5\nport_belt_out_1 0 1 2.5\nfire_1 0 1 0\nsmoke_1 0 6 0\nlight_1 0 1 0\nmodel belt_1\nmodel belt_1_x8\nmodel belt_end\n";
     let empty = BYTES.load(Relaxed);
     let mut scene = Scene::new(read(marks).expect("a good text"));
     let mut eye = place(MACHINES / 2 + SIDE / 2);
