@@ -1,7 +1,7 @@
 //! What there is to see of a site: what each machine does, and the goods on the belts.
 
 use crate::belt::Belt;
-use crate::node::{effects, fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
+use crate::node::{boosts, effects, fastest, Job, Kind, Node, Part, What, Works, NONE};
 use crate::site::{held, ports_of, to_stacks, Built, Site};
 use crate::{PipeView, View};
 use ff_api::EntityId;
@@ -270,7 +270,7 @@ impl Site {
             What::Works(w) => w.draw,
             _ => watts(content, node.kind),
         };
-        let mut fastest = fastest(content, node.kind, PARTS);
+        let mut fastest = fastest(content, node.kind, boosts(&node.parts));
         if let Kind::Machine(id) = node.kind {
             if let Some(m) = content.machine(id) {
                 let most = effects(content, id, m, node.grade, &node.parts).most_setting;

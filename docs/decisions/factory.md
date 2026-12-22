@@ -46,3 +46,5 @@ all sites takes 4 MB. Long batches for far sites would save about three quarters
 lag and must catch up before anybody looks, saves or enters. Not worth it now. Build it when the speed test goes over
 half its budget again with bigger factories.
 
+
+**2026-12-22, faster machines cost Winding Springs.** A machine takes up to three; each raises the highest setting by 50%, to 250% with three, and the speed curve makes the force grow faster than the speed. They have slots of their own next to tool, drive and mount, so nobody gives up a part for speed. They work at every tier. In a save they stand in a block of their own after the others, so older saves load as before. A setting above what the springs allow comes down when one is taken out, or on loading after the content changed.
