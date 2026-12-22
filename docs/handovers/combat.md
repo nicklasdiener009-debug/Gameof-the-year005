@@ -10,7 +10,9 @@
 3. `ff-client-core` may use `ff-combat` to show the own fighter at once. That needs a line in `tools/ci/dependencies.toml` from its owner.
 4. Axe, fists, colours and armour from the rules area.
 
-**Watch out:** Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; for a fight in the open world that limit has to go.
+**Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, forty in one crowd 7 to 8 ms and at worst 18 (a step lasts 16.7): too much, to be made faster before raids of that size.
+
+Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; for a fight in the open world that limit has to go.
 
 `same_start_same_fight` holds a sum over a whole fight. If you changed a rule or a number on purpose, put in the new one. If you didn't, something else is wrong.
 

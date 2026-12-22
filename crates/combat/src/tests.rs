@@ -1153,3 +1153,113 @@ fn two_blows_wait_for_both_answers() {
     let expected: Vec<u32> = (locked[0]..two).collect();
     assert_eq!(locked, expected, "locked all the time until the second answer: {answers:?}");
 }
+
+/// Everybody looks at `faces` and strikes from above in turn, `(from, late)` each: a step to begin, a slow connection.
+/// Nobody is moved, so only the rules decide.
+fn strikes(r: &Rules, fight: &mut Fight, plan: &[(u32, u32)], steps: u32, leaves: Option<(u32, usize)>) -> Vec<Event> {
+    let mut events = vec![];
+    let places: Vec<_> = fight.fighters.iter().map(|f| (f.x, f.z, f.body)).collect();
+    for n in 0..steps {
+        if let Some((at, who)) = leaves {
+            if n == at {
+                fight.leave(who)
+            }
+        }
+        let input: Vec<Input> = (0..plan.len())
+            .map(|i| {
+                let ((from, late), (yaw, pitch)) = (plan[i], hand(0));
+                let buttons = if (from..from + 4).contains(&n) { POWER } else { 0 };
+                let seen = (n + 1).saturating_sub(late);
+                Input { yaw, pitch, buttons, seen, face: places[i].2 as i32, ..Input::default() }
+            })
+            .collect();
+        for (f, (x, z, _)) in fight.fighters.iter_mut().zip(&places) {
+            *f = Fighter { x: *x, z: *z, kx: 0, kz: 0, vx: 0, vz: 0, ..*f };
+        }
+        events.extend(fight.step(r, &input));
+    }
+    events
+}
+
+/// A slow third player decides nothing: who was struck dead before their own blow landed doesn't kill any more.
+#[test]
+fn the_dead_do_not_strike() {
+    let r = rules();
+    for late in [0, 5, 17] {
+        // the one in the middle strikes the first; the third strikes the middle one from behind, a little earlier
+        let mut fight = Fight::default();
+        fight.join(stands(&r, 0, 0, 1000, 90_000));
+        fight.join(stands(&r, 1, 0, 0, 0));
+        fight.join(stands(&r, 0, 0, -1000, 0));
+        fight.fighters[0].life = 1;
+        fight.fighters[1].life = 1;
+        let events = strikes(&r, &mut fight, &[(1000, 0), (74, 0), (62, late)], 160, None);
+        let deaths: Vec<_> = events.iter().filter(|e| e.what == What::Death).map(|e| (e.by, e.who)).collect();
+        assert_eq!(deaths, [(2, Some(1))], "{late} steps late: {events:?}");
+    }
+}
+
+/// Swinging at somebody in front is no guard against somebody behind.
+#[test]
+fn a_swing_away_stops_nobody_behind() {
+    let r = rules();
+    for apart in 0..13 {
+        let mut fight = Fight::default();
+        fight.join(stands(&r, 0, 0, 0, 0));
+        fight.join(stands(&r, 1, 0, -1000, 0));
+        let events = strikes(&r, &mut fight, &[(64 + apart, 0), (70, 0)], 160, None);
+        assert!(events.iter().any(|e| e.what == What::Wound && e.by == 1), "{apart}: {events:?}");
+    }
+}
+
+/// On a client each of two attackers is met by the guard, each once.
+#[test]
+fn a_guard_meets_every_ghost_once() {
+    let r = rules();
+    let mut f = vec![stands(&r, 0, 0, 0, 0), stands(&r, 1, 500, 850, -150_000), stands(&r, 1, -500, 850, 150_000)];
+    let mut others = f.clone();
+    let (mut pairs, mut blocks) = (Pairs::default(), vec![]);
+    let (yaw, pitch) = hand(0);
+    for n in 0..150 {
+        let mut ghosts = vec![];
+        for (k, one) in others.iter_mut().enumerate().skip(1) {
+            let buttons = if (30 + 12 * k..34 + 12 * k).contains(&n) { POWER } else { 0 };
+            let before = *one;
+            // alone in the world, so nothing stops them
+            let input = Input { yaw, pitch, buttons, face: before.body as i32, ..Input::default() };
+            step(&r, std::slice::from_mut(one), &mut Pairs::default(), &[input], None, &mut vec![]);
+            ghosts.push((before, *one));
+        }
+        let guard = Input { yaw, pitch, buttons: BRACE, ..Input::default() };
+        let mut out = vec![];
+        f[0] = Fighter { x: 0, z: 0, kx: 0, kz: 0, vx: 0, vz: 0, ..f[0] };
+        step(&r, &mut f, &mut pairs, &[guard], Some(&ghosts), &mut out);
+        blocks.extend(out.iter().filter(|c| c.kind == Kind::Block).map(|c| (c.by, c.on)));
+    }
+    assert_eq!(blocks, [(1, 0), (2, 0)]);
+}
+
+/// Whoever leaves in the middle of a blow doesn't leave the striker standing there with a caught blade.
+#[test]
+fn a_blade_is_free_when_the_other_one_goes() {
+    let r = rules();
+    let mut fight = Fight::default();
+    fight.join(stands(&r, 0, 0, -1000, 0));
+    fight.join(stands(&r, 1, 0, 0, 180_000));
+    let mut free = None;
+    let mut caught = None;
+    for n in 0..160u32 {
+        if caught.is_some_and(|at| at + 1 == n) {
+            fight.leave(1)
+        }
+        let (yaw, pitch) = hand(0);
+        let a = Input { yaw, pitch, buttons: u8::from((70..74).contains(&n)) * POWER, seen: n + 1, ..Input::default() };
+        fight.step(&r, &[a, Input { face: 180_000, buttons: BRACE, ..a }]);
+        if fight.fighters[0].caught > 0 {
+            caught = caught.or(Some(n));
+        } else if caught.is_some() {
+            free = free.or(Some(n));
+        }
+    }
+    assert!(free.unwrap() - caught.unwrap() <= r.net.jitter_steps as u32 + 1, "{caught:?} {free:?}");
+}

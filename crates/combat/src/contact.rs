@@ -32,6 +32,8 @@ pub struct Pairs {
     pub first: usize,
     /// Two whose blades lie against each other, the smaller number first, and for how many steps more they count so.
     pub bound: BTreeMap<(usize, usize), i64>,
+    /// For a client: whose strikes its guard has just met, and for how many steps more they count as the same strike.
+    pub stopped: BTreeMap<usize, i64>,
 }
 
 /// Another fighter when a client predicts: moves from .0 to .1 during the step and does not give way.
@@ -111,7 +113,7 @@ fn clamp_blade(r: &Rules, f: &mut Fighter) {
     }
 }
 
-/// One step for everybody. With ghosts only fighter 0 moves for real, the others follow them, and nothing is wounded.
+/// One step for everybody; `input` needs one for each who moves, `ghosts` one for each but fighter 0. With ghosts only fighter 0 moves for real, the others follow them, and nothing is wounded.
 pub fn step(
     r: &Rules,
     f: &mut [Fighter],
@@ -216,6 +218,10 @@ pub fn step(
         }
         pairs.bound.insert((one.a, one.b), BOUND + 1);
     }
+    pairs.stopped.retain(|_, steps| {
+        *steps -= 1;
+        *steps > 0
+    });
     pairs.bound.retain(|_, steps| {
         *steps -= 1;
         *steps > 0
@@ -245,7 +251,7 @@ fn groups(count: usize, meetings: &[Meeting]) -> Vec<Vec<usize>> {
 fn touch(
     r: &Rules,
     f: &mut [Fighter],
-    pairs: &Pairs,
+    pairs: &mut Pairs,
     one: &mut Meeting,
     ghosts: Option<&[Ghost]>,
     out: &mut Vec<Contact>,
@@ -258,7 +264,11 @@ fn touch(
     let ghost = ghosts.map(|g| &g[one.b - 1]);
     let bound = pairs.bound.contains_key(&(one.a, one.b));
     let mut found = vec![];
-    let clash = cross(r, &mut two, pairs.first, bound, ghost, &mut found);
+    let mut stopped = pairs.stopped.get(&one.b).copied().unwrap_or(0);
+    let clash = cross(r, &mut two, pairs.first, bound, ghost, &mut stopped, &mut found);
+    if stopped > 0 {
+        pairs.stopped.insert(one.b, stopped);
+    }
     one.touching |= clash > 0;
     one.clash = one.clash.max(clash);
     let who = [one.a, one.b];
@@ -327,10 +337,11 @@ fn cross(
     first: usize,
     bound: bool,
     ghost: Option<&Ghost>,
+    stopped: &mut i64,
     out: &mut Vec<Contact>,
 ) -> i64 {
     let mut clash = 0;
-    guards(r, f, ghost, out);
+    guards(r, f, ghost, stopped, out);
     for round in 0..8 {
         let c = blades(r, f, round == 0 && !bound, ghost);
         clash = clash.max(c);
@@ -448,13 +459,15 @@ fn ghost_speed(r: &Rules, g: &Ghost, s: i64) -> V3 {
 
 /// A guard in the right place stops the strike, whatever the exact angle of the blades. The strike ends where it would
 /// have reached the guard, before it can touch the body.
-fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<Contact>) {
+fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut i64, out: &mut Vec<Contact>) {
     // two strikes at the same time from sides that meet: the blades crash together and nobody is hurt
     let ready = |a: &Fighter| a.phase == SWING && a.spent == 0 && a.t > r.strike.hang;
     if ready(&f[0])
         && ready(&f[1])
         && (f[0].t - f[1].t).abs() <= r.strike.together
         && turn(f[0].side, -f[1].side).abs() <= r.guard.width * 1000
+        && faces(r, &f[0], (f[1].x, f[1].z))
+        && faces(r, &f[1], (f[0].x, f[0].z))
         && (gap(r, &f[0], &f[1]).min(gap(r, &f[1], &f[0])) < 2 * r.guard.reach * MM)
     {
         let (x, y) = (f[0].pose(r), f[1].pose(r));
@@ -490,12 +503,12 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, out: &mut Vec<
             continue;
         }
         // a client keeps seeing the same strike until the server's answer comes: it counts once
-        if ghost.is_some() {
-            if f[d].stopped > 0 {
+        if ghost.is_some() && by == 1 {
+            if *stopped > 0 {
                 f[by].spent = 1;
                 continue;
             }
-            f[d].stopped = 30;
+            *stopped = 31;
         }
         let a = &f[by];
         let way = blade_speed(r, a, 50_000);

@@ -132,9 +132,7 @@ fighter! {
     /// Fighters of one team don't touch each other with their blades.
     team [0 100_000],
     /// Steps left for a quick answer after a parry.
-    quick [0 200],
-    /// A client keeps seeing the same strike until the server's answer comes: it counts once.
-    stopped [0 100];
+    quick [0 200];
     /// What is left of each part of the body, in hundredths of a point.
     health 7 [0 100_000],
     /// Where the path of the hand began, and how fast it was there.

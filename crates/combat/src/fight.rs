@@ -218,8 +218,9 @@ impl Fight {
         }
     }
 
-    /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then every
-    /// screen has shown it, so all blows are settled in the order in which they landed.
+    /// What follows from a blow starts for both at the same step: after the longer of the two delays. By then both
+    /// screens have shown it. A blow also waits for earlier ones on either of the two, or the dead could still kill;
+    /// that never takes longer than the longest wait there is.
     fn judge(&mut self, rules: &Rules, events: &mut Vec<Event>) {
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
@@ -248,7 +249,10 @@ impl Fight {
                 let locked = &mut self.fighters[struck].locked;
                 *locked = (wait - waited).max(*locked);
             }
-            let Some(verdict) = b.verdict.filter(|_| waited >= wait) else {
+            // the blows are in the order in which they landed: an earlier one may have killed one of the two before
+            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck);
+            let settles = waited >= wait && !self.blows.iter().any(earlier);
+            let Some(verdict) = b.verdict.filter(|_| settles) else {
                 self.blows.push(b);
                 continue;
             };
@@ -265,7 +269,14 @@ impl Fight {
             settled.push(struck);
             // a blow that landed before its owner died still counts, and so does nothing on the dead
             let in_time = |died: Option<u32>| died.is_none_or(|at| b.at <= at);
-            if !in_time(self.players[b.by].died) || !self.fighters[struck].alive {
+            if !in_time(self.players[b.by].died) {
+                continue;
+            }
+            if !self.fighters[struck].alive {
+                // fallen or gone in the meantime: the blade that was stopped is free again
+                if b.met {
+                    blocked(rules, &mut self.fighters[b.by], false);
+                }
                 continue;
             }
             if verdict.guarded || b.met {
@@ -293,6 +304,11 @@ impl Fight {
             };
             let still = self.blows.iter().filter(|b| b.on == who && b.verdict.is_some()).map(waits).max();
             self.fighters[who].locked = still.unwrap_or(0);
+        }
+        // a blow that waits for an earlier one longer than by itself still holds the next strike back
+        for b in self.blows.iter().filter(|b| b.verdict.is_some()) {
+            let locked = &mut self.fighters[b.on].locked;
+            *locked = (*locked).max(2);
         }
     }
 

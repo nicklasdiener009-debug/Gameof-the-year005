@@ -109,7 +109,6 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
         f.t = (f.t + 1).min(1_000_000);
     }
     f.locked = (f.locked - 1).max(0);
-    f.stopped = (f.stopped - 1).max(0);
     f.quick = (f.quick - 1).max(0);
     let side = side_of(i64::from(i.yaw), i64::from(i.pitch));
     next_phase(r, f, i, side);
