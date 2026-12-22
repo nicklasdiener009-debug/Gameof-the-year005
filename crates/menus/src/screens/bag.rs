@@ -32,6 +32,8 @@ pub struct Bag {
     item: String,
     recipe: String,
     all: Option<All>,
+    /// The cart rounds are shown instead of the yard's load.
+    rounds: bool,
 }
 
 impl Bag {
@@ -54,6 +56,12 @@ impl Bag {
             let w = kit.window(ui, &kit.say("bag.inside"), vec2(620.0, 220.0));
             kit.write_in(ui.painter(), w.room.min, w.room.width(), &kit.say("bag.gone"), BIG, TEXT, Weight::Medium);
             return if w.closed { Next::Close } else { Next::Stay };
+        }
+        if self.rounds && !self.chest["rounds"].is_null() {
+            let yard = self.chest_id.unwrap_or_default();
+            let (next, back) = super::rounds::show(ui, kit, yard, &self.chest["rounds"]);
+            self.rounds = !back;
+            return next;
         }
         if num(&self.chest["slots"]) == 0.0 {
             return self.show_tank(ui, kit);
@@ -159,6 +167,8 @@ impl Bag {
         let detail = of.map(|_| cut_bottom(room, 142.0 + lines as f32 * 31.0));
         let head = cut_top(room, 32.0);
         inside(ui, head, "by_hand", |ui| kit.heading(ui, &kit.say("bag.by_hand")));
+        let stop = Rect::from_min_size(head.right_top() - vec2(96.0, 0.0), vec2(92.0, 26.0));
+        let stopped = kit.button_at(ui, stop, &kit.say("bag.stop"), Kind::Plain, true).clicked();
 
         let mut chosen = None;
         scrolled(ui, *room, "crafts", |ui| {
@@ -185,6 +195,9 @@ impl Bag {
         if let Some(recipe) = chosen {
             self.recipe = recipe;
         }
+        if stopped {
+            return Some(Next::Wish(json!({"do": "stop_crafting"})));
+        }
         next
     }
 
@@ -201,6 +214,12 @@ impl Bag {
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let hint = cut_bottom(&mut room, 20.0);
+        if !self.chest["rounds"].is_null() {
+            let button = Rect::from_min_size(hint.left_top() - vec2(0.0, 8.0), vec2(150.0, 28.0));
+            if kit.button_at(ui, button, &kit.say("rounds.title"), Kind::Plain, true).clicked() {
+                self.rounds = true;
+            }
+        }
         let words = kit.say("bag.hint");
         kit.write(ui.painter(), hint.center(), Align2::CENTER_CENTER, &words, SMALL, SOFT, Weight::Regular);
         let mut inside_ = cut_left(&mut room, columns as f32 * STEP + 6.0);
