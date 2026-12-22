@@ -392,7 +392,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
     "items",
     "recipes",
     "machines",
@@ -405,6 +405,7 @@ const KINDS: [&str; 12] = [
     "clocks",
     "rarities",
     "balance",
+    "parts",
 ];
 
 impl Content {
@@ -821,6 +822,43 @@ impl Content {
             clocks.push(clock);
         }
 
+        let mut parts = Vec::new();
+        for (id, mut e) in each("parts") {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Fit {
+                machine: String,
+                from_tier: u8,
+            }
+            let item = ItemId(n.find(&e.at, "items", &id)?);
+            let slot = match e.need::<String>("slot")?.as_str() {
+                "tool" => 0,
+                "drive" => 1,
+                "mount" => 2,
+                s => return e.wrong(&format!("slot {s}")),
+            };
+            let mut fits = Vec::new();
+            for f in e.need::<Vec<Fit>>("fits")? {
+                fits.push((MachineId(n.find(&e.at, "machines", &f.machine)?), f.from_tier));
+            }
+            let part = SlotPart {
+                item,
+                slot,
+                fits,
+                speed_pct: e.maybe("speed_pct")?.unwrap_or(100),
+                power_pct: e.maybe("power_pct")?.unwrap_or(100),
+                free_run_every: e.maybe("free_run_every")?.unwrap_or(0),
+                max_setting_pct: e.maybe("max_setting_pct")?.unwrap_or(0),
+            };
+            let percent = 1..=1000;
+            if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
+                return e.wrong("speed_pct, power_pct or free_run_every is out of range");
+            }
+            e.done()?;
+            parts.push(part);
+        }
+        parts.sort_by_key(|p| p.item);
+
         let mut balance = BTreeMap::new();
         for (id, mut e) in each("balance") {
             let (value, low, high): (i64, i64, i64) = (e.need("value")?, e.need("min")?, e.need("max")?);
@@ -843,6 +881,7 @@ impl Content {
             stages,
             unlocks,
             clocks,
+            parts,
             titles,
             balance,
             hash,

@@ -257,7 +257,7 @@ impl Fights {
     }
 
     /// Rest closes wounds, but only with the sword put away.
-    fn heal(&mut self, step: u64, after: u64, whole: u64) {
+    fn heal(&mut self, step: u64, after: u64, whole: u64, raiders: &BTreeSet<PlayerId>) {
         let life = self.rules.life * 1000;
         let part = |i: usize| self.rules.health[i] * 100;
         // once a second
@@ -268,7 +268,8 @@ impl Fights {
                 let i = g.who.binary_search(id).ok()?;
                 g.fight.fighters.get_mut(i)
             });
-            let rests = fighter.as_ref().is_none_or(|f| f.bare) && !self.fallen.contains_key(id);
+            let rests =
+                fighter.as_ref().is_none_or(|f| f.bare) && !self.fallen.contains_key(id) && !raiders.contains(id);
             if !rests || step < hurt.since + after * STEPS_PER_SECOND {
                 continue;
             }
@@ -447,7 +448,8 @@ impl World {
         }
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
-            self.fights.heal(self.step, after, whole);
+            let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
+            self.fights.heal(self.step, after, whole, &raiders);
         }
     }
 
@@ -500,6 +502,9 @@ impl World {
             let event = match (e.what, who) {
                 (What::Wound, Some(who)) => {
                     self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
+                    if damage > 0 {
+                        self.hit_in_raid(who);
+                    }
                     Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
                 }
                 (What::Block, Some(who)) => Event::Blocked { by, who, parry: false, pos },
@@ -529,7 +534,8 @@ impl World {
     /// Somebody has no life left. Everything that follows from it begins here.
     fn fall(&mut self, who: PlayerId) {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
-        self.fights.fallen.insert(who, self.step + lies);
+        let until = self.back_after_raid(who).max(self.step + lies);
+        self.fights.fallen.insert(who, until);
         self.players.stop_mining(who);
         let turn = self.players.get(who).map_or(0, |p| p.input.turn);
         // who has left stands still already

@@ -165,13 +165,14 @@ class Baked(unittest.TestCase):
 
     def test_written_files_can_be_read_again(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder) / "fire.glb"
-            puffs = bake.puffs(5, 0.5, 2.0)
-            bake.write(file, "fire", {"fire": puffs})
+            file = Path(folder) / "part.glb"
+            _, corners = small_glb(file, {"motion": "still"}, (0.0, 0.0, 0.0))
             glb = bake.Glb(file)
             attributes = glb.json["meshes"][0]["primitives"][0]["attributes"]
-            self.assertEqual(len(glb.read(attributes["POSITION"])), 20)
-            self.assertEqual(glb.read(attributes["TEXCOORD_0"])[:4], [(0, 0), (1, 0), (1, 1), (0, 1)])
+            for got, want in zip(glb.read(attributes["POSITION"]), corners, strict=True):
+                for a, b in zip(got, want, strict=True):
+                    self.assertAlmostEqual(a, b, places=6)
+            self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
@@ -314,6 +315,20 @@ class StandIns(unittest.TestCase):
         table = {"motion": "table", "row": 0}
         self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
 
+    def test_new_machines_have_their_states(self):
+        for name in standin.NEW:
+            one = {"id": name, "kind": "crafter", "size_cm": [800, 800, 1000],
+                   "ports": [{"kind": "belt", "flow": "in", "pos_cm": [0, 100, -500], "facing": "south"}]}
+            states = standin.STATED.get(name, "").split()
+            levels = [standin.machine(one, n).out for n in range(4)]
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+            masks = [int(v[1]) // 32 & 255 for m in levels[0].values() for v in m["uv"][4]]
+            for i, state in enumerate(states):
+                self.assertTrue(not i or any(mask >> i & 1 for mask in masks), (name, state))
+            self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
+            self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]
@@ -407,7 +422,7 @@ class Script(unittest.TestCase):
                       mock.patch.object(factory.common, "models", return_value={"a": part})):
                     plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
                     first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
-                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first)
                     few = given(engine)
                     self.assertEqual(len(few["models"]), marks.count("model "))
                     self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
@@ -425,7 +440,7 @@ class Script(unittest.TestCase):
                     disk.discard("/Game/Made/Factory/Models/mill")
                     self.assertEqual(again(), ["mill"])
                     engine.SystemLibrary.get_engine_version.return_value = "newer"
-                    self.assertEqual(len(again()), len(listed) + 2)
+                    self.assertEqual(len(again()), len(listed))
                     with self.assertRaises(RuntimeError):
                         again(FF_ONLY="heart")
         self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))

@@ -27,6 +27,9 @@ const WORLDS: &str = "worlds";
 /// The first world of a player listens here, the next ones close by.
 const FIRST_PORT: u16 = 4020;
 const PORTS: u16 = 100;
+const PORT_TRIES: u64 = 8;
+/// How the server's words begin when the port was not to be had.
+const CANT_LISTEN: &str = "can't listen";
 
 /// The server of our own world.
 struct Home {
@@ -145,8 +148,9 @@ fn open_at_a_port(
     // Who plays alone can't be found in the network, and their system has nothing to ask them.
     let ip = if world.friends { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
     let mut last = world.port;
-    loop {
-        let port = free_port(last, world.id, ip);
+    for attempt in 0.. {
+        // Each try begins to look somewhere else, or it would find the port that just failed.
+        let port = free_port(last, world.id + attempt, ip);
         let options = Options {
             listen: SocketAddr::from((ip, port)),
             // The last try may have made the world already.
@@ -160,10 +164,12 @@ fn open_at_a_port(
             ..Options::default()
         };
         match Server::open(folder, content.clone(), land.clone(), options) {
-            Err(_) if port != 0 && !is_free(ip, port) => last = 0,
+            // Another program was faster. It may be gone again already, so the error tells.
+            Err(why) if attempt < PORT_TRIES && why.starts_with(CANT_LISTEN) => last = 0,
             done => return done,
         }
     }
+    unreachable!("the last try returns")
 }
 
 /// The files of a world by name, but not the two that every try writes.
@@ -176,7 +182,7 @@ fn names(folder: &Path) -> Vec<std::ffi::OsString> {
 
 /// Whether going back can help. Not when the trouble is not in what the folder holds.
 fn worth_rescuing(why: &str) -> bool {
-    !["newer build", "can't listen", "another server"].iter().any(|other| why.contains(other))
+    !["newer build", CANT_LISTEN, "another server"].iter().any(|other| why.contains(other))
 }
 
 /// `worlds/7` to `worlds/7.new`, which it gives.

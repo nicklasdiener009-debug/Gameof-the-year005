@@ -5,6 +5,7 @@
 //! - [`Ear`]: decides, once a picture, what is heard: strikes, beds, their places.
 //! - [`desk`]: carries that to the sound card's thread without letting it wait.
 //! - [`Mixer`]: runs on the sound card's thread, places them around the head and mixes.
+//! - [`Band`]: the music, played from the score in `data/music.json`.
 //!
 //! Places are x east, y up, z north in metres; turns go clockwise from north, as in `ff-drawing`.
 
@@ -12,12 +13,14 @@ mod book;
 mod desk;
 mod ear;
 mod mixer;
+mod music;
 mod synth;
 
-pub use book::{Book, Group, Kind, Sound};
+pub use book::{Book, By, Call, Group, Kind, Land, Sound};
 pub use desk::{desk, Post, Speaker};
 pub use ear::{Air, Ear, Machine, State, Walker, TURNS};
 pub use mixer::{Bed, Head, Mixer, Room, Strike, Volumes, BEDS, STRIKES};
+pub use music::{Band, Heard, Mood, VOICES};
 
 /// Samples per second.
 pub const RATE: usize = 48_000;

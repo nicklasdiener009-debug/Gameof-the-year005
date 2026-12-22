@@ -1,0 +1,38 @@
+# How the new machines are drawn (plan, 2026-12-22)
+
+For the machines in `docs/decisions/depth.md`. Plans only: their data and rules don't exist yet. Model threads can build to the states and parts named here.
+
+## What already works
+- Goods in and out along marked ways, so they are seen going in and coming out.
+- Moving parts: spin, swing, slide, tables, and parts seen only in some states (`states` on the model, `state` on a part).
+- Fire, smoke, light, see-through glass, liquid in a slit or a gauge.
+- Far levels: at most 8 surfaces near, 4 at level 1, 1 further away; one mesh per machine.
+
+## Plan per machine
+Content ids are expected to be the names in lower case with underscores (`charcoal_clamp`); a machine with such an id gets its plain piece from `unreal/Make/factory_parts/standin.py`. The first state is the usual one. "Needs" is what the simulation or the drawing must add; without it the machine still runs and shows its ordinary movement.
+
+| Machine | What one sees | States | Needs |
+|---|---|---|---|
+| Charcoal Clamp | earth mound, smoke for the whole batch, opened when done | `banked burning drawn` | state from progress (drawing only) |
+| Ore Washer | tumbling drum, water in a slit, mud pile | ordinary | liquid on a machine, not only pipes and tanks |
+| Tunnel Oven | arched tunnel, goods ride through, glow grows | `cold warm hot` | the oven's warmth |
+| Waste-Heat Forge | forge with a duct to its neighbour, duct glows | `alone heated` | whether it is built against a burning furnace |
+| Rendering Vat | open vat, paddle, coloured liquid | ordinary | liquid on a machine |
+| Millpond Wheel | pond with a level, wheel, sluice gate | `filling surging` | water level and surge |
+| Treadwheel Crane | large treadwheel, rope, a load lifted in one go | `idle lifting` (table with `runs: state`) | who drives it (ox is drawn like a horse) |
+| Glasshouse | glass roof, beds that green in steps | `bare sprouting grown` | progress (drawing only) |
+| Deep Shaft | headframe, bucket, water that rises when not pumped | `working flooded` | whether water stops it |
+| Fractionating Tower | tall column, one tap per product, the chosen one open | `first second third` | the chosen product |
+| Pattern Loom | loom with a turning card drum | `first second third` | which recipe is running |
+| Clockwork Assembler | several inlets with flags, arms that wait | ordinary (flags use `signal`) | which inlet is empty |
+
+States from progress or the chosen recipe need only `crates/client-lib` to call `Scene::becomes`; warmth, neighbour heat, pond level and water need a number from the simulation, told with each nearby machine.
+
+## Guild and tiers
+A machine shows whose craft it carries and its tier as small fixed parts: states cannot hold both at once with the working state. Plan: a separate small piece per guild and per tier, drawn at a mark on the model (`badge_1`), left out in far squares like lights.
+
+## Cost of the step from simulation to drawing
+Measured 2026-12-22 with 441 machines and 47 belts around one player (release build, cloud machine): `Client::near` takes 26 to 40 µs a call, `Drawing::show` at most 0.34 ms. Nothing there is worth changing yet. The load stays on the graphics chip (`DRAWING.md`).
+
+## Very large factories
+`crates/drawing/tests/huge_rest.rs` holds 20,000 pipes, 5,000 tanks, 2,000 lifts and 5,000 doors: 232,000 copies in 1,516 batches, 0.3 ms a tick, about 30,000 copies a second to the engine (release build, cloud machine, 2026-12-22). `tests/huge.rs` does the same for machines and belts, `tests/carts.rs` for carts.

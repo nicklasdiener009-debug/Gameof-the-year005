@@ -99,6 +99,9 @@ pub enum Kind {
     Light = 4,
     /// Made for a belt 1 m above the ground, and stretched to its height.
     Leg = 5,
+    Steam = 6,
+    Sparks = 7,
+    Dust = 8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -807,13 +810,16 @@ impl Scene {
     fn places(&self, id: u32, is: &Machine) -> Vec<(Key, Part)> {
         let part = |first| Part { id, first, count: 1 };
         let mut out = vec![(key(Kind::Machine, is.model, is.at), part(0))];
-        for (n, &(kind, at)) in self.models.get(is.model as usize).iter().flat_map(|m| m.effects.iter().enumerate()) {
-            let kind = match kind {
+        for (n, e) in self.models.get(is.model as usize).iter().flat_map(|m| m.effects.iter().enumerate()) {
+            let kind = match e.kind {
                 EffectKind::Fire => Kind::Fire,
                 EffectKind::Smoke => Kind::Smoke,
                 EffectKind::Light => Kind::Light,
+                EffectKind::Steam => Kind::Steam,
+                EffectKind::Sparks => Kind::Sparks,
+                EffectKind::Dust => Kind::Dust,
             };
-            out.push((key(kind, 0, is.at + at.turned(is.turn)), part(n as u16)));
+            out.push((key(kind, 0, is.at + e.at.turned(is.turn)), part(n as u16)));
         }
         out.extend(self.gauge_of(is).map(|key| (key, part(0))));
         out
@@ -1095,7 +1101,7 @@ impl Scene {
             match key.kind {
                 Kind::Belt if self.closes(key.model) => rows.extend(self.closing_row(part, far)),
                 Kind::Belt => self.belt_rows(part, far && long.is_some(), &mut rows, &mut longer),
-                Kind::Fire | Kind::Smoke | Kind::Light if far => {}
+                Kind::Fire | Kind::Smoke | Kind::Light | Kind::Steam | Kind::Sparks | Kind::Dust if far => {}
                 Kind::Leg if far && self.gauge == Some(key.model) => {}
                 _ => rows.extend(self.row(key.kind, part)),
             }
@@ -1219,16 +1225,26 @@ impl Scene {
 
     fn standing(&self, kind: Kind, part: &Part) -> Option<Row> {
         let m = self.machines.get(&part.id)?;
-        let from = match kind {
-            Kind::Machine => Vec3::ZERO,
-            _ => self.models.get(m.is.model as usize)?.effects.get(part.first as usize)?.1,
+        let effect = match kind {
+            Kind::Machine => None,
+            _ => Some(self.models.get(m.is.model as usize)?.effects.get(part.first as usize)?),
         };
+        let mut cycle = m.cycle;
+        if let Some(e) = effect.filter(|e| e.kind == EffectKind::Sparks) {
+            // Its phase counts strokes, and is 0 when one lands. What was a whole cycle stays one.
+            let (per, lands) = (f64::from(e.strokes.0), f64::from(e.strokes.1));
+            cycle = Cycle {
+                phase: (f64::from(cycle.phase) * per - lands).rem_euclid(1.0) as f32,
+                rate: cycle.rate * e.strokes.0,
+            };
+        }
+        let (from, size) = effect.map_or((Vec3::ZERO, 1.0), |e| (e.at, e.size));
         let state = self.own.get(&part.id).map_or(m.state as u32 as f32, |&n| OWN + f32::from(n));
         Some(Row {
             at: m.is.at + from.turned(m.is.turn) + Vec3::up(m.raised.unwrap_or(0.0)),
             facing: Facing { turn: m.is.turn, rise: 0.0 },
-            length: if m.raised.is_some() { 1.0 } else { 0.0 },
-            data: [m.cycle.phase, m.cycle.rate, state, m.switched],
+            length: if m.raised.is_some() { size } else { 0.0 },
+            data: [cycle.phase, cycle.rate, state, m.switched],
         })
     }
 }

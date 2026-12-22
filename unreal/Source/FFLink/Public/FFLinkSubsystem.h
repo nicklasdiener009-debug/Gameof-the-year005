@@ -13,6 +13,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnFrame, const FfFrame&);
 ///     -FFServer=host:port#fingerprint -FFName=Ada -FFTeam=0 -FFToken=... -FFCode=...
 ///     -FFMap=file     a map pack, the same as the server's; without it a small made-up land
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
+///     -FFWeather=hour=18.5,rain=0.6   without a server: holds the sky still for a film, see ff_weather in ff_game.h
 UCLASS()
 class FFLINK_API UFFLinkSubsystem : public UGameInstanceSubsystem
 {
@@ -28,6 +29,10 @@ public:
 	/// Null when there is no game. What it holds is valid until the next `Advance`.
 	const FfFrame* Frame() const;
 
+	/// Day, night and weather at this moment, the same for every player. Null until the player is in, and in runs without a person that
+	/// don't ask for weather, so that films and measurements keep the fixed light of Data/light.json.
+	const FfWeather* Weather() const { return bWeather ? &Sky : nullptr; }
+
 	/// Gives the number that the answer will carry, 0 for walking.
 	uint32 Send(const FfWish& Wish);
 
@@ -41,7 +46,14 @@ public:
 	FFFOnFrame OnFrame;
 
 private:
+	/// Gives false when -FFWeather can't be read.
+	bool LookUp();
+
 	FFFLibrary Lib;
 	FfClient* Running = nullptr;
 	FString Wrong;
+	FfWeather Sky = {};
+	FString HeldWeather;
+	bool bWantsWeather = false;
+	bool bWeather = false;
 };

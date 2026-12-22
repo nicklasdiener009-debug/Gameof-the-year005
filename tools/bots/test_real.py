@@ -7,12 +7,14 @@ from types import SimpleNamespace
 import alone
 import endure
 import gaps
+import loop
 import many
 import pair
 import pytest
 import real
 import stage
 import together
+import walls
 import works
 from real import Broken
 
@@ -67,6 +69,16 @@ def test_a_factory_beats_the_workshop():
     """Extractors, long shafts, rows of machines: the whole delivery in half the time of a player without lines."""
     hours, _ = works.play()
     assert hours < 30
+
+
+@pytest.mark.slow
+def test_two_teams_go_through_build_raid_fight_and_rejoin():
+    loop.play(say=lambda what: None)
+
+
+@pytest.mark.slow
+def test_two_players_go_on_into_stage_2_and_make_coke_through_a_line_of_pipes():
+    assert walls.play("coal_and_coke", say=lambda what: None) < 32
 
 
 @pytest.mark.slow

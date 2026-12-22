@@ -14,7 +14,7 @@ import threading
 from alone import FURTHEST, HOUR, SECOND, Alone
 from real import ROOT, Broken, build
 from standin import amounts, tables
-from works import RAW, Works
+from works import Works
 
 
 class Turns:
@@ -169,7 +169,7 @@ class Partner(Works):
 
     def round(self):
         """Anna sees to goods made by machines, Bert to raw goods. Both feed horses, if they have barley."""
-        mine = [c for c in self.cells if any((i in RAW) == (self.name == "bert") for i in c.fed)]
+        mine = [c for c in self.cells if any((i in self.raw) == (self.name == "bert") for i in c.fed)]
         stops = [(c.front, "feed", c) for c in mine]
         if self.name == "anna":
             stops += [(c.back, "take", c) for c in self.cells]
@@ -189,7 +189,7 @@ class Partner(Works):
 
     def wanted(self, cell, item):
         """The other one brings the rest."""
-        return super().wanted(cell, item) if (item in RAW) == (self.name == "bert") else 0
+        return super().wanted(cell, item) if (item in self.raw) == (self.name == "bert") else 0
 
 
 def play(say=print):
