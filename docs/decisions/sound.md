@@ -9,3 +9,5 @@
 **2026-12-22, alarms have voices of their own.** Bell, wire, geese and horn use pitches and rhythms that nothing in the factory has. Who triggers them is decided by the raid rules, not here.
 
 **Open.** Nobody has listened to it yet. What ears must judge: whether wood, iron and stone are believed, whether a hall is pleasant after an hour, whether the animals sound like animals.
+
+**2026-12-22, music and rain stay behind the yard.** Music is played live behind the factory and footsteps, and is silent while blades meet. Rain is heard outside, duller on a roof, not in a cave, and quiets the calm animals. The instruments are FluidR3 GM (MIT): the game has to show their notice.
