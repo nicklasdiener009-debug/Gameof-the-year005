@@ -2,14 +2,16 @@
 //! what the real client never would.
 
 mod common;
+#[path = "common/raw.rs"]
+mod raw;
 
-use common::raw::{hello, Raw as Cheat};
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, Wire};
-use ff_net::{Channel, Connection, Limits};
-use ff_protocol::{Answer, ClientMessage, Move, Numbered, ServerMessage};
+use ff_net::{Channel, Connection, Event, Limits};
+use ff_protocol::{Answer, ClientMessage, End, Move, Numbered, ServerMessage};
 use ff_server::Options;
+use raw::{hello, Raw as Cheat};
 
 /// Ada with a chest full of nails, and all that belongs to her.
 fn ada(name: &str) -> (Stage, EntityId) {
@@ -363,7 +365,7 @@ fn silent_strangers_lock_nobody_out() {
     // Each says it once, and not all in the same moment.
     let mut there = [false; 3];
     s.until(5, "silent ones", |_| {
-        there.iter_mut().zip(&mut silent).for_each(|(t, c)| *t |= c.poll().contains(&ff_net::Event::Connected));
+        there.iter_mut().zip(&mut silent).for_each(|(t, c)| *t |= c.poll().contains(&Event::Connected));
         there == [true; 3]
     });
     let start = std::time::Instant::now();
@@ -391,11 +393,34 @@ fn a_full_server() {
     let mut bob = Cheat::new(&mut s);
     bob.say(&hello("Bob", 0, "a secret that is long enough"));
     bob.until(&mut s, "end", |c| c.over);
-    let full = ServerMessage::Bye { reason: "This server is full.".into(), again: true };
+    let full = ServerMessage::Bye { reason: "This server is full.".into(), again: true, end: End::WorldFull {} };
     assert!(bob.heard.contains(&full), "{:?}", bob.heard);
     let ada = s.join("Ada", 0);
     s.until(10, "end", |s| matches!(s.players[0].client.state(), Ended(_)));
     assert_eq!((s.server().players(), s.players[ada].client.state()), (1, &Playing));
     s.players.clear();
     s.join("Bob", 0);
+}
+
+/// Whoever knows the address may ask what is there, once, and hears no names.
+#[test]
+fn strangers_learn_little_and_only_once() {
+    let mut s = Stage::new("cheat-ask", FAST);
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { name: "Mühle ".repeat(40), ..open() });
+    s.join("Ada", 0);
+    let mut eve = Cheat::new(&mut s);
+    eve.say(&ClientMessage::Ask {});
+    eve.until(&mut s, "answer", |c| !c.heard.is_empty());
+    let ServerMessage::World { name, teams } = &eve.heard[0] else { panic!("{:?}", eve.heard) };
+    assert!(name.starts_with("Mühle Mühle") && name.len() <= ff_protocol::LONGEST_WORLD_NAME);
+    assert!(teams.iter().all(|t| (t.members, t.online) == (1, 1) && t.places > 1), "{teams:?}");
+    eve.say(&ClientMessage::Ask {});
+    eve.end(&mut s);
+    assert_eq!(eve.heard.iter().filter(|m| matches!(m, ServerMessage::World { .. })).count(), 1);
+
+    // Nor during the game.
+    let mut eve = Cheat::join(&mut s, "Eve", 0);
+    eve.say(&ClientMessage::Ask {});
+    eve.end(&mut s);
 }

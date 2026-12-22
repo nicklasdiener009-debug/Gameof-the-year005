@@ -1,8 +1,6 @@
 //! A server and players in one thread: every call of `frame` lets one step pass for all.
 #![allow(dead_code)] // each test program uses only a part
 
-pub mod raw;
-
 use ff_api::*;
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND};
 use ff_client_core::{Client, Note, State, Vehicle};

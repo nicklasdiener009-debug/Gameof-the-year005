@@ -11,6 +11,10 @@ mod honest;
 mod in_order;
 mod picture;
 mod plans;
+/// Also used by `cheats.rs`, which needs more of it.
+#[allow(dead_code)]
+#[path = "../common/raw.rs"]
+mod raw;
 mod riding;
 mod swords;
 mod together;

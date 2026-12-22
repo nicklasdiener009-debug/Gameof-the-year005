@@ -1,7 +1,7 @@
 //! What must not happen to honest players in a fight: lost words, short clicks, lying there, and strangers who count.
 
-use crate::common::raw::Raw;
 use crate::common::*;
+use crate::raw::Raw;
 use ff_api::*;
 use ff_base::Pos;
 use ff_client_core::{Doing, State};

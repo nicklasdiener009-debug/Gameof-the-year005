@@ -34,6 +34,7 @@ pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{Delivery, Doing, Moving, Offer, TeamNews};
+pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
@@ -92,6 +93,10 @@ pub struct MirrorReport {
 pub struct Client {
     view: View,
     source: Source,
+    /// Where others find this server.
+    address: String,
+    /// One word for the menus, about how this game began.
+    remark: Option<&'static str>,
 }
 
 enum Source {
@@ -137,7 +142,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source }
+        Self { view, source, address: String::new(), remark: None }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -170,9 +175,56 @@ impl Client {
         code: &str,
     ) -> Result<Self, String> {
         let view = View::new(content, land);
-        let address: Address = address.parse()?;
-        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token, code)?));
-        Ok(Self { view, source })
+        let (place, address): (Address, _) = (address.parse()?, address.to_owned());
+        let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
+        Ok(Self { view, source, address, remark: None })
+    }
+
+    /// The own team.
+    pub fn team(&self) -> TeamId {
+        self.view.team
+    }
+
+    /// Why it is over, for a program. `None` while it goes on.
+    pub fn end(&self) -> Option<Parting> {
+        self.view.over
+    }
+
+    /// The player was let in at least once.
+    pub fn came_in(&self) -> bool {
+        self.view.came_in
+    }
+
+    /// What the server told before it let us in: the name of the world, and the teams in it.
+    pub fn world(&self) -> Option<(&str, &[TeamCount])> {
+        self.view.world.as_ref().map(|(name, teams)| (name.as_str(), teams.as_slice()))
+    }
+
+    /// `host:port#fingerprint`, for friends who want to come, too. Empty without a server.
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    /// The server is on this computer, and others find it under another address.
+    pub fn found_at(&mut self, address: String) {
+        self.address = address;
+    }
+
+    /// The menus say `refused.<word>` once.
+    pub fn remark(&mut self, word: &'static str) {
+        self.remark = Some(word);
+    }
+
+    pub fn take_remark(&mut self) -> Option<&'static str> {
+        self.remark.take()
+    }
+
+    /// While the line is broken: seconds until the next try, or `None` while one runs.
+    pub fn next_try_s(&self) -> Option<f32> {
+        match &self.source {
+            Source::Offline(_) => None,
+            Source::Online(s) => s.wait_s(),
+        }
     }
 
     /// Eight letters that let others into the own team. `None` without a server, and until
@@ -231,10 +283,6 @@ impl Client {
     }
 
     /// The own body, already where the player wants it to be.
-    pub fn team(&self) -> TeamId {
-        self.view.team
-    }
-
     pub fn me(&self) -> Me {
         self.view.me()
     }

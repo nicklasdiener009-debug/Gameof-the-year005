@@ -14,6 +14,9 @@ const MOST_WAY: usize = 18;
 const MOST_STOPS: usize = 8;
 const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
+/// Bytes.
+pub const LONGEST_WORLD_NAME: usize = 120;
+pub const MOST_TEAMS_TOLD: usize = 64;
 
 messages! {
     /// From server to client.
@@ -48,7 +51,8 @@ messages! {
         11 Pong { id: u64, step: u64 } Lossy 32;
         /// The server ends the connection, and why, for a person to read. `again`: the
         /// client may come back by itself, for example after a restart.
-        12 Bye { reason: String, again: bool } Reliable 1024;
+        /// `end` is the same reason for the program.
+        12 Bye { reason: String, again: bool, end: End } Reliable 1024;
         /// No more news of this site: too far away, or nothing of the team is left there.
         13 SiteLeft { site: SiteId } Reliable 8;
         /// How the own team is doing, whenever that changes.
@@ -56,6 +60,9 @@ messages! {
         /// Whether doors and gates are shut now: all that came into sight, right after
         /// `Buildings`, and those that have moved.
         15 Doors { list: Vec<(EntityId, bool)> } Reliable LIST_BYTES;
+        /// The answer to `Ask`. Strangers can ask, too, so it holds no names of players. `teams`
+        /// are those that were founded, at most `MOST_TEAMS_TOLD`.
+        16 World { name: String, teams: Vec<TeamCount> } Reliable 512;
         /// Horses and hand carts that came into sight, whose luggage or rider changed, or that
         /// lay down or got up, and those that are gone.
         20 Mounts { step: u64, list: Vec<Mount>, gone: Vec<EntityId> } Reliable LIST_BYTES;
@@ -76,6 +83,40 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct TeamCount { pub members: u8, pub online: u8, pub places: u8 }
+}
+
+wire_enum! {
+    /// Why a connection ended, for a program to put into its own words. Those from 20 on only a
+    /// client finds out by itself; no server sends them.
+    #[derive(Copy)]
+    pub enum End {
+        /// Something else: `Bye::reason` says it.
+        1 Other {},
+        2 Closed {},
+        3 SentAway {},
+        4 Elsewhere {},
+        5 WorldFull {},
+        6 NotYou {},
+        7 BadName {},
+        8 NoSuchTeam {},
+        9 NeedsCode {},
+        10 WrongCode {},
+        11 TeamFull {},
+        20 Version {},
+        21 Map {},
+        22 Stranger {},
+    }
+}
+
+impl End {
+    pub fn number(self) -> u8 {
+        self.to_bytes()[0]
     }
 }
 
@@ -180,6 +221,20 @@ wire_struct! {
         pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
         /// What the market sells to this team.
         pub offers: Vec<Offer>,
+        /// The lessons this team has begun.
+        pub lessons: Vec<LessonNews>,
+    }
+}
+
+wire_struct! {
+    pub struct LessonNews {
+        pub unlock: UnlockId,
+        /// One bit for each task that is done.
+        pub done: u32,
+        /// For each condition of the open tasks, in order: how many the team has made since
+        /// the lesson began, or how many runs. For what isn't
+        /// counted: 1 if it was true a moment ago.
+        pub have: Vec<u32>,
     }
 }
 
@@ -390,13 +445,16 @@ impl ServerMessage {
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
-                let lists = [news.delivery.len(), news.begun.len(), news.offers.len()];
+                let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];
                 lists.iter().all(|n| *n <= MOST_WANTED)
+                    && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
-            Self::Welcome { code, .. } => code.text().len() <= JoinCode::LONGEST,
+            Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
+            Self::Welcome { code, .. } => code.fits(),
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

@@ -16,13 +16,14 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		return;
 	}
 
-	FString Server, Name = TEXT("player"), Token, Map;
+	FString Server, Name = TEXT("player"), Token, Code, Map;
 	uint32 Team = 0;
 	const TCHAR* Options = FCommandLine::Get();
 	FParse::Value(Options, TEXT("FFServer="), Server);
 	FParse::Value(Options, TEXT("FFName="), Name);
 	FParse::Value(Options, TEXT("FFToken="), Token);
 	FParse::Value(Options, TEXT("FFTeam="), Team);
+	FParse::Value(Options, TEXT("FFCode="), Code);
 	TArray<uint8> Land;
 	if (FParse::Value(Options, TEXT("FFMap="), Map) && !FFileHelper::LoadFileToArray(Land, *Map))
 	{
@@ -31,13 +32,14 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		return;
 	}
 
-	const FTCHARToUTF8 ServerText(*Server), NameText(*Name), TokenText(*Token);
+	const FTCHARToUTF8 ServerText(*Server), NameText(*Name), TokenText(*Token), CodeText(*Code);
 	FfOpen How = {};
 	How.size = sizeof(How);
 	How.team = Team;
 	How.address = Server.IsEmpty() ? nullptr : ServerText.Get();
 	How.name = NameText.Get();
 	How.token = Token.IsEmpty() ? nullptr : TokenText.Get();
+	How.code = Code.IsEmpty() ? nullptr : CodeText.Get();
 	How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 	How.map_size = Land.Num();
 	ANSICHAR Why[512] = {};

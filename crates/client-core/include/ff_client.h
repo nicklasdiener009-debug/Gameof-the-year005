@@ -158,6 +158,15 @@ enum {
 
 /* FF_PLAYING: body, bag and what is near have arrived. */
 enum { FF_CONNECTING = 0, FF_PLAYING = 1, FF_ENDED = 2 };
+/* FfFrame.end */
+enum {
+    FF_END_OTHER = 1, /* only FfFrame.ended says it */
+    FF_END_CLOSED = 2, FF_END_SENT_AWAY = 3, FF_END_ELSEWHERE = 4, /* playing from another place now */
+    FF_END_WORLD_FULL = 5, FF_END_NOT_YOU = 6, /* the name belongs to somebody else there */
+    FF_END_BAD_NAME = 7, FF_END_NO_SUCH_TEAM = 8, FF_END_NEEDS_CODE = 9, FF_END_WRONG_CODE = 10,
+    FF_END_TEAM_FULL = 11, FF_END_VERSION = 20, FF_END_MAP = 21,
+    FF_END_STRANGER = 22 /* another computer answers at this address */
+};
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
 
@@ -392,6 +401,10 @@ typedef struct FfFrame {
     size_t route_count;
     const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
     size_t door_count;
+    uint32_t end;     /* why, once it is FF_ENDED: FF_END_OTHER and so on; else 0 */
+    uint32_t came_in; /* 1: the player was let in at least once, so a broken line is one that was lost */
+    float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
+    uint32_t reserved3;
     const FfFights *fights; /* never NULL */
 } FfFrame;
 

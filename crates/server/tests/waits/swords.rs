@@ -1,7 +1,7 @@
 //! A fight through the server: two players, each on their own connection, and what both are told about it.
 
-use crate::common::raw::Raw;
 use crate::common::*;
+use crate::raw::Raw;
 use ff_api::*;
 use ff_combat::{Field, Fighter, BRACE, POWER};
 use ff_protocol::{Answer, Blade, ClientMessage, Doing, OwnFighter, ServerMessage, Swing, LAST_MOVES};

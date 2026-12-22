@@ -1,6 +1,6 @@
 //! A client that speaks the protocol by itself, and so can say what the real one never would.
 
-use super::Stage;
+use crate::common::Stage;
 use ff_api::*;
 use ff_net::{Channel, Connection, Event, Limits};
 use ff_protocol::{Answer, Answered, ClientMessage, JoinCode, Numbered, Opening, Reply, ServerMessage, Token};
@@ -81,7 +81,7 @@ impl Raw {
     pub fn end(&mut self, s: &mut Stage) -> String {
         self.until(s, "end", |c| c.over);
         let last = self.heard.iter().find_map(|m| match m {
-            ServerMessage::Bye { reason, again } => Some((reason.clone(), *again)),
+            ServerMessage::Bye { reason, again, .. } => Some((reason.clone(), *again)),
             _ => None,
         });
         let (reason, again) = last.expect("a reason");

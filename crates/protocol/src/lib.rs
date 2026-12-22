@@ -18,7 +18,7 @@ mod opening;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Numbered, Token, LAST_MOVES, MOST_COMMANDS};
+pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
 pub use code::JoinCode;
 pub use fight::{Blade, Doing, OwnFighter, Swing, PARTS};
 pub use inbox::{MoveInbox, Stride};
@@ -29,8 +29,9 @@ pub use ledger::{
 };
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
-    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, Mount, MountPlace, Moving, Offer, OwnBody, Placed,
-    Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_SLOTS,
+    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, End, LessonNews, Mount, MountPlace, Moving, Offer,
+    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME, MOST_SLOTS,
+    MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 

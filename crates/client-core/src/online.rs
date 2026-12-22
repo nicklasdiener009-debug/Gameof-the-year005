@@ -15,12 +15,13 @@ use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, CartSeen, ClientMessage, JoinCode, Mount, MountPlace, Move, Numbered, Opening, OwnBody,
-    OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES,
+    Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
+    OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
@@ -40,7 +41,8 @@ const MOST_PLACES: usize = 40;
 
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`.
 pub struct Address {
-    socket: SocketAddr,
+    /// With its port. A name is looked up again for each try, because it may move.
+    host: String,
     fingerprint: Fingerprint,
 }
 
@@ -50,10 +52,22 @@ impl std::str::FromStr for Address {
     fn from_str(text: &str) -> Result<Self, String> {
         let (host, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
         let fingerprint = fingerprint.parse().map_err(|_| "the fingerprint in the address is not complete")?;
-        // Names are looked up, which may take a moment, but only here.
-        let mut all = std::net::ToSocketAddrs::to_socket_addrs(host).map_err(|e| format!("{host}: {e}"))?;
-        Ok(Self { socket: all.next().ok_or(format!("{host} is unknown"))?, fingerprint })
+        host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
+        Ok(Self { host: host.into(), fingerprint })
     }
+}
+
+/// Asks the system in a thread of its own, because the answer can take many seconds.
+fn look_up(host: String) -> Receiver<SocketAddr> {
+    let (tell, answer) = channel();
+    let ask = move || {
+        let found = std::net::ToSocketAddrs::to_socket_addrs(&host).ok().and_then(|mut all| all.next());
+        // Nobody may be waiting any more.
+        found.map(|at| tell.send(at));
+    };
+    // Without a thread nobody answers, which is the same as a name that isn't found.
+    let _ = std::thread::Builder::new().name("look up".into()).spawn(ask);
+    answer
 }
 
 /// How far a new connection has got.
@@ -163,6 +177,8 @@ struct Known {
 
 pub struct Online {
     address: Address,
+    /// The name of the server is being looked up.
+    lookup: Option<Receiver<SocketAddr>>,
     hello: ClientMessage,
     content: [u8; 32],
     map: StateHash,
@@ -222,6 +238,7 @@ impl Online {
         hello.encode().map_err(|_| "the name or the token is too long")?;
         Ok(Self {
             address,
+            lookup: None,
             hello,
             content: view.content.hash,
             map: StateHash::of(&view.land.to_pack()),
@@ -251,6 +268,12 @@ impl Online {
             old: BTreeSet::new(),
             differences: 0,
         })
+    }
+
+    /// Seconds until the next try to connect. `None` while one runs or the line stands.
+    pub fn wait_s(&self) -> Option<f32> {
+        let left = self.try_at_us.checked_sub(self.now_us).filter(|left| *left > 0 && self.line.is_none());
+        left.map(|us| us as f32 / 1e6)
     }
 
     pub fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32 {
@@ -305,6 +328,7 @@ impl Online {
         // Only now it is known where we stand and what we have.
         if self.line.is_some() && self.phase == Phase::Playing && self.bag_came && self.times.started() {
             view.state = State::Playing;
+            view.came_in = true;
         }
         self.walk(view, microseconds);
         if self.phase == Phase::Playing && self.line.is_some() {
@@ -319,12 +343,26 @@ impl Online {
         }
         view.state = State::Connecting;
         self.phase = Phase::Opening;
-        match Connection::open(self.address.socket, self.address.fingerprint, Limits::client()) {
+        let host = &self.address.host;
+        let at = host.parse().or_else(|_| self.lookup.get_or_insert_with(|| look_up(host.clone())).try_recv());
+        let at = match at {
+            Ok(at) => at,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) if !view.came_in => {
+                return view.end(End::Other {}, format!("There is no computer called {host}."));
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.lookup = None;
+                return self.broken(view, Reason::Lost);
+            }
+        };
+        self.lookup = None;
+        match Connection::open(at, self.address.fingerprint, Limits::client()) {
             Ok(mut line) => {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
                 self.line = Some(line);
             }
-            Err(e) => view.state = State::Ended(format!("no connection is possible: {e}")),
+            Err(e) => view.end(End::Other {}, format!("no connection is possible: {e}")),
         }
     }
 
@@ -333,12 +371,15 @@ impl Online {
         self.line = None;
         self.try_at_us = self.now_us + self.wait_us;
         self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
-        view.state = match reason {
+        match reason {
             // Slow for a moment, for example while the computer was asleep.
-            Reason::OurFault(Fault::NotReading) => State::Connecting,
-            Reason::WrongServer | Reason::OurFault(_) => State::Ended(reason.to_string()),
-            _ => State::Connecting,
-        };
+            Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
+            // Once we were in, it is only somebody else at the old address, perhaps for a while.
+            Reason::WrongServer if view.came_in => view.state = State::Connecting,
+            Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
+            Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
+            _ => view.state = State::Connecting,
+        }
     }
 
     fn put(&mut self, message: &ClientMessage) {
@@ -353,17 +394,21 @@ impl Online {
             match Reply::decode(bytes) {
                 Ok(Reply { refusal: None, .. }) if channel == Channel::Reliable => {
                     self.phase = Phase::Hello;
+                    self.put(&ClientMessage::Ask {});
                     let hello = self.hello.clone();
                     self.put(&hello);
                 }
-                Ok(Reply { refusal: Some(why), .. }) => view.state = State::Ended(why),
-                _ => view.state = State::Ended("this server does not speak our language".into()),
+                Ok(Reply { server, refusal: Some(why) }) => {
+                    let same = server == Opening::ours(self.content);
+                    view.end(if same { End::WorldFull {} } else { End::Version {} }, why);
+                }
+                _ => view.end(End::Version {}, "this server does not speak our language".into()),
             }
             return;
         }
         match ServerMessage::decode(channel, bytes) {
             Ok(message) => self.news(view, message),
-            Err(e) => view.state = State::Ended(format!("the server sent something that can't be read: {e}")),
+            Err(e) => view.end(End::Other {}, format!("the server sent something that can't be read: {e}")),
         }
     }
 
@@ -374,7 +419,7 @@ impl Online {
                     return self.impossible(view);
                 }
                 if map != self.map {
-                    view.state = State::Ended("this server has another map than your game".into());
+                    view.end(End::Map {}, "this server has another map than your game".into());
                     return;
                 }
                 (view.player, view.team) = (Some(player), team);
@@ -489,13 +534,14 @@ impl Online {
                 self.mirrors.remove(&site);
             }
             ServerMessage::Pong { .. } => {}
-            ServerMessage::Bye { reason, again: false } => view.state = State::Ended(reason),
+            ServerMessage::Bye { reason, again: false, end } => view.end(end, reason),
+            ServerMessage::World { name, teams } => view.world = Some((name, teams)),
             ServerMessage::Bye { again: true, .. } => {}
         }
     }
 
     fn impossible(&mut self, view: &mut View) {
-        view.state = State::Ended("the server sent something impossible".into());
+        view.end(End::Other {}, "the server sent something impossible".into());
     }
 
     /// Everything that was not answered is sent again. What the server had carried out
