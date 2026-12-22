@@ -174,7 +174,12 @@ impl Drawing {
                     } else if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe) {
                         self.scene.build_pipe(entity.0, model, &points);
                     } else {
-                        self.scene.build_line(entity.0, model, &points, belt_speed(content, *kind));
+                        let speed = belt_speed(content, *kind);
+                        if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Lift) {
+                            self.scene.build_lift(entity.0, model, &points, speed);
+                        } else {
+                            self.scene.build_line(entity.0, model, &points, speed);
+                        }
                         self.scene.line_state(entity.0, true);
                     }
                     self.stand(client, entity, *kind);
@@ -193,7 +198,7 @@ impl Drawing {
     fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {
         // Which stand, and for what height it is made.
         let (name, made) = match client.content().transport(kind).map(|t| t.kind) {
-            Some(TransportKind::Belt) => ("belt_leg", 1.0),
+            Some(TransportKind::Belt | TransportKind::Lift) => ("belt_leg", 1.0),
             Some(TransportKind::Shaft) => ("shaft_leg", 1.5),
             Some(TransportKind::Pipe) => ("pipe_leg", 2.5),
             _ => return,
