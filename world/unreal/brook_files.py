@@ -163,7 +163,7 @@ def main():
     wanted -= set(about["shapes"])
     assert not wanted, f"no shape for {wanted}"
 
-    # The ground: every ten centimetres in the piece, every two metres around it.
+    # The ground: every ten centimetres in the piece, every metre around it.
     up, shore, layers = data["g_up"][::2, ::2], data["g_shore"][::2, ::2], data["g_layers"][::2, ::2]
     damp = 1 - patch.smooth(shore, .05, .75)
     start = (patch.MIDDLE[0] - patch.SIDE / 2, patch.MIDDLE[1] - patch.SIDE / 2)
@@ -172,13 +172,12 @@ def main():
     trees.write({"Soil": sheet(up, .1, start, every, colour)}, OUT / "shapes/ground.glb")
     wet = (shore < .9)[:-1, :-1]
     trees.write({"Water": sheet(np.full_like(up, patch.WATER), .1, start, wet, np.ones(up.shape + (4,)))}, OUT / "shapes/water.glb")
-    far = np.arange(-280, 281, 2.0)
+    far = np.arange(-280, 281, 1.0)
     n, e = np.meshgrid(patch.MIDDLE[0] + far, patch.MIDDLE[1] + far, indexing="ij")
     high = patch.height_at(patch.heights(), n, e) - .03
-    away = np.maximum(abs(n - patch.MIDDLE[0] + 1), abs(e - patch.MIDDLE[1] + 1))[:-1, :-1] > patch.SIDE / 2 - 1.5
-    cover = np.zeros(n.shape + (4,))
-    cover[..., 0] = np.clip(.45 + .4 * np.sin(n * .13 + np.sin(e * .09) * 2) * np.sin(e * .11), 0, 1)
-    trees.write({"Soil": sheet(high, 2.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
+    away = np.maximum(abs(n - patch.MIDDLE[0] + .5), abs(e - patch.MIDDLE[1] + .5))[:-1, :-1] > patch.SIDE / 2 - 1.5
+    cover = np.concatenate([patch.Around().layers(n, e), np.zeros(n.shape + (1,))], -1)
+    trees.write({"Soil": sheet(high, 1.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
 
     about["things"] = places(data, OUT / "things.bin")
     about["soil"], about["bark"], about["stone"] = SOIL, BARK, STONE

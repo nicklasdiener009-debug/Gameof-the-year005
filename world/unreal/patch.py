@@ -34,10 +34,10 @@ def height_at(h, n, e, order=1):
     return map_coordinates(h, [(e + 4158) / 2, (n + 4158) / 2], order=order, mode="nearest")
 
 
-def noise(shape, cell, seed):
-    """Soft noise, 0 to 1, with bumps of about `cell` metres."""
+def noise(shape, cell, seed, step=None):
+    """Soft noise, 0 to 1, with bumps of about `cell` metres; `step` metres lie between two points."""
     rng = np.random.default_rng(seed)
-    a = gaussian_filter(rng.random(shape).astype("f4"), cell / STEP / 2.2, mode="wrap")
+    a = gaussian_filter(rng.random(shape).astype("f4"), cell / (step or STEP) / 2.2, mode="wrap")
     lo, hi = np.percentile(a, (2, 98))
     return np.clip((a - lo) / (hi - lo), 0, 1)
 
@@ -45,6 +45,41 @@ def noise(shape, cell, seed):
 def smooth(a, lo, hi):
     t = np.clip((a - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
+
+
+class Around:
+    """What lies on the ground around the piece, from the lie of the land and the trees on it:
+    needles under the firs, bare earth and stone where it is steep, moss-green grass elsewhere."""
+    HALF = 300
+
+    def __init__(self):
+        a = np.arange(-self.HALF, self.HALF + 1.0)
+        n, e = np.meshgrid(MIDDLE[0] + a, MIDDLE[1] + a, indexing="ij")
+        up = gaussian_filter(height_at(heights(), n, e), 1)
+        shade = np.zeros(n.shape)
+        for name, rows in things():
+            much = {"pine": 1.0, "oak": .8, "birch": .5}.get(name)
+            if much:
+                i, j = np.round(rows[:, 0] - MIDDLE[0] + self.HALF).astype(int), np.round(rows[:, 1] - MIDDLE[1] + self.HALF).astype(int)
+                near = (i >= 0) & (j >= 0) & (i < len(a)) & (j < len(a))
+                np.add.at(shade, (i[near], j[near]), much)
+        shade = gaussian_filter(shade, 3.2) * 2 * np.pi * 3.2 ** 2        # 1 under a lone fir
+        steep = np.hypot(*np.gradient(up))
+        broad, small, tiny = (noise(n.shape, cell, seed, 1.0) for cell, seed in ((26, 21), (7, 22), (2.4, 23)))
+        patchy = broad * .3 + small * .4 + tiny * .3
+        litter = smooth(shade + (patchy - .5) * 1.5, .45, 1.15) * .9
+        earth = np.maximum(smooth(steep + (patchy - .5) * .5, .55, .95), smooth(WATER + .08 - up + (patchy - .5) * .2, 0, .1))
+        earth = np.maximum(earth, smooth(30 - np.hypot(n - YARD[0], e - YARD[1]) + (patchy - .5) * 14, 0, 6) * .9)
+        earth = np.maximum(earth, smooth(small * .6 + tiny * .4, .80, .95) * .5)       # worn spots in the meadow
+        stones = smooth(steep + (tiny - .5) * .7, .85, 1.3) * .9
+        self.parts = {"litter": litter * (1 - earth) * (1 - stones), "earth": earth * (1 - stones), "stones": stones, "rough": small}
+
+    def __call__(self, name, n, e):
+        return map_coordinates(self.parts[name], [n - MIDDLE[0] + self.HALF, e - MIDDLE[1] + self.HALF], order=1, mode="nearest")
+
+    def layers(self, n, e):
+        """What the ground's material wants at each place: litter, mud, stones."""
+        return np.stack([self(k, n, e) for k in ("litter", "earth", "stones")], -1)
 
 
 def ground():
@@ -168,14 +203,19 @@ def dress(g):
     s.put({f"bark_debris_01_{k}": 1 for k in "abcd"}, .8, lambda at: smooth(at("shore"), .3, .8) * np.exp(-(at("oak") / 4) ** 2), (.35, .8), -.01, .1)
     s.put({"fallen_leaf": 1}, 60, lambda at: smooth(at("shore"), -.1, .3) * np.exp(-(at("oak") / 6.5) ** 2), (.09, .15), -.012, .35)
     # Beyond the piece it goes on, thinner: meadow, then bracken and boulders under the firs.
-    h = heights()
+    h, around = heights(), Around()
+    meadow = lambda n, e: (1 - .92 * around("litter", n, e)) * (1 - around("earth", n, e)) * (1 - around("stones", n, e))
+    under = lambda n, e: (.12 + around("litter", n, e)) * (1 - around("stones", n, e))
+    bare = lambda n, e: .25 + around("stones", n, e) + .5 * around("earth", n, e)
 
-    def beyond(kinds, many, near, far, size, sink, lean=0.0):
+    def beyond(kinds, many, near, far, size, sink, lean=0.0, where=None):
         a, d = s.rng.uniform(0, 2 * np.pi, many), near + (far - near) * s.rng.random(many) ** .8
         n, e = MIDDLE[0] + np.cos(a) * d, MIDDLE[1] + np.sin(a) * d
         # In drifts, not evenly; and not in the yard or in the water.
         drift = np.sin(n * .21 + 2 * np.sin(e * .13)) * np.sin(e * .19 + 1.5 * np.sin(n * .11)) + s.rng.normal(0, .5, many)
         keep = (np.maximum(abs(n - MIDDLE[0]), abs(e - MIDDLE[1])) > SIDE / 2) & ((e > 1787) | (n > 2062)) & (drift > -.25)
+        if where:
+            keep &= s.rng.random(many) < where(n, e)
         up = height_at(h, n, e)
         keep &= up > WATER + .15
         n, e, up, a = n[keep], e[keep], up[keep], a[keep]
@@ -184,11 +224,11 @@ def dress(g):
         for k, name in enumerate(kinds):
             s.out.setdefault(name, []).append(rows[k::len(kinds)])
 
-    beyond([f"grass_medium_01_{k}" for k in ("large_a", "large_b", "tall_a", "tall_b")], 34000, 28, 62, (1.5, 2.6), .02, .08)
-    beyond(["grass_medium_02_e", "grass_medium_02_d"], 52000, 28, 115, (1.2, 2.6), .02, .08)
-    beyond([f"fern_02_{k}" for k in "abcd"], 9000, 34, 120, (1.1, 2.3), .03, .08)
+    beyond([f"grass_medium_01_{k}" for k in ("large_a", "large_b", "tall_a", "tall_b")], 34000, 28, 62, (1.5, 2.6), .02, .08, meadow)
+    beyond(["grass_medium_02_e", "grass_medium_02_d"], 60000, 28, 115, (1.2, 2.6), .02, .08, meadow)
+    beyond([f"fern_02_{k}" for k in "abcd"], 15000, 30, 120, (1.1, 2.3), .03, .08, under)
     beyond(["fir_2"], 700, 34, 170, (.07, .30), .1, .04)
-    beyond(list(rocks), 420, 32, 170, (.25, 1.5), .22, .2)
+    beyond(list(rocks), 1100, 32, 170, (.25, 1.5), .22, .2, bare)
     beyond(["tree_stump_01", "dead_tree_trunk_02"], 60, 34, 120, (.7, 1.2), .06)
     # By hand: a fallen trunk that reaches into the water, a stump, and stones to step on.
     # The lean at which it lies still on three points of its own shape, and then eight centimetres in the ground.

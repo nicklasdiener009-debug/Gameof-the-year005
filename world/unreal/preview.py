@@ -296,14 +296,14 @@ mesh("ground", np.stack([E, N, up - 114], -1).reshape(-1, 3), grid(m, m), soil,
 wet = np.pad(g["shore"] < .9, 0)[:-1, :-1]
 mesh("water", np.stack([E, N, np.full_like(E, patch.WATER - 114)], -1).reshape(-1, 3), grid(m, m, wet), water_material())
 
-# The land around, as coarse as the map.
+# The land around, from the heights of the map.
 h = patch.heights()
 far = 280
-a = np.arange(-far, far + 1, 2.0)
+a = np.arange(-far, far + 1, 1.0)
 FE, FN = np.meshgrid(a, a)
 fu = patch.height_at(h, FN + MN, FE + ME) - 114
-hole = np.maximum(abs(FE + 1), abs(FN + 1))[:-1, :-1] > patch.SIDE / 2 - 1.5
-cover = np.zeros(FE.shape + (3,)); cover[..., 0] = np.clip(.45 + .4 * np.sin((FN + MN) * .13 + np.sin((FE + ME) * .09) * 2) * np.sin((FE + ME) * .11), 0, 1)
+hole = np.maximum(abs(FE + .5), abs(FN + .5))[:-1, :-1] > patch.SIDE / 2 - 1.5
+cover = patch.Around().layers(FN + MN, FE + ME)
 mesh("far", np.stack([FE, FN, fu - .02], -1).reshape(-1, 3), grid(len(a), len(a), hole), soil, {"layers": flat(cover), "damp": flat(np.zeros(FE.shape + (3,)))})
 
 parts = {}
