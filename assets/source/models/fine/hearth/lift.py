@@ -712,7 +712,7 @@ def lower_bearing(s):
 
 def boot_wheel():
     phase = LOOP.tooth(LOW, COUNT)
-    with moving("lift_foot", (0, *LOW), spin="x", ratio=1.0):
+    with moving("lift_foot", (0, *LOW), spin="x", ratio=-1.0):
         shaft_x([(.0165, -SIDE - .066), (.018, -SIDE - .064), (.018, -.24), (.024, -.238), (.024, -.05), (.027, -.03), (.029, 0), (.027, .03), (.024, .05), (.024, .238), (.018, .24), (.018, SIDE + .064), (.0165, SIDE + .066)])
         for s in (-1, 1):
             wheel(16, s * CHAIN_X, LOW, phase, bore=.024, hub=.038, windows=5, out_=.050)
@@ -770,7 +770,7 @@ def jack():
             bolt((0, q, 1.4245), size=.013, washer=False)
         cup((0, 0, 1.547))
     first, second = drive_ways()
-    with moving("lift_jack", (0, y, z), spin="x", ratio=1.0):
+    with moving("lift_jack", (0, y, z), spin="x", ratio=-1.0):
         shaft_x([(.0205, -SIDE - .070), (.022, -SIDE - .068), (.022, -.27), (.022, .665), (.0205, .667)])
         collar(-SIDE + .034, .022)
         collar(SIDE - .034, .022)
@@ -852,7 +852,7 @@ def bearing(x):
 def head_shaft():
     phase = LOOP.tooth(HEAD, COUNT)
     _, second = drive_ways()
-    with moving("lift_head", (0, *HEAD), spin="x", ratio=2 / 3):
+    with moving("lift_head", (0, *HEAD), spin="x", ratio=-2 / 3):
         shaft_x([(.0215, -.432), (.023, -.430), (.023, -SIDE - .068), (.025, -SIDE - .066), (.025, -.235), (.033, -.233), (.033, -.20), (.029, -.195), (.029, -.055), (.033, -.050), (.036, -.036), (.036, .036), (.033, .050), (.029, .055),
                  (.029, .195), (.033, .20), (.033, .233), (.025, .235), (.025, SIDE + .066), (.023, SIDE + .068), (.023, .508), (.0215, .510)])
         for s in (-1, 1):
@@ -875,7 +875,7 @@ def snubs():
                 nut((0, 0, .020), size=.028, surface="steel")
                 for q in (-.032, .032):
                     bolt((-.056, q, .020), size=.013)
-    with moving("lift_snub", (0, y, z), spin="x", ratio=-4 / 3):
+    with moving("lift_snub", (0, y, z), spin="x", ratio=4 / 3):
         for s in (-1, 1):
             with placed((s * CHAIN_X, 0, 0), YZ):
                 sprocket(12, phase, bore=.017, hub=.030, windows=0, out_=.040, key=False)
@@ -1030,7 +1030,7 @@ def cam_gear():
         lathe("steel", [(0, -SIDE + .010), (.020, -SIDE + .010), (.020, -SIDE - .002), (.0115, -SIDE - .002), (.0115, x - .001), (.022, x - .001), (.022, x - .010), (.0105, x - .012), (.0105, CAM_X - .027), (.0085, CAM_X - .030), (0, CAM_X - .030)][::1], turn=YZ, sides=24)
         nut((CAM_X - .020, 0, 0), out(-1), size=.017, surface="steel")
     # the cam's tooth starts opposite, the gears meet between the shafts
-    with moving("flap_cam", (0, *CAM), spin="x", ratio=-1.0):
+    with moving("flap_cam", (0, *CAM), spin="x", ratio=1.0):
         gear("bronze", 24, .006, .014, (-.402, 0, 0), YZ, spokes=5, hub=.024, bore=.0112, rim=.012, phase=0)
         with placed((CAM_X, 0, 0), YZ):
             line = [(cam_radius(2 * pi * i / 72 - math.radians(95)) * math.cos(2 * pi * i / 72), cam_radius(2 * pi * i / 72 - math.radians(95)) * math.sin(2 * pi * i / 72)) for i in range(72)]

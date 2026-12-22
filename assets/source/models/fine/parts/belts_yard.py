@@ -1,4 +1,4 @@
-"""Both belts of the hearth: ore comes in along x 0 from the south, bars go out to the north.
+"""Both belts to the hearth, for pictures: ore comes in along x 0 from the south, bars go out to the north.
 
 The joints lie at y -2.5 and 2.5, the edges of the hearth's footprint, and on every metre from there.
 """
@@ -8,14 +8,16 @@ from hearth.props import heap, lump
 
 
 def row(name, first, last, legs, surface, early=.45, late=.45):
-    """A belt whose joints lie on every metre from y `first` to y `last`, with a drum beyond both."""
-    with placed((0, first, 0), turned(0, 0, pi)):
-        belt_end.make(f"{name}_start", surface, early, start=True)
+    """A belt whose joints lie on every metre from y `first` to y `last`, with a drum beyond both. 0: no drum there."""
+    if early:
+        with placed((0, first, 0), turned(0, 0, pi)):
+            belt_end.make(f"{name}_start", surface, early, start=True)
     for i in range(round(last - first)):
         with placed((0, first + i, 0)):
             belt_straight.make(f"{name}_{i + 1}", surface)
-    with placed((0, last, 0)):
-        belt_end.make(f"{name}_end", surface, late)
+    if late:
+        with placed((0, last, 0)):
+            belt_end.make(f"{name}_end", surface, late)
     for y in legs:
         with placed((0, y, 0)):
             belt_trestle.make()
@@ -45,8 +47,8 @@ def bar(heat):
 
 
 def make():
-    row("belt_in", -5.5, -2.5, (-5.75, -4.75, -3.25, -2.35), "oak", late=.35)      # its nose ends just before the lip of the lift's chute
-    row("belt_out", 2.5, 5.5, (1.75, 3.25, 4.25, 5.75), "iron_forged", early=1.05)
+    row("belt_in", -5.5, -2.5, (-5.75, -4.75, -3.25), "oak", late=0)               # hearth/belts.py goes on from here
+    row("belt_out", 2.5, 5.5, (3.25, 4.25, 5.75), "iron_forged", early=0)
     d = dice()
     # A stream of ore as the carts tip it: long heaps with thin places between. One node for each stretch,
     # which the belt carries on.

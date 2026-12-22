@@ -1,6 +1,6 @@
 """The drive on the west side: main shaft, two leather bellows with their crank, the air pipe, the shafts to the mould wheel.
 
-How it runs: the main shaft turns (1 turn of it is the measure of every `ratio`). Its 24-tooth pinion drives the 72-tooth
+How it runs: the main shaft turns, seen from the west with the clock (1 turn of it is the measure of every `ratio`). Its 24-tooth pinion drives the 72-tooth
 wheel on the crank, so the crank makes one turn in three. Each crank pin runs in the level slot of a crosshead, which can
 only slide up and down on two legs of the bellows' own frame and so lifts and sinks its bellows evenly: a true sine, no
 slanting rods. Three pairs of bevel wheels take the force down, along under the machine and up to the height of the dial, a
@@ -411,7 +411,7 @@ def coupling(side):
 
 def main_shaft():
     """Forged with eight sides, round and bright only where it runs."""
-    with moving("main_shaft", (0, 0, SHAFT), spin="x", ratio=1.0):
+    with moving("main_shaft", (0, 0, SHAFT), spin="x", ratio=-1.0):
         turns = [(x - .0725, x + .0725) for x, _ in BEARINGS]
         edges = [-2.96] + [e for pair in turns for e in pair] + [2.96]
         for a, b in zip(edges[::2], edges[1::2]):
@@ -621,7 +621,7 @@ def leg_eye(y, z, high, west=.0):
 def bellows(name, off, phase):
     """One bellows with frame and crosshead, for the north side. off: the way it stands above mid stroke."""
     seam = pi + .55 if name == "north" else -.55 + 0            # seams look to the south-west in both
-    does = dict(amount=THROW, ratio=-1 / 3, phase=phase)
+    does = dict(amount=THROW, ratio=1 / 3, phase=phase)
     with placed((BX, 0, 0), None if name == "north" else turned(0, 0, pi)):
         cage()
         with placed((0, BY, 0)):
@@ -765,7 +765,7 @@ def frame():
 
 def crank():
     pin = V((0, math.cos(REST) * THROW, math.sin(REST) * THROW))
-    with moving("crank", (0, 0, CRANK), spin="x", ratio=-1 / 3):
+    with moving("crank", (0, 0, CRANK), spin="x", ratio=1 / 3):
         ring = 72 * MODULE / 2
         with placed((WHEEL_X, 0, 0), Y90):                       # a forged ring with teeth, curved flat spokes riveted on, a hub of two discs
             root, half = ring - 1.25 * MODULE, .023
@@ -968,10 +968,10 @@ def train():
     way, long = (end - start).normalized(), (end - start).length
     # down beside the bearing
     top = .30
-    with moving("train_down", (TAKE_X, 0, SHAFT), spin="z", ratio=1.0):
+    with moving("train_down", (TAKE_X, 0, SHAFT), spin="z", ratio=-1.0):
         lathe("iron_forged", [(0, top + .042 - SHAFT), (r, top + .042 - SHAFT), (r, -.052), (r - .002, -.050), (0, -.050)], sides=16)
         bevel("bronze", 20, 20, m, (0, 0, 0), (0, 0, -1), (1, 0, 0), gap=True)
-        bevel("iron_forged", 16, 32, m, (0, 0, LAY - SHAFT), (0, 0, -1), way)
+        bevel("iron_forged", 16, 32, m, (0, 0, LAY - SHAFT), (0, 0, 1), way)        # above the lying shaft: so the lift goes up and the dial with the clock
         collar(0, 0, 1.06 - SHAFT + .040, (0, 0, 1), r, .016, .010)
     footstep((TAKE_X, 0, top + .062))
     plate("iron_forged", rect(.092, .092), .008, (TAKE_X, 0, top + .004), edge=.002)
@@ -988,7 +988,7 @@ def train():
     # along, straight from one to the other, close over the sole
     with moving("train_lay", start, turned(0, 0, math.atan2(way.y, way.x) - pi / 2), spin="y", ratio=1 / 2):
         lathe("iron_forged", [(0, .050), (r - .002, .050), (r, .052), (r, long - .052), (r - .002, long - .050), (0, long - .050)], turn=towards((0, 1, 0)), sides=16)
-        bevel("bronze", 32, 16, m, (0, 0, 0), (0, 1, 0), (0, 0, -1), gap=True, hub=.032)
+        bevel("bronze", 32, 16, m, (0, 0, 0), (0, 1, 0), (0, 0, 1), gap=True, hub=.032)
         bevel("iron_forged", 16, 24, fine, (0, long, 0), (0, -1, 0), (0, 0, 1))
         for q in (.258, 1.082):
             collar(0, q, 0, (0, 1, 0), r, .016, .010)

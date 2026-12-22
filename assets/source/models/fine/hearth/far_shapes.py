@@ -18,6 +18,11 @@ WHEEL = (0, 1.55, 1.80)
 # drawn by hand below or left out.
 OWN = {"mould_wheel": 1150, "crank": 750, "bellows_south_plate": 130, "bellows_north_plate": 130, "bellows_south_pleats": 0, "bellows_north_pleats": 0,
        **{f"bar_{i}": -12 for i in range(6)}, **{f"bucket_{i}": -22 for i in range(1, 12)}, **{f"ore_{i}": 0 for i in range(1, 7)}, "stream": 0}
+MARKS = {"fire_1": "fire_1", "fire_2": "fire_2", "smoke_1": "smoke_1", "light_dial": "light_1", "light_lantern": "light_2"}
+POINTS = {"port_belt_in_1": ((0, -2.5, 1), {}), "way_in_1_1": ((0, -2.22, 1), {"wait": True}), "way_in_1_2": ((0, -1.62, .62), {"at": .1}),     # under the ore in the boot
+          "port_belt_out_1": ((0, 2.5, 1), {}), "way_out_1_1": ((0, 1.55, 1), {"at": .1, "hot": .6}),
+          "port_drive": ((-3, 0, 1.5), {}), "slot_drive": ((-2.95, 0, 1.5), {}), "slot_key_part": ((1.05, -2.05, 1.65), {}),
+          "slot_tool": ((0, 1.55, 2.6), {}), "slot_mount": ((2.6, .15, 1.1), {})}
 INSIDE = {f"bucket_{i}": (f"ore_{i}",) for i in range(1, 7)}
 
 
@@ -26,6 +31,8 @@ STEPS = (.0025, .004, .006, .008, .010, .012)
 
 def near(area, node, low, high, size):
     """How far the surface of a part may move in level 0. size: square metres of it that show."""
+    if node == "bar_out":                               # the game draws what lies on a belt
+        return None
     long, thin, middle = max(high - low), min(high - low), (low[2] + high[2]) / 2
     if size < (1.2e-4 if long < .3 else 4e-6):
         return None

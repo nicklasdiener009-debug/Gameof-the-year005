@@ -5,6 +5,7 @@
 
 FOLDER/hearth.glb    hearth_lod0 .. hearth_lod3, each an empty node with its meshes below it. The still mesh is `body`, moving
                      things keep their name and extras; in levels 1 to 3 their names end in _lod1 .. _lod3.
+FOLDER/hearth_moves.bin, .json    how its parts move, see moves.py
 FOLDER/hearth_far_colour.png, _normal.png, _orm.png, _glow.png      for the material `hearth_far`
 
 How it works. Rays from all sides tell how much of each part can be seen. Level 0 leaves out what is never seen and gives
@@ -17,6 +18,8 @@ afar the row covers the same share of what lies behind it. In the end the full m
 A machine's far_shapes.py holds
     near(area, node, low, high, size) -> metres a part may move in level 0, or None to leave it out
     OWN      {node: triangles} that stay nodes of their own in level 1
+    MARKS    {empty point in the model: its name in the file}, all others are left out
+    POINTS   {name: (place, extras)} openings, the way of the goods, slots
     LEVELS   {level: (draw(d), triangles in all, thinning of rows, how far a bar's middle line may move)}
 """
 import argparse
@@ -40,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import levels  # noqa: E402
 import make  # noqa: E402
+import moves  # noqa: E402
 
 SIZE = 2048
 FINE = {1: 1.0, 2: .5, 3: .36}      # how finely the picture shows each level, against level 1
@@ -707,8 +711,14 @@ def only(thing, keep):
 
 
 def near(full, seen, area_of, shapes):
-    """Level 0: every part with as many triangles as its place deserves."""
-    out = []
+    """Level 0: every part with as many triangles as its place deserves. Equal parts of what moves count alike: a link
+    that is hidden now comes into sight as soon as the chain runs."""
+    out, alike, seen = [], {}, seen.copy()
+    for i, p in enumerate(full.parts):
+        if p["node"]:
+            alike.setdefault((p["node"].rstrip("0123456789"), p["surface"], len(p["tris"])), []).append(i)
+    for equal in alike.values():
+        seen[equal] = seen[equal].max()
     for thing in full.things:
         mine = [(i, p) for i, p in enumerate(full.parts) if p["thing"] is thing]
         allowed = {p["piece"]: shapes.near(area_of[thing], p["node"], p["low"], p["high"], seen[i]) for i, p in mine}
@@ -816,8 +826,16 @@ def far(out, areas, name, folder, surfaces):
     told(f"baked in {time.time() - start:.0f} s")
 
     zero = near(full, close + afar * .3, area_of, shapes_of)
+    for thing in full.things:
+        thing.name = "full"
+    for thing in zero:
+        thing.name = thing["was"] or "body"
+        del thing["was"]
+    run = moves.Moves(areas[0].split("/")[0], zero, film=False)
+    run.rest()
+    extras = moves.for_game({t.name: (row, dict(t.items())) for t, row in run.rows.items()}, folder / f"{name}_moves")
     told(f"level 0: {sum(len(t.data.polygons) for t in zero)} triangles")
-    places = {node_of(t): (t.matrix_world.copy(), {k: v for k, v in t.items()}) for t in full.things}
+    places = {t.name: t.matrix_world.copy() for t in zero}
     used, one = as_job(zero)
     for thing in full.things:
         bpy.data.objects.remove(thing)
@@ -836,18 +854,31 @@ def far(out, areas, name, folder, surfaces):
         bpy.context.scene.collection.objects.link(root)
         roots.append(root)
     for thing in zero:
-        thing.name = thing.data.name = thing["was"] or "body"
-        del thing["was"]
+        thing.data.name = thing.name
+        for key in list(thing.keys()):
+            del thing[key]
+        for key, value in extras.get(thing.name, {}).items():
+            thing[key] = value
         thing.parent = roots[0]
-    for thing in marks:
-        thing.parent = roots[0]
+    for thing in marks:                                     # these stand beside the levels, not in one
+        final = shapes_of.MARKS.get(thing.name)
+        if final:
+            thing.name = final
+        else:
+            bpy.data.objects.remove(thing)
+    for mark, (place, does) in shapes_of.POINTS.items():
+        empty = bpy.data.objects.new(mark, None)
+        bpy.context.scene.collection.objects.link(empty)
+        empty.location = place
+        for key, value in does.items():
+            empty[key] = value
     for level, d in drawings.items():
         for node in dict.fromkeys(s["node"] for s in d.shapes):
-            place, does = places.get(node, (Matrix(), {})) if node else (Matrix(), {})
+            place = places.get(node, Matrix())
             thing = mesh_of(f"{node or 'body'}_lod{level}", [s for s in d.shapes if s["node"] == node], back=place.inverted())
             thing.data.materials.append(plain)
             thing.matrix_world = place
-            for key, value in does.items():
+            for key, value in extras.get(node, {}).items():
                 thing[key] = value
             thing.parent = roots[level]
     bpy.ops.export_scene.gltf(filepath=str(folder / f"{name}.glb"), export_format="GLB", export_yup=True, export_extras=True, export_tangents=True, export_vertex_color="ACTIVE",

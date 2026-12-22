@@ -338,8 +338,12 @@ def surface(material, name, metres):
     tree.links.new(node("NormalMap", None, normal.outputs[0]).outputs[0], bsdf.inputs["Normal"])
 
 
-def look(out, target, areas, eye, on, lens, size, grey, rays, evening, error, smallest):
+def look(out, target, areas, eye, on, lens, size, grey, rays, evening, error, smallest, film=None):
+    """film: (first, last, turns of the drive shaft for a picture), then `target` is a folder."""
     things = fetch(out, areas)
+    if film:
+        import moves
+        running = moves.Moves(areas[0].split("/")[0], things)
     if error:
         things = light(things, error, smallest)
     known = json.loads((SURFACES / "materials.json").read_text("utf-8"))
@@ -416,6 +420,13 @@ def look(out, target, areas, eye, on, lens, size, grey, rays, evening, error, sm
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
     scene.render.image_settings.file_format, scene.render.image_settings.quality = "JPEG", 92
+    if film:
+        scene.render.use_persistent_data = True         # what stands still is prepared only once
+        for number in range(film[0], film[1]):
+            running.show(number * film[2])
+            scene.render.filepath = str(Path(target).resolve() / f"{number:04}.jpg")
+            bpy.ops.render.render(write_still=True)
+        return
     scene.render.filepath = str(Path(target).resolve())
     bpy.ops.render.render(write_still=True)
 
@@ -486,6 +497,7 @@ def main():
     ask.add_argument("--rays", type=int, default=48)
     ask.add_argument("--error", type=float, default=0, help="metres a surface may move to save triangles")
     ask.add_argument("--smallest", type=float, default=0, help="leave out parts smaller than this")
+    ask.add_argument("--film", type=float, nargs=3, metavar=("FIRST", "LAST", "TURNS"), help="pictures FIRST to LAST - 1 with so many turns of the drive shaft from one to the next")
     for flag in ("--grey", "--evening"):
         ask.add_argument(flag, action="store_true")
     a = ask.parse_args()
@@ -493,7 +505,8 @@ def main():
         for area in a.names:
             build(a.out, area)
     elif a.what == "look":
-        look(a.out, a.names[0], a.names[1:], a.eye, a.on, a.lens, a.size, a.grey, a.rays, a.evening, a.error, a.smallest)
+        look(a.out, a.names[0], a.names[1:], a.eye, a.on, a.lens, a.size, a.grey, a.rays, a.evening, a.error, a.smallest,
+             a.film and (int(a.film[0]), int(a.film[1]), a.film[2]))
     else:
         job(a.out, Path(a.names[0]), a.names[1], a.names[2:], a.error, a.smallest)
 
