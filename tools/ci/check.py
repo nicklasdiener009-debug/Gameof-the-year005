@@ -76,10 +76,14 @@ def check_server(root=ROOT):
                 or run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root))
     if problems:
         return problems
-    # More tests at once than there are cores: most of them wait.
-    with ThreadPoolExecutor(4) as pool:
-        return sum(pool.map(lambda which: run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", "--test-threads=8", folder=root),
-                            server_programs(root)), [])
+    def one_by_one(programs, *how):
+        return sum((run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", *how, folder=root) for which in programs), [])
+    programs = server_programs(root)
+    # `waits` is as long as all others together, and more of its tests run at once than there are cores, because
+    # they mostly wait. No more than two programs side by side: they measure time, and a busy machine disturbs them.
+    with ThreadPoolExecutor() as pool:
+        waits = pool.submit(one_by_one, [p for p in programs if p[-1] == "waits"], "--test-threads=8")
+        return one_by_one([p for p in programs if p[-1] != "waits"]) + waits.result()
 
 
 def check_client_rust(root=ROOT):
