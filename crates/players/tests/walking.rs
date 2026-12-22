@@ -294,3 +294,87 @@ fn nobody_trembles_at_a_corner() {
     }
     assert_eq!(spots, 0);
 }
+
+/// A ladder across the way north, and boxes around it.
+struct Ladders {
+    all: List,
+    ladders: Vec<Box3>,
+}
+impl Solids for Ladders {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.all.solids(area, each);
+    }
+    fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.ladders.iter().filter(|b| b.overlaps(area)).for_each(each);
+    }
+}
+
+#[test]
+fn up_and_down_a_ladder() {
+    // A storey of 4 m: the ladder, and behind it a floor of 20 cm lying on that height.
+    let ladder = Box3 { low: Pos::new(-500, 0, 1000), high: Pos::new(500, 4000, 1200) };
+    let floor = Box3 { low: Pos::new(-2000, 4000, 1200), high: Pos::new(2000, 4200, 8000) };
+    let mut built = Ladders { all: List(vec![ladder, floor]), ladders: vec![ladder] };
+    let input = |forward| Input { right: 0, forward, turn: 0, jump: false, sprint: false };
+    let (mut pos, mut motion) = (Pos::new(0, 0, 0), Motion::default());
+    let mut go = |built: &Ladders, forward, steps| {
+        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), &Slope(0), built));
+        pos
+    };
+    // To the ladder, then two seconds up it at 1.2 m a second.
+    let foot = go(&built, 127, 30);
+    assert_eq!((foot.z, foot.y > 0), (700, true), "{foot:?}");
+    let higher = go(&built, 127, 120);
+    assert_eq!((higher.y - foot.y, higher.z), (2400, 700));
+    // Who lets go of the keys hangs there; who steps back goes down to the ground.
+    assert_eq!(go(&built, 0, 60), higher);
+    assert_eq!(go(&built, -127, 60), Pos::new(0, higher.y - 1200, 700));
+    // On the ground the step back is a step again.
+    let ground = go(&built, -127, 90);
+    assert!(ground.y == 0 && ground.z < 700, "{ground:?}");
+    // All the way up and on over the floor.
+    let top = go(&built, 127, 260);
+    assert!(top.y == 4200 && top.z > 1500, "{top:?}");
+    // A ladder that is taken away under somebody lets them fall.
+    let (mut pos, mut motion) = (Pos::new(0, 0, 700), Motion::default());
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), &Slope(0), &built));
+    assert!(pos.y > 1500);
+    (built.all, built.ladders) = (List(vec![floor]), vec![]);
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), &Slope(0), &built));
+    assert_eq!(pos.y, 0);
+}
+
+/// Nobody is caught by a ladder they only jump or fall past, and at its foot one can jump.
+#[test]
+fn a_ladder_catches_nobody() {
+    let ladder = Box3 { low: Pos::new(-500, 0, 1000), high: Pos::new(500, 4000, 1200) };
+    let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
+    let input = |forward, jump| Input { right: 0, forward, turn: 0, jump, sprint: false };
+    let mut motion = Motion::default();
+    let mut go = |pos: &mut Pos, forward, jump, steps| {
+        (0..steps).fold(0, |highest, _| {
+            walk(pos, &mut motion, &input(forward, jump), &Slope(0), &built);
+            pos.y.max(highest)
+        })
+    };
+    let mut pos = Pos::new(0, 0, 700);
+    go(&mut pos, 0, true, 1);
+    go(&mut pos, 0, false, 90);
+    assert_eq!(pos.y, 0);
+    // Up, down again in uneven steps, and a jump.
+    go(&mut pos, 127, false, 7);
+    go(&mut pos, -127, false, 30);
+    go(&mut pos, 0, false, 1);
+    assert!(go(&mut pos, 0, true, 60) > 500);
+}
+
+/// Walking along the front of a ladder is walking.
+#[test]
+fn past_a_ladder() {
+    let ladder = Box3 { low: Pos::new(-500, 0, 1000), high: Pos::new(500, 4000, 1200) };
+    let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
+    let input = Input { right: 127, forward: 0, turn: 0, jump: false, sprint: false };
+    let (mut pos, mut motion) = (Pos::new(-2000, 0, 700), Motion::default());
+    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, &Slope(0), &built));
+    assert!(pos.y == 0 && pos.x > 1000, "{pos:?}");
+}

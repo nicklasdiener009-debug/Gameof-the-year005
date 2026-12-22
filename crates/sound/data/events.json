@@ -40,6 +40,7 @@
     "Place": {"silent": "heard as Event.Placed"},
     "PlaceLine": {"silent": "heard as Event.Placed"},
     "Remove": {"silent": "heard as Event.Removed"},
+    "RemoveMany": {"silent": "each removal is heard as Event.Removed"},
     "SetRecipe": {"silent": "heard as SiteChange.SetRecipe"},
     "SetSwitch": {"silent": "heard as SiteChange.SetSwitch"},
     "Take": {"silent": "heard as SiteChange.Take"},
@@ -145,7 +146,8 @@
     "Mounts": {"silent": "state; falling and rising are Event.HorseDown and HorseUp"},
     "Rides": {"silent": "positions many times a second"},
     "Carts": {"silent": "positions of carts, not a happening"},
-    "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"}
+    "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
+    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"}
   },
   "End": {
     "Other": "link_lost",
