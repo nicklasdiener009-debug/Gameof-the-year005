@@ -81,11 +81,11 @@ class Server:
 class BadLine:
     """The relay of tools/netsim, in a process of its own. Players connect to `address`."""
 
-    def __init__(self, server, profile, seed=1):
+    def __init__(self, server, profile, seed=1, homes=0):
         target, fingerprint = server.address.split("#")
         self.process = subprocess.Popen(
             [sys.executable, "-u", ROOT / "tools/netsim/netsim.py", "--listen", "127.0.0.1:0", "--server", target,
-             "--profile", profile, "--seed", str(seed)], stdout=subprocess.PIPE, text=True)
+             "--profile", profile, "--seed", str(seed), "--homes", str(homes)], stdout=subprocess.PIPE, text=True)
         self.address = self.process.stdout.readline().split()[2].rstrip(",") + "#" + fingerprint
 
 
