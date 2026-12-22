@@ -218,6 +218,32 @@ fn a_wall_across_the_road_stops_it_until_it_is_gone() {
     f.until(210, "it doesn't go on", |f| matches!(f.get(cart).phase, Phase::Road { .. }));
 }
 
+/// The answer to a route must not tell where others have built. The cart finds out.
+#[test]
+fn a_route_tells_nothing_about_the_walls_of_others() {
+    let mut f = farm();
+    let (mine, home) = (f.mine, f.home);
+    let eve = f.g.join("Eve", 1);
+    f.at(mine);
+    let (a, b) = (f.g.w.building().solid(mine).unwrap(), f.g.w.building().solid(home).unwrap());
+    let (x, z) = ((a.high.x + b.low.x) / 2, (a.low.z + a.high.z) / 2);
+    let kind = kind(f.g.w.content(), "timber_wall");
+    let ada = std::mem::replace(&mut f.g.me, eve);
+    f.g.walk(x - 4000, z - 9000);
+    afford(&mut f.g, &kind);
+    let wall = f.g.place("timber_wall", x, z, 1);
+    f.g.me = ada;
+    let route = f.set(f.stops()).unwrap();
+    f.fill(mine, "iron_ore", 6000);
+    let cart = f.cart(route).unwrap();
+    f.g.run(60 * 40);
+    assert!(matches!(f.get(cart).phase, Phase::Stop { done: true, .. }), "{:?}", f.get(cart).phase);
+    assert_eq!(f.g.try_as(eve, PlayerCommand::Remove { entity: wall }), Ok(()));
+    f.until(210, "it doesn't go on", |f| matches!(f.get(cart).phase, Phase::Road { .. }));
+    let nothing = PlayerCommand::Take { entity: cart, item: f.g.item("iron_ore"), amount: 0 };
+    assert_eq!(f.g.attempt(nothing), Err(Refusal::Invalid {}));
+}
+
 #[test]
 fn only_the_own_team_and_only_at_a_yard() {
     let mut f = farm();

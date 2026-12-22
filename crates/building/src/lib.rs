@@ -540,3 +540,26 @@ impl Solids for Building {
         self.blocks_in(area, |_, b| each(b));
     }
 }
+
+/// Only what one team has built.
+pub struct OfTeam<'a> {
+    building: &'a Building,
+    team: TeamId,
+}
+
+impl Building {
+    pub fn of(&self, team: TeamId) -> OfTeam<'_> {
+        OfTeam { building: self, team }
+    }
+}
+
+impl Solids for OfTeam<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let own = |e| self.building.get(e).is_some_and(|b| b.team == self.team);
+        self.building.blocks_in(area, |e, b| {
+            if own(e) {
+                each(b);
+            }
+        });
+    }
+}

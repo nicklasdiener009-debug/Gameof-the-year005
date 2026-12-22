@@ -10,7 +10,7 @@ use ff_base::{Pos, Rng, StateHash};
 use ff_content::*;
 use ff_progress::Goal;
 use ff_world::World;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Two teams have a start site on the test map. The third one finds no place to build.
 const NAMES: [(&str, u16); 7] = [("a", 0), ("b", 0), ("c", 1), ("d", 1), ("e", 0), ("f", 1), ("g", 2)];
@@ -109,6 +109,13 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             (_, Goal::Unlock(unlock)) => Some(PlayerCommand::GiveForUnlock { unlock, item, amount }),
             (_, Goal::Stage) => Some(PlayerCommand::GiveForStage { item, amount }),
         }
+    };
+    // Fires need a recipe, goods and fuel all together, so half of the time one of them is chosen.
+    let burns = |e: &EntityId| machine_of(w, *e).is_some_and(|m| !c.machine(m).unwrap().fuels.is_empty());
+    let one_of = |all: &[EntityId], rng: &mut Rng| {
+        let fires: Vec<EntityId> = all.iter().copied().filter(burns).collect();
+        let fire = pick(rng, &fires).copied().filter(|_| rng.below(2) == 0);
+        fire.or_else(|| pick(rng, all).copied())
     };
     let slot = |rng: &mut Rng| pick(rng, &me.bag.slots().iter().flatten().copied().collect::<Vec<Stack>>()).copied();
     let market = |rng: &mut Rng| {
@@ -261,7 +268,8 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         15..=17 => {
             let crafter =
                 |e: &EntityId| machine_of(w, *e).filter(|m| c.machine(*m).unwrap().kind == MachineKind::Crafter);
-            let entity = *pick(rng, &near(6000).into_iter().filter(|e| crafter(e).is_some()).collect::<Vec<_>>())?;
+            let crafters: Vec<EntityId> = near(6000).into_iter().filter(|e| crafter(e).is_some()).collect();
+            let entity = one_of(&crafters, rng)?;
             let machine = crafter(&entity)?;
             let fits = (0..c.recipes.len() as u16)
                 .map(RecipeId)
@@ -282,8 +290,8 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 recipe.into_iter().flat_map(|r| &r.inputs).map(|(i, _)| *i).chain(fuels).collect()
             };
             let hungry: Vec<EntityId> = near(6000).into_iter().filter(|e| !useful(*e).is_empty()).collect();
-            let entity = match pick(rng, &hungry) {
-                Some(e) if rng.below(5) > 0 => *e,
+            let entity = match one_of(&hungry, rng) {
+                Some(e) if rng.below(5) > 0 => e,
                 _ => *pick(rng, &near(6000))?,
             };
             let item = match pick(rng, &useful(entity)) {
@@ -428,8 +436,9 @@ fn again(p: &Played, saves: Option<u64>) -> World {
     w
 }
 
-/// Gives back what machines have extracted, made, used and burnt.
-fn check(seed: u64, commands: usize) -> [u64; 4] {
+/// Gives back which commands were carried out, and what machines have extracted, made, used
+/// and burnt.
+fn check(seed: u64, commands: usize) -> (BTreeSet<String>, [u64; 4]) {
     let p = play(seed, commands);
     let good: u32 = p.done.values().sum();
     println!(
@@ -440,21 +449,29 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
         p.done,
         p.refused
     );
-    assert_eq!(p.done.len(), 20, "some command was never carried out");
     let flows = p.end.factory().flows().values();
     let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
     println!("extracted, made, used and burnt by machines: {sum:?}");
     let end = p.end.sections();
     assert!(again(&p, None).sections() == end, "a replay ends differently");
     assert!(again(&p, Some(seed)).sections() == end, "saving and loading made a difference");
-    sum
+    (p.done.into_keys().collect(), sum)
 }
 
 #[test]
 fn whatever_players_do() {
-    // A seed with which every kind of machine work happens. Not every one has all of it.
-    let worked = check(34, 30_000);
-    assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
+    // Every kind of command and of machine work must happen. No single game has all of it for
+    // sure, and which one has changes with every number in the content. So a few may share it.
+    let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
+    for seed in 34..40 {
+        let (more, sum) = check(seed, 30_000);
+        done.extend(more);
+        worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
+        if done.len() == 20 && worked.iter().all(|n| *n > 0) {
+            return;
+        }
+    }
+    panic!("in 6 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]

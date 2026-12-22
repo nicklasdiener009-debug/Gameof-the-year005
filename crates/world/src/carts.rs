@@ -50,7 +50,10 @@ impl World {
         self.carts.check_route(old, who.team)?;
         stops.iter().take(MOST_STOPS).try_for_each(|s| Of(self, who.team).yard(s.yard).map(|_| ()))?;
         self.stop_near(who, stops)?;
-        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&*self.map, &self.building))?;
+        // What others have built is left out: the answer would tell where they are, however
+        // far away. A cart finds out when it leaves.
+        let own = self.building.of(who.team);
+        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&*self.map, &own))?;
         let id = match old {
             Some(id) => id,
             None => {
@@ -120,6 +123,9 @@ impl World {
 
     /// Takes something off a cart by hand. So a load that no yard takes is never stuck.
     pub(crate) fn unload_cart(&mut self, who: Who, id: EntityId, stack: Stack) -> Result<(), Refusal> {
+        if stack.amount == 0 {
+            return Err(Refusal::Invalid {});
+        }
         let cart = self.carts.check_remove(id, who.team)?;
         self.cart_near(who, cart, HAND_REACH_MM)?;
         let items = vec![(stack.item, stack.amount)];
