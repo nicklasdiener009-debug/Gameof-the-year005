@@ -1,5 +1,6 @@
 //! The parts that every screen is made of: words, icons, cards, buttons, bars and windows.
 
+use crate::fine;
 use crate::look::*;
 use crate::words::Words;
 use egui::{
@@ -131,6 +132,12 @@ impl Kit {
     pub fn heading(&self, ui: &mut Ui, words: &str) {
         ui.spacing_mut().item_spacing.y = 0.0;
         self.text(ui, words, BIG, HEAD, Weight::Bold);
+        if self.look.fine.get() {
+            let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+            fine::rod(ui.painter(), place.min + vec2(0.0, 1.0), 120.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            return;
+        }
         let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
         let rule = Rect::from_min_size(place.min - vec2(4.0, 1.0), vec2(132.0, 10.0));
         self.look.plate(ui.painter(), "rule", rule);
@@ -266,6 +273,12 @@ impl Kit {
 
     pub fn bar(&self, p: &Painter, place: Rect, part: f32, colour: Color32) {
         self.look.plate(p, "track", place);
+        if self.look.fine.get() {
+            let full = place.shrink(2.0);
+            let done = vec2(full.width() * part.clamp(0.0, 1.0), full.height());
+            p.rect_filled(Rect::from_min_size(full.min, done), 0.0, colour);
+            return;
+        }
         let full = place.shrink(2.5);
         let done = Rect::from_min_size(full.min, vec2(full.width() * part.clamp(0.0, 1.0), full.height()));
         if done.width() > 1.0 {
@@ -352,6 +365,9 @@ impl Kit {
         let screen = ui.ctx().content_rect();
         let place =
             Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
+        if self.look.fine.get() {
+            return self.fine_window(ui, title, place);
+        }
         let p = ui.painter();
         p.rect_filled(screen, 0.0, Color32::from_rgba_unmultiplied(8, 5, 3, 150));
         self.look.page(p, place.shrink(14.0));
@@ -382,6 +398,25 @@ impl Kit {
         let top = Rect::from_min_max(
             pos2(head.left() + wide + 22.0, head.top() + 2.0),
             pos2(close.left() - 12.0, head.bottom() - 4.0),
+        );
+        Window { room: inner, top, closed }
+    }
+
+    /// The same in the new look, with the same room inside.
+    fn fine_window(&self, ui: &mut Ui, title: &str, place: Rect) -> Window {
+        let p = ui.painter();
+        p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
+        fine::window(p, place);
+        let mut inner = place.shrink2(vec2(34.0, 30.0));
+        let head = Rect::from_min_max(pos2(inner.left(), place.top() + 24.0), pos2(inner.right(), place.top() + 62.0));
+        let wide = self.write(p, head.left_center(), Align2::LEFT_CENTER, title, TITLE, HEAD, Weight::Title);
+        fine::rod(p, pos2(head.left(), head.bottom() + 5.0), head.width());
+        inner.min.y = place.top() + 84.0;
+        let close = Rect::from_min_size(pos2(head.right() - 78.0, head.top() + 2.0), vec2(78.0, 32.0));
+        let closed = self.button_at(ui, close, &self.say("kit.close"), Kind::Plain, true).clicked();
+        let top = Rect::from_min_max(
+            pos2(head.left() + wide + 28.0, head.top() + 2.0),
+            pos2(close.left() - 12.0, head.top() + 34.0),
         );
         Window { room: inner, top, closed }
     }
