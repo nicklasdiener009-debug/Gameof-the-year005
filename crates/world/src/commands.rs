@@ -132,6 +132,7 @@ impl World {
         if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
             self.tell_sites(team, false);
         }
+        self.let_go(player);
         self.left.insert(player, self.step);
         self.events.push((Audience::World {}, Event::Left { player }));
         Ok(())
