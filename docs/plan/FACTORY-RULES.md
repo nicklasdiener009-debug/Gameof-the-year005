@@ -87,7 +87,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | The work left at the end of a run counts for the next, so odd speeds stay exact | Done (`Run::overshoot`); tested for mines, not for crafters at odd speeds | same | 9 |
 | Generators speed up too, in step with their fuel | The content has no speed for them | on purpose for now: more wheels are more to build and to defend | |
 | Rare found items make more product from the same input for much more power | Machine parts in `content/extra`: some give free runs or more left-overs, each with a downside | on purpose, not built: made by the factory and not limited to a fixed number in the world | 18 |
-| No counterpart | Tiers with a key part that raiders can steal: the machine drops one tier and runs on | on purpose (decided by the person), not built | 13 |
+| No counterpart | Tiers with a key part that raiders can steal: the machine drops one tier and runs on | on purpose (decided by the person); tiers and parts are built, the theft itself belongs to the raids | 13 |
 
 ## Power, overload and repair
 

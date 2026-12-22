@@ -47,7 +47,8 @@ pub use site::takes;
 
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
-use ff_content::{Content, ItemId, RecipeId};
+use ff_content::{Amounts, Content, ItemId, Machine, RecipeId, Tier};
+use node::{Grade, Kind};
 use site::{Built, Site};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -68,6 +69,14 @@ pub struct Flows {
 /// What a player sees when looking at a machine.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct View {
+    /// How often it has been improved: the first tier of `Machine::tiers` is 1.
+    pub tier: u8,
+    /// How many tiers there are for this machine.
+    pub tiers: u8,
+    /// What its tier asks for, whether it is in or not.
+    pub key_part: Option<ItemId>,
+    /// The key part of its tier isn't in, so it works like the tier before.
+    pub part_missing: bool,
     pub recipe: Option<RecipeId>,
     pub on: bool,
     pub state: State,
@@ -195,6 +204,43 @@ impl Factory {
         let mut all = self.site_of(entity).map_or(vec![], |s| s.stacks(entity, true));
         all.retain(|s| site::is_solid(content, s.item));
         all
+    }
+
+    /// What the tiers of a machine have cost, with the key parts that are in it.
+    pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
+        let Some((m, grade)) = self.graded(content, entity) else { return vec![] };
+        let mut all = vec![];
+        for (i, tier) in m.tiers.iter().take(grade.tier.into()).enumerate() {
+            all.extend(&tier.build_cost);
+            if i + 1 < grade.tier.into() || grade.part {
+                all.extend(tier.key_part.map(|part| (part, 1)));
+            }
+        }
+        all
+    }
+
+    /// The key part that the machine's tier asks for, whether it is in or not.
+    pub fn key_part(&self, content: &Content, entity: EntityId) -> Option<ItemId> {
+        let (m, grade) = self.graded(content, entity)?;
+        grade.key_part(m)
+    }
+
+    /// What `Upgrade` would make of the machine; `check` says whether it is possible now.
+    pub fn next_tier<'a>(&self, content: &'a Content, entity: EntityId) -> Option<&'a Tier> {
+        let (m, grade) = self.graded(content, entity)?;
+        m.tiers.get(usize::from(grade.tier))
+    }
+
+    fn graded<'a>(&self, content: &'a Content, entity: EntityId) -> Option<(&'a Machine, Grade)> {
+        let site = self.site_of(entity)?;
+        match site.built.get(&entity)? {
+            Built::Node(n) => {
+                let node = &site.nodes[*n];
+                let Kind::Machine(id) = node.kind else { return None };
+                Some((content.machine(id)?, node.grade))
+            }
+            _ => None,
+        }
     }
 
     /// Items on a belt from its end to its start: item, and ticks travelled so far.

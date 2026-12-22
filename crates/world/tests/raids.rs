@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::{STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_content::{Content, StageId};
 use ff_world::World;
 
 const HOUR: u32 = 500_000;
@@ -13,7 +14,11 @@ const SECOND: u32 = TICKS_PER_SECOND as u32;
 /// Ada and Bea in team 0, Eve in team 1. A raid lasts a minute, sign-up closes ten seconds
 /// before the hour, and everybody may raid from the start.
 fn teams() -> (Game, [PlayerId; 3]) {
+    teams_with(|_| {})
+}
+fn teams_with(change: impl FnOnce(&mut Content)) -> (Game, [PlayerId; 3]) {
     let mut c = easy_content(true);
+    change(&mut c);
     for (id, value) in [
         ("raid_length_seconds", 60),
         ("raid_present_seconds", 30),
@@ -175,6 +180,39 @@ fn walls_stay_as_they_are_during_a_raid() {
     server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: false }).unwrap();
     g.place("timber_wall", x, z - 6000, 0);
     g.act(PlayerCommand::Remove { entity: wall });
+    g.assert_balanced();
+}
+
+/// Nobody hides a key part from the raiders after signing up.
+#[test]
+fn key_parts_stay_where_they_are_after_signing_up() {
+    let mut part = String::new();
+    let (mut g, [ada, ..]) = teams_with(|c| {
+        let bench = c.find_machine("shaping_bench").unwrap();
+        let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+        let tier = &mut c.machines[usize::from(bench.0)].tiers[0];
+        tier.stage = StageId(first as u16);
+        let item = tier.key_part.unwrap();
+        part = c.item(item).unwrap().id.clone();
+    });
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let [plain, better, whole] = [-5000, 0, 5000].map(|at| g.place("shaping_bench", x + at, z + 6000, 0));
+    let item = g.item(&part);
+    let put = |machine| PlayerCommand::PlacePart { machine, item };
+    g.act(PlayerCommand::Upgrade { entity: better });
+    g.act(PlayerCommand::Upgrade { entity: whole });
+    g.act(put(whole));
+
+    hour_ahead(&mut g);
+    sign_up(&mut g, ada).unwrap();
+    for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
+        assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
+    }
+    g.act(PlayerCommand::Remove { entity: plain }); // there is no part in it, nor a place for one
+    g.act(PlayerCommand::CancelSignUp {});
+    g.act(put(better));
+    g.act(PlayerCommand::Remove { entity: whole });
     g.assert_balanced();
 }
 
