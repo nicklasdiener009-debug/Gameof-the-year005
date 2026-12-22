@@ -19,12 +19,13 @@ protocol = ["base", "content", "api"]
 ledger = ["base", "protocol"]
 lobby = ["base", "protocol"]
 net = ["base", "protocol"]
+hands = ["base", "content", "api"]
 screens = []
 # The server reads bodies and buildings out of the world to tell clients about them. Only
 # its tests use the client core: real clients play on a real server.
-server = ["base", "content", "api", "players", "building", "world", "terrain", "save", "protocol", "net", "client-core"]
+server = ["base", "content", "api", "players", "building", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
 # The client core walks, collides and checks a place to build with the server's own code.
-client-core = ["base", "content", "api", "factory", "players", "building", "terrain", "protocol", "net", "screens"]
+client-core = ["base", "content", "api", "factory", "players", "building", "animals", "terrain", "protocol", "net", "screens"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
 [outside]

@@ -70,6 +70,7 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/protocol/` | messages, their encoding and version | networking and server |
 | `crates/server/` | the headless program | networking and server |
 | `crates/client-core/` | connection, mirror, prediction, C interface | networking and server |
+| `crates/hands/` | what a player points at, snapping, the ghost of a building; client side, without an engine | player and controls |
 | `crates/lobby/` | matching teams for raid hours, and groups for extraction rounds | networking and server |
 | `crates/save/` | save files, action log, upgrades of old saves | saving and loading |
 | `crates/trips/`, `crates/ledger/` | carrying items between worlds, exactly once | saving and loading |

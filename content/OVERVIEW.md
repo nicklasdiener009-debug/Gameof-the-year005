@@ -41,9 +41,12 @@ What changed for it:
 - **Belts fill up sooner.** Slower belts of our own mean more moments when a line has to be split or upgraded.
 - **Engines can be rebuilt.** Coal, oil and blackfire engines get better tiers from better materials: up to 3.4 times the force for 2.7 times the fuel. They have no key part, so a raid can never stop a whole factory.
 - **More products have several uses,** and later recipes ask for older ones again: cut gears and barrel staves come back in stage 5, soot goes into enamel, ink into dials.
-- **Stopped guild clocks in the home world.** 30 places to find, 6 in each region. Each has its own name, spot and price: the goods of its grade plus one local product. It then runs again, gives one of three drawings and helps everything within 350 to 700 m, with a bonus the team picks: more ore, less force, faster carts or cheaper walls. The better clocks stand further out. Every spot has ore in reach, and the five regions gain equally within 4%. Spots in `source/guild_clocks.txt`; the simulation doesn't know them yet.
+- **Stopped guild clocks in the home world.** 30 places to find, 6 in each region. Each has its own name, spot and price: the goods of its grade plus one local product. It then runs again, gives one of three drawings and helps everything within 350 to 700 m, with a bonus the team picks: more ore, less force, faster carts or cheaper walls. The better clocks stand further out. Every spot has ore in reach, and the five regions gain equally within 4%. Spots in `source/guild_clocks.txt`. `ff-progress` knows who mended which clock and what it helps with; machines, vehicles and walls don't use that yet.
 
 Still weaker than there: in stage 5 you rarely need much more of an older product, because most of what it asks is new. Growing the old lines there would add hours, and the estimate is above the plan already, so this waits for playtests.
+
+## What you see in the machines
+`extra/watch.json` says for every recipe what happens between the belt going in and the belt coming out, and with which motion. A machine needs one moving tool per motion. Every stage builds on the one before: in stages 2 to 5, a third to just over half of the recipes take a product of the stage just finished.
 
 ## The first hour
 

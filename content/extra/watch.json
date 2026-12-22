@@ -1,0 +1,6645 @@
+{
+ "note": "Made from source/watch.txt. What you see happen, in order: goods ride in on the belt, go through the machine and ride out. A machine needs one moving tool per motion, not one animation per recipe.",
+ "motions": {
+  "hearth": [
+   "melt"
+  ],
+  "shaping_bench": [
+   "saw",
+   "cut",
+   "hammer",
+   "roll",
+   "turn",
+   "press",
+   "spin"
+  ],
+  "kiln": [
+   "bake"
+  ],
+  "mill": [
+   "hammer",
+   "saw",
+   "cut",
+   "roll"
+  ],
+  "joiner_bench": [
+   "fit",
+   "mix",
+   "press",
+   "cut",
+   "hammer",
+   "turn",
+   "roll",
+   "dip",
+   "melt",
+   "carve"
+  ],
+  "weaving_shed": [
+   "weave",
+   "spin"
+  ],
+  "boiling_vat": [
+   "stir",
+   "dip"
+  ],
+  "crucible": [
+   "melt"
+  ],
+  "cooperage": [
+   "fill"
+  ],
+  "grand_workshop": [
+   "fit",
+   "cut",
+   "press"
+  ],
+  "still": [
+   "distil",
+   "stir"
+  ],
+  "printing_house": [
+   "print"
+  ],
+  "blast_works": [
+   "melt",
+   "press",
+   "hammer"
+  ],
+  "carving_shop": [
+   "carve",
+   "saw"
+  ],
+  "masters_hall": [
+   "fit"
+  ]
+ },
+ "recipes": {
+  "iron_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Red ore is tipped into the fire, glowing iron runs into the mould and two dull red bars slide out.",
+   "in": [
+    "iron_ore"
+   ],
+   "out": [
+    "iron_bar"
+   ]
+  },
+  "copper_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Green ore is tipped into the fire, orange copper runs into the mould and warm bars slide out.",
+   "in": [
+    "copper_ore"
+   ],
+   "out": [
+    "copper_bar"
+   ]
+  },
+  "plank": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "saw",
+   "line": "A log is pushed through the swinging saw and falls apart into planks.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "plank"
+   ]
+  },
+  "timber_beam": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "saw",
+   "line": "The saw takes the round sides off a log until a square beam is left.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "timber_beam"
+   ]
+  },
+  "peg": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Planks are split into sticks, and the sticks are driven through a round iron until pegs drop out.",
+   "in": [
+    "plank"
+   ],
+   "out": [
+    "peg"
+   ]
+  },
+  "charcoal": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Logs are stacked in the closed kiln, smoke pours out of the top and black charcoal is raked out.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "wet_brick": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "press",
+   "line": "Lumps of clay drop into a wooden mould, a press comes down and wet blocks are pushed out.",
+   "in": [
+    "clay"
+   ],
+   "out": [
+    "wet_brick"
+   ]
+  },
+  "brick": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Rows of wet blocks slide into the fire, change from brown to red and come out as bricks.",
+   "in": [
+    "wet_brick",
+    "charcoal"
+   ],
+   "out": [
+    "brick"
+   ]
+  },
+  "cut_stone": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Chisels knock the rough sides off a block of limestone until it is square.",
+   "in": [
+    "limestone"
+   ],
+   "out": [
+    "cut_stone"
+   ]
+  },
+  "quicklime": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Pale stone glows in the kiln, cracks and is raked out as white lumps.",
+   "in": [
+    "limestone",
+    "charcoal"
+   ],
+   "out": [
+    "quicklime"
+   ]
+  },
+  "mortar": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "White lime and sand fall into a trough, a paddle turns them over and grey mortar slides out in heaps.",
+   "in": [
+    "quicklime",
+    "sand"
+   ],
+   "out": [
+    "mortar"
+   ]
+  },
+  "nail": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A bar is nipped into short pins, and a small hammer taps a head on each.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "nail"
+   ]
+  },
+  "iron_strap": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "hammer",
+   "line": "A bar is beaten flat and long, then cut into bands.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_strap"
+   ]
+  },
+  "iron_axle": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "turn",
+   "line": "A bar spins between two points, and a blade shaves it round and straight.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_axle"
+   ]
+  },
+  "flax_fibre": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "The hammer breaks the stems, a comb pulls pale fibre out one side and straw falls out the other.",
+   "in": [
+    "flax"
+   ],
+   "out": [
+    "flax_fibre",
+    "chaff"
+   ]
+  },
+  "fodder": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Barley and straw drop into a box, a press squeezes them and a tied bale is pushed out.",
+   "in": [
+    "barley",
+    "chaff"
+   ],
+   "out": [
+    "fodder"
+   ]
+  },
+  "linen_thread": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "spin",
+   "line": "Fibre is drawn out thin, and a row of spindles twists it into thread.",
+   "in": [
+    "flax_fibre"
+   ],
+   "out": [
+    "linen_thread"
+   ]
+  },
+  "rope": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "spin",
+   "line": "Many threads run through a turning hook and come out as one thick rope.",
+   "in": [
+    "linen_thread"
+   ],
+   "out": [
+    "rope"
+   ]
+  },
+  "linen_cloth": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "A shuttle flies back and forth between the threads, and cloth grows on the roller.",
+   "in": [
+    "linen_thread",
+    "peg"
+   ],
+   "out": [
+    "linen_cloth"
+   ]
+  },
+  "woven_belting": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Cloth is folded over rope, stitched along both sides and wound up as a thick band.",
+   "in": [
+    "linen_cloth",
+    "rope"
+   ],
+   "out": [
+    "woven_belting"
+   ]
+  },
+  "copper_foil": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "The trip hammer beats a copper bar thinner with each blow, and the sheet is rolled up.",
+   "in": [
+    "copper_bar"
+   ],
+   "out": [
+    "copper_foil"
+   ]
+  },
+  "cog_wheel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Planks are joined into a round, and pegs are knocked in around the rim as teeth.",
+   "in": [
+    "plank",
+    "peg"
+   ],
+   "out": [
+    "cog_wheel"
+   ]
+  },
+  "pulley": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards are cut to a grooved wheel, and rope is laid in the groove.",
+   "in": [
+    "plank",
+    "rope"
+   ],
+   "out": [
+    "pulley"
+   ]
+  },
+  "timber_frame": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Four beams are laid in a square, and pegs are driven through the corners.",
+   "in": [
+    "timber_beam",
+    "peg"
+   ],
+   "out": [
+    "timber_frame"
+   ]
+  },
+  "iron_fitting": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Straps are bent around a rod, and corners and hinges drop off.",
+   "in": [
+    "iron_strap",
+    "iron_axle"
+   ],
+   "out": [
+    "iron_fitting"
+   ]
+  },
+  "braced_frame": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A wooden frame lies flat, and iron corners are bolted on one after another.",
+   "in": [
+    "timber_frame",
+    "iron_fitting"
+   ],
+   "out": [
+    "braced_frame"
+   ]
+  },
+  "brick_panel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Bricks are laid in rows with mortar between, and the finished panel is tipped upright.",
+   "in": [
+    "brick",
+    "mortar"
+   ],
+   "out": [
+    "brick_panel"
+   ]
+  },
+  "belt_roller": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Planks close around an iron rod, and the roller spins once to show it runs true.",
+   "in": [
+    "iron_axle",
+    "plank"
+   ],
+   "out": [
+    "belt_roller"
+   ]
+  },
+  "gear_shaft": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "An iron rod is pushed through a wooden cog and wedged tight.",
+   "in": [
+    "cog_wheel",
+    "iron_axle"
+   ],
+   "out": [
+    "gear_shaft"
+   ]
+  },
+  "windlass": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A drum is set between two pulleys, the rope is wound on and the crank turns once.",
+   "in": [
+    "pulley",
+    "gear_shaft"
+   ],
+   "out": [
+    "windlass"
+   ]
+  },
+  "foundation_course": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Dressed stones are set along the edge, and brick panels are lowered in between.",
+   "in": [
+    "brick_panel",
+    "cut_stone"
+   ],
+   "out": [
+    "foundation_course"
+   ]
+  },
+  "builders_hoist": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Two frames are raised, and the windlass is hung between them with its rope down.",
+   "in": [
+    "windlass",
+    "braced_frame"
+   ],
+   "out": [
+    "builders_hoist"
+   ]
+  },
+  "broad_cutter": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Iron straps are riveted side by side to one wide blade and bolted to a toothed shaft.",
+   "in": [
+    "iron_strap",
+    "gear_shaft"
+   ],
+   "out": [
+    "broad_cutter"
+   ]
+  },
+  "fine_cutter": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "Iron is drawn along whetstones, back and forth, until a thin edge shines.",
+   "in": [
+    "iron_bar",
+    "cut_stone"
+   ],
+   "out": [
+    "fine_cutter"
+   ]
+  },
+  "linen_bandage": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Cloth runs under a blade, falls into strips, and each strip is rolled up.",
+   "in": [
+    "linen_cloth"
+   ],
+   "out": [
+    "linen_bandage"
+   ]
+  },
+  "splint": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Two short boards are laid together, and cloth is wrapped around them.",
+   "in": [
+    "plank",
+    "linen_cloth"
+   ],
+   "out": [
+    "splint"
+   ]
+  },
+  "tourniquet": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A band is cut to length, looped, and a peg is pushed through the loop.",
+   "in": [
+    "woven_belting",
+    "peg"
+   ],
+   "out": [
+    "tourniquet"
+   ]
+  },
+  "alt_bloomery_iron": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Ore and charcoal are layered in the kiln, and a glowing lump is raked out and cut into bars.",
+   "in": [
+    "iron_ore",
+    "charcoal"
+   ],
+   "out": [
+    "iron_bar"
+   ]
+  },
+  "alt_smothered_copper": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Ore and charcoal glow behind a closed door, and copper runs out at the bottom.",
+   "in": [
+    "copper_ore",
+    "charcoal"
+   ],
+   "out": [
+    "copper_bar"
+   ]
+  },
+  "alt_riven_beam": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "An iron wedge splits the log along its length, and the halves are trimmed to beams.",
+   "in": [
+    "oak_log",
+    "iron_strap"
+   ],
+   "out": [
+    "timber_beam"
+   ]
+  },
+  "alt_banked_charcoal": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Clay is smeared over the stacked logs, thin smoke escapes and a big heap of charcoal is raked out.",
+   "in": [
+    "oak_log",
+    "clay"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "alt_straw_brick": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Clay and chopped straw are trodden together, pressed in the mould and pushed out as blocks.",
+   "in": [
+    "clay",
+    "chaff"
+   ],
+   "out": [
+    "wet_brick"
+   ]
+  },
+  "alt_wrapped_axle": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Flat straps are wound around a bar like a ribbon, and hammered smooth to a rod.",
+   "in": [
+    "iron_strap",
+    "iron_bar"
+   ],
+   "out": [
+    "iron_axle"
+   ]
+  },
+  "alt_broadloom_linen": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "A wide loom with a heavy iron beam beats the threads together, and cloth rolls off twice as wide.",
+   "in": [
+    "linen_thread",
+    "iron_axle"
+   ],
+   "out": [
+    "linen_cloth"
+   ]
+  },
+  "alt_iron_toothed_cog": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Planks are joined into a round, and bent iron straps are nailed on as teeth.",
+   "in": [
+    "plank",
+    "iron_strap"
+   ],
+   "out": [
+    "cog_wheel"
+   ]
+  },
+  "alt_nailed_frame": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Beams are laid in a square, and long nails are hammered through the corners.",
+   "in": [
+    "timber_beam",
+    "nail"
+   ],
+   "out": [
+    "timber_frame"
+   ]
+  },
+  "alt_riveted_fitting": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Straps are crossed, small rolls of copper are pushed through and hammered to rivets.",
+   "in": [
+    "iron_strap",
+    "copper_foil"
+   ],
+   "out": [
+    "iron_fitting"
+   ]
+  },
+  "coke": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Coal glows behind closed doors, tar drips into the pipe below and grey coke is pushed out.",
+   "in": [
+    "coal"
+   ],
+   "out": [
+    "coke",
+    "coal_tar"
+   ]
+  },
+  "pitch": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Tar bubbles in the vat until it is thick, and black lumps are ladled out.",
+   "in": [
+    "coal_tar"
+   ],
+   "out": [
+    "pitch"
+   ]
+  },
+  "pig_iron": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Ore, coke and pale stone go in at the top, white-hot iron runs out below and slag flows off the side.",
+   "in": [
+    "iron_ore",
+    "coke",
+    "limestone"
+   ],
+   "out": [
+    "pig_iron",
+    "slag"
+   ]
+  },
+  "slag_block": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Slag softens in the fire with clay and is poured into square moulds.",
+   "in": [
+    "slag",
+    "clay"
+   ],
+   "out": [
+    "slag_block"
+   ]
+  },
+  "steel_bar": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Raw iron melts under a layer of charcoal, sparks fly and bright bars are cast.",
+   "in": [
+    "pig_iron",
+    "charcoal"
+   ],
+   "out": [
+    "steel_bar"
+   ]
+  },
+  "steel_plate": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "The trip hammer beats a glowing bar flat and square, and plates slide out.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "steel_plate"
+   ]
+  },
+  "steel_shaft": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "turn",
+   "line": "A long bar spins, and a blade peels off bright curls until it is round.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "steel_shaft"
+   ]
+  },
+  "cut_gear": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A steel disc turns one step at a time, and a cutter takes out one notch at each step.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "cut_gear"
+   ]
+  },
+  "tin_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Dark pebbles are tipped into the fire, and silvery metal runs into the mould.",
+   "in": [
+    "tin_ore"
+   ],
+   "out": [
+    "tin_bar"
+   ]
+  },
+  "lead_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Heavy grey ore is tipped into the fire, and lead runs quickly into the mould.",
+   "in": [
+    "lead_ore"
+   ],
+   "out": [
+    "lead_bar"
+   ]
+  },
+  "bronze_bar": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Copper bars sink in the pot, one tin bar follows and golden metal is poured.",
+   "in": [
+    "copper_bar",
+    "tin_bar"
+   ],
+   "out": [
+    "bronze_bar"
+   ]
+  },
+  "bronze_bearing": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "turn",
+   "line": "A bronze block spins, a drill opens the middle and smooth rings drop off.",
+   "in": [
+    "bronze_bar"
+   ],
+   "out": [
+    "bronze_bearing"
+   ]
+  },
+  "gear_pair": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Two steel gears are pushed on one shaft and turned against each other until they run smoothly.",
+   "in": [
+    "cut_gear",
+    "steel_shaft"
+   ],
+   "out": [
+    "gear_pair"
+   ]
+  },
+  "barrel_stave": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Planks are bent over a small fire and shaved narrow at both ends.",
+   "in": [
+    "plank"
+   ],
+   "out": [
+    "barrel_stave"
+   ]
+  },
+  "barrel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Staves are stood in a ring, and an iron band is driven down until they close.",
+   "in": [
+    "barrel_stave",
+    "iron_strap"
+   ],
+   "out": [
+    "barrel"
+   ]
+  },
+  "oak_bark": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "Logs roll under the hammer, bark flakes off in strips and sawdust falls through the grate.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "oak_bark",
+    "sawdust"
+   ]
+  },
+  "sawdust_briquette": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Sawdust and pitch are stirred, pressed into lumps and pushed out black.",
+   "in": [
+    "sawdust",
+    "pitch"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "tannin": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Bark is tipped into hot water, the water turns brown and runs off through the pipe.",
+   "in": [
+    "oak_bark",
+    "water"
+   ],
+   "out": [
+    "tannin"
+   ]
+  },
+  "leather": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Pale hides sink in brown water, are lifted out dark and hang to drip.",
+   "in": [
+    "hide",
+    "tannin"
+   ],
+   "out": [
+    "leather",
+    "dirty_water"
+   ]
+  },
+  "settled_water": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Lime clouds the dirty water, mud sinks to the bottom and clear water runs off.",
+   "in": [
+    "quicklime",
+    "dirty_water"
+   ],
+   "out": [
+    "water",
+    "sludge"
+   ]
+  },
+  "lime_reburning": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Wet mud dries in the kiln, cracks and is raked out as white lime.",
+   "in": [
+    "sludge"
+   ],
+   "out": [
+    "quicklime"
+   ]
+  },
+  "wood_ash": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Logs burn openly with a high flame until only grey ash is left, which is swept out.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "wood_ash"
+   ]
+  },
+  "potash": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Ash is washed in hot water, the water boils away and white crust is scraped out.",
+   "in": [
+    "wood_ash",
+    "water"
+   ],
+   "out": [
+    "potash",
+    "dirty_water"
+   ]
+  },
+  "glass_batch": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Sand and white powder fall into a trough and are turned over until they look the same.",
+   "in": [
+    "sand",
+    "potash"
+   ],
+   "out": [
+    "glass_batch"
+   ]
+  },
+  "glass_pane": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "The mix melts to a glowing sheet on a flat stone, cools and slides out clear.",
+   "in": [
+    "glass_batch",
+    "charcoal"
+   ],
+   "out": [
+    "glass_pane"
+   ]
+  },
+  "paper_pulp": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Rags are beaten in water until only a white porridge is left, which runs into the pipe.",
+   "in": [
+    "linen_cloth",
+    "water"
+   ],
+   "out": [
+    "paper_pulp"
+   ]
+  },
+  "paper": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "A flat sieve dips into the pulp and lifts out a wet sheet, which is pressed and stacked.",
+   "in": [
+    "potash",
+    "paper_pulp"
+   ],
+   "out": [
+    "paper",
+    "dirty_water"
+   ]
+  },
+  "cart_wheel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards become hub, spokes and rim, and a hot iron band is dropped around and hisses.",
+   "in": [
+    "plank",
+    "iron_strap"
+   ],
+   "out": [
+    "cart_wheel"
+   ]
+  },
+  "goods_cart": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A braced frame is laid down as the floor, four wheels are pushed on and the cart rolls out by itself.",
+   "in": [
+    "cart_wheel",
+    "braced_frame"
+   ],
+   "out": [
+    "goods_cart"
+   ]
+  },
+  "leather_belting": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Strips of leather are laid end over end and nailed into one long band.",
+   "in": [
+    "leather",
+    "nail"
+   ],
+   "out": [
+    "leather_belting"
+   ]
+  },
+  "iron_chain": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "hammer",
+   "line": "A bar is cut into short pieces, each is bent through the last link and hammered shut.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_chain"
+   ]
+  },
+  "roof_tile": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Curved clay tiles are brushed with lead and come out of the fire shining.",
+   "in": [
+    "clay",
+    "lead_bar"
+   ],
+   "out": [
+    "roof_tile"
+   ]
+  },
+  "lead_sheet": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "Broad blows spread a lead bar into a soft sheet, which is rolled up.",
+   "in": [
+    "lead_bar"
+   ],
+   "out": [
+    "lead_sheet"
+   ]
+  },
+  "bellows": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Leather is nailed between two boards, and the finished bellows breathes once.",
+   "in": [
+    "leather",
+    "plank"
+   ],
+   "out": [
+    "bellows"
+   ]
+  },
+  "gearbox": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gears and bearings are set in an open steel case, a belt is laid on and the lid is closed.",
+   "in": [
+    "gear_pair",
+    "bronze_bearing",
+    "steel_plate",
+    "leather_belting"
+   ],
+   "out": [
+    "gearbox"
+   ]
+  },
+  "steel_frame": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Steel plates are bolted to a wooden frame, stones set in its foot and chain drawn tight around it.",
+   "in": [
+    "braced_frame",
+    "steel_plate",
+    "cut_stone",
+    "iron_chain"
+   ],
+   "out": [
+    "steel_frame"
+   ]
+  },
+  "vault_rib": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Stones are laid on a curved form with steel between them, and the arch is lifted off in one piece.",
+   "in": [
+    "cut_stone",
+    "steel_plate"
+   ],
+   "out": [
+    "vault_rib"
+   ]
+  },
+  "roof_truss": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Frames are joined to a triangle on steel rods, then tiles and lead are laid on.",
+   "in": [
+    "timber_frame",
+    "roof_tile",
+    "lead_sheet",
+    "steel_shaft"
+   ],
+   "out": [
+    "roof_truss"
+   ]
+  },
+  "tower_crane": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Steel frames are stacked, gearboxes and hoists set on top, and the arm swings round once.",
+   "in": [
+    "builders_hoist",
+    "gearbox",
+    "steel_frame",
+    "iron_chain"
+   ],
+   "out": [
+    "tower_crane"
+   ]
+  },
+  "workshop_heart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gearboxes are closed in a steel frame with panes, two bellows are joined and it begins to glow and beat.",
+   "in": [
+    "gearbox",
+    "steel_frame",
+    "glass_pane",
+    "bellows"
+   ],
+   "out": [
+    "workshop_heart"
+   ]
+  },
+  "axle_grease": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Pitch and lime are stirred in the warm vat until they shine, and lumps of grease are ladled out.",
+   "in": [
+    "pitch",
+    "quicklime"
+   ],
+   "out": [
+    "axle_grease"
+   ]
+  },
+  "brisk_gears": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Small and large steel gears are set between two plates and spin up fast.",
+   "in": [
+    "gear_pair",
+    "steel_plate"
+   ],
+   "out": [
+    "brisk_gears"
+   ]
+  },
+  "patient_gears": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Big wooden cogs are pushed on steel shafts and begin to turn slowly.",
+   "in": [
+    "cog_wheel",
+    "steel_shaft"
+   ],
+   "out": [
+    "patient_gears"
+   ]
+  },
+  "greased_drive": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gears and bearings are set together, belts laid on and grease is spread over all of it.",
+   "in": [
+    "gear_pair",
+    "bronze_bearing",
+    "leather_belting",
+    "axle_grease"
+   ],
+   "out": [
+    "greased_drive"
+   ]
+  },
+  "strong_yoke": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Leather bands are stuffed with fibre and buckled to a wide wooden yoke.",
+   "in": [
+    "leather_belting",
+    "flax_fibre",
+    "timber_beam",
+    "iron_fitting"
+   ],
+   "out": [
+    "strong_yoke"
+   ]
+  },
+  "light_yoke": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A narrow leather yoke is hung from pulleys by ropes and drawn up.",
+   "in": [
+    "leather",
+    "pulley",
+    "rope"
+   ],
+   "out": [
+    "light_yoke"
+   ]
+  },
+  "thick_lining": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Slag blocks are laid in a ring, and brick panels are set around them.",
+   "in": [
+    "brick_panel",
+    "slag_block"
+   ],
+   "out": [
+    "thick_lining"
+   ]
+  },
+  "strong_draught": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Copper sheet is rolled into a wide pipe, and three bellows are joined to it.",
+   "in": [
+    "bellows",
+    "copper_foil"
+   ],
+   "out": [
+    "strong_draught"
+   ]
+  },
+  "fine_sieve": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Thin strips of copper are woven through linen, and the mesh is stretched on a hoop.",
+   "in": [
+    "linen_cloth",
+    "copper_foil"
+   ],
+   "out": [
+    "fine_sieve"
+   ]
+  },
+  "quick_paddle": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Boards are bolted around a hub, gears and rings are pushed on and the paddle whirls once.",
+   "in": [
+    "plank",
+    "cut_gear",
+    "bronze_bearing"
+   ],
+   "out": [
+    "quick_paddle"
+   ]
+  },
+  "choke_plate": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Brick panels are set around a steel flap, and the flap opens and shuts once.",
+   "in": [
+    "steel_plate",
+    "brick_panel"
+   ],
+   "out": [
+    "choke_plate"
+   ]
+  },
+  "forced_draught": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Four bellows are chained to one gearbox and start to pump in turn.",
+   "in": [
+    "bellows",
+    "gearbox",
+    "iron_chain"
+   ],
+   "out": [
+    "forced_draught"
+   ]
+  },
+  "boiled_bandage": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Rolls of linen sink in bubbling water and are lifted out white and steaming.",
+   "in": [
+    "linen_bandage",
+    "potash",
+    "water"
+   ],
+   "out": [
+    "boiled_bandage",
+    "dirty_water"
+   ]
+  },
+  "herb_paste": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Leaves are crushed in hot water with a little pitch until a thick green paste is left.",
+   "in": [
+    "wild_herb",
+    "pitch",
+    "water"
+   ],
+   "out": [
+    "herb_paste"
+   ]
+  },
+  "glass_jar": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "The mix melts, and a pipe blows each drop up into a small round jar.",
+   "in": [
+    "glass_batch",
+    "charcoal"
+   ],
+   "out": [
+    "glass_jar"
+   ]
+  },
+  "herbal_salve": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Green paste is pressed into jars, wiped level and covered with a cloth.",
+   "in": [
+    "herb_paste",
+    "glass_jar"
+   ],
+   "out": [
+    "herbal_salve"
+   ]
+  },
+  "fill_water": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "water"
+   ],
+   "out": [
+    "barrel_of_water"
+   ]
+  },
+  "empty_water": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_water"
+   ],
+   "out": [
+    "water",
+    "barrel"
+   ]
+  },
+  "fill_coal_tar": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "coal_tar"
+   ],
+   "out": [
+    "barrel_of_coal_tar"
+   ]
+  },
+  "empty_coal_tar": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_coal_tar"
+   ],
+   "out": [
+    "coal_tar",
+    "barrel"
+   ]
+  },
+  "fill_tannin": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "tannin"
+   ],
+   "out": [
+    "barrel_of_tannin"
+   ]
+  },
+  "empty_tannin": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_tannin"
+   ],
+   "out": [
+    "tannin",
+    "barrel"
+   ]
+  },
+  "alt_slag_fed_iron": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Ore sinks through old, glowing slag, and iron runs out below into the mould.",
+   "in": [
+    "iron_ore",
+    "slag"
+   ],
+   "out": [
+    "iron_bar"
+   ]
+  },
+  "alt_gang_sawn_plank": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "saw",
+   "line": "A frame with many blades drops through the log, and it falls apart into planks all at once.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "plank",
+    "sawdust"
+   ]
+  },
+  "alt_split_pegs": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "cut",
+   "line": "The hammer drives a grid of blades through short logs, and pegs rain out below.",
+   "in": [
+    "oak_log"
+   ],
+   "out": [
+    "peg",
+    "sawdust"
+   ]
+  },
+  "alt_coal_fired_brick": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Blocks stand in thick rows over a coal fire, and most come out as dark red bricks.",
+   "in": [
+    "wet_brick",
+    "coal"
+   ],
+   "out": [
+    "brick"
+   ]
+  },
+  "alt_cast_stone": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Mortar and crushed slag are tamped into square forms, and stones are pushed out.",
+   "in": [
+    "mortar",
+    "slag"
+   ],
+   "out": [
+    "cut_stone"
+   ]
+  },
+  "alt_reclaimed_mortar": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Wet lime mud and sand are turned over in the trough until mortar slides out.",
+   "in": [
+    "sludge",
+    "sand"
+   ],
+   "out": [
+    "mortar"
+   ]
+  },
+  "alt_slag_mortar": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Slag is crushed under a stone wheel, lime falls in and dark mortar slides out.",
+   "in": [
+    "quicklime",
+    "slag"
+   ],
+   "out": [
+    "mortar"
+   ]
+  },
+  "alt_steel_nail": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A steel bar runs quickly through the nippers, and a shower of thin nails falls out.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "nail"
+   ]
+  },
+  "alt_water_retted_flax": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Bundles of flax soak in warm water until the stems come off and soft fibre is lifted out.",
+   "in": [
+    "flax",
+    "water"
+   ],
+   "out": [
+    "flax_fibre",
+    "dirty_water"
+   ]
+  },
+  "alt_tarred_belting": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Ropes are woven side by side, and warm pitch is drawn over the band.",
+   "in": [
+    "rope",
+    "pitch"
+   ],
+   "out": [
+    "woven_belting"
+   ]
+  },
+  "alt_chain_pulley": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards are cut to a wheel, and chain is laid in the groove instead of rope.",
+   "in": [
+    "plank",
+    "iron_chain"
+   ],
+   "out": [
+    "pulley"
+   ]
+  },
+  "alt_steel_bracing": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A steel plate is cut into corners, which are bolted to three wooden frames.",
+   "in": [
+    "timber_frame",
+    "steel_plate"
+   ],
+   "out": [
+    "braced_frame"
+   ]
+  },
+  "alt_slag_panel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Rough slag blocks are laid in rows with much mortar, and the panel is tipped upright.",
+   "in": [
+    "slag_block",
+    "mortar"
+   ],
+   "out": [
+    "brick_panel"
+   ]
+  },
+  "alt_cast_cog_axle": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Small steel gears are pushed on an iron rod, and the rod is cut between them.",
+   "in": [
+    "cut_gear",
+    "iron_axle"
+   ],
+   "out": [
+    "gear_shaft"
+   ]
+  },
+  "alt_oven_coke": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "A brick-lined oven bakes a tall heap of coal, much tar drips off and coke is pushed out in one block.",
+   "in": [
+    "coal",
+    "brick"
+   ],
+   "out": [
+    "coke",
+    "coal_tar"
+   ]
+  },
+  "alt_charcoal_pig": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Ore, charcoal and lime go in at the top, clean iron runs out below and slag off the side.",
+   "in": [
+    "iron_ore",
+    "charcoal",
+    "quicklime"
+   ],
+   "out": [
+    "pig_iron",
+    "slag"
+   ]
+  },
+  "alt_bar_steel": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Iron bars lie packed in glowing coke, melt slowly and are cast as steel, with slag skimmed off.",
+   "in": [
+    "iron_bar",
+    "coke"
+   ],
+   "out": [
+    "steel_bar",
+    "slag"
+   ]
+  },
+  "alt_lime_blown_steel": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Air is blown through liquid iron, a tall flame shoots up, and steel is poured off under the slag.",
+   "in": [
+    "pig_iron",
+    "quicklime"
+   ],
+   "out": [
+    "steel_bar",
+    "slag"
+   ]
+  },
+  "alt_rolled_plate": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "roll",
+   "line": "A bar goes between two heavy rollers, plate comes out and the trimmed edge is cut into a nail.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "steel_plate",
+    "nail"
+   ]
+  },
+  "alt_welded_shaft": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Iron and steel bars are laid together, hammered into one and turned round.",
+   "in": [
+    "steel_bar",
+    "iron_bar"
+   ],
+   "out": [
+    "steel_shaft"
+   ]
+  },
+  "alt_cast_gear": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Liquid iron is poured into sand forms, and rough gears are knocked out of the sand.",
+   "in": [
+    "pig_iron",
+    "sand"
+   ],
+   "out": [
+    "cut_gear"
+   ]
+  },
+  "alt_fluxed_tin": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Tin ore and charcoal glow behind the closed door, and tin runs out at the bottom.",
+   "in": [
+    "tin_ore",
+    "charcoal"
+   ],
+   "out": [
+    "tin_bar"
+   ]
+  },
+  "alt_fluxed_lead": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Lead ore sinks into glowing charcoal, and lead runs out without any waste.",
+   "in": [
+    "lead_ore",
+    "charcoal"
+   ],
+   "out": [
+    "lead_bar"
+   ]
+  },
+  "alt_ore_smelted_bronze": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Green and black ore go into one pot, bronze is poured off and much slag is left.",
+   "in": [
+    "copper_ore",
+    "tin_ore"
+   ],
+   "out": [
+    "bronze_bar",
+    "slag"
+   ]
+  },
+  "alt_lead_lined_bearing": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Lead is poured into a bronze sleeve, and the sleeve is cut into rings.",
+   "in": [
+    "bronze_bar",
+    "lead_bar"
+   ],
+   "out": [
+    "bronze_bearing"
+   ]
+  },
+  "alt_bronze_gear_pair": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "Bronze discs are notched and pushed on a steel shaft in pairs.",
+   "in": [
+    "bronze_bar",
+    "steel_shaft"
+   ],
+   "out": [
+    "gear_pair"
+   ]
+  },
+  "alt_steamed_stave": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Planks lie in steam until they are soft, bend over a form and come out as staves.",
+   "in": [
+    "plank",
+    "water"
+   ],
+   "out": [
+    "barrel_stave"
+   ]
+  },
+  "alt_pitched_barrel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Staves are stood in a ring, pitch is brushed on the seams and iron bands are driven down.",
+   "in": [
+    "barrel_stave",
+    "iron_strap",
+    "pitch"
+   ],
+   "out": [
+    "barrel"
+   ]
+  },
+  "alt_double_steeped_tannin": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Water runs over the same bark twice, turns brown and runs off through the pipe.",
+   "in": [
+    "oak_bark",
+    "water"
+   ],
+   "out": [
+    "tannin"
+   ]
+  },
+  "alt_straw_ash": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Straw flares up in one bright flame, and ash is swept out.",
+   "in": [
+    "chaff"
+   ],
+   "out": [
+    "wood_ash"
+   ]
+  },
+  "alt_lye_potash": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Ash and lime are washed in hot water, the water boils away and thick white crust is scraped out.",
+   "in": [
+    "wood_ash",
+    "quicklime",
+    "water"
+   ],
+   "out": [
+    "potash",
+    "dirty_water"
+   ]
+  },
+  "alt_lead_glass_batch": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Sand and lead melt together, slag is skimmed off and the rest is broken into shiny lumps.",
+   "in": [
+    "sand",
+    "lead_bar"
+   ],
+   "out": [
+    "glass_batch",
+    "slag"
+   ]
+  },
+  "alt_crown_glass": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "A drop of glass on a rod spins until it opens into a flat disc, which is cut into panes.",
+   "in": [
+    "glass_batch",
+    "quicklime"
+   ],
+   "out": [
+    "glass_pane"
+   ]
+  },
+  "alt_flax_pulp": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Raw fibre is beaten in water until it is porridge and runs into the pipe.",
+   "in": [
+    "flax_fibre",
+    "water"
+   ],
+   "out": [
+    "paper_pulp"
+   ]
+  },
+  "alt_steel_rimmed_wheel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards become a wheel, and a hot steel rim is dropped around and hisses.",
+   "in": [
+    "plank",
+    "steel_bar"
+   ],
+   "out": [
+    "cart_wheel"
+   ]
+  },
+  "alt_steel_chain": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "hammer",
+   "line": "Thin steel is bent link through link, and a long chain runs out.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "iron_chain"
+   ]
+  },
+  "alt_chain_driven_gear_case": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Loose gears are set in a steel case and joined by a chain, and the lid is closed.",
+   "in": [
+    "cut_gear",
+    "bronze_bearing",
+    "iron_chain",
+    "steel_plate"
+   ],
+   "out": [
+    "gearbox"
+   ]
+  },
+  "alt_slag_filled_frame": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Steel plates are bolted to a wooden frame, and slag blocks are stacked in its foot.",
+   "in": [
+    "braced_frame",
+    "steel_plate",
+    "slag_block"
+   ],
+   "out": [
+    "steel_frame"
+   ]
+  },
+  "alt_poured_rib": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Bricks are laid on a curved form, mortar is poured over iron straps and the arch is lifted off.",
+   "in": [
+    "brick",
+    "mortar",
+    "iron_strap"
+   ],
+   "out": [
+    "vault_rib"
+   ]
+  },
+  "lamp_oil": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Dark oil warms in the vat, clear yellow oil runs off the top and black pitch is ladled from the bottom.",
+   "in": [
+    "quicklime",
+    "rock_oil"
+   ],
+   "out": [
+    "lamp_oil",
+    "pitch"
+   ]
+  },
+  "rock_wax": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Oil cools under slow paddles, pale wax sets on top and is lifted off in blocks.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "rock_wax",
+    "heavy_oil"
+   ]
+  },
+  "heavy_oil_boil": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Thick oil bubbles until black lumps are left, which are ladled out.",
+   "in": [
+    "heavy_oil"
+   ],
+   "out": [
+    "pitch"
+   ]
+  },
+  "tarred_rope": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "dip",
+   "line": "Rope is drawn through a pot of hot pitch and comes out black and stiff.",
+   "in": [
+    "rope",
+    "pitch"
+   ],
+   "out": [
+    "tarred_rope"
+   ]
+  },
+  "sealed_canvas": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Linen runs under a warm iron with wax on it, and comes out stiff and shining.",
+   "in": [
+    "linen_cloth",
+    "rock_wax"
+   ],
+   "out": [
+    "sealed_canvas"
+   ]
+  },
+  "vitriol": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Yellow stone burns under the glass, vapour drifts over water and a sharp clear acid drips off.",
+   "in": [
+    "brimstone",
+    "water"
+   ],
+   "out": [
+    "vitriol"
+   ]
+  },
+  "alum": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Clay dissolves in acid, the vat cools and clear crystals are raked out.",
+   "in": [
+    "clay",
+    "vitriol"
+   ],
+   "out": [
+    "alum",
+    "dirty_water"
+   ]
+  },
+  "madder_dye": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Roots are tipped into hot water, and the water turns deep red and runs off.",
+   "in": [
+    "madder",
+    "water"
+   ],
+   "out": [
+    "madder_dye"
+   ]
+  },
+  "woad_dye": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Leaves are tipped into hot water, and the water turns green, then blue, and runs off.",
+   "in": [
+    "woad",
+    "water"
+   ],
+   "out": [
+    "woad_dye"
+   ]
+  },
+  "wool_yarn": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "spin",
+   "line": "Fleece is drawn out, and a row of spindles twists it into yarn.",
+   "in": [
+    "wool"
+   ],
+   "out": [
+    "wool_yarn"
+   ]
+  },
+  "wool_cloth": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Yarn dusted with alum runs into the loom, and thick pale cloth rolls off.",
+   "in": [
+    "wool_yarn",
+    "alum"
+   ],
+   "out": [
+    "wool_cloth"
+   ]
+  },
+  "red_cloth": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Pale cloth sinks in red dye and is drawn out over a roller, dripping red.",
+   "in": [
+    "wool_cloth",
+    "madder_dye"
+   ],
+   "out": [
+    "red_cloth",
+    "dirty_water"
+   ]
+  },
+  "blue_cloth": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Pale cloth sinks in the dye, comes out green and turns blue in the air.",
+   "in": [
+    "wool_cloth",
+    "woad_dye"
+   ],
+   "out": [
+    "blue_cloth",
+    "dirty_water"
+   ]
+  },
+  "tapestry": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Strips of red and blue cloth are woven through each other, and a picture grows row by row.",
+   "in": [
+    "red_cloth",
+    "blue_cloth"
+   ],
+   "out": [
+    "tapestry"
+   ]
+  },
+  "silver_bar": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Lead ore melts in a bowl, the lead runs off and a bright drop of silver is left for the mould.",
+   "in": [
+    "lead_ore",
+    "charcoal"
+   ],
+   "out": [
+    "silver_bar",
+    "lead_bar"
+   ]
+  },
+  "red_glass": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Glass melts, a copper bar sinks in, the pot turns red and sheets are poured.",
+   "in": [
+    "glass_batch",
+    "copper_bar",
+    "charcoal"
+   ],
+   "out": [
+    "red_glass"
+   ]
+  },
+  "blue_glass": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Glass melts with silver and alum, the pot turns blue and sheets are poured.",
+   "in": [
+    "glass_batch",
+    "silver_bar",
+    "alum"
+   ],
+   "out": [
+    "blue_glass"
+   ]
+  },
+  "lead_came": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A lead bar is drawn between two grooved rollers and comes out as long thin strips.",
+   "in": [
+    "lead_bar"
+   ],
+   "out": [
+    "lead_came"
+   ]
+  },
+  "stained_panel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Coloured panes are laid out like a puzzle, and lead strips are pressed in between.",
+   "in": [
+    "red_glass",
+    "blue_glass",
+    "glass_pane",
+    "lead_came"
+   ],
+   "out": [
+    "stained_panel"
+   ]
+  },
+  "soot": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Pitch burns with a smoky flame, and black dust is brushed off the roof of the kiln.",
+   "in": [
+    "pitch"
+   ],
+   "out": [
+    "soot"
+   ]
+  },
+  "ink": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Soot is stirred into lamp oil until it is black and smooth, and runs off through the pipe.",
+   "in": [
+    "soot",
+    "lamp_oil"
+   ],
+   "out": [
+    "ink"
+   ]
+  },
+  "glue": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Hides cook in water until they fall apart, and brown jelly is cut into blocks.",
+   "in": [
+    "hide",
+    "water"
+   ],
+   "out": [
+    "glue",
+    "dirty_water"
+   ]
+  },
+  "type_metal": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Lead and tin melt together and are poured into small bars.",
+   "in": [
+    "lead_bar",
+    "tin_bar"
+   ],
+   "out": [
+    "type_metal"
+   ]
+  },
+  "movable_type": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "press",
+   "line": "Metal is pressed into a tiny mould again and again, and letters drop into a tray.",
+   "in": [
+    "type_metal"
+   ],
+   "out": [
+    "movable_type"
+   ]
+  },
+  "steel_spring": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A thin steel strip is wound around a rod, and springs jump off.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "steel_spring"
+   ]
+  },
+  "press_screw": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "turn",
+   "line": "A steel shaft turns while a blade cuts a spiral into it, and a bronze ring is screwed on.",
+   "in": [
+    "steel_shaft",
+    "bronze_bearing"
+   ],
+   "out": [
+    "press_screw"
+   ]
+  },
+  "printing_press": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two screws are set in a steel frame, letters locked in the bed, and the press comes down once.",
+   "in": [
+    "press_screw",
+    "gearbox",
+    "movable_type",
+    "steel_frame"
+   ],
+   "out": [
+    "printing_press"
+   ]
+  },
+  "printed_sheet": {
+   "machines": [
+    "printing_house"
+   ],
+   "motion": "print",
+   "line": "Ink is rolled over the letters, paper is laid on, the press comes down and a page is lifted off.",
+   "in": [
+    "paper",
+    "movable_type",
+    "ink"
+   ],
+   "out": [
+    "printed_sheet"
+   ]
+  },
+  "book_block": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pages are stacked and knocked straight, sewn along the back and brushed with glue.",
+   "in": [
+    "printed_sheet",
+    "illustrated_sheet",
+    "linen_thread",
+    "glue"
+   ],
+   "out": [
+    "book_block"
+   ]
+  },
+  "printed_book": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A stack of pages is laid in a cover of leather and blue cloth, and silver corners are pressed on.",
+   "in": [
+    "book_block",
+    "leather",
+    "silver_bar",
+    "blue_cloth"
+   ],
+   "out": [
+    "printed_book"
+   ]
+  },
+  "bronze_valve": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Bronze is drilled open, a flap with a spring is set in, and it snaps shut.",
+   "in": [
+    "bronze_bar",
+    "steel_spring"
+   ],
+   "out": [
+    "bronze_valve"
+   ]
+  },
+  "piston_pump": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A shaft with a leather seal slides into a tube with two valves, and pumps once.",
+   "in": [
+    "bronze_valve",
+    "steel_shaft",
+    "leather",
+    "gearbox"
+   ],
+   "out": [
+    "piston_pump"
+   ]
+  },
+  "reeled_silk": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Cocoons bob in hot water, and one fine thread from each is wound on a turning reel.",
+   "in": [
+    "silk_cocoon",
+    "water"
+   ],
+   "out": [
+    "reeled_silk",
+    "dirty_water"
+   ]
+  },
+  "silk_cloth": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "A fine loom beats silk over linen threads, and smooth cloth rolls off.",
+   "in": [
+    "reeled_silk",
+    "linen_thread"
+   ],
+   "out": [
+    "silk_cloth"
+   ]
+  },
+  "purple_dye": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Red and blue run into one glass over a drop of alum, and purple runs out.",
+   "in": [
+    "alum",
+    "madder_dye",
+    "woad_dye"
+   ],
+   "out": [
+    "purple_dye"
+   ]
+  },
+  "purple_cloth": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "White silk sinks in purple dye and is drawn out over a roller, dripping.",
+   "in": [
+    "silk_cloth",
+    "purple_dye"
+   ],
+   "out": [
+    "purple_cloth",
+    "dirty_water"
+   ]
+  },
+  "lamp_wick": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Threads are braided to a flat cord, drawn through wax and cut into wicks.",
+   "in": [
+    "linen_thread",
+    "rock_wax"
+   ],
+   "out": [
+    "lamp_wick"
+   ]
+  },
+  "oil_lantern": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Four panes are set in a bronze frame with lead, and a wick is lowered in and lit for a moment.",
+   "in": [
+    "bronze_bar",
+    "glass_pane",
+    "lamp_wick",
+    "lead_came"
+   ],
+   "out": [
+    "oil_lantern"
+   ]
+  },
+  "illustrated_sheet": {
+   "machines": [
+    "printing_house"
+   ],
+   "motion": "print",
+   "line": "A carved board is inked red and pressed on printed pages, and pictures appear beside the words.",
+   "in": [
+    "printed_sheet",
+    "plank",
+    "madder_dye"
+   ],
+   "out": [
+    "illustrated_sheet"
+   ]
+  },
+  "embroidered_banner": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Needles dance over purple cloth with wool and silver, and a woven picture is sewn in the middle.",
+   "in": [
+    "purple_cloth",
+    "silver_bar",
+    "wool_yarn",
+    "tapestry"
+   ],
+   "out": [
+    "embroidered_banner"
+   ]
+  },
+  "reading_desk": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Boards are nailed to a sloping desk, red cloth is stretched over it and a lantern set on top.",
+   "in": [
+    "plank",
+    "red_cloth",
+    "oil_lantern",
+    "nail"
+   ],
+   "out": [
+    "reading_desk"
+   ]
+  },
+  "rose_window": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Stone ribs are laid in a circle, coloured panels fill it like petals, and lead closes the seams.",
+   "in": [
+    "stained_panel",
+    "vault_rib",
+    "iron_strap",
+    "lead_sheet"
+   ],
+   "out": [
+    "rose_window"
+   ]
+  },
+  "scribes_library": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Desks and presses are set in rows, shelves fill with books and banners drop from above.",
+   "in": [
+    "printed_book",
+    "printing_press",
+    "embroidered_banner",
+    "reading_desk"
+   ],
+   "out": [
+    "scribes_library"
+   ]
+  },
+  "ring_of_pumps": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pumps are set in a circle on cut stone, lead pipes join them and they all stroke one after another.",
+   "in": [
+    "piston_pump",
+    "lead_sheet",
+    "bronze_valve",
+    "cut_stone"
+   ],
+   "out": [
+    "ring_of_pumps"
+   ]
+  },
+  "pumped_heart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A glowing heart is lifted into a ring of small pumps, sealed in canvas, and beats faster.",
+   "in": [
+    "workshop_heart",
+    "piston_pump",
+    "steel_spring",
+    "sealed_canvas"
+   ],
+   "out": [
+    "pumped_heart"
+   ]
+  },
+  "iron_wire": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A bar is pulled through smaller and smaller holes, and thin wire is wound on a drum.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_wire"
+   ]
+  },
+  "hand_bell": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Bronze is poured into a small sand form, and a bell is knocked out and rings once.",
+   "in": [
+    "bronze_bar",
+    "sand"
+   ],
+   "out": [
+    "hand_bell"
+   ]
+  },
+  "tripwire_set": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two posts are cut from a log, wire is stretched between them and little bells hung on a spring.",
+   "in": [
+    "iron_wire",
+    "hand_bell",
+    "oak_log",
+    "steel_spring"
+   ],
+   "out": [
+    "tripwire_set"
+   ]
+  },
+  "catch_tray": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Lead sheet is folded into a wide tray with steel edges.",
+   "in": [
+    "lead_sheet",
+    "steel_plate"
+   ],
+   "out": [
+    "catch_tray"
+   ]
+  },
+  "lean_tray": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A tray is set on springs, and glass panes slide over it as a lid.",
+   "in": [
+    "glass_pane",
+    "steel_plate",
+    "steel_spring"
+   ],
+   "out": [
+    "lean_tray"
+   ]
+  },
+  "stone_bed": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Slag blocks and springs are laid between stone ribs, and the bed sinks a little and comes back.",
+   "in": [
+    "vault_rib",
+    "steel_spring",
+    "slag_block"
+   ],
+   "out": [
+    "stone_bed"
+   ]
+  },
+  "locked_hub": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A gearbox is set between two steel frames, and chains are drawn around it and locked.",
+   "in": [
+    "steel_frame",
+    "iron_chain",
+    "gearbox"
+   ],
+   "out": [
+    "locked_hub"
+   ]
+  },
+  "open_hub": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Four bronze rings are pushed on crossed shafts, and the hub spins freely.",
+   "in": [
+    "bronze_bearing",
+    "steel_shaft",
+    "bronze_valve"
+   ],
+   "out": [
+    "open_hub"
+   ]
+  },
+  "deep_hopper": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Steel frames are stacked, lined with lead, and a canvas funnel is hung inside.",
+   "in": [
+    "steel_frame",
+    "lead_sheet",
+    "sealed_canvas"
+   ],
+   "out": [
+    "deep_hopper"
+   ]
+  },
+  "storm_sails": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Wide canvas is sewn with tarred rope along the edges and rolled up.",
+   "in": [
+    "sealed_canvas",
+    "tarred_rope"
+   ],
+   "out": [
+    "storm_sails"
+   ]
+  },
+  "reefed_sails": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Canvas is laced to springs and gears, and the sail folds in and out once.",
+   "in": [
+    "sealed_canvas",
+    "steel_spring",
+    "gear_pair"
+   ],
+   "out": [
+    "reefed_sails"
+   ]
+  },
+  "barley_mash": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Barley swells in warm water, cloudy liquid runs off and the pressed grain comes out as a bale.",
+   "in": [
+    "barley",
+    "water"
+   ],
+   "out": [
+    "barley_mash",
+    "fodder"
+   ]
+  },
+  "strong_wine": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "The mash steams, clear drops run down a cooled pipe, and jar after jar is filled.",
+   "in": [
+    "barley_mash",
+    "glass_jar"
+   ],
+   "out": [
+    "strong_wine"
+   ]
+  },
+  "poppy_brew": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Seed heads are crushed into strong wine, warmed, and a dark brew drips into the jars.",
+   "in": [
+    "poppy",
+    "strong_wine"
+   ],
+   "out": [
+    "poppy_brew"
+   ]
+  },
+  "wire_cutters": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.",
+   "in": [
+    "steel_bar",
+    "steel_spring"
+   ],
+   "out": [
+    "wire_cutters"
+   ]
+  },
+  "soft_boots": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "cut",
+   "line": "Leather is cut to a sole, wool goes round it and a needle runs along the edge.",
+   "in": [
+    "leather",
+    "wool_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "soft_boots"
+   ]
+  },
+  "fill_rock_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "rock_oil"
+   ],
+   "out": [
+    "barrel_of_rock_oil"
+   ]
+  },
+  "empty_rock_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_rock_oil"
+   ],
+   "out": [
+    "rock_oil",
+    "barrel"
+   ]
+  },
+  "fill_lamp_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "lamp_oil"
+   ],
+   "out": [
+    "barrel_of_lamp_oil"
+   ]
+  },
+  "empty_lamp_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_lamp_oil"
+   ],
+   "out": [
+    "lamp_oil",
+    "barrel"
+   ]
+  },
+  "fill_heavy_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "heavy_oil"
+   ],
+   "out": [
+    "barrel_of_heavy_oil"
+   ]
+  },
+  "empty_heavy_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_heavy_oil"
+   ],
+   "out": [
+    "heavy_oil",
+    "barrel"
+   ]
+  },
+  "fill_vitriol": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "vitriol"
+   ],
+   "out": [
+    "barrel_of_vitriol"
+   ]
+  },
+  "empty_vitriol": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_vitriol"
+   ],
+   "out": [
+    "vitriol",
+    "barrel"
+   ]
+  },
+  "fill_madder_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "madder_dye"
+   ],
+   "out": [
+    "barrel_of_madder_dye"
+   ]
+  },
+  "empty_madder_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_madder_dye"
+   ],
+   "out": [
+    "madder_dye",
+    "barrel"
+   ]
+  },
+  "fill_woad_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "woad_dye"
+   ],
+   "out": [
+    "barrel_of_woad_dye"
+   ]
+  },
+  "empty_woad_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_woad_dye"
+   ],
+   "out": [
+    "woad_dye",
+    "barrel"
+   ]
+  },
+  "fill_ink": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "ink"
+   ],
+   "out": [
+    "barrel_of_ink"
+   ]
+  },
+  "empty_ink": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_ink"
+   ],
+   "out": [
+    "ink",
+    "barrel"
+   ]
+  },
+  "fill_purple_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "purple_dye"
+   ],
+   "out": [
+    "barrel_of_purple_dye"
+   ]
+  },
+  "empty_purple_dye": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_purple_dye"
+   ],
+   "out": [
+    "purple_dye",
+    "barrel"
+   ]
+  },
+  "alt_wool_blend_thread": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "spin",
+   "line": "Flax and wool are combed together, and spindles twist them into soft thread.",
+   "in": [
+    "flax_fibre",
+    "wool"
+   ],
+   "out": [
+    "linen_thread"
+   ]
+  },
+  "alt_alum_tawed_leather": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Hides are turned in a white bath and lifted out pale, without going brown.",
+   "in": [
+    "hide",
+    "alum",
+    "water"
+   ],
+   "out": [
+    "leather",
+    "dirty_water"
+   ]
+  },
+  "alt_sized_paper": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "The sieve dips into pulp with glue in it, and stiff smooth sheets are pressed and stacked.",
+   "in": [
+    "glue",
+    "paper_pulp"
+   ],
+   "out": [
+    "paper",
+    "dirty_water"
+   ]
+  },
+  "alt_glued_belting": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Strips of leather are brushed with glue, laid end over end and pressed into one band.",
+   "in": [
+    "leather",
+    "glue"
+   ],
+   "out": [
+    "leather_belting"
+   ]
+  },
+  "alt_pressed_bellows": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Leather is pressed over a form, springs are set inside and it opens by itself.",
+   "in": [
+    "leather",
+    "plank",
+    "steel_spring"
+   ],
+   "out": [
+    "bellows"
+   ]
+  },
+  "alt_heavy_oil_splitting": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Lime is thrown into thick oil, it foams up, and thin yellow oil runs off.",
+   "in": [
+    "quicklime",
+    "heavy_oil"
+   ],
+   "out": [
+    "lamp_oil"
+   ]
+  },
+  "alt_coal_tar_lamp_oil": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Tar warms slowly, a little clear oil runs off the top and pitch is ladled from the bottom.",
+   "in": [
+    "coal_tar"
+   ],
+   "out": [
+    "lamp_oil",
+    "pitch"
+   ]
+  },
+  "alt_pressed_wax": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Oil is warmed with alum under glass, and wax sets on the cooled wall and is scraped off.",
+   "in": [
+    "alum",
+    "rock_oil"
+   ],
+   "out": [
+    "rock_wax"
+   ]
+  },
+  "alt_tar_dipped_rope": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Rope sinks in a vat of thin tar and is wound out over a wheel, dripping black.",
+   "in": [
+    "rope",
+    "coal_tar"
+   ],
+   "out": [
+    "tarred_rope"
+   ]
+  },
+  "alt_pitch_canvas": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Linen runs under a hot iron with pitch on it, and comes out dark and stiff.",
+   "in": [
+    "linen_cloth",
+    "pitch"
+   ],
+   "out": [
+    "sealed_canvas"
+   ]
+  },
+  "alt_roasted_vitriol": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Yellow stone is roasted with iron ore, acid drips off under the glass and slag is raked out.",
+   "in": [
+    "brimstone",
+    "iron_ore",
+    "water"
+   ],
+   "out": [
+    "vitriol",
+    "slag"
+   ]
+  },
+  "alt_lead_chamber_vitriol": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Vapour fills a box of lead sheet, runs down the walls as acid, and mud is scraped from the floor.",
+   "in": [
+    "brimstone",
+    "lead_sheet",
+    "water"
+   ],
+   "out": [
+    "vitriol",
+    "sludge"
+   ]
+  },
+  "alt_slate_alum": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Clay and yellow stone smoulder in layers, and white crystals are brushed off.",
+   "in": [
+    "clay",
+    "brimstone"
+   ],
+   "out": [
+    "alum"
+   ]
+  },
+  "alt_mordant_madder": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Alum is stirred into the red bath, and the colour becomes twice as strong.",
+   "in": [
+    "madder",
+    "alum",
+    "water"
+   ],
+   "out": [
+    "madder_dye"
+   ]
+  },
+  "alt_fermented_woad": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Leaves and potash foam in warm water, and a blue skin is stirred back in.",
+   "in": [
+    "woad",
+    "potash",
+    "water"
+   ],
+   "out": [
+    "woad_dye"
+   ]
+  },
+  "alt_carded_yarn": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "spin",
+   "line": "Two brushes comb the wool straight, a linen thread is laid in and spindles twist them together.",
+   "in": [
+    "wool",
+    "linen_thread"
+   ],
+   "out": [
+    "wool_yarn"
+   ]
+  },
+  "alt_vitriol_silver": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Acid eats the ore, silver falls to the bottom of the glass as grey dust and is melted into a bar.",
+   "in": [
+    "lead_ore",
+    "vitriol"
+   ],
+   "out": [
+    "silver_bar",
+    "dirty_water"
+   ]
+  },
+  "alt_drawn_came": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "roll",
+   "line": "Lead and tin are pressed into one bar and drawn out thin as straw.",
+   "in": [
+    "lead_bar",
+    "tin_bar"
+   ],
+   "out": [
+    "lead_came"
+   ]
+  },
+  "alt_large_pane_panel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Large red and blue panes are laid in simple shapes, and lead strips are pressed in between.",
+   "in": [
+    "red_glass",
+    "blue_glass",
+    "lead_came"
+   ],
+   "out": [
+    "stained_panel"
+   ]
+  },
+  "alt_tar_soot": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Tar and pitch cook dry, and black crust is ground to soot by the paddles.",
+   "in": [
+    "pitch",
+    "coal_tar"
+   ],
+   "out": [
+    "soot"
+   ]
+  },
+  "alt_vitriol_ink": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Bark and iron dissolve in acid, and the liquid turns black under the glass.",
+   "in": [
+    "oak_bark",
+    "iron_bar",
+    "vitriol"
+   ],
+   "out": [
+    "ink"
+   ]
+  },
+  "alt_ash_cured_glue": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Hides rubbed with ash dry in gentle heat until they turn to hard amber cakes.",
+   "in": [
+    "hide",
+    "wood_ash"
+   ],
+   "out": [
+    "glue"
+   ]
+  },
+  "alt_cast_type": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Metal is poured over a sand form full of letters, and the letters are shaken loose.",
+   "in": [
+    "type_metal",
+    "sand"
+   ],
+   "out": [
+    "movable_type"
+   ]
+  },
+  "alt_oil_quenched_spring": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Glowing steel coils drop into oil, smoke rises and springs are lifted out.",
+   "in": [
+    "steel_bar",
+    "lamp_oil"
+   ],
+   "out": [
+    "steel_spring"
+   ]
+  },
+  "alt_double_sided_sheet": {
+   "machines": [
+    "printing_house"
+   ],
+   "motion": "print",
+   "line": "A sheet is printed, turned over by a wooden arm and printed again.",
+   "in": [
+    "paper",
+    "movable_type",
+    "ink"
+   ],
+   "out": [
+    "printed_sheet"
+   ]
+  },
+  "alt_glued_block": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Pages are knocked straight, clamped and brushed with thick glue instead of being sewn.",
+   "in": [
+    "printed_sheet",
+    "glue"
+   ],
+   "out": [
+    "book_block"
+   ]
+  },
+  "alt_clothbound_book": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pages are glued into plain red covers and pressed flat.",
+   "in": [
+    "book_block",
+    "red_cloth",
+    "glue"
+   ],
+   "out": [
+    "printed_book"
+   ]
+  },
+  "alt_leather_valve": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Bronze is drilled open, and a leather flap is pinned over the hole.",
+   "in": [
+    "bronze_bar",
+    "leather"
+   ],
+   "out": [
+    "bronze_valve"
+   ]
+  },
+  "alt_chain_pump": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A chain with leather discs is hung over a gearbox, and water could ride up a wooden trough.",
+   "in": [
+    "iron_chain",
+    "leather",
+    "gearbox",
+    "plank"
+   ],
+   "out": [
+    "piston_pump"
+   ]
+  },
+  "gold_bar": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Acid eats the stone away, heavy gold dust sinks to the bottom and is melted over the fire into a bar.",
+   "in": [
+    "gold_ore",
+    "vitriol"
+   ],
+   "out": [
+    "gold_bar",
+    "dirty_water"
+   ]
+  },
+  "gold_leaf": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "The hammer beats a small gold bar thinner and thinner until the leaf moves in the air.",
+   "in": [
+    "gold_bar"
+   ],
+   "out": [
+    "gold_leaf"
+   ]
+  },
+  "silver_wire": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "Silver is pulled through smaller and smaller holes and wound on a drum.",
+   "in": [
+    "silver_bar"
+   ],
+   "out": [
+    "silver_wire"
+   ]
+  },
+  "crucible_steel": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Steel melts in closed pots under a skin of glass, the pots are lifted out white-hot and poured.",
+   "in": [
+    "steel_bar",
+    "coke",
+    "glass_batch"
+   ],
+   "out": [
+    "crucible_steel",
+    "slag"
+   ]
+  },
+  "bell_metal": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Copper bars sink in the pot, tin follows, and pale gold metal runs out with a little slag.",
+   "in": [
+    "copper_bar",
+    "tin_bar",
+    "coke"
+   ],
+   "out": [
+    "bell_metal",
+    "slag"
+   ]
+  },
+  "bell_mould": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Clay is pressed around a bell of wax, the wax melts out and an empty form is left.",
+   "in": [
+    "clay",
+    "rock_wax"
+   ],
+   "out": [
+    "bell_mould"
+   ]
+  },
+  "bronze_bell": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Metal fills the form, water cools it with a cloud of steam, the clay is broken and a bell hangs there.",
+   "in": [
+    "bell_metal",
+    "bell_mould",
+    "water"
+   ],
+   "out": [
+    "bronze_bell"
+   ]
+  },
+  "varnish": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Pitch dissolves in warm oil under glass, thick oil runs off and clear varnish drips out.",
+   "in": [
+    "pitch",
+    "lamp_oil",
+    "vitriol"
+   ],
+   "out": [
+    "varnish",
+    "heavy_oil"
+   ]
+  },
+  "carved_oak": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "carve",
+   "line": "Chisels follow a pattern across a beam, leaves and curls appear and sawdust falls below.",
+   "in": [
+    "timber_beam"
+   ],
+   "out": [
+    "carved_oak",
+    "sawdust"
+   ]
+  },
+  "gilded_panel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gold leaf is laid on carved oak with a soft brush, and varnish is drawn over it.",
+   "in": [
+    "carved_oak",
+    "gold_leaf",
+    "varnish"
+   ],
+   "out": [
+    "gilded_panel"
+   ]
+  },
+  "organ_metal": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Tin and lead melt together, and the pot is poured into bars with a spotted shine.",
+   "in": [
+    "tin_bar",
+    "lead_bar"
+   ],
+   "out": [
+    "organ_metal"
+   ]
+  },
+  "organ_pipe": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A sheet is bent around a round rod, the seam is closed and a mouth is cut.",
+   "in": [
+    "organ_metal"
+   ],
+   "out": [
+    "organ_pipe"
+   ]
+  },
+  "pipe_rank": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Pipes are set in a row from long to short, two trumpets at the end, and each sounds once.",
+   "in": [
+    "organ_pipe",
+    "trumpet_pipe"
+   ],
+   "out": [
+    "pipe_rank"
+   ]
+  },
+  "wind_chest": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A long box is glued from carved boards, valves are set in and air fills it with a sigh.",
+   "in": [
+    "wind_regulator",
+    "bronze_valve",
+    "carved_oak",
+    "glue"
+   ],
+   "out": [
+    "wind_chest"
+   ]
+  },
+  "organ_keyboard": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Carved keys are laid in a row over leather and tied to their stops with silver wire.",
+   "in": [
+    "carved_oak",
+    "stop_action",
+    "silver_wire",
+    "leather"
+   ],
+   "out": [
+    "organ_keyboard"
+   ]
+  },
+  "church_organ": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Wind chests form the foot, pipes rise in ranks, golden panels close the front and it plays a chord.",
+   "in": [
+    "pipe_rank",
+    "wind_chest",
+    "organ_keyboard",
+    "gilded_panel",
+    "varnish"
+   ],
+   "out": [
+    "church_organ"
+   ]
+  },
+  "clock_gear": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A bronze disc turns one step at a time, and a fine cutter takes out tooth after tooth.",
+   "in": [
+    "bronze_bar"
+   ],
+   "out": [
+    "clock_gear"
+   ]
+  },
+  "pinion": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A thin steel rod is grooved along its length and cut into tiny gears.",
+   "in": [
+    "crucible_steel"
+   ],
+   "out": [
+    "pinion"
+   ]
+  },
+  "gear_train": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Large gears and small ones are set on their pins until each one drives the next.",
+   "in": [
+    "clock_gear",
+    "pinion"
+   ],
+   "out": [
+    "gear_train"
+   ]
+  },
+  "mainspring": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "A long steel band glows, drops into oil with a hiss and coils up.",
+   "in": [
+    "crucible_steel",
+    "lamp_oil"
+   ],
+   "out": [
+    "mainspring",
+    "heavy_oil"
+   ]
+  },
+  "escapement": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A toothed wheel is set under a small anchor on silver wire, and it begins to tick.",
+   "in": [
+    "clock_gear",
+    "pinion",
+    "silver_wire",
+    "steel_spring"
+   ],
+   "out": [
+    "escapement"
+   ]
+  },
+  "clock_movement": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gears, drives and escapement are set between two plates, and it begins to tick.",
+   "in": [
+    "gear_train",
+    "escapement",
+    "fusee_drive",
+    "bronze_bearing"
+   ],
+   "out": [
+    "clock_movement"
+   ]
+  },
+  "enamel": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Blue glass and silver melt together, are poured in water and break into shining grains.",
+   "in": [
+    "blue_glass",
+    "silver_bar",
+    "soot"
+   ],
+   "out": [
+    "enamel"
+   ]
+  },
+  "clock_dial": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Enamel is laid on a copper disc, numbers are inked on, and glass and a gilt ring close it.",
+   "in": [
+    "enamel",
+    "copper_foil",
+    "gilt_brass",
+    "glass_pane",
+    "ink"
+   ],
+   "out": [
+    "clock_dial"
+   ]
+  },
+  "mechanical_clock": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "The movement slides into its case, the dial goes in front, and it strikes once.",
+   "in": [
+    "clock_movement",
+    "clock_dial",
+    "clock_case",
+    "strike_train"
+   ],
+   "out": [
+    "mechanical_clock"
+   ]
+  },
+  "carillon": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Five bells are hung in a steel frame, hammers and ropes are tied on, and they ring down the scale.",
+   "in": [
+    "hung_bell",
+    "steel_frame",
+    "strike_train",
+    "tarred_rope"
+   ],
+   "out": [
+    "carillon"
+   ]
+  },
+  "blackfire_cake": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Coke and yellow stone soak in tar and oil, are pressed under the glass and drop out as black cakes.",
+   "in": [
+    "coke",
+    "brimstone",
+    "heavy_oil",
+    "coal_tar"
+   ],
+   "out": [
+    "blackfire_cake"
+   ]
+  },
+  "clinker_quenching": {
+   "machines": [
+    "still"
+   ],
+   "motion": "stir",
+   "line": "Hot clinker drops into lime water, bursts with steam, and slag is raked out.",
+   "in": [
+    "clinker",
+    "quicklime",
+    "water"
+   ],
+   "out": [
+    "slag",
+    "dirty_water"
+   ]
+  },
+  "bell_tower_clock": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Steel frames rise to a tower, clocks fill its four sides, bells hang on top and gold is laid on.",
+   "in": [
+    "mechanical_clock",
+    "carillon",
+    "steel_frame",
+    "gold_leaf",
+    "lamp_oil"
+   ],
+   "out": [
+    "bell_tower_clock"
+   ]
+  },
+  "roasted_calamine": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Pale stone is roasted over charcoal until it turns to white powder.",
+   "in": [
+    "calamine",
+    "charcoal"
+   ],
+   "out": [
+    "roasted_calamine"
+   ]
+  },
+  "brass_bar": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Copper melts under charcoal, white powder is thrown in, the pot turns yellow and bars are cast.",
+   "in": [
+    "copper_bar",
+    "roasted_calamine",
+    "charcoal"
+   ],
+   "out": [
+    "brass_bar"
+   ]
+  },
+  "brass_sheet": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "Broad blows spread a brass bar into a bright sheet.",
+   "in": [
+    "brass_bar"
+   ],
+   "out": [
+    "brass_sheet"
+   ]
+  },
+  "brass_tube": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A strip of brass is bent around a rod, and the seam is closed.",
+   "in": [
+    "brass_bar"
+   ],
+   "out": [
+    "brass_tube"
+   ]
+  },
+  "brass_screw": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "turn",
+   "line": "A thin rod spins, a blade cuts the spiral, and screws drop into a tray.",
+   "in": [
+    "brass_bar"
+   ],
+   "out": [
+    "brass_screw"
+   ]
+  },
+  "quicksilver": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Red stone is heated, vapour cools in the glass, and silver drops run together and off.",
+   "in": [
+    "cinnabar",
+    "quicklime"
+   ],
+   "out": [
+    "quicksilver",
+    "brimstone"
+   ]
+  },
+  "gilding_amalgam": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "A gold bar sinks into quicksilver and slowly dissolves to a shining paste.",
+   "in": [
+    "gold_bar",
+    "quicksilver"
+   ],
+   "out": [
+    "gilding_amalgam"
+   ]
+  },
+  "gilt_brass": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Brass is brushed with silver paste, heated until the quicksilver smokes off, and gold is left.",
+   "in": [
+    "brass_sheet",
+    "gilding_amalgam"
+   ],
+   "out": [
+    "gilt_brass",
+    "quicksilver"
+   ]
+  },
+  "marble_slab": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "saw",
+   "line": "A long blade with sand and water moves back and forth, and slabs fall from the block.",
+   "in": [
+    "marble"
+   ],
+   "out": [
+    "marble_slab",
+    "marble_dust"
+   ]
+  },
+  "dust_burning": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "White dust glows in the kiln and is raked out as lime.",
+   "in": [
+    "marble_dust"
+   ],
+   "out": [
+    "quicklime"
+   ]
+  },
+  "marble_column": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Slabs are set around a core of brick and mortar, lead is laid under it and the column is raised.",
+   "in": [
+    "marble_slab",
+    "mortar",
+    "brick",
+    "lead_sheet"
+   ],
+   "out": [
+    "marble_column"
+   ]
+  },
+  "marble_statue": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "carve",
+   "line": "Chisels and drills work into a block, dust falls and a figure steps out of the stone.",
+   "in": [
+    "marble"
+   ],
+   "out": [
+    "marble_statue",
+    "marble_dust"
+   ]
+  },
+  "choir_screen": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Columns are set in a row, golden panels fill the gaps, and statues and lanterns go on top.",
+   "in": [
+    "marble_column",
+    "marble_statue",
+    "gilded_panel",
+    "oil_lantern"
+   ],
+   "out": [
+    "choir_screen"
+   ]
+  },
+  "reed_tongue": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Thin brass is cut into narrow tongues, and each is plucked once.",
+   "in": [
+    "brass_sheet"
+   ],
+   "out": [
+    "reed_tongue"
+   ]
+  },
+  "trumpet_pipe": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A brass tube gets a wide bell of organ metal, a reed is set in its foot, and it blows once.",
+   "in": [
+    "brass_tube",
+    "organ_metal",
+    "reed_tongue",
+    "lead_bar"
+   ],
+   "out": [
+    "trumpet_pipe"
+   ]
+  },
+  "stop_action": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Carved knobs are screwed to levers on springs, and each snaps out and in.",
+   "in": [
+    "carved_oak",
+    "steel_spring",
+    "brass_screw",
+    "leather"
+   ],
+   "out": [
+    "stop_action"
+   ]
+  },
+  "wind_regulator": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two bellows are stacked, a weight is laid on top, and they sink slowly and evenly.",
+   "in": [
+    "bellows",
+    "bronze_valve",
+    "clock_weight",
+    "stop_action"
+   ],
+   "out": [
+    "wind_regulator"
+   ]
+  },
+  "clock_weight": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "melt",
+   "line": "Lead bars are pressed and poured into a round brass sleeve with a hook.",
+   "in": [
+    "lead_bar",
+    "brass_sheet"
+   ],
+   "out": [
+    "clock_weight"
+   ]
+  },
+  "fusee_chain": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Tiny steel links are joined with pins, and a chain as thin as string runs out.",
+   "in": [
+    "crucible_steel",
+    "brass_screw"
+   ],
+   "out": [
+    "fusee_chain"
+   ]
+  },
+  "fusee_drive": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A spring is closed in a brass drum, a cone is set beside it, and the chain winds from one to the other.",
+   "in": [
+    "fusee_chain",
+    "mainspring",
+    "brass_tube"
+   ],
+   "out": [
+    "fusee_drive"
+   ]
+  },
+  "count_wheel": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "Notches are cut in a brass disc, each a little farther from the last, and small gears are set behind.",
+   "in": [
+    "brass_sheet",
+    "pinion"
+   ],
+   "out": [
+    "count_wheel"
+   ]
+  },
+  "strike_hammer": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A small steel head is pushed on a carved handle.",
+   "in": [
+    "crucible_steel",
+    "carved_oak"
+   ],
+   "out": [
+    "strike_hammer"
+   ]
+  },
+  "strike_train": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gears, notched wheel and weight are set together, and two hammers fall in turn.",
+   "in": [
+    "gear_train",
+    "count_wheel",
+    "strike_hammer",
+    "clock_weight"
+   ],
+   "out": [
+    "strike_train"
+   ]
+  },
+  "clock_case": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Carved boards are joined to a tall case, varnished, and golden trim is pressed on.",
+   "in": [
+    "carved_oak",
+    "gilt_brass",
+    "varnish"
+   ],
+   "out": [
+    "clock_case"
+   ]
+  },
+  "bell_clapper": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "An iron bar is beaten to a ball at one end, and a woven band is tied to the other.",
+   "in": [
+    "iron_bar",
+    "woven_belting"
+   ],
+   "out": [
+    "bell_clapper"
+   ]
+  },
+  "bell_headstock": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A heavy beam gets a bronze ring at each end, is greased and rocks back and forth.",
+   "in": [
+    "timber_beam",
+    "axle_grease",
+    "bronze_bearing",
+    "brass_screw"
+   ],
+   "out": [
+    "bell_headstock"
+   ]
+  },
+  "hung_bell": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A bell is screwed under its beam, the clapper is tied in, and it swings once and rings.",
+   "in": [
+    "bronze_bell",
+    "bell_clapper",
+    "bell_headstock",
+    "tarred_rope"
+   ],
+   "out": [
+    "hung_bell"
+   ]
+  },
+  "striking_heart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A pumped heart is set between two clock movements, closed in steel and gold, and beats in time.",
+   "in": [
+    "pumped_heart",
+    "clock_movement",
+    "crucible_steel",
+    "gilded_panel"
+   ],
+   "out": [
+    "striking_heart"
+   ]
+  },
+  "iron_grate": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Iron bars are laid crosswise, riveted, and framed with steel.",
+   "in": [
+    "iron_bar",
+    "steel_plate"
+   ],
+   "out": [
+    "iron_grate"
+   ]
+  },
+  "brass_mirror": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "A brass sheet dips in acid, is rubbed, and comes out so bright that you see the workshop in it.",
+   "in": [
+    "brass_sheet",
+    "vitriol"
+   ],
+   "out": [
+    "brass_mirror"
+   ]
+  },
+  "alarm_works": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A bell, hammers and weights are set in a frame, and a wire is tied to the catch.",
+   "in": [
+    "strike_train",
+    "iron_wire",
+    "hung_bell",
+    "clock_weight"
+   ],
+   "out": [
+    "alarm_works"
+   ]
+  },
+  "master_cutter": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Hard steel edges are screwed on a finished cutter, and it flashes.",
+   "in": [
+    "crucible_steel",
+    "brass_screw",
+    "fine_cutter"
+   ],
+   "out": [
+    "master_cutter"
+   ]
+  },
+  "hot_mantle": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Steel plates and slag blocks are set around a draught pipe, and warm air shimmers above.",
+   "in": [
+    "crucible_steel",
+    "slag_block",
+    "strong_draught"
+   ],
+   "out": [
+    "hot_mantle"
+   ]
+  },
+  "cooling_coil": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Brass tubes are bent into a spiral around a sieve, and valves are screwed on the ends.",
+   "in": [
+    "brass_tube",
+    "bronze_valve",
+    "fine_sieve"
+   ],
+   "out": [
+    "cooling_coil"
+   ]
+  },
+  "racing_gears": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Small hard gears are added to a finished set, and it spins up with a whine.",
+   "in": [
+    "pinion",
+    "crucible_steel",
+    "brisk_gears"
+   ],
+   "out": [
+    "racing_gears"
+   ]
+  },
+  "hub_bell": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Four little bells are screwed on a notched wheel, and they chime as it turns.",
+   "in": [
+    "hand_bell",
+    "brass_screw",
+    "count_wheel"
+   ],
+   "out": [
+    "hub_bell"
+   ]
+  },
+  "surgeon_blade": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "cut",
+   "line": "A thin steel blade is ground to a fine edge and set in a carved handle.",
+   "in": [
+    "crucible_steel",
+    "carved_oak"
+   ],
+   "out": [
+    "surgeon_blade"
+   ]
+  },
+  "steel_needle": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "Thin wire is cut, pointed on a stone and pierced at the end.",
+   "in": [
+    "crucible_steel"
+   ],
+   "out": [
+    "steel_needle"
+   ]
+  },
+  "silk_suture": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "dip",
+   "line": "Silk thread is drawn through warm wax and wound on small cards.",
+   "in": [
+    "reeled_silk",
+    "rock_wax"
+   ],
+   "out": [
+    "silk_suture"
+   ]
+  },
+  "surgeon_tools": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Blades, needles and thread are laid in their places in a brass box, and it clicks shut.",
+   "in": [
+    "surgeon_blade",
+    "steel_needle",
+    "silk_suture",
+    "brass_sheet"
+   ],
+   "out": [
+    "surgeon_tools"
+   ]
+  },
+  "surgeon_kit": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "The box of tools, bandages, jars and brew are packed in one bag, and it is buckled.",
+   "in": [
+    "surgeon_tools",
+    "boiled_bandage",
+    "herbal_salve",
+    "poppy_brew"
+   ],
+   "out": [
+    "surgeon_kit"
+   ]
+  },
+  "clapper_felt": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Loose wool turns in hot water until it clings together, and thick grey felt is lifted out.",
+   "in": [
+    "wool",
+    "water"
+   ],
+   "out": [
+    "clapper_felt"
+   ]
+  },
+  "smoke_pot": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pitch and lampblack are poured into a jar, a cloth is tied over it and a wick pushed through.",
+   "in": [
+    "glass_jar",
+    "pitch",
+    "soot"
+   ],
+   "out": [
+    "smoke_pot"
+   ]
+  },
+  "drowsy_bait": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Strips of hide are lowered into poppy brew and come out dark and dripping.",
+   "in": [
+    "hide",
+    "poppy_brew"
+   ],
+   "out": [
+    "drowsy_bait"
+   ]
+  },
+  "iron_wedge": {
+   "machines": [
+    "mill"
+   ],
+   "motion": "hammer",
+   "line": "A glowing steel bar is beaten thin on one side and cut into short wedges.",
+   "in": [
+    "crucible_steel"
+   ],
+   "out": [
+    "iron_wedge"
+   ]
+  },
+  "fill_varnish": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "varnish"
+   ],
+   "out": [
+    "barrel_of_varnish"
+   ]
+  },
+  "empty_varnish": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_varnish"
+   ],
+   "out": [
+    "varnish",
+    "barrel"
+   ]
+  },
+  "fill_quicksilver": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "quicksilver"
+   ],
+   "out": [
+    "barrel_of_quicksilver"
+   ]
+  },
+  "empty_quicksilver": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_quicksilver"
+   ],
+   "out": [
+    "quicksilver",
+    "barrel"
+   ]
+  },
+  "alt_gold_ruby_glass": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "One leaf of gold drifts into the melt, and the whole pot turns deep red.",
+   "in": [
+    "glass_batch",
+    "gold_leaf"
+   ],
+   "out": [
+    "red_glass"
+   ]
+  },
+  "alt_leather_beaten_leaf": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Gold is laid between sheets of leather, and a small hammer beats the packet wide.",
+   "in": [
+    "gold_bar",
+    "leather"
+   ],
+   "out": [
+    "gold_leaf"
+   ]
+  },
+  "alt_soft_silver_wire": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "roll",
+   "line": "Silver and copper are pressed together and pulled out to a long soft wire.",
+   "in": [
+    "silver_bar",
+    "copper_bar"
+   ],
+   "out": [
+    "silver_wire"
+   ]
+  },
+  "alt_blackfire_steel": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "A black cake drops into raw iron, the fire roars, and clean steel is poured off much slag.",
+   "in": [
+    "pig_iron",
+    "blackfire_cake"
+   ],
+   "out": [
+    "crucible_steel",
+    "slag"
+   ]
+  },
+  "alt_lead_bell_metal": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Copper, tin and lead melt together, and grey-gold metal runs out.",
+   "in": [
+    "copper_bar",
+    "tin_bar",
+    "lead_bar"
+   ],
+   "out": [
+    "bell_metal",
+    "slag"
+   ]
+  },
+  "alt_sand_mould": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "press",
+   "line": "Sand and pitch are tamped around a wooden bell, and the bell is lifted out.",
+   "in": [
+    "sand",
+    "pitch"
+   ],
+   "out": [
+    "bell_mould"
+   ]
+  },
+  "alt_thin_wall_bell": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Thin metal runs into a narrow form, potash flares on top, and two light bells are broken out.",
+   "in": [
+    "bell_metal",
+    "bell_mould",
+    "potash"
+   ],
+   "out": [
+    "bronze_bell",
+    "slag"
+   ]
+  },
+  "alt_wax_varnish": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Wax melts into warm oil under glass, and milky varnish drips out.",
+   "in": [
+    "rock_wax",
+    "lamp_oil"
+   ],
+   "out": [
+    "varnish"
+   ]
+  },
+  "alt_glued_carving": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "carve",
+   "line": "Boards are glued to a block, and a pattern is cut through the light and dark layers.",
+   "in": [
+    "plank",
+    "glue"
+   ],
+   "out": [
+    "carved_oak"
+   ]
+  },
+  "alt_rich_organ_metal": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Tin and a bar of silver melt together, and the metal is poured shining white.",
+   "in": [
+    "tin_bar",
+    "silver_bar"
+   ],
+   "out": [
+    "organ_metal"
+   ]
+  },
+  "alt_wooden_pipe": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Four boards are glued to a square pipe, a mouth is cut, and it hoots once.",
+   "in": [
+    "plank",
+    "glue"
+   ],
+   "out": [
+    "organ_pipe"
+   ]
+  },
+  "alt_cast_clock_gear": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Bronze is poured in a sand form like a tree, and gears are snapped off the branches.",
+   "in": [
+    "bronze_bar",
+    "sand"
+   ],
+   "out": [
+    "clock_gear"
+   ]
+  },
+  "alt_steel_pinion": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "dip",
+   "line": "Steel rods with a wax pattern hang in acid, and grooves are eaten in until they are gears.",
+   "in": [
+    "steel_bar",
+    "vitriol"
+   ],
+   "out": [
+    "pinion"
+   ]
+  },
+  "alt_spring_driven_train": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Gears are set on their pins around a coiled spring, and all of them start to turn.",
+   "in": [
+    "clock_gear",
+    "pinion",
+    "mainspring"
+   ],
+   "out": [
+    "gear_train"
+   ]
+  },
+  "alt_silvered_escapement": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Small gears are wired to anchors with silver, and each ticks a few times.",
+   "in": [
+    "pinion",
+    "silver_wire"
+   ],
+   "out": [
+    "escapement"
+   ]
+  },
+  "alt_copper_enamel": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Copper melts into glass, turns it green, and grains are poured out.",
+   "in": [
+    "glass_batch",
+    "copper_foil",
+    "potash"
+   ],
+   "out": [
+    "enamel"
+   ]
+  },
+  "alt_painted_dial": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Copper discs are leafed with gold, numbers are painted on, and varnish is drawn over them.",
+   "in": [
+    "copper_foil",
+    "gold_leaf",
+    "varnish"
+   ],
+   "out": [
+    "clock_dial"
+   ]
+  },
+  "alt_coal_pressed_blackfire": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "press",
+   "line": "Coal is crushed with yellow stone and pitch, soaked in oil and stamped into black cakes.",
+   "in": [
+    "coal",
+    "brimstone",
+    "pitch",
+    "heavy_oil"
+   ],
+   "out": [
+    "blackfire_cake"
+   ]
+  },
+  "damask_steel": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "hammer",
+   "line": "Hard and soft steel are folded together again and again, and acid brings out waves in the surface.",
+   "in": [
+    "crucible_steel",
+    "pig_iron",
+    "silver_bar",
+    "vitriol"
+   ],
+   "out": [
+    "damask_steel",
+    "slag"
+   ]
+  },
+  "kings_water": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Salt and alum dissolve in acid, yellow smoke curls in the glass and the strongest acid drips out.",
+   "in": [
+    "rock_salt",
+    "alum",
+    "vitriol"
+   ],
+   "out": [
+    "kings_water",
+    "dirty_water"
+   ]
+  },
+  "fine_gold": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Gold dissolves in the acid, falls out again as pure dust and is melted into a small bar.",
+   "in": [
+    "gold_bar",
+    "kings_water"
+   ],
+   "out": [
+    "fine_gold",
+    "dirty_water"
+   ]
+  },
+  "electrum": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Gold and silver melt together, and pale gold bars are poured.",
+   "in": [
+    "fine_gold",
+    "silver_bar"
+   ],
+   "out": [
+    "electrum"
+   ]
+  },
+  "optical_glass": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Glass with lead melts for a long time, is stirred until no bubble is left, and clear blocks are cast.",
+   "in": [
+    "glass_batch",
+    "lead_bar",
+    "potash"
+   ],
+   "out": [
+    "optical_glass",
+    "slag"
+   ]
+  },
+  "ground_lens": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "carve",
+   "line": "A block of glass turns against a curved stone, and dust falls until a lens is left.",
+   "in": [
+    "optical_glass"
+   ],
+   "out": [
+    "ground_lens",
+    "glass_dust"
+   ]
+  },
+  "glass_dust_melt": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Glass dust melts to a sheet on a flat stone, cools and slides out.",
+   "in": [
+    "glass_dust"
+   ],
+   "out": [
+    "glass_pane"
+   ]
+  },
+  "jewel_bearing": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A red stone is drilled, split into rings and set in pale gold.",
+   "in": [
+    "garnet_stone",
+    "electrum"
+   ],
+   "out": [
+    "jewel_bearing"
+   ]
+  },
+  "damask_pinion": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "cut",
+   "line": "A rod of patterned steel is grooved along its length and cut into tiny gears.",
+   "in": [
+    "damask_steel"
+   ],
+   "out": [
+    "damask_pinion"
+   ]
+  },
+  "star_chart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Printed skies are glued on blue cloth, and every star gets a dot of gold.",
+   "in": [
+    "printed_sheet",
+    "blue_cloth",
+    "gold_leaf",
+    "glue",
+    "ink"
+   ],
+   "out": [
+    "star_chart"
+   ]
+  },
+  "astrolabe": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Pale gold rings with a star chart are pinned over each other, and a lens arm swings around.",
+   "in": [
+    "electrum",
+    "clock_gear",
+    "star_chart",
+    "polished_lens"
+   ],
+   "out": [
+    "astrolabe"
+   ]
+  },
+  "orbit_ring": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A bar of pale gold is bent between rollers until its ends meet.",
+   "in": [
+    "electrum"
+   ],
+   "out": [
+    "orbit_ring"
+   ]
+  },
+  "planet_sphere": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Brass is beaten into two bowls, they are closed to a ball, and enamel is laid on and varnished.",
+   "in": [
+    "brass_sheet",
+    "enamel",
+    "varnish"
+   ],
+   "out": [
+    "planet_sphere"
+   ]
+  },
+  "planet_arm": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A planet is set at the end of an arm on its ring, and small gears make it circle.",
+   "in": [
+    "orbit_ring",
+    "planet_sphere",
+    "damask_pinion",
+    "jewel_bearing"
+   ],
+   "out": [
+    "planet_arm"
+   ]
+  },
+  "moon_dial": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two moons are set behind a dial on a gear train, and one rises while the other sets.",
+   "in": [
+    "clock_dial",
+    "planet_sphere",
+    "jewel_bearing",
+    "gear_train"
+   ],
+   "out": [
+    "moon_dial"
+   ]
+  },
+  "calendar_wheel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "The month ring is laid around the table of feasts, and the leap cam clicks it one day on.",
+   "in": [
+    "feast_table",
+    "leap_cam",
+    "month_ring",
+    "clock_gear"
+   ],
+   "out": [
+    "calendar_wheel"
+   ]
+  },
+  "chime_drum": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Staves close to a drum, pegs are set in like notes, and it turns and plays tiny chimes.",
+   "in": [
+    "barrel_stave",
+    "peg",
+    "damask_pinion",
+    "bell_metal"
+   ],
+   "out": [
+    "chime_drum"
+   ]
+  },
+  "automaton_joint": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two gears meet in a stone bearing, wires are led through, silk is drawn over it and it bends.",
+   "in": [
+    "damask_pinion",
+    "jewel_bearing",
+    "sky_wire",
+    "silk_cloth"
+   ],
+   "out": [
+    "automaton_joint"
+   ]
+  },
+  "automaton_figure": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Arms and legs are joined, a face is set on, a robe is laid over it, and the figure bows.",
+   "in": [
+    "automaton_joint",
+    "wax_face",
+    "silk_robe",
+    "cam_stack",
+    "varnish"
+   ],
+   "out": [
+    "automaton_figure"
+   ]
+  },
+  "master_regulator": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Movement, even drive and balance rod are joined in one case, and it ticks without a flaw.",
+   "in": [
+    "clock_movement",
+    "even_force_drive",
+    "balance_rod",
+    "astrolabe",
+    "lamp_oil"
+   ],
+   "out": [
+    "master_regulator"
+   ]
+  },
+  "garnet_stone": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "carve",
+   "line": "Rough stones turn against a wheel, red faces appear and grit falls below.",
+   "in": [
+    "rough_garnet"
+   ],
+   "out": [
+    "garnet_stone",
+    "garnet_grit"
+   ]
+  },
+  "polishing_paste": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Red grit is warmed with wax and oil until it is a smooth paste, which runs off.",
+   "in": [
+    "garnet_grit",
+    "rock_wax",
+    "lamp_oil"
+   ],
+   "out": [
+    "polishing_paste"
+   ]
+  },
+  "amber_oil": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Golden amber melts under glass, clear oil drips off and dark pitch is scraped out.",
+   "in": [
+    "amber",
+    "lamp_oil"
+   ],
+   "out": [
+    "amber_oil",
+    "pitch"
+   ]
+  },
+  "star_varnish": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Fine gold is stirred into amber oil, and glittering varnish drips out.",
+   "in": [
+    "fine_gold",
+    "amber_oil",
+    "varnish"
+   ],
+   "out": [
+    "star_varnish"
+   ]
+  },
+  "sky_steel": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Black iron from the sky melts under the strongest fire, and blue-white bars are cast.",
+   "in": [
+    "sky_iron",
+    "coke",
+    "crucible_steel",
+    "vitriol"
+   ],
+   "out": [
+    "sky_steel",
+    "slag"
+   ]
+  },
+  "sky_wire": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A blue bar is pulled through smaller and smaller holes to a wire that hardly bends.",
+   "in": [
+    "sky_steel"
+   ],
+   "out": [
+    "sky_wire"
+   ]
+  },
+  "lodestone_needle": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "Thin steel is pointed at both ends and hung on a silver wire, and it swings north.",
+   "in": [
+    "sky_steel",
+    "silver_wire"
+   ],
+   "out": [
+    "lodestone_needle"
+   ]
+  },
+  "mirror_glass": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Glass is polished with paste, tin and quicksilver spread over the back, and it turns into a mirror.",
+   "in": [
+    "optical_glass",
+    "tin_bar",
+    "quicksilver",
+    "polishing_paste"
+   ],
+   "out": [
+    "mirror_glass"
+   ]
+  },
+  "polished_lens": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Lenses turn slowly in red paste, are rinsed, and come out clear.",
+   "in": [
+    "ground_lens",
+    "polishing_paste"
+   ],
+   "out": [
+    "polished_lens",
+    "dirty_water"
+   ]
+  },
+  "star_tube": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A lens is set in each end of a brass tube, leather is wrapped around it and it slides long and short.",
+   "in": [
+    "polished_lens",
+    "brass_tube",
+    "brass_screw",
+    "leather"
+   ],
+   "out": [
+    "star_tube"
+   ]
+  },
+  "star_compass": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A needle is set over a small star chart under glass, and it swings until it finds north.",
+   "in": [
+    "lodestone_needle",
+    "star_chart",
+    "gilt_brass",
+    "glass_pane"
+   ],
+   "out": [
+    "star_compass"
+   ]
+  },
+  "observatory_frame": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A star tube is mounted on a marble column between two mirrors, and it follows a point across the sky.",
+   "in": [
+    "star_tube",
+    "star_compass",
+    "mirror_glass",
+    "marble_column"
+   ],
+   "out": [
+    "observatory_frame"
+   ]
+  },
+  "sun_lamp": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Two lanterns are set between mirrors and lenses, oil is let in, and a warm light fills the hall.",
+   "in": [
+    "brass_mirror",
+    "oil_lantern",
+    "polished_lens",
+    "gilt_brass",
+    "amber_oil"
+   ],
+   "out": [
+    "sun_lamp"
+   ]
+  },
+  "sun_sphere": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A lamp is closed inside a golden ball, wires are drawn like rays, and it glows.",
+   "in": [
+    "planet_sphere",
+    "sun_lamp",
+    "fine_gold",
+    "sky_wire"
+   ],
+   "out": [
+    "sun_sphere"
+   ]
+  },
+  "moon_sphere": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Silver is laid over one half of a ball, and it is varnished until it shines softly.",
+   "in": [
+    "planet_sphere",
+    "silver_bar",
+    "star_varnish"
+   ],
+   "out": [
+    "moon_sphere"
+   ]
+  },
+  "swift_star": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A drop of quicksilver is closed in a small ball behind a red stone, and it shivers.",
+   "in": [
+    "planet_sphere",
+    "garnet_stone",
+    "quicksilver"
+   ],
+   "out": [
+    "swift_star"
+   ]
+  },
+  "evening_star": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Copper leaf is laid over a ball, and glittering varnish is drawn on.",
+   "in": [
+    "planet_sphere",
+    "copper_foil",
+    "star_varnish"
+   ],
+   "out": [
+    "evening_star"
+   ]
+  },
+  "red_star": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Blue steel bands are laid on a ball, it is painted red and a garnet is set in.",
+   "in": [
+    "planet_sphere",
+    "sky_steel",
+    "garnet_stone",
+    "madder_dye"
+   ],
+   "out": [
+    "red_star"
+   ]
+  },
+  "great_star": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two balls are joined to a large one, and bands of tin and pale gold are laid around it.",
+   "in": [
+    "planet_sphere",
+    "tin_bar",
+    "electrum",
+    "star_varnish"
+   ],
+   "out": [
+    "great_star"
+   ]
+  },
+  "slow_star": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two balls are weighted with lead, and a pale gold ring is hung around them.",
+   "in": [
+    "planet_sphere",
+    "lead_bar",
+    "orbit_ring",
+    "star_varnish"
+   ],
+   "out": [
+    "slow_star"
+   ]
+  },
+  "engraved_ring": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "A ring is waxed, signs are scratched in the wax, acid eats them and the wax is melted off.",
+   "in": [
+    "orbit_ring",
+    "rock_wax",
+    "kings_water"
+   ],
+   "out": [
+    "engraved_ring",
+    "dirty_water"
+   ]
+  },
+  "epicycle_gear": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A small gear is set on the rim of a larger one, and it dances around as the wheel turns.",
+   "in": [
+    "brass_sheet",
+    "damask_pinion",
+    "jewel_bearing",
+    "sky_wire"
+   ],
+   "out": [
+    "epicycle_gear"
+   ]
+  },
+  "deferent_arm": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two dancing gears are set on a long steel arm, and the arm sweeps round on its stones.",
+   "in": [
+    "epicycle_gear",
+    "brass_tube",
+    "jewel_bearing",
+    "damask_steel"
+   ],
+   "out": [
+    "deferent_arm"
+   ]
+  },
+  "inner_heavens": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Sun, moon and the two quick planets are set on their rings, and they begin to circle.",
+   "in": [
+    "sun_sphere",
+    "moon_sphere",
+    "swift_star",
+    "evening_star",
+    "amber_oil"
+   ],
+   "out": [
+    "inner_heavens"
+   ]
+  },
+  "outer_heavens": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "The three slow planets are set on their long arms, and they begin to creep around.",
+   "in": [
+    "red_star",
+    "great_star",
+    "slow_star",
+    "planet_arm",
+    "amber_oil"
+   ],
+   "out": [
+    "outer_heavens"
+   ]
+  },
+  "eclipse_work": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Moon dial and sun lamp are set on crossing rings, and for a moment the light goes out.",
+   "in": [
+    "moon_dial",
+    "epicycle_gear",
+    "engraved_ring",
+    "sun_lamp",
+    "lamp_oil"
+   ],
+   "out": [
+    "eclipse_work"
+   ]
+  },
+  "leap_cam": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "carve",
+   "line": "A disc of patterned steel is ground to an odd curve with one single step.",
+   "in": [
+    "damask_steel"
+   ],
+   "out": [
+    "leap_cam"
+   ]
+  },
+  "month_ring": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Twelve names in small letters are set around an engraved ring, and filled with enamel and gold.",
+   "in": [
+    "engraved_ring",
+    "enamel",
+    "gold_leaf",
+    "movable_type"
+   ],
+   "out": [
+    "month_ring"
+   ]
+  },
+  "feast_table": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Painted pages are laid under glass in a golden frame, and a red stone marks the day.",
+   "in": [
+    "illustrated_sheet",
+    "gilt_brass",
+    "mirror_glass",
+    "garnet_stone"
+   ],
+   "out": [
+    "feast_table"
+   ]
+  },
+  "zodiac_tile": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Enamel is laid in a small golden drawing, a stone set as its star, and varnish drawn over it.",
+   "in": [
+    "enamel",
+    "garnet_stone",
+    "star_varnish"
+   ],
+   "out": [
+    "zodiac_tile"
+   ]
+  },
+  "starry_vault": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Blue glass and panels are set in a dome of marble, and golden stars are laid on.",
+   "in": [
+    "stained_panel",
+    "blue_glass",
+    "marble_slab",
+    "gold_leaf"
+   ],
+   "out": [
+    "starry_vault"
+   ]
+  },
+  "cam_stack": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Curved discs are screwed on one shaft with gears between them, and small levers ride up and down.",
+   "in": [
+    "leap_cam",
+    "cut_gear",
+    "sky_steel",
+    "brass_screw"
+   ],
+   "out": [
+    "cam_stack"
+   ]
+  },
+  "wax_face": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "press",
+   "line": "Warm wax and paper are pressed over a carved face, lifted off and painted.",
+   "in": [
+    "rock_wax",
+    "enamel",
+    "paper",
+    "star_varnish"
+   ],
+   "out": [
+    "wax_face"
+   ]
+  },
+  "silk_robe": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Purple silk is cut and sewn with silver thread, and an amber clasp is set at the neck.",
+   "in": [
+    "purple_cloth",
+    "embroidered_banner",
+    "silver_wire",
+    "amber"
+   ],
+   "out": [
+    "silk_robe"
+   ]
+  },
+  "voice_pipe": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A bellows is joined to a pipe with two reeds, and it says something like a word.",
+   "in": [
+    "trumpet_pipe",
+    "bellows",
+    "reed_tongue",
+    "organ_pipe"
+   ],
+   "out": [
+    "voice_pipe"
+   ]
+  },
+  "crowing_cock": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Golden feathers are laid over joints and a voice pipe, and the cock flaps its wings and crows.",
+   "in": [
+    "automaton_joint",
+    "voice_pipe",
+    "cam_stack",
+    "gilt_brass",
+    "amber_oil"
+   ],
+   "out": [
+    "crowing_cock"
+   ]
+  },
+  "balance_rod": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A weight is hung on a blue steel rod in brass tubes, and it swings slowly between stones.",
+   "in": [
+    "sky_steel",
+    "brass_tube",
+    "clock_weight",
+    "jewel_bearing"
+   ],
+   "out": [
+    "balance_rod"
+   ]
+  },
+  "even_force_drive": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A chain drive is tied to a stack of cams, and the pull stays the same from start to end.",
+   "in": [
+    "fusee_drive",
+    "sky_wire",
+    "damask_pinion",
+    "cam_stack"
+   ],
+   "out": [
+    "even_force_drive"
+   ]
+  },
+  "clock_cabinet": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Four columns are raised, cases and mirrors are set between them, and statues stand at the front.",
+   "in": [
+    "marble_column",
+    "clock_case",
+    "marble_statue",
+    "mirror_glass",
+    "star_varnish"
+   ],
+   "out": [
+    "clock_cabinet"
+   ]
+  },
+  "planetary_train": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Inner and outer heavens are joined on their arms, oil runs in, and all the planets move together.",
+   "in": [
+    "inner_heavens",
+    "outer_heavens",
+    "deferent_arm",
+    "eclipse_work",
+    "lamp_oil"
+   ],
+   "out": [
+    "planetary_train"
+   ]
+  },
+  "zodiac_dial": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Tiles are laid in a great circle under a starry dome, and the calendar wheels begin to turn.",
+   "in": [
+    "calendar_wheel",
+    "zodiac_tile",
+    "starry_vault",
+    "engraved_ring",
+    "varnish"
+   ],
+   "out": [
+    "zodiac_dial"
+   ]
+  },
+  "automaton_procession": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Figures are set on a long track, drum and bells start, and they walk past one after another.",
+   "in": [
+    "automaton_figure",
+    "chime_drum",
+    "crowing_cock",
+    "carillon",
+    "lamp_oil"
+   ],
+   "out": [
+    "automaton_procession"
+   ]
+  },
+  "heavens_movement": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Regulators are set in their cabinets, bells and star tubes join them, and one tick runs through all.",
+   "in": [
+    "carillon",
+    "master_regulator",
+    "clock_cabinet",
+    "observatory_frame",
+    "lamp_oil"
+   ],
+   "out": [
+    "heavens_movement"
+   ]
+  },
+  "star_heart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A striking heart is closed in patterned steel and pale gold, and it beats with the light of a star.",
+   "in": [
+    "striking_heart",
+    "master_regulator",
+    "electrum",
+    "damask_steel"
+   ],
+   "out": [
+    "star_heart"
+   ]
+  },
+  "portal_keystone": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Stone ribs are bent to an arch, a star heart is set at the top, and acid lights the signs along it.",
+   "in": [
+    "astrolabe",
+    "electrum",
+    "vault_rib",
+    "star_heart",
+    "kings_water"
+   ],
+   "out": [
+    "portal_keystone"
+   ]
+  },
+  "guard_body": {
+   "machines": [
+    "masters_hall"
+   ],
+   "motion": "fit",
+   "line": "Joints and steel plates are hung on a glowing heart, two springs are wound, and the guard stands up.",
+   "in": [
+    "automaton_joint",
+    "damask_steel",
+    "mainspring",
+    "workshop_heart",
+    "amber_oil"
+   ],
+   "out": [
+    "guard_body"
+   ]
+  },
+  "homing_core": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Six needles are set around amber in pale gold, and all of them turn to point home.",
+   "in": [
+    "lodestone_needle",
+    "amber",
+    "electrum",
+    "jewel_bearing"
+   ],
+   "out": [
+    "homing_core"
+   ]
+  },
+  "hollow_heart": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A brass shell is closed over red glass and one gear, and it glows but does not beat.",
+   "in": [
+    "brass_sheet",
+    "clock_gear",
+    "red_glass",
+    "brass_screw"
+   ],
+   "out": [
+    "hollow_heart"
+   ]
+  },
+  "star_grinder": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Hard steel edges are set with red grit on stone bearings, and it spins without a sound.",
+   "in": [
+    "damask_steel",
+    "jewel_bearing",
+    "garnet_grit"
+   ],
+   "out": [
+    "star_grinder"
+   ]
+  },
+  "jewelled_drive": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "The bearings of a greased drive are changed for red stones, and it spins up like a breath.",
+   "in": [
+    "jewel_bearing",
+    "damask_pinion",
+    "greased_drive"
+   ],
+   "out": [
+    "jewelled_drive"
+   ]
+  },
+  "winding_key": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.",
+   "in": [
+    "damask_pinion",
+    "brass_tube"
+   ],
+   "out": [
+    "winding_key"
+   ]
+  },
+  "touchstone": {
+   "machines": [
+    "carving_shop"
+   ],
+   "motion": "saw",
+   "line": "A slab is sawn into small flat stones and rubbed smooth on a wet wheel.",
+   "in": [
+    "marble_slab"
+   ],
+   "out": [
+    "touchstone"
+   ]
+  },
+  "fill_kings_water": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "kings_water"
+   ],
+   "out": [
+    "barrel_of_kings_water"
+   ]
+  },
+  "empty_kings_water": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_kings_water"
+   ],
+   "out": [
+    "kings_water",
+    "barrel"
+   ]
+  },
+  "fill_amber_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.",
+   "in": [
+    "barrel",
+    "amber_oil"
+   ],
+   "out": [
+    "barrel_of_amber_oil"
+   ]
+  },
+  "empty_amber_oil": {
+   "machines": [
+    "cooperage"
+   ],
+   "motion": "fill",
+   "line": "A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.",
+   "in": [
+    "barrel_of_amber_oil"
+   ],
+   "out": [
+    "amber_oil",
+    "barrel"
+   ]
+  },
+  "alt_salt_glazed_tile": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Salt is thrown in the fire, white smoke swirls, and tiles come out glazed.",
+   "in": [
+    "clay",
+    "rock_salt"
+   ],
+   "out": [
+    "roof_tile"
+   ]
+  },
+  "alt_salt_parted_gold": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Gold ore and salt cook in acid, gold falls out as dust and is melted into bars.",
+   "in": [
+    "gold_ore",
+    "rock_salt",
+    "vitriol"
+   ],
+   "out": [
+    "gold_bar",
+    "dirty_water"
+   ]
+  },
+  "alt_double_gilt_panel": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Carved boards are waxed, and two coats of fine gold are pressed on.",
+   "in": [
+    "carved_oak",
+    "fine_gold",
+    "rock_wax"
+   ],
+   "out": [
+    "gilded_panel"
+   ]
+  },
+  "alt_damask_mainspring": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "roll",
+   "line": "A bar of patterned steel is rolled to a thin band and wound into springs.",
+   "in": [
+    "damask_steel"
+   ],
+   "out": [
+    "mainspring"
+   ]
+  },
+  "alt_folded_damask": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "hammer",
+   "line": "Steel and iron bars are stacked, folded and beaten, and dipped in oil between the blows.",
+   "in": [
+    "crucible_steel",
+    "iron_bar",
+    "charcoal",
+    "lamp_oil"
+   ],
+   "out": [
+    "damask_steel",
+    "slag"
+   ]
+  },
+  "alt_brimstone_kings_water": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "Salt and yellow stone dissolve under glass, strong acid drips out and mud is left.",
+   "in": [
+    "rock_salt",
+    "brimstone",
+    "water"
+   ],
+   "out": [
+    "kings_water",
+    "sludge"
+   ]
+  },
+  "alt_copper_electrum": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Gold, silver and one copper bar melt together, and reddish gold bars are poured.",
+   "in": [
+    "fine_gold",
+    "silver_bar",
+    "copper_bar"
+   ],
+   "out": [
+    "electrum"
+   ]
+  },
+  "alt_dust_fed_optical_glass": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Glass dust is fed back into the melt, stirred until it is clear, and blocks are cast.",
+   "in": [
+    "glass_dust",
+    "glass_batch",
+    "potash"
+   ],
+   "out": [
+    "optical_glass",
+    "slag"
+   ]
+  },
+  "alt_oil_ground_lens": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Blocks of glass turn in oil against curved stones in the vat, and lenses are lifted out.",
+   "in": [
+    "optical_glass",
+    "lamp_oil"
+   ],
+   "out": [
+    "ground_lens"
+   ]
+  },
+  "alt_steel_jewel_setting": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "A lens is drilled into rings, and each ring is pressed in a steel cup.",
+   "in": [
+    "ground_lens",
+    "crucible_steel"
+   ],
+   "out": [
+    "jewel_bearing"
+   ]
+  },
+  "alt_lead_cored_sphere": {
+   "machines": [
+    "crucible"
+   ],
+   "motion": "melt",
+   "line": "Lead is poured in round forms, and the balls are coated with enamel and gold leaf.",
+   "in": [
+    "lead_bar",
+    "enamel",
+    "gold_leaf"
+   ],
+   "out": [
+    "planet_sphere"
+   ]
+  },
+  "alt_carved_joint": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Two carved pieces of oak are screwed over a small gear, wire is led through, and it bends.",
+   "in": [
+    "carved_oak",
+    "damask_pinion",
+    "brass_screw",
+    "sky_wire"
+   ],
+   "out": [
+    "automaton_joint"
+   ]
+  },
+  "alt_tin_mirror": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Tin is poured over hot glass, silver spreads in it, and it cools to a mirror.",
+   "in": [
+    "glass_pane",
+    "tin_bar",
+    "silver_wire"
+   ],
+   "out": [
+    "mirror_glass"
+   ]
+  },
+  "alt_sky_steel_pinion": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "Blue steel is sleeved with brass, grooved and cut into tiny gears.",
+   "in": [
+    "sky_steel",
+    "brass_bar"
+   ],
+   "out": [
+    "damask_pinion"
+   ]
+  },
+  "alt_brass_ring": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "roll",
+   "line": "A brass bar is bent to a ring, and fine gold is rolled into its surface.",
+   "in": [
+    "brass_bar",
+    "fine_gold"
+   ],
+   "out": [
+    "orbit_ring"
+   ]
+  },
+  "alt_printed_sky_map": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "Painted pages are glued edge to edge to a map of the sky, and stars are dotted in gold.",
+   "in": [
+    "illustrated_sheet",
+    "gold_leaf",
+    "glue"
+   ],
+   "out": [
+    "star_chart"
+   ]
+  },
+  "alt_garnet_set_tile": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Glass is poured in small forms over gold leaf, and a stone is dropped in while it is soft.",
+   "in": [
+    "glass_batch",
+    "garnet_stone",
+    "gold_leaf"
+   ],
+   "out": [
+    "zodiac_tile"
+   ]
+  },
+  "alt_cast_epicycle_gear": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "Brass and blue steel are poured in one form, with garnet set where it turns.",
+   "in": [
+    "brass_bar",
+    "sky_steel",
+    "garnet_stone"
+   ],
+   "out": [
+    "epicycle_gear"
+   ]
+  },
+  "alt_wax_lost_cam": {
+   "machines": [
+    "blast_works"
+   ],
+   "motion": "melt",
+   "line": "A wax cam is packed in sand, brass and steel are poured in, and the wax burns away.",
+   "in": [
+    "rock_wax",
+    "brass_bar",
+    "crucible_steel"
+   ],
+   "out": [
+    "leap_cam"
+   ]
+  }
+ },
+ "machines": {
+  "mine_head_1": {
+   "motion": "dig",
+   "line": "The winch turns, a bucket comes up full of ore from the shaft and tips it on the belt."
+  },
+  "mine_head_2": {
+   "motion": "dig",
+   "line": "Two buckets pass each other in the shaft, and each tips its load on the belt at the top."
+  },
+  "mine_head_3": {
+   "motion": "dig",
+   "line": "A long chain of buckets climbs out of the deep without a stop and pours ore on the belt."
+  },
+  "foresters_lodge": {
+   "motion": "dig",
+   "line": "A saw fells a trunk, a crane swings it over the block, and logs roll on the belt while saplings grow behind."
+  },
+  "farmstead": {
+   "motion": "dig",
+   "line": "A row of blades runs over the field, sheaves are thrown on the cart and forked on the belt."
+  },
+  "pasture": {
+   "motion": "dig",
+   "line": "Animals walk through the gate, and hides, wool or cocoons are carried from the shed to the belt."
+  },
+  "water_intake": {
+   "motion": "pump",
+   "line": "A wheel of buckets dips in the water, lifts it and pours it in the pipe."
+  },
+  "oil_well": {
+   "motion": "pump",
+   "line": "A beam nods up and down, and dark oil comes up in thrusts and runs into the pipe."
+  },
+  "horse_mill": {
+   "motion": "drive",
+   "line": "A horse walks in a circle and pulls the beam, the shaft turns, and the feed box slowly empties."
+  },
+  "water_wheel": {
+   "motion": "drive",
+   "line": "Water falls in the buckets, the wheel turns slowly and the shaft with it."
+  },
+  "windmill": {
+   "motion": "drive",
+   "line": "The sails turn with the wind, fast in a gale and slow in a calm."
+  },
+  "coal_engine": {
+   "motion": "drive",
+   "line": "Coal slides in the fire, steam pushes the beam up and down, and the great wheel turns."
+  },
+  "oil_engine": {
+   "motion": "drive",
+   "line": "Oil drips in the fire, the flame roars, and two beams push the great wheel in turn."
+  },
+  "great_engine": {
+   "motion": "drive",
+   "line": "Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below."
+  },
+  "weight_tower": {
+   "motion": "drive",
+   "line": "Spare force winds a huge stone up the tower, and it sinks again when force is short."
+  }
+ }
+}

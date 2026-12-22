@@ -271,6 +271,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-hands"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+]
+
+[[package]]
 name = "ff-ledger"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,20 @@
+[package]
+name = "ff-land"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = "=0.5.6"
+ff-api = { path = "../../../crates/api" }
+ff-base = { path = "../../../crates/base" }
+ff-terrain = { path = "../../../crates/terrain" }
+
+[profile.dev]
+opt-level = 2
+
+# Not part of the simulation's workspace: that one builds without an engine.
+[workspace]

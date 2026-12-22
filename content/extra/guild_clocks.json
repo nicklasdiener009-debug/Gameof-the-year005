@@ -155,10 +155,7 @@
    "id": "wreckers_clock",
    "name": "Wreckers' Clock",
    "region": "iron_hills",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": 506,
-   "z_m": 2583,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -178,16 +175,16 @@
      "item": "iron_fitting",
      "amount": 51
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": 506,
+   "z_m": 2583
   },
   {
    "id": "beacon_clock",
    "name": "Beacon Clock",
    "region": "iron_hills",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": -544,
-   "z_m": 2285,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -207,16 +204,16 @@
      "item": "windlass",
      "amount": 7
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": -544,
+   "z_m": 2285
   },
   {
    "id": "pilgrim_clock",
    "name": "Pilgrims' Clock",
    "region": "iron_hills",
-   "grade": 2,
    "stage": "walls",
-   "x_m": 95,
-   "z_m": 2715,
    "reach_m": 400,
    "strength_pct": 15,
    "goods": [
@@ -236,16 +233,16 @@
      "item": "steel_plate",
      "amount": 190
     }
-   ]
+   ],
+   "grade": 2,
+   "x_m": 95,
+   "z_m": 2715
   },
   {
    "id": "deep_hall_clock",
    "name": "Deep Hall Clock",
    "region": "iron_hills",
-   "grade": 3,
    "stage": "windows",
-   "x_m": -263,
-   "z_m": 3379,
    "reach_m": 450,
    "strength_pct": 20,
    "goods": [
@@ -269,16 +266,16 @@
      "item": "press_screw",
      "amount": 560
     }
-   ]
+   ],
+   "grade": 3,
+   "x_m": -263,
+   "z_m": 3379
   },
   {
    "id": "hammer_clock",
    "name": "Hammer Clock",
    "region": "iron_hills",
-   "grade": 4,
    "stage": "voices",
-   "x_m": 1542,
-   "z_m": 3249,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [
@@ -302,16 +299,16 @@
      "item": "bell_headstock",
      "amount": 500
     }
-   ]
+   ],
+   "grade": 4,
+   "x_m": 1542,
+   "z_m": 3249
   },
   {
    "id": "under_mountain_clock",
    "name": "Under-Mountain Clock",
    "region": "iron_hills",
-   "grade": 5,
    "stage": "heavens",
-   "x_m": -1901,
-   "z_m": 2782,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -335,16 +332,16 @@
      "item": "fine_gold",
      "amount": 1100
     }
-   ]
+   ],
+   "grade": 5,
+   "x_m": -1901,
+   "z_m": 2782
   },
   {
    "id": "masons_clock",
    "name": "Masons' Clock",
    "region": "stonevale",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": 2507,
-   "z_m": -209,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -364,16 +361,16 @@
      "item": "foundation_course",
      "amount": 11
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": 2507,
+   "z_m": -209
   },
   {
    "id": "spring_clock",
    "name": "Spring Clock",
    "region": "stonevale",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": 2826,
-   "z_m": 1152,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -393,16 +390,16 @@
      "item": "brick_panel",
      "amount": 19
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": 2826,
+   "z_m": 1152
   },
   {
    "id": "echo_clock",
    "name": "Echo Clock",
    "region": "stonevale",
-   "grade": 2,
    "stage": "walls",
-   "x_m": 1883,
-   "z_m": 187,
    "reach_m": 400,
    "strength_pct": 15,
    "goods": [
@@ -422,16 +419,16 @@
      "item": "vault_rib",
      "amount": 85
     }
-   ]
+   ],
+   "grade": 2,
+   "x_m": 1883,
+   "z_m": 187
   },
   {
    "id": "shepherds_clock",
    "name": "Shepherds' Clock",
    "region": "stonevale",
-   "grade": 3,
    "stage": "windows",
-   "x_m": 1339,
-   "z_m": 407,
    "reach_m": 450,
    "strength_pct": 20,
    "goods": [
@@ -455,16 +452,16 @@
      "item": "wool_cloth",
      "amount": 1800
     }
-   ]
+   ],
+   "grade": 3,
+   "x_m": 1339,
+   "z_m": 407
   },
   {
    "id": "white_cave_clock",
    "name": "White Cave Clock",
    "region": "stonevale",
-   "grade": 4,
    "stage": "voices",
-   "x_m": 2104,
-   "z_m": 2058,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [
@@ -488,16 +485,16 @@
      "item": "marble_column",
      "amount": 320
     }
-   ]
+   ],
+   "grade": 4,
+   "x_m": 2104,
+   "z_m": 2058
   },
   {
    "id": "garnet_clock",
    "name": "Garnet Clock",
    "region": "stonevale",
-   "grade": 5,
    "stage": "heavens",
-   "x_m": 3691,
-   "z_m": -432,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -519,18 +516,18 @@
     },
     {
      "item": "red_star",
-     "amount": 290
+     "amount": 280
     }
-   ]
+   ],
+   "grade": 5,
+   "x_m": 3691,
+   "z_m": -432
   },
   {
    "id": "flax_clock",
    "name": "Flax Clock",
    "region": "dyers_meadow",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": 963,
-   "z_m": -1239,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -550,16 +547,16 @@
      "item": "linen_cloth",
      "amount": 51
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": 963,
+   "z_m": -1239
   },
   {
    "id": "harvest_clock",
    "name": "Harvest Clock",
    "region": "dyers_meadow",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": 1376,
-   "z_m": -2208,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -579,16 +576,16 @@
      "item": "woven_belting",
      "amount": 26
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": 1376,
+   "z_m": -2208
   },
   {
    "id": "bleachers_clock",
    "name": "Bleachers' Clock",
    "region": "dyers_meadow",
-   "grade": 2,
    "stage": "walls",
-   "x_m": 1815,
-   "z_m": -1808,
    "reach_m": 400,
    "strength_pct": 15,
    "goods": [
@@ -608,16 +605,16 @@
      "item": "paper",
      "amount": 450
     }
-   ]
+   ],
+   "grade": 2,
+   "x_m": 1815,
+   "z_m": -1808
   },
   {
    "id": "red_vat_clock",
    "name": "Red Vat Clock",
    "region": "dyers_meadow",
-   "grade": 3,
    "stage": "windows",
-   "x_m": 1961,
-   "z_m": -1284,
    "reach_m": 450,
    "strength_pct": 20,
    "goods": [
@@ -641,16 +638,16 @@
      "item": "red_cloth",
      "amount": 790
     }
-   ]
+   ],
+   "grade": 3,
+   "x_m": 1961,
+   "z_m": -1284
   },
   {
    "id": "quicksilver_clock",
    "name": "Quicksilver Clock",
    "region": "dyers_meadow",
-   "grade": 4,
    "stage": "voices",
-   "x_m": 2622,
-   "z_m": -1499,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [
@@ -674,16 +671,16 @@
      "item": "gilded_panel",
      "amount": 810
     }
-   ]
+   ],
+   "grade": 4,
+   "x_m": 2622,
+   "z_m": -1499
   },
   {
    "id": "mirror_clock",
    "name": "Mirror Clock",
    "region": "dyers_meadow",
-   "grade": 5,
    "stage": "heavens",
-   "x_m": 2290,
-   "z_m": -2880,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -707,16 +704,16 @@
      "item": "mirror_glass",
      "amount": 1000
     }
-   ]
+   ],
+   "grade": 5,
+   "x_m": 2290,
+   "z_m": -2880
   },
   {
    "id": "lantern_clock",
    "name": "Lantern Clock",
    "region": "tar_marsh",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": -1310,
-   "z_m": -2494,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -736,16 +733,16 @@
      "item": "charcoal",
      "amount": 200
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": -1310,
+   "z_m": -2494
   },
   {
    "id": "drowned_clock",
    "name": "Drowned Clock",
    "region": "tar_marsh",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": -2001,
-   "z_m": -1463,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -765,16 +762,16 @@
      "item": "pulley",
      "amount": 29
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": -2001,
+   "z_m": -1463
   },
   {
    "id": "pitch_clock",
    "name": "Pitch Clock",
    "region": "tar_marsh",
-   "grade": 2,
    "stage": "walls",
-   "x_m": -756,
-   "z_m": -1132,
    "reach_m": 400,
    "strength_pct": 15,
    "goods": [
@@ -794,16 +791,16 @@
      "item": "barrel",
      "amount": 170
     }
-   ]
+   ],
+   "grade": 2,
+   "x_m": -756,
+   "z_m": -1132
   },
   {
    "id": "wax_clock",
    "name": "Wax Clock",
    "region": "tar_marsh",
-   "grade": 3,
    "stage": "windows",
-   "x_m": -385,
-   "z_m": -2306,
    "reach_m": 450,
    "strength_pct": 20,
    "goods": [
@@ -827,16 +824,16 @@
      "item": "oil_lantern",
      "amount": 350
     }
-   ]
+   ],
+   "grade": 3,
+   "x_m": -385,
+   "z_m": -2306
   },
   {
    "id": "blackfire_clock",
    "name": "Blackfire Clock",
    "region": "tar_marsh",
-   "grade": 4,
    "stage": "voices",
-   "x_m": -2659,
-   "z_m": -2275,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [
@@ -860,16 +857,16 @@
      "item": "alarm_works",
      "amount": 38
     }
-   ]
+   ],
+   "grade": 4,
+   "x_m": -2659,
+   "z_m": -2275
   },
   {
    "id": "salt_clock",
    "name": "Salt Clock",
    "region": "tar_marsh",
-   "grade": 5,
    "stage": "heavens",
-   "x_m": -932,
-   "z_m": -3413,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -893,16 +890,16 @@
      "item": "electrum",
      "amount": 1100
     }
-   ]
+   ],
+   "grade": 5,
+   "x_m": -932,
+   "z_m": -3413
   },
   {
    "id": "foresters_clock",
    "name": "Foresters' Clock",
    "region": "greatwood",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": -1885,
-   "z_m": 1212,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -922,16 +919,16 @@
      "item": "timber_frame",
      "amount": 29
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": -1885,
+   "z_m": 1212
   },
   {
    "id": "sawyers_clock",
    "name": "Sawyers' Clock",
    "region": "greatwood",
-   "grade": 1,
    "stage": "settlement",
-   "x_m": -3032,
-   "z_m": 720,
    "reach_m": 350,
    "strength_pct": 10,
    "goods": [
@@ -951,16 +948,16 @@
      "item": "braced_frame",
      "amount": 12
     }
-   ]
+   ],
+   "grade": 1,
+   "x_m": -3032,
+   "z_m": 720
   },
   {
    "id": "wheelwrights_clock",
    "name": "Wheelwrights' Clock",
    "region": "greatwood",
-   "grade": 2,
    "stage": "walls",
-   "x_m": -2639,
-   "z_m": 1305,
    "reach_m": 400,
    "strength_pct": 15,
    "goods": [
@@ -980,16 +977,16 @@
      "item": "cart_wheel",
      "amount": 270
     }
-   ]
+   ],
+   "grade": 2,
+   "x_m": -2639,
+   "z_m": 1305
   },
   {
    "id": "silkworm_clock",
    "name": "Silkworm Clock",
    "region": "greatwood",
-   "grade": 3,
    "stage": "windows",
-   "x_m": -2349,
-   "z_m": -58,
    "reach_m": 450,
    "strength_pct": 20,
    "goods": [
@@ -1013,16 +1010,16 @@
      "item": "silk_cloth",
      "amount": 690
     }
-   ]
+   ],
+   "grade": 3,
+   "x_m": -2349,
+   "z_m": -58
   },
   {
    "id": "carvers_clock",
    "name": "Carvers' Clock",
    "region": "greatwood",
-   "grade": 4,
    "stage": "voices",
-   "x_m": -2964,
-   "z_m": 2088,
    "reach_m": 550,
    "strength_pct": 25,
    "goods": [
@@ -1046,16 +1043,16 @@
      "item": "clock_case",
      "amount": 560
     }
-   ]
+   ],
+   "grade": 4,
+   "x_m": -2964,
+   "z_m": 2088
   },
   {
    "id": "amber_clock",
    "name": "Amber Clock",
    "region": "greatwood",
-   "grade": 5,
    "stage": "heavens",
-   "x_m": -3112,
-   "z_m": -846,
    "reach_m": 700,
    "strength_pct": 30,
    "goods": [
@@ -1079,7 +1076,10 @@
      "item": "silk_robe",
      "amount": 240
     }
-   ]
+   ],
+   "grade": 5,
+   "x_m": -3112,
+   "z_m": -846
   }
  ]
 }

@@ -6,6 +6,7 @@
 pub mod clock;
 pub mod goods;
 pub mod grid;
+pub mod inside;
 pub mod layout;
 pub mod looks;
 pub mod mesh;

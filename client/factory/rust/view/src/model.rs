@@ -3,11 +3,14 @@
 //! Top nodes are named `<id>_lod0` to `_lod3`. Their children are parts; `extras` say how one moves.
 //! All parts of a level become one mesh, so a machine is one draw however many wheels it has.
 //! Empty nodes named `smoke_…`, `fire_…` and `light_…` mark where smoke rises, where flames burn and
-//! where light shines from.
+//! where light shines from. `port_belt_in_1` and `port_belt_out_1` are the openings for goods, and
+//! `way_in_1_1`, `way_in_1_2`, … and `way_out_1_1`, … the way between them, in the order goods pass.
 
+use crate::inside::{Stop, Way, Ways};
 use crate::mesh::{Mesh, Motion};
 use godot::builtin::{Basis, Color, Quaternion, Vector2, Vector3};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Default)]
 pub struct Model {
@@ -15,6 +18,7 @@ pub struct Model {
     pub smoke: Vec<Vector3>,
     pub lights: Vec<Vector3>,
     pub fires: Vec<Vector3>,
+    pub ways: Ways,
 }
 
 impl Model {
@@ -33,6 +37,8 @@ impl Model {
             smoke: self.smoke.iter().map(place).collect(),
             lights: self.lights.iter().map(place).collect(),
             fires: self.fires.iter().map(place).collect(),
+            // Only for what goods don't go through.
+            ways: Ways::default(),
         }
     }
 }
@@ -59,6 +65,7 @@ pub fn read(glb: &[u8]) -> Result<Model, String> {
     let mut model = Model::default();
     let nodes = file.json["nodes"].as_array().ok_or("no nodes")?;
     let top = file.json["scenes"][0]["nodes"].as_array().ok_or("no scene")?;
+    let mut marks = Marks::default();
     for node in top.iter().filter_map(|i| nodes.get(i.as_u64()? as usize)) {
         let name = node["name"].as_str().unwrap_or_default();
         let at = vector(&node["translation"]).unwrap_or(Vector3::ZERO);
@@ -68,6 +75,13 @@ pub fn read(glb: &[u8]) -> Result<Model, String> {
             model.lights.push(at);
         } else if name.starts_with("fire_") {
             model.fires.push(at);
+        } else if let Some(rest) = name.strip_prefix("port_belt_") {
+            marks.ports.extend(numbered(rest).map(|(out, n, _)| ((out, n), at)));
+        } else if let Some(rest) = name.strip_prefix("way_") {
+            let e = &node["extras"];
+            let share = e["at"].as_f64().map(|s| s as f32);
+            let stop = Stop { at, share, hot: e["hot"].as_f64().unwrap_or(0.0) as f32 };
+            marks.stops.extend(numbered(rest).map(|k| (k, (stop, e["wait"].as_bool() == Some(true)))));
         } else if let Some(level) = name.rsplit_once("_lod").and_then(|n| n.1.parse::<usize>().ok()) {
             let mesh = model.levels.get_mut(level).ok_or(format!("{name}: only levels 0 to 3 exist"))?;
             for part in node["children"].as_array().into_iter().flatten() {
@@ -79,7 +93,43 @@ pub fn read(glb: &[u8]) -> Result<Model, String> {
     if let Some(i) = model.levels.iter().position(|m| m.at.is_empty()) {
         return Err(format!("level {i} is missing"));
     }
+    model.ways = marks.ways(!model.fires.is_empty());
     Ok(model)
+}
+
+/// `in_2_3` is the third mark of the second way in. A port has no third part.
+fn numbered(name: &str) -> Option<(bool, u32, u32)> {
+    let mut parts = name.split('_');
+    let out = match parts.next()? {
+        "in" => false,
+        "out" => true,
+        _ => return None,
+    };
+    Some((out, parts.next()?.parse().ok()?, parts.next().map_or(Some(0), |n| n.parse().ok())?))
+}
+
+/// Keys: whether it goes out, number of the opening, number of the mark.
+#[derive(Default)]
+struct Marks {
+    ports: BTreeMap<(bool, u32), Vector3>,
+    stops: BTreeMap<(bool, u32, u32), (Stop, bool)>,
+}
+
+impl Marks {
+    fn ways(&self, hot: bool) -> Ways {
+        let mut ways = Ways::default();
+        for (&(out, n), &port) in &self.ports {
+            let marks: Vec<_> = self.stops.range((out, n, 0)..=(out, n, u32::MAX)).map(|s| *s.1).collect();
+            let stops: Vec<_> = marks.iter().map(|m| m.0).collect();
+            if out {
+                let change = ways.into.first().map_or(0.0, Way::end_share);
+                ways.out.push(Way::outwards(port, &stops, change, hot));
+            } else {
+                ways.into.push(Way::inwards(port, &stops, marks.iter().position(|m| m.1), hot));
+            }
+        }
+        ways
+    }
 }
 
 fn vector(v: &Value) -> Option<Vector3> {
