@@ -191,7 +191,8 @@ def dress(g):
     beyond(list(rocks), 420, 32, 170, (.25, 1.5), .22, .2)
     beyond(["tree_stump_01", "dead_tree_trunk_02"], 60, 34, 120, (.7, 1.2), .06)
     # By hand: a fallen trunk that reaches into the water, a stump, and stones to step on.
-    s.one("dead_tree_trunk_02", 2040.4, 1787.2, .55, 1.15, -.10, (0.0, .20))
+    # The lean at which it lies still on three points of its own shape, and then eight centimetres in the ground.
+    s.one("dead_tree_trunk_02", 2040.4, 1787.2, .55, 1.15, -.33, (.714, .114))
     s.one("tree_stump_01", 2053.2, 1790.8, 1.2, .85, -.02)
     # What the guild left: a gear that sank into the bank, a gateway on the slope, a boundary stone.
     s.one("guild_gear", 2050.6, 1783.4, 3.85, 1.0, -.95, (.0, .0))

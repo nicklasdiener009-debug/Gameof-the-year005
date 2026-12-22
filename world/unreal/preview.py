@@ -263,7 +263,7 @@ def many(name, me, rows):
     for n, e, up, yaw, size, tx, ty in rows:
         count[0] += 1                     # equal names would be searched for one by one
         ob = bpy.data.objects.new(f"c{count[0]}", me)
-        ob.matrix_world = Matrix.LocRotScale(Vector(to(n, e, up)), Euler((tx, ty, -yaw)), Vector((size,) * 3))
+        ob.matrix_world = Matrix.LocRotScale(Vector(to(n, e, up)), Euler((tx, ty, -yaw), "YXZ"), Vector((size,) * 3))
         holder.objects.link(ob)
 
 
