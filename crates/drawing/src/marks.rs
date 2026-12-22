@@ -9,6 +9,8 @@
 //! way_in_1_2 0 1.1 0 at 0.4 hot 1
 //! fire_1 0 1.12 -0.95
 //! gauge_1 2 0.5 -2.9 high 3
+//! model alarm_bell
+//! states ready ringing cut
 //! ```
 
 use crate::inside::{Stop, Way, Ways};
@@ -30,6 +32,8 @@ pub struct Model {
     pub effects: Vec<(EffectKind, Vec3)>,
     /// Where a tank shows how full it is: the foot of the glass, and its height.
     pub gauge: Option<(Vec3, f32)>,
+    /// What it can be, the usual first, when parts of it are only seen in some of that.
+    pub states: Vec<String>,
 }
 
 /// `in_2_3` is the third mark of the second way in. A port has no third part.
@@ -86,6 +90,10 @@ pub fn read(text: &str) -> Result<Vec<Model>, String> {
             continue;
         }
         let model = models.last_mut().ok_or_else(wrong)?;
+        if name == "states" {
+            model.states = words.map(String::from).collect();
+            continue;
+        }
         let mut number = || {
             let n = words.next().and_then(|w| w.parse::<f32>().ok()).filter(|n| n.is_finite());
             n.ok_or_else(wrong)
