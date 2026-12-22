@@ -246,20 +246,31 @@ def out():
     return folder
 
 
-def walk():
+def film(script, *more):
     folder = out()
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    game("-RenderOffScreen", settings(), *more, "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
     # Before the walk begins it stands still until everything is loaded.
-    found = found[-30 * json.loads((HERE / "Data/walk.json").read_text("utf-8"))["seconds"]:]
+    found = found[-int(30 * json.loads(script.read_text("utf-8"))["seconds"]):]
     for i, frame in enumerate(found):
         frame.replace(folder / f"{i:05d}{frame.suffix}")
     print(f"{len(found)} pictures in {folder}")
+
+
+def walk():
+    film(HERE / "Data/walk.json", "-FFWalk")
+
+
+def act():
+    """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
+    given = {w.split("=", 1)[0] for w in sys.argv[1:]}
+    script = said("script") if "--script" in given else HERE / "Data/act.json"
+    film(script, f"-FFAct={script}", *([f"-FFMap={said('map')}"] if "--map" in given else []))
 
 
 def pictures():
@@ -407,7 +418,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST
