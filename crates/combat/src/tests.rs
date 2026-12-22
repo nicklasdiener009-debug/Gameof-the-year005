@@ -68,7 +68,7 @@ fn strike(side: i64, mm: i64, stab: bool, guard: Option<(i64, i64)>, then: impl 
             then(&mut a);
         }
         let mut out = vec![];
-        step(&r, &mut f, &mut pair, &[a, b], None, &[], &mut out);
+        step(&r, &mut f, &mut pair, &[a, b], None, &Around::level(&[]), &mut out);
         if commit.is_none() && f[0].phase == SWING {
             commit = Some(n);
         }
@@ -177,7 +177,7 @@ fn a_swinging_hand_alone_wounds_nobody() {
                 *i = Input { face: facing(&duel.fighters, k), seen: u32::MAX, ..wild(&mut rng, *i) };
                 i.buttons &= !POWER;
             }
-            touches += duel.step(&r, &[], &input).len();
+            touches += duel.step(&r, &Around::level(&[]), &input).len();
         }
         assert_eq!(duel.fighters.iter().map(|f| f.life).collect::<Vec<_>>(), [r.life * 1000; 2]);
     }
@@ -198,7 +198,7 @@ fn tapping_the_guard_gains_nothing() {
         let mut pair = Pairs::default();
         for n in 0..120 {
             let buttons = if n % (on + 1) < on { BRACE } else { 0 };
-            step(&r, &mut f, &mut pair, &[guard(0, buttons), away], None, &[], &mut vec![]);
+            step(&r, &mut f, &mut pair, &[guard(0, buttons), away], None, &Around::level(&[]), &mut vec![]);
             assert!(on >= r.guard.up || !covers(&r, &f[0], 0, false), "up after {on} steps");
         }
     }
@@ -209,7 +209,7 @@ fn tapping_the_guard_gains_nothing() {
         for n in 0..200 {
             let place = if n < 40 { 90_000 } else { -90_000 };
             let buttons = if n == 40 { between } else { BRACE };
-            step(&r, &mut f, &mut pair, &[guard(place, buttons), away], None, &[], &mut vec![]);
+            step(&r, &mut f, &mut pair, &[guard(place, buttons), away], None, &Around::level(&[]), &mut vec![]);
             if n >= 40 && covers(&r, &f[0], 90_000, false) {
                 return n;
             }
@@ -261,7 +261,7 @@ fn meeting(r: &Rules, mm: i64, late: [u32; 2], buttons: impl Fn(u32, u32) -> u8)
         let (yaw, pitch) = if wish & BRACE != 0 { (yaw, pitch) } else { (10_000, 55_000) };
         let b = Input { yaw, pitch, buttons: wish, face: 180_000, seen: seen[1], ..Input::default() };
         let result = |e: &Event| matches!(e.what, What::Wound | What::Block | What::Parry | What::Missed);
-        if let Some(e) = duel.step(r, &[], &[a, b]).into_iter().find(result) {
+        if let Some(e) = duel.step(r, &Around::level(&[]), &[a, b]).into_iter().find(result) {
             return (duel, Some(e.what));
         }
     }
@@ -301,7 +301,7 @@ fn blades_and_bodies_are_solid() {
                 f[k].stamina = 100_000;
             }
             let mut out = vec![];
-            step(&r, &mut f, &mut pair, &input, None, &[], &mut out);
+            step(&r, &mut f, &mut pair, &input, None, &Around::level(&[]), &mut out);
             clashes += out.iter().filter(|c| c.kind == Kind::Clash).count();
             hits += out.iter().filter(|c| c.kind == Kind::Hit).count();
             let pose = [f[0].pose(&r), f[1].pose(&r)];
@@ -351,7 +351,7 @@ fn any_input_is_harmless() {
                     forward: any() as i8,
                 }
             });
-            duel.step(&r, &[], &input);
+            duel.step(&r, &Around::level(&[]), &input);
             for (a, b) in before.iter().zip(&duel.fighters) {
                 assert!(hyp(b.x - a.x, b.z - a.z) <= r.mv.most_per_step * MM + 2);
                 // the arms' limits, and what a blade can turn further in a quarter of a step
@@ -391,7 +391,7 @@ fn exchange(seed: u64, late: [u32; 2]) -> (Fight, Vec<Event>) {
             i.forward = if hyp(f[0].x - f[1].x, f[0].z - f[1].z) > 1200 * MM { 80 } else { 0 };
             i.seen = (duel.step + 1).saturating_sub(late[k]);
         }
-        events.extend(duel.step(&r, &[], &input));
+        events.extend(duel.step(&r, &Around::level(&[]), &input));
     }
     (duel, events)
 }
@@ -446,7 +446,11 @@ fn a_frozen_screen_gains_little() {
             let seen = if frozen { contact } else { n + 1 };
             let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, seen, ..Input::default() };
             let b = if n >= after { Input { yaw, pitch, buttons: BRACE, ..b } } else { b };
-            found = found.or(duel.step(&r, &[], &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+            found = found.or(duel
+                .step(&r, &Around::level(&[]), &[a, b])
+                .into_iter()
+                .map(|e| e.what)
+                .find(|w| *w != What::Clash));
         }
         assert_eq!(found, Some(What::Wound), "frozen for {freeze}");
     }
@@ -479,7 +483,11 @@ fn nobody_walks_away_from_a_blow_that_landed() {
             let (forward, buttons) = if gone { (-100, DODGE) } else { (0, 0) };
             let still = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
             let b = Input { forward, buttons, seen: seen[1], ..still };
-            found = found.or(duel.step(&r, &[], &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+            found = found.or(duel
+                .step(&r, &Around::level(&[]), &[a, b])
+                .into_iter()
+                .map(|e| e.what)
+                .find(|w| *w != What::Clash));
         }
         assert_eq!(found, Some(wanted), "{late:?}, {after} steps after it landed");
     }
@@ -501,7 +509,7 @@ fn both_wait_equally() {
             let seen = late.map(|late| (n + 1).saturating_sub(late));
             let a = Input { yaw, pitch, buttons, seen: seen[0], ..Input::default() };
             let b = Input { yaw, pitch, buttons: BRACE, face: 180_000, seen: seen[1], ..Input::default() };
-            duel.step(&r, &[], &[a, b]);
+            duel.step(&r, &Around::level(&[]), &[a, b]);
             back = back.or((duel.fighters[0].phase == RECOVER).then_some(n));
             spent = spent.or((duel.fighters[1].phase == OPEN).then_some(n));
         }
@@ -527,7 +535,7 @@ fn both_can_fall() {
                 let seen = (n + 1).saturating_sub(late[k]);
                 Input { yaw, pitch, buttons, face: 180_000 * k as i32, seen, ..Input::default() }
             });
-            duel.step(&r, &[], &input);
+            duel.step(&r, &Around::level(&[]), &input);
         }
         assert_eq!(duel.fighters.iter().map(|f| f.alive).collect::<Vec<_>>(), [false; 2], "{late:?}");
     }
@@ -553,7 +561,7 @@ fn nobody_can_be_thrown() {
             let i = hold[(n / every % 2) as usize];
             let a = Input { face: facing(&before, 0), forward: 100, seen: n + 1, ..i };
             let b = Input { face: facing(&before, 1), yaw: 30_000, seen: n + 1, ..Input::default() };
-            duel.step(&r, &[], &[a, b]);
+            duel.step(&r, &Around::level(&[]), &[a, b]);
             for (a, b) in before.iter().zip(&duel.fighters) {
                 assert!(hyp(b.x - a.x, b.z - a.z) <= r.mv.most_per_step * MM + 2);
                 assert!(hyp(b.kx, b.kz) <= r.mv.knock_top * MM + 2);
@@ -597,7 +605,11 @@ fn no_claim_guards_after_the_blow() {
                 let a = Input { yaw, pitch, buttons, seen: n + 1, ..Input::default() };
                 let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, seen: claim(n + 1), ..Input::default() };
                 let b = if n >= contact + after { Input { yaw, pitch, buttons: BRACE, ..b } } else { b };
-                found = found.or(duel.step(&r, &[], &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+                found = found.or(duel
+                    .step(&r, &Around::level(&[]), &[a, b])
+                    .into_iter()
+                    .map(|e| e.what)
+                    .find(|w| *w != What::Clash));
             }
             assert_eq!(found, Some(What::Wound), "claim {k}, guard {after} steps after");
         }
@@ -618,7 +630,7 @@ fn the_dead_strike_nobody() {
                 let press = |from: u32| if (from..from + 4).contains(&n) { POWER } else { 0 };
                 let a = Input { yaw, pitch, buttons: press(30), seen: n + 1, ..Input::default() };
                 let b = Input { buttons: press(30 + later), face: 180_000, seen: claim(n + 1), ..a };
-                duel.step(&r, &[], &[a, b]);
+                duel.step(&r, &Around::level(&[]), &[a, b]);
             }
             assert_eq!(
                 duel.fighters.iter().map(|f| f.alive).collect::<Vec<_>>(),
@@ -647,7 +659,7 @@ fn a_stopped_blow_never_vanishes() {
                     let buttons = if lower { 0 } else { BRACE };
                     let seen = (n + 1).saturating_sub(late);
                     let b = Input { yaw, pitch, buttons, face: 180_000, seen, ..Input::default() };
-                    let events = duel.step(&r, &[], &[a, b]);
+                    let events = duel.step(&r, &Around::level(&[]), &[a, b]);
                     lower |= duel.fighters[0].caught > 0;
                     found = found.or(events.into_iter().map(|e| e.what).find(|w| *w != What::Clash));
                 }
@@ -675,7 +687,7 @@ fn a_step_back_in_time_is_a_miss() {
             let seen = (n + 1).saturating_sub(late);
             let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, forward, buttons, seen, ..Input::default() };
             found = found.or(duel
-                .step(&r, &[], &[a, b])
+                .step(&r, &Around::level(&[]), &[a, b])
                 .into_iter()
                 .map(|e| e.what)
                 .find(|w| !matches!(w, What::Clash | What::Slap)));
@@ -701,7 +713,15 @@ fn mashing_the_parry_does_not_pay() {
                     _ => 0,
                 };
                 let a = Input { yaw, pitch, buttons, ..Input::default() };
-                step(&r, &mut f, &mut pair, &[a, Input { face: 180_000, ..Input::default() }], None, &[], &mut vec![]);
+                step(
+                    &r,
+                    &mut f,
+                    &mut pair,
+                    &[a, Input { face: 180_000, ..Input::default() }],
+                    None,
+                    &Around::level(&[]),
+                    &mut vec![],
+                );
                 ready += i32::from(covers(&r, &f[0], 0, false) && f[0].beat > 0);
             }
             assert!(ready <= 600 * 3 / 10, "every {every}, up {up}: {ready} of 600");
@@ -721,7 +741,15 @@ fn a_new_side_never_shortens_the_wind_up() {
             let (yaw, pitch) = hand(if n < change { 90_000 } else { -90_000 });
             let buttons = if n <= change { POWER } else { 0 };
             let a = Input { yaw, pitch, buttons, ..Input::default() };
-            step(&r, &mut f, &mut pair, &[a, Input { face: 180_000, ..Input::default() }], None, &[], &mut vec![]);
+            step(
+                &r,
+                &mut f,
+                &mut pair,
+                &[a, Input { face: 180_000, ..Input::default() }],
+                None,
+                &Around::level(&[]),
+                &mut vec![],
+            );
             steps += i64::from(f[0].phase == WIND);
         }
         assert!(steps >= r.strike.wind, "changed at {change}: {steps}");
@@ -748,7 +776,7 @@ fn a_close_strike_counts() {
                         Input { yaw, pitch, buttons, reach: i8::from(stab), face: facing(&f, 0), ..Input::default() };
                     let b = Input { yaw: 10_000, pitch: 55_000, face: facing(&f, 1), ..Input::default() };
                     let mut out = vec![];
-                    step(&r, &mut f, &mut pair, &[a, b], None, &[], &mut out);
+                    step(&r, &mut f, &mut pair, &[a, b], None, &Around::level(&[]), &mut out);
                     hit |= out.iter().any(|c| c.kind == Kind::Hit);
                 }
                 hits += i32::from(hit);
@@ -772,7 +800,7 @@ fn small_rules_that_keep_it_fair() {
             _ => 12,
         };
         let i = Input { seen: (n + 1).saturating_sub(late), ..Input::default() };
-        duel.step(&r, &[], &[i, Input { face: 180_000, ..i }]);
+        duel.step(&r, &Around::level(&[]), &[i, Input { face: 180_000, ..i }]);
         first[duel.pairs.first] = true;
         match n {
             1000 => assert_eq!(duel.delay(&r, 0), 10),
@@ -796,7 +824,11 @@ fn play_never_leaves_the_ranges() {
     for n in 0..9000u32 {
         a = wild(&mut rng, a);
         let spin = turn(duel.fighters[1].body + 90_000, 0) as i32;
-        duel.step(&r, &[], &[Input { face: facing(&duel.fighters, 0), ..a }, Input { face: spin, ..Input::default() }]);
+        duel.step(
+            &r,
+            &Around::level(&[]),
+            &[Input { face: facing(&duel.fighters, 0), ..a }, Input { face: spin, ..Input::default() }],
+        );
         for f in &mut duel.fighters {
             assert_eq!(Fighter::from_bytes(&f.to_bytes()), Ok(*f), "step {n}");
             f.life = r.life * 1000;
@@ -834,7 +866,11 @@ fn a_strange_fighter_does_no_harm() {
         let mut struck = false;
         for n in 0..400u32 {
             let i = Input { buttons: if n > 250 { POWER } else { 0 }, seen: n + 1, ..Input::default() };
-            duel.step(&r, &[], &[i, Input { face: facing(&duel.fighters, 1), seen: n + 1, ..Input::default() }]);
+            duel.step(
+                &r,
+                &Around::level(&[]),
+                &[i, Input { face: facing(&duel.fighters, 1), seen: n + 1, ..Input::default() }],
+            );
             struck |= duel.fighters[0].phase == WIND;
         }
         assert!(struck || !duel.fighters[0].alive, "{seed}: {:?}", duel.fighters[0]);
@@ -862,7 +898,7 @@ fn a_blade_out_of_reach_wounds_nobody() {
                     let (yaw, pitch) = hand(-side * 1000);
                     let (buttons, seen) = (if lower { 0 } else { BRACE }, (n + 1).saturating_sub(late));
                     let b = Input { yaw, pitch, buttons, face: 180_000, seen, ..Input::default() };
-                    let events = duel.step(&r, &[], &[a, b]);
+                    let events = duel.step(&r, &Around::level(&[]), &[a, b]);
                     lower |= duel.fighters[0].caught > 0;
                     // a guard holds the arms further out than they hang: those it may reach
                     let arms = [Some(3), Some(4)];
@@ -890,7 +926,7 @@ fn nothing_stays_locked_after_the_result() {
         let a = Input { yaw, pitch, buttons: power, seen, ..Input::default() };
         let beat = if (landing - 2..landing + 1).contains(&n) { POWER } else { 0 };
         let b = Input { yaw, pitch, buttons: BRACE | beat, face: 180_000, seen: n + 1, ..Input::default() };
-        if duel.step(&r, &[], &[a, b]).iter().any(|e| e.what == What::Parry) {
+        if duel.step(&r, &Around::level(&[]), &[a, b]).iter().any(|e| e.what == What::Parry) {
             assert_eq!(duel.fighters[1].locked, 0);
             return;
         }
@@ -928,7 +964,11 @@ fn latest_guard(r: &Rules, contact: u32, slow: u32, lie: u32, rival: u32) -> i32
             } else {
                 b
             };
-            found = found.or(duel.step(r, &[], &[a, b]).into_iter().map(|e| e.what).find(|w| *w != What::Clash));
+            found = found.or(duel
+                .step(r, &Around::level(&[]), &[a, b])
+                .into_iter()
+                .map(|e| e.what)
+                .find(|w| *w != What::Clash));
         }
         found == Some(What::Block)
     };
@@ -1005,7 +1045,7 @@ fn melee(r: &Rules, seed: u64, steps: u32) -> (Fight, Vec<Event>) {
     let mut events = vec![];
     for _ in 0..steps {
         let input = crowd.input(&fight.fighters, fight.step);
-        events.extend(fight.step(r, &[], &input));
+        events.extend(fight.step(r, &Around::level(&[]), &input));
     }
     (fight, events)
 }
@@ -1065,7 +1105,7 @@ fn a_fight_elsewhere_changes_nothing() {
                         .map(|i| Input { seen: i.seen.saturating_sub(12), ..i }),
                 );
             }
-            events.extend(fight.step(&r, &[], &input).into_iter().filter(|e| e.by < 2));
+            events.extend(fight.step(&r, &Around::level(&[]), &input).into_iter().filter(|e| e.by < 2));
         }
         (fight.fighters[..2].to_vec(), events)
     };
@@ -1094,7 +1134,7 @@ fn a_guard_covers_only_the_front() {
             for (f, z) in f.iter_mut().zip([-1000 * MM, 0]) {
                 *f = Fighter { x: 0, z, kx: 0, kz: 0, vx: 0, vz: 0, ..*f };
             }
-            step(&r, &mut f, &mut pairs, &[a, b], None, &[], &mut out);
+            step(&r, &mut f, &mut pairs, &[a, b], None, &Around::level(&[]), &mut out);
             first = first.or(out.iter().find(|c| c.by == 0 && c.kind != Kind::Clash).map(|c| c.kind));
         }
         let kind = if beside < r.guard.front { Kind::Block } else { Kind::Hit };
@@ -1125,7 +1165,7 @@ fn players_come_and_go() {
             }
         }
         let input = crowd.input(&fight.fighters, fight.step);
-        for e in fight.step(&r, &[], &input) {
+        for e in fight.step(&r, &Around::level(&[]), &input) {
             assert!(e.what != What::Wound || fight.is_here(e.who.unwrap()), "{e:?}");
         }
         most = most.max(fight.fighters.len());
@@ -1154,7 +1194,11 @@ fn two_blows_wait_for_both_answers() {
             Input { face: 180_000, ..input(strike(70), 12) },
         ];
         answers.extend(
-            fight.step(&r, &[], &all).into_iter().filter(|e| e.what == What::Wound).map(|e| (e.by, fight.step)),
+            fight
+                .step(&r, &Around::level(&[]), &all)
+                .into_iter()
+                .filter(|e| e.what == What::Wound)
+                .map(|e| (e.by, fight.step)),
         );
         if fight.fighters[1].locked > 0 {
             locked.push(fight.step);
@@ -1188,7 +1232,7 @@ fn strikes(r: &Rules, fight: &mut Fight, plan: &[(u32, u32)], steps: u32, leaves
         for (f, (x, z, _)) in fight.fighters.iter_mut().zip(&places) {
             *f = Fighter { x: *x, z: *z, kx: 0, kz: 0, vx: 0, vz: 0, ..*f };
         }
-        events.extend(fight.step(r, &[], &input));
+        events.extend(fight.step(r, &Around::level(&[]), &input));
     }
     events
 }
@@ -1239,13 +1283,21 @@ fn a_guard_meets_every_ghost_once() {
             let before = *one;
             // alone in the world, so nothing stops them
             let input = Input { yaw, pitch, buttons, face: before.body as i32, ..Input::default() };
-            step(&r, std::slice::from_mut(one), &mut Pairs::default(), &[input], None, &[], &mut vec![]);
+            step(
+                &r,
+                std::slice::from_mut(one),
+                &mut Pairs::default(),
+                &[input],
+                None,
+                &Around::level(&[]),
+                &mut vec![],
+            );
             ghosts.push((before, *one));
         }
         let guard = Input { yaw, pitch, buttons: BRACE, ..Input::default() };
         let mut out = vec![];
         f[0] = Fighter { x: 0, z: 0, kx: 0, kz: 0, vx: 0, vz: 0, ..f[0] };
-        step(&r, &mut f, &mut pairs, &[guard], Some(&ghosts), &[], &mut out);
+        step(&r, &mut f, &mut pairs, &[guard], Some(&ghosts), &Around::level(&[]), &mut out);
         blocks.extend(out.iter().filter(|c| c.kind == Kind::Block).map(|c| (c.by, c.on)));
     }
     assert_eq!(blocks, [(1, 0), (2, 0)]);
@@ -1266,7 +1318,7 @@ fn a_blade_is_free_when_the_other_one_goes() {
         }
         let (yaw, pitch) = hand(0);
         let a = Input { yaw, pitch, buttons: u8::from((70..74).contains(&n)) * POWER, seen: n + 1, ..Input::default() };
-        fight.step(&r, &[], &[a, Input { face: 180_000, buttons: BRACE, ..a }]);
+        fight.step(&r, &Around::level(&[]), &[a, Input { face: 180_000, buttons: BRACE, ..a }]);
         if fight.fighters[0].caught > 0 {
             caught = caught.or(Some(n));
         } else if caught.is_some() {
@@ -1306,7 +1358,7 @@ fn a_saved_fight_goes_on_the_same() {
             .iter()
             .map(|i| Input::from_bytes(&i.to_bytes()).unwrap())
             .collect();
-        assert_eq!(fight.step(&r, &[], &input), copy.step(&r, &[], &input), "step {n}");
+        assert_eq!(fight.step(&r, &Around::level(&[]), &input), copy.step(&r, &Around::level(&[]), &input), "step {n}");
         assert_eq!(fight, copy, "step {n}");
     }
     assert!(waiting > 50, "{waiting}");
@@ -1321,7 +1373,7 @@ fn a_damaged_fight_does_no_harm() {
     let mut crowd = Crowd::new(1);
     while fight.blows.is_empty() {
         let input = crowd.input(&fight.fighters, fight.step);
-        fight.step(&r, &[], &input);
+        fight.step(&r, &Around::level(&[]), &input);
     }
     // a short past, so that the damage hits the other parts often enough
     fight.past.drain(..fight.past.len() - 4);
@@ -1341,7 +1393,7 @@ fn a_damaged_fight_does_no_harm() {
         let i = Input { buttons: POWER, seen: fight.step, ..Input::default() };
         let all = vec![i; fight.fighters.len()];
         for _ in 0..3 {
-            fight.step(&r, &[], &all);
+            fight.step(&r, &Around::level(&[]), &all);
         }
     }
     assert!(read > 500, "{read}");
@@ -1376,7 +1428,7 @@ fn a_fight_lies_right_in_the_world() {
         fight.join(f);
         let i = Input { left, forward, face: Field::angle(looks) as i32, ..Input::default() };
         for _ in 0..60 {
-            fight.step(&r, &[], &[i]);
+            fight.step(&r, &Around::level(&[]), &[i]);
         }
         let at = field.stands(&fight.fighters[0]).0;
         let moved = (at.x - field.middle.x - 100_000, at.z - field.middle.z);
@@ -1392,7 +1444,7 @@ fn impossible_fights_are_refused_or_harmless() {
     let mut fight = Fight::duel(&r);
     let i = Input { seen: 1, ..Input::default() };
     for _ in 0..70 {
-        fight.step(&r, &[], &[i, i]);
+        fight.step(&r, &Around::level(&[]), &[i, i]);
     }
     for seed in 0..300 {
         let mut rng = Rng::new(seed, "apart");
@@ -1421,7 +1473,7 @@ fn impossible_fights_are_refused_or_harmless() {
             verdict: None,
         };
         odd.blows.push(blow(45));
-        Fight::from_bytes(&odd.to_bytes()).unwrap().step(&r, &[], &[i, i]);
+        Fight::from_bytes(&odd.to_bytes()).unwrap().step(&r, &Around::level(&[]), &[i, i]);
         odd.blows = vec![blow(45); 17];
         assert_eq!(Fight::from_bytes(&odd.to_bytes()), Err(Bad::Value));
     }
@@ -1492,7 +1544,7 @@ fn walls_stop_bodies_and_blades() {
             let mut input = crowd.input(&fight.fighters, fight.step);
             // they push on against the wall
             input.iter_mut().for_each(|i| i.forward = 100);
-            for e in fight.step(&r, &closed, &input) {
+            for e in fight.step(&r, &Around::level(&closed), &input) {
                 assert!(matches!(e.what, What::Wall), "{seed} {n}: {e:?}");
                 ends += 1;
             }
@@ -1518,7 +1570,7 @@ fn a_doorway_leaves_room_for_some_strikes() {
             let a = Input { yaw, pitch, buttons, reach: i8::from(stab), ..Input::default() };
             let b = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
             let mut out = vec![];
-            step(&r, &mut f, &mut pairs, &[a, b], None, walls, &mut out);
+            step(&r, &mut f, &mut pairs, &[a, b], None, &Around::level(walls), &mut out);
             if let Some(c) = out.iter().find(|c| c.by == 0 && c.kind != Kind::Clash) {
                 return Some(c.kind);
             }
@@ -1537,12 +1589,6 @@ fn a_doorway_leaves_room_for_some_strikes() {
 /// What is built in the world stands in the same place of the fight, with left and right turned round like the players.
 #[test]
 fn walls_of_the_world_lie_right_in_a_fight() {
-    struct Built(Vec<ff_api::Box3>);
-    impl ff_api::Solids for Built {
-        fn solids(&self, area: &ff_api::Box3, each: &mut dyn FnMut(&ff_api::Box3)) {
-            self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
-        }
-    }
     let r = Field::rules(rules());
     let field = Field { middle: Pos::new(500_000, 20_000, 70_000) };
     // a post 2 m east and 1 m north of the middle, and one far away
@@ -1571,7 +1617,7 @@ fn a_slow_third_player_does_not_save_the_fallen() {
                 ..Input::default()
             })
         };
-        (1..=100).for_each(|n| drop(fight.step(&r, &[], &input(n))));
+        (1..=100).for_each(|n| drop(fight.step(&r, &Around::level(&[]), &input(n))));
         (fight.fighters[0].life, fight.fighters[1].life) = (1000, 1);
         let blow = |at, by, on| Blow {
             at,
@@ -1591,7 +1637,7 @@ fn a_slow_third_player_does_not_save_the_fallen() {
         // 3 grazes 2; a step later 0 fells 1, and 2 fells 0 in the same step
         fight.blows = vec![blow(99, 3, 2), blow(100, 0, 1), blow(100, 2, 0)];
         for n in 101..=130 {
-            for e in fight.step(&r, &[], &input(n)) {
+            for e in fight.step(&r, &Around::level(&[]), &input(n)) {
                 assert!(e.what != What::Breath || e.by == 2, "{slow}: {e:?}");
             }
         }
@@ -1604,12 +1650,20 @@ fn strike_past(r: &Rules, two: [Fighter; 2], side: i64, other: Input, walls: &[W
     let (mut f, mut pairs) = (two.to_vec(), Pairs::default());
     for n in 0..110 {
         for (g, start) in f.iter_mut().zip(two) {
-            (g.x, g.z) = (start.x, start.z)
+            (g.x, g.z, g.floor, g.fall) = (start.x, start.z, start.floor, 0)
         }
         let (yaw, pitch) = hand(side);
         let buttons = if (30..34).contains(&n) { POWER } else { 0 };
         let mut out = vec![];
-        step(r, &mut f, &mut pairs, &[Input { yaw, pitch, buttons, ..Input::default() }, other], None, walls, &mut out);
+        step(
+            r,
+            &mut f,
+            &mut pairs,
+            &[Input { yaw, pitch, buttons, ..Input::default() }, other],
+            None,
+            &Around::level(walls),
+            &mut out,
+        );
         if let Some(c) = out.iter().find(|c| c.by == 0 && matches!(c.kind, Kind::Hit | Kind::Wall | Kind::Block)) {
             return Some(c.kind);
         }
@@ -1663,7 +1717,15 @@ fn strikes_do_not_meet_through_a_wall() {
                         Input { yaw, pitch, buttons, face, ..Input::default() }
                     };
                     let mut out = vec![];
-                    step(&r, &mut f, &mut pairs, &[strike(side, 0), strike(-side, 180_000)], None, &wall, &mut out);
+                    step(
+                        &r,
+                        &mut f,
+                        &mut pairs,
+                        &[strike(side, 0), strike(-side, 180_000)],
+                        None,
+                        &Around::level(&wall),
+                        &mut out,
+                    );
                     assert!(out.iter().all(|c| c.kind == Kind::Wall), "{thick} {near} {far} {side} {n}: {out:?}");
                 }
             }
@@ -1684,7 +1746,15 @@ fn a_wall_is_no_way_out_of_a_strike() {
             struck |= f[0].phase == SWING;
             let buttons = if (30..34).contains(&n) { POWER } else { 0 } | if struck { BRACE } else { 0 };
             let mut out = vec![];
-            step(&r, &mut f, &mut pairs, &[Input { yaw, pitch, buttons, ..Input::default() }], None, walls, &mut out);
+            step(
+                &r,
+                &mut f,
+                &mut pairs,
+                &[Input { yaw, pitch, buttons, ..Input::default() }],
+                None,
+                &Around::level(walls),
+                &mut out,
+            );
             met |= out.iter().any(|c| c.kind == Kind::Wall);
             open += i32::from(f[0].is_open());
             free = free.or((struck && f[0].phase == FREE).then_some(n));
@@ -1694,4 +1764,316 @@ fn a_wall_is_no_way_out_of_a_strike() {
     let (miss, wall) = (play(&[]), play(&wall));
     assert!(!miss.2 && wall.2 && miss.1.is_some());
     assert_eq!((miss.0, miss.1), (wall.0, wall.1));
+}
+
+struct Built(Vec<ff_api::Box3>);
+impl ff_api::Solids for Built {
+    fn solids(&self, area: &ff_api::Box3, each: &mut dyn FnMut(&ff_api::Box3)) {
+        self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
+    }
+}
+/// Land that rises to the east, by so many mm in every metre, from the middle on.
+struct Land(i32);
+impl ff_api::Ground for Land {
+    fn height(&self, x: i32, _: i32) -> i32 {
+        x.max(0) * self.0 / 1000
+    }
+    fn inside(&self, x: i32, z: i32) -> bool {
+        x.abs() < 50_000 && z.abs() < 50_000
+    }
+}
+fn built(low: (i32, i32, i32), high: (i32, i32, i32)) -> ff_api::Box3 {
+    ff_api::Box3 { low: Pos::new(low.0, low.1, low.2), high: Pos::new(high.0, high.1, high.2) }
+}
+const EAST: u16 = 16_384;
+
+/// One fighter who walks east for so many steps; the heights of the feet in mm.
+fn walks(land: i32, solids: &[ff_api::Box3], from: Pos, steps: usize) -> (Vec<i32>, Pos) {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let mut f = Fighter::new(&r, 0);
+    assert!(field.put(&mut f, from, EAST));
+    let mut fight = Fight::default();
+    fight.join(f);
+    let solids = Built(solids.to_vec());
+    let go = Input { forward: 100, face: Field::angle(EAST) as i32, ..Input::default() };
+    let mut heights = vec![];
+    for _ in 0..steps {
+        field.step(&mut fight, &r, &Land(land), &solids, &[go]);
+        heights.push((fight.fighters[0].feet() / MM) as i32)
+    }
+    (heights, field.stands(&fight.fighters[0]).0)
+}
+
+/// Feet go up stairs and hills, not up walls and cliffs, and fall from an edge.
+#[test]
+fn feet_follow_stairs_land_and_edges() {
+    // twelve stairs of 250 mm, then an upper floor that ends after two metres
+    let mut house: Vec<_> = (0..12).map(|k| built((1000 + k * 300, 0, -1000), (6600, 250 * (k + 1), 1000))).collect();
+    let (up, end) = walks(0, &house, Pos::new(0, 0, 0), 130);
+    assert_eq!(end.y, 3000, "{end:?} {up:?}");
+    assert!(up.windows(2).all(|w| (0..=60).contains(&(w[1] - w[0]))), "{up:?}");
+    let (down, end) = walks(0, &house, Pos::new(5000, 3000, 0), 200);
+    assert_eq!(end.y, 0, "{end:?}");
+    let falling: Vec<_> = down.windows(2).map(|w| w[0] - w[1]).filter(|d| *d > 0).collect();
+    // 3 m take 0.63 s, and it gets faster
+    assert!((37..=39).contains(&falling.len()), "{falling:?}");
+    assert!(falling[..falling.len() - 1].windows(2).all(|w| w[0] <= w[1]));
+    // the same stairs from above
+    let steps: Vec<_> = (0..12).map(|k| built((-9000, 0, -1000), (1000 + k * 300, 3000 - 250 * k, 1000))).collect();
+    let (down, end) = walks(0, &steps, Pos::new(0, 3000, 0), 200);
+    assert_eq!(end.y, 0);
+    assert!(down.windows(2).all(|w| (0..=75).contains(&(w[0] - w[1]))), "{down:?}");
+    // too high for a step
+    house = vec![built((1000, 0, -1000), (3000, 600, 1000))];
+    let (_, end) = walks(0, &house, Pos::new(0, 0, 0), 100);
+    assert_eq!((end.x, end.y), (700, 0));
+    // land: a hill, and one that is too steep
+    let (_, end) = walks(500, &[], Pos::new(-500, 0, 0), 100);
+    assert!(end.x > 2000 && (end.x / 2 - end.y).abs() <= 1, "{end:?}");
+    let (_, end) = walks(1500, &[], Pos::new(-500, 0, 0), 100);
+    assert!(end.x < 100, "{end:?}");
+    // the end of the map
+    let (_, end) = walks(0, &[], Pos::new(49_500, 0, 0), 100);
+    assert!((49_900..50_000).contains(&end.x), "{end:?}");
+}
+
+/// On an upper floor a fight goes exactly as on the open ground, and nobody notices those below.
+#[test]
+fn a_fight_upstairs_is_the_same_fight() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let floor = Built(vec![built((-40_000, 2700, -40_000), (40_000, 3000, 40_000))]);
+    for seed in 0..4 {
+        let mut fights = [Fight::default(), Fight::default(), Fight::default()];
+        for (n, fight) in fights.iter_mut().enumerate() {
+            // in the last one, four stand upstairs and four below them
+            for k in 0..if n == 2 { 8 } else { 4 } {
+                let mut f = stands(&r, k % 2, (k % 4 / 2) * 900 - 450, (k % 2) * 1400 - 700, (k % 2) * 180_000);
+                f.floor = if n == 0 || k >= 4 { 0 } else { 3000 * MM };
+                fight.join(f);
+            }
+        }
+        let mut crowd = Crowd::new(seed);
+        for step in 0..900 {
+            let input = crowd.input(&fights[0].fighters, fights[0].step);
+            let twice: Vec<_> = input.iter().chain(&input).copied().collect();
+            let below = field.step(&mut fights[0], &r, &Land(0), &Built(vec![]), &input);
+            let above = field.step(&mut fights[1], &r, &Land(0), &floor, &input);
+            assert_eq!(above.len(), below.len());
+            for (a, b) in above.iter().zip(&below) {
+                assert_eq!((a.what, a.by, a.damage, a.place.y), (b.what, b.by, b.damage, b.place.y + 3000 * MM));
+            }
+            for (a, b) in fights[1].fighters.iter().zip(&fights[0].fighters) {
+                assert_eq!(Fighter { floor: 0, ..*a }, *b, "{seed} {step}");
+            }
+            field.step(&mut fights[2], &r, &Land(0), &floor, &twice);
+            assert!(fights[2].fighters[..4].iter().all(|f| f.floor == 3000 * MM));
+            for e in &fights[2].fighters[4..] {
+                assert_eq!(e.floor, 0);
+            }
+        }
+    }
+}
+
+/// From a step of the stairs one still reaches the other; from another floor nobody does.
+#[test]
+fn height_changes_who_can_be_reached() {
+    let r = rules();
+    let still = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
+    for (up, least) in [(0, 12), (250, 12), (500, 10), (3500, 0)] {
+        for [a, b] in [[0, up], [up, 0]] {
+            let mut two = [stands(&r, 0, 0, -450, 0), stands(&r, 1, 0, 450, 180_000)];
+            (two[0].floor, two[1].floor) = (a * MM, b * MM);
+            let sides = (-165_000..=180_000).step_by(30_000);
+            let hits = sides.filter(|side| strike_past(&r, two, *side, still, &[]) == Some(Kind::Hit)).count();
+            assert!(if least == 0 { hits == 0 } else { hits >= least }, "{a} {b}: {hits}");
+        }
+    }
+}
+
+/// No body shares room with anything built, and none is below the land.
+fn free(at: Pos, solids: &[ff_api::Box3], land: &dyn ff_api::Ground) -> bool {
+    let body = built((at.x - 300, at.y, at.z - 300), (at.x + 300, at.y + 1800, at.z + 300));
+    solids.iter().all(|b| !b.overlaps(&body)) && land.height(at.x, at.z) <= at.y
+}
+
+/// Wherever a fight takes somebody, they could have walked there: otherwise the end of a fight would lift them onto the
+/// wall they touch, or through a ceiling.
+#[test]
+fn a_fight_can_end_at_any_place() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let mut house: Vec<_> = (0..16).map(|k| built((k * 250, 0, -2000), (k * 250 + 250, 250 * (k + 1), 2000))).collect();
+    house.extend([
+        // an upper floor, partly over the stairs, walls with a door on both floors, a low room, a gap in the floor
+        built((2500, 3800, -6000), (8000, 4000, -200)),
+        built((4000, 3800, -200), (8000, 4000, 6000)),
+        built((8560, 3800, -6000), (12_000, 4000, 6000)),
+        built((0, 0, 2000), (4000, 4000, 2200)),
+        built((4000, 0, 600), (4200, 3800, 6000)),
+        built((7000, 4000, -6000), (7200, 8000, -600)),
+        built((7000, 4000, 600), (7200, 8000, 6000)),
+        built((-6000, 0, -6000), (-3000, 400, 0)),
+        built((-6000, 2100, -6000), (-3000, 2300, 0)),
+    ]);
+    let land = Land(0);
+    let solids = Built(house.clone());
+    let (mut upstairs, mut fallen, mut climbed) = (0, 0, 0);
+    for seed in 0..6 {
+        let mut fight = Fight::default();
+        for k in 0..12 {
+            let mut f = Fighter::new(&r, (k % 2) as usize);
+            let at = [Pos::new(5000, 4000, 1000), Pos::new(-1500, 0, -1000)][(k / 6) as usize];
+            assert!(field.put(&mut f, at.plus(Pos::new(k % 3 * 700, 0, k % 2 * 900)), 0));
+            fight.join(f);
+        }
+        let mut crowd = Crowd::new(seed);
+        for step in 0..1500 {
+            let mut input = crowd.input(&fight.fighters, fight.step);
+            // they push on, everyone in one direction for a while
+            for (k, i) in input.iter_mut().enumerate() {
+                (i.forward, i.face) = (100, ((step / 90 * 137 + k as i32 * 40) % 360) * 1000);
+            }
+            let was: Vec<_> = fight.fighters.iter().map(|f| (field.stands(f).0, f.fall)).collect();
+            field.step(&mut fight, &r, &land, &solids, &input);
+            for (f, (was, fell)) in fight.fighters.iter_mut().zip(was) {
+                f.life = 100_000;
+                let at = field.stands(f).0;
+                assert!(free(at, &house, &land), "{seed} {step}: {at:?} from {was:?}");
+                assert!((at.x - was.x).abs().max((at.z - was.z).abs()) <= 141, "{at:?} from {was:?}");
+                upstairs += i32::from(at.y == 4000);
+                fallen += i32::from(fell > 0 && f.fall == 0);
+                climbed += i32::from(at.y > was.y);
+            }
+        }
+    }
+    assert!(upstairs > 1000 && fallen > 10 && climbed > 100, "{upstairs} {fallen} {climbed}");
+}
+
+/// Along a wall, a steep hill and the end of the map one slides on, and under a ceiling that is too low one stops.
+#[test]
+fn feet_slide_along_and_stop_calmly() {
+    let slide = |land: i32, solids: &[ff_api::Box3], from: Pos| {
+        let r = Field::rules(rules());
+        let field = Field { middle: Pos::new(0, 0, 0) };
+        let mut f = Fighter::new(&r, 0);
+        assert!(field.put(&mut f, from, EAST / 2));
+        let mut fight = Fight::default();
+        fight.join(f);
+        let go = Input { forward: 100, face: Field::angle(EAST / 2) as i32, ..Input::default() };
+        for _ in 0..200 {
+            field.step(&mut fight, &r, &Land(land), &Built(solids.to_vec()), &[go]);
+        }
+        field.stands(&fight.fighters[0]).0
+    };
+    let wall = [built((1000, 0, -9000), (1200, 3000, 20_000))];
+    for (at, east) in [
+        (slide(0, &wall, Pos::new(0, 0, 0)), 700..701),
+        (slide(1500, &[], Pos::new(-500, 0, 0)), -100..100),
+        (slide(0, &[], Pos::new(49_000, 0, 0)), 49_900..50_000),
+    ] {
+        assert!(east.contains(&at.x) && at.z > 4000, "{at:?}");
+    }
+    let low = [built((1000, 0, -9000), (9000, 400, 9000)), built((1000, 2000, -9000), (9000, 2200, 9000))];
+    let (heights, end) = walks(0, &low, Pos::new(0, 0, 0), 200);
+    assert_eq!((end.x, end.y, heights.iter().max()), (700, 0, Some(&0)));
+    // a gap that is too narrow for a body
+    let gap = [built((-9000, 0, -900), (1000, 1000, 900)), built((1550, 0, -900), (9000, 1000, 900))];
+    assert_eq!(walks(0, &gap, Pos::new(0, 1000, 0), 60).0.iter().min(), Some(&1000));
+}
+
+/// Neither a push over an edge nor pressing against a wall makes a blow that landed miss, however slow the connection.
+#[test]
+fn an_edge_or_a_wall_saves_nobody() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let west = EAST * 3;
+    // what is built, is the one who is struck shoved when the blow lands, and do they walk backwards all the time?
+    let ledge = built((-9000, 0, -9000), (420, 5000, 9000));
+    let wall = built((300, 5000, -9000), (500, 9000, 9000));
+    let ground = built((-9000, 0, -9000), (9000, 5000, 9000));
+    for (name, solids, shoved, back) in
+        [("ledge", vec![ledge], true, 0), ("wall", vec![ground, wall], false, -100), ("firm", vec![ground], true, 0)]
+    {
+        for late in [0u32, 8, 14, 19] {
+            for gap in (900..1300).step_by(100) {
+                let mut fight = Fight::default();
+                for (who, x, looks) in [(0, -gap, EAST), (1, 0, west)] {
+                    let mut f = Fighter::new(&r, who);
+                    assert!(field.put(&mut f, Pos::new(x, 5000, 0), looks));
+                    fight.join(f);
+                }
+                let mut said = vec![];
+                for n in 0..150u32 {
+                    let (yaw, pitch) = hand(0);
+                    let seen = (fight.step + 1).saturating_sub(late);
+                    let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                    let a = Input { yaw, pitch, buttons, seen, face: Field::angle(EAST) as i32, ..Input::default() };
+                    let face = Field::angle(west) as i32;
+                    let b = Input { yaw: 10_000, pitch: 55_000, seen, face, forward: back, ..Input::default() };
+                    let had = fight.blows.len();
+                    said.extend(field.step(&mut fight, &r, &Land(0), &Built(solids.clone()), &[a, b]));
+                    if shoved && fight.blows.len() > had {
+                        fight.fighters[1].push(&r, -3000 * MM, 0)
+                    }
+                }
+                let what: Vec<_> =
+                    said.iter().map(|e| e.what).filter(|w| !matches!(w, What::Clash | What::Slap)).collect();
+                assert_eq!(what, [What::Wound], "{name}, {late} late, {gap} away");
+            }
+        }
+    }
+}
+
+/// Somebody who falls past a striker is hit like anybody else, and a fight that went far down can still be saved.
+#[test]
+fn a_fall_is_no_way_out() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let mut landed = 0;
+    for late in [0u32, 14] {
+        for from in (0..4500).step_by(30) {
+            let mut fight = Fight::default();
+            for (who, x, up, looks) in [(0, -1000, 0, EAST), (1, 0, from, EAST * 3)] {
+                let mut f = Fighter::new(&r, who);
+                assert!(field.put(&mut f, Pos::new(x, up, 0), looks));
+                fight.join(f);
+            }
+            let mut said = vec![];
+            for n in 0..150u32 {
+                if n < 55 {
+                    // held up there until the strike is on its way
+                    (fight.fighters[1].floor, fight.fighters[1].fall) = (i64::from(from) * MM, 0);
+                }
+                let (yaw, pitch) = hand(90_000);
+                let seen = (fight.step + 1).saturating_sub(late);
+                let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+                let a = Input { yaw, pitch, buttons, seen, face: Field::angle(EAST) as i32, ..Input::default() };
+                let face = Field::angle(EAST * 3) as i32;
+                let b = Input { yaw: 10_000, pitch: 55_000, seen, face, ..Input::default() };
+                said.extend(field.step(&mut fight, &r, &Land(0), &Built(vec![]), &[a, b]));
+            }
+            assert!(said.iter().all(|e| e.what != What::Missed), "{late} late, from {from}: {said:?}");
+            landed += said.iter().filter(|e| e.what == What::Wound).count();
+        }
+    }
+    assert!(landed > 10, "{landed}");
+    let mut fight = Fight::default();
+    let mut f = Fighter::new(&r, 0);
+    assert!(field.put(&mut f, Pos::new(0, -189_000, 0), 0));
+    fight.join(f);
+    struct Deep;
+    impl ff_api::Ground for Deep {
+        fn height(&self, _: i32, _: i32) -> i32 {
+            i32::MIN
+        }
+        fn inside(&self, _: i32, _: i32) -> bool {
+            true
+        }
+    }
+    for _ in 0..400 {
+        field.step(&mut fight, &r, &Deep, &Built(vec![]), &[Input::default()]);
+    }
+    assert!(Fight::from_bytes(&fight.to_bytes()).is_ok_and(|copy| copy == fight));
 }
