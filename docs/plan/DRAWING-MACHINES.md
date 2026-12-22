@@ -9,7 +9,7 @@ For the machines in `docs/decisions/depth.md`. Plans only: their data and rules 
 - Far levels: at most 8 surfaces near, 4 at level 1, 1 further away; one mesh per machine.
 
 ## Plan per machine
-The first state is the usual one. "Needs" is what the simulation or the drawing must add; without it the machine still runs and shows its ordinary movement.
+Content ids are expected to be the names in lower case with underscores (`charcoal_clamp`); a machine with such an id gets its plain piece from `unreal/Make/factory_parts/standin.py`. The first state is the usual one. "Needs" is what the simulation or the drawing must add; without it the machine still runs and shows its ordinary movement.
 
 | Machine | What one sees | States | Needs |
 |---|---|---|---|
@@ -33,3 +33,6 @@ A machine shows whose craft it carries and its tier as small fixed parts: states
 
 ## Cost of the step from simulation to drawing
 Measured 2026-12-22 with 441 machines and 47 belts around one player (release build, cloud machine): `Client::near` takes 26 to 40 µs a call, `Drawing::show` at most 0.34 ms. Nothing there is worth changing yet. The load stays on the graphics chip (`DRAWING.md`).
+
+## Very large factories
+`crates/drawing/tests/huge_rest.rs` holds 20,000 pipes, 5,000 tanks, 2,000 lifts and 5,000 doors: 232,000 copies in 1,516 batches, 0.3 ms a tick, about 30,000 copies a second to the engine (release build, cloud machine, 2026-12-22). `tests/huge.rs` does the same for machines and belts, `tests/carts.rs` for carts.

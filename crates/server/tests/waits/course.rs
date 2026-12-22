@@ -6,7 +6,8 @@ use crate::common::*;
 use ff_api::*;
 use ff_base::Pos;
 use ff_content::StructureId;
-use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 
 /// Sprinting, in millimetres a step.
 const FAST_MM: f64 = 117.0;
@@ -44,7 +45,7 @@ struct Report {
 }
 
 fn run(name: &str, line: Profile, seconds: u64) -> Report {
-    let mut s = Stage::new(name, REAL);
+    let mut s = Stage::clocked(name);
     let relay = Relay::start(s.server().address(), line, 21);
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let ada = s.join("Ada", 0);
