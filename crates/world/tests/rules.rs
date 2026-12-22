@@ -513,7 +513,7 @@ fn damaged_saves_never_panic() {
     for _ in 0..12_000 {
         let mut bad = good.clone();
         // The names are long and dull: damage them less often.
-        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7][rng.below(18) as usize];
+        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8][rng.below(20) as usize];
         let bytes = &mut bad[i].bytes;
         for _ in 0..=rng.below(3) {
             let at = rng.below(bytes.len().max(1) as u64) as usize;

@@ -25,9 +25,11 @@ pub const SITE: u32 = 6;
 const ANIMALS: u32 = 7;
 /// Horse carts and their routes.
 const CARTS: u32 = 8;
+/// Raid hours, who was seen when, how long teams have played.
+const RAIDS: u32 = 9;
 const VERSION: u16 = 1;
 /// In the order in which they are written; the sites follow.
-const BEFORE_SITES: [u32; 7] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS];
+const BEFORE_SITES: [u32; 8] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS];
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -92,6 +94,7 @@ impl World {
             BUILDING => self.building.write(out),
             ANIMALS => self.animals.write(out),
             CARTS => self.carts.write(out),
+            RAIDS => self.hours.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version: VERSION, bytes }
@@ -136,6 +139,8 @@ impl World {
         let rules = Rules::new(&c)?;
         world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
+        let new = world.hours.clone();
+        world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -184,6 +189,7 @@ impl World {
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());
         }
+        self.raids_fit()?;
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
                 return Err(format!("building {}: its number has not been given out yet", entity.0));
