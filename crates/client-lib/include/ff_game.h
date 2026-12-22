@@ -24,7 +24,8 @@ extern "C" {
 int32_t ff_draw_models(FfClient *client, const char *marks);
 
 /* What there is to draw now. Call it after every ff_update, once: batches come only when they have
- * changed. Goods are drawn within 80 m of the player. NULL before ff_draw_models.
+ * changed. What is near comes at once, far squares spread over several pictures. Goods are drawn
+ * within 80 m of the player. NULL before ff_draw_models.
  * Valid until the next ff_draw, ff_draw_models or ff_close. */
 const FfDraw *ff_draw(FfClient *client);
 

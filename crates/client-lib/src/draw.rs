@@ -75,6 +75,9 @@ impl Drawing {
             self.tick = Some(tick);
         }
         self.now = self.now.max((tick as f64 + f64::from(part)) * TICK);
+        // From far away it draws with fewer copies.
+        let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+        self.scene.look(Vec3::new(x, y, z));
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
