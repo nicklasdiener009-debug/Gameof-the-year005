@@ -1,5 +1,6 @@
 //! The lists of one picture, laid out as `include/ff_draw.h` says, so that they can be handed to C.
 
+use crate::moving::Moved;
 use crate::scene::{Good, Row, Scene};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub struct Table {
     pub rows: Vec<Row>,
     pub piles: Vec<Pile>,
     pub goods: Vec<Good>,
+    /// Horses and carts, from [`Scene::moving`].
+    pub moved: Vec<Moved>,
 }
 
 impl Table {
@@ -54,6 +57,8 @@ impl Table {
             });
             self.rows.extend(b.rows);
         }
+        self.moved.clear();
+        self.moved.extend_from_slice(scene.moved());
         self.clock = scene.clock();
     }
 }
@@ -82,5 +87,6 @@ mod tests {
         assert_eq!(fields("FfBatch") * 4, size_of::<BatchHead>());
         assert_eq!(fields("FfGood") * 4, size_of::<Good>());
         assert_eq!(fields("FfPile") * 4, size_of::<Pile>());
+        assert_eq!(fields("FfMoved") * 4, size_of::<Moved>());
     }
 }

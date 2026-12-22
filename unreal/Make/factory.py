@@ -27,8 +27,8 @@ TO = "/Game/Made/Factory"
 FROM = os.path.join(MODELS, "factory")
 # How much of the picture's height a thing fills when the next level takes over. A belt has to reach its
 # last level within 260 m, because from there on it is drawn in longer pieces made of that level.
-SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.03, 0.012, 0.005]}
-WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0}
+SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "mover": [1.0, 0.20, 0.07, 0.025], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.03, 0.012, 0.005]}
+WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0, "mover": 3.0}
 
 meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 
@@ -341,9 +341,9 @@ def settle(mesh, level):
     meshes.set_lod_build_settings(mesh, level, settings)
 
 
-def make_mesh(name, levels, surfaces):
+def make_mesh(name, levels, surfaces, movers=()):
     """All levels as one mesh. The first becomes the mesh, the others are put into it."""
-    what = what_is(name)
+    what = "mover" if name in movers else what_is(name)
     parts = [bring_in(levels[str(n)]["file"]) for n in range(len(levels))]
     mesh = files.duplicate_asset(f"{TO}/Parts/{parts[0].get_name()}", f"{TO}/Models/{name}") or fail(f"{name}: no copy")
     without_nanite(mesh)
@@ -359,7 +359,7 @@ def make_mesh(name, levels, surfaces):
     for number, slot in enumerate(mesh.get_editor_property("static_materials")):
         mesh.set_material(number, surfaces.get(str(slot.get_editor_property("material_slot_name")), what))
     # Parts move out of the box around the mesh: hammers rise, belts are cut slanted.
-    reach = {"machine": 60.0, "belt": 20.0, "good": 5.0}[what]
+    reach = {"machine": 60.0, "mover": 60.0, "belt": 20.0, "good": 5.0}[what]
     for end in ("positive_bounds_extension", "negative_bounds_extension"):
         mesh.set_editor_property(end, unreal.Vector(reach, reach, reach))
     return mesh
@@ -389,7 +389,7 @@ def make():
     with open(os.path.join(FROM, "layers.json"), encoding="utf-8") as file:
         used = json.load(file)
     surfaces = Surfaces(make_surface(clock, pictures, False), make_surface(clock, pictures, True), pictures, used)
-    made = {name: make_mesh(name, levels, surfaces) for name, levels in listed.items()}
+    made = {name: make_mesh(name, levels, surfaces, same["movers"]) for name, levels in listed.items()}
     effects = {name: make_effect(name, make_puffs(clock, material, name == "fire"))
                for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke"))}
 

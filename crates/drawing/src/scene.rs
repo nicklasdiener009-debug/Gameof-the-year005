@@ -12,6 +12,7 @@ use crate::belt::{moved, OnBelt, Path, Piece, Source};
 use crate::clock::{wrapped, Cycle};
 use crate::inside::{Inside, Work};
 use crate::marks::{EffectKind, Model};
+use crate::moving::{Moved, Mover, Moving};
 use crate::vec3::{Facing, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -196,6 +197,7 @@ pub struct Scene {
     now: f64,
     ticked: f64,
     sliding: Vec<Sliding>,
+    moving: Moving,
     goods: BTreeMap<u32, Vec<Good>>,
 }
 
@@ -557,7 +559,20 @@ impl Scene {
             let before = at - s.moved * (since / TICK) as f32;
             self.goods.entry(s.good).or_default().push(Good { at, before, facing: s.facing, hot: s.hot });
         }
+        for &(good, lies) in &self.moving.goods {
+            self.goods.entry(good).or_default().push(lies);
+        }
         &self.goods
+    }
+
+    /// All horses and carts, for every picture, before [`Self::frame`]. `ground` is the height at a place.
+    pub fn moving(&mut self, now: f64, eye: Vec3, movers: &[Mover], ground: impl Fn(Vec3) -> f32) {
+        self.moving.show(now, eye, movers, ground);
+    }
+
+    /// The copies of horses and carts for this picture, the nearest first.
+    pub fn moved(&self) -> &[Moved] {
+        &self.moving.copies
     }
 
     /// Every batch that is not the same as at the last call. After much changed far away, the rest of it

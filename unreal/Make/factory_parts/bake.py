@@ -26,8 +26,10 @@ from pathlib import Path
 
 import standin
 
-STILL, SPIN, SWING, SLIDE, SIGNAL, SCROLL, ROLL = 0, 1, 2, 3, 4, 6, 7
-KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL}
+STILL, SPIN, SWING, SLIDE, SIGNAL, SCROLL, ROLL, STRIDE, COVER = 0, 1, 2, 3, 4, 6, 7, 8, 9
+KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL,
+         # Of a horse: a leg. Of a cart: the cloth that hides a load. Its wheels are "wheel".
+         "wheel": ROLL, "stride": STRIDE, "cover": COVER}
 # A belt's picture repeats after this many metres; crates/drawing has the same number.
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
@@ -107,17 +109,19 @@ def motion(extras, turn):
             turns = float(max(1, round(BELT_CYCLE / (math.tau * radius))))
     elif name in KINDS:
         kind = KINDS[name]
-        if kind == SWING:
+        if kind in (SWING, STRIDE):
             reach = -math.radians(extras.get("amplitude", 0.0))
         elif kind == SLIDE:
             reach = extras.get("amplitude", 0.0)
         elif kind == SIGNAL and extras.get("side", 1) < 0:
             reach = 1.0
+        elif kind == ROLL:
+            turns = 1.0
         elif kind == SCROLL:
             turns = -1.0 if extras.get("sign", 1) < 0 else 1.0
     else:
         raise ValueError(f"unknown motion {name}")
-    return kind + (phase if kind in (SWING, SLIDE) else 0.0), tuple(a * reach for a in axis), turns
+    return kind + (phase if kind in (SWING, SLIDE, STRIDE) else 0.0), tuple(a * reach for a in axis), turns
 
 
 def closed(along):
@@ -309,7 +313,7 @@ def make(sources, target, content=None):
     write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
     (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
     (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")
-    (target / "same.json").write_text(json.dumps({"models": same, "goods": goods}, indent=1) + "\n", "utf-8")
+    (target / "same.json").write_text(json.dumps({"models": same, "goods": goods, "movers": standin.movers(Path(content)) if content else []}, indent=1) + "\n", "utf-8")
     return listed
 
 

@@ -169,6 +169,18 @@ class StandIns(unittest.TestCase):
                     for x, y, z in (v for m in level.values() for v in m["at"]):
                         self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
 
+    def test_horses_and_carts_have_moving_parts(self):
+        movers = standin.movers(self.data)
+        self.assertEqual({"riding_horse", "cargo_rope", "cart"}, set(movers))
+        for name in movers:
+            for level in self.pieces[name][0]:
+                kinds = {int(uv[1]) for m in level.values() for uv in m["uv"][4]}
+                self.assertEqual(kinds, {0, bake.STRIDE} if name == "riding_horse" else {0, bake.ROLL, bake.COVER})
+                corners = [v for m in level.values() for v in m["at"]]
+                # The road is only checked for 1.4 m, and everything stands on the ground.
+                self.assertLessEqual(max(abs(v[2]) for v in corners), 0.7)
+                self.assertAlmostEqual(min(v[1] for v in corners), 0.0, delta=0.08)
+
     def test_solids_are_closed_and_face_outwards(self):
         p = standin.Piece()
         p.box("oak", (0, 0, 0), (1, 2, 3))

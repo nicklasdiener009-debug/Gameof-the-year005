@@ -3,16 +3,17 @@
 // of its part, for the normal, and `Slide` how far its picture runs.
 //
 // P place in the model, A to D the coordinates 3 to 6, I the four numbers of the copy, Time the
-// factory's clock, What 0 machine, 1 belt, 2 good.
+// factory's clock, What 0 machine, 1 belt, 2 good, 3 horse or cart.
 //
 // Phases count 8 turns of the drive shaft, for belts 4 m of travel. See crates/drawing.
 Turn = float4(0, 0, 0, 1);
 Slide = 0.0;
-if (What > 1.5)
+bool bMover = What > 2.5;
+if (What > 1.5 && !bMover)
 {
     return P;
 }
-bool bBelt = What > 0.5;
+bool bBelt = What > 0.5 && !bMover;
 float3 To = P;
 float3 Pivot = float3(A.x, A.y, B.x) * 100.0;
 float3 Axis = float3(C.x, C.y, D.x);
@@ -20,7 +21,7 @@ int Kind = (int)floor(B.y + 0.0005);
 float Ahead = max(0.0, B.y - Kind);
 float Cycle = frac(I.x + I.y * Time);
 float Awake = 1.0;
-if (!bBelt)
+if (!bBelt && !bMover)
 {
     // Down like something heavy that comes to rest, up like something that is wound.
     float Since = I.w < 0.0 ? 100.0 : fmod(Time - I.w + 4096.0, 4096.0);
@@ -53,9 +54,20 @@ else if (Kind == 7)
 {
     Angle = 6.2831853 * frac(Cycle * D.y);
 }
+else if (Kind == 8)
+{
+    // A leg: small steps at a walk, wide ones at a gallop, and none when it stands.
+    Reach = max(length(Axis), 0.0001);
+    Angle = Reach * (0.6 * saturate(I.z) + 0.4 * saturate(I.z - 1.0)) * sin(6.2831853 * frac(Cycle + Ahead));
+}
 else
 {
     bTurns = false;
+}
+if (Kind == 9 && I.z < 0.5)
+{
+    // The cloth over a load, when there is none.
+    To = Pivot;
 }
 if (Kind == 3)
 {
@@ -78,6 +90,18 @@ if (bBelt)
 {
     // Pieces in a bend are cut slanted, so that they meet without a gap.
     To.x += To.y * lerp(I.z, I.w, saturate(P.x * 0.01));
+}
+else if (bMover)
+{
+    if (I.w > 0.0)
+    {
+        // A horse that lies down goes onto its side.
+        float HalfSin, HalfCos;
+        sincos(0.72 * I.w, HalfSin, HalfCos);
+        Turn = float4(HalfSin, 0.0, 0.0, HalfCos);
+        To += 2.0 * cross(Turn.xyz, cross(Turn.xyz, To) + Turn.w * To);
+        To.z += 28.0 * I.w;
+    }
 }
 else
 {
