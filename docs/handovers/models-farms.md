@@ -1,11 +1,11 @@
-# Handover: farm and storage buildings (paused 2026-12-22, gameplay first)
+# Handover: farm and storage buildings (2026-12-22, evening)
 
-Branch `claude/project-thread-pyj91j`, holds the branch of pull request 148. No pull request yet.
+Branch `claude/project-thread-pyj91j`, holds the branch of pull request 148. No pull request yet. The person wants concepts now (designs, rough models, pictures); nothing is finished for Unreal until they say so.
 
-**Built, with far versions within the limits:** storehouse, wall_store, foresters_lodge, farmstead, pasture, cart_stop, expedition_gate, goose_pen (`fine/<id>/`, helper `fine/farmfar/`). The goose pen's far levels have not been looked at.
+**Built as rough models, pictured:** all twelve buildings of `FARMS_AND_STORES.md`, plus treadwheel_crane and glasshouse (`fine/<id>/`). Sizes and openings of the last two are our own proposal; `content/data` has none yet.
 
-**Still open for these:** clash check only partly read (farmstead reel is as designed), no film of the movements, no judging, no game files handed over.
+**Far versions within the limits:** storehouse, wall_store, foresters_lodge, farmstead, pasture, cart_stop, expedition_gate, goose_pen (helper `fine/farmfar/`). The goose pen's were made before its door frames were stood upright.
 
-**Not started:** kennel, market_hall, rail_station, river_dock (designs in `assets/source/models/FARMS_AND_STORES.md`). Queued after them: treadwheel crane, glasshouse, fuller yards with places for animals.
+**Still open:** clash check only partly read, no film of any movement, no judging, no game files. Market hall, rail station and river dock have 1.3 to 2.7 million triangles.
 
-**Notes:** remove old `.blend` files of renamed areas before `far.py`. Roof faces in far shapes need `lift`, or the picture shows the boards. At most 8 surfaces: lantern adds `fire` and `lime`, sacks add `linen`.
+**Notes:** remove old `.blend` files of renamed areas before `far.py`. Roof faces in far shapes need `lift`. At most 8 surfaces: lantern adds `fire` and `lime`, sacks add `linen`. `pointed_frame_flat` lies flat unless placed with `X90`.
