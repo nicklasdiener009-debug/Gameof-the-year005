@@ -5,7 +5,7 @@
 //! `SAVE_VERSION` and add one function to `file`. Nothing here is ever deleted or edited.
 
 use crate::{Error, Head};
-use ff_base::{Bad, Section};
+use ff_base::{Bad, Section, Wire};
 
 /// From one version of a section's bytes to the next.
 pub(crate) type SectionStep = fn(&[u8]) -> Result<Vec<u8>, Bad>;
@@ -20,8 +20,15 @@ pub(crate) struct Upgrades {
     pub sections: &'static [(u32, &'static [SectionStep])],
 }
 
-/// Everything ever released. Only version 1 exists so far.
-pub(crate) const UPGRADES: Upgrades = Upgrades { file: &[], sections: &[] };
+/// Everything ever released.
+pub(crate) const UPGRADES: Upgrades = Upgrades { file: &[], sections: &[(9, &[no_key_part_lies])] };
+
+/// Section 9, the raids, ends since version 2 with where key parts lie. Before, none could.
+fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    let mut new = old.to_vec();
+    std::collections::BTreeMap::<u64, ff_base::Pos>::new().put(&mut new);
+    Ok(new)
+}
 
 impl Upgrades {
     pub fn file_version(&self) -> u16 {
@@ -66,7 +73,6 @@ mod tests {
     use super::*;
     use crate::file::decode_with;
     use crate::{encode, hash_sections};
-    use ff_base::Wire;
 
     // An invented history. Section 1 was a u8, then a u32, then a u32 with a name.
     // Section 9 was called 8 in file version 1.

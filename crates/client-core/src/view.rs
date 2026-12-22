@@ -752,14 +752,15 @@ impl View {
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
-            // Raids are not part of the world yet.
+            // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
-            | PlayerCommand::PickUpPart {}
-            | PlayerCommand::Cross { .. }
+            | PlayerCommand::PickUpPart {} => {}
+            // Not part of the world yet.
+            PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::UseHomingStone {}

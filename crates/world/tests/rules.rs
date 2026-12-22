@@ -600,7 +600,7 @@ fn damaged_saves_never_panic() {
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
         let last = bad.len() - 1;
-        bad[last].version = 2;
+        bad[last].version += 1;
         assert!(loaded(&g.w, &bad).is_err());
     }
     let mut bad = good.clone();

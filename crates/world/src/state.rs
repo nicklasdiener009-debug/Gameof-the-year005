@@ -32,6 +32,15 @@ const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
 const VERSION: u16 = 1;
+/// The layout each section is written in. `ff-save` brings older ones up to it.
+/// Since version 2 the raids know where a key part lies.
+fn version_of(id: u32) -> u16 {
+    if id == RAIDS {
+        2
+    } else {
+        VERSION
+    }
+}
 /// In the order in which they are written; the sites follow, and then the parcels.
 const BEFORE_SITES: [u32; 9] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS, RAIDS, FIGHTS];
 
@@ -111,7 +120,7 @@ impl World {
             PARCELS => self.parcels.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
-        Section { id, instance: site.into(), version: VERSION, bytes }
+        Section { id, instance: site.into(), version: version_of(id), bytes }
     }
 
     /// Reads what `sections` gave, also when the content has changed in between. Bytes may
@@ -119,7 +128,7 @@ impl World {
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, sections: &[Section]) -> Result<Self, LoadError> {
         let mut parts = BTreeMap::new();
         for s in sections {
-            if s.version != VERSION {
+            if s.version != version_of(s.id) {
                 return Err(format!("section {}/{} has the unknown version {}", s.id, s.instance, s.version));
             }
             if parts.insert((s.id, s.instance), s.bytes.as_slice()).is_some() {

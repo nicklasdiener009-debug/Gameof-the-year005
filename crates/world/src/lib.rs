@@ -20,6 +20,7 @@ mod state;
 
 pub use fights::{Fights, Group, Hurt};
 pub use parcels::Parcel;
+pub use raids::RaidNews;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
