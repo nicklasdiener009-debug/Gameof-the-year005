@@ -278,7 +278,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/fiddle.wav",
@@ -288,7 +289,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/frame_drum.wav",
@@ -298,7 +300,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/great_drum.wav",
@@ -308,7 +311,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/lute.wav",
@@ -318,7 +322,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/pipe.wav",
@@ -328,7 +333,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/psaltery.wav",
@@ -338,7 +344,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/recorder.wav",
@@ -348,7 +355,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/strings.wav",
@@ -358,7 +366,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/viol.wav",
@@ -368,7 +377,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   },
   {
    "path": "crates/sound/data/instruments/voices.wav",
@@ -378,7 +388,8 @@
    "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
    "author": "Frank Wen, Toby Smithe and others",
    "licence": "MIT",
-   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py"
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
   }
  ]
 }

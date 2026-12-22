@@ -419,3 +419,30 @@ fn every_land_has_its_own_voice() {
         assert!(seen.insert(own), "{name}");
     }
 }
+
+/// Music stays behind the yard, and a blow sends it away.
+#[test]
+fn music_keeps_out_of_the_way() {
+    let level = |music: bool, fight: bool| {
+        let mut y = Yard::new();
+        let mut band = Band::new().unwrap();
+        band.hurry();
+        if music {
+            y.speaker.band(band);
+        }
+        y.post.music(Mood { region: 1, stage: 3, ..Mood::default() }, 1.0);
+        let clash = book().find("blade_clash").unwrap();
+        for f in 0..20 * 60 {
+            if fight && f % 60 == 0 && f < 900 {
+                y.ear.happen(clash, Some([2.0, 1.0, 2.0]), 1.0);
+            }
+            y.frame(&[]);
+        }
+        let x = y.mono();
+        // Between the last clash and the end of the eight seconds after it.
+        loudness(&x[17 * RATE..])
+    };
+    assert!(level(false, false) < -100.0);
+    assert!((-45.0..-25.0).contains(&level(true, false)), "{}", level(true, false));
+    assert!(level(true, true) < level(true, false) - 20.0, "{}", level(true, true));
+}

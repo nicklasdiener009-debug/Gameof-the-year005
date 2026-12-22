@@ -24,6 +24,8 @@ pub struct Sound {
     pub rank: u8,
     /// Metres. 0: not in the world, always heard.
     pub reach: f32,
+    /// A blow between people: the music makes way.
+    pub fight: bool,
 }
 
 /// A strike in the round of a machine, counted in turns of its drive shaft; [`crate::TURNS`] are a round.
@@ -152,7 +154,8 @@ impl Book {
             let rank = s["rank"].as_u64().ok_or_else(|| wrong("no rank"))? as u8;
             let reach = s["reach"].as_f64().ok_or_else(|| wrong("no reach"))? as f32;
             book.names.insert(name.clone(), book.sounds.len());
-            book.sounds.push(Sound { takes, group, rank, reach });
+            let fight = s["fight"] == true;
+            book.sounds.push(Sound { takes, group, rank, reach, fight });
         }
 
         let text: Value = serde_json::from_str(machines).map_err(|e| format!("machines: {e}"))?;

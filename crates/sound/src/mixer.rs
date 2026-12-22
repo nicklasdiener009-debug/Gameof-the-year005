@@ -2,6 +2,7 @@
 //! it never waits, and takes no memory once it runs.
 
 use crate::book::{Book, Group, Sound};
+use crate::music::{Band, Mood};
 use crate::{apart, Place, RATE};
 use std::sync::Arc;
 
@@ -25,6 +26,10 @@ const LOUDER: f32 = 2.5;
 const DUCKED: f32 = 0.25;
 /// And of its high part, where steps are heard: a one-pole filter at 700 Hz.
 const DULLED: f32 = 0.09;
+/// The music against everything else: it stays behind a yard that works.
+const MUSIC: f32 = 0.4;
+/// Seconds without a blow until music may play again.
+const FIGHT: u64 = 8;
 /// A machine that stops makes this hole in the noise of the others.
 const HOLE: f32 = 0.55;
 /// The factory as a whole, before [`LOUDER`]: what goes over this is held back. A yard of ten
@@ -143,6 +148,11 @@ pub struct Mixer {
     /// Loudness of the factory in the last seconds, squared, and what is left of it.
     noise: f32,
     calm: f32,
+    band: Option<Band>,
+    mood: Mood,
+    music: f32,
+    /// The last blow of a fight is long enough ago from this sample on.
+    peace: u64,
     echo: Echo,
     /// Holds loud moments down.
     held: f32,
@@ -163,6 +173,10 @@ impl Mixer {
             told: 0,
             noise: 0.0,
             calm: 1.0,
+            band: None,
+            mood: Mood::default(),
+            music: 1.0,
+            peace: 0,
             echo: Echo::new(),
             held: 1.0,
             played: 0,
@@ -185,6 +199,16 @@ impl Mixer {
 
     pub fn volumes(&mut self, to: Volumes) {
         self.volumes = to;
+    }
+
+    /// Without it there is no music.
+    pub fn band(&mut self, band: Band) {
+        self.band = Some(band);
+    }
+
+    /// What the music goes by, and its volume, 0 to 1.
+    pub fn mood(&mut self, mood: Mood, volume: f32) {
+        (self.mood, self.music) = (mood, volume);
     }
 
     pub fn room(&mut self, room: Room) {
@@ -253,6 +277,9 @@ impl Mixer {
         for v in &self.strikes {
             let s = &book.sounds[v.strike.sound];
             let heard = self.weight(v.strike.at, carries(s, v.strike.reach)) > 0.03;
+            if s.fight && v.strike.when <= now && heard {
+                self.peace = now + FIGHT * RATE as u64;
+            }
             if v.strike.warns && s.rank <= 3 && v.strike.when <= now && heard {
                 self.warned = now + RATE as u64 / 3;
             }
@@ -331,6 +358,10 @@ impl Mixer {
         self.calm = if over > 1.0 { over.powf(-PRESSED) } else { 1.0 };
 
         self.echo.add(&far[..frames], out);
+        if let Some(band) = &mut self.band {
+            band.mood(Mood { silent: self.mood.silent || now < self.peace, ..self.mood });
+            band.add(out, MUSIC * self.music * ducked);
+        }
         let all = self.volumes.all * LOUDER;
         for pair in out.chunks_exact_mut(2) {
             let peak = pair[0].abs().max(pair[1].abs()) * all;
