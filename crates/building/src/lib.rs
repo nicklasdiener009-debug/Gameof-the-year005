@@ -86,6 +86,18 @@ struct Solid {
 }
 
 impl Solid {
+    /// Where people go through, as deep as the whole frame.
+    fn opening(&self) -> Option<Box3> {
+        let (leaf, whole) = (self.leaf?, &self.whole);
+        let mut all = leaf;
+        if leaf.high.x - leaf.low.x < leaf.high.z - leaf.low.z {
+            (all.low.x, all.high.x) = (whole.low.x, whole.high.x);
+        } else {
+            (all.low.z, all.high.z) = (whole.low.z, whole.high.z);
+        }
+        Some(all)
+    }
+
     fn parts(&self) -> impl Iterator<Item = &Box3> {
         let parts = if self.parts.is_empty() { std::slice::from_ref(&self.whole) } else { &self.parts };
         parts.iter().chain(self.leaf.as_ref().filter(|_| self.shut))
@@ -188,7 +200,9 @@ fn joined(a: &Box3, b: &Box3) -> bool {
         i64::from(a.high.x.min(b.high.x)) - i64::from(a.low.x.max(b.low.x)),
         i64::from(a.high.z.min(b.high.z)) - i64::from(a.low.z.max(b.low.z)),
     ];
-    shared.iter().any(|s| s * 2 <= thick)
+    // Nor more than half of itself, or a post would vanish in a thick wall.
+    let (a, b) = (sides(a), sides(b));
+    (0..2).any(|i| shared[i] * 2 <= thick.min(a[i]).min(b[i]))
 }
 
 impl Building {
@@ -246,9 +260,10 @@ impl Building {
         let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part);
         let structure = |kind: &BuildKind| matches!(kind, BuildKind::Structure { .. });
         let in_the_way = |(entity, whole): &(EntityId, Box3)| {
-            let other = self.get(*entity).map(|b| &b.shape);
-            let both = structure(kind) && matches!(other, Some(Shape::Block { kind, .. }) if structure(kind));
-            !(both && joined(&solid.whole, whole))
+            let Some(Standing { built, solid: Some(other) }) = self.all.get(entity) else { return true };
+            let both = structure(kind) && matches!(&built.shape, Shape::Block { kind, .. } if structure(kind));
+            let free = |door: &Solid, b: &Box3| door.opening().is_none_or(|o| !o.overlaps(b));
+            !(both && joined(&solid.whole, whole) && free(&solid, whole) && free(other, &solid.whole))
         };
         if self.grid.overlapping(&solid.whole).iter().any(in_the_way) || solid.parts().any(hits) {
             return Err(Refusal::Blocked {});

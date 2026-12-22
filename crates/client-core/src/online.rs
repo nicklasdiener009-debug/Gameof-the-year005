@@ -405,9 +405,6 @@ impl Online {
         let built = Built { team: p.team, site: p.site, shape };
         if view.building.get(p.entity) != Some(&built) {
             view.show(p.entity, built);
-        } else {
-            // It may have been shut when we last saw it. If it still is, that comes next.
-            view.set_door(p.entity, false);
         }
     }
 

@@ -336,7 +336,7 @@ impl World {
     /// Only the own team has a hand on the latch. An open door lets everybody through.
     fn set_door(&mut self, who: Who, entity: EntityId, shut: bool) -> Result<(), Refusal> {
         self.own(who, entity, HAND_REACH_MM)?;
-        let bodies: Vec<Box3> = self.players.all().map(|(_, p)| body(p.pos)).collect();
+        let bodies: Vec<Box3> = self.bodies().map(|(_, p)| body(p.pos)).collect();
         if self.building.may_set_door(entity, shut, &bodies)? {
             self.building.set_door(entity, shut);
             let pos = match self.building.get(entity).map(|b| &b.shape) {

@@ -472,6 +472,19 @@ fn walls_meet_at_corners() {
         s.put(gable.clone(), -2000, 0, 0, 1);
         assert_eq!(s.plan(&gable, Pos::new(-1899, 0, 0), 1).map(|_| ()), Err(Refusal::Blocked {}));
     }
+    // Nothing stands in a doorway, whichever comes first, and no post inside a thick wall.
+    let [post, thick] = [structure(&s.c, "timber_post"), structure(&s.c, "bastion_wall")];
+    assert_eq!(may(&post, 0, -2200, 0), no);
+    assert_eq!(may(&post, 0, -2500, 0), Ok(()), "before it");
+    let mut t = Site::new();
+    t.put(post.clone(), 0, 0, 200, 0);
+    t.put(thick, 20_000, 0, 0, 0);
+    let on = |kind: &BuildKind, x, z| t.plan(kind, Pos::new(x, 0, z), 0).map(|_| ());
+    assert_eq!((on(&door, 0, 0), on(&door, 0, 500)), (no.clone(), no.clone()));
+    assert_eq!(
+        (on(&post, 20_000, 0), on(&post, 20_000, 1000), on(&post, 20_000, 799)),
+        (no.clone(), Ok(()), no.clone())
+    );
     // What is not a wall touches at most.
     let half = s.c.machine(s.c.find_machine("chest").unwrap()).unwrap().size.x / 2;
     assert_eq!((may(&bench, 1900 - half, 0, 0), may(&bench, 1901 - half, 0, 0)), (Ok(()), no));

@@ -308,7 +308,7 @@ impl Guest {
             Event::DoorMoved { entity, .. } => Some(*entity).filter(|e| self.seen.contains_key(e)),
             _ => None,
         });
-        let new = placed.iter().map(|p| p.entity).filter(|e| building.shut(*e) == Some(true));
+        let new = placed.iter().map(|p| p.entity).filter(|e| building.shut(*e).is_some());
         // Each once, as it is now.
         let doors: BTreeSet<EntityId> = moved.chain(new).collect();
         let doors = doors.into_iter().filter_map(|e| Some((e, building.shut(e)?))).collect();

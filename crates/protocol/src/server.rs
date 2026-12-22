@@ -50,8 +50,8 @@ messages! {
         13 SiteLeft { site: SiteId } Reliable 8;
         /// How the own team is doing, whenever that changes.
         14 Team { news: TeamNews } Reliable 32 * 1024;
-        /// Doors and gates in sight, and whether they are shut now. All others in `placed`
-        /// are open.
+        /// Whether doors and gates are shut now: all that came into sight, right after
+        /// `Buildings`, and those that have moved.
         15 Doors { list: Vec<(EntityId, bool)> } Reliable LIST_BYTES;
     }
 }

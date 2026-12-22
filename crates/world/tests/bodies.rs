@@ -133,6 +133,32 @@ fn doors_open_and_shut_for_the_own_team() {
     assert_eq!(g.w.building().shut(door), Some(true));
 }
 
+/// Who leaves in a doorway keeps it open only as long as others see them there.
+#[test]
+fn nobody_who_is_away_blocks_a_door() {
+    let mut c = easy_content(true);
+    c.balance.insert("away_body_seconds".into(), 5);
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "peg", "iron_bar"]);
+    let Pos { x, y, z } = g.pos();
+    g.build("timber_door", x, y, z - 1000, 0);
+    let door = g.newest();
+    let eve = g.join("Eve", 0);
+    g.push(SOUTH, 12);
+    let at = g.pos();
+    assert!(at.z.abs_diff(z - 1000) < 350, "{at:?}");
+    g.w.apply(&leave(g.me)).unwrap();
+    let shut = PlayerCommand::SetDoor { entity: door, shut: true };
+    assert_eq!(g.try_as(eve, shut.clone()), Err(Refusal::Blocked {}));
+    g.run(60 * 6);
+    assert_eq!(g.try_as(eve, shut), Ok(()));
+    // Back again, they are not inside the leaf.
+    g.w.apply(&join("Ada", 0)).unwrap();
+    g.run(60);
+    g.w.building()
+        .solids(&body(g.pos()), &mut |b| panic!("{:?} is inside {b:?}", g.w.players().get(PlayerId(1)).unwrap().pos));
+}
+
 #[test]
 fn trees_and_rocks_stop_players() {
     let c = Arc::new(easy_content(true));
