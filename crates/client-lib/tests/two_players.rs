@@ -250,6 +250,38 @@ fn the_notebook_shows_the_factory_the_other_built() {
     assert!(g.sees(1, "1 × Shaping Bench: Waits for Plank"));
 }
 
+#[test]
+fn what_one_sells_at_the_market_is_the_teams_money() {
+    let mut g = Game::new("menus-market");
+    g.stage.conjure(0, &["braced_frame", "brick", "linen_cloth", "plank"]);
+    let hall = g.put_up("market_hall", 11000);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": hall.0}))["market"].clone();
+    let planks = g.stage.players[0].has("plank");
+    let before = see(&mut g, 1)["coins"].as_u64().unwrap();
+
+    let sell = json!({"do": "sell", "entity": hall.0, "item": "plank", "amount": 10});
+    assert_eq!(g.send(0, sell), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(g.stage.players[0].has("plank"), planks - 10);
+    let shown = see(&mut g, 1);
+    assert!(shown["coins"].as_u64().unwrap() > before, "{shown}");
+
+    // Nothing is on sale in the first stage, and the server says no.
+    let buy = json!({"do": "buy", "entity": hall.0, "item": "plank", "amount": 1});
+    g.send(1, buy);
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["coins"], shown["coins"]);
+    assert_eq!(g.send(1, json!({"do": "stop_crafting"})), json!({"ok": true}));
+
+    // The same in the window.
+    let planks = g.stage.players[0].has("plank");
+    g.open(0, Screen::Machine(u64::from(hall.0)));
+    g.click(0, "Sell 1 Plank");
+    g.run(120);
+    assert_eq!(g.stage.players[0].has("plank"), planks - 1);
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)

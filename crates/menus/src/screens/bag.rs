@@ -159,6 +159,8 @@ impl Bag {
         let detail = of.map(|_| cut_bottom(room, 142.0 + lines as f32 * 31.0));
         let head = cut_top(room, 32.0);
         inside(ui, head, "by_hand", |ui| kit.heading(ui, &kit.say("bag.by_hand")));
+        let stop = Rect::from_min_size(head.right_top() - vec2(96.0, 0.0), vec2(92.0, 26.0));
+        let stopped = kit.button_at(ui, stop, &kit.say("bag.stop"), Kind::Plain, true).clicked();
 
         let mut chosen = None;
         scrolled(ui, *room, "crafts", |ui| {
@@ -184,6 +186,9 @@ impl Bag {
         let next = of.zip(detail).and_then(|(r, on)| craft_detail(ui, kit, r, on));
         if let Some(recipe) = chosen {
             self.recipe = recipe;
+        }
+        if stopped {
+            return Some(Next::Wish(json!({"do": "stop_crafting"})));
         }
         next
     }

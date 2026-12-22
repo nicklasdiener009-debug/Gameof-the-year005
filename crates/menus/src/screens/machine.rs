@@ -35,6 +35,7 @@ fn sign(state: &str) -> (&'static str, Color32) {
         "waiting" => ("ui.clock", BRASS),
         "blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
+        "pin_broken" => ("ui.warning", BAD),
         "off" => ("ui.minus", SOFT),
         "no_recipe" => ("ui.hammer", BRASS),
         _ => ("ui.tick", GOLD),
@@ -85,6 +86,10 @@ impl Machine {
         say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
         if let Some(slot) = self.picking.clone() {
             say(self.picker(ui, kit, &a, &slot, room));
+            return next;
+        }
+        if !a["market"].is_null() {
+            say(self.market(ui, kit, &a["market"], room));
             return next;
         }
         let give = if crafts && room.width() < WIDE { 50.0 } else { 0.0 };
@@ -160,6 +165,12 @@ impl Machine {
                 TEXT,
                 Weight::Bold,
             );
+        }
+        if state == "pin_broken" {
+            if kit.button_at(ui, switch, &kit.say("machine.reset_pin"), Kind::Main, true).clicked() {
+                return self.wish(json!({"do": "reset_pin"}));
+            }
+            return Next::Stay;
         }
         let on = yes(&a["on"]);
         let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
@@ -508,6 +519,38 @@ impl Machine {
         Next::Stay
     }
 
+    /// The market hall: what the bag holds goes out for coins, and coins buy raw materials.
+    fn market(&mut self, ui: &mut Ui, kit: &Kit, m: &Value, mut place: Rect) -> Next {
+        let mut next = Next::Stay;
+        let coins = kit.words.number(num(&m["coins"]), 0);
+        let head = cut_top(&mut place, 34.0);
+        inside(ui, head, "coins", |ui| {
+            kit.text(ui, kit.words.with("machine.market.coins", &[("n", &coins)]), BIG, HEAD, Weight::Bold);
+        });
+        let half = place.width() / 2.0 - 8.0;
+        let left = cut_left(&mut place, half);
+        cut_left(&mut place, 16.0);
+        for (side, place, key) in [("sell", left, "machine.market.sell"), ("buy", place, "machine.market.buy")] {
+            let mut room = place;
+            let head = cut_top(&mut room, 30.0);
+            inside(ui, head, key, |ui| kit.heading(ui, &kit.say(key)));
+            scrolled(ui, room, side, |ui| {
+                let rows = list(&m[side]);
+                if rows.is_empty() {
+                    let none = kit.say(&format!("machine.market.no_{side}"));
+                    kit.text(ui, none, BODY, SOFT, Weight::Regular);
+                }
+                for row in rows {
+                    let wish = ui.push_id(text_of(&row["item"]), |ui| deal(ui, kit, side, row, num(&m["coins"]))).inner;
+                    if let Some(amount) = wish {
+                        next = self.wish(json!({"do": side, "item": row["item"], "amount": amount}));
+                    }
+                }
+            });
+        }
+        next
+    }
+
     fn parts(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
         let mut next = Next::Stay;
         scrolled(ui, place, "parts", |ui| {
@@ -737,6 +780,45 @@ impl Machine {
         }
         next
     }
+}
+
+/// One line of the market with its two buttons. Returns how much to sell or buy.
+fn deal(ui: &mut Ui, kit: &Kit, side: &str, row: &Value, coins: f64) -> Option<f64> {
+    let item = text_of(&row["item"]);
+    let name = kit.words.name("item", item);
+    let selling = side == "sell";
+    let (most, each) = if selling {
+        (num(&row["have"]), num(&row["value"]))
+    } else {
+        let price = num(&row["price"]);
+        ((coins / price).floor().min(num(&row["left"])), price)
+    };
+    let number = |n: f64| kit.words.number(n, 0);
+    let count = number(if selling { num(&row["have"]) } else { num(&row["left"]) });
+    let words = kit
+        .words
+        .with(&format!("machine.market.{side}_line"), &[("item", &name), ("n", &count), ("price", &number(each))]);
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        let (icon, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+        kit.draw_icon(ui.painter(), &format!("item.{item}"), icon, Color32::WHITE);
+        let wide = ui.available_width() - 196.0;
+        ui.allocate_ui(vec2(wide, 34.0), |ui| {
+            ui.set_width(wide);
+            kit.text(ui, words, SMALL, TEXT, Weight::Regular);
+        });
+        // Ten at a time, or all that there is.
+        for (key, amount) in [("one", 1.0), ("many", most.min(100.0))] {
+            let label = kit.words.with(&format!("machine.market.{side}_{key}"), &[("n", &number(amount.max(1.0)))]);
+            let spoken = format!("{label} {name}");
+            let button = kit.button(ui, &label, Kind::Plain, amount >= 1.0 && most >= 1.0, vec2(88.0, 32.0));
+            kit.speak(&button, &spoken, amount >= 1.0 && most >= 1.0);
+            if button.clicked() {
+                chosen = Some(amount);
+            }
+        }
+    });
+    chosen
 }
 
 /// One part to choose. Returns what comes into the slot when its button is pressed.

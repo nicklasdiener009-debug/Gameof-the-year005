@@ -241,6 +241,12 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
+    game.coins = team.coins;
+    let offer = |o: &ff_client_core::Offer| {
+        let item = content.item(o.item)?.id.clone();
+        Some(ff_screens::Offer { item, price: o.price, left: o.left })
+    };
+    game.offers = team.offers.iter().filter_map(offer).collect();
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
@@ -323,6 +329,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ => None,
     };
     let (state, about) = match view.progress {
+        _ if view.state == MachineState::PinBroken => ("pin_broken", None),
         _ if kind.kind == MachineKind::Storage => ("working", None),
         _ if !view.on => ("off", None),
         _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
@@ -408,6 +415,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let speed = wish["speed"].as_f64().ok_or("invalid")?;
             PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
         }
+        "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
+        "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
+        "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
+        "stop_crafting" => PlayerCommand::StopCrafting {},
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

@@ -2,6 +2,7 @@
 	"bag.title": "Bag",
 	"bag.carry": "You carry",
 	"bag.used": "{n} of {slots} slots used",
+	"bag.stop": "Stop work",
 	"bag.empty": "Your bag is empty",
 	"bag.empty_why": "Whatever you pick up lands here.",
 	"bag.have_one": "{amount} in your bag. A full stack is {stack}.",
