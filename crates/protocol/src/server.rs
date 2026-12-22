@@ -3,12 +3,13 @@ use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{LARGEST_LOSSY, LONGEST_NAME, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{TransportId, UnlockId};
+use ff_content::{ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
+const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
 
 messages! {
@@ -43,6 +44,8 @@ messages! {
         12 Bye { reason: String, again: bool } Reliable 1024;
         /// No more news of this site: too far away, or no longer the team's alone.
         13 SiteLeft { site: SiteId } Reliable 8;
+        /// How the own team is doing, whenever that changes.
+        14 Team { news: TeamNews } Reliable 32 * 1024;
     }
 }
 
@@ -60,6 +63,34 @@ wire_struct! {
         pub rest: (u16, u16, u16),
         pub up: i32,
     }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct TeamNews {
+        pub stage: StageId,
+        /// The last delivery of the last stage is made.
+        pub finished: bool,
+        pub coins: u64,
+        /// The big delivery that ends the stage.
+        pub delivery: Vec<Delivery>,
+        /// Unlocks for which something was brought, in rising order, with what is still
+        /// missing. The others cost what the content says.
+        pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
+        /// What the market sells to this team.
+        pub offers: Vec<Offer>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct Delivery { pub item: ItemId, pub all: u32, pub missing: u32 }
+}
+
+wire_struct! {
+    /// `price` in coins for one piece; `left` pieces today.
+    #[derive(Copy)]
+    pub struct Offer { pub item: ItemId, pub price: u64, pub left: u32 }
 }
 
 wire_enum! {
@@ -196,6 +227,12 @@ impl ServerMessage {
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME))
             }
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
+            Self::Team { news } => {
+                let lists = [news.delivery.len(), news.begun.len(), news.offers.len()];
+                lists.iter().all(|n| *n <= MOST_WANTED)
+                    && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+            }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::Welcome { .. } | Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }

@@ -106,6 +106,20 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
         (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
         (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
+        (
+            Team {
+                news: TeamNews {
+                    stage: StageId(2),
+                    finished: false,
+                    coins: 300,
+                    delivery: vec![Delivery { item: ItemId(4), all: 200, missing: 5 }],
+                    begun: vec![(UnlockId(6), vec![(ItemId(7), 8)])],
+                    offers: vec![Offer { item: ItemId(9), price: 10, left: 11 }],
+                },
+            },
+            Reliable,
+            vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11],
+        ),
     ]
 }
 

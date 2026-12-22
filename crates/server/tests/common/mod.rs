@@ -127,7 +127,11 @@ pub struct Stage {
 
 impl Stage {
     pub fn new(name: &str, pace: Duration) -> Self {
-        let content = Arc::new(easy_content());
+        Self::with(name, pace, easy_content())
+    }
+
+    pub fn with(name: &str, pace: Duration, content: Content) -> Self {
+        let content = Arc::new(content);
         let map = Arc::new(Map::test_map(&content));
         let mut new = Self {
             server: None,
