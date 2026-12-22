@@ -711,11 +711,33 @@ def railing_run(points, high=1.05, first=True, last=True, gates=(False, False)):
 def railing():
     x, y = EAST - .045, FRONT + .045
     w = WEST + .045
-    railing_run([(w, -1.205), (w, -1.72), (w, y), (-.95, y), (-.455, y), (.065, y), (.585, y), (1.07, y), (x, y), (x, LADDER_Y - GATE)], last=False, gates=(False, True))
+    railing_run([(w, -1.205), (w, -1.72), (w, y), (-.95, y), (-HOIST, y)], last=False, gates=(False, True))
+    railing_run([(HOIST, y), (1.07, y), (x, y), (x, LADDER_Y - GATE)], first=False, last=False, gates=(True, True))
+    hoist_gate(y)
     railing_run([(x, LADDER_Y + GATE), (x, -.41), (x, .22), (x, .872)], first=False, gates=(True, False))
     gate(x)
-    railing_run([(x, .872), (1.07, .872)], .80, first=False)
-    railing_run([(w, -1.205), (-1.22, -1.205), (-.62, -1.205)], .80, first=False)
+    # lower where the plates of the roof pass over them, let into the corner posts
+    railing_run([(x, .872), (1.07, .872)], .80, first=False, gates=(True, False))
+    railing_run([(w, -1.205), (-1.22, -1.205), (-.62, -1.205)], .80, first=False, gates=(True, False))
+
+
+HOIST = .50                           # half of the opening under the hoist
+
+
+def hoist_gate(y):
+    """A leaf in the railing under the hoist: it swings inwards, so that a load can be drawn onto the floor."""
+    for s in (-1, 1):
+        gate_post(s * HOIST, y)
+    a = HOIST - .045
+    railing_run([(-a, y), (0, y), (a, y)], .985, gates=(True, True))
+    for z in (.11, .84):                # hinges: an eye round the post, a strap on the leaf
+        band((-HOIST, y, FLOOR + z), UP, (1, 0, 0), .030, .030, .030, .005)
+        forged([(-HOIST + .018, y - .013, FLOOR + z), (-HOIST + .16, y - .013, FLOOR + z)], (0, 0, 1), drawn(.022, 1.5, .3), .005)
+    # the latch falls into a hook on the other post
+    z = FLOOR + .70
+    forged([(a - .10, y - .016, z), (HOIST + .030, y - .016, z)], (0, 0, 1), .018, .006)
+    bolt((a, y - .020, z), towards((0, -1, 0)), .014)
+    forged([(HOIST - .004, y - .016, z - .030), (HOIST - .004, y - .032, z - .022), (HOIST - .004, y - .034, z + .022)], (1, 0, 0), .014, .005)
 
 
 LADDER_Y, GATE = -1.40, .345          # middle of the ladder, half of the opening in the railing
@@ -860,7 +882,7 @@ def slating(eave, top, limits, x0, x1, odd=()):
                 line = clip(line, 0, -1, base)
             line = clip(line, 0, 1, top - base)
             line = cut_line(line, [(a, b, c - b * base) for a, b, c in limits])
-            if len(line) < 3 or max(p[0] for p in line) - min(p[0] for p in line) < .03 or max(p[1] for p in line) - min(p[1] for p in line) < .03:
+            if len(line) < 3 or max(p[0] for p in line) - min(p[0] for p in line) < .006 or max(p[1] for p in line) - min(p[1] for p in line) < .006:
                 continue
             shell("slate", line, THICK - .0008, at((0, base, TAIL + dice().uniform(0, .0012)), turned(-math.asin(TILT), dice().uniform(-.004, .004))) @ slip, grain=1)
 
@@ -1045,7 +1067,7 @@ def gable(gap):
     box("iron_forged", (.020, .010, .27), (0, y + .002, 5.32), edge=.002)
     # ridge beam: runs out over the edge of the platform and carries the hoist
     zr = level(GABLE, 0, LOW) + .012 - .075
-    carved((0, -2.50, zr), (0, apex + .02, zr), .085, .15, (True, False))
+    carved((0, -3.02, zr), (0, apex + .02, zr), .085, .15, (True, False))
     hoist(zr - .075)
     # finial on the front end of the ridge
     f = (0, VERGE + .035, z + .055)
@@ -1058,7 +1080,13 @@ def gable(gap):
 
 def hoist(under):
     """Pulley block, rope and hook under the ridge beam's end; the rope is made fast on the tie beam."""
-    y = -2.385
+    y = -2.885
+    # an iron arch from the tie beam carries the end that stands out
+    foot, head = V((0, -2.080, 5.120)), V((0, -2.735, under - .005))
+    bow = [foot + V((0, (head.y - foot.y) * (1 - math.cos(t)), (head.z - foot.z) * math.sin(t))) for t in (pi / 2 * i / 12 for i in range(13))]
+    forged([foot + V((0, 0, -.045))] + bow + [head + V((0, -.050, 0))], (1, 0, 0), drawn(.034, 1.35, .10), .012)
+    bolt(foot + V((0, -.006, -.030)), towards((0, -1, 0)), .018)
+    bolt(head + V((0, -.025, -.006)), towards((0, 0, -1)), .018)
     # strap over the beam
     forged([(.048, y, under + .02), (.048, y, under + .154), (.044, y, under + .1565), (-.044, y, under + .1565), (-.048, y, under + .154), (-.048, y, under + .02)], (0, 1, 0), .030, .006)
     for s in (-1, 1):
@@ -1074,7 +1102,7 @@ def hoist(under):
     lathe("iron_forged", [(.008, -.012), (.041, -.012), (.041, -.010), (.034, -.003), (.034, .003), (.041, .010), (.041, .012), (.008, .012), (.008, -.012)], (0, y, z), X90, sides=24)
     forged([(.030, y, z + .055), (.022, y, z + .082), (0, y, z + .094), (-.022, y, z + .082), (-.030, y, z + .055)], (0, 1, 0), .022, .005)
     r, q = .0085, .0415
-    end = V((-.60, -2.019, TIE - .085))
+    end = V((-.27, -2.085, 5.130))
     fall = [(x, y, zz) for x, zz in ((q, z - .24), (q, z - .1), (q, z))] + [(q * math.cos(t), y, z + q * math.sin(t)) for t in (pi * i / 8 for i in range(1, 8))]
     fall += [(-q, y, z), (-q * 1.06, y + .003, z - .02)]
     a = V(fall[-1])
@@ -1087,7 +1115,7 @@ def hoist(under):
         line = [(0, -.082), (0, -.125), (.004, -.140)] + [(-.008 + .036 * math.cos(t), -.172 + .036 * math.sin(t)) for t in (math.radians(66 - 250 * i / 14) for i in range(15))] + [(-.056, -.142)]
         sweep("iron_forged", [(x, 0, zz) for x, zz in line], .0075, round_=0)
     # cleat on the tie beam with the rope wound round it, and a hank that hangs from it
-    x, yy, zz = end.x, -2.010, end.z
+    x, yy, zz = end.x, -2.076, end.z
     box("oak_dark", (.050, .030, .060), (x, yy - .015, zz), edge=.005)
     forged([(x - .10, yy - .050, zz + .012), (x - .05, yy - .040, zz), (x, yy - .037, zz), (x + .05, yy - .040, zz), (x + .10, yy - .050, zz + .012)], (0, 0, 1), lambda t: .034 - .018 * abs(2 * t - 1), .016, "oak_dark", edge=.004)
     for f in (0, 1, 2):

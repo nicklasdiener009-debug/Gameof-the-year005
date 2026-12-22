@@ -27,7 +27,8 @@ from kit import *
 Y, Z = 1.55, 1.80                   # middle of the wheel
 LIP = V((0, 1.524, 2.606))           # where the metal leaves the spout
 STOP_Y, STOP_Z = 1.2365, 2.632      # where the stopper meets the trough
-SOOT = [((0, 1.45, 2.62), .34, .85), ((0, 1.55, 2.42), .26, .6), ((-.3, 1.55, 2.3), .25, .3), ((0, 1.2, 2.75), .22, .6)]
+SOOT = [((0, 1.45, 2.62), .34, .85), ((0, 1.55, 2.42), .26, .6), ((-.3, 1.55, 2.3), .25, .3), ((0, 1.2, 2.75), .22, .6),
+        ((0, 1.7, 3.0), 1.0, .62), ((-.75, 1.7, 1.9), .8, .5), ((.75, 1.7, 1.9), .8, .5)]       # the canopy stands in the fumes
 
 RIM, FACE = .4865, .215             # middle of the rim ring, its distance from the wheel's middle
 HALF_SPAN = math.radians(52.5)      # the anchor spans three and a half of twelve pins
@@ -703,11 +704,11 @@ def bars():
     """Six bars on their way down, each cooling from its edge: like the melt, orange, red, then only the middle glows, then dark. Each is a node round the
     same axle, so that the game can take it one step on and change its glow."""
     looks = ((("hot_red", 1), ("heart", 3), ("hot", END)),
-             (("hot_red", 2), ("heart", 4), ("hot", END)),
-             (("hot_red", 3), ("heart", 6), ("hot", END)),
-             (("hot_red", 4), ("heart", END)),
+             (("hot_red", 4), ("heart", END)),                      # set: nothing runs out when the mould leans over
              (("iron_forged", 1), ("hot_red", 6), ("heart", END)),
-             (("iron_forged", 4), ("hot_red", END)))
+             (("iron_forged", 3), ("hot_red", END)),
+             (("iron_forged", 5), ("hot_red", END)),
+             (("iron_forged", 7), ("hot_red", END)))
     for i, zones in enumerate(looks):
         with moving(f"bar_{i}", (0, Y, Z), spin="y", ratio=-1 / 12, steps=12, step=i, heat=round(1 - i / 6, 2)):
             with placed((0, 0, 0), FRONT @ turned(0, 0, -rad(30 * i)) @ Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))):
