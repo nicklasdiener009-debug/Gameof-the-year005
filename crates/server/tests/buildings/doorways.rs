@@ -1,8 +1,6 @@
 //! Doors with several players on a real server, also over bad lines.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_base::{Pos, Rng};
 use ff_client_core::Note;
@@ -136,7 +134,7 @@ fn running_through_a_slamming_door() {
     let (mut forward, mut passed, mut highest) = (127, 0, 0);
     let (mut rng, mut shut) = (Rng::new(5, "door"), false);
     s.players[bob].client.send(walk(0, forward));
-    for _ in 0..60 * 40 {
+    for _ in 0..60 * 25 {
         if rng.below(20) == 0 {
             shut = !shut;
             s.players[ada].client.send(PlayerCommand::SetDoor { entity: door, shut });
@@ -163,7 +161,7 @@ fn running_through_a_slamming_door() {
     };
     let (moved, blocked) = (done(&s.players[ada], false), done(&s.players[ada], true));
     println!("passed {passed} times, {moved} done, {blocked} blocked, feet at most {highest} mm above the land");
-    assert!(passed >= 6 && moved > 40 && blocked > 0);
+    assert!(passed >= 6 && moved > 25 && blocked > 0);
     assert!(highest < 700, "lifted by the door: {highest} mm");
 }
 

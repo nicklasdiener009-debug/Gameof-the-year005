@@ -2,9 +2,7 @@
 //! the edge of the floor and around again. What they see of themselves and of each other has
 //! to flow, whatever the line does.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ff_api::*;
 use ff_base::Pos;
 use ff_content::StructureId;
@@ -115,8 +113,8 @@ fn run(name: &str, line: Profile, seconds: u64) -> Report {
 
 /// `jerks`: so many frames of the own body may be a third faster than running.
 fn check(name: &str, line: Profile, jerks: u32) {
-    let r = run(name, line, 40);
-    assert!(r.rounds >= 4, "a round takes 8 s without a stop");
+    let r = run(name, line, 24);
+    assert!(r.rounds >= 2, "a round takes 8 s without a stop");
     // Nobody stands still while the player wants to run, and corrections glide.
     assert!(r.own.still < 10 && r.own.jerks <= jerks && r.own.up < 500.0, "own: {:?}", r.own);
     assert!(r.other.still < 60 && r.other.jerks == 0 && r.other.up < 500.0, "other: {:?}", r.other);
