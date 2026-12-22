@@ -1,12 +1,13 @@
 extends Node3D
 ## Draws land and buildings as plain shapes, for as long as the world and factory areas
-## don't draw them. Those say so with `draws_land` and `draws_things` on their root node.
+## don't draw them. The factory says which things it draws, with `draws` on its root node.
 
 const SIDE := 201
 const SPACING := 2.0
 
 var land := true
-var things := true
+## Says which things another area draws. Those are left out here.
+var drawn := func(_thing: Dictionary) -> bool: return false
 
 var _nodes: Dictionary[int, MeshInstance3D] = {}
 # Pieces on their way down: seconds until they land.
@@ -20,8 +21,7 @@ func _ready() -> void:
 	else:
 		$Sun.queue_free()
 		$Sky.queue_free()
-	if things:
-		Core.updated.connect(_on_frame)
+	Core.updated.connect(_on_frame)
 
 
 func _make_land() -> void:
@@ -46,6 +46,8 @@ func _make_land() -> void:
 
 func _on_frame(frame: CoreFrame) -> void:
 	for thing in frame.built:
+		if drawn.call(thing):
+			continue
 		var node := MeshInstance3D.new()
 		node.mesh = Shapes.of(thing)
 		node.material_override = _paint(thing)
