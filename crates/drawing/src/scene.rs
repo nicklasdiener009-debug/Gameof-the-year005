@@ -192,10 +192,23 @@ impl Scene {
         wrapped(self.now) as f32
     }
 
+    /// The number of a model, or `None` if there is none of this name yet.
+    pub fn model(&self, name: &str) -> Option<u32> {
+        self.models.iter().position(|m| m.name == name).map(|i| i as u32)
+    }
+
     /// Something that has this number already is replaced.
     pub fn build_machine(&mut self, id: u32, is: Machine) {
+        self.build(id, is, Cycle::new(scatter(id), is.speed as f64 / TURNS));
+    }
+
+    /// A floor, wall, stair or door: like a machine, but every part of it rests at its beginning.
+    pub fn build_structure(&mut self, id: u32, model: u32, at: Vec3, turn: f32) {
+        self.build(id, Machine { model, at, turn, speed: 0.0 }, Cycle::default());
+    }
+
+    fn build(&mut self, id: u32, is: Machine, cycle: Cycle) {
         self.remove(id);
-        let cycle = Cycle::new(scatter(id), is.speed as f64 / TURNS);
         for at in self.places(id, &is) {
             self.batches.entry(at.0).or_default().insert((id, at.1));
             self.changed.insert(at.0, true);
@@ -543,6 +556,22 @@ model belt
         assert_eq!(s.changes()[0].rows.len(), 3);
         s.remove(2);
         assert!(s.changes().iter().all(|b| b.rows.is_empty()));
+    }
+
+    #[test]
+    fn walls_stand_still_and_share_a_batch() {
+        let mut s = Scene::new(crate::marks::read("model missing\nmodel timber_wall\n").expect("readable"));
+        assert_eq!((s.model("timber_wall"), s.model("timber_door")), (Some(1), None));
+        for i in 0..4 {
+            s.build_structure(i, 1, Vec3::new(4.0 * i as f32, 0.0, 0.0), 0.0);
+        }
+        let all = s.changes();
+        assert_eq!((all.len(), all[0].key.model, all[0].rows.len()), (1, 1, 4));
+        assert!(all[0].rows.iter().all(|r| r.data == [0.0, 0.0, 0.0, -1.0]));
+        s.tick(60.0);
+        assert!(s.changes().is_empty(), "they cost nothing once they stand");
+        s.remove(2);
+        assert_eq!(s.changes()[0].rows.len(), 3);
     }
 
     #[test]

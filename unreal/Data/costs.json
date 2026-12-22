@@ -1,5 +1,5 @@
 {
-	"about": "What make.py costs tries out, one after the other, against the game's own settings. Levels of a group (sg.) must all come before single settings, which would hold on to theirs. Views are x east, y up, z south in metres; those of the yard, hearths and factory from the yard's middle. hide leaves out copies of models whose names begin like that, beyond so many metres.",
+	"about": "What make.py costs tries out, one after the other, against the game's own settings. Levels of a group (sg.) must all come before single settings, which would hold on to theirs. Views are x east, y up, z south in metres; those of the yard, hearths and factory from the yard's middle. hide leaves out copies of models whose names begin like that, beyond so many metres. always changes the normal settings of one place: with ordinary shadows a picture of the brook took half a second, which hides everything else.",
 	"settle": 30,
 	"measure": 40,
 	"normal_every": 4,
@@ -27,13 +27,16 @@
 		{ "name": "no trees", "only": ["brook"], "hide": ["oak", "fir"] },
 		{ "name": "leaves without holes", "set": { "r.Nanite.AllowMaskedMaterials": 0 } },
 		{ "name": "no shadows", "set": { "ShowFlag.DynamicShadows": 0 } },
-		{ "name": "virtual shadows", "set": { "r.Shadow.Virtual.Enable": 1 } },
+		{ "name": "virtual shadows", "only": ["yard", "hearths", "factory"], "set": { "r.Shadow.Virtual.Enable": 1 } },
+		{ "name": "ordinary shadows", "only": ["brook"], "set": { "r.Shadow.Virtual.Enable": 0 } },
+		{ "name": "ordinary shadows without grass and trees", "only": ["brook"], "set": { "r.Shadow.Virtual.Enable": 0 }, "hide": ["grass", "fern", "nettle", "celandine", "oak", "fir"] },
 		{ "name": "without Nanite", "set": { "r.Nanite": 0 } },
 		{ "name": "Nanite coarser", "set": { "r.Nanite.MaxPixelsPerEdge": 3 } },
 		{ "name": "no fog in the air", "set": { "r.VolumetricFog": 0 } },
 		{ "name": "no clouds", "set": { "r.VolumetricCloud": 0 } },
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
+		{ "name": "no soft far shadows", "set": { "r.DistanceFieldShadowing": 0 } },
 		{ "name": "no contact shadows", "set": { "r.ContactShadows": 0 } },
 		{ "name": "clouds with fewer steps", "set": { "r.VolumetricCloud.ViewRaySampleMaxCount": 96, "r.VolumetricCloud.ReflectionRaySampleMaxCount": 24, "r.VolumetricCloud.Shadow.ViewRaySampleMaxCount": 16 } },
 		{ "name": "bounced light from fewer points", "set": { "r.Lumen.ScreenProbeGather.DownsampleFactor": 32 } },
@@ -42,8 +45,22 @@
 		{ "name": "simplest smoothing of edges", "set": { "r.AntiAliasingMethod": 1 } },
 		{ "name": "no clouds and older smoothing and two shadow maps", "set": { "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Shadow.CSM.MaxCascades": 2, "r.Shadow.MaxCSMResolution": 1024 } }
 	],
+	"about_whole": "For make.py costs --compare: whole sets of settings, each naming the same ones, measured in turn forwards and backwards. A name that begins with and builds on the one before it.",
+	"rounds": 3,
+	"whole": [
+		{"name": "as it is", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 0, "r.Nanite": 1, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "ordinary shadows without Nanite", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 0, "r.Nanite": 0, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows without Nanite", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 0, "r.VolumetricCloud": 1, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "virtual shadows and painted sky", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.DistanceFieldShadowing": 1}},
+		{"name": "and older smoothing", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 1}},
+		{"name": "and no soft far shadows", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 2, "sg.EffectsQuality": 2, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and effects and shadows medium", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}},
+		{"name": "and no bounced light", "set": {"sg.GlobalIlluminationQuality": 0, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 65, "r.Shadow.Virtual.Enable": 1, "r.Nanite": 1, "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
+	],
 	"places": {
-		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "views": "brook/stage.json", "light": "brook/light.json" },
+		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json" },
 		"yard": { "views": [
 			{ "name": "yard-front", "eye": [-1.6, 1.7, 13.6], "on": [-1, 2.6, -3] },
 			{ "name": "yard-hearth", "eye": [-1.2, 1.7, 3.8], "on": [-7.6, 1.3, -2.8] }
