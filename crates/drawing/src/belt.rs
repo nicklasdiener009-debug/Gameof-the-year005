@@ -2,6 +2,8 @@
 
 use crate::vec3::{Facing, Vec3};
 
+/// A belt's picture repeats after this many metres.
+pub const BELT_CYCLE: f32 = 4.0;
 /// The first piece of a belt, in metres, where goods fall onto it from a machine.
 const FALL_WITHIN: f32 = 0.3;
 /// Metres of belt after which a glowing good has lost most of its glow.
@@ -140,6 +142,10 @@ impl Path {
         [i.checked_sub(1).and_then(|n| one(n, -1.0)), if i + 1 < self.points.len() { one(i, 1.0) } else { None }]
     }
 
+    pub fn places(&self) -> impl DoubleEndedIterator<Item = Vec3> + '_ {
+        self.points.iter().copied()
+    }
+
     pub fn points(&self) -> usize {
         self.points.len()
     }
@@ -166,6 +172,15 @@ impl Path {
 
     pub fn corners(&self) -> impl Iterator<Item = (usize, Corner)> + '_ {
         (1..self.points.len()).filter_map(|i| Some((i, self.corner(i)?)))
+    }
+
+    /// The points where the way bends: which one, the place, and the way behind it.
+    pub fn bends(&self) -> impl Iterator<Item = (usize, Vec3, Vec3)> + '_ {
+        let bent = |a: Vec3, b: Vec3| (a * (1.0 / a.length()) - b * (1.0 / b.length())).length() > 0.03;
+        self.points.windows(3).enumerate().filter_map(move |(i, p)| {
+            let (a, b) = (p[1] - p[0], p[2] - p[1]);
+            bent(a, b).then_some((i + 1, p[1], b))
+        })
     }
 
     pub fn length(&self) -> f32 {
