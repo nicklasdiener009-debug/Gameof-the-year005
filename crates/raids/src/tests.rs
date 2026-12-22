@@ -161,11 +161,12 @@ fn sign_up_ends_in_time_and_binds() {
     }
     r.sign_up(rules(), last, member(US, 0), HOUR, asking()).unwrap();
     assert!(r.parts_locked(US));
-    r.cancel_sign_up(rules(), last, US).unwrap();
+    assert!(r.cancel_sign_up(rules(), last, member(US, 1), US).is_err());
+    r.cancel_sign_up(rules(), last, member(US, 0), US).unwrap();
     assert!(!r.parts_locked(US));
     r.sign_up(rules(), last, member(US, 0), HOUR, asking()).unwrap();
     assert!(r.sign_up(rules(), last + 1, member(US, 1), HOUR, asking()).is_err());
-    assert!(r.cancel_sign_up(rules(), last + 1, US).is_err());
+    assert!(r.cancel_sign_up(rules(), last + 1, member(US, 0), US).is_err());
 }
 
 #[test]

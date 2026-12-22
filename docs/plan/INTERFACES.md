@@ -205,7 +205,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 **Raid hours**
 
-- `SignUp {hour}` counts for the whole team*, and can be taken back until sign-up closes, 5 minutes* before the hour. A team that did not sign up can't be raided from another world.
+- `SignUp {hour}` is one member's yes. When half of the active members* agree and are online as sign-up closes, 5 minutes* before the hour, the whole team is bound. Until then each can take their own yes back. A team that did not sign up can't be raided from another world.
 - When sign-up closes, each world sends the lobby its teams: team id, stage, strength, players online, content hash. Nothing about bases or stocks.
 - The lobby matches single teams of different worlds at the same stage and of similar strength*, not the same two again within a week*. No fitting partner: no raid this hour, and the team is told.
 - A match has an id and both worlds must confirm it; otherwise both teams go back to waiting for another match. Repeating a message changes nothing. The lobby states start and end in real time, and each server turns them into the logged commands RaidOpens and RaidCloses. A server that is down at the start has the raid called off. One that goes down in between comes back within the same hour or the raid ends for both.

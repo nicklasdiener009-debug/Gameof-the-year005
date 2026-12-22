@@ -27,8 +27,10 @@ wire_enum! {
         9 Mine { deposit: DepositId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         11 BuyUnlock { unlock: UnlockId },
-        /// Agrees to a raid at this hour, for the whole team. Hours count from 1970.
+        /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
+        /// from 1970.
         20 SignUp { hour: u32 },
+        /// Takes the own agreement back, until sign-up closes.
         21 CancelSignUp {},
         /// One blow against a wall of the team that is raided.
         22 Damage { structure: EntityId },

@@ -82,15 +82,14 @@ impl Raids {
         Ok((team.agreed.len().min(255) as u8, rules.quorum(asking.active)))
     }
 
-    /// Takes the whole team's sign-up back, until sign-up closes.
-    pub fn cancel_sign_up(&mut self, rules: &Rules, now: u64, team: TeamId) -> Result<(), Refusal> {
+    /// One member takes their own agreement back, until sign-up closes. The others' stay.
+    pub fn cancel_sign_up(&mut self, rules: &Rules, now: u64, player: PlayerId, team: TeamId) -> Result<(), Refusal> {
         let next = self.next.ok_or(Refusal::NoSuchThing {})?;
-        let team = self.teams.get_mut(&team).filter(|t| !t.agreed.is_empty()).ok_or(Refusal::NoSuchThing {})?;
         if next.closed || now.saturating_add(rules.sign_up_closes) > next.starts {
             return Err(Refusal::NotPossibleHere {});
         }
-        team.agreed.clear();
-        Ok(())
+        let agreed = self.teams.get_mut(&team).is_some_and(|t| t.agreed.remove(&player));
+        agreed.then_some(()).ok_or(Refusal::NoSuchThing {})
     }
 
     /// The end of sign-up. Whoever agreed but left or went offline doesn't count.
