@@ -63,6 +63,8 @@ private:
 	UStaticMeshComponent* Build(const FFTileShape::Shape& Shape, FIntPoint At, UMaterialInterface* Material, const TCHAR* Slot);
 	/// Collects trees and rocks from some more tiles, or puts one group of them up. False when all stand.
 	bool Plant();
+	/// Collects the ledges of some more ore places. False when there are none left.
+	bool Mine();
 
 	UPROPERTY()
 	TObjectPtr<UFFLandLooks> Looks;
@@ -92,6 +94,14 @@ private:
 	/// By the sort, which of its shapes, and the square of land.
 	TMap<TTuple<int32, int32, FIntPoint>, FGroup> Groups;
 	TArray<FName> Sorts;
-	int32 NextTile = 0;
+	int32 NextTile = 0, NextOre = 0;
+	/// An ore place: metres from the south-west corner of the map.
+	struct FOre
+	{
+		double North, East;
+		const FFOre::Look* Look;
+		uint32 Number, Purity;
+	};
+	TArray<FOre> Ores;
 	bool Planted = false;
 };

@@ -5,6 +5,8 @@
 //
 // Everything follows from the map and from places in the world, never from the order of things:
 // two tiles say the same about the points they share, and it looks the same on every machine.
+#include "FFOre.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -67,6 +69,9 @@ namespace FFCover
 		/// Metres: the south-west corner in the world.
 		double North, East;
 		RegionMap Where;
+		/// Places with ore, also those of its neighbours whose stain reaches it.
+		const FFOre::Lode* Lodes = nullptr;
+		size_t LodeCount = 0;
 	};
 
 	inline float Smooth(float A, float Low, float High)
@@ -224,6 +229,19 @@ namespace FFCover
 				float Stones_ = std::max(From.Lies[Stones] * (.6f + .8f * Tiny), Smooth(Steep + (Tiny - .5f) * .6f, .55f, .95f) * .55f);
 				if (Covered && Above < -.05f) Stones_ = std::max(Stones_, .75f * Smooth(Tiny + Small, .5f, 1.1f));
 				const float Cliff_ = std::max(From.Lies[Cliff] * (.35f + 1.1f * Small), Smooth(Steep + (Patchy - .5f) * .45f, .72f, 1.10f));
+				float Lode = 0, Stain[3] = {1, 1, 1};
+				for (size_t K = 0; K < T.LodeCount; ++K)
+				{
+					const FFOre::Lode& One = T.Lodes[K];
+					const float Here = FFOre::Much(std::hypot(R * Cell - One.North, C * Cell - One.East), Patchy);
+					if (Here <= Lode) continue;
+					Lode = Here;
+					// The ground's own pictures are about a fifth as light as white.
+					for (int I = 0; I < 3; ++I) Stain[I] = 1 + (std::pow(std::min(One.Colour[I] * 5, 1.9f), .75f) - 1) * One.Stain;
+				}
+				Earth_ = std::max(Earth_, Lode * .95f);
+				Stones_ = std::max(Stones_, Lode * (.25f + .5f * Tiny));
+
 				float White_ = From.Lies[White] * Smooth(1.55f - Steep + (Patchy - .5f) * .6f, 0, .45f);
 
 				// The upper layer hides what is below it.
@@ -244,6 +262,7 @@ namespace FFCover
 					float Here = 0;
 					for (int I = 0; I < Regions; ++I) Here += P.Region[I] * (LookOf(I).Ground[K] * (1 - Hard) + LookOf(I).Rock[K] * Hard);
 					P.Tint[K] = (Here * From.Tint[K] * Tone[K]) * (1 - L[White]) + L[White];
+					P.Tint[K] += (Stain[K] * Tone[K] - P.Tint[K]) * Lode;
 				}
 
 				const float Free = std::max(0.f, 1 - L[Litter] - L[Earth] - L[Stones] - L[Cliff] - L[White]);

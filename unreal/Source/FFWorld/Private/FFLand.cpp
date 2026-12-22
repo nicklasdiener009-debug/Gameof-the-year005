@@ -26,6 +26,8 @@ namespace
 	constexpr int32 Kept = 400;
 	/// Shadows of the ground itself matter only near by.
 	constexpr int32 ShadowStep = 2;
+	/// The ledges at ore places among the looks of things.
+	const FName OreSort(TEXT("ore"));
 
 	/// The colour of a tree or a rock: that of its region, and no two quite alike. Metres in the world.
 	FVector3f TintOf(const FFCover::RegionMap& Where, int32 Follows, double North, double East)
@@ -108,6 +110,16 @@ bool AFFLand::Find()
 		if (!Looks->Things.Contains(Sort))
 		{
 			UE_LOG(LogFFLand, Error, TEXT("No shape for %s."), *Sort.ToString());
+		}
+	}
+	const FfCatalogue* All = Link->Library().catalogue(Link->Client());
+	for (size_t i = 0; All && i < Land->ore_count; ++i)
+	{
+		const FfOre& Ore = Land->ores[i];
+		const bool Listed = Ore.resource >= 0 && size_t(Ore.resource) < All->resource_count;
+		if (const FFOre::Look* Look = Listed ? FFOre::LookOf(All->resources[Ore.resource].key) : nullptr)
+		{
+			Ores.Add({Ore.pos.z / 1000.0 - Land->corner, Ore.pos.x / 1000.0 - Land->corner, Look, uint32(Ore.number), Ore.purity});
 		}
 	}
 	return true;
@@ -251,6 +263,15 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Out->Heights.SetNumZeroed(W * W);
 	Out->Levels.SetNumZeroed(V * V);
 	TArray<FFCover::Tree> Trees;
+	TArray<FFOre::Lode> Lodes;
+	for (const FOre& Ore : Ores)
+	{
+		const float North = float(Ore.North - double(At.Y) * FF_TILE), East = float(Ore.East - double(At.X) * FF_TILE);
+		if (FMath::Max(FMath::Abs(North - FF_TILE / 2), FMath::Abs(East - FF_TILE / 2)) < FF_TILE / 2 + FFOre::Reach)
+		{
+			Lodes.Add({North, East, {Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]}, Ore.Look->Stain});
+		}
+	}
 	// First the tile itself, then the row that each neighbour adds. At the edge of the map the last one goes on.
 	const auto Fill = [](TArray<float>& To, const TArray<float>& From, int32 Points, FIntPoint Side, FIntPoint Shift)
 	{
@@ -305,9 +326,13 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Table.North = Corner / 100.0 + double(At.Y) * FF_TILE;
 	Table.East = Corner / 100.0 + double(At.X) * FF_TILE;
 	Table.Where = Where;
+	Table.Lodes = Lodes.GetData();
+	Table.LodeCount = size_t(Lodes.Num());
 	Out->Cover = FFCover::Of(Table);
 	Table.Trees = nullptr;
 	Table.TreeCount = 0;
+	Table.Lodes = nullptr;
+	Table.LodeCount = 0;
 	if (FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y)) <= 1)
 	{
 		Near.Add(At, Out);
@@ -428,6 +453,50 @@ void AFFLand::Draw(FIntPoint At, int32 Step)
 	Tile.Step = Step;
 }
 
+bool AFFLand::Mine()
+{
+	const FFFLandLook* Look = Looks->Things.Find(OreSort);
+	if (!Look || Look->Shapes.IsEmpty() || NextOre >= Ores.Num())
+	{
+		return false;
+	}
+	const FOre& Ore = Ores[NextOre++];
+	// Metres up, on the two flat triangles of a square.
+	const auto Up = [this](double North, double East) -> TOptional<float>
+	{
+		const FIntPoint At(FMath::FloorToInt32(East / FF_TILE), FMath::FloorToInt32(North / FF_TILE));
+		const FRaw* Raw = Read(At);
+		if (!Raw)
+		{
+			return {};
+		}
+		const float Y = float(North - double(At.Y) * FF_TILE) / FFCover::Cell, X = float(East - double(At.X) * FF_TILE) / FFCover::Cell;
+		const int32 R = FMath::Clamp(FMath::FloorToInt32(Y), 0, FF_HEIGHTS - 2), C = FMath::Clamp(FMath::FloorToInt32(X), 0, FF_HEIGHTS - 2);
+		const float* From = &Raw->Heights[R * FF_HEIGHTS + C];
+		const float V = Y - R, U = X - C, A = From[0], B = From[1], D = From[FF_HEIGHTS], E = From[FF_HEIGHTS + 1];
+		return U >= V ? A + (B - A) * U + (E - B) * V : A + (D - A) * V + (E - D) * U;
+	};
+	for (int32 i = 0; i < FFOre::LedgesOf(Ore.Purity); ++i)
+	{
+		const FFOre::Ledge One = FFOre::LedgeAt(i, Ore.Number);
+		const double North = Ore.North + One.North, East = Ore.East + One.East;
+		const TOptional<float> Here = Up(North, East), Ahead = Up(North + 1, East), Aside = Up(North, East + 1);
+		if (!Here || !Ahead || !Aside)
+		{
+			continue;
+		}
+		float Pitch, Roll;
+		FFGrowth::Lean(*Ahead - *Here, *Aside - *Here, One.Yaw, 1.f, Pitch, Roll);
+		const double Size = Look->Size * One.Size;
+		const FVector Place(Corner + North * 100, Corner + East * 100, *Here * 100 - Look->Sunk * Size);
+		const FIntPoint Square(FMath::FloorToInt32(Place.X / FFFCopies::Square), FMath::FloorToInt32(Place.Y / FFFCopies::Square));
+		FGroup& Group = Groups.FindOrAdd(MakeTuple(-1, int32(One.Pick % uint32(Look->Shapes.Num())), Square));
+		Group.Places.Emplace(FRotator(FMath::RadiansToDegrees(Pitch), One.Yaw, FMath::RadiansToDegrees(Roll)), Place, FVector(Size));
+		Group.Tints.Emplace(Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]);
+	}
+	return true;
+}
+
 bool AFFLand::Plant()
 {
 	if (NextTile < Tiles * Tiles)
@@ -456,10 +525,14 @@ bool AFFLand::Plant()
 		}
 		return true;
 	}
+	if (Mine())
+	{
+		return true;
+	}
 	if (auto One = Groups.CreateIterator(); One)
 	{
 		const auto [Sort, Which, Square] = One.Key();
-		UStaticMesh* Shape = Looks->Things[Sorts[Sort]].Shapes[Which];
+		UStaticMesh* Shape = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Shapes[Which];
 		if (Shape)
 		{
 			FFFCopies Copies;
@@ -482,6 +555,7 @@ void AFFLand::Plan(FIntPoint) {}
 void AFFLand::Draw(FIntPoint, int32) {}
 const AFFLand::FRaw* AFFLand::Read(FIntPoint) { return nullptr; }
 bool AFFLand::Plant() { return false; }
+bool AFFLand::Mine() { return false; }
 bool AFFLand::Grow(const FVector&) { return false; }
 TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint) { return nullptr; }
 
