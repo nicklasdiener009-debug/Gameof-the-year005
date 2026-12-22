@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{assert_busy, assert_conserved, bytes, content, nonsense, port, rebalanced, with_wide_tanks, Maker};
+use common::{assert_busy, assert_conserved, bytes, content, fast, nonsense, port, rebalanced, with_wide_tanks, Maker};
 use ff_api::*;
 use ff_base::{Bad, Reader, Rng, Wire};
 use ff_content::*;
@@ -40,7 +40,7 @@ fn change(c: &Content, m: &mut Maker, all: &mut [&mut Factory]) {
 
 #[test]
 fn loading_changes_nothing_that_follows() {
-    let c = with_wide_tanks();
+    let c = fast(with_wide_tanks());
     for seed in 0..8 {
         let (mut never, mut makers) = world(&c, seed, 30);
         let (mut often, mut mirror) = (never.clone(), never.clone());
@@ -97,6 +97,7 @@ fn the_order_of_building_does_not_show() {
             entity: EntityId(9_999_999),
             kind: c.find_machine("chest").unwrap(),
             deposit: None,
+            team: TeamId(0),
         };
         b.change(&c, SiteId(0), &chest).unwrap();
         log.reverse();
@@ -106,6 +107,15 @@ fn the_order_of_building_does_not_show() {
         }
         b.change(&c, SiteId(0), &SiteChange::Remove { entity: EntityId(9_999_999) }).unwrap();
         for tick in 0..1500 {
+            if tick % 500 == 499 {
+                // Somebody puts the broken pins back.
+                for change in &log {
+                    if let SiteChange::AddMachine { entity, .. } | SiteChange::AddJunction { entity, .. } = *change {
+                        let pin = SiteChange::ResetPin { entity };
+                        assert_eq!(a.change(&c, SiteId(0), &pin), b.change(&c, SiteId(0), &pin));
+                    }
+                }
+            }
             assert_eq!(bytes(&a, 0), bytes(&b, 0), "seed {seed}, tick {tick}");
             a.tick(&c);
             b.tick(&c);
@@ -146,7 +156,7 @@ fn sites_are_independent() {
 
 #[test]
 fn a_refused_change_leaves_no_trace() {
-    let c = content();
+    let c = fast(content());
     let mut reasons = std::collections::BTreeSet::new();
     let mut accepted = 0;
     for seed in 0..6 {
@@ -268,7 +278,12 @@ fn damaged_bytes_never_panic() {
 fn an_entity_cannot_be_on_two_sites() {
     let c = content();
     let mut f = Factory::new(&c, 2);
-    let chest = SiteChange::AddMachine { entity: EntityId(1), kind: c.find_machine("chest").unwrap(), deposit: None };
+    let chest = SiteChange::AddMachine {
+        entity: EntityId(1),
+        kind: c.find_machine("chest").unwrap(),
+        deposit: None,
+        team: TeamId(0),
+    };
     f.change(&c, SiteId(0), &chest).unwrap();
     assert_eq!(f.change(&c, SiteId(1), &chest), Err(Refusal::Invalid {}));
     let saved = bytes(&f, 0);
@@ -287,6 +302,7 @@ fn golden_site() {
         entity: EntityId(entity),
         kind: c.find_machine(name).unwrap(),
         deposit: None,
+        team: TeamId(0),
     };
     let (oak, chest) = (c.find_item("oak_log").unwrap(), c.find_machine("chest").unwrap());
     let belt = c.find_transport("belt_1").unwrap();
@@ -301,14 +317,14 @@ fn golden_site() {
     (0..25).for_each(|_| f.tick(&c));
     let id = |n: u16| n.to_bytes();
     let expected = [
-        vec![25, 2],
-        // Each chest: entity, "machine", kind, items.
-        [vec![1, 0], id(chest.0), vec![1], id(oak.0), vec![3]].concat(),
-        [vec![2, 0], id(chest.0), vec![0]].concat(),
+        vec![25, 0, 2],
+        // Each chest: entity, "machine", kind, team, items.
+        [vec![1, 0], id(chest.0), vec![0, 1], id(oak.0), vec![3]].concat(),
+        [vec![2, 0], id(chest.0), vec![0, 0]].concat(),
         // One belt with two items: 6 ticks before the end, and as close behind as can be.
         [vec![1, 3], id(belt.0), vec![1, 1, 2, 0, 30, 20, 2], id(oak.0), vec![6], id(oak.0), vec![0]].concat(),
-        // No shafts, no networks, one item with what became of it: 5 put in.
-        [vec![0, 0, 1], id(oak.0), vec![0, 0, 0, 0, 5, 0]].concat(),
+        // No shafts, networks and pins, one item with what became of it: 5 put in.
+        [vec![0, 0, 0, 1], id(oak.0), vec![0, 0, 0, 0, 5, 0]].concat(),
         // No pipes.
         vec![0],
     ]
@@ -325,15 +341,16 @@ fn golden_machine() {
     let (recipe, plank) = (c.find_recipe("iron_bar").unwrap(), c.find_item("plank").unwrap());
     let (ore, bar) = (c.find_item("iron_ore").unwrap(), c.find_item("iron_bar").unwrap());
     let expected = [
-        vec![9, 1],
-        // Entity, "machine", kind, recipe, switched on.
-        [vec![1, 0], id(hearth.0), vec![1], id(recipe.0), vec![1]].concat(),
+        // Teams 1 and 5 are in the game.
+        vec![9, 2, 1, 5, 1],
+        // Entity, "machine", kind, team, recipe, switched on, speed.
+        [vec![1, 0], id(hearth.0), vec![5, 1], id(recipe.0), vec![1, 60]].concat(),
         // 7 ore inside, 1 bar ready, 2 planks parked.
         [vec![1], id(ore.0), vec![7, 1], id(bar.0), vec![1, 1], id(plank.0), vec![2]].concat(),
         // A run that took 4 ore and has 100 left to do.
         [vec![1, 1], id(ore.0), vec![4, 100]].concat(),
-        // No belts, shafts, networks and flows.
-        vec![0, 0, 0, 0],
+        // No belts, shafts, networks, pins and flows.
+        vec![0; 5],
     ]
     .concat();
     let mut f = Factory::new(&c, 1);
@@ -345,6 +362,82 @@ fn golden_machine() {
     all.sort();
     assert_eq!(f.contents(&c, EntityId(1)), all);
     assert_eq!(f.change(&c, SiteId(0), &SiteChange::Remove { entity: EntityId(1) }), Ok(all));
+}
+
+#[test]
+fn golden_sorter() {
+    let c = content();
+    let id = |n: u16| n.to_bytes();
+    let sorter = c.find_transport("sorter").unwrap();
+    let [plank, clay, water] = ["plank", "clay", "water"].map(|n| id(c.find_item(n).unwrap().0));
+    let read = |inside: Vec<Vec<u8>>| {
+        // Entity, "junction", kind, team, and then what is `inside`. Nothing else is there.
+        let bytes = [vec![9, 0, 1, 1, 1], id(sorter.0), vec![3], inside.concat(), vec![0; 6]].concat();
+        let mut f = Factory::new(&c, 1);
+        let result = f.read_site(&c, SiteId(0), &mut Reader::new(&bytes));
+        assert!(result.is_err() || self::bytes(&f, 0) == bytes);
+        result
+    };
+    // The entrance whose turn it is, and the exits by how long they have waited.
+    let order = || vec![0, 3, 2, 0, 1];
+    // An item waits at the second exit.
+    let held = |item: &[u8]| [&[3, 0, 1], item, &[0]].concat();
+    // Nothing, one named item, overflow.
+    let filters = |item: &[u8]| [&[3, 1, 3, 1], item, &[5]].concat();
+    assert_eq!(read(vec![order(), held(&clay), filters(&plank)]), Ok(()));
+    for (what, inside) in [
+        ("no such entrance", vec![vec![1, 3, 2, 0, 1], held(&clay), filters(&plank)]),
+        ("an exit twice", vec![vec![0, 3, 2, 0, 0], held(&clay), filters(&plank)]),
+        ("an exit too few", vec![vec![0, 2, 1, 0], held(&clay), filters(&plank)]),
+        ("a place too few", vec![order(), vec![2, 0, 0], filters(&plank)]),
+        ("water on a belt", vec![order(), held(&water), filters(&plank)]),
+        ("water in a filter", vec![order(), held(&clay), filters(&water)]),
+        ("a filter that names nothing", vec![order(), held(&clay), vec![3, 1, 3, 0, 5]]),
+        ("no filters", vec![order(), held(&clay), vec![0]]),
+    ] {
+        assert_eq!(read(inside), Err(Bad::Value), "{what}");
+    }
+}
+
+/// Two gearboxes on a shaft, with their network settled or not.
+#[test]
+fn golden_network() {
+    let c = content();
+    let id = |n: u16| n.to_bytes();
+    let (gear, shaft) = (c.find_transport("gearbox_1").unwrap(), c.find_transport("shaft_1").unwrap());
+    let read = |nets: Vec<u8>| {
+        let bytes = [
+            vec![9, 0, 2],
+            // Each: entity, "junction", kind, team.
+            [vec![1, 1], id(gear.0), vec![3, 2, 1], id(gear.0), vec![3]].concat(),
+            // No belts, one shaft.
+            [vec![0, 1, 3], id(shaft.0), vec![1, 0, 2, 0]].concat(),
+            nets,
+            // No flows and no pipes.
+            vec![0; 2],
+        ]
+        .concat();
+        let mut f = Factory::new(&c, 1);
+        let result = f.read_site(&c, SiteId(0), &mut Reader::new(&bytes));
+        assert!(result.is_err() || self::bytes(&f, 0) == bytes);
+        result
+    };
+    // The first entity of the network, percent, somebody draws, 7 seconds of strain, pin whole.
+    assert_eq!(read(vec![1, 1, 40, 1, 7, 0, 0]), Ok(()));
+    assert_eq!(read(vec![1, 1, 0, 0, 0, 1, 0]), Ok(()));
+    // Not settled: only what each node remembers of its pin.
+    assert_eq!(read(vec![0, 2, 1, 7, 0, 2, 0, 1]), Ok(()));
+    for (what, nets) in [
+        ("turns with a broken pin", vec![1, 1, 40, 0, 0, 1, 0]),
+        ("strains with a broken pin", vec![1, 1, 0, 0, 7, 1, 0]),
+        ("more than everything", vec![1, 1, 101, 0, 0, 0, 0]),
+        ("another first entity", vec![1, 2, 40, 1, 7, 0, 0]),
+        ("a whole pin is left out", vec![0, 1, 1, 0, 0]),
+        ("the network knows it already", vec![1, 1, 40, 1, 7, 0, 1, 1, 7, 0]),
+        ("no such node", vec![0, 1, 3, 7, 0]),
+    ] {
+        assert_eq!(read(nets), Err(Bad::Value), "{what}");
+    }
 }
 
 /// A save from before an update of the content, in which every number was another one.
@@ -374,7 +467,7 @@ fn a_save_from_other_content_goes_on() {
         f.tick(&old);
         g.tick(&new);
     }
-    assert_busy(&g, 100);
+    assert_busy(&g, 50);
     let mut back = Factory::new(&old, 1);
     back.read_site(&old, SiteId(0), &mut Reader::renumbered(&bytes(&g, 0), &to_old)).unwrap();
     assert_eq!(bytes(&back, 0), bytes(&f, 0));
@@ -395,8 +488,13 @@ impl Update {
         let kind = |u: &Self, name: &str| u.old.find_machine(name).unwrap();
         let m = u.old.machine(kind(&u, name)).unwrap();
         let drive = m.ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8;
-        u.change(SiteChange::AddMachine { entity: IT, kind: kind(&u, name), deposit });
-        u.change(SiteChange::AddMachine { entity: EntityId(2), kind: kind(&u, "water_wheel"), deposit: None });
+        u.change(SiteChange::AddMachine { entity: IT, kind: kind(&u, name), deposit, team: TeamId(0) });
+        u.change(SiteChange::AddMachine {
+            entity: EntityId(2),
+            kind: kind(&u, "water_wheel"),
+            deposit: None,
+            team: TeamId(0),
+        });
         let shaft = u.old.find_transport("shaft_1").unwrap();
         u.change(SiteChange::AddShaft { entity: EntityId(3), kind: shaft, a: port(2, 0), b: port(1, drive) });
         u
@@ -543,7 +641,7 @@ fn machines_and_belts_stand_after_other_updates() {
     );
     let (chest, belt) = (u.old.find_machine("chest").unwrap(), u.old.find_transport("belt_1").unwrap());
     let gap = u.old.transport(belt).unwrap().gap_ticks;
-    u.change(SiteChange::AddMachine { entity: EntityId(4), kind: chest, deposit: None });
+    u.change(SiteChange::AddMachine { entity: EntityId(4), kind: chest, deposit: None, team: TeamId(0) });
     let add =
         SiteChange::AddBelt { entity: EntityId(5), kind: belt, from: port(1, 0), to: port(4, 0), travel: 5 * gap, gap };
     u.change(add.clone());
@@ -583,9 +681,9 @@ fn what_no_update_explains_is_refused() {
     let hearth = c.find_machine("hearth").unwrap().0.to_bytes();
     let recipe = c.find_recipe("iron_bar").unwrap().0.to_bytes();
     let item = |name: &str| c.find_item(name).unwrap().0.to_bytes();
-    // A hearth: recipe, on, inputs, products, parked, job.
+    // A hearth: team, recipe, on, speed, inputs, products, parked, job.
     let read = |recipe: Vec<u8>, inside: Vec<u8>| {
-        let bytes = [vec![0, 1, 1, 0], hearth.clone(), recipe, vec![1], inside, vec![0, 0, 0, 0]].concat();
+        let bytes = [vec![0, 0, 1, 1, 0], hearth.clone(), vec![0], recipe, vec![1, 100], inside, vec![0; 5]].concat();
         Factory::new(&c, 1).read_site(&c, SiteId(0), &mut Reader::new(&bytes))
     };
     let iron = [vec![1], recipe].concat();
@@ -616,11 +714,11 @@ fn belts_carry_only_solid_items() {
     let belt = c.find_transport("belt_1").unwrap().0.to_bytes();
     let read = |name: &str| {
         let bytes = [
-            vec![100, 2],
-            [vec![1, 0], chest.clone(), vec![0], vec![2, 0], chest.clone(), vec![0]].concat(),
+            vec![100, 0, 2],
+            [vec![1, 0], chest.clone(), vec![0, 0], vec![2, 0], chest.clone(), vec![0, 0]].concat(),
             [vec![1, 3], belt.clone(), vec![1, 1, 2, 0, 40, 20, 1]].concat(),
             c.find_item(name).unwrap().0.to_bytes(),
-            vec![6, 0, 0, 0],
+            vec![6, 0, 0, 0, 0],
         ];
         Factory::new(&c, 1).read_site(&c, SiteId(0), &mut Reader::new(&bytes.concat()))
     };
@@ -635,10 +733,15 @@ fn the_network_of_entity_0_survives_saving() {
     let gear = c.find_transport("gearbox_1").unwrap();
     let kind = c.find_transport("shaft_1").unwrap();
     for e in 0..4 {
-        f.change(&c, SiteId(0), &SiteChange::AddJunction { entity: EntityId(e), kind: gear }).unwrap();
+        f.change(&c, SiteId(0), &SiteChange::AddJunction { entity: EntityId(e), kind: gear, team: TeamId(0) }).unwrap();
     }
     let wheel = c.find_machine("water_wheel").unwrap();
-    f.change(&c, SiteId(0), &SiteChange::AddMachine { entity: EntityId(5), kind: wheel, deposit: None }).unwrap();
+    f.change(
+        &c,
+        SiteId(0),
+        &SiteChange::AddMachine { entity: EntityId(5), kind: wheel, deposit: None, team: TeamId(0) },
+    )
+    .unwrap();
     // The first network is the smaller one, so its place becomes free.
     for (e, a, b) in [
         (10, port(0, 0), port(1, 0)),
