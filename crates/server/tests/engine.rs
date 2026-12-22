@@ -63,7 +63,9 @@ fn the_team_knows_how_it_is_doing() {
     assert_eq!(shown, offers.iter().map(|o| (o.item, o.price, o.left)).collect::<Vec<_>>());
 
     assert_eq!((news(&s, eve).coins, news(&s, eve).begun.len()), (0, 0));
-    assert_eq!(news(&s, eve).delivery[0].missing, asked.missing, "not of the other team");
+    let hers = news(&s, eve).delivery[0];
+    assert_eq!(hers.missing, hers.all, "not of the other team");
+    assert!(hers.all < asked.all, "alone she delivers less than two");
     s.players.pop();
     s.players.pop();
     s.run(30);

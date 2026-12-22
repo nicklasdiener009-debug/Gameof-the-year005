@@ -25,8 +25,6 @@ const ITEM_SPACING_MM: u64 = 600;
 const DEPOSIT_DEPTH_MM: u32 = 3000;
 /// The machine at which goods are sold and bought.
 const MARKET: &str = "market_hall";
-/// A new team brings the full deliveries, until the server knows how small it is.
-const DELIVERY_PCT: u16 = 100;
 
 /// The player who gave the command.
 #[derive(Clone, Copy)]
@@ -73,7 +71,7 @@ impl World {
             Some(_) => None,
             None => {
                 let mut progress = self.progress.clone();
-                progress.add_team(&self.content, team, DELIVERY_PCT)?;
+                progress.add_team(&self.content, team, self.delivery_pct(1))?;
                 Some(progress)
             }
         };
@@ -87,6 +85,9 @@ impl World {
         if first {
             self.tell_sites(team, true);
         }
+        // Everybody who ever joined counts, here or not: nobody gains by staying away.
+        let members = self.players.all().filter(|(_, p)| p.team == team).count();
+        self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
     }
@@ -100,6 +101,11 @@ impl World {
         for site in 0..self.map.sites() {
             self.change(SiteId(site), SiteChange::Online { team, online });
         }
+    }
+
+    /// What a team of so many delivers of the full amount for a stage.
+    fn delivery_pct(&self, members: usize) -> u16 {
+        self.number(&format!("team_delivery_pct_{members}"), 100).clamp(1, 100) as u16
     }
 
     /// Something may have been built where a body was put away or a new one appears. Then

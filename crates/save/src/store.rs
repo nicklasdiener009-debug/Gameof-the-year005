@@ -315,6 +315,12 @@ impl Store {
         })
     }
 
+    /// How long the log is that is written now. Past `MAX_LOG` nothing can be noted any more,
+    /// so save before.
+    pub fn log_bytes(&self) -> u64 {
+        self.log.bytes()
+    }
+
     /// See `LogWriter::flushed_up_to`.
     pub fn flushed_up_to(&self) -> u64 {
         self.log.flushed_up_to()
