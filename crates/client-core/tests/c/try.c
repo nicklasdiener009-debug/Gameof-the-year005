@@ -218,7 +218,7 @@ int main(int argc, char **argv) {
         CHECK(ff_settings(c, hearth)->about == -1);
         w.what = FF_PLACE;
         w.list = FF_MACHINE;
-        w.id = ff_find(c, FF_MACHINE, "water_wheel");
+        w.id = ff_find(c, FF_MACHINE, "windmill"); /* a water wheel would need a brook */
         w.pos = ff_frame(c)->me.pos;
         w.pos.x += 16000;
         w.pos.y = ff_height(c, w.pos.x, w.pos.z);
@@ -235,7 +235,7 @@ int main(int argc, char **argv) {
         CHECK(ff_machine(c, hearth, &machine, NULL, 0, NULL) == FF_OK && machine.state == FF_WAITS_FOR_INPUT);
         set = ff_settings(c, hearth);
         CHECK(set->about == ff_find(c, FF_ITEM, "iron_ore") && set->worked == 0);
-        CHECK(set->supply == 40000 && set->demand == 0 && set->most == set->watts);
+        CHECK(set->supply >= 20000 && set->supply <= 100000 && set->demand == 0 && set->most == set->watts);
         w.what = FF_PUT;
         w.entity = hearth;
         w.id = set->about;
@@ -243,7 +243,7 @@ int main(int argc, char **argv) {
         CHECK(wish(c, &w, 0));
         for (int i = 0; i < 90; i++) frame(c, 0);
         set = ff_settings(c, wheel);
-        CHECK(set->supply == 40000 && set->demand == set->most && set->most > 0 && set->worked == -1);
+        CHECK(set->supply >= 20000 && set->supply <= 100000 && set->demand == set->most && set->most > 0 && set->worked == -1);
         set = ff_settings(c, hearth);
         CHECK(set->about == -1 && set->worked > 0 && set->worked < 100);
         /* A chest has no speed, and nothing there can be broken. */

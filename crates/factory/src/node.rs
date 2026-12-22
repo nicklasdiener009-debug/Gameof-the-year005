@@ -8,11 +8,14 @@ use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, TransportId};
+use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, PART_SLOTS};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
+/// What is in the slots of a machine: tool, drive and mount.
+pub type Slots = [Option<ItemId>; PART_SLOTS];
+
 /// Speed parts in a machine. There are none yet; when there are, this becomes a number of
 /// each machine.
 pub const PARTS: u32 = 0;
@@ -58,12 +61,51 @@ impl Grade {
     }
 }
 
+/// The part, if it fits this machine at all: from which tier on.
+pub fn fits(part: &SlotPart, slot: usize, machine: MachineId) -> Option<u8> {
+    part.fits.iter().find(|(m, _)| *m == machine && usize::from(part.slot) == slot).map(|(_, tier)| *tier)
+}
+
+/// What the grade and the parts make of a machine.
+pub struct Effects {
+    /// Both in percent of the plain machine.
+    pub speed: u32,
+    pub power: u32,
+    /// Every so many runs one takes nothing. 0: never.
+    pub free_every: u8,
+    /// The speed setting can't go above this.
+    pub most_setting: u8,
+}
+
+/// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
+pub fn effects(content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) -> Effects {
+    let (speed, power) = grade.percent(m);
+    let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
+    let mut e = Effects { speed, power, free_every: 0, most_setting: u8::MAX };
+    for (slot, item) in parts.iter().enumerate() {
+        let Some(part) = item.and_then(|i| content.part(i)) else { continue };
+        if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
+            continue;
+        }
+        e.speed = (u64::from(e.speed) * u64::from(part.speed_pct) / 100).clamp(1, 10_000) as u32;
+        e.power = percent(e.power, part.power_pct);
+        if part.free_run_every > 0 && (e.free_every == 0 || part.free_run_every < e.free_every) {
+            e.free_every = part.free_run_every;
+        }
+        if part.max_setting_pct > 0 {
+            e.most_setting = e.most_setting.min(u8::try_from(part.max_setting_pct).unwrap_or(u8::MAX));
+        }
+    }
+    e
+}
+
 #[derive(Clone, Default)]
 pub struct Node {
     pub entity: EntityId,
     pub kind: Kind,
     /// Of a machine.
     pub grade: Grade,
+    pub parts: Slots,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -190,6 +232,9 @@ pub struct Works {
     pub rate: u64,
     /// How fast its tier is, in percent of the plain machine.
     pub gain: u32,
+    /// Of its parts: every so many runs one takes nothing, and how many have begun since.
+    pub free_every: u8,
+    pub runs: u8,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -359,7 +404,7 @@ impl Node {
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, m, self.grade),
+            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
@@ -392,17 +437,30 @@ fn percent(of: u32, pct: u32) -> u32 {
 
 impl Works {
     /// See `Node::fit`.
-    pub fn fit(&mut self, content: &Content, m: &Machine, grade: Grade) {
-        let (speed, power) = grade.percent(m);
+    pub fn fit(&mut self, content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) {
+        let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
+        self.free_every = free_every;
+        self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
         let recipe = self.recipe.and_then(|r| content.recipe(r));
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
-        self.set_speed(&m.speed_curve, self.speed);
+        self.set_speed(&m.speed_curve, self.speed.min(most_setting));
     }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
     pub fn set_speed(&mut self, curve: &[(u32, u32)], speed: u8) {
         (self.speed, self.draw) = (speed, power_at(curve, self.watts, speed));
+    }
+    /// A crafter's run for which nothing left its inputs: only a part gives such a run.
+    pub fn runs_for_free(&self) -> bool {
+        let nothing = !self.inputs.is_empty() && self.inputs.iter().all(|p| p.taken == 0);
+        self.deposit.is_none() && self.job != Job::Idle && nothing
+    }
+    /// Without such a part the run ends. Nothing goes with it, since nothing was taken.
+    pub fn drop_free_run(&mut self) {
+        if self.free_every == 0 && self.runs_for_free() {
+            self.job = Job::Idle;
+        }
     }
     pub fn supplied(&self) -> bool {
         self.work > 0 && self.missing().is_none()
@@ -447,9 +505,12 @@ impl Works {
             floor.finished = self.recipe;
         }
         if self.job == Job::Idle && may_start && self.supplied() {
+            // The run that a part gives for free needs its inputs there, but leaves them.
+            let free = self.free_every > 0 && self.runs + 1 >= self.free_every;
+            self.runs = if free || self.free_every == 0 { 0 } else { self.runs + 1 };
             for p in &mut self.inputs {
-                p.have -= p.per;
-                p.taken = p.per;
+                p.taken = if free { 0 } else { p.per };
+                p.have -= p.taken;
             }
             self.run.start(now, self.work.saturating_sub(extra).max(1));
             self.job = Job::Working;

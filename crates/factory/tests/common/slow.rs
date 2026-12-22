@@ -31,6 +31,9 @@ struct Node {
     /// How many tiers have been bought, and whether the key part of the last one is in.
     tier: usize,
     part: bool,
+    /// In the slots, and the runs since the last free one.
+    parts: [Option<ItemId>; 3],
+    runs: u32,
     input: Bag,
     output: Bag,
     /// Inputs in the run being worked on.
@@ -188,7 +191,42 @@ impl Slow {
         let Some(m) = self.machine(n) else { return (100, 100) };
         let mut counts =
             m.tiers[..n.tier].iter().enumerate().filter(|(i, t)| i + 1 < n.tier || n.part || t.key_part.is_none());
-        counts.next_back().map_or((100, 100), |(_, t)| (t.speed_pct, t.power_pct))
+        let (mut speed, mut power) = counts.next_back().map_or((100, 100), |(_, t)| (t.speed_pct, t.power_pct));
+        for part in self.working_parts(n) {
+            speed = (speed * part.speed_pct / 100).max(1);
+            power = (power * part.power_pct).div_ceil(100);
+        }
+        (speed, power)
+    }
+
+    /// The parts that don't sleep.
+    fn working_parts(&self, n: &Node) -> Vec<&SlotPart> {
+        let Some(m) = self.machine(n) else { return vec![] };
+        let missing = n.tier > 0 && !n.part && m.tiers.get(n.tier - 1).is_some_and(|t| t.key_part.is_some());
+        let tier = n.tier.min(m.tiers.len()) - usize::from(missing);
+        let inside = n.parts.iter().flatten().filter_map(|i| self.content.part(*i));
+        let awake = |p: &&SlotPart| p.fits.iter().any(|f| Some(f.0) == n.machine && usize::from(f.1) <= tier);
+        inside.filter(awake).collect()
+    }
+
+    fn free_every(&self, n: &Node) -> u32 {
+        let each = self.working_parts(n).into_iter().map(|p| u32::from(p.free_run_every));
+        each.filter(|e| *e > 0).min().unwrap_or(0)
+    }
+
+    /// What a new grade or new parts make of the setting and of the count of runs.
+    fn refit(&mut self, entity: EntityId) {
+        let mut n = self.nodes[&entity].clone();
+        if let Some(most) = self.fastest(&n) {
+            n.speed = n.speed.min(most);
+        }
+        let every = self.free_every(&n);
+        n.runs = if every == 0 { 0 } else { n.runs.min(every - 1) };
+        let has_inputs = n.recipe.and_then(|r| self.content.recipe(r)).is_some_and(|r| !r.inputs.is_empty());
+        if every == 0 && n.deposit.is_none() && has_inputs && n.taken.is_empty() {
+            (n.left, n.blocked) = (None, false);
+        }
+        self.nodes.insert(entity, n);
     }
 
     /// The line through the two points of the curve around this speed.
@@ -208,7 +246,9 @@ impl Slow {
     fn fastest(&self, n: &Node) -> Option<u8> {
         let m = self.machine(n)?;
         let works = matches!(m.kind, MachineKind::Crafter | MachineKind::Extractor) && !m.speed_curve.is_empty();
-        works.then(|| self.content.balance["speed_pct_without_parts"] as u8)
+        let parts = self.working_parts(n).into_iter().map(|p| p.max_setting_pct).filter(|p| *p > 0).min();
+        let without = self.content.balance["speed_pct_without_parts"] as u32;
+        works.then(|| parts.map_or(without, |p| without.min(p)) as u8)
     }
 
     fn belt_at(&self, port: PortRef) -> Option<EntityId> {
@@ -515,8 +555,11 @@ impl Slow {
                 let ready = n.on && (watts == 0 || n.net.is_some());
                 if ready && !n.blocked && n.left.is_none() && inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per)
                 {
-                    inputs.iter().for_each(|(i, per)| less(&mut n.input, *i, *per));
-                    n.taken = inputs.iter().copied().collect();
+                    let every = self.free_every(n);
+                    let free = every > 0 && n.runs + 1 >= every;
+                    n.runs = if free || every == 0 { 0 } else { n.runs + 1 };
+                    n.taken = if free { Bag::new() } else { inputs.iter().copied().collect() };
+                    n.taken.iter().for_each(|(i, per)| less(&mut n.input, *i, *per));
                     n.left = Some((ticks * 1_000_000 - extra).max(1));
                 }
                 for b in ins {
@@ -747,6 +790,25 @@ impl Slow {
                 let Some(m) = self.machine(n) else { return false };
                 n.tier > 0 && m.tiers[n.tier - 1].key_part.is_some() && n.part != *inside
             }
+            SiteChange::SetPart { entity, slot, item } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let Some(m) = self.machine(n) else { return false };
+                let slot = usize::from(*slot);
+                if !matches!(m.kind, MachineKind::Extractor | MachineKind::Crafter)
+                    || slot > 2
+                    || n.parts[slot] == *item
+                {
+                    return false;
+                }
+                let missing = n.tier > 0 && !n.part && m.tiers[n.tier - 1].key_part.is_some();
+                let tier = n.tier - usize::from(missing);
+                item.is_none_or(|i| {
+                    c.part(i).is_some_and(|p| {
+                        usize::from(p.slot) == slot
+                            && p.fits.iter().any(|f| Some(f.0) == n.machine && usize::from(f.1) <= tier)
+                    })
+                })
+            }
             SiteChange::ResetPin { entity } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let here = n.transport.is_some() || self.machine(n).unwrap().kind == MachineKind::Generator;
@@ -828,6 +890,8 @@ impl Slow {
                         speed: n.speed,
                         tier: n.tier,
                         part: n.part,
+                        parts: n.parts,
+                        runs: n.runs,
                         net: n.net,
                         team: n.team,
                         strain: n.strain,
@@ -910,6 +974,7 @@ impl Slow {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 *n = Node {
                     recipe,
+                    runs: 0,
                     input: Bag::new(),
                     output: Bag::new(),
                     taken: Bag::new(),
@@ -928,8 +993,17 @@ impl Slow {
                 let mut n = self.nodes[&entity].clone();
                 (n.tier, n.part) = (n.tier + 1, false);
                 self.nodes.insert(entity, n);
+                self.refit(entity);
             }
-            SiteChange::KeyPart { entity, inside } => self.nodes.get_mut(&entity).unwrap().part = inside,
+            SiteChange::KeyPart { entity, inside } => {
+                self.nodes.get_mut(&entity).unwrap().part = inside;
+                self.refit(entity);
+            }
+            SiteChange::SetPart { entity, slot, item } => {
+                let n = self.nodes.get_mut(&entity).unwrap();
+                (n.parts[usize::from(slot)], n.runs) = (item, 0);
+                self.refit(entity);
+            }
             SiteChange::ResetPin { entity } => {
                 for e in self.joined(entity).unwrap() {
                     let n = self.nodes.get_mut(&e).unwrap();
@@ -1044,6 +1118,7 @@ impl Slow {
             progress,
             power_pct,
             speed: n.speed,
+            parts: n.parts,
             fastest: self.fastest(n),
             watts,
             state,
