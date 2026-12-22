@@ -1,0 +1,22 @@
+"""How the pieces of a belt move, see ../moves.py. T counts lengths of 4 m that the belt has run, as in crates/drawing."""
+import math
+
+from moves import Row, moved
+
+LONG = 4.0
+
+
+def special(name, does, rest, film=True):
+    if "way" not in does:
+        return None
+    if "pitch" not in does:             # a drum turns on and on
+        around = 2 * math.pi * does["radius"]
+        return Row(name, around / LONG, lambda u: (moved(rest, axis="x", angle=does["way"] * 2 * math.pi * u), 1.0))
+    step = does["way"] * does["pitch"]  # slats look the same after each of them
+    if "radius" in does:
+        return Row(name, does["pitch"] / LONG, lambda u: (moved(rest, axis="x", angle=step / does["radius"] * u), 1.0))
+    return Row(name, does["pitch"] / LONG, lambda u: (moved(rest, y=step * u), 1.0))
+
+
+def split(thing, film=True):
+    return None
