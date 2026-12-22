@@ -1,6 +1,26 @@
 {
  "files": [
   {
+   "path": "assets/effects/fire.png",
+   "sha256": "2b64d8b114de9781522a1d08245ce732e97cec7c2fa604e91766fb778f4f7895",
+   "size": 106593,
+   "pack": "repository",
+   "source": "assets/effects/source/make_fire.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/effects/smoke.png",
+   "sha256": "896ef6d49859de12e49677306a4242145ea43d41ee64f7454737b3f592e76a9f",
+   "size": 897572,
+   "pack": "repository",
+   "source": "assets/effects/source/make_smoke.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
    "path": "assets/style/tex/blade.png",
    "sha256": "0749705b00bb554865680ee1a783bfce6a77845c8589f542116cb58f72526302",
    "size": 8637,

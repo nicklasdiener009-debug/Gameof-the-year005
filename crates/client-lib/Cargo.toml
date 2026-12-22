@@ -17,6 +17,7 @@ ff-client-core = { path = "../client-core" }
 ff-menus = { path = "../menus" }
 ff-drawing = { path = "../drawing" }
 ff-sound = { path = "../sound" }
+ff-weather = { path = "../weather" }
 ff-screens = { path = "../screens" }
 ff-api = { path = "../api" }
 ff-base = { path = "../base" }

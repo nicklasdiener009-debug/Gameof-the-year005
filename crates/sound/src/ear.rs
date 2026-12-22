@@ -254,7 +254,7 @@ impl Ear {
     }
 
     fn count(&mut self, m: &Machine, by: i32) {
-        if m.state != State::Running {
+        if m.state != State::Running || self.book.kinds[m.kind].silent() {
             return;
         }
         let tile = self.tiles.entry(square(m.at, TILE)).or_default();
@@ -288,7 +288,8 @@ impl Ear {
         self.air = air;
     }
 
-    /// Whose land it is: 0 the wild, then the regions in the order of the content.
+    /// Whose land it is: 0 the wild, then the regions in the order of the content, then the
+    /// expedition places: abbey, salt mine, king's road.
     pub fn land(&mut self, land: usize) {
         self.land = land;
     }
@@ -423,6 +424,9 @@ impl Ear {
                         continue;
                     }
                     let stopped = m.is.state != State::Running;
+                    if !stopped && self.book.kinds[m.is.kind].silent() {
+                        continue;
+                    }
                     if stopped {
                         away *= match m.since.map(|s| self.now - s) {
                             Some(ago) if ago < NEWS => 0.2,

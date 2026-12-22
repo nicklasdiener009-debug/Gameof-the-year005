@@ -396,6 +396,12 @@ impl<'a> Maker<'a> {
         if self.pipes() && self.rng.below(60) == 0 {
             return self.add_pipe(f);
         }
+        if self.rng.below(20) == 0 {
+            let parts: Vec<(u8, ItemId)> = self.c.parts.iter().map(|p| (p.slot, p.item)).collect();
+            let (slot, item) = self.pick(&parts)?;
+            let item = (self.rng.below(4) > 0).then_some(item);
+            return Some(SiteChange::SetPart { entity, slot, item });
+        }
         Some(match self.rng.below(38) {
             0 => self.add_machine(),
             1 | 2 => self.add_belt(f)?,

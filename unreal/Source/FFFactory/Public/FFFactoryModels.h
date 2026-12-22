@@ -25,12 +25,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Factory")
 	TMap<FString, TObjectPtr<UStaticMesh>> Goods;
 
-	UPROPERTY(EditAnywhere, Category = "Factory")
-	TObjectPtr<UStaticMesh> Fire;
-
-	UPROPERTY(EditAnywhere, Category = "Factory")
-	TObjectPtr<UStaticMesh> Smoke;
-
 	/** Holds the clock of all factory materials: Time, and Before for the picture before this one. */
 	UPROPERTY(EditAnywhere, Category = "Factory")
 	TObjectPtr<UMaterialParameterCollection> Clock;

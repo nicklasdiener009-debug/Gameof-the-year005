@@ -122,6 +122,7 @@ mod tests {
             (PlayerCommand::DropPart {}, &[24]),
             (PlayerCommand::PickUpPart {}, &[25]),
             (PlayerCommand::PlacePart { machine: EntityId(5), item: ItemId(6) }, &[26, 5, 6]),
+            (PlayerCommand::SetPart { machine: EntityId(5), slot: 1, item: Some(ItemId(6)) }, &[40, 5, 1, 1, 6]),
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
@@ -169,7 +170,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 38)]);
+        tags_with::<PlayerCommand>(18, &[(19, 38), (40, 40)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -332,8 +333,9 @@ mod tests {
             ),
             (SiteChange::Upgrade { entity }, &[15, 172, 2]),
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
+            (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
         ]);
-        tags::<SiteChange>(16);
+        tags::<SiteChange>(17);
         tags::<Filter>(5);
     }
 
