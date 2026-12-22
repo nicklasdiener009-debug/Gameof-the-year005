@@ -85,6 +85,10 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             PlayerCommand::CraftByHand { recipe: id!(find_recipe "recipe"), times: number(from, "times")? }
         }
         "StopCrafting" => PlayerCommand::StopCrafting {},
+        "SignUp" => PlayerCommand::SignUp { hour: number(from, "hour")? },
+        "Damage" => PlayerCommand::Damage { structure: entity()? },
+        "Draw" => PlayerCommand::Draw {},
+        "Sheathe" => PlayerCommand::Sheathe {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),
             item: id!(find_item "item"),
