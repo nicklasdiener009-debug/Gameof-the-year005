@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
         w.list = FF_MACHINE;
         w.id = ff_find(c, FF_MACHINE, "hearth");
         w.pos = ff_frame(c)->me.pos;
-        w.pos.x += 7000;
+        w.pos.x += 5000;
         w.pos.y = ff_height(c, w.pos.x, w.pos.z);
         CHECK(wish(c, &w, 1));
         w.entity = newest;
@@ -194,12 +194,18 @@ int main(int argc, char **argv) {
         CHECK(set->tier == 0 && set->tiers > 1 && set->key_part == -1 && set->part_missing == 0);
         uint32_t plain = set->watts;
         w.what = FF_UPGRADE;
+        FfStack price[8];
+        size_t count = 0;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count > 0 && price[0].amount > 0);
         CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_ENOUGH_ITEMS); /* the part first */
         set = ff_settings(c, w.entity);
         CHECK(set->tier == 1 && set->key_part >= 0 && set->part_missing == 1 && set->watts == plain);
         w.what = FF_PLACE_PART;
         w.id = set->key_part;
+        CHECK(ff_can(c, &w, price, 8, &count) == FF_OK && count == 1 && price[0].item == w.id);
         CHECK(wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_POSSIBLE_HERE);
         set = ff_settings(c, w.entity);
         CHECK(set->part_missing == 0 && set->watts > plain);
         /* Its window says why it stands still, and the numbers of its power network. */

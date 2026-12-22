@@ -1,7 +1,7 @@
 [
   {"id": "iron_ore", "name": "Iron ore", "form": "solid", "stack": 100, "stage": "settlement", "category": "ore", "raw": true},
   {"id": "log", "name": "Log", "form": "solid", "stack": 50, "stage": "settlement", "category": "wood", "raw": true},
-  {"id": "water", "name": "Water", "form": "liquid", "stage": "settlement", "category": "liquid", "raw": true},
+  {"id": "water", "name": "Water", "form": "liquid", "stage": "settlement", "category": "liquid", "raw": true, "color": "#3f7fa6"},
   {"id": "charcoal", "name": "Charcoal", "form": "solid", "stack": 100, "stage": "settlement", "category": "fuel"},
   {"id": "iron_bloom", "name": "Iron bloom", "form": "solid", "stack": 50, "stage": "settlement", "category": "metal"},
   {"id": "slag", "name": "Slag", "form": "solid", "stack": 100, "stage": "settlement", "category": "by_product"},

@@ -123,11 +123,14 @@ pub struct Power {
     pub most: u64,
 }
 
-/// What went through all pipes that hang together in the last second, to draw it. Unknown
-/// (`None`) right after loading or building.
+/// What a pipe and all that hangs together with it does, to draw it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PipeView {
-    pub item: ItemId,
+    /// The same for all pipes that hang together: the first machine or tank on them.
+    pub network: EntityId,
+    /// What ran through in the last second, or else what waits in the tanks.
+    pub liquid: Option<ItemId>,
+    /// Through all of them in the last second. 0 right after loading or building.
     pub litres: u32,
 }
 
@@ -291,8 +294,7 @@ impl Factory {
     pub fn pipe_view(&self, entity: EntityId) -> Option<PipeView> {
         let site = self.site_of(entity)?;
         let Built::Pipe { from, .. } = site.built.get(&entity)? else { return None };
-        let (item, litres) = site.main_of(*from)?.moved?;
-        Some(PipeView { item, litres })
+        Some(site.pipe_view(*from))
     }
 
     /// Is something connected to this port?

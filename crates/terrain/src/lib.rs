@@ -1,9 +1,11 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
 
+mod blocks;
 mod land;
 mod pack;
 mod test_map;
 
+pub use blocks::{Block, Blocks, Spot};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 
@@ -76,6 +78,11 @@ impl Map {
         &self.pack.places
     }
 
+    /// Buildings that stand from the start, and the spots in them.
+    pub fn blocks(&self) -> &Blocks {
+        &self.pack.blocks
+    }
+
     pub fn sites(&self) -> u16 {
         self.pack.sites.len() as u16
     }
@@ -125,9 +132,10 @@ impl Ground for Map {
     }
 }
 
-/// Trees and rocks.
+/// Trees and rocks, then buildings that stand from the start.
 impl Solids for Map {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.land.solids(area, each);
+        self.pack.blocks.solids(area, each);
     }
 }
