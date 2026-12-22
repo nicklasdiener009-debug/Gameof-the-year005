@@ -262,6 +262,26 @@ def make_liquid(clock):
     return g.done()
 
 
+def make_glass(clock, pictures):
+    """Glass one looks through, the surface `glass_clear`. It costs as much as smoke, so only the nearest level of a model
+    may have it."""
+    g = Graph("M_Glass")
+    g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    g.owner.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
+                   local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    moves = g.node("TextureObject", texture=pictures["moves"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    motion = g.custom("motion", P=place, A=g.coordinate(3), B=g.coordinate(4), C=g.coordinate(5), D=g.coordinate(6),
+                      I=g.numbers(), Time=g.time(clock), What=g.node("Constant", r=0.0), Moves=moves)
+    g.end(g.turn(g.minus(motion, place), "INSTANCE", "WORLD"), "WORLD_POSITION_OFFSET")
+    # Old glass: a little green, and thicker to the eye at its edges.
+    g.end(g.node("Constant3Vector", constant=unreal.LinearColor(0.10, 0.16, 0.12, 0.0)), "BASE_COLOR")
+    g.end(g.node("Constant", r=0.08), "ROUGHNESS")
+    rim = g.node("Fresnel", exponent=2.5, base_reflect_fraction=0.16)
+    g.end(rim, "OPACITY")
+    return g.done()
+
+
 class Assets:
     """Loads what is still good, and makes the rest."""
 
@@ -315,15 +335,17 @@ def make_pictures(assets):
 class Surfaces:
     """A variant of the material for every surface and use, made when it is first needed."""
 
-    def __init__(self, assets, painted, layered, liquid, pictures, used):
+    def __init__(self, assets, painted, layered, liquid, glass, pictures, used):
         """`used`: the numbers of the scanned surfaces, for layers.py."""
-        self.assets, self.liquid = assets, liquid
+        self.assets, self.liquid, self.glass = assets, liquid, glass
         self.painted, self.layered, self.pictures, self.used, self.made = painted, layered, pictures, used, {}
         self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
 
     def get(self, surface, what):
         if surface.removeprefix("plain_") == "liquid":
             return self.liquid
+        if surface == "glass_clear":
+            return self.glass
         name = f"MI_{surface}_{what}"
         if name not in self.made:
             parent, numbers, colours = self.painted, {"What": WHAT[what]}, {}
@@ -469,7 +491,8 @@ def make():
     painted, layered = (assets.get(name, "", lambda _, on=on: make_surface(clock, pictures, on))
                         for name, on in (("M_Factory", False), ("M_Factory_layers", True)))
     liquid = assets.get("M_Liquid", "", lambda _: make_liquid(clock))
-    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, liquid, pictures, used), same)
+    glass = assets.get("M_Glass", "", lambda _: make_glass(clock, pictures))
+    made = make_meshes(assets, listed, Surfaces(assets, painted, layered, liquid, glass, pictures, used), same)
 
     factory = unreal.DataAssetFactory()
     factory.set_editor_property("data_asset_class", unreal.FFFactoryModels)

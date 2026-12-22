@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -277,6 +278,42 @@ class StandIns(unittest.TestCase):
             self.assertEqual(bake.what_is(f"lift_1_{end}"), "belt")
             self.assertGreater(len(marks), 3)
         self.assertEqual(self.same["lift_2"], "lift_1")
+
+    def test_a_door_opens_to_the_north_and_a_grate_goes_up(self):
+        def leaf(name):
+            """Its corners in the engine's axes, and where they are when it is open, as in motion.hlsl."""
+            out = []
+            for m in self.pieces[name][0][0].values():
+                for at, a, b, c, d in zip(m["at"], *(m["uv"][n] for n in (3, 4, 5, 6))):
+                    axis, pivot = (c[0], c[1], d[0]), (a[0], a[1], b[0])
+                    if int(b[1]) == bake.OPEN:
+                        moved = turned([p - o for p, o in zip(imported(at), pivot)], around([v / math.pi * 2 for v in axis], math.pi / 2))
+                        out.append((imported(at), [p + o for p, o in zip(moved, pivot)]))
+                    elif int(b[1]) == bake.RAISE:
+                        out.append((imported(at), [p + o for p, o in zip(imported(at), axis)]))
+            return out
+        shut, opened = zip(*leaf("timber_door"))
+        for (north, east, up), after in zip(shut, opened):
+            self.assertAlmostEqual(after[0], east + 0.6)
+            self.assertAlmostEqual(after[1], -0.6 - north)
+            self.assertAlmostEqual(after[2], up)
+        shut, opened = zip(*leaf("portcullis"))
+        self.assertGreater(min(p[2] for p in opened), 2.6)
+        self.assertLess(min(p[2] for p in shut), 0.1)
+
+    def test_parts_are_seen_in_their_states(self):
+        states = ["ready", "ringing", "cut"]
+        self.assertEqual(bake.seen({}, states), 0)
+        self.assertEqual(bake.seen({"state": "ready cut"}, states), 32 * 0b101)
+        self.assertEqual(bake.seen({"state": "ringing", "runs": "state", "once": True}, states), 64 + bake.BY_STATE + bake.ONCE)
+        with self.assertRaises(ValueError):
+            bake.seen({"state": "flying"}, states)
+        # The largest sum still has room for the phase, as the engine keeps it.
+        most = bake.seen({"state": "a b c d e f g h", "runs": "state", "once": True}, list("abcdefgh")) + bake.CLIMB + 0.99
+        self.assertAlmostEqual(struct.unpack("f", struct.pack("f", most))[0] % 1.0, 0.99, 2)
+        # A table that runs with the state counts its rounds a second, others the turns of the shaft for one.
+        table = {"motion": "table", "row": 0}
+        self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
 
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):

@@ -1,0 +1,540 @@
+//! What comes before the game: the player's worlds, the way into one, and the server of a world of
+//! their own, which runs in this program on a thread of its own. The player joins that one over the
+//! network like all others, so there is only one way to play.
+
+use crate::real::link;
+use ff_client_core::{Client, State};
+use ff_content::Content;
+use ff_menus::Door;
+use ff_protocol::ANY_TEAM;
+use ff_screens::start::{Book, Enter, Invitation, Start, World};
+use ff_screens::Screens;
+use ff_server::{run, Options, Server, Speed, Stop};
+use ff_terrain::Map;
+use serde_json::{json, Value};
+use std::fs;
+use std::hash::{BuildHasher, RandomState};
+use std::io::Write;
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const BOOK: &str = "worlds.json";
+const WORLDS: &str = "worlds";
+/// The first world of a player listens here, the next ones close by.
+const FIRST_PORT: u16 = 4020;
+const PORTS: u16 = 100;
+
+/// The server of our own world.
+struct Home {
+    world: u64,
+    /// The player was in it.
+    played: bool,
+    stop: Stop,
+    /// Its address, once it listens, and a word for the player about how it opened.
+    ready: Receiver<(String, Option<&'static str>)>,
+    thread: Option<JoinHandle<Result<(), String>>>,
+}
+
+impl Home {
+    /// `before` is the same world, still being saved. `mend`: the player goes back to its last good moment.
+    fn start(
+        folder: PathBuf,
+        content: Arc<Content>,
+        land: Arc<Map>,
+        world: &World,
+        before: Option<Self>,
+        mend: bool,
+    ) -> Self {
+        let stop = Stop::default();
+        let (tell, ready) = channel();
+        let (theirs, world) = (stop.clone(), world.clone());
+        let id = world.id;
+        let work = move || {
+            drop(before);
+            let new = !ff_save::has_world(&folder);
+            let open = |how: How| open_at_a_port(&folder, &content, &land, &world, new, how);
+            let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
+            let (server, remark) = match open(How::Strict) {
+                // After a crash the log is played again. When the game was updated in between, that
+                // goes a little differently, which nobody at home can judge. The new rules check
+                // every command of it, so the world is a good one. The old one is kept beside it.
+                Err(why) if !new => {
+                    let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
+                    match open(second) {
+                        Ok(server) => {
+                            (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, Some(word))
+                        }
+                        // Then it was something else. A second try that got far enough to change
+                        // the world leaves the copy, so that nothing of before is lost.
+                        Err(_) => {
+                            let _ = if names(&folder) == names(&copy) {
+                                fs::remove_dir_all(&copy)
+                            } else {
+                                keep_copy(&folder, &copy, &why)
+                            };
+                            return Err(why);
+                        }
+                    }
+                }
+                done => (done?, None),
+            };
+            // Nobody waits any more: then it stops at once.
+            let _ = tell.send((server.invitation(), remark));
+            run(server, Speed::Real, None, &theirs, None)
+        };
+        let thread = std::thread::Builder::new().name("own world".into()).spawn(work);
+        Self { world: id, played: false, stop, ready, thread: thread.ok() }
+    }
+
+    fn is_over(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// How it ended. Waits for that.
+    fn end(&mut self) -> Result<(), String> {
+        let broken = || Err("Your world stopped because of a mistake in the game.".to_owned());
+        self.thread.take().map_or_else(broken, |t| t.join().unwrap_or_else(|_| broken()))
+    }
+
+    /// Why it ended without being asked to, if it did.
+    fn ended(&mut self) -> Option<String> {
+        self.is_over().then(|| self.end().err().unwrap_or("Your world has stopped.".into()))
+    }
+}
+
+impl Drop for Home {
+    /// Saves everything, and nothing of this library runs on.
+    fn drop(&mut self) {
+        self.stop.now();
+        if let Some(Ok(Err(why))) = self.thread.take().map(JoinHandle::join) {
+            eprintln!("the world didn't stop in good order: {why}");
+        }
+    }
+}
+
+/// For what no server said.
+fn ended(text: &str) -> Value {
+    json!({"state": "ended", "text": text})
+}
+
+/// How a world is opened after a crash.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// Only if everything comes out as it was.
+    Strict,
+    /// By the rules of the game as it is now.
+    Updated,
+    /// As far as it is whole. The rest is given up.
+    Mend,
+}
+
+/// Opens our own world, or makes it when it is `new`.
+/// Tries another port when another program was faster.
+fn open_at_a_port(
+    folder: &Path,
+    content: &Arc<Content>,
+    land: &Arc<Map>,
+    world: &World,
+    new: bool,
+    how: How,
+) -> Result<Server, String> {
+    // Who plays alone can't be found in the network, and their system has nothing to ask them.
+    let ip = if world.friends { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let mut last = world.port;
+    loop {
+        let port = free_port(last, world.id, ip);
+        let options = Options {
+            listen: SocketAddr::from((ip, port)),
+            // The last try may have made the world already.
+            new: (new && !ff_save::has_world(folder)).then(random),
+            name: world.name.clone(),
+            one_team: !world.open,
+            owner: Some(ff_base::hash32(world.token.as_bytes())),
+            accept_other_build: how != How::Strict,
+            accept_difference: how != How::Strict,
+            recover_to: (how == How::Mend).then_some(u64::MAX),
+            ..Options::default()
+        };
+        match Server::open(folder, content.clone(), land.clone(), options) {
+            Err(_) if port != 0 && !is_free(ip, port) => last = 0,
+            done => return done,
+        }
+    }
+}
+
+/// The files of a world by name, but not the two that every try writes.
+fn names(folder: &Path) -> Vec<std::ffi::OsString> {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut names: Vec<_> = files.map(|f| f.file_name()).filter(|n| n != "epoch" && n != "lock").collect();
+    names.sort();
+    names
+}
+
+/// Whether going back can help. Not when the trouble is not in what the folder holds.
+fn worth_rescuing(why: &str) -> bool {
+    !["newer build", "can't listen", "another server"].iter().any(|other| why.contains(other))
+}
+
+/// `worlds/7` to `worlds/7.new`, which it gives.
+fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
+    let copy = folder.with_extension("new");
+    remove_folder(&copy)?;
+    let mut how = fs::DirBuilder::new();
+    // The key of the server is in there.
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut how, 0o700);
+    how.create(&copy)?;
+    for file in fs::read_dir(folder)? {
+        let file = file?;
+        if file.file_type()?.is_file() {
+            fs::copy(file.path(), copy.join(file.file_name()))?;
+        }
+    }
+    Ok(copy)
+}
+
+/// As `worlds/7.before`, in the place of the one of last time. Why it was needed stands beside the
+/// world: with the same build it is a fault of ours, not an update.
+fn keep_copy(folder: &Path, copy: &Path, why: &str) -> std::io::Result<()> {
+    fs::write(copy.join("why.txt"), why)?;
+    let before = folder.with_extension("before");
+    remove_folder(&before)?;
+    fs::rename(copy, before)
+}
+
+fn remove_folder(folder: &Path) -> std::io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The one of last time, or one that nobody uses. Each world begins to look at another one, so that
+/// friends who wait for one world don't knock at the next.
+fn free_port(last: u16, world: u64, ip: Ipv4Addr) -> u16 {
+    let near = (0..PORTS).map(|n| FIRST_PORT + ((world - 1 + u64::from(n)) % u64::from(PORTS)) as u16);
+    let first = Some(last).filter(|p| *p > 0);
+    first.into_iter().chain(near).find(|p| is_free(ip, *p)).unwrap_or(0)
+}
+
+fn is_free(ip: Ipv4Addr, port: u16) -> bool {
+    UdpSocket::bind((ip, port)).is_ok()
+}
+
+/// Where others in the same network find this computer. Nothing is sent for it: the system only
+/// says from which address it would.
+fn own_address() -> Ipv4Addr {
+    let ask = || {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+        match socket.local_addr().ok()? {
+            SocketAddr::V4(here) => Some(*here.ip()),
+            SocketAddr::V6(_) => None,
+        }
+    };
+    ask().filter(|ip| !ip.is_unspecified()).unwrap_or(Ipv4Addr::LOCALHOST)
+}
+
+/// Each hasher of the standard library starts with random keys of the system.
+fn random() -> u64 {
+    RandomState::new().hash_one(0)
+}
+
+/// A new token. As the keys of one thread follow each other, all goes through one hash.
+fn secret() -> String {
+    let bytes: Vec<u8> = (0..8).flat_map(|n| RandomState::new().hash_one(n).to_le_bytes()).collect();
+    ff_base::hash32(&bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Only one game at a time works with this folder. The system lets go of it, also after a crash.
+fn hold(folder: &Path) -> Result<fs::File, String> {
+    let path = folder.join("in-use");
+    let open = fs::create_dir_all(folder).and_then(|()| fs::File::create(&path));
+    let file = open.map_err(|e| format!("{}: {e}", path.display()))?;
+    match file.try_lock() {
+        Err(fs::TryLockError::WouldBlock) => Err("The game is running already.".into()),
+        // Some disks can't lock. Then the player has to take care.
+        _ => Ok(file),
+    }
+}
+
+/// The book holds the player's tokens, so only they may read it. A crash never leaves half of it.
+fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let half = folder.join("worlds.tmp");
+    match fs::remove_file(&half) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut how = fs::OpenOptions::new();
+    how.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    let mut file = how.open(&half)?;
+    file.write_all(&serde_json::to_vec_pretty(book)?)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&half, folder.join(BOOK))
+}
+
+fn read_book(folder: &Path) -> Result<Book, String> {
+    let path = folder.join(BOOK);
+    match fs::read(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+        // Written over it, all worlds would be gone.
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", path.display())),
+    }
+}
+
+/// The main menu's side of everything.
+pub struct Lobby {
+    folder: PathBuf,
+    content: Arc<Content>,
+    land: Arc<Map>,
+    screens: Screens,
+    start: Start,
+    /// Where we are going or are.
+    world: Option<u64>,
+    /// The player chose to go back to the last good moment of a damaged one.
+    mending: bool,
+    home: Option<Home>,
+    /// Being saved and stopped.
+    old: Vec<Home>,
+    /// On its way in.
+    client: Option<Client>,
+    /// The game was handed out.
+    inside: bool,
+    /// How the last way in ended, as `link` tells it.
+    ended: Option<Value>,
+    /// Held as long as we live: a second game would write over our book. The last to go.
+    _only: fs::File,
+}
+
+impl Lobby {
+    /// `folder` is the player's own, for the book and their worlds.
+    pub fn new(folder: PathBuf, content: Arc<Content>, land: Arc<Map>) -> Result<Self, String> {
+        let only = hold(&folder)?;
+        let mut start = Start { book: read_book(&folder)?, now: now(), ..Start::default() };
+        // When the book was lost, a new world must not begin in the folder of an old one.
+        let folders = fs::read_dir(folder.join(WORLDS)).into_iter().flatten().flatten();
+        let last = folders.filter_map(|f| f.file_name().to_str()?.parse().ok()).max();
+        start.book.used(last.unwrap_or(0));
+        let screens = crate::real::screens("en")?;
+        Ok(Self {
+            folder,
+            content,
+            land,
+            screens,
+            start,
+            world: None,
+            mending: false,
+            home: None,
+            old: vec![],
+            client: None,
+            inside: false,
+            ended: None,
+            _only: only,
+        })
+    }
+
+    fn keep(&self) -> Result<(), &'static str> {
+        write_book(&self.folder, &self.start.book).map_err(|e| {
+            eprintln!("{}: {e}", self.folder.display());
+            "not_kept"
+        })
+    }
+
+    fn entered(&mut self) -> Option<&mut World> {
+        let id = self.world?;
+        self.start.book.worlds.iter_mut().find(|w| w.id == id)
+    }
+
+    /// The folder of a world of our own.
+    fn place(&self, world: u64) -> PathBuf {
+        self.folder.join(WORLDS).join(world.to_string())
+    }
+
+    fn enter(&mut self, enter: &Enter) {
+        self.leave();
+        self.world = Some(enter.world);
+        let Some(world) = self.entered().cloned() else { return };
+        if world.mine {
+            let (folder, mend) = (self.place(world.id), self.mending);
+            let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
+            self.home = Some(Home::start(folder, self.content.clone(), self.land.clone(), &world, before, mend));
+        } else {
+            let new = Invitation { address: world.address.clone(), code: world.code.clone() };
+            let Invitation { address, code } = world.offered.clone().unwrap_or(new);
+            self.connect(&world, &address, &code);
+        }
+    }
+
+    fn connect(&mut self, world: &World, address: &str, code: &str) {
+        let (content, land) = (self.content.clone(), self.land.clone());
+        let name = if world.who.is_empty() { &self.start.book.name } else { &world.who };
+        let made = Client::connect_with_code(content, land, address, name, ANY_TEAM, &world.token, code);
+        match made {
+            Ok(client) => self.client = Some(client),
+            Err(why) => self.end(ended(&why)),
+        }
+    }
+
+    /// Didn't get in. Which world it was stays known, for the menu to say.
+    fn end(&mut self, link: Value) {
+        self.client = None;
+        self.go_home();
+        self.ended = Some(link);
+    }
+
+    /// Our own world is saved and stops, while the menus go on.
+    fn go_home(&mut self) {
+        if let Some(mut home) = self.home.take() {
+            home.stop.now();
+            home.played = self.inside;
+            self.old.push(home);
+        }
+    }
+
+    /// Out of the world, or not into it after all.
+    /// Close the client that `update` gave first, or it sees a broken line.
+    pub fn leave(&mut self) {
+        self.client = None;
+        self.go_home();
+        self.world = None;
+        self.inside = false;
+        self.ended = None;
+        self.start.now = now();
+    }
+
+    /// Lets time pass, once a picture. Gives the game once the player is in it.
+    pub fn update(&mut self, microseconds: u64) -> Option<Client> {
+        self.look_after_old_ones();
+        let ready = self.home.as_ref().map(|home| home.ready.try_recv());
+        match ready {
+            Some(Ok((address, remark))) => self.at_home(&address, remark),
+            // On the way in it is the reason; later `problem` tells.
+            Some(Err(TryRecvError::Disconnected)) if !self.inside => {
+                if let Some(why) = self.home.as_mut().and_then(Home::ended) {
+                    // Going back is the player's choice. Whoever tried it already is told what is wrong.
+                    let mut link = ended(&why);
+                    link["mend"] = json!(
+                        !self.mending
+                            && worth_rescuing(&why)
+                            && self.world.is_some_and(|id| ff_save::has_world(&self.place(id)))
+                    );
+                    self.end(link);
+                }
+            }
+            _ => {}
+        }
+        let client = self.client.as_mut()?;
+        client.update(microseconds);
+        let (named, book_name) = (client.world().map(|(name, _)| name.to_owned()), self.start.book.name.clone());
+        match client.state().clone() {
+            State::Connecting => None,
+            State::Ended(_) => {
+                let link = link(client);
+                self.end(link);
+                None
+            }
+            State::Playing => {
+                let now = now();
+                if let Some(world) = self.entered() {
+                    world.played = now;
+                    world.accept();
+                    if world.who.is_empty() {
+                        world.who = book_name;
+                    }
+                    if let Some(name) = named.filter(|_| !world.mine) {
+                        world.name = ff_screens::start::tidy(&name);
+                    }
+                }
+                // It is played all the same.
+                let _ = self.keep();
+                self.inside = true;
+                self.client.take()
+            }
+        }
+    }
+
+    fn look_after_old_ones(&mut self) {
+        while let Some(n) = self.old.iter().position(Home::is_over) {
+            let mut home = self.old.remove(n);
+            let Err(why) = home.end() else { continue };
+            eprintln!("world {} didn't stop in good order: {why}", home.world);
+            if home.played && self.world.is_none() {
+                self.ended = Some(json!({"state": "ended", "before": true, "text": why}));
+            }
+        }
+    }
+
+    /// Our own world listens at `ip:port#fingerprint`.
+    fn at_home(&mut self, address: &str, remark: Option<&'static str>) {
+        let Some((place, print)) = address.split_once('#') else { return };
+        let port = place.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).unwrap_or(0);
+        let Some(world) = self.entered() else { return };
+        world.port = port;
+        let world = world.clone();
+        self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
+        if let Some(client) = &mut self.client {
+            client.found_at(if world.friends { format!("{}:{port}#{print}", own_address()) } else { String::new() });
+            if let Some(word) = remark {
+                client.remark(word);
+            }
+        }
+    }
+
+    /// During the game: why our own world stopped, if it did. Says so once.
+    pub fn problem(&mut self) -> Option<String> {
+        self.home.as_mut().filter(|_| self.inside)?.ended().inspect(|_| self.home = None)
+    }
+
+    fn link(&self) -> Value {
+        let mut link = match (&self.client, &self.ended) {
+            (Some(client), _) => link(client),
+            (None, Some(ended)) => ended.clone(),
+            _ if self.home.is_some() => json!({"state": "connecting"}),
+            _ => return json!(self.start.link),
+        };
+        let world = self.start.book.worlds.iter().find(|w| Some(w.id) == self.world);
+        link["world"] = json!(self.world);
+        link["name"] = json!(world.map_or("", |w| w.name.as_str()));
+        link
+    }
+}
+
+impl Door for Lobby {
+    fn ask(&self, question: &Value) -> Value {
+        if question["ask"] == "link" {
+            return self.link();
+        }
+        self.start.ask(question).unwrap_or_else(|| self.screens.ask(question))
+    }
+
+    fn send(&mut self, wish: &Value) -> Value {
+        if wish["do"] == "stop_joining" {
+            self.leave();
+            return json!({"ok": true});
+        }
+        let done = self.start.send(wish, &mut secret).unwrap_or(Err("not_possible_here"));
+        let done = done.and_then(|enter| {
+            // A world that isn't in the book would be lost, and so would who we are in it.
+            self.keep()?;
+            if let Some(enter) = enter {
+                self.mending = wish["mend"] == true;
+                self.enter(&enter);
+            }
+            Ok(())
+        });
+        done.map_or_else(|why| json!({"refused": why}), |()| json!({"ok": true}))
+    }
+}

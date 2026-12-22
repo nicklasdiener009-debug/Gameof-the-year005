@@ -103,7 +103,7 @@ Files that more than one area needs, and their single owner:
 
 `base` ◄ `content`, `api` ◄ each system crate ◄ `world` ◄ `save`, `protocol` ◄ `server`, `client-core` ◄ `client-lib` ◄ engine.
 
-`client-core` also uses `hands`, and `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
+`client-core` also uses `hands`, and `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. `client-lib` runs that same `server` on a thread of its own when a player starts a world on their own computer; the player then joins it over the network like everybody else. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
 
 ## Names
 

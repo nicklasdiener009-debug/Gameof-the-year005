@@ -10,7 +10,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnFrame, const FfFrame&);
 /// The running game: opens it, lets its time pass once a frame, and tells everyone who draws.
 ///
 /// Options on the command line, all may be left out; without a server it is a land of its own:
-///     -FFServer=host:port#fingerprint -FFName=Ada -FFTeam=0 -FFToken=...
+///     -FFServer=host:port#fingerprint -FFName=Ada -FFTeam=0 -FFToken=... -FFCode=...
 ///     -FFMap=file     a map pack, the same as the server's; without it a small made-up land
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
 ///     -FFWeather=hour=18.5,rain=0.6   without a server: holds the sky still for a film, see ff_weather in ff_game.h

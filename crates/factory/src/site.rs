@@ -60,6 +60,8 @@ pub struct Site {
     /// The main of each opening that has a pipe. See `pipes.rs`.
     pub mains_at: BTreeMap<PortRef, u32>,
     pub floor: Floor,
+    /// Runs that ended in the last tick. News, not part of the state.
+    pub finished: BTreeMap<(MachineId, RecipeId), u32>,
     /// Teams with somebody in the game.
     pub online: BTreeSet<TeamId>,
 }
@@ -295,11 +297,15 @@ pub fn flows_or_lies(content: &Content, item: ItemId) -> bool {
 
 impl Site {
     pub fn tick(&mut self, content: &Content) {
+        self.finished.clear();
         self.settle(content);
         let list = self.floor.clock.begin();
         for &n in &list {
             if self.floor.clock.due(n) {
                 let next = self.nodes[n].act(content, &mut self.floor);
+                if let (Some(recipe), Kind::Machine(machine)) = (self.floor.finished.take(), self.nodes[n].kind) {
+                    *self.finished.entry((machine, recipe)).or_default() += 1;
+                }
                 self.floor.clock.call(n, next);
             }
         }

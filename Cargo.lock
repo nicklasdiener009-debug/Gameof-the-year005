@@ -403,14 +403,19 @@ dependencies = [
 name = "ff-client-lib"
 version = "0.1.0"
 dependencies = [
+ "egui",
  "ff-api",
  "ff-base",
  "ff-client-core",
  "ff-content",
  "ff-drawing",
  "ff-menus",
+ "ff-protocol",
+ "ff-save",
  "ff-screens",
+ "ff-server",
  "ff-sound",
+ "ff-terrain",
  "ff-weather",
  "serde_json",
 ]

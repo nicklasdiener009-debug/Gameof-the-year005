@@ -16,8 +16,11 @@ const STATES_WITHIN: f64 = 220.0;
 const STATES_EVERY: u64 = 10;
 /// Turns of the drive shaft per second.
 pub const SHAFT: f32 = 0.5;
-/// 0xrrggbb, for every liquid until the content has colours.
-const WATER: u32 = 0x3f_6f8f;
+/// Litres per second that are drawn at full speed, and that speed in metres per second.
+const FULL_FLOW: (f32, f32) = (50.0, 2.0);
+/// Ticks for which an empty pipe is still drawn full, because machines that take a little now and
+/// then leave it empty in between.
+const DRAINS: u64 = 100;
 /// Between two goods on a full belt, as in `crates/world`.
 const GOODS_APART: f32 = 0.6;
 /// Metres within which a player loads a horse or a hand cart.
@@ -33,6 +36,9 @@ pub struct Drawing {
     known: BTreeMap<EntityId, Known>,
     /// The blocks in each square of land, for the legs of belts.
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    /// Doors and gates.
+    doors: BTreeSet<EntityId>,
+    pipes: BTreeMap<u32, Flowing>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
     /// `None` after a shaft was built or taken away.
@@ -52,6 +58,17 @@ struct Drives {
     shafts: Vec<Vec<(EntityId, bool)>>,
 }
 
+/// What a pipe shows.
+#[derive(Default)]
+struct Flowing {
+    /// Metres per second.
+    speed: f32,
+    /// 0xrrggbb, 0 while it is empty.
+    color: u32,
+    /// The last tick with something in it.
+    seen: u64,
+}
+
 struct Known {
     shape: Shape,
     /// Whether there is a model for it.
@@ -68,6 +85,8 @@ impl Drawing {
             told: 0,
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
+            doors: BTreeSet::new(),
+            pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
             drives: None,
             tick: None,
@@ -92,6 +111,9 @@ impl Drawing {
         if self.tick.is_none_or(|t| tick > t) {
             self.now = self.now.max(tick as f64 * TICK);
             self.scene.tick(self.now);
+            for &door in &self.doors {
+                self.scene.door(door.0, client.building().shut(door) == Some(true), false);
+            }
             self.look(client, tick, first);
             self.tick = Some(tick);
         }
@@ -208,6 +230,8 @@ impl Drawing {
         if self.drives.as_ref().is_some_and(on) {
             self.drives = None;
         }
+        self.doors.remove(&entity);
+        self.pipes.remove(&entity.0);
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -245,7 +269,13 @@ impl Drawing {
                 Shape::Block { kind, pos, turn } => {
                     let (at, turn) = (metres(pos), f32::from(*turn) * std::f32::consts::FRAC_PI_2);
                     match kind {
-                        BuildKind::Structure { .. } => self.scene.build_structure(entity.0, model, at, turn),
+                        BuildKind::Structure { .. } => {
+                            self.scene.build_structure(entity.0, model, at, turn);
+                            if let Some(shut) = client.building().shut(entity) {
+                                self.scene.door(entity.0, shut, true);
+                                self.doors.insert(entity);
+                            }
+                        }
                         BuildKind::Junction { id } if !is_gearbox(content, *id) => {
                             self.scene.build_junction(entity.0, model, at, turn)
                         }
@@ -259,6 +289,7 @@ impl Drawing {
                         self.scene.build_shaft(entity.0, model, &points);
                     } else if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe) {
                         self.scene.build_pipe(entity.0, model, &points);
+                        self.pipes.insert(entity.0, Flowing::default());
                     } else {
                         let speed = belt_speed(content, *kind);
                         if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Lift) {
@@ -311,6 +342,25 @@ impl Drawing {
         });
     }
 
+    /// What runs through the pipes nearby.
+    fn flow(&mut self, content: &Content, near: &Near) {
+        for p in &near.pipes {
+            let Some(pipe) = self.pipes.get_mut(&p.entity) else { continue };
+            if let Some(color) = color(content, p.liquid) {
+                (pipe.color, pipe.seen) = (color, near.tick);
+            }
+            // Liquid is shared out once a second and unevenly, and it is heavy: it gains speed slowly.
+            let goal = (p.litres as f32 / FULL_FLOW.0).min(1.0) * FULL_FLOW.1;
+            pipe.speed += (goal - pipe.speed) * 0.3;
+            if near.tick.saturating_sub(pipe.seen) > DRAINS {
+                (pipe.color, pipe.speed) = (0, 0.0);
+            }
+            // In steps, because each change is sent to the engine. Even a little is seen to run.
+            let speed = if pipe.speed < 0.01 { 0.0 } else { (pipe.speed * 5.0).ceil() / 5.0 };
+            self.scene.pipe_state(p.entity, pipe.color, speed);
+        }
+    }
+
     /// What machines do and what lies on belts, at a new tick.
     fn look(&mut self, client: &Client, tick: u64, first: bool) {
         let middle = client.me().feet;
@@ -318,6 +368,7 @@ impl Drawing {
             let near = client.near(middle, STATES_WITHIN * 1000.0);
             self.states(client.content(), &near);
             self.shafts(client.content(), &near);
+            self.flow(client.content(), &near);
         }
         let near = client.near(middle, GOODS_WITHIN * 1000.0);
         self.states(client.content(), &near);
@@ -341,12 +392,17 @@ impl Drawing {
             self.scene.machine_state(m.entity, state(kind, m));
             if kind == Some(MachineKind::Storage) {
                 let stores = &near.stores[m.first_store as usize..][..m.store_count as usize];
-                let item = |s: &NearStore| {
-                    content.item(ItemId(u16::try_from(s.item).ok()?)).filter(|i| i.form == Form::Liquid)
+                let liquid = stores.iter().filter(|s| s.most > 0).find_map(|s| Some((s, color(content, s.item)?)));
+                let (full, color) = liquid.map_or((0.0, 0), |(s, color)| (s.amount as f32 / s.most as f32, color));
+                self.scene.tank_level(m.entity, full, color);
+                // Chests have slots for anything.
+                let slots = self.machine(m.entity).and_then(|id| content.machine(id)).map_or(1, |m| m.slots);
+                let stack = |s: &NearStore| {
+                    let item = u16::try_from(s.item).ok().and_then(|i| content.item(ItemId(i)));
+                    item.map_or(1, |i| i.stack) * u32::from(slots)
                 };
-                let liquid = stores.iter().find(|s| s.most > 0 && item(s).is_some());
-                let full = liquid.map_or(0.0, |s| s.amount as f32 / s.most as f32);
-                self.scene.tank_level(m.entity, full, liquid.map_or(0, |_| WATER));
+                let full = |s: &NearStore| s.amount as f32 / if s.most > 0 { s.most } else { stack(s) }.max(1) as f32;
+                self.scene.stock(m.entity, stores.iter().map(full).sum());
             }
         }
         // A site that is sent again stands still for the client only.
@@ -486,6 +542,11 @@ pub fn square(x: i32, z: i32) -> (i32, i32) {
 fn metres(p: &Pos) -> Vec3 {
     let m = |mm: i32| (f64::from(mm) / 1000.0) as f32;
     Vec3::new(m(p.x), m(p.y), m(p.z))
+}
+
+/// 0xrrggbb. `None` for what is no liquid, or for nothing.
+fn color(content: &Content, item: i32) -> Option<u32> {
+    content.item(ItemId(u16::try_from(item).ok()?)).filter(|i| i.form == Form::Liquid).map(|i| i.color)
 }
 
 fn is_gearbox(content: &Content, kind: TransportId) -> bool {

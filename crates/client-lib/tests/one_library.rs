@@ -26,7 +26,8 @@ fn an_engine_opens_a_game_and_draws_a_menu_from_it() {
         compiler.arg("-I").arg(here.join(headers));
     }
     done(compiler.arg("-o").arg(&program).arg(here.join("tests/cpp/engine.cpp")).arg("-ldl"));
-    done(Command::new(program).arg(library()));
+    let player = Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine-player");
+    done(Command::new(program).arg(library()).arg(player));
 }
 
 /// Everything the headers declare can be found from outside, and nothing else.

@@ -11,6 +11,8 @@
 //! gauge_1 2 0.5 -2.9 high 3
 //! smoke_1 0 6.75 0.75 size 1.4
 //! sparks_1 1.2 0.9 0 per 12 at 0.5
+//! model alarm_bell
+//! states ready ringing cut
 //! ```
 //!
 //! `size` of fire, smoke, steam, sparks and dust: 1 is as it was made. `per`: strokes of a hammer in one cycle, a whole
@@ -51,6 +53,8 @@ pub struct Model {
     pub effects: Vec<Effect>,
     /// Where a tank shows how full it is: the foot of the glass, and its height.
     pub gauge: Option<(Vec3, f32)>,
+    /// What it can be, the usual first, when parts of it are only seen in some of that.
+    pub states: Vec<String>,
 }
 
 /// `in_2_3` is the third mark of the second way in. A port has no third part.
@@ -107,6 +111,10 @@ pub fn read(text: &str) -> Result<Vec<Model>, String> {
             continue;
         }
         let model = models.last_mut().ok_or_else(wrong)?;
+        if name == "states" {
+            model.states = words.map(String::from).collect();
+            continue;
+        }
         let mut number = || {
             let n = words.next().and_then(|w| w.parse::<f32>().ok()).filter(|n| n.is_finite());
             n.ok_or_else(wrong)
