@@ -35,6 +35,9 @@ fn measure(profile: Profile, seed: u64) -> (Vec<Duration>, f64, f64) {
     let (mut server, identity) = serve(Limits::server());
     let relay = Relay::start(server.address(), profile, seed);
     let (mut client, id) = join(&mut server, relay.address, &identity, Limits::client());
+    // Whoever says nothing has to go.
+    client.send(Reliable, vec![1]).unwrap();
+    until(30, || server.poll().pop());
     let (mut sent, mut took, mut lossy_sent, mut lossy) = (Vec::new(), Vec::new(), 0, vec![false; MESSAGES]);
     let start = Instant::now();
     until(120, || {

@@ -10,9 +10,9 @@
 //! The client knows the server by the [`Fingerprint`] that is given beside the address,
 //! so nobody in between can read or change anything.
 
-#[cfg(feature = "relay")]
+#[cfg(any(test, feature = "relay"))]
 extern crate self as ff_net;
-#[cfg(feature = "relay")]
+#[cfg(any(test, feature = "relay"))]
 #[path = "../tests/common/mod.rs"]
 pub mod relay;
 
@@ -30,11 +30,22 @@ pub use listener::{ConnectionId, Listener};
 
 /// What happened on a connection. First `Connected`, then messages, and once, at the
 /// end, `Disconnected`. A client that never got through has only the last.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Event {
     Connected,
     Message { channel: Channel, bytes: Vec<u8> },
     Disconnected { reason: Reason },
+}
+
+/// Messages carry the proof of who a player is, so what is in them never gets into a log.
+impl std::fmt::Debug for Event {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Event::Connected => f.write_str("Connected"),
+            Event::Message { channel, bytes } => write!(f, "Message({channel:?}, {} bytes)", bytes.len()),
+            Event::Disconnected { reason } => write!(f, "Disconnected({reason:?})"),
+        }
+    }
 }
 
 /// Why a connection ended.
@@ -48,11 +59,12 @@ pub enum Reason {
     TheirFault(Fault),
     /// The other side says that we broke a rule.
     OurFault(Fault),
-    /// Nothing was heard for `Limits::silence`, or nobody answered at all.
+    /// Nothing was heard for `Limits::silence`, or nobody answered at all, or a client sent
+    /// no complete message within `Limits::first_message`.
     Silent,
     /// The server's fingerprint is not the expected one.
     WrongServer,
-    /// The server has no room, or none for more connections from this address.
+    /// The server has no room for newcomers, or none for more connections from this address.
     Refused,
     /// The connection broke in another way.
     Lost,
@@ -60,7 +72,7 @@ pub enum Reason {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fault {
-    /// Too much was waiting to be sent to it.
+    /// Too much was waiting to be sent to it, or for too long.
     NotReading,
     /// It sent more than `Limits` allow.
     TooFast,

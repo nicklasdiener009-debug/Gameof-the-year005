@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use ff_base::Rng;
-use ff_net::{Channel::*, Connection, Event, Fault, Identity, Limits, Reason, SendError, LARGEST_LOSSY};
+use ff_net::{Channel::*, Connection, ConnectionId, Event, Fault, Identity, Limits, Reason, SendError, LARGEST_LOSSY};
 use std::collections::BTreeMap;
 use std::net::UdpSocket;
 use std::sync::atomic::Ordering::Relaxed;
@@ -387,21 +387,29 @@ fn closing_the_server_tells_everybody() {
     assert_eq!(client_end(&mut two, 1), Reason::ByThem);
 }
 
+/// A client that takes no for an answer.
+fn impatient() -> Limits {
+    Limits { try_again: Duration::ZERO, ..Limits::client() }
+}
+
 #[test]
 fn places_are_limited() {
     let (mut server, identity) = serve(Limits { per_address: 2, ..Limits::server() });
     let address = server.address();
-    let open = || Connection::open(address, identity.fingerprint(), Limits::client()).unwrap();
+    let open = |limits| Connection::open(address, identity.fingerprint(), limits).unwrap();
     let (one, _) = join(&mut server, address, &identity, Limits::client());
     let (_two, _) = join(&mut server, address, &identity, Limits::client());
-    assert_eq!(client_end(&mut open(), 5), Reason::Refused);
+    assert_eq!(client_end(&mut open(impatient()), 5), Reason::Refused);
+    // A patient one gets in as soon as there is room.
+    let mut patient = open(Limits::client());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(patient.poll(), []);
     one.close();
-    until(5, || (!server.poll().is_empty()).then_some(()));
-    join(&mut server, address, &identity, Limits::client());
+    until(5, || patient.poll().contains(&Event::Connected).then_some(()));
 
-    let (mut full, identity) = serve(Limits { connections: 1, ..Limits::server() });
+    let (mut full, identity) = serve(Limits { newcomers: 1, ..Limits::server() });
     let address = full.address();
-    let open = || Connection::open(address, identity.fingerprint(), Limits::client()).unwrap();
+    let open = || Connection::open(address, identity.fingerprint(), impatient()).unwrap();
     let (one, _) = join(&mut full, address, &identity, Limits::client());
     assert_eq!(client_end(&mut open(), 5), Reason::Refused);
     one.close();
@@ -409,14 +417,189 @@ fn places_are_limited() {
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(client_end(&mut open(), 5), Reason::Refused);
     assert_eq!(full.poll().len(), 1);
+    // Whoever is admitted no longer needs a place of the newcomers.
+    let (_two, id) = join(&mut full, address, &identity, Limits::client());
+    assert!(full.admit(id, None));
     join(&mut full, address, &identity, Limits::client());
+}
+
+#[test]
+fn only_as_many_as_there_is_room_for_are_admitted() {
+    let (mut server, identity) = serve(Limits { connections: 1, ..Limits::server() });
+    let address = server.address();
+    let (one, first) = join(&mut server, address, &identity, Limits::client());
+    let (_two, second) = join(&mut server, address, &identity, Limits::client());
+    assert!(server.admit(first, None) && server.admit(first, None));
+    assert!(!server.admit(second, None));
+    // The same player from another place takes over, and the older one no longer counts.
+    assert!(!server.admit(second, Some(ConnectionId(99))));
+    assert!(server.admit(second, Some(first)));
+    let (_three, third) = join(&mut server, address, &identity, Limits::client());
+    assert!(!server.admit(third, Some(first)));
+    one.close();
+    until(5, || server.poll().pop());
+    assert!(!server.admit(third, None) && !server.admit(first, None));
+    server.disconnect(second);
+    until(5, || server.poll().pop());
+    assert!(!server.admit(second, None) && server.admit(third, None));
+}
+
+/// Clients that finish the handshake and stay silent, or never finish a message, take all
+/// places for newcomers. Somebody real still gets in within seconds.
+#[test]
+fn silent_clients_have_to_go() {
+    let limits = Limits { newcomers: 8, per_address: 100, ..Limits::server() };
+    let (mut server, identity) = serve(limits);
+    let address = server.address();
+    let mut silent: Vec<_> = (0..7).map(|_| join(&mut server, address, &identity, impatient())).collect();
+    // The eighth sends messages, but none that has to arrive.
+    silent.push(join(&mut server, address, &identity, impatient()));
+    let start = Instant::now();
+    let mut late = Connection::open(address, identity.fingerprint(), impatient()).unwrap();
+    assert_eq!(client_end(&mut late, 2), Reason::Refused);
+
+    let mut real = Connection::open(address, identity.fingerprint(), Limits::client()).unwrap();
+    real.send(Reliable, vec![7]).unwrap();
+    let hello = Event::Message { channel: Reliable, bytes: vec![7] };
+    let (mut ends, mut came) = (0, None);
+    until(15, || {
+        silent[7].0.send(Lossy, vec![1]).ok();
+        std::thread::sleep(Duration::from_millis(20));
+        for (id, event) in server.poll() {
+            match event {
+                Event::Disconnected { reason } => {
+                    assert_eq!(reason, Reason::Silent);
+                    assert!(silent.iter().any(|(_, s)| *s == id));
+                    ends += 1;
+                }
+                event if event == hello => came = Some((id, start.elapsed())),
+                _ => {}
+            }
+        }
+        came.filter(|_| ends == 8)
+    });
+    let (id, after) = came.unwrap();
+    println!("in after {after:?}");
+    assert!(after < Duration::from_secs(10) && server.admit(id, None));
+    // Whoever has spoken may be silent for longer.
+    std::thread::sleep(Duration::from_millis(5500));
+    assert_eq!((server.poll(), end_of(&real.poll())), (vec![], None));
+}
+
+/// All players of a full server come back in the same moment. Those for whom the door is
+/// too narrow try again by themselves.
+#[test]
+fn sixty_at_once() {
+    rush(Limits::server().newcomers);
+    rush(6);
+}
+
+fn rush(newcomers: usize) {
+    let (mut server, identity) = serve(Limits { newcomers, per_address: 1000, ..Limits::server() });
+    let start = Instant::now();
+    let mut clients: Vec<_> = (0..60)
+        .map(|_| {
+            let mut c = Connection::open(server.address(), identity.fingerprint(), Limits::client()).unwrap();
+            c.send(Reliable, vec![1]).unwrap();
+            c
+        })
+        .collect();
+    let mut playing = 0;
+    let mut step = || {
+        // A server looks 60 times a second.
+        std::thread::sleep(Duration::from_millis(16));
+        for (id, event) in server.poll() {
+            match event {
+                Event::Message { .. } => {
+                    assert!(server.admit(id, None));
+                    playing += 1;
+                }
+                other => assert_eq!(other, Event::Connected),
+            }
+        }
+        for c in &mut clients {
+            assert_eq!(end_of(&c.poll()), None);
+        }
+        playing
+    };
+    until(10, || (step() == 60).then_some(()));
+    println!("60 clients through {newcomers} places: in after {:?}", start.elapsed());
+}
+
+/// Signs of life, but nothing is taken: the end comes although the queue isn't full.
+#[test]
+fn a_queue_that_does_not_move_ends_the_connection() {
+    let stuck = Duration::from_secs(1);
+    let (mut server, identity) = serve(Limits { stuck, ..Limits::server() });
+    let address = server.address();
+    let lazy_limits = Limits { queue_in: 64 << 10, ..Limits::client() };
+    let (mut lazy, id) = join(&mut server, address, &identity, lazy_limits);
+    lazy.send(Reliable, vec![1]).unwrap();
+    for _ in 0..100 {
+        server.send(id, Reliable, vec![0; 60_000]).unwrap();
+    }
+    assert!(server.waiting(id) > 4_000_000);
+    // While it takes a little now and then, all is well.
+    let (start, mut taken) = (Instant::now(), 0);
+    while start.elapsed() < 3 * stuck {
+        taken += lazy.poll().len();
+        std::thread::sleep(stuck / 4);
+        assert!(end_of(&server.poll().into_iter().map(|(_, e)| e).collect::<Vec<_>>()).is_none());
+    }
+    assert!((1..100).contains(&taken), "{taken} taken");
+    let start = Instant::now();
+    let end = (id, Event::Disconnected { reason: Reason::TheirFault(Fault::NotReading) });
+    until(5, || server.poll().contains(&end).then_some(()));
+    assert!(start.elapsed() < 3 * stuck);
+    assert_eq!(client_end(&mut lazy, 5), Reason::OurFault(Fault::NotReading));
+}
+
+/// The largest state of a site is larger than the queue. It goes out bit by bit, only as
+/// fast as the line takes it.
+#[test]
+fn the_largest_snapshot_arrives() {
+    use ff_protocol::{ServerMessage, SnapshotParts, LARGEST_SNAPSHOT};
+    let (mut server, identity) = serve(Limits::server());
+    let relay = Relay::start(server.address(), HOME, 8);
+    let (mut client, id) = join(&mut server, relay.address, &identity, Limits::client());
+    client.send(Reliable, vec![1]).unwrap();
+    let mut rng = Rng::new(8, "state");
+    let state: Vec<u8> = (0..LARGEST_SNAPSHOT / 8).flat_map(|_| rng.next_u64().to_le_bytes()).collect();
+    let parts = ServerMessage::site_snapshot(Default::default(), 5, &state).unwrap();
+    let mut parts = parts.iter().map(|p| p.encode().unwrap().1).peekable();
+    assert!(LARGEST_SNAPSHOT > Limits::server().queue_out);
+    let (mut got, start) = (SnapshotParts::default(), Instant::now());
+    let whole = until(40, || {
+        while server.waiting(id) < 512 << 10 && parts.peek().is_some() {
+            server.send(id, Reliable, parts.next().unwrap()).unwrap();
+        }
+        assert_eq!(end_of(&server.poll().into_iter().map(|(_, e)| e).collect::<Vec<_>>()), None);
+        client.poll().into_iter().find_map(|event| {
+            let Event::Message { channel, bytes } = event else { panic!("{event:?}") };
+            let Ok(ServerMessage::SiteSnapshot { tick, part, parts, bytes, .. }) =
+                ServerMessage::decode(channel, &bytes)
+            else {
+                panic!("not a part")
+            };
+            got.add(tick, part, parts, bytes).unwrap()
+        })
+    });
+    assert!(whole == state);
+    println!("16 MB took {:?}", start.elapsed());
+}
+
+#[test]
+fn nothing_of_a_message_gets_into_a_log() {
+    let event = Event::Message { channel: Reliable, bytes: b"secret".to_vec() };
+    assert_eq!(format!("{event:?}"), "Message(Reliable, 6 bytes)");
+    assert_eq!(format!("{:?}", Event::Disconnected { reason: Reason::ByUs }), "Disconnected(ByUs)");
 }
 
 /// Clients that begin and never finish take only the places for handshakes, and those
 /// come back.
 #[test]
 fn unfinished_handshakes_are_limited() {
-    let limits = Limits { handshakes: 4, per_address: 100, silence: Duration::from_secs(1), ..Limits::server() };
+    let limits = Limits { newcomers: 4, per_address: 100, first_message: Duration::from_secs(2), ..Limits::server() };
     let (mut server, identity) = serve(limits);
     let relay = Relay::start(server.address(), PERFECT, 7);
     // The answers never arrive, so the server can't check that these addresses are real.

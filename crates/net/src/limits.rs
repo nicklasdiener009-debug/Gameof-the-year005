@@ -24,13 +24,26 @@ pub struct Limits {
     pub silence: Duration,
     /// How long an ending connection may take to deliver what is still waiting.
     pub goodbye: Duration,
+    /// Somebody may show signs of life and take nothing. When the first message waiting to
+    /// be sent doesn't move at all for so long, the connection ends.
+    pub stuck: Duration,
+    /// How the speed of the line is found: by measuring it (BBR), or by sending more until
+    /// packets get lost (Cubic). Each side chooses for what it sends.
+    pub bbr: bool,
 
-    /// Server only: connections at the same time.
+    /// Server only: connections that `Listener::admit` has let in, at the same time.
     pub connections: usize,
-    /// Server only: connections from one address (IPv6: one /64 network).
+    /// Server only: all others, from the first packet on. They have a pool of their own, so
+    /// strangers can't take the places of players. The server must admit or end them soon.
+    pub newcomers: usize,
+    /// Server only: connections from one address (IPv6: one /56 network, a home).
     pub per_address: usize,
-    /// Server only: handshakes that are not finished.
-    pub handshakes: usize,
+    /// Server only: how long the handshake may take, and then the first reliable message
+    /// until it is complete.
+    pub first_message: Duration,
+    /// Client only: a server that refuses may only have a rush. For so long the client tries
+    /// again by itself, after delays that grow and are partly chance, before it gives up.
+    pub try_again: Duration,
 }
 
 const NO_LIMIT: u32 = u32::MAX;
@@ -48,9 +61,13 @@ impl Limits {
             burst_seconds: 10,
             silence: Duration::from_secs(10),
             goodbye: Duration::from_secs(3),
+            stuck: Duration::from_secs(10),
+            bbr: true,
             connections: 64,
+            newcomers: 48,
             per_address: 8,
-            handshakes: 32,
+            first_message: Duration::from_secs(5),
+            try_again: Duration::from_secs(20),
         }
     }
 
@@ -83,7 +100,9 @@ impl Limits {
         // The usual way of finding the speed of the line (Cubic) takes every lost packet as
         // a sign that it is full, and gets slower and slower on a bad line: 1 MB took 9 to
         // 22 s on "mobile". This one measures the speed instead: 2 to 3 s. See `tests/lines.rs`.
-        t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+        if self.bbr {
+            t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+        }
         Arc::new(t)
     }
 }
