@@ -433,7 +433,8 @@ fn check(seed: u64, commands: usize) -> [u64; 4] {
 
 #[test]
 fn whatever_players_do() {
-    let worked = check(1, 30_000);
+    // In this one they also light an engine.
+    let worked = check(3, 30_000);
     assert!(worked.iter().all(|n| *n > 0), "the players didn't get a factory to work");
 }
 
