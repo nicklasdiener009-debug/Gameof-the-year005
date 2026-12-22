@@ -249,30 +249,31 @@ def room_of(piece_name):
 
 def spots(out, big_map=None):
     """A spot for every container and set piece: spread round its place, none touching another. `turn` faces it to the
-    middle of the place (0: its front looks south). Ground, water and walls are not known here: whoever lays out a
-    place moves a spot that falls on one."""
+    middle of the place (0: its front looks south). No spot falls where spotcheck.py knows of water, a road, the gorge,
+    the map's edge or an abbey wall."""
+    from spotcheck import wrong
     plans = HERE.parents[1] / "docs/plan/world-art/expeditions"
     road = json.loads((plans / "kings-road.json").read_text("utf-8"))
     mine = json.loads((plans / "salt-mine.json").read_text("utf-8"))
-    where = {"kings_road": {p["name"]: (p["x"], p["z"], 24.0, None) for p in road["places"]},
-             "salt_mine": {r["name"]: (r["x"], r["z"], 9.0, r["level"]) for r in mine["rooms"].values()}}
+    where = {"kings_road": {p["name"]: (p["x"], p["z"], 24.0, 60.0, None) for p in road["places"]},
+             "salt_mine": {r["name"]: (r["x"], r["z"], 9.0, 14.0, r["level"]) for r in mine["rooms"].values()}}
     if big_map:
-        where["extraction"] = {p["name"]: (p["x"], p["y"], min(p["r"] * .7, 90.0), None) for p in big_map["places"]}
+        where["extraction"] = {p["name"]: (p["x"], p["y"], min(p["r"] * .7, 90.0), p["r"] * 1.3, None) for p in big_map["places"]}
     rows = []
     for name, places_ in where.items():
         taken = []
-        for place, (cx, cy, reach, level) in places_.items():
+        for place, (cx, cy, reach, most, level) in places_.items():
             mine_ = out[name][place]
             wanted = [(s, None) for s in mine_["sets"]] + [(c, TIERS.index(c) + 1) for c, n in mine_["containers"].items() for _ in range(n)]
             wanted.sort(key=lambda w: -room_of(w[0]))
             for k, (what, tier) in enumerate(wanted):
-                for go in range(400):
+                for go in range(1500):
                     # The richest lie near the middle, the poorest near the rim.
                     a = (k + go * .37) * 2.399963 + len(place)
                     part = .12 + .88 * (1 - (tier or 3) / 6)
-                    q = reach * min(1.0, part * (.6 + .4 * ((k * 7 + go) % 10) / 10) + go / 400)
+                    q = min(most, reach * part * (.6 + .4 * ((k * 7 + go) % 10) / 10) + most * go / 1200)
                     x, y = round(cx + q * math.cos(a), 1), round(cy + q * math.sin(a), 1)
-                    if all(math.dist((x, y), (u, v)) > room_of(what) + r + .8 for u, v, r, l in taken if l == level):
+                    if not wrong(name, place, x, y, room_of(what)) and all(math.dist((x, y), (u, v)) > room_of(what) + r + .8 for u, v, r, l in taken if l == level):
                         break
                 else:
                     raise SystemExit(f"{name}: no room for {what} at {place}")
