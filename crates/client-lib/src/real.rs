@@ -244,6 +244,8 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        // All of the own machines that are in sight.
+        "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
         "stage" | "lesson" => {
             let stores = client.building().all().filter(|(_, b)| {
@@ -297,7 +299,7 @@ fn deeds(client: &Client) -> Deeds {
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
 fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let content = client.content();
-    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+    let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = client.building().get(entity)?.shape else {
         return None;
     };
     let (kind, view) = (content.machine(id)?, client.machine(entity)?);
@@ -329,7 +331,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
-        None if kind.kind == MachineKind::Generator && view.state != MachineState::WaitsForInput => ("working", None),
+        None if kind.kind == MachineKind::Generator
+            && !matches!(view.state, MachineState::WaitsForInput | MachineState::NoFuel) =>
+        {
+            ("working", None)
+        }
         None if kind.kind == MachineKind::Generator => ("waiting", lacks(kind, inside)),
         None => ("waiting", missing()),
     };
@@ -354,13 +360,21 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             parts: view.parts.into_iter().flatten().map(name).collect(),
         },
         key_part_gone: view.part_missing,
+        richness_pct: richness(client, kind, pos),
         on: view.on,
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
         holds,
-        ..Standing::default()
     })
+}
+
+/// How rich the vein under a machine is that digs; 100 for every other.
+fn richness(client: &Client, machine: &Machine, pos: ff_base::Pos) -> f64 {
+    let fits = client.land().deposits().filter(|(_, d)| machine.extracts.contains(&d.resource));
+    let flat = ff_base::Pos { y: 0, ..pos };
+    let near = fits.min_by_key(|(id, d)| (ff_base::Pos { y: 0, ..d.pos }.distance2(flat), *id));
+    near.map_or(100.0, |(_, d)| d.purity_pct.into())
 }
 
 /// What an engine that stands waits for: a fuel, or else what it uses besides.
