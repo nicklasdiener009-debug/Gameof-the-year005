@@ -168,7 +168,7 @@ transport.shaft_2.description | A steel shaft for a whole workshop's worth of fo
 transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
 transport.gearbox_2.description | Corners and branches for steel shafts.
 transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.
-transport.riding_horse.description | Twice as fast as walking, and it knows the way home. Room for a little luggage.
+transport.riding_horse.description | Far faster than running, and it knows the way home. Room for a little luggage.
 transport.cart.description | A horse, a cart and a route. It goes back and forth without being asked.
 # ---- lessons, step by step
 unlock.first_camp.lesson | Welcome. Pick up ore and wood near the camp and make your first parts by hand. Open a recipe to see what it needs.
@@ -209,7 +209,7 @@ unlock.weaving.task_2 | Add machines to the slowest step until the shed never wa
 unlock.water_wheels.lesson | A river gives more force than a horse and eats nothing. But it's where it is, so either build beside it or bring the force to you with shafts.
 unlock.water_wheels.task_1 | Build a Water Wheel in a river.
 unlock.water_wheels.task_2 | Carry its force to your machines, and use a coupling at the corners.
-unlock.into_the_saddle.lesson | Your works have grown wide. A horse is twice as fast as your own feet, and its saddlebags hold what you need for a new line.
+unlock.into_the_saddle.lesson | Your works have grown wide. A horse is far faster than your own feet, and its saddlebags hold what you need for a new line.
 unlock.into_the_saddle.task_1 | Bale fodder and weave cloth for a saddle.
 unlock.into_the_saddle.task_2 | Saddle a horse and ride to a place you haven't seen.
 unlock.strong_frames.lesson | For the first time, your wood line and your iron line have to meet. Leave room where they do, because you'll want more of these.
