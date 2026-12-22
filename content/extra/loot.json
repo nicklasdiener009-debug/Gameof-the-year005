@@ -1601,7 +1601,7 @@
    "id": "crate_heavens_1",
    "stage": "heavens",
    "tier": 1,
-   "worth": 1229,
+   "worth": 1234,
    "one_of": [
     {
      "item": "balance_rod",
@@ -1616,15 +1616,15 @@
      "amount": 25
     },
     {
+     "item": "red_star",
+     "amount": 25
+    },
+    {
      "item": "silk_robe",
      "amount": 25
     },
     {
      "item": "cam_stack",
-     "amount": 30
-    },
-    {
-     "item": "deferent_arm",
      "amount": 30
     }
    ],
@@ -1655,7 +1655,7 @@
    "id": "crate_heavens_2",
    "stage": "heavens",
    "tier": 2,
-   "worth": 2457,
+   "worth": 2468,
    "one_of": [
     {
      "item": "even_force_drive",
@@ -1737,7 +1737,7 @@
    "id": "crate_heavens_3",
    "stage": "heavens",
    "tier": 3,
-   "worth": 3686,
+   "worth": 3702,
    "one_of": [
     {
      "item": "observatory_frame",
@@ -1760,8 +1760,8 @@
      "amount": 35
     },
     {
-     "item": "calendar_wheel",
-     "amount": 16
+     "item": "planet_arm",
+     "amount": 35
     }
    ],
    "recipe_chance_pct": 6,
@@ -1827,15 +1827,15 @@
    "id": "crate_heavens_4",
    "stage": "heavens",
    "tier": 4,
-   "worth": 6143,
+   "worth": 6169,
    "one_of": [
-    {
-     "item": "calendar_wheel",
-     "amount": 25
-    },
     {
      "item": "starry_vault",
      "amount": 25
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 30
     },
     {
      "item": "observatory_frame",
@@ -1850,7 +1850,7 @@
      "amount": 55
     },
     {
-     "item": "month_ring",
+     "item": "moon_dial",
      "amount": 55
     }
    ],
@@ -1917,7 +1917,7 @@
    "id": "crate_heavens_5",
    "stage": "heavens",
    "tier": 5,
-   "worth": 8600,
+   "worth": 8637,
    "one_of": [
     {
      "item": "starry_vault",

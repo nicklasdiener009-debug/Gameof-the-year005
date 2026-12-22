@@ -105,6 +105,7 @@ pub struct Tile {
 pub struct Grid {
     pub cells: Vec<Members>,
     pub tiles: Vec<Tile>,
+    /// `u32::MAX` for those that are gone.
     pub cell_of_machine: Vec<u32>,
     /// The squares that hold a stretch of the belt; most belts have one.
     pub cells_of_belt: Vec<Vec<u32>>,
@@ -116,6 +117,9 @@ impl Grid {
         let mut map: BTreeMap<(i32, i32), Members> = BTreeMap::new();
         let key = |p: Vector3| ((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32);
         for (i, m) in layout.machines.iter().enumerate() {
+            if layout.gone_machines.contains(&(i as u32)) {
+                continue;
+            }
             let size = layout.kinds[m.kind as usize].size;
             // Any turn fits in this box. Smoke rises above the roof.
             let side = size.x.hypot(size.z);
@@ -123,7 +127,7 @@ impl Grid {
             c.machines.push(i as u32);
             c.grow(Aabb::new(m.at - Vector3::new(side / 2.0, 0.0, side / 2.0), Vector3::new(side, size.y * 1.6, side)));
         }
-        for b in 0..layout.belts.len() as u32 {
+        for b in (0..layout.belts.len() as u32).filter(|b| !layout.gone_belts.contains(b)) {
             let path = layout.path(b);
             let mut whole = Aabb::default();
             for (part, ends) in path.windows(2).enumerate() {
@@ -169,7 +173,7 @@ impl Grid {
         }
         let number: BTreeMap<_, _> = tiles.keys().enumerate().map(|(i, &k)| (k, i as u32)).collect();
         let tile_of_cell = keys.iter().map(|k| number[k]).collect();
-        let mut cell_of_machine = vec![0; layout.machines.len()];
+        let mut cell_of_machine = vec![u32::MAX; layout.machines.len()];
         let mut cells_of_belt = vec![Vec::new(); layout.belts.len()];
         for (i, c) in cells.iter().enumerate() {
             c.machines.iter().for_each(|&m| cell_of_machine[m as usize] = i as u32);
@@ -270,6 +274,29 @@ mod tests {
             l.joints.push(at);
         }
         l
+    }
+
+    #[test]
+    fn what_is_gone_is_in_no_square() {
+        let mut l = Layout::default();
+        l.kinds.push(crate::layout::Kind {
+            id: "a".into(),
+            size: Vector3::ONE,
+            roof: crate::layout::Roof::Slate,
+            chimneys: 0,
+            turns: 1.0,
+        });
+        for i in 0..3 {
+            l.machines.push(crate::layout::Machine { kind: 0, at: Vector3::RIGHT * 100.0 * i as f32, turn: 0.0 });
+            l.add_belt(&[Vector3::ZERO, Vector3::RIGHT * 9.0], 1.0, 0);
+        }
+        l.gone_machines.insert(1);
+        l.gone_belts.insert(0);
+        let g = Grid::new(&l);
+        assert_eq!(g.cell_of_machine[1], u32::MAX);
+        assert_eq!(g.cells.iter().map(|c| c.machines.len()).sum::<usize>(), 2);
+        assert_eq!(g.cells.iter().map(|c| c.belts.len()).sum::<usize>(), 2);
+        assert!(g.cells_of_belt[0].is_empty());
     }
 
     #[test]

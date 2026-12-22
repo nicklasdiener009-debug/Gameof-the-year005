@@ -1,0 +1,435 @@
+# What you see happen in the machine, for the animations. recipe | motion | one line, in the order you see it.
+# Goods always ride in on the belt, go through the machine and ride out: nothing appears or vanishes while you look.
+# Motions: saw cut hammer roll turn press spin weave melt bake stir dip distil mix fit carve print
+# fill_ and empty_ recipes share the two lines under "barrels".
+## barrels
+fill_* | fill | An empty barrel rolls under the spout, the liquid runs in, a lid is knocked on and the full barrel rolls out.
+empty_* | fill | A full barrel rolls in and tips, the liquid runs off into the pipe and the empty barrel rolls on.
+## stage 1
+iron_bar | melt | Red ore is tipped into the fire, glowing iron runs into the mould and two dull red bars slide out.
+copper_bar | melt | Green ore is tipped into the fire, orange copper runs into the mould and warm bars slide out.
+plank | saw | A log is pushed through the swinging saw and falls apart into planks.
+timber_beam | saw | The saw takes the round sides off a log until a square beam is left.
+peg | cut | Planks are split into sticks, and the sticks are driven through a round iron until pegs drop out.
+charcoal | bake | Logs are stacked in the closed kiln, smoke pours out of the top and black charcoal is raked out.
+wet_brick | press | Lumps of clay drop into a wooden mould, a press comes down and wet blocks are pushed out.
+brick | bake | Rows of wet blocks slide into the fire, change from brown to red and come out as bricks.
+cut_stone | cut | Chisels knock the rough sides off a block of limestone until it is square.
+quicklime | bake | Pale stone glows in the kiln, cracks and is raked out as white lumps.
+mortar | mix | White lime and sand fall into a trough, a paddle turns them over and grey mortar slides out in heaps.
+nail | cut | A bar is nipped into short pins, and a small hammer taps a head on each.
+iron_strap | hammer | A bar is beaten flat and long, then cut into bands.
+iron_axle | turn | A bar spins between two points, and a blade shaves it round and straight.
+flax_fibre | hammer | The hammer breaks the stems, a comb pulls pale fibre out one side and straw falls out the other.
+fodder | press | Barley and straw drop into a box, a press squeezes them and a tied bale is pushed out.
+linen_thread | spin | Fibre is drawn out thin, and a row of spindles twists it into thread.
+rope | spin | Many threads run through a turning hook and come out as one thick rope.
+linen_cloth | weave | A shuttle flies back and forth between the threads, and cloth grows on the roller.
+woven_belting | weave | Cloth is folded over rope, stitched along both sides and wound up as a thick band.
+copper_foil | hammer | The trip hammer beats a copper bar thinner with each blow, and the sheet is rolled up.
+cog_wheel | fit | Planks are joined into a round, and pegs are knocked in around the rim as teeth.
+pulley | fit | Boards are cut to a grooved wheel, and rope is laid in the groove.
+timber_frame | fit | Four beams are laid in a square, and pegs are driven through the corners.
+iron_fitting | fit | Straps are bent around a rod, and corners and hinges drop off.
+braced_frame | fit | A wooden frame lies flat, and iron corners are bolted on one after another.
+brick_panel | fit | Bricks are laid in rows with mortar between, and the finished panel is tipped upright.
+belt_roller | fit | Planks close around an iron rod, and the roller spins once to show it runs true.
+gear_shaft | fit | An iron rod is pushed through a wooden cog and wedged tight.
+windlass | fit | A drum is set between two pulleys, the rope is wound on and the crank turns once.
+foundation_course | fit | Dressed stones are set along the edge, and brick panels are lowered in between.
+builders_hoist | fit | Two frames are raised, and the windlass is hung between them with its rope down.
+broad_cutter | fit | Iron straps are riveted side by side to one wide blade and bolted to a toothed shaft.
+fine_cutter | cut | Iron is drawn along whetstones, back and forth, until a thin edge shines.
+linen_bandage | cut | Cloth runs under a blade, falls into strips, and each strip is rolled up.
+splint | fit | Two short boards are laid together, and cloth is wrapped around them.
+tourniquet | fit | A band is cut to length, looped, and a peg is pushed through the loop.
+alt_bloomery_iron | bake | Ore and charcoal are layered in the kiln, and a glowing lump is raked out and cut into bars.
+alt_smothered_copper | bake | Ore and charcoal glow behind a closed door, and copper runs out at the bottom.
+alt_riven_beam | cut | An iron wedge splits the log along its length, and the halves are trimmed to beams.
+alt_banked_charcoal | bake | Clay is smeared over the stacked logs, thin smoke escapes and a big heap of charcoal is raked out.
+alt_straw_brick | press | Clay and chopped straw are trodden together, pressed in the mould and pushed out as blocks.
+alt_wrapped_axle | fit | Flat straps are wound around a bar like a ribbon, and hammered smooth to a rod.
+alt_broadloom_linen | weave | A wide loom with a heavy iron beam beats the threads together, and cloth rolls off twice as wide.
+alt_iron_toothed_cog | fit | Planks are joined into a round, and bent iron straps are nailed on as teeth.
+alt_nailed_frame | fit | Beams are laid in a square, and long nails are hammered through the corners.
+alt_riveted_fitting | fit | Straps are crossed, small rolls of copper are pushed through and hammered to rivets.
+## stage 2
+coke | bake | Coal glows behind closed doors, tar drips into the pipe below and grey coke is pushed out.
+pitch | stir | Tar bubbles in the vat until it is thick, and black lumps are ladled out.
+pig_iron | melt | Ore, coke and pale stone go in at the top, white-hot iron runs out below and slag flows off the side.
+slag_block | melt | Slag softens in the fire with clay and is poured into square moulds.
+steel_bar | melt | Raw iron melts under a layer of charcoal, sparks fly and bright bars are cast.
+steel_plate | hammer | The trip hammer beats a glowing bar flat and square, and plates slide out.
+steel_shaft | turn | A long bar spins, and a blade peels off bright curls until it is round.
+cut_gear | cut | A steel disc turns one step at a time, and a cutter takes out one notch at each step.
+tin_bar | melt | Dark pebbles are tipped into the fire, and silvery metal runs into the mould.
+lead_bar | melt | Heavy grey ore is tipped into the fire, and lead runs quickly into the mould.
+bronze_bar | melt | Copper bars sink in the pot, one tin bar follows and golden metal is poured.
+bronze_bearing | turn | A bronze block spins, a drill opens the middle and smooth rings drop off.
+gear_pair | fit | Two steel gears are pushed on one shaft and turned against each other until they run smoothly.
+barrel_stave | cut | Planks are bent over a small fire and shaved narrow at both ends.
+barrel | fit | Staves are stood in a ring, and an iron band is driven down until they close.
+oak_bark | hammer | Logs roll under the hammer, bark flakes off in strips and sawdust falls through the grate.
+sawdust_briquette | press | Sawdust and pitch are stirred, pressed into lumps and pushed out black.
+tannin | stir | Bark is tipped into hot water, the water turns brown and runs off through the pipe.
+leather | dip | Pale hides sink in brown water, are lifted out dark and hang to drip.
+settled_water | stir | Lime clouds the dirty water, mud sinks to the bottom and clear water runs off.
+lime_reburning | bake | Wet mud dries in the kiln, cracks and is raked out as white lime.
+wood_ash | bake | Logs burn openly with a high flame until only grey ash is left, which is swept out.
+potash | stir | Ash is washed in hot water, the water boils away and white crust is scraped out.
+glass_batch | mix | Sand and white powder fall into a trough and are turned over until they look the same.
+glass_pane | bake | The mix melts to a glowing sheet on a flat stone, cools and slides out clear.
+paper_pulp | stir | Rags are beaten in water until only a white porridge is left, which runs into the pipe.
+paper | dip | A flat sieve dips into the pulp and lifts out a wet sheet, which is pressed and stacked.
+cart_wheel | fit | Boards become hub, spokes and rim, and a hot iron band is dropped around and hisses.
+goods_cart | fit | Axles go under a wooden floor, four wheels are pushed on and the cart rolls out by itself.
+leather_belting | fit | Strips of leather are laid end over end and nailed into one long band.
+iron_chain | hammer | A bar is cut into short pieces, each is bent through the last link and hammered shut.
+roof_tile | bake | Curved clay tiles are brushed with lead and come out of the fire shining.
+lead_sheet | hammer | Broad blows spread a lead bar into a soft sheet, which is rolled up.
+bellows | fit | Leather is nailed between two boards, and the finished bellows breathes once.
+gearbox | fit | Gears and bearings are set in an open steel case, a belt is laid on and the lid is closed.
+steel_frame | fit | Steel plates are bolted to a wooden frame, stones set in its foot and chain drawn tight around it.
+vault_rib | fit | Stones are laid on a curved form with steel between them, and the arch is lifted off in one piece.
+roof_truss | fit | Frames are joined to a triangle on steel rods, then tiles and lead are laid on.
+tower_crane | fit | Steel frames are stacked, gearboxes and hoists set on top, and the arm swings round once.
+workshop_heart | fit | Gearboxes are closed in a steel frame with panes, two bellows are joined and it begins to glow and beat.
+axle_grease | stir | Pitch and lime are stirred in the warm vat until they shine, and lumps of grease are ladled out.
+brisk_gears | fit | Small and large steel gears are set between two plates and spin up fast.
+patient_gears | fit | Big wooden cogs are pushed on steel shafts and begin to turn slowly.
+greased_drive | fit | Gears and bearings are set together, belts laid on and grease is spread over all of it.
+strong_yoke | fit | Leather bands are stuffed with fibre and buckled to a wide wooden yoke.
+light_yoke | fit | A narrow leather yoke is hung from pulleys by ropes and drawn up.
+thick_lining | fit | Slag blocks are laid in a ring, and brick panels are set around them.
+strong_draught | fit | Copper sheet is rolled into a wide pipe, and three bellows are joined to it.
+fine_sieve | weave | Thin strips of copper are woven through linen, and the mesh is stretched on a hoop.
+quick_paddle | fit | Boards are bolted around a hub, gears and rings are pushed on and the paddle whirls once.
+choke_plate | fit | Brick panels are set around a steel flap, and the flap opens and shuts once.
+forced_draught | fit | Four bellows are chained to one gearbox and start to pump in turn.
+boiled_bandage | dip | Rolls of linen sink in bubbling water and are lifted out white and steaming.
+herb_paste | stir | Leaves are crushed in hot water with a little pitch until a thick green paste is left.
+glass_jar | bake | The mix melts, and a pipe blows each drop up into a small round jar.
+herbal_salve | fit | Green paste is pressed into jars, wiped level and covered with a cloth.
+alt_slag_fed_iron | melt | Ore sinks through old, glowing slag, and iron runs out below into the mould.
+alt_gang_sawn_plank | saw | A frame with many blades drops through the log, and it falls apart into planks all at once.
+alt_split_pegs | cut | The hammer drives a grid of blades through short logs, and pegs rain out below.
+alt_coal_fired_brick | bake | Blocks stand in thick rows over a coal fire, and most come out as dark red bricks.
+alt_cast_stone | press | Mortar and crushed slag are tamped into square forms, and stones are pushed out.
+alt_reclaimed_mortar | mix | Wet lime mud and sand are turned over in the trough until mortar slides out.
+alt_slag_mortar | mix | Slag is crushed under a stone wheel, lime falls in and dark mortar slides out.
+alt_steel_nail | cut | A steel bar runs quickly through the nippers, and a shower of thin nails falls out.
+alt_water_retted_flax | dip | Bundles of flax soak in warm water until the stems come off and soft fibre is lifted out.
+alt_tarred_belting | weave | Ropes are woven side by side, and warm pitch is drawn over the band.
+alt_chain_pulley | fit | Boards are cut to a wheel, and chain is laid in the groove instead of rope.
+alt_steel_bracing | fit | A steel plate is cut into corners, which are bolted to three wooden frames.
+alt_slag_panel | fit | Rough slag blocks are laid in rows with much mortar, and the panel is tipped upright.
+alt_cast_cog_axle | fit | Small steel gears are pushed on an iron rod, and the rod is cut between them.
+alt_oven_coke | bake | A brick-lined oven bakes a tall heap of coal, much tar drips off and coke is pushed out in one block.
+alt_charcoal_pig | melt | Ore, charcoal and lime go in at the top, clean iron runs out below and slag off the side.
+alt_bar_steel | melt | Iron bars lie packed in glowing coke, melt slowly and are cast as steel, with slag skimmed off.
+alt_lime_blown_steel | melt | Air is blown through liquid iron, a tall flame shoots up, and steel is poured off under the slag.
+alt_rolled_plate | roll | A bar goes between two heavy rollers, plate comes out and the trimmed edge is cut into a nail.
+alt_welded_shaft | hammer | Iron and steel bars are laid together, hammered into one and turned round.
+alt_cast_gear | melt | Liquid iron is poured into sand forms, and rough gears are knocked out of the sand.
+alt_fluxed_tin | bake | Tin ore and charcoal glow behind the closed door, and tin runs out at the bottom.
+alt_fluxed_lead | melt | Lead ore sinks into glowing charcoal, and lead runs out without any waste.
+alt_ore_smelted_bronze | melt | Green and black ore go into one pot, bronze is poured off and much slag is left.
+alt_lead_lined_bearing | fit | Lead is poured into a bronze sleeve, and the sleeve is cut into rings.
+alt_bronze_gear_pair | cut | Bronze discs are notched and pushed on a steel shaft in pairs.
+alt_steamed_stave | dip | Planks lie in steam until they are soft, bend over a form and come out as staves.
+alt_pitched_barrel | fit | Staves are stood in a ring, pitch is brushed on the seams and iron bands are driven down.
+alt_double_steeped_tannin | stir | Water runs over the same bark twice, turns brown and runs off through the pipe.
+alt_straw_ash | bake | Straw flares up in one bright flame, and ash is swept out.
+alt_lye_potash | stir | Ash and lime are washed in hot water, the water boils away and thick white crust is scraped out.
+alt_lead_glass_batch | melt | Sand and lead melt together, slag is skimmed off and the rest is broken into shiny lumps.
+alt_crown_glass | melt | A drop of glass on a rod spins until it opens into a flat disc, which is cut into panes.
+alt_flax_pulp | stir | Raw fibre is beaten in water until it is porridge and runs into the pipe.
+alt_steel_rimmed_wheel | fit | Boards become a wheel, and a hot steel rim is dropped around and hisses.
+alt_steel_chain | hammer | Thin steel is bent link through link, and a long chain runs out.
+alt_chain_driven_gear_case | fit | Loose gears are set in a steel case and joined by a chain, and the lid is closed.
+alt_slag_filled_frame | fit | Steel plates are bolted to a wooden frame, and slag blocks are stacked in its foot.
+alt_poured_rib | fit | Bricks are laid on a curved form, mortar is poured over iron straps and the arch is lifted off.
+## stage 3
+lamp_oil | stir | Dark oil warms in the vat, clear yellow oil runs off the top and black pitch is ladled from the bottom.
+rock_wax | stir | Oil cools under slow paddles, pale wax sets on top and is lifted off in blocks.
+heavy_oil_boil | stir | Thick oil bubbles until black lumps are left, which are ladled out.
+tarred_rope | dip | Rope is drawn through a pot of hot pitch and comes out black and stiff.
+sealed_canvas | press | Linen runs under a warm iron with wax on it, and comes out stiff and shining.
+vitriol | distil | Yellow stone burns under the glass, vapour drifts over water and a sharp clear acid drips off.
+alum | stir | Clay dissolves in acid, the vat cools and clear crystals are raked out.
+madder_dye | stir | Roots are tipped into hot water, and the water turns deep red and runs off.
+woad_dye | stir | Leaves are tipped into hot water, and the water turns green, then blue, and runs off.
+wool_yarn | spin | Fleece is drawn out, and a row of spindles twists it into yarn.
+wool_cloth | weave | Yarn dusted with alum runs into the loom, and thick pale cloth rolls off.
+red_cloth | dip | Pale cloth sinks in red dye and is drawn out over a roller, dripping red.
+blue_cloth | dip | Pale cloth sinks in the dye, comes out green and turns blue in the air.
+tapestry | weave | Strips of red and blue cloth are woven through each other, and a picture grows row by row.
+silver_bar | melt | Lead ore melts in a bowl, the lead runs off and a bright drop of silver is left for the mould.
+red_glass | melt | Glass melts, a copper bar sinks in, the pot turns red and sheets are poured.
+blue_glass | melt | Glass melts with silver and alum, the pot turns blue and sheets are poured.
+lead_came | roll | A lead bar is drawn between two grooved rollers and comes out as long thin strips.
+stained_panel | fit | Coloured panes are laid out like a puzzle, and lead strips are pressed in between.
+soot | bake | Pitch burns with a smoky flame, and black dust is brushed off the roof of the kiln.
+ink | stir | Soot is stirred into lamp oil until it is black and smooth, and runs off through the pipe.
+glue | stir | Hides cook in water until they fall apart, and brown jelly is cut into blocks.
+type_metal | melt | Lead and tin melt together and are poured into small bars.
+movable_type | press | Metal is pressed into a tiny mould again and again, and letters drop into a tray.
+steel_spring | roll | A thin steel strip is wound around a rod, and springs jump off.
+press_screw | turn | A steel shaft turns while a blade cuts a spiral into it, and a bronze ring is screwed on.
+printing_press | fit | Two screws are set in a steel frame, letters locked in the bed, and the press comes down once.
+printed_sheet | print | Ink is rolled over the letters, paper is laid on, the press comes down and a page is lifted off.
+book_block | fit | Pages are stacked and knocked straight, sewn along the back and brushed with glue.
+printed_book | fit | A stack of pages is laid in a cover of leather and blue cloth, and silver corners are pressed on.
+bronze_valve | fit | Bronze is drilled open, a flap with a spring is set in, and it snaps shut.
+piston_pump | fit | A shaft with a leather seal slides into a tube with two valves, and pumps once.
+reeled_silk | dip | Cocoons bob in hot water, and one fine thread from each is wound on a turning reel.
+silk_cloth | weave | A fine loom beats silk over linen threads, and smooth cloth rolls off.
+purple_dye | distil | Red and blue run into one glass over a drop of alum, and purple runs out.
+purple_cloth | dip | White silk sinks in purple dye and is drawn out over a roller, dripping.
+lamp_wick | weave | Threads are braided to a flat cord, drawn through wax and cut into wicks.
+oil_lantern | fit | Four panes are set in a bronze frame with lead, and a wick is lowered in and lit for a moment.
+illustrated_sheet | print | A carved board is inked red and pressed on printed pages, and pictures appear beside the words.
+embroidered_banner | fit | Needles dance over purple cloth with wool and silver, and a woven picture is sewn in the middle.
+reading_desk | fit | Boards are nailed to a sloping desk, red cloth is stretched over it and a lantern set on top.
+rose_window | fit | Stone ribs are laid in a circle, coloured panels fill it like petals, and lead closes the seams.
+scribes_library | fit | Desks and presses are set in rows, shelves fill with books and banners drop from above.
+ring_of_pumps | fit | Pumps are set in a circle on cut stone, lead pipes join them and they all stroke one after another.
+pumped_heart | fit | A glowing heart is lifted into a ring of small pumps, sealed in canvas, and beats faster.
+iron_wire | roll | A bar is pulled through smaller and smaller holes, and thin wire is wound on a drum.
+hand_bell | melt | Bronze is poured into a small sand form, and a bell is knocked out and rings once.
+tripwire_set | fit | Two posts are cut from a log, wire is stretched between them and little bells hung on a spring.
+catch_tray | fit | Lead sheet is folded into a wide tray with steel edges.
+lean_tray | fit | A tray is set on springs, and glass panes slide over it as a lid.
+stone_bed | fit | Slag blocks and springs are laid between stone ribs, and the bed sinks a little and comes back.
+locked_hub | fit | A gearbox is set between two steel frames, and chains are drawn around it and locked.
+open_hub | fit | Four bronze rings are pushed on crossed shafts, and the hub spins freely.
+deep_hopper | fit | Steel frames are stacked, lined with lead, and a canvas funnel is hung inside.
+storm_sails | weave | Wide canvas is sewn with tarred rope along the edges and rolled up.
+reefed_sails | fit | Canvas is laced to springs and gears, and the sail folds in and out once.
+barley_mash | stir | Barley swells in warm water, cloudy liquid runs off and the pressed grain comes out as a bale.
+strong_wine | distil | The mash steams, clear drops run down a cooled pipe, and jar after jar is filled.
+poppy_brew | distil | Seed heads are crushed into strong wine, warmed, and a dark brew drips into the jars.
+alt_wool_blend_thread | spin | Flax and wool are combed together, and spindles twist them into soft thread.
+alt_alum_tawed_leather | dip | Hides are turned in a white bath and lifted out pale, without going brown.
+alt_sized_paper | dip | The sieve dips into pulp with glue in it, and stiff smooth sheets are pressed and stacked.
+alt_glued_belting | fit | Strips of leather are brushed with glue, laid end over end and pressed into one band.
+alt_pressed_bellows | fit | Leather is pressed over a form, springs are set inside and it opens by itself.
+alt_heavy_oil_splitting | stir | Lime is thrown into thick oil, it foams up, and thin yellow oil runs off.
+alt_coal_tar_lamp_oil | stir | Tar warms slowly, a little clear oil runs off the top and pitch is ladled from the bottom.
+alt_pressed_wax | distil | Oil is warmed with alum under glass, and wax sets on the cooled wall and is scraped off.
+alt_tar_dipped_rope | dip | Rope sinks in a vat of thin tar and is wound out over a wheel, dripping black.
+alt_pitch_canvas | press | Linen runs under a hot iron with pitch on it, and comes out dark and stiff.
+alt_roasted_vitriol | distil | Yellow stone is roasted with iron ore, acid drips off under the glass and slag is raked out.
+alt_lead_chamber_vitriol | distil | Vapour fills a box of lead sheet, runs down the walls as acid, and mud is scraped from the floor.
+alt_slate_alum | bake | Clay and yellow stone smoulder in layers, and white crystals are brushed off.
+alt_mordant_madder | stir | Alum is stirred into the red bath, and the colour becomes twice as strong.
+alt_fermented_woad | stir | Leaves and potash foam in warm water, and a blue skin is stirred back in.
+alt_carded_yarn | spin | Two brushes comb the wool straight, a linen thread is laid in and spindles twist them together.
+alt_vitriol_silver | distil | Acid eats the ore, silver falls to the bottom of the glass as grey dust and is melted into a bar.
+alt_drawn_came | roll | Lead and tin are pressed into one bar and drawn out thin as straw.
+alt_large_pane_panel | fit | Large red and blue panes are laid in simple shapes, and lead strips are pressed in between.
+alt_tar_soot | stir | Tar and pitch cook dry, and black crust is ground to soot by the paddles.
+alt_vitriol_ink | distil | Bark and iron dissolve in acid, and the liquid turns black under the glass.
+alt_ash_cured_glue | bake | Hides rubbed with ash dry in gentle heat until they turn to hard amber cakes.
+alt_cast_type | melt | Metal is poured over a sand form full of letters, and the letters are shaken loose.
+alt_oil_quenched_spring | dip | Glowing steel coils drop into oil, smoke rises and springs are lifted out.
+alt_double_sided_sheet | print | A sheet is printed, turned over by a wooden arm and printed again.
+alt_glued_block | fit | Pages are knocked straight, clamped and brushed with thick glue instead of being sewn.
+alt_clothbound_book | fit | Pages are glued into plain red covers and pressed flat.
+alt_leather_valve | fit | Bronze is drilled open, and a leather flap is pinned over the hole.
+alt_chain_pump | fit | A chain with leather discs is hung over a gearbox, and water could ride up a wooden trough.
+## stage 4
+gold_bar | stir | Acid eats the stone away, heavy gold dust sinks to the bottom and is melted over the fire into a bar.
+gold_leaf | hammer | The hammer beats a small gold bar thinner and thinner until the leaf moves in the air.
+silver_wire | roll | Silver is pulled through smaller and smaller holes and wound on a drum.
+crucible_steel | melt | Steel melts in closed pots under a skin of glass, the pots are lifted out white-hot and poured.
+bell_metal | melt | Copper bars sink in the pot, tin follows, and pale gold metal runs out with a little slag.
+bell_mould | press | Clay is pressed around a bell of wax, the wax melts out and an empty form is left.
+bronze_bell | melt | Metal fills the form, water cools it with a cloud of steam, the clay is broken and a bell hangs there.
+varnish | distil | Pitch dissolves in warm oil under glass, thick oil runs off and clear varnish drips out.
+carved_oak | carve | Chisels follow a pattern across a beam, leaves and curls appear and sawdust falls below.
+gilded_panel | fit | Gold leaf is laid on carved oak with a soft brush, and varnish is drawn over it.
+organ_metal | melt | Tin and lead melt together, and the pot is poured into bars with a spotted shine.
+organ_pipe | roll | A sheet is bent around a round rod, the seam is closed and a mouth is cut.
+pipe_rank | fit | Pipes are set in a row from long to short, two trumpets at the end, and each sounds once.
+wind_chest | fit | A long box is glued from carved boards, valves are set in and air fills it with a sigh.
+organ_keyboard | fit | Carved keys are laid in a row over leather and tied to their stops with silver wire.
+church_organ | fit | Wind chests form the foot, pipes rise in ranks, golden panels close the front and it plays a chord.
+clock_gear | cut | A bronze disc turns one step at a time, and a fine cutter takes out tooth after tooth.
+pinion | cut | A thin steel rod is grooved along its length and cut into tiny gears.
+gear_train | fit | Large gears and small ones are set on their pins until each one drives the next.
+mainspring | dip | A long steel band glows, drops into oil with a hiss and coils up.
+escapement | fit | A toothed wheel is set under a small anchor on silver wire, and it begins to tick.
+clock_movement | fit | Gears, drives and escapement are set between two plates, and it begins to tick.
+enamel | melt | Blue glass and silver melt together, are poured in water and break into shining grains.
+clock_dial | fit | Enamel is laid on a copper disc, numbers are inked on, and glass and a gilt ring close it.
+mechanical_clock | fit | The movement slides into its case, the dial goes in front, and it strikes once.
+carillon | fit | Five bells are hung in a steel frame, hammers and ropes are tied on, and they ring down the scale.
+blackfire_cake | distil | Coke and yellow stone soak in tar and oil, are pressed under the glass and drop out as black cakes.
+clinker_quenching | stir | Hot clinker drops into lime water, bursts with steam, and slag is raked out.
+bell_tower_clock | fit | Steel frames rise to a tower, clocks fill its four sides, bells hang on top and gold is laid on.
+roasted_calamine | bake | Pale stone is roasted over charcoal until it turns to white powder.
+brass_bar | melt | Copper melts under charcoal, white powder is thrown in, the pot turns yellow and bars are cast.
+brass_sheet | hammer | Broad blows spread a brass bar into a bright sheet.
+brass_tube | roll | A strip of brass is bent around a rod, and the seam is closed.
+brass_screw | turn | A thin rod spins, a blade cuts the spiral, and screws drop into a tray.
+quicksilver | distil | Red stone is heated, vapour cools in the glass, and silver drops run together and off.
+gilding_amalgam | distil | A gold bar sinks into quicksilver and slowly dissolves to a shining paste.
+gilt_brass | distil | Brass is brushed with silver paste, heated until the quicksilver smokes off, and gold is left.
+marble_slab | saw | A long blade with sand and water moves back and forth, and slabs fall from the block.
+dust_burning | bake | White dust glows in the kiln and is raked out as lime.
+marble_column | fit | Slabs are set around a core of brick and mortar, lead is laid under it and the column is raised.
+marble_statue | carve | Chisels and drills work into a block, dust falls and a figure steps out of the stone.
+choir_screen | fit | Columns are set in a row, golden panels fill the gaps, and statues and lanterns go on top.
+reed_tongue | cut | Thin brass is cut into narrow tongues, and each is plucked once.
+trumpet_pipe | fit | A brass tube gets a wide bell of organ metal, a reed is set in its foot, and it blows once.
+stop_action | fit | Carved knobs are screwed to levers on springs, and each snaps out and in.
+wind_regulator | fit | Two bellows are stacked, a weight is laid on top, and they sink slowly and evenly.
+clock_weight | melt | Lead bars are pressed and poured into a round brass sleeve with a hook.
+fusee_chain | fit | Tiny steel links are joined with pins, and a chain as thin as string runs out.
+fusee_drive | fit | A spring is closed in a brass drum, a cone is set beside it, and the chain winds from one to the other.
+count_wheel | cut | Notches are cut in a brass disc, each a little farther from the last, and small gears are set behind.
+strike_hammer | fit | A small steel head is pushed on a carved handle.
+strike_train | fit | Gears, notched wheel and weight are set together, and two hammers fall in turn.
+clock_case | fit | Carved boards are joined to a tall case, varnished, and golden trim is pressed on.
+bell_clapper | hammer | An iron bar is beaten to a ball at one end, and a woven band is tied to the other.
+bell_headstock | fit | A heavy beam gets a bronze ring at each end, is greased and rocks back and forth.
+hung_bell | fit | A bell is screwed under its beam, the clapper is tied in, and it swings once and rings.
+striking_heart | fit | A pumped heart is set between two clock movements, closed in steel and gold, and beats in time.
+iron_grate | fit | Iron bars are laid crosswise, riveted, and framed with steel.
+brass_mirror | dip | A brass sheet dips in acid, is rubbed, and comes out so bright that you see the workshop in it.
+alarm_works | fit | A bell, hammers and weights are set in a frame, and a wire is tied to the catch.
+master_cutter | fit | Hard steel edges are screwed on a finished cutter, and it flashes.
+hot_mantle | fit | Steel plates and slag blocks are set around a draught pipe, and warm air shimmers above.
+cooling_coil | fit | Brass tubes are bent into a spiral around a sieve, and valves are screwed on the ends.
+racing_gears | fit | Small hard gears are added to a finished set, and it spins up with a whine.
+hub_bell | fit | Four little bells are screwed on a notched wheel, and they chime as it turns.
+surgeon_blade | cut | A thin steel blade is ground to a fine edge and set in a carved handle.
+steel_needle | cut | Thin wire is cut, pointed on a stone and pierced at the end.
+silk_suture | dip | Silk thread is drawn through warm wax and wound on small cards.
+surgeon_tools | fit | Blades, needles and thread are laid in their places in a brass box, and it clicks shut.
+surgeon_kit | fit | The box of tools, bandages, jars and brew are packed in one bag, and it is buckled.
+alt_gold_ruby_glass | melt | One leaf of gold drifts into the melt, and the whole pot turns deep red.
+alt_leather_beaten_leaf | hammer | Gold is laid between sheets of leather, and a small hammer beats the packet wide.
+alt_soft_silver_wire | roll | Silver and copper are pressed together and pulled out to a long soft wire.
+alt_blackfire_steel | melt | A black cake drops into raw iron, the fire roars, and clean steel is poured off much slag.
+alt_lead_bell_metal | melt | Copper, tin and lead melt together, and grey-gold metal runs out.
+alt_sand_mould | press | Sand and pitch are tamped around a wooden bell, and the bell is lifted out.
+alt_thin_wall_bell | melt | Thin metal runs into a narrow form, potash flares on top, and two light bells are broken out.
+alt_wax_varnish | distil | Wax melts into warm oil under glass, and milky varnish drips out.
+alt_glued_carving | carve | Boards are glued to a block, and a pattern is cut through the light and dark layers.
+alt_rich_organ_metal | melt | Tin and a bar of silver melt together, and the metal is poured shining white.
+alt_wooden_pipe | fit | Four boards are glued to a square pipe, a mouth is cut, and it hoots once.
+alt_cast_clock_gear | melt | Bronze is poured in a sand form like a tree, and gears are snapped off the branches.
+alt_steel_pinion | dip | Steel rods with a wax pattern hang in acid, and grooves are eaten in until they are gears.
+alt_spring_driven_train | fit | Gears are set on their pins around a coiled spring, and all of them start to turn.
+alt_silvered_escapement | fit | Small gears are wired to anchors with silver, and each ticks a few times.
+alt_copper_enamel | melt | Copper melts into glass, turns it green, and grains are poured out.
+alt_painted_dial | fit | Copper discs are leafed with gold, numbers are painted on, and varnish is drawn over them.
+alt_coal_pressed_blackfire | press | Coal is crushed with yellow stone and pitch, soaked in oil and stamped into black cakes.
+## stage 5
+damask_steel | hammer | Hard and soft steel are folded together again and again, and acid brings out waves in the surface.
+kings_water | distil | Salt and alum dissolve in acid, yellow smoke curls in the glass and the strongest acid drips out.
+fine_gold | distil | Gold dissolves in the acid, falls out again as pure dust and is melted into a small bar.
+electrum | melt | Gold and silver melt together, and pale gold bars are poured.
+optical_glass | melt | Glass with lead melts for a long time, is stirred until no bubble is left, and clear blocks are cast.
+ground_lens | carve | A block of glass turns against a curved stone, and dust falls until a lens is left.
+glass_dust_melt | bake | Glass dust melts to a sheet on a flat stone, cools and slides out.
+jewel_bearing | fit | A red stone is drilled, split into rings and set in pale gold.
+damask_pinion | cut | A rod of patterned steel is grooved along its length and cut into tiny gears.
+star_chart | fit | Printed skies are glued on blue cloth, and every star gets a dot of gold.
+astrolabe | fit | Pale gold rings with a star chart are pinned over each other, and a lens arm swings around.
+orbit_ring | roll | A bar of pale gold is bent between rollers until its ends meet.
+planet_sphere | fit | Brass is beaten into two bowls, they are closed to a ball, and enamel is laid on and varnished.
+planet_arm | fit | A planet is set at the end of an arm on its ring, and small gears make it circle.
+moon_dial | fit | Two moons are set behind a dial on a gear train, and one rises while the other sets.
+calendar_wheel | fit | The month ring is laid around the table of feasts, and the leap cam clicks it one day on.
+chime_drum | fit | Staves close to a drum, pegs are set in like notes, and it turns and plays tiny chimes.
+automaton_joint | fit | Two gears meet in a stone bearing, wires are led through, silk is drawn over it and it bends.
+automaton_figure | fit | Arms and legs are joined, a face is set on, a robe is laid over it, and the figure bows.
+master_regulator | fit | Movement, even drive and balance rod are joined in one case, and it ticks without a flaw.
+garnet_stone | carve | Rough stones turn against a wheel, red faces appear and grit falls below.
+polishing_paste | distil | Red grit is warmed with wax and oil until it is a smooth paste, which runs off.
+amber_oil | distil | Golden amber melts under glass, clear oil drips off and dark pitch is scraped out.
+star_varnish | distil | Fine gold is stirred into amber oil, and glittering varnish drips out.
+sky_steel | melt | Black iron from the sky melts under the strongest fire, and blue-white bars are cast.
+sky_wire | roll | A blue bar is pulled through smaller and smaller holes to a wire that hardly bends.
+lodestone_needle | cut | Thin steel is pointed at both ends and hung on a silver wire, and it swings north.
+mirror_glass | distil | Glass is polished with paste, tin and quicksilver spread over the back, and it turns into a mirror.
+polished_lens | stir | Lenses turn slowly in red paste, are rinsed, and come out clear.
+star_tube | fit | A lens is set in each end of a brass tube, leather is wrapped around it and it slides long and short.
+star_compass | fit | A needle is set over a small star chart under glass, and it swings until it finds north.
+observatory_frame | fit | A star tube is mounted on a marble column between two mirrors, and it follows a point across the sky.
+sun_lamp | fit | Two lanterns are set between mirrors and lenses, oil is let in, and a warm light fills the hall.
+sun_sphere | fit | A lamp is closed inside a golden ball, wires are drawn like rays, and it glows.
+moon_sphere | fit | Silver is laid over one half of a ball, and it is varnished until it shines softly.
+swift_star | fit | A drop of quicksilver is closed in a small ball behind a red stone, and it shivers.
+evening_star | fit | Copper leaf is laid over a ball, and glittering varnish is drawn on.
+red_star | fit | Blue steel bands are laid on a ball, it is painted red and a garnet is set in.
+great_star | fit | Two balls are joined to a large one, and bands of tin and pale gold are laid around it.
+slow_star | fit | Two balls are weighted with lead, and a pale gold ring is hung around them.
+engraved_ring | distil | A ring is waxed, signs are scratched in the wax, acid eats them and the wax is melted off.
+epicycle_gear | fit | A small gear is set on the rim of a larger one, and it dances around as the wheel turns.
+deferent_arm | fit | Two dancing gears are set on a long steel arm, and the arm sweeps round on its stones.
+inner_heavens | fit | Sun, moon and the two quick planets are set on their rings, and they begin to circle.
+outer_heavens | fit | The three slow planets are set on their long arms, and they begin to creep around.
+eclipse_work | fit | Moon dial and sun lamp are set on crossing rings, and for a moment the light goes out.
+leap_cam | carve | A disc of patterned steel is ground to an odd curve with one single step.
+month_ring | fit | Twelve names in small letters are set around an engraved ring, and filled with enamel and gold.
+feast_table | fit | Painted pages are laid under glass in a golden frame, and a red stone marks the day.
+zodiac_tile | fit | Enamel is laid in a small golden drawing, a stone set as its star, and varnish drawn over it.
+starry_vault | fit | Blue glass and panels are set in a dome of marble, and golden stars are laid on.
+cam_stack | fit | Curved discs are screwed on one shaft with gears between them, and small levers ride up and down.
+wax_face | press | Warm wax and paper are pressed over a carved face, lifted off and painted.
+silk_robe | fit | Purple silk is cut and sewn with silver thread, and an amber clasp is set at the neck.
+voice_pipe | fit | A bellows is joined to a pipe with two reeds, and it says something like a word.
+crowing_cock | fit | Golden feathers are laid over joints and a voice pipe, and the cock flaps its wings and crows.
+balance_rod | fit | A weight is hung on a blue steel rod in brass tubes, and it swings slowly between stones.
+even_force_drive | fit | A chain drive is tied to a stack of cams, and the pull stays the same from start to end.
+clock_cabinet | fit | Four columns are raised, cases and mirrors are set between them, and statues stand at the front.
+planetary_train | fit | Inner and outer heavens are joined on their arms, oil runs in, and all the planets move together.
+zodiac_dial | fit | Tiles are laid in a great circle under a starry dome, and the calendar wheels begin to turn.
+automaton_procession | fit | Figures are set on a long track, drum and bells start, and they walk past one after another.
+heavens_movement | fit | Regulators are set in their cabinets, bells and star tubes join them, and one tick runs through all.
+star_heart | fit | A striking heart is closed in patterned steel and pale gold, and it beats with the light of a star.
+portal_keystone | fit | Stone ribs are bent to an arch, a star heart is set at the top, and acid lights the signs along it.
+guard_body | fit | Joints and steel plates are hung on a glowing heart, two springs are wound, and the guard stands up.
+homing_core | fit | Six needles are set around amber in pale gold, and all of them turn to point home.
+hollow_heart | fit | A brass shell is closed over red glass and one gear, and it glows but does not beat.
+star_grinder | fit | Hard steel edges are set with red grit on stone bearings, and it spins without a sound.
+jewelled_drive | fit | The bearings of a greased drive are changed for red stones, and it spins up like a breath.
+alt_salt_glazed_tile | bake | Salt is thrown in the fire, white smoke swirls, and tiles come out glazed.
+alt_salt_parted_gold | distil | Gold ore and salt cook in acid, gold falls out as dust and is melted into bars.
+alt_double_gilt_panel | fit | Carved boards are waxed, and two coats of fine gold are pressed on.
+alt_damask_mainspring | roll | A bar of patterned steel is rolled to a thin band and wound into springs.
+alt_folded_damask | hammer | Steel and iron bars are stacked, folded and beaten, and dipped in oil between the blows.
+alt_brimstone_kings_water | distil | Salt and yellow stone dissolve under glass, strong acid drips out and mud is left.
+alt_copper_electrum | melt | Gold, silver and one copper bar melt together, and reddish gold bars are poured.
+alt_dust_fed_optical_glass | melt | Glass dust is fed back into the melt, stirred until it is clear, and blocks are cast.
+alt_oil_ground_lens | stir | Blocks of glass turn in oil against curved stones in the vat, and lenses are lifted out.
+alt_steel_jewel_setting | cut | A lens is drilled into rings, and each ring is pressed in a steel cup.
+alt_lead_cored_sphere | melt | Lead is poured in round forms, and the balls are coated with enamel and gold leaf.
+alt_carved_joint | fit | Two carved pieces of oak are screwed over a small gear, wire is led through, and it bends.
+alt_tin_mirror | melt | Tin is poured over hot glass, silver spreads in it, and it cools to a mirror.
+alt_sky_steel_pinion | cut | Blue steel is sleeved with brass, grooved and cut into tiny gears.
+alt_brass_ring | roll | A brass bar is bent to a ring, and fine gold is rolled into its surface.
+alt_printed_sky_map | fit | Painted pages are glued edge to edge to a map of the sky, and stars are dotted in gold.
+alt_garnet_set_tile | melt | Glass is poured in small forms over gold leaf, and a stone is dropped in while it is soft.
+alt_cast_epicycle_gear | melt | Brass and blue steel are poured in one form, with garnet set where it turns.
+alt_wax_lost_cam | melt | A wax cam is packed in sand, brass and steel are poured in, and the wax burns away.
+## machines without recipes
+machine.mine_head_1 | dig | The winch turns, a bucket comes up full of ore from the shaft and tips it on the belt.
+machine.mine_head_2 | dig | Two buckets pass each other in the shaft, and each tips its load on the belt at the top.
+machine.mine_head_3 | dig | A long chain of buckets climbs out of the deep without a stop and pours ore on the belt.
+machine.foresters_lodge | dig | A saw fells a trunk, a crane swings it over the block, and logs roll on the belt while saplings grow behind.
+machine.farmstead | dig | A row of blades runs over the field, sheaves are thrown on the cart and forked on the belt.
+machine.pasture | dig | Animals walk through the gate, and hides, wool or cocoons are carried from the shed to the belt.
+machine.water_intake | pump | A wheel of buckets dips in the water, lifts it and pours it in the pipe.
+machine.oil_well | pump | A beam nods up and down, and dark oil comes up in thrusts and runs into the pipe.
+machine.horse_mill | drive | A horse walks in a circle and pulls the beam, the shaft turns, and the feed box slowly empties.
+machine.water_wheel | drive | Water falls in the buckets, the wheel turns slowly and the shaft with it.
+machine.windmill | drive | The sails turn with the wind, fast in a gale and slow in a calm.
+machine.coal_engine | drive | Coal slides in the fire, steam pushes the beam up and down, and the great wheel turns.
+machine.oil_engine | drive | Oil drips in the fire, the flame roars, and two beams push the great wheel in turn.
+machine.great_engine | drive | Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below.
+machine.weight_tower | drive | Spare force winds a huge stone up the tower, and it sinks again when force is short.

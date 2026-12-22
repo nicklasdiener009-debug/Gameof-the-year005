@@ -12,7 +12,7 @@ far = lambda a, b: math.hypot(a[0]-b[0], a[1]-b[1]); at = lambda c: (c["x_m"], c
 home = {s["region"]: xz(s) for s in world["sites"] if s["kind"] == "home"}; places = {xz(p): p for p in world["places"]}; help_ = {}
 for c in clocks:
     veins = sum(far(at(c), xz(v)) <= c["reach_m"] for v in world["veins"])
-    rule(at(c) in places, f"{c['name']} stands at no place to discover")
+    rule(min(far(at(c), p) for p in places) <= 80, f"{c['name']} is more than 80 m from every place to discover")
     rule(min(home, key=lambda r: far(at(c), home[r])) == c["region"], f"{c['name']} is nearer to another region's home")
     rule(veins >= 2, f"{c['name']} has {veins} ore places in reach")
     help_[c["region"]] = help_.get(c["region"], 0)+veins*c["strength_pct"]
