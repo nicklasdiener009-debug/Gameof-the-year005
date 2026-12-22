@@ -18,7 +18,8 @@ pub enum Group {
 
 pub struct Sound {
     /// The same thing a few times, so that it never sounds like a copy.
-    pub takes: Vec<Vec<f32>>,
+    /// Whole numbers, half the memory: read them with [`value`].
+    pub takes: Vec<Vec<i16>>,
     pub group: Group,
     /// 1 to 6 as in docs/plan/world-art/SOUND.md; 1 to 3 turn the factory down.
     pub rank: u8,
@@ -106,7 +107,17 @@ fn by(text: &Value) -> Result<Vec<By>, String> {
     text.as_array().into_iter().flatten().map(one).collect()
 }
 
-type Takes = Result<Vec<Vec<f32>>, String>;
+type Takes = Result<Vec<Vec<i16>>, String>;
+
+/// A stored sample as the mixer counts it.
+pub fn value(x: i16) -> f32 {
+    f32::from(x) / f32::from(i16::MAX)
+}
+
+fn stored(x: Vec<f32>) -> Vec<i16> {
+    // A cast from a float holds at the ends.
+    x.into_iter().map(|x| (x * f32::from(i16::MAX)).round() as i16).collect()
+}
 
 /// All takes of all sounds, in the order of the text. Several at once: it is most of the work when the
 /// game starts.
@@ -121,7 +132,8 @@ fn make_all(text: &serde_json::Map<String, Value>) -> Vec<Takes> {
         } {
             // The seed comes from the name, so a new sound changes no other.
             let seed = name.bytes().fold(7u64, |h, b| h.wrapping_mul(1_000_003) ^ u64::from(b));
-            let takes = (0..s["takes"].as_u64().unwrap_or(1)).map(|take| synth::make(s, seed, take)).collect();
+            let takes =
+                (0..s["takes"].as_u64().unwrap_or(1)).map(|take| synth::make(s, seed, take).map(stored)).collect();
             let _ = done[n].set(takes);
         }
     };

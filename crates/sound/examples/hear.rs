@@ -28,6 +28,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (name, all) in styles(&book)? {
             std::fs::write(format!("{out}/styles/{name}.wav"), wave(&all))?;
         }
+        std::fs::create_dir_all(format!("{out}/gameevents"))?;
+        for (name, all) in game_events(&book)? {
+            std::fs::write(format!("{out}/gameevents/{name}.wav"), wave(&all))?;
+        }
     }
     cost(&book)
 }
@@ -129,6 +133,22 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
             all.push((format!("{folder}{}_{when}", land.name), s.all));
         }
     }
+    // Every call of a region once, one after the other, as near as it comes: the rare
+    // ones would hardly turn up in 40 seconds.
+    for land in &book.lands[1..6] {
+        // No land set around the listener: only the calls played here are heard.
+        let mut s = Scene::new(book, book.lands.len(), day())?;
+        let mut done = vec![];
+        for c in &land.calls {
+            if done.contains(&c.sound) {
+                continue;
+            }
+            done.push(c.sound);
+            s.ear.happen(c.sound, Some([0.0, 1.7 + c.high, c.near]), 1.0);
+            s.seconds(5);
+        }
+        all.push((format!("land_{}_calls", land.name), s.all));
+    }
 
     // The same machine alone: ordinary, slow, fast, and upgraded to the highest level.
     for name in ["joiner_bench", "mill"] {
@@ -218,7 +238,7 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
             let name = format!("event_{event}{part}");
             let sound = book.find(&name).ok_or_else(|| format!("no sound {name}"))?;
             let take = book.sounds[sound].takes[0].repeat(rounds);
-            all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [x, x]).collect()));
+            all.push((format!("events/{event}{part}"), take.iter().flat_map(|&x| [ff_sound::value(x); 2]).collect()));
         }
     }
     Ok(all)
@@ -347,6 +367,19 @@ fn styles(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
         all.push((style, s.all));
     }
     Ok(all)
+}
+
+/// The sounds of single game events (`data/events.json`), each alone, as they are made.
+fn game_events(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
+    let names = "player_joins player_leaves link_lost unlock stage_reached sign_up craft_done lever upgrade saddle \
+                 sword_draw sword_sheathe breath portal_cross part_pulled part_dropped part_set false_heart \
+                 wire_cut smoke_puff alarm_mirror portcullis_falls";
+    let one = |name| {
+        let sound = book.find(name).ok_or_else(|| format!("no sound {name}"))?;
+        let take = &book.sounds[sound].takes[0];
+        Ok((name, take.iter().flat_map(|&x| [ff_sound::value(x); 2]).collect()))
+    };
+    names.split_whitespace().map(one).collect()
 }
 
 /// 40 seconds: from the meadow into the yard, past hearths and hammers; one stops, one gets no power.
