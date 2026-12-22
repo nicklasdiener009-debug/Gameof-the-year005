@@ -1,0 +1,4 @@
+[
+  {"id": "team_most_players", "value": 4, "unit": "count", "min": 1, "max": 16},
+  {"id": "away_body_seconds", "value": 300, "unit": "seconds", "min": 60, "max": 3600, "note": "So long the body of somebody who left stands at home for all to see. Then it is put away until they come back to the same place."}
+]

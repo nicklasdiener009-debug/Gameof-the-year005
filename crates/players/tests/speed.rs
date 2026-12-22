@@ -6,6 +6,7 @@ use common::*;
 use ff_api::{PlayerId, TeamId};
 use ff_base::{Pos, Rng};
 use ff_players::{Input, Players};
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 /// 512 x 512 m of hills with 2,000 blocks, most of them near the players.
@@ -19,7 +20,7 @@ fn forty_players_under_a_millisecond() {
     let mut p = Players::new();
     for i in 0..40 {
         let mut any = || rng.below(512_000) as i32;
-        p.join(&i.to_string(), TeamId(i / 4), Pos::new(any(), 0, any())).unwrap();
+        p.join(&i.to_string(), TeamId(i / 4), Pos::new(any(), 0, any()), 4).unwrap();
     }
     let mut times = vec![];
     for step in 0..20_000 {
@@ -31,7 +32,7 @@ fn forty_players_under_a_millisecond() {
             }
         }
         let start = Instant::now();
-        p.step(&c, &hills, &town);
+        p.step(&c, &BTreeMap::new(), &hills, &town);
         times.push(start.elapsed().as_nanos() as u64 / 1000);
     }
     times.sort_unstable();

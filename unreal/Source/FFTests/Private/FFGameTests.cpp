@@ -6,8 +6,11 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FFHands.h"
+#include "FFKeys.h"
 #include "FFLinkSubsystem.h"
+#include "FFMenus.h"
 #include "FFPlayerController.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Materials/Material.h"
 #include "Misc/AutomationTest.h"
 
@@ -270,6 +273,50 @@ bool FFFBuilds::RunTest(const FString&)
 			Who->Take(FString(), FString());
 			Who->Hold({});
 		}
+		return true;
+	}));
+	return true;
+}
+
+/// The rules are tested in crates/menus/tests/clicks.rs. Here only the way of a real key: through
+/// Slate to the menus, back to the table of keys, and into the game.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFFKeyChanges, "FactoryFighter.Game.KeyChanges", Flags)
+bool FFFKeyChanges::RunTest(const FString&)
+{
+	const auto Press = [](const FKey& Key)
+	{
+		FSlateApplication& Slate = FSlateApplication::Get();
+		const FKeyEvent Event(Key, FModifierKeysState(), Slate.GetUserIndexForKeyboard(), false, 0, 0);
+		Slate.ProcessKeyDownEvent(Event);
+		Slate.ProcessKeyUpEvent(Event);
+	};
+	const auto Menus = [] { return Player() ? AFFMenus::Of(Player()->GetWorld()) : nullptr; };
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("running game with menus"), Patience, [Menus]
+	{
+		return Playing() && Menus() && Menus()->Show(TEXT("settings"));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("settings that wait for a key"), 5.0, [Menus]
+	{
+		return Menus()->IsOpen() && Menus()->ChangeKey(TEXT("bag"));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Press]
+	{
+		Press(EKeys::K);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("bag on the key K"), 5.0, []
+	{
+		return FFKeys::Of(TEXT("bag")) == EKeys::K;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Press]
+	{
+		Press(EKeys::Escape);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FUntil(this, TEXT("closed settings"), 5.0, [Menus] { return !Menus()->IsOpen(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]
+	{
+		FFKeys::Reset();
 		return true;
 	}));
 	return true;

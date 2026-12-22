@@ -3,6 +3,7 @@
 
     python3 tools/ci/check.py            run everything
     python3 tools/ci/check.py rust deps  run only these
+    python3 tools/ci/check.py --all-but rust deps   run the others
     python3 tools/ci/check.py --setup    install what the content check needs, in .venv
 
 Exit code 0 when all are green. Prints the time of each step.
@@ -302,6 +303,8 @@ def setup():
 
 
 def main(names):
+    others = names[:1] == ["--all-but"]
+    names = names[1:] if others else names
     unknown = [n for n in names if n not in STEPS]
     if unknown:
         sys.exit(f"unknown step {unknown[0]}; there are {', '.join(STEPS)}")
@@ -312,7 +315,7 @@ def main(names):
         return name, STEPS[name](), time.monotonic() - begin
 
     # The steps don't depend on each other, so they run side by side, except those that measure time.
-    names = list(names or STEPS)
+    names = [n for n in STEPS if n not in names] if others else list(names or STEPS)
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(timed, [n for n in names if n not in ALONE]))
     results += [timed(n) for n in names if n in ALONE]

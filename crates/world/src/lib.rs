@@ -1,1 +1,207 @@
-//! Composes all systems in a fixed order and runs commands.
+//! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
+//!
+//! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
+//! site is whose, `state.rs` how a world is written and read, and the proof that no item
+//! appears or vanishes.
+
+mod carts;
+mod commands;
+mod mounts;
+mod sites;
+mod state;
+
+pub use state::{Balance, SITE};
+
+use ff_animals::{Animals, Carts};
+use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
+use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_building::Building;
+use ff_content::{Content, ItemId};
+use ff_factory::Factory;
+use ff_players::{Done, Player, Players};
+use ff_progress::Progress;
+use ff_terrain::Map;
+use sites::Sites;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// What a loaded world can't be: damaged, or made with something that no longer exists.
+pub type LoadError = String;
+
+#[derive(Clone)]
+pub struct World {
+    content: Arc<Content>,
+    map: Arc<Map>,
+    seed: u64,
+    epoch: u32,
+    step: u64,
+    /// The next id for something built.
+    next_entity: u32,
+    progress: Progress,
+    players: Players,
+    building: Building,
+    factory: Factory,
+    animals: Animals,
+    carts: Carts,
+    sites: Sites,
+    balance: BTreeMap<ItemId, Balance>,
+    /// Everybody whose body still stands there without them, with the step at which they
+    /// left.
+    left: BTreeMap<PlayerId, u64>,
+    /// Waiting to be taken by the server. Not part of the state.
+    events: Vec<(Audience, Event)>,
+    changes: Vec<(SiteId, u64, SiteChange)>,
+}
+
+impl World {
+    /// Refused only for content in which a number is missing.
+    pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, LoadError> {
+        let animals = Animals::new(ff_animals::Rules::new(&content)?);
+        let carts = Carts::new(&content)?;
+        let factory = Factory::new(&content, map.sites());
+        let sites = Sites::new(&map);
+        Ok(Self {
+            content,
+            map,
+            seed,
+            epoch: 0,
+            step: 0,
+            next_entity: 1,
+            progress: Progress::new(),
+            players: Players::new(),
+            building: Building::new(),
+            factory,
+            animals,
+            carts,
+            sites,
+            balance: BTreeMap::new(),
+            left: BTreeMap::new(),
+            events: vec![],
+            changes: vec![],
+        })
+    }
+
+    /// One step of a 60th of a second.
+    pub fn advance(&mut self) {
+        let carried = self.ride();
+        // Trees and rocks belong to the land.
+        let solids = (&*self.map, &self.building);
+        for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
+            match done {
+                Done::Mined { player, item, amount } => {
+                    self.count(|b| &mut b.gathered, &[(item, amount)]);
+                    self.tell(player, Event::GotItems { item, amount });
+                }
+                Done::Crafted { player, used, made } => {
+                    used.iter().for_each(|s| self.count(|b| &mut b.used, &[(s.item, s.amount)]));
+                    for Stack { item, amount } in made {
+                        self.count(|b| &mut b.crafted, &[(item, amount)]);
+                        self.tell(player, Event::Crafted { item, amount });
+                    }
+                }
+            }
+        }
+        if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
+            self.drive();
+        }
+        self.step += 1;
+        let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
+        self.left.retain(|player, left| {
+            let keep = self.step < *left + stays;
+            if !keep {
+                // Who is gone for long no longer keeps a horse from the others.
+                let solids = (&*self.map, &self.building);
+                if let Ok(pos) = self.animals.dismount(*player, &*self.map, &solids) {
+                    self.players.put(*player, pos);
+                }
+                self.players.put_away(*player);
+            }
+            keep
+        });
+        if self.step.is_multiple_of(STEPS_PER_TICK) {
+            self.factory.tick(&self.content);
+            self.watch_sites();
+        }
+    }
+
+    pub fn step(&self) -> u64 {
+        self.step
+    }
+    /// Ticks the factories have computed.
+    pub fn tick(&self) -> u64 {
+        self.step / STEPS_PER_TICK
+    }
+    pub fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    /// Events since the last call, in order.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        self.take_events_with_audience().into_iter().map(|(_, event)| event).collect()
+    }
+    /// The same events, each with those who may learn about it.
+    pub fn take_events_with_audience(&mut self) -> Vec<(Audience, Event)> {
+        std::mem::take(&mut self.events)
+    }
+    /// Factory changes since the last call, each with the last tick that ran before it.
+    /// A copy of a site that applies them at the same ticks stays equal to the site.
+    pub fn take_changes(&mut self) -> Vec<(SiteId, u64, SiteChange)> {
+        std::mem::take(&mut self.changes)
+    }
+
+    /// The parts, to look at only.
+    pub fn factory(&self) -> &Factory {
+        &self.factory
+    }
+    pub fn building(&self) -> &Building {
+        &self.building
+    }
+    pub fn players(&self) -> &Players {
+        &self.players
+    }
+    pub fn animals(&self) -> &Animals {
+        &self.animals
+    }
+    pub fn carts(&self) -> &Carts {
+        &self.carts
+    }
+    /// The players whose bodies stand in the world: those who are here, and for a while
+    /// those who have left. After that a body is put away. Nobody sees it or bumps into
+    /// it, until its player comes back to the same place.
+    pub fn bodies(&self) -> impl Iterator<Item = (PlayerId, &Player)> {
+        self.players.all().filter(|(_, p)| !p.put_away)
+    }
+    /// How many players a team can have.
+    pub fn most_players(&self) -> usize {
+        self.number("team_most_players", 4) as usize
+    }
+    /// From the balance files. The other number is for a content that lacks it.
+    fn number(&self, id: &str, else_: u64) -> u64 {
+        self.content.balance.get(id).map_or(else_, |v| (*v).clamp(0, 1 << 32) as u64)
+    }
+    pub fn progress(&self) -> &Progress {
+        &self.progress
+    }
+    pub fn content(&self) -> &Arc<Content> {
+        &self.content
+    }
+    pub fn map(&self) -> &Arc<Map> {
+        &self.map
+    }
+
+    fn tell(&mut self, player: PlayerId, event: Event) {
+        self.events.push((Audience::Player { player }, event));
+    }
+
+    fn count(&mut self, which: fn(&mut Balance) -> &mut u64, items: &[(ItemId, u32)]) {
+        for (item, amount) in items {
+            let sum = which(self.balance.entry(*item).or_default());
+            *sum = sum.saturating_add(u64::from(*amount));
+        }
+    }
+}
+
+fn stacks(amounts: &[(ItemId, u32)]) -> impl Iterator<Item = Stack> + '_ {
+    amounts.iter().map(|&(item, amount)| Stack { item, amount })
+}

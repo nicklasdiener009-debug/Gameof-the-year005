@@ -1,0 +1,41 @@
+# Decisions: animals and horses
+
+**2026-12-22, one thing for horses and hand carts.** Both are something a player holds, steers with the walking keys and loads like a chest, so one crate (`crates/animals`) knows both. They differ only in numbers (`content/source/animals.json`): the horse is fast, turns wide and can be hurt; the hand cart is slow, turns on the spot and can't. Automatic horse carts are something else (`carts.rs`): nobody steers them, and they must give the same totals when nobody is near.
+
+**2026-12-22, the mount moves and takes its rider along.** While somebody rides, only the mount has a place and a speed, and the player is where it is. So there is one truth, and nobody can be in two places. The body is an upright box of 1.4 x 1.4 x 2.4 m that holds the rider, too; it doesn't turn, so turning can never push it into a wall. It steps over 300 mm, which is a kerb but no stair, and doesn't fit through doors.
+
+**2026-12-22, the rider's own game moves the horse at once.** `ride` is one plain function without any state of its own. The server uses it, and the client uses the same for the steps the server hasn't confirmed yet. Over a line that loses many packets, neither the rider nor a teammate sees it move more than 269 mm from one frame to the next; an even gallop is 233 mm.
+
+**2026-12-22, a horse never dies.** Without health left it throws its rider and lies there for a minute. Until it gets up, anybody may take what is in its bags, and only then: that is the risk of carrying goods by horse. A horse that could die would make players leave it at home. A fall from more than about 3 m hurts it.
+
+**2026-12-22, who drops out stays in the saddle.** The horse stops and waits. The same player comes back into the saddle. A teammate can take it over meanwhile; the one who is gone then stands beside it. Strangers can't. So nobody blocks a horse by leaving, and nobody loses goods by a bad line.
+
+**2026-12-22, goods are checked twice, moved once.** Loading and unloading work on copies of bag and luggage, and both are put back only when both fit. Luggage is part of the proof that no item appears or vanishes (`World::imbalance`), which runs in every random game.
+
+**2026-12-22, at most 16 for a team.** They are sent to everybody who sees them, and a yard full of horses would cost more than all players together. Starting value.
+
+**2026-12-22, a cart is not a ladder.** An independent review showed that a hand cart could be put into the air, held, let go and given back in no time: up any wall, and faster than a gallop. So a new one needs ground or a floor within 300 mm under it and a free way from the player to it, nobody gets on something that stands more than 1 m higher or lower, and after getting off it takes a second to get on again (`mount_again_ms`, saved with the game).
+
+**2026-12-22, what strangers leave standing is not in the way.** Otherwise a raider's cart in a breach could never be removed. Building into it lifts it onto what is built, with everything in it. One with a rider, and those of the own team, do block.
+
+**2026-12-22, a hurt horse isn't given back.** Giving back and getting a new one would be the quickest cure.
+
+**2026-12-22, worlds saved before this don't load.** The section for animals must be there, because a missing one would lose goods without a word. No world had been released, so there is nothing to upgrade.
+
+**2026-12-22, a cart's trip is a time table, not a drive.** On leaving a yard the tick of arrival is fixed: length of the road divided by speed, never under 20 s. Where the cart is on the way is only worked out for those who look. So it costs nothing while it drives, and brings the same totals whether somebody is near or not.
+
+**2026-12-22, goods change hands in one step.** The world does the loading and unloading before each factory tick, as the same two changes a player makes with Take and Put. They are in the log of the site, so the copies at the players' stay equal, and in the proof that nothing appears or vanishes. A yard is a plain store without power. It can't be removed while a route uses it.
+
+**2026-12-22, a cart waits where it must.** It stands at least 10 s at each stop (`cart_stop_seconds`). Where it loads, it leaves when full, or 60 s later with what it has (`cart_wait_seconds`). Where it unloads, it stays until everything is out, so a full yard holds it, and players see that it waits. Going on with a rest would hide that a yard is full. What no stop unloads stays on the cart; the team takes it off by hand (`Take`), because a full cart holds more than a bag. A round needs a stop that loads and one that unloads.
+
+**2026-12-22, the road is checked when the cart leaves.** A road goes over open land, not too steep, past everything built, past trees and rocks. What is built into it later keeps the next cart in its yard, and players see that it waits. A cart already on the road drives on: stopping it in the middle would need a check of every road at every building step, and no goods are at risk. `Client::can` asks the same function, with what this client knows: see below for what others have built. Every cart yard of the own team is known at any distance.
+
+**2026-12-22, strangers can't read a team's roads.** They get only the next few seconds of a cart they can see, never its route, stop or load. Robbing carts on the road isn't in the game; it would need rules of its own from the raid area.
+
+**2026-12-22, one look at a blocked road is enough for all.** Checking 8 km of road takes about 2 ms. The independent review showed that 1024 carts waiting for blocked roads took 20% of a core, so all carts at a stop now look in the same tick, different routes in different ticks: 2%. When the road is free again, they leave a second apart. Setting a route counts as ten commands.
+
+**2026-12-22, trees and rocks stop horses and carts, too.** They count as solid for riding, for putting something down and for the roads of carts, exactly as for walking. So a road through a wood needs points around the trees.
+
+**2026-12-22, a route is planned without the buildings of others.** An independent review showed that the answer to a route was a radar: only one yard has to be near, so somebody could ask for roads anywhere on the map and learn from "blocked" where others have built. Now only the land and the own team's buildings count when a route is set. What others have built in the way shows when a cart wants to leave and waits. That still tells one thing about one road, slowly, and needs a cart there. Other way: carts that drive through the walls of others.
+
+**2026-12-22, what is new about carts is worked out once a tick for everybody** (`crates/server/src/cart_news.rs`). Before, every player looked at every cart. Measured in release with 2,048 carts and 40 players, everything a tick tells them included: 0.8 ms in the middle, 1.8 ms in 99 of 100. For strangers a cart's place is looked at every 8 ticks, and at once when it leaves or arrives. A test compares what everybody was told with looking at each cart.

@@ -657,6 +657,7 @@ impl Content {
                 "rail" => TransportKind::Rail,
                 "boat" => TransportKind::Boat,
                 "mount" => TransportKind::Mount,
+                "hand_cart" => TransportKind::HandCart,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;
@@ -679,21 +680,13 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
+                slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
                 size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
             };
-            e.skip(&[
-                "name",
-                "description",
-                "litres_per_min",
-                "power_w",
-                "slots",
-                "tank_l",
-                "speed_cm_per_s",
-                "lift_cm",
-                "rules_per_exit",
-            ]);
+            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm", "rules_per_exit"]);
             e.done()?;
             transports.push(transport);
         }

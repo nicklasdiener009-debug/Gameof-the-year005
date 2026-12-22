@@ -27,12 +27,6 @@ public:
 	TFunction<void(bool)> OnOpen;
 	/// What ffm_news says, as JSON.
 	TFunction<void(const FString&)> OnNews;
-	/// The key or mouse button that was pressed for the action of CatchFor.
-	TFunction<void(const FString&, const FKey&)> OnKey;
-
-	/// The next key or mouse button is for this action and goes to OnKey instead of the menus.
-	/// Escape goes to the menus and ends it, and so does an empty name.
-	void CatchFor(const FString& Action) { Catching = Action; }
 
 	virtual void Tick(const FGeometry& Geometry, const double Now, const float DeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Arguments, const FGeometry& Geometry, const FSlateRect& Cut,
@@ -69,15 +63,13 @@ private:
 	void Take(const FfmPatch& Patch);
 	void Mouse(const FGeometry& Geometry, const FPointerEvent& Event);
 	FReply Key(const FKeyEvent& Event, bool bDown);
-	/// True: this one was waited for, and is used up.
+	/// A key or mouse button went down. True: the settings waited for it, and it is used up.
 	bool Catch(const FKey& Key);
 
 	/// Kept as long as `Running`, which lives in it.
 	TSharedPtr<FFFMenusLibrary> Library;
 	FfmMenus* Running = nullptr;
 	bool bOpen = false;
-	/// The action that gets the next key, or nothing.
-	FString Catching;
 	double Seconds = 0.0;
 	TMap<uint64, TUniquePtr<FPicture>> Pictures;
 	TArray<FPart> Parts;
