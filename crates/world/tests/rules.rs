@@ -6,7 +6,7 @@ use common::*;
 use ff_api::*;
 use ff_base::{Pos, Rng, Section, Wire};
 use ff_content::*;
-use ff_terrain::Map;
+use ff_terrain::{Map, Pack};
 use ff_world::World;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -28,6 +28,44 @@ fn yard() -> Yard {
     let chest = g.place("chest", x + 4000, z, 0);
     let bench = g.place("shaping_bench", x - 5000, z, 0);
     Yard { g, x, z, chest, bench }
+}
+
+#[test]
+fn sites_know_which_teams_are_online() {
+    let mut w = common::world(common::easy_content(true));
+    let known = |w: &World, team: u16| {
+        let says = |site, online| {
+            let news = SiteChange::Online { team: TeamId(team), online };
+            w.factory().check(w.content(), SiteId(site), &news).is_err()
+        };
+        let online = says(0, true);
+        assert!((0..w.map().sites()).all(|site| says(site, true) == online && says(site, false) != online));
+        online
+    };
+    w.apply(&common::started(1)).unwrap();
+    let ada = w.apply(&common::join("Ada", 0)).unwrap().unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, false]);
+    let cleo = w.apply(&common::join("Cleo", 0)).unwrap().unwrap();
+    w.apply(&common::join("Bob", 1)).unwrap();
+    // Somebody who is there already can't come twice, and that tells the sites nothing.
+    let before = w.sections();
+    assert_eq!(w.apply(&common::join("Ada", 0)), Err(Refusal::Busy {}));
+    assert!(w.sections() == before);
+    let leave = |player| Command::Server { command: ServerCommand::Leave { player } };
+    w.apply(&leave(ada)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [true, true], "Cleo is still there");
+    let before = w.sections();
+    w.apply(&leave(cleo)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, true]);
+    // A save in which players and sites don't agree.
+    let mut mixed = w.sections();
+    assert!(common::loaded(&w, &mixed).is_ok());
+    let sites = mixed.len() - usize::from(w.map().sites());
+    mixed[sites..].clone_from_slice(&before[sites..]);
+    assert!(common::loaded(&w, &mixed).is_err());
+    // After a restart nobody is there.
+    w.apply(&common::started(2)).unwrap();
+    assert_eq!([0, 1].map(|t| known(&w, t)), [false, false]);
 }
 
 /// `Game::act` and `attempt` compare all state bytes around each refusal.
@@ -63,7 +101,7 @@ fn refusals_change_nothing() {
         (me, place("chest", Pos::new(near.x, near.y - 900, near.z), 0), Refusal::TooSteep {}),
         (me, place("mine_head_1", here(x, z + 9000), 0), Refusal::NotPossibleHere {}), // no deposit
         (me, place("water_wheel", here(x, z + 9000), 0), Refusal::NotPossibleHere {}),
-        (me, place("windmill", here(x, z + 12_000), 0), Refusal::NotPossibleHere {}),
+        (me, place("windmill", here(x, z + 12_000), 0), Refusal::NotEnoughItems {}),
         (me, place("belt_1", near, 0), Refusal::NotPossibleHere {}),
         (me, place("storehouse", here(x, z + 9000), 0), Refusal::NotEnoughItems {}),
         (bob, place("chest", here(-140_000, 15_000), 0), Refusal::NotYours {}),
@@ -81,6 +119,17 @@ fn refusals_change_nothing() {
         (bob, SetRecipe { entity: bench, recipe }, Refusal::NotYours {}),
         (me, SetSwitch { entity: chest, on: false }, Refusal::NotPossibleHere {}),
         (bob, SetSwitch { entity: bench, on: false }, Refusal::NotYours {}),
+        (bob, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotYours {}),
+        (me, SetFilter { entity: bench, port: 1, filter: Filter::Nothing {} }, Refusal::NotPossibleHere {}),
+        (bob, ResetPin { entity: bench }, Refusal::NotYours {}),
+        (me, ResetPin { entity: bench }, Refusal::NotPossibleHere {}),
+        (bob, SetSpeed { entity: bench, speed: 50 }, Refusal::NotYours {}),
+        (me, SetSpeed { entity: bench, speed: 101 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: bench, speed: 0 }, Refusal::Invalid {}),
+        (me, SetSpeed { entity: chest, speed: 50 }, Refusal::NotPossibleHere {}),
+        (me, SetSpeed { entity: gone, speed: 50 }, Refusal::NoSuchThing {}),
+        (me, ResetPin { entity: gone }, Refusal::NoSuchThing {}),
+        (me, SetFilter { entity: gone, port: 255, filter: Filter::Anything {} }, Refusal::NoSuchThing {}),
         (me, Take { entity: chest, item, amount }, Refusal::NotEnoughItems {}),
         (me, Take { entity: chest, item, amount: 0 }, Refusal::Invalid {}),
         (bob, Take { entity: chest, item, amount }, Refusal::NotYours {}),
@@ -111,9 +160,14 @@ fn refusals_change_nothing() {
     g.walk(x + 4000, z + 11_000);
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
-    assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
+    g.act(SetRecipe { entity: bench, recipe });
+    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(ResetPin { entity: bench }), Err(Refusal::TooFar {}));
+    let nothing = Filter::Nothing {};
+    assert_eq!(g.attempt(SetFilter { entity: bench, port: 1, filter: nothing }), Err(Refusal::TooFar {}));
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
+    assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));
 
     let gone = Command::Server { command: ServerCommand::Leave { player: me } };
@@ -214,6 +268,53 @@ fn removing_hands_back_everything() {
     let chest_cost = [10, 10, 0, 0, 0];
     assert_eq!(bag(&g), std::array::from_fn(|i| before[i] + chest_cost[i]));
     g.assert_balanced();
+}
+
+/// A better machine: paid from the bag, its key part put in by hand, and all of it comes
+/// back when the machine goes.
+#[test]
+fn a_machine_gets_better() {
+    let mut c = easy_content(true);
+    let bench = c.find_machine("shaping_bench").unwrap();
+    let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+    c.machines[usize::from(bench.0)].tiers[0].stage = StageId(first as u16);
+    let part = c.item(tiers_part(&c, bench)).unwrap().id.clone();
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let bag = |g: &Game| ["steel_frame", "iron_strap", "brick_panel", &part].map(|i| g.has(i));
+    let before = bag(&g);
+    let item = g.item(&part);
+    let put = PlayerCommand::PlacePart { machine, item };
+    assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}));
+
+    g.act(PlayerCommand::Upgrade { entity: machine });
+    let paid = |i: usize| before[i] - [2, 20, 10, 0][i];
+    assert_eq!(bag(&g), std::array::from_fn(paid));
+    let view = |g: &Game| g.w.factory().view(g.w.content(), machine).unwrap();
+    assert_eq!((view(&g).tier, view(&g).part_missing), (1, true));
+    // One after the other, and only the right part.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotEnoughItems {}));
+    let wrong = PlayerCommand::PlacePart { machine, item: g.item("plank") };
+    assert_eq!(g.attempt(wrong), Err(Refusal::NotPossibleHere {}));
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, put.clone()).is_err());
+    g.act(put.clone());
+    assert_eq!(bag(&g)[3], before[3] - 1);
+    assert!(!view(&g).part_missing);
+    assert!(g.attempt(put).is_err());
+    // The next tier belongs to a later stage.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotUnlocked {}));
+    g.assert_balanced();
+
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+fn tiers_part(c: &Content, machine: MachineId) -> ItemId {
+    c.machine(machine).unwrap().tiers[0].key_part.unwrap()
 }
 
 #[test]
@@ -436,6 +537,25 @@ fn damaged_saves_never_panic() {
     }
     g.act(PlayerCommand::Put { entity: mounts[1], item: g.item("plank"), amount: 7 });
     g.act(PlayerCommand::Mount { entity: mounts[0] });
+    // Two with swords in their hands, one of them in the middle of a strike.
+    for name in ["Bo", "Cy"] {
+        let player = g.join(name, 0);
+        g.try_as(player, PlayerCommand::Draw {}).unwrap();
+        g.run(20);
+        let (right, forward) = (Axis::default(), Axis::default());
+        let strike = PlayerCommand::Fight {
+            seen: g.w.step(),
+            yaw: 0,
+            pitch: 90_000,
+            turn: 0,
+            reach: 0,
+            buttons: 1,
+            right,
+            forward,
+        };
+        g.try_as(player, strike).unwrap();
+    }
+    g.run(25);
     let good = g.w.sections();
     assert!(loaded(&g.w, &good).unwrap().sections() == good);
 
@@ -443,7 +563,8 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        assert!(loaded(&g.w, &bad).is_err());
+        // worlds from before there were swords have no section 10
+        assert_eq!(loaded(&g.w, &bad).is_err(), one.id != 10);
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
@@ -460,7 +581,7 @@ fn damaged_saves_never_panic() {
     for _ in 0..12_000 {
         let mut bad = good.clone();
         // The names are long and dull: damage them less often.
-        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7][rng.below(18) as usize];
+        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8, 8, 8, 9][rng.below(23) as usize];
         let bytes = &mut bad[i].bytes;
         for _ in 0..=rng.below(3) {
             let at = rng.below(bytes.len().max(1) as u64) as usize;
@@ -540,4 +661,85 @@ fn a_body_is_put_away_and_comes_back() {
     let mut inside = 0;
     g.w.building().solids(&ff_players::body(now), &mut |_| inside += 1);
     assert_eq!(inside, 0);
+}
+
+/// A wheel turns only in a brook. Here one runs past the start, 1 m deep, then 6 m.
+#[test]
+fn a_water_wheel_needs_a_brook() {
+    let mut c = easy_content(true);
+    let works = usize::from(c.find_machine("shaping_bench").unwrap().0);
+    c.machines[works].power_w = 12_000;
+    let c = Arc::new(c);
+    let mut pack = Pack::read(&Map::test_map(&c).to_pack()).unwrap();
+    let start = Map::test_map(&c).start(TeamId(0));
+    pack.land.set_water(|x, z| {
+        let deep = if z < start.z { 100 } else { 600 };
+        (x >= start.x + 8000).then_some(start.y / 10 + deep)
+    });
+    let map = Arc::new(Map::new(&c, pack).unwrap());
+    let mut w = World::new(c, map, 7).unwrap();
+    act(&mut w, &started(1)).unwrap();
+    let me = act(&mut w, &join("Ada", 0)).unwrap().unwrap();
+    let mut g = Game { w, me };
+    let c = g.w.content().clone();
+    for id in ["water_wheel", "windmill", "shaping_bench", "shaping_bench"] {
+        let cost = &c.machine(c.find_machine(id).unwrap()).unwrap().build_cost;
+        cost.iter().for_each(|(item, _)| g.conjure(&[&c.item(*item).unwrap().id]));
+    }
+    g.conjure(&["plank", "peg"]);
+    let (x, z) = (start.x, start.z);
+    let no = Err(Refusal::NotPossibleHere {});
+    assert_eq!(g.try_place("water_wheel", x - 9000, z, 0), no, "on dry land");
+    assert_eq!(g.try_place("water_wheel", x + 18_000, z + 12_000, 0), no, "the axle would be under water");
+    let wheel = g.place("water_wheel", x + 18_000, z - 12_000, 0);
+    let bench = g.place("shaping_bench", x + 6000, z - 12_000, 0);
+    let shaft = |id: &str| {
+        let ports = &c.machine(c.find_machine(id).unwrap()).unwrap().ports;
+        ports.iter().rposition(|p| p.kind == PortKind::Shaft).unwrap() as u8
+    };
+    g.connect("shaft_1", port(wheel, shaft("water_wheel")), port(bench, shaft("shaping_bench")));
+    // Its force gets there.
+    g.run(120);
+    let power = |g: &Game, bench| g.w.factory().view(&c, bench).unwrap().power_pct;
+    assert_eq!(power(&g, bench), 100);
+    g.act(PlayerCommand::Remove { entity: g.newest() });
+    g.run(120);
+    assert_eq!(power(&g, bench), 0);
+    // Wind blows everywhere, also over dry land.
+    let mill = g.place("windmill", x + 1000, z + 14_000, 0);
+    let bench = g.place("shaping_bench", x - 12_000, z + 14_000, 0);
+    g.connect("shaft_1", port(mill, shaft("windmill")), port(bench, shaft("shaping_bench")));
+    g.run(120);
+    assert_eq!(power(&g, bench), 100);
+    g.assert_balanced();
+}
+
+/// One player alone delivers less for a stage than a whole team.
+#[test]
+fn small_teams_deliver_less() {
+    let mut c = easy_content(true);
+    for (members, pct) in [(1, 30), (2, 55)] {
+        c.balance.insert(format!("team_delivery_pct_{members}"), pct);
+    }
+    c.balance.remove("team_delivery_pct_3");
+    let mut w = world(c);
+    let first = w.content().stages.iter().min_by_key(|s| s.order).unwrap();
+    let full: Vec<u32> = first.delivery.iter().map(|(_, n)| *n).collect();
+    assert!(full.iter().any(|n| *n > 1));
+    let asked = |w: &World| {
+        let team = w.progress().team(TeamId(0)).unwrap();
+        team.delivery(w.content()).iter().map(|(_, all, _)| *all).collect::<Vec<_>>()
+    };
+    let part = |pct: u32| full.iter().map(|n| (n * pct).div_ceil(100)).collect::<Vec<_>>();
+    let ada = act(&mut w, &join("Ada", 0)).unwrap().unwrap();
+    assert_eq!(asked(&w), part(30));
+    act(&mut w, &join("Bob", 0)).unwrap();
+    act(&mut w, &join("Eve", 1)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    // Going away or coming back changes nothing.
+    w.apply(&Command::Server { command: ServerCommand::Leave { player: ada } }).unwrap();
+    act(&mut w, &join("Ada", 0)).unwrap();
+    assert_eq!(asked(&w), part(55));
+    act(&mut w, &join("Cem", 0)).unwrap();
+    assert_eq!(asked(&w), full);
 }

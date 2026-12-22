@@ -90,7 +90,9 @@ private:
 	void Feel(const FfHands& Hands);
 	void Help(const FfHands& Hands);
 	void Say(const FString& Text, bool bBad);
-	void Draw(const FfLook& Look, double Seconds);
+	void Draw(const FfHands& Hands, double Seconds);
+	/// Things that are planned, seen from `Place`.
+	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
 	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
 	const FfBuildable* Buildable(uint32 List, int32 Id) const;

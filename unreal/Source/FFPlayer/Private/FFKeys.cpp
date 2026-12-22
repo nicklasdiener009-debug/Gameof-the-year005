@@ -35,6 +35,9 @@ namespace
 			{TEXT("build_pick"), EKeys::MiddleMouseButton},
 			{TEXT("build_remove"), EKeys::X},
 			{TEXT("build_many"), EKeys::LeftControl},
+			{TEXT("build_copy"), EKeys::V},
+			{TEXT("build_undo"), EKeys::Z},
+			{TEXT("build_redo"), EKeys::Y},
 			{TEXT("interact"), EKeys::E},
 		};
 	}

@@ -5,11 +5,13 @@ mod command;
 mod event;
 mod site;
 mod space;
+mod trip;
 
 pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
-pub use site::{Deposit, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
+pub use trip::TripId;
 
 /// No name of a player has more characters. One takes at most 4 bytes.
 pub const LONGEST_NAME: usize = 24;
@@ -108,7 +110,11 @@ mod tests {
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
+            (PlayerCommand::SetSpeed { entity: EntityId(1), speed: 200 }, &[16, 1, 200, 1]),
+            (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
+            (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
             (PlayerCommand::UseHomingStone {}, &[19]),
+            (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -146,9 +152,24 @@ mod tests {
                 &[2, 4, 3, 2, 1, 4, 3],
             ),
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
+            (PlayerCommand::Draw {}, &[36]),
+            (PlayerCommand::Sheathe {}, &[37]),
+            (
+                PlayerCommand::Fight {
+                    seen: 300,
+                    yaw: -70_000,
+                    pitch: 100,
+                    turn: 300,
+                    reach: -1,
+                    buttons: 3,
+                    right: Axis::new(-1),
+                    forward: Axis::new(127),
+                },
+                &[38, 172, 2, 223, 197, 8, 200, 1, 172, 2, 1, 3, 1, 254, 1],
+            ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, &[(19, 34)]);
+        tags_with::<PlayerCommand>(18, &[(19, 38)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -162,7 +183,7 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, &[(10, 13)]);
+        tags_with::<ServerCommand>(3, &[(10, 14)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -223,6 +244,7 @@ mod tests {
     #[test]
     fn golden_events() {
         let (entity, site, by) = (EntityId(300), SiteId(2), PlayerId(4));
+        let (who, pos) = (PlayerId(5), Pos::new(1, -1, 2));
         golden(vec![
             (Event::Joined { player: by, name: "Al".into(), team: TeamId(1) }, &[1, 4, 2, 65, 108, 1]),
             (Event::Left { player: by }, &[2, 4]),
@@ -238,8 +260,16 @@ mod tests {
             (Event::HorseUp { entity }, &[41, 172, 2]),
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
+            (Event::WallStands { structure: entity }, &[44, 172, 2]),
+            (Event::InSack { item: ItemId(3), amount: 4, room: 300 }, &[45, 3, 4, 172, 2]),
+            (Event::Struck { by, who, part: 6, damage: 300, pos }, &[50, 4, 5, 6, 172, 2, 2, 1, 4]),
+            (Event::Blocked { by, who, parry: true, pos }, &[51, 4, 5, 1, 2, 1, 4]),
+            (Event::Clashed { by, pos }, &[52, 4, 2, 1, 4]),
+            (Event::Fell { who, by }, &[53, 5, 4]),
+            (Event::GotUp { who }, &[54, 5]),
+            (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 43)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -255,9 +285,15 @@ mod tests {
         let entity = EntityId(300);
         let deposit = Some(Deposit { item: ItemId(5), purity_pct: 150 });
         golden(vec![
-            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit }, &[1, 172, 2, 3, 1, 5, 150, 1]),
-            (SiteChange::AddMachine { entity, kind: MachineId(3), deposit: None }, &[1, 172, 2, 3, 0]),
-            (SiteChange::AddJunction { entity, kind: TransportId(4) }, &[2, 172, 2, 4]),
+            (
+                SiteChange::AddMachine { entity, kind: MachineId(3), deposit, team: TeamId(0) },
+                &[1, 172, 2, 3, 1, 5, 150, 1, 0],
+            ),
+            (
+                SiteChange::AddMachine { entity, kind: MachineId(3), deposit: None, team: TeamId(0) },
+                &[1, 172, 2, 3, 0, 0],
+            ),
+            (SiteChange::AddJunction { entity, kind: TransportId(4), team: TeamId(0) }, &[2, 172, 2, 4, 0]),
             (
                 SiteChange::AddBelt {
                     entity,
@@ -283,8 +319,22 @@ mod tests {
                 SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
                 &[10, 172, 2, 4, 5, 1, 6, 0],
             ),
+            (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
+            (SiteChange::ResetPin { entity }, &[12, 172, 2]),
+            (SiteChange::Online { team: TeamId(3), online: true }, &[13, 3, 1]),
+            (
+                SiteChange::SetFilter {
+                    entity,
+                    port: 1,
+                    filter: Filter::Items { items: [ItemId(7), ItemId(2)].into() },
+                },
+                &[14, 172, 2, 1, 3, 2, 2, 7],
+            ),
+            (SiteChange::Upgrade { entity }, &[15, 172, 2]),
+            (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
         ]);
-        tags::<SiteChange>(10);
+        tags::<SiteChange>(16);
+        tags::<Filter>(5);
     }
 
     /// What the server says about raids, and for what clients hear of them.
@@ -299,6 +349,7 @@ mod tests {
             ),
             (ServerCommand::NoRaid { team, hour: 7 }, &[12, 1, 7]),
             (ServerCommand::RaidCloses { raid, called_off: true }, &[13, 9, 1]),
+            (ServerCommand::MatchHere { hour: 7 }, &[14, 7]),
         ];
         for (command, bytes) in commands {
             assert_eq!(command.to_bytes(), bytes, "{command:?}");

@@ -35,18 +35,16 @@ class Stubborn(Partner):
         return back["refused"]
 
     def do(self, what, **body):
-        why = self.wish(what, **body)
-        while why and what.startswith("GiveFor"):
+        if not what.startswith("GiveFor"):
+            return super().do(what, **body)
+        while why := self.wish(what, **body):
             self.w.wait(SECOND)             # was the other one faster? Then only the rest is needed
             missing = self.w.ask(player=self.me, wants=body.get("unlock")).get(body["item"], 0)
             if body.get("unlock") in self.look()["unlocked"] or not missing:
                 return
             if missing >= body["amount"]:
-                break
+                raise Broken(f"{self.name}: {what} {body} was refused: {why}")
             body["amount"] = missing
-            why = self.wish(what, **body)
-        if why:
-            raise Broken(f"{self.name}: {what} {body} was refused: {why}, standing at {self.look()['pos']}")
 
     def is_at(self, x, z, near):
         pos = self.look()["pos"]

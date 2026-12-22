@@ -34,6 +34,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TArray<FName> Shadowless;
 
+	/// For a shape the simpler one that throws its shadow when ff.Land.SimpleShades is on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> Shades;
+
 	/// The places, in Data/Made.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	FString Places = TEXT("world/things.bin");
