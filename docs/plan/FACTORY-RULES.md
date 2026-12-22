@@ -120,14 +120,14 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height, flow limits and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height counts, and pumps lift. Flow limits and valves are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
 | Two pipe sizes, each with its most per minute | The same two steps in the content | missing | 16 |
-| Low pipes fill first; liquid climbs only as high as its source or pump can push | Pumps have `lift_cm`; sources have none | missing | 16 |
-| A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | Planned | missing | 16 |
-| When sources meet, the highest push counts | Planned | missing | 16 |
+| Low pipes fill first; liquid climbs only as high as its source or pump can push | Every machine and tank pushes 6 m above its opening (`pipe_push_cm`), a pump 15 or 40 m. Tanks too low to push along fill first (`water_runs_downhill`) | same | |
+| A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | The same, and with half of its power it lifts half as high (`a_pump_lifts_as_high_as_its_force_allows`). It draws power only while something flows | same | |
+| When sources meet, the highest push counts | The same; and a source that cannot push as high as the highest that is served has to wait (`the_weight_of_what_is_above_shuts_out_the_weak`), so one pump does not lift the water of ten intakes | on purpose | |
 | Valves let liquid through one way and can limit it | Not in the content | missing | 16 |
 | Tanks store liquid and push a little when full | Tanks store; joined tanks stand equally high | push: missing | 16 |
 | A pipe holds one liquid; a lever empties a pipe or the whole network | One liquid at a time in all that hangs together. Taking a tank down empties it | lever: missing | 16 |

@@ -55,6 +55,7 @@ impl Site {
             let node = &self.nodes[n];
             match &node.what {
                 What::Works(w) if node.on && w.job == Job::Working => demand += u64::from(w.draw),
+                What::Pump(p) if p.busy => demand += u64::from(p.watts),
                 What::Engine(e) if node.on && e.fuelled() => supply += u64::from(e.watts),
                 _ => {}
             }
@@ -89,6 +90,14 @@ impl Site {
         (net.pct, net.drawn) = new;
         net.pin = pin;
         changed
+    }
+
+    /// The force that reaches a node, in percent.
+    pub(crate) fn force(&self, n: u32) -> u8 {
+        match self.nodes[n].net {
+            NONE => 0,
+            k => self.nets[k].pct,
+        }
     }
 
     /// Before the shafts of a network change, or when a switch has: weighed before the next tick.

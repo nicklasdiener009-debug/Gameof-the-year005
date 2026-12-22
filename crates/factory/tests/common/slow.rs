@@ -50,6 +50,10 @@ struct Node {
     /// network.
     strain: u32,
     broken: bool,
+    /// Of a pump, which keeps its liquid in `input`: it gave some in the last second, and
+    /// by-products came with it.
+    busy: bool,
+    waste: bool,
 }
 
 #[derive(Clone)]
@@ -60,6 +64,8 @@ pub struct Slow {
     belts: BTreeMap<EntityId, Belt>,
     shafts: BTreeMap<EntityId, (PortRef, PortRef)>,
     pipes: BTreeMap<EntityId, (PortRef, PortRef)>,
+    /// Of every end of a pipe.
+    heights: BTreeMap<PortRef, i32>,
     /// Ends of shafts that came or went since the last tick.
     touched: BTreeSet<EntityId>,
     online: BTreeSet<TeamId>,
@@ -134,6 +140,7 @@ impl Slow {
             belts: BTreeMap::new(),
             shafts: BTreeMap::new(),
             pipes: BTreeMap::new(),
+            heights: BTreeMap::new(),
             touched: BTreeSet::new(),
             online: BTreeSet::new(),
             flows: BTreeMap::new(),
@@ -273,6 +280,40 @@ impl Slow {
         n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::PipeCross)
     }
 
+    /// Does the pipe behind this pump end more than 6 m above it?
+    pub fn feeds_higher(&self, pump: EntityId) -> bool {
+        self.pipes.values().any(|(a, b)| a.entity == pump && self.heights[b] > self.heights[a] + 6000)
+    }
+
+    pub fn pump(&self, e: EntityId) -> Option<&Transport> {
+        let t = self.content.transport(self.nodes.get(&e)?.transport?).unwrap();
+        (t.kind == TransportKind::Pump).then_some(t)
+    }
+
+    fn flow_at(&self, p: PortRef) -> Flow {
+        let n = &self.nodes[&p.entity];
+        let ports = match n.transport {
+            Some(t) => &self.content.transport(t).unwrap().ports,
+            None => &self.machine(n).unwrap().ports,
+        };
+        ports[usize::from(p.port)].flow
+    }
+
+    /// The lowest pipe end at this opening, or at any of a tank.
+    fn high(&self, p: PortRef) -> i64 {
+        let ends = self.pipes.values().flat_map(|(a, b)| [*a, *b]).filter(|e| self.spot(*e) == p);
+        ends.map(|e| i64::from(self.heights[&e])).min().unwrap()
+    }
+
+    /// How high somebody brings what he gives.
+    fn reach(&self, p: PortRef) -> i64 {
+        let push = match self.pump(p.entity) {
+            Some(t) => i64::from(t.lift_mm) * i64::from(self.nodes[&p.entity].net.map_or(0, |n| n.0)) / 100,
+            None => self.content.balance.get("pipe_push_cm").map_or(1 << 40, |cm| cm * 10),
+        };
+        self.high(p) + push
+    }
+
     /// All openings of a tank are one, and those of a cross.
     fn spot(&self, p: PortRef) -> PortRef {
         let n = &self.nodes[&p.entity];
@@ -282,6 +323,9 @@ impl Slow {
     /// The liquid that comes out of this opening.
     fn comes_out(&self, p: PortRef) -> Option<ItemId> {
         let n = &self.nodes[&p.entity];
+        if self.pump(p.entity).is_some() {
+            return n.input.keys().next().copied().filter(|_| self.flow_at(p) == Flow::Out);
+        }
         let ports = &self.machine(n)?.ports;
         let outs = (0..ports.len()).filter(|i| ports[*i].kind == PortKind::Pipe && ports[*i].flow == Flow::Out);
         let mine = outs.clone().position(|i| i == usize::from(p.port))?;
@@ -318,6 +362,10 @@ impl Slow {
     /// Room for this liquid.
     fn lacks(&self, e: EntityId, item: ItemId) -> u32 {
         let n = &self.nodes[&e];
+        if let Some(t) = self.pump(e) {
+            let other = n.input.keys().any(|i| *i != item);
+            return if other { 0 } else { t.litres_per_min / 60 * 2 - count(&n.input, item) };
+        }
         let m = self.machine(n).unwrap();
         let limit = match m.kind {
             MachineKind::Generator => {
@@ -333,43 +381,86 @@ impl Slow {
         limit.unwrap_or(0).saturating_sub(count(&n.input, item))
     }
 
+    /// How much of this liquid is ready at this opening.
+    fn ready(&self, p: PortRef, item: ItemId) -> u32 {
+        let n = &self.nodes[&p.entity];
+        match self.pump(p.entity) {
+            _ if self.comes_out(p) != Some(item) => 0,
+            Some(t) => count(&n.input, item).min(t.litres_per_min / 60),
+            None => count(&n.output, item),
+        }
+    }
+
     /// One second of everything that hangs together.
     fn share_out(&mut self, main: &BTreeSet<PortRef>) {
-        let stored = self.in_tanks(main).next().map(|t| t.0);
-        // With empty tanks: the first liquid that is there and can go somewhere.
-        let useful = |p: &PortRef| {
-            let item = self.comes_out(*p).filter(|i| count(&self.nodes[&p.entity].output, *i) > 0)?;
-            let goes = |q: &PortRef| {
-                let n = &self.nodes[&q.entity];
-                let Some(m) = self.machine(n) else { return false };
-                let port = m.ports[usize::from(q.port)];
-                self.is_tank(n) || (port.flow == Flow::In && self.lacks(q.entity, item) > 0)
-            };
-            main.iter().any(goes).then_some(item)
-        };
-        let Some(item) = stored.or_else(|| main.iter().find_map(useful)) else { return };
-        let (mut takers, mut waste, mut wells, mut tanks) = (vec![], vec![], vec![], vec![]);
+        // Everybody who can hold something. A machine takes in at one opening only, and a pump
+        // between two openings of one main does nothing.
+        let mut all: Vec<PortRef> = vec![];
         for p in main {
-            let n = &self.nodes[&p.entity];
-            // A cross holds nothing.
-            let Some(m) = self.machine(n) else { continue };
-            if self.is_tank(n) {
-                tanks.push((p.entity, m.tank_l));
-            } else if m.ports[usize::from(p.port)].flow == Flow::In {
-                if takers.last().is_none_or(|t: &(EntityId, u32)| t.0 != p.entity) {
-                    takers.push((p.entity, self.lacks(p.entity, item)));
+            let ends = main.iter().filter(|q| q.entity == p.entity).count();
+            let again = self.flow_at(*p) == Flow::In
+                && all.iter().any(|q| q.entity == p.entity && self.flow_at(*q) == Flow::In);
+            if !self.is_cross(&self.nodes[&p.entity]) && !again && (self.pump(p.entity).is_none() || ends == 1) {
+                all.push(*p);
+            }
+        }
+        let is_tank = |s: &Self, p: PortRef| s.is_tank(&s.nodes[&p.entity]);
+        let takes = |s: &Self, p: PortRef| !is_tank(s, p) && s.flow_at(p) == Flow::In;
+        let gives = |s: &Self, p: PortRef| !is_tank(s, p) && s.flow_at(p) == Flow::Out;
+        let exits: Vec<_> = main.iter().filter(|p| self.flow_at(**p) == Flow::Out).collect();
+        for p in exits {
+            self.nodes.get_mut(&p.entity).unwrap().busy = false;
+        }
+
+        // With empty tanks: the first liquid that is there and can go somewhere.
+        let stored = self.in_tanks(main).next().map(|t| t.0);
+        let useful = |p: &PortRef| {
+            let item = self.comes_out(*p).filter(|i| gives(self, *p) && self.ready(*p, *i) > 0)?;
+            let goes = |q: &PortRef| {
+                let can = is_tank(self, *q) || takes(self, *q) && self.lacks(q.entity, item) > 0;
+                can && self.high(*q) <= self.reach(*p)
+            };
+            all.iter().any(goes).then_some(item)
+        };
+        let Some(item) = stored.or_else(|| all.iter().find_map(useful)) else { return };
+
+        // How high it comes, and how high whoever gives something has to push.
+        let level = |s: &Self, p: PortRef| count(&s.nodes[&p.entity].input, item);
+        let has = |p: PortRef| if is_tank(self, p) { level(self, p) } else { self.ready(p, item) };
+        let highest = all.iter().filter(|p| !takes(self, **p) && has(**p) > 0).map(|p| self.reach(*p)).max();
+        let Some(highest) = highest else { return };
+        all.retain(|p| gives(self, *p) || self.high(*p) <= highest);
+        let top = all.iter().filter(|p| is_tank(self, **p) || takes(self, **p) && self.lacks(p.entity, item) > 0);
+        let Some(top) = top.map(|p| self.high(*p)).max() else { return };
+
+        let (mut takers, mut waste, mut wells) = (vec![], vec![], vec![]);
+        let (mut tanks, mut low_tanks, mut inside, mut low_inside) = (vec![], vec![], 0, 0);
+        for p in all {
+            let (n, strong) = (&self.nodes[&p.entity], self.reach(p) >= top);
+            if is_tank(self, p) {
+                let (size, has) = (self.machine(n).unwrap().tank_l, level(self, p));
+                if strong {
+                    tanks.push((p.entity, size));
+                    inside += has;
+                } else {
+                    low_tanks.push((p.entity, size));
+                    low_inside += has;
                 }
-            } else if self.comes_out(*p) == Some(item) {
-                if n.deposit.is_some() { &mut wells } else { &mut waste }.push((p.entity, count(&n.output, item)));
+            } else if takes(self, p) {
+                takers.push((p.entity, self.lacks(p.entity, item)));
+            } else if strong && self.comes_out(p) == Some(item) {
+                let from_ground = if self.pump(p.entity).is_some() { !n.waste } else { n.deposit.is_some() };
+                if from_ground { &mut wells } else { &mut waste }.push((p.entity, self.ready(p, item)));
             }
         }
         let sum = |list: &[(EntityId, u32)]| list.iter().map(|l| l.1).sum::<u32>();
-        let all_in_tanks: u32 = self.in_tanks(main).map(|t| t.1).sum();
         let room = |up_to: u32, level: u32| up_to.saturating_sub(level);
+        let part = |all: u32| if waste.is_empty() { all } else { all / 2 };
 
         // Takers get waste first, then what tanks have too much of, then from wells, then from
-        // tanks. The rest goes into tanks.
-        let up_to = if waste.is_empty() { sum(&tanks) } else { sum(&tanks) / 2 };
+        // tanks. The rest goes into tanks, into those first that are too low to push along; and
+        // what is above runs down into them.
+        let up_to = part(sum(&tanks));
         let mut thirst = sum(&takers);
         let mut drink = |there: u32| {
             let n = there.min(thirst);
@@ -377,22 +468,50 @@ impl Slow {
             n
         };
         let used_waste = drink(sum(&waste));
-        let too_much = drink(room(all_in_tanks, up_to));
+        let too_much = drink(room(inside, up_to));
         let used_wells = drink(sum(&wells));
-        let used_tanks = too_much + drink(all_in_tanks - too_much);
-        let mut level = all_in_tanks - used_tanks;
-        let more_waste = (sum(&waste) - used_waste).min(room(sum(&tanks), level));
-        level += more_waste;
-        let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
-        level += more_wells;
+        let used_tanks = too_much + drink(inside - too_much);
+        let mut level_now = inside - used_tanks;
 
+        let (mut more_waste, mut more_wells) = (sum(&waste) - used_waste, sum(&wells) - used_wells);
+        let (low_size, low_up_to) = (sum(&low_tanks), part(sum(&low_tanks)));
+        let mut low_level = low_inside;
+        let mut fill = |from: &mut u32, up_to: u32| {
+            let n = (*from).min(room(up_to, low_level));
+            *from -= n;
+            low_level += n;
+            n
+        };
+        let low_waste = fill(&mut more_waste, low_size);
+        let low_wells = fill(&mut more_wells, low_up_to);
+        fill(&mut level_now, low_up_to);
+
+        more_waste = more_waste.min(room(sum(&tanks), level_now));
+        level_now += more_waste;
+        more_wells = more_wells.min(room(up_to, level_now));
+        level_now += more_wells;
+
+        let has_waste = !waste.is_empty();
         for (e, n) in by_weight(used_waste + used_wells + used_tanks, &takers) {
+            let pump = self.pump(e).is_some();
+            let taker = self.nodes.get_mut(&e).unwrap();
+            more(&mut taker.input, item, n);
+            if pump && n > 0 {
+                taker.waste = has_waste;
+            }
+        }
+        let from_waste = by_weight(used_waste + low_waste + more_waste, &waste);
+        for (e, n) in from_waste.chain(by_weight(used_wells + low_wells + more_wells, &wells)) {
+            let pump = self.pump(e).is_some();
+            let giver = self.nodes.get_mut(&e).unwrap();
+            less(if pump { &mut giver.input } else { &mut giver.output }, item, n);
+            giver.busy = n > 0;
+        }
+        let rooms: Vec<_> = low_tanks.iter().map(|(e, size)| (*e, size - count(&self.nodes[e].input, item))).collect();
+        for (e, n) in by_weight(low_level - low_inside, &rooms) {
             more(&mut self.nodes.get_mut(&e).unwrap().input, item, n);
         }
-        for (e, n) in by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)) {
-            less(&mut self.nodes.get_mut(&e).unwrap().output, item, n);
-        }
-        for (e, n) in by_weight(level, &tanks) {
+        for (e, n) in by_weight(level_now, &tanks) {
             self.nodes.get_mut(&e).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
         }
     }
@@ -558,6 +677,9 @@ impl Slow {
         let (mut supply, mut demand) = (0u64, 0u64);
         for e in net {
             let n = &self.nodes[e];
+            if let Some(t) = self.pump(*e).filter(|_| n.busy) {
+                demand += u64::from(t.power_w);
+            }
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
                 let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || Self::next_fuel(m, n).is_some();
@@ -648,8 +770,9 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known =
-                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross) && !t.priority;
+                let known = |t: &Transport| {
+                    matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross | Pump) && !t.priority
+                };
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -667,7 +790,7 @@ impl Slow {
                     && [a, b].iter().all(|p| self.is_open(**p, PortKind::Shaft, None))
                     && self.nodes[&a.entity].team == self.nodes[&b.entity].team
             }
-            SiteChange::AddPipe { entity, kind, from, to } => {
+            SiteChange::AddPipe { entity, kind, from, to, .. } => {
                 new(entity)
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe)
                     && self.is_open(*from, PortKind::Pipe, Some(Flow::Out))
@@ -825,12 +948,15 @@ impl Slow {
                 self.shafts.insert(entity, (a, b));
                 self.touched.extend([a.entity, b.entity]);
             }
-            SiteChange::AddPipe { entity, from, to, .. } => {
+            SiteChange::AddPipe { entity, from, to, heights, .. } => {
                 self.pipes.insert(entity, (from, to));
+                self.heights.extend([(from, heights.0), (to, heights.1)]);
             }
             SiteChange::Remove { entity } => {
                 out = self.empty(entity);
-                self.pipes.remove(&entity);
+                if let Some((from, _)) = self.pipes.remove(&entity) {
+                    self.nodes.get_mut(&from.entity).unwrap().busy = false;
+                }
                 self.nodes.remove(&entity);
                 self.belts.remove(&entity);
                 if let Some((a, b)) = self.shafts.remove(&entity) {
@@ -958,7 +1084,8 @@ impl Slow {
             _ => 1,
         };
         let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
-        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| self.watts(m, m.power_w, n.speed)), |j| j.4);
+        let own = transport.map_or(0, |t| t.power_w);
+        let watts = job.as_ref().map_or(self.machine(n).map_or(own, |m| self.watts(m, m.power_w, n.speed)), |j| j.4);
         let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         Some(View {
             recipe: n.recipe,
@@ -969,10 +1096,32 @@ impl Slow {
             speed: n.speed,
             fastest: self.fastest(n),
             watts,
-            state: if self.is_stuck(entity, n) { State::NoExit } else { self.state(n, power_pct) },
+            state: if self.pump(entity).is_some() {
+                self.pump_state(entity, n)
+            } else if self.is_stuck(entity, n) {
+                State::NoExit
+            } else {
+                self.state(n, power_pct)
+            },
             filters: transport.map_or(vec![], |t| outs(t).zip(n.filters.iter().cloned()).collect()),
             most_items: transport.map_or(0, |t| t.rules_per_exit),
         })
+    }
+
+    fn pump_state(&self, e: EntityId, n: &Node) -> State {
+        match n.net.map_or(0, |x| x.0) {
+            _ if n.broken => State::PinBroken,
+            0 => State::NoPower,
+            pct if n.busy => {
+                if pct < 100 {
+                    State::Slowed
+                } else {
+                    State::Runs
+                }
+            }
+            _ if self.nodes[&e].input.is_empty() => State::WaitsForInput,
+            _ => State::OutputFull,
+        }
     }
 
     /// Nothing but another filter or another belt helps.

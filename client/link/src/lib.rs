@@ -364,12 +364,8 @@ impl Link {
             block(BuildKind::Structure { id: ff_content::StructureId(i as u16) }, s.stage, &s.build_cost);
         }
         for (i, t) in c.transports.iter().enumerate() {
-            use TransportKind::*;
-            match t.kind {
-                Splitter | Merger | Sorter | Gearbox | PipeCross => {
-                    block(BuildKind::Junction { id: ff_content::TransportId(i as u16) }, t.stage, &t.build_cost);
-                }
-                _ => {}
+            if t.kind.is_junction() {
+                block(BuildKind::Junction { id: ff_content::TransportId(i as u16) }, t.stage, &t.build_cost);
             }
         }
         for t in &c.transports {

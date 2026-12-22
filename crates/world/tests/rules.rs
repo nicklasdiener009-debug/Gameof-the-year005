@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, Rng, Section, Wire};
+use ff_building::Shape;
 use ff_content::*;
 use ff_terrain::{Map, Pack};
 use ff_world::World;
@@ -643,6 +644,61 @@ fn a_water_wheel_needs_a_brook() {
     g.connect("shaft_1", port(mill, shaft("windmill")), port(bench, shaft("shaping_bench")));
     g.run(120);
     assert_eq!(power(&g, bench), 100);
+    g.assert_balanced();
+}
+
+/// The factory hears from the world how high the openings lie: tar from a kiln gets into the
+/// second cistern of a tower, and into the third only with a pump that has force.
+#[test]
+fn tar_climbs_a_tower_only_with_a_pump() {
+    let mut c = easy_content(true);
+    // Only the pump needs force.
+    c.machines.iter_mut().for_each(|m| m.power_w = 0);
+    let mut g = Game::new(c);
+    let c = g.w.content().clone();
+    for id in ["kiln", "cistern", "cistern", "cistern", "windmill"] {
+        let cost = &c.machine(c.find_machine(id).unwrap()).unwrap().build_cost;
+        cost.iter().for_each(|(item, _)| g.conjure(&[&c.item(*item).unwrap().id]));
+    }
+    g.conjure(&["coal", "copper_foil", "copper_foil", "bellows", "plank", "peg"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let kiln = g.place("kiln", x + 5000, z - 8000, 0);
+    let low = g.place("cistern", x + 5000, z + 14_000, 0);
+    let mut tower = vec![low];
+    for floor in 1..3 {
+        let Some(Shape::Block { pos, turn, kind }) = g.w.building().get(low).map(|b| b.shape.clone()) else {
+            unreachable!()
+        };
+        let pos = Pos { y: pos.y + floor * 6000, ..pos };
+        g.act(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) });
+        tower.push(g.newest());
+    }
+    g.act(PlayerCommand::SetRecipe { entity: kiln, recipe: c.find_recipe("coke") });
+    let coal = c.find_item("coal").unwrap();
+    g.act(PlayerCommand::Put { entity: kiln, item: coal, amount: 40 });
+    let ends = |id: &str, flow| {
+        let ports = &c.machine(c.find_machine(id).unwrap()).unwrap().ports;
+        ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8
+    };
+    let (tar, inlet) = (port(kiln, ends("kiln", Flow::Out)), ends("cistern", Flow::In));
+    let inside = |g: &Game, e| g.w.factory().view(&c, e).unwrap().inside.iter().map(|s| s.amount).sum::<u32>();
+    for (floor, comes) in [(1, true), (2, false)] {
+        let pipe = g.connect("pipe_1", tar, port(tower[floor], inlet));
+        g.run(2400);
+        assert_eq!(inside(&g, tower[floor]) > 0, comes, "floor {floor}");
+        g.act(PlayerCommand::Remove { entity: pipe });
+    }
+    let pump = g.place("pump_1", x + 5000, z + 3000, 0);
+    g.connect("pipe_1", tar, port(pump, 0));
+    g.connect("pipe_1", port(pump, 1), port(tower[2], inlet));
+    g.run(1200);
+    assert_eq!(inside(&g, tower[2]), 0, "without force");
+    let mill = g.place("windmill", x + 16_000, z + 3000, 0);
+    let ports = &c.machine(c.find_machine("windmill").unwrap()).unwrap().ports;
+    let drive = ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8;
+    g.connect("shaft_1", port(mill, drive), port(pump, 3));
+    g.run(1200);
+    assert!(inside(&g, tower[2]) > 0);
     g.assert_balanced();
 }
 

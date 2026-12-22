@@ -319,7 +319,7 @@ fn many_thousands_of_pipes() {
         deposit: (name == "water_intake").then(|| Deposit { item: c.find_item("water").unwrap(), purity_pct: 100 }),
         team: TeamId(0),
     };
-    let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to };
+    let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to, heights: (0, 0) };
     let measure = |f: &mut Factory, what: &str| {
         let mut times: Vec<f64> = (0..400)
             .map(|_| {

@@ -133,11 +133,12 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         }
         BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
-            use TransportKind::{Gearbox, Merger, PipeCross, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
-            match t.kind {
-                Splitter | Merger | Sorter | Gearbox | PipeCross => Ok((t.size, &t.build_cost, t.ports.as_slice())),
-                _ => Err(Refusal::NotPossibleHere {}),
+            let junction = Ok((t.size, &t.build_cost, t.ports.as_slice()));
+            if t.kind.is_junction() {
+                junction
+            } else {
+                Err(Refusal::NotPossibleHere {})
             }
         }
     }

@@ -271,7 +271,10 @@ impl Offline {
                 let (kind, from, to) = (*kind, *from, *to);
                 Some(match t.kind {
                     TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
-                    TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+                    TransportKind::Pipe => {
+                        let high = |end| view.building.port(content, end).map_or(0, |p| p.pos.y);
+                        SiteChange::AddPipe { entity, kind, from, to, heights: (high(from), high(to)) }
+                    }
                     _ => {
                         let gap = t.gap_ticks.max(1);
                         SiteChange::AddBelt { entity, kind, from, to, travel: travel(plan.length_mm, gap), gap }

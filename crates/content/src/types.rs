@@ -170,6 +170,14 @@ pub enum TransportKind {
     PipeCross,
 }
 
+impl TransportKind {
+    /// Stands at one place, with openings on its sides. The others are lines, or move.
+    pub fn is_junction(self) -> bool {
+        use TransportKind::{Gearbox, Merger, PipeCross, Pump, Sorter, Splitter};
+        matches!(self, Splitter | Merger | Sorter | Gearbox | PipeCross | Pump)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Transport {
     pub id: String,
@@ -183,6 +191,12 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// What it uses itself while it works: pumps.
+    pub power_w: u32,
+    /// Most that goes through a pipe or a pump.
+    pub litres_per_min: u32,
+    /// How high above its exit a pump lifts at full power.
+    pub lift_mm: u32,
     /// Of a sorter: how many items can be named for one exit.
     pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.

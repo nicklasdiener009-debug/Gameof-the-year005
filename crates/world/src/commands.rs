@@ -320,7 +320,10 @@ impl World {
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
             TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
-            TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+            TransportKind::Pipe => {
+                let high = ends.map(|p| p.map_or(0, |p| p.y));
+                SiteChange::AddPipe { entity, kind, from, to, heights: (high[0], high[1]) }
+            }
             _ => return Err(Refusal::NotPossibleHere {}),
         };
         self.factory.check(&content, site, &change)?;

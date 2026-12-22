@@ -3,7 +3,7 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    fastest, needed, Engine, Floor, Job, Junction, Kind, Node, Part, Run, Store, Tank, What, Works, MOST_EXITS,
+    fastest, needed, Engine, Floor, Job, Junction, Kind, Node, Part, Pump, Run, Store, Tank, What, Works, MOST_EXITS,
     MOST_SPEED, NONE, PARTS,
 };
 use crate::pipes::Main;
@@ -44,6 +44,7 @@ pub enum Built {
         kind: TransportId,
         from: PortRef,
         to: PortRef,
+        heights: (i32, i32),
     },
 }
 
@@ -83,6 +84,7 @@ pub enum Plan {
         entity: EntityId,
         kind: TransportId,
         ends: [End; 2],
+        heights: (i32, i32),
     },
     Remove(EntityId),
     Recipe(u32, Box<Works>),
@@ -223,6 +225,11 @@ pub fn junction(t: &Transport) -> Option<What> {
         TransportKind::Gearbox => Some(What::Nothing),
         // Like a tank without any room.
         TransportKind::PipeCross => Some(What::Tank(Tank::default())),
+        TransportKind::Pump => {
+            let most = t.litres_per_min / 60;
+            let part = Part { item: ItemId(0), liquid: true, per: 0, have: 0, taken: 0, limit: most.saturating_mul(2) };
+            Some(What::Pump(Pump { part, most, watts: t.power_w, lift_mm: t.lift_mm, busy: false, waste: false }))
+        }
         _ => None,
     }
 }
@@ -387,7 +394,7 @@ impl Site {
                 }
                 Ok(Plan::Shaft { entity: *entity, kind: *kind, ends })
             }
-            SiteChange::AddPipe { entity, kind, from, to } => {
+            SiteChange::AddPipe { entity, kind, from, to, heights } => {
                 unused(entity)?;
                 if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Pipe {
                     return Err(Refusal::NotPossibleHere {});
@@ -405,7 +412,7 @@ impl Site {
                         return Err(Refusal::NotPossibleHere {});
                     }
                 }
-                Ok(Plan::Pipe { entity: *entity, kind: *kind, ends })
+                Ok(Plan::Pipe { entity: *entity, kind: *kind, ends, heights: *heights })
             }
             SiteChange::Remove { entity } => match self.built.get(entity) {
                 None => Err(Refusal::NoSuchThing {}),
@@ -552,8 +559,8 @@ impl Site {
                 self.link(a.node, b.node);
                 vec![]
             }
-            Plan::Pipe { entity, kind, ends: [a, b] } => {
-                self.built.insert(entity, Built::Pipe { kind, from: a.port, to: b.port });
+            Plan::Pipe { entity, kind, ends: [a, b], heights } => {
+                self.built.insert(entity, Built::Pipe { kind, from: a.port, to: b.port, heights });
                 self.ports.insert(a.port, entity);
                 self.ports.insert(b.port, entity);
                 self.link_pipe(entity, a.port, b.port);
@@ -665,6 +672,9 @@ impl Site {
                 self.ports.remove(&from);
                 self.ports.remove(&to);
                 self.unlink_pipe(from);
+                if let Ok(What::Pump(p)) = self.node(from.entity).map(|n| &mut self.nodes[n].what) {
+                    p.busy = false;
+                }
             }
         }
     }
@@ -732,6 +742,7 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
         What::Junction(j) => j.held.iter().flatten().for_each(|i| add(*i, 1)),
         What::Tank(t) => add(t.item, t.have),
+        What::Pump(p) => add(p.part.item, p.part.have),
         What::Nothing => {}
     }
     sum
@@ -765,7 +776,7 @@ fn take(node: &mut Node, stack: Stack) {
                 held.take_if(|_| one == 0);
             }
         }
-        What::Nothing | What::Tank(_) => {}
+        What::Nothing | What::Tank(_) | What::Pump(_) => {}
     }
 }
 
@@ -774,6 +785,6 @@ fn put(node: &mut Node, s: Stack) {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
-        What::Nothing | What::Tank(_) | What::Junction(_) => {}
+        What::Nothing | What::Tank(_) | What::Pump(_) | What::Junction(_) => {}
     }
 }

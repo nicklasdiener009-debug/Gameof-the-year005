@@ -13,13 +13,20 @@
 //!   them only to half, or the machines could not get rid of their waste and all would stop.
 //!   Tanks that are fuller than that are used before the spring.
 //! - Whoever lacks more gets more. Tanks on one main stand equally high.
+//! - Every machine and tank pushes its liquid `pipe_push_cm` above its own opening, and a pump
+//!   as high as its lift and its power allow. Who pushes highest decides what the main reaches.
+//!   Who can't push as high as somebody that is still served has to wait: the weight of what
+//!   is above shuts it out. So one pump never lifts what others bring in below it.
+//! - Water runs downhill: tanks too low to push along are filled first.
+//! - A pump takes from one main and gives to another. It is a wall between them.
 
-use crate::node::{Part, What};
+use crate::node::{balance, Part, What};
 use crate::site::{ports_of, Built, Site};
 use crate::PipeView;
 use ff_api::{EntityId, PortRef};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{Content, Flow, ItemId, PortKind};
+use std::collections::BTreeMap;
 
 /// All openings of a tank or a cross.
 const WHOLE: u8 = u8::MAX;
@@ -33,6 +40,16 @@ enum Role {
         slot: usize,
         of: usize,
     },
+    /// A pump whose entrance and exit are on the same main lifts nothing.
+    Loop,
+}
+
+#[derive(Clone, Copy)]
+struct Member {
+    node: u32,
+    role: Role,
+    /// Its opening, or the lowest one of a tank, in millimetres.
+    high: i32,
 }
 
 /// Pipes, machines and tanks that hang together.
@@ -43,8 +60,8 @@ pub struct Main {
     spots: Vec<PortRef>,
     /// The lowest of them, also while `stale`.
     first: Option<PortRef>,
-    /// Node and what it does here, in the order of `spots`.
-    members: Vec<(u32, Role)>,
+    /// In the order of `spots`.
+    members: Vec<Member>,
     stale: bool,
     /// The liquid in its tanks.
     stored: Option<ItemId>,
@@ -151,11 +168,19 @@ impl Site {
         }
     }
 
-    fn members(&self, content: &Content, spots: &[PortRef]) -> Vec<(u32, Role)> {
-        let mut all: Vec<(u32, Role)> = Vec::with_capacity(spots.len());
+    fn members(&self, content: &Content, spots: &[PortRef], pipes: &[EntityId]) -> Vec<Member> {
+        let mut heights: BTreeMap<PortRef, i32> = BTreeMap::new();
+        for pipe in pipes {
+            if let Some(Built::Pipe { from, to, heights: (a, b), .. }) = self.built.get(pipe) {
+                for (port, high) in [(*from, *a), (*to, *b)] {
+                    heights.entry(self.spot(port)).and_modify(|h| *h = high.min(*h)).or_insert(high);
+                }
+            }
+        }
+        let mut all: Vec<Member> = Vec::with_capacity(spots.len());
         for spot in spots {
-            let Ok(n) = self.node(spot.entity) else { continue };
-            let ports = ports_of(content, self.nodes[n].kind);
+            let Ok(node) = self.node(spot.entity) else { continue };
+            let ports = ports_of(content, self.nodes[node].kind);
             let outs = || (0u8..).zip(ports).filter(|(_, p)| p.kind == PortKind::Pipe && p.flow == Flow::Out);
             let role = match ports.get(usize::from(spot.port)) {
                 _ if spot.port == WHOLE => Role::Tank,
@@ -165,9 +190,16 @@ impl Site {
                 _ => Role::In,
             };
             // Two entrances of one machine on the same main bring no more than one.
-            if role != Role::In || !all.iter().rev().take_while(|m| m.0 == n).any(|m| m.1 == Role::In) {
-                all.push((n, role));
+            if role == Role::In && all.iter().rev().take_while(|m| m.node == node).any(|m| m.role == Role::In) {
+                continue;
             }
+            if let (What::Pump(_), Some(last)) = (&self.nodes[node].what, all.last_mut()) {
+                if last.node == node {
+                    last.role = Role::Loop;
+                    continue;
+                }
+            }
+            all.push(Member { node, role, high: heights.get(spot).copied().unwrap_or(0) });
         }
         all
     }
@@ -180,7 +212,7 @@ impl Site {
             if self.mains[k].stale {
                 let mut spots = std::mem::take(&mut self.mains[k].spots);
                 spots.sort_unstable();
-                self.mains[k].members = self.members(content, &spots);
+                self.mains[k].members = self.members(content, &spots, &self.mains[k].pipes);
                 (self.mains[k].spots, self.mains[k].stale) = (spots, false);
             }
             if let Some(first) = &self.mains[k].first {
@@ -191,10 +223,11 @@ impl Site {
         }
         // Two mains can lead into one machine.
         due.sort_unstable();
+        let push = balance(content, "pipe_push_cm").and_then(|cm| i32::try_from(cm).ok()?.checked_mul(10));
         for (_, k) in due {
             let members = std::mem::take(&mut self.mains[k].members);
-            self.mains[k].moved = self.share_one(&members);
-            self.mains[k].stored = members.iter().find_map(|m| self.in_tank(m.0));
+            self.mains[k].moved = self.share_one(&members, push);
+            self.mains[k].stored = members.iter().find_map(|m| self.in_tank(m.node));
             self.mains[k].members = members;
         }
     }
@@ -203,6 +236,7 @@ impl Site {
     fn made(&mut self, n: u32, slot: usize, of: usize) -> impl Iterator<Item = &mut Part> {
         let outputs = match &mut self.nodes[n].what {
             What::Works(w) => w.outputs.as_mut_slice(),
+            What::Pump(p) => std::slice::from_mut(&mut p.part),
             _ => &mut [],
         };
         outputs.iter_mut().filter(|p| p.liquid).skip(slot).step_by(of.max(1))
@@ -212,55 +246,84 @@ impl Site {
         match &mut self.nodes[n].what {
             What::Works(w) => w.inputs.iter_mut().find(|p| p.item == item),
             What::Engine(e) => e.parts_mut().find(|p| p.item == item),
+            What::Pump(p) => (p.part.have == 0 || p.part.item == item).then_some(&mut p.part),
             _ => None,
         }
     }
 
-    fn carries(&mut self, members: &[(u32, Role)]) -> Option<ItemId> {
-        if let Some(stored) = members.iter().find_map(|m| self.in_tank(m.0)) {
+    /// Up to which height this one brings what it gives. `push` is that of machines and tanks;
+    /// without that rule height doesn't matter.
+    fn reach(&self, m: &Member, push: Option<i32>) -> i32 {
+        let Some(push) = push else { return i32::MAX };
+        let push = match &self.nodes[m.node].what {
+            What::Pump(p) => (u64::from(p.lift_mm) * u64::from(self.force(m.node)) / 100) as i32,
+            _ => push,
+        };
+        m.high.saturating_add(push)
+    }
+
+    fn carries(&mut self, members: &[Member], push: Option<i32>) -> Option<ItemId> {
+        if let Some(stored) = members.iter().find_map(|m| self.in_tank(m.node)) {
             return Some(stored);
         }
-        let any_tank = members.iter().any(|m| matches!(&self.nodes[m.0].what, What::Tank(t) if t.litres > 0));
-        // Asked once for each liquid: thousands may make what nobody needs.
-        let mut useless: Vec<ItemId> = vec![];
-        for (n, role) in members {
-            let Role::Out { slot, of } = role else { continue };
-            let ready = self.made(*n, *slot, *of).filter(|p| p.have > 0 && !useless.contains(&p.item));
+        let has_room = |m: &&Member| matches!(&self.nodes[m.node].what, What::Tank(t) if t.litres > 0);
+        let lowest_tank = members.iter().filter(has_room).map(|m| m.high).min();
+        // Asked once for each liquid and height: thousands may make what nobody needs.
+        let mut useless: Vec<(ItemId, i32)> = vec![];
+        for m in members {
+            let Role::Out { slot, of } = m.role else { continue };
+            let reach = self.reach(m, push);
+            let known = |item| useless.iter().any(|u| u.0 == item && u.1 >= reach);
+            let ready = self.made(m.node, slot, of).filter(|p| p.have > 0 && !known(p.item));
             let ready: Vec<ItemId> = ready.map(|p| p.item).collect();
             for item in ready {
-                let mut takers = members.iter().filter(|m| m.1 == Role::In);
-                if any_tank || takers.any(|m| self.used(m.0, item).is_some_and(|p| lacks(p) > 0)) {
+                let mut takers = members.iter().filter(|m| m.role == Role::In && m.high <= reach);
+                if lowest_tank.is_some_and(|high| high <= reach)
+                    || takers.any(|m| self.used(m.node, item).is_some_and(|p| lacks(p) > 0))
+                {
                     return Some(item);
                 }
-                useless.push(item);
+                useless.retain(|u| u.0 != item);
+                useless.push((item, reach));
             }
         }
         None
     }
 
-    fn share_one(&mut self, members: &[(u32, Role)]) -> Option<(ItemId, u32)> {
-        let item = self.carries(members)?;
+    fn share_one(&mut self, members: &[Member], push: Option<i32>) -> Option<(ItemId, u32)> {
+        for m in members.iter().filter(|m| m.role != Role::In) {
+            if let What::Pump(p) = &mut self.nodes[m.node].what {
+                p.busy = false;
+            }
+        }
+        let item = self.carries(members, push)?;
 
         // What everybody has or lacks, each in the order of `members`.
         let (mut wants, mut waste, mut fresh, mut tanks, mut room) = (vec![], vec![], vec![], vec![], vec![]);
-        let mut has_waste = false;
-        for (n, role) in members {
+        let mut brings_waste = vec![];
+        for m in members {
             let (mut want, mut by_product, mut dug, mut level, mut size) = (0, 0, 0, 0, 0);
-            match role {
+            let mut is_waste = false;
+            match m.role {
+                Role::Loop => {}
                 Role::Tank => {
-                    if let What::Tank(t) = &self.nodes[*n].what {
+                    if let What::Tank(t) = &self.nodes[m.node].what {
                         (level, size) = (t.have.into(), t.litres.into());
                     }
                 }
-                Role::In => want = self.used(*n, item).map_or(0, |p| lacks(p)),
+                Role::In => want = self.used(m.node, item).map_or(0, |p| lacks(p)),
                 Role::Out { slot, of } => {
-                    let from_ground = matches!(&self.nodes[*n].what, What::Works(w) if w.deposit.is_some());
+                    let (from_ground, most) = match &self.nodes[m.node].what {
+                        What::Works(w) => (w.deposit.is_some(), u64::MAX),
+                        What::Pump(p) => (!p.waste, p.most.into()),
+                        _ => (false, u64::MAX),
+                    };
                     let mut have = 0;
-                    for p in self.made(*n, *slot, *of).filter(|p| p.item == item) {
+                    for p in self.made(m.node, slot, of).filter(|p| p.item == item) {
                         have += u64::from(p.have);
-                        has_waste |= !from_ground;
+                        is_waste = !from_ground;
                     }
-                    *(if from_ground { &mut dug } else { &mut by_product }) = have;
+                    *(if from_ground { &mut dug } else { &mut by_product }) = have.min(most);
                 }
             }
             wants.push(want);
@@ -268,56 +331,98 @@ impl Site {
             fresh.push(dug);
             tanks.push(level);
             room.push(size);
+            brings_waste.push(is_waste);
         }
+
+        // How high the main reaches now, and the highest that it has to push to.
+        let reach: Vec<i32> = members.iter().map(|m| self.reach(m, push)).collect();
+        let gives = |i: &usize| waste[*i] + fresh[*i] + tanks[*i] > 0;
+        let highest = (0..members.len()).filter(gives).map(|i| reach[i]).max()?;
+        for (i, _) in members.iter().enumerate().filter(|(_, m)| m.high > highest) {
+            // A tank up there is empty, or it would push itself.
+            (wants[i], room[i]) = (0, 0);
+        }
+        let served = |i: &usize| wants[*i] + room[*i] > 0;
+        let top = (0..members.len()).filter(served).map(|i| members[i].high).max()?;
+        // Tanks that can't push that high only take. Their levels stay out of `tanks`.
+        let mut low = vec![0; members.len()];
+        let (mut low_level, mut low_size) = (0, 0);
+        for i in (0..members.len()).filter(|i| reach[*i] < top) {
+            (waste[i], fresh[i], brings_waste[i]) = (0, 0, false);
+            (low_level, low_size) = (low_level + tanks[i], low_size + room[i]);
+            low[i] = room[i] - tanks[i];
+            (tanks[i], room[i]) = (0, 0);
+        }
+
+        let has_waste = brings_waste.contains(&true);
         let sum = |list: &[u64]| list.iter().sum::<u64>();
         let (want, level, size) = (sum(&wants), sum(&tanks), sum(&room));
         let (all_waste, all_fresh) = (sum(&waste), sum(&fresh));
 
-        let most = if has_waste { size / 2 } else { size };
+        let part = |size: u64| if has_waste { size / 2 } else { size };
+        let most = part(size);
         let first = all_waste.min(want);
         let spare = level.saturating_sub(most).min(want - first);
         let second = all_fresh.min(want - first - spare);
         let third = spare + (level - spare).min(want - first - spare - second);
         let level = level - third;
-        let kept_waste = (all_waste - first).min(size.saturating_sub(level));
+
+        let low_waste = (all_waste - first).min(low_size - low_level);
+        let low_room = part(low_size).saturating_sub(low_level + low_waste);
+        let low_fresh = (all_fresh - second).min(low_room);
+        let poured = level.min(low_room - low_fresh);
+        let level = level - poured;
+
+        let kept_waste = (all_waste - first - low_waste).min(size.saturating_sub(level));
         let level = level + kept_waste;
-        let kept_fresh = (all_fresh - second).min(most.saturating_sub(level));
+        let kept_fresh = (all_fresh - second - low_fresh).min(most.saturating_sub(level));
         let level = level + kept_fresh;
 
         let next = self.floor.clock.now + 1;
         let given = split(first + second + third, &wants);
-        let waste = split(first + kept_waste, &waste);
-        let fresh = split(second + kept_fresh, &fresh);
+        let down = split(low_waste + low_fresh + poured, &low);
+        let waste = split(first + low_waste + kept_waste, &waste);
+        let fresh = split(second + low_fresh + kept_fresh, &fresh);
         let levels = split(level, &room);
-        for (i, (n, role)) in members.iter().enumerate() {
-            let moved = match role {
+        for (i, m) in members.iter().enumerate() {
+            let moved = match m.role {
+                Role::Loop => 0,
                 Role::Tank => {
-                    if let What::Tank(t) = &mut self.nodes[*n].what {
-                        (t.item, t.have) = (item, levels[i] as u32);
+                    if let What::Tank(t) = &mut self.nodes[m.node].what {
+                        let was = if reach[i] < top { t.have } else { 0 };
+                        (t.item, t.have) = (item, was + (levels[i] + down[i]) as u32);
                     }
                     0
                 }
                 Role::In => {
-                    if let Some(p) = self.used(*n, item) {
+                    if let Some(p) = self.used(m.node, item) {
                         p.have += given[i] as u32;
+                    }
+                    if let What::Pump(p) = &mut self.nodes[m.node].what {
+                        if given[i] > 0 {
+                            (p.part.item, p.waste) = (item, has_waste);
+                        }
                     }
                     given[i]
                 }
                 Role::Out { slot, of } => {
                     let mut left = waste[i] + fresh[i];
-                    for p in self.made(*n, *slot, *of).filter(|p| p.item == item) {
+                    for p in self.made(m.node, slot, of).filter(|p| p.item == item) {
                         let some = left.min(p.have.into());
                         p.have -= some as u32;
                         left -= some;
+                    }
+                    if let What::Pump(p) = &mut self.nodes[m.node].what {
+                        p.busy = waste[i] + fresh[i] > 0;
                     }
                     waste[i] + fresh[i]
                 }
             };
             if moved > 0 {
-                self.floor.clock.call(*n, next);
+                self.floor.clock.call(m.node, next);
             }
         }
-        let moved = first + second + third + kept_waste + kept_fresh;
+        let moved = first + second + third + low_waste + low_fresh + poured + kept_waste + kept_fresh;
         Some((item, u32::try_from(moved).unwrap_or(u32::MAX)))
     }
 }

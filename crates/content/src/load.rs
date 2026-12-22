@@ -8,6 +8,8 @@ use std::path::Path;
 const TICKS_PER_MINUTE: u32 = 1200;
 /// Splitters and mergers are cubes of this size unless the data says otherwise.
 const JUNCTION_MM: i32 = 2000;
+/// Pumps are higher than the other junctions.
+const PUMP_MM: i32 = 3000;
 /// Solid parts of one structure.
 const MOST_BOXES: usize = 32;
 
@@ -357,6 +359,17 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
+        // In at the south, out at the north; a shaft can go right through a row of them.
+        TransportKind::Pump => {
+            let high = |port: Port, y| Port { pos: Pos { y, ..port.pos }, ..port };
+            let p = PortKind::Pipe;
+            vec![
+                high(side(0, -1, p, Flow::In), 2500),
+                high(side(0, 1, p, Flow::Out), 2500),
+                high(side(-1, 0, s, Flow::In), 1500),
+                high(side(1, 0, s, Flow::Out), 1500),
+            ]
+        }
         TransportKind::PipeCross => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
         }
@@ -708,9 +721,20 @@ impl Content {
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
-                size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
+                size: Pos::new(
+                    JUNCTION_MM,
+                    if kind == TransportKind::Pump { PUMP_MM } else { JUNCTION_MM },
+                    JUNCTION_MM,
+                ),
+                power_w: e.or("power_w")?,
+                litres_per_min: e.or("litres_per_min")?,
+                lift_mm: small(e.maybe("lift_cm")?),
             };
-            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
+            let pumps = transport.litres_per_min >= 60 && transport.power_w > 0 && transport.lift_mm > 0;
+            if kind == TransportKind::Pump && !pumps {
+                return e.wrong("a pump needs litres_per_min from 60, power_w and lift_cm");
+            }
+            e.skip(&["name", "description", "tank_l"]);
             e.done()?;
             transports.push(transport);
         }

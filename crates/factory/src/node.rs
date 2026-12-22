@@ -63,6 +63,7 @@ pub enum What {
     Engine(Engine),
     Store(Store),
     Tank(Tank),
+    Pump(Pump),
     Junction(Junction),
 }
 
@@ -230,6 +231,22 @@ pub struct Tank {
     pub have: u32,
 }
 
+/// Takes from the main at its entrance and gives to the one at its exit.
+#[derive(Clone)]
+pub struct Pump {
+    /// What is in it, for at most two seconds. Its item says nothing while it is empty.
+    pub part: Part,
+    /// Litres a second.
+    pub most: u32,
+    pub watts: u32,
+    /// How high above its exit it lifts at full power.
+    pub lift_mm: u32,
+    /// It gave something in the last second. It draws power only then.
+    pub busy: bool,
+    /// By-products came with what is in it, so what it gives is treated as one.
+    pub waste: bool,
+}
+
 /// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn, for
 /// the exit that has waited longest.
 #[derive(Clone, Default)]
@@ -322,7 +339,7 @@ impl Node {
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
             // Pipes fill and empty tanks: see `pipes.rs`.
-            What::Nothing | What::Tank(_) => NEVER,
+            What::Nothing | What::Tank(_) | What::Pump(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),

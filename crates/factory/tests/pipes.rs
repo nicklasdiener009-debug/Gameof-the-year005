@@ -356,6 +356,7 @@ fn only_pipes_carry_liquids() {
         kind: c.find_transport(kind).unwrap(),
         from: port(from.0, from.1),
         to: port(to.0, to.1),
+        heights: (0, 0),
     };
     assert_eq!(l.try_change(add("belt_1", a, b)), REFUSED);
     assert!(l.try_change(add("pipe_1", b, a)).is_err(), "from an entrance to an exit");
@@ -566,4 +567,181 @@ fn a_coal_engine_needs_water() {
     let mut again = Factory::new(&c, 1);
     again.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
     assert_eq!(bytes(&again, 0), saved);
+}
+
+/// A cistern at this height, in millimetres.
+fn tank_at(l: &mut Lab, e: u32, high: i32) -> (u32, u8) {
+    l.highs.insert(e, high);
+    l.machine(e, "cistern");
+    into(l, e, "cistern")
+}
+/// An intake with its wheel from entity `e`, and a pump with one from `e + 10`. Gives back the
+/// exits of both.
+fn intake_and_pump(l: &mut Lab, e: u32) -> [(u32, u8); 2] {
+    intake(l, e);
+    l.junction(e + 10, "pump_1").unwrap();
+    l.machine(e + 11, "water_wheel");
+    l.shaft(e + 12, (e + 11, 0), (e + 10, 2)).unwrap();
+    [out(l, e, "water_intake"), (e + 10, 1)]
+}
+
+/// Machines and tanks push 6 m above their opening, and no higher.
+#[test]
+fn liquid_climbs_as_high_as_its_source_pushes() {
+    for (high, comes) in [(-20_000, true), (6000, true), (6001, false)] {
+        let mut l = Lab::new();
+        intake(&mut l, 1);
+        let (from, to) = (out(&l, 1, "water_intake"), tank_at(&mut l, 5, high));
+        l.pipe(6, from, to).unwrap();
+        l.run(400);
+        assert_eq!(l.count(5, "water") > 0, comes, "{high} mm");
+        assert_conserved(&l.f, "uphill");
+    }
+}
+
+/// A pump lifts 15 m from where it stands, less with less force. Without any force water only
+/// runs through it, to what is no higher.
+#[test]
+fn a_pump_lifts_as_high_as_its_force_allows() {
+    for (wheels, high, comes) in [(1, 15_000, true), (1, 15_001, false), (0, 1, false), (0, 0, true)] {
+        let mut l = Lab::new();
+        let [spring, pump] = intake_and_pump(&mut l, 1);
+        if wheels == 0 {
+            l.change(SiteChange::Remove { entity: EntityId(13) });
+        }
+        let to = tank_at(&mut l, 30, high);
+        l.pipe(31, spring, (11, 0)).unwrap();
+        l.pipe(32, pump, to).unwrap();
+        l.run(400);
+        assert_eq!(l.count(30, "water") > 0, comes, "{wheels} wheels, {high} mm");
+        let expected = match (wheels, comes) {
+            (0, _) => State::NoPower,
+            (_, true) => State::Runs,
+            _ => State::OutputFull,
+        };
+        assert_eq!(state(&l, 11), expected, "{wheels} wheels, {high} mm");
+    }
+    // Two pumps one above the other: each lifts anew from where it stands.
+    let mut l = Lab::new();
+    let [spring, pump] = intake_and_pump(&mut l, 1);
+    l.highs.insert(20, 14_000);
+    l.junction(20, "pump_1").unwrap();
+    l.machine(21, "water_wheel");
+    l.shaft(22, (21, 0), (20, 2)).unwrap();
+    let to = tank_at(&mut l, 30, 29_000);
+    for (e, from, to) in [(31, spring, (11, 0)), (32, pump, (20, 0)), (33, (20, 1), to)] {
+        l.pipe(e, from, to).unwrap();
+    }
+    l.run(400);
+    assert!(l.count(30, "water") > 0);
+}
+
+/// With half of its force it lifts half as high, and a pump that has nothing to do draws none.
+#[test]
+fn a_weak_pump_lifts_less_and_an_idle_one_costs_nothing() {
+    let mut l = Lab::new();
+    let watts = |c: &Content| c.transport(c.find_transport("pump_1").unwrap()).unwrap().power_w;
+    let wheel = l.c.find_machine("water_wheel").unwrap();
+    l.c.machines[usize::from(wheel.0)].generates_w = watts(&l.c) / 2;
+    l.f = Factory::new(&l.c, 1);
+    let [spring, pump] = intake_and_pump(&mut l, 1);
+    // The intake gets all the force it needs from many wheels.
+    let gear = |l: &mut Lab, e: u32| l.junction(e, "gearbox_1").unwrap();
+    let mut last = (1, drive(&l, 1, "water_intake").1);
+    l.change(SiteChange::Remove { entity: EntityId(3) });
+    for e in (100..400).step_by(10) {
+        gear(&mut l, e);
+        l.machine(e + 1, "water_wheel");
+        l.shaft(e + 2, (e, 0), (e + 1, 0)).unwrap();
+        l.shaft(e + 3, (e, 1), last).unwrap();
+        last = (e, 2);
+    }
+    let low = tank_at(&mut l, 30, 7000);
+    l.pipe(31, spring, (11, 0)).unwrap();
+    l.pipe(32, pump, low).unwrap();
+    l.run(1000);
+    let half = l.f.view(&l.c, EntityId(11)).unwrap();
+    assert_eq!((half.state, half.power_pct), (State::Slowed, 50));
+    let there = l.count(30, "water");
+    assert!(there > 0);
+    // Above half of its lift nothing comes, but for the second in which it still had all force.
+    l.change(SiteChange::Remove { entity: EntityId(32) });
+    let high = tank_at(&mut l, 40, 8000);
+    l.pipe(33, pump, high).unwrap();
+    l.run(1000);
+    let some = l.count(40, "water");
+    let all = 1000 / 20 * 50;
+    assert!(some < all * 6 / 10, "{some} of {all}");
+    // The full tank ends it.
+    l.change(SiteChange::Remove { entity: EntityId(33) });
+    l.run(40);
+    let idle = l.f.view(&l.c, EntityId(11)).unwrap();
+    assert_eq!((idle.state, idle.power_pct), (State::OutputFull, 100));
+    assert_conserved(&l.f, "half a pump");
+}
+
+/// One pump doesn't lift what another spring brings in above it.
+#[test]
+fn the_weight_of_what_is_above_shuts_out_the_weak() {
+    let mut l = Lab::new();
+    let [spring, pump] = intake_and_pump(&mut l, 1);
+    intake(&mut l, 40);
+    l.junction(50, "pipe_cross").unwrap();
+    let high = tank_at(&mut l, 30, 12_000);
+    let second = out(&l, 40, "water_intake");
+    for (e, from, to) in [(31, spring, (11, 0)), (32, pump, (50, 0)), (33, second, (50, 1)), (34, (50, 2), high)] {
+        l.pipe(e, from, to).unwrap();
+    }
+    l.run(1200);
+    assert_eq!(state(&l, 40), State::OutputFull);
+    // Alone the second one doesn't get there either, and the full tank stays full.
+    l.change(SiteChange::Remove { entity: EntityId(32) });
+    let there = l.count(30, "water");
+    l.run(200);
+    assert_eq!((l.count(30, "water"), state(&l, 40)), (there, State::OutputFull));
+    assert_conserved(&l.f, "two springs");
+}
+
+/// Water runs down into the lower tank until that is full; none of it climbs back.
+#[test]
+fn water_runs_downhill() {
+    let mut l = Lab::new();
+    let [spring, pump] = intake_and_pump(&mut l, 1);
+    l.junction(50, "pipe_cross").unwrap();
+    let (high, low) = (tank_at(&mut l, 30, 12_000), tank_at(&mut l, 60, 0));
+    for (e, from, to) in [(31, spring, (11, 0)), (32, pump, (50, 0)), (33, (50, 1), high)] {
+        l.pipe(e, from, to).unwrap();
+    }
+    l.run(1200);
+    let there = l.count(30, "water");
+    assert!(there > 500 && l.count(60, "water") == 0);
+    l.change(SiteChange::Remove { entity: EntityId(32) });
+    l.pipe(34, (50, 2), low).unwrap();
+    l.run(40);
+    assert_eq!((l.count(30, "water"), l.count(60, "water")), (0, there));
+    l.run(400);
+    assert_eq!(l.count(30, "water"), 0);
+}
+
+/// Water that a machine gives back is still that behind a pump: a spring leaves room for it.
+#[test]
+fn a_pump_knows_what_comes_back() {
+    let mut l = Lab::new();
+    driven(&mut l, 1, "kiln", "coke");
+    l.junction(10, "pump_1").unwrap();
+    let from = out(&l, 1, "kiln");
+    let to = tank_at(&mut l, 30, 0);
+    l.pipe(11, from, (10, 0)).unwrap();
+    l.pipe(12, (10, 1), to).unwrap();
+    let _ = l.put(1, "coal", 50);
+    l.run(2000);
+    assert!(l.count(30, "coal_tar") > 0);
+    // A loop of a pump with itself through a cross moves nothing, and nothing gets lost.
+    let mut l = Lab::new();
+    let [_, pump] = intake_and_pump(&mut l, 1);
+    l.junction(50, "pipe_cross").unwrap();
+    l.pipe(51, pump, (50, 0)).unwrap();
+    l.pipe(52, (50, 1), (11, 0)).unwrap();
+    l.run(100);
+    assert_eq!((l.count(11, "water"), state(&l, 11)), (0, State::WaitsForInput));
 }

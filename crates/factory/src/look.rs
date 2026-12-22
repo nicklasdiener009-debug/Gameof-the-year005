@@ -94,7 +94,7 @@ fn share(left: u64, all: u64) -> Option<u16> {
 fn watts(content: &Content, kind: Kind) -> u32 {
     match kind {
         Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
-        Kind::Junction(_) => 0,
+        Kind::Junction(id) => content.transport(id).map_or(0, |t| t.power_w),
     }
 }
 
@@ -164,7 +164,8 @@ impl MachineLook<'_> {
             What::Tank(t) if t.have > 0 => {
                 each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
             }
-            What::Nothing | What::Tank(_) => {}
+            What::Pump(p) if p.part.have > 0 => find(Flow::Out, &mut [&p.part].into_iter()),
+            What::Nothing | What::Tank(_) | What::Pump(_) => {}
         }
     }
 }
@@ -208,6 +209,17 @@ impl Site {
                 let mut arrived = belts.filter(|b| b.ready() <= now).filter_map(Belt::first);
                 let stuck = arrived.any(|item| j.is_lost(item, &node.outs));
                 MachineLook { state: if stuck { State::NoExit } else { State::Rests }, ..look }
+            }
+            What::Pump(p) => {
+                let state = match power_pct {
+                    _ if broken => State::PinBroken,
+                    0 => State::NoPower,
+                    100 if p.busy => State::Runs,
+                    _ if p.busy => State::Slowed,
+                    _ if p.part.have > 0 => State::OutputFull,
+                    _ => State::WaitsForInput,
+                };
+                MachineLook { state, ..look }
             }
             What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
         }

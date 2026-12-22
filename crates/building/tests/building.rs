@@ -589,10 +589,10 @@ fn way(s: &Site, from: PortRef, to: PortRef) -> Vec<Pos> {
 }
 
 fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
-    let all = ["splitter", "merger", "gearbox_1", "pipe_cross"];
+    let all = ["splitter", "merger", "gearbox_1", "pipe_cross", "pump_1"];
     match rng.below(4) {
         0 => BuildKind::Machine { id: ff_content::MachineId(rng.below(c.machines.len() as u64) as u16) },
-        1 => junction(c, all[rng.below(4) as usize]),
+        1 => junction(c, all[rng.below(5) as usize]),
         _ => BuildKind::Structure { id: ff_content::StructureId(rng.below(c.structures.len() as u64) as u16) },
     }
 }

@@ -7,6 +7,7 @@ use ff_api::*;
 use ff_base::Rng;
 use ff_content::*;
 use ff_factory::{Factory, State};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub fn content() -> Content {
@@ -134,7 +135,7 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
             },
         },
         10 => SiteChange::Online { team: TeamId(n(4) as u16), online: n(2) == 0 },
-        12 => SiteChange::AddPipe { entity, kind, from: a, to: b },
+        12 => SiteChange::AddPipe { entity, kind, from: a, to: b, heights: (0, 9000) },
         _ => SiteChange::Put { entity, item, amount },
     }
 }
@@ -150,6 +151,9 @@ pub struct Maker<'a> {
     /// Machines and junctions, with the items that come out of them, and whose they are.
     nodes: Vec<(EntityId, Kind, Vec<ItemId>, TeamId)>,
     lines: Vec<EntityId>,
+    /// Is everything on one level, but for `highs`?
+    flat: bool,
+    highs: BTreeMap<EntityId, i32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -169,7 +173,15 @@ impl<'a> Maker<'a> {
             stage: c.find_stage(["settlement", "walls", "settlement", "windows"][(seed % 4) as usize]).unwrap(),
             nodes: vec![],
             lines: vec![],
+            flat: seed % 8 < 4,
+            highs: BTreeMap::new(),
         }
+    }
+
+    /// How high the openings of this one lie. Machines push 6 m, a pump 15 m.
+    fn high(&self, port: PortRef) -> i32 {
+        let some = if self.flat { 0 } else { [0, 0, 5000, 0, 12_000, 0, 20_000][port.entity.0 as usize % 7] };
+        self.highs.get(&port.entity).copied().unwrap_or(some)
     }
 
     pub fn pick<T: Copy>(&mut self, list: &[T]) -> Option<T> {
@@ -227,8 +239,12 @@ impl<'a> Maker<'a> {
         if self.rng.below(100) < 45 {
             let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1", "gearbox_1", "sorter"];
             let names = if self.rng.below(8) == 0 { &["programmable_sorter"] } else { &names[..] };
-            let cross = self.pipes() && self.rng.below(4) == 0;
-            let name = if cross { "pipe_cross" } else { self.pick(names).unwrap() };
+            let wet = if self.pipes() { self.rng.below(8) } else { 8 };
+            let name = match wet {
+                0 | 1 => "pipe_cross",
+                2 => "pump_1",
+                _ => self.pick(names).unwrap(),
+            };
             return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team };
         }
         // Machines of the second stage are heavy.
@@ -324,7 +340,9 @@ impl<'a> Maker<'a> {
         if self.wants(f, to.0).is_none() {
             self.nodes[to.0].2.extend(carries);
         }
-        Some(SiteChange::AddPipe { entity: self.new_id(), kind: self.c.find_transport("pipe_1")?, from, to: to.1 })
+        let heights = (self.high(from), self.high(to.1));
+        let kind = self.c.find_transport("pipe_1")?;
+        Some(SiteChange::AddPipe { entity: self.new_id(), kind, from, to: to.1, heights })
     }
     fn pick_len(&self) -> u64 {
         // Mostly short, so that much happens; some longer than the wake wheel.
@@ -550,20 +568,31 @@ impl<'a> Maker<'a> {
         let boils: Vec<RecipeId> = c.recipes.iter().filter(uses_water).filter_map(|r| c.find_recipe(&r.id)).collect();
         let boil = self.pick(&boils);
         let fuel = c.machine(machine("coal_engine")).unwrap().fuels[0].item;
-        let (gear, cross, branch) = (self.new_id(), self.new_id(), self.new_id());
+        let (gear, cross, branch, pump) = (self.new_id(), self.new_id(), self.new_id(), self.new_id());
+        // Up on a hill, where the water comes only with the pump.
+        for (entity, high) in [(tank, 12_000), (branch, 12_000), (vat, 8000), (engine, 0), (intake, 0), (pump, 0)] {
+            self.highs.insert(entity, high);
+        }
+        self.highs.extend([waste, kiln, cross, tar].map(|e| (e, 8000)));
         let mut changes = vec![
             SiteChange::AddJunction { entity: cross, kind: line("pipe_cross"), team },
             SiteChange::AddJunction { entity: branch, kind: line("pipe_cross"), team },
+            SiteChange::AddJunction { entity: pump, kind: line("pump_1"), team },
             SiteChange::Put { entity: engine, item: fuel, amount: 20 },
             SiteChange::SetRecipe { entity: vat, recipe: boil },
             SiteChange::SetRecipe { entity: kiln, recipe: c.find_recipe("coke") },
             SiteChange::AddJunction { entity: gear, kind: line("gearbox_1"), team },
         ];
+        let side = |entity, port| PortRef { entity, port };
         let ends = [(wheel, "water_wheel"), (intake, "water_intake"), (vat, "boiling_vat"), (engine, "coal_engine")];
         for ((entity, name), gear_port) in ends.into_iter().zip(0..) {
             let flow = if entity == wheel || entity == engine { Flow::Out } else { Flow::In };
             let (a, b) = (PortRef { entity: gear, port: gear_port }, port(entity, name, PortKind::Shaft, flow));
-            changes.push(SiteChange::AddShaft { entity: self.new_id(), kind: line("shaft_1"), a, b });
+            // Force goes on through the pump to the intake.
+            let ends = if entity == intake { vec![(a, side(pump, 2)), (side(pump, 3), b)] } else { vec![(a, b)] };
+            for (a, b) in ends {
+                changes.push(SiteChange::AddShaft { entity: self.new_id(), kind: line("shaft_1"), a, b });
+            }
         }
         changes.push(SiteChange::AddShaft {
             entity: self.new_id(),
@@ -572,7 +601,8 @@ impl<'a> Maker<'a> {
             b: port(kiln, "kiln", PortKind::Shaft, Flow::In),
         });
         for (from, name, to, to_name) in [
-            (intake, "water_intake", tank, "cistern"),
+            (intake, "water_intake", pump, ""),
+            (pump, "", tank, "cistern"),
             (tank, "cistern", branch, ""),
             (branch, "", vat, "boiling_vat"),
             (branch, "", engine, "coal_engine"),
@@ -586,7 +616,13 @@ impl<'a> Maker<'a> {
             };
             let side = if to == engine { 2 } else { 1 };
             let (from, to) = (end(from, name, Flow::Out, side), end(to, to_name, Flow::In, 0));
-            changes.push(SiteChange::AddPipe { entity: self.new_id(), kind: line("pipe_1"), from, to });
+            changes.push(SiteChange::AddPipe {
+                entity: self.new_id(),
+                kind: line("pipe_1"),
+                from,
+                to,
+                heights: (self.high(from), self.high(to)),
+            });
         }
         for change in changes {
             assert!(self.apply(f, Some(change.clone()), each), "{change:?}");

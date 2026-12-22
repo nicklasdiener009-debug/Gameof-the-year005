@@ -29,6 +29,9 @@ struct Seen {
     tanks: u64,
     /// How often an engine ran that needs more than its fuel.
     needy: u64,
+    /// How often a pump gave something, and how often one lifted it past the push of machines.
+    pumping: u64,
+    lifted: u64,
 }
 
 /// The same change to both, which have to agree on whether it is allowed.
@@ -62,6 +65,10 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
             seen.states.insert(format!("{:?}", v.state));
             let liquid = |i: &Stack| m.c.item(i.item).unwrap().form == Form::Liquid;
             seen.tanks += u64::from(v.state == State::Rests && v.inside.iter().any(liquid));
+            if s.pump(e).is_some() && matches!(v.state, State::Runs | State::Slowed) {
+                seen.pumping += 1;
+                seen.lifted += u64::from(s.feeds_higher(e));
+            }
             seen.needy += u64::from(v.state == State::Runs && s.needs_more(e));
             seen.blocked += u64::from(v.progress == Some(1000));
         }
@@ -134,7 +141,8 @@ fn equals_the_slow_reference() {
     // The comparison is worth nothing if little happened.
     println!(
         "{} items made, percents {:?}, {} burnt, {} blocked, {} changes, {} belts with over 5 items, \
-         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks, {} engines with water",
+         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks, {} engines with water, \
+         {} pumps, {} of them up high",
         seen.made.len(),
         seen.pct,
         seen.burnt,
@@ -146,9 +154,17 @@ fn equals_the_slow_reference() {
         seen.old_runs,
         seen.piped.len(),
         seen.tanks,
-        seen.needy
+        seen.needy,
+        seen.pumping,
+        seen.lifted
     );
-    assert!(seen.piped.len() >= 4 && seen.tanks > 1000 && seen.needy > 100);
+    assert!(
+        seen.piped.len() >= 4
+            && seen.tanks > 1000
+            && seen.needy > 100
+            && seen.lifted > 1000
+            && seen.pumping > seen.lifted
+    );
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
     assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
@@ -258,4 +274,124 @@ fn taking_from_every_kind_of_thing() {
         let take = SiteChange::Take { entity, item: plank, amount: 1 };
         assert_eq!(change_both(&mut f, &mut s, &c, &take, "no machine"), None);
     }
+}
+
+/// Nothing but pipes, tanks, crosses and pumps at all heights, with water from intakes and tar
+/// from kilns. Pipes come and go, and so does force.
+#[test]
+fn liquids_on_hills_equal_the_slow_reference() {
+    let c = with_wide_tanks();
+    let machine = |name: &str| c.find_machine(name).unwrap();
+    let transport = |name: &str| c.find_transport(name).unwrap();
+    let (water, coal) = (c.find_item("water").unwrap(), c.find_item("coal").unwrap());
+    let uses_water =
+        |r: &&Recipe| r.machines.contains(&machine("boiling_vat")) && r.inputs.iter().any(|i| i.0 == water);
+    let boil = c.recipes.iter().find(uses_water).and_then(|r| c.find_recipe(&r.id));
+    let names = ["water_intake", "water_intake", "kiln", "kiln", "boiling_vat", "cistern", "cistern", "cistern"];
+    let heights = [0, 0, 3000, 5000, 7000, 12_000, 14_000, 25_000];
+    let (mut pumped, mut poured, mut refused) = (0, 0, 0);
+    for seed in 0..60 {
+        let mut rng = Rng::new(seed, "hills");
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let team = TeamId(0);
+        let mut next = 0;
+        let mut new = || {
+            next += 1;
+            EntityId(next)
+        };
+        let both = |f: &mut Factory, s: &mut Slow, change: &SiteChange| {
+            change_both(f, s, &c, change, &format!("seed {seed}")).is_some()
+        };
+        // One chain of couplings brings force to all.
+        let (mut outs, mut ins, mut shafts, mut pipes) = (vec![], vec![], vec![], vec![]);
+        let mut chain: Option<EntityId> = None;
+        let wheels = 2 + rng.below(8) as usize;
+        for i in 0..wheels + 18 {
+            let entity = new();
+            let pipe_ends = |ports: &[Port], outs: &mut Vec<PortRef>, ins: &mut Vec<PortRef>| {
+                for (port, p) in (0u8..).zip(ports).filter(|(_, p)| p.kind == PortKind::Pipe) {
+                    let port = PortRef { entity, port };
+                    if p.flow != Flow::In {
+                        outs.push(port);
+                    }
+                    if p.flow != Flow::Out {
+                        ins.push(port);
+                    }
+                }
+            };
+            let ports = if i >= wheels && rng.below(5) < 2 {
+                let kind = transport(["pump_1", "pump_1", "pipe_cross"][rng.below(3) as usize]);
+                assert!(both(&mut f, &mut s, &SiteChange::AddJunction { entity, kind, team }));
+                &c.transport(kind).unwrap().ports
+            } else {
+                let name = if i < wheels { "water_wheel" } else { names[rng.below(8) as usize] };
+                let deposit = (name == "water_intake").then_some(Deposit { item: water, purity_pct: 100 });
+                let kind = machine(name);
+                assert!(both(&mut f, &mut s, &SiteChange::AddMachine { entity, kind, deposit, team }));
+                let recipe = match name {
+                    "kiln" => c.find_recipe("coke"),
+                    "boiling_vat" => boil,
+                    _ => None,
+                };
+                if recipe.is_some() {
+                    assert!(both(&mut f, &mut s, &SiteChange::SetRecipe { entity, recipe }));
+                }
+                if name == "kiln" {
+                    both(&mut f, &mut s, &SiteChange::Put { entity, item: coal, amount: 100 });
+                }
+                &c.machine(kind).unwrap().ports
+            };
+            pipe_ends(ports, &mut outs, &mut ins);
+            if let Some(port) = ports.iter().position(|p| p.kind == PortKind::Shaft) {
+                let gear = new();
+                let kind = transport("gearbox_1");
+                assert!(both(&mut f, &mut s, &SiteChange::AddJunction { entity: gear, kind, team }));
+                shafts.push((PortRef { entity: gear, port: 0 }, PortRef { entity, port: port as u8 }));
+                if let Some(last) = chain.replace(gear) {
+                    shafts.push((PortRef { entity: last, port: 1 }, PortRef { entity: gear, port: 2 }));
+                }
+            }
+        }
+        for (a, b) in shafts {
+            assert!(both(&mut f, &mut s, &SiteChange::AddShaft { entity: new(), kind: transport("shaft_1"), a, b }));
+        }
+        let kind = transport("pipe_1");
+        for tick in 0..2400 {
+            if tick < 40 || rng.below(60) == 0 {
+                if tick >= 40 && rng.below(2) == 0 && !pipes.is_empty() {
+                    let entity = pipes.swap_remove(rng.below(pipes.len() as u64) as usize);
+                    assert!(both(&mut f, &mut s, &SiteChange::Remove { entity }));
+                } else if !outs.is_empty() && !ins.is_empty() {
+                    let from = outs[rng.below(outs.len() as u64) as usize];
+                    let to = ins[rng.below(ins.len() as u64) as usize];
+                    let high = |p: PortRef| heights[((u64::from(p.entity.0) * 7 + seed) % 8) as usize];
+                    let entity = new();
+                    let add = SiteChange::AddPipe { entity, kind, from, to, heights: (high(from), high(to)) };
+                    if both(&mut f, &mut s, &add) {
+                        pipes.push(entity);
+                    } else {
+                        refused += 1;
+                    }
+                }
+            }
+            f.tick(&c);
+            s.tick();
+            for e in s.entities() {
+                let view = f.view(&c, e);
+                assert_eq!(view, s.view(e), "{e:?}, seed {seed}, tick {tick}");
+                let runs = view.is_some_and(|v| matches!(v.state, State::Runs | State::Slowed));
+                pumped += u64::from(runs && s.pump(e).is_some());
+                poured += u64::from(f.pipe_view(e).is_some_and(|p| p.litres > 0));
+            }
+            if tick % 500 == 499 {
+                let saved = bytes(&f, 0);
+                f = Factory::new(&c, 1);
+                f.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+                assert_eq!(bytes(&f, 0), saved);
+            }
+        }
+        assert_conserved(&f, &format!("seed {seed}"));
+    }
+    println!("{pumped} ticks of pumps, {poured} of pipes, {refused} refused");
+    assert!(pumped > 10_000 && poured > 200_000 && refused > 100);
 }

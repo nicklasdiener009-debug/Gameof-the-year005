@@ -468,6 +468,8 @@ def check_links(data, problems):
         where = f"transports/{t['id']}"
         if t["kind"] in need_by_kind and need_by_kind[t["kind"]] not in t:
             problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
+        if t["kind"] == "pump" and not (t.get("litres_per_min", 0) >= 60 and "power_w" in t and "lift_cm" in t):
+            problems.append(f"{where}: a pump needs litres_per_min from 60, power_w and lift_cm")
         if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
             problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "
                             "(60, 80, 100, 120, 150, 200, 240, 300, 400, 600, 1200)")

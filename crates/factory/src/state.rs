@@ -114,8 +114,9 @@ impl Site {
         // Sites from before there were pipes end here.
         count(|b| matches!(b, Built::Pipe { .. })).put(out);
         for (entity, b) in &self.built {
-            if let Built::Pipe { kind, from, to } = b {
+            if let Built::Pipe { kind, from, to, heights } = b {
                 (*entity, *kind, *from, *to).put(out);
+                heights.put(out);
             }
         }
     }
@@ -153,6 +154,10 @@ impl Site {
             }
             What::Store(s) => s.items.iter().copied().collect::<BTreeMap<_, _>>().put(out),
             What::Tank(t) => (t.have > 0).then_some((t.item, t.have)).into_iter().collect::<BTreeMap<_, _>>().put(out),
+            What::Pump(p) => {
+                (p.busy, p.waste).put(out);
+                have([&p.part].into_iter()).put(out);
+            }
             What::Junction(j) => {
                 (j.turn_in, j.order().to_vec()).put(out);
                 (j.held[..usize::from(j.exits)].to_vec(), j.filters.clone()).put(out);
@@ -242,8 +247,10 @@ impl Site {
         let mut last = None;
         for _ in 0..r.length()? {
             let (entity, kind, from, to) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
+            let heights = Wire::get(r)?;
             rising(&mut last, entity)?;
-            let plan = site.plan(content, &SiteChange::AddPipe { entity, kind, from, to }).map_err(|_| Bad::Value)?;
+            let add = SiteChange::AddPipe { entity, kind, from, to, heights };
+            let plan = site.plan(content, &add).map_err(|_| Bad::Value)?;
             site.apply(content, plan);
         }
         Ok(site)
@@ -365,6 +372,17 @@ impl Site {
                     // The tank may have become smaller since.
                     if n > t.have {
                         park(&mut BTreeMap::new(), BTreeMap::from([(item, n - t.have)]))?;
+                    }
+                }
+            }
+            What::Pump(p) => {
+                (p.busy, p.waste) = Wire::get(r)?;
+                let mut inside = read_amounts(content, r)?.into_iter();
+                if let Some((item, n)) = inside.next() {
+                    check(!is_solid(content, item) && inside.next().is_none())?;
+                    (p.part.item, p.part.have) = (item, n.min(p.part.limit));
+                    if n > p.part.have {
+                        park(&mut BTreeMap::new(), BTreeMap::from([(item, n - p.part.have)]))?;
                     }
                 }
             }

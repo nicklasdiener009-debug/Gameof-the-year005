@@ -8,12 +8,14 @@ use ff_factory::Factory;
 pub struct Lab {
     pub c: Content,
     pub f: Factory,
+    /// How high the openings of a machine lie, in millimetres; else 0.
+    pub highs: std::collections::BTreeMap<u32, i32>,
 }
 
 impl Lab {
     pub fn new() -> Self {
         let c = content();
-        Self { f: Factory::new(&c, 1), c }
+        Self { f: Factory::new(&c, 1), c, highs: Default::default() }
     }
     pub fn item(&self, name: &str) -> ItemId {
         self.c.find_item(name).unwrap()
@@ -75,8 +77,10 @@ impl Lab {
     }
     pub fn pipe(&mut self, e: u32, from: (u32, u8), to: (u32, u8)) -> Result<Vec<Stack>, Refusal> {
         let kind = self.c.find_transport("pipe_1").unwrap();
+        let high = |e: u32| self.highs.get(&e).copied().unwrap_or(0);
+        let heights = (high(from.0), high(to.0));
         let (from, to) = (port(from.0, from.1), port(to.0, to.1));
-        self.try_change(SiteChange::AddPipe { entity: EntityId(e), kind, from, to })
+        self.try_change(SiteChange::AddPipe { entity: EntityId(e), kind, from, to, heights })
     }
     pub fn put(&mut self, e: u32, item: &str, amount: u32) -> Result<Vec<Stack>, Refusal> {
         let item = self.item(item);
