@@ -213,6 +213,8 @@ pub struct FfHears {
     night: f32,
     /// All, people, factory, around, menus.
     volumes: [f32; 5],
+    rain: f32,
+    music: f32,
 }
 
 /// Lets no panic out to the engine.
@@ -250,7 +252,9 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
         head: Head { at: eye, turn: whole(now.turn) },
         wind: share(now.wind),
         night: share(now.night),
+        rain: share(now.rain),
         volumes: Volumes { all, people, factory, around, menus },
+        music: share(now.music),
     };
     if now.size as usize != size_of::<FfHears>() {
         return BAD_CALL;

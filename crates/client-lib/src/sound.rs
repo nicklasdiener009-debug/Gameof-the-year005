@@ -4,7 +4,7 @@ use crate::draw::{state, Drawing, SHAFT};
 use ff_api::{BuildKind, EntityId};
 use ff_client_core::{Client, Moving, NearMachine, Shape};
 use ff_drawing::wrapped;
-use ff_sound::{desk, Air, Book, Ear, Head, Machine, Place, Post, Room, Speaker, State, Volumes, Walker};
+use ff_sound::{desk, Air, Band, Book, Ear, Head, Machine, Mood, Place, Post, Room, Speaker, State, Volumes, Walker};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -35,7 +35,10 @@ pub struct Hears {
     /// 0 to 1 each.
     pub wind: f32,
     pub night: f32,
+    pub rain: f32,
     pub volumes: Volumes,
+    /// Volume of the music, 0 to 1.
+    pub music: f32,
 }
 
 /// What stands there, as the ear was told.
@@ -72,7 +75,8 @@ impl Listening {
         let book = Arc::new(Book::new()?);
         let need = |name: &str| book.find(name).ok_or_else(|| format!("there is no sound {name}"));
         let (build, remove) = (need("build")?, need("remove")?);
-        let (post, speaker) = desk(Arc::clone(&book));
+        let (post, mut speaker) = desk(Arc::clone(&book));
+        speaker.band(Band::new()?);
         let new = Self {
             ear: Ear::new(book)?,
             post,
@@ -147,9 +151,15 @@ impl Listening {
         self.ear.head(now.head);
         let Land { trees, water } = self.land;
         self.ear.air(Air { wind: now.wind, trees, night: now.night, room: Room::Open, water });
+        self.ear.rain(now.rain);
+        let region = region(client, now.head.at);
+        self.ear.land(region.into());
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
         self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
+        // The client isn't told of raids yet, so there is no tension. Blows silence the music by themselves.
+        let stage = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        self.post.music(Mood { night: now.night, stage, region, ..Mood::default() }, now.music);
     }
 
     fn machine(&mut self, client: &Client, drawing: Option<&Drawing>, m: &NearMachine) {
@@ -224,6 +234,12 @@ fn place(client: &Client, entity: EntityId) -> Option<Place> {
         Shape::Block { pos, .. } => Some(metres(pos)),
         Shape::Line { points, .. } => points.get(points.len() / 2).map(metres),
     }
+}
+
+/// Whose land the player stands on: 0 the wild, then the regions in their order.
+fn region(client: &Client, head: Place) -> u8 {
+    let [x, z] = [head[0], head[2]].map(|m| (m * 1000.0) as i32);
+    client.land().land().home_of(x, z).map_or(0, |r| r as u8 + 1)
 }
 
 /// Whose steps can be heard.

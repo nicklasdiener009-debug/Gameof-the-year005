@@ -64,6 +64,7 @@ public:
 	/// 0 to 1 each.
 	float Wind = 0.35f;
 	float Night = 0.f;
+	float Rain = 0.f;
 	float People = 1.f;
 	float Factory = 1.f;
 	float Around = 1.f;

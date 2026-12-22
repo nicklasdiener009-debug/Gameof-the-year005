@@ -110,6 +110,8 @@ typedef struct FfHears {
     float turn;    /* where it looks, radians clockwise from north */
     float wind, night; /* 0 to 1 each */
     float all, people, factory, around, menus; /* volumes, 0 to 1 each */
+    float rain;                                /* 0 to 1 */
+    float music;                               /* volume, 0 to 1 */
 } FfHears;
 
 /* NULL when it can't be made. Close both. */
