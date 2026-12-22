@@ -60,7 +60,7 @@ impl std::fmt::Display for Invitation {
 pub struct World {
     /// Never used twice, also the name of its folder when it is our own.
     pub id: u64,
-    /// Our own have one; those of friends are known by their address.
+    /// Our own have one; a friend's tells it once we are in.
     pub name: String,
     /// It runs on this computer.
     pub mine: bool,
@@ -129,7 +129,8 @@ fn same_world(a: &str, b: &str) -> bool {
     print(a) == print(b)
 }
 
-fn tidy(name: &str) -> String {
+/// Without anything that would spoil a line of the menus.
+pub fn tidy(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     words.join(" ").chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect()
 }
@@ -308,8 +309,10 @@ mod tests {
         let mut s = Start::default();
         s.book.name = "Ada".into();
         send(&mut s, json!({"do": "start_world", "name": "Home"})).unwrap();
-        for port in 1..=80 {
-            send(&mut s, json!({"do": "join_world", "invitation": format!("host:{port}#{PRINT}")})).unwrap();
+        for n in 1..=80 {
+            // Each one is another world.
+            let invitation = format!("host:4020#{n:064x}");
+            send(&mut s, json!({"do": "join_world", "invitation": invitation})).unwrap();
         }
         assert_eq!(s.book.worlds.len(), MOST_WORLDS);
         assert!(s.book.worlds[0].mine);

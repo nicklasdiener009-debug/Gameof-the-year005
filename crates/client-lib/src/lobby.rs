@@ -12,7 +12,6 @@ use ff_screens::Screens;
 use ff_server::{run, Options, Server, Speed, Stop};
 use ff_terrain::Map;
 use serde_json::{json, Value};
-use std::cell::Cell;
 use std::fs;
 use std::hash::{BuildHasher, RandomState};
 use std::io::Write;
@@ -40,7 +39,7 @@ impl Home {
     fn start(folder: PathBuf, content: Arc<Content>, land: Arc<Map>, world: &World) -> Self {
         let stop = Stop::default();
         let (tell, ready) = channel();
-        let (theirs, one_team, port) = (stop.clone(), !world.open, world.port);
+        let (theirs, one_team, port, name) = (stop.clone(), !world.open, world.port, world.name.clone());
         let work = move || {
             let mut last = port;
             let server = loop {
@@ -48,7 +47,8 @@ impl Home {
                 let empty = fs::read_dir(&folder).map_or(true, |mut files| files.next().is_none());
                 let port = free_port(last);
                 let listen = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
-                let options = Options { listen, new: empty.then(random), one_team, ..Options::default() };
+                let options =
+                    Options { listen, new: empty.then(random), one_team, name: name.clone(), ..Options::default() };
                 match Server::open(&folder, content.clone(), land.clone(), options) {
                     // Another program was faster.
                     Err(_) if port != 0 && !is_free(port) => last = 0,
@@ -83,6 +83,11 @@ impl Drop for Home {
             eprintln!("the world didn't stop in good order: {why}");
         }
     }
+}
+
+/// For what no server said.
+fn ended(text: &str) -> Value {
+    json!({"state": "ended", "text": text})
 }
 
 /// The one of last time, or one that nobody uses.
@@ -167,8 +172,8 @@ pub struct Lobby {
     client: Option<Client>,
     /// The game was handed out.
     inside: bool,
-    /// Why the last way in ended.
-    ended: String,
+    /// How the last way in ended, as `link` tells it.
+    ended: Option<Value>,
 }
 
 impl Lobby {
@@ -186,7 +191,7 @@ impl Lobby {
             home: None,
             client: None,
             inside: false,
-            ended: String::new(),
+            ended: None,
         })
     }
 
@@ -219,15 +224,15 @@ impl Lobby {
         let made = Client::connect_with_code(content, land, address, name, ANY_TEAM, &world.token, &world.code);
         match made {
             Ok(client) => self.client = Some(client),
-            Err(why) => self.end(why),
+            Err(why) => self.end(ended(&why)),
         }
     }
 
     /// Didn't get in. Which world it was stays known, for the menu to say.
-    fn end(&mut self, why: String) {
+    fn end(&mut self, link: Value) {
         self.client = None;
         self.home = None;
-        self.ended = why;
+        self.ended = Some(link);
     }
 
     /// Out of the world, or not into it after all. Our own is saved and stops; that may take a moment.
@@ -237,7 +242,7 @@ impl Lobby {
         self.home = None;
         self.world = None;
         self.inside = false;
-        self.ended.clear();
+        self.ended = None;
         self.start.now = now();
     }
 
@@ -249,23 +254,28 @@ impl Lobby {
             // On the way in it is the reason; later `problem` tells.
             Some(Err(TryRecvError::Disconnected)) if !self.inside => {
                 if let Some(why) = self.home.as_mut().and_then(Home::ended) {
-                    self.end(why);
+                    self.end(ended(&why));
                 }
             }
             _ => {}
         }
         let client = self.client.as_mut()?;
         client.update(microseconds);
+        let named = client.world().map(|(name, _)| name.to_owned());
         match client.state().clone() {
             State::Connecting => None,
-            State::Ended(why) => {
-                self.end(why);
+            State::Ended(_) => {
+                let link = link(client);
+                self.end(link);
                 None
             }
             State::Playing => {
                 let now = now();
                 if let Some(world) = self.entered() {
                     world.played = now;
+                    if let Some(name) = named.filter(|_| !world.mine) {
+                        world.name = ff_screens::start::tidy(&name);
+                    }
                 }
                 // It is played all the same.
                 let _ = self.keep();
@@ -294,11 +304,11 @@ impl Lobby {
     }
 
     fn link(&self) -> Value {
-        let mut link = match &self.client {
-            Some(client) => link(client, &Cell::new(false)),
-            None if !self.ended.is_empty() => json!({"state": "ended", "text": self.ended}),
-            None if self.home.is_some() => json!({"state": "connecting"}),
-            None => return json!(self.start.link),
+        let mut link = match (&self.client, &self.ended) {
+            (Some(client), _) => link(client),
+            (None, Some(ended)) => ended.clone(),
+            _ if self.home.is_some() => json!({"state": "connecting"}),
+            _ => return json!(self.start.link),
         };
         let world = self.start.book.worlds.iter().find(|w| Some(w.id) == self.world);
         link["name"] = json!(world.map_or("", |w| w.name.as_str()));

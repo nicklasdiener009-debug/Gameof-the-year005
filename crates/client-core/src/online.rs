@@ -13,8 +13,8 @@ use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, CartSeen, ClientMessage, JoinCode, Mount, MountPlace, Move, Numbered, Opening, OwnBody,
-    Placed, Reply, ServerMessage, Token, LAST_MOVES,
+    Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
+    OwnBody, Placed, Reply, ServerMessage, Token, LAST_MOVES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -293,6 +293,7 @@ impl Online {
         // Only now it is known where we stand and what we have.
         if self.line.is_some() && self.phase == Phase::Playing && self.bag_came && self.times.started() {
             view.state = State::Playing;
+            view.came_in = true;
         }
         self.walk(view, microseconds);
         if self.phase == Phase::Playing && self.line.is_some() {
@@ -312,7 +313,7 @@ impl Online {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
                 self.line = Some(line);
             }
-            Err(e) => view.state = State::Ended(format!("no connection is possible: {e}")),
+            Err(e) => view.end(End::Other {}, format!("no connection is possible: {e}")),
         }
     }
 
@@ -321,12 +322,13 @@ impl Online {
         self.line = None;
         self.try_at_us = self.now_us + self.wait_us;
         self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
-        view.state = match reason {
+        match reason {
             // Slow for a moment, for example while the computer was asleep.
-            Reason::OurFault(Fault::NotReading) => State::Connecting,
-            Reason::WrongServer | Reason::OurFault(_) => State::Ended(reason.to_string()),
-            _ => State::Connecting,
-        };
+            Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
+            Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
+            Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
+            _ => view.state = State::Connecting,
+        }
     }
 
     fn put(&mut self, message: &ClientMessage) {
@@ -341,17 +343,21 @@ impl Online {
             match Reply::decode(bytes) {
                 Ok(Reply { refusal: None, .. }) if channel == Channel::Reliable => {
                     self.phase = Phase::Hello;
+                    self.put(&ClientMessage::Ask {});
                     let hello = self.hello.clone();
                     self.put(&hello);
                 }
-                Ok(Reply { refusal: Some(why), .. }) => view.state = State::Ended(why),
-                _ => view.state = State::Ended("this server does not speak our language".into()),
+                Ok(Reply { server, refusal: Some(why) }) => {
+                    let same = server == Opening::ours(self.content);
+                    view.end(if same { End::WorldFull {} } else { End::Version {} }, why);
+                }
+                _ => view.end(End::Version {}, "this server does not speak our language".into()),
             }
             return;
         }
         match ServerMessage::decode(channel, bytes) {
             Ok(message) => self.news(view, message),
-            Err(e) => view.state = State::Ended(format!("the server sent something that can't be read: {e}")),
+            Err(e) => view.end(End::Other {}, format!("the server sent something that can't be read: {e}")),
         }
     }
 
@@ -362,7 +368,7 @@ impl Online {
                     return self.impossible(view);
                 }
                 if map != self.map {
-                    view.state = State::Ended("this server has another map than your game".into());
+                    view.end(End::Map {}, "this server has another map than your game".into());
                     return;
                 }
                 (view.player, view.team) = (Some(player), team);
@@ -457,13 +463,14 @@ impl Online {
                 self.mirrors.remove(&site);
             }
             ServerMessage::Pong { .. } => {}
-            ServerMessage::Bye { reason, again: false } => view.state = State::Ended(reason),
+            ServerMessage::Bye { reason, again: false, end } => view.end(end, reason),
+            ServerMessage::World { name, teams } => view.world = Some((name, teams)),
             ServerMessage::Bye { again: true, .. } => {}
         }
     }
 
     fn impossible(&mut self, view: &mut View) {
-        view.state = State::Ended("the server sent something impossible".into());
+        view.end(End::Other {}, "the server sent something impossible".into());
     }
 
     /// Everything that was not answered is sent again. What the server had carried out

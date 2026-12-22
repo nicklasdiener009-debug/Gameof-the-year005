@@ -41,6 +41,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (RequestSite { site: SiteId(5) }, Reliable, vec![4, 5]),
         (Ping { id: 200 }, Lossy, vec![5, 200, 1]),
         (Bye {}, Reliable, vec![6]),
+        (Ask {}, Reliable, vec![7]),
     ]
 }
 
@@ -140,7 +141,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
         (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
-        (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
+        (Bye { reason: "ab".into(), again: true, end: End::Closed {} }, Reliable, vec![12, 2, 97, 98, 1, 2]),
         (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
         (
             Team {
@@ -155,6 +156,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11],
+        ),
+        (
+            World { name: "ab".into(), teams: vec![TeamCount { members: 2, online: 1, places: 4 }] },
+            Reliable,
+            vec![16, 2, 97, 98, 1, 2, 1, 4],
         ),
         (
             Mounts { step: 300, list: vec![mount], gone: vec![EntityId(6)] },
@@ -390,7 +396,7 @@ fn the_largest_values_fit() {
     assert!(ServerMessage::SiteHash { site: SiteId(u16::MAX), tick: u64::MAX, hash }.encode().is_ok());
     let slots = vec![Some(Stack { item: ItemId(u16::MAX), amount: u32::MAX }); MOST_SLOTS];
     assert!(ServerMessage::Bag { slots }.encode().is_ok());
-    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true }.encode().is_ok());
+    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true, end: End::Other {} }.encode().is_ok());
     let list = (0..4096).map(UnlockId).collect();
     assert!(ServerMessage::Unlocks { list }.encode().is_ok());
 }

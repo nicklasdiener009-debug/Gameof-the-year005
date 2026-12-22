@@ -109,6 +109,7 @@ fn friends_play_in_a_world_of_our_own() {
     until(&mut [&mut ada, &mut bob], "Bob is told", |h| h[1].link()["state"] == "ended");
     let why = bob.link()["text"].as_str().unwrap().to_owned();
     assert!(why.contains("join code"), "{why}");
+    assert_eq!((&bob.link()["why"], &bob.link()["before"]), (&json!("needs_code"), &json!(false)));
 
     // The whole line lets Bob into the same team, and the world is in the list only once.
     assert_eq!(bob.send(join(&nearby(&line))), json!({"ok": true}));
@@ -116,13 +117,17 @@ fn friends_play_in_a_world_of_our_own() {
         h[1].game.is_some() && (0..2).all(|n| h[n].game().others().len() == 1)
     });
     assert_eq!(ada.game().team(), bob.game().team());
-    assert_eq!(bob.worlds().len(), 1);
+    assert_eq!((bob.worlds().len(), &bob.worlds()[0]["name"]), (1, &json!("Mill valley")));
+    let teams = bob.game().world().unwrap().1;
+    assert_eq!(teams.iter().map(|t| (t.members, t.online)).collect::<Vec<_>>(), [(1, 1)], "before Bob came in");
 
     // Ada goes home, and so does the world. Bob's game says so and keeps trying.
     ada.leave();
     assert_eq!(ada.link()["state"], "");
     until(&mut [&mut bob], "Bob's line is broken", |h| *h[0].game().state() == State::Connecting);
     until(&mut [&mut bob], "it says when it tries again", |h| h[0].game().next_try_s().is_some());
+
+    assert!(bob.game().came_in() && bob.game().end().is_none());
 
     // It comes back at the same address, so Bob is in it again without doing anything.
     let id = ada.worlds()[0]["id"].clone();

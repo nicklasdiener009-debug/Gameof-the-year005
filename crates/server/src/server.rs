@@ -11,7 +11,10 @@ use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
 use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
-use ff_protocol::{ClientMessage, JoinCode, Opening, ServerMessage, Token, ANY_TEAM};
+use ff_protocol::{
+    ClientMessage, End, JoinCode, Opening, ServerMessage, TeamCount, Token, ANY_TEAM, LONGEST_WORLD_NAME,
+    MOST_TEAMS_TOLD,
+};
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
@@ -40,6 +43,8 @@ pub struct Options {
     pub new: Option<u64>,
     /// The commit this program was built from, written into the logs.
     pub build: [u8; 20],
+    /// For players, before they come in.
+    pub name: String,
     pub save_every_steps: u64,
     pub hash_every_steps: u64,
     /// Play on although the replay of the log came out differently.
@@ -62,6 +67,7 @@ impl Default for Options {
             listen: SocketAddr::from(([127, 0, 0, 1], 0)),
             new: None,
             build: [0; 20],
+            name: String::new(),
             save_every_steps: 300 * STEPS_PER_SECOND,
             hash_every_steps: STEPS_PER_SECOND,
             accept_difference: false,
@@ -82,6 +88,8 @@ enum Client {
     /// It has the right version and may say who it is.
     Known {
         since: u64,
+        /// It knows what world this is.
+        asked: bool,
     },
     Playing(Box<Guest>),
 }
@@ -361,8 +369,8 @@ impl Server {
     }
 
     /// Ends a connection and says why.
-    fn part(&mut self, id: ConnectionId, reason: &str, again: bool) {
-        self.send(id, &ServerMessage::Bye { reason: reason.into(), again });
+    fn part(&mut self, id: ConnectionId, reason: &str, again: bool, end: End) {
+        self.send(id, &ServerMessage::Bye { reason: reason.into(), again, end });
         self.listener.disconnect(id);
         self.clients.remove(&id);
     }
@@ -381,14 +389,14 @@ impl Server {
         if let Some(name) = self.leave(id)? {
             say(&format!("{name} was sent away: {reason}"));
         }
-        self.part(id, reason, false);
+        self.part(id, reason, false, End::SentAway {});
         Ok(())
     }
 
     fn send_away_silent_ones(&mut self) {
         let now = self.game.step();
         let late = |c: &Client| match c {
-            Client::New { since } | Client::Known { since } => now > since + HELLO_WITHIN_STEPS,
+            Client::New { since } | Client::Known { since, .. } => now > since + HELLO_WITHIN_STEPS,
             Client::Playing(_) => false,
         };
         let gone: Vec<ConnectionId> = self.clients.iter().filter(|(_, c)| late(c)).map(|(id, _)| *id).collect();
@@ -406,12 +414,18 @@ impl Server {
                 self.open_up(id, channel, bytes, since);
                 return Ok(());
             }
-            Some(Client::Known { since }) => Some(*since),
+            Some(Client::Known { since, asked }) => Some((*since, *asked)),
             Some(Client::Playing(_)) => None,
         };
         let Ok(message) = ClientMessage::decode(channel, bytes) else { return self.throw_out(id, BAD_MESSAGE) };
-        if since.is_some() {
+        if let Some((since, asked)) = since {
             return match message {
+                ClientMessage::Ask {} if !asked => {
+                    self.clients.insert(id, Client::Known { since, asked: true });
+                    let world = self.about();
+                    self.send(id, &world);
+                    Ok(())
+                }
                 ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
                 // The lossy ones may overtake the first message.
                 ClientMessage::Moves { .. } | ClientMessage::Ping { .. } => Ok(()),
@@ -420,7 +434,7 @@ impl Server {
         }
         let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
         match message {
-            ClientMessage::Hello { .. } => return self.throw_out(id, BAD_MESSAGE),
+            ClientMessage::Hello { .. } | ClientMessage::Ask {} => return self.throw_out(id, BAD_MESSAGE),
             ClientMessage::Commands { list } => {
                 if let Err(why) = guest.receive(&self.game, list) {
                     return self.throw_out(id, why);
@@ -445,6 +459,18 @@ impl Server {
         Ok(())
     }
 
+    /// What anybody may know who has found this server.
+    fn about(&self) -> ServerMessage {
+        let (teams, places) = self.game.teams();
+        let few = |n: usize| n.try_into().unwrap_or(u8::MAX);
+        let online = |team| self.clients.values().filter(|c| matches!(c, Client::Playing(g) if g.team == team)).count();
+        let count =
+            |team| TeamCount { members: few(self.game.members(team)), online: few(online(team)), places: few(places) };
+        let mut name = self.options.name.clone();
+        name.truncate(name.floor_char_boundary(LONGEST_WORLD_NAME));
+        ServerMessage::World { name, teams: teams.take(MOST_TEAMS_TOLD).map(count).collect() }
+    }
+
     /// The first message: compares versions and content.
     fn open_up(&mut self, id: ConnectionId, channel: Channel, bytes: &[u8], since: u64) {
         let opening = Opening::decode(bytes).ok().filter(|_| channel == Channel::Reliable);
@@ -456,7 +482,7 @@ impl Server {
             return; // it overtook the opening
         }
         if go_on {
-            self.clients.insert(id, Client::Known { since });
+            self.clients.insert(id, Client::Known { since, asked: false });
         } else {
             self.listener.disconnect(id);
             self.clients.remove(&id);
@@ -474,7 +500,7 @@ impl Server {
     ) -> Result<(), String> {
         let hash = token_hash(token);
         if token.0.len() < SHORTEST_TOKEN {
-            self.part(id, No::NotYou.text(), false);
+            self.part(id, No::NotYou.text(), false, End::NotYou {});
             return Ok(());
         }
         // Whoever has guessed wrong waits, whether the next one would be right or not. A
@@ -482,7 +508,7 @@ impl Server {
         let (from, step) = (self.listener.from(id), self.game.step());
         let guesses = !self.options.open_teams && !code.is_empty() && self.game.person(&name).is_none();
         if let Some(seconds) = from.filter(|_| guesses).and_then(|from| self.guesses.wait(from, step)) {
-            self.part(id, &format!("Too many wrong join codes. Try again in {seconds} seconds."), false);
+            self.part(id, &format!("Too many wrong join codes. Try again in {seconds} seconds."), false, End::Other {});
             return Ok(());
         }
         let known = self.game.person(&name).is_some();
@@ -501,23 +527,23 @@ impl Server {
             if let (No::WrongCode, Some(from)) = (no, from) {
                 self.guesses.wrong(from, step);
             }
-            self.part(id, no.text(), false);
+            self.part(id, no.text(), false, no.end());
             return Ok(());
         }
         let same = |c: &Client| matches!(c, Client::Playing(g) if g.name == name);
         let older = self.clients.iter().find(|(_, c)| same(c)).map(|(id, _)| *id);
         if !self.listener.admit(id, older) {
-            self.part(id, "This server is full.", true);
+            self.part(id, "This server is full.", true, End::WorldFull {});
             return Ok(());
         }
         if let Some(older) = older {
             self.leave(older)?;
-            self.part(older, "You are now playing from another place.", false);
+            self.part(older, "You are now playing from another place.", false, End::Elsewhere {});
         }
         let new = self.game.code(team).is_none().then(|| JoinCode::from_random(files::random()));
         let join = Entry::Join { name: name.clone(), team, token: hash, run, code: new };
         if self.carry_out(&join)?.is_err() {
-            self.part(id, "You can't join now.", false);
+            self.part(id, "You can't join now.", false, End::Other {});
             return Ok(());
         }
         let Some(person) = self.game.person(&name) else { return Ok(()) };
@@ -537,7 +563,7 @@ impl Server {
         let all: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in all {
             self.leave(id)?;
-            self.part(id, "The server stops.", true);
+            self.part(id, "The server stops.", true, End::Closed {});
         }
         while !self.game.step().is_multiple_of(STEPS_PER_TICK) {
             self.game.world.advance();

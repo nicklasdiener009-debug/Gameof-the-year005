@@ -5,14 +5,14 @@
 //! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
-use ff_client_core::{Client, Shape, State};
+use ff_client_core::{Client, End, Shape, State};
 use ff_content::{Content, ItemId, MachineKind};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::Invitation;
 use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -24,13 +24,11 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
-    /// The player was in the world already, so a broken line is one that was lost.
-    before: Cell<bool>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), before: Cell::new(false) })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -57,7 +55,7 @@ pub struct Real<'a> {
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
         if question["ask"] == "link" {
-            return link(self.client, &self.known.before);
+            return link(self.client);
         }
         if question["ask"] == "invite" {
             return invite(self.client);
@@ -111,15 +109,35 @@ fn invite(client: &Client) -> Value {
     json!({"line": if client.address().is_empty() { "" } else { &line }})
 }
 
-/// How the line to the world is doing. The core doesn't tell the kind of an end, only words for a person.
-pub(crate) fn link(client: &Client, before: &Cell<bool>) -> Value {
+/// How the line to the world is doing.
+pub(crate) fn link(client: &Client) -> Value {
     let (state, text) = match client.state() {
         State::Connecting => ("connecting", ""),
         State::Playing => ("playing", ""),
         State::Ended(why) => ("ended", why.as_str()),
     };
-    before.set(before.get() || state == "playing");
-    json!({"state": state, "before": before.get(), "text": text, "wait_s": client.next_try_s().unwrap_or(0.0)})
+    let why = client.end().map_or("", why);
+    let wait = client.next_try_s().unwrap_or(0.0);
+    json!({"state": state, "before": client.came_in(), "why": why, "text": text, "wait_s": wait})
+}
+
+/// By the words of `link.why.*` in the menus. "": the server's own words say more.
+fn why(end: End) -> &'static str {
+    match end {
+        End::Other {} | End::NoSuchTeam {} => "",
+        End::Closed {} => "closed",
+        End::SentAway {} => "sent_away",
+        End::Elsewhere {} => "elsewhere",
+        End::WorldFull {} => "world_full",
+        End::NotYou {} => "not_you",
+        End::BadName {} => "bad_name",
+        End::NeedsCode {} => "needs_code",
+        End::WrongCode {} => "code",
+        End::TeamFull {} => "team_full",
+        End::Version {} => "version",
+        End::Map {} => "map",
+        End::Stranger {} => "stranger",
+    }
 }
 
 fn metres(mm: i32) -> f64 {

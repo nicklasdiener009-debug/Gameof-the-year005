@@ -22,13 +22,13 @@ pub use inbox::MoveInbox;
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
-    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, Mount, MountPlace, Moving, Offer, OwnBody, Placed,
-    Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_SLOTS,
+    Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, End, Mount, MountPlace, Moving, Offer, OwnBody, Placed,
+    Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME, MOST_SLOTS, MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 2;
+pub const PROTOCOL: u16 = 4;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;

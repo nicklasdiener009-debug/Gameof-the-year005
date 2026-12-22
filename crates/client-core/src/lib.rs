@@ -30,7 +30,7 @@ mod walker;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
-pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
+pub use ff_protocol::{Delivery, End, Moving, Offer, TeamCount, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
 pub use view::{Cart, Me, Note, Other, State, Vehicle};
@@ -141,6 +141,21 @@ impl Client {
     /// The own team.
     pub fn team(&self) -> TeamId {
         self.view.team
+    }
+
+    /// Why it is over, for a program. `None` while it goes on.
+    pub fn end(&self) -> Option<End> {
+        self.view.over
+    }
+
+    /// The player was let in at least once.
+    pub fn came_in(&self) -> bool {
+        self.view.came_in
+    }
+
+    /// What the server told before it let us in: the name of the world, and the teams in it.
+    pub fn world(&self) -> Option<(&str, &[TeamCount])> {
+        self.view.world.as_ref().map(|(name, teams)| (name.as_str(), teams.as_slice()))
     }
 
     /// `host:port#fingerprint`, for friends who want to come, too. Empty without a server.

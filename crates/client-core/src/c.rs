@@ -210,6 +210,10 @@ c_structs! {
         pub cart_count: usize,
         pub routes: *const FfRoute,
         pub route_count: usize,
+        pub end: u32,
+        pub came_in: u32,
+        pub next_try: f32,
+        pub reserved3: u32,
     }
 
     pub struct FfDelivery {
@@ -747,6 +751,10 @@ impl FfClient {
             cart_count: 0,
             routes: null(),
             route_count: 0,
+            end: 0,
+            came_in: 0,
+            next_try: 0.0,
+            reserved3: 0,
         };
         let mut new = Self {
             client,
@@ -872,6 +880,9 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        f.end = self.client.end().map_or(0, |end| end.number().into());
+        f.came_in = self.client.came_in().into();
+        f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());

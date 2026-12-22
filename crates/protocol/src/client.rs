@@ -36,6 +36,8 @@ messages! {
         5 Ping { id: u64 } Lossy 16;
         /// I leave.
         6 Bye {} Reliable 1;
+        /// "What world is this?" At most once on a connection, before `Hello`.
+        7 Ask {} Reliable 1;
     }
 }
 
@@ -120,7 +122,7 @@ impl ClientMessage {
                     && rising(list.iter().map(|m| m.number))
                     && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN)
             }
-            Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} => true,
+            Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} | Self::Ask {} => true,
         }
     }
 }
