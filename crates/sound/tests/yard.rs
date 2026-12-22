@@ -117,7 +117,7 @@ fn every_machine_has_an_entry() {
     let have: BTreeSet<String> = book.kinds.iter().map(|k| k.name.clone()).collect();
     assert_eq!(all, have);
     for (name, sound) in book.names() {
-        for take in &sound.takes {
+        for take in sound.takes.iter().map(|t| floats(t)) {
             assert!(take.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{name}");
             assert!(take.iter().any(|x| x.abs() > 0.003), "{name} is silent");
         }
@@ -395,8 +395,8 @@ fn blows_have_a_middle_and_vary() {
         if looped || !tells.iter().any(|t| name.starts_with(t)) {
             continue;
         }
-        for t in &s.takes {
-            let part = |low, high| band(t, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
+        for t in s.takes.iter().map(|t| floats(t)) {
+            let part = |low, high| band(&t, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
             let share = part(150.0, 12_000.0) / part(20.0, 12_000.0);
             assert!(share > 0.25, "{name}: {share} above 150 Hz");
         }
@@ -405,7 +405,7 @@ fn blows_have_a_middle_and_vary() {
             dot(a, b) / (dot(a, a) * dot(b, b)).sqrt()
         };
         for w in s.takes.windows(2) {
-            assert!(alike(&w[0], &w[1]) < 0.95, "{name} repeats itself");
+            assert!(alike(&floats(&w[0]), &floats(&w[1])) < 0.95, "{name} repeats itself");
         }
     }
 }
@@ -438,6 +438,27 @@ fn every_land_has_its_own_voice() {
         own.extend(book().lands[land].beds.iter().map(|b| b.0));
         own.sort_unstable();
         assert!(seen.insert(own), "{name}");
+    }
+}
+
+/// The five regions have much to hear by day and by night, each call now and then and from within its
+/// reach, so that hours of it stay pleasant.
+#[test]
+fn the_regions_are_alive_and_not_crowded() {
+    let book = book();
+    for land in &book.lands[1..6] {
+        for night in [false, true] {
+            let other = |by: &&By| matches!(by, By::Day) && night || matches!(by, By::Night) && !night;
+            let heard: Vec<_> = land.calls.iter().filter(|c| !c.by.iter().any(|b| other(&b))).collect();
+            let kinds: BTreeSet<usize> = heard.iter().map(|c| c.sound).collect();
+            let often: f32 = heard.iter().map(|c| c.a_minute).sum();
+            assert!(kinds.len() >= 7, "{} night {night}: {} kinds", land.name, kinds.len());
+            assert!((3.0..22.0).contains(&often), "{} night {night}: {often} a minute", land.name);
+        }
+        for c in &land.calls {
+            let s = &book.sounds[c.sound];
+            assert!(s.takes.len() >= 3 && s.rank == 6 && s.reach > c.far, "{}: a call of {}", land.name, c.sound);
+        }
     }
 }
 
@@ -499,7 +520,7 @@ fn rare_events_are_heard() {
         for (name, reach, lowest) in [(&call, 600.0, -35.0), (&bed, 200.0, -48.0)] {
             let sound = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
             assert!(sound.reach >= reach, "{name}");
-            let loud = band(&sound.takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            let loud = band(&floats(&sound.takes[0]), 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
             assert!((lowest..-18.0).contains(&loud), "{name}: {loud} dB");
         }
         let mut y = Yard::new();
@@ -532,10 +553,10 @@ fn every_fighting_style_can_be_heard() {
     for name in styles.into_iter().flatten() {
         let s = &book.sounds[book.find(name).unwrap_or_else(|| panic!("no sound {name}"))];
         assert!(s.reach > 0.0 && s.takes.len() >= 3, "{name}");
-        for t in &s.takes {
+        for t in s.takes.iter().map(|t| floats(t)) {
             assert!(t.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{name}");
             // Audible on small speakers: its loudest moment in their range.
-            let loudest = band(t, 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
+            let loudest = band(&t, 150.0, 12_000.0).into_iter().fold(-99.0, f32::max);
             assert!(loudest > -40.0, "{name}: {loudest} dB");
         }
         for (n, a) in s.takes.iter().enumerate() {
@@ -607,10 +628,10 @@ fn shape(name: &str) -> [f32; 7] {
     let power = |x: &[f32], low, high| band(x, low, high).into_iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>();
     let edges = [60.0, 250.0, 700.0, 1500.0, 3000.0, 6000.0, 12_000.0];
     let mut out = [0.0; 7];
-    for t in takes {
-        let whole = power(t, 60.0, 12_000.0);
+    for t in takes.iter().map(|t| floats(t)) {
+        let whole = power(&t, 60.0, 12_000.0);
         for (n, e) in edges.windows(2).enumerate() {
-            out[n] += (10.0 * (power(t, e[0], e[1]) / whole).log10()).max(-24.0);
+            out[n] += (10.0 * (power(&t, e[0], e[1]) / whole).log10()).max(-24.0);
         }
         // Tens of milliseconds that are within 20 dB of the loudest.
         let parts: Vec<f32> = t.chunks(RATE / 100).map(|p| p.iter().map(|x| x * x).sum()).collect();
@@ -675,7 +696,9 @@ fn armour_weight_is_heard_in_steps() {
         before = Some(now);
     }
     let loud = |n: &str| {
-        band(&book().sounds[book().find(n).unwrap()].takes[0], 150.0, 12_000.0).into_iter().fold(-99.0, f32::max)
+        band(&floats(&book().sounds[book().find(n).unwrap()].takes[0]), 150.0, 12_000.0)
+            .into_iter()
+            .fold(-99.0, f32::max)
     };
     let all = ["armour_cloth", "armour_leather", "armour_mail", "armour_plate"];
     assert!(all.windows(2).all(|w| loud(w[0]) < loud(w[1])), "{:?}", all.map(loud));
@@ -703,4 +726,8 @@ fn jumping_landing_and_wading_are_heard() {
     let wet = heard_of("water", 0.0, &walked);
     assert!(has(&wet, "wade") > 0 && has(&wet, "wade") == has(&wet, "step_water"));
     assert_eq!(has(&heard_of("road", 0.0, &walked), "wade"), 0);
+}
+
+fn floats(take: &[i16]) -> Vec<f32> {
+    take.iter().map(|&x| ff_sound::value(x)).collect()
 }
