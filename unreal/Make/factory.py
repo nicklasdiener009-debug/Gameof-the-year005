@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = os.path.join(HERE, "../../assets/style")
 sys.path[:0] = [os.path.join(HERE, "factory_parts"), STYLE]
 import bake  # noqa: E402
+import layers  # noqa: E402
 import nodes  # noqa: E402
 import unreal_style  # noqa: E402
 
@@ -160,10 +161,10 @@ def make_clock():
     return clock
 
 
-def make_surface(clock, pictures):
-    """One material for machines, belts and goods: the painted look of the world, and movement."""
-    look = unreal_style.LOOKS["surface"]
-    g = Graph("M_Factory")
+def make_surface(clock, pictures, layered):
+    """One material for machines, belts and goods: how they look, and movement. `layered`: a scanned
+    surface with traces of use, as in layers.py. Without: the painted look, for plain pieces."""
+    g = Graph("M_Factory_layers" if layered else "M_Factory")
     what, numbers, time = g.scalar("What", 0.0), g.numbers(), g.time(clock)
 
     place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
@@ -188,6 +189,10 @@ def make_surface(clock, pictures):
     normal = g.turn(normal, "INSTANCE", "WORLD")
     g.end(normal, "NORMAL")
 
+    if layered:
+        traces_of_use(g, tone, orm, glow, g.between(place), numbers, time, what)
+        return g.done()
+    look = unreal_style.LOOKS["surface"]
     # Where the noise of the paint comes from must not move with the parts.
     still = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     foot = g.node("TransformPosition",
@@ -215,6 +220,26 @@ def make_surface(clock, pictures):
     return g.done()
 
 
+def traces_of_use(g, tone, orm, glow, place, numbers, time, what):
+    """The colour of layers.py. The place is the one before the part moved, so nothing swims."""
+    marks = g.node("VertexColor")
+    numbered = {}
+    for key, value in layers.LAYERS.items():
+        numbered[key] = (g.node("VectorParameter", parameter_name=key, default_value=unreal.LinearColor(*value, 0.0))
+                         if isinstance(value, tuple) else g.scalar(key, value))
+    heat = {key: numbered.pop(key) for key in ("Glow", "Cool")}
+    numbered.pop("Relief")
+    made = g.code(layers.CODE, {"C": (tone, "RGB"), "ORM": (orm, "RGB"), "V": marks, "Piece": (marks, "A"), "P": place, **numbered},
+                  {"Rough": "float", "Metal": "float", "Shade": "float"}, "traces of use")
+    g.end(made, "BASE_COLOR")
+    for pin, end in (("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Shade", "AMBIENT_OCCLUSION")):
+        g.end((made, pin), end)
+    # The part of `glow` below that knows whether the fire is fed multiplies by 3.
+    sheet = g.code("return S * Glow / 3.0 * (1.0 - Cool * saturate(V.r * 0.8 + (1.0 - V.g) * 0.5));",
+                   {"S": (glow, "RGB"), "V": marks, **heat}, name="heat")
+    g.end(g.custom("glow", Sheet=sheet, I=numbers, Time=time, What=what), "EMISSIVE_COLOR")
+
+
 def make_puffs(clock, name, flame):
     g = Graph(name)
     g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -239,9 +264,9 @@ def make_puffs(clock, name, flame):
 
 
 def make_pictures():
-    """The painted surfaces of the whole world, and the one sheet of the first models if it is there."""
+    """The painted surfaces of the whole world, and what the finished models brought along."""
     kinds = {"a": "colour", "n": "normal", "o": "data", "colour": "colour", "normal": "normal", "orm": "data", "glow": "colour"}
-    out = {"none": files.load_asset("/Engine/EngineResources/Black")}
+    out = {"none": files.load_asset("/Engine/EngineResources/Black"), "flat": files.load_asset("/Engine/EngineMaterials/DefaultNormal")}
     for folder in (os.path.join(STYLE, "tex"), FROM):
         for file in sorted(os.listdir(folder)):
             name, end = os.path.splitext(file)
@@ -254,16 +279,25 @@ def make_pictures():
 class Surfaces:
     """A variant of the material for every surface and use, made when it is first needed."""
 
-    def __init__(self, parent, pictures):
-        self.parent, self.pictures, self.made = parent, pictures, {}
+    def __init__(self, painted, layered, pictures, used):
+        """`used`: the numbers of the scanned surfaces, for layers.py."""
+        self.painted, self.layered, self.pictures, self.used, self.made = painted, layered, pictures, used, {}
         self.style = {plan["name"].removeprefix("MI_"): plan for plan in unreal_style.plan()}
 
     def get(self, surface, what):
         name = f"MI_{surface}_{what}"
         if name not in self.made:
-            numbers, colours = {"What": WHAT[what]}, {}
-            if surface in self.style:
-                plan = self.style[surface]
+            parent, numbers, colours = self.painted, {"What": WHAT[what]}, {}
+            painted = surface.removeprefix("plain_")
+            if surface != "kit" and surface + "_colour" in self.pictures:
+                parent = self.layered
+                more, colours = layers.values(self.used.get(surface, {}))
+                shines = surface + "_glow" in self.pictures
+                numbers.update({"Glow": 3.0 if shines else 0.0, **more})
+                pictures = {"Tone": surface + "_colour", "Bump": surface + "_normal" if surface + "_normal" in self.pictures else "flat",
+                            "ORM": surface + "_orm", "Glow": surface + "_glow" if shines else "none"}
+            elif painted in self.style:
+                plan = self.style[painted]
                 pictures = dict(zip(("Tone", "Bump", "ORM"), plan["pictures"]))
                 colours["Tint"] = (*plan["tint"], 1.0)
                 numbers.update(Metal=plan["metal"], Rough=plan["rough"])
@@ -272,7 +306,7 @@ class Surfaces:
                 numbers["Metal"] = 1.0
             else:
                 fail(f"nothing is known about the surface {surface}")
-            self.made[name] = variant(name, TO + "/Surfaces", self.parent, numbers, colours,
+            self.made[name] = variant(name, TO + "/Surfaces", parent, numbers, colours,
                                       {slot: self.pictures[p] for slot, p in pictures.items()})
         return self.made[name]
 
@@ -351,7 +385,9 @@ def make():
     with open(os.path.join(FROM, "same.json"), encoding="utf-8") as file:
         same = json.load(file)
     clock, pictures = make_clock(), make_pictures()
-    surfaces = Surfaces(make_surface(clock, pictures), pictures)
+    with open(os.path.join(FROM, "layers.json"), encoding="utf-8") as file:
+        used = json.load(file)
+    surfaces = Surfaces(make_surface(clock, pictures, False), make_surface(clock, pictures, True), pictures, used)
     made = {name: make_mesh(name, levels, surfaces) for name, levels in listed.items()}
     effects = {name: make_effect(name, make_puffs(clock, material, name == "fire"))
                for name, material in (("fire", "M_Flame"), ("smoke", "M_Smoke"))}

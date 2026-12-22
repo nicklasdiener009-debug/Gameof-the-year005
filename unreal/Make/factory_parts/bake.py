@@ -123,7 +123,9 @@ def closed(along):
 def bake(glb, level, shift=0.0):
     """One level as lists per material: every corner's numbers, and the triangles."""
     out = {}
-    for part in (glb.nodes[i] for i in level.get("children", [])):
+    # Some are one mesh under the name of the level, others have a node for each part below it.
+    whole = [{**level, "children": []}] if "mesh" in level else []
+    for part in whole + [glb.nodes[i] for i in level.get("children", [])]:
         at = part.get("translation", (0.0, 0.0, 0.0))
         turn = part.get("rotation", (0.0, 0.0, 0.0, 1.0))
         if any(abs(s - 1) > 1e-5 for s in part.get("scale", (1, 1, 1))):
@@ -239,9 +241,9 @@ def is_laid(baked):
     return min(along) < ENDS and max(along) > 1.0 - ENDS
 
 
-def make(source, target, content=None):
-    """Bakes every model in a folder, and plain pieces for the rest of the content. Gives what is in models.json."""
-    source, target = Path(source), Path(target)
+def make(sources, target, content=None):
+    """Bakes every model in the folders, of two with one name the later, and plain pieces for the rest of the content. Gives what is in models.json."""
+    target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
     text, listed = [], {}
 
@@ -253,7 +255,8 @@ def make(source, target, content=None):
         return {"file": file, "materials": list(baked), "kinds": kinds,
                 "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
 
-    for path in sorted(source.glob("*.glb")):
+    files = {path.stem: path for source in sources for path in sorted(Path(source).glob("*.glb"))}
+    for path in (files[name] for name in sorted(files)):
         glb, name = Glb(path), path.stem
         levels = {}
         for node in glb.top():
@@ -265,6 +268,9 @@ def make(source, target, content=None):
             raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
         if LAID.match(name) and not is_laid(levels["0"]):
             print(f"{name}: is not a piece of one metre, so it can't be laid; a plain one is used")
+            continue
+        if content and (corner := standin.outside(Path(content), name, levels["0"])):
+            print(f"{name}: {tuple(round(v, 2) for v in corner)} (east, up, north) is outside its boxes in content/data; a plain one is used")
             continue
         text += marks(name, glb)
         listed[name] = {number: put(name, number, baked) for number, baked in sorted(levels.items())}
@@ -284,5 +290,5 @@ def make(source, target, content=None):
 if __name__ == "__main__":
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    for model, levels in make(*sys.argv[1:]).items():
+    for model, levels in make([sys.argv[1]], *sys.argv[2:]).items():
         print(model, [level["triangles"] for level in levels.values()], levels["0"]["kinds"])

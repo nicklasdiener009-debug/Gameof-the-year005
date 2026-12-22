@@ -29,7 +29,8 @@ class Piece:
 
     def face(self, material, corners, shade=1.0):
         """A flat face; its corners go round against the clock, seen from outside."""
-        m = self.out.setdefault(material, {"at": [], "normal": [], "tangent": [], "colour": [], "index": [],
+        # The other name keeps them apart from scanned pictures that a finished model brings along.
+        m = self.out.setdefault("plain_" + material, {"at": [], "normal": [], "tangent": [], "colour": [], "index": [],
                                            "uv": [[] for _ in range(7)]})
         # From east, up, north to the axes of the file, see bake.turned.
         p = [(n, u, e) for e, u, n in corners]
@@ -278,6 +279,22 @@ def read(data, folder):
     """All of one kind that can be built in the stages above."""
     return [one for file in sorted((data / folder).glob("*.json")) for one in json.loads(file.read_text("utf-8"))
             if one["stage"] in STAGES]
+
+
+def outside(data, name, baked, slack=0.15):
+    """The first corner of a structure that stands out of what stops a body, or None. Stairs that rise
+    the wrong way would be walked against, not up."""
+    one = next((s for file in sorted((data / "structures").glob("*.json")) for s in json.loads(file.read_text("utf-8"))
+                if s["id"] == name), None)
+    if not one:
+        return None
+    w, h, d = metres(one["size_cm"])
+    boxes = [(metres(b["from"]), metres(b["to"])) for b in one.get("boxes_cm", ())] or [((-w / 2, 0.0, -d / 2), (w / 2, h, d / 2))]
+    for m in baked.values():
+        for north, up, east in m["at"]:
+            if not any(all(low[k] - slack <= v <= high[k] + slack for k, v in enumerate((east, up, north))) for low, high in boxes):
+                return east, up, north
+    return None
 
 
 def marks_of(ports):

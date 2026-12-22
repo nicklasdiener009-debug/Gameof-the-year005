@@ -154,7 +154,7 @@ class StandIns(unittest.TestCase):
         p.rod("oak", (5, 0, 0), (5, 1, 0), 0.5, 24)
         p.rod("oak", (0, 0, 9), (0, 0, 8), 0.5, 24)
         p.rod("oak", (8, 0, 0), (9, 0, 0), 0.5, 24)
-        m = p.out["oak"]
+        m = p.out["plain_oak"]
         at, volume = m["at"], 0.0
         for i in range(0, len(m["index"]), 3):
             a, b, c = (at[k] for k in m["index"][i:i + 3])
@@ -164,8 +164,14 @@ class StandIns(unittest.TestCase):
     def test_the_world_has_their_surfaces(self):
         sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
         import unreal_style
-        used = {material for levels, _ in self.pieces.values() for level in levels for material in level}
+        used = {material.removeprefix("plain_") for levels, _ in self.pieces.values() for level in levels for material in level}
         self.assertLessEqual(used, {one["name"].removeprefix("MI_") for one in unreal_style.plan()})
+
+    def test_stairs_that_rise_the_wrong_way_are_noticed(self):
+        for level in self.pieces["timber_stairs"][0]:
+            self.assertIsNone(standin.outside(self.data, "timber_stairs", level))
+            back = {name: {"at": [(-n, u, -e) for n, u, e in m["at"]]} for name, m in level.items()}
+            self.assertIsNotNone(standin.outside(self.data, "timber_stairs", back))
 
     def test_far_levels_are_light(self):
         for name, (levels, _) in self.pieces.items():
@@ -196,10 +202,13 @@ class Script(unittest.TestCase):
                 head = dict(glb.json, scenes=[{"nodes": [1, 2, 3, 4]}])
                 head["nodes"] = [{"mesh": 0}] + [{"name": f"{name}_lod{n}", "children": [0]} for n in range(4)]
                 turn.write(source / f"{name}.glb", head, glb.bytes)
-            bake.make(source, Path(folder) / "models/factory", Path(__file__).parents[2] / "content/data")
+            bake.make([source], Path(folder) / "models/factory", Path(__file__).parents[2] / "content/data")
+            for end in ("colour", "orm"):
+                (Path(folder) / f"models/factory/stone_cut_{end}.png").touch()
+            (Path(folder) / "models/factory/layers.json").write_text('{"stone_cut": {"Wear": 0.2, "WearColour": [1, 1, 1]}}')
             marks = (Path(folder) / "models/factory/marks.txt").read_text("utf-8")
             slot = mock.MagicMock()
-            slot.get_editor_property.return_value = "oak"
+            slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
             files = engine.EditorAssetLibrary
             files.duplicate_asset.return_value.get_editor_property.return_value = [slot]
             with mock.patch.dict(sys.modules, unreal=engine):
