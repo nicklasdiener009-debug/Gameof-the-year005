@@ -56,6 +56,9 @@ SOOT += [(_round(1.10, pi / 4 * i + d, 3.28), .22, 1) for i in range(8) for d in
 SOOT += [(_round(1.10, pi / 4 * i, 3.13), .20, 1) for i in range(8)] + [(_round(.99, pi / 4 * i, 2.99), .20, 1) for i in range(8)]
 SOOT += [(_round(1.10, pi / 4 * (i + .5), 3.28), .24, 1) for i in range(8)]                             # and at flanges and bands
 
+for _i in range(-6, 7):                                                                                 # dark behind the wheel, so that its hours can be read
+    SOOT += [(_iron(pi / 2 + .13 * _i, z), .34, 1) for z in (2.20, 2.42, 2.64, 2.84)]
+
 EIGHTH = pi / 4
 COLUMNS = [EIGHTH * (i + .5) for i in range(8)]
 BETWEEN = [EIGHTH * i for i in range(8)]
@@ -433,6 +436,7 @@ LAP, RIM = 2.575, 2.862         # the two hoops
 
 
 def crucible():
+    lathe("iron_forged", [(.905, 2.084), (.905, 2.946)], sides=60)          # a closed shell behind the plates
     for i in range(8):
         a, b = COLUMNS[i], COLUMNS[i] + EIGHTH
         wall_plate(a, b, 2.082, LAP + .01, WALL0)
