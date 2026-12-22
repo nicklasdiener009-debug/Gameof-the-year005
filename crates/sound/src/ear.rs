@@ -29,6 +29,10 @@ const STOPPED: usize = 6;
 const NEWS: f64 = 10.0;
 /// So many machines near the player without power, or with it again, are one event.
 const OUTAGE: usize = 5;
+/// Turns of the drive shaft a second at ordinary speed, `SHAFT` in `ff-client-lib`.
+const ORDINARY: f32 = 0.5;
+/// Levels that sound different; higher ones sound like the last.
+const LEVELS: u8 = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
@@ -49,6 +53,21 @@ pub struct Machine {
     pub phase: f32,
     pub rate: f32,
     pub state: State,
+    /// Its upgrade level, 0 as first built. A higher one sounds lower, more even and of iron.
+    pub level: u8,
+}
+
+impl Machine {
+    /// How fast it runs, against ordinary speed.
+    fn speed(&self) -> f32 {
+        (self.rate * TURNS as f32 / ORDINARY).clamp(0.25, 4.0)
+    }
+
+    /// Pitch against an ordinary new machine: a little up with speed, a little down with level.
+    /// A semitone or two at most, so that it stays pleasant.
+    fn tune(&self) -> f32 {
+        self.speed().powf(0.08) * (1.0 - 0.025 * f32::from(self.level.min(LEVELS)))
+    }
 }
 
 struct Standing {
@@ -128,6 +147,8 @@ struct Own {
     drip: usize,
     rain: usize,
     rain_roof: usize,
+    /// A blow on wood, and what takes its place on an upgraded machine.
+    iron: [(usize, usize); 3],
 }
 
 pub struct Ear {
@@ -182,6 +203,11 @@ impl Ear {
             drip: book.need("drip")?,
             rain: book.need("rain")?,
             rain_roof: book.need("rain_roof")?,
+            iron: [
+                (book.need("knock")?, book.need("iron_knock")?),
+                (book.need("knock_low")?, book.need("iron_knock_low")?),
+                (book.need("cog")?, book.need("iron_cog")?),
+            ],
         };
         Ok(Self {
             book,
@@ -289,7 +315,8 @@ impl Ear {
     }
 
     /// Whose land it is: 0 the wild, then the regions in the order of the content, then the
-    /// expedition places: abbey, salt mine, king's road.
+    /// expedition places: abbey, salt mine, king's road; then single places inside them, in the
+    /// order of `data/lands.json`. Their calls are heard in `Room::Open` only.
     pub fn land(&mut self, land: usize) {
         self.land = land;
     }
@@ -468,8 +495,10 @@ impl Ear {
                 let mut dice = Dice(key.wrapping_mul(31) ^ (count / takes.max(1)));
                 let take = ((count + dice.next() % takes.max(1)) % takes.max(1)) as usize;
                 let mut dice = Dice(key ^ count.wrapping_mul(0x9e37_79b9));
-                let gain = gain * dice.between(0.8, 1.12);
-                let pitch = pitch * dice.between(0.985, 1.015);
+                // A better made machine strikes more evenly.
+                let loose = 1.0 - 0.18 * f32::from(is.level.min(LEVELS));
+                let gain = gain * (1.0 + (dice.between(0.8, 1.12) - 1.0) * loose);
+                let pitch = pitch * (1.0 + (dice.between(0.985, 1.015) - 1.0) * loose);
                 let at = Some(is.at);
                 let warns = false;
                 self.strikes.push(Strike { sound, take, when: sample(when), at, gain, pitch, reach: 1.0, warns });
@@ -482,12 +511,16 @@ impl Ear {
                 // Where the shaft stands at the start of this part, as in the picture.
                 let round = f64::from(is.phase) + f64::from(is.rate) * (clock + AHEAD - passed).rem_euclid(PERIOD);
                 let stands = round.rem_euclid(1.0) * TURNS;
+                // More blows a second are each softer: busier, not louder.
+                let softer = is.speed().max(1.0).sqrt().recip();
                 for b in &self.book.kinds[is.kind].beats {
+                    let iron = self.own.iron.iter().find(|w| is.level > 0 && w.0 == b.sound);
+                    let sound = iron.map_or(b.sound, |w| w.1);
                     let every = f64::from(b.every);
                     let mut ahead = (f64::from(b.first) - stands).rem_euclid(every);
                     while ahead < turns * passed {
                         let count = ((from + ahead / turns) * turns / every).round().max(0.0) as u64;
-                        add(b.sound, from + ahead / turns, b.gain, pitch, count);
+                        add(sound, from + ahead / turns, b.gain * softer, pitch * is.tune(), count);
                         ahead += every;
                     }
                 }
@@ -545,7 +578,7 @@ impl Ear {
         for key in &self.chosen {
             let m = &self.machines[key].is;
             if let (State::Running, Some(bed)) = (m.state, self.book.kinds[m.kind].bed) {
-                add(bed, m.at, 1.0, 1.0);
+                add(bed, m.at, 1.0, m.tune());
             }
         }
         let (e, n) = square(head, 64.0);
