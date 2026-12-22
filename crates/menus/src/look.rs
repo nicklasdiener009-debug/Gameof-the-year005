@@ -14,18 +14,18 @@ pub const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-pub const TEXT: Color32 = rgb(0xF1E4C9);
-pub const SOFT: Color32 = rgb(0xBBA88A);
+pub const TEXT: Color32 = rgb(0xEFE6D3);
+pub const SOFT: Color32 = rgb(0xA99C84);
 /// Headlines.
-pub const HEAD: Color32 = rgb(0xE2C08A);
+pub const HEAD: Color32 = rgb(0xE6C98F);
 /// What the player can act on, and nothing else.
-pub const GOLD: Color32 = rgb(0xF0B85A);
+pub const GOLD: Color32 = rgb(0xF2A93B);
 pub const EMBER: Color32 = rgb(0xFF9440);
 /// Text on gold.
-pub const COAL: Color32 = rgb(0x24160B);
+pub const COAL: Color32 = rgb(0x221707);
 /// Meanings. Never the only sign: a word, a number or an icon always says the same.
 pub const GOOD: Color32 = rgb(0x9CCB74);
-pub const BAD: Color32 = rgb(0xFF7D5E);
+pub const BAD: Color32 = rgb(0xF08A70);
 pub const CALM: Color32 = rgb(0x86B8D8);
 
 /// Smallest text that stays readable on a 1280 x 720 window and on a MacBook.
@@ -69,15 +69,20 @@ struct Piece {
     cut: f32,
 }
 
+/// Pictures of the models by content id, from `art/models`.
+const MODELS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/models.rs"));
+const MODEL: usize = 256;
+/// So many beside and below each other on one sheet: 2048 pixels, which every graphics card takes.
+const SHEET: usize = 8;
+
 /// The painted pieces and the icons.
 pub struct Look {
     skin: TextureHandle,
     pieces: BTreeMap<String, Piece>,
     page: TextureHandle,
-    /// The same icons at full, half and quarter size, so that small ones stay smooth.
-    icons: Vec<TextureHandle>,
-    cells: Vec2,
-    cell_of: BTreeMap<String, Vec2>,
+    icons: Sheet,
+    /// Pictures of the finished models, for the screens with the new look.
+    models: Vec<Sheet>,
     /// The open screen has the new look, see `fine.rs`.
     pub fine: std::cell::Cell<bool>,
 }
@@ -87,8 +92,6 @@ impl Look {
         letters(ctx);
         let skin = read_png(include_bytes!("../art/skin.png"));
         let icons = read_png(include_bytes!("../art/icons.png"));
-        let half = halved(&icons);
-        let quarter = halved(&half);
         let places: Value = serde_json::from_str(include_str!("../art/skin.json")).expect("made by make_skin.py");
         let cells: Value = serde_json::from_str(include_str!("../art/icons.json")).expect("made by make_icons.py");
         let n = |v: &Value| v.as_f64().unwrap_or(0.0) as f32;
@@ -97,27 +100,21 @@ impl Look {
             (name.clone(), Piece { at, cut: n(&p["cut"]) })
         });
         let cell = n(&cells["cell"]);
-        let size = vec2(icons.resolution()[0] as f32, icons.resolution()[1] as f32);
         let cell_of =
             cells["at"].as_object().into_iter().flatten().map(|(k, at)| (k.clone(), vec2(n(&at[0]), n(&at[1]))));
         let load = |name: &str, picture: ColorImage| ctx.load_texture(name, picture, TextureOptions::LINEAR);
         Self {
             pieces: pieces.collect(),
-            cell_of: cell_of.collect(),
-            cells: size / cell,
+            icons: Sheet::new(ctx, "icons", icons, cell, cell_of.collect()),
+            models: MODELS.chunks(SHEET * SHEET).map(|files| Sheet::of_files(ctx, "models", files, MODEL)).collect(),
             fine: Default::default(),
             page: load("page", read_png(include_bytes!("../art/page.png"))),
             skin: load("skin", skin),
-            icons: [icons, half, quarter]
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| load(&format!("icons {i}"), p))
-                .collect(),
         }
     }
 
     pub fn has_icon(&self, key: &str) -> bool {
-        self.cell_of.contains_key(key)
+        self.icons.at.contains_key(key)
     }
 
     /// A piece stretched over `on`; its rim keeps its size. The shadow and the glow lie
@@ -183,15 +180,67 @@ impl Look {
     }
 
     pub fn icon(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {
-        let Some(cell) = self.cell_of.get(key) else { return };
+        let sign = key.strip_prefix("ui.").filter(|_| self.fine.get());
+        if !sign.is_some_and(|name| crate::fine::sign(p, name, on, tint)) {
+            self.model(key).unwrap_or(&self.icons).paint(p, key, on, tint);
+        }
+    }
+
+    /// Whether the new look has a picture of the real thing.
+    pub fn has_model(&self, key: &str) -> bool {
+        self.model(key).is_some()
+    }
+
+    fn model(&self, key: &str) -> Option<&Sheet> {
+        self.models.iter().find(|m| self.fine.get() && m.at.contains_key(key))
+    }
+}
+
+/// Pictures side by side in cells of one size, at full, half and quarter size, so that small ones
+/// stay smooth.
+struct Sheet {
+    sizes: Vec<TextureHandle>,
+    /// How many cells lie beside and below each other.
+    cells: Vec2,
+    cell: f32,
+    at: BTreeMap<String, Vec2>,
+}
+
+impl Sheet {
+    fn new(ctx: &Context, name: &str, full: ColorImage, cell: f32, at: BTreeMap<String, Vec2>) -> Self {
+        let cells = vec2(full.resolution()[0] as f32, full.resolution()[1] as f32) / cell;
+        let half = halved(&full);
+        let quarter = halved(&half);
+        let all = [full, half, quarter].into_iter().enumerate();
+        let sizes = all.map(|(i, p)| ctx.load_texture(format!("{name} {i}"), p, TextureOptions::LINEAR)).collect();
+        Self { sizes, cells, cell, at }
+    }
+
+    /// Lays single pictures beside each other.
+    fn of_files(ctx: &Context, name: &str, files: &[(&str, &[u8])], cell: usize) -> Self {
+        let across = (files.len() as f32).sqrt().ceil().max(1.0) as usize;
+        let down = files.len().div_ceil(across).max(1);
+        let mut full = ColorImage::filled([across * cell, down * cell], Color32::TRANSPARENT);
+        let mut at = BTreeMap::new();
+        for (n, (key, bytes)) in files.iter().enumerate() {
+            let picture = read_png(bytes);
+            assert_eq!(picture.resolution(), [cell; 2], "{key} has another size");
+            let (x, y) = (n % across, n / across);
+            for row in 0..cell {
+                let to = (y * cell + row) * across * cell + x * cell;
+                full.pixels_mut()[to..to + cell].copy_from_slice(&picture.pixels()[row * cell..(row + 1) * cell]);
+            }
+            at.insert((*key).to_owned(), vec2(x as f32, y as f32));
+        }
+        Self::new(ctx, name, full, cell as f32, at)
+    }
+
+    fn paint(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {
+        let Some(cell) = self.at.get(key) else { return };
         let pixels = on.width() * p.ctx().pixels_per_point();
-        let sheet = &self.icons[if pixels > 60.0 {
-            0
-        } else if pixels > 30.0 {
-            1
-        } else {
-            2
-        }];
+        // Half as large from 1.6 pixels of the picture for one of the screen.
+        let small = (self.cell / pixels.max(1.0) * 1.25).log2().floor().clamp(0.0, 2.0);
+        let sheet = &self.sizes[small as usize];
         // Half a pixel in from the edge, so that neighbours don't shine through.
         let inset = 0.5 / (sheet.resolution_vec2().x / self.cells.x);
         let uv = Rect::from_min_max(

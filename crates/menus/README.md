@@ -6,7 +6,8 @@ All screens and the quiet display during play, for any engine. They lay themselv
 | --- | --- |
 | `src/screens/` | one file for each screen |
 | `src/kit.rs` | buttons, slots, cards, bars, windows: a screen is made of these |
-| `src/look.rs` | colours and how the painted pieces stretch |
+| `src/look.rs` | colours, icons, pictures of the models, and how the painted pieces stretch |
+| `src/fine.rs` | the look of the main menus: hairlines, arches, dials, signs |
 | `src/words.rs`, `text/` | every word a player reads, and how numbers are written |
 | `src/c.rs`, `include/ff_menus.h` | the C interface |
 | `art/` | the painted pieces and the scripts that make them |
