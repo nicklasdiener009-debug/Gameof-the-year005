@@ -56,6 +56,13 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
                 via: vec![pos; r.below(40) as usize],
             }
         }
+        4 if id.is_multiple_of(2) => {
+            let more = (0..id % 60).map(|n| EntityId(entity.0.wrapping_add(n.into())));
+            match Marked::new(&more.collect::<Vec<_>>()) {
+                Some(entities) => PlayerCommand::RemoveMany { entities },
+                None => PlayerCommand::Remove { entity },
+            }
+        }
         4 => PlayerCommand::Remove { entity },
         5 => PlayerCommand::SetRecipe { entity, recipe: (id > 9).then_some(RecipeId(id)) },
         6 => PlayerCommand::SetSwitch { entity, on: id > 100 },
@@ -84,6 +91,11 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         }
         20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
         20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
+        20 if amount % 4 == 3 => PlayerCommand::SetPart {
+            machine: entity,
+            slot: (id % 4) as u8,
+            item: (!id.is_multiple_of(5)).then_some(item),
+        },
         20 => PlayerCommand::Dismount {},
         21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         22 => PlayerCommand::Fight {
@@ -204,6 +216,16 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
         }
     }
 
+    // Whoever stands beside a parcel mostly takes something out.
+    if rng.below(8) == 0 {
+        let near = w.parcels().iter().filter(|(_, p)| p.team == me.team && p.pos.within(me.pos, 6000));
+        if let Some((entity, parcel)) = pick(rng, &near.collect::<Vec<_>>()) {
+            let items: Vec<(ItemId, u32)> = parcel.items.iter().map(|(i, n)| (*i, *n)).collect();
+            let (item, amount) = *pick(rng, &items)?;
+            return Some(PlayerCommand::Take { entity: **entity, item, amount: amount.min(c.item(item)?.stack) });
+        }
+    }
+
     // Horses and hand carts: riding, loading and unloading, also what lies there of others.
     if rng.below(8) == 0 {
         let near = |mm| {
@@ -316,6 +338,13 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
             };
             let (from, to) = (*pick(rng, &free(Flow::Out))?, *pick(rng, &free(Flow::In))?);
             Some(PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) })
+        }
+        15 if rng.below(12) == 0 => {
+            // Rare, and mostly few, or nothing would ever get finished.
+            let (all, most) = (near(25_000), if rng.below(10) == 0 { 50 } else { 2 });
+            let from = rng.below(all.len().max(1) as u64) as usize;
+            let some: Vec<EntityId> = all.into_iter().skip(from).take(most).collect();
+            Some(PlayerCommand::RemoveMany { entities: Marked::new(&some)? })
         }
         15 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
         15..=17 => {
@@ -538,10 +567,11 @@ fn check(seed: u64, commands: usize) -> (BTreeSet<String>, [u64; 4]) {
     let p = play(seed, commands);
     let good: u32 = p.done.values().sum();
     println!(
-        "seed {seed}: {} commands, {good} done, {} steps, {} built things at the end\n{:?}\n{:?}",
+        "seed {seed}: {} commands, {good} done, {} steps, {} built things and {} parcels at the end\n{:?}\n{:?}",
         p.log.len(),
         p.end.step(),
         p.end.building().all().count(),
+        p.end.parcels().len(),
         p.done,
         p.refused
     );
@@ -563,7 +593,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 29 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 30 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -78,6 +78,8 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
+
+**parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`; a `boost` part has no effects of its own.
 
 **balance**: `id* value* unit* min* max*`. Every other tunable number, such as raid times and limits. `min` and `max` bound what playtests may try.
 

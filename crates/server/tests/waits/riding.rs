@@ -5,7 +5,8 @@
 use crate::common::*;
 use ff_api::*;
 use ff_client_core::State;
-use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use std::sync::atomic::Ordering;
 
 fn far(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -34,7 +35,7 @@ fn assert_same(s: &Stage, who: &[usize]) {
 /// `jerk`: how far something may be drawn from one frame to the next, in millimetres.
 /// 14 m/s are 233.
 fn a_ride(name: &str, line: Profile, jerk: f64) {
-    let mut s = Stage::new(name, REAL);
+    let mut s = Stage::clocked(name);
     let relays = [5, 6].map(|seed| Relay::start(s.server().address(), line, seed));
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let [ada, ben] = [(0, "Ada"), (1, "Ben")]

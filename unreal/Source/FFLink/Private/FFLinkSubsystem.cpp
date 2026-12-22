@@ -1,10 +1,46 @@
 #include "FFLinkSubsystem.h"
 
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY(LogFFLink);
+
+FFFWayIn FFFWayIn::FromCommandLine()
+{
+	const TCHAR* Options = FCommandLine::Get();
+	FFFWayIn In;
+	FParse::Value(Options, TEXT("FFServer="), In.Server);
+	bool bMenu = FParse::Param(Options, TEXT("FFMenu"));
+#if !WITH_EDITOR
+	bMenu |= In.Server.IsEmpty() && !FParse::Param(Options, TEXT("FFPlay"));
+#endif
+	if (bMenu)
+	{
+		return Menu();
+	}
+	FParse::Value(Options, TEXT("FFName="), In.Name);
+	FParse::Value(Options, TEXT("FFToken="), In.Token);
+	FParse::Value(Options, TEXT("FFTeam="), In.Team);
+	FParse::Value(Options, TEXT("FFCode="), In.Code);
+	FParse::Value(Options, TEXT("FFMap="), In.Map);
+	FParse::Value(Options, TEXT("FFPrepare="), In.Prepared);
+	return In;
+}
+
+FFFWayIn FFFWayIn::Menu()
+{
+	FFFWayIn In;
+	In.bMenu = true;
+	In.Prepared = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/menu.json"));
+	FParse::Value(FCommandLine::Get(), TEXT("FFMap="), In.Map);
+	return In;
+}
 
 void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -13,36 +49,61 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (!Wrong.IsEmpty())
 	{
 		UE_LOG(LogFFLink, Error, TEXT("%s"), *Wrong);
+	}
+	In = FFFWayIn::FromCommandLine();
+}
+
+void UFFLinkSubsystem::Begin()
+{
+	if (!Lib.IsLoaded())
+	{
 		return;
 	}
-
-	FString Server, Name = TEXT("player"), Token, Code, Map;
-	uint32 Team = 0;
-	const TCHAR* Options = FCommandLine::Get();
-	FParse::Value(Options, TEXT("FFServer="), Server);
-	FParse::Value(Options, TEXT("FFName="), Name);
-	FParse::Value(Options, TEXT("FFToken="), Token);
-	FParse::Value(Options, TEXT("FFTeam="), Team);
-	FParse::Value(Options, TEXT("FFCode="), Code);
-	TArray<uint8> Land;
-	if (FParse::Value(Options, TEXT("FFMap="), Map) && !FFileHelper::LoadFileToArray(Land, *Map))
+	Close();
+	Wrong.Empty();
+	Doing = FFFDoing();
+	if (Entering)
 	{
-		Wrong = TEXT("The map can't be read: ") + Map;
+		// The main menu gave this game.
+		Running = Entering;
+		Entering = nullptr;
+		bFromMenu = true;
+		return;
+	}
+	TArray<uint8> Land;
+	if (!In.Map.IsEmpty() && !FFileHelper::LoadFileToArray(Land, *In.Map))
+	{
+		Wrong = TEXT("The map can't be read: ") + In.Map;
 		UE_LOG(LogFFLink, Error, TEXT("%s"), *Wrong);
 		return;
 	}
+	ANSICHAR Why[512] = {};
+	if (In.bMenu && !Start)
+	{
+		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+		const FTCHARToUTF8 FolderText(*Folder);
+		FfStartHow How = {};
+		How.size = sizeof(How);
+		How.folder = FolderText.Get();
+		How.map = Land.IsEmpty() ? nullptr : Land.GetData();
+		How.map_size = Land.Num();
+		Start = Lib.start_open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
+		if (!Start)
+		{
+			UE_LOG(LogFFLink, Error, TEXT("No main menu: %s"), UTF8_TO_TCHAR(Why));
+		}
+	}
 
-	const FTCHARToUTF8 ServerText(*Server), NameText(*Name), TokenText(*Token), CodeText(*Code);
+	const FTCHARToUTF8 ServerText(*In.Server), NameText(*In.Name), TokenText(*In.Token), CodeText(*In.Code);
 	FfOpen How = {};
 	How.size = sizeof(How);
-	How.team = Team;
-	How.address = Server.IsEmpty() ? nullptr : ServerText.Get();
+	How.team = In.Team;
+	How.address = In.Server.IsEmpty() ? nullptr : ServerText.Get();
 	How.name = NameText.Get();
-	How.token = Token.IsEmpty() ? nullptr : TokenText.Get();
-	How.code = Code.IsEmpty() ? nullptr : CodeText.Get();
+	How.token = In.Token.IsEmpty() ? nullptr : TokenText.Get();
+	How.code = In.Code.IsEmpty() ? nullptr : CodeText.Get();
 	How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 	How.map_size = Land.Num();
-	ANSICHAR Why[512] = {};
 	Running = Lib.open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 	if (!Running)
 	{
@@ -50,28 +111,73 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		UE_LOG(LogFFLink, Error, TEXT("The game doesn't start: %s"), *Wrong);
 		return;
 	}
-	FString Prepared, Steps;
-	if (FParse::Value(Options, TEXT("FFPrepare="), Prepared))
+	const TCHAR* Options = FCommandLine::Get();
+	HeldWeather.Reset();
+	// false: up to the next space, commas and all.
+	const bool bHeld = FParse::Value(Options, TEXT("FFWeather="), HeldWeather, false);
+	bWantsWeather = (bHeld && In.Server.IsEmpty()) || !FApp::IsUnattended();
+	if (bHeld && !In.Server.IsEmpty())
 	{
-		if (!FFileHelper::LoadFileToString(Steps, *Prepared))
+		UE_LOG(LogFFLink, Warning, TEXT("With a server the weather is the server's; -FFWeather is left out."));
+		HeldWeather.Reset();
+	}
+	if (!LookUp())
+	{
+		UE_LOG(LogFFLink, Error, TEXT("-FFWeather=%s can't be read, see ff_weather in ff_game.h."), *HeldWeather);
+	}
+	if (!In.Prepared.IsEmpty())
+	{
+		FString Steps;
+		if (!FFileHelper::LoadFileToString(Steps, *In.Prepared))
 		{
-			UE_LOG(LogFFLink, Error, TEXT("%s can't be read."), *Prepared);
+			UE_LOG(LogFFLink, Error, TEXT("%s can't be read."), *In.Prepared);
 		}
 		else if (Lib.prepare(Running, TCHAR_TO_UTF8(*Steps), Why, sizeof(Why)) != FF_OK)
 		{
-			UE_LOG(LogFFLink, Error, TEXT("Not everything of %s was built: %s"), *Prepared, UTF8_TO_TCHAR(Why));
+			UE_LOG(LogFFLink, Error, TEXT("Not everything of %s was built: %s"), *In.Prepared, UTF8_TO_TCHAR(Why));
 		}
 	}
 }
 
-void UFFLinkSubsystem::Deinitialize()
+void UFFLinkSubsystem::Close()
 {
 	if (Running)
 	{
 		Lib.close(Running);
 		Running = nullptr;
 	}
+	// Only after the game is closed: a world of the player's own is saved and stops behind it.
+	if (bFromMenu && Start)
+	{
+		Lib.start_leave(Start);
+	}
+	bFromMenu = false;
+}
+
+void UFFLinkSubsystem::Deinitialize()
+{
+	Close();
+	if (Start)
+	{
+		if (Entering)
+		{
+			Lib.close(Entering);
+			Entering = nullptr;
+		}
+		Lib.start_close(Start);
+		Start = nullptr;
+	}
 	Super::Deinitialize();
+}
+
+void UFFLinkSubsystem::Enter(const FFFWayIn& There)
+{
+	In = There;
+	if (const UWorld* World = GetGameInstance()->GetWorld())
+	{
+		// Inside the editor the running copy of a level has a name of its own.
+		UGameplayStatics::OpenLevel(World, FName(*UWorld::RemovePIEPrefix(World->GetOutermost()->GetName())));
+	}
 }
 
 void UFFLinkSubsystem::Advance(double Seconds)
@@ -80,7 +186,26 @@ void UFFLinkSubsystem::Advance(double Seconds)
 	{
 		return;
 	}
-	Lib.update(Running, uint64(FMath::Clamp(Seconds, 0.0, 1.0) * 1e6));
+	const uint64 Microseconds = uint64(FMath::Clamp(Seconds, 0.0, 1.0) * 1e6);
+	if (Start && !Entering)
+	{
+		if (FfClient* Given = Lib.start_update(Start, Microseconds))
+		{
+			// The level starts again, and then this game is the running one.
+			Entering = Given;
+			FFFWayIn There;
+			Enter(There);
+			return;
+		}
+		ANSICHAR Why[512] = {};
+		if (bFromMenu && Lib.start_problem(Start, Why, sizeof(Why)) == 1)
+		{
+			UE_LOG(LogFFLink, Warning, TEXT("The world stopped: %s"), UTF8_TO_TCHAR(Why));
+			Enter(FFFWayIn::Menu());
+			return;
+		}
+	}
+	Lib.update(Running, Microseconds);
 	const FfFrame* Now = Lib.frame(Running);
 	if (!Now)
 	{
@@ -91,7 +216,22 @@ void UFFLinkSubsystem::Advance(double Seconds)
 		Wrong = Now->ended ? FString(UTF8_TO_TCHAR(Now->ended)) : TEXT("The game has ended.");
 		UE_LOG(LogFFLink, Warning, TEXT("%s"), *Wrong);
 	}
+	LookUp();
 	OnFrame.Broadcast(*Now);
+}
+
+bool UFFLinkSubsystem::LookUp()
+{
+	if (!bWantsWeather)
+	{
+		return true;
+	}
+	Sky.size = sizeof(Sky);
+	const bool bRead = Lib.weather(Running, HeldWeather.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*HeldWeather), &Sky) == FF_OK;
+	// The hour is only known once the server has let the player in.
+	const FfFrame* Now = Lib.frame(Running);
+	bWeather = bRead && Now && Now->state != FF_CONNECTING;
+	return bRead;
 }
 
 const FfFrame* UFFLinkSubsystem::Frame() const

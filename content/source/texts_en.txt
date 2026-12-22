@@ -115,6 +115,7 @@ item.fine_sieve.description | Catches what the vat would waste. Now and then a b
 item.quick_paddle.description | Geared paddles that stir a vat faster than any cook. They want more force in return.
 item.strong_yoke.description | Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
 item.light_yoke.description | For places with little force. The mine gives less, but it hardly needs turning.
+item.speed_spring.description | Wound so tight that nobody likes to hold it. A machine with one can be set faster, and it eats much more force the faster it goes.
 item.brisk_gears.description | Small wheel on big wheel. The whole machine runs faster and eats more force.
 item.patient_gears.description | Big wheel on small wheel. Slow, calm and very light on force. They can't be rushed far.
 item.greased_drive.description | Fast without much extra force. Keep the grease coming, or it's only a heavier machine.

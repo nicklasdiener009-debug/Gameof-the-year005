@@ -30,7 +30,7 @@ Tanning | 100 steel_shaft, 100 steel_plate, 300 cut_stone | oak_bark, tannin, le
 Tin, Lead and Bronze | 250 steel_plate, 100 gear_pair, 200 brick_panel | tin_bar, lead_bar, bronze_bar, bronze_bearing, lead_sheet, roof_tile | windmill, tile_roof, tile_ridge, stone_gable, stone_gable_half | sorter
 Glass and Paper | 60 barrel, 200 steel_plate, 300 linen_cloth | wood_ash, potash, glass_batch, glass_pane, paper_pulp, paper | |
 Herbs and Clean Cloth | 200 glass_pane, 100 potash, 100 linen_bandage | boiled_bandage, herb_paste, glass_jar, herbal_salve | |
-Gears to Choose | 120 gear_pair, 100 bronze_bearing, 60 leather_belting | axle_grease, brisk_gears, patient_gears, greased_drive, strong_yoke, light_yoke | grand_workshop |
+Gears to Choose | 120 gear_pair, 100 bronze_bearing, 60 leather_belting | speed_spring, axle_grease, brisk_gears, patient_gears, greased_drive, strong_yoke, light_yoke | grand_workshop |
 Heavy Frames | 300 glass_pane, 400 paper, 60 leather_belting, 100 bronze_bearing, 20 goods_cart | gearbox, iron_chain, roof_truss, barrels:tannin, steel_frame, vault_rib, tower_crane | | shaft_2, gearbox_2
 Fire and Sieve | 60 bellows, 60 gearbox, 200 copper_foil | thick_lining, strong_draught, fine_sieve, quick_paddle, choke_plate, forced_draught | |
 Heart of the Works | 80 gearbox, 60 steel_frame, 200 glass_pane, 60 bellows | workshop_heart | |

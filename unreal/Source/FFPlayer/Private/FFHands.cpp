@@ -300,6 +300,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Now.Held = Words(Hands->list, Hands->id);
 	Now.TakingAway = Hands->removing;
 	Feel(*Hands);
+	Tell(Game, *Hands, bAway);
 	Help(*Hands);
 	Draw(*Hands, Seconds);
 	if (!(Now == Before))
@@ -320,6 +321,9 @@ void AFFHands::Feel(const FfHands& Hands)
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
 				if (Kind && One->List == FF_MACHINE)
 				{
+					Opened = Felt.entity;
+					OpenedAt = Clock;
+					bScreenCame = false;
 					OnUse.Broadcast(Kind->sort == FF_STORAGE ? TEXT("chest") : TEXT("machine"), Felt.entity);
 				}
 			}
@@ -345,6 +349,30 @@ void AFFHands::Feel(const FfHands& Hands)
 		default:
 			break;
 		}
+	}
+}
+
+void AFFHands::Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway)
+{
+	// The screen comes a moment after the hand has reached out, or not at all.
+	bScreenCame |= bAway;
+	if (!bAway && (bScreenCame || Clock - OpenedAt > 0.5))
+	{
+		Opened = 0;
+	}
+	FFFDoing& Doing = Game.Doing;
+	Doing.What = Opened ? FFFDoing::EWhat::Uses
+		: Hands.list == FF_NOTHING ? FFFDoing::EWhat::Nothing
+		: Hands.list == FF_REMOVER ? FFFDoing::EWhat::TakesAway
+								   : FFFDoing::EWhat::Builds;
+	Doing.Kind = Now.Held.Key;
+	Doing.Id = Now.Held.Value;
+	Doing.Progress = Hands.removing;
+	Doing.Entity = Opened;
+	for (const FfFelt& Felt : MakeArrayView(Hands.felt, Hands.felt_count))
+	{
+		Doing.Strikes += Felt.what == FF_FELT_STRIKES ? 1 : 0;
+		Doing.Touches += Felt.what == FF_FELT_USES ? 1 : 0;
 	}
 }
 

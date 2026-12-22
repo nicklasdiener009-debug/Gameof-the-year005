@@ -313,6 +313,37 @@ fn a_machine_gets_better() {
     g.assert_balanced();
 }
 
+/// Two players of a team and one part slot: who fits pays, whoever swaps gets the old one.
+#[test]
+fn a_part_goes_into_a_slot_and_comes_back() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "iron_bar", "broad_cutter", "fine_cutter"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let (broad, fine) = (g.item("broad_cutter"), g.item("fine_cutter"));
+    let bag = |g: &Game| ["broad_cutter", "fine_cutter"].map(|i| g.has(i));
+    let before = bag(&g);
+    let fit = |item| PlayerCommand::SetPart { machine, slot: 0, item };
+
+    g.act(fit(Some(broad)));
+    assert_eq!(bag(&g), [before[0] - 1, before[1]]);
+    assert_eq!(g.w.factory().parts(machine)[0], Some(broad));
+    // A stranger can't touch it, and a teammate without the part has nothing to fit.
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, fit(None)).is_err());
+    let friend = g.join("Cy", 0);
+    assert!(g.try_as(friend, fit(Some(fine))).is_err());
+    g.act(fit(Some(fine)));
+    assert_eq!(bag(&g), [before[0], before[1] - 1]);
+    g.try_as(friend, fit(None)).unwrap();
+    assert_eq!(g.w.factory().parts(machine), [None; 6]);
+    g.assert_balanced();
+    g.act(fit(Some(broad)));
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g)[0], before[0]);
+    g.assert_balanced();
+}
+
 fn tiers_part(c: &Content, machine: MachineId) -> ItemId {
     c.machine(machine).unwrap().tiers[0].key_part.unwrap()
 }

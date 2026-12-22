@@ -33,6 +33,9 @@ pub struct Listener {
     config: quinn::ServerConfig,
     door: Door,
     line: Line,
+    /// Tests reach the same door on lines that run on the game's clock.
+    #[cfg(any(test, feature = "relay"))]
+    _sign: crate::clockwork::Sign,
 }
 
 /// The network thread. A new one is made when the network broke down.
@@ -51,7 +54,7 @@ struct Place {
     admitted: bool,
 }
 
-enum News {
+pub(crate) enum News {
     New(ConnectionId, IpAddr, Handle, OwnedSemaphorePermit),
     Other(ConnectionId, Queued),
 }
@@ -78,6 +81,8 @@ impl Listener {
             events: send,
         };
         let (line, address) = Line::open(address, config.clone(), door.clone())?;
+        #[cfg(any(test, feature = "relay"))]
+        let _sign = crate::clockwork::hang_out(address, door.clone(), identity.fingerprint());
         Ok(Self {
             clients: BTreeMap::new(),
             places: BTreeMap::new(),
@@ -88,6 +93,8 @@ impl Listener {
             config,
             door,
             line,
+            #[cfg(any(test, feature = "relay"))]
+            _sign,
         })
     }
 
@@ -256,16 +263,16 @@ impl Line {
 
 /// Decides who may come in.
 #[derive(Clone)]
-struct Door {
-    limits: Arc<Limits>,
+pub(crate) struct Door {
+    pub limits: Arc<Limits>,
     newcomers: Arc<Semaphore>,
     from: Arc<Mutex<BTreeMap<IpAddr, usize>>>,
     next: Arc<AtomicU64>,
-    events: mpsc::Sender<News>,
+    pub events: mpsc::Sender<News>,
 }
 
 /// One of the places an address has. Given back when dropped.
-struct Seat(IpAddr, Arc<Mutex<BTreeMap<IpAddr, usize>>>);
+pub(crate) struct Seat(pub IpAddr, Arc<Mutex<BTreeMap<IpAddr, usize>>>);
 
 impl Drop for Seat {
     fn drop(&mut self) {
@@ -277,6 +284,14 @@ impl Drop for Seat {
             }
         }
     }
+}
+
+/// What becomes of somebody at the door.
+pub(crate) enum Knock {
+    Enter(Seat, OwnedSemaphorePermit),
+    /// First they must show that they receive at their address.
+    Prove,
+    Refused,
 }
 
 /// Who counts as one address: with IPv6 a home can have a whole /56 network.
@@ -304,54 +319,58 @@ impl Door {
         let _ = timeout(goodbye + goodbye / 4, endpoint.wait_idle()).await;
     }
 
-    fn knock(&self, incoming: Incoming) {
-        let ip = network(incoming.remote_address().ip());
+    /// Is there a place for somebody from here? `proven`: the address is not forged.
+    pub fn place(&self, ip: IpAddr, proven: bool) -> Knock {
+        let ip = network(ip);
         let mut from = self.from.lock().unwrap_or_else(PoisonError::into_inner);
         let here = from.get(&ip).copied().unwrap_or(0);
         // The sender of a first packet can be forged. So such packets get only a part of
         // the places; for the others the client must first show that it receives there.
         let busy = self.newcomers.available_permits() <= self.limits.newcomers * 3 / 4;
-        if !incoming.remote_address_validated() && (busy || here >= self.limits.per_address.div_ceil(2)) {
-            let _ = incoming.retry();
-            return;
+        if !proven && (busy || here >= self.limits.per_address.div_ceil(2)) {
+            return Knock::Prove;
         }
         let room = self.newcomers.clone().try_acquire_owned();
         let (Ok(room), true) = (room, here < self.limits.per_address) else {
-            incoming.refuse();
-            return;
+            return Knock::Refused;
         };
         *from.entry(ip).or_default() += 1;
         drop(from);
-        let guest = Guest {
-            seat: Seat(ip, self.from.clone()),
-            room,
-            limits: self.limits.clone(),
-            next: self.next.clone(),
-            events: self.events.clone(),
-        };
-        tokio::spawn(guest.serve(incoming));
+        Knock::Enter(Seat(ip, self.from.clone()), room)
+    }
+
+    fn knock(&self, incoming: Incoming) {
+        match self.place(incoming.remote_address().ip(), incoming.remote_address_validated()) {
+            Knock::Prove => drop(incoming.retry()),
+            Knock::Refused => incoming.refuse(),
+            Knock::Enter(seat, room) => {
+                tokio::spawn(Guest { seat, room, door: self.clone() }.serve(incoming));
+            }
+        }
+    }
+
+    pub fn next_id(&self) -> ConnectionId {
+        ConnectionId(self.next.fetch_add(1, Ordering::Relaxed))
     }
 }
 
 struct Guest {
     seat: Seat,
     room: OwnedSemaphorePermit,
-    limits: Arc<Limits>,
-    next: Arc<AtomicU64>,
-    events: mpsc::Sender<News>,
+    door: Door,
 }
 
 impl Guest {
     async fn serve(self, incoming: Incoming) {
         let Ok(connecting) = incoming.accept() else { return };
-        let Ok(Ok(connection)) = timeout(self.limits.first_message, connecting).await else { return };
-        let id = ConnectionId(self.next.fetch_add(1, Ordering::Relaxed));
-        let (handle, ends) = link::handle(&self.limits);
-        let events = self.events;
+        let Ok(Ok(connection)) = timeout(self.door.limits.first_message, connecting).await else { return };
+        let id = self.door.next_id();
+        let Door { limits, events, .. } = self.door;
+        let (handle, ends) = link::handle(&limits);
         // The simulation keeps the room until it has seen the end. So clients that come and
         // go can't fill the queue of events.
         let _ = events.send(News::New(id, self.seat.0, handle, self.room));
-        let reason = attend(&connection, ends, &self.limits, &|queued| {
+        let reason = attend(&connection, ends, &limits, &|queued| {
             let _ = events.send(News::Other(id, queued));
         })
         .await;
