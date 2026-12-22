@@ -3,9 +3,12 @@
 //! The world counts whole millimetres from the middle of the map, x to the east and z to the north. A fight counts
 //! 1/100 mm from its own middle, and x to the LEFT of somebody who looks along z. So x turns round on the way.
 use crate::fighter::Fighter;
-use crate::maths::{turn, MM, TURN, V3};
+use crate::maths::{turn, v, MM, TURN, V3};
 use crate::numbers::Rules;
+use crate::walls::Wall;
+use ff_api::{Box3, Solids};
 use ff_base::Pos;
+use std::collections::BTreeSet;
 
 /// A whole turn of the world.
 const WHOLE: i64 = 65_536;
@@ -47,13 +50,39 @@ impl Field {
     }
     /// Where a fighter stands in the world, at the height of the middle, and where the body looks.
     pub fn stands(&self, fighter: &Fighter) -> (Pos, u16) {
-        (self.place(crate::maths::v(fighter.x, 0, fighter.z)), Self::looks(fighter.body))
+        (self.place(v(fighter.x, 0, fighter.z)), Self::looks(fighter.body))
     }
     /// A place of the fight, such as where a blow landed, in the world.
     pub fn place(&self, p: V3) -> Pos {
         // to the nearest millimetre
         let mm = |n: i64| ((n + MM / 2).div_euclid(MM)).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         self.middle.plus(Pos::new(mm(-p.x), mm(p.y), mm(p.z)))
+    }
+    /// Everything solid that these fighters can touch in the next step, each once and always in the same order.
+    pub fn walls(&self, solids: &dyn Solids, fighters: &[Fighter]) -> Vec<Wall> {
+        let room = Pos::new(3000, 4000, 3000);
+        let mut found = BTreeSet::new();
+        for f in fighters {
+            let at = self.stands(f).0;
+            let area = Box3 { low: at.plus(Pos::new(-room.x, -1000, -room.z)), high: at.plus(room) };
+            solids.solids(&area, &mut |solid| {
+                found.extend(self.wall(solid));
+            });
+        }
+        found.into_iter().collect()
+    }
+    /// Only the part near the fight, and nothing for a box without any room in it.
+    fn wall(&self, solid: &Box3) -> Option<Wall> {
+        let (low, high) = (self.away(solid.low), self.away(solid.high));
+        let up = |y: i32| (i64::from(y) - i64::from(self.middle.y)) * MM;
+        let cut = |p: V3| {
+            let near = |p: i64| p.clamp(-20_000 * MM, 20_000 * MM);
+            v(near(p.x), near(p.y), near(p.z))
+        };
+        let low_corner = cut(v(-high.0 * MM, up(solid.low.y), low.1 * MM));
+        let high_corner = cut(v(-low.0 * MM, up(solid.high.y), high.1 * MM));
+        let room = high_corner - low_corner;
+        (room.x > 0 && room.y > 0 && room.z > 0).then_some(Wall { low: low_corner, high: high_corner })
     }
     /// The angle of a fight for a turn of the world.
     pub fn angle(looks: u16) -> i64 {

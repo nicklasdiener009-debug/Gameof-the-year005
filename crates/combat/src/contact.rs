@@ -3,6 +3,7 @@ use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::*;
+use crate::walls::{around, between, caught, chest, keep_out, Wall};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,8 @@ pub enum Kind {
     Hit,
     Slap,
     Block,
+    /// A strike that ended at a wall. `on` is `by`.
+    Wall,
 }
 /// `by` = whose blade, `on` = against whom. For a clash `damage` is 0 and `part` 255.
 #[derive(Clone, Copy, Debug)]
@@ -120,6 +123,7 @@ pub fn step(
     pairs: &mut Pairs,
     input: &[Input],
     ghosts: Option<&[Ghost]>,
+    walls: &[Wall],
     out: &mut Vec<Contact>,
 ) {
     let live = if ghosts.is_some() { 1 } else { f.len() };
@@ -154,6 +158,7 @@ pub fn step(
     if pairs.first == 1 {
         meetings.reverse()
     }
+    let walls: Vec<Vec<Wall>> = f.iter().map(|g| around(walls, g, WALLS)).collect();
     for group in groups(f.len(), &meetings) {
         let mut near: Vec<&mut Meeting> = meetings.iter_mut().filter(|m| group.contains(&m.a)).collect();
         for part in 0..PARTS {
@@ -175,10 +180,15 @@ pub fn step(
                     keep_apart(r, f, one.a, one.b, one.b < live)
                 }
                 for &i in group.iter().filter(|i| **i < live) {
-                    stay_inside(r, &mut f[i])
+                    keep_out(r, &walls[i], &mut f[i]);
+                    stay_inside(r, &mut f[i]);
+                    if let Some(at) = strikes_wall(r, &walls[i], &mut f[i]) {
+                        out.push(Contact { by: i, on: i, ..at });
+                    }
                 }
                 for one in &mut near {
-                    touch(r, f, pairs, one, ghosts, out)
+                    let apart = Apart::now(r, f, &walls[one.a], &walls[one.b], one.a, one.b);
+                    touch(r, f, pairs, one, ghosts, &apart, out)
                 }
             }
             for one in near.iter().filter(|m| m.touching) {
@@ -228,6 +238,16 @@ pub fn step(
     });
 }
 
+/// A strike that meets a wall ends there. Not while it is only being raised: then the sword is held closer.
+fn strikes_wall(r: &Rules, walls: &[Wall], g: &mut Fighter) -> Option<Contact> {
+    if g.phase != SWING || g.spent != 0 || g.t <= r.strike.hang {
+        return None;
+    }
+    let pos = caught(r, walls, g, r.wall.scrape)?;
+    let way = blade_speed(r, g, 50_000);
+    wasted(g);
+    Some(Contact { kind: Kind::Wall, by: 0, on: 0, part: 255, pos, dir: way.unit(), speed: way.length(), damage: 0 })
+}
 /// Who can come near whom, directly or through others: each such group is worked out by itself, so nobody notices
 /// anything of a fight elsewhere.
 fn groups(count: usize, meetings: &[Meeting]) -> Vec<Vec<usize>> {
@@ -247,6 +267,34 @@ fn groups(count: usize, meetings: &[Meeting]) -> Vec<Vec<usize>> {
     groups.retain(|g| !g.is_empty());
     groups
 }
+/// What walls keep apart between two enemies.
+struct Apart<'a> {
+    walls: &'a [Wall],
+    /// Whose blade reaches into or through a wall between the two: it touches nobody on the other side. The blade of the
+    /// other one still does, or hiding the own blade in a wall would protect from everything.
+    lost: [bool; 2],
+}
+impl Apart<'_> {
+    fn now<'a>(r: &Rules, f: &[Fighter], ours: &'a [Wall], theirs: &[Wall], a: usize, b: usize) -> Apart<'a> {
+        if !between(r, ours, &f[a], &f[b]) {
+            return Apart { walls: &[], lost: [false; 2] };
+        }
+        let through = |walls: &[Wall], g: &Fighter| caught(r, walls, g, 0).is_some();
+        Apart { walls: ours, lost: [through(ours, &f[a]), through(theirs, &f[b])] }
+    }
+    /// Nothing but air where the two blades are nearest to each other.
+    fn blades_meet(&self, r: &Rules, f: &[Fighter; 2]) -> bool {
+        self.walls.is_empty() || {
+            let (x, y) = (f[0].pose(r), f[1].pose(r));
+            let (_, _, p, q) = closest(x.hand, x.tip, y.hand, y.tip);
+            self.clear(p, q)
+        }
+    }
+    /// Is there room between these two places, without any wall?
+    fn clear(&self, a: V3, b: V3) -> bool {
+        !self.walls.iter().any(|w| w.crosses(a, b))
+    }
+}
 /// Two enemies as they are now: guards, blades and bodies.
 fn touch(
     r: &Rules,
@@ -254,6 +302,7 @@ fn touch(
     pairs: &mut Pairs,
     one: &mut Meeting,
     ghosts: Option<&[Ghost]>,
+    walls: &Apart,
     out: &mut Vec<Contact>,
 ) {
     let mut two = [f[one.a], f[one.b]];
@@ -265,7 +314,7 @@ fn touch(
     let bound = pairs.bound.contains_key(&(one.a, one.b));
     let mut found = vec![];
     let mut stopped = pairs.stopped.get(&one.b).copied().unwrap_or(0);
-    let clash = cross(r, &mut two, pairs.first, bound, ghost, &mut stopped, &mut found);
+    let clash = cross(r, &mut two, pairs.first, bound, ghost, walls, &mut stopped, &mut found);
     if stopped > 0 {
         pairs.stopped.insert(one.b, stopped);
     }
@@ -302,6 +351,8 @@ struct Meeting {
 pub(crate) const BOUND: i64 = 6;
 /// For so many steps a client takes what its guard meets for the same strike.
 pub(crate) const STOPPED: i64 = 30;
+/// How far around somebody walls matter: arms, blade, and what they walk in a step.
+const WALLS: i64 = 3500 * MM;
 /// Further apart, two fighters can't reach each other within a step.
 pub(crate) const NEAR: i64 = 6000 * MM;
 
@@ -339,16 +390,21 @@ fn cross(
     first: usize,
     bound: bool,
     ghost: Option<&Ghost>,
+    walls: &Apart,
     stopped: &mut i64,
     out: &mut Vec<Contact>,
 ) -> i64 {
     let mut clash = 0;
-    guards(r, f, ghost, stopped, out);
+    guards(r, f, ghost, walls, stopped, out);
     for round in 0..8 {
-        let c = blades(r, f, round == 0 && !bound, ghost);
+        let c = if walls.lost == [false; 2] && walls.blades_meet(r, f) {
+            blades(r, f, round == 0 && !bound, ghost)
+        } else {
+            0
+        };
         clash = clash.max(c);
         let mut any = c > 0;
-        for by in [first, 1 - first] {
+        for by in [first, 1 - first].into_iter().filter(|by| !walls.lost[*by]) {
             any |= bodies(r, f, by, ghost, out)
         }
         if !any {
@@ -461,9 +517,27 @@ fn ghost_speed(r: &Rules, g: &Ghost, s: i64) -> V3 {
 
 /// A guard in the right place stops the strike, whatever the exact angle of the blades. The strike ends where it would
 /// have reached the guard, before it can touch the body.
-fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut i64, out: &mut Vec<Contact>) {
+fn guards(
+    r: &Rules,
+    f: &mut [Fighter; 2],
+    ghost: Option<&Ghost>,
+    walls: &Apart,
+    stopped: &mut i64,
+    out: &mut Vec<Contact>,
+) {
     // two strikes at the same time from sides that meet: the blades crash together and nobody is hurt
     let ready = |a: &Fighter| a.phase == SWING && a.spent == 0 && a.t > r.strike.hang;
+    let nearest = |f: &[Fighter; 2]| {
+        let (x, y) = (f[0].pose(r), f[1].pose(r));
+        let (_, _, p, q) = closest(x.hand, x.tip, y.hand, y.tip);
+        (p, q)
+    };
+    // the blade itself has to be on the other one's side of any wall, not only near it
+    let reaches = |a: &Fighter, b: &Fighter| {
+        let (x, chest) = (a.pose(r), chest(r, b));
+        let (_, _, near, _) = closest(x.hand, x.tip, chest, chest + v(0, 1, 0));
+        walls.clear(near, chest)
+    };
     if ready(&f[0])
         && ready(&f[1])
         && (f[0].t - f[1].t).abs() <= r.strike.together
@@ -471,9 +545,11 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut 
         && faces(r, &f[0], (f[1].x, f[1].z))
         && faces(r, &f[1], (f[0].x, f[0].z))
         && (gap(r, &f[0], &f[1]).min(gap(r, &f[1], &f[0])) < 2 * r.guard.reach * MM)
+        && walls.lost == [false; 2]
+        && reaches(&f[0], &f[1])
+        && reaches(&f[1], &f[0])
     {
-        let (x, y) = (f[0].pose(r), f[1].pose(r));
-        let (_, _, p, q) = closest(x.hand, x.tip, y.hand, y.tip);
+        let (p, q) = nearest(f);
         let way = blade_speed(r, &f[0], 50_000);
         out.push(Contact {
             kind: Kind::Clash,
@@ -496,12 +572,15 @@ fn guards(r: &Rules, f: &mut [Fighter; 2], ghost: Option<&Ghost>, stopped: &mut 
     for by in 0..2 {
         let d = 1 - by;
         let a = &f[by];
-        if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !stops(r, &f[d], a) {
+        if a.phase != SWING || a.spent != 0 || a.t <= r.strike.hang || !stops(r, &f[d], a) || walls.lost[by] {
             continue;
         }
         let (x, y) = (a.pose(r), f[d].pose(r));
         let (_, _, p, q) = closest(x.hand, x.tip, y.hand, y.tip);
         if (p - q).length() > (r.contact.blade_gap + 15) * MM && gap(r, a, &f[d]) > r.guard.reach * MM {
+            continue;
+        }
+        if !reaches(a, &f[d]) {
             continue;
         }
         // a client keeps seeing the same strike until the server's answer comes: it counts once
