@@ -25,5 +25,6 @@
 	"hands.why.turns_back": "It would run back over itself",
 	"hands.why.not_possible_here": "Needs something to stand on",
 	"hands.why.not_yours": "Belongs to another team",
+	"hands.why.too_many_sites": "Your team has all the sites it may have",
 	"hands.why.other": "Not possible here"
 }
