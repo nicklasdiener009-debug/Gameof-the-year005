@@ -7,7 +7,7 @@ use crate::files;
 use crate::game::{token_hash, Entry, Game};
 use crate::guest::{owners, Guest, News};
 use ff_api::Event::{Placed, Removed};
-use ff_api::{PlayerCommand, Refusal, ServerCommand};
+use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand};
 use ff_base::{StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
@@ -20,8 +20,14 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Whoever hasn't said who they are by then has to go.
-const HELLO_WITHIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
+/// Whoever hasn't said who they are by then has to go: there are few places for strangers.
+const HELLO_WITHIN_STEPS: u64 = 5 * STEPS_PER_SECOND;
+/// When the network breaks down, it is opened again, after a failure once a second. After so
+/// many failures or new breakdowns without a good minute in between, the server stops.
+const MOST_BREAKDOWNS: u32 = 10;
+const GOOD_AGAIN_STEPS: u64 = 60 * STEPS_PER_SECOND;
+/// The next part of a snapshot waits while more bytes than this wait for a slow line.
+const ROOM_FOR_PARTS: usize = 256 << 10;
 /// A token that somebody could guess proves nothing.
 const SHORTEST_TOKEN: usize = 16;
 /// Clients that keep breaking the rules of the encoding are not worth more messages.
@@ -84,6 +90,8 @@ pub struct Server {
     fingerprint: Fingerprint,
     world: u64,
     options: Options,
+    /// How often the network broke down lately, and the step of the last time.
+    breakdowns: (u32, u64),
     /// Bytes handed to the network so far, for measurements.
     pub bytes_out: u64,
     /// The time the last flush took. Nothing in the game depends on it.
@@ -144,6 +152,7 @@ impl Server {
             fingerprint: identity.fingerprint(),
             world,
             options,
+            breakdowns: (0, 0),
             bytes_out: 0,
             last_flush: Duration::ZERO,
         };
@@ -207,6 +216,9 @@ impl Server {
                 Event::Message { channel, bytes } => self.message(id, channel, &bytes)?,
             }
         }
+        if !self.listener.is_open() {
+            self.listen_again()?;
+        }
         self.send_away_silent_ones();
         let playing: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in playing {
@@ -218,6 +230,27 @@ impl Server {
         if self.game.step().is_multiple_of(STEPS_PER_TICK) {
             self.after_tick()?;
         }
+        Ok(())
+    }
+
+    /// The network broke down, and everybody is gone. The world goes on; players come back by
+    /// themselves.
+    fn listen_again(&mut self) -> Result<(), String> {
+        let (count, last) = self.breakdowns;
+        let now = self.game.step();
+        if count > 0 && now < last + STEPS_PER_SECOND {
+            return Ok(());
+        }
+        let count = if now > last + GOOD_AGAIN_STEPS { 1 } else { count + 1 };
+        self.breakdowns = (count, now);
+        let error = match self.listener.reopen() {
+            Ok(()) => "the network broke down and was opened again".into(),
+            Err(e) => format!("the network broke down, and {} can't be opened again: {e}", self.address()),
+        };
+        if count > MOST_BREAKDOWNS {
+            return Err(format!("{error}. This happened {count} times, so the server stops"));
+        }
+        say(&error);
         Ok(())
     }
 
@@ -275,7 +308,7 @@ impl Server {
         let mut out = Vec::new();
         for (id, client) in &mut self.clients {
             if let Client::Playing(guest) = client {
-                out.push((*id, guest.tell(&self.game, &mut self.news)));
+                out.push((*id, guest.tell(&self.game, &mut self.news, self.listener.waiting(*id) < ROOM_FOR_PARTS)));
             }
         }
         for (id, messages) in out {
@@ -417,7 +450,12 @@ impl Server {
             return Ok(());
         }
         let same = |c: &Client| matches!(c, Client::Playing(g) if g.name == name);
-        if let Some(older) = self.clients.iter().find(|(_, c)| same(c)).map(|(id, _)| *id) {
+        let older = self.clients.iter().find(|(_, c)| same(c)).map(|(id, _)| *id);
+        if !self.listener.admit(id, older) {
+            self.part(id, "This server is full.", true);
+            return Ok(());
+        }
+        if let Some(older) = older {
             self.leave(older)?;
             self.part(older, "You are now playing from another place.", false);
         }
@@ -464,5 +502,84 @@ impl Server {
 
 fn same_input(now: &ff_players::Input, new: &PlayerCommand) -> bool {
     let ff_players::Input { right, forward, turn, jump, sprint } = *now;
-    *new == PlayerCommand::Move { right, forward, turn, jump, sprint }
+    *new == PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ff_client_core::{Client as Player, State as Shown};
+    use std::net::UdpSocket;
+
+    struct Folder(std::path::PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn server(name: &str) -> (Server, Arc<Content>, Arc<Map>, Folder) {
+        let folder = Folder(std::env::temp_dir().join(format!("ff-server-{name}-{}", std::process::id())));
+        let content = Arc::new(ff_client_core::content().unwrap());
+        let map = Arc::new(Map::test_map(&content));
+        let options = Options { new: Some(1), ..Options::default() };
+        let server = Server::open(&folder.0, content.clone(), map.clone(), options).unwrap();
+        (server, content, map, folder)
+    }
+
+    fn wait_for_the_end(server: &Server) {
+        while server.listener.is_open() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_broken_network_is_opened_again() {
+        let (mut server, content, map, _folder) = server("breakdown");
+        let (address, token) = (server.invitation(), "a secret that is long enough");
+        let mut ada = Player::connect(content, map, &address, "Ada", ff_api::TeamId(0), token).unwrap();
+        let mut play = |server: &mut Server, until: &dyn Fn(&Server, &Player) -> bool| {
+            // The client only notices after 10 s without a sign of life.
+            for _ in 0..60 * 25 {
+                if until(server, &ada) {
+                    return;
+                }
+                server.step().unwrap();
+                ada.update(16_667);
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            panic!("{:?}", ada.state());
+        };
+        play(&mut server, &|_, ada| *ada.state() == Shown::Playing);
+        server.listener.break_down();
+        wait_for_the_end(&server);
+        server.step().unwrap();
+        assert_eq!((server.players(), server.invitation()), (0, address.clone()));
+        assert!(server.listener.is_open());
+        play(&mut server, &|server, ada| server.players() == 1 && *ada.state() == Shown::Playing);
+        server.stop().unwrap();
+    }
+
+    #[test]
+    fn a_server_that_nobody_can_reach_stops_and_says_why() {
+        let (mut server, .., _folder) = server("unreachable");
+        server.listener.break_down();
+        wait_for_the_end(&server);
+        let thief = loop {
+            if let Ok(socket) = UdpSocket::bind(server.address()) {
+                break socket;
+            }
+        };
+        let mut good = 0;
+        let why = loop {
+            match server.step() {
+                Ok(()) => good += 1,
+                Err(why) => break why,
+            }
+        };
+        assert_eq!(good / STEPS_PER_SECOND, u64::from(MOST_BREAKDOWNS));
+        assert!(why.contains(&server.address().to_string()) && why.contains("stops"), "{why}");
+        drop(thief);
+    }
 }

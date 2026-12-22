@@ -91,10 +91,11 @@ impl World {
         let who = Who { id, team: player.team, pos: player.pos };
         match *command {
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
+                let (right, forward) = (right.get(), forward.get());
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
-            PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn),
+            PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),
             PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
@@ -148,9 +149,6 @@ impl World {
             BuildKind::Structure { id } => (content.structure(id).map(|s| s.size), team.may_build_structure(id)),
         };
         let size = size.ok_or(Refusal::NoSuchThing {})?;
-        if turn > 3 {
-            return Err(Refusal::Invalid {});
-        }
         let space = Box3::standing(pos, size, turn);
         if space.distance(who.pos) > BUILD_REACH_MM {
             return Err(Refusal::TooFar {});

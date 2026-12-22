@@ -217,7 +217,7 @@ fn limits_hold_in_both_directions() {
     let line =
         |points| (1, PlayerCommand::PlaceLine { kind: TransportId(1), from: port, to: port, via: vec![point; points] });
     let bad = [
-        ClientMessage::Hello { name: "x".repeat(65), team: TeamId(1), token: Token(String::new()) },
+        ClientMessage::Hello { name: "x".repeat(LONGEST_NAME_BYTES + 1), team: TeamId(1), token: Token(String::new()) },
         ClientMessage::Hello { name: "x".into(), team: TeamId(1), token: Token("x".repeat(513)) },
         ClientMessage::Commands { list: vec![(1, step(1).command())] },
         ClientMessage::Commands { list: vec![mine(2), mine(2)] },
@@ -258,7 +258,11 @@ fn the_largest_values_fit() {
     let m = Move { number: u32::MAX, right: -127, forward: -127, turn: u16::MAX, jump: true, sprint: true };
     let list = (0..6).map(|i| Move { number: u32::MAX - 5 + i, ..m }).collect();
     assert!(ClientMessage::Moves { list }.encode().is_ok());
-    let hello = ClientMessage::Hello { name: "x".repeat(64), team: TeamId(u16::MAX), token: Token("x".repeat(512)) };
+    let hello = ClientMessage::Hello {
+        name: "x".repeat(LONGEST_NAME_BYTES),
+        team: TeamId(u16::MAX),
+        token: Token("x".repeat(512)),
+    };
     assert!(hello.encode().is_ok());
     assert!(ClientMessage::RequestSite { site: SiteId(u16::MAX) }.encode().is_ok());
     assert!(ClientMessage::Ping { id: u64::MAX }.encode().is_ok());
@@ -328,7 +332,8 @@ fn long_lists_are_split() {
     assert_eq!(counts, 25_000);
     let changes = vec![(3, SiteChange::Remove { entity: EntityId(1) }); 9000];
     assert!(ServerMessage::site_changes(SiteId(1), changes).all(|m| m.encode().is_ok()));
-    let events = vec![Event::Joined { player: PlayerId(1), name: "x".repeat(64), team: TeamId(1) }; 5000];
+    let events =
+        vec![Event::Joined { player: PlayerId(1), name: "x".repeat(LONGEST_NAME_BYTES), team: TeamId(1) }; 5000];
     assert!(ServerMessage::events(events).all(|m| m.encode().is_ok()));
     assert_eq!(ServerMessage::events(vec![]).count(), 0);
 }

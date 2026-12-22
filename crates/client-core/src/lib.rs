@@ -98,6 +98,7 @@ impl Client {
     /// `Note::Done` or `Note::Refused` answers; 0 for a `Move`, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
+            let (right, forward) = (right.get(), forward.get());
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
             return 0;
         }

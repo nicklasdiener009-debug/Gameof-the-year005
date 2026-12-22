@@ -178,7 +178,7 @@ impl View {
         let (content, land) = (&*self.content, &*self.land);
         match command {
             PlayerCommand::Place { kind, pos, turn } => {
-                let space = Box3::standing(*pos, self.size(kind)?, *turn);
+                let space = Box3::standing(*pos, self.size(kind)?, turn.get());
                 if space.distance(self.walker.pos) > BUILD_REACH_MM {
                     return Err(Refusal::TooFar {});
                 }
@@ -191,7 +191,7 @@ impl View {
                 let mut bodies: Vec<Box3> = self.others.iter().map(|o| ff_players::body(feet(o))).collect();
                 bodies.push(ff_players::body(self.walker.pos));
                 let site = land.site_at(pos.x, pos.z);
-                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, *turn)?;
+                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
                 self.deposit(kind, &space)?;
                 Ok(plan)
             }

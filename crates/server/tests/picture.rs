@@ -34,7 +34,13 @@ fn everybody_moves_evenly() {
     for n in 0..900 {
         if n % 90 == 0 {
             let (right, forward) = [(127, 0), (0, 127), (-127, 0), (0, -127)][n / 90 % 4];
-            let command = PlayerCommand::Move { right, forward, turn: 0, jump: n % 180 == 0, sprint: true };
+            let command = PlayerCommand::Move {
+                right: Axis::new(right),
+                forward: Axis::new(forward),
+                turn: 0,
+                jump: n % 180 == 0,
+                sprint: true,
+            };
             s.players[ada].client.send(command);
         }
         s.frame();
@@ -54,7 +60,7 @@ fn everybody_moves_evenly() {
 
     s.players[ada].client.send(walk(0, 0));
     s.run(120);
-    let truth = s.server().game().world.players().get(PlayerId(0)).unwrap().pos;
+    let truth = s.server().game().world.players().get(PlayerId(1)).unwrap().pos;
     assert_eq!(s.players[ada].client.me().pos, truth);
     assert!(way(seen(&s).unwrap(), me(&s)) < 1.0);
 }

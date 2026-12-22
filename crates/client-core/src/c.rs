@@ -5,7 +5,9 @@
 #![allow(unsafe_code)]
 
 use crate::{Client, Note, Shape, State};
-use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, Refusal, Stack, TeamId};
+use ff_api::{
+    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, Stack, TeamId,
+};
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
@@ -259,7 +261,7 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
     let item = |id: i32| u16::try_from(id).ok().map(ItemId);
     let at = |p: &FfPos| Pos::new(p.x, p.y, p.z);
     let port = |p: &FfPort| Some(PortRef { entity: EntityId(p.entity), port: p.port.try_into().ok()? });
-    let axis = |v: i32| v.clamp(-127, 127) as i8;
+    let axis = |v: i32| Axis::new(v.clamp(-127, 127) as i8);
     Some(match w.what {
         1 => PlayerCommand::Move {
             right: axis(w.right),
@@ -276,7 +278,7 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
                 5 => BuildKind::Structure { id: StructureId(id) },
                 _ => return None,
             };
-            PlayerCommand::Place { kind, pos: at(&w.pos), turn: (w.turn % 4) as u8 }
+            PlayerCommand::Place { kind, pos: at(&w.pos), turn: QuarterTurn::new((w.turn % 4) as u8) }
         }
         3 => {
             if w.via_count > MOST_VIA || (w.via.is_null() && w.via_count > 0) {

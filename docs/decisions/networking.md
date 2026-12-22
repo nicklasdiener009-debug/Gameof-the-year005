@@ -15,3 +15,11 @@ None of these is a decision of the person.
 **2026-12-21, others are drawn in the past, by as much as this line needs.** Lost messages count like late ones. At least 100 ms, on a bad line up to a second. Corrections of the own body glide, half of it in 150 ms.
 
 **2026-12-21, the test relay is a feature of `crates/net`.** `relay` opens the bad lines of its tests to the tests of the server. No program uses it.
+
+**2026-12-22, strangers wait in a pool of their own.** 48 connections that haven't said who they are, beside 64 of players. Each has 5 s for the handshake, 5 s for the first message and 5 s to say who it is. A player who comes back takes over the place of their older connection, so a full server never locks out its own players. Somebody with very many addresses can still keep the door busy; the answer to that is a list of known players or a service in front, both later.
+
+**2026-12-22, "refused" means "try again" for 20 s.** After 0.1 to 0.3 s first, then up to 3 s, partly chance, so that a crowd doesn't come back as one. The transport does this, not the game. Sixty at once were all in within a second.
+
+**2026-12-22, after a breakdown of the network the server opens it again.** At the same address, once a second. After more than ten in a row it stops with an error instead of running on where nobody can reach it. The log is safe, so the next start goes on from there.
+
+**2026-12-22, a snapshot goes out only as fast as the line takes it.** The next part waits while more than 256 kB wait to be sent. So the largest one, 16 MB, passes through a queue of 8 MB.

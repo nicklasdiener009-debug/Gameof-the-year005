@@ -84,7 +84,7 @@ fn build(crew: &mut Crew, module: i32) {
         crew.each(|_, i| PlayerCommand::Place {
             kind: kind.clone(),
             pos: Pos::new(i as i32 * WIDE + x, 0, module * LONG + z),
-            turn: 0,
+            turn: QuarterTurn::default(),
         });
     }
     let line = |kind: &str, a: (u32, u8), b: (u32, u8)| {
@@ -168,7 +168,7 @@ fn one_step_of_a_large_world() {
                 20 => {
                     let BuildKind::Structure { id } = kind(&c, "timber_wall") else { unreachable!() };
                     let pos = crew.w.players().get(player).unwrap().pos.plus(Pos::new(2000, 0, 3000));
-                    PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: 0 }
+                    PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: QuarterTurn::default() }
                 }
                 _ => continue,
             };
@@ -205,5 +205,6 @@ fn one_step_of_a_large_world() {
 }
 
 fn walk(right: i8, forward: i8) -> PlayerCommand {
+    let (right, forward) = (Axis::new(right), Axis::new(forward));
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }

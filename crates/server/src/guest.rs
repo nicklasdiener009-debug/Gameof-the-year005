@@ -21,7 +21,7 @@ const MOST_AT_ONCE: u64 = 40;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// Ticks between two parts of a snapshot, so that other messages get in between. About
-/// 330 kB a second.
+/// 330 kB a second, and less on a line that is slower.
 const PART_EVERY_TICKS: u64 = 2;
 /// A site is sent anew at most this often.
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
@@ -31,6 +31,12 @@ struct Mirrored {
     /// Parts of the snapshot that still have to go out.
     parts: VecDeque<ServerMessage>,
     since: u64,
+}
+
+impl Mirrored {
+    fn next_part(&mut self, tick: u64, room: bool) -> Option<ServerMessage> {
+        (room && tick.is_multiple_of(PART_EVERY_TICKS)).then(|| self.parts.pop_front())?
+    }
 }
 
 /// What happened in the last tick, for everybody.
@@ -166,7 +172,8 @@ impl Guest {
     }
 
     /// Everything new for this client after a tick, in the order in which it must arrive.
-    pub fn tell(&mut self, game: &Game, news: &mut News) -> Vec<ServerMessage> {
+    /// `room`: the line has taken most of what was sent before.
+    pub fn tell(&mut self, game: &Game, news: &mut News, room: bool) -> Vec<ServerMessage> {
         let world = &game.world;
         let Some(me) = world.players().get(self.player) else { return vec![] };
         let tick = world.step() / STEPS_PER_TICK;
@@ -185,7 +192,7 @@ impl Guest {
             news,
             first || (tick + u64::from(self.player.0)).is_multiple_of(LOOK_EVERY_TICKS),
         ));
-        self.mirror(game, news, tick, &mut out);
+        self.mirror(game, news, tick, room, &mut out);
         if self.bag.as_deref() != Some(me.bag.slots()) {
             self.bag = Some(me.bag.slots().to_vec());
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
@@ -246,7 +253,7 @@ impl Guest {
     }
 
     /// Sites where this client sees something of its own team, and nobody else has built.
-    fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
+    fn mirror(&mut self, game: &Game, news: &mut News, tick: u64, room: bool, out: &mut Vec<ServerMessage>) {
         let building = game.world.building();
         let own = |e: &EntityId| building.get(*e).filter(|b| b.team == self.team && has_factory_part(&b.shape));
         let mut wanted: BTreeSet<SiteId> = self.seen.iter().filter_map(own).map(|b| b.site).collect();
@@ -259,9 +266,7 @@ impl Guest {
         for (site, m) in &mut self.sites {
             let list = news.changes.iter().filter(|c| c.0 == *site).map(|(_, tick, c)| (*tick, c.clone())).collect();
             out.extend(ServerMessage::site_changes(*site, list));
-            if tick.is_multiple_of(PART_EVERY_TICKS) {
-                out.extend(m.parts.pop_front());
-            }
+            out.extend(m.next_part(tick, room));
         }
         for site in wanted {
             self.sites.entry(site).or_insert_with(|| {
@@ -318,4 +323,19 @@ pub fn owners(game: &Game) -> BTreeMap<SiteId, TeamId> {
         }
     }
     all.into_iter().filter_map(|(site, team)| Some((site, team?))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_wait_for_a_slow_line() {
+        let parts = ServerMessage::site_snapshot(SiteId(1), 1, &[7; 100_000]).unwrap();
+        let mut m = Mirrored { parts: parts.clone().into(), since: 0 };
+        assert!((0..100).all(|tick| m.next_part(tick, false).is_none()));
+        let sent: Vec<_> = (0..100).filter_map(|tick| Some((tick, m.next_part(tick, true)?))).collect();
+        assert!(sent.iter().map(|(_, part)| part).eq(&parts));
+        assert!(sent.windows(2).all(|two| two[1].0 - two[0].0 == PART_EVERY_TICKS));
+    }
 }

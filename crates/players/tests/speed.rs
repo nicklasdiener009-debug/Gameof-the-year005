@@ -27,7 +27,7 @@ fn forty_players_under_a_millisecond() {
             for i in 0..40 {
                 let turn = rng.next_u64() as u16;
                 let input = Input { right: 0, forward: 127, turn, jump: rng.below(3) == 0, sprint: true };
-                p.set_input(PlayerId(i), input).unwrap();
+                p.set_input(PlayerId(1 + i), input).unwrap();
             }
         }
         let start = Instant::now();

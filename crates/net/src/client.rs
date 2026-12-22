@@ -1,4 +1,4 @@
-use crate::identity::client_config;
+use crate::identity::{client_config, random};
 use crate::link::{self, Ends, Handle, Queued};
 use crate::{Channel, Event, Fingerprint, Limits, Reason, SendError};
 use quinn::{ClientConfig, Endpoint};
@@ -8,7 +8,12 @@ use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
-use tokio::time::timeout;
+use std::time::{Duration, Instant};
+use tokio::time::{sleep, timeout};
+
+/// About how long to wait after the first refusal, and at most.
+const FIRST_WAIT: Duration = Duration::from_millis(200);
+const LONGEST_WAIT: Duration = Duration::from_secs(2);
 
 /// The client's side. Dropping it says goodbye in the background; `close` also waits for
 /// that, which is needed before the program ends. To come back, open a new one.
@@ -84,16 +89,28 @@ async fn attend(
     let leaving = AtomicBool::new(false);
     let (cut, lines) = ends.split();
     let mut ended = pin!(link::cut(cut, &leaving, limits));
-    // The name is not checked: the fingerprint is.
-    let Ok(connecting) = endpoint.connect_with(config, server, "server") else { return Reason::Lost };
-    let connection = tokio::select! {
-        reason = &mut ended => return reason,
-        done = timeout(limits.silence, connecting) => match done {
-            Ok(Ok(connection)) => connection,
-            Ok(Err(e)) => return link::why(&e),
-            Err(_) => return Reason::Silent,
-        },
+    let (start, mut wait) = (Instant::now(), FIRST_WAIT);
+    let connection = loop {
+        // The name is not checked: the fingerprint is.
+        let Ok(connecting) = endpoint.connect_with(config.clone(), server, "server") else { return Reason::Lost };
+        let why = tokio::select! {
+            reason = &mut ended => return reason,
+            done = timeout(limits.silence, connecting) => match done {
+                Ok(Ok(connection)) => break connection,
+                Ok(Err(e)) => link::why(&e),
+                Err(_) => Reason::Silent,
+            },
+        };
+        // Between a half and one and a half times, so that a crowd doesn't come back as one.
+        let pause = wait / 2 + wait.mul_f64(random());
+        if why != Reason::Refused || start.elapsed() + pause > limits.try_again {
+            return why;
+        }
+        tokio::select! {
+            reason = &mut ended => return reason,
+            () = sleep(pause) => wait = (wait * 2).min(LONGEST_WAIT),
+        }
     };
     events((Event::Connected, None));
-    link::run(&connection, lines, ended, &leaving, limits, events).await
+    link::run(&connection, lines, ended, &leaving, None, limits, events).await
 }

@@ -7,9 +7,9 @@ use quinn::{ConnectionError, ReadError, ReadExactError};
 use std::future::pending;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 /// Counted for each message on top of its bytes, so that empty ones aren't free.
 pub(crate) const OVERHEAD: usize = 64;
@@ -50,6 +50,11 @@ pub(crate) fn handle(limits: &Limits) -> (Handle, Ends) {
 }
 
 impl Handle {
+    /// Bytes that wait to be sent.
+    pub fn waiting(&self) -> usize {
+        self.waiting.load(Ordering::Relaxed)
+    }
+
     pub fn send(&mut self, channel: Channel, bytes: Vec<u8>) -> Result<(), SendError> {
         match channel {
             Channel::Lossy if bytes.len() > LARGEST_LOSSY => Err(SendError::TooLarge),
@@ -99,12 +104,13 @@ pub(crate) struct Lines {
 }
 
 /// Carries messages both ways until the connection ends, and says why it did.
-/// `ended` comes from `cut`.
+/// `ended` comes from `cut`; `first` is the time for the first reliable message.
 pub(crate) async fn run(
     connection: &quinn::Connection,
     lines: Lines,
     ended: impl std::future::Future<Output = Reason>,
     leaving: &AtomicBool,
+    first: Option<Duration>,
     limits: &Limits,
     events: &(dyn Fn(Queued) + Send + Sync),
 ) -> Reason {
@@ -115,13 +121,15 @@ pub(crate) async fn run(
         room: Arc::new(Semaphore::new(size)),
         size,
         allowance: Mutex::new(Allowance::new(limits, Instant::now())),
+        spoke: AtomicBool::new(false),
     };
     let reason = tokio::select! {
         r = ended => r,
         r = read_reliable(connection, &inbox, limits.largest_in) => r,
         r = read_lossy(connection, &inbox) => r,
-        r = write_reliable(connection, reliable, &waiting) => r,
+        r = write_reliable(connection, reliable, &waiting, limits.stuck) => r,
         r = write_lossy(connection, lossy) => r,
+        r = stays_silent(&inbox, first) => r,
     };
     let code: u8 = match reason {
         Reason::TheirFault(Fault::NotReading) => 1,
@@ -164,6 +172,8 @@ struct Inbox<'a> {
     room: Arc<Semaphore>,
     size: usize,
     allowance: Mutex<Allowance>,
+    /// A whole reliable message has come.
+    spoke: AtomicBool,
 }
 
 impl Inbox<'_> {
@@ -178,6 +188,16 @@ impl Inbox<'_> {
     fn put(&self, channel: Channel, bytes: Vec<u8>, room: OwnedSemaphorePermit) {
         (self.events)((Event::Message { channel, bytes }, Some(room)));
     }
+}
+
+async fn stays_silent(inbox: &Inbox<'_>, first: Option<Duration>) -> Reason {
+    if let Some(time) = first {
+        sleep(time).await;
+        if !inbox.spoke.load(Ordering::Relaxed) {
+            return Reason::Silent;
+        }
+    }
+    pending().await
 }
 
 /// Each message: its length as 4 bytes, low byte first, then its bytes.
@@ -213,6 +233,7 @@ async fn read_reliable(connection: &quinn::Connection, inbox: &Inbox<'_>, larges
                 _ => return Reason::TheirFault(Fault::BrokeRules),
             }
         }
+        inbox.spoke.store(true, Ordering::Relaxed);
         inbox.put(Channel::Reliable, bytes, room);
     }
 }
@@ -237,16 +258,21 @@ async fn write_reliable(
     connection: &quinn::Connection,
     mut queue: mpsc::UnboundedReceiver<Vec<u8>>,
     waiting: &AtomicUsize,
+    stuck: Duration,
 ) -> Reason {
     let Ok(mut stream) = connection.open_uni().await else { return pending().await };
     while let Some(bytes) = queue.recv().await {
         let head = (bytes.len() as u32).to_le_bytes();
-        if stream.write_all(&head).await.is_err() || stream.write_all(&bytes).await.is_err() {
-            // The reading side knows why, unless the other side only closed this stream.
-            return match connection.close_reason() {
-                Some(_) => pending().await,
-                None => Reason::TheirFault(Fault::BrokeRules),
-            };
+        for mut rest in [&head[..], &bytes] {
+            while !rest.is_empty() {
+                match timeout(stuck, stream.write(rest)).await {
+                    Ok(Ok(n)) => rest = &rest[n..],
+                    Err(_) => return Reason::TheirFault(Fault::NotReading),
+                    // The reading side knows why, unless the other side only closed this stream.
+                    Ok(Err(_)) if connection.close_reason().is_some() => return pending().await,
+                    Ok(Err(_)) => return Reason::TheirFault(Fault::BrokeRules),
+                }
+            }
         }
         waiting.fetch_sub(bytes.len() + OVERHEAD, Ordering::Relaxed);
     }
