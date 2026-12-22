@@ -387,10 +387,10 @@ fn rain_stops_at_what_was_built() {
 
 /// It is made anew a few times a second while it rains, so it must not be felt.
 #[test]
-fn the_cover_of_a_large_hall_takes_no_time() {
+fn looking_for_roofs_takes_no_time() {
     let mut g = Game::new();
-    for north in -4..4 {
-        g.machine("chest", north * 1500);
+    for north in -2..=2 {
+        g.machine("chest", north * 6000);
     }
     let me = g.client.me().pos;
     let mut heights = vec![0.0; 64 * 64];

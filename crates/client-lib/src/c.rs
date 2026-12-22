@@ -422,7 +422,8 @@ pub unsafe extern "C" fn ff_cover(client: *mut FfClient, about: *mut FfCover, he
     // SAFETY: the caller passes a handle that is open, or null.
     unsafe {
         with(client, BAD_CALL, |c| {
-            let Some(g) = guest(c) else { return BAD_CALL };
+            // Both parts of the client at once, so not with `guest`.
+            let Some(g) = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>()) else { return BAD_CALL };
             cover(&g.drawing, &c.client, about, heights);
             0
         })
