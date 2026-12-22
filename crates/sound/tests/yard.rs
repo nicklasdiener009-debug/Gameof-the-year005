@@ -99,20 +99,23 @@ fn middle(mut x: Vec<f32>) -> f32 {
 }
 
 #[test]
-fn every_machine_that_works_has_a_sound() {
+fn every_machine_has_an_entry() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/data/machines");
-    let (mut works, book) = (BTreeSet::new(), book());
+    let (mut all, book) = (BTreeSet::new(), book());
     for file in std::fs::read_dir(folder).unwrap() {
         let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
         let text: serde_json::Value = serde_json::from_str(&text).unwrap();
         for m in text.as_array().unwrap() {
+            all.insert(m["id"].as_str().unwrap().to_owned());
+            // Only what has nothing to do may be silent.
+            let kind = book.find_kind(m["id"].as_str().unwrap()).map(|k| &book.kinds[k]);
             if ["crafter", "extractor", "generator", "power_storage"].contains(&m["kind"].as_str().unwrap()) {
-                works.insert(m["id"].as_str().unwrap().to_owned());
+                assert!(kind.is_some_and(|k| !k.silent()), "{} makes no sound", m["id"]);
             }
         }
     }
     let have: BTreeSet<String> = book.kinds.iter().map(|k| k.name.clone()).collect();
-    assert_eq!(works, have);
+    assert_eq!(all, have);
     for (name, sound) in book.names() {
         for take in &sound.takes {
             assert!(take.iter().all(|x| x.is_finite() && x.abs() <= 0.95), "{name}");
@@ -306,6 +309,19 @@ fn a_big_factory_is_no_noise() {
     assert!(sharp < -12.0, "{sharp} dB");
 }
 
+/// A chest takes no place among the machines that are heard, and hums in no murmur.
+#[test]
+fn a_silent_machine_is_not_there() {
+    let sound = |chests: u64| {
+        let mut y = Yard::new();
+        (0..chests).for_each(|n| y.machine(100 + n, "chest", [n as f32 % 8.0, 1.0, 2.0], 0.0, State::Running));
+        y.machine(1, "hearth", [0.0, 1.0, 20.0], 0.0, State::Running);
+        y.seconds(4.0);
+        y.all
+    };
+    assert!(sound(0) == sound(200));
+}
+
 /// Somebody at 8 m hears it in a full hall, in the range that small speakers play as well.
 #[test]
 fn a_blocked_machine_stands_out() {
@@ -399,8 +415,11 @@ fn blows_have_a_middle_and_vary() {
 fn every_land_has_its_own_voice() {
     let regions = include_str!("../../../content/data/regions/all.json");
     let regions: serde_json::Value = serde_json::from_str(regions).unwrap();
-    let wanted: Vec<&str> =
-        std::iter::once("wild").chain(regions.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap())).collect();
+    let wanted: Vec<&str> = std::iter::once("wild")
+        .chain(regions.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()))
+        // The expedition places come after the regions.
+        .chain(["abbey", "salt_mine", "kings_road"])
+        .collect();
     assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
     let mut seen = BTreeSet::new();
     for (land, name) in wanted.iter().enumerate() {
