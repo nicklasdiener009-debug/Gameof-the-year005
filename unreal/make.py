@@ -161,20 +161,22 @@ def models():
 
 
 def library():
-    name = {"Mac": "libff_client_core.dylib", "Win64": "ff_client_core.dll", "Linux": "libff_client_core.so"}[SYSTEM]
-    target = HERE / "Library" / SYSTEM / name
-    if not shutil.which("cargo"):
-        if not target.exists():
-            stop(f"no Rust here, and no ready library at {target}")
-        print("no Rust here: the ready library is used")
-        return
+    """The game's library and the one of the menus."""
     core = Path(os.environ.get("FF_CORE", ROOT))
-    run("cargo", "build", "--release", "-p", "ff-client-core", cwd=core)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    # A new file, not new contents: a library that is in use stays whole.
-    fresh = target.with_suffix(".new")
-    shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / name, fresh)
-    fresh.replace(target)
+    for crate, name in (("ff-client-core", "ff_client_core"), ("ff-menus", "ff_menus")):
+        file = {"Mac": f"lib{name}.dylib", "Win64": f"{name}.dll", "Linux": f"lib{name}.so"}[SYSTEM]
+        target = HERE / "Library" / SYSTEM / file
+        if not shutil.which("cargo"):
+            if not target.exists():
+                stop(f"no Rust here, and no ready library at {target}")
+            print(f"no Rust here: the ready {file} is used")
+            continue
+        run("cargo", "build", "--release", "-p", crate, cwd=core)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # A new file, not new contents: a library that is in use stays whole.
+        fresh = target.with_suffix(".new")
+        shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
+        fresh.replace(target)
 
 
 def compile_():
