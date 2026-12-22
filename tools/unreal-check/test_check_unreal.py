@@ -1,0 +1,88 @@
+"""The judge, tried on made-up engines: it must turn red for every way in which nothing was really tested."""
+import json
+import platform
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import check as judge  # noqa: E402
+
+GOOD = {name: ("Success", []) for name in judge.TESTS.values()}
+SMOOTH = [(16.0, 5.0)] * 1000
+
+
+def report(tests):
+    entries = lambda errors: [{"event": {"type": "Error", "message": e}} for e in errors]
+    return json.dumps({"tests": [{"fullTestPath": n, "state": s, "entries": entries(e)} for n, (s, e) in tests.items()]})
+
+
+def engine(folder, tests=GOOD, frames=SMOOTH, log="LogInit: fine", sleep=0):
+    """A program in the place of the editor that leaves what the real one would leave."""
+    system = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system()]
+    program = folder / "Engine/Binaries" / system / "UnrealEditor-Cmd"
+    program.parent.mkdir(parents=True)
+    times = "frame_ms,game_thread_ms\n" + "".join(f"{a},{b}\n" for a, b in frames)
+    program.write_text(f"""#!{sys.executable}
+import pathlib, sys, time
+time.sleep({sleep})
+print({log!r})
+said = dict(a.split("=", 1) for a in sys.argv if a.startswith("-") and "=" in a)
+if "-ReportExportPath" in said and {tests is not None}:
+    folder = pathlib.Path(said["-ReportExportPath"]); folder.mkdir()
+    (folder / "index.json").write_text("\\ufeff" + {report(tests or {})!r}, "utf-8")
+if "-FFMeasure" in said:
+    pathlib.Path(said["-FFMeasure"]).write_text({times!r})
+sys.exit(3)
+""", "utf-8")
+    program.chmod(program.stat().st_mode | stat.S_IXUSR)
+    return folder
+
+
+def states(tmp_path, card=True, **how):
+    minutes = how.pop("minutes", 1)
+    result = judge.check(tmp_path / "unreal", engine(tmp_path / "engine", **how), tmp_path / "out", graphics_card=card, minutes=minutes)
+    assert json.loads((tmp_path / "out/checks.json").read_text("utf-8")) == result
+    return {name: c["state"] for name, c in result["checks"].items()}
+
+
+def test_all_good_whatever_the_exit_code(tmp_path):
+    assert set(states(tmp_path).values()) == {"passed"}
+
+
+@pytest.mark.parametrize("tests", [None, {}, {**GOOD, "FactoryFighter.Game.Walks": ("Fail", ["no 5 metres"])},
+                                   {**GOOD, "FactoryFighter.Game.Walks": ("Success", ["an error all the same"])},
+                                   {**GOOD, "FactoryFighter.Game.Walks": ("NotRun", [])},
+                                   {k: v for k, v in GOOD.items() if "Walks" not in k}])
+def test_no_report_no_tests_or_a_failed_one_is_red(tmp_path, tests):
+    found = states(tmp_path, tests=tests)
+    assert found["walks"] == "failed" and found["frame time"] == "not measured"
+
+
+def test_a_failed_test_of_another_area_is_red_under_its_own_name(tmp_path):
+    assert states(tmp_path, tests={**GOOD, "FactoryFighter.Menus.Opens": ("Fail", [])})["FactoryFighter.Menus.Opens"] == "failed"
+
+
+def test_a_program_that_hangs_is_stopped(tmp_path):
+    assert states(tmp_path, tests=None, sleep=30, minutes=0.01)["yard loads"] == "failed"
+
+
+@pytest.mark.parametrize("log", ["LogFFYard: Error: Model hammer is missing", "Fatal error: crash", ""])
+def test_errors_of_ours_in_the_log_are_red(tmp_path, log):
+    assert states(tmp_path, log=log)["nothing broken in the log"] == "failed"
+
+
+@pytest.mark.parametrize("frames, state", [([(20.0, 5)] * 1000, "failed"), ([(10.0, 5)] * 970 + [(40.0, 5)] * 30, "failed"),
+                                           ([(16.0, 5)] * 500, "failed"), ([], "failed")])
+def test_slow_or_too_few_frames_are_red(tmp_path, frames, state):
+    assert states(tmp_path, frames=frames)["frame time"] == state
+
+
+def test_the_start_does_not_count(tmp_path):
+    assert states(tmp_path, frames=[(2000.0, 5)] * 2 + SMOOTH)["frame time"] == "passed"
+
+
+def test_without_a_graphics_card_nothing_is_called_fast(tmp_path):
+    assert states(tmp_path, card=False)["frame time"] == "not measured"

@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Writes the piece by the brook for Unreal: shapes, pictures, places, fine ground, water, views.
+
+    python3 world/unreal/brook_files.py      after make_files.py and scans.py; about ten seconds
+
+Into unreal/Data/Made/brook, which stays out of git. unreal/Make/brook.py builds the level from it.
+Shapes are written x north, y up, z east, in metres, so that Unreal reads them as X, Y, Z in cm.
+"""
+import json
+import shutil
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+import patch
+import trees
+
+HERE = Path(__file__).resolve().parent
+SCANS = HERE / "scans"
+OUT = HERE.parents[1] / "unreal/Data/Made/brook"
+sys.path.insert(0, str(HERE.parents[1] / "unreal/Make"))
+import stage  # noqa: E402  the reader of glTF tables, of the shared Unreal project
+from preview_views import VIEWS  # noqa: E402
+
+QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
+SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles"]
+BARK = "jolcham_oak_bark_01"
+CENTRED = ("rock", "bark", "dead", "dry", "tree")
+
+
+def scanned(name):
+    """The parts of a scan, each around its own foot: {part: (points, normals, uv, triangles)}."""
+    file = next((SCANS / name).glob("*.gltf"))
+    head = json.loads(file.read_text("utf-8"))
+    body = (file.parent / head["buffers"][0]["uri"]).read_bytes()
+    out = {}
+    for node in head["nodes"]:
+        if "mesh" not in node:
+            continue
+        turn = QUARTER @ stage.matrix(node)[:3, :3]
+        part = head["meshes"][node["mesh"]]["primitives"][0]
+        p, n, uv = (stage.table(head, body, part["attributes"][k]).astype(float) for k in ("POSITION", "NORMAL", "TEXCOORD_0"))
+        p, n = p @ turn.T, n @ np.linalg.inv(turn)
+        if name.startswith(CENTRED):
+            p = p - [p[:, 0].mean(), p[:, 1].min(), p[:, 2].mean()]
+        out[node["name"].replace("_LOD0", "")] = (p, trees.unit(n), uv, stage.table(head, body, part["indices"]).reshape(-1, 3).astype(int))
+    return out
+
+
+def pictures(name, to):
+    """colour, normal, orm of a scan; where leaves are cut out, the cut goes in the colour's alpha."""
+    folder = SCANS / name
+    if (folder / "colour.jpg").exists():
+        for kind in ("colour", "normal", "arm"):
+            shutil.copyfile(folder / f"{kind}.jpg", to / f"{name}_{kind}.jpg")
+        # 16 bits are more than the blend of two layers needs.
+        high = np.asarray(Image.open(folder / "height.png")).astype("f4")
+        high = (high - high.min()) / (high.max() - high.min())
+        Image.fromarray((high * 255).astype("u1")).save(to / f"{name}_height.png")
+        return False
+    find = lambda *ends: next(f for end in ends for f in (folder / "textures").glob(f"*_{end}_*.jpg"))
+    colour, cut = Image.open(find("diff")).convert("RGB"), folder / "textures/alpha.png"
+    if cut.exists():
+        mask = Image.fromarray((np.asarray(Image.open(cut)).astype("f4") / 257).astype("u1"))
+        colour = spread(colour, np.asarray(mask))
+        colour.putalpha(mask)
+    colour.save(to / f"{name}_colour.png")
+    shutil.copyfile(find("nor_gl"), to / f"{name}_normal.jpg")
+    rough = find("arm", "rough")
+    if "_arm_" in rough.name:
+        shutil.copyfile(rough, to / f"{name}_arm.jpg")
+    else:
+        grey = Image.open(rough).convert("L")
+        Image.merge("RGB", (Image.new("L", grey.size, 255), grey, Image.new("L", grey.size, 0))).save(to / f"{name}_arm.jpg", quality=95)
+    return cut.exists()
+
+
+def spread(colour, mask):
+    """Fills what is cut away with the colour next to it, or leaves get a dark rim from afar."""
+    from scipy.ndimage import distance_transform_edt
+    a = np.asarray(colour)
+    _, (i, j) = distance_transform_edt(mask < 200, return_indices=True)
+    return Image.fromarray(a[i, j])
+
+
+def sheet(up, step, start, keep, colour):
+    """A grid of heights as one shape: rows run north, columns east; `start` is its first corner."""
+    rows, cols = up.shape
+    n, e = np.meshgrid(start[0] + np.arange(rows) * step, start[1] + np.arange(cols) * step, indexing="ij")
+    dn, de = np.gradient(up, step)
+    q = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1))[keep]
+    # Seen from above; x north, y up, z east is a right-handed set.
+    tri = np.concatenate([np.stack([q, q + 1, q + cols], 1), np.stack([q + 1, q + cols + 1, q + cols], 1)])
+    p = np.stack([n, up, e], -1).reshape(-1, 3)
+    used, tri = np.unique(tri, return_inverse=True)
+    normal = trees.unit(np.stack([-dn, np.ones_like(up), -de], -1).reshape(-1, 3))
+    return dict(p=p[used], n=normal[used], uv=p[used][:, [2, 0]] * [1, -1], i=tri.reshape(-1, 3), c=colour.reshape(-1, 4)[used])
+
+
+def places(data, file):
+    """things.bin of version 2, see FFThingsFile.h."""
+    kinds = {k[2:]: data[k] for k in data.files if k.startswith("s_")}
+    for kind, shapes, size in (("oak", ["oak_1", "oak_2", "oak_3"], .62), ("birch", ["oak_3"], .75), ("pine", ["fir_1", "fir_2", "fir_3"], .8)):
+        for i, (n, e, up, yaw, s) in enumerate(data["t_" + kind]):
+            mine = np.hypot(n - data["oak"][0], e - data["oak"][1]) < .1
+            kinds.setdefault("oak_1" if mine else shapes[i % len(shapes)], []).append(
+                [n, e, up - (0 if mine else .15), np.radians(yaw) + (2.2 if mine else 0), 1.0 if mine else size * min(s, 1.6), 0, 0])
+    out = b"FFTH" + struct.pack("<II", 2, len(kinds))
+    rng = np.random.default_rng(3)
+    for name, rows in sorted(kinds.items()):
+        r = np.asarray(rows, "f4")
+        a = np.zeros(len(r), np.dtype([("p", "<f4", 5), ("t", "u1", 4), ("lean", "<f4", 2)]))
+        a["p"] = np.stack([r[:, 0] * 100, r[:, 1] * 100, r[:, 2] * 100, np.degrees(r[:, 3]) % 360, r[:, 4]], 1)
+        a["p"][:, 3] %= 360
+        a["t"][:, :3] = rng.integers(170, 256, (len(r), 1))
+        a["lean"] = np.degrees(r[:, 5:7])
+        out += struct.pack("<I", len(name)) + name.encode() + struct.pack("<I", len(r)) + a.tobytes()
+    file.write_bytes(out)
+    return {k: len(v) for k, v in sorted(kinds.items())}
+
+
+def main():
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    for folder in ("shapes", "pictures"):
+        (OUT / folder).mkdir(parents=True)
+    patch.main(OUT)
+    data = np.load(OUT / "patch.npz")
+    about = {"scans": {}, "shapes": {}, "cut": []}
+    for name in SOIL + [BARK]:
+        pictures(name, OUT / "pictures")
+    trees.make_leaf(OUT / "pictures/leaf.png")
+    wanted = {k[2:] for k in data.files if k.startswith("s_")}
+    for scan in sorted(json.loads((HERE / "scans.json").read_text("utf-8"))):
+        if scan in SOIL + [BARK]:
+            continue
+        parts = {name: part for name, part in scanned(scan).items() if name in wanted}
+        for name, (p, n, uv, i) in parts.items():
+            c = np.ones((len(p), 4))
+            about["shapes"][name] = trees.write({"Scan": dict(p=p, n=n, uv=uv, i=i, c=c)}, OUT / f"shapes/{name}.glb")
+            about["scans"][name] = scan
+            wanted.discard(name)
+        if parts and pictures(scan, OUT / "pictures"):
+            about["cut"].append(scan)
+    leaf, uv, tri = trees.leaf_shape()
+    about["shapes"]["fallen_leaf"] = trees.write({"Dead": dict(p=leaf, n=np.tile([0., 1, 0], (len(leaf), 1)), uv=uv, i=tri, c=np.ones((len(leaf), 4)))},
+                                                 OUT / "shapes/fallen_leaf.glb")
+    wanted.discard("fallen_leaf")
+    assert not wanted, f"no shape for {wanted}"
+    for kind, make, many in (("oak", trees.oak, trees.OAKS), ("fir", trees.fir, trees.FIRS)):
+        for k, one in enumerate(many, 1):
+            about["shapes"][f"{kind}_{k}"] = trees.write(make(one), OUT / f"shapes/{kind}_{k}.glb")
+
+    # The ground: every ten centimetres in the piece, every two metres around it.
+    up, shore, layers = data["g_up"][::2, ::2], data["g_shore"][::2, ::2], data["g_layers"][::2, ::2]
+    damp = 1 - patch.smooth(shore, .05, .75)
+    start = (patch.MIDDLE[0] - patch.SIDE / 2, patch.MIDDLE[1] - patch.SIDE / 2)
+    colour = np.concatenate([layers[..., 1:], damp[..., None]], -1)
+    every = np.ones((up.shape[0] - 1, up.shape[1] - 1), bool)
+    trees.write({"Soil": sheet(up, .1, start, every, colour)}, OUT / "shapes/ground.glb")
+    wet = (shore < .9)[:-1, :-1]
+    trees.write({"Water": sheet(np.full_like(up, patch.WATER), .1, start, wet, np.ones(up.shape + (4,)))}, OUT / "shapes/water.glb")
+    far = np.arange(-280, 281, 2.0)
+    n, e = np.meshgrid(patch.MIDDLE[0] + far, patch.MIDDLE[1] + far, indexing="ij")
+    high = patch.height_at(patch.heights(), n, e) - .03
+    away = np.maximum(abs(n - patch.MIDDLE[0] + 1), abs(e - patch.MIDDLE[1] + 1))[:-1, :-1] > patch.SIDE / 2 - 1.5
+    cover = np.zeros(n.shape + (4,))
+    cover[..., 0] = np.clip(.45 + .4 * np.sin(n * .13 + np.sin(e * .09) * 2) * np.sin(e * .11), 0, 1)
+    trees.write({"Soil": sheet(high, 2.0, (n[0, 0], e[0, 0]), away, cover)}, OUT / "shapes/far.glb")
+
+    about["things"] = places(data, OUT / "things.bin")
+    about["soil"], about["bark"] = SOIL, BARK
+    (OUT / "patch.npz").unlink()
+    # The views, for unreal/Source/FFLook's stage: x east, y up, z south.
+    see = lambda v: [v[1], v[2] + 114, -v[0]]
+    views = [{"name": name, "eye": see(eye), "on": see(on), "wide": round(2 * np.degrees(np.arctan(18 / lens)), 1)} for name, (eye, on, lens) in VIEWS.items()]
+    (OUT / "stage.json").write_text(json.dumps({"things": [], "effects": [], "lamps": [], "views": views}, indent=1), "utf-8")
+    (OUT / "brook.json").write_text(json.dumps(about, indent=1), "utf-8")
+    size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
+    print(f"{OUT.name}: {size / 1e6:.0f} MB, {sum(about['things'].values())} things of {len(about['things'])} shapes")
+
+
+if __name__ == "__main__":
+    main()

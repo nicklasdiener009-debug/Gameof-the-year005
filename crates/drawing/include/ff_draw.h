@@ -12,7 +12,7 @@
 /* FfBatch.kind */
 enum { FF_DRAW_MACHINE = 0, FF_DRAW_BELT = 1, FF_DRAW_FIRE = 2, FF_DRAW_SMOKE = 3, FF_DRAW_LIGHT = 4 };
 /* FfRow.data[2] of everything but belts */
-enum { FF_RUNNING = 0, FF_WAITING = 1, FF_BLOCKED = 2, FF_NO_POWER = 3 };
+enum { FF_RUNNING = 0, FF_WAITING = 1, FF_STUCK = 2, FF_NO_POWER = 3 };
 
 /* One copy of a model. `data` is made for the material:
  * - a belt: phase, cycles per second, slant of its start, slant of its end;
