@@ -13,6 +13,8 @@
 #[cfg(any(test, feature = "relay"))]
 extern crate self as ff_net;
 #[cfg(any(test, feature = "relay"))]
+pub mod clockwork;
+#[cfg(any(test, feature = "relay"))]
 #[path = "../tests/common/mod.rs"]
 pub mod relay;
 

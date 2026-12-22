@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(24) {
+    match r.below(26) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -84,14 +84,32 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         }
         20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
         20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
+        20 if amount % 4 == 3 => PlayerCommand::SetPart {
+            machine: entity,
+            slot: (id % 4) as u8,
+            item: (!id.is_multiple_of(5)).then_some(item),
+        },
         20 => PlayerCommand::Dismount {},
         21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
+        22 => PlayerCommand::Fight {
+            seen: [0, 1, u64::MAX, u64::from(amount)][r.below(4) as usize],
+            yaw: coordinate(r),
+            pitch: coordinate(r),
+            turn: r.next_u64() as u16,
+            reach: r.next_u64() as i8,
+            buttons: r.next_u64() as u8,
+            right: Axis::new(r.next_u64() as i8),
+            forward: Axis::new(r.next_u64() as i8),
+        },
+        23 if id > 280 => PlayerCommand::Draw {},
+        23 => PlayerCommand::Sheathe {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
 
 /// Something this player could reasonably want now. `None` when nothing comes to mind.
-fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
+/// `swords`: in this game people fight. A game with fights builds less, so only every second one has them.
+fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<PlayerCommand> {
     let c = w.content();
     let me = w.players().get(id).filter(|p| p.here)?;
     let team = w.progress().team(me.team)?;
@@ -157,6 +175,28 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         let pos = floor(w, size(c, &kind)?, x, z, turn);
         Some(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })
     };
+
+    // Now and then somebody takes a sword and goes for the nearest enemy, or only waves it.
+    if w.fights().is_armed(id) {
+        if !swords || rng.below(40) == 0 {
+            return Some(PlayerCommand::Sheathe {});
+        }
+        let others = w.bodies().filter(|(_, p)| p.team != me.team).map(|(_, p)| p.pos);
+        let to = others.min_by_key(|p| p.distance2(me.pos)).map_or((0, 1), |p| (p.x - me.pos.x, p.z - me.pos.z));
+        return Some(PlayerCommand::Fight {
+            seen: w.step().saturating_sub(rng.below(20)),
+            yaw: rng.below(220_000) as i32 - 110_000,
+            pitch: rng.below(180_000) as i32 - 70_000,
+            turn: ff_combat::Field::looks(ff_combat::maths::atan2(i64::from(-to.0), i64::from(to.1))),
+            reach: rng.below(3) as i8 - 1,
+            buttons: [0, 0, 1, 1, 2, 4][rng.below(6) as usize],
+            right: Axis::default(),
+            forward: Axis::new(if to.0.abs().max(to.1.abs()) > 1200 { 127 } else { 0 }),
+        });
+    }
+    if swords && rng.below(300) == 0 {
+        return Some(PlayerCommand::Draw {});
+    }
 
     // A full bag goes into a chest.
     let free = me.bag.slots().iter().filter(|s| s.is_none()).count();
@@ -435,7 +475,8 @@ fn play(seed: u64, commands: usize) -> Played {
                 let player = PlayerId(1 + rng.below(7) as u32);
                 match w.players().get(player) {
                     Some(p) if !p.here => Some(join(&p.name, 0)),
-                    _ => sensible(&w, player, &mut rng).map(|command| Command::Player { player, command }),
+                    _ => sensible(&w, player, &mut rng, seed.is_multiple_of(2))
+                        .map(|command| Command::Player { player, command }),
                 }
             }
         });
@@ -523,15 +564,15 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in 34..46 {
+    for seed in 34..58 {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 26 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 29 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }
-    panic!("in 12 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 24 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]

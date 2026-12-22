@@ -1,6 +1,6 @@
 step 84174
-state hash e18343d461bcfdce065c2b0f525432d1
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 1, people 1
+state hash af4d101b3c41229ff82e82533a395352
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 1, unknown 1, people 1
 
 # True with every content
 epoch 2

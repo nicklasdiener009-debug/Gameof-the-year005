@@ -43,10 +43,12 @@ mod state;
 
 pub use look::{Goods, MachineLook, Seen, State, Store, NO_PORT};
 
+pub use site::takes;
+
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
-use ff_content::{Amounts, Content, ItemId, Machine, RecipeId, Tier};
-use node::{Grade, Kind};
+use ff_content::{Amounts, Content, ItemId, Machine, MachineId, RecipeId, Tier};
+use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -88,6 +90,8 @@ pub struct View {
     pub speed: u8,
     /// The highest speed that can be set; `None` for things that have only one.
     pub fastest: Option<u8>,
+    /// What is in the slots: tool, drive and mount.
+    pub parts: [Option<ItemId>; 3],
     /// What it draws while it works, at this speed.
     pub watts: u32,
     /// Of a sorter: each exit, as a port, and what it lets through.
@@ -169,6 +173,12 @@ impl Factory {
         self.sites.iter_mut().for_each(|s| s.tick(content));
     }
 
+    /// How many runs of which recipe the machines of a site have finished in the last tick.
+    pub fn finished(&self, site: SiteId) -> impl Iterator<Item = (MachineId, RecipeId, u32)> + '_ {
+        let site = self.sites.get(usize::from(site.0));
+        site.into_iter().flat_map(|s| &s.finished).map(|((machine, recipe), runs)| (*machine, *recipe, *runs))
+    }
+
     /// The same for one site alone, for clients that mirror it.
     pub fn tick_site(&mut self, content: &Content, site: SiteId) {
         self.totals.take();
@@ -207,7 +217,7 @@ impl Factory {
     /// What the tiers of a machine have cost, with the key parts that are in it.
     pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
         let Some((m, grade)) = self.graded(content, entity) else { return vec![] };
-        let mut all = vec![];
+        let mut all: Amounts = self.parts(entity).into_iter().flatten().map(|part| (part, 1)).collect();
         for (i, tier) in m.tiers.iter().take(grade.tier.into()).enumerate() {
             all.extend(&tier.build_cost);
             if i + 1 < grade.tier.into() || grade.part {
@@ -215,6 +225,15 @@ impl Factory {
             }
         }
         all
+    }
+
+    /// What is in the slots of a machine: tool, drive and mount.
+    pub fn parts(&self, entity: EntityId) -> Slots {
+        let node = self.site_of(entity).and_then(|site| match site.built.get(&entity)? {
+            Built::Node(n) => Some(&site.nodes[*n]),
+            _ => None,
+        });
+        node.map_or_else(Slots::default, |n| n.parts)
     }
 
     /// The key part that the machine's tier asks for, whether it is in or not.

@@ -164,6 +164,10 @@ impl Offline {
                 }
                 (site, SiteChange::KeyPart { entity, inside: true })
             }
+            PlayerCommand::SetPart { machine, slot, item } => {
+                let (site, entity) = one(view, machine)?;
+                (site, SiteChange::SetPart { entity, slot, item })
+            }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
                 return Ok(());
@@ -194,7 +198,11 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Nor is there anybody to fight.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}

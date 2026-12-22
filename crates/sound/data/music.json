@@ -1,0 +1,274 @@
+{
+ "first_rest": [15, 40],
+ "rest": [180, 360],
+ "rest_after_raid": 90,
+ "rest_after_fight": 60,
+ "scenes": {
+  "menu": {"first_rest": [1, 2], "rest": [10, 20]},
+  "expedition": {"first_rest": [5, 10], "rest": [40, 80]}
+ },
+ "clock": {"steps": [1, 5, 3, 4, 5, 7, 5, 4, 3, 2, 0, 1], "tempo": 60},
+ "instruments": {
+  "lute":       {"level": -31, "pan": -0.25, "attack": 0.002, "release": 0.35, "dull": 5500},
+  "psaltery":   {"level": -31, "pan": 0.3, "attack": 0.002, "release": 0.7, "dull": 6500},
+  "dulcimer":   {"level": -33, "pan": 0.4, "attack": 0.002, "release": 0.6, "dull": 5500},
+  "bell":       {"level": -31, "pan": 0.0, "attack": 0.002, "release": 2.5, "dull": 3000},
+  "fiddle":     {"level": -31, "pan": 0.15, "attack": 0.07, "release": 0.22, "dull": 4200, "vibrato": [5.3, 14, 0.35]},
+  "viol":       {"level": -31, "pan": -0.1, "attack": 0.08, "release": 0.28, "dull": 3200, "vibrato": [4.8, 10, 0.4]},
+  "recorder":   {"level": -32, "pan": 0.1, "attack": 0.03, "release": 0.14, "dull": 5500, "vibrato": [4.6, 6, 0.5]},
+  "voices":     {"level": -37, "pan": 0.0, "attack": 0.7, "release": 1.1, "dull": 1800, "vibrato": [4.1, 5, 0.6]},
+  "pipe":       {"level": -43, "pan": 0.0, "attack": 1.8, "release": 2.2, "dull": 900},
+  "strings":    {"level": -31, "pan": 0.0, "attack": 0.05, "release": 0.25, "dull": 700},
+  "low_strings":{"take": "strings", "level": -32, "pan": 0.0, "attack": 2.0, "release": 2.5, "dull": 600},
+  "frame_drum": {"level": -34, "pan": -0.15, "attack": 0.001, "release": 0.4, "dull": 2200},
+  "great_drum": {"level": -29, "pan": 0.0, "attack": 0.001, "release": 0.6, "dull": 900}
+ },
+ "pieces": [
+  {
+   "name": "The empty road", "region": 0, "tonic": "e4", "mode": "aeolian", "tempo": 58, "bar": 4,
+   "forms": ["A B C A", "A C B A", "C A B A", "A B A C"],
+   "with": [
+    {"play": "pipe", "drone": [40, 47]},
+    {"play": "psaltery", "pattern": ["1 . . 3 . . 4 .", "1 . 2 . . . 3 ."], "level": -6, "chance": 0.8},
+    {"play": "frame_drum", "beats": "x . . . . . o .", "stage": 2, "chance": 0.6},
+    {"play": "viol", "bass": true, "stage": 3, "level": -7},
+    {"play": "voices", "hold": [52, 67], "stage": 4},
+    {"play": "dulcimer", "pattern": ["4 . . . 3 . . .", ". . 4 . . . 2 ."], "up": 12, "stage": 5, "level": -5, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Em D C Em Am Em Bm Em", "lines": [
+     {"play": "lute", "or": "fiddle", "level": 3, "notes": "e4:2 g4:1 b4:1 | a4:1.5 g4:.5 f#4:1 d4:1 | e4:1 g4:1 c5:2 | b4:3 r:1 | a4:1 c5:1 e5:1.5 d5:.5 | b4:1 g4:1 e4:2 | f#4:1.5 a4:.5 b4:1 d4:1 | e4:3 r:1"}]},
+    "B": {"chords": "C G D Em C Am Bm Bm", "lines": [
+     {"play": "lute", "or": "recorder", "level": 3, "notes": "g4:1 e4:1 c5:2 | b4:1 d5:1 g5:2 | f#5:1 e5:.5 d5:.5 a4:2 | b4:3 r:1 | e5:2 c5:1 g4:1 | a4:1 c5:1 e5:2 | d5:1 b4:1 f#4:2 | b4:3 r:1"}]},
+    "C": {"chords": "Em Em G Am C D Em Em", "lines": [
+     {"play": "lute", "or": "psaltery", "level": 3, "notes": "e4:1 b4:1 g4:1 a4:1 | b4:1 d5:1 b4:1 a4:1 | g4:1 f#4:1 d4:2 | r:4 | g4:1 c5:1 e5:2 | f#5:1 d5:1 a4:2 | b4:1.5 a4:.5 g4:2 | e4:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Last leaves", "region": 1, "tonic": "d4", "mode": "dorian", "tempo": 66, "bar": 4,
+   "forms": ["A B A C A", "A C B A", "A B C A", "C A B A"],
+   "with": [
+    {"play": "lute", "level": -3, "pattern": ["1 . 3 . 4 . 3 .", "1 . 2 3 4 . 2 .", "1 . 4 . 3 . 2 ."]},
+    {"play": "pipe", "drone": [38, 45], "chance": 0.5, "level": -3},
+    {"play": "frame_drum", "beats": "x . . o . . o .", "stage": 2, "chance": 0.7},
+    {"play": "voices", "hold": [50, 65], "stage": 4},
+    {"play": "dulcimer", "pattern": [". . 4 . . . 3 .", "4 . . . . 3 . ."], "up": 12, "stage": 5, "level": -5, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Dm C Dm Am F C Am Dm", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 3, "notes": "d5:1.5 e5:.5 f5:1 e5:1 | e5:1.5 d5:.5 c5:2 | d5:1 f5:1 a5:1.5 g5:.5 | e5:3 r:1 | f5:1.5 g5:.5 a5:1 c6:1 | g5:1.5 f5:.5 e5:1 g5:1 | e5:1 d5:.5 c5:.5 a4:1 c5:1 | d5:3 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "d3:4 | e3:2 g3:2 | f3:2 a3:2 | c4:3 b3:1 | a3:4 | g3:2 e3:2 | c3:2 e3:2 | d3:4"}]},
+    "B": {"chords": "F G Am Am F C G Am", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 3, "notes": "a5:2 c6:1 a5:1 | b5:1.5 a5:.5 g5:2 | a5:1 e5:1 c5:1 e5:1 | a5:3 r:1 | c6:1.5 b5:.5 a5:1 f5:1 | g5:1 e5:1 c5:2 | d5:1 g5:1 b5:1 g5:1 | a5:3 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "f3:4 | g3:2 d3:2 | c3:4 | e3:2 c3:2 | f3:2 a3:2 | e3:4 | g3:2 b2:2 | a2:4"}]},
+    "C": {"chords": "Dm G Dm C F G Am Dm", "lines": [
+     {"play": "viol", "or": "fiddle", "level": 3, "notes": "d4:1.5 c4:.5 a3:2 | b3:1 g3:1 d4:2 | f3:1 a3:1 d4:1 e4:1 | e4:2 c4:2 | a3:1.5 c4:.5 f4:2 | d4:1 b3:1 g3:2 | c4:1 b3:.5 a3:.5 e3:2 | d3:3 r:1", "or_up": 12},
+     {"play": "recorder", "level": -4, "chance": 0.6, "notes": "r:4 | r:3 b4:1 | a4:2 f5:2 | e5:3 r:1 | r:4 | r:2 d5:2 | c5:2 a4:2 | a4:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Tar and mist", "region": 2, "tonic": "e4", "mode": "phrygian", "tempo": 52, "bar": 4,
+   "forms": ["A B A", "A C B A", "C A B", "A C A"],
+   "with": [
+    {"play": "pipe", "drone": [40, 47], "level": 2},
+    {"play": "lute", "pattern": ["1 . . . 3 . . .", "1 . . 2 . . 3 ."], "level": -5},
+    {"play": "great_drum", "beats": "x . . . . . . .", "stage": 2, "chance": 0.6, "level": -4},
+    {"play": "voices", "hold": [47, 62], "stage": 4, "level": 1},
+    {"play": "dulcimer", "pattern": [". . . . 4 . . .", ". . 3 . . . . ."], "up": 12, "stage": 5, "level": -6, "chance": 0.7}
+   ],
+   "sections": {
+    "A": {"chords": "Em F Em Em Am G F Em", "lines": [
+     {"play": "viol", "or": "fiddle", "or_up": 12, "level": 3, "notes": "e3:3 f3:1 | a3:1.5 g3:.5 f3:2 | g3:1 f3:.5 e3:.5 b2:2 | e3:3 r:1 | c4:1.5 b3:.5 a3:2 | b3:1 d4:1 g3:2 | a3:1 g3:.5 f3:.5 c3:1 f3:1 | e3:3 r:1"}]},
+    "B": {"chords": "Am Dm Em F Am Dm F Em", "lines": [
+     {"play": "fiddle", "or": "recorder", "or_up": 12, "level": 3, "notes": "e4:2 c4:1 a3:1 | f4:1.5 e4:.5 d4:2 | e4:1 g4:1 b4:1.5 a4:.5 | a4:1 g4:.5 f4:.5 c4:2 | c5:2 a4:1 e4:1 | f4:1 a4:1 d4:2 | c4:1 d4:.5 f4:.5 a4:1 f4:1 | e4:3 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "a2:4 | d3:3 f3:1 | e3:2 g3:2 | f3:2 a3:2 | a3:2 e3:2 | d3:4 | f3:2 a2:2 | b2:3 r:1"}]},
+    "C": {"chords": "Em F G Am F G F Em", "lines": [
+     {"play": "psaltery", "or": "lute", "level": 3, "notes": "e4:1 g4:1 b4:2 | c5:1 a4:1 f4:2 | d4:1 g4:1 b4:2 | c5:1 b4:.5 a4:.5 e4:2 | f4:1 a4:1 c5:2 | b4:1 d5:1 g4:2 | a4:1 g4:.5 f4:.5 c4:2 | e4:3 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "e3:4 | f3:4 | g3:2 d3:2 | c3:2 e3:2 | f3:4 | g3:2 b2:2 | a2:2 c3:2 | e3:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Iron under snow", "region": 3, "tonic": "a3", "mode": "aeolian", "tempo": 56, "bar": 4,
+   "forms": ["A B A", "A C B A", "C B A", "A B C A"],
+   "with": [
+    {"play": "psaltery", "pattern": ["1 . . . 3 . 4 .", "1 . 3 . . . 4 .", "1 . . 4 . . 2 ."], "level": -4},
+    {"play": "frame_drum", "beats": "x . . . o . . .", "stage": 2, "chance": 0.5, "level": -2},
+    {"play": "viol", "bass": true, "stage": 3, "level": -6},
+    {"play": "voices", "hold": [52, 67], "stage": 4},
+    {"play": "dulcimer", "pattern": ["4 . . . . . 3 .", ". . . 4 . . . ."], "up": 12, "stage": 5, "level": -5, "chance": 0.7}
+   ],
+   "sections": {
+    "A": {"chords": "Am Em F C Dm Am Em Am", "lines": [
+     {"play": "fiddle", "or": "viol", "or_up": -12, "level": 3, "notes": "a4:3 b4:1 | b4:1 g4:1 e4:2 | a4:1 c5:1 f5:2 | e5:3 d5:1 | d5:1.5 e5:.5 f5:1 d5:1 | c5:2 a4:2 | b4:1 a4:.5 g4:.5 e4:1 g4:1 | a4:3 r:1"}]},
+    "B": {"chords": "F G Am Am Dm Em F Em", "lines": [
+     {"play": "fiddle", "notes": "c5:2 f5:2 | d5:1 b4:1 g4:2 | c5:1 d5:.5 e5:.5 a5:2 | e5:3 r:1 | f5:1.5 e5:.5 d5:1 a4:1 | b4:2 e5:2 | a5:1 g5:.5 f5:.5 c5:2 | b4:3 r:1"},
+     {"play": "recorder", "level": -5, "chance": 0.5, "notes": "r:4 | r:4 | r:4 | r:1 b5:1 c6:1 a5:1 | r:4 | r:4 | r:4 | r:1 b5:1 g5:2"}]},
+    "C": {"chords": "Am Em C Am F G Dm Em", "lines": [
+     {"play": "lute", "or": "psaltery", "level": 3, "notes": "a4:1 e5:1 c5:1 d5:1 | e5:1 g5:1 e5:1 d5:1 | c5:1 b4:1 g4:2 | r:4 | c5:1 a4:1 f4:2 | b4:1 d5:1 g5:2 | f5:1 e5:.5 d5:.5 a4:2 | b4:3 r:1"}]}
+   }
+  },
+  {
+   "name": "White terraces", "region": 4, "tonic": "g4", "mode": "mixolydian", "tempo": 74, "bar": 4,
+   "forms": ["A B A C A", "A C A B A", "A B C A", "B A C A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . 3 . 4 . 3 .", "1 . 4 3 . 2 3 .", "1 . 2 . 3 . 4 ."], "level": -4},
+    {"play": "frame_drum", "beats": "x . . o x . o .", "stage": 2, "chance": 0.6, "level": -3},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -1},
+    {"play": "dulcimer", "pattern": [". . 3 . . . 4 .", "4 . . 3 . . . ."], "up": 12, "stage": 5, "level": -5, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "G F C G Em F C G", "lines": [
+     {"play": "psaltery", "or": "fiddle", "level": 4, "notes": "g4:1 b4:1 d5:1.5 c5:.5 | c5:1 a4:1 f4:2 | e4:1 g4:1 c5:1.5 d5:.5 | b4:3 r:1 | e5:1.5 d5:.5 b4:1 g4:1 | a4:1 c5:1 f5:1.5 e5:.5 | e5:1 d5:.5 c5:.5 g4:1 a4:1 | g4:3 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "g3:4 | a3:2 f3:2 | c3:2 e3:2 | d3:4 | e3:2 g3:2 | f3:2 a3:2 | g3:2 e3:2 | d3:2 g2:2"}]},
+    "B": {"chords": "C G Am Em F C Dm G", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 3, "notes": "g5:2 e5:1 c5:1 | d5:1.5 e5:.5 g5:2 | a5:1 g5:.5 e5:.5 c5:2 | b4:1 e5:1 g5:2 | a5:1.5 g5:.5 f5:1 c5:1 | e5:2 g5:2 | f5:1 e5:.5 d5:.5 a4:2 | b4:1 d5:1 g5:2"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "c3:2 e3:2 | g3:2 b2:2 | a2:2 c3:2 | e3:4 | f3:2 a3:2 | g3:2 c3:2 | d3:2 f3:2 | g3:4"}]},
+    "C": {"chords": "G Dm F G Em Am F G", "lines": [
+     {"play": "viol", "or": "fiddle", "or_up": 12, "level": 3, "notes": "d4:2 b3:1 g3:1 | a3:1 d4:1 f4:2 | c4:1.5 a3:.5 f3:2 | g3:3 r:1 | b3:1 e4:1 g4:2 | e4:1.5 d4:.5 c4:1 a3:1 | a3:1 c4:1 f4:1 c4:1 | b3:3 r:1"},
+     {"play": "psaltery", "level": -3, "chance": 0.7, "notes": "r:4 | r:2 a4:1 f4:1 | r:2 c5:1 a4:1 | b4:1 d5:1 g5:2 | r:4 | r:2 e5:1 c5:1 | r:4 | r:1 d5:1 b4:1 g4:1"}]}
+   }
+  },
+  {
+   "name": "The dyers' feast is over", "region": 5, "tonic": "g4", "mode": "dorian", "tempo": 104, "bar": 3,
+   "forms": ["A B A C A", "A C B A", "A B C A", "C A B A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . 3 . 4 .", "1 . 4 . 2 .", "1 . 2 . 3 4"], "level": -4},
+    {"play": "pipe", "drone": [43, 50], "chance": 0.4, "level": -3},
+    {"play": "frame_drum", "beats": "x . . . o .", "stage": 2, "chance": 0.8, "level": -1},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -2},
+    {"play": "psaltery", "pattern": [". . 4 . . .", "4 . . . . ."], "up": 12, "stage": 5, "level": -5, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Gm Gm F F Gm Dm Gm Gm Bb Bb F F C Dm Gm Gm", "lines": [
+     {"play": "dulcimer", "or": "fiddle", "level": 4, "notes": "g4:1.5 a4:.5 bb4:1 | d5:2 bb4:1 | c5:1.5 bb4:.5 a4:1 | f4:3 | g4:1 bb4:1 d5:1 | f5:1.5 e5:.5 d5:1 | d5:1 c5:.5 bb4:.5 a4:1 | g4:3 | f5:1.5 g5:.5 f5:1 | d5:2 bb4:1 | c5:1.5 d5:.5 c5:1 | a4:3 | e5:1.5 d5:.5 c5:1 | d5:1 a4:1 f4:1 | g4:2 a4:1 | g4:2 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "g3:3 | d3:3 | f3:3 | a3:2 c4:1 | bb3:3 | a3:3 | g3:2 d3:1 | g3:3 | f3:3 | bb2:3 | c3:3 | f3:3 | e3:3 | d3:3 | g3:2 f3:1 | g3:2 r:1"}]},
+    "B": {"chords": "Bb F Gm Dm Bb F C C Gm Dm Bb F C Dm Gm Gm", "lines": [
+     {"play": "fiddle", "or": "recorder", "level": 3, "notes": "f5:2 d5:1 | c5:1 a4:1 f5:1 | g5:1 d5:1 bb4:1 | a4:3 | d5:1.5 c5:.5 bb4:1 | a4:1 c5:1 f5:1 | e5:2 g5:1 | e5:2 r:1 | g5:1.5 f5:.5 d5:1 | f5:1 d5:1 a4:1 | bb4:1 d5:1 f5:1 | c5:2 a4:1 | g4:1 c5:1 e5:1 | d5:1.5 c5:.5 a4:1 | bb4:1 a4:1 g4:1 | g4:2 r:1"},
+     {"play": "viol", "stage": 3, "level": -3, "notes": "bb2:3 | f3:3 | d3:3 | f3:2 e3:1 | d3:3 | c3:3 | g3:3 | e3:2 c3:1 | bb2:3 | a2:3 | d3:3 | f3:3 | e3:3 | f3:2 e3:1 | d3:3 | g3:2 r:1"}]},
+    "C": {"chords": "Gm F Gm F Gm Gm C C Gm F Dm Dm C F Gm Gm", "lines": [
+     {"play": "viol", "or": "fiddle", "or_up": 12, "level": 3, "notes": "g3:3 | a3:2 c4:1 | bb3:2 g3:1 | f3:3 | d4:2 bb3:1 | g3:2 bb3:1 | c4:2 e4:1 | c4:3 | bb3:1.5 a3:.5 g3:1 | f3:2 a3:1 | d4:3 | a3:2 r:1 | e4:2 c4:1 | a3:2 f3:1 | g3:3 | g3:2 r:1"},
+     {"play": "dulcimer", "level": -3, "chance": 0.6, "notes": "r:3 | r:3 | r:1 bb4:1 d5:1 | c5:3 | r:3 | r:3 | r:1 e5:1 g5:1 | e5:3 | r:3 | r:3 | r:1 a4:1 d5:1 | f5:2 r:1 | r:3 | r:3 | d5:1 bb4:1 g4:1 | g4:2 r:1"}]}
+   }
+  },
+  {
+   "name": "No hour strikes", "night": true, "tonic": "d4", "mode": "aeolian", "tempo": 46, "bar": 4,
+   "forms": ["A B A", "A C A", "C B A", "A B C"],
+   "with": [
+    {"play": "low_strings", "drone": [38, 45], "level": -8},
+    {"play": "voices", "hold": [50, 65], "level": 0},
+    {"play": "lute", "pattern": ["1 . . . . . . .", "1 . . . 2 . . ."], "level": -5, "chance": 0.7},
+    {"play": "viol", "bass": true, "stage": 3, "level": -9, "chance": 0.6},
+    {"play": "dulcimer", "pattern": [". . . . 4 . . .", ". . . . . . 3 ."], "up": 12, "stage": 5, "level": -7, "chance": 0.7}
+   ],
+   "sections": {
+    "A": {"chords": "Dm Bb Gm Dm F C Bb Dm", "lines": [
+     {"play": "psaltery", "or": "lute", "level": 3, "notes": "d4:1 a4:1 f4:2 | d4:1 f4:1 bb4:2 | bb4:1 a4:.5 g4:.5 d4:2 | a4:3 r:1 | c5:2 a4:1 f4:1 | e4:1 g4:1 c5:2 | d5:1 c5:.5 bb4:.5 f4:2 | d4:3 r:1"}]},
+    "B": {"chords": "Gm Dm Bb F Gm Dm C Dm", "lines": [
+     {"play": "recorder", "or": "psaltery", "level": 0, "notes": "bb4:2 d5:2 | a4:1 f5:1 d5:2 | f5:1 d5:1 bb4:1.5 c5:.5 | a4:3 r:1 | g5:1 bb4:1 d5:2 | f5:1 e5:.5 d5:.5 a4:2 | g4:1 e5:1 c5:2 | d5:3 r:1"}]},
+    "C": {"chords": "Dm C Bb Dm Gm F C Dm", "lines": [
+     {"play": "viol", "notes": "d3:4 | e3:3 c3:1 | d3:2 f3:2 | a3:3 r:1 | g3:3 bb3:1 | a3:2 f3:2 | g3:2 e3:2 | d3:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Before the twelfth", "scene": "menu", "tonic": "d4", "mode": "aeolian", "tempo": 60, "bar": 4,
+   "forms": ["A B A", "A A B A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . 3 . 4 . 3 .", "1 . . 2 3 . 4 ."], "level": -5},
+    {"play": "low_strings", "drone": [38, 45], "level": -10},
+    {"play": "voices", "hold": [50, 65], "level": -2, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Dm F C Dm Bb F C Am", "lines": [
+     {"play": "fiddle", "or": "viol", "level": 3, "notes": "d4:2 a4:2 | f4:1 g4:1 a4:2 | c5:2 g4:1 a4:1 | f4:2 d4:1 e4:1 | f4:2 bb4:2 | a4:1.5 g4:.5 f4:2 | e4:2 g4:1 e4:1 | e4:2 c4:1 r:1"}]},
+    "B": {"chords": "Gm Dm Bb F Gm Bb C Dm", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 1, "notes": "g4:1 bb4:1 d5:2 | a4:1.5 g4:.5 f4:2 | d5:2 f5:2 | c5:3 r:1 | bb4:1 a4:1 g4:2 | f4:1 g4:1 d5:2 | e5:1.5 d5:.5 c5:2 | d5:3 r:1"},
+     {"play": "viol", "level": -5, "notes": "g3:4 | f3:2 a3:2 | bb3:4 | a3:2 c4:2 | g3:4 | f3:2 d3:2 | e3:2 g3:2 | d3:3 r:1"}]}
+   }
+  },
+  {
+   "name": "The drowned nave", "scene": "expedition", "tonic": "d4", "mode": "phrygian", "tempo": 48, "bar": 4,
+   "forms": ["A B A", "A A B", "B A B A"],
+   "with": [
+    {"play": "low_strings", "drone": [38, 45], "level": -7},
+    {"play": "voices", "hold": [50, 65], "level": -4, "chance": 0.7},
+    {"play": "psaltery", "pattern": [". . . . . . 4 .", ". . . 3 . . . ."], "up": 12, "level": -10, "chance": 0.8},
+    {"play": "great_drum", "beats": "x . o . . . . .", "level": -9, "chance": 0.4}
+   ],
+   "sections": {
+    "A": {"chords": "D5 D5 Eb D5 D5 Cm Eb D5", "lines": [
+     {"play": "viol", "level": 1, "notes": "d3:4 | r:2 a3:2 | g3:3 bb3:1 | a3:3 r:1 | r:2 d3:2 | eb3:2 g3:2 | bb3:3 g3:1 | d3:3 r:1"}]},
+    "B": {"chords": "D5 Eb D5 Cm D5 Eb Cm D5", "lines": [
+     {"play": "recorder", "level": -3, "notes": "r:4 | r:2 bb4:2 | a4:3 r:1 | r:4 | r:2 d5:2 | eb5:3 r:1 | r:2 g4:2 | a4:3 r:1"},
+     {"play": "bell", "level": -9, "notes": "r:4 | r:4 | d3:4 | r:4 | r:4 | r:4 | g3:4 | r:4"}]}
+   }
+  }
+ ],
+ "cues": [
+  {
+   "name": "A wheel turns again", "tonic": "d4", "mode": "aeolian", "tempo": 96, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "voices", "hold": [50, 65], "level": -2},
+    {"play": "lute", "pattern": ["1 . 2 . 3 . 4 ."], "level": -5}
+   ],
+   "sections": {
+    "A": {"chords": "Dm F C", "lines": [
+     {"play": "dulcimer", "level": 3, "notes": "d4:.5 f4:.5 a4:.5 d5:.5 a4:.5 d5:.5 f5:1 | c5:1 a4:.5 c5:.5 f5:2 | e5:1 d5:.5 c5:.5 g5:2"},
+     {"play": "bell", "level": -2, "notes": "r:4 | r:1 g3:1 f3:2 | e3:1 c3:3"}]}
+   }
+  },
+  {
+   "name": "The walls held", "tonic": "d4", "mode": "mixolydian", "tempo": 100, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "frame_drum", "beats": "x . . o x . o .", "level": -3},
+    {"play": "viol", "bass": true, "level": -5},
+    {"play": "lute", "pattern": ["1 . 3 . 4 . 3 ."], "level": -4}
+   ],
+   "sections": {
+    "A": {"chords": "D G C D", "lines": [
+     {"play": "fiddle", "level": 3, "notes": "d5:.5 f#5:.5 a5:1 f#5:1 d5:1 | b4:1 d5:1 g5:2 | e5:1 g5:1 c5:2 | d5:3 r:1"},
+     {"play": "dulcimer", "level": -4, "notes": "r:4 | r:2 b4:1 d5:1 | r:4 | a4:.5 d5:.5 f#5:2 r:1"}]}
+   }
+  },
+  {
+   "name": "What was carried off", "tonic": "d4", "mode": "phrygian", "tempo": 66, "bar": 4,
+   "forms": ["A"],
+   "with": [
+    {"play": "low_strings", "drone": [38, 45], "level": -6},
+    {"play": "great_drum", "beats": "x . . . . . . .", "level": -6}
+   ],
+   "sections": {
+    "A": {"chords": "Gm Eb D5", "lines": [
+     {"play": "viol", "level": 3, "notes": "bb3:2 g3:1 a3:1 | g3:2 eb3:2 | d3:3 r:1"},
+     {"play": "bell", "level": -4, "notes": "d3:4 | r:4 | r:4"}]}
+   }
+  }
+ ],
+ "raid": {
+  "name": "Raid", "tonic": "d4", "mode": "phrygian", "tempo": 112, "bar": 4,
+  "forms": ["A B A C", "A C D B", "B D A C", "C A D B"],
+  "with": [
+   {"play": "great_drum", "beats": "x o . . x o . .", "layer": 1, "level": -1},
+   {"play": "frame_drum", "beats": "x . . x . . x .", "layer": 2, "level": -1, "chance": 0.75},
+   {"play": "great_drum", "beats": ". . . . x . . o", "layer": 2, "level": -3}
+  ],
+  "sections": {
+   "A": {"chords": "D5 D5 D5 D5 D5 D5 D5 D5", "lines": [
+    {"play": "low_strings", "layer": 1, "notes": "d2:16 | | | | d2:16 | | |"},
+    {"play": "low_strings", "layer": 1, "level": -3, "notes": "a2:16 | | | | bb2:8 | | a2:8 |"},
+    {"play": "strings", "layer": 2, "level": 3, "notes": "d3:.5 d3:.5 r:.5 d3:.5 r:.5 d3:.5 eb3:1 | d3:.5 d3:.5 r:.5 d3:.5 r:.5 d3:.5 c3:1 | d3:.5 d3:.5 r:.5 d3:.5 r:.5 d3:.5 eb3:1 | f3:1.5 eb3:1.5 d3:1 | d3:.5 d3:.5 r:.5 d3:.5 r:.5 d3:.5 eb3:1 | d3:.5 d3:.5 r:.5 d3:.5 r:.5 d3:.5 c3:1 | bb2:1.5 c3:1.5 eb3:1 | d3:3 r:1"}]},
+   "B": {"chords": "D5 D5 Eb Eb D5 D5 Cm D5", "lines": [
+    {"play": "low_strings", "layer": 1, "notes": "d2:8 | | eb2:8 | | d2:8 | | c2:4 | d2:4"},
+    {"play": "low_strings", "layer": 1, "level": -3, "notes": "a2:8 | | bb2:8 | | a2:8 | | g2:4 | a2:4"},
+    {"play": "strings", "layer": 2, "level": 3, "notes": "d3:1 a2:.5 d3:1 a2:.5 d3:1 | d3:1 a2:.5 d3:1 f3:.5 eb3:1 | eb3:1 bb2:.5 eb3:1 bb2:.5 eb3:1 | g3:1.5 f3:1.5 eb3:1 | d3:1 a2:.5 d3:1 a2:.5 d3:1 | f3:1 eb3:.5 d3:1 c3:.5 a2:1 | c3:1.5 eb3:1.5 g3:1 | d3:3 r:1"}]},
+   "C": {"chords": "D5 D5 D5 D5 Gm Gm D5 D5", "lines": [
+    {"play": "low_strings", "layer": 1, "notes": "d2:16 | | | | g2:8 | | d2:8 |"},
+    {"play": "low_strings", "layer": 1, "level": -3, "notes": "a2:8 | | bb2:4 | a2:4 | d3:4 | bb2:4 | a2:8 |"},
+    {"play": "strings", "layer": 2, "level": 4, "notes": "d3:3 c3:1 | d3:4 | eb3:3 d3:1 | d3:3 r:1 | g3:3 f3:1 | d3:4 | eb3:2 c3:2 | d3:3 r:1"}]},
+   "D": {"chords": "D5 D5 D5 D5 D5 D5 D5 D5", "lines": [
+    {"play": "low_strings", "layer": 1, "notes": "d2:32 | | | | | | |"},
+    {"play": "low_strings", "layer": 1, "level": -4, "notes": "r:8 | | eb3:8 | | r:8 | | d3:8 |"}]}
+  }
+ }
+}

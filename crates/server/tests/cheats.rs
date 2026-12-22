@@ -1,13 +1,17 @@
 //! A client that breaks the rules on purpose. It speaks the protocol by itself and sends
 //! what the real client never would.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, Wire};
 use ff_net::{Channel, Connection, Event, Limits};
-use ff_protocol::{Answer, Answered, ClientMessage, JoinCode, Move, Numbered, Opening, Reply, ServerMessage, Token};
+use ff_protocol::{
+    Answer, Answered, ClientMessage, End, JoinCode, Move, Numbered, Opening, Reply, ServerMessage, Token,
+};
 use ff_server::Options;
 
 struct Cheat {
@@ -20,7 +24,7 @@ struct Cheat {
 impl Cheat {
     /// Opens the connection as everybody does.
     fn new(s: &mut Stage) -> Self {
-        let address = s.server().invitation();
+        let address = s.invitation();
         let (at, fingerprint) = address.split_once('#').unwrap();
         let mut line = Connection::open(at.parse().unwrap(), fingerprint.parse().unwrap(), Limits::client()).unwrap();
         line.send(Channel::Reliable, Opening::ours(s.content.hash).encode()).unwrap();
@@ -86,7 +90,7 @@ impl Cheat {
     fn end(&mut self, s: &mut Stage) -> String {
         self.until(s, "end", |c| c.over);
         let last = self.heard.iter().find_map(|m| match m {
-            ServerMessage::Bye { reason, again } => Some((reason.clone(), *again)),
+            ServerMessage::Bye { reason, again, .. } => Some((reason.clone(), *again)),
             _ => None,
         });
         let (reason, again) = last.expect("a reason");
@@ -107,7 +111,10 @@ fn hello(name: &str, team: u16, token: &str) -> ClientMessage {
 
 /// Ada with a chest full of nails, and all that belongs to her.
 fn ada(name: &str) -> (Stage, EntityId) {
-    let mut s = Stage::new(name, FAST);
+    furnish(Stage::new(name, FAST))
+}
+
+fn furnish(mut s: Stage) -> (Stage, EntityId) {
     let ada = s.join("Ada", 0);
     s.conjure(ada, &["plank", "peg", "nail", "iron_bar"]);
     let at = s.players[ada].client.me().pos;
@@ -242,7 +249,9 @@ fn forged_numbers() {
 
 #[test]
 fn floods() {
-    let (mut s, _) = ada("floods");
+    // The limits count time, so it has to be the game's: by a real clock a slow machine lets
+    // a flood trickle in.
+    let (mut s, _) = furnish(Stage::clocked("floods"));
     let before = belongings(&s);
     // Far more wishes than anybody may have.
     let mut eve = Cheat::join(&mut s, "Eve", 1);
@@ -503,11 +512,34 @@ fn a_full_server() {
     let mut bob = Cheat::new(&mut s);
     bob.say(&hello("Bob", 0, "a secret that is long enough"));
     bob.until(&mut s, "end", |c| c.over);
-    let full = ServerMessage::Bye { reason: "This server is full.".into(), again: true };
+    let full = ServerMessage::Bye { reason: "This server is full.".into(), again: true, end: End::WorldFull {} };
     assert!(bob.heard.contains(&full), "{:?}", bob.heard);
     let ada = s.join("Ada", 0);
     s.until(10, "end", |s| matches!(s.players[0].client.state(), Ended(_)));
     assert_eq!((s.server().players(), s.players[ada].client.state()), (1, &Playing));
     s.players.clear();
     s.join("Bob", 0);
+}
+
+/// Whoever knows the address may ask what is there, once, and hears no names.
+#[test]
+fn strangers_learn_little_and_only_once() {
+    let mut s = Stage::new("cheat-ask", FAST);
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { name: "Mühle ".repeat(40), ..open() });
+    s.join("Ada", 0);
+    let mut eve = Cheat::new(&mut s);
+    eve.say(&ClientMessage::Ask {});
+    eve.until(&mut s, "answer", |c| !c.heard.is_empty());
+    let ServerMessage::World { name, teams } = &eve.heard[0] else { panic!("{:?}", eve.heard) };
+    assert!(name.starts_with("Mühle Mühle") && name.len() <= ff_protocol::LONGEST_WORLD_NAME);
+    assert!(teams.iter().all(|t| (t.members, t.online) == (1, 1) && t.places > 1), "{teams:?}");
+    eve.say(&ClientMessage::Ask {});
+    eve.end(&mut s);
+    assert_eq!(eve.heard.iter().filter(|m| matches!(m, ServerMessage::World { .. })).count(), 1);
+
+    // Nor during the game.
+    let mut eve = Cheat::join(&mut s, "Eve", 0);
+    eve.say(&ClientMessage::Ask {});
+    eve.end(&mut s);
 }

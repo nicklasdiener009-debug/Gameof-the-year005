@@ -10,8 +10,8 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
+    Offer, OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -168,6 +168,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
     let Some(t) = world.progress().team(team) else { return TeamNews::default() };
     let delivery = t.delivery(content).into_iter().map(|(item, all, missing)| Delivery { item, all, missing });
     let offers = world.progress().offers(content, team, world.tick()).unwrap_or_default();
+    let lessons = world.lessons(team);
     TeamNews {
         stage: t.stage(),
         finished: t.finished(),
@@ -175,6 +176,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         delivery: delivery.collect(),
         begun: t.begun(content),
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
+        lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
     }
 }
 
@@ -370,13 +372,17 @@ impl Guest {
         placed.sort_unstable_by_key(|p| p.entity);
         let building = game.world.building();
         let moved = news.events.iter().filter_map(|(_, event)| match event {
-            Event::DoorMoved { entity, .. } => Some(*entity).filter(|e| self.seen.contains_key(e)),
+            Event::DoorMoved { entity, .. }
+            | Event::WallBroken { structure: entity }
+            | Event::WallStands { structure: entity } => Some(*entity).filter(|e| self.seen.contains_key(e)),
             _ => None,
         });
         let new = placed.iter().map(|p| p.entity).filter(|e| building.shut(*e).is_some());
         // Each once, as it is now.
         let doors: BTreeSet<EntityId> = moved.chain(new).collect();
-        let doors = doors.into_iter().filter_map(|e| Some((e, building.shut(e)?))).collect();
+        // A wall without a door that is back in place counts as shut.
+        let doors = doors.into_iter().filter(|e| building.get(*e).is_some());
+        let doors = doors.map(|e| (e, building.shut(e).unwrap_or(true))).collect();
         ServerMessage::buildings(placed, removed).chain(ServerMessage::doors(doors))
     }
 
@@ -614,7 +620,7 @@ impl Guest {
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
-        ServerMessage::bodies(game.world.step(), self.moves.done(), you, near.map(body).collect())
+        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, near.map(body).collect())
     }
 }
 

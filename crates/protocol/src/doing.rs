@@ -60,7 +60,8 @@ impl Doing {
             | Put { entity, .. }
             | Sell { market: entity, .. }
             | Buy { market: entity, .. }
-            | PlacePart { machine: entity, .. } => (Self::Working {}, Some(entity)),
+            | PlacePart { machine: entity, .. }
+            | SetPart { machine: entity, .. } => (Self::Working {}, Some(entity)),
             Mine { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.
@@ -71,7 +72,11 @@ impl Doing {
             | SetRoute { .. }
             | AssignCart { .. }
             | Mount { .. }
-            | Dismount {} => return None,
+            | Dismount {}
+            // Fighters are told apart, with their swords.
+            | Draw {}
+            | Sheathe {}
+            | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
             | CancelSignUp {}

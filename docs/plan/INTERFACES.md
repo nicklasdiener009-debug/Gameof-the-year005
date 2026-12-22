@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 8 |
+| Messages | networking and server | `crates/protocol/` | 17 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -29,7 +29,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. Remove takes away a cart or a route without carts |
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
-| Combat | Swing {direction}, Block {direction}, Dodge, Equip |
+| Combat | Draw, Sheathe, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone |
 | Trips | Depart {place, items}, Exit |
 | Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
@@ -37,7 +37,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | From the server | Commands |
 |---|---|
 | Session | Started {epoch}, Join {name, team}, Leave {player} |
-| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, RoundEnds |
+| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, MatchHere {hour}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
 
 `Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
@@ -52,7 +52,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Hit, Blocked, Died. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages
@@ -83,7 +83,9 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Events | reliable | what happened, by audience |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
 | server | GoTo | reliable | address of another server and a ticket |
-| both | Ping, Bye | lossy, reliable | time measurement; reason, and whether coming back makes sense |
+| client | Ask | reliable | "what world is this?", at most once, before Hello |
+| server | World | reliable | the answer: name of the world, and for each founded team how many members, online and places. No player names, because strangers can ask |
+| both | Ping, Bye | lossy, reliable | time measurement; reason in words and as a number (`End`), and whether coming back makes sense |
 
 **Two ways to show a factory**
 
@@ -97,7 +99,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 **Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that skips some ends the connection.
 
-**Who comes in.** Only teams with a start on the map exist. The first player of an empty team founds it, and the server makes its join code: 8 letters, random, noted in the log together with the command that founds the team. All members see it. A new player of a team with members needs it. After a wrong code the address (IPv6: its /56 network) waits 1 s, then twice as long each time, up to 10 minutes; meanwhile no code from there is looked at. A team has at most `team_most_players` players. What is refused is not noted, so strangers leave no trace. `--open-teams` lets everybody into every team, up to 1000 players in all: for tests, bots and playing at home.
+**Who comes in.** Only teams with a start on the map exist. The first player of an empty team founds it, and the server makes its join code: 8 letters, random, noted in the log together with the command that founds the team. All members see it. A new player of a team with members needs it. After a wrong code the address (IPv6: its /56 network) waits 1 s, then twice as long each time, up to 10 minutes; meanwhile no code from there is looked at. A team has at most `team_most_players` players. What is refused is not noted, so strangers leave no trace. A client that knows no team number says `ANY_TEAM`: the server takes the team of the code, or without a code the first one nobody has founded. With `--one-team` only the first player founds a team. `--open-teams` lets everybody into every team, up to 1000 players in all: for tests, bots and playing at home.
 
 **Two programs of one player** continue the same row of numbers. Each picks a random number when it starts. If another run has given commands since, `Welcome` says so. Then the client doesn't repeat what was under way, but reports it as "not known whether done".
 
@@ -171,7 +173,7 @@ Then batches. Each flush writes exactly one:
     ff-server run --content DIR --world DIR [--new SEED] [--listen ADDR]
               [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE] [--map FILE]
               [--hash-every TICKS] [--save-every TICKS] [--accept-difference]
-              [--open-teams] [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+              [--name NAME] [--one-team] [--open-teams] [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
     ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
     ff-server hash SAVE                          prints the state hash, then one line per section
     ff-server check SAVE                         loads, checks and reports the version
@@ -270,6 +272,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 - For extraction rounds the same holds between groups, with 70 ms* and then 120 ms*. A new team is offered worlds in the order of their delay.
 - A match has an id and both worlds must confirm it; otherwise both teams go back to waiting for another match. Repeating a message changes nothing. The lobby states start and end in real time, and each server turns them into the logged commands RaidOpens and RaidCloses. A server that is down at the start has the raid called off. One that goes down in between comes back within the same hour or the raid ends for both.
 - A match has a direction: this team may raid that one. In the same hour a team can be the raider in one match and the defender in another, against the same team or a different one*. So it can attack and be attacked at the same time. Players cross freely in both directions, as often as the balance allows*.
+- Until the lobby exists the server gives `MatchHere {hour}` at the full hour, and the world matches its own teams. Such raids need no trip and no ledger: the raided team's land is "the other side". Broken walls reach clients in the message `Doors`: something without a leaf that is open is broken, and shut means it stands again.
 - What happens to someone who is still on the other side at the end is a rule of the raids crate, not of the lobby.
 - Length: one hour*.
 

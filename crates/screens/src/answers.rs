@@ -361,7 +361,7 @@ impl Screens {
             })
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
-            "delivery": delivery, "steps": steps})
+            "join_code": self.game.join_code, "delivery": delivery, "steps": steps})
     }
 
     fn body(&self) -> Value {
