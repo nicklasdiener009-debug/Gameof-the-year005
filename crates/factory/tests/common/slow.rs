@@ -34,6 +34,8 @@ struct Node {
     /// In the slots, and the runs since the last free one.
     parts: [Option<ItemId>; 3],
     runs: u32,
+    /// Pieces of a fuel that have burnt since it last left this.
+    burnt_since: BTreeMap<(ItemId, ItemId), u32>,
     input: Bag,
     output: Bag,
     /// Inputs in the run being worked on.
@@ -369,9 +371,15 @@ impl Slow {
     }
 
     /// The fuel that a generator can burn next.
-    fn next_fuel<'a>(m: &'a Machine, n: &Node) -> Option<&'a Fuel> {
+    fn next_fuel<'a>(&self, m: &'a Machine, n: &Node) -> Option<&'a Fuel> {
         let enough = |f: &&Fuel| Self::with_fuel(m, f).iter().all(|a| count(&n.input, a.0) >= a.1);
-        m.fuels.iter().filter(|f| count(&n.input, f.item) > 0).filter(enough).min_by_key(|f| f.item)
+        let room = |f: &&Fuel| {
+            f.leaves.iter().all(|l| {
+                let due = n.burnt_since.get(&(f.item, l.item)).copied().unwrap_or(0) + 1 >= l.per_fuel;
+                !due || count(&n.output, l.item) + l.amount <= self.stack(l.item).max(l.amount * 2)
+            })
+        };
+        m.fuels.iter().filter(|f| count(&n.input, f.item) > 0).filter(enough).filter(room).min_by_key(|f| f.item)
     }
 
     /// Room for this liquid.
@@ -507,9 +515,18 @@ impl Slow {
                 let mut left = n.left.unwrap_or(0);
                 while left <= 0 {
                     (n.left, n.burning) = (None, None);
-                    let Some(fuel) = Self::next_fuel(&m, n).filter(|_| wanted) else { break };
+                    let Some(fuel) = self.next_fuel(&m, n).filter(|_| wanted) else { break };
                     less(&mut n.input, fuel.item, 1);
                     self.flow(fuel.item).burnt += 1;
+                    for l in &fuel.leaves {
+                        let since = n.burnt_since.entry((fuel.item, l.item)).or_default();
+                        *since += 1;
+                        if *since >= l.per_fuel {
+                            *since = 0;
+                            more(&mut n.output, l.item, l.amount);
+                            self.flow(l.item).made += u64::from(l.amount);
+                        }
+                    }
                     for (item, amount) in Self::with_fuel(&m, fuel) {
                         less(&mut n.input, item, amount);
                         self.flow(item).used += u64::from(amount);
@@ -523,6 +540,12 @@ impl Slow {
                             self.pop(b);
                             more(&mut n.input, item, 1);
                         }
+                    }
+                }
+                for b in outs {
+                    if let Some(item) = n.output.keys().next().copied().filter(|_| self.free(b)) {
+                        self.push(b, item);
+                        less(&mut n.output, item, 1);
                     }
                 }
             }
@@ -631,7 +654,7 @@ impl Slow {
             let n = &self.nodes[e];
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
-                let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || Self::next_fuel(m, n).is_some();
+                let runs = m.source != Some(Source::Fuel) || n.burning.is_some() || self.next_fuel(m, n).is_some();
                 supply += if runs { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
             } else if n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
@@ -715,7 +738,10 @@ impl Slow {
                 };
                 let needs =
                     m.needs.is_empty() || m.kind == MachineKind::Generator && m.needs.iter().all(|a| !self.solid(a.0));
-                new(entity) && place && needs && m.fuels.iter().all(|f| f.leaves.is_empty())
+                new(entity) && place && needs && {
+                    let out = m.ports.iter().any(|p| p.kind == PortKind::Belt && p.flow == Flow::Out);
+                    m.fuels.iter().flat_map(|f| &f.leaves).all(|l| out && self.solid(l.item))
+                }
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
@@ -880,6 +906,7 @@ impl Slow {
                         part: n.part,
                         parts: n.parts,
                         runs: n.runs,
+                        burnt_since: n.burnt_since,
                         net: n.net,
                         team: n.team,
                         strain: n.strain,
@@ -1151,7 +1178,7 @@ impl Slow {
             MachineKind::Generator if !n.on => State::SwitchedOff,
             MachineKind::Generator if n.broken => State::PinBroken,
             MachineKind::Generator if m.fuels.is_empty() => State::Runs,
-            MachineKind::Generator if !busy && Self::next_fuel(m, n).is_none() => State::WaitsForInput,
+            MachineKind::Generator if !busy && self.next_fuel(m, n).is_none() => State::WaitsForInput,
             MachineKind::Generator if n.net.is_some_and(|x| x.1) => State::Runs,
             _ => rests,
         }

@@ -495,16 +495,12 @@ fn nonsense_is_refused() {
 #[test]
 fn what_cannot_work_yet_is_refused() {
     let mut l = Lab::new();
-    let c = l.c.clone();
     let refused = Err(Refusal::NotPossibleHere {});
-    // Nothing carries away what is left of a fuel yet.
-    let leaves = |m: &Machine| m.fuels.iter().any(|f| !f.leaves.is_empty());
-    let dirty: Vec<u16> = (0..c.machines.len() as u16).filter(|m| leaves(&c.machines[usize::from(*m)])).collect();
-    assert!(!dirty.is_empty());
-    for m in dirty {
-        let add = SiteChange::AddMachine { entity: EntityId(1), kind: MachineId(m), deposit: None, team: TeamId(0) };
-        assert_eq!(l.try_change(add), refused, "{}", c.machines[usize::from(m)].id);
-    }
+    // Belts carry away what a fuel leaves, so a liquid can't be left.
+    let (great, water) = (l.c.find_machine("great_engine").unwrap(), l.item("water"));
+    l.c.machines[usize::from(great.0)].fuels[0].leaves[0].item = water;
+    let add = SiteChange::AddMachine { entity: EntityId(1), kind: great, deposit: None, team: TeamId(0) };
+    assert_eq!(l.try_change(add), refused);
     assert_eq!(l.junction(1, "priority_merger"), refused);
     l.junction(1, "merger").unwrap();
 }
@@ -859,4 +855,42 @@ fn a_part_the_content_dropped_is_parked() {
         let cut = &bytes[..bytes.len() - short];
         let _ = ff_factory::Factory::new(&l.c, 1).read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(cut));
     }
+}
+
+/// The great engine leaves a clinker for every fourth cake, stops when there is no room for
+/// more, and keeps its count in a save.
+#[test]
+fn an_engine_leaves_something_behind() {
+    let mut l = Lab::new();
+    // Without its water, which would need pipes and a pump here.
+    let great = l.c.find_machine("great_engine").unwrap();
+    l.c.machines[usize::from(great.0)].needs.clear();
+    l.f = ff_factory::Factory::new(&l.c, 1);
+    l.machine(1, "great_engine");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 3), (2, 2)).unwrap();
+    let engine = EntityId(1);
+    let (cake, clinker) = (l.item("blackfire_cake"), l.item("clinker"));
+    l.put(2, "iron_ore", 100).unwrap();
+    l.put(1, "blackfire_cake", 6).unwrap();
+    l.run(65 * 6);
+    let inside = |f: &ff_factory::Factory, c: &Content| f.contents(c, engine);
+    assert_eq!(l.f.flows()[&cake].burnt, 6);
+    assert_eq!(inside(&l.f, &l.c), vec![Stack { item: clinker, amount: 1 }]);
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    // Two more cakes make the eighth, and so the second clinker.
+    let put = SiteChange::Put { entity: engine, item: cake, amount: 2 };
+    l.change(put.clone());
+    again.change(&l.c, SiteId(0), &put).unwrap();
+    l.run(65 * 3);
+    (0..65 * 3).for_each(|_| again.tick(&l.c));
+    let two = vec![Stack { item: clinker, amount: 2 }];
+    assert_eq!((inside(&l.f, &l.c), inside(&again, &l.c)), (two.clone(), two));
 }
