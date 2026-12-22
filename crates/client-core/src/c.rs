@@ -579,7 +579,7 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    fn new(client: Client) -> Self {
+    pub(crate) fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,

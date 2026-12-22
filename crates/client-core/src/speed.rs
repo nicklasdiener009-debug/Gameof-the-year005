@@ -1,6 +1,7 @@
 //! Measurements with a factory of 2,000 machines and 20,000 goods in sight:
 //! `cargo test --release -p ff-client-core --lib speed -- --ignored --nocapture`
 
+use crate::c::*;
 use crate::mirror::Mirror;
 use crate::*;
 use ff_api::{BuildKind, PortRef, SiteChange};
@@ -70,6 +71,7 @@ fn time<T>(work: impl FnOnce() -> T) -> Duration {
 }
 
 #[test]
+#[allow(unsafe_code)] // it calls the C functions
 #[ignore = "measures time; run it in release"]
 fn a_town_in_sight() {
     const FRAME: u64 = 16_667;
@@ -85,13 +87,29 @@ fn a_town_in_sight() {
     let near = c.near(middle, 1e6);
     println!("{} machines, {} belts, {} goods", near.machines.len(), near.belts.len(), near.goods.len());
     assert!(near.machines.len() >= 2000 && near.goods.len() >= 20_000);
-    let (mut updates, mut nears) = (vec![], vec![]);
-    for _ in 0..2000 {
-        updates.push(time(|| c.update(FRAME)));
-        nears.push(time(|| c.near(middle, 1e6)));
+    // As an engine calls it.
+    let start = Instant::now();
+    let engine = Box::into_raw(Box::new(FfClient::new(c)));
+    println!("the frame in which everything is new: {:?}", start.elapsed());
+    let [x, y, z] = middle.map(|v| v / 1000.0);
+    let (feet, eye) = (FfPoint { x, y, z }, FfPoint { x, y: y + 2.0, z });
+    let (mut updates, mut nears, mut looks) = (vec![], vec![], vec![]);
+    // SAFETY: the handle is used here alone, and closed once.
+    unsafe {
+        assert!((*ff_frame(engine)).built_count >= 3500);
+        ff_hold(engine, 3, content.find_machine("chest").unwrap().0.into());
+        for n in 0..2000 {
+            updates.push(time(|| ff_update(engine, FRAME)));
+            nears.push(time(|| ff_near(engine, &feet, 1000.0)));
+            let turn = f64::from(n) / 100.0;
+            let direction = FfPoint { x: turn.sin(), y: -0.3, z: turn.cos() };
+            looks.push(time(|| ff_look(engine, &eye, &direction)));
+        }
+        ff_close(engine);
     }
-    assert!(say("near", nears) < most);
-    assert!(say("update on the made-up land", updates) < most);
+    assert!(say("ff_near", nears) < most);
+    assert!(say("ff_update on the made-up land", updates) < most);
+    assert!(say("ff_look with a chest in hand", looks) < most);
 
     // What a server connection adds: one site computed twice, and its hash once a second.
     let mut mirror = Mirror::new(SITE);
