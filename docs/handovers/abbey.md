@@ -29,4 +29,4 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 ## Designed buildings, big map
 - `world/abbey/bigmap.py`: every shell of the big map now has a designed building (walls = `shells.walls`, ornament above heads); landmarks bring their own solid boxes (`LANDMARKS`, also in `building_shells.json` as kind `landmark`). Picture pieces: `scene_<place>`.
 - Loot spots regenerated, `spotcheck.py`: 0 faults. Concepts only: no triangle limits, no far levels, not in Unreal.
-- Next: King's Road and salt mine shells are still plain.
+- King's Road: barn, gatehouse, watchtower added (`road_...` picture pieces). Salt mine: `world/abbey/mineworks.py` builds all 30 chambers (`mine_...`), furniture boxes in `mine_cover.json` (run `python mineworks.py`), clear of the ways and loot spots. Not designed: the galleries between chambers.

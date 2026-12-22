@@ -252,7 +252,43 @@ def tower(w, d):
     lathe("bronze", [(.3, 0), (.12, .8), (0, 2.2)], (0, 0, 32.3), sides=8)
 
 
-KINDS = {"house": house, "inn": inn, "stable": stable, "shed": shed, "hut": hut, "lodge": lodge, "hall": hall, "depot": depot,
+def barn(w, d):
+    walls(w, d, 4.0, PALE, "rubble")
+    gable(w, d, 4.0, min(w, d) * .45, "thatch", PALE, .8)
+    box(DARK, (2.0, .1, 1.4), (0, -d / 2 - .36, 3.5), edge=.02)
+    beam(DARK, (0, -d / 2 - .3, 4.9), (0, -d / 2 - 1.3, 4.9), .18, edge=0)
+
+
+def gatehouse(w, d):
+    walls(w, d, 5.5, "ashlar")
+    windows(w, d, 2.2)
+    block("stone_cut", (-w / 2 - .5, -d / 2 - .5, 5.5), (w / 2 + .5, d / 2 + .5, 5.9))
+    for x in range(int(w)):
+        if x % 2 == 0:
+            for y in (-d / 2 - .45, d / 2 + .05):
+                block("ashlar", (-w / 2 + x, y, 5.9), (-w / 2 + x + 1.0, y + .4, 6.8))
+    for y in range(int(d)):
+        if y % 2 == 0:
+            for x in (-w / 2 - .45, w / 2 + .05):
+                block("ashlar", (x, -d / 2 + y, 5.9), (x + .4, -d / 2 + y + 1.0, 6.8))
+    dial(0, -d / 2 - .34, 4.4, .9)
+
+
+def watchtower(w, d):
+    walls(w, d, 9.0, "rubble", "stone_cut")
+    windows(w, d, 4.5), windows(w, d, 7.2)
+    block(DARK, (-w / 2 - 1, -d / 2 - 1, 9.0), (w / 2 + 1, d / 2 + 1, 9.3))
+    for x in (-w / 2 - .85, 0, w / 2 + .85):
+        for y in (-d / 2 - .85, 0, d / 2 + .85):
+            if x or y:
+                spar(DARK, (x, y, 9.3), (x, y, 11.8), .3, .3, 0, .012, out=(0, 1, 0))
+    for y in (-d / 2 - .9, d / 2 + .9):
+        spar(PALE, (-w / 2 - .9, y, 10.3), (w / 2 + .9, y, 10.3), .1, .18, 0, .01)
+    lathe("shingle_old", [(w * .85, 0), (0, 3.2)], (0, 0, 11.7), turned(0, 0, pi / 4), sides=4)
+    lantern((0, -d / 2 - 1.1, 10.8), 1, watts=200)
+
+
+KINDS = {"barn": barn, "gatehouse": gatehouse, "watchtower": watchtower, "house": house, "inn": inn, "stable": stable, "shed": shed, "hut": hut, "lodge": lodge, "hall": hall, "depot": depot,
          "vault": vault, "mill": mill, "chapel": chapel, "ruin": ruin, "tower": tower}
 
 
@@ -494,9 +530,9 @@ LANDMARKS = {
 EXTRAS = {"Gallows Crossroad": [("gallows_post", 0, 0)], "Tinkers' Camp": [("camp_tent", -7, -4), ("trade_stall", 6, -6)]}
 
 
-def scene(place, level):
+def scene(place, level, map_="extraction"):
     """Everything of one place round its point, as laid out in building_shells.json."""
-    rows = [r for r in json.loads((HERE / "building_shells.json").read_text("utf-8")) if r["map"] == "extraction" and r["place"] == place]
+    rows = [r for r in json.loads((HERE / "building_shells.json").read_text("utf-8")) if r["map"] == map_ and r["place"] == place]
     centre = next((r for r in rows if r["kind"] == "landmark"), None)
     cx, cy = (centre["x"], centre["y"]) if centre else (rows[0]["x"], rows[0]["y"]) if rows else (0, 0)
     for r in rows:
@@ -504,10 +540,18 @@ def scene(place, level):
             if r["kind"] == "landmark":
                 stage.PIECES[LANDMARKS[place][0]](0)
             else:
-                KINDS[r["kind"]](r["w"], r["d"])
+                KINDS["watchtower" if r["kind"] == "tower" and r["w"] < 9 else r["kind"]](r["w"], r["d"])
     for name, x, y in EXTRAS.get(place, ()):
         with placed((x, y, 0)):
             stage.PIECES[name](0)
+
+
+    if map_ == "kings_road":                                    # with what the loot list puts there
+        for r in json.loads((HERE / "loot_spots.json").read_text("utf-8")):
+            if r["map"] == map_ and r["place"] == place and r["piece"] in stage.PIECES:
+                if math.dist((r["x"], r["z"]), (cx, cy)) < 30:
+                    with placed((r["x"] - cx, r["z"] - cy, 0), turned(0, 0, math.radians(r["turn"]))):
+                        stage.PIECES[r["piece"]](0)
 
 
 def scene_name(place):
@@ -521,4 +565,10 @@ for place_ in BIG_PLACES:
     def make(level, place=place_):
         scene(place, level)
     make.__name__ = scene_name(place_)
+    design(make)
+
+for place_ in ("Farm", "Watchtower", "Toll bridge", "Chapel", "Mill", "Customs house", "Inn yard", "Gatehouse"):
+    def make(level, place=place_):
+        scene(place, level, "kings_road")
+    make.__name__ = "road_" + scene_name(place_)[6:]
     design(make)
