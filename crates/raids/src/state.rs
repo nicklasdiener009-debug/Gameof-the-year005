@@ -1,5 +1,5 @@
 use crate::Rules;
-use ff_api::{EntityId, PlayerId, TeamId};
+use ff_api::{EntityId, PlayerId, RaidSide as Side, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::ItemId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,16 +13,6 @@ id! {
     /// One team raids one other team. When both raid each other, that is two raids.
     /// Given out by the lobby, never twice.
     RaidId(u64);
-}
-
-wire_enum! {
-    #[derive(Copy)]
-    pub enum Side {
-        /// The team of this world goes through the portal.
-        1 Raiding {},
-        /// Raiders come into this world.
-        2 Raided {},
-    }
 }
 
 wire_struct! {

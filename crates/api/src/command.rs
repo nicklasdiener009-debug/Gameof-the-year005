@@ -27,6 +27,21 @@ wire_enum! {
         9 Mine { deposit: DepositId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         11 BuyUnlock { unlock: UnlockId },
+        /// Agrees to a raid at this hour, for the whole team. Hours count from 1970.
+        20 SignUp { hour: u32 },
+        21 CancelSignUp {},
+        /// One blow against a wall of the team that is raided.
+        22 Damage { structure: EntityId },
+        /// Starts to pull the key part out. The server finishes it; moving or a hit stops it.
+        23 Steal { machine: EntityId },
+        24 DropPart {},
+        25 PickUpPart {},
+        /// Puts a key part from the bag into a machine.
+        26 PlacePart { machine: EntityId, item: ItemId },
+        /// Through the portal, to the team that is raided.
+        27 Cross { raid: u64 },
+        /// Out again, alive and with everything carried.
+        28 Exit {},
     }
 }
 
@@ -48,6 +63,24 @@ wire_enum! {
         2 Join { name: String, team: TeamId },
         /// The connection is gone. The body stays where it is.
         3 Leave { player: PlayerId },
+        /// The next full hour begins in so many ticks. The simulation has no clock.
+        10 HourAhead { hour: u32, in_ticks: u32 },
+        /// A world knows only its own side. Each direction of a match is its own raid.
+        11 RaidOpens { raid: u64, hour: u32, team: TeamId, side: RaidSide, raiders: u8 },
+        /// The lobby found nobody for this team.
+        12 NoRaid { team: TeamId, hour: u32 },
+        /// Called off: a server was down. Then it was as if there had been no raid.
+        13 RaidCloses { raid: u64, called_off: bool },
+    }
+}
+
+wire_enum! {
+    #[derive(Copy)]
+    pub enum RaidSide {
+        /// The team goes through the portal.
+        1 Raiding {},
+        /// Raiders come into this world.
+        2 Raided {},
     }
 }
 

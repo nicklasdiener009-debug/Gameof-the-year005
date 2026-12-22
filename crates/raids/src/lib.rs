@@ -19,9 +19,10 @@ mod walls;
 pub use host::{Blow, WallNow};
 pub use rules::Rules;
 pub use signup::{Asking, Opening};
-pub use state::{KeyPart, Outcome, RaidId, Raids, Side, HOURS_PER_DAY};
+pub use state::{KeyPart, Outcome, RaidId, Raids, HOURS_PER_DAY};
 pub use walls::Walls;
 
+pub use ff_api::RaidSide as Side;
 use ff_api::{PlayerId, TeamId};
 
 /// Who is there. The world answers.

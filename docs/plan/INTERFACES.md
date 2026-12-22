@@ -30,14 +30,14 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Routes | SetRoute, AssignCart |
 | Progress | Deliver, BuyUnlock, Trade |
 | Combat | Swing {direction}, Block {direction}, Dodge, Equip |
-| Raids | SignUp {hour}, CancelSignUp, Steal {machine}, Damage {structure} |
+| Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, Cross {raid}, Exit |
 | Trips | Depart {place, items}, Exit |
 | Riding | Mount, Dismount |
 
 | From the server | Commands |
 |---|---|
 | Session | Started {epoch, build, content hash}, Join, Leave |
-| Clock | RaidOpens {match, raiders, defenders}, RaidCloses {match}, RoundEnds |
+| Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, RoundEnds |
 | Trips | TripOpened, TripCancelled, Admit {trip, items}, Refuse {trip}, HandoverDone, HandoverRefused, TripClosed, TripVoided |
 
 Commands say what a player wants, never what happens. There is none that names a result such as "I now have 5 bars" or "I hit player 3". Each is checked against reach, ownership, cost and room, and answered with done or a refusal code.
