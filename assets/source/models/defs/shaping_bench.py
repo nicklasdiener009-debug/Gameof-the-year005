@@ -1,34 +1,35 @@
 """Shaping Bench, 5 x 7 m, 5 m high.
 
-An open smithy of crooked timber. Three cog wheels carry the drive up to a tall one that crowns the whole frame.
-On its axle sit twelve cams in a spiral; they lift three standing hammers one after the other and let them
-fall on the anvil, where the belt brings the goods.
+Three iron hammers, each as heavy as an ox, stand in a row over an iron table, and the glowing bar passes under one
+after the other. A small wheel on the drive shaft turns the giant cog wheel behind them; a crown wheel on the axle of
+that one turns the cam shaft, and three double snails, as in a striking clock, lift the hammers and let them drop.
+Two bent gallows carry everything from the east, so that nothing stands between the work and who looks from the west.
 """
 import math
 
 from kit.shapes import ROOF, unit, vec
 
-YS, YC, ZC = -.88, -1.41, 3.5               # hammers: how far north; upper shaft: how far north, how high
-XG, HX = -1.52, (-.37, 0, .37)              # cog wheels, hammers
-T1, T2, T3 = 18, 12, 36                     # teeth: on the drive shaft, between, on the upper shaft
-R1, R2, R3 = (t * .0348 for t in (T1, T2, T3))
+T1, T2 = 12, 48                             # teeth: drive shaft, giant wheel
+R1, R2 = .38, 1.52
+XG, YL = 1.95, .55                         # giant wheel; its axle: how far north
+ZC = 1.5 + math.sqrt((R1 + R2) ** 2 - YL ** 2)         # height of the axle and of the cam shaft
+T3, T4 = 24, 12                             # crown wheel and the lantern pinion of the cam shaft
+R3, R4 = .62, .31
+XC = .28                                    # cam shaft: how far east; the hammers stand at 0
+XR = XC + R4 + .12                          # crown wheel
+YS, YN = -2.5, 1.38                         # the two gallows
+YP = YL - R3                                # pinion
+HY, SIDE = (-1.80, -1.12, -.44), -.215      # hammers from south to north; a snail stands beside its hammer
+LOBES, LIFT, LOW, ROLL = 2, .40, .21, .07   # snail: strokes a turn; stroke; roller above the shaft at rest; roller
+TOP, REST = 1.0, 1.09                       # iron table; a resting hammer leaves room for the flat strap
 
 
-def between():
-    """Middle of the small wheel that touches both others, on the south side: y, z."""
-    a, b = R1 + R2, R2 + R3
-    dy, dz = YC, ZC - 1.5
-    d = math.hypot(dy, dz)
-    u = (a * a - b * b + d * d) / 2 / d
-    h = math.sqrt(a * a - u * u)
-    return u * dy / d - h * dz / d, 1.5 + u * dz / d + h * dy / d
-
-
-YI, ZI = between()
-CAMS, LIFT, RELEASE = 4, .25, 50.           # cams per hammer; the lift ends when the cam stands this much above level
-CAM = ((.10, .075), (.25, .08), (.35, .06), (.415, .0), (.40, -.045), (.25, -.07), (.10, -.075))
-LUG = (.23, .43)                           # the lug of a hammer: from .. to, measured from the upper shaft
-TOP = 1.0                                   # top of the anvil
+def stroke(u):
+    """The heavy stroke of the game: slowly up, a fast fall, a moment of rest."""
+    u %= 1
+    if u < .68:
+        return (u / .68) ** 2 * (3 - 2 * u / .68)
+    return 1 - min(1, (u - .68) / .16) ** 2
 
 
 # --- helpers that the mill and the water wheel use too ---------------------------------------------------------
@@ -73,35 +74,16 @@ def bow(a, b, bend, n=4):
     return [a + (b - a) * i / n + c * math.sin(math.pi * i / n) for i in range(n + 1)]
 
 
-def plate(m, outline, x0, x1, strip="oak", tint=(1, 1, 1), vary=.2, skip=""):
-    """A board of thickness x0..x1 with a convex outline of (y, z) points, counted from +y to +z."""
-    q = m.rand()
-    c = m._tint(tint, vary, q)
-    a, b = [vec(x0, y, z) for y, z in outline], [vec(x1, y, z) for y, z in outline]
-    if "X" not in skip:
-        m.face(b, strip, (0, 1, 0), c, shift=(q[4], q[5]))
-    if "x" not in skip:
-        m.face(a[::-1], strip, (0, 1, 0), c, shift=(q[5], q[4]))
-    for i in range(len(a)):
-        j = (i + 1) % len(a)
-        m.face([a[i], a[j], b[j], b[i]], strip, a[j] - a[i], c, shift=(q[6], q[7]))
-
-
-def cam_rest(shape, lug, cams, lift, release, reach=None):
-    """How high the lug must rest above the shaft so that the cam just touches it on the way up. The hammer moves like
-    a sine wave with its top at `release`; the lug covers the distances lug[0]..lug[1] from the shaft.
-    reach(d, rise) gives the height of the lug above its rest at distance d, for lugs that turn instead of slide."""
-    best = -9.
-    edge = [(a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8) for a, b in zip(shape, shape[1:]) for k in range(9)]
-    for step in range(-240, 720):
-        b = release - step / 4
-        wave = .5 + .5 * math.cos(math.radians(cams * (b - release)))
-        co, si = math.cos(math.radians(b)), math.sin(math.radians(b))
-        for u, v in edge:
-            d, z = u * co - v * si, u * si + v * co
-            if lug[0] <= d <= lug[1]:
-                best = max(best, z - (reach(d, lift * wave) if reach else lift * wave))
-    return best
+def pinion(m, r, teeth, width, peg):
+    """Small solid iron gear around the x axis."""
+    core = r - peg * .6
+    m.tube((-width / 2, 0, 0), (width / 2, 0, 0), core, sides=12, strip="iron", vary=0, turn=15)
+    for i in range(teeth):
+        with m.at((0, 0, 0), (1, 0, 0), 360 * i / teeth):
+            m.box((width * .9, math.pi * r / teeth * .9, peg * 1.3), (0, 0, r), "iron", along="x", bevel=0, taper=.8, skip="z", tint=(1.1, 1.05, 1))
+    if m.near(1):
+        for s in (-1, 1):
+            m.ring(.1, .17, .05, 12, "bronze", "x", z=s * width / 2)
 
 
 def barrel(m, x, y, z, r=.27, h=.72, water=False):
@@ -139,7 +121,7 @@ def niche(m, x, y, z0=.1, kind="wood", foot=.92):
             m.box((.6, .03, .66), (0, .24, base + .33), "planks", along="z", bevel=0, skip="z", tint=(.55, .48, .42))
         with m.at((0, 0, 0), (0, 0, 1), 90):
             for t in (-1, 1):
-                m.slope(.72, (0, base + 1.02), (t * .43, base + .42), kind, course=.17, thick=.03)
+                m.slope(.72, (0, base + 1.02), (t * .43, base + .42), kind, course=.24, thick=.03)
         if m.near(1):
             m.box((.09, .78, .07), (0, 0, base + 1.03), "oak_dark", along="y", bevel=.01)
             for i in (-1, 0, 1):
@@ -172,241 +154,258 @@ def lantern(m, x, y, z, name="light_2"):
 # --- the bench ---------------------------------------------------------------------------------------------------
 def make(m):
     if m.lod == 3:
-        roofs(m)
-        m.box((.2, 1.9, 1.9), (XG, YC, ZC), "oak", skip="x")
-        m.box((2.4, 3.2, 3.4), (.3, -.4, 1.7), "oak_dark", skip="zZ")
+        m.box((.2, 2.7, 2.7), (XG, YL, ZC), "oak", skip="x")
+        m.box((1.0, 2.1, 2.3), (0, -1.1, 1.15), "iron", skip="z")
+        m.box((1.0, 3.8, 1.2), (.4, -.56, 3.7), "oak_dark", skip="Z")
+        cap_roof(m)
         return
-    m.paving(-2.47, 2.47, -3.47, 3.47, size=1.05)
+    m.paving(-2.47, 2.47, -3.47, 3.47, size=1.45)
     gears(m)
     hammers(m)
-    anvil(m)
+    table(m)
     frame(m)
-    roofs(m)
+    cap_roof(m)
     smithy(m)
-    niche(m, 1.75, -2.75)
-    m.signal((-2.35, 3.3, .1), 3.6)
-    m.point("slot_tool", (0, YS - .25, 1.4), (0, -1, 0))
-    m.point("slot_drive", (XG - .15, 0, 1.5), (-1, 0, 0))
-    m.point("slot_mount", (2.4, -1.2, 1.2), (1, 0, 0))
+    niche(m, 2.0, -3.0)
+    m.signal((-2.3, 3.3, .1), 3.4)
+    m.way([(0, -2.5, TOP, {"wait": True, "hot": .6}), (0, HY[0], TOP, {"at": .15, "hot": .7}), (0, HY[1], TOP, {"at": .5, "hot": .8})],
+          [(0, HY[1], TOP, {"at": .5, "hot": .8}), (0, HY[2], TOP, {"at": .85, "hot": .7}), (0, .35, TOP, {"hot": .5}), (0, 1.6, TOP, {"hot": .4})])
+    m.point("slot_tool", (0, HY[0] - .3, 1.45), (0, -1, 0))
+    m.point("slot_drive", (-1.6, 0, 1.5), (-1, 0, 0))
+    m.point("slot_mount", (-1.0, .9, 1.0), (-1, 0, 0))
 
 
 def gears(m):
-    up, on = (math.degrees(math.atan2(b, a)) for a, b in ((YI, ZI - 1.5), (YC - YI, ZC - ZI)))
-    # a tooth of one wheel stands in a gap of the next one
-    a1 = up % (360 / T1)
-    a2 = up + 180 + 180 / T2
-    a3 = on + 180 + 180 / T3 - (on - a2) * T2 / T3
+    up = math.degrees(math.atan2(ZC - 1.5, YL))
     with m.part("drive_shaft", (0, 0, 1.5), motion="spin", axis="x", turns=1.0):
         m.tube((-2.5, 0, 0), (2.5, 0, 0), .1, sides=12, strip="oak_dark")
-        for x in (-2.42, -.62, .62, 2.42) if m.near(1) else ():
+        for x in (-2.44, 2.44) if m.near(1) else ():
             m.tube((x - .03, 0, 0), (x + .03, 0, 0), .118, sides=12, strip="iron", caps=False)
-        with m.at((XG, 0, 0), (1, 0, 0), a1):
-            wheel(m, R1, T1, 2)
-    for x in (-2.3, 2.14):
-        m.bearing((x, 0, 1.5), "x", .1, foot=.1)
-    with m.part("middle_wheel", (XG, YI, ZI), motion="spin", axis="x", turns=-T1 / T2):
-        if m.near(2):
-            m.tube((-.56, 0, 0), (.62, 0, 0), .07, sides=8, strip="iron")
-        with m.at((0, 0, 0), (1, 0, 0), a2):
+        with m.at((XG, 0, 0), (1, 0, 0), up):               # a tooth points at the giant wheel
             if m.near(1):
-                m.gear(R2, T2, .15, "x", peg=.08, spokes=1, strip="iron", tooth="iron", hub=.12)
-                m.tube((-.05, 0, 0), (.05, 0, 0), R2 - .15, sides=12, strip="oak_dark")
+                pinion(m, R1, T1, .24, .1)
             elif m.near(2):
-                m.tube((-.07, 0, 0), (.07, 0, 0), R2, sides=12, strip="iron")
-    with m.part("cam_shaft", (0, YC, ZC), motion="spin", axis="x", turns=T1 / T3):
-        m.tube((-2.12, 0, 0), (1.12, 0, 0), .1, sides=12, strip="oak_dark")
-        with m.at((XG, 0, 0), (1, 0, 0), a3):
-            wheel(m, R3, T3, 3)
-        if m.near(2):
-            m.tube((-.58, 0, 0), (.58, 0, 0), .15, sides=12, strip="oak")           # drum that holds the cams
-        for x in (-.56, -.185, .185, .56) if m.near(1) else ():
-            m.tube((x - .025, 0, 0), (x + .025, 0, 0), .163, sides=12, strip="iron", caps=False)
-        for i, x in enumerate(HX if m.near(2) else ()):
-            for k in range(CAMS):
-                # at turn 0 the wave of hammer i stands at i * 120 degrees, so cam 0 stands that far below its release
-                b = RELEASE - (90 - i * 120) / CAMS + 360 * k / CAMS
-                with m.at((x, 0, 0), (1, 0, 0), b):
-                    if not m.near(1):
-                        m.box((.1, .42, .11), (0, .21, 0), "oak_dark", along="y", skip="y")
-                        continue
-                    plate(m, CAM[::-1], -.055, .055, "oak", tint=(1, .94, .86))
-                    for (u0, v0), (u1, v1) in zip(CAM[2:], CAM[3:4]):           # iron on the side that lifts
-                        m.beam((0, u0, v0 + .004), (0, u1, v1 + .004), .12, .018, "iron", bevel=0)
+                m.tube((-.09, 0, 0), (.09, 0, 0), R1 + .04, sides=12, strip="iron")
+    for x in (-2.3, -.93, 2.3) if m.near(2) else (-2.3,):
+        m.bearing((x, 0, 1.5), "x", .1, foot=.1)
+    with m.part("giant_wheel", (0, YL, ZC), motion="spin", axis="x", turns=-T1 / T2):
+        m.tube((2.42, 0, 0), (XR - .1, 0, 0), .11, sides=12, strip="oak_dark")
+        with m.at((XG, 0, 0), (1, 0, 0), up + 180 + 180 / T2):          # and there the wheel has a gap
+            wheel(m)
+        with m.at((XR, 0, 0)):                              # crown wheel: one of its pegs stands exactly in the south
+            if m.near(1):
+                m.gear(R3, T3, .12, "x", peg=.1, face=-1, spokes=2, hub=.17)
+            elif m.near(2):
+                m.tube((-.06, 0, 0), (.06, 0, 0), R3 + .07, sides=24, strip="oak")
+    with m.part("cam_shaft", (XC, 0, ZC), motion="spin", axis="y", turns=-T1 / T2 * T3 / T4):
+        m.tube((0, -2.68, 0), (0, YN + .18, 0), .1, sides=12, strip="oak_dark")
+        with m.at((0, YP, 0)):
+            if m.near(1):
+                m.lantern(R4, T4, .24)
+            elif m.near(2):
+                m.tube((0, -.15, 0), (0, .15, 0), R4 + .05, sides=12, strip="oak")
+        for i, y in enumerate(HY if m.near(2) else ()):
+            snail(m, y + SIDE, i * 120)
+        for y in (-2.62, .6, YN + .13) if m.near(1) else ():
+            m.tube((0, y - .03, 0), (0, y + .03, 0), .118, sides=12, strip="iron", caps=False)
 
 
-def wheel(m, r, teeth, arms):
-    """Cog wheel of the tall gear: like the gear of the kit, with a second ring inside and bolted arms."""
-    if not m.near(2):
-        m.ring(r - .2, r + .03, .13, 26, "oak", "x")
-        for i in range(2):
-            with m.at((0, 0, 0), (1, 0, 0), i * 90 + 45):
-                m.box((.1, 2 * r - .3, .16), (0, 0, 0), "oak_dark", along="y", bevel=0)
-        return
-    m.gear(r, teeth, .14, "x", peg=.08, spokes=arms, hub=.17)
-    if m.near(1) and r > 1:
-        m.ring(r * .42, r * .42 + .09, .10, 18, "oak_dark", "x")
-        for i in range(6):
-            a = math.radians(i * 60 + 15)
-            m.bolt((-.07, (r - .12) * math.cos(a), (r - .12) * math.sin(a)), (-1, 0, 0), .03)
+def wheel(m):
+    """The giant: 48 teeth, a second ring inside, crossed double arms, iron at every joint."""
+    m.gear(R2, T2, .19, "x", peg=.1, spokes=3, hub=.26)
+    if m.near(1):
+        m.ring(R2 - .36, R2 - .2, .13, 18, "oak_dark", "x", joints=True)
+        for i in range(12):
+            a, s = math.radians(i * 30 + 15), 1 - i % 2 * 2
+            m.bolt((.1 * s, (R2 - .15) * math.cos(a), (R2 - .15) * math.sin(a)), (s, 0, 0), .04)
+
+
+def snail(m, y, phase):
+    """Double snail whose edge is worked out from the stroke, so that the roller of the hammer never leaves it
+    on the way up. After the highest point the edge drops at once: the hammer falls freely."""
+    e, n, thick = XC, 6 if m.near(1) else 3, .15
+    edge = []
+    for lobe in range(LOBES):
+        for k in range(n + 2):
+            u = .68 * k / n if k <= n else .79              # up in n steps, then the foot of the drop, a little too deep
+            pitch = []
+            for v in (u - .004, u + .004) if 0 < k < n else (u, u + .008) if k != n else (u - .008, u):
+                h, a = LOW + LIFT * stroke(v) if k <= n else LOW - .05, 360 / LOBES * (v + lobe - phase / 360)
+                a = math.atan2(h, e) + math.radians(a)
+                pitch.append(math.hypot(h, e) * vec(-math.cos(a), 0, math.sin(a)))
+            t, mid = unit(pitch[1] - pitch[0]), sum(pitch) / 2
+            side = vec(t[2], 0, -t[0])
+            edge.append(mid - (side if side @ mid > 0 else -side) * (ROLL + .004) + vec(0, y, 0))
+    c, w = vec(0, y, 0), vec(0, thick / 2, 0)
+    for i in range(len(edge)):
+        a, b = edge[i], edge[(i + 1) % len(edge)]
+        m.face([c - w, a - w, b - w][::-1] if _front(c, a, b) else [c - w, a - w, b - w], "oak", (1, 0, 0), (.95, .8, .66), shift=(.2, .1))
+        m.face([c + w, a + w, b + w] if _front(c, a, b) else [c + w, a + w, b + w][::-1], "oak", (1, 0, 0), (.95, .8, .66), shift=(.6, .1))
+        q = [a - w, b - w, b + w, a + w]                    # the edge that lifts is shod with iron
+        m.face(q if vec(*_cross(q[1] - q[0], q[2] - q[0])) @ ((a + b) / 2 - c) > 0 else q[::-1], "iron", b - a, (1.1, 1.05, 1))
+    if m.near(1):
+        for s in (-1, 1):
+            m.ring(.1, .19, .04, 12, "iron", "y", z=y + s * (thick / 2 + .01))
+
+
+def _front(c, a, b):
+    """Does the triangle c, a, b look to the north?"""
+    return _cross(a - c, b - c)[1] > 0
 
 
 def hammers(m):
-    rest = cam_rest(CAM, LUG, CAMS, LIFT, RELEASE)          # height of the lug above the upper shaft
-    d = YS - YC
-    for i, x in enumerate(HX):
-        foot = TOP + .04
-        with m.part(f"hammer_{i + 1}", (x, YS, foot), motion="slide", axis="z", turns=CAMS * T1 / T3, amplitude=LIFT,
+    up = 4.12                                               # top of a resting hammer
+    for i, y in enumerate(HY):
+        with m.part(f"hammer_{i + 1}", (0, y, REST), motion="slide", axis="z", turns=LOBES * T1 / T2 * T3 / T4, amplitude=LIFT,
                     phase=float(i * 120)):
-            head = ((.31, .36, .40), (.24, .24, .46), (.31, .34, .34))[i]
-            if i == 1:
-                m.tube((0, 0, 0), (0, 0, head[2]), .145, .125, 12, "iron", vary=0)
-            else:
-                m.box(head, (0, 0, head[2] / 2), "iron", along="z", bevel=.03, taper=.86, vary=.1)
-            m.box((.19, .2, 2.62 - head[2] - .09 * i), (0, 0, head[2] + (2.62 - head[2] - .09 * i) / 2), "oak", along="z", tint=(1, .95, .88), skip="z")
-            for z in (head[2] + .05, 1.0, 2.5 - .09 * i):
-                m.band((.19, .2), (0, 0, z), .06, "z")
-            z = ZC + rest - foot                            # the lug, with an iron shoe under it
-            m.box((.13, d - LUG[0] + .16, .15), (0, -(d - LUG[0] - .16) / 2, z + .09), "oak_dark", along="y", bevel=0)
-            if m.near(2):
-                m.box((.135, LUG[1] - LUG[0], .016), (0, (LUG[0] + LUG[1]) / 2 - d, z + .008), "iron", bevel=0)
-                m.beam((0, -.1, z + .42), (0, LUG[0] - d + .06, z + .16), .07, .07, "oak_dark", bevel=0)
+            foot, neck = ((1.06, .62, .38), (.92, .58, 1.04), (1.12, .63, .27))[i], ((.80, .52), (.92, .58), (.74, .50))[i]
+            full = (1.10, 1.04, 1.02)[i]
+            if not m.near(2):
+                m.box((.96, .58, full), (0, 0, full / 2), "iron", along="z", vary=0, skip="Z")
+                m.box((.24, .24, up - REST - full), (0, 0, (up - REST + full) / 2), "oak", along="z", skip="z")
+                continue
+            m.box(foot, (0, 0, foot[2] / 2), "iron", bevel=.045, along="z" if i == 1 else "x", vary=0, tint=(.95, .92, .9), taper=.9 if i == 1 else 1)
+            if i != 1:                                      # shoulders and neck above the wide foot
+                m.box((foot[0] * .96, foot[1] * .94, .2), (0, 0, foot[2] + .09), "iron", bevel=0, along="x", vary=0, taper=.74, skip="zZ")
+                m.box((*neck, full - foot[2] - .1), (0, 0, (full + foot[2] + .1) / 2), "iron", bevel=.035, along="z", vary=0, tint=(.8, .78, .76), skip="z")
+            for z in ((.58, .98), (.12, .86), (.50, .90))[i] if m.near(1) else ():
+                k = 1 - .1 * z / full if i == 1 else 1
+                m.box((neck[0] * k + .05, neck[1] * k + .05, .1), (0, 0, z), "bronze" if z > .7 else "iron", bevel=0, along="x")
+            if m.near(1):                                   # the mark of the guild, seen from the west
+                with m.at((-(neck[0] / 2 - .01) * (1 if i != 1 else .95), 0, (.78, .49, .70)[i])):
+                    m.ring(.055, .13, .06, 12, "bronze", "x")
+                    for k in range(12):
+                        with m.at((0, 0, 0), (1, 0, 0), k * 30):
+                            m.box((.05, .045, .045), (0, 0, .147), "bronze", bevel=0, skip="zX")
+            m.box((.52, .42, .1), (0, 0, full + .04), "iron", bevel=.02, along="x", vary=0, skip="z")
+            m.box((.24, .24, up - REST - full), (0, 0, (up - REST + full) / 2), "oak", along="z", tint=(1, .92, .82), skip="z")
+            m.band((.25, .25), (0, 0, full + .2), .09, "z")
+            m.band((.215, .215), (0, 0, up - REST - .1), .1, "z")
+            z = ZC + LOW - REST                             # the roller that rides on the snail
+            m.tube((0, SIDE - .1, z), (0, .13, z), .035, sides=8, strip="iron")
+            m.tube((0, SIDE - .085, z), (0, SIDE + .085, z), ROLL, sides=12, strip="bronze", vary=0)
             if m.near(1):
-                m.box((.05, .05, .1), (0, .13, z + .09), "oak", bevel=0)
-    # two pairs of rails guide the hammers
-    for z in (1.98, 3.02):
-        for s in (-1, 1):
-            m.box((2.02, .1, .17), (0, YS + s * .158, z), "oak", along="x", tint=(.9, .8, .7))
-        for x in (-.185, .185, -.52, .52) if m.near(1) else ():
-            m.box((.14, .22, .13), (x, YS, z), "oak_dark", bevel=0, skip="yY")
-        for x in (-.52, -.185, .185, .52):
-            m.bolt((x, YS - .21, z), (0, -1, 0), .034)
-        for s in (-1, 1):
-            m.band((.1, .17), (s * .7, YS - .158, z), .06, "x")
+                m.box((.27, .26, .17), (0, 0, z), "iron", bevel=.008, along="x")
 
 
-def anvil(m):
-    w = .98
-    m.box((1.2, .92, .22), (0, YS, .2), "stone", bevel=.04, tint=(.74, .71, .65), skip="z")
-    m.box((w, .74, .56), (0, YS, .58), "masonry", along="x", bevel=.02, skip="zZ")
-    m.box((1.08, .8, .2), (0, YS, TOP - .1), "iron", bevel=.035, along="x", vary=0)
-    for s in (-1, 1) if m.near(1) else ():
-        m.box((.035, .84, .05), (s * .42, YS, .72), "iron", along="y", bevel=0)
-        m.box((.05, .05, .66), (s * .47, YS - .38, .55), "iron", bevel=0, skip="zZY")
-        m.bolt((s * .47, YS - .41, .8), (0, -1, 0), .035)
-    m.belt_stub(0, -3.5, YS - .4, legs=(-3.15, -1.8))
-    m.belt_stub(0, YS + .4, 3.5, legs=(.55, 3.1))
+def table(m):
+    """Stone foot with an iron table: the belt hands the bar over, and it slides under the hammers."""
+    y0, y1 = -2.2, -.13
+    mid, l = (y0 + y1) / 2, y1 - y0
+    m.box((1.5, l + .2, .2), (0, mid - .06, .18), "stone", bevel=.045, tint=(.72, .69, .63), skip="z")
+    m.box((1.29, l - .06, .52), (0, mid, .52), "masonry", along="y", bevel=.03, skip="zZ")
+    if m.near(1):
+        for i, y in enumerate(HY):                          # three blocks, bedded on lead, a bolt through each
+            m.box((1.42, .62, .27), (0, y, TOP - .135), "iron", bevel=.045, along="x", vary=.12, tint=(.92, .9, .88))
+            for s in (-1, 1):
+                m.box((.05, .16, .5), (s * .66, y, .52), "iron", bevel=0, along="z", skip="zZ")
+                m.bolt((s * .69, y, .38), (s, 0, 0), .045)
+        m.box((1.16, l, .2), (0, mid, TOP - .115), "iron", bevel=0, along="y", skip="zZ", tint=(.5, .48, .46))
+        m.box((.62, l + .04, .012), (0, mid, TOP - .004), "iron", bevel=0, along="y", skip="z", tint=(1.2, 1.15, 1.1))
+        for i in range(3):                                  # scale that has flown off
+            q = m.rand()
+            m.lump(.07 + .07 * q[0], ((-1) ** i * (.7 + .35 * q[1]), y0 + l * q[2], .12), "iron", flat=.3, tint=(.6, .5, .45))
+    else:
+        m.box((1.3, l, .26), (0, mid, TOP - .13), "iron", along="y", vary=0)
+    m.soot((0, mid, .9), 1.3, .5)
+    m.belt_stub(0, -3.5, y0 + .02, legs=(-3.2,))
+    m.belt_stub(0, y1 - .02, 3.5, legs=(.62, 3.2))
+
+
+def cap_roof(m):
+    """Narrow steep roof over the heads of the hammers."""
+    with m.at((0, (YS + YN) / 2, 0), (0, 0, 1), 90):
+        for s in (-1, 1):
+            m.slope(YN - YS + .8, (0, 4.95), (s * .92, 4.40), "wood", course=.38)
+        if m.near(2):
+            m.box((YN - YS + .84, .17, .07), (0, 0, 4.86), "oak_dark", bevel=0)
 
 
 def frame(m):
-    # the two king posts of the hammers, bent a little, on stone feet
-    for s in (-1, 1):
-        x = s * .98
-        curved(m, bow((x + s * .07, YS, .3), (x - s * .02, YS, 4.02 if s < 0 else 3.75), (s * .05, 0, 0)), .28, [.32, .29, .27, .26, .25], strip="oak_dark")
-        m.box((.5, .5, .26), (x + s * .07, YS, .22), "stone", bevel=.04, tint=(.85, .82, .76), skip="z", taper=.88)
-        for z in (.55, 2.5):
-            m.band((.3, .28), (x + s * (.085 if z > 1 else .09), YS, z), .08, "z")
-        if m.near(2):               # struts to the north and the arm that carries the upper shaft
-            m.box((.2, .92, .2), (x, YS - .36, ZC - .29), "oak", along="y")
-            m.beam((x, YS - .1, 2.45), (x, YC - .06, ZC - .36), .13, .15, "oak_dark")
-    for x in (-.98, .98):
-        m.bearing((x, YC, ZC), "x", .1)
-    # crooked shears that hold the crowning wheel on the outside
-    for s, foot, bend in ((-1, -2.62, -.12), (1, 1.3, .2)):
-        curved(m, bow((-2.0 - .12, foot, .2), (-1.99, YC - s * .13, ZC + .42), (0, bend, 0)), .19, [.26, .24, .22, .2, .18], side=(1, 0, 0),
-               tint=(.92, .85, .78))
-        m.box((.42, .46, .24), (-2.13, foot, .2), "stone", bevel=.035, tint=(.8, .77, .7), skip="z", taper=.85)
-    m.bearing((-1.99, YC, ZC), "x", .1)
-    m.box((.14, 2.7, .16), (-2.03, -.97, ZI - .2), "oak_dark", along="y")
-    if m.near(1):                   # the small wheel runs between the shears and the king post
-        for x in (-2.03, -.98):
-            m.box((.15, .22, .2), (x, YI, ZI), "bronze", bevel=.02)
-        m.box((.15, YS - YI + .3, .15), (-.98, (YS + YI - .1) / 2, ZI - .16), "oak_dark", along="y")
-    if m.near(1):                   # rope around the crossing
-        for i in range(4):
-            m.box((.25, .34, .05), (-1.99, YC, ZC + .2 + i * .05), "rope", along="y", bevel=.012)
-    # two gates with a pointed arch carry the roof
-    for y, k in ((-2.12, 1), (1.45, -1)):
+    """Two gallows, each of one mighty bent timber; rails between them guide the shafts of the hammers."""
+    for y in (YS, YN):
+        k = 1 if y > 0 else -1
+        if not m.near(2):
+            m.box((.36, .34, 4.1), (1.08, y, 2.1), "oak_dark", along="z", skip="zZ", taper=.99)
+            m.box((2.1, .34, .32), (0, y, 4.25), "oak_dark", along="x")
+            m.beam((.95, y, 3.3), (.2, y, 4.15), .3, .3, "oak_dark", skip="xX")
+        else:
+            curved(m, [(1.22, y, .25), (1.16, y, 1.5), (1.04, y, 2.6), (.84, y, 3.45), (.36, y, 4.08), (-.38, y, 4.30), (-1.12, y, 4.28)], .34,
+               [.46, .43, .40, .38, .35, .31, .26], strip="oak_dark", tint=(.9, .8, .72), vary=.1)
+        m.box((.66, .58, .3), (1.22, y, .23), "stone", bevel=.05, tint=(.85, .82, .76), skip="z", taper=.86)
+        if m.near(1):                                       # iron around the bends
+            for (x, z), a, h in (((1.20, .62), 3, .47), ((1.11, 2.05), 6, .43), ((.61, 3.76), 52, .39), ((-.80, 4.29), 91, .30)):
+                with m.at((x, y, z), (0, 1, 0), -a):
+                    m.box((h, .37, .09), (0, 0, 0), "iron", bevel=0, along="x")
+                m.bolt((x, y + k * .18, z), (0, k, 0), .05)
+        # beams that carry the cam shaft and the lower rails
+        m.beam((1.0, y, ZC - .29), (-.12, y, ZC - .29), .22, .2, "oak")
+        m.bearing((XC, y, ZC), "y", .1)
+        m.beam((1.1, y, 2.47), (-.42, y, 2.47), .22, .17, "oak")
+        if m.near(2):
+            curved(m, bow((.98, y, 1.75), (.12, y, 2.38), (.10, 0, -.10), 3), .16, .17)       # knee under them
+            m.box((.14, .14, .5), (0, y, 4.60), "oak", along="z", bevel=0, skip="zZ")
+        for s in (-1, 1):                                   # plates under the roof
+            m.beam((s * .34, y, 4.42), (s * .84, y, 4.37), .14, .1, "oak", bevel=0)
+    for z in (2.63, 4.03):                                  # rails with iron cheeks between the hammers
         for s in (-1, 1):
-            x, top = s * 1.2, 3.86 if s < 0 else 3.5
-            curved(m, bow((x, y, .25), (x - s * .02, y, top), (s * .05, 0, 0)), .22, .23)
-            m.box((.4, .4, .24), (x, y, .2), "stone", bevel=.035, tint=(.85, .82, .76), skip="z", taper=.88)
-            m.band((.23, .22), (x + s * .025, y, .62), .07, "z")
-            if m.near(2):           # bent braces: the pointed arch
-                arc = m.arc(2.16, 2.2, True, 10)[:6] if s < 0 else m.arc(2.16, 2.2, True, 10)[5:]
-                curved(m, [(a, y, b) for a, b in arc], .15, .17, strip="oak_dark")
-        # rafters
-        m.beam((-1.5, y, 3.50), (.06, y, 4.78), .16, .2, "oak")
-        m.beam((-.06, y, 4.80), (2.42, y, 2.20), .16, .2, "oak")
-        # leaning post of the lean-to
-        curved(m, bow((2.26, y, .22), (2.12, y, 2.42), (.04, 0, 0), 2), .18, .19)
-        m.box((.34, .34, .22), (2.27, y, .19), "stone", bevel=.03, tint=(.85, .82, .76), skip="z")
-        if m.near(2):
-            m.beam((1.2, y, 2.32), (2.16, y, 2.22), .13, .15, "oak_dark")
-        if m.near(1):               # small gear as the mark of the guild under the ridge
-            with m.at((0, y - k * .12, 4.28)):
-                m.ring(.07, .15, .05, 12, "iron", "y")
-                for i in range(12):
-                    with m.at((0, 0, 0), (0, 1, 0), i * 30):
-                        m.box((.05, .05, .045), (0, 0, .17), "iron", bevel=0, skip="zY")
-            for t in (-1.2, 1.2):
-                m.bolt((t, y - k * .12, 3.1), (0, -k, 0), .035)
-    for x, z in ((-1.24, 3.72), (1.2, 3.38), (2.12, 2.36)):         # plates along the building
-        m.beam((x, -2.4, z), (x, 1.68, z + .03), .16, .18, "oak_dark")
-
-
-def roofs(m):
-    """Steep and short on the side of the wheel, long and low over the smithy."""
-    with m.at((0, -.36, 0), (0, 0, 1), 90):
-        m.slope(4.3, (0, 4.87), (1.38, 3.72), "wood", course=.3)
-        m.slope(4.3, (0, 4.87), (-2.44, 2.27), "wood", course=.31)
-        if m.near(2):
-            m.box((4.36, .2, .07), (0, -.0, 4.9), "oak_dark", bevel=.015)
+            m.box((.12, YN - YS + .5, .15), (s * .185, (YS + YN) / 2, z), "oak", along="y", tint=(.8, .7, .6))
+        for y in (-2.12, -1.46, -.78, -.11) if m.near(1) else ():
+            m.box((.52, .1, .1), (0, y, z), "iron", bevel=0, along="x")
+            m.bolt((-.25, y, z), (-1, 0, 0), .045)
+    # the axle of the giant wheel: shears outside, a post inside
+    for s, bend in ((-1, -.10), (1, .12)):
+        curved(m, bow((2.28, YL + s * 1.18, .2), (2.26, YL - s * .13, ZC + .5), (0, bend, 0)), .2, [.32, .3, .27, .25, .23], side=(1, 0, 0),
+               tint=(.9, .82, .74))
+        m.box((.38, .54, .26), (2.27, YL + s * 1.18, .21), "stone", bevel=.04, tint=(.8, .77, .7), skip="z", taper=.85)
+        m.band((.2, .3), (2.28, YL + s * 1.0, .75), .09, "z")
+    m.bearing((2.27, YL, ZC), "x", .11)
+    if m.near(2):
+        m.box((.16, 1.9, .18), (2.3, YL, 1.98), "oak_dark", along="y")
+        m.box((.26, .30, ZC - .3), (1.38, YL, (ZC - .3) / 2 + .1), "oak_dark", along="z", skip="zZ", bevel=.015)
+        m.box((.24, .4, .36), (1.38, YL, ZC), "oak_dark", along="y", bevel=.02)
+    if m.near(1):
+        m.tube((1.2, YL, ZC), (1.56, YL, ZC), .14, sides=12, strip="bronze")
+        for i in range(3):                                  # rope around the crossing of the shears
+            m.box((.27, .34, .05), (2.26, YL, ZC + .27 + i * .052), "rope", along="y", bevel=0)
+        for z in (-.12, .12):
+            m.box((.28, .44, .06), (1.38, YL, ZC + z), "iron", bevel=0, along="y")
 
 
 def smithy(m):
-    """Under the low roof: brazier, block with a small anvil, water, tools; outside finished work."""
-    x, y = 1.72, .95
+    """In the open west: brazier, block with a small anvil, tools; behind it water and finished straps."""
+    x, y = -1.78, -1.05
     if m.near(2):                   # brazier
-        m.tube((x, y, .62), (x, y, .92), .2, .33, 12, "iron", caps=False)
-        m.tube((x, y, .60), (x, y, .86), .1, .29, 12, "ember", caps="far", vary=0)
+        m.tube((x, y, .62), (x, y, .92), .2, .37, 12, "iron", caps=False)
+        m.tube((x, y, .60), (x, y, .87), .1, .33, 12, "ember", caps="far", vary=0)
         for i in range(3):
             a = i * 2.1 + .4
-            m.beam((x + .36 * math.cos(a), y + .36 * math.sin(a), .1), (x + .2 * math.cos(a), y + .2 * math.sin(a), .8), .045, .045, "iron", bevel=0)
+            m.beam((x + .36 * math.cos(a), y + .36 * math.sin(a), .1), (x + .2 * math.cos(a), y + .2 * math.sin(a), .8), .05, .05, "iron", bevel=0)
         for i in range(5 if m.near(1) else 0):
             q = m.rand()
-            m.lump(.15 + .05 * q[0], (x + (q[1] - .5) * .34, y + (q[2] - .5) * .34, .89), "ember", vary=0)
-    m.point("light_3", (x, y, 1.25), (0, 0, 1))
-    m.tube((1.72, -.95, .1), (1.72, -.95, .62), .25, .23, 12, "oak", vary=.1)
+            m.lump(.18 + .05 * q[0], (x + (q[1] - .5) * .36, y + (q[2] - .5) * .36, .9), "ember", vary=0)
+    m.point("light_1", (x - .1, y, 1.2), (0, 0, 1))
+    m.tube((-1.75, -2.1, .1), (-1.75, -2.1, .62), .29, .26, 12, "oak", vary=.1)
     if m.near(1):
-        m.tube((1.72, -.95, .5), (1.72, -.95, .55), .25, sides=12, strip="iron", caps=False)
-        m.box((.16, .26, .13), (1.72, -.95, .68), "iron", bevel=.015)
-        m.box((.18, .46, .1), (1.72, -.95, .79), "iron", bevel=.02)
-        m.tube((1.72, -1.17, .79), (1.72, -1.42, .82), .05, .01, 8, "iron")
-    barrel(m, 1.98, -1.6, .1, water=True)
-    if m.near(1):                   # hammers and tongs hang on a rail between the posts
-        m.box((.07, 1.5, .1), (2.13, 1.0 - .02, 1.95), "oak_dark", along="y")
-        for i in range(4):
-            yy = .4 + i * .33
-            m.box((.03, .03, .55 + .1 * (i % 2)), (2.06, yy, 1.62 - .05 * (i % 2)), "oak" if i % 2 else "iron", bevel=0, skip="zZ")
-            m.box((.07, .17, .08), (2.06, yy, 1.32 - .1 * (i % 2)), "iron", bevel=0)
-    # planks and bars stacked on bearers
-    n = 4 if m.near(1) else 1
-    for y in (2.0, 2.9):
-        m.box((1.1, .12, .1), (-1.6, y, .15), "oak_dark", along="x", bevel=0)
-    for k in range(n):
-        for i in range(4 if m.near(1) else 1):
+        m.tube((-1.75, -2.1, .5), (-1.75, -2.1, .56), .28, sides=12, strip="iron", caps=False)
+        m.box((.26, .16, .13), (-1.75, -2.1, .68), "iron", bevel=0)
+        m.box((.48, .2, .11), (-1.75, -2.1, .79), "iron", bevel=.02)
+        m.tube((-1.98, -2.1, .79), (-2.24, -2.1, .82), .055, .01, 8, "iron")
+        for i in range(2):          # tongs and hammers lean against the table
+            yy = -1.9 + i * .3
+            m.beam((-1.0, yy, .12), (-.74, yy + .04, 1.0), .035, .035, "oak" if i % 2 else "iron", bevel=0, skip="xX")
+            m.box((.1, .2, .1), (-.73, yy + .04, 1.0), "iron", bevel=0)
+    barrel(m, -1.95, 1.05, .1, water=True)
+    # straps stacked on bearers in the north-west
+    for y in (1.9, 2.8) if m.near(2) else ():
+        m.box((1.0, .14, .12), (-1.35, y, .16), "oak_dark", along="x", bevel=0)
+    for k in range(3 if m.near(1) else 1):
+        for i in range(3 - k if m.near(1) else 1):
             q = m.rand()
-            if k == n - 1 and i > 1:
-                continue
-            w, h = (.23, .085) if m.near(1) else (.95, .32)
-            m.box((w, 1.5 + .2 * q[0] * m.near(1), h), (-1.96 + i * .25 if m.near(1) else -1.6, 2.45 + (q[1] - .5) * .16, .2 + h / 2 + k * .09), "oak" if q[2] > .4 else "planks", along="y",
-                  bevel=0, tint=(1, .96, .88))
-    for i in range(3 if m.near(1) else 0):          # logs that wait
-        lx, lz = ((-1.95, .27), (-1.62, .27), (-1.78, .55))[i]
-        m.tube((lx, -3.3 + .1 * i, lz), (lx + .04, -2.3 + .06 * i, lz), .165, sides=9, strip="oak_dark")
-    lantern(m, 1.2, -2.42, 2.4)
-    if m.near(1):
-        m.beam((1.2, -2.2, 2.42), (1.2, -2.48, 2.42), .04, .05, "iron", bevel=0)
+            w, h = (.2, .1) if m.near(1) else (.8, .3)
+            m.box((w, 1.4 + .2 * q[0] * m.near(1), h), (-1.72 + (i + k * .5) * .24 if m.near(1) else -1.35, 2.35 + (q[1] - .5) * .16, .22 + h / 2 + k * .105),
+                  "iron", along="y", bevel=0, tint=(1, .9, .84))
+    lantern(m, -1.02, YS, 4.12)
 
 
 MODELS = {"shaping_bench": (make, "shaping_bench")}

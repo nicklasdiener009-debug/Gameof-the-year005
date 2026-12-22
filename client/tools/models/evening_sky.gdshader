@@ -22,8 +22,8 @@ float fb(vec2 p) {
 
 void sky() {
 	float y = max(EYEDIR.y, 0.);
-	vec3 c = mix(vec3(.98, .72, .50), vec3(.42, .52, .68), smoothstep(0., .30, y));
-	c = mix(c, vec3(.16, .28, .52), smoothstep(.25, .9, y));
+	vec3 c = mix(vec3(.98, .60, .38), vec3(.27, .34, .46), smoothstep(0., .30, y));
+	c = mix(c, vec3(.055, .10, .20), smoothstep(.25, .9, y));
 	float s = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.);
 	c += vec3(1., .55, .22) * (pow(s, 8.) * .35 + pow(s, 120.) * 1.2);
 	vec2 q = EYEDIR.xz / (y + .13);

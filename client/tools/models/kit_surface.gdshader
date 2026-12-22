@@ -44,7 +44,7 @@ void fragment() {
 	c *= mix(vec3(1.0), team_colour * 1.4, cloth);
 	float big = noise(place * 0.9) * 0.6 + noise(place * 2.7) * 0.4;
 	float fine = noise(place * 9.0) * 0.6 + noise(place * 23.0) * 0.4;
-	c *= mix(0.74, 1.24, big);
+	c *= mix(0.80, 1.18, big);
 	c = mix(c, c * vec3(1.10, 0.97, 0.82), smoothstep(0.45, 0.8, noise(place * 1.7 + 9.0)) * 0.6);
 	float splash = smoothstep(0.95, 0.0, above + (fine - 0.5) * 0.7) * 0.68;
 	c = mix(c, vec3(0.085, 0.062, 0.040), splash * (1.0 - glow));
@@ -53,7 +53,7 @@ void fragment() {
 	ALBEDO = c;
 	NORMAL_MAP = texture(normal_map, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.25;
-	ROUGHNESS = clamp(orm.g + (fine - 0.5) * 0.22 + damp * 0.1, 0.05, 1.0);
+	ROUGHNESS = clamp(orm.g + (fine - 0.5) * 0.06 + damp * 0.1, 0.05, 1.0);
 	METALLIC = orm.b;
 	AO = orm.r;
 	AO_LIGHT_AFFECT = 0.35;

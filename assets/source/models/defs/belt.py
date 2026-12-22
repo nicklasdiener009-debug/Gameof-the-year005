@@ -43,11 +43,14 @@ def quad(m, pts, normals, strip, us, vs, tint=(1, 1, 1)):
 
 
 def sweep(m, path, profile, strip, a=0., b=None, steps=None, tint=(1, 1, 1), caps=False, skip=(), shift=(0, 0),
-          origin=(0, 0, 0), light=()):
-    """Draws a cross-section [(right, up), ...] along the path. skip = edges nobody sees, light = worn edges."""
+          origin=(0, 0, 0), light=(), long=()):
+    """Draws a cross-section [(right, up), ...] along the path. skip = edges nobody sees, light = worn edges.
+    The cross-section may also be a function of s. long = edges that stay straight from end to end."""
     b = path.length if b is None else b
     cuts = path.cuts(a, b, steps or path.steps)
     frames = [path.at(s) for s in cuts]
+    shape = [profile(s) for s in cuts] if callable(profile) else [profile] * len(cuts)
+    profile = shape[0]
     mid, o, h = np.mean(profile, 0), vec(*origin), STRIP[strip][1] / PPM
 
     def spot(f, q):
@@ -62,51 +65,77 @@ def sweep(m, path, profile, strip, a=0., b=None, steps=None, tint=(1, 1, 1), cap
         out = -out if np.dot(out, (p + q) / 2 - mid) < 0 else out
         span = min(1, np.linalg.norm(e) / h)
         v0 = (1 - span) * ((shift[1] + i * .37) % 1)
-        for s0, s1, f0, f1 in zip(cuts, cuts[1:], frames, frames[1:]):
+        row = list(zip(cuts, frames, shape))
+        for (s0, f0, g0), (s1, f1, g1) in [(row[0], row[-1])] if i in long else zip(row, row[1:]):
+            j = (i + 1) % n
             nn = []
             for f in (f0, f1):
                 w = f[1] * out[0] + vec(0, 0, out[1])
                 nn.append(unit(w - f[2] * np.dot(w, f[2])))
             u0, u1 = shift[0] + s0 * path.k, shift[0] + s1 * path.k
-            quad(m, [spot(f0, p), spot(f1, p), spot(f1, q), spot(f0, q)], [nn[0], nn[1], nn[1], nn[0]], strip,
+            quad(m, [spot(f0, g0[i]), spot(f1, g1[i]), spot(f1, g1[j]), spot(f0, g0[j])], [nn[0], nn[1], nn[1], nn[0]], strip,
                  (u0, u1, u1, u0), (v0, v0, v0 + span, v0 + span), np.asarray(tint) * (1.2 if i in light else 1))
     if caps:
         end = "endgrain" if strip.startswith("oak") else strip
-        for f, s in ((frames[0], -1), (frames[-1], 1)):
-            m.face(orient([spot(f, q) for q in profile], f[2] * s), end, (0, 0, 1), tint, centre=end == "endgrain")
+        for f, g, s in ((frames[0], shape[0], -1), (frames[-1], shape[-1], 1)):
+            m.face(orient([spot(f, q) for q in g], f[2] * s), end, (0, 0, 1), tint, centre=end == "endgrain")
 
 
 def orient(pts, want):
     return pts if np.dot(np.cross(pts[1] - pts[0], pts[2] - pts[0]), want) > 0 else pts[::-1]
 
 
+def worn(path, s, side):
+    """How far a side board bulges outwards at s and how deep its upper edge is worn, in metres. Nothing at both
+    ends of a piece, so that every joint fits; in between each metre and side has its own amount."""
+    count = max(1, round(path.length))
+    k = min(count - 1, int(s / path.length * count))
+    wave = math.sin(math.pi * (s / path.length * count - k)) ** 2
+    if path.length < .9 or s < 1e-6 or s > path.length - 1e-6:
+        return 0., 0.
+    pick = (k * 2 + (side > 0)) % 5
+    return wave * (.024, .019, .027, .016, .022)[pick], wave * (.015, .024, .012, .021, .017)[pick]
+
+
 def boards(m, path, side, a=0., b=None, high=HIGH, caps=None, shift=None):
-    """One side board with worn upper edges."""
-    c = .014 if m.near(1) else 0
-    x0, x1 = side * W0, side * W1
-    p = [(x0, LOW), (x1, LOW)]
-    p += [(x1, high - c), (x1 - side * c, high), (x0 + side * c, high), (x0, high - c)] if c else [(x1, high), (x0, high)]
-    sweep(m, path, p, "oak", a, b, caps=m.near(1) if caps is None else caps, skip=() if m.near(1) else (0,),
-          shift=shift or (.55 * side + .8, .3 + .2 * side), light=(2, 4) if c else ())
+    """One side board, a little bowed, its upper edge worn by hands and goods."""
+    if not m.near(1):
+        x0, x1 = side * W0, side * W1
+        return sweep(m, path, [(x0, LOW), (x1, LOW), (x1, high), (x0, high)], "oak", a, b, caps=bool(caps), skip=(0,),
+                     shift=shift or (.55 * side + .8, .3 + .2 * side))
+    c = .02
+
+    def profile(s):
+        out, low = worn(path, s, side)
+        return [(side * W0, LOW), (side * (W1 + out * .6), LOW), (side * (W1 + out), high - c - low), (side * (W1 + out - c), high - low),
+                (side * W0, high - low * .8)]
+    whole = 2 * max(1, round(path.length)) if path.length > .9 else 1
+    sweep(m, path, profile, "oak", a, b, max(path.steps, whole), caps=True if caps is None else caps,
+          shift=shift or (.55 * side + .8, .3 + .2 * side), light=(2, 3), long=() if path.steps > 1 else (0,))
 
 
 def strap(m, path, s, side, high=HIGH):
-    """Iron strap around a side board."""
-    x0, x1, g = side * (W0 - .008), side * (W1 + .008), .008
-    p = [(x0, LOW - g), (x1, LOW - g), (x1, high + g), (x0, high + g)]
-    sweep(m, path, p, "iron", s - .03, s + .03, steps=1, caps=m.near(1), skip=() if m.near(1) else (0, 3), shift=(.3 * side + s, .2))
+    """Heavy iron strap around a side board, with a nail in it."""
+    g, w = (.014, .046) if m.near(1) else (.008, .04)
+    out, low = worn(path, s, side) if m.near(1) else (0, 0)
+    x0, x1 = side * (W0 - .008), side * (W1 + out + g)
+    p = [(x0, LOW - g), (x1, LOW - g), (x1, high + g - low), (x0, high + g - low)]
+    sweep(m, path, p, "iron", s - w, s + w, steps=1, caps=m.near(1), skip=(0,) if m.near(1) else (0, 3), shift=(.3 * side + s, .2))
+    if m.near(1):
+        q, r, _ = path.at(s)
+        nail(m, q + r * x1 + vec(0, 0, -.02), r * side, .03, .02)
 
 
 def nail(m, pos, out, r=.034, high=.02):
-    """Hand-forged nail head: six small faces."""
+    """Hand-forged nail head: five small faces."""
     if not m.near(1):
         return
     p, d = vec(*pos), unit(out)
     x = unit(np.cross(d, (0, 0, 1) if abs(d[2]) < .9 else (1, 0, 0)))
     y = np.cross(d, x)
-    ring = [p + (x * math.cos(i * math.pi / 3) + y * math.sin(i * math.pi / 3)) * r for i in range(6)]
-    for i in range(6):
-        t = orient([ring[i], ring[(i + 1) % 6], p + d * high], d)
+    ring = [p + (x * math.cos(i * math.pi * .4) + y * math.sin(i * math.pi * .4)) * r for i in range(5)]
+    for i in range(5):
+        t = orient([ring[i], ring[(i + 1) % 5], p + d * high], d)
         m.face(t, "iron", x, normals=[unit(d + (q - p) * 18) if np.linalg.norm(q - p - d * high) > .001 else d for q in t])
 
 
@@ -140,9 +169,9 @@ def roller(m, path, s, name=None, low=.075, r=.058, reach=W0):
     p = p - vec(0, 0, low)
     if name:
         with m.part(name, p, last_lod=0, motion="spin", axis="x", turns=0, roll_radius=.06):
-            m.tube(-x * reach, x * reach, r, sides=8, strip="oak_dark", caps=False)
+            m.tube(-x * reach, x * reach, r, sides=6, strip="oak_dark", caps=False)
     else:
-        m.tube(p - x * reach, p + x * reach, r, sides=8, strip="oak_dark", caps=False)
+        m.tube(p - x * reach, p + x * reach, r, sides=6, strip="oak_dark", caps=False)
 
 
 def belt(m, path, marks, rollers, spin=True):
@@ -197,7 +226,7 @@ def make_leg(m):
                 m.face(orient([a + p, a + q, b + q, b + p], p + q), "oak", (0, 0, 1), (.85, .85, .85))
         if m.near(1):
             m.box((.27, .25, .13), (s * .52, 0, .06), "stone", tint=(.70, .67, .62), bevel=0, skip="z", taper=.84)
-            m.box((.146, .146, .05), (s * .431, 0, .64), "iron", along="x", bevel=0, skip="zZ")
+            m.box((.172, .172, .06), (s * .431, 0, .64), "iron", along="x", bevel=0, skip="zZ")
             m.beam((-s * .46, s * .026, .24), (s * .41, s * .026, .72), .05, .09, "oak_dark", bevel=0, skip="xX")
     if m.near(1):
         m.box((1.06, .14, .13), (0, 0, top - .07), "oak_dark", along="x", bevel=0, skip="Z")
@@ -336,9 +365,41 @@ AT = (RING + PINION) / 2 ** .5              # the small cog wheel stands in the 
 AXLE_A, AXLE_B = (-.9, .735), (-AT, .629)   # y, z of the belt drum and of the second axle
 
 
+def port_marks(m, flow, sides):
+    """The empty ports of a piece without ports in the game data, with the names the machines use."""
+    for i, (x, y) in enumerate(sides):
+        m.point(f"port_belt_{flow}_{i + 1}", (x, y, 1), (x, y, 0))
+
+
+def crown(m):
+    """Two pointed arches cross high over the table; the wheel of the guild sits where they meet."""
+    for deg in (45, 135):
+        with m.at((0, 0, 0), (0, 0, 1), deg):
+            for s in (-1, 1) if m.near(2) else ():
+                m.box((.13, .14, .56), (s * .86, 0, 1.19), "oak", along="z", bevel=.016 if m.near(1) else 0, skip="z", taper=.86)
+                if m.near(1):
+                    m.box((.155, .165, .06), (s * .86, 0, 1.17), "iron", bevel=0)
+                    m.box((.16, .16, .07), (s * .86, 0, 1.47), "oak_dark", along="x", bevel=.012)
+            if m.near(2):
+                pointed(m, 1.72, 1.46, 0, flat=.42, w=.10, h=.12, strip="oak")
+    if m.near(2):
+        with m.at((0, 0, 2.15)):
+            cog(m, .27, 12, .08, "z", .09, hub=0, strip="oak_dark", tooth="oak")
+            m.tube((0, 0, .04), (0, 0, .2), .085, .012, 8, "bronze", caps=False)
+            if m.near(1):
+                m.tube((0, 0, -.21), (0, 0, -.04), .03, .10, 8, "iron", caps=False)
+
+
 def make_splitter(m):
-    """Goods Splitter: a round table with a star of twelve pegs passes goods on in turn, to the east, north and west.
-    In: south. Out: east, north, west. Surface 1 m above the ground, 2 x 2 m."""
+    """Goods Splitter: goods ride on to a slowly turning round table under a crown of four bent timbers and leave on
+    three sides in turn. The table is flat, so nothing stands in their way. Surface 1 m above the ground, 2 x 2 m.
+    Ports: belt_in_1 south; belt_out_1 west, belt_out_2 north, belt_out_3 east. way_in_1 leads to the middle of the
+    table, way_out_1, 2, 3 from there to the exit with the same number."""
+    port_marks(m, "in", [(0, -1)])
+    port_marks(m, "out", [(-1, 0), (0, 1), (1, 0)])
+    m.way([(0, -.75, 1, {"wait": True}), (0, 0, 1)], [(0, 0, 1), (-.75, 0, 1)])
+    m.way([], [(0, 0, 1), (0, .75, 1)], way_out=2)
+    m.way([], [(0, 0, 1), (.75, 0, 1)], way_out=3)
     if m.lod == 3:
         m.box((.8, .8, .85), (0, 0, .43), "oak_dark", skip="zZ", tint=(.5, .5, .5))
         m.box((2, .95, .2), (0, 0, .95), "belt", skip="z")
@@ -357,6 +418,7 @@ def make_splitter(m):
             if m.near(1):
                 m.box((.35, .075, .03), (0, -.838, 1.125), "iron", along="x", bevel=0, skip="z")
     turntable(m)
+    crown(m)
     if m.near(1):                                               # what carries the table
         for k in range(2):
             with m.at((0, 0, 0), (0, 0, 1), 90 * k):
@@ -390,19 +452,12 @@ def turntable(m):
                 cog(m, RING, 36 if m.near(1) else 18, .06, "z", .055, sides=24, hub=0, caps=False)
         for k in range(4):
             with m.at((0, 0, 0), (0, 0, 1), 90 * k + 45):
-                m.box((.68, .085, .06), (.42, 0, .034), "oak_dark", along="x", bevel=.012, skip="xz" if m.near(2) else "xXz")
-                for x in (.27, .48, .69) if m.near(2) else ():
-                    high = .24 + .08 * (.69 - x) / .42
-                    m.tube((x, 0, .06), (x, 0, high), .034, .024, 5, "oak", caps="far")
-                    if m.near(1):
-                        m.tube((x, 0, .055), (x, 0, .085), .047, sides=5, strip="iron", caps="far")
-        m.tube((0, 0, 0), (0, 0, .5), .10, .075, 10, "oak", caps=False)
-        if m.near(1):
-            m.tube((0, 0, .05), (0, 0, .11), .112, .11, sides=10, strip="iron", caps="far")
-        with m.at((0, 0, .5)):                  # the mark of the guild on top
-            cog(m, .19, 12, .07, "z", .06, hub=0)
-        if m.near(2):
-            m.tube((0, 0, .53), (0, 0, .64), .09, .02, 8, "bronze", caps="far")
+                m.box((.56, .085, .03), (.47, 0, -.007), "iron", along="x", bevel=0, skip="zyY" if m.near(1) else "zxXyY")
+        if m.near(2):               # the mark of the guild, let into the boards
+            with m.at((0, 0, -.005)):
+                cog(m, .20, 12, .03, "z", .07, hub=0, strip="iron", tooth="iron", cap="iron", fine=False)
+            if m.near(1):
+                m.tube((0, 0, .01), (0, 0, .013), .075, .07, 8, "bronze", caps="far")
 
 
 def splitter_drive(m):
@@ -442,7 +497,14 @@ FLARE, BEND = .85, .42                      # middle and radius of the curved gu
 
 def make_merger(m):
     """Goods Merger: curved guides lead three belts into one, a slow gear roller under a pointed gantry spaces the goods.
-    In: south, east, west. Out: north. Surface 1 m above the ground, 2 x 2 m."""
+    Surface 1 m above the ground, 2 x 2 m. The reverse of the splitter, ports in the same order:
+    belt_in_1 west, belt_in_2 south, belt_in_3 east; belt_out_1 north. way_in_1, 2, 3 lead from the entrance with
+    the same number to the middle, way_out_1 from there under the gear roller to the exit."""
+    port_marks(m, "in", [(-1, 0), (0, -1), (1, 0)])
+    port_marks(m, "out", [(0, 1)])
+    m.way([(-.75, 0, 1, {"wait": True}), (0, 0, 1)], [(0, 0, 1), (0, .75, 1)])
+    m.way([(0, -.75, 1, {"wait": True}), (0, 0, 1)], [], way_in=2)
+    m.way([(.75, 0, 1, {"wait": True}), (0, 0, 1)], [], way_in=3)
     if m.lod == 3:
         m.box((.95, 2, .2), (0, 0, .95), "belt", skip="z")
         m.box((2, .95, .2), (0, 0, .951), "belt", skip="zyY")
@@ -654,7 +716,7 @@ def frame(m, z, skip="", arches="SNEW", skip_arch=""):
 def tower_post(m, x, y, z0, z1):
     if m.near(2):
         c = .016 if m.near(1) else 0                # a little longer, as worn edges draw the ends in
-        m.box((.15, .15, z1 - z0 + 2 * c), (x, y, (z0 + z1) / 2), "oak", along="z", bevel=c, skip="zZ")
+        m.box((.15, .15, z1 - z0 + 2 * c), (x, y, (z0 + z1) / 2), "oak", along="z", bevel=c, skip="zZ", taper=.999)
         if m.near(1):
             m.box((.168, .168, .07), (x, y, z0 + .20), "iron", along="x", bevel=0)
             sx, sy = np.sign(x), np.sign(y)

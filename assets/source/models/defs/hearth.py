@@ -91,7 +91,7 @@ def house(m):
         for t in (-1, 1):
             m.box((.11, 1.1, .27), (t * .43, -1.9, .98), "iron", along="y", bevel=0)
     with m.at((0, 0, 0), (0, 0, 1), 90):
-        m.roof(3.62, 2.86, 2.72, 4.92, "fire", course=.3)
+        m.roof(3.62, 2.86, 2.72, 4.92, "fire")
     if m.near(2):                           # barge boards on both gables
         for s in (-1, 1):
             for t in (-1, 1):
@@ -314,7 +314,7 @@ def shrine(m):
         m.box((.8, .02, .98), (0, .24, 1.56), "stone", along="x", bevel=0, skip="zZ")
         with m.at((0, 0, 0), (0, 0, 1), 90):
             for t in (-1, 1):
-                m.slope(.78, (0, 2.62), (t * .5, 1.98), "fire", course=.2, thick=.03)
+                m.slope(.78, (0, 2.62), (t * .5, 1.98), "fire", course=.26, thick=.035)
         for t in (-.24, .24):
             g = [vec(-.4, t, 2.05), vec(.4, t, 2.05), vec(0, t, 2.55)]
             m.face(g if t < 0 else g[::-1], "stone", (1, 0, 0))

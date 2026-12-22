@@ -172,7 +172,7 @@ class Model:
         """Box around `pos`. Worn edges near by, sharp ones further away. skip: sides that nobody
         sees, from x X y Y z Z (small = minus). taper: size of the top against the bottom."""
         if (strip in ("oak", "oak_dark") and along == "z" and size[2] > 1 and taper == 1 and min(size) > .09):
-            size, taper = (size[0] * 1.14, size[1] * 1.14, size[2]), .86         # posts stand on a heavy foot
+            size, taper = (size[0] * 1.2, size[1] * 1.2, size[2]), .84         # posts stand on a heavy foot
         big = sorted(size)[1:]
         if big[0] * big[1] < self.small:
             return
@@ -181,8 +181,8 @@ class Model:
         wood = strip in ("oak", "oak_dark", "planks")
         ends = ends or ("endgrain" if wood else strip)
         tint = self._tint(tint, 0 if strip in TILED else vary, r)
-        b = (min(.03, min(size) * .2) if bevel is None else bevel * 1.35) if self.lod == 0 else 0
-        b = 0 if b < .007 else b            # nobody sees a rounding of a few millimetres
+        b = min(.05 if bevel is None else bevel * 2.2, min(size) * .24) if self.lod == 0 else 0
+        b = 0 if b < .014 else b            # nobody sees a rounding of a few millimetres
 
         def corner(sx, sy, sz, main):
             q = vec(sx, sy, sz) * s
@@ -214,8 +214,8 @@ class Model:
                           centre=end and ends == "endgrain")
         if not b:
             return
-        light = np.clip(tint * 1.45 + .05, 0, 1.6)           # painted light on the worn edges
-        for sx in (-1, 1) if b >= .025 else ():        # corners, only where the gap would be seen
+        light = np.clip(tint * 1.12 + .02, 0, 1.6)           # painted light on the worn edges
+        for sx in (-1, 1) if b >= .02 else ():        # corners, only where the gap would be seen
             for sy in (-1, 1):
                 for sz in (-1, 1):
                     if any(("xyz"[q] if g < 0 else "XYZ"[q]) in skip for q, g in enumerate((sx, sy, sz))):
@@ -249,7 +249,7 @@ class Model:
         a, b = vec(*a), vec(*b)
         x = unit(b - a)
         if strip in ("oak", "oak_dark") and w >= .09:
-            w, h = w * 1.1, (h or w) * 1.1
+            w, h = w * 1.18, (h or w) * 1.18
         if abs(np.dot(x, unit(up))) > .98:
             up = (0, 1, 0)
         y = unit(np.cross(up, x))
@@ -481,7 +481,7 @@ class Model:
         """Iron strap around a beam of cross-section size; axis = the direction of the beam."""
         if not self.near(1):
             return
-        s = [v * (1.1 if min(size) >= .09 else 1) for v in size]
+        s = [v * (1.18 if min(size) >= .09 else 1) for v in size]
         s.insert("xyz".index(axis), width)
         self.box([v + (.016 if k != "xyz".index(axis) else 0) for k, v in enumerate(s)], pos, "iron",
                  along="xyz"["xyz".index(axis) - 1], bevel=.004)
@@ -580,7 +580,7 @@ class Model:
                     d = (0, s * .42, 0) if along else (s * .42, 0, 0)
                     self.beam(vec(x, y, foot + .04) + d, (x, y, foot + min(.6, (top - foot) * .7)), .1, strip=strip, bevel=0)
 
-    def slope(self, length, a, b, kind="fire", course=.27, thick=.04):
+    def slope(self, length, a, b, kind="fire", course=.4, thick=.05):
         """One side of a roof, laid in separate slates. It runs from x = -length/2 to length/2; a and b are
         (y, z) of its upper and its lower edge."""
         tint = ROOF[kind]
@@ -611,7 +611,7 @@ class Model:
             last = r == rows - 1
             while x < length / 2 - .01:
                 q = self.rand()
-                w = .22 + q[0] * .34
+                w = .34 + q[0] * .42
                 w = length / 2 - x if length / 2 - x - w < .15 else w
                 slip = (q[1] - .3) * .07 * (0 if last else 1)          # uneven lower edge
                 lift = thick * (1.25 + q[2] * .7)
@@ -641,7 +641,7 @@ class Model:
                 quad([p - ex * length / 2, p + ex * length / 2, q + ex * length / 2, q - ex * length / 2], -out, "planks",
                      tint=(.62, .56, .5))
 
-    def roof(self, length, span, eaves, ridge, kind="fire", course=.27, thick=.04, pos=(0, 0, 0)):
+    def roof(self, length, span, eaves, ridge, kind="fire", course=.4, thick=.05, pos=(0, 0, 0)):
         """Gable roof with the ridge along x. A chimney simply stands through it."""
         with self.at(pos):
             for side in (-1, 1):

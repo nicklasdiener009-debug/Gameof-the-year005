@@ -258,8 +258,8 @@ func surroundings(view: SubViewport) -> void:
 		plane.material = earth
 	view.add_child(ground)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-24, -58, 0)
-	sun.light_color = Color(1.0, 0.80, 0.58)
+	sun.rotation_degrees = Vector3(-15, -58, 0)
+	sun.light_color = Color(1.0, 0.70, 0.44)
 	sun.light_energy = 4.0
 	sun.light_angular_distance = 0.25
 	sun.shadow_enabled = true
@@ -291,8 +291,8 @@ func surroundings(view: SubViewport) -> void:
 	env.ssao_radius = 1.1
 	env.ssao_intensity = 2.4
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.62, 0.50, 0.42)
-	env.fog_density = 0.009
+	env.fog_light_color = Color(0.40, 0.36, 0.42)
+	env.fog_density = 0.0055
 	env.fog_sky_affect = 0.12
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.14

@@ -77,12 +77,12 @@ def wood(rng, h, colours, board=None):
         k = np.exp(-d ** 2 * .8)
         fibre = fibre * (1 - k) + np.sin(d * 6) * k
         knots = np.maximum(knots, k)
-    t = .53 + fibre * .125 + broad * .125 + patch * .30 + shade - knots * .30 - cracks * .42 - gap * .7
-    height = fibre * .0009 + broad * .0006 - cracks * .005 - gap * .012
-    grey = smooth(patch, .1, .7)[..., None] * .32       # bleached by rain
+    t = .53 + fibre * .022 + broad * .075 + patch * .20 + shade * .8 - knots * .10 - cracks * .10 - gap * .6
+    height = fibre * .00015 + broad * .0006 - cracks * .001 - gap * .010
+    grey = smooth(patch, .1, .7)[..., None] * .18       # bleached by rain
     colour = ramp(t, *colours)
     colour = colour * (1 - grey) + colour.mean(-1, keepdims=True) * np.array([1.12, 1.03, .92]) * grey
-    return colour, height, .76 + fibre * .03 + cracks * .12 - smooth(-patch, .2, .7) * .14, np.zeros((h, W), np.float32)
+    return colour, height, .66 + fibre * .01 + cracks * .05 - smooth(-patch, .2, .7) * .12, np.zeros((h, W), np.float32)
 
 
 def blocks(rng, h, courses, lo, hi, joint, round_px, bump, offset=False):
@@ -119,9 +119,11 @@ def make(seed=7):
     height = np.zeros((H, W), np.float32)
     rough = np.full((H, W), .8, np.float32)
     metal = np.zeros((H, W), np.float32)
+    solid = np.ones((H, W), np.float32)         # 0 in joints: the brush stays on the stones
 
-    def put(name, c, z, r, m=0.):
+    def put(name, c, z, r, m=0., body=1.):
         y, h = layout()[name]
+        solid[y:y + h] = body
         colour[y:y + h], height[y:y + h], rough[y:y + h], metal[y:y + h] = c, z, r, m
 
     def rng(name):
@@ -136,10 +138,10 @@ def make(seed=7):
 
     def grain(g, h):
         """Fine speckle, stains, pits and chips, the same for all cut stone."""
-        fine = broken(g, h, 8, 500, .8) * .30
+        fine = broken(g, h, 4, 60, 1.1) * .10
         stain, big = noise(g, h, 45, 30), noise(g, h, 150, 90)
         # small holes, in some places only
-        pits = smooth(broken(g, h, 40, 220, .5), 1.7, 2.8) * smooth(noise(g, h, 120, 80), -.1, .35)
+        pits = smooth(noise(g, h, 26, 20), .55, .9) * .5
         return fine, stain, big, pits
 
     def mossy(c, where):
@@ -148,38 +150,38 @@ def make(seed=7):
 
     g = rng("masonry")
     chips = noise(g, 768, 16, 16) * 9
-    body, val = blocks(g, 768, 6, 170, 360, 3, 10, 5)
+    body, val = blocks(g, 768, 6, 170, 360, 3, 24, 7)
     body = np.clip(body - smooth(chips, 3.2, 6) * (1 - smooth(body, .75, 1)) * .8, 0, 1)
     fine, stain, big, pits = grain(g, 768)
-    c = ramp(.58 + (val - .5) * .50 + fine * .34 + stain * .26 + big * .22 - pits * .40,
+    c = ramp(.58 + (val - .5) * .30 + fine * .2 + stain * .12 + big * .20 - pits * .2,
              (.17, .16, .16), (.36, .34, .325), (.53, .49, .445), (.74, .68, .58))
-    sand = smooth(np.sin(val * 91), .55, .9)[..., None] * .55
+    sand = smooth(np.sin(val * 91), .55, .9)[..., None] * .4
     c = c * (1 - sand) + c * np.array([1.16, .93, .72]) * sand
     dark = smooth(np.sin(val * 57), .8, .95)[..., None] * .35
     c = c * (1 - dark)
-    mortar = ramp(.45 + fine * .7, (.15, .135, .12), (.30, .27, .23))
+    mortar = ramp(.45 + fine * .7, (.27, .25, .23), (.42, .39, .35))
     c = mortar * (1 - body[..., None]) + c * body[..., None]
-    moss = smooth((1 - body) * .55 + noise(g, 768, 60, 40) * 1.0 + noise(g, 768, 9, 9) * .35, .62, .95) * .85
-    put("masonry", mossy(c, moss), body * (.011 + val * .012) + fine * .0025 + stain * .003 - pits * .004 + moss * .003,
-        .90 - body * .06 + moss * .05)
+    moss = smooth((1 - body) * .55 + noise(g, 768, 90, 60) * 1.0 + noise(g, 768, 20, 20) * .2, .8, 1.15) * .8
+    put("masonry", mossy(c, moss), body * (.016 + val * .010) + fine * .001 + stain * .003 - pits * .001 + moss * .003,
+        .90 - body * .06 + moss * .05, body=body)
 
     g = rng("stone")            # one large block without joints: corners, wedge stones, feet, paving
     fine, stain, big, pits = grain(g, 256)
-    c = ramp(.56 + fine * .36 + stain * .34 + big * .34 - pits * .42, (.28, .26, .235), (.50, .47, .42), (.68, .64, .57), (.86, .82, .74))
+    c = ramp(.56 + fine * .2 + stain * .14 + big * .26 - pits * .2, (.28, .26, .235), (.50, .47, .42), (.68, .64, .57), (.86, .82, .74))
     moss = smooth(noise(g, 256, 90, 60) + noise(g, 256, 8, 8) * .3, .42, .75) * .6
-    put("stone", mossy(c, moss), fine * .003 + stain * .003 - pits * .004, .9)
+    put("stone", mossy(c, moss), fine * .001 + stain * .002 - pits * .001, .84)
 
     g = rng("brick")
-    body, val = blocks(g, 384, 6, 118, 138, 3, 8, 3, offset=True)
+    body, val = blocks(g, 384, 6, 118, 138, 3, 14, 3, offset=True)
     fine, big = noise(g, 384, 5, 5), noise(g, 384, 50, 50)
     chips = smooth(noise(g, 384, 9, 9), .3, .6)
     body = np.clip(body - chips * (1 - smooth(body, .7, 1)) * .8, 0, 1)
-    red = ramp(.52 + (val - .5) * .85 + fine * .42 + big * .4 - chips * .25,
-               (.13, .06, .05), (.36, .15, .09), (.56, .26, .15), (.72, .45, .29))
+    red = ramp(.52 + (val - .5) * .6 + fine * .08 + big * .3 - chips * .08,
+               (.16, .09, .08), (.34, .18, .13), (.50, .28, .20), (.64, .43, .32))
     sooty = smooth(np.sin(val * 77), .75, .95)[..., None] * .55
     red = red * (1 - sooty)
     c = ramp(.5 + fine * .5, (.34, .31, .27), (.56, .52, .45)) * (1 - body[..., None]) + red * body[..., None]
-    put("brick", c, body * .014 + fine * .003 + big * .003 - chips * .004, .86)
+    put("brick", c, body * .014 + fine * .0004 + big * .002 - chips * .001, .8, body=body)
 
     g = rng("plaster")
     fine, big = noise(g, 192, 6, 6), noise(g, 192, 130, 90)
@@ -196,20 +198,20 @@ def make(seed=7):
     put("water", c * (1 - foam[..., None]) + np.array([.62, .72, .68]) * foam[..., None], flow * .004, .10 + foam * .5)
 
     g = rng("shingle")          # pale, because the roof colour comes from the vertex colour; grain runs down
-    body, val = blocks(g, 384, 3, 78, 150, 2, 5, 4)
+    body, val = blocks(g, 384, 3, 130, 240, 2, 14, 4)
     fine, big, wet = noise(g, 384, 3, 40), noise(g, 384, 80, 80), noise(g, 384, 14, 90)
     speck = noise(g, 384, 4, 4)
     y = (np.arange(384, dtype=np.float32)[:, None] % 128) / 128
-    t = .60 + (val - .5) * .75 - (val > .84) * .25 + fine * .40 + speck * .2 + wet * .35 + big * .25 - (1 - smooth(y, 0, .16)) * .35
+    t = .60 + (val - .5) * .45 - (val > .84) * .1 + fine * .07 + speck * .02 + wet * .12 + big * .22 - (1 - smooth(y, 0, .16)) * .35
     c = ramp(t, (.17, .16, .16), (.46, .45, .44), (.76, .75, .73), (1, .98, .95)) * (.2 + .8 * body[..., None])
     lichen = smooth(noise(g, 384, 22, 22) + speck * .4, .45, .7)[..., None] * .4
     c = c * (1 - lichen) + np.array([.62, .62, .42], np.float32) * lichen
-    put("shingle", c, y * .022 * body + val * .008 * body + fine * .005 + speck * .001, .8)
+    put("shingle", c, y * .022 * body + val * .008 * body + fine * .0006, .72, body=body)
 
     g = rng("thatch")
     straw, big = noise(g, 256, 2, 90), noise(g, 256, 60, 60)
     y = (np.arange(256, dtype=np.float32)[:, None] % 128) / 128
-    put("thatch", ramp(.5 + straw * .55 + big * .3 - (1 - smooth(y, 0, .2)) * .3,
+    put("thatch", ramp(.5 + straw * .28 + big * .3 - (1 - smooth(y, 0, .2)) * .3,
                        (.16, .11, .05), (.42, .31, .15), (.66, .52, .28), (.84, .71, .43)),
         straw * .006 + y * .016, .95)
 
@@ -218,9 +220,9 @@ def make(seed=7):
     rusty = smooth(big + fine * .5, .38, .85) * .8
     scratch = smooth(noise(g, 128, 60, 1.5), .35, .6)
     dents = np.where(dents < 0, dents * 1.6, dents * .6)
-    c = ramp(.5 + dents * .45 + fine * .3 + scratch * .35, (.13, .13, .14), (.30, .30, .315), (.58, .57, .56))
+    c = ramp(.5 + dents * .28 + fine * .04 + scratch * .1, (.13, .13, .14), (.30, .30, .315), (.58, .57, .56))
     c = c * (1 - rusty[..., None]) + ramp(.5 + fine * .6, (.13, .065, .035), (.31, .155, .08)) * rusty[..., None]
-    put("iron", c, dents * .006 + fine * .0008, .44 + rusty * .4 + fine * .08 - scratch * .1, .92 - rusty * .75)
+    put("iron", c, dents * .004, .42 + rusty * .35 + fine * .02 - scratch * .04, .92 - rusty * .75)
 
     g = rng("bronze")
     dents, fine, big = noise(g, 64, 24, 24), noise(g, 64, 4, 4), noise(g, 64, 100, 40)
@@ -278,19 +280,22 @@ def make(seed=7):
     g = rng("rock")
     n, fine = noise(g, 64, 40, 30), broken(g, 64, 16, 500, .7)
     glint = smooth(broken(g, 64, 60, 300, .2), 2.2, 3.2)
-    put("rock", ramp(.5 + n * .35 + fine * .16 + glint * .5, (.17, .16, .16), (.42, .40, .38), (.66, .64, .61), (.95, .9, .84)),
-        n * .004 + fine * .0012, .88 - glint * .5, glint * .6)
+    put("rock", ramp(.5 + n * .35 + fine * .05 + glint * .3, (.17, .16, .16), (.42, .40, .38), (.66, .64, .61), (.95, .9, .84)),
+        n * .004 + fine * .0003, .88 - glint * .5, glint * .6)
 
-    return colour, height, rough, metal
+    return colour, height, rough, metal, solid
 
 
 # name -> (length and width of the broad brush in pixels, spread of its direction in degrees)
-BRUSH = {"oak": (90, 13, 5), "oak_dark": (90, 13, 5), "planks": (80, 11, 4), "masonry": (40, 17, 50), "stone": (46, 18, 60),
-         "brick": (28, 11, 25), "plaster": (54, 17, 70), "water": (60, 7, 6), "shingle": (15, 44, 12), "thatch": (8, 60, 8), "iron": (30, 12, 60),
-         "bronze": (26, 10, 40), "rock": (22, 10, 70), "cloth": (34, 9, 10), "endgrain": (14, 6, 70)}
+BRUSH = {"oak": (300, 30, 3), "oak_dark": (300, 30, 3), "planks": (280, 26, 2), "masonry": (74, 34, 40), "stone": (130, 48, 50),
+         "brick": (40, 20, 18), "plaster": (130, 44, 60), "water": (150, 12, 5), "shingle": (30, 74, 10), "thatch": (14, 110, 6),
+         "iron": (90, 34, 40), "bronze": (80, 22, 25), "rock": (60, 24, 50), "cloth": (120, 20, 8), "endgrain": (24, 10, 60)}
+# the middle colour of each material, as the design guide gives it
+COLOURS = {"oak": "6E4B33", "oak_dark": "4A3527", "planks": "755139", "masonry": "7C7A78", "stone": "85817B", "iron": "4E4F55",
+           "bronze": "A8763C", "brick": "7A4636"}
 
 
-def painted(colour, height):
+def painted(colour, height, solid):
     """Paints every strip over with flat brush strokes, broad ones first and smaller ones where the picture is
     still too far off, such as at joints. A stroke has one colour and its own small thickness, so light catches it."""
     colour, height = colour.copy(), height.copy()
@@ -300,31 +305,34 @@ def painted(colour, height):
         g, y0 = np.random.default_rng([11, number]), layout()[name][0]
         length, width, spread = BRUSH[name]
         want, z = np.clip(colour[y0:y0 + h], 0, 1), height[y0:y0 + h].copy()
+        on = solid[y0:y0 + h]
+        joints = on.min() < .5
         source = Image.fromarray((want * 255).astype(np.uint8))
         canvas = source.filter(ImageFilter.GaussianBlur(6))
         relief = Image.fromarray(z)
-        for step, size in enumerate((1., .55, .3)):
-            soft = np.asarray(source.filter(ImageFilter.GaussianBlur(min(length, width) * size * .3)), np.float32)
+        for step, size in enumerate((1., .55)):
+            soft = np.asarray(source.filter(ImageFilter.GaussianBlur(min(length, width) * size * .22)), np.float32)
             off = np.abs(np.asarray(canvas, np.float32) - soft).max(-1)
             n = int(W * h / (length * width * size * size) * (1.7 if step == 0 else 1.3))
             pen, pen_z = ImageDraw.Draw(canvas), ImageDraw.Draw(relief)
             for cx, cy, turn, scale, shade, lift in zip(g.uniform(0, W, n), g.uniform(0, h, n), g.normal(0, spread / 2, n),
-                                                        g.uniform(.7, 1.3, n), g.normal(1, .055, n), g.uniform(-1, 1, n)):
+                                                        g.uniform(.7, 1.3, n), g.normal(1, .028, n), g.uniform(-1, 1, n)):
                 px, py = int(cx), int(cy)
-                if step and off[py, px] < (16 if step == 1 else 24):
+                if step and off[py, px] < 26 or on[py, px] < .97:
                     continue
                 c = tuple(int(min(255, v * shade)) for v in soft[py, px])
                 a = np.radians(turn)
                 u, v = np.array([np.cos(a), np.sin(a)]) * length * size * scale / 2, np.array([-np.sin(a), np.cos(a)]) * width * size * scale / 2
-                level = float(z[py, px]) + lift * .0011
+                level = float(z[py, px]) + lift * .0004
                 for wrap in (0, W, -W) if cx < length or cx > W - length else (0,):
                     m = np.array([cx + wrap, cy])
                     # a brush leaves a slanted, tapering end
                     p = [tuple(m + k) for k in (-u - v * .8, u * .85 - v, u + v * .5, -u * .8 + v)]
                     pen.polygon(p, fill=c)
                     pen_z.polygon(p, fill=level)
-        colour[y0:y0 + h] = np.asarray(canvas, np.float32) / 255 * .88 + want * .12
-        height[y0:y0 + h] = np.asarray(relief) * .75 + z * .25
+        keep = smooth(on, .55, .95)[..., None] * (.6 if joints else .8)
+        colour[y0:y0 + h] = np.asarray(canvas, np.float32) / 255 * keep + want * (1 - keep)
+        height[y0:y0 + h] = np.asarray(relief) * keep[..., 0] + z * (1 - keep[..., 0])
     return colour, height
 
 
@@ -342,17 +350,21 @@ def normal_map(height):
 
 def save(folder):
     os.makedirs(folder, exist_ok=True)
-    colour, height, rough, metal = make()
+    colour, height, rough, metal, solid = make()
     colour = colour ** .88           # brighter: the shading in the corners is baked per model
     grey = colour.mean(-1, keepdims=True)
     colour = np.clip(grey + (colour - grey) * 1.22, 0, 1)       # deep, earthy
-    colour, height = painted(colour, height)
+    for name, wanted in COLOURS.items():
+        y, h = layout()[name]
+        target = np.array([int(wanted[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+        colour[y:y + h] = np.clip(colour[y:y + h] * (target / colour[y:y + h].mean((0, 1)))[None, None], 0, 1)
+    colour, height = painted(colour, height, solid)
     cavity = np.zeros_like(height)
     for y, h in layout().values():      # dark in joints and cracks
         z = height[y:y + h]
         img = Image.fromarray(np.clip((z - z.min()) / (np.ptp(z) + 1e-9) * 255, 0, 255).astype(np.uint8))
         blur = np.asarray(img.filter(ImageFilter.GaussianBlur(8)), np.float32) / 255 * np.ptp(z) + z.min()
-        cavity[y:y + h] = np.clip((blur - z) * 45, 0, .6)
+        cavity[y:y + h] = np.clip((blur - z) * 28, 0, .35)
 
     def out(a, name):
         Image.fromarray(np.clip(a * 255 + .5, 0, 255).astype(np.uint8)).save(os.path.join(folder, name))
