@@ -237,11 +237,13 @@ impl Fight {
             let seen = i64::from(self.players[struck].seen) - i64::from(b.at);
             // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
             let extra = (longer - self.delay(rules, struck)) * rules.net.share_pct / 100;
-            if let Some(verdict) = &mut b.verdict {
+            if let Some(mut verdict) = b.verdict {
                 // that time can only help: a guard that held may be lowered again, and a step aside stays one
                 if seen <= extra && verdict.near {
                     verdict.guarded |= guarded;
                     verdict.parry |= parry;
+                    verdict.near = b.met || self.near(rules, &b);
+                    b.verdict = Some(verdict);
                 }
             } else if seen >= 0 || late {
                 b.verdict =
