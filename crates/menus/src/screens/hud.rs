@@ -120,8 +120,7 @@ impl Hud {
             counts(kit, &p, &mut lines, &mut y, 0.0, inner, cost);
             y += 4.0;
         }
-        let foot =
-            p.layout_no_wrap(w.with("hud.notebook", &[("key", key("notebook"))]), Weight::Regular.font(SMALL), SOFT);
+        let foot = p.layout_no_wrap(w.with("hud.notebook", &[("key", key("help"))]), Weight::Regular.font(SMALL), SOFT);
         lines.push(Line::Words(vec2(0.0, y), foot, SOFT));
         y += 26.0;
 
