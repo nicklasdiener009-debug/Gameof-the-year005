@@ -841,6 +841,10 @@ def far(out, areas, name, folder, surfaces):
     run = moves.Moves(machine, zero, film=False)
     run.rest()
     extras = moves.for_game({t.name: (row, dict(t.items())) for t, row in run.rows.items()}, folder / f"{name}_moves")
+    for thing in zero:                  # what waits for the game: a lid, the hand of a scale
+        does = dict(thing.items())
+        if "motion" in does and thing.name not in extras:
+            extras[thing.name] = does | {"axis": [float(v) for v in {"x": (1, 0, 0), "y": (0, 0, -1), "z": (0, 1, 0)}[does["axis"]]]}
     told(f"level 0: {sum(len(t.data.polygons) for t in zero)} triangles")
     places = {t.name: t.matrix_world.copy() for t in zero}
     used, one = as_job(zero)

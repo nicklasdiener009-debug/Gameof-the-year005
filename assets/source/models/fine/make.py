@@ -116,6 +116,26 @@ def convex(mesh):
     return at
 
 
+def narrow(mesh):
+    """For each corner 1 if its face is a narrow one, as along a round edge, down to .12 on a broad one. Without this the
+    wear of an edge would run on into the middle of a plank."""
+    totals, area = np.empty(len(mesh.polygons), "i4"), np.empty(len(mesh.polygons), "f4")
+    mesh.polygons.foreach_get("loop_total", totals)
+    mesh.polygons.foreach_get("area", area)
+    ends, edge_of = np.empty(len(mesh.edges) * 2, "i4"), np.empty(len(mesh.loops), "i4")
+    mesh.edges.foreach_get("vertices", ends)
+    mesh.loops.foreach_get("edge_index", edge_of)
+    points = np.empty(len(mesh.vertices) * 3, "f4")
+    mesh.vertices.foreach_get("co", points)
+    points, ends = points.reshape(-1, 3), ends.reshape(-1, 2)
+    long = np.linalg.norm(points[ends[:, 0]] - points[ends[:, 1]], axis=1)[edge_of]
+    face = np.repeat(np.arange(len(totals)), totals)
+    longest = np.zeros(len(totals))
+    np.maximum.at(longest, face, long)
+    wide = area / np.maximum(longest, 1e-9)
+    return (1 - .88 * np.clip((wide - .006) / .016, 0, 1))[face].astype("f4")
+
+
 def noise(p, size, seed=0):
     """Smooth noise in space, 0..1."""
     q = p / size + seed * 17.3
@@ -177,6 +197,7 @@ def masks(things, soot, ground=True):
         damp = ground * np.clip(1 - points[:, 2] / .7, 0, 1) * np.clip(noise(points, .4, 5) * 1.5 - .1, 0, 1)
         dirt = np.clip(damp * .8 + np.clip(shut - .45, 0, 1) * noise(points, .12, 7) * 1.2, 0, 1)
         out = np.stack([worn, np.clip(shut, 0, 1), black, dirt], -1)[corner].astype("f4")
+        out[:, 0] *= narrow(mesh)
         wear = mesh.color_attributes.new("masks", "FLOAT_COLOR", "CORNER")
         wear.data.foreach_set("color", out.ravel())
         mesh.color_attributes.active_color = wear
