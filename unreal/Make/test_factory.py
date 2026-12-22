@@ -4,6 +4,7 @@ The movement baked into the meshes is the same as in the models, and the code of
 compiles as HLSL. Unreal puts the code of a Custom node into a function with the inputs as arguments;
 `program` does the same. It needs `glslangValidator`; without it that part is left out.
 """
+import json
 import math
 import random
 import shutil
@@ -111,6 +112,28 @@ class Baked(unittest.TestCase):
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
+
+    def test_eight_far_pieces_are_one(self):
+        rust = (Path(__file__).parents[2] / "crates/drawing/src/scene.rs").read_text("utf-8")
+        self.assertIn(f"pub const LONG: u32 = {bake.LONG};", rust)
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(__file__).parents[2] / "content/data"
+            listed = bake.make([], folder, data)
+            same = json.loads((Path(folder) / "same.json").read_text("utf-8"))["models"]
+            known = (Path(folder) / "marks.txt").read_text("utf-8").split("\n")
+            laid = [name for name in {**listed, **same} if bake.LAID.match(name)]
+            self.assertIn("belt_1", laid)
+            for name in laid:
+                self.assertIn(f"model {name}_x{bake.LONG}", known)
+            long = bake.Glb(Path(folder) / "belt_1_x8_level0.glb")
+            one = bake.Glb(Path(folder) / "belt_1_level3.glb")
+            size = [[a for a in g.json["accessors"] if "min" in a] for g in (one, long)]
+            for a, b in zip(*size):
+                self.assertEqual(b["count"], a["count"] * bake.LONG)
+                # In the axes of the engine: along the belt, up, across.
+                self.assertAlmostEqual(b["min"][0], a["min"][0], places=5)
+                self.assertAlmostEqual(b["max"][0], a["max"][0] + bake.LONG - 1, places=5)
+                self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
 
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
