@@ -137,6 +137,10 @@ impl CartNews {
     pub fn gone(&self) -> &[(EntityId, TeamId)] {
         &self.gone
     }
+    /// Whether it is one of this team's carts, or was until this tick.
+    pub fn is_own(&self, entity: EntityId, team: TeamId) -> bool {
+        self.carts.get(&entity).is_some_and(|k| k.seen.team == team) || self.gone.contains(&(entity, team))
+    }
     /// Carts of all others than this team that have to be looked at in this tick.
     pub fn strangers(&self, team: TeamId) -> impl Iterator<Item = &(EntityId, TeamId, Pos)> {
         self.places.iter().filter(move |p| p.1 != team)
