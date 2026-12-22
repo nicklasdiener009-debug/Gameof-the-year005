@@ -681,8 +681,6 @@ mod tests {
     use ff_protocol::Doing;
     use std::sync::Arc;
 
-    /// Two teams build and take down at random while somebody runs and jumps across the
-    /// land. What they are told is what looking at every single thing would give.
     #[test]
     fn many_things_taken_down_at_once_count_as_many() {
         let content = Arc::new(ff_client_core::content().unwrap());
@@ -707,6 +705,8 @@ mod tests {
         assert_eq!(at, [second, second + thirty, second + 2 * thirty]);
     }
 
+    /// Two teams build and take down at random while somebody runs and jumps across the
+    /// land. What they are told is what looking at every single thing would give.
     #[test]
     fn nothing_in_sight_is_missed() {
         let mut c = ff_client_core::content().unwrap();

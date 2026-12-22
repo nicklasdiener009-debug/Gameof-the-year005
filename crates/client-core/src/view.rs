@@ -505,6 +505,8 @@ impl View {
         let there = parcel.items.iter().find(|i| i.0 == item).map_or(0, |i| i.1);
         Some(if far > HAND_REACH_MM {
             Err(Refusal::TooFar {})
+        } else if amount == 0 {
+            Err(Refusal::Invalid {})
         } else if there < amount {
             Err(Refusal::NotEnoughItems {})
         } else {
