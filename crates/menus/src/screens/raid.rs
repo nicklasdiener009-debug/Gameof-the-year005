@@ -1,5 +1,6 @@
 //! Signing up for the raid hour, and how the last one went.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next, Screen};
@@ -54,7 +55,7 @@ impl Raid {
             let days = num(&r["bonus_days"]);
             if days > 0.0 {
                 ui.add_space(6.0);
-                kit.text(ui, bonus(kit, r), BODY, GOOD, Weight::Medium);
+                kit.text(ui, bonus(kit, r), BODY, HEAD, Weight::Medium);
             }
         });
 
@@ -101,9 +102,10 @@ impl Raid {
             "nobody" => (time("raid.starts", "starts_s"), kit.say("raid.nobody")),
             _ => (kit.say("raid.none"), String::new()),
         };
-        let icon = Rect::from_center_size(on.left_center() + vec2(34.0, 0.0), Vec2::splat(34.0));
-        kit.draw_icon(p, "ui.clock", icon, Color32::WHITE);
-        kit.write(p, on.left_center() + vec2(64.0, 0.0), Align2::LEFT_CENTER, &big, BIG, HEAD, Weight::Bold);
+        // One turn is an hour, as on a clock.
+        let left = num(&r[if phase == "running" { "ends_s" } else { "starts_s" }]) / 3600.0;
+        fine::dial(p, on.left_center() + vec2(38.0, 0.0), 17.0, 3.5, left as f32, GOLD);
+        kit.write(p, on.left_center() + vec2(78.0, 0.0), Align2::LEFT_CENTER, &big, BIG, HEAD, Weight::Bold);
         let signed = matches!(phase, "signed" | "running");
         let at = on.right_center() - vec2(18.0, 0.0);
         let wide = kit.write(p, at, Align2::RIGHT_CENTER, &small, BODY, TEXT, Weight::Medium);
@@ -122,7 +124,7 @@ fn member(ui: &mut Ui, kit: &Kit, m: &Value, phase: &str) {
     let there = yes(&m["online"]);
     kit.draw_icon(p, "ui.player", icon, if there { Color32::WHITE } else { Color32::from_white_alpha(110) });
     let (words, colour) = match () {
-        () if yes(&m["agrees"]) && phase == "open" => ("raid.agrees", GOOD),
+        () if yes(&m["agrees"]) && phase == "open" => ("raid.agrees", HEAD),
         () if !there => ("raid.offline", SOFT),
         () if yes(&m["abroad"]) => ("raid.abroad", CALM),
         () if phase == "open" => ("raid.not_yet", SOFT),
@@ -174,7 +176,7 @@ impl Report {
         }
         if num(&r["bonus_days"]) > 0.0 {
             let words = bonus(kit, r);
-            kit.write(ui.painter(), foot.right_center(), Align2::RIGHT_CENTER, &words, BODY, GOOD, Weight::Medium);
+            kit.write(ui.painter(), foot.right_center(), Align2::RIGHT_CENTER, &words, BODY, HEAD, Weight::Medium);
         }
         let mut left = cut_left(&mut room, 446.0);
         ui.painter().vline(left.right(), room.y_range(), Stroke::new(1.0, SOFT.gamma_multiply(0.3)));

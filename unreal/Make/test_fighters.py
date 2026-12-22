@@ -46,6 +46,52 @@ class Bodies(unittest.TestCase):
         self.assertEqual(self.measured(1), self.measured(1))
 
 
+class Court(unittest.TestCase):
+    """The place around the duel, with even stones instead of the pictures of the pack."""
+
+    def setUp(self):
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("needs numpy")
+        sys.path.insert(0, str(HERE))
+        import court
+        self.np, self.court = numpy, court
+        self.flat = lambda u, v: numpy.ones_like(u)
+
+    def test_feet_stand_on_the_stones(self):
+        corners = self.court.floor(lambda u, v: self.np.sin(u * 40) * 0.5 + 0.5).parts["cobble"][0][0]
+        near = corners[self.np.hypot(corners[:, 0], corners[:, 2]) < 8]
+        self.assertLessEqual(near[:, 1].max(), 1e-6)
+        self.assertGreater(near[:, 1].min(), -0.03)
+
+    def test_everything_is_seen_from_outside(self):
+        for shape in (self.court.floor(self.flat), self.court.side(self.flat)):
+            for material, parts in shape.parts.items():
+                for corners, normals, _, triangles in parts:
+                    a, b, c = (corners[triangles[:, k]] for k in range(3))
+                    faces = self.np.cross(b - a, c - a)
+                    real = self.np.linalg.norm(faces, axis=1) > 1e-7
+                    along = (faces * normals[triangles[:, 0]]).sum(1)[real]
+                    self.assertGreater((along > 0).mean(), 0.99, material)
+
+    def test_round_bars_face_outwards(self):
+        shape = self.court.Shape()
+        shape.tube("iron", [(0, 0, 0), (0, 0.5, 0), (0, 1, 0)], 0.1)
+        corners, normals, _, _ = shape.parts["iron"][0]
+        self.assertTrue(((corners * [1, 0, 1] * normals).sum(1) > 0.09).all())
+        block = self.court.Shape()
+        block.block("iron", (-1, -1, -1), (1, 1, 1), 0.1)
+        for corners, normals, _, _ in block.parts["iron"]:
+            self.assertGreater((corners.mean(0) * normals[0]).sum(), 0.9)
+
+    def test_the_sides_meet(self):
+        np, court = self.np, self.court
+        corners = np.concatenate([p[0] for p in court.side(self.flat).parts["block"]])
+        self.assertGreater(court.WIDE * court.SIDES, 2 * np.pi * court.RADIUS)
+        self.assertLess(corners[:, 2].max(), 1.1, "nothing stands where they fight")
+
+
 class Files(unittest.TestCase):
     def test_quaternions(self):
         try:
