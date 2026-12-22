@@ -247,6 +247,17 @@ def water():
     return g.done()
 
 
+def plain_water(depth):
+    """For slower computers: a dark skin with the same ripples, drawn like any ground. Its bed is only a colour."""
+    g = Graph("M_BrookPlain", TO)
+    g.owner.set_editor_property("tangent_space_normal", False)
+    g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*depth, 1)), "BASE_COLOR")
+    g.end(g.node("Constant", r=.08), "ROUGHNESS")
+    g.end(g.node("Constant", r=.25), "SPECULAR")
+    g.end(g.code(RIPPLES, {"P": g.node("WorldPosition"), "Time": g.node("Time"), "Far": g.node("PixelDepth")}, name="ripples"), "NORMAL")
+    return g.done()
+
+
 def shape(name, fine):
     folder = f"{TO}/Shapes/{name}"
     bring(os.path.join(FROM, f"shapes/{name}.glb"), folder)
@@ -279,7 +290,7 @@ def steps(mesh, lighter, start):
         fail(f"{mesh.get_name()} has a material for each step")
 
 
-def land_looks(shapes, growth, ground, water_):
+def land_looks(shapes, growth, ground, water_, plain):
     """What FFWorld's land takes its shapes and materials from: /Game/Made/Brook/Looks."""
     def filled(kind, **values):
         one = kind()
@@ -294,7 +305,7 @@ def land_looks(shapes, growth, ground, water_):
     things = {sort: filled(unreal.FFLandLook, shapes=[shapes[name] for name in names], size=size, sunk=sunk, follows=follows.index(what))
               for sort, (names, size, sunk, what) in numbers.LAND.items()}
     plants = {plant: filled(unreal.FFGrowthLook, shapes=[shapes[name] for name in names], shadow=plant not in UNSHADED) for plant, names in growth.items()}
-    for key, value in {"ground": ground, "water": water_, "things": things, "growth": plants}.items():
+    for key, value in {"ground": ground, "water": water_, "plain_water": plain, "things": things, "growth": plants}.items():
         looks.set_editor_property(key, value)
 
 
@@ -342,12 +353,14 @@ def make():
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
-    land_looks(shapes, about["growth"], ground, looks["Water"])
+    plain = plain_water(numbers.POOL)
+    land_looks(shapes, about["growth"], ground, looks["Water"], plain)
     save()
 
     levels.new_level(LEVEL) or fail(f"{LEVEL} can't be made")
+    placed = {}
     for name in ("ground", "far", "water"):
-        one = actors.spawn_actor_from_object(shapes[name], unreal.Vector(0, 0, 0))
+        one = placed[name] = actors.spawn_actor_from_object(shapes[name], unreal.Vector(0, 0, 0))
         one.set_actor_label(name)
         one.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
         if name == "water":
@@ -359,6 +372,8 @@ def make():
     things = actors.spawn_actor_from_class(unreal.FFThings, unreal.Vector(0, 0, 0))
     things.set_actor_label("Things")
     things.set_editor_property("places", "brook/things.bin")
+    things.set_editor_property("water", placed["water"])
+    things.set_editor_property("plain_water", plain)
     things.set_editor_property("shapes", {name: shapes[name] for name in about["things"]})
     things.set_editor_property("reach", {name: 100.0 * far for name in about["things"] for start, far in REACH.items() if name.startswith(start)})
     things.set_editor_property("shadowless", [name for name in about["things"] if name.startswith(SHADOWLESS)])

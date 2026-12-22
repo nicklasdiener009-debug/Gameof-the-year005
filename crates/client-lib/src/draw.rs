@@ -3,7 +3,7 @@
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
-use ff_content::{Content, Flow, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
+use ff_content::{Content, Flow, Form, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use ff_drawing::{read, wrapped, Cycle, Machine, OnBelt, Scene, State, Store, Table, Vec3, Work, TICK};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -14,6 +14,8 @@ const STATES_WITHIN: f64 = 220.0;
 const STATES_EVERY: u64 = 10;
 /// Turns of the drive shaft per second.
 pub const SHAFT: f32 = 0.5;
+/// 0xrrggbb, for every liquid until the content has colours.
+const WATER: u32 = 0x3f_6f8f;
 /// Between two goods on a full belt, as in `crates/world`.
 const GOODS_APART: f32 = 0.6;
 /// Millimetres; blocks are looked up by the squares they touch.
@@ -171,6 +173,8 @@ impl Drawing {
                     if is_shaft(content, *kind) {
                         self.drives = None;
                         self.scene.build_shaft(entity.0, model, &points);
+                    } else if content.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe) {
+                        self.scene.build_pipe(entity.0, model, &points);
                     } else {
                         self.scene.build_line(entity.0, model, &points, belt_speed(content, *kind));
                         self.scene.line_state(entity.0, true);
@@ -193,6 +197,7 @@ impl Drawing {
         let (name, made) = match client.content().transport(kind).map(|t| t.kind) {
             Some(TransportKind::Belt) => ("belt_leg", 1.0),
             Some(TransportKind::Shaft) => ("shaft_leg", 1.5),
+            Some(TransportKind::Pipe) => ("pipe_leg", 2.5),
             _ => return,
         };
         let Some(leg) = self.scene.model(name) else { return };
@@ -245,6 +250,15 @@ impl Drawing {
         for m in &near.machines {
             let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
             self.scene.machine_state(m.entity, state(kind, m));
+            if kind == Some(MachineKind::Storage) {
+                let stores = &near.stores[m.first_store as usize..][..m.store_count as usize];
+                let item = |s: &NearStore| {
+                    content.item(ItemId(u16::try_from(s.item).ok()?)).filter(|i| i.form == Form::Liquid)
+                };
+                let liquid = stores.iter().find(|s| s.most > 0 && item(s).is_some());
+                let full = liquid.map_or(0.0, |s| s.amount as f32 / s.most as f32);
+                self.scene.tank_level(m.entity, full, liquid.map_or(0, |_| WATER));
+            }
         }
         // A site that is sent again stands still for the client only.
         if near.waiting > 0 {

@@ -240,7 +240,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         MachineKind::Crafter if m.power_w == 0 => "power_w",
         MachineKind::Generator if m.generates_w == 0 => "generates_w",
         MachineKind::Generator if m.source.is_none() => "source",
-        MachineKind::Storage if m.slots == 0 && !given("tank_l") => "slots or tank_l",
+        MachineKind::Storage if m.slots == 0 && m.tank_l == 0 => "slots or tank_l",
         MachineKind::PowerStorage if !["stores_kj", "max_in_w", "max_out_w"].into_iter().all(given) => {
             "stores_kj, max_in_w and max_out_w"
         }
@@ -358,6 +358,10 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
         _ => vec![],
     }
+}
+
+fn leaf(one: Option<raw::Solid>, size: Pos, at: &str) -> Result<Option<(Pos, Pos)>, String> {
+    Ok(boxes(one.into_iter().collect(), size, &format!("{at}: leaf"))?.pop())
 }
 
 /// All entries of one kind, in the order of their ids.
@@ -625,23 +629,14 @@ impl Content {
                 extract_per_min: e.or("extract_per_min")?,
                 speed_curve,
                 slots: e.or("slots")?,
+                tank_l: e.or("tank_l")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
-            e.skip(&[
-                "name",
-                "description",
-                "min_w",
-                "max_w",
-                "stores_kj",
-                "max_in_w",
-                "max_out_w",
-                "tank_l",
-                "upkeep_range_cm",
-            ]);
+            e.skip(&["name", "description", "min_w", "max_w", "stores_kj", "max_in_w", "max_out_w", "upkeep_range_cm"]);
             e.done()?;
             machines.push(machine);
         }
@@ -708,6 +703,7 @@ impl Content {
                 stage: stage(&mut e)?,
                 size,
                 boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
+                leaf: leaf(e.maybe("leaf_cm")?, size, &e.at)?,
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
@@ -898,6 +894,8 @@ mod tests {
         assert_eq!(get("timber_stairs").boxes.len(), 16);
         assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 250, -1750)));
         assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
+        assert_eq!(get("timber_door").leaf, Some((Pos::new(-600, 0, -50), Pos::new(600, 2500, 50))));
+        assert_eq!(get("timber_wall").leaf, None);
     }
 
     #[test]

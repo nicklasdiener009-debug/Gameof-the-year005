@@ -8,7 +8,6 @@ use common::*;
 use ff_api::*;
 use ff_base::{Pos, Rng, StateHash};
 use ff_content::*;
-use ff_factory::State;
 use ff_progress::Goal;
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(22) {
+    match r.below(24) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -86,6 +85,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
         20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
         20 => PlayerCommand::Dismount {},
+        21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -198,7 +198,18 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         };
     }
 
-    match rng.below(26) {
+    // Rare, so whoever stands beside one mostly sees to it.
+    if rng.below(12) == 0 {
+        let broken = |e: &EntityId| {
+            w.factory().check(c, w.building().get(*e).unwrap().site, &SiteChange::ResetPin { entity: *e }).is_ok()
+        };
+        let all: Vec<EntityId> = near(6000).into_iter().filter(broken).collect();
+        if let Some(entity) = pick(rng, &all) {
+            return Some(PlayerCommand::ResetPin { entity: *entity });
+        }
+    }
+
+    match rng.below(25) {
         0 => {
             let mut axis = || Axis::new(rng.below(256) as u8 as i8);
             let (right, forward) = (axis(), axis());
@@ -245,24 +256,25 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         12..=14 => {
             let lines = (0..c.transports.len() as u16).map(TransportId).filter(|t| {
-                use TransportKind::{Belt, Lift, Shaft};
-                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Shaft)
+                use TransportKind::{Belt, Lift, Pipe, Shaft};
+                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Pipe | Shaft)
             });
-            let (shafts, belts): (Vec<_>, Vec<_>) =
-                lines.partition(|t| c.transport(*t).unwrap().kind == TransportKind::Shaft);
-            let kinds = if rng.below(2) == 0 { shafts } else { belts };
-            let kind = *pick(rng, &kinds)?;
+            let port_kind = |t: &TransportId| match c.transport(*t).unwrap().kind {
+                TransportKind::Shaft => PortKind::Shaft,
+                TransportKind::Pipe => PortKind::Pipe,
+                _ => PortKind::Belt,
+            };
+            let wanted = *pick(rng, &[PortKind::Shaft, PortKind::Belt, PortKind::Pipe])?;
+            let kind = *pick(rng, &lines.filter(|t| port_kind(t) == wanted).collect::<Vec<_>>())?;
             let missing = c.transport(kind)?.build_cost.iter().find(|(i, _)| me.bag.count(*i) < 20);
             if let Some((item, _)) = missing {
                 return conjure(*item);
             }
-            let shaft = c.transport(kind)?.kind == TransportKind::Shaft;
             let blocks = near(25_000);
             let free = |flow: Flow| {
                 let ports = blocks.iter().flat_map(|e| (0..12).map(|p| port(*e, p)));
                 let fits = |p: &PortRef| {
                     let known = w.building().port(c, *p);
-                    let wanted = if shaft { PortKind::Shaft } else { PortKind::Belt };
                     known.is_some_and(|k| k.kind == wanted && k.flow == flow) && !w.factory().port_used(*p)
                 };
                 ports.filter(fits).collect::<Vec<PortRef>>()
@@ -283,11 +295,6 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
         }
         18 if rng.below(2) == 0 => {
-            let broken = |e: &EntityId| w.factory().view(c, *e).is_some_and(|v| v.state == State::PinBroken);
-            let entity = *pick(rng, &near(6000).into_iter().filter(broken).collect::<Vec<_>>())?;
-            Some(PlayerCommand::ResetPin { entity })
-        }
-        18 if rng.below(2) == 0 => {
             let sorts = |e: &EntityId| w.factory().view(c, *e).is_some_and(|v| v.most_items > 0);
             let entity = *pick(rng, &near(6000).into_iter().filter(sorts).collect::<Vec<_>>())?;
             let filter = match rng.below(4) {
@@ -298,7 +305,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             };
             Some(PlayerCommand::SetFilter { entity, port: 1 + rng.below(3) as u8, filter })
         }
-        23 | 24 => {
+        23 => {
             // A better tier, or the key part that one is still waiting for.
             let views = near(6000).into_iter().filter_map(|e| w.factory().view(c, e).map(|v| (e, v)));
             let better: Vec<_> = views.filter(|(_, v)| v.part_missing || v.tier < v.tiers).collect();
@@ -316,6 +323,10 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         18 if rng.below(3) == 0 => {
             Some(PlayerCommand::SetSpeed { entity: *pick(rng, &near(6000))?, speed: 1 + rng.below(100) as u8 })
+        }
+        18 if rng.below(2) == 0 => {
+            let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
+            Some(PlayerCommand::SetDoor { entity: *pick(rng, &doors.collect::<Vec<_>>())?, shut: rng.below(2) == 0 })
         }
         18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
         19 => {
@@ -516,7 +527,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 25 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 26 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

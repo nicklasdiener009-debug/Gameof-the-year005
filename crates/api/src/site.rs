@@ -68,15 +68,16 @@ wire_enum! {
         7 SetSwitch { entity: EntityId, on: bool },
         8 Take { entity: EntityId, item: ItemId, amount: u32 },
         9 Put { entity: EntityId, item: ItemId, amount: u32 },
+        10 AddPipe { entity: EntityId, kind: TransportId, from: PortRef, to: PortRef },
         /// In percent, of a crafter or extractor.
-        10 SetSpeed { entity: EntityId, speed: u8 },
+        11 SetSpeed { entity: EntityId, speed: u8 },
         /// Puts the broken safety pin of a shaft network back, at a generator or gearbox.
-        11 ResetPin { entity: EntityId },
+        12 ResetPin { entity: EntityId },
         /// Somebody of the team is in the game now, or nobody any more. Every site gets it.
         /// Refused when it is so already.
-        12 Online { team: TeamId, online: bool },
+        13 Online { team: TeamId, online: bool },
         /// Of the exit `port` of a sorter. What already waits at that exit still goes out there.
-        13 SetFilter { entity: EntityId, port: u8, filter: Filter },
+        14 SetFilter { entity: EntityId, port: u8, filter: Filter },
         /// The machine becomes one tier better. If that tier asks for a key part, it goes on
         /// like before until the part is in.
         15 Upgrade { entity: EntityId },

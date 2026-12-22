@@ -4,7 +4,9 @@
 use crate::belt::LAST_TICK;
 use crate::node::{fastest, Grade, Job, Kind, Node, Part, What, Works, MOST_SPEED, NONE, PARTS};
 use crate::power::Pin;
-use crate::site::{crafter, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site};
+use crate::site::{
+    crafter, flows_or_lies, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site,
+};
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, TeamId};
 use ff_base::{Bad, Reader, Wire};
@@ -24,10 +26,17 @@ fn taken<'a>(parts: impl Iterator<Item = &'a Part>) -> BTreeMap<ItemId, u32> {
     parts.filter(|p| p.taken > 0).map(|p| (p.item, p.taken)).collect()
 }
 
-/// Amounts by item. None is 0, and all can lie on a belt or in a chest.
+/// Amounts by item. None is 0.
 fn read_amounts(content: &Content, r: &mut Reader) -> Result<BTreeMap<ItemId, u32>, Bad> {
     let amounts = read::<BTreeMap<ItemId, u32>>(r)?;
-    check(amounts.iter().all(|(i, n)| *n > 0 && is_solid(content, *i)))?;
+    check(amounts.iter().all(|(i, n)| *n > 0 && flows_or_lies(content, *i)))?;
+    Ok(amounts)
+}
+
+/// The same for what a player can carry.
+fn read_solids(content: &Content, r: &mut Reader) -> Result<BTreeMap<ItemId, u32>, Bad> {
+    let amounts = read_amounts(content, r)?;
+    check(amounts.keys().all(|i| is_solid(content, *i)))?;
     Ok(amounts)
 }
 
@@ -102,6 +111,13 @@ impl Site {
         let pins = nodes.filter(|n| n.pin != Pin::default()).map(|n| (n.entity, n.pin));
         pins.collect::<BTreeMap<_, _>>().put(out);
         self.flows().map(|(i, f)| (i, FlowBytes(f.clone()))).collect::<BTreeMap<_, _>>().put(out);
+        // Sites from before there were pipes end here.
+        count(|b| matches!(b, Built::Pipe { .. })).put(out);
+        for (entity, b) in &self.built {
+            if let Built::Pipe { kind, from, to } = b {
+                (*entity, *kind, *from, *to).put(out);
+            }
+        }
     }
 
     fn write_node(&self, node: &Node, out: &mut Vec<u8>) {
@@ -139,6 +155,7 @@ impl Site {
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
             }
             What::Store(s) => s.items.iter().copied().collect::<BTreeMap<_, _>>().put(out),
+            What::Tank(t) => (t.have > 0).then_some((t.item, t.have)).into_iter().collect::<BTreeMap<_, _>>().put(out),
             What::Junction(j) => {
                 (j.turn_in, j.order().to_vec()).put(out);
                 (j.held[..usize::from(j.exits)].to_vec(), j.filters.clone()).put(out);
@@ -160,10 +177,11 @@ impl Site {
         site.online = Wire::get(r)?;
 
         let mut last = None;
+        let mut spilt = BTreeMap::new();
         for _ in 0..r.length()? {
             let entity = EntityId::get(r)?;
             rising(&mut last, entity)?;
-            site.read_node(content, entity, r)?;
+            site.read_node(content, entity, r, &mut spilt)?;
         }
         let mut last = None;
         for _ in 0..r.length()? {
@@ -171,7 +189,7 @@ impl Site {
             rising(&mut last, entity)?;
             let (from, to, travel, gap) = <(PortRef, PortRef, u32, u32)>::get(r)?;
             let plan = site.belt(content, entity, kind, [from, to], travel, gap).map_err(|_| Bad::Value)?;
-            site.apply(plan);
+            site.apply(content, plan);
             let Some(Built::Belt { at, .. }) = site.built.get(&entity) else { return Err(Bad::Value) };
             let belt = &mut site.floor.belts[*at];
             let mut limit = Some(travel);
@@ -188,7 +206,7 @@ impl Site {
             let (entity, kind, a, b) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
             rising(&mut last, entity)?;
             let plan = site.plan(content, &SiteChange::AddShaft { entity, kind, a, b }).map_err(|_| Bad::Value)?;
-            site.apply(plan);
+            site.apply(content, plan);
         }
 
         // Which networks there are follows from the shafts.
@@ -220,12 +238,35 @@ impl Site {
             check(content.item(item).is_some() && f != Flows::default())?;
             *site.floor.flow(item) = f;
         }
+        spilt.into_iter().for_each(|(item, n)| site.spill(item, n));
+        if r.left() == 0 {
+            return Ok(site);
+        }
+        let mut last = None;
+        for _ in 0..r.length()? {
+            let (entity, kind, from, to) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
+            rising(&mut last, entity)?;
+            let plan = site.plan(content, &SiteChange::AddPipe { entity, kind, from, to }).map_err(|_| Bad::Value)?;
+            site.apply(content, plan);
+        }
         Ok(site)
     }
 
     /// The content may have changed since the bytes were written. A machine that can't go on
-    /// with what it did loses its recipe, and everything inside is parked.
-    fn read_node(&mut self, content: &Content, entity: EntityId, r: &mut Reader) -> Result<(), Bad> {
+    /// with what it did loses its recipe, and everything inside is parked. Nobody could take
+    /// out liquids, so they go to `spilt`.
+    fn read_node(
+        &mut self,
+        content: &Content,
+        entity: EntityId,
+        r: &mut Reader,
+        spilt: &mut BTreeMap<ItemId, u32>,
+    ) -> Result<(), Bad> {
+        let mut park = |parked: &mut BTreeMap<ItemId, u32>, mut amounts: BTreeMap<ItemId, u32>| {
+            let liquids = amounts.extract_if(.., |i, _| !is_solid(content, *i)).collect();
+            park(spilt, liquids)?;
+            park(parked, amounts)
+        };
         let now = self.floor.clock.now;
         let mut node = if bool::get(r)? {
             let id = TransportId::get(r)?;
@@ -269,7 +310,7 @@ impl Site {
                 (node.on, speed) = <(bool, u8)>::get(r)?;
                 check((1..=MOST_SPEED).contains(&u32::from(speed)))?;
                 let (inputs, outputs) = (read_amounts(content, r)?, read_amounts(content, r)?);
-                node.parked = read_amounts(content, r)?;
+                node.parked = read_solids(content, r)?;
                 let job = match r.byte()? {
                     0 => Job::Idle,
                     1 => Job::Working,
@@ -309,7 +350,7 @@ impl Site {
             What::Engine(e) => {
                 node.on = bool::get(r)?;
                 let mut fuels = read_amounts(content, r)?;
-                node.parked = read_amounts(content, r)?;
+                node.parked = read_solids(content, r)?;
                 e.fuels.iter_mut().for_each(|(p, _)| p.have = fuels.remove(&p.item).unwrap_or(0));
                 park(&mut node.parked, fuels)?;
                 if let Some(item) = Option::<ItemId>::get(r)? {
@@ -323,7 +364,23 @@ impl Site {
                     }
                 }
             }
-            What::Store(s) => read_amounts(content, r)?.into_iter().for_each(|(item, n)| s.add(item, n)),
+            What::Tank(t) => {
+                let mut inside = read_amounts(content, r)?.into_iter();
+                if let Some((item, n)) = inside.next() {
+                    check(!is_solid(content, item) && inside.next().is_none())?;
+                    (t.item, t.have) = (item, n.min(t.litres));
+                    // The tank may have become smaller since.
+                    if n > t.have {
+                        park(&mut BTreeMap::new(), BTreeMap::from([(item, n - t.have)]))?;
+                    }
+                }
+            }
+            What::Store(s) => {
+                let mut inside = read_amounts(content, r)?;
+                // It was a tank before an update.
+                park(&mut BTreeMap::new(), inside.extract_if(.., |i, _| !is_solid(content, *i)).collect())?;
+                inside.into_iter().for_each(|(item, n)| s.add(item, n));
+            }
             What::Junction(j) => {
                 let (exits, sorts) = (usize::from(j.exits), !j.filters.is_empty());
                 let (turn_in, order) = <(u8, Vec<u8>)>::get(r)?;
@@ -346,7 +403,7 @@ impl Site {
             }
         }
         node.fit(content);
-        self.apply(Plan::Node(entity, Box::new(node)));
+        self.apply(content, Plan::Node(entity, Box::new(node)));
         Ok(())
     }
 }

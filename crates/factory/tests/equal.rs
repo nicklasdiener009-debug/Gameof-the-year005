@@ -2,11 +2,13 @@
 
 mod common;
 
-use common::{assert_busy, assert_conserved, bytes, content, fast, nonsense, rebalanced, slow::Slow, Maker};
+use common::{
+    assert_busy, assert_conserved, bytes, content, fast, nonsense, rebalanced, slow::Slow, with_wide_tanks, Maker,
+};
 use ff_api::*;
 use ff_base::{Reader, Rng};
 use ff_content::*;
-use ff_factory::Factory;
+use ff_factory::{Factory, State};
 use std::collections::BTreeSet;
 
 #[derive(Default)]
@@ -24,6 +26,9 @@ struct Seen {
     refused: u64,
     parked: u64,
     old_runs: u64,
+    /// Liquids that came through a pipe, and how often a tank held some.
+    piped: BTreeSet<ff_content::ItemId>,
+    tanks: u64,
 }
 
 /// The same change to both, which have to agree on whether it is allowed.
@@ -50,6 +55,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         let items = f.belt_items(e);
         assert_eq!(items, s.belt_items(e), "{e:?} {when}");
         seen.full_belts += u64::from(items.len() > 5);
+        seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).map(|p| p.item));
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.speeds.insert(v.speed);
@@ -57,6 +63,8 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
                 seen.grades.insert((v.tier, v.part_missing));
             }
             seen.states.insert(format!("{:?}", v.state));
+            let liquid = |i: &Stack| m.c.item(i.item).unwrap().form == Form::Liquid;
+            seen.tanks += u64::from(v.state == State::Rests && v.inside.iter().any(liquid));
             seen.blocked += u64::from(v.progress == Some(1000));
         }
     }
@@ -66,7 +74,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
 
 #[test]
 fn equals_the_slow_reference() {
-    let c = fast(content());
+    let c = fast(with_wide_tanks());
     let mut seen = Seen::default();
     let mut rng = Rng::new(3, "updates");
     let mut updates = [rebalanced(&c, &mut rng), rebalanced(&c, &mut rng)];
@@ -77,7 +85,7 @@ fn equals_the_slow_reference() {
     for seed in (0..17).filter(|seed| *seed != 1).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
-        m.build(&mut f, 15 + seed as usize % 16 * 3, &mut |change, _| {
+        m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
             s.change(change);
         });
         for tick in 1..=4000 {
@@ -128,7 +136,7 @@ fn equals_the_slow_reference() {
     // The comparison is worth nothing if little happened.
     println!(
         "{} items made, percents {:?}, {} burnt, {} blocked, {} changes, {} belts with over 5 items, \
-         {} refused, {} parked, {} runs with old amounts",
+         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks",
         seen.made.len(),
         seen.pct,
         seen.burnt,
@@ -137,8 +145,11 @@ fn equals_the_slow_reference() {
         seen.full_belts,
         seen.refused,
         seen.parked,
-        seen.old_runs
+        seen.old_runs,
+        seen.piped.len(),
+        seen.tanks
     );
+    assert!(seen.piped.len() >= 4 && seen.tanks > 1000);
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
     assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
