@@ -303,10 +303,10 @@ void AFFFighters::Sparks(float Time)
 void AFFFighters::Look(float Time)
 {
 	const FVector A = FFFighterSpace::To(In->Fighters[0].Is->At.P), B = FFFighterSpace::To(In->Fighters[1].Is->At.P);
-	const FVector Aim = (A + B) * 0.5 + FVector(0.0, 0.0, 105.0);
+	const FVector Aim = (A + B) * 0.5 + FVector(0.0, 0.0, 124.0);
 	const FVector Line = B - A;
 	const double Side = FMath::Atan2(Line.X, -Line.Y);
-	const double Far = 330.0 + Line.Size2D() * 0.55;
+	const double Far = 390.0 + Line.Size2D() * 0.55;
 	if (Time <= 0.f)
 	{
 		Middle = Aim;
