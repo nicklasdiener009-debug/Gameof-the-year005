@@ -51,14 +51,13 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	// false: up to the next space, commas and all.
 	const bool bHeld = FParse::Value(Options, TEXT("FFWeather="), HeldWeather, false);
-	bWantsWeather = bHeld || !FApp::IsUnattended();
+	bWantsWeather = (bHeld && Server.IsEmpty()) || !FApp::IsUnattended();
 	if (bHeld && !Server.IsEmpty())
 	{
 		UE_LOG(LogFFLink, Warning, TEXT("With a server the weather is the server's; -FFWeather is left out."));
 		HeldWeather.Reset();
 	}
-	LookUp();
-	if (bWantsWeather && !bWeather)
+	if (!LookUp())
 	{
 		UE_LOG(LogFFLink, Error, TEXT("-FFWeather=%s can't be read, see ff_weather in ff_game.h."), *HeldWeather);
 	}
@@ -107,13 +106,18 @@ void UFFLinkSubsystem::Advance(double Seconds)
 	OnFrame.Broadcast(*Now);
 }
 
-void UFFLinkSubsystem::LookUp()
+bool UFFLinkSubsystem::LookUp()
 {
-	if (bWantsWeather)
+	if (!bWantsWeather)
 	{
-		Sky.size = sizeof(Sky);
-		bWeather = Lib.weather(Running, HeldWeather.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*HeldWeather), &Sky) == FF_OK;
+		return true;
 	}
+	Sky.size = sizeof(Sky);
+	const bool bRead = Lib.weather(Running, HeldWeather.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*HeldWeather), &Sky) == FF_OK;
+	// The hour is only known once the server has let the player in.
+	const FfFrame* Now = Lib.frame(Running);
+	bWeather = bRead && Now && Now->state != FF_CONNECTING;
+	return bRead;
 }
 
 const FfFrame* UFFLinkSubsystem::Frame() const

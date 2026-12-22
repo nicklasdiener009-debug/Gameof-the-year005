@@ -86,6 +86,19 @@ fn it_rains_now_and_then() {
     assert!(kinds.iter().all(|&n| n > 0), "{kinds:?}");
 }
 
+/// Two mornings in three, in every world.
+#[test]
+fn mist_comes_on_some_mornings() {
+    for seed in 0..4 {
+        // The worlds begin at eight, so this is six o'clock.
+        let six = (0..DAY_TICKS).step_by(20).find(|&t| at(seed, t).minute == 6 * 60).expect("it gets six");
+        let misty = (0..300).filter(|d| at(seed, six + d * DAY_TICKS).fog >= 500).count();
+        assert!((170..=235).contains(&misty), "{misty} of 300 mornings in world {seed}");
+        let clear = (1..300).filter(|d| at(seed, six + d * DAY_TICKS).fog < 100).count();
+        assert!(clear > 40, "{clear} of 300 mornings in world {seed}");
+    }
+}
+
 #[test]
 fn the_ground_gets_wet_and_dries() {
     let wet = every(30, 10 * SECOND).find(|(_, w)| w.rain > 500).expect("it rains").0;
@@ -109,7 +122,7 @@ fn the_weather_stays_the_same() {
             all.extend(n.to_le_bytes());
         }
     }
-    assert_eq!(ff_base::StateHash::of(&all).to_string(), "7bf761a69e43f54fb0aa7e873a270a20");
+    assert_eq!(ff_base::StateHash::of(&all).to_string(), "da14861473dc5d313614c232afb83950");
 }
 
 #[test]
