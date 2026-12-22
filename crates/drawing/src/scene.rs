@@ -8,9 +8,11 @@
 //! Squares beyond [`FAR`] look the same and cost less: nothing moves that far away, so belts that stop
 //! are not told, fires are left out, and eight straight pieces of a belt are one copy of a longer model.
 
+pub use crate::belt::BELT_CYCLE;
 use crate::belt::{moved, OnBelt, Path, Piece, Source, NOSE, ROUND};
 use crate::clock::{wrapped, Cycle};
 use crate::inside::{Inside, Way, Work};
+use crate::lift::{Lift, Parts};
 use crate::marks::{EffectKind, Model};
 use crate::moving::{Moved, Mover, Moving};
 use crate::vec3::{Facing, Vec3};
@@ -36,8 +38,6 @@ pub const TICK: f64 = 0.05;
 /// Turns of the drive shaft in one cycle, so parts may turn at any multiple of a 24th.
 /// `ff-sound`, motion.hlsl and bake.py have the same number.
 pub const TURNS: f64 = 24.0;
-/// A belt's picture repeats after this many metres.
-pub const BELT_CYCLE: f32 = 4.0;
 /// Metres per second of goods that move up in a machine.
 const INSIDE_SPEED: f32 = 1.6;
 /// A belt that starts this close to an opening gets its goods from there.
@@ -234,6 +234,8 @@ pub struct Scene {
     now: f64,
     ticked: f64,
     sliding: Vec<Sliding>,
+    /// The towers of lifts, which are lines too.
+    lifts: BTreeMap<u32, Lift>,
     /// All pipes, with the colour of the liquid in them as 0xrrggbb, 0 for an empty one.
     pipes: BTreeMap<u32, u32>,
     /// How full the tanks near the player are, 0 to 1, and the colour of what is in them.
@@ -469,8 +471,7 @@ impl Scene {
 
     /// All batches of a belt or shaft without its legs.
     fn laid(&self, id: u32) -> Vec<(Key, Part)> {
-        let Some(l) = self.lines.get(&id) else { return vec![] };
-        let mut out = parts(id, l.path.pieces().map(|p| key(Kind::Belt, l.model, p.at)));
+        let mut out = self.pieces(id);
         out.extend(self.closing(id));
         out
     }
@@ -481,7 +482,7 @@ impl Scene {
         let (start, end, speed) = (l.path.start(), l.path.end(), l.speed);
         let at = |at: Vec3| self.touching(id, at).into_iter().find(|o| self.junctions.contains(o));
         let (from, to) = (at(start), at(end));
-        let crossing = from.and_then(|junction| {
+        let crossing = from.filter(|_| !self.lifts.contains_key(&id)).and_then(|junction| {
             let m = self.machines.get(&junction)?;
             let ways = &self.models.get(m.is.model as usize)?.ways;
             let near = |w: &Way| (m.is.at + w.end().0.turned(m.is.turn) - start).length() < TOUCHES;
@@ -578,15 +579,38 @@ impl Scene {
         ways.map(|w| w.end()).map(|(at, hot)| (is.at + at.turned(is.turn), hot)).collect()
     }
 
+    /// A lift, as a tower with trays. The numbers of its models are looked up by the name of `model`: `lift_2` stands
+    /// between `lift_2_foot` and `lift_2_head`, or those of `lift_1`, and has `belt_2` at its foot. Without them it is
+    /// laid like a belt.
+    pub fn build_lift(&mut self, id: u32, model: u32, points: &[Vec3], speed: f32) {
+        self.build_line(id, model, points, speed);
+        let name = |n: u32| self.models.get(n as usize).map(|m| m.name.as_str());
+        let Some(lift) = name(model).filter(|_| self.lines.contains_key(&id)) else { return };
+        let one = |end: &str| {
+            let found = self.model(&format!("{lift}{end}")).or_else(|| self.model(&format!("lift_1{end}")))?;
+            Some((found, &self.models[found as usize]))
+        };
+        let belt = self.model(&lift.replacen("lift", "belt", 1)).or_else(|| self.model("belt_1"));
+        let (Some(foot), Some(head), Some(belt)) = (one("_foot"), one("_head"), belt) else { return };
+        let Some(lift) = Lift::new(points, Parts { tower: model, foot, head, belt }) else { return };
+        for (key, part) in self.pieces(id) {
+            self.leave(key, part);
+        }
+        self.lifts.insert(id, lift);
+        for (key, part) in self.pieces(id) {
+            self.join(key, part);
+        }
+        if let Some(l) = self.lines.get_mut(&id) {
+            l.crossing = None;
+        }
+    }
+
     /// A belt or lift, laid from copies of `model`. Without any length nothing is built.
     pub fn build_line(&mut self, id: u32, model: u32, points: &[Vec3], speed: f32) {
         self.remove(id);
         let round = self.corners_of.get(model as usize).is_some_and(Option::is_some);
         let ends = self.ends_of.get(model as usize).is_some_and(Option::is_some);
         let Some(path) = Path::new(points).map(|p| p.rounded(round).nosed(ends)) else { return };
-        for (key, part) in parts(id, path.pieces().map(|p| key(Kind::Belt, model, p.at))) {
-            self.join(key, part);
-        }
         let new = Line {
             path,
             model,
@@ -602,7 +626,19 @@ impl Scene {
             crossing: None,
         };
         self.lines.insert(id, new);
+        for (key, part) in self.pieces(id) {
+            self.join(key, part);
+        }
         self.meet(id, true);
+    }
+
+    /// The batches of a line without its legs and what closes it.
+    fn pieces(&self, id: u32) -> Vec<(Key, Part)> {
+        if let Some(lift) = self.lifts.get(&id) {
+            return parts(id, lift.copies.iter().map(|c| key(Kind::Belt, c.model, c.at)));
+        }
+        let Some(l) = self.lines.get(&id) else { return vec![] };
+        parts(id, l.path.pieces().map(|p| key(Kind::Belt, l.model, p.at)))
     }
 
     /// A drive shaft. It stands still until [`Self::shaft_turns`].
@@ -626,19 +662,27 @@ impl Scene {
     pub fn stand_line(&mut self, id: u32, model: u32, made: f32, ground: impl Fn(Vec3) -> Option<f32>) {
         self.take_legs(id);
         let Some(l) = self.lines.get_mut(&id) else { return };
-        let mut far = FIRST_LEG.min(l.path.length() / 2.0);
+        // A lift stands by itself, and only the belt at its foot needs legs.
+        let path = match self.lifts.get(&id) {
+            Some(lift) => match &lift.run {
+                Some(run) => run,
+                None => return,
+            },
+            None => &l.path,
+        };
+        let mut far = FIRST_LEG.min(path.length() / 2.0);
         let mut last = f32::MIN;
-        while far < l.path.length() {
+        while far < path.length() {
             // A corner hangs between the legs of the belts beside it.
             let corner =
-                |far: f32| l.path.corners().map(|(_, c)| c.far + ROUND).find(|p| (far - p).abs() < ROUND + NOSE - 1e-3);
+                |far: f32| path.corners().map(|(_, c)| c.far + ROUND).find(|p| (far - p).abs() < ROUND + NOSE - 1e-3);
             let round = corner(far);
             let beside = round.map_or(far, |p| {
                 let before = p - ROUND - NOSE;
                 if before > last + ROUND {
                     before
                 } else {
-                    (p + ROUND + NOSE).min(l.path.length())
+                    (p + ROUND + NOSE).min(path.length())
                 }
             });
             far += LEGS;
@@ -646,9 +690,9 @@ impl Scene {
                 continue;
             }
             last = beside;
-            let (at, way) = l.path.at(beside);
+            let (at, way) = path.at(beside);
             let facing = Facing::along(way);
-            // What is nearly upright is a lift, which stands by itself.
+            // What is nearly upright stands by itself.
             if facing.rise.abs() > std::f32::consts::FRAC_PI_4 {
                 continue;
             }
@@ -693,11 +737,11 @@ impl Scene {
             self.settling.remove(&id);
             self.building += 1;
         }
-        if let Some(l) = self.lines.remove(&id) {
-            for (key, part) in parts(id, l.path.pieces().map(|p| key(Kind::Belt, l.model, p.at))) {
-                self.leave(key, part);
-            }
+        for (key, part) in self.pieces(id) {
+            self.leave(key, part);
         }
+        self.lines.remove(&id);
+        self.lifts.remove(&id);
     }
 
     fn leave(&mut self, key: Key, part: Part) {
@@ -804,7 +848,8 @@ impl Scene {
     pub fn line_state(&mut self, id: u32, moving: bool) {
         let Some(l) = self.lines.get_mut(&id).filter(|l| l.moving != moving && !l.shaft) else { return };
         l.moving = moving;
-        let rate = if moving { (l.speed / BELT_CYCLE) as f64 } else { 0.0 };
+        let pace = self.lifts.get(&id).map_or(1.0, |lift| lift.pace);
+        let rate = if moving { f64::from(l.speed * pace / BELT_CYCLE) } else { 0.0 };
         self.set_rate(id, rate);
     }
 
@@ -812,8 +857,7 @@ impl Scene {
         let now = self.now;
         let Some(l) = self.lines.get_mut(&id) else { return };
         l.cycle = l.cycle.with_rate(now, rate);
-        for p in l.path.pieces() {
-            let key = key(Kind::Belt, l.model, p.at);
+        for (key, _) in self.pieces(id) {
             // Nobody sees it move there; it is told when the square comes near.
             if self.squares.get(&(key.east, key.north)) != Some(&true) {
                 self.changed.entry(key).or_default();
@@ -844,6 +888,18 @@ impl Scene {
         let known = l.goods.len();
         l.goods.clear();
         l.goods.extend_from_slice(goods);
+        if let Some(lift) = self.lifts.get_mut(&id) {
+            let chain = l.cycle.at(self.now) as f32 * BELT_CYCLE;
+            let ran = l.cycle.rate * BELT_CYCLE * TICK as f32;
+            if known == 0 {
+                lift.forget();
+            }
+            for (g, one) in goods.iter().zip(lift.tick(goods, &moved, left, chain, ran)) {
+                let hot = l.source.heat(g.at);
+                self.sliding.push(Sliding { good: g.good, at: one.at, moved: one.moved, facing: one.facing, hot });
+            }
+            return;
+        }
         if let Some(c) = &mut l.crossing {
             c.from.truncate(known);
             c.from = (left..left + goods.len()).map(|n| c.from.get(n).copied().unwrap_or(NEW)).collect();
@@ -1055,6 +1111,14 @@ impl Scene {
     /// Straight pieces of one length become longer ones where they can.
     fn belt_rows(&self, part: &Part, far: bool, rows: &mut Vec<Row>, longer: &mut Vec<Row>) {
         let Some(l) = self.lines.get(&part.id) else { return };
+        if let Some(lift) = self.lifts.get(&part.id) {
+            let copies = lift.copies.iter().skip(part.first as usize).take(part.count as usize);
+            rows.extend(copies.map(|c| {
+                let data = lift.data(c, l.cycle.phase, l.cycle.rate);
+                Row { at: c.at, facing: c.facing, length: c.length, data }
+            }));
+            return;
+        }
         let row = |p: &Piece| {
             let data = if self.pipes.contains_key(&part.id) { self.liquid(part.id, l, p.far) } else { l.data(p) };
             Row { at: p.at, facing: p.facing, length: p.length, data }
