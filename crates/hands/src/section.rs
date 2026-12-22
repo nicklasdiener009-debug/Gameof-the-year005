@@ -1,0 +1,161 @@
+//! A piece of a factory as a plan: what stands where, what runs between, and what the
+//! machines make. Copying, pasting, rows and undoing all speak in sections.
+
+use crate::scene::body_of;
+use crate::{Scene, What};
+use ff_api::{Box3, BuildKind, EntityId, PortRef};
+use ff_base::Pos;
+use ff_content::{Content, RecipeId, TransportId};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// So much one section may hold, lines included.
+pub const MOST_PIECES: usize = 400;
+/// The anchor lies on this grid, so that what stood on the grid does so again.
+const LATTICE: i32 = 500;
+
+/// Something that stands.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Part {
+    pub kind: BuildKind,
+    pub pos: Pos,
+    pub turn: u8,
+    pub recipe: Option<RecipeId>,
+    /// What it was before it was taken away, when it is to come back.
+    pub was: Option<EntityId>,
+}
+
+/// Where a line ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum End {
+    /// At a part of the section, by its number, and which of its ports.
+    Part(usize, u8),
+    /// At something that stands already.
+    Thing(PortRef),
+}
+
+/// A belt, lift, pipe or shaft.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Run {
+    pub kind: TransportId,
+    pub from: End,
+    pub to: End,
+    /// All of them, the ports included.
+    pub points: Vec<Pos>,
+    pub was: Option<EntityId>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Section {
+    pub parts: Vec<Part>,
+    pub runs: Vec<Run>,
+}
+
+impl Section {
+    /// These things as they stand, with the lines among them. `None` when there is nothing.
+    pub fn of(
+        scene: &Scene,
+        entities: &BTreeSet<EntityId>,
+        recipe: &dyn Fn(EntityId) -> Option<RecipeId>,
+    ) -> Option<Self> {
+        let mut new = Self::default();
+        let mut number = BTreeMap::new();
+        let things = || entities.iter().filter_map(|e| Some((*e, &scene.get(*e)?.what)));
+        for (entity, what) in things() {
+            if let What::Block { kind, pos, turn } = what {
+                number.insert(entity, new.parts.len());
+                let (kind, was) = (kind.clone(), Some(entity));
+                new.parts.push(Part { kind, pos: *pos, turn: *turn, recipe: recipe(entity), was });
+            }
+        }
+        for (entity, what) in things() {
+            if let What::Line { kind, from, to, points } = what {
+                let end = |p: &PortRef| number.get(&p.entity).map_or(End::Thing(*p), |n| End::Part(*n, p.port));
+                let (from, to, was) = (end(from), end(to), Some(entity));
+                new.runs.push(Run { kind: *kind, from, to, points: points.clone(), was });
+            }
+        }
+        (!new.is_empty()).then_some(new)
+    }
+
+    /// A plan to build elsewhere: around its own middle, on the ground, and without lines
+    /// that would end in the air. `None` when nothing is left.
+    pub fn loose(mut self, content: &Content) -> Option<Self> {
+        self.runs.retain(|r| [r.from, r.to].iter().all(|e| matches!(e, End::Part(..))));
+        self.parts.iter_mut().for_each(|p| p.was = None);
+        self.runs.iter_mut().for_each(|r| r.was = None);
+        let around = self.bounds(content)?;
+        let middle = |a: i32, b: i32| (a + (b - a) / 2).div_euclid(LATTICE) * LATTICE;
+        let (x, z) = (middle(around.low.x, around.high.x), middle(around.low.z, around.high.z));
+        Some(self.at(Pos::new(-x, -around.low.y, -z), 0))
+    }
+
+    /// The same, turned around the middle of its own places and then moved.
+    pub fn at(&self, by: Pos, turn: u8) -> Self {
+        let place = |p: Pos| p.quarter_turns(turn).plus(by);
+        let mut new = self.clone();
+        for part in &mut new.parts {
+            (part.pos, part.turn) = (place(part.pos), (part.turn + turn) % 4);
+        }
+        for p in new.runs.iter_mut().flat_map(|r| &mut r.points) {
+            *p = place(*p);
+        }
+        new
+    }
+
+    pub fn len(&self) -> usize {
+        self.parts.len() + self.runs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The space of one part. `None` for what this content doesn't know.
+    pub fn space(&self, content: &Content, part: usize) -> Option<Box3> {
+        let p = self.parts.get(part)?;
+        body_of(content, &p.kind).map(|(size, _)| Box3::standing(p.pos, size, p.turn))
+    }
+
+    /// Around everything that stands. Lines may reach out of it.
+    pub fn bounds(&self, content: &Content) -> Option<Box3> {
+        let spaces = (0..self.parts.len()).filter_map(|i| self.space(content, i));
+        spaces.reduce(|a, b| Box3 {
+            low: Pos::new(a.low.x.min(b.low.x), a.low.y.min(b.low.y), a.low.z.min(b.low.z)),
+            high: Pos::new(a.high.x.max(b.high.x), a.high.y.max(b.high.y), a.high.z.max(b.high.z)),
+        })
+    }
+
+    /// Without what `stands` still. Lines end at that then. `None` when nothing is left.
+    pub fn without(&self, stands: &dyn Fn(EntityId) -> bool) -> Option<Self> {
+        let left = |was: Option<EntityId>| !was.is_some_and(stands);
+        let mut number = BTreeMap::new();
+        for (i, _) in self.parts.iter().enumerate().filter(|(_, p)| left(p.was)) {
+            number.insert(i, number.len());
+        }
+        let end = |e: End| match e {
+            End::Part(n, port) => match (number.get(&n), self.parts.get(n).and_then(|p| p.was)) {
+                (Some(new), _) => Some(End::Part(*new, port)),
+                (None, was) => was.map(|entity| End::Thing(PortRef { entity, port })),
+            },
+            End::Thing(_) => Some(e),
+        };
+        let run = |r: &Run| Some(Run { from: end(r.from)?, to: end(r.to)?, ..r.clone() });
+        let new = Self {
+            parts: self.parts.iter().filter(|p| left(p.was)).cloned().collect(),
+            runs: self.runs.iter().filter(|r| left(r.was)).filter_map(run).collect(),
+        };
+        (!new.is_empty()).then_some(new)
+    }
+
+    /// Whether one of these parts holds this one up.
+    pub fn carried_by(&self, content: &Content, part: usize, others: &[usize]) -> bool {
+        let Some(me) = self.space(content, part) else { return false };
+        others.iter().filter(|i| **i != part).filter_map(|i| self.space(content, *i)).any(|b| {
+            b.high.y == me.low.y
+                && b.low.x < me.high.x
+                && me.low.x < b.high.x
+                && b.low.z < me.high.z
+                && me.low.z < b.high.z
+        })
+    }
+}

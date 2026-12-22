@@ -563,9 +563,22 @@ typedef struct FfCatalogue {
 
 /* ---- Looking and building ---- */
 
-/* For ff_hold, instead of a list: empty hands, and taking things away. */
-enum { FF_NOTHING = 0, FF_REMOVER = 100 };
-enum { FF_NO_GHOST = 0, FF_GHOST_BLOCK = 1, FF_GHOST_LINE = 2, FF_GHOST_MARK = 3 };
+/* For ff_hold, instead of a list: empty hands, taking things away, and choosing what to
+ * copy. FF_SECTION is a copy in hand; only FfHands and FfLook say so. */
+enum { FF_NOTHING = 0, FF_REMOVER = 100, FF_COPIER = 101, FF_SECTION = 102 };
+enum { FF_NO_GHOST = 0, FF_GHOST_BLOCK = 1, FF_GHOST_LINE = 2, FF_GHOST_MARK = 3, FF_GHOST_SECTION = 4 };
+
+/* A thing or a line that is planned, to be drawn as a ghost. */
+typedef struct FfPiece {
+    uint32_t list;
+    int32_t id;
+    uint32_t turn;    /* quarters */
+    uint32_t reserved;
+    FfPos pos;        /* the middle of the floor; of a line its start */
+    FfPos extent;     /* before turning; 0 for lines */
+    const FfPos *points; /* of a line: the whole way */
+    size_t point_count;
+} FfPiece;
 
 /* What the player looks at, and what a click would do. */
 typedef struct FfLook {
@@ -575,14 +588,15 @@ typedef struct FfLook {
     int32_t ore;      /* the ore place there, or -1 */
     FfPoint point;    /* where the look ends */
     double distance;  /* metres */
-    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away */
+    uint32_t ghost;   /* FF_GHOST_MARK: the things in `marked` would be taken away or copied */
     uint32_t list;    /* of a block or line */
     int32_t id;
     uint32_t turn;    /* quarters */
     FfPos pos;        /* the middle of the floor; of a row that of the first */
     FfPos extent;     /* before turning, as in FfBuildable */
     const FfPos *points; /* of a line: the whole way so far. A single one is the opening where it would begin.
-                          * Of a block: the places of the whole row, one or more */
+                          * Of a block: the places of the whole row or area, one or more.
+                          * Of FF_GHOST_MARK: two corners of the area that is being copied, or none */
     size_t point_count;
     FfPort from, to;  /* the openings that a line has caught; entity 0 for none */
     uint32_t ready;   /* 1: a click sends wishes. 0: it only sets a point of a line */
@@ -591,6 +605,8 @@ typedef struct FfLook {
     size_t cost_count;
     const uint32_t *marked;
     size_t marked_count;
+    const FfPiece *pieces; /* of FF_GHOST_SECTION: where everything would stand. `pos` and `turn` are its middle */
+    size_t piece_count;
 } FfLook;
 
 /* ---- The hands and the eyes, frame by frame ---- */
@@ -606,7 +622,9 @@ enum {
     FF_KEY_KEEP = 128,     /* the ghost stays where it is, or follows the look again */
     FF_KEY_SAME = 256,     /* takes the same in hand as what is looked at; while taking away: only that kind goes */
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
-    FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192 /* move a kept ghost */
+    FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
+    FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
+    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536 /* the last step of building or taking away */
 };
 
 /* What the fingers do in this frame. */
@@ -628,7 +646,9 @@ enum {
     FF_FELT_TICKS = 4,   /* turned, raised, moved or kept */
     FF_FELT_REFUSES = 5, /* why */
     FF_FELT_FINE = 6,    /* on: the grid is fine now */
-    FF_FELT_ONLY_SAME = 7 /* on: only one kind is taken away now */
+    FF_FELT_ONLY_SAME = 7, /* on: only one kind is taken away now */
+    FF_FELT_COPIED = 8,  /* on: how many pieces are in hand now */
+    FF_FELT_UNDONE = 9, FF_FELT_REDONE = 10 /* on: 0 when there was no step */
 };
 
 typedef struct FfFelt {
@@ -648,6 +668,15 @@ typedef struct FfHands {
     const FfLook *look; /* never NULL. Its ghost is gone for a moment after placing something */
     const FfFelt *felt; /* in this frame, in order */
     size_t felt_count;
+    /* Large plans are built piece by piece: what is still to come, and what is still to go.
+     * It goes on by itself when the player is near enough and has the materials.
+     * FF_KEY_BACK with empty hands leaves the rest. */
+    const FfPiece *left;
+    size_t left_count;
+    const uint32_t *going;
+    size_t going_count;
+    int32_t left_why; /* what most of it waits for, or FF_OK */
+    uint32_t reserved;
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */

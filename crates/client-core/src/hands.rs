@@ -2,12 +2,15 @@
 //! is meant; whether it is allowed says the same code as for every other wish.
 
 use crate::view::View;
+use crate::work::Game;
+use crate::work::{section_of, Left, Work};
 use crate::Client;
-use ff_api::{BuildKind, DepositId, PlayerCommand, Refusal};
+use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, TransportId, TransportKind};
-use ff_hands::{Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Step, REACH};
+use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
+use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, REACH};
 use std::f64::consts::TAU;
+use std::sync::Arc;
 
 /// An ore place this close to what is looked at is meant, too.
 const ORE_MM: u64 = 3000;
@@ -21,6 +24,8 @@ pub struct Hands {
     pub eyes: Eyes,
     /// What the last look showed and a click will do.
     proposal: Option<Proposal>,
+    /// What is still being built or taken away, and what can be taken back.
+    pub work: Work,
 }
 
 /// What a look shows.
@@ -50,7 +55,7 @@ impl Client {
     pub fn hold(&mut self, choice: Option<Choice>) -> bool {
         let content = &self.view.content;
         let exists = match &choice {
-            None | Some(Choice::Remove) => true,
+            None | Some(Choice::Remove | Choice::Copy | Choice::Section(_)) => true,
             Some(Choice::Block(BuildKind::Machine { id })) => content.machine(*id).is_some(),
             Some(Choice::Block(BuildKind::Structure { id })) => content.structure(*id).is_some(),
             Some(Choice::Block(BuildKind::Junction { id })) => {
@@ -130,23 +135,39 @@ impl Client {
             view.hands.grip.rest();
             return Default::default();
         };
+        let empty = view.hands.grip.choice().is_none();
         let mut grip = std::mem::take(&mut view.hands.grip);
         let turn = (look.way[0].atan2(look.way[2]) / TAU * 65536.0).round() as i32 as u16;
-        let sight =
-            ff_hands::Sight { content: &view.content, ground: &*view.land, scene: &view.hands.scene, look, turn };
+        let recipe = |e| self.source.recipe(view, e);
+        let sight = ff_hands::Sight {
+            content: &view.content,
+            ground: &*view.land,
+            scene: &view.hands.scene,
+            look,
+            turn,
+            recipe: &recipe,
+        };
         let mut plan = None;
         let seconds = if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 };
-        let shown = grip.step(&sight, fingers, seconds, &mut |p| {
+        let mut shown = grip.step(&sight, fingers, seconds, &mut |p| {
             let new = planned(view, p);
             let why = new.allowed.clone().err();
             plan = Some(new);
             why
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
-        view.hands.grip = grip;
-        for command in shown.commands {
-            self.send(command);
+        self.view.hands.grip = grip;
+        self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
+        for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
+            if fingers.pressed & key != 0 {
+                let any = self.view.hands.work.back(again);
+                shown.felt.push(Felt::Back { again, any });
+            }
         }
+        if empty && fingers.pressed & key::BACK != 0 && self.view.hands.work.stop() {
+            shown.felt.push(Felt::Ticks);
+        }
+        self.work(0.0);
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
@@ -160,6 +181,46 @@ impl Client {
             _ => true,
         });
         (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()) }, felt)
+    }
+
+    /// What was clicked goes to the work that is still to do, so that it can be taken back.
+    fn begin(&mut self, commands: Vec<PlayerCommand>, section: Option<Arc<Section>>, recipe: Option<RecipeId>) {
+        let mut work = std::mem::take(&mut self.view.hands.work);
+        let going: Vec<EntityId> = commands
+            .iter()
+            .filter_map(|c| match c {
+                PlayerCommand::Remove { entity } if self.view.building.get(*entity).is_some() => Some(*entity),
+                _ => None,
+            })
+            .collect();
+        if let Some(section) = section {
+            work.build(&self.view, &section);
+        } else if !going.is_empty() && going.len() == commands.len() {
+            work.take(&self.view, &self.source, &going);
+        } else if let Some(section) = section_of(&self.view, &commands, recipe) {
+            work.build(&self.view, &section);
+        } else {
+            // Horses and hand carts.
+            commands.into_iter().for_each(|c| _ = self.send(c));
+        }
+        self.view.hands.work = work;
+    }
+
+    /// Goes on with what is still to do. By itself, once a frame.
+    pub(crate) fn work(&mut self, seconds: f64) {
+        let mut work = std::mem::take(&mut self.view.hands.work);
+        work.go_on(&mut self.view, seconds, &mut self.source);
+        self.view.hands.work = work;
+    }
+
+    /// What is still to be built or taken away, to draw it.
+    pub fn left(&self) -> Left {
+        self.view.hands.work.left()
+    }
+
+    /// Takes the last step back, or does it again. False when there is none.
+    pub fn undo(&mut self, again: bool) -> bool {
+        self.view.hands.work.back(again)
     }
 
     /// Puts what is in hand already away, and takes everything else: for the number keys.
@@ -192,6 +253,9 @@ impl Client {
         let hands = &mut self.view.hands;
         let Some(proposal) = hands.proposal.take() else { return 0 };
         let commands = hands.grip.tool_mut().click(&proposal);
+        if let Ghost::Section { section, .. } = &proposal.ghost {
+            self.begin(vec![], Some(section.clone()), None);
+        }
         let numbers: Vec<u32> = commands.into_iter().map(|c| self.send(c)).collect();
         numbers.first().copied().unwrap_or(0)
     }
@@ -209,6 +273,18 @@ fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
 }
 
 fn planned(view: &View, p: &Proposal) -> Planned {
+    if let Ghost::Section { section, .. } = &p.ghost {
+        let (allowed, cost) = view.ask_section(section);
+        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
+    }
+    // Floors and walls of an area hold each other up, and the far ones are built on the way.
+    let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, None));
+    if let Some(section) = many {
+        let (allowed, cost) = view.ask_section(&section);
+        let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
+        let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
+        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
+    }
     let mut allowed = Ok(());
     let mut cost: Amounts = vec![];
     // Of a row the first reason counts, and the price is for all of it.
@@ -234,9 +310,6 @@ fn planned(view: &View, p: &Proposal) -> Planned {
     }
     if let (true, Ghost::Line { kind, points, .. }) = (p.commands.is_empty(), &p.ghost) {
         cost = view.line_price(*kind, points);
-    }
-    if allowed.is_ok() && p.commands.len() > 1 && cost.iter().any(|(item, n)| view.count(*item) < *n) {
-        allowed = Err(Refusal::NotEnoughItems {});
     }
     Planned { ghost: p.ghost.clone(), ready: !p.commands.is_empty(), turns_back: p.folded, allowed, cost }
 }

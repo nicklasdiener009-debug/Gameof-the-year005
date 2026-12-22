@@ -10,6 +10,7 @@ namespace
 	const FLinearColor Good(0.25f, 0.75f, 1.6f, 0.75f);
 	const FLinearColor Bad(1.8f, 0.22f, 0.12f, 0.75f);
 	const FLinearColor Going(1.9f, 0.6f, 0.1f, 0.75f);
+	const FLinearColor Coming(0.18f, 0.45f, 0.9f, 0.35f);
 	const FLinearColor Into(0.15f, 0.55f, 2.0f, 0.95f);
 	const FLinearColor Out(2.0f, 0.85f, 0.12f, 0.95f);
 	const FLinearColor Caught(2.0f, 1.7f, 0.5f, 0.95f);
@@ -56,7 +57,8 @@ namespace
 		return Kind == TEXT("machine") ? FF_MACHINE
 			: Kind == TEXT("structure") ? FF_STRUCTURE
 			: Kind == TEXT("line") || Kind == TEXT("junction") ? FF_TRANSPORT
-			: Kind == TEXT("remove") ? FF_REMOVER : FF_NOTHING;
+			: Kind == TEXT("remove") ? FF_REMOVER
+			: Kind == TEXT("copy") ? FF_COPIER : FF_NOTHING;
 	}
 
 	bool IsLine(uint32 Sort)
@@ -203,6 +205,10 @@ TPair<FString, FString> AFFHands::Words(uint32 List, int32 Id) const
 	{
 		return {TEXT("remove"), FString()};
 	}
+	if (List == FF_COPIER || List == FF_SECTION)
+	{
+		return {List == FF_COPIER ? TEXT("copy") : TEXT("section"), FString()};
+	}
 	const FfBuildable* Kind = Buildable(List, Id);
 	if (!Kind)
 	{
@@ -219,7 +225,7 @@ void AFFHands::Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& 
 	if (FfClient* Client = Game.Client())
 	{
 		const uint32 List = ListOf(Kind);
-		const bool bThing = List != FF_NOTHING && List != FF_REMOVER;
+		const bool bThing = List != FF_NOTHING && List != FF_REMOVER && List != FF_COPIER;
 		Game.Library().hold(Client, List, bThing ? Game.Library().find(Client, List, TCHAR_TO_UTF8(*Id)) : 0);
 	}
 }
@@ -295,7 +301,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Now.TakingAway = Hands->removing;
 	Feel(*Hands);
 	Help(*Hands);
-	Draw(*Hands->look, Seconds);
+	Draw(*Hands, Seconds);
 	if (!(Now == Before))
 	{
 		OnShown.Broadcast(Now);
@@ -327,6 +333,15 @@ void AFFHands::Feel(const FfHands& Hands)
 		case FF_FELT_ONLY_SAME:
 			Say(Felt.on ? TEXT("Only the same kind") : TEXT("Everything"), false);
 			break;
+		case FF_FELT_COPIED:
+			Say(FString::Printf(TEXT("%u copied  ·  click to build it again"), Felt.on), false);
+			break;
+		case FF_FELT_UNDONE:
+			Say(Felt.on ? TEXT("Taken back") : TEXT("Nothing to take back"), !Felt.on);
+			break;
+		case FF_FELT_REDONE:
+			Say(Felt.on ? TEXT("Done again") : TEXT("Nothing to do again"), !Felt.on);
+			break;
 		default:
 			break;
 		}
@@ -349,6 +364,23 @@ void AFFHands::Help(const FfHands& Hands)
 	const FfLook& Look = *Hands.look;
 	Now.Hint.Reset();
 	Now.bHintIsBad = false;
+	const int32 Left = int32(Hands.left_count + Hands.going_count);
+	if ((Hands.list == FF_NOTHING || Hands.list == FF_SECTION) && Left > 0 && Hands.left_why != FF_OK)
+	{
+		Now.Hint = FString::Printf(TEXT("%d still to come  ·  %s"), Left, *Why(Hands.left_why));
+		if (Hands.list == FF_NOTHING)
+		{
+			Now.Hint += TEXT("  ·  Right button leaves them");
+		}
+		return;
+	}
+	if (Hands.list == FF_COPIER)
+	{
+		Now.Hint = Look.marked_count > 0
+			? FString::Printf(TEXT("Copies %d  ·  Pull to choose an area  ·  Ctrl adds more  ·  X takes them away"), int32(Look.marked_count))
+			: TEXT("Click something to copy it, or pull over an area");
+		return;
+	}
 	if (Hands.list == FF_NOTHING)
 	{
 		if (Standing.IsEmpty())
@@ -397,7 +429,11 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	else if (Look.point_count > 1)
 	{
-		Now.Hint = FString::Printf(TEXT("%d in a row"), int32(Look.point_count));
+		Now.Hint = FString::Printf(TEXT("%d pieces"), int32(Look.point_count));
+	}
+	else if (Look.ghost == FF_GHOST_SECTION)
+	{
+		Now.Hint = FString::Printf(TEXT("%d pieces  ·  R turn  ·  C keep in place  ·  Wheel height"), int32(Look.piece_count));
 	}
 	else
 	{
@@ -434,10 +470,33 @@ void AFFHands::DrawStanding(FSketch& Sketch, const FStanding& One) const
 	}
 }
 
-void AFFHands::Draw(const FfLook& Look, double Seconds)
+void AFFHands::DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const
 {
+	for (const FfPiece& Piece : Pieces)
+	{
+		if (Piece.point_count > 1)
+		{
+			TArray<FVector> Points;
+			for (const FfPos& Corner : MakeArrayView(Piece.points, Piece.point_count))
+			{
+				Points.Add(Place.InverseTransformPosition(FFPlace::Vector(Corner)).GridSnap(0.1));
+			}
+			const FfBuildable* Kind = Buildable(Piece.list, Piece.id);
+			Sketch.Line(Points, Kind ? Kind->sort : FF_BELT);
+		}
+		else
+		{
+			const FQuat Turn = Place.InverseTransformRotation(Quarters(Piece.turn).Quaternion());
+			Sketch.Box(FTransform(Turn, Place.InverseTransformPosition(FFPlace::Vector(Piece.pos)).GridSnap(0.1)), Half(Piece.extent));
+		}
+	}
+}
+
+void AFFHands::Draw(const FfHands& Hands, double Seconds)
+{
+	const FfLook& Look = *Hands.look;
 	FSketch Sketch;
-	Sketch.Colour = Look.ghost == FF_GHOST_MARK ? Going : Look.why == FF_OK ? Good : Bad;
+	Sketch.Colour = Look.ghost == FF_GHOST_MARK ? (Hands.list == FF_COPIER ? Good : Going) : Look.why == FF_OK ? Good : Bad;
 	FTransform Place = FTransform::Identity;
 	bool bGlides = false;
 	const FfBuildable* Kind = Buildable(Look.list, Look.id);
@@ -486,7 +545,23 @@ void AFFHands::Draw(const FfLook& Look, double Seconds)
 		}
 		break;
 	}
+	case FF_GHOST_SECTION:
+		Place = FTransform(Quarters(Look.turn), FFPlace::Vector(Look.pos));
+		bGlides = true;
+		DrawPieces(Sketch, MakeArrayView(Look.pieces, Look.piece_count), Place);
+		break;
 	case FF_GHOST_MARK:
+		if (Look.point_count == 2)
+		{
+			// The area pulled open so far, a hand above the ground.
+			const FVector A = FFPlace::Vector(Look.points[0]), B = FFPlace::Vector(Look.points[1]) - A;
+			Place = FTransform(A);
+			const FVector Corners[] = {{0.0, 0.0, 10.0}, {B.X, 0.0, 10.0}, {B.X, B.Y, 10.0}, {0.0, B.Y, 10.0}};
+			for (int32 I = 0; I < 4; ++I)
+			{
+				Sketch.Rod(Corners[I], Corners[(I + 1) % 4], Thick);
+			}
+		}
 		for (const uint32 Entity : MakeArrayView(Look.marked, Look.marked_count))
 		{
 			if (const FStanding* One = Standing.Find(Entity))
@@ -507,6 +582,33 @@ void AFFHands::Draw(const FfLook& Look, double Seconds)
 		break;
 	default:
 		break;
+	}
+
+	// What is still to come stands still, so nothing glides while it is there.
+	if (Hands.left_count > 0 || Hands.going_count > 0)
+	{
+		if (Sketch.Rods.IsEmpty())
+		{
+			Place = FTransform(Hands.left_count > 0 ? FFPlace::Vector(Hands.left[0].pos) : GetActorLocation());
+		}
+		bGlides = false;
+		Sketch.Colour = Coming;
+		DrawPieces(Sketch, MakeArrayView(Hands.left, Hands.left_count), Place);
+		Sketch.Colour = Going;
+		for (const uint32 Entity : MakeArrayView(Hands.going, Hands.going_count))
+		{
+			if (const FStanding* One = Standing.Find(Entity))
+			{
+				FStanding Near = *One;
+				Near.Place = Place.InverseTransformPosition(Near.Place);
+				Near.Turn = uint32(FMath::RoundToInt32(Place.InverseTransformRotation(Quarters(Near.Turn).Quaternion()).Rotator().Yaw / 90.0) + 4) % 4;
+				for (FVector& Corner : Near.Points)
+				{
+					Corner = Place.InverseTransformPosition(Corner);
+				}
+				DrawStanding(Sketch, Near);
+			}
+		}
 	}
 
 	const bool bWas = bVisible;

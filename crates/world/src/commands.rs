@@ -375,7 +375,8 @@ impl World {
     }
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {
-        let site = self.own(who, entity, HAND_REACH_MM)?;
+        // Part of building: a copied row of machines gets its recipes from where it was built.
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
         if let Some(recipe) = recipe {
             self.may_make(who, recipe)?;
         }
