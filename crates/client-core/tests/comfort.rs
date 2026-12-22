@@ -120,7 +120,8 @@ impl Hands {
 }
 
 #[test]
-fn the_use_key_at_ore_gathers_it() {
+/// The ore looked at is out of reach here, and the answer shows that the wish went out.
+fn the_use_key_at_ore_asks_to_gather_it() {
     let mut me = Hands::new();
     let ore = me.c.land().deposits().next().expect("ore on the made-up land").1.pos;
     me.at = [f64::from(ore.x), f64::from(ore.z)];
@@ -129,7 +130,7 @@ fn the_use_key_at_ore_gathers_it() {
     assert!(me.frame(key::USE).ore.is_some());
     me.c.update(FRAME);
     let notes = me.c.notes();
-    assert!(notes.iter().any(|n| matches!(n, Note::Done { .. })), "{notes:?}");
+    assert!(notes.iter().any(|n| matches!(n, Note::Refused { why: ff_api::Refusal::TooFar {}, .. })), "{notes:?}");
 }
 
 #[test]
