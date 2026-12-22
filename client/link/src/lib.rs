@@ -56,6 +56,7 @@ fn word(why: &Refusal) -> &'static str {
         Refusal::Busy {} => "busy",
         Refusal::NotInGame {} => "not_in_game",
         Refusal::Invalid {} => "invalid",
+        Refusal::TooManySites {} => "too_many_sites",
     }
 }
 

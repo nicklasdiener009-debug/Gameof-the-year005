@@ -116,6 +116,8 @@ wire_enum! {
         14 Busy {},
         15 NotInGame {},
         16 Invalid {},
+        /// The team has as many sites as it may.
+        17 TooManySites {},
     }
 }
 

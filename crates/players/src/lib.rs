@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 /// Slots in the bag of a player (starting value).
 pub const BAG_SLOTS: u16 = 40;
-const TEAM_SIZE: usize = 4;
 /// Steps to gather one item by hand: a second (starting value).
 const MINE_STEPS: u8 = STEPS_PER_SECOND as u8;
 const MOST_TIMES: u16 = 100;
@@ -40,6 +39,8 @@ pub struct Player {
     pub input: Input,
     /// False when the connection is gone. The body stays and stands still.
     pub here: bool,
+    /// Gone for so long that the body is out of the world until they come back.
+    pub put_away: bool,
     pub bag: Bag,
 }
 
@@ -85,7 +86,8 @@ pub struct Players {
     next: u32,
 }
 
-fn good_name(name: &str) -> bool {
+/// What a player can be called.
+pub fn good_name(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
 }
 
@@ -111,6 +113,7 @@ impl Who {
                 pos,
                 input: Input::default(),
                 here: true,
+                put_away: false,
                 bag: Bag::new(BAG_SLOTS),
             },
             motion: Motion::default(),
@@ -161,8 +164,8 @@ impl Who {
     }
 
     fn write(&self, out: &mut Vec<u8>) {
-        let Player { name, team, pos, input, here, bag } = &self.player;
-        (name.clone(), *team, *pos, *here).put(out);
+        let Player { name, team, pos, input, here, put_away, bag } = &self.player;
+        (name.clone(), *team, *pos, (*here, *put_away)).put(out);
         (input.right, input.forward, input.turn).put(out);
         (input.jump, input.sprint).put(out);
         bag.write(out);
@@ -173,20 +176,20 @@ impl Who {
     }
 
     fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
-        let (name, team, pos, here) = <(String, TeamId, Pos, bool)>::get(r)?;
+        let (name, team, pos, (here, put_away)) = <(String, TeamId, Pos, (bool, bool))>::get(r)?;
         let (right, forward, turn) = Wire::get(r)?;
         let (jump, sprint) = Wire::get(r)?;
         let input = Input { right, forward, turn, jump, sprint };
         let bag = Bag::read(content, r, BAG_SLOTS)?;
         let new = Self {
-            player: Player { name, team, pos, input, here, bag },
+            player: Player { name, team, pos, input, here, put_away, bag },
             motion: Wire::get(r)?,
             mining: Wire::get(r)?,
             queue: Wire::get(r)?,
             working: Wire::get(r)?,
         };
         let mining = new.mining.is_none_or(|(i, n)| content.item(i).is_some() && n < MINE_STEPS);
-        let away = here || (input == Input::default() && new.mining.is_none());
+        let away = if here { !put_away } else { input == Input::default() && new.mining.is_none() };
         let times = |(r, n): &(RecipeId, u16)| content.recipe(*r).is_some() && (1..=MOST_TIMES).contains(n);
         let queue = new.queue.len() <= MOST_QUEUED && new.queue.iter().all(times);
         let known = |s: &Stack| s.amount > 0 && content.item(s.item).is_some();
@@ -208,8 +211,8 @@ impl Players {
     }
 
     /// A new player, or the same one again when the name is known in this team.
-    /// Refused while a player of that name is here, or when the team has 4 members.
-    pub fn join(&mut self, name: &str, team: TeamId, start: Pos) -> Result<PlayerId, Refusal> {
+    /// Refused while a player of that name is here, or when the team has `most` members.
+    pub fn join(&mut self, name: &str, team: TeamId, start: Pos, most: usize) -> Result<PlayerId, Refusal> {
         if !good_name(name) {
             return Err(Refusal::Invalid {});
         }
@@ -219,12 +222,12 @@ impl Players {
                 if who.player.here {
                     return Err(Refusal::Busy {});
                 }
-                who.player.here = true;
+                (who.player.here, who.player.put_away) = (true, false);
                 return Ok(*id);
             }
             members += 1;
         }
-        if members >= TEAM_SIZE {
+        if members >= most {
             return Err(Refusal::NoRoom {});
         }
         let id = PlayerId(self.next);
@@ -240,6 +243,21 @@ impl Players {
         who.player.input = Input::default();
         who.mining = None;
         Ok(())
+    }
+
+    /// Takes the body of somebody who has left out of the world. Nothing happens to it
+    /// there, and what they were making waits.
+    pub fn put_away(&mut self, player: PlayerId) {
+        if let Some(who) = self.all.get_mut(&player).filter(|w| !w.player.here) {
+            who.player.put_away = true;
+        }
+    }
+
+    /// Puts a standing body somewhere else.
+    pub fn put(&mut self, player: PlayerId, pos: Pos) {
+        if let Some(who) = self.all.get_mut(&player) {
+            (who.player.pos, who.motion) = (pos, Motion::default());
+        }
     }
 
     pub fn get(&self, player: PlayerId) -> Option<&Player> {
@@ -331,7 +349,7 @@ impl Players {
     /// One step (1/60 s): walking, falling, jumping, gathering, crafting.
     pub fn step(&mut self, content: &Content, ground: &dyn Ground, solids: &dyn Solids) -> Vec<Done> {
         let mut done = Vec::new();
-        for (&player, who) in &mut self.all {
+        for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
             if !who.player.here {
                 continue;
@@ -366,7 +384,7 @@ impl Players {
             }
             let who = Who::read(content, r)?;
             let team = teams.entry(who.player.team).or_default();
-            if team.len() >= TEAM_SIZE || team.contains(&who.player.name) {
+            if team.contains(&who.player.name) {
                 return Err(Bad::Value);
             }
             team.push(who.player.name.clone());

@@ -43,6 +43,9 @@ pub struct Mirror {
     wrong: bool,
     /// The newest tick that was compared.
     compared: u64,
+    /// The hash of a tick that is not drawn yet. Comparing it now would bring the copy
+    /// ahead of everything else that is drawn.
+    early: Option<(u64, StateHash)>,
     /// Hashes that were equal, for tests and measurements.
     pub confirmed: u64,
 }
@@ -56,6 +59,7 @@ impl Mirror {
             copy: None,
             wrong: false,
             compared: 0,
+            early: None,
             confirmed: 0,
         }
     }
@@ -76,7 +80,7 @@ impl Mirror {
         let later = self.waiting.take().unwrap_or_default().into();
         let shown = sure.clone();
         self.copy = Some(Copy { sure, sure_tick: tick, later, shown, shown_tick: tick, used: 0 });
-        (self.wrong, self.compared) = (false, 0);
+        (self.wrong, self.compared, self.early) = (false, 0, None);
         Ok(())
     }
 
@@ -107,6 +111,18 @@ impl Mirror {
 
     /// Compares with the server. All changes up to there have arrived before.
     pub fn hash(&mut self, content: &Content, tick: u64, hash: StateHash) -> Result<(), Differs> {
+        if let Some((tick, hash)) = self.early.take() {
+            self.compare(content, tick, hash)?;
+        }
+        let shown = self.shown().map_or(tick, |(_, shown)| shown);
+        if (shown + 1..=shown + TICKS_PER_SECOND).contains(&tick) {
+            self.early = Some((tick, hash));
+            return self.judge(Ok(()));
+        }
+        self.compare(content, tick, hash)
+    }
+
+    fn compare(&mut self, content: &Content, tick: u64, hash: StateHash) -> Result<(), Differs> {
         if self.wrong {
             return self.judge(Ok(()));
         }
@@ -131,7 +147,12 @@ impl Mirror {
             (Some(copy), None) if !self.wrong => copy.show(content, self.site, tick),
             _ => Ok(()),
         };
-        self.judge(good)
+        self.judge(good)?;
+        let shown = self.shown().map_or(0, |(_, shown)| shown);
+        match self.early.take_if(|(tick, _)| *tick <= shown) {
+            Some((tick, hash)) => self.compare(content, tick, hash),
+            None => Ok(()),
+        }
     }
 }
 
@@ -140,7 +161,8 @@ impl Copy {
         if tick.saturating_sub(self.sure_tick) > MOST_BEHIND {
             return Err(Differs);
         }
-        loop {
+        // What was changed after the last tick is not in the hash, but may be here already.
+        while self.sure_tick < tick {
             while let Some((_, change)) = self.later.pop_front_if(|(at, _)| *at <= self.sure_tick) {
                 self.sure.change(content, site, &change).map_err(|_| Differs)?;
                 match self.used.checked_sub(1) {
@@ -148,9 +170,6 @@ impl Copy {
                     // `sure` is ahead of `shown`.
                     None => self.shown_tick = u64::MAX,
                 }
-            }
-            if self.sure_tick >= tick {
-                break;
             }
             self.sure.tick_site(content, site);
             self.sure_tick += 1;
@@ -227,6 +246,31 @@ mod tests {
         }
         m.show(&content, 1400).unwrap();
         assert_eq!((m.confirmed, m.shown().unwrap().1), (70, 1400));
+    }
+
+    /// On a quick line the hash of a tick is there before the tick is drawn.
+    #[test]
+    fn a_hash_that_comes_early_waits() {
+        let content = crate::content().unwrap();
+        let mut m = mirror(&content);
+        m.show(&content, 18).unwrap();
+        m.hash(&content, 20, hash_at(&content, 20)).unwrap();
+        m.show(&content, 19).unwrap();
+        assert_eq!((m.confirmed, m.shown().unwrap().1), (0, 19));
+        m.show(&content, 20).unwrap();
+        assert_eq!((m.confirmed, m.shown().unwrap().1), (1, 20));
+        m.hash(&content, 40, hash_at(&content, 40)).unwrap();
+        // Built between that tick and the next.
+        let chest = SiteChange::AddMachine {
+            entity: ff_api::EntityId(1),
+            kind: content.find_machine("chest").unwrap(),
+            deposit: None,
+        };
+        m.changes(vec![(40, chest)]).unwrap();
+        m.show(&content, 41).unwrap();
+        assert_eq!((m.confirmed, m.shown().unwrap().1), (2, 41));
+        m.hash(&content, 60, StateHash::of(&[])).unwrap();
+        assert_eq!(m.show(&content, 60), Err(Differs));
     }
 
     #[test]
