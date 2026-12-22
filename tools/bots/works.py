@@ -9,6 +9,7 @@ round, carries goods from chest to chest and brings barley to the horses.
 """
 import json
 from collections import Counter
+from itertools import groupby
 
 from alone import HOUR, SECOND, Alone, Player
 from real import ROOT, Broken, build
@@ -20,7 +21,7 @@ ROWS = (-36 * M, -12 * M, 12 * M, 36 * M)   # north of the start; the aisles are
 FIRST, SLOTS = 36 * M, 7                    # east and west of the start, where the workshop is
 CORRIDOR = 27_500
 MILL_W = 20_000
-LOAD = 2.5                                  # times what a mill can turn: it burns as much for one idle bench as for all
+LOAD = 1                                    # times what a mill can turn. With more it strains, and its pin breaks
 BARLEY = 700                                # with less than this the player harvests by hand
 FEED_S = 1200                               # so long a cell can go on with what one visit brings
 BAG_SLOTS = 40
@@ -77,15 +78,27 @@ class Works(Player):
 
     def rows(self, groups):
         """Which group goes where: a list of (side, row, first slot), a mill after every group."""
-        room = {(side, z): 0 for z in sorted(ROWS, key=abs) for side in (1, -1)}
+        strips = []                                     # slots beside each other that are flat enough for a mill
+        for z in sorted(ROWS, key=abs):
+            for side in (1, -1):
+                flat = [k for k in range(SLOTS) if self.is_flat(self.first_slot(side) + k * PITCH, self.home[2] + z)]
+                strips += [[side, z, [k for _, k in run]] for _, run in groupby(enumerate(flat), lambda p: p[1] - p[0])]
         places = []
         for g in sorted(groups, key=len, reverse=True):
-            spot = next((s for s, used in room.items() if used + len(g) + 1 <= SLOTS), None)
-            if spot is None:
+            strip = next((s for s in strips if len(s[2]) > len(g)), None)
+            if strip is None:
                 raise Broken("not enough room for all cells")
-            places.append((g, *spot, room[spot]))
-            room[spot] += len(g) + 1
+            places.append((g, *strip[:2], strip[2][0]))
+            del strip[2][:len(g) + 1]
         return places
+
+    def first_slot(self, side):
+        return self.home[0] + (FIRST if side > 0 else -FIRST - (SLOTS - 1) * PITCH)
+
+    def is_flat(self, x, z):
+        spots = [[x + i * M, z + j * M] for i in range(-6, 7, 2) for j in range(-6, 7, 2)]
+        ground = self.w.ask(ground=spots)
+        return max(ground) - min(ground) < 2900
 
     # ---- building ----
     def level(self, kind, x, z, like=None):
@@ -128,13 +141,13 @@ class Works(Player):
         self.kept -= cost
 
     def build_group(self, cells, side, row, slot):
-        hx, _, hz = self.home
+        hz = self.home[2]
         kinds = [c.recipe["machines"][0] for c in cells]
         chests = sum(len(c.fed) for c in cells) + sum(k.count("mill") + 1 for k in kinds) + 1
         self.afford([*kinds, "horse_mill", *["chest"] * chests], {"plank": 4 * chests + 12 * len(cells), "peg": 6 * len(cells), "rope": 2 * chests})
         z = hz + row
         # The shaft of a horse mill comes out in the west, so it stands at the eastern end.
-        first = hx + (FIRST if side > 0 else -FIRST - (SLOTS - 1) * PITCH) + slot * PITCH
+        first = self.first_slot(side) + slot * PITCH
         last = None
         for k, (cell, kind) in enumerate(zip(cells, kinds)):
             x = first + k * PITCH
