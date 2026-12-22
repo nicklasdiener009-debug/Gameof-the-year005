@@ -163,6 +163,8 @@ fn main() {
         ("health", "H"),
         ("bag", "I"),
         ("move_forward", "W"),
+        ("build_menu", "B"),
+        ("interact", "E"),
         ("build_place", "Left mouse"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
