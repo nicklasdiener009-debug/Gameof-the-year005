@@ -47,7 +47,7 @@ FREE_GB = 60
 # Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
 FREE_MEMORY = 25
 WAIT_MINUTES = 20
-# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGameUserSettings.ini.
+# How `look` draws. The game itself uses the cheaper levels of Config/DefaultGame.ini.
 BEST = ["r.ScreenPercentage=100", "r.Shadow.Virtual.Enable=1", "r.TextureStreaming=0", "sg.GlobalIlluminationQuality=3",
         "sg.ReflectionQuality=3", "sg.ShadowQuality=3", "sg.TextureQuality=3", "sg.PostProcessQuality=3", "sg.AntiAliasingQuality=3"]
 FIRST = ["models", "library", "compile", "assets"]

@@ -16,6 +16,7 @@
 		{ "name": "materials low", "set": { "sg.ShadingQuality": 0 } },
 		{ "name": "all medium", "set": { "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 1, "sg.PostProcessQuality": 1, "sg.AntiAliasingQuality": 1, "sg.EffectsQuality": 1, "sg.FoliageQuality": 1, "sg.ShadingQuality": 1, "sg.ViewDistanceQuality": 1 } },
 		{ "name": "all low", "set": { "sg.GlobalIlluminationQuality": 0, "sg.ReflectionQuality": 0, "sg.ShadowQuality": 0, "sg.PostProcessQuality": 0, "sg.AntiAliasingQuality": 0, "sg.EffectsQuality": 0, "sg.FoliageQuality": 0, "sg.ShadingQuality": 0, "sg.ViewDistanceQuality": 0 } },
+		{ "name": "all epic", "set": { "sg.GlobalIlluminationQuality": 3, "sg.ReflectionQuality": 3, "sg.ShadowQuality": 3, "sg.PostProcessQuality": 3, "sg.AntiAliasingQuality": 3, "sg.EffectsQuality": 3, "sg.FoliageQuality": 3, "sg.ShadingQuality": 3, "sg.ViewDistanceQuality": 3 } },
 		{ "name": "resolution 50", "set": { "r.ScreenPercentage": 50 } },
 		{ "name": "resolution 80", "set": { "r.ScreenPercentage": 80 } },
 		{ "name": "resolution 100", "set": { "r.ScreenPercentage": 100 } },
@@ -34,7 +35,12 @@
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
 		{ "name": "no contact shadows", "set": { "r.ContactShadows": 0 } },
-		{ "name": "older smoothing of edges", "set": { "r.AntiAliasingMethod": 2 } }
+		{ "name": "clouds with fewer steps", "set": { "r.VolumetricCloud.ViewRaySampleMaxCount": 96, "r.VolumetricCloud.ReflectionRaySampleMaxCount": 24, "r.VolumetricCloud.Shadow.ViewRaySampleMaxCount": 16 } },
+		{ "name": "bounced light from fewer points", "set": { "r.Lumen.ScreenProbeGather.DownsampleFactor": 32 } },
+		{ "name": "two shadow maps for the sun", "set": { "r.Shadow.CSM.MaxCascades": 2, "r.Shadow.MaxCSMResolution": 1024 } },
+		{ "name": "older smoothing of edges", "set": { "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1 } },
+		{ "name": "simplest smoothing of edges", "set": { "r.AntiAliasingMethod": 1 } },
+		{ "name": "no clouds and older smoothing and two shadow maps", "set": { "r.VolumetricCloud": 0, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Shadow.CSM.MaxCascades": 2, "r.Shadow.MaxCSMResolution": 1024 } }
 	],
 	"places": {
 		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "views": "brook/stage.json", "light": "brook/light.json" },

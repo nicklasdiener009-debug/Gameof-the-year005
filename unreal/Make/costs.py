@@ -41,6 +41,7 @@ def plan(costs, name, made):
         trials.append({"name": trial["name"], "set": {k: str(v) for k, v in changes.items()}, "picture": True,
                        "hide": trial.get("hide", []), "beyond": 100 * trial.get("beyond", 0)})
     trials.append({"name": NORMAL, "set": {}, "picture": False})
+    # The levels are written down with the result, so nobody has to believe that they took effect.
     return {"settle": costs["settle"], "measure": costs["measure"], "trials": trials,
             "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
 
