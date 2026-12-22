@@ -102,6 +102,13 @@ int main() {
     const FfLook *plan = frame(FF_KEY_TURN)->look;
     CHECK(plan->ghost == FF_GHOST_SECTION && plan->piece_count == 1 && plan->why == FF_OK && plan->ready);
     CHECK(plan->pieces[0].list == FF_MACHINE && plan->pieces[0].id == chest && plan->pieces[0].extent.y > 0);
+    char text[1000];
+    const size_t length = ff_blueprint(client, text, sizeof text);
+    CHECK(length > 30 && length < sizeof text && ff_hold(client, FF_NOTHING, 0) && ff_blueprint(client, nullptr, 0) == 0);
+    uint32_t line = 9;
+    CHECK(ff_hold_blueprint(client, "factory fighter blueprint 1\nmachine chest 0", &line) == 0 && line == 2);
+    CHECK(ff_hold_blueprint(client, "factory fighter blueprint 2", nullptr) == -1 && ff_hold_blueprint(client, nullptr, nullptr) == 0);
+    CHECK(ff_hold_blueprint(client, text, &line) == 1 && line == 0);
     const uint32_t first = built;
     hands = frame(FF_KEY_PLACE);
     CHECK(hands->left_count == 1 && hands->left_why == FF_OK);

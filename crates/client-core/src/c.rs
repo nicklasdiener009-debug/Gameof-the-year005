@@ -11,7 +11,7 @@ use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
-    Run, Shape, Sight, State,
+    Run, Shape, Sight, State, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -1541,6 +1541,46 @@ pub unsafe extern "C" fn ff_name(
             let name = usize::try_from(number).ok().and_then(|n| names.get(n)).copied().unwrap_or("");
             write_text(name, text, size);
             name.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_blueprint(client: *mut FfClient, text: *mut c_char, size: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let blueprint = c.client.blueprint().unwrap_or_default();
+            write_text(&blueprint, text, size);
+            blueprint.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hold_blueprint(client: *mut FfClient, text: *const c_char, line: *mut u32) -> i32 {
+    unsafe {
+        with(client, 0, |c| {
+            if text.is_null() {
+                return 0;
+            }
+            // SAFETY: the caller passes text that ends with 0.
+            let read = std::ffi::CStr::from_ptr(text).to_str().map_err(|_| Unread::NoBlueprint);
+            let (answer, at) = match read.and_then(|t| c.client.hold_blueprint(t)) {
+                Ok(()) => (1, 0),
+                Err(Unread::NoBlueprint) => (0, 0),
+                Err(Unread::Line(n)) => (0, n as u32),
+                Err(Unread::TooNew) => (-1, 0),
+                Err(Unread::TooLarge) => (-2, 0),
+                Err(Unread::Unknown(_)) => (-3, 0),
+            };
+            if let Some(line) = line.as_mut() {
+                *line = at;
+            }
+            answer
         })
     }
 }

@@ -30,7 +30,7 @@ mod work;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
-pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Ghost, Grip, Hit, Part, Run, Section};
+pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
