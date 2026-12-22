@@ -37,10 +37,14 @@ def make():
                 lathe("slate", [(0, 2.65), (.3, 1.95 + .7 - .7), (0, 3.55)], (x, 0, -0.0), sides=4)
                 lathe("stone_cut", [(.3, 1.93), (.22, 2.6), (0, 2.65)], (x, 0, 0), sides=8)
             pointed_stones("stone_cut", 1.5, SPRING - .05, .34, .4, stones=8, sharp=.72, edge=.015)
-            plate("hot_red", [(-.72, 1.55)] + pointed(1.44, 1.56, 10, .72) + [(.72, 1.55)], .04, (0, .75, 0), X90)
+            plate("hot_red", [(-.72, 1.62)] + pointed(1.44, 1.63, 10, .72) + [(.72, 1.62)], .04, (0, .75, 0), X90)
     for k in range(33):    # rollers through, goods at z 1.0
         y = -5.35 + k * .334
-        rod("iron_forged", (-.55, y, .93), (.55, y, .93), .07, sides=16)
+        with moving("roller_%d" % k, (0, y, .93), spin="x", ratio=-2):
+            rod("iron_forged", (-.55, 0, 0), (.55, 0, 0), .058, sides=16)
+            for a in range(4):      # flats that show the turning
+                c, d = .058 * math.cos(a * pi / 2), .058 * math.sin(a * pi / 2)
+                rod("steel", (-.5, c, d), (.5, c, d), .008, sides=8)
     for x in (-.6, .6):
         beam("oak_dark", (x, -5.45, .84), (x, 5.45, .84), .09, .16)
         for y in (-5.3, -4.55, 4.55, 5.3):
@@ -75,14 +79,17 @@ def make():
             r0 = .52 if i % 5 == 0 else .6
             beam("iron_forged", (r0 * math.cos(a), r0 * math.sin(a), .045), (.69 * math.cos(a), .69 * math.sin(a), .045), .03 if i % 5 == 0 else .014, .01)
         sweep("hot_red", [(.46 * math.cos(a), .46 * math.sin(a), .045) for a in (math.radians(40 - 8 * i) for i in range(12))], rect(.09, .012))
-        a = math.radians(62)
-        beam("iron_forged", (-.15 * math.cos(a), -.15 * math.sin(a), .08), (.6 * math.cos(a), .6 * math.sin(a), .08), .045, .02)
-        lathe("brass", [(.08, .05), (.06, .12), (0, .13)], sides=24)
+        lathe("brass", [(.08, .1), (.06, .14), (0, .15)], sides=24)
+    with moving("needle", (gx, gy, 2.95), swing="y", amount=40, ratio=1 / 3):
+        a = math.radians(70)
+        beam("iron_forged", (-.15 * math.cos(a), -.085, -.15 * math.sin(a)), (.6 * math.cos(a), -.085, .6 * math.sin(a)), .045, .02)
     sweep("copper", [(gx, gy, 2.18), (gx, gy + .5, 1.95), (-1.5, gy + .7, 2.2), (-.85, gy + .7, 2.45)], .035)
-    # the drive: shaft from the west turns a chain wheel that draws the rollers
-    rod("iron_forged", (-3.0, .5, 1.5), (-2.05, .5, 1.5), .05)
-    gear("bronze", 24, .03, .08, (-2.1, .5, 1.5), Y90, spokes=6)
-    gear("bronze", 36, .03, .08, (-2.1, .5, 1.5 - .9), Y90, spokes=6, phase=pi / 36)
+    # the drive: shaft from the west, two meshing wheels, the lower shaft runs in under the rollers
+    with moving("shaft", (-2.1, .5, 1.5), spin="x", ratio=1):
+        rod("iron_forged", (-.9, 0, 0), (.05, 0, 0), .05)
+        gear("bronze", 24, .03, .08, turn=Y90, spokes=6)
+    with moving("lower", (-2.1, .5, .6), spin="x", ratio=-2 / 3):
+        gear("bronze", 36, .03, .08, turn=Y90, spokes=6, phase=pi / 36)
+        rod("iron_forged", (-.1, 0, 0), (1.4, 0, 0), .04)
     for y in (.05, .95):
         beam("oak", (-2.25, y, 0), (-2.25, .5, 1.5), .11)
-    rod("iron_forged", (-2.2, .5, .6), (-.7, .5, .6), .04)

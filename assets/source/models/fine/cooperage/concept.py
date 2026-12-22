@@ -1,7 +1,11 @@
-"""Cooper's Filling House, ROUGH CONCEPT: outline, heart and way of the barrels. No moves, no clash checks.
+"""Cooper's Filling House, concept: outline, heart, way of the barrels and movement. Nothing finished for Unreal.
 
-The house is half a barrel; on the lifted shaft a pin wheel turns the cam shaft along the middle, which works the
-crown of driving irons, the brass measure and the mallet. The great tun lies north-west, out of the portals' way.
+The house is half a barrel. On the lifted shaft a pair of bevels turns a short stub, a pair of spurs the cam shaft
+above it (once for a turn of the drive). Three cams press on flat tappets: the crown of driving irons, the brass
+measure and, through a lever, the bung mallet come down one after the other; counterweights (not drawn yet) lift them.
+The south-west of the vault is open and two lanterns hang by the heart. The copper pipes run low along the west so
+that nothing crosses the view. All three stations stand in the south half, clear of the portals and the tun.
+Great tun north-west.
 """
 from workshops.shared import *
 from workshops.portal import lifted_shaft
@@ -10,6 +14,9 @@ from parts.shared import peg, timber
 
 C, R = 2.55, 2.98            # height of the vault's axis, its radius at the ends
 HIGH, CAM = 3.55, 4.17
+BASE = .18                                   # base circle of the cams
+STROKES = {"crown": (-3.9, .18, .25), "measure": (-2.65, .18, .50), "mallet": (-1.65, .22, .75)}    # y, lift, when down
+ARM = .75
 
 
 def radius(y):
@@ -38,10 +45,10 @@ def vault():
         a0, a1 = pi * i / n, pi * (i + 1) / n
         low, high = (.11, .065) if a0 < pi / 2 - .01 else (.065, .11)
         for y0, y1 in ((-5.3, -2.65), (-2.65, 0), (0, 2.65), (2.65, 5.3)):
-            if not (y1 <= 0 and i >= n - 6):              # the two south-west bays stay open up to a rail
+            if not (y1 <= 0 and i >= n - 9):              # the two south-west bays stay open up to a rail
                 shell("shingle_laid", a0, a1, y0, y1, low, high, .035)
     for i in range(36):
-        shell("oak", pi * i / 36 + .006, pi * (i + 1) / 36 - .006, 0 if i >= 36 - 10 else -5.34, 5.34, 0, 0, .06)
+        shell("oak", pi * i / 36 + .006, pi * (i + 1) / 36 - .006, 0 if i >= 36 - 15 else -5.34, 5.34, 0, 0, .06)
     for y in (-5.3, -2.65, 0, 2.65, 5.3):                # five iron hoops, a foot on a stone under each end
         sweep("iron_forged", [on(y, pi * i / 40, .17) for i in range(41)], rect(.09, .20), edge=.008)
         for s in (-1, 1):
@@ -52,11 +59,11 @@ def vault():
             sweep("oak_dark", forged_brace, rect(.10, .12), edge=.008)
         for i in range(1, 12):
             rivet(on(y, pi * i / 12, .27), towards((math.cos(pi * i / 12), 0, math.sin(pi * i / 12))), .035)
-    a = pi * (1 - 6 / 22)
+    a = pi * (1 - 9 / 22)
     sweep("oak", [on(-5.3 + .265 * i, a, .06) for i in range(21)], rect(.16, .16), edge=.01)
     for s in (-1, 1):
         x = s * (radius(0) - .02)
-        timber("oak", (x, -5.3, C), (x, 5.3, C), .20, .22, .025)
+        timber("oak", (x, 0 if s < 0 else -5.3, C), (x, 5.3, C), .20, .22, .025)
     for y, shut in ((-5.36, False), (5.36, True)):        # head of the cask: a ring of fellies, boards in the north
         for k in (-.06, -.30):
             sweep("oak_dark" if k < -.1 else "oak", [on(y, pi * i / 32, k) for i in range(33)], rect(.14, .16), edge=.01)
@@ -84,88 +91,132 @@ def way():
             belt_straight.make(f"belt_{i}", "oak")
         for s in (-1, 1):
             timber("oak_dark", (s * .36, -5.0 + i, 0), (s * .36, -5.0 + i, .86), .09, .09, .012)
-    for y in (-4.5, -2.6, -.9, 1.7, 3.6, 4.7):
+    for y in (-3.9, -2.65, -1.65, 1.7, 3.6, 4.7):
         cask(0, y, 1.0)
 
 
-def cam(y, r=.20, turn=0.0):
-    line = [((r + .10 * max(0, math.cos(a - turn)) ** 2) * math.cos(a), (r + .10 * max(0, math.cos(a - turn)) ** 2) * math.sin(a)) for a in (2 * pi * i / 32 for i in range(32))]
-    plate("steel", line, .09, (0, y, CAM), X90, edge=.008)
+def lobe(name, a):
+    y, lift, when = STROKES[name]
+    return BASE + lift * max(0.0, math.cos(a + pi / 2 + 2 * pi * when)) ** 6
+
+
+def reach(name, u):
+    """How far under the cam shaft the flat tappet stands after u of a turn."""
+    return max(lobe(name, a) * math.cos(a + 2 * pi * u + pi / 2) for a in (2 * pi * i / 360 for i in range(360)))
+
+
+def drop(name, u):
+    return reach(name, u) - reach(name, 0)
+
+
+def spur(phase):
+    with placed(turn=X90):
+        gear("iron_forged", 12, (CAM - HIGH) / 12 * .97, .08, spokes=4, bore=.056, phase=phase)
 
 
 def camshaft():
-    if True:
-        rod("iron_forged", (0, -3.3, CAM), (0, 4.2, CAM), .055, 8)
-        lathe("bronze", [(.06, -.09), (.19, -.09), (.19, -.06), (.07, -.06)], (0, 0, CAM), X90, 24)
-        lathe("bronze", [(.06, .06), (.19, .09), (.19, .06), (.07, .09)], (0, 0, CAM), X90, 24)
-        for i in range(8):
-            a = pi / 4 * i
-            rod("bronze", (.15 * math.cos(a), -.09, CAM + .15 * math.sin(a)), (.15 * math.cos(a), .09, CAM + .15 * math.sin(a)), .022, 10)
-        for y, t in ((-2.6, -pi / 2), (1.7, 0), (3.2, 2.2)):
-            cam(y, .2, t)
-    for y in (-3.2, -1.7, 1.0, 4.1):                      # bearings hung from the vault on forged hangers
-        lathe("bronze", [(.057, -.07), (.10, -.07), (.10, .07), (.057, .07)], (0, y, CAM), X90, 20)
+    with moving("cam_shaft", (0, 0, CAM), spin="y", ratio=-1.0):
+        rod("iron_forged", (0, -4.65, 0), (0, 1.2, 0), .055, 8)
+        with placed((0, .55, 0)):
+            spur(pi / 12)
+        for name, (y, lift, when) in STROKES.items():
+            line = [(lobe(name, a) * math.cos(a), lobe(name, a) * math.sin(a)) for a in (2 * pi * i / 64 for i in range(64))]
+            plate("steel", line, .09, (0, y, 0), X90, edge=.006)
+    with moving("stub", (0, 0, HIGH), spin="y", ratio=1.0):
+        rod("iron_forged", (0, .19, 0), (0, .62, 0), .045, 8)
+        drive.bevel("bronze", 24, 24, .02, (0, 0, 0), (0, 1, 0), (-1, 0, 0), gap=True, bore=.046)
+        with placed((0, .55, 0)):
+            spur(0)
+    lathe("bronze", [(.048, -.04), (.085, -.04), (.085, .04), (.048, .04), (.048, -.04)], (0, .40, HIGH), X90, 20)
+    for s in (-1, 1):
+        sweep("iron_forged", [(s * .08, .40, HIGH), (s * .46, .40, HIGH + .22), (s * .52, .40, C + radius(0) - .12)], rect(.04, .05), edge=.004)
+    for y in (-4.5, -3.25, -2.1, -1.0, 1.0):                      # bearings hung from the vault on forged hangers
+        lathe("bronze", [(.058, -.07), (.10, -.07), (.10, .07), (.058, .07), (.058, -.07)], (0, y, CAM), X90, 20)
         for s in (-1, 1):
             sweep("iron_forged", [(s * .09, y, CAM), (s * .30, y, CAM + .45), (s * .55, y, C + math.sqrt(radius(y) ** 2 - .3))], rect(.04, .05), edge=.004)
 
 
-def pin_wheel():
-    """On the upper shaft: twelve... pins on its east face mesh with the lantern of the cam shaft."""
-    with placed((-.17, 0, 0)):
-        with placed(turn=Y90):
-            gear("oak", 36, 2 * .66 / 36, .09, spokes=6, bore=.06)
-        lathe("iron_forged", [(.64, -.07), (.70, -.07), (.70, .07), (.64, .07), (.64, -.07)], turn=Y90, sides=48)
-        for i in range(24):
-            a = 2 * pi * i / 24
-            rod("bronze", (.02, .60 * math.cos(a), .60 * math.sin(a)), (.19, .60 * math.cos(a), .60 * math.sin(a)), .022, 10)
+def on_the_upper_shaft():
+    drive.bevel("iron_forged", 24, 24, .02, (0, 0, 0), (-1, 0, 0), (0, 1, 0), bore=.048)
+
+
+def tappet(y):
+    """Flat plate under a cam, at rest; y in the node's directions."""
+    top = CAM - reach("crown", 0) - .004
+    box("steel", (.46, .14, .05), (0, y, top - .025), edge=.008)
+    return top - .05
+
+
+def guide(y, z, bore):
+    lathe("bronze", [(bore, -.03), (bore + .04, -.03), (bore + .04, .03), (bore, .03), (bore, -.03)], (0, y, z), sides=24)
 
 
 def crown():
-    y = -2.6
-    if True:
-        rod("steel", (0, y, 2.6), (0, y, CAM - .30), .045, 16)
-        box("iron_forged", (.16, .12, .07), (0, y, CAM - .30))
-        for r, z, s in ((.20, 2.95, "brass"), (.46, 2.58, "iron_forged"), (.52, 2.22, "brass")):
-            lathe(s, [(r - .04, z - .035), (r, z - .035), (r, z + .035), (r - .04, z + .035), (r - .04, z - .035)], (0, y, 0), sides=40)
+    y = STROKES["crown"][0]
+    with moving("crown", (0, y, 0), cam="crown"):
+        rod("steel", (0, 0, 3.22), (0, 0, tappet(0) + .01), .045, 16)
+        for r, z, s in ((.20, 3.22, "brass"), (.46, 2.86, "brass"), (.52, 2.50, "brass")):
+            lathe(s, [(r - .045, z - .04), (r, z - .04), (r, z + .04), (r - .045, z + .04), (r - .045, z - .04)], sides=40)
+        path = [(.05, 3.36), (.25, 3.24), (.45, 2.88), (.49, 2.48), (.42, 2.08), (.40, 1.82)]
         for i in range(12):
             a = 2 * pi * i / 12
-            p = lambda r, z: (r * math.cos(a), y + r * math.sin(a), z)
-            forged([p(.06, 3.08), p(.26, 2.98), p(.45, 2.60), p(.48, 2.20), p(.37, 1.78), p(.31, 1.52)], (-math.sin(a), math.cos(a), 0), .045, .032)
-    lathe("copper", [(.50, 1.95), (.62, 1.66), (.65, 1.66), (.53, 1.97), (.50, 1.95)], (0, y, 0), sides=40)     # skirt
+            p = lambda r, z: (r * math.cos(a), r * math.sin(a), z)
+            for q, r in zip(path, path[1:]):
+                rod("brass", p(*q), p(*r), .033, 10)
+            rod("steel", p(.40, 1.81), p(.40, 1.92), .034, 10)
+        lathe("copper", [(.50, 2.20), (.61, 1.94), (.645, 1.94), (.535, 2.22), (.50, 2.20)], sides=40)     # skirt
+    guide(y, 3.66, .056)
     for s in (-1, 1):
-        timber("iron_forged", (s * .62, y, 0), (s * .62, y, 2.0), .06, .06, .01)
-        forged([(s * .62, y, 2.0), (s * .60, y, 3.2), (s * .06, y, 3.55)], (0, 1, 0), .05, .03)
+        timber("iron_forged", (s * .76, y, 0), (s * .76, y, 2.0), .06, .06, .01)
+        forged([(s * .76, y, 2.0), (s * .72, y, 3.30), (s * .09, y, 3.66)], (0, 1, 0), .05, .03)
 
 
 def measure():
-    y = 1.7
-    if True:
-        rod("steel", (0, y, 3.0), (0, y, CAM - .32), .03, 12)
-        lathe("brass", [(0, 1.95), (.04, 1.95), (.07, 2.1), (.28, 2.32), (.30, 2.42), (.28, 2.45), (0, 2.45)], (0, y, 0), sides=32)
-        lathe("brass", [(.25, 2.45), (.28, 2.45), (.28, 2.92), (.25, 2.92)], (0, y, 0), sides=32)
+    y = STROKES["measure"][0]
+    with moving("measure", (0, y, 0), cam="measure"):
+        rod("steel", (0, 0, 3.05), (0, 0, tappet(0) + .01), .032, 12)
+        lathe("brass", [(0, 2.08), (.04, 2.08), (.07, 2.24), (.28, 2.46), (.30, 2.56), (.28, 2.59), (0, 2.59)], sides=32)
+        lathe("heart", [(0, 2.59), (.20, 2.59), (.20, 3.04), (0, 3.04)], sides=32)                        # the measure's glass
         for i in range(8):
-            a = 2 * pi * i / 8
-            rod("brass", (.285 * math.cos(a), y + .285 * math.sin(a), 2.42), (.285 * math.cos(a), y + .285 * math.sin(a), 2.95), .016, 8)
-        lathe("copper", [(.30, 2.92), (.30, 2.98), (.10, 3.10), (0, 3.12)], (0, y, 0), sides=32)
-        rod("brass", (0, y, 1.98), (0, y, 1.66), .035, 12)
-    sweep("copper", [(-1.55, 2.2, 2.45), (-1.0, 1.75, 2.9), (-.28, y, 2.8)], .045)
+            a = 2 * pi * i / 8 + .2
+            rod("brass", (.265 * math.cos(a), .265 * math.sin(a), 2.57), (.265 * math.cos(a), .265 * math.sin(a), 3.07), .018, 8)
+        lathe("brass", [(.22, 2.80), (.285, 2.80), (.285, 2.84), (.22, 2.84), (.22, 2.80)], sides=32)
+        lathe("copper", [(0, 3.04), (.30, 3.04), (.30, 3.10), (.16, 3.15), (0, 3.15)], sides=32)
+        rod("brass", (0, 0, 2.12), (0, 0, 1.81), .035, 12)
+    guide(y, 3.55, .045)
+    sweep("iron_forged", [(.08, y, 3.55), (3.0, y, 3.55)], rect(.05, .05), edge=.004)
+    sweep("copper", [(-1.70, 2.2, 2.55), (-1.25, 1.9, 3.3), (-1.0, 1.4, 3.3), (-1.0, -2.3, 3.3), (-.6, y, 3.45), (-.19, y, 3.45), (-.19, y, 3.32)], .042)
 
 
 def mallet():
-    y = 3.2
-    pivot = (.75, y, 2.35)
-    if True:
-        head = (0, y, 1.92)
-        forged([pivot, (.4, y, 2.38), (0, y, 2.30)], (0, 1, 0), .09, .07)
-        lathe("oak_dark", [(0, -.24), (.15, -.24), (.18, -.10), (.18, .10), (.15, .24), (0, .24)], head, sides=20)
+    y = STROKES["mallet"][0]
+    pz = 2.55
+    with moving("mallet", (ARM, y, pz), cam="mallet"):
+        forged([(-.07, 0, 0), (-.40, 0, .02), (-ARM, 0, 0)], (0, 1, 0), .09, .06)
+        lathe("iron_forged", [(.042, -.08), (.075, -.08), (.075, .08), (.042, .08), (.042, -.08)], turn=X90, sides=20)
+        head = (-ARM, 0, -.40)
+        lathe("copper", [(0, -.24), (.15, -.24), (.18, -.10), (.18, .10), (.15, .24), (0, .24)], head, sides=20)
         for z in (-.18, .18):
-            lathe("iron_forged", [(.155, z - .03), (.19, z - .03), (.19, z + .03), (.155, z + .03)], head, sides=24)
-        rod("oak", (0, y, 2.1), (0, y, 2.34), .05, 10)
-        sweep("iron_forged", [(.75, y, 2.35), (.45, y, 2.9), (.05, y, CAM - .34)], rect(.05, .06))
-        rod("steel", (-.08, y, CAM - .34), (.14, y, CAM - .34), .06, 16)
+            lathe("brass", [(.155, z - .035), (.19, z - .035), (.19, z + .035), (.155, z + .035), (.155, z - .035)], head, sides=24)
+        rod("oak", (-ARM, 0, -.17), (-ARM, 0, 0), .05, 10)
+    with moving("mallet_stem", (0, y, 0), cam="mallet"):
+        rod("steel", (0, 0, pz + .03), (0, 0, tappet(0) + .01), .032, 12)
+    guide(y, 3.55, .045)
+    sweep("iron_forged", [(.08, y, 3.55), (3.0, y, 3.55)], rect(.05, .05), edge=.004)
     for s in (-1, 1):
-        timber("oak", (.75, y + s * .16, 0), (.75, y + s * .16, 2.5), .13, .13, .02)
-    rod("iron_forged", (.75, y - .26, 2.35), (.75, y + .26, 2.35), .035, 12)
+        timber("oak", (ARM, y + s * .17, 0), (ARM, y + s * .17, 2.68), .13, .13, .02)
+    rod("iron_forged", (ARM, y - .27, pz), (ARM, y + .27, pz), .036, 12)
+
+
+def lantern(name, x, y, z):
+    lathe("heart", [(0, -.10), (.07, -.09), (.09, 0), (.07, .09), (0, .10)], (x, y, z), sides=12)
+    lathe("brass", [(0, .12), (.15, .12), (.05, .22), (0, .23)], (x, y, z), sides=16)
+    lathe("brass", [(0, -.15), (.11, -.15), (.12, -.12), (0, -.12)], (x, y, z), sides=16)
+    for i in range(4):
+        a = pi / 2 * i + .4
+        rod("brass", (x + .11 * math.cos(a), y + .11 * math.sin(a), z - .13), (x + .11 * math.cos(a), y + .11 * math.sin(a), z + .13), .009, 6)
+    rod("iron_forged", (x, y, z + .22), (x, y, C + math.sqrt(radius(y) ** 2 - x * x) - .05), .012, 6)
+    mark(name, (x - .2, y - .1, z))
 
 
 def tun():
@@ -183,9 +234,7 @@ def tun():
     lathe("brass", [(0, 0), (.26, 0), (.28, .05), (.23, .08), (0, .06)], (x, y0 + .02, z + .25), X90, 32)     # gauge
     box("iron_forged", (.02, .02, .19), (x + .05, y0 - .08, z + .31), turned(0, .6))
     sweep("copper", [(x, y0, .75), (x, y0 - .2, .72), (x + .1, y0 - .25, .65)], .05)
-    for a, b in ((-5.5, -.0), (0, 0)):
-        pass
-    sweep("copper", [(-2, -5.5, 2.5), (-2.6, -4.4, 2.75), (-2.6, -.0, 2.75), (-2.05, 1.3, 2.75), (-2.05, 1.9, 2.75)], .09)
+    sweep("copper", [(-2, -5.5, 2.5), (-2.3, -5.15, 2.45), (-2.45, -4.9, .4), (-2.45, .9, .4), (-2.05, 1.62, .66)], .09)
     sweep("copper", [(-2.05, 4.0, 2.7), (-2, 4.8, 2.5), (-2, 5.5, 2.5)], .09)
     for y in (-5.45, 5.45):
         lathe("bronze", [(.085, -.05), (.15, -.05), (.15, .05), (.085, .05)], (-2, y, 2.5), X90, 24)
@@ -194,11 +243,13 @@ def tun():
 def make():
     vault()
     way()
-    lifted_shaft(3.5, HIGH, 1.7, carried=pin_wheel)
+    lifted_shaft(3.5, HIGH, 1.7, carried=on_the_upper_shaft)
     camshaft()
     crown()
     measure()
     mallet()
     tun()
+    lantern("light_1", -1.1, -3.25, 2.8)
+    lantern("light_2", -1.1, -1.25, 2.8)
     for s in (-1, 1):
         box("stone_cut", (1.9, 10.6, .10), (s * 2.35, 0, .05), edge=.02)
