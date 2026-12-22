@@ -23,3 +23,10 @@ Branch `claude/project-thread-veph0i`, folders `assets/source/models/fine/`:
 
 ## Later, when models are finished for the game
 Fix real crossings (water intake first), then far levels and game files.
+
+## Movement and better tiers (2026-12-22)
+- Real crossings fixed in the water intake and oil engine; what `clash.py` still reports was only sampled and looked like
+  pins, bearings and gear teeth. Coal engine linkage not looked at closely. Every machine was filmed (2 turns, 24 frames)
+  and checked from still frames.
+- `power/tiers.py` draws concept pictures of tiers 2 to 5 (`power/crown.py` adds one common frame around any machine);
+  drawn for the coal engine, water intake and Blackfire engine. Concept only, not built for the game.
