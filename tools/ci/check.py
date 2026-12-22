@@ -334,10 +334,10 @@ ALWAYS = ("files", "secrets", "deps", "simulation", "assets", "engine", "unreal"
 # GitHub divides the steps over these machines, side by side. Each step is on exactly one (test_check.py).
 MACHINES = {
     "quick": (*ALWAYS, "content", "proofs", "tools"),   # needs no Rust
-    "lint": ("lint", "screens", "client-rust"),
+    "lint": ("lint", "screens", "client-rust", "netsim", "budget"),
     "rust": ("rust",),
     "server": ("server",),
-    "bots": ("bots", "netsim", "budget"),
+    "bots": ("bots",),
 }
 # What a change in these places can affect, besides ALWAYS; the first line that fits counts. Any other
 # place means everything, and so does a push to main and the night. test_check.py looks for Rust that reads
