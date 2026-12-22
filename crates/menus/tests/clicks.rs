@@ -1,15 +1,29 @@
 //! Uses the screens as a player does: with the mouse and the keyboard, on the sample game.
 
 use egui::{pos2, Event, Key, PointerButton, Pos2};
+use ff_menus::relief::{Shape, Spot};
 use ff_menus::{Door, Keys, Menus, Screen, Want};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Arc;
 
 struct Sample(ff_screens::Screens);
+
+fn hills() -> Shape {
+    let at = |x: f32, z: f32| Spot {
+        height: 60.0 + (x / 90.0).sin() * (z / 70.0).cos() * 20.0,
+        ground: 0,
+        water: x > 2500.0,
+    };
+    Shape { side: 8192.0, at: Box::new(at) }
+}
 
 impl Door for Sample {
     fn ask(&self, q: &Value) -> Value {
         self.0.ask(q)
+    }
+    fn land(&self) -> Option<Arc<Shape>> {
+        Some(Arc::new(hills()))
     }
     fn send(&mut self, w: &Value) -> Value {
         self.0.send(w)
@@ -33,7 +47,11 @@ impl Player {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let game = std::fs::read_to_string(root.join(format!("crates/screens/sample/{name}.json"))).unwrap();
         let all = ff_screens::Catalogue::load(&root.join("content"), "en").unwrap();
-        let door = Sample(ff_screens::Screens::new(all, serde_json::from_str(&game).unwrap()));
+        let mut door = Sample(ff_screens::Screens::new(all, serde_json::from_str(&game).unwrap()));
+        let map = std::fs::read_to_string(root.join("crates/screens/sample/map.json")).unwrap();
+        let mut map: Value = serde_json::from_str(&map).unwrap();
+        door.0.game.land = serde_json::from_value(map["land"].take()).unwrap();
+        door.0.game.around = serde_json::from_value(map["around"].take()).unwrap();
         Self { menus: Menus::new(&door), door, now: 0.0, size: [1280, 720] }
     }
 
@@ -558,6 +576,37 @@ fn a_lost_line_is_told_and_takes_nothing_away() {
 }
 
 #[test]
+fn the_map_moves_zooms_and_finds() {
+    let mut p = Player::new();
+    p.open(Screen::Map);
+    let spot = |p: &Player| p.menus.place_of("Coal at").map(|r| r.center());
+    // Close by there is none, so one has to look for it.
+    let sees = |p: &Player| p.menus.place_of("Where you stand").map(|r| r.center());
+    let first = sees(&p).expect("the player is in the middle");
+    assert!(spot(&p).is_none());
+    p.click("Coal");
+    let found = spot(&p).expect("the nearest coal is in sight");
+    assert!(sees(&p).is_some(), "together with the player");
+
+    // The land follows the mouse.
+    let from = pos2(500.0, 600.0);
+    p.mouse(from, true);
+    p.frame(vec![Event::PointerMoved(from - egui::vec2(40.0, 30.0))]);
+    p.mouse(from - egui::vec2(40.0, 30.0), false);
+    p.rest();
+    let moved = spot(&p).unwrap() - found;
+    assert!((moved - egui::vec2(-40.0, -30.0)).length() < 8.0, "{moved:?}");
+
+    p.click("Where you are");
+    assert!((sees(&p).unwrap() - first).length() < 2.0);
+    p.click("Whole land");
+    assert!(sees(&p).unwrap().y < first.y, "home lies in the north");
+    // A second click ends the search.
+    p.click("Coal");
+    assert!(spot(&p).is_none());
+}
+
+#[test]
 fn everything_stays_in_sight_at_every_size_of_text() {
     let mut p = Player::new();
     for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115), ([2560, 1080], 115)] {
@@ -566,6 +615,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
         for (screen, words) in [
             (Screen::Build, vec!["Close", "Walls"]),
             (Screen::Planner, vec!["Close", "Check a line"]),
+            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Barley"]),
             (Screen::Bag, vec!["Close", "Make once"]),
             (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
             (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),

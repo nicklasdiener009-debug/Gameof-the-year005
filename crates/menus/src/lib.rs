@@ -6,6 +6,7 @@ pub mod c;
 mod fine;
 pub mod kit;
 pub mod look;
+pub mod relief;
 pub mod screens;
 pub mod words;
 
@@ -19,6 +20,7 @@ use screens::{
     hud::Hud,
     link::Link,
     machine::Machine,
+    map::Map,
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
@@ -28,12 +30,17 @@ use screens::{
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Where everything on the screens comes from: the questions and wishes of
 /// `crates/screens/README.md`.
 pub trait Door {
     fn ask(&self, question: &Value) -> Value;
     fn send(&mut self, wish: &Value) -> Value;
+    /// The shape of the land, for the map.
+    fn land(&self) -> Option<Arc<relief::Shape>> {
+        None
+    }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
     fn refused(&mut self) -> Vec<String> {
         vec![]
@@ -129,6 +136,7 @@ pub enum Screen {
     Stage,
     Health,
     Notebook,
+    Map,
     Planner,
     Settings,
     Raid,
@@ -147,6 +155,7 @@ impl Screen {
             "stage" => Some(Self::Stage),
             "health" => Some(Self::Health),
             "notebook" => Some(Self::Notebook),
+            "map" => Some(Self::Map),
             "planner" => Some(Self::Planner),
             "settings" => Some(Self::Settings),
             "raid" => Some(Self::Raid),
@@ -185,6 +194,7 @@ pub struct Menus {
     stage: Stage,
     health: Health,
     notebook: Notebook,
+    map: Map,
     planner: Planner,
     raid: Raid,
     report: Report,
@@ -223,6 +233,7 @@ impl Menus {
             stage: Stage::default(),
             health: Health::default(),
             notebook: Notebook::default(),
+            map: Map::default(),
             planner: Planner::default(),
             raid: Raid::default(),
             report: Report::default(),
@@ -251,6 +262,7 @@ impl Menus {
             Screen::Stage => self.stage = Stage::default(),
             Screen::Health => self.health = Health::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
+            Screen::Map => self.map.opened(),
             Screen::Planner => self.planner.opened(),
             Screen::Settings => {}
             Screen::Raid => self.raid = Raid::default(),
@@ -399,6 +411,7 @@ impl Menus {
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
+            Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Settings) => {}
             Some(Screen::Raid) => self.raid.refresh(door),
@@ -420,6 +433,7 @@ impl Menus {
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
