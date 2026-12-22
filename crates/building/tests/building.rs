@@ -579,6 +579,36 @@ fn what_is_paid_comes_back_exactly() {
     assert!(boxes(&s.b, &EVERYWHERE).is_empty());
 }
 
+/// Asking by area finds what going through everything finds, also after things went.
+#[test]
+fn around_a_place_nothing_is_missing() {
+    let mut s = random_site(4, 400);
+    let mut rng = Rng::new(8, "places");
+    let mut found = 0;
+    for round in 0..300 {
+        if round % 3 == 0 {
+            let all: Vec<EntityId> = s.b.all().map(|(e, _)| e).collect();
+            s.b.remove(&s.c, all[rng.below(all.len() as u64) as usize]);
+        }
+        let mut any = |wide: u64| rng.below(2 * wide) as i32 - wide as i32;
+        let (from, reach) = (Pos::new(any(90_000), any(30_000), any(90_000)), any(40_000).unsigned_abs().into());
+        let mut near = std::collections::BTreeSet::<EntityId>::new();
+        for patch in s.b.around(from, reach) {
+            assert!(!patch.things.is_empty() && patch.space.distance(from) <= patch.farthest(from));
+            near.extend(&patch.things);
+        }
+        for (e, _) in s.b.all() {
+            let far = s.b.distance(&s.c, e, from).unwrap();
+            assert!(far > reach || near.contains(&e), "{e:?} is {far} mm away");
+            found += u32::from(far <= reach);
+            // Its nearest point lies in one of its patches, so one of them is as near.
+            let patches = s.b.around(from, 300_000).filter(|p| p.things.contains(&e));
+            assert!(patches.map(|p| p.space.distance(from)).min().unwrap() <= far);
+        }
+    }
+    assert!(found > 1000, "{found}");
+}
+
 /// Does everything one can do with buildings from an unknown source.
 fn use_it(c: &Content, mut b: Building) {
     let area = Box3::standing(Pos::new(0, 0, 0), Pos::new(50_000, 50_000, 50_000), 0);

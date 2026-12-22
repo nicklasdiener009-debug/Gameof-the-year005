@@ -1,0 +1,94 @@
+use crate::gait::{per_step, Limits};
+use ff_base::STEPS_PER_SECOND;
+use ff_content::{Content, TransportId, TransportKind};
+
+/// Parts of a point of health: as many as there are steps in a minute, so that healing by
+/// whole points a minute is exact.
+pub const POINT: u32 = 60 * STEPS_PER_SECOND as u32;
+
+/// The numbers of one kind.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Kind {
+    pub limits: Limits,
+    /// In parts of a point (`POINT`).
+    pub health: u32,
+    pub heals_per_step: u32,
+    pub down_steps: u32,
+    pub safe_fall_mm_per_s: u32,
+    pub fall_points_per_m_per_s: u32,
+}
+
+/// All numbers from the content's balance.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Rules {
+    /// Horses and hand carts together.
+    pub(crate) each_team: usize,
+    /// From getting off to getting on again. At least 1.
+    pub(crate) again_steps: u32,
+    horse: Kind,
+    cart: Kind,
+}
+
+impl Rules {
+    /// Names the first number that is missing or impossible.
+    pub fn new(content: &Content) -> Result<Self, String> {
+        let number = |id: &str, most: u32| {
+            let value = content.balance.get(id).ok_or(format!("balance: {id} is missing"))?;
+            u32::try_from(*value).ok().filter(|v| *v <= most).ok_or(format!("balance: {id} is out of range"))
+        };
+        let limits = |who: &str| {
+            let get = |what: &str, most| number(&format!("{who}_{what}"), most);
+            Ok::<_, String>(Limits {
+                fastest: 0,
+                easy_pct: get("easy_pct", 100)?,
+                back: per_step(get("back_mm_per_s", 5000)?),
+                gain: per_step(get("gain_mm_per_s2", 100_000)?) / STEPS_PER_SECOND as i32,
+                brake: per_step(get("brake_mm_per_s2", 100_000)?) / STEPS_PER_SECOND as i32,
+                turn_slow: turn(get("turn_slow_deg_per_s", 720)?),
+                turn_fast: turn(get("turn_fast_deg_per_s", 720)?),
+            })
+        };
+        let steps = STEPS_PER_SECOND as u32;
+        let again = number("mount_again_ms", 60_000)?;
+        Ok(Self {
+            each_team: number("mounts_each_team", 1000)? as usize,
+            again_steps: (again * steps / 1000).max(1),
+            horse: Kind {
+                limits: limits("horse")?,
+                health: number("horse_health", 10_000)? * POINT,
+                heals_per_step: number("horse_heals_per_minute", 60_000)?,
+                down_steps: number("horse_down_seconds", 3600)? * steps,
+                safe_fall_mm_per_s: number("horse_safe_fall_mm_per_s", 50_000)?,
+                fall_points_per_m_per_s: number("horse_fall_points", 1000)?,
+            },
+            cart: Kind {
+                limits: limits("hand_cart")?,
+                health: 0,
+                heals_per_step: 0,
+                down_steps: 0,
+                safe_fall_mm_per_s: 0,
+                fall_points_per_m_per_s: 0,
+            },
+        })
+    }
+
+    pub(crate) fn of(&self, content: &Content, kind: TransportId) -> Kind {
+        let transport = content.transport(kind);
+        let mut rules = match transport.map(|t| t.kind) {
+            Some(TransportKind::Mount) => self.horse,
+            _ => self.cart,
+        };
+        rules.limits.fastest = per_step(transport.map_or(0, |t| t.speed_mm_per_s).min(40_000));
+        rules
+    }
+
+    /// For the client, which works out its own steps ahead of the server.
+    pub fn limits(&self, content: &Content, kind: TransportId) -> Limits {
+        self.of(content, kind).limits
+    }
+}
+
+/// Degrees a second to parts of a full turn in one step.
+fn turn(degrees: u32) -> i32 {
+    (degrees * ff_base::TURN / 360 / STEPS_PER_SECOND as u32) as i32
+}

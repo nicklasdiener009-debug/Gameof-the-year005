@@ -4,6 +4,7 @@ use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::{blocked, covers, faces, held, wound};
+use crate::walls::Wall;
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -22,6 +23,10 @@ pub enum What {
     Block,
     Parry,
     Death,
+    /// Whoever struck an enemy down gets new breath: `who` is the same as `by`, `damage` is the life that came back.
+    Breath,
+    /// A strike ended at a wall.
+    Wall,
 }
 
 /// `who` was hit, blocked or died. `None` for a clash. `by` is whose blade did it.
@@ -34,6 +39,7 @@ pub struct Event {
     pub step: u32,
     pub place: V3,
     pub way: V3,
+    /// Hundredths of a point; for new breath the life that came back.
     pub damage: i64,
 }
 
@@ -141,14 +147,14 @@ impl Fight {
     }
 
     /// One step of 1/60 s. Whatever the inputs say, they are forced into the allowed range.
-    /// `input` is in the order of the fighters; one that is missing does nothing.
-    pub fn step(&mut self, rules: &Rules, input: &[Input]) -> Vec<Event> {
+    /// `input` is in the order of the fighters; one that is missing does nothing. `walls` are those near the fighters.
+    pub fn step(&mut self, rules: &Rules, walls: &[Wall], input: &[Input]) -> Vec<Event> {
         let input: Vec<Input> =
             (0..self.fighters.len()).map(|i| input.get(i).copied().unwrap_or_default().clean(rules)).collect();
         self.measure(rules, &input);
         let before = self.fighters.clone();
         let mut contacts = vec![];
-        step(rules, &mut self.fighters, &mut self.pairs, &input, None, &mut contacts);
+        step(rules, &mut self.fighters, &mut self.pairs, &input, None, walls, &mut contacts);
         self.step += 1;
         self.past.push_back(self.fighters.clone());
         if self.past.len() > KEEP {
@@ -164,12 +170,13 @@ impl Fight {
             };
             match c.kind {
                 Kind::Clash => say(What::Clash, None),
+                Kind::Wall => say(What::Wall, None),
                 Kind::Slap => say(What::Slap, Some(struck)),
                 Kind::Hit | Kind::Block => {
                     let met = c.kind == Kind::Block;
                     let by = &self.fighters[c.by];
                     // what it would do if the guard turns out to be gone
-                    let on = met.then(|| goes_on(rules, &before, self.pairs.first, &input, &c)).flatten();
+                    let on = met.then(|| goes_on(rules, walls, &before, self.pairs.first, &input, &c)).flatten();
                     let (part, damage) =
                         on.map_or((usize::from(c.part).min(6), c.damage), |on| (usize::from(on.part), on.damage));
                     self.blows.push(Blow {
@@ -230,10 +237,35 @@ impl Fight {
         let mut blows = std::mem::take(&mut self.blows);
         blows.sort_by_key(|b| b.at);
         let mut settled = vec![];
+        let wait_of = |s: &Self, b: &Blow| s.delay(rules, b.by).max(s.delay(rules, b.on)) + rules.net.jitter_steps;
+        let still_open: Vec<(u32, usize)> = {
+            // too young, or held up by one that is, or by an earlier one that is held up itself
+            let mut held_up: Vec<bool> = blows.iter().map(|b| i64::from(self.step - b.at) < wait_of(self, b)).collect();
+            loop {
+                let holds = |e: &Blow, b: &Blow| {
+                    e.at < b.at && (e.on == b.by || e.on == b.on || e.by == b.on) || e.at == b.at && e.on == b.by
+                };
+                let more: Vec<bool> = blows
+                    .iter()
+                    .zip(&held_up)
+                    .map(|(b, held)| *held || blows.iter().zip(&held_up).any(|(e, held)| *held && holds(e, b)))
+                    .collect();
+                if more == held_up {
+                    break;
+                }
+                held_up = more
+            }
+            blows.iter().zip(held_up).filter(|(_, held)| *held).map(|(b, _)| (b.at, b.on)).collect()
+        };
+        let mut breaths: Vec<Event> = vec![];
         for mut b in blows {
+            // new breath comes before a later blow, and after all of the same step
+            while breaths.first().is_some_and(|breath| breath.step < b.at) {
+                self.breathe(rules, breaths.remove(0), events);
+            }
             let struck = b.on;
             let longer = self.delay(rules, b.by).max(self.delay(rules, struck));
-            let wait = longer + rules.net.jitter_steps;
+            let wait = wait_of(self, &b);
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
             let d = &self.fighters[struck];
@@ -256,9 +288,12 @@ impl Fight {
                 let locked = &mut self.fighters[struck].locked;
                 *locked = (wait - waited).max(*locked);
             }
-            // the blows are in the order in which they landed: an earlier one may have killed one of the two before
-            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck);
-            let settles = waited >= wait && !self.blows.iter().any(earlier);
+            // the blows are in the order in which they landed: an earlier one may have killed one of the two before, or
+            // may give new breath to the one who is struck
+            let earlier = |e: &Blow| e.at < b.at && (e.on == b.by || e.on == struck || e.by == struck);
+            // who falls in the same step gets no new breath, so that has to be known first
+            let together = still_open.contains(&(b.at, b.by));
+            let settles = waited >= wait && !together && !self.blows.iter().any(earlier);
             let Some(verdict) = b.verdict.filter(|_| settles) else {
                 self.blows.push(b);
                 continue;
@@ -300,15 +335,14 @@ impl Fight {
                 if wound(rules, &mut self.fighters[struck], b.part, b.damage, b.way) {
                     self.players[struck].died = Some(b.at);
                     events.push(event(What::Death, 0));
+                    breaths.push(Event { who: Some(b.by), part: None, ..event(What::Breath, 0) });
                 }
             }
         }
+        breaths.drain(..).for_each(|breath| self.breathe(rules, breath, events));
         // free to strike again, unless another blow on the same fighter is still waiting
         for who in settled {
-            let waits = |b: &Blow| {
-                let longer = self.delay(rules, b.by).max(self.delay(rules, who));
-                longer + rules.net.jitter_steps - i64::from(self.step - b.at)
-            };
+            let waits = |b: &Blow| wait_of(self, b) - i64::from(self.step - b.at);
             let still = self.blows.iter().filter(|b| b.on == who && b.verdict.is_some()).map(waits).max();
             self.fighters[who].locked = still.unwrap_or(0);
         }
@@ -316,6 +350,18 @@ impl Fight {
         for b in self.blows.iter().filter(|b| b.verdict.is_some()) {
             let locked = &mut self.fighters[b.on].locked;
             *locked = (*locked).max(2);
+        }
+    }
+
+    /// Whoever struck an enemy down and still stands gets a part of life and stamina back. Hurt parts stay hurt.
+    fn breathe(&mut self, rules: &Rules, breath: Event, events: &mut Vec<Event>) {
+        let f = &mut self.fighters[breath.by];
+        if f.alive {
+            let whole = rules.life * 1000;
+            let life = (f.life + whole * rules.breath.life_pct / 100).min(whole);
+            events.push(Event { damage: (life - f.life) / 10, ..breath });
+            f.life = life;
+            f.stamina = (f.stamina + 1000 * rules.breath.stamina_pct).min(100_000);
         }
     }
 
@@ -344,7 +390,14 @@ impl Fight {
 }
 
 /// What this strike would have hit if the other one had not held a guard. Lets the two run on without.
-fn goes_on(rules: &Rules, before: &[Fighter], first: usize, input: &[Input], c: &Contact) -> Option<Contact> {
+fn goes_on(
+    rules: &Rules,
+    walls: &[Wall],
+    before: &[Fighter],
+    first: usize,
+    input: &[Input],
+    c: &Contact,
+) -> Option<Contact> {
     let who = [c.by.min(c.on), c.by.max(c.on)];
     let (by, on) = if c.by < c.on { (0, 1) } else { (1, 0) };
     let mut fighters = who.map(|i| before[i]);
@@ -354,7 +407,7 @@ fn goes_on(rules: &Rules, before: &[Fighter], first: usize, input: &[Input], c: 
     fighters[on].guard = 0;
     while fighters[by].phase == SWING && fighters[by].spent == 0 {
         let mut contacts = vec![];
-        step(rules, &mut fighters, &mut pairs, &input, None, &mut contacts);
+        step(rules, &mut fighters, &mut pairs, &input, None, walls, &mut contacts);
         let hit = contacts.into_iter().find(|c| c.by == by && c.kind == Kind::Hit);
         if hit.is_some() {
             return hit;

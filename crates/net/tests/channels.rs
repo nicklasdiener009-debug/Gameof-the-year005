@@ -205,6 +205,7 @@ fn garbage_does_not_disturb() {
     let (mut server, identity) = serve(Limits::server());
     let relay = Relay::start(server.address(), PERFECT, 5);
     let (mut client, id) = join(&mut server, relay.address, &identity, Limits::client());
+    assert_eq!((server.from(id), server.from(ConnectionId(99))), (Some([127, 0, 0, 1].into()), None));
     relay.switches.noise.store(true, Relaxed);
     let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut rng = Rng::new(5, "garbage");

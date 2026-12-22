@@ -1,6 +1,7 @@
 //! Plays the client core until the real one is there: holds one sample game and carries out
 //! wishes in the simplest way. Its rules are only good enough to try the screens.
 
+use crate::start::Link;
 use crate::{Amount, Screens, Stack};
 use serde_json::{json, Value};
 
@@ -61,7 +62,26 @@ impl Screens {
         }
     }
 
+    /// Before the game. The line then stays as it is until somebody changes `start.link`.
+    fn begin(&mut self, wish: &Value) -> Option<Result<(), Refused>> {
+        if wish["do"] == "stop_joining" {
+            self.start.link = Link::default();
+            return Some(Ok(()));
+        }
+        let n = self.start.book.worlds.len();
+        let done = self.start.send(wish, &mut || format!("a secret for world {n}"))?;
+        Some(done.map(|enter| {
+            let Some(enter) = enter else { return };
+            let world = self.start.book.worlds.iter().find(|w| w.id == enter.world);
+            let name = world.map(|w| w.name.clone()).unwrap_or_default();
+            self.start.link = Link { state: "connecting".into(), name, ..Link::default() };
+        }))
+    }
+
     fn carry_out(&mut self, wish: &Value) -> Result<(), Refused> {
+        if let Some(done) = self.begin(wish) {
+            return done;
+        }
         let text = |key: &str| wish[key].as_str().unwrap_or_default().to_owned();
         let entity = wish["entity"].as_u64().unwrap_or(0);
         let amount = wish["amount"].as_f64().unwrap_or(1.0) as u32;

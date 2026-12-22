@@ -26,6 +26,16 @@ jobs:
             rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
-      - run: python3 tools/ci/check.py
+      - run: python3 tools/ci/check.py rust screens
+      - run: python3 tools/ci/check.py --all-but rust screens
       - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
         working-directory: tools/bots
+  land:   # the real map is made here, because it is too large for git: can everybody get everywhere?
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install   # reads rust-toolchain.toml
+      - run: python3 -m venv .venv && .venv/bin/python -m pip install -q numpy==2.5.5 scipy==1.18.1
+      - run: .venv/bin/python world/build_map.py "$RUNNER_TEMP/world.ffmap"
+      - run: FF_MAP="$RUNNER_TEMP/world.ffmap" cargo test --release -p ff-terrain --test playable -- --ignored

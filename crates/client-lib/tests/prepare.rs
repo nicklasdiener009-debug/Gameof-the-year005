@@ -83,10 +83,25 @@ fn the_film_shows_ore_going_in_and_bars_coming_out() {
             let [away, beside, above] = film.sees([start[0] + east, start[1] + 1.1, start[2] + north]);
             away < far && beside.abs() < 35.0 && above.abs() < 20.0
         };
-        ore += u32::from(shown(-3.5, 4.0, 5.0) && shown(-3.5, 5.5, 5.0) && lies(iron_ore.0));
-        bars += u32::from(shown(-3.5, 12.0, 5.0) && shown(-3.5, 10.5, 5.0) && lies(iron_bar.0));
+        ore += u32::from(shown(4.0, 4.0, 5.0) && shown(4.0, 5.5, 5.5) && lies(iron_ore.0));
+        bars += u32::from(shown(4.0, 12.5, 5.0) && shown(4.0, 11.0, 5.0) && lies(iron_bar.0));
+        // Never only grass, and no chest in front of it.
+        let feet = film.client.me().feet.map(|mm| mm / 1000.0);
+        let eye = [feet[0] - start[0], feet[2] - start[2]];
+        // The hearth's mouth, its side and its back, and the belt with the bars.
+        let side = [[4.0, 4.0], [4.0, 5.5], [1.0, 5.5], [1.0, 8.0], [1.0, 10.5], [4.0, 10.5], [4.0, 12.5]];
+        let seen = side.iter().any(|&[east, north]| {
+            let hidden = [-1.0, 16.0].iter().any(|&chest| {
+                (0..100).any(|n| {
+                    let at = |i: usize| eye[i] + ([east, north][i] - eye[i]) * f64::from(n) / 100.0;
+                    (at(0) - 4.0).abs() < 1.5 && (at(1) - chest).abs() < 1.5
+                })
+            });
+            shown(east, north, 14.0) && !hidden
+        });
+        assert!(seen || film.now < 1.0, "nothing to see at {}", film.now);
         if film.now > 25.0 {
-            assert!(shown(-5.5, 19.0, 15.0) && shown(-3.5, 10.5, 15.0), "at {}", film.now);
+            assert!(shown(10.0, 20.0, 18.0) && shown(4.0, 10.5, 15.0), "at {}", film.now);
         }
     }
     assert!(ore > 4 * 30 && bars > 4 * 30, "{ore} {bars}");

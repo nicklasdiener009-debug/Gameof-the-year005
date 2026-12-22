@@ -24,6 +24,9 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `raid` | | the raid hour of now or the next: `phase` (open, signed, nobody, running or ""), `starts_s`, `closes_s`, `ends_s`, `members` [{name, me, online, active, agrees, abroad}], `agree_need`, `refused` (stage, hours, absent, suffered, busy or ""), `bonus_pct`, `bonus_days`, `report` (is there one) |
 | `raid_report` | | the last raid hour: `raided_by` and `raided` (names of teams, or ""), `lost`, `won`, `dropped` [{item, amount, how: part/sack/mine, machine, tier}], `walls_broken`, `bonus_pct`, `bonus_days` |
 | `wall_store` | `entity` | `walls` [{structure, count, weakest_pct}], `eats` [{item, per_day, inside, carried}], `lasts_h` (null when nothing eats), `pct`, `parts` [{tier, count, points}], `joined`, `tools` [{text, id, on}], `tools_most` |
+| `start` | | before the game: `name` of the player, `worlds` [{id, name ("" for those of friends), mine, open (to other teams), host, days (since it was played, or null)}], the last played first |
+| `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
+| `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
 `have` is what the player carries, `stock` adds the team's chests.
@@ -35,6 +38,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 ## Wishes: `{"do": ...}`
 
 `set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}, `raid_agree` {yes}.
+Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, open}, `join_world` {invitation}, `play_world` {world}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
 
 **Tasks of lessons.** The conditions come from `content/extra/first_hour.json`. The core fills `Deeds`: what was made by hand, what was made since the lesson began, finished runs, which kinds of machine are joined, what lies in them. A done task goes into `ticked` and must be kept in the save, because goods that were asked for are spent later.

@@ -11,6 +11,8 @@
   {"id": "team_delivery_pct_3", "value": 80, "unit": "percent", "min": 10, "max": 100, "note": "What a team of this size delivers of the full amount for a stage."},
   {"id": "team_delivery_pct_4", "value": 100, "unit": "percent", "min": 10, "max": 100, "note": "What a team of this size delivers of the full amount for a stage."},
   {"id": "alternate_choices_per_find", "value": 3, "unit": "recipes", "min": 2, "max": 4, "note": "A find shows this many recipes, the player keeps one."},
+  {"id": "sites_per_team", "value": 5, "unit": "sites", "min": 1, "max": 20, "note": "The one where the team begins counts."},
+  {"id": "site_lapse_hours", "value": 24, "unit": "hours", "min": 1, "max": 720, "note": "So long the empty start site of a team stays its own when no machine works there."},
   {"id": "clock_new_bonus_pct", "value": 10, "unit": "percent_of_goods", "min": 0, "max": 100, "note": "What a team pays again to give a mended guild clock another bonus."},
   {"id": "weapon_dealt_pct_worn", "value": 100, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
   {"id": "weapon_taken_pct_worn", "value": 100, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},

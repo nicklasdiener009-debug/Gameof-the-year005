@@ -614,13 +614,20 @@ impl Planner {
         let end = end.unwrap_or(peak * 1.2);
         fine::gauge(p, on.min + vec2(50.0, 56.0), 40.0, (mean / end) as f32, (peak / end) as f32);
         let left = on.left() + 112.0;
-        let line = |key: &str, n: f64| kit.words.with(key, &[("n", &kit.words.force(n))]);
         let wide = on.right() - left;
-        let first = p.layout(line("planner.force_peak", peak), Weight::Bold.font(BODY), TEXT, wide);
-        let then = p.layout(line("planner.force_mean", mean), Weight::Regular.font(SMALL), SOFT, wide);
+        let first = p.layout(kit.words.force(peak), Weight::Bold.font(BODY), TEXT, wide);
+        let about = p.layout(kit.say("planner.force_peak"), Weight::Regular.font(SMALL), SOFT, wide);
+        let then = p.layout(
+            kit.words.with("planner.force_mean", &[("n", &kit.words.force(mean))]),
+            Weight::Regular.font(SMALL),
+            SOFT,
+            wide,
+        );
         let top = on.top() + 6.0;
-        let below = top + first.size().y + 5.0;
+        let middle = top + first.size().y;
+        let below = middle + about.size().y + 5.0;
         p.galley(pos2(left, top), first, TEXT);
+        p.galley(pos2(left, middle), about, SOFT);
         p.galley(pos2(left, below), then, SOFT);
     }
 
