@@ -351,6 +351,33 @@
    }
   }
  },
+ "mossy_rock": {
+  "source": "https://polyhaven.com/a/mossy_rock",
+  "licence": "CC0-1.0",
+  "size": "2k",
+  "files": {
+   "colour.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_diff_2k.jpg",
+    "md5": "8e55bbeeef1db0d2d0cae85515812c46",
+    "size": 4535360
+   },
+   "normal.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_nor_dx_2k.jpg",
+    "md5": "81add85cd2c93ee7dd4c33c522f0b5be",
+    "size": 4030316
+   },
+   "arm.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_rock/mossy_rock_arm_2k.jpg",
+    "md5": "7aa8634ba2202439a413113c9e617b83",
+    "size": 3799947
+   },
+   "height.png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_disp_2k.png",
+    "md5": "2ec6243afcf5345fd329ee7b3535fd1d",
+    "size": 6906485
+   }
+  }
+ },
  "mud_forest": {
   "source": "https://polyhaven.com/a/mud_forest",
   "licence": "CC0-1.0",

@@ -1,0 +1,22 @@
+{
+	"about": "What the player does by itself, to film and to compare: make.py act. `at` and `for` in seconds. `turn` and `up` are degrees over that time, with a soft start and end. `press` and `hold` are keys: place, remove, many, turn, turn_back, grid, back, keep, same, use. `slot` is a number key, from 1.",
+	"seconds": 24,
+	"do": [
+		{ "at": 0, "for": 3, "turn": 40, "up": -4 },
+		{ "at": 1.5, "for": 6, "forward": 1 },
+		{ "at": 4, "for": 3.5, "turn": -70 },
+		{ "at": 7.5, "for": 4.5, "forward": 1, "sprint": true },
+		{ "at": 8.5, "for": 2.5, "turn": 35 },
+		{ "at": 10, "for": 0.1, "jump": true },
+		{ "at": 12, "for": 1.5, "turn": 20, "up": -18 },
+		{ "at": 13, "slot": 7 },
+		{ "at": 14, "for": 1.5, "turn": 14 },
+		{ "at": 16, "press": "place" },
+		{ "at": 16.5, "slot": 9 },
+		{ "at": 17, "for": 1.2, "turn": -10, "up": 6 },
+		{ "at": 18, "press": "turn" },
+		{ "at": 19, "press": "place" },
+		{ "at": 19.6, "press": "back" },
+		{ "at": 19.8, "for": 3, "right": 1, "turn": -45, "up": 14 }
+	]
+}

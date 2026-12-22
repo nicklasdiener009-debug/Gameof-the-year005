@@ -14,9 +14,12 @@ Steps:
     test      the automatic tests named FactoryFighter
     walk, pictures, play, editor
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
-    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook]
+    land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
+              --fast takes them as the game itself draws, to see how long a picture takes;
+              --set=NAME=VALUE,... changes single settings on top, to see what each costs
     costs     what takes the time in a picture, setting by setting: --place=brook, yard, hearths or factory
-              --out=FOLDER, see Data/costs.json. About five minutes a view
+              --out=FOLDER, see Data/costs.json. About five minutes a view;
+              --compare measures the few whole sets of settings there instead, in turn, about two minutes a view
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -244,20 +247,31 @@ def out():
     return folder
 
 
-def walk():
+def film(script, *more):
     folder = out()
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-RenderOffScreen", settings(), "-FFWalk", "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    game("-RenderOffScreen", settings(), *more, "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
     # Before the walk begins it stands still until everything is loaded.
-    found = found[-30 * json.loads((HERE / "Data/walk.json").read_text("utf-8"))["seconds"]:]
+    found = found[-int(30 * json.loads(script.read_text("utf-8"))["seconds"]):]
     for i, frame in enumerate(found):
         frame.replace(folder / f"{i:05d}{frame.suffix}")
     print(f"{len(found)} pictures in {folder}")
+
+
+def walk():
+    film(HERE / "Data/walk.json", "-FFWalk")
+
+
+def act():
+    """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
+    given = {w.split("=", 1)[0] for w in sys.argv[1:]}
+    script = said("script") if "--script" in given else HERE / "Data/act.json"
+    film(script, f"-FFAct={script}", *([f"-FFMap={said('map')}"] if "--map" in given else []))
 
 
 def pictures():
@@ -309,6 +323,8 @@ def land():
     """Pictures of the piece by the brook, from the views in its stage.json. Its assets must be there."""
     from PIL import Image
     level = next((w[8:] for w in sys.argv[1:] if w.startswith("--level=")), "/Game/Made/Brook/L_Brook")
+    tried = [] if "--fast" in sys.argv else list(BEST)
+    tried += [one for w in sys.argv[1:] if w.startswith("--set=") for one in w[6:].split(",")]
     target, stage = out(), HERE / "Data/Made/stage"
     stage.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(HERE / "Data/Made/brook/stage.json", stage / "stage.json")
@@ -316,12 +332,23 @@ def land():
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     room()
-    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}", f"-dpcvars={','.join(BEST)}", level=level)
+    game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFStage={shots}",
+         f"-FFLight={HERE / 'Data/Made/brook/light.json'}", *([f"-dpcvars={','.join(tried)}"] if tried else []), level=level)
     if not (shots / "times.txt").exists():
         stop("the game ended before the last picture")
     for shot in sorted(shots.glob("*.png")):
         Image.open(shot).convert("RGB").save(target / f"{shot.stem}.jpg", quality=92)
     shutil.copyfile(shots / "times.txt", target / "times.txt")
+
+
+def condition():
+    """What makes a Mac slower: its battery, its saving of power and its heat."""
+    if SYSTEM != "Mac":
+        return "unknown"
+    said = [subprocess.run(["pmset", "-g", *which], capture_output=True, text=True).stdout for which in (["batt"], [], ["therm"])]
+    source = re.search(r"drawing from '([^']+)'", said[0])
+    lines = [line.strip() for line in said[1].splitlines() if "lowpowermode" in line] + [line.strip() for line in said[2].splitlines() if line.strip()]
+    return "; ".join([source[1] if source else "unknown power", *lines])
 
 
 def costs():
@@ -331,7 +358,8 @@ def costs():
     target = out()
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
-    plan = part.plan(about, name, HERE / "Data/Made")
+    compare = "--compare" in sys.argv
+    plan = part.plan(about, name, HERE / "Data/Made", compare)
     where = about["places"][name]
     shots = HERE / "Saved/Costs"
     shutil.rmtree(shots, ignore_errors=True)
@@ -342,6 +370,7 @@ def costs():
         more.append(f"-FFFactorySample={where['sample']}")
     if "light" in where:
         more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
+    before = condition()
     # With the game's own settings, and as fast as it can.
     game("-RenderOffScreen", settings(), "-benchmark", "-fps=30", "-unattended", f"-FFCosts={shots / 'plan.json'}", f"-FFCostsOut={shots}", *more,
          "-ExecCmds=r.VSync 0,t.MaxFPS 0", level=where.get("level", "/Game/Made/Maps/Yard"))
@@ -349,7 +378,8 @@ def costs():
         stop("nothing was measured")
     for shot, called in part.pictures(plan, shots).items():
         Image.open(shot).convert("RGB").save(target / f"{called}.jpg", quality=88)
-    text = part.table(part.read(shots / "costs.csv"))
+    rows = part.read(shots / "costs.csv")
+    text = (part.compared if compare else part.table)(rows) + f"\nbefore: {before}\nafter: {condition()}\n"
     (target / "costs.txt").write_text(text, "utf-8")
     print(text)
     for file in ("costs.csv", "settings.txt"):
@@ -402,7 +432,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "pictures": pictures, "play": play, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

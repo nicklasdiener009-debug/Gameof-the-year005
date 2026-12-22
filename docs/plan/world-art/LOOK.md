@@ -1,28 +1,48 @@
 # Look
 
-Status: working choice, 2026-12-21. More detailed and customizable than the first sketch, which it replaces.
-Pictures: [forge yard](look/style-forge-yard.jpg) and [what players can change](look/customization.jpg), both still images rendered in Godot 4.8 from our own scripts. Related: [customization](CUSTOMIZE.md), [characters](CHARACTERS.md), [machine shapes](shapes/SHAPES.md), [sound](SOUND.md), free assets in [assets.csv](assets.csv) with [what is missing](assets-gaps.md).
+Status: replaces the painted and the simpler looks, 2026-12-22. Being proven on one corner first: the Smelting Hearth with its belts and a piece of building, in Unreal. Other machines, buildings and regions follow when that corner passes a strict comparison with released games.
+Related: [customization](CUSTOMIZE.md), [characters](CHARACTERS.md), [machine shapes](shapes/SHAPES.md), [sound](SOUND.md). The pictures in `look/` show older tries.
 
 ## In one line
-A detailed, hand-built medieval world of worn oak, cut stone and wrought iron, where you can follow every gear, shaft and flame with your eyes.
+**A clockmaker's workmanship at the size of a machine**, built by a medieval guild: real materials, exact joints, and a mechanism you can follow with your eyes.
 
-- **Home world:** readable daylight, warm evenings. You must be able to read your factory at a glance.
-- **Expeditions and raids at night:** darker and grittier. Mist, wet stone, torchlight, few colours besides the loot. Same models and materials, other light and weather.
+## Shapes
+
+- Real proportions. As slender as the load allows; fine parts beside large ones. Straight lines, small even rounding of 2 to 8 mm.
+- Every part is held by something: a pegged joint, a collar, a wedge, a bearing. Nothing ends in mid-air, no gear without a partner.
+- Forged and carved, not machined: flat bars with drawn ends, square nails, stone arches. No rows of equal bolts where a smith would use a collar, no ornamental cogs, no copper pipes without a job. Otherwise it turns into steampunk.
+- Two shapes return everywhere: the gear and the pointed arch. Gears have 12 teeth or a multiple.
+- The heart of a machine faces the player. At the hearth that is the wheel of twelve moulds, built like a clock.
+- Goods stay visible from the belt through the machine and out again.
+- The Unwound have no warm light: amber is ours, pale blue-green is theirs.
 
 ## Materials
 
-| Material | Looks like | Used for |
-|---|---|---|
-| Oak: worn, pale, dark | strong grain, rounded edges, paler where hands and ropes rub | posts, wheels, belts |
-| Stone: grey, sand, dark | separate blocks with worn edges, a little moss | bases, walls, paving |
-| Brick | smaller blocks, soot near fire | furnaces, chimneys |
-| Wrought iron | dark, hammered, a little rust | straps, bolts, chains, gear rims |
-| Steel and brass | brighter, scratched | blades and armour, bearings and trim |
-| Plaster, leather, cloth, shingle | stained, stitched, layered | walls, bellows, banners, roofs |
+Scans in the public domain, brought to one common brightness, with their source and licence recorded. Traces of use lie on top in the material, told by the vertex colours of the model (`unreal/Make/layers.py`): red a worn edge, green how open the place is, blue soot, alpha a number per piece so that no two beams or bricks are equal. Damp climbs up from the ground.
 
-- Texture density: about 512 pixels a metre near the player's hands, 256 elsewhere.
-- Wear lies in the shared textures. Tint and dirt come from colours stored in the model, so one material serves many machines.
-- All textures come from our own script, so there is no licence to track.
+| Material | Average colour, linear | Roughness | Used for |
+|---|---|---|---|
+| Oak, dark oak | 0.10 0.06 0.03; 0.05 0.03 0.02 | 0.6 | posts, beams, cheeks of belts |
+| Wrought iron, cast iron | 0.11; 0.06, both grey | 0.46; 0.56 | bars, hoops; furnace, bearings |
+| Bronze | 0.30 0.17 0.07 | 0.40 | gears, air pipes |
+| Brick | 0.17 0.07 0.04 | 0.82 | shafts, fields of walls |
+| Cut stone | 0.22 0.20 0.18 | 0.78 | arches, plinths, floors |
+| Slate, leather, lime | 0.05 0.06 0.07; 0.09 0.04 0.02; 0.42 0.39 0.32 | 0.5 to 0.9 | roofs; bellows and straps; mortar |
+
+- Texture density: about 1,000 pixels a metre or more near the player.
+- Hot metal is brightest in the middle and fades at the edges and corners first: pale yellow, orange, dark red, black.
+
+## Light
+
+Readable daylight for building, and dusk as the hour the game shows itself: low sun, cool sky, and the fire as the strongest light in the yard. Expeditions and raids at night are darker, with mist and torches, from the same models.
+
+## Building pieces
+
+On the 50 cm grid, walls 4 m high. A light oak frame carries; brick and carved stone fill it. Each joint shows how it was put together.
+
+## Belts
+
+Single slats 10 cm apart on two leather straps, running round drums at the ends: iron slats for hot goods, oak for the rest. A metre repeats exactly, so it can move without a jump.
 
 ## Readable at three distances
 
@@ -65,12 +85,12 @@ Worn grey, Forged green, Fine blue, Masterwork purple, Royal gold (names propose
 
 ## Budget for drawing
 
-Main reference: 1920 by 1080, 60 frames a second, 8 GB of video memory. In the November 2026 Steam survey [half of all players use 1920 by 1080](https://budgetloadout.com/average-gaming-pc-specs/), and 8 GB is the most common amount (October figure). The game must also run on the person's MacBook. All limits are starting values and **not measured yet**.
+Main reference: 1920 by 1080, 60 frames a second, 8 GB of video memory. In the November 2026 Steam survey [half of all players use 1920 by 1080](https://budgetloadout.com/average-gaming-pc-specs/), and 8 GB is the most common amount (October figure). The game must also run on a small laptop (MacBook Air M5). All limits are starting values and **not measured yet**.
 
 | Thing | Limit |
 |---|---|
-| Machine: up to 25 m / 70 m / 200 m / further | 12,000 / 2,500 / 400 / 40 triangles |
-| Belt per metre, same distances | 300 / 60 / 12 / 2 triangles |
+| Machine, four levels from near to far | 80,000 (150,000 at most) / 12,000 / 2,000 / 200 triangles |
+| Belt per metre: up to 12 m / 25 m / 80 m / further | 2,000 / 300 / 60 / 12 triangles |
 | A good on a belt | 60 (12 beyond 60 m, painted on beyond 150 m) |
 | A character: near / far | 25,000 with armour / 3,000 |
 | Triangles in view | 3 million |
@@ -78,16 +98,14 @@ Main reference: 1920 by 1080, 60 frames a second, 8 GB of video memory. In the N
 | Materials for all machines together | 4, sharing one colour sheet |
 | Lights that cast shadows | the sun and the 4 nearest fires; the others only glow |
 
-Rules that make this work:
-1. **Many copies, one call.** All machines of one kind on one 128 m tile are drawn together. Godot's manual says such a group is [always or never drawn as a whole](https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html), so groups must stay per tile.
-2. **Movement happens on the graphics card**, driven by speed and start time. No skeletons on machines.
-3. **Far sites become one simple shape** each, [swapped by distance](https://docs.godotengine.org/en/stable/tutorials/3d/visibility_ranges.html).
-4. Belts scroll their surface; the goods on them come from the simulation.
+The machine and belt limits are estimates of the area that draws the factory; it measures them next on the laptop.
 
-**Estimate, not a measurement:** a site of 2,000 machines seen from inside, with about 6 machines within 25 m, 40 within 70 m, 300 within 200 m and the rest beyond, comes to roughly 330,000 triangles for the machines. The first forge yard picture used 1.5 million for one small yard, because nothing in it was simplified by distance. Real frame times have to be measured on a real graphics card; "Draw huge moving factories smoothly" is the work that does so.
+Rules that make this work:
+1. **Many copies, one call.** All machines of one kind near each other are drawn together.
+2. **Movement happens on the graphics card**, driven by speed and start time. No skeletons on machines.
+3. **The far levels count most:** hundreds of machines are seen there, one or two near by. Bolts and chain links exist only in the nearest level, after that in the relief picture.
+4. The slats of a belt slide by one step and jump back unseen; from about 25 m a flat strip with a sliding picture replaces them. The goods come from the simulation.
 
 ## Assets
 
-52 free sets and sounds are listed with source and licence: 42 public domain (CC0), 4 open fonts, 3 that need a credit line, 1 to avoid (share-alike), 2 with their own terms that must stay out of a public repository. 51 licences were read at the source, mostly through stored copies, so check again at download. One is unverified (Kenney Impact Sounds). Nobody has looked at the models or listened to the sounds yet.
-
-Start with KayKit Medieval Hexagon, Adventurers and Character Animations, Quaternius animals, Kenney Castle and Nature kits. We build ourselves: machines, gears, shafts, belts, carts and harness, from about ten shared parts. Nothing was bought, and nothing comes from Satisfactory, Rust or other games.
+Surfaces come from Poly Haven and ambientCG, public domain (CC0), each recorded with its page. The free sets of simple, toy-like models listed in [assets.csv](assets.csv) no longer fit the look; its sounds and fonts still do. Machines, buildings, gears, belts and carts are our own. Nothing was bought, and nothing comes from other games.

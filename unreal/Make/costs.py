@@ -21,15 +21,18 @@ def place(v, middle=(0.0, 0.0, 0.0)):
     return [round(100 * n, 3) for n in (middle[2] - v[2], middle[0] + v[0], middle[1] + v[1])]
 
 
-def plan(costs, name, made):
-    """For one place: the views and trials in the order they are measured."""
+def plan(costs, name, made, compare=False):
+    """For one place: the views and trials in the order they are measured. `compare` takes the whole sets instead."""
     if name not in costs["places"]:
         raise ValueError(f"unknown place {name}; there are {' '.join(costs['places'])}")
     where = costs["places"][name]
     views, middle = where["views"], YARD
     if isinstance(views, str):
         views, middle = json.loads((made / views).read_text("utf-8"))["views"], (0.0, 0.0, 0.0)
+    if compare:
+        return finished(costs, where, views, middle, turns(costs))
     single, trials = False, []
+    always = {k: str(v) for k, v in where.get("always", {}).items()}
     for i, trial in enumerate(t for t in costs["trials"] if name in t.get("only", costs["places"])):
         changes = trial.get("set", {})
         groups = {key.startswith("sg.") for key in changes}
@@ -37,12 +40,37 @@ def plan(costs, name, made):
             raise ValueError(f"{trial['name']}: levels of a group come before single settings")
         single = single or False in groups
         if i % costs["normal_every"] == 0:
-            trials.append({"name": NORMAL, "set": {}, "picture": i == 0})
-        trials.append({"name": trial["name"], "set": {k: str(v) for k, v in changes.items()}, "picture": True,
+            trials.append({"name": NORMAL, "set": always, "picture": i == 0})
+        trials.append({"name": trial["name"], "set": {**always, **{k: str(v) for k, v in changes.items()}}, "picture": True,
                        "hide": trial.get("hide", []), "beyond": 100 * trial.get("beyond", 0)})
-    trials.append({"name": NORMAL, "set": {}, "picture": False})
-    return {"settle": costs["settle"], "measure": costs["measure"], "trials": trials,
+    trials.append({"name": NORMAL, "set": always, "picture": False})
+    return finished(costs, where, views, middle, trials)
+
+
+def finished(costs, where, views, middle, trials):
+    return {"settle": where.get("settle", costs["settle"]), "measure": where.get("measure", costs["measure"]), "trials": trials,
             "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
+
+
+def turns(costs):
+    """The whole sets, there and back again, so that a Mac that warms up slows all of them alike."""
+    whole = costs["whole"]
+    if any(one["set"].keys() != whole[0]["set"].keys() for one in whole):
+        raise ValueError("every whole set must name the same settings, or it keeps some of the one before it")
+    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0}
+            for n in range(costs["rounds"]) for one in (whole if n % 2 == 0 else whole[::-1])]
+
+
+def compared(rows):
+    """The middle of all rounds, per view and set."""
+    text = []
+    for view in dict.fromkeys(r["view"] for r in rows):
+        text.append(f"{view}: middle of the rounds, then each round")
+        for name in dict.fromkeys(r["trial"] for r in rows if r["view"] == view):
+            took = [float(r["frame_ms"]) for r in rows if (r["view"], r["trial"]) == (view, name)]
+            text.append(f"  {sorted(took)[len(took) // 2]:6.1f} ms  {name} ({', '.join(f'{t:.1f}' for t in took)})")
+        text.append("")
+    return "\n".join(text)
 
 
 def saved(rows):
@@ -63,7 +91,7 @@ def saved(rows):
             trials.append((r["trial"], took, sum(beside) / len(beside) - took))
         out[view] = {"normal": sorted(normal.values())[len(normal) // 2], "from": min(normal.values()), "to": max(normal.values()),
                      "game": float(first["game_ms"]), "render": float(first["render_ms"]), "gpu": float(first["gpu_ms"]),
-                     "rhi": float(first["rhi_ms"]), "calls": float(first["calls"]), "triangles": float(first["triangles"]),
+                     "rhi": float(first["rhi_ms"]),
                      "memory": float(first["memory_mb"]), "left": max(int(r["left"]) for r in mine), "trials": trials}
     return out
 
@@ -73,7 +101,7 @@ def table(rows):
     for view, v in saved(rows).items():
         text += [f"{view}: {v['normal']:.1f} ms a picture ({1000 / v['normal']:.0f} a second); between {v['from']:.1f} and {v['to']:.1f} during the run",
                  f"  game {v['game']:.1f}, render thread {v['render']:.1f}, sending {v['rhi']:.1f}, graphics chip {v['gpu']:.1f} ms",
-                 f"  {v['calls']:.0f} draw calls, {v['triangles'] / 1e6:.1f} million triangles without Nanite's, {v['memory'] / 1024:.1f} GB of memory"]
+                 f"  {v['memory'] / 1024:.1f} GB of memory"]
         if v["left"]:
             text.append(f"  up to {v['left']} things were still loading: don't trust this view")
         for name, took, saves in sorted(v["trials"], key=lambda t: -t[2]):
