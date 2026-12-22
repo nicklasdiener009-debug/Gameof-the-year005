@@ -70,6 +70,17 @@ impl Raids {
         self.people.entry(player).or_default().back = Some(now);
     }
 
+    /// The other world says that this raider really attacked the base there. It comes over the
+    /// line between the two servers, also while the raider is still away.
+    pub fn attacked_there(&mut self, raid: RaidId, player: PlayerId) {
+        let known = self.away.get(&player).is_some_and(|a| a.raid == raid);
+        if let Some(r) = self.raids.get_mut(&raid) {
+            if r.side == (Side::Raiding {}) && (known || r.went.contains(&player)) {
+                r.attacked.insert(player);
+            }
+        }
+    }
+
     /// A blow landed on this player, at home or as a visitor.
     pub fn hit(&mut self, now: u64, player: PlayerId) {
         match self.visitor(player) {
@@ -148,6 +159,8 @@ impl Raids {
         }
         me.blow = Some(LastBlow { wall, at: now });
         me.pull = None;
+        let blows = raid.blows.entry(player).or_default();
+        *blows = blows.saturating_add(1);
         // Two seconds, because everybody strikes once a second and rarely at the same moment.
         let recent =
             |v: &&Visitor| v.blow.is_some_and(|b| b.wall == wall && now.saturating_sub(b.at) < 2 * TICKS_PER_SECOND);
@@ -443,6 +456,19 @@ impl Raid {
                 self.loose = Some(Loose { part, machine, at: At::Hands { player } });
                 self.visitors.values_mut().for_each(|v| v.pull = None);
                 out.push(Outcome::PartPulled { raid: id, player, machine, part });
+                if self.attacked.insert(player) {
+                    out.push(Outcome::Attacked { raid: id, player });
+                }
+            }
+        }
+        // Enough blows, or half a sack: whoever did that was not just standing outside.
+        let sack = rules.sack_value[usize::from(self.stage.clamp(1, 5)) - 1];
+        let blows = self.blows.iter().filter(|(_, n)| **n >= rules.base_blows).map(|(p, _)| *p);
+        let sacks = self.sacks.iter().filter(|(_, v)| sack > 0 && **v >= sack / 2).map(|(p, _)| *p);
+        let now_known: Vec<PlayerId> = blows.chain(sacks).filter(|p| !self.attacked.contains(p)).collect();
+        for player in now_known {
+            if self.attacked.insert(player) {
+                out.push(Outcome::Attacked { raid: id, player });
             }
         }
     }

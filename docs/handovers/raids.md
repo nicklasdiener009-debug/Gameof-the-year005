@@ -13,10 +13,11 @@
 - While a team is raided, nobody builds or takes down walls on its land. A wall taken down and built again would be whole at once.
 - `fill_sack` only knows a value. The world never lets a key part into a sack.
 - Goods in a sack go into the raided team's parcel when the raider is sent home (`SentHome`: died, gone too long, or the raid is over). Only `leave` takes them out.
+- `Outcome::Attacked` goes to the raider's home world over the line between the servers, which calls `attacked_there`. It has to arrive before that raid ends at home; sending it twice does no harm.
 - `disconnected` of the old connection comes before `connected` of the new one.
 
 **Open**
 - Alarms and the other defence tools: only their limit per site is here.
 - The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
-- Fights: faked steady delay pays (60%), feints don't, and always striking from one side isn't punished.
+- Fights: feints don't pay, and always striking from one side isn't punished. The cure for faked delay is proven in the model only.
 - Fights of several people and carried-over wounds are guesses in the raid model.

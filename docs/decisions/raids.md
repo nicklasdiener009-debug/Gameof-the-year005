@@ -24,3 +24,7 @@ Details and evidence: `docs/prototypes/combat-raiding/`. All numbers are startin
 - 2026-12-22: The server counts the lowest delay it measured in the last minutes, so delay that jumps up and down gains nothing. Someone who fakes a steady 100 ms still wins 60% in the model. Not solved.
 - 2026-12-22: Key parts stay cheap, so a raider's sack holds half an hour of goods instead of a quarter.
 - 2026-12-22: Raiders may take key parts from stores and racks too, not only out of machines, so taking parts out just before signing up hides nothing.
+- 2026-12-22: A faked slow connection wins nothing in the model (47 to 52% for every weapon and skill). Strikes take 50 ms longer, so extra time is worth little, and half of the extra time also goes to the other fighter. This replaces the open point about 60% above. A lower cap on the wait hurt honest players and not the cheat.
+- 2026-12-22: Half a team that goes raiding gets 70% of the bonus, so leaving a guard costs little and is no duty. One guard cuts how often a pair without an alarm is robbed from 82% to 24%. Pairs still both go most of the time.
+- 2026-12-22: Somebody who goes out but never attacks the base counts 60% for the bonus. Otherwise small teams only empty open mines and nobody has to fear for a base.
+- 2026-12-22: Reading a saved raid no longer looks at the content, so a changed balance number can't make a save unreadable.

@@ -150,6 +150,8 @@ impl Raids {
             counted_to: now,
             skipped: 0,
             went: BTreeSet::new(),
+            attacked: BTreeSet::new(),
+            blows: BTreeMap::new(),
             dead: BTreeSet::new(),
             raiders: if o.side == (Side::Raided {}) { o.raiders } else { 0 },
             visitors: BTreeMap::new(),
@@ -209,8 +211,8 @@ impl Raids {
         if counted {
             // Who stayed at home the whole hour earns nothing, unless there was nobody to raid.
             if raiding {
-                let left = (raid.went.len() as u64).min(raid.active.into());
-                team.reward(rules, rules.leave_bonus_pct * left / u64::from(raid.active.max(1)));
+                let attacked = raid.went.intersection(&raid.attacked).count() as u64;
+                team.reward(rules, rules.bonus(raid.active, raid.went.len() as u64, attacked));
             } else if !also_out && team.went_out != raid.hour {
                 team.reward(rules, rules.leave_bonus_pct);
             }

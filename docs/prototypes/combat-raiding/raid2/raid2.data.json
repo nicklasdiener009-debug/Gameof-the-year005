@@ -59,7 +59,7 @@
    "outerGrabSeconds": 90,
    "outerSackHours": 0.02,
    "outerStashHours": 0.04,
-   "stonesFromWallPct": 30,
+   "stonesFromWallPct": 35,
    "toolsPerRaider": 1,
    "defenceToolsPerSite": 3
   },
@@ -81,7 +81,9 @@
    "afterPlayedDays": 3,
    "slowdownTiers": 1,
    "bonusSpeedPct": 10,
-   "bonusPlayedDays": 3
+   "bonusPlayedDays": 3,
+   "halfAwayPct": 70,
+   "outerCountsPct": 60
   }
  },
  "walls": {

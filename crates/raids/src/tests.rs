@@ -17,7 +17,8 @@ const WALL: EntityId = EntityId(50);
 /// The numbers of the tests. The game's own numbers are in `content/`.
 const NUMBERS: &str = "length_seconds 3600 sign_up_closes_seconds 300 opens_within_seconds 60 agree_pct 50
     agree_least 2 active_days 14 first_stage 3 first_played_hours 30 suffered_per_day 2 present_seconds 2700
-    absent_ban_hours 24 leave_counts_seconds 300 leave_bonus_pct 10 leave_bonus_days 3 leave_bonus_tier 4 cross_wait_seconds 120
+    absent_ban_hours 24 leave_counts_seconds 300 leave_bonus_pct 10 leave_bonus_days 3 half_out_bonus_pct 70
+    only_outside_pct 60 base_blows 60 leave_bonus_tier 4 cross_wait_seconds 120
     no_cross_after_hit_seconds 20 defender_out_seconds 600 body_stays_seconds 300 steal_tier 3 parts_per_day 1
     pull_seconds 90 pull_least_pct 30 dropped_returns_seconds 60 bound_days 7 sack_value_stage_1 0
     sack_value_stage_2 0 sack_value_stage_3 9000 sack_value_stage_4 17000 sack_value_stage_5 26000
@@ -111,7 +112,8 @@ fn stolen() -> (Raids, u64) {
     assert_eq!(r.tick(rules(), START + 90 * S - 1, &all(), &machine), []);
     let now = START + 90 * S;
     let taken = Outcome::PartPulled { raid: RAID, player: raider(0), machine: EntityId(1), part: part(1) };
-    assert_eq!(r.tick(rules(), now, &all(), &machine), [taken]);
+    let attacked = Outcome::Attacked { raid: RAID, player: raider(0) };
+    assert_eq!(r.tick(rules(), now, &all(), &machine), [taken, attacked]);
     assert_eq!(r.carries(raider(0)), Some(part(1)));
     (r, now)
 }
@@ -249,7 +251,7 @@ fn two_who_pull_at_once_get_one_part() {
         r.steal(rules(), START, raider(i), EntityId(i + 1), US, machine(EntityId(i + 1)), 100).unwrap();
     }
     let out = r.tick(rules(), START + 90 * S, &all(), &machine);
-    assert_eq!(out.len(), 1);
+    assert_eq!(out.iter().filter(|o| matches!(o, Outcome::PartPulled { .. })).count(), 1);
     assert_eq!((r.carries(raider(0)), r.carries(raider(1))), (Some(part(1)), None));
     // Whoever is through first, also when the tick comes late.
     let mut r = raided();
@@ -417,7 +419,7 @@ fn a_sack_has_a_limit() {
 #[test]
 fn going_out_pays_and_hiding_does_not() {
     let speeds = |r: &Raids| (r.speed_pct(rules(), US, 3), r.speed_pct(rules(), US, 4));
-    let out = |went: u32, home: Option<u64>| {
+    let out = |went: u32, attacked: u32, home: Option<u64>| {
         let mut r = signed();
         r.open(rules(), START, opening(RAID, Side::Raiding {}), &all()).unwrap();
         for i in 0..went {
@@ -426,14 +428,25 @@ fn going_out_pays_and_hiding_does_not() {
                 r.home_again(rules(), START + after, member(US, i), true);
             }
         }
+        // The word of the other world counts for people who went, and only once.
+        (0..attacked).chain(0..attacked).for_each(|i| r.attacked_there(RAID, member(US, i)));
         play(&mut r, START, END, &all());
         r
     };
     // The share of the team that really went out counts, not one step through the portal.
-    for (went, home, pct) in
-        [(0, None, 100), (2, None, 105), (4, None, 110), (4, Some(300 * S), 110), (4, Some(299 * S), 100)]
-    {
-        let mut r = out(went, home);
+    // Half the team brings most of it, and only those who attacked the base count fully.
+    for (went, attacked, home, pct) in [
+        (0, 0, None, 100),
+        (0, 4, None, 100),
+        (1, 1, None, 103),
+        (2, 2, None, 107),
+        (4, 4, None, 110),
+        (2, 0, None, 104),
+        (4, 0, None, 107),
+        (4, 4, Some(300 * S), 110),
+        (4, 4, Some(299 * S), 100),
+    ] {
+        let mut r = out(went, attacked, home);
         assert_eq!(speeds(&r), (100, pct));
         (0..3).for_each(|_| r.day_played(US));
         assert_eq!(speeds(&r), (100, 100));
@@ -637,7 +650,7 @@ impl Yard {
         at.extend(self.raids.raids.values().filter_map(|r| r.loose).map(|l| l.part.number));
         at.sort_unstable();
         assert_eq!(at, (1..10).collect::<Vec<u64>>());
-        assert!(self.raids.sound(rules(), now));
+        assert!(self.raids.sound(now));
     }
 }
 
@@ -712,7 +725,7 @@ fn wild_hour(seed: u64, reload: Option<u64>) -> Yard {
             let mut bytes = vec![];
             y.raids.write(&mut bytes);
             let mut r = Reader::new(&bytes);
-            y.raids = Raids::read(rules(), now, &mut r).unwrap();
+            y.raids = Raids::read(now, &mut r).unwrap();
             r.end().unwrap();
         }
         if y.raids.raids.is_empty() {
@@ -766,7 +779,7 @@ fn damaged_bytes_never_panic() {
                 b[i] = rng.below(256) as u8;
             }
         }
-        if let Ok(mut r) = Raids::read(rules(), now, &mut Reader::new(&b)) {
+        if let Ok(mut r) = Raids::read(now, &mut Reader::new(&b)) {
             read += 1;
             r.tick(rules(), now + 1, &all(), &machine);
             let later = now + 30 * S;
@@ -819,8 +832,8 @@ fn a_running_raid_survives_new_numbers() {
     play(&mut r, START, now, &all());
     let mut bytes = Vec::new();
     r.write(&mut bytes);
-    let shorter = Rules { length: 1800 * S, present: 1200 * S, ..rules().clone() };
-    assert_eq!(Raids::read(&shorter, now, &mut Reader::new(&bytes)).unwrap(), r);
+    // Reading knows nothing of the content, so a change there can't make a save unreadable.
+    assert_eq!(Raids::read(now, &mut Reader::new(&bytes)).unwrap(), r);
 }
 
 #[test]
@@ -829,4 +842,42 @@ fn a_carrier_hit_at_the_very_end_does_not_get_out() {
     r.hit(END - 10 * S, raider(0));
     assert!(r.leave(rules(), END - 5 * S, raider(0)).is_err());
     assert!(r.tick(rules(), END, &all(), &machine).contains(&back()));
+}
+
+#[test]
+fn a_very_long_raid_can_be_saved() {
+    let long = Rules { length: 14_400 * S, present: 10_800 * S, ..rules().clone() };
+    let mut r = signed();
+    r.open(&long, START, opening(RAID, Side::Raided {}), &all()).unwrap();
+    let now = START + 10_800 * S;
+    (START..=now).step_by(S as usize).for_each(|t| drop(r.tick(&long, t, &all(), &machine)));
+    let mut bytes = Vec::new();
+    r.write(&mut bytes);
+    assert_eq!(Raids::read(now, &mut Reader::new(&bytes)).unwrap(), r);
+}
+
+#[test]
+fn who_attacks_the_base_is_told_once() {
+    let told = |out: Vec<Outcome>| out.iter().filter(|o| matches!(o, Outcome::Attacked { .. })).count();
+    // Sixty blows, also with a trip home in between.
+    let mut r = raided();
+    r.admit(START, RAID, raider(0)).unwrap();
+    let strong = WallNow { health: 1_000_000, fed: true, guards: 0 };
+    for n in 1..=60 {
+        if n == 30 {
+            r.leave(rules(), START + n * S, raider(0)).unwrap();
+            r.admit(START + n * S, RAID, raider(0)).unwrap();
+        }
+        assert_eq!(told(r.tick(rules(), START + n * S, &all(), &machine)), 0);
+        r.strike_wall(rules(), START + n * S, raider(0), WALL, US, strong).unwrap();
+    }
+    assert_eq!(told(r.tick(rules(), START + 60 * S, &all(), &machine)), 1);
+    assert_eq!(told(r.tick(rules(), START + 61 * S, &all(), &machine)), 0);
+    // A base without walls: half a sack counts, a handful doesn't.
+    for (value, times) in [(4499, 0), (4500, 1)] {
+        let mut r = raided();
+        r.admit(START, RAID, raider(0)).unwrap();
+        r.fill_sack(rules(), START, raider(0), US, value).unwrap();
+        assert_eq!(told(r.tick(rules(), START + 1, &all(), &machine)), times);
+    }
 }

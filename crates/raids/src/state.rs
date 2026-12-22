@@ -1,4 +1,3 @@
-use crate::Rules;
 use ff_api::{EntityId, PlayerId, RaidSide as Side, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::ItemId;
@@ -8,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const HOURS_PER_DAY: u32 = 24;
 /// The next full hour is never further away than this. Room for clocks that disagree.
 pub(crate) const LONGEST_AHEAD: u64 = 2 * 60 * 60 * TICKS_PER_SECOND;
+/// No raid may be longer, whatever the content says. Saves are held against it.
+pub(crate) const LONGEST_RAID: u64 = 4 * 60 * 60 * TICKS_PER_SECOND;
 
 id! {
     /// One team raids one other team. When both raid each other, that is two raids.
@@ -51,6 +52,11 @@ pub enum Outcome {
     },
     /// The visitor's trip ends with nothing.
     SentHome {
+        raid: RaidId,
+        player: PlayerId,
+    },
+    /// This raider really attacked the base, and did not just stand outside. Tell their home.
+    Attacked {
         raid: RaidId,
         player: PlayerId,
     },
@@ -172,6 +178,10 @@ wire_struct! {
         pub skipped: u64,
         /// Raiding: members who really went out: long enough, or until they died.
         pub went: BTreeSet<PlayerId>,
+        /// Raiders who really attacked the base. Both worlds of a raid keep their own list.
+        pub attacked: BTreeSet<PlayerId>,
+        /// Raided: blows against walls by each raider, however often they crossed.
+        pub blows: BTreeMap<PlayerId, u64>,
         pub dead: BTreeSet<PlayerId>,
         /// Raided: how many raiders may be here at once.
         pub raiders: u8,
@@ -218,7 +228,7 @@ impl Raids {
 
     /// Reads what `write` made, at world time `now`. Damaged bytes never cause a panic or a
     /// raid that doesn't end; noticing all damage is the work of the save file's checksums.
-    pub fn read(rules: &Rules, now: u64, r: &mut Reader) -> Result<Self, Bad> {
+    pub fn read(now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Self {
             next: Wire::get(r)?,
             teams: Wire::get(r)?,
@@ -228,14 +238,14 @@ impl Raids {
             away: Wire::get(r)?,
             bound: Wire::get(r)?,
         };
-        if raids.sound(rules, now) {
+        if raids.sound(now) {
             Ok(raids)
         } else {
             Err(Bad::Value)
         }
     }
 
-    pub(crate) fn sound(&self, rules: &Rules, now: u64) -> bool {
+    pub(crate) fn sound(&self, now: u64) -> bool {
         let mut loose = BTreeSet::new();
         let mut sides = BTreeSet::new();
         let mut visitors = BTreeSet::new();
@@ -253,10 +263,10 @@ impl Raids {
                 && raid.visitors.keys().all(|p| visitors.insert(*p) && !raid.dead.contains(p))
                 && raid.visitors.len() <= usize::from(raid.raiders)
                 && raid.loose.is_none_or(|l| loose.insert(l.part.number))
-                && raid.ends <= latest.saturating_add(rules.length)
+                && raid.ends <= latest.saturating_add(LONGEST_RAID)
                 && raid.counted_to <= now
-                && raid.present <= LONGEST_AHEAD
-                && raid.skipped <= LONGEST_AHEAD
+                && raid.present <= LONGEST_RAID
+                && raid.skipped <= LONGEST_RAID
                 && raid.broken.iter().all(|w| raid.walls.contains_key(w))
                 && (raided || (raid.visitors.is_empty() && raid.loose.is_none() && raid.walls.is_empty()))
                 && (!raided || raid.went.is_empty())
