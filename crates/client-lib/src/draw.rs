@@ -3,7 +3,9 @@
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
-use ff_content::{Content, Flow, Form, Item, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
+use ff_content::{
+    Content, Flow, Form, Item, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind,
+};
 use ff_drawing::{
     liquids, read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
 };
