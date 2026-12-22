@@ -106,6 +106,50 @@ impl Raids {
         self.raids.iter_mut().find_map(|(id, r)| r.visitors.get_mut(&player).map(|v| (*id, v)))
     }
 
+    /// Every visitor with the raid and the team they are raiding.
+    pub fn visitors(&self) -> impl Iterator<Item = (PlayerId, RaidId, TeamId)> + '_ {
+        self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
+    }
+
+    pub fn is_running(&self, raid: RaidId) -> bool {
+        self.raids.contains_key(&raid)
+    }
+
+    /// The team of a running raid, and which side it is on.
+    pub fn raid_of(&self, raid: RaidId) -> Option<(TeamId, Side)> {
+        self.raids.get(&raid).map(|r| (r.team, r.side))
+    }
+
+    pub fn broken_walls(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.raids.values().flat_map(|r| r.broken.iter().copied())
+    }
+
+    /// More defenders have come, so more raiders may. The number never falls.
+    pub fn let_in_up_to(&mut self, raid: RaidId, raiders: u8) {
+        if let Some(r) = self.raids.get_mut(&raid) {
+            r.raiders = r.raiders.max(raiders);
+        }
+    }
+
+    /// Whether `admit` would say yes.
+    pub fn may_admit(&self, now: u64, raid: RaidId, player: PlayerId) -> Result<(), Refusal> {
+        if self.raids.values().any(|r| r.visitors.contains_key(&player)) {
+            return Err(Refusal::Busy {});
+        }
+        let r = self.raids.get(&raid).ok_or(Refusal::NoSuchThing {})?;
+        if r.side != (Side::Raided {}) || now >= r.ends || r.dead.contains(&player) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        (r.visitors.len() < usize::from(r.raiders)).then_some(()).ok_or(Refusal::NoRoom {})
+    }
+
+    /// What still fits into this raider's sack, in value.
+    pub fn room_in_sack(&self, rules: &Rules, player: PlayerId) -> u64 {
+        let Some(raid) = self.raids.values().find(|r| r.visitors.contains_key(&player)) else { return 0 };
+        let limit = rules.sack_value[usize::from(raid.stage.clamp(1, 5)) - 1];
+        limit.saturating_sub(raid.sacks.get(&player).copied().unwrap_or(0))
+    }
+
     /// The raid this player is on as a visitor, while connected.
     pub(crate) fn raider(&mut self, now: u64, player: PlayerId) -> Result<(RaidId, &mut Raid), Refusal> {
         let (id, raid) =
@@ -119,16 +163,8 @@ impl Raids {
     /// Whether this trip may come in. The ledger has checked that it exists. The world gives
     /// the same person the same number for the whole raid, or the dead could come back.
     pub fn admit(&mut self, now: u64, raid: RaidId, player: PlayerId) -> Result<(), Refusal> {
-        if self.visitor(player).is_some() {
-            return Err(Refusal::Busy {});
-        }
+        self.may_admit(now, raid, player)?;
         let r = self.raids.get_mut(&raid).ok_or(Refusal::NoSuchThing {})?;
-        if r.side != (Side::Raided {}) || now >= r.ends || r.dead.contains(&player) {
-            return Err(Refusal::NotPossibleHere {});
-        }
-        if r.visitors.len() >= usize::from(r.raiders) {
-            return Err(Refusal::NoRoom {});
-        }
         r.visitors.insert(player, Visitor::default());
         Ok(())
     }
