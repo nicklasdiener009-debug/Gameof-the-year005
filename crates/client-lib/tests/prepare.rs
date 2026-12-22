@@ -121,3 +121,18 @@ fn it_says_what_is_wrong() {
     assert!(why(json!([{"put": "iron_ore", "in": "b", "amount": 1}])).contains("nothing is called b"));
     assert!(why(json!([{"jump": 1}])).contains("no build"));
 }
+
+/// Behind the main menu the hearth works for as long as somebody could sit there and read.
+#[test]
+fn the_factory_behind_the_menu_works_for_half_an_hour() {
+    let mut client = game();
+    ff_game::prepare(&mut client, include_str!("../../../unreal/Data/menu.json")).unwrap();
+    for minute in 0..30 {
+        let near = client.near(client.me().feet, 60_000.0);
+        let hearth = near.machines.iter().find(|m| m.recipe >= 0).unwrap();
+        assert_eq!(hearth.state, ff_client_core::MachineState::Runs as u32, "after {minute} minutes");
+        for _ in 0..60 * 4 {
+            client.update(250_000);
+        }
+    }
+}
