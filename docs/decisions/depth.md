@@ -95,16 +95,16 @@ Each is one small pull request with a two-player check.
 | 1 | Content (factory) | Machine slots: put in, take out, effects in whole numbers | two players see one part change a line; old saves load |
 | 2 | Content | Guild, weapon, armour, fitting, meal and trade tables; loader; balance checks | `check.py` green; no choice wins everywhere; each guild alone finishes within 10% of the same hours |
 | 3 | Content (factory) | Guild effects in the simulation; alternate recipes switchable once found | same result with no guild; two players' machines differ |
-| 4 | Sword fighting | Weapon profile per fighter (axe, mace, dagger, fists with grappling); damage kinds; armour per part | same replay with no gear; duel table from fight bots |
+| 4 | Sword fighting | Weapon profile per fighter (axe, mace, dagger, fists striking); damage kinds; armour per part (a fast thrust gets past some of it) | same replay with no gear; duel table from fight bots |
 | 5 | Server and saving | Gear and each player's guild in the save: new section, commands, server checks | a cheater can't make gear; rejoin keeps it |
 | 6 | Menus | Machine parts, recipe choice, guild and loadout screens | both players can change everything |
 | 7 | Sword fighting | Second wave: shield, spear, great weapons | each beats something in the duel table |
-| 7b | Sword fighting | Third wave: arrows and bolts in the simulation, predicted and server-checked | two players, on a slow line |
+| 7b | Sword fighting | Third wave: arrows and bolts in the fight, predicted and server-checked; a shield stops them, a sword guard does not | two players, on a slow line |
 | 8 | Raids and expeditions | Recipes, parts and gear drop; what is lost on death; trades outside fights | counted in the playtime check |
 | 9 | Models and characters | Fitted parts on machines; weapons and armour on the body | clip |
 | 10 | Content (factory) | Pumps and flow limits | a line that needs them runs for two players |
 | 12 | Content | New machines, one at a time: data, then the rule it needs; models follow from the table | each runs for two players; playtime check unchanged |
-| 11 | Sword fighting | Bind and wind, shove, half-swording, kick; later alchemy, sorcery, mounted | judged on a clip |
+| 11 | Sword fighting | Bind and wind, shove, half-swording, kick, grappling; later alchemy, sorcery, mounted | judged on a clip |
 
 1, 2 and 4 can start now and in parallel.
 
