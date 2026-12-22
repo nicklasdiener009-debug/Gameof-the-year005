@@ -1,0 +1,17 @@
+[package]
+name = "ff-client-lib"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# The one library that an engine loads.
+[lib]
+name = "ff_game"
+crate-type = ["lib", "cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+ff-client-core = { path = "../client-core" }
+ff-menus = { path = "../menus" }

@@ -12,7 +12,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogFFMenus, Log, All);
 	F(version) F(open) F(open_sample) F(close) F(show) F(hide) F(refuse) F(play) F(settings) F(news) \
 	F(mouse) F(mouse_gone) F(button) F(wheel) F(key) F(text) F(frame)
 
-/// The library of crates/menus, loaded while running.
+/// The menus in the game's library, which FFLink loads too: opening it twice gives the same one.
 struct FFFMenusLibrary
 {
 #define FFM_DECLARE(Name) decltype(&::ffm_##Name) Name = nullptr;

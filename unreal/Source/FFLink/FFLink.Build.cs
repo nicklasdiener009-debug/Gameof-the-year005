@@ -21,8 +21,8 @@ public class FFLink : ModuleRules
 		}
 		PublicSystemIncludePaths.Add(Header);
 
-		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_client_core.dll"
-			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_client_core.dylib" : "libff_client_core.so";
+		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_game.dll"
+			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_game.dylib" : "libff_game.so";
 		string Library = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../Library", Target.Platform.ToString(), Name));
 		if (File.Exists(Library))
 		{

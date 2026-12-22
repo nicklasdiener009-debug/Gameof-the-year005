@@ -11,16 +11,17 @@ public class FFMenus : ModuleRules
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore" });
 
-		// Always from this checkout: the one that FF_CORE names may have no menus.
-		string Header = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../crates/menus/include"));
+		// From where FFLink takes the library.
+		string Core = System.Environment.GetEnvironmentVariable("FF_CORE") ?? Path.Combine(ModuleDirectory, "../../..");
+		string Header = Path.GetFullPath(Path.Combine(Core, "crates/menus/include"));
 		if (!File.Exists(Path.Combine(Header, "ff_menus.h")))
 		{
 			throw new BuildException("ff_menus.h is missing in " + Header);
 		}
 		PrivateIncludePaths.Add(Header);
 
-		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_menus.dll"
-			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_menus.dylib" : "libff_menus.so";
+		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_game.dll"
+			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_game.dylib" : "libff_game.so";
 		string Library = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../Library", Target.Platform.ToString(), Name));
 		if (File.Exists(Library))
 		{

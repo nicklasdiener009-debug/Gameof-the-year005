@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Builds the client core for engines that load a C library.
+"""Builds the game's library for engines: client core and menus in one file (crates/client-lib).
 
     python3 tools/client-core/build.py                 for the system this runs on
     python3 tools/client-core/build.py mac windows     for these, from any system
 
-Writes target/client-core/ (elsewhere with --out): include/ff_client.h, a folder for each
+Writes target/client-core/ (elsewhere with --out): include/ with both headers, a folder for each
 system, and manifest.json. Nothing of it goes into git.
 
 A system builds its own library with cargo alone. For another system it takes
@@ -23,16 +23,16 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CRATE = "crates/client-core"
-HEADER = f"{CRATE}/include/ff_client.h"
+CRATE = "crates/client-lib"
+CLIENT, MENUS = HEADERS = ("crates/client-core/include/ff_client.h", "crates/menus/include/ff_menus.h")
 HERE = {"Darwin": "mac", "Windows": "windows", "Linux": "linux"}.get(platform.system())
 MAC = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 OLDEST_MAC = "13.0"
 # The folders are named as Unreal names its platforms.
 SYSTEMS = {
-    "mac": ("Mac", "libff_client_core.dylib"),
-    "windows": ("Win64", "ff_client_core.dll"),
-    "linux": ("Linux", "libff_client_core.so"),
+    "mac": ("Mac", "libff_game.dylib"),
+    "windows": ("Win64", "ff_game.dll"),
+    "linux": ("Linux", "libff_game.so"),
 }
 
 
@@ -62,6 +62,8 @@ def sources():
     for folder in crates():
         files += [f for f in (folder / "Cargo.toml", folder / "build.rs") if f.exists()]
         files += [*folder.glob("src/**/*.rs"), *folder.glob("include/*.h")]
+        # Words and pictures that the menus carry in them.
+        files += [f for kind in ("text", "art") for f in (folder / kind).rglob("*") if f.is_file()]
     files += [f for f in (ROOT / "content/data").rglob("*") if f.is_file()]
     return sorted(files, key=lambda f: f.relative_to(ROOT).as_posix())
 
@@ -92,30 +94,30 @@ def cargo(target, built_as, cross, *linker):
     flags = [f"--remap-path-prefix={ROOT}=ff", f"--remap-path-prefix={home}=cargo"]
     flags += [f"-Clink-arg={a}" for a in linker]
     command = ["cargo-zigbuild", "rustc"] if cross else ["cargo", "rustc"]
-    run(*command, "-p", "ff-client-core", "--lib", "--release", "--locked", "--crate-type", "cdylib",
+    run(*command, "-p", "ff-client-lib", "--lib", "--release", "--locked", "--crate-type", "cdylib",
         "--target", target, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=OLDEST_MAC)
     return target_folder() / built_as / "release"
 
 
-def version():
-    lines = (ROOT / HEADER).read_text("utf-8").splitlines()
-    return int(next(line.split()[2] for line in lines if line.startswith("#define FF_CLIENT_VERSION")))
+def version(header, name):
+    lines = (ROOT / header).read_text("utf-8").splitlines()
+    return int(next(line.split()[2] for line in lines if line.startswith(f"#define {name}")))
 
 
 def exported():
-    """What the header declares."""
-    text = (ROOT / HEADER).read_text("utf-8")
+    """What the headers declare."""
+    text = "".join((ROOT / h).read_text("utf-8") for h in HEADERS)
     words = text.replace("*", " ").replace("(", " ( ").split()
-    return sorted({w for w, after in zip(words, words[1:]) if w.startswith("ff_") and after == "("})
+    return sorted({w for w, after in zip(words, words[1:]) if w.startswith(("ff_", "ffm_")) and after == "("})
 
 
 def import_library(folder):
     """What the Microsoft linker wants beside a DLL that another linker made."""
-    names = folder / "ff_client_core.def"
-    names.write_text("LIBRARY ff_client_core.dll\nEXPORTS\n" + "".join(f"    {n}\n" for n in exported()))
+    names = folder / "ff_game.def"
+    names.write_text("LIBRARY ff_game.dll\nEXPORTS\n" + "".join(f"    {n}\n" for n in exported()))
     # Beside cargo-zigbuild, in the same venv.
     python = Path(shutil.which("cargo-zigbuild")).with_name("python.exe" if os.name == "nt" else "python")
-    run(python, "-m", "ziglang", "dlltool", "-m", "i386:x86-64", "-d", names, "-l", folder / "ff_client_core.lib")
+    run(python, "-m", "ziglang", "dlltool", "-m", "i386:x86-64", "-d", names, "-l", folder / "ff_game.lib")
     names.unlink()
 
 
@@ -150,7 +152,7 @@ def build(system, to):
         if cross:
             import_library(to)
         else:
-            shutil.copy2(made / "ff_client_core.dll.lib", to / "ff_client_core.lib")
+            shutil.copy2(made / "ff_game.dll.lib", to / "ff_game.lib")
 
 
 def main():
@@ -168,7 +170,8 @@ def main():
     if source_hash() != before:
         sys.exit("a source changed during the build; run it again")
     (to / "include").mkdir(exist_ok=True)
-    (to / "include/ff_client.h").write_bytes(plain(ROOT / HEADER))
+    for header in HEADERS:
+        (to / "include" / Path(header).name).write_bytes(plain(ROOT / header))
 
     manifest = to / "manifest.json"
     files = {}
@@ -181,8 +184,9 @@ def main():
     for name in [n for n in files if n.split("/")[0] not in new and old.get("source_sha256") != before]:
         files.pop(name).unlink()
     manifest.write_text(json.dumps({
-        "version": version(),
-        "header_sha256": hashlib.sha256(plain(ROOT / HEADER)).hexdigest(),
+        "version": version(CLIENT, "FF_CLIENT_VERSION"),
+        "menus_version": version(MENUS, "FFM_VERSION"),
+        "header_sha256": hashlib.sha256(b"".join(plain(ROOT / h) for h in HEADERS)).hexdigest(),
         "source_sha256": before,
         "files": {n: {"sha256": hashlib.sha256(f.read_bytes()).hexdigest(), "bytes": f.stat().st_size}
                   for n, f in files.items()},
