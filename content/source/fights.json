@@ -99,7 +99,7 @@
   {"id": "fight_net_wait_cap_steps", "value": 20, "unit": "steps", "min": 12, "max": 30, "note": "The longest delay a result waits for, the same for both fighters."},
   {"id": "fight_net_jitter_steps", "value": 2, "unit": "steps", "min": 1, "max": 4, "note": "How much later than usual a player's news may come and still count as their screen. Always less than fight_guard_up."},
   {"id": "fight_net_evade_gap", "value": 80, "unit": "mm", "min": 40, "max": 160},
-  {"id": "fight_net_share_pct", "value": 50, "unit": "percent", "min": 0, "max": 100, "note": "How much of the longer delay the fighter with the faster connection gets as extra time to guard."},
+  {"id": "fight_net_share_pct", "value": 90, "unit": "percent", "min": 0, "max": 100, "note": "How much of the longer delay the fighter with the faster connection gets as extra time to guard or to step out of the blow."},
   {"id": "fight_health_head", "value": 60, "unit": "points", "min": 30, "max": 120},
   {"id": "fight_part_pct_head", "value": 130, "unit": "percent", "min": 65, "max": 260},
   {"id": "fight_health_chest", "value": 110, "unit": "points", "min": 55, "max": 220},
