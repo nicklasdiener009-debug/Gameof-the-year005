@@ -1,4 +1,6 @@
 """The simple shapes of the belt's pieces for greater distances, see far.py. Metres; x east, y north, z up."""
+import math
+
 from parts import belt_straight as belt
 
 IN, OUT, TOP, AXLE, TALL, RAIL, PITCH = belt.IN, belt.OUT, belt.TOP, belt.AXLE, belt.TALL, belt.RAIL, belt.PITCH
@@ -105,6 +107,10 @@ class BELT_END:
         d.face((-OUT, NOSE, AXLE + .05), (OUT, NOSE, AXLE + .05), (OUT, 0, LOW), (-OUT, 0, LOW), reach=.03, deep=.1)
 
     LEVELS = {1: (one, 500, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+class BELT_START(BELT_END):
+    OWN = {node.replace("end", "start"): most for node, most in BELT_END.OWN.items()}
 
 
 class BELT_LEG:
@@ -243,3 +249,188 @@ def _corner(s):
 
 
 BELT_CORNER_RIGHT, BELT_CORNER_LEFT = _corner(1), _corner(-1)
+
+
+def _junction(ways):
+    """Splitter and merger, see junction.py. The table keeps turning in level 1, from there on everything stands still."""
+    from mathutils import Matrix, Vector
+
+    from parts import junction as j
+    h = math.sqrt(.5)
+    LINE, REACH = .952 + .043, j.POST / h
+
+    def around(d, draw, extra=0.0):
+        """The same on all four sides; draw gets a function that turns a point there."""
+        for side, turn in j.SIDES.items():
+            m = Matrix.Rotation(turn + extra, 3, "Z")
+            draw(lambda x, y, z: tuple(m @ Vector((x, y, z))), side)
+
+    def table(d, n, under=True):
+        d.disc(j.DISC, (0, 0, TOP), n, reach=.012, deep=.02)
+        d.lathe([(j.DISC, TOP - .044), (j.DISC, TOP)], sides=n, reach=.02)
+        if under:
+            d.disc(j.DISC, (0, 0, TOP - .044), n, down=True, reach=.02, deep=.1)
+
+    def beds(d, level):
+        inner = math.sqrt(j.WALL ** 2 - IN ** 2)
+
+        def one(p, side):
+            for s in (-1, 1):
+                lines = {"o": ((OUT, inner), (OUT, LINE)), "i": ((IN, LINE), (IN, inner)), "e": ((OUT, LINE), (IN, LINE))}
+                for f in ("oie" if level == 1 else "oi" if level == 2 else "o"):
+                    (x0, y0), (x1, y1) = lines[f]
+                    line = [p(s * x0, y0, AXLE - TALL), p(s * x1, y1, AXLE - TALL), p(s * x1, y1, AXLE + TALL), p(s * x0, y0, AXLE + TALL)]
+                    d.face(*(line if s > 0 else line[::-1]), reach=.03)
+            top, low = TOP - .001, TOP - 2 * j.ROLLER
+            if level == 1:
+                r = j.ROLLER
+                rows = [(.690, top), (j.BEDS[0] - .019, top)]
+                for y in j.BEDS:
+                    rows += [(y - r * .95, top - r * .75), (y - r * .4, top - .003), (y + r * .4, top - .003), (y + r * .95, top - r * .75)]
+                rows += [(j.BEDS[-1] + r, top - r), (j.BEDS[-1] + r * .5, low), (j.BEDS[0], low)]
+            else:
+                rows = [(.67, top), (LINE, top), (LINE, low)] + ([(.69, low)] if level == 2 else [])
+            d.skin([[p(-IN, *q), p(IN, *q)] for q in rows], closed=False, reach=.02, deep=.05)
+        around(d, one)
+
+    def frame(d, level):
+        sides = 4 if level < 3 else 3
+        foot, top = (.04 if level == 1 else 0), j.SPRING + .03
+
+        def one(p, side):
+            d.bar([p(-j.POST, j.POST, foot), p(-j.POST, j.POST, top)], .088, .088, p(1, 0, 0), sides, reach=.03)
+            if level < 3:
+                d.bar([p(-j.POST + .04, j.POST, .690), p(j.POST - .04, j.POST, .690)], .070, .112, p(0, 1, 0), sides, reach=.03)
+        around(d, one)
+
+        def diagonal(p, side):
+            d.bar([p(0, .10, .075), p(0, REACH - .05, .075)], .090, .085, p(1, 0, 0), 4 if level == 1 else 3, reach=.02)
+        if level < 3:
+            around(d, diagonal, math.pi / 4)
+
+    def crown(d, level):
+        steps = {1: 12, 2: 6, 3: 4}[level]
+        t = [math.sin(math.pi / 2 * (2 * i / steps - 1)) for i in range(steps + 1)]
+        sides = 4 if level == 1 else 2
+        wide = j.POST - (.04 if level == 1 else 0)
+
+        def one(p, side):
+            d.bar([p(wide * q, j.POST, j.low_arch(q) - (.012 if level > 1 else 0)) for q in t], .036 if level == 1 else .052, .014, (0, 0, 1), sides, reach=.02 if level == 1 else .06, deep=.14)
+            a, b = (.055, 1.868), (j.POST + .012, j.CROWN + .026)
+            if level == 1:
+                d.bar([p(0, *a), p(0, *b)], .024, .014, p(1, 0, 0), 3, reach=.01)
+            # the arrow, which tells a splitter from a merger from afar
+            s, slope = ways[side], (b[1] - a[1]) / (b[0] - a[0])
+            spot = lambda x, y: p(x * s, .395 + y * s, a[1] + (.395 + y * s - a[0]) * slope + .0195)
+            big = 1 if level == 1 else 1.12
+            for line in ([(-.024, -.2), (.024, -.2), (.024, .02), (-.024, .02)], [(-.092 * big, .015), (.092 * big, .015), (0, .215 * big)]):
+                if level < 3 or len(line) == 3:
+                    d.face(*(spot(*q) for q in line), both=level < 3, reach=.012, deep=.02)
+        around(d, one)
+
+        def rib(p, side):
+            d.bar([p(0, (REACH - .055) * q, j.low_arch(q) + .085 * (1 - q ** 1.5)) for q in ([.07, .4, .7, .9, 1] if level == 1 else [.07, .75, 1])],
+                  .030, .013, (0, 0, 1), 3 if level == 1 else 2, reach=.03 if level == 1 else .06, deep=.14)
+        if level < 3:
+            around(d, rib, math.pi / 4)
+            d.lathe([(.02, 1.80), (.078, 1.83), (.078, 1.88), (.02, 1.91), (.031, 1.95), (0, 1.998)], sides=8 if level == 1 else 4, reach=.02)
+
+    def guard(d, level):
+        a = math.asin(OUT / (j.WALL + .015))
+        n = 5 if level == 1 else 2
+
+        def one(p, side):
+            line = [(-math.sin(a + (math.pi / 2 - 2 * a) * i / n), math.cos(a + (math.pi / 2 - 2 * a) * i / n)) for i in range(n + 1)]
+            ring = lambda r, z: [p(x * r, y * r, z) for x, y in line]
+            d.bar(ring(j.WALL + .015, j.BOARD), .092, .034, (0, 0, 1), 4 if level == 1 else 2, reach=.02)
+            bar, r = OUT - .0045, j.WALL + .009
+            d.bar([p(-bar, .975, RAIL)] + ring(r, RAIL) + [p(-.975, bar, RAIL)], .024, .011, (0, 0, 1), 4 if level == 1 else 2, reach=.015)
+        around(d, one)
+
+    def pillar(d, sides):
+        d.lathe([(.120, .03), (.120, .125), (.066, .19), (.088, .30), (.054, .60), (.075, .70), (.058, .77), (.095, .95)], sides=sides, reach=.03)
+
+    def points():
+        """The way of the goods. It leaves the middle of a bed in a bend, runs round with the table at RIDE and leaves it
+        in the same bend; marks lie every 15 degrees or less. The table turns clockwise."""
+        bend = math.radians(35)
+        turn_ = _bend(j.RIDE, bend)
+        found = {}
+        come, go = [k for k in ("west", "south", "north", "east") if ways[k] < 0], [k for k in ("west", "north", "south", "east") if ways[k] > 0]
+        compass = {"north": 0.0, "east": math.pi / 2, "south": math.pi, "west": 1.5 * math.pi}      # clockwise
+        spot = lambda r, a: (r * math.sin(a), r * math.cos(a), TOP)
+        edge = lambda side: spot(1.0, compass[side])
+        into = lambda side: [spot(r, compass[side] + b) for r, b in turn_]
+        away = lambda side: [spot(r, compass[side] - b) for r, b in turn_[::-1]]
+
+        def ride(a, b):
+            a, b = compass[a] + bend, compass[b] - bend
+            while b < a - 1e-6:
+                b += 2 * math.pi
+            n = max(1, round((b - a) / math.radians(15)))
+            return [spot(j.RIDE, a + (b - a) * i / n) for i in range(1, n)]
+        # the side with only one opening keeps its bend for itself, the others do the riding
+        for n, side in enumerate(come, 1):
+            found[f"port_belt_in_{n}"] = (edge(side), {})
+            for i, p in enumerate(into(side) + (ride(side, go[0]) if len(come) > 1 else []), 1):
+                found[f"way_in_{n}_{i}"] = (p, {})
+        for n, side in enumerate(go, 1):
+            found[f"port_belt_out_{n}"] = (edge(side), {})
+            for i, p in enumerate((ride(come[0], side) if len(go) > 1 else []) + away(side), 1):
+                found[f"way_out_{n}_{i}"] = (p, {})
+        return found
+
+    class Junction:
+        SIZE, GRID, MARKS, POINTS, INSIDE = 1024, .4, {}, points(), {}
+        OWN = {}
+
+        @staticmethod
+        def near(area, node, low, high, size):
+            if size < 8e-6:
+                return None
+            return .0022 if max(high - low) < .12 else .0035
+
+        def one(d):
+            d.node = Junction.TABLE
+            table(d, 24)
+            d.node = ""
+            beds(d, 1)
+            frame(d, 1)
+            guard(d, 1)
+            crown(d, 1)
+            pillar(d, 10)
+
+        def two(d):
+            table(d, 10)
+            beds(d, 2)
+            frame(d, 2)
+            guard(d, 2)
+            crown(d, 2)
+            pillar(d, 5)
+
+        def three(d):
+            table(d, 6, under=False)
+            beds(d, 3)
+            frame(d, 3)
+            crown(d, 3)
+
+        LEVELS = {1: (one, 5000, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+    return Junction
+
+
+def _bend(ride, bend, steps=4):
+    """Bend from the middle of a bed onto the circle of a table, as (radius, angle from the bed's middle line)."""
+    x1, y1 = ride * math.sin(bend), ride * math.cos(bend)
+    corner = y1 + x1 * math.tan(bend)               # where the circle's own direction there meets the bed's middle line
+    first = corner + (corner - y1) + .12
+    out = []
+    for i in range(steps + 1):
+        t = i / steps
+        x, y = t * t * x1, (1 - t) ** 2 * first + 2 * t * (1 - t) * corner + t * t * y1
+        out.append((math.hypot(x, y), math.atan2(x, y)))
+    return out
+
+
+SPLITTER = _junction({"south": -1, "west": 1, "north": 1, "east": 1})
+MERGER = _junction({"south": -1, "west": -1, "north": 1, "east": -1})
+SPLITTER.TABLE, MERGER.TABLE = "splitter_table", "merger_table"

@@ -25,6 +25,8 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 - Triangles: the limits are in `docs/plan/DRAWING.md`. A machine near by has 60,000 to 80,000, at most 150,000.
 - The drive shaft turns -1 round its way: a shaft that runs from west to east turns -1 round +x, so its top moves north, the way the goods go. Every new model keeps to this.
 - Pieces that are laid one after the other (`belt_1`, `shaft_1`) reach from -0.5 to 0.5 along y. `belt_end` starts at 0. The sharp corner (`belt_corner_right`, `belt_corner_left`) has its rollers from half a metre before the corner point to half a metre behind it; a `belt_end` closes the belt on each side.
+- `belt_end` is where a belt stops. Where one begins lies `belt_start`, turned half round and driven forwards like everything else. An end that runs backwards leaves out one slat at the joint.
+- `splitter` and `merger` are 2 x 2 m with their middle at 0. T counts belt lengths as for the belts. Their table always turns clockwise and is as fast as the belt .34 m from its middle, where the goods run; the marks `way_in_...` and `way_out_...` follow that round. Openings are numbered in the order of the game's content: west, north, east for the ways out of a splitter, west, south, east for the ways into a merger.
 - Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
 - The film and the table come from the same functions, so what you see in the film is what the game gets.
 
