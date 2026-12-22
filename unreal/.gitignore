@@ -1,0 +1,12 @@
+# Made by the scripts or by Unreal; never by hand.
+/Content/Made/
+/Data/Made/
+/Library/
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Build/
+/*.xcworkspace
+/*.xcodeproj
+/*.sln
