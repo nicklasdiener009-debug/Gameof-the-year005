@@ -106,6 +106,10 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
             }
+            PlayerCommand::SetDoor { entity, shut } => {
+                view.set_door(entity, shut);
+                return Ok(());
+            }
             PlayerCommand::Take { entity, item, amount } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::Take { entity, item, amount })

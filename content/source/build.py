@@ -226,10 +226,14 @@ BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,4
 for made_of, wall in (("shingle", "timber"), ("tile", "stone")):
     BOXES |= {f"{made_of}_roof": shell((400,400,400), 16, UP), f"{made_of}_ridge": shell((400,200,400), 16, TENT),
               f"{wall}_gable": gable((400,200,20), 16, TENT), f"{wall}_gable_half": gable((400,400,20), 16, UP)}
+# What shuts the opening: 10 cm thick, in the middle.
+def leaf(wide, high): return {"from": [-wide//2, 0, -5], "to": [wide//2, high, 5]}
+LEAF = {"timber_door": leaf(120, 250), "stone_door": leaf(120, 250), "portcullis": leaf(200, 300)}
 structures=[]
 for i,(nm,k,st,sz,h,c,u,n) in STRUCT.items():
     e={"id":i,"name":nm,"stage":SID[st-1],"kind":k,"size_cm":list(sz),"build_cost":parts(c),"health":h}
     if i in BOXES: e["boxes_cm"]=[{"from":list(a),"to":list(b)} for a,b in BOXES[i]]
+    if i in LEAF: e["leaf_cm"]=LEAF[i]
     if u: e["upkeep"]=[{"item":a,"per_day":b} for a,b in u.items()]
     if n: e["note"]=n
     structures.append(e)

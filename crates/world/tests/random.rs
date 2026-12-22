@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(19) {
+    match r.below(20) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -80,6 +80,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
         17 => PlayerCommand::Dismount {},
+        18 => PlayerCommand::SetDoor { entity, shut: id > 100 },
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
@@ -277,6 +278,10 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
         }
+        18 if rng.below(2) == 0 => {
+            let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
+            Some(PlayerCommand::SetDoor { entity: *pick(rng, &doors.collect::<Vec<_>>())?, shut: rng.below(2) == 0 })
+        }
         18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
         19 => {
             let entity = *pick(rng, &near(6000))?;
@@ -468,7 +473,7 @@ fn whatever_players_do() {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 20 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 21 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }

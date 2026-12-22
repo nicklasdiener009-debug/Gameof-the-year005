@@ -132,6 +132,7 @@ impl World {
                 self.change(site, change);
                 Ok(())
             }
+            PlayerCommand::SetDoor { entity, shut } => self.set_door(who, entity, shut),
             PlayerCommand::Take { entity, item, amount } => self.take(who, entity, Stack { item, amount }),
             PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
             PlayerCommand::CraftByHand { recipe, times } => {
@@ -153,14 +154,14 @@ impl World {
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
             | PlayerCommand::Damage { .. }
+            | PlayerCommand::UseHomingStone {}
+            | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {}
-            | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
@@ -203,8 +204,7 @@ impl World {
         if !matches!(kind, BuildKind::Structure { .. }) {
             self.may_claim(who.team, site)?;
         }
-        let people = self.bodies().map(|(_, p)| body(p.pos));
-        let bodies: Vec<Box3> = people.chain(self.animals.in_the_way(who.team)).collect();
+        let bodies = self.in_the_way(who.team);
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
@@ -350,6 +350,27 @@ impl World {
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }
         self.got(who, &back);
+        Ok(())
+    }
+
+    /// What this team can't build into or shut a door on.
+    fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
+        let people = self.bodies().map(|(_, p)| body(p.pos));
+        people.chain(self.animals.in_the_way(team)).collect()
+    }
+
+    /// Only the own team has a hand on the latch. An open door lets everybody through.
+    fn set_door(&mut self, who: Who, entity: EntityId, shut: bool) -> Result<(), Refusal> {
+        self.own(who, entity, HAND_REACH_MM)?;
+        let bodies = self.in_the_way(who.team);
+        if self.building.may_set_door(entity, shut, &bodies)? {
+            self.building.set_door(entity, shut);
+            let pos = match self.building.get(entity).map(|b| &b.shape) {
+                Some(Shape::Block { pos, .. }) => *pos,
+                _ => who.pos,
+            };
+            self.events.push((Audience::Place { pos }, Event::DoorMoved { entity, shut, by: who.id }));
+        }
         Ok(())
     }
 

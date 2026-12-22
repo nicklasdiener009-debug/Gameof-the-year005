@@ -145,9 +145,10 @@ mod tests {
                 },
                 &[2, 4, 3, 2, 1, 4, 3],
             ),
+            (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(15, &[(19, 33)]);
+        tags_with::<PlayerCommand>(15, &[(19, 34)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -232,12 +233,13 @@ mod tests {
             (Event::Unlocked { unlock: UnlockId(7) }, &[7, 7]),
             (Event::StageReached { stage: StageId(2) }, &[8, 2]),
             (Event::Finished {}, &[9]),
+            (Event::DoorMoved { entity, shut: true, by }, &[10, 172, 2, 1, 4]),
             (Event::HorseDown { entity, thrown: Some(by) }, &[40, 172, 2, 1, 4]),
             (Event::HorseUp { entity }, &[41, 172, 2]),
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
         ]);
-        tags_with::<Event>(9, &[(20, 31), (40, 43)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 43)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

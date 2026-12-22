@@ -364,6 +364,10 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
     }
 }
 
+fn leaf(one: Option<raw::Solid>, size: Pos, at: &str) -> Result<Option<(Pos, Pos)>, String> {
+    Ok(boxes(one.into_iter().collect(), size, &format!("{at}: leaf"))?.pop())
+}
+
 /// All entries of one kind, in the order of their ids.
 fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String, Entry)>, String> {
     let mut all = BTreeMap::new();
@@ -719,6 +723,7 @@ impl Content {
                 stage: stage(&mut e)?,
                 size,
                 boxes: boxes(e.or("boxes_cm")?, size, &e.at)?,
+                leaf: leaf(e.maybe("leaf_cm")?, size, &e.at)?,
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
@@ -905,6 +910,8 @@ mod tests {
         assert_eq!(get("timber_stairs").boxes.len(), 16);
         assert_eq!(get("timber_stairs").boxes[0], (Pos::new(-2000, 0, -2000), Pos::new(2000, 250, -1750)));
         assert_eq!(get("timber_door").boxes[1], (Pos::new(600, 0, -300), Pos::new(2000, 4000, 300)));
+        assert_eq!(get("timber_door").leaf, Some((Pos::new(-600, 0, -50), Pos::new(600, 2500, 50))));
+        assert_eq!(get("timber_wall").leaf, None);
     }
 
     #[test]

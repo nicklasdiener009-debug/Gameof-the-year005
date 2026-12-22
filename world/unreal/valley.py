@@ -1,8 +1,9 @@
 """A picture from Blender of any place in the land, as the running game puts it together: its ground,
 its water, its trees by distance, and what grows by FFGrowth.h. The files are those Unreal gets.
 
-    <python with bpy> world/unreal/valley.py <view> <picture> [width] [samples]
+    <python with bpy> world/unreal/valley.py <view> <picture> [width] [samples] [version]
 
+A version is one of the brook's sets in unreal/Data/costs.json, such as lighter: what it leaves away.
 After make_files.py and brook_files.py. Shapes, materials and places can be judged by it; light, air
 and water are drawn by other means in Unreal.
 """
@@ -32,10 +33,12 @@ view, out = sys.argv[1], sys.argv[2]
 width = int(sys.argv[3]) if len(sys.argv) > 3 else 960
 samples = int(sys.argv[4]) if len(sys.argv) > 4 else 48
 about = json.loads((MADE / "brook.json").read_text("utf-8"))
+costs = json.loads((HERE.parents[1] / "unreal/Data/costs.json").read_text("utf-8"))
+version = next(one["set"] for one in costs["places"]["brook"]["whole"] if one["name"] == (sys.argv[5] if len(sys.argv) > 5 else "as it is"))
 land = Land()
 (n0, e0, high), (n1, e1, high1), lens = LANDS[view]
 ground0 = float(land.height(n0, e0))
-eye = np.array([n0, e0, max(ground0, float(land.levels[int((n0 + 4096) // 8), int((e0 + 4096) // 8)])) + high])
+eye = np.array([n0, e0, max(ground0, float(land.levels[int((n0 + land.points) // 8), int((e0 + land.points) // 8)])) + high])
 aim = np.array([n1, e1, float(land.height(n1, e1)) + high1])
 to = lambda n, e, u: (e - e0, n - n0, u - ground0)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -226,6 +229,8 @@ def water():
     k = Nodes("Water")
     k.b.inputs["Base Color"].default_value = (.30, .36, .27, 1)
     k.b.inputs["Roughness"].default_value, k.b.inputs["IOR"].default_value, k.b.inputs["Transmission Weight"].default_value = .03, 1.33, 1
+    if version["ff.Land.PlainWater"]:
+        k.b.inputs["Base Color"].default_value, k.b.inputs["Transmission Weight"].default_value = (*looks.POOL, 1), 0
     n = k.add("TexNoise")
     n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = 3.2, 5
     k.join(k.add("NewGeometry").outputs["Position"], n.inputs[0])
@@ -347,8 +352,11 @@ if ok.any():
     p = np.stack([E - e0, N - n0, np.where(levels > -9e4, levels, 0) - ground0], -1).reshape(-1, 3)
     mesh("water", p, np.concatenate([np.stack([q, q + 1, q + many + 1], 1), np.stack([q, q + many + 1, q + many], 1)]), 3, water())
 
-grown = land.sprouts(n0, e0)
+grown = land.sprouts(n0, e0, version["ff.Land.Reach"])
 near, far = seen(grown["at"][:, 0], grown["at"][:, 1])
+# As FFFSpare does it: only so many, and those a little larger.
+near &= np.random.default_rng(5).random(len(grown)) < version["ff.Land.Plants"]
+grown["size"] *= max(version["ff.Land.Plants"], .1) ** -.25
 for one in grown[near]:
     names = plants.SHAPES[land.names[one["plant"]]]
     put(names[int(one["pick"]) % len(names)], one["at"], one["turn"], float(one["size"]), one["tint"])
@@ -369,7 +377,7 @@ for kind, (names, size, sunk, follows) in looks.LAND.items():
         name = names[int(row[0] * 7 + row[1] * 13) % len(names)]
         own = size * min(float(row[4]), 1.7)
         steps = about["steps"].get(name)
-        k = sum(away > start for start in about["from"][1:]) if steps else 0
+        k = sum(away > start * version["foliage.LODDistanceScale"] for start in about["from"][1:]) if steps else 0
         where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
         tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
         put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))

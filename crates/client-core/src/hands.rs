@@ -149,7 +149,19 @@ impl Client {
         for command in shown.commands {
             self.send(command);
         }
-        (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()) }, shown.felt)
+        // A door has no screen to open: the hand moves it.
+        let mut felt = shown.felt;
+        felt.retain(|f| match f {
+            Felt::Uses(entity) => match self.view.building.shut(*entity) {
+                Some(shut) => {
+                    self.send(PlayerCommand::SetDoor { entity: *entity, shut: !shut });
+                    false
+                }
+                None => true,
+            },
+            _ => true,
+        });
+        (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()) }, felt)
     }
 
     /// Puts what is in hand already away, and takes everything else: for the number keys.
