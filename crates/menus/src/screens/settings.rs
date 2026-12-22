@@ -6,7 +6,7 @@ use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Next, Play, Want, ESCAPE};
-use egui::{vec2, Align2, Key, Rect, Sense, Ui};
+use egui::{pos2, vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -83,6 +83,7 @@ const KEYS: [(&str, &[&str]); 3] = [
     ("settings.keys_open", &["interact", "bag", "map", "planner", "stage", "health", "help", "menu"]),
 ];
 
+/// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
 /// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
 pub fn show(
     ui: &mut Ui,
@@ -91,6 +92,7 @@ pub fn show(
     play: &Play,
     names: &BTreeMap<String, String>,
     waiting: &mut Option<String>,
+    (online, invite): (bool, &str),
 ) -> Next {
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
@@ -98,6 +100,7 @@ pub fn show(
     left.max.x -= 14.0;
     room.min.x += 14.0;
     let mut foot = cut_bottom(&mut left, 38.0);
+    let row = if online { cut_bottom(&mut left, 38.0) } else { Rect::NOTHING };
     foot.max.x = foot.min.x + 190.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
     scrolled(ui, left, "knobs", |ui| {
@@ -118,6 +121,25 @@ pub fn show(
     });
     if kit.button_at(ui, foot, &kit.say("settings.leave"), Kind::Plain, true).clicked() {
         next = Next::Want(Want::Leave);
+    }
+    if online {
+        let home = Rect::from_min_max(pos2(foot.right() + 14.0, foot.top()), pos2(row.right(), foot.bottom()));
+        if kit.button_at(ui, home, &kit.say("settings.home"), Kind::Plain, true).clicked() {
+            next = Next::Want(Want::Home);
+        }
+        if invite.is_empty() {
+            kit.write_in(
+                ui.painter(),
+                row.min + vec2(0.0, 10.0),
+                row.width(),
+                &kit.say("settings.alone"),
+                SMALL,
+                SOFT,
+                Weight::Regular,
+            );
+        } else if kit.button_at(ui, row, &kit.say("settings.invite"), Kind::Plain, true).clicked() {
+            next = Next::Want(Want::Copy(invite.to_owned()));
+        }
     }
     if !names.is_empty() {
         let foot = cut_bottom(&mut room, 38.0);

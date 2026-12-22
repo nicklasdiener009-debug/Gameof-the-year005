@@ -25,6 +25,12 @@ model shaft_1
 model shaft_leg
 model riding_horse
 model cargo_rope
+model timber_door
+model pipe_1
+model kiln
+model cistern
+gauge_1 3 1 0 high 4
+model gauge
 ";
 
 struct Game {
@@ -210,6 +216,30 @@ fn a_shaft_turns_while_it_carries_power() {
 }
 
 #[test]
+fn a_door_shuts_and_opens() {
+    let mut g = Game::new();
+    let (me, id) = (g.client.me().pos, g.client.content().find_structure("timber_door").unwrap());
+    let (x, z) = (me.x, me.z + 1500);
+    let pos = Pos::new(x, g.client.land().height(x, z), z);
+    let kind = BuildKind::Structure { id };
+    let door = g.send(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).expect("it is built");
+    let data = |g: &Game| g.rows.iter().find(|(k, _)| k.1 == 10).unwrap().1[0].data;
+    assert_eq!(data(&g)[2..], [4.0, -1.0], "new ones stand open");
+    for (shut, state) in [(true, 5.0), (false, 4.0)] {
+        g.send(PlayerCommand::SetDoor { entity: door, shut });
+        (0..6).for_each(|_| _ = g.frame());
+        let [_, _, now, since] = data(&g);
+        assert!(now == state && since > 0.0, "it moves: {now} {since}");
+    }
+    let mut later = Drawing::new(MARKS).unwrap();
+    let mut rows = BTreeMap::new();
+    take(&mut rows, later.show(&g.client, &[], &[]));
+    assert!(rows.values().flatten().any(|r| r.data[2..] == [4.0, -1.0]), "who comes later sees it rest");
+    g.send(PlayerCommand::Remove { entity: door });
+    assert!(g.rows.keys().all(|k| k.1 != 10));
+}
+
+#[test]
 fn a_horse_is_drawn_where_it_gallops() {
     ride("riding_horse", 8);
 }
@@ -351,4 +381,40 @@ fn a_hearth_is_heard_while_it_works() {
     let works: f32 = listen(hearth(40), 20)[10..].iter().sum();
     println!("nothing {quiet}, waits {waits}, works {works}");
     assert!(works > waits * 1.5 && waits > quiet * 2.0, "nothing {quiet}, waits {waits}, works {works}");
+}
+
+/// A kiln burns coke, and its tar runs through a pipe into a cistern.
+#[test]
+fn tar_runs_through_a_pipe() {
+    const TAR: f32 = 0x17_120f as f32;
+    let mut g = Game::new();
+    let (kiln, cistern) = (g.machine("kiln", 6000), g.machine("cistern", 14_000));
+    let port = |g: &Game, entity, name, flow| {
+        let c = g.client.content();
+        let ports = &c.machine(c.find_machine(name).unwrap()).unwrap().ports;
+        let port = ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
+        PortRef { entity, port: port as u8 }
+    };
+    let (from, to) = (port(&g, kiln, "kiln", Flow::Out), port(&g, cistern, "cistern", Flow::In));
+    let kind = g.client.content().find_transport("pipe_1").unwrap();
+    g.send(PlayerCommand::PlaceLine { kind, from, to, via: vec![] }).expect("it is built");
+    let recipe = g.client.content().find_recipe("coke");
+    g.send(PlayerCommand::SetRecipe { entity: kiln, recipe });
+    let model = |name: &str| MARKS.lines().filter(|l| l.starts_with("model")).position(|l| l == name).unwrap() as u32;
+    let (pipe, gauge) = (model("model pipe_1"), model("model gauge"));
+    let seen = |g: &Game, kind: Kind, model: u32| -> Vec<[f32; 4]> {
+        g.rows.iter().filter(|(k, _)| (k.0, k.1) == (kind as u32, model)).flat_map(|(_, r)| r).map(|r| r.data).collect()
+    };
+    let empty = seen(&g, Kind::Belt, pipe);
+    assert!(!empty.is_empty() && empty.iter().all(|d| d[1] == 0.0 && d[3] == 0.0), "{empty:?}");
+    let item = g.client.content().find_item("coal").unwrap();
+    g.send(PlayerCommand::Put { entity: kiln, item, amount: 12 });
+    let mut ran = false;
+    for _ in 0..60 * 60 {
+        g.frame();
+        ran |= seen(&g, Kind::Belt, pipe).iter().all(|d| d[1] > 0.0 && d[3] == TAR);
+    }
+    assert!(ran, "nothing ran");
+    let glass = seen(&g, Kind::Leg, gauge);
+    assert!(glass.len() == 1 && glass[0][3] == TAR, "{glass:?}");
 }
