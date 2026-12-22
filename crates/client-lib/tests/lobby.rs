@@ -184,15 +184,23 @@ fn damaged_files_are_told_and_kept() {
     ada.send(new_world("Mill", false));
     until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
     ada.leave();
+    // It is still being saved when Ada comes back at once, and waits for that.
+    let again = json!({"do": "play_world", "world": ada.worlds()[0]["id"]});
+    ada.send(again.clone());
+    until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
+    ada.leave();
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
     let world = folder.0.join("Ada/worlds").join(ada.worlds()[0]["id"].to_string());
     for file in std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
         std::fs::write(file, b"nothing").unwrap();
     }
-    ada.send(json!({"do": "play_world", "world": ada.worlds()[0]["id"]}));
+    ada.send(again);
     until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
     assert_ne!(ada.link()["text"], "");
 
     let book = folder.0.join("Ada/worlds.json");
+    drop(ada);
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&book.metadata().unwrap().permissions()) & 0o777, 0o600);
     std::fs::write(&book, b"{").unwrap();
@@ -220,4 +228,77 @@ fn the_main_menu_draws_with_it() {
     }
     (0..6).for_each(|_| draw(&mut menus, vec![]));
     assert!(menus.place_of("Mill valley").is_some());
+}
+
+#[test]
+fn a_new_name_counts_for_new_worlds() {
+    let folder = Folder::new("lobby-name");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    ada.send(json!({"do": "rename_player", "name": "Ada of the hill"}));
+    let id = ada.worlds()[0]["id"].clone();
+    ada.send(json!({"do": "play_world", "world": id}));
+    until(&mut [&mut ada], "Ada is known in the old world", |h| h[0].game.is_some());
+}
+
+#[test]
+fn a_start_that_was_cut_off_is_no_world_yet() {
+    let folder = Folder::new("lobby-cut");
+    let mut ada = Home::new(&folder, "Ada");
+    let world = folder.0.join("Ada/worlds/1");
+    std::fs::create_dir_all(&world).unwrap();
+    std::fs::write(world.join("lock"), b"").unwrap();
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+}
+
+#[test]
+fn a_lost_book_never_mixes_two_worlds() {
+    let folder = Folder::new("lobby-lost");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    drop(ada);
+    std::fs::remove_file(folder.0.join("Ada/worlds.json")).unwrap();
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Second", false));
+    until(&mut [&mut ada], "Ada plays in a new one", |h| h[0].game.is_some());
+    assert_eq!(ada.worlds()[0]["id"], 2);
+}
+
+#[test]
+fn only_one_game_at_a_time_keeps_the_book() {
+    let folder = Folder::new("lobby-twice");
+    let ada = Home::new(&folder, "Ada");
+    let content = Arc::new(ff_client_core::content().unwrap());
+    let land = Arc::new(Map::test_map(&content));
+    let second = Lobby::new(folder.0.join("Ada"), content, land);
+    assert_eq!(second.err().unwrap(), "The game is running already.");
+    drop(ada);
+    lobby(folder.0.join("Ada"));
+}
+
+#[test]
+fn leaving_never_holds_up_the_picture() {
+    let folder = Folder::new("lobby-quick");
+    let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+    bob.send(json!({"do": "join_world", "invitation": nearby(&ada.invitation())}));
+    until(&mut [&mut ada, &mut bob], "Bob plays", |h| h[1].game.is_some());
+    // Bob's game hangs, so it never answers the goodbye.
+    let quick = |what: &str, work: &mut dyn FnMut()| {
+        let start = Instant::now();
+        work();
+        assert!(start.elapsed() < Duration::from_millis(100), "{what} took {:?}", start.elapsed());
+    };
+    quick("leaving", &mut || ada.leave());
+    // Neither does a name that has to be looked up.
+    let line = format!("nobody.invalid:4020#{}", "ab".repeat(32));
+    quick("a name", &mut || drop(ada.send(json!({"do": "join_world", "invitation": line}))));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert!(ada.link()["text"].as_str().unwrap().contains("nobody.invalid"));
 }

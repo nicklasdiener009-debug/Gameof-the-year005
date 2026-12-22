@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 
 /// The longest name of a player or a world, in letters.
 pub const LONGEST_NAME: usize = 24;
+/// Of a name on the internet.
+const LONGEST_HOST: usize = 253;
 /// More worlds than this and the oldest invitation is forgotten.
 const MOST_WORLDS: usize = 50;
 
@@ -32,7 +34,8 @@ impl std::str::FromStr for Invitation {
         let (host, port) = place.rsplit_once(':').ok_or(())?;
         let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric());
         let code: String = code.chars().filter(|c| *c != '-').collect();
-        let whole = !host.is_empty()
+        let whole = (1..=LONGEST_HOST).contains(&host.len())
+            && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]%".contains(c))
             && port.parse::<u16>().is_ok_and(|p| p > 0)
             && fingerprint.len() == 64
             && fingerprint.chars().all(|c| c.is_ascii_hexdigit())
@@ -68,6 +71,11 @@ pub struct World {
     pub open: bool,
     pub address: String,
     pub code: String,
+    /// From a new invitation, until it has let us in: anybody can write one.
+    #[serde(skip)]
+    pub offered: Option<Invitation>,
+    /// Who we are there. A name belongs to its player for good, so a new one counts only for new worlds.
+    pub who: String,
     /// Proves to this one world that we are who we were. Never the same for two worlds, or the
     /// owner of one could play as us in the other. Never leaves this computer otherwise.
     pub token: String,
@@ -75,6 +83,15 @@ pub struct World {
     pub port: u16,
     /// Seconds since 1970 of the last time in it, or 0.
     pub played: u64,
+}
+
+impl World {
+    /// The new invitation was a good one.
+    pub fn accept(&mut self) {
+        if let Some(Invitation { address, code }) = self.offered.take() {
+            (self.address, self.code) = (address, code);
+        }
+    }
 }
 
 /// What is kept between two evenings.
@@ -129,10 +146,26 @@ fn same_world(a: &str, b: &str) -> bool {
     print(a) == print(b)
 }
 
-/// Without anything that would spoil a line of the menus.
+/// Text from somebody else, on one line, without letters that nobody sees or that turn others around.
+pub fn clean(text: &str, longest: usize) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}')
+            || matches!(c, '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().filter(|c| !hidden(*c)).take(longest).collect()
+}
+
 pub fn tidy(name: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    words.join(" ").chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect()
+    clean(name, LONGEST_NAME)
+}
+
+impl Book {
+    /// These numbers were given to worlds before, even if the book doesn't know any more.
+    pub fn used(&mut self, id: u64) {
+        self.next = self.next.max(id);
+    }
 }
 
 impl Start {
@@ -198,9 +231,10 @@ impl Start {
                 Ok(i) => match self.book.worlds.iter_mut().find(|w| !w.mine && same_world(&w.address, &i.address)) {
                     // The same person as before, now with the code of a team, or in another place.
                     Some(world) => {
-                        world.address = i.address;
-                        if !i.code.is_empty() {
-                            world.code = i.code;
+                        let code = if i.code.is_empty() { world.code.clone() } else { i.code };
+                        world.offered = Some(Invitation { code, ..i });
+                        if world.played == 0 {
+                            world.accept();
                         }
                         Ok(Some(Enter { world: world.id, new: false }))
                     }
@@ -212,6 +246,7 @@ impl Start {
             },
             "play_world" => {
                 let Some(n) = known else { return missing };
+                self.book.worlds[n].offered = None;
                 Ok(Some(Enter { world: self.book.worlds[n].id, new: false }))
             }
             _ => return None,
@@ -278,10 +313,16 @@ mod tests {
         assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         // The code comes later: still the same person in the same world.
         assert_eq!(send(&mut s, join("/ABCDEFGH")), Ok(Some(Enter { world: 2, new: false })));
-        // It moved.
-        let moved = json!({"do": "join_world", "invitation": format!("10.0.0.7:4021#{PRINT}")});
-        assert_eq!(send(&mut s, moved), Ok(Some(Enter { world: 2, new: false })));
-        assert_eq!(s.book.worlds[1].address, format!("10.0.0.7:4021#{PRINT}"));
+        // It moved. Once we were in, only an address that has let us in replaces the old one.
+        let moved = format!("10.0.0.7:4021#{PRINT}");
+        let wish = json!({"do": "join_world", "invitation": moved});
+        s.book.worlds[1].played = 9;
+        let old = s.book.worlds[1].address.clone();
+        assert_eq!(send(&mut s, wish.clone()), Ok(Some(Enter { world: 2, new: false })));
+        assert_eq!(s.book.worlds[1].address, old);
+        s.book.worlds[1].accept();
+        assert_eq!((s.book.worlds[1].address.as_str(), s.book.worlds[1].code.as_str()), (moved.as_str(), "ABCDEFGH"));
+        s.book.worlds[1].played = 0;
         assert_eq!(send(&mut s, join("")), Ok(Some(Enter { world: 2, new: false })));
         let [ours, theirs] = &s.book.worlds[..] else { panic!() };
         assert_eq!((ours.name.as_str(), ours.open, ours.mine), ("Our valley", true, true));
@@ -317,5 +358,14 @@ mod tests {
         assert_eq!(s.book.worlds.len(), MOST_WORLDS);
         assert!(s.book.worlds[0].mine);
         assert_eq!(s.book.worlds.last().unwrap().id, 81);
+    }
+
+    #[test]
+    fn text_of_strangers_stays_on_its_line() {
+        assert_eq!(clean("a\u{202e}b\u{200b}c\r\n  d\u{7}", 300), "abc d");
+        assert_eq!(clean(&"x".repeat(900), 300).len(), 300);
+        for host in ["evil\u{202e}host", "a;b", &"x".repeat(300)] {
+            assert!(format!("{host}:4020#{PRINT}").parse::<Invitation>().is_err(), "{host}");
+        }
     }
 }

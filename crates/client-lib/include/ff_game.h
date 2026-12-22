@@ -83,14 +83,16 @@ FfStart *ff_start_open(uint32_t version, const FfStartHow *how, char *why, size_
 FfmMenus *ffm_open_start(uint32_t version, FfStart *start);
 
 /* Lets time pass. Once the player is in a world: its game, which the caller closes. Else NULL.
+ * What stands around the player is told as FfFrame.built of the first ff_update, as always.
  * Go on calling it during the game: it does nothing then. */
 FfClient *ff_start_update(FfStart *start, uint64_t microseconds);
 
 /* During the game: 1 when the player's own world has stopped by itself, and then `why` says for a
- * person what happened; only once. Else 0, or FF_BAD_CALL. */
+ * person what happened; only once. Else 0, or FF_BAD_CALL. After the game the menus say it. */
 int32_t ff_start_problem(FfStart *start, char *why, size_t why_size);
 
-/* Out of the world. The player's own is saved and stops, which can take a moment. */
+/* Out of the world. The player's own is saved and stops in the background. Only ff_start_close waits
+ * for that, which can take a few seconds. */
 void ff_start_leave(FfStart *start);
 void ff_start_close(FfStart *start);
 

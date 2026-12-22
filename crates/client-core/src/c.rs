@@ -324,6 +324,8 @@ pub struct FfClient {
     pub client: Client,
     /// What the library around this one keeps with the handle. Goes with it.
     pub guest: Option<Box<dyn std::any::Any>>,
+    /// What happened before the engine had the handle: news of its first update.
+    early: Vec<Note>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -759,6 +761,7 @@ impl FfClient {
         let mut new = Self {
             client,
             guest: None,
+            early: vec![],
             frame,
             ended: CString::default(),
             bodies: vec![],
@@ -788,6 +791,13 @@ impl FfClient {
         new
     }
 
+    /// For a client that has run already. What came into sight meanwhile isn't lost: it is told
+    /// with the first `ff_update`.
+    pub fn running(mut client: Client) -> Self {
+        let early = client.notes();
+        Self { early, ..Self::new(client) }
+    }
+
     /// Makes the frame anew.
     fn fill(&mut self) {
         self.built.clear();
@@ -795,7 +805,7 @@ impl FfClient {
         self.gone.clear();
         self.notes.clear();
         self.texts.clear();
-        for note in self.client.notes() {
+        for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {

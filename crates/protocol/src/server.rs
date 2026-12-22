@@ -417,7 +417,7 @@ impl ServerMessage {
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
-            Self::Welcome { code, .. } => code.text().len() <= JoinCode::LONGEST,
+            Self::Welcome { code, .. } => code.fits(),
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

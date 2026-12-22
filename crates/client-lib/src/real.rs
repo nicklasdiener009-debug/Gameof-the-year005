@@ -9,7 +9,7 @@ use ff_client_core::{Client, End, Shape, State};
 use ff_content::{Content, ItemId, MachineKind};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
-use ff_screens::start::Invitation;
+use ff_screens::start::{clean, Invitation};
 use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -109,6 +109,9 @@ fn invite(client: &Client) -> Value {
     json!({"line": if client.address().is_empty() { "" } else { &line }})
 }
 
+/// Of what a server says, in letters.
+const LONGEST_TEXT: usize = 300;
+
 /// How the line to the world is doing.
 pub(crate) fn link(client: &Client) -> Value {
     let (state, text) = match client.state() {
@@ -118,7 +121,7 @@ pub(crate) fn link(client: &Client) -> Value {
     };
     let why = client.end().map_or("", why);
     let wait = client.next_try_s().unwrap_or(0.0);
-    json!({"state": state, "before": client.came_in(), "why": why, "text": text, "wait_s": wait})
+    json!({"state": state, "before": client.came_in(), "why": why, "text": clean(text, LONGEST_TEXT), "wait_s": wait})
 }
 
 /// By the words of `link.why.*` in the menus. "": the server's own words say more.

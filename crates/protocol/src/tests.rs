@@ -647,6 +647,10 @@ fn moves_over_a_bad_line() {
 
 #[test]
 fn a_join_code_can_be_read_out() {
+    // Only letters: it goes into the clipboard of the player.
+    let hello = |code: &str| [&[1, 1, 65, 0, 0, 0, code.len() as u8][..], code.as_bytes()].concat();
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("ABC")).is_ok());
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("A\nB")).is_err());
     let mut rng = Rng::new(4, "codes");
     let mut letters = std::collections::BTreeSet::new();
     for _ in 0..1000 {

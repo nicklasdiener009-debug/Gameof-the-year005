@@ -103,9 +103,7 @@ impl ClientMessage {
     pub(crate) fn fits(&self) -> bool {
         match self {
             Self::Hello { name, token, code, .. } => {
-                name.len() <= LONGEST_NAME_BYTES
-                    && token.0.len() <= LONGEST_TOKEN
-                    && code.text().len() <= JoinCode::LONGEST
+                name.len() <= LONGEST_NAME_BYTES && token.0.len() <= LONGEST_TOKEN && code.fits()
             }
             Self::Commands { list } => {
                 list.len() <= MOST_COMMANDS

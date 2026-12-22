@@ -429,8 +429,8 @@ pub unsafe extern "C" fn ff_start_open(
 pub unsafe extern "C" fn ff_start_update(start: *mut FfStart, microseconds: u64) -> *mut FfClient {
     // SAFETY: the caller passes a handle that is open, or null.
     let Some(start) = (unsafe { start.as_mut() }) else { return null_mut() };
-    let client = calm(None, || start.0.update(microseconds));
-    client.map_or(null_mut(), |client| Box::into_raw(Box::new(FfClient::new(client))))
+    let client = calm(None, || start.0.update(microseconds).map(|client| Box::new(FfClient::running(client))));
+    client.map_or(null_mut(), Box::into_raw)
 }
 
 /// # Safety

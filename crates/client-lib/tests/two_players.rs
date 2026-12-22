@@ -309,3 +309,34 @@ fn the_settings_copy_an_invitation() {
     g.click(1, "Main menu");
     assert_eq!(g.desks[1].menus.wants(), vec![Want::Home]);
 }
+
+/// The lobby brings a player in before the engine has a handle.
+#[test]
+#[allow(unsafe_code)]
+fn a_client_that_ran_before_tells_what_stands_there() {
+    use ff_client_core::c::{ff_close, ff_frame, ff_update, FfClient};
+    let mut g = Game::new("menus-early");
+    g.stage.conjure(0, &GOODS);
+    g.put_up("chest", 0);
+    let (content, land, address) = (g.stage.content.clone(), g.stage.map.clone(), g.stage.server().invitation());
+    let team = g.stage.players[0].client.team();
+    let secret = "the secret of the third one";
+    let mut cid = ff_client_core::Client::connect(content, land, &address, "Cid", team, secret).unwrap();
+    for _ in 0..2000 {
+        if cid.came_in() {
+            break;
+        }
+        g.stage.frame();
+        cid.update(STEP_US);
+    }
+    assert!(cid.came_in());
+    let handle = Box::into_raw(Box::new(FfClient::running(cid)));
+    // SAFETY: the handle is open until `ff_close`.
+    unsafe {
+        ff_update(handle, STEP_US);
+        assert_eq!((*ff_frame(handle)).built_count, 1);
+        ff_update(handle, STEP_US);
+        assert_eq!((*ff_frame(handle)).built_count, 0, "only once");
+        ff_close(handle);
+    }
+}

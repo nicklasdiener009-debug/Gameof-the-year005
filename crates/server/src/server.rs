@@ -58,6 +58,8 @@ pub struct Options {
     pub open_teams: bool,
     /// Only the first player founds a team; everybody else needs its join code.
     pub one_team: bool,
+    /// Only who has the token with this hash founds the first team. Until then all others wait.
+    pub owner: Option<[u8; 32]>,
     pub limits: Limits,
 }
 
@@ -75,6 +77,7 @@ impl Default for Options {
             recover_to: None,
             open_teams: false,
             one_team: false,
+            owner: None,
             limits: Limits::server(),
         }
     }
@@ -501,6 +504,10 @@ impl Server {
         let hash = token_hash(token);
         if token.0.len() < SHORTEST_TOKEN {
             self.part(id, No::NotYou.text(), false, End::NotYou {});
+            return Ok(());
+        }
+        if self.options.owner.is_some_and(|owner| owner != hash) && self.game.teams().0.next().is_none() {
+            self.part(id, "The owner of this world has not begun yet.", true, End::Other {});
             return Ok(());
         }
         // Whoever has guessed wrong waits, whether the next one would be right or not. A

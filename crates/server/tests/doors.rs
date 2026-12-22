@@ -230,3 +230,36 @@ fn engines_show_and_take_the_code() {
     assert_eq!(play(bob), (1, Some(code)));
     [ada, stranger, bob].into_iter().for_each(|c| unsafe { ff_close(c) });
 }
+
+#[test]
+fn the_owner_founds_the_first_team() {
+    let mut s = closed("doors-owner", easy_content());
+    s.server.take().unwrap().stop().unwrap();
+    let secret = "what only the owner has";
+    s.start(Options { owner: Some(ff_base::hash32(secret.as_bytes())), ..Options::default() });
+    let content = s.content.clone();
+    let land = s.map.clone();
+    let come = |s: &Stage, name: &str, token: &str| {
+        let any = ff_protocol::ANY_TEAM;
+        let address = s.server().invitation();
+        ff_client_core::Client::connect_with_code(content.clone(), land.clone(), &address, name, any, token, "")
+            .unwrap()
+    };
+    let (mut eve, mut ada) = (come(&s, "Eve", "somebody who was faster"), None);
+    for n in 0..2000 {
+        s.frame();
+        eve.update(STEP_US);
+        if n == 200 {
+            assert!(!eve.came_in());
+            ada = Some(come(&s, "Ada", secret));
+        }
+        if let Some(ada) = &mut ada {
+            ada.update(STEP_US);
+            if ada.came_in() && eve.came_in() {
+                assert_eq!((ada.team().0, eve.team().0), (0, 1));
+                return;
+            }
+        }
+    }
+    panic!("Ada {:?}, Eve {:?}", ada.unwrap().state(), eve.state());
+}
