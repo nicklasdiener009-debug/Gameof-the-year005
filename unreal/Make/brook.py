@@ -204,6 +204,24 @@ def tar():
     return g.done()
 
 
+def ore(got):
+    """Rock with ore in its cracks: the corners say where, each copy brings the colour."""
+    g = Graph("M_Ore", TO)
+    for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
+        g.owner.set_editor_property(use, True)
+    bare, smooth = numbers.ORE
+    own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    look = g.code(f"""Rough = lerp(Arm.g, {smooth}, Paint.r);
+return lerp(Scan * float3{bare}, Own * (Scan + .45), Paint.r);""",
+                  {"Paint": paint(g), "Own": own, "Scan": (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"),
+                   "Arm": (sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS), "RGB")}, outs=("Rough",), name="ore")
+    g.end(look, "BASE_COLOR")
+    g.end((look, "Rough"), "ROUGHNESS")
+    g.end((sample(g, "normal", got["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
+    g.end(g.node("Constant", r=.4), "SPECULAR")
+    return g.done()
+
+
 def water():
     g = Graph("M_BrookWater", TO)
     m = g.owner
@@ -285,17 +303,17 @@ def make():
         levels.load_level("/Engine/Maps/Entry")          # an open level can't be deleted
     fresh(TO)
 
-    parents, looks = {}, {}
+    parents, looks, taken = {}, {}, {}
     for name in sorted(set(about["scans"].values())):
         plant = name in about["cut"]
         kind = "M_Scan" if not plant else "M_Blade" if name.startswith(FILLED) else "M_Plant"
-        got = pictures(name, plant)
+        got = taken[name] = pictures(name, plant)
         if kind not in parents:
             parents[kind] = scan(kind, got, plant, kind == "M_Plant")
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
     for part, name in about["bark"].items():
         looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=pictures(name))
-    looks["Tar"] = tar()
+    looks["Tar"], looks["Ore"] = tar(), ore(taken[about["scans"]["ore_1"]])
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
@@ -312,7 +330,7 @@ def make():
         mesh = shapes[name] = shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name))
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():

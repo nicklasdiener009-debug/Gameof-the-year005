@@ -110,6 +110,11 @@ class World(unittest.TestCase):
             self.assertLess(part["i"].max(), len(part["p"]))
             self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
 
+    def test_every_ore_has_its_look(self):
+        looks = set(re.findall(r'^\t\t\{"(\w+)", \{', (UNREAL / "Source/FFWorld/Public/FFOre.h").read_text("utf-8"), re.M))
+        dug = {ore for file in (UNREAL.parent / "content/data/machines").glob("*.json") for one in json.loads(file.read_text("utf-8")) for ore in one.get("extracts", [])}
+        self.assertEqual({ore for ore in dug if ore.endswith("_vein")}, looks)
+
     @unittest.skipUnless((plan.FILES / "land.json").exists(), "the map is not in git; world/unreal/make_files.py makes these files")
     def test_the_game_reads_all_things(self):
         land = json.loads((plan.FILES / "land.json").read_text("utf-8"))
