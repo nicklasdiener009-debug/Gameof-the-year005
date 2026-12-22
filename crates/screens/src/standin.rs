@@ -64,7 +64,7 @@ impl Screens {
     fn carry_out(&mut self, wish: &Value) -> Result<(), Refused> {
         let text = |key: &str| wish[key].as_str().unwrap_or_default().to_owned();
         let entity = wish["entity"].as_u64().unwrap_or(0);
-        let amount = wish["amount"].as_u64().unwrap_or(1) as u32;
+        let amount = wish["amount"].as_f64().unwrap_or(1.0) as u32;
         let item = text("item");
         match text("do").as_str() {
             "set_recipe" => {

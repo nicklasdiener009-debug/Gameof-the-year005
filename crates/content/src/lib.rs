@@ -37,4 +37,5 @@ content_ids! {
     /// comes first stands in the list of stages.
     StageId 7;
     UnlockId 8;
+    ClockId 9;
 }

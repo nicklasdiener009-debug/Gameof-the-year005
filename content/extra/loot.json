@@ -88,31 +88,31 @@
    "id": "crate_settlement_1",
    "stage": "settlement",
    "tier": 1,
-   "worth": 10,
+   "worth": 11,
    "one_of": [
     {
      "item": "brick",
-     "amount": 10
+     "amount": 11
     },
     {
      "item": "charcoal",
-     "amount": 10
+     "amount": 11
     },
     {
      "item": "copper_bar",
-     "amount": 10
+     "amount": 11
     },
     {
      "item": "copper_foil",
-     "amount": 10
+     "amount": 11
     },
     {
      "item": "cut_stone",
-     "amount": 10
+     "amount": 11
     },
     {
      "item": "flax_fibre",
-     "amount": 10
+     "amount": 11
     }
    ],
    "recipe_chance_pct": 0,
@@ -202,7 +202,7 @@
    "id": "crate_settlement_3",
    "stage": "settlement",
    "tier": 3,
-   "worth": 31,
+   "worth": 32,
    "one_of": [
     {
      "item": "brick",
@@ -263,7 +263,7 @@
    "id": "crate_settlement_4",
    "stage": "settlement",
    "tier": 4,
-   "worth": 52,
+   "worth": 53,
    "one_of": [
     {
      "item": "quicklime",
@@ -275,7 +275,7 @@
     },
     {
      "item": "belt_roller",
-     "amount": 17
+     "amount": 18
     },
     {
      "item": "cog_wheel",
@@ -324,7 +324,7 @@
    "id": "crate_settlement_5",
    "stage": "settlement",
    "tier": 5,
-   "worth": 73,
+   "worth": 74,
    "one_of": [
     {
      "item": "belt_roller",
@@ -332,23 +332,23 @@
     },
     {
      "item": "cog_wheel",
-     "amount": 18
+     "amount": 19
     },
     {
      "item": "iron_axle",
-     "amount": 18
+     "amount": 19
     },
     {
      "item": "iron_fitting",
-     "amount": 18
+     "amount": 19
     },
     {
      "item": "linen_cloth",
-     "amount": 18
+     "amount": 19
     },
     {
      "item": "rope",
-     "amount": 18
+     "amount": 19
     }
    ],
    "recipe_chance_pct": 35,
@@ -385,7 +385,7 @@
    "id": "crate_walls_1",
    "stage": "walls",
    "tier": 1,
-   "worth": 61,
+   "worth": 60,
    "one_of": [
     {
      "item": "bronze_bar",
@@ -522,7 +522,7 @@
    "id": "crate_walls_3",
    "stage": "walls",
    "tier": 3,
-   "worth": 182,
+   "worth": 181,
    "one_of": [
     {
      "item": "barrel",
@@ -605,7 +605,7 @@
    "id": "crate_walls_4",
    "stage": "walls",
    "tier": 4,
-   "worth": 303,
+   "worth": 302,
    "one_of": [
     {
      "item": "gear_pair",
@@ -688,7 +688,7 @@
    "id": "crate_walls_5",
    "stage": "walls",
    "tier": 5,
-   "worth": 425,
+   "worth": 423,
    "one_of": [
     {
      "item": "gear_pair",

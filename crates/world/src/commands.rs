@@ -341,6 +341,8 @@ impl World {
             Some(Done::Unlocked(unlock)) => Event::Unlocked { unlock },
             Some(Done::StageReached(stage)) => Event::StageReached { stage },
             Some(Done::Finished) => Event::Finished {},
+            // Lessons and guild clocks have no command yet, so no goal here leads to them.
+            Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
         };
         self.events.push((Audience::Team { team: who.team }, event));
         Ok(())

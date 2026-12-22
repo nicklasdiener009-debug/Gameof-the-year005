@@ -45,13 +45,17 @@ float noise(vec3 p) {
 }
 
 void fragment() {
-	bool leaf = skin >= 2 && skin < 15;
+	bool leaf = skin >= 2 && skin < 15 && skin != 3;
 	// A leaf picture repeats like the others, so stay clear of its edge.
 	vec4 picture = texture(plants, vec3(leaf ? clamp(UV, vec2(0.01), vec2(0.99)) : UV, float(min(skin, 15))));
 	if (plain) {
 		picture = vec4(0.12, 0.17, 0.06, leaf ? step(length(UV - 0.5), 0.45) : 1.0);
 	}
 	vec3 colour = picture.rgb * COLOR.rgb * 1.6;
+	if (skin == 3) {
+		// Seen from below a skirt is dark.
+		colour *= FRONT_FACING ? 1.25 : 0.4;
+	}
 	if (skin == 2 || skin == 4 || skin == 11 || skin == 13) {
 		colour *= vec3(0.80, 0.92, 0.80);
 	}

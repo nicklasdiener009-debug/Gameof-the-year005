@@ -261,6 +261,9 @@
     "machines": [
      "mine_head_1",
      "foresters_lodge"
+    ],
+    "transports": [
+     "cargo_rope"
     ]
    },
    "tasks": [
@@ -575,6 +578,7 @@
   ],
   "transports": [
    "belt_1",
+   "cargo_rope",
    "shaft_1"
   ],
   "structures": [

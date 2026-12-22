@@ -1,0 +1,3 @@
+[
+  {"id": "mill_clock", "name": "Mill Clock", "region": "woodland", "stage": "settlement", "at_m": [120, -40], "reach_m": 300, "strength_pct": 10, "goods": [{"item": "iron_bar", "amount": 20}]}
+]

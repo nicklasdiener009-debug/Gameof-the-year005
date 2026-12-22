@@ -94,6 +94,8 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
             (0, _) => conjure(item),
             (_, Goal::Unlock(unlock)) => Some(PlayerCommand::GiveForUnlock { unlock, item, amount }),
             (_, Goal::Stage) => Some(PlayerCommand::GiveForStage { item, amount }),
+            // No command for guild clocks yet.
+            (_, Goal::Clock(_) | Goal::Bonus(..)) => None,
         }
     };
     let slot = |rng: &mut Rng| pick(rng, &me.bag.slots().iter().flatten().copied().collect::<Vec<Stack>>()).copied();

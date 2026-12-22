@@ -220,6 +220,7 @@ fn transport_sort(kind: TransportKind) -> u32 {
         Cart => 20,
         Rail => 21,
         Boat => 22,
+        Mount => 23,
     }
 }
 

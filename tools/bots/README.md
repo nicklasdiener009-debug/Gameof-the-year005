@@ -1,7 +1,8 @@
 # Bots, and a small server to try them on
 
     python3 -m pytest .                          fast tests, about half a minute
-    python3 -m pytest . --slow                   also plays the first two stages and runs 25 crashing players, three minutes more
+    python3 -m pytest . --slow                   also plays the first two stages and runs 25 crashing players, seven minutes more
+    python3 team.py ../../content/data --bots 4 --stages 2 --crash-hours 0.5
     python3 leavers.py ../../content/data        every command at every moment on four connections
     python3 udp.py ../../content/data            the stand-in server on a real UDP port
 
@@ -12,6 +13,7 @@ Needs only Python, and pytest for the tests.
 | `standin.py` | A small stand-in for the game server. It takes the commands of `docs/plan/INTERFACES.md`. It will be thrown away once the real server can take its place. |
 | `client.py` | What a bot sees and does: `view`, `send`, `answers`, `events`. For the real server, write one more class with these four parts on top of the client core. |
 | `brain.py` | A bot that plays stages 1 and 2 from the content data: first by hand, then with lines of machines, belts, pipes and shafts, with a way out for every by-product. |
+| `team.py` | Several bots of one team that share the work, drop out at random moments and come back. |
 | `net.py` | Client and server ends of a connection over packets that may get lost. |
 | `leavers.py` | Workers that crash at a planned moment, forget everything and come back, in a simulated network made of `tools/netsim`. |
 | `real.py` | The real thing: starts `ff-server`, one `ff-player` (`tools/player`) for each bot, and if wanted a bad line between them. |
@@ -24,6 +26,8 @@ Needs only Python, and pytest for the tests.
 
 - One bot finishes stage 1 in about 9.3 hours of game time, about half of it waiting for two products of the delivery. It never stops to think, so this is a lower limit for one player who builds each line once. No item was copied or lost.
 - One bot finishes stages 1 and 2 in 50.2 hours of game time, 41 of them in stage 2, with 934 machines and 2,908 things built. The content plans 23 hours for both. The bot walked for 39 of its 50 hours, because it fetches every load on foot from the chest of that line. So carts, horses and shared stores decide how long stage 2 takes, far more than the speed of machines. It is one careful but clumsy player, not a measurement of people.
+- Two bots finish stage 1 in 6.8 hours, four in 7.0 instead of 9.3 for one: waiting for the two slowest products decides, not hands. Stages 1 and 2 take two bots 40.7 hours and four bots 47.0, because every bot builds more lines than the delivery needs. Better sharing would help, so this says little about real teams.
+- Teams of 3 and 4 that dropped out 198 to 296 times finished both stages in 38 to 44 hours. A bot that comes back takes over what it or somebody else left half built. Nothing was copied or lost. It found one way to get stuck: a bag full of parts for work that others had finished; bots now put those into shared chests.
 - 80 planned crashes on each of four connections, one for almost every command, the first and second time, at five moments: nothing copied, lost or done twice, and every bot was back within 1.3 seconds.
 - 25 players in one world, each crashing six times, on three connections: the same result.
 - Taking away any one of three rules is noticed: the welcome tells the last command number, a repeated command is not carried out again, and packets of a connection that was given up are ignored.
@@ -41,6 +45,6 @@ It found that on a bad line a wish can overtake the last steps: whoever stops an
 
 - The stand-in has no walls, storeys, turned machines, splitters, lifts, carts or removal, and no second product on a chest. Everything the drafts leave open is a guess in `ASSUMED` at the top of `standin.py`.
 - The client gets the whole small world several times a second. The real game sends a mirror.
-- One bot plays stage 1 alone. Several bots in one team don't share work yet.
+- Bots of a team talk through shared memory in the same program, not through the game. What a bot was building survives its drop-out there, as if the others had seen it.
 - Long belts and pipes run over posts and may cross everything. Goods sold at a market hall disappear, and money is not counted.
 - The test map has a place for every basic ore each 70 m, which is kinder than the real world.

@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "rarities", "balance")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -113,6 +113,16 @@ def vector(low, high):
     return run
 
 
+def condition(v):
+    """One thing that has to be true before a task of a lesson counts as done."""
+    kinds = {"hold": ("item", "amount"), "make": ("item", "amount"), "by_hand": ("item", "amount"),
+             "build": ("machine", "amount"), "join": ("from", "to"), "run": ("machine", "recipe", "runs"),
+             "feed": ("machine", "item")}
+    one_of(*kinds)(v.get("kind") if isinstance(v, dict) else v)
+    numbers = {"amount": integer(1, 1_000_000), "runs": integer(1, 1_000_000), "to": list_of(identifier, 1, unique=str)}
+    record({"kind": text, **{f: numbers.get(f, identifier) for f in kinds[v["kind"]]}})(v)
+
+
 def curve(v):
     list_of(list_of(integer(1, 10000), 2), 2)(v)
     if any(len(p) != 2 for p in v):
@@ -136,6 +146,19 @@ solid_box = record({"from": vector(-5000, 10000), "to": vector(-5000, 10000)})
 leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel": integer(1)}), 1,
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
+
+
+def tasks(v):
+    list_of(list_of(condition, 1), 1)(v)
+    if len(v) > 32:
+        raise Bad("holds more than 32 tasks")
+
+
+def place(v):
+    list_of(integer(-100_000, 100_000))(v)
+    if len(v) != 2:
+        raise Bad("must hold exactly 2 whole numbers: x, z")
+
 
 FIELDS = {
     "items": record(
@@ -182,7 +205,7 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat"),
+                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
          "cost_per_cm": integer(1), "per_min": integer(1),
@@ -212,7 +235,12 @@ FIELDS = {
                               "transports": list_of(identifier, 1, unique=str),
                               "structures": list_of(identifier, 1, unique=str)})},
         {**COMMON_OPT, "description": text, "cost": stacks, "order": integer(1, 1000),
-         "needs": list_of(identifier, 1, unique=str)}),
+         "needs": list_of(identifier, 1, unique=str),
+         "tasks": tasks}),
+    "clocks": record(
+        {"id": identifier, "name": text, "region": identifier, "stage": identifier,
+         "at_m": place, "reach_m": integer(1, 10000), "strength_pct": integer(1, 1000), "goods": stacks},
+        COMMON_OPT),
     "rarities": record(
         {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
     "balance": record(
@@ -272,6 +300,24 @@ def load(root, problems):
     return data
 
 
+def possible(c, data):
+    """Whether a condition of a task can come true at all. What doesn't exist is reported elsewhere."""
+    recipes = data["recipes"].values()
+    made = lambda rs: any(p["item"] == c["item"] for r in rs for p in r["outputs"])
+    if c["kind"] == "make":
+        return made(recipes)
+    if c["kind"] == "by_hand":
+        return made(r for r in recipes if r.get("by_hand"))
+    machine = data["machines"].get(c.get("machine"), {})
+    if c["kind"] == "run" and c["recipe"] in data["recipes"]:
+        return c["machine"] in data["recipes"][c["recipe"]]["machines"]
+    if c["kind"] == "feed" and machine:
+        eats = {f["item"] for f in [*machine.get("fuels", ()), *machine.get("needs", ())]}
+        eats |= {p["item"] for r in recipes if c["machine"] in r["machines"] for p in r["inputs"]}
+        return c["item"] in eats
+    return True
+
+
 def check_links(data, problems):
     def ref(where, kind, target):
         if target not in data[kind]:
@@ -284,10 +330,10 @@ def check_links(data, problems):
             where = f"{kind}/{entry['id']}"
             if "stage" in entry:
                 ref(where, "stages", entry["stage"])
-            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels"):
+            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods"):
                 for s in entry.get(field, ()):
                     item = ref(f"{where}.{field}", "items", s["item"])
-                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery"):
+                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods"):
                         problems.append(f"{where}.{field}: {s['item']} must be solid")
 
     order_of = {}
@@ -400,7 +446,8 @@ def check_links(data, problems):
     need_by_kind = {"belt": "per_min", "lift": "per_min", "splitter": "per_min",
                     "merger": "per_min", "sorter": "per_min", "pipe": "litres_per_min",
                     "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w",
-                    "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s"}
+                    "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s",
+                    "mount": "speed_cm_per_s"}
     for t in data["transports"].values():
         where = f"transports/{t['id']}"
         if need_by_kind[t["kind"]] not in t:
@@ -454,6 +501,15 @@ def check_links(data, problems):
                 given[kind].add(target)
         for other in u.get("needs", ()):
             ref(f"{where}.needs", "unlocks", other)
+        for i, task in enumerate(u.get("tasks", ()), 1):
+            for c in task:
+                for field, kind in (("item", "items"), ("machine", "machines"), ("recipe", "recipes"), ("from", "machines")):
+                    if field in c:
+                        ref(f"{where}.tasks {i}", kind, c[field])
+                for target in c.get("to", ()):
+                    ref(f"{where}.tasks {i}", "machines", target)
+                if not possible(c, data):
+                    problems.append(f"{where}.tasks {i}: {c} can never come true")
         if u["how"] == "start" and ("cost" in u or "needs" in u):
             problems.append(f"{where}: a start unlock has no cost and needs nothing")
         if (u["how"] == "milestone") != ("order" in u):
@@ -466,6 +522,9 @@ def check_links(data, problems):
     for kind, ids in given.items():
         for missing in sorted(data[kind].keys() - ids):
             problems.append(f"{kind}/{missing}: no unlock gives this")
+
+    for c in data["clocks"].values():
+        ref(f"clocks/{c['id']}", "regions", c["region"])
 
     for b in data["balance"].values():
         if not b["min"] <= b["value"] <= b["max"]:

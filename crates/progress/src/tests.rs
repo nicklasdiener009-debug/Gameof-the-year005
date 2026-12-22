@@ -3,34 +3,34 @@ use ff_base::Rng;
 use std::path::Path;
 use std::sync::OnceLock;
 
-const T: TeamId = TeamId(1);
+pub(crate) const T: TeamId = TeamId(1);
 
-fn content() -> &'static Content {
+pub(crate) fn content() -> &'static Content {
     static C: OnceLock<Content> = OnceLock::new();
     C.get_or_init(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap())
 }
-fn start() -> Progress {
+pub(crate) fn start() -> Progress {
     let mut p = Progress::new();
     p.add_team(content(), T, 100).unwrap();
     p
 }
-fn item(id: &str) -> ItemId {
+pub(crate) fn item(id: &str) -> ItemId {
     content().find_item(id).unwrap()
 }
-fn unlock(id: &str) -> UnlockId {
+pub(crate) fn unlock(id: &str) -> UnlockId {
     content().find_unlock(id).unwrap()
 }
 /// Brings everything that is missing.
-fn complete(p: &mut Progress, goal: Goal) -> Done {
+pub(crate) fn complete(p: &mut Progress, goal: Goal) -> Done {
     let all = p.wants(content(), T, goal).unwrap();
     p.give(content(), T, goal, &all).unwrap().expect("nothing is missing any more")
 }
 /// The unlocks of this stage that can be bought now.
-fn open(p: &Progress) -> Vec<UnlockId> {
+pub(crate) fn open(p: &Progress) -> Vec<UnlockId> {
     let ids = (0..content().unlocks.len()).map(|i| UnlockId(i as u16));
     ids.filter(|u| p.wants(content(), T, Goal::Unlock(*u)).is_ok()).collect()
 }
-fn play_stage(p: &mut Progress) -> Done {
+pub(crate) fn play_stage(p: &mut Progress) -> Done {
     while let Some(u) = open(p).first() {
         assert_eq!(complete(p, Goal::Unlock(*u)), Done::Unlocked(*u));
     }
@@ -322,6 +322,13 @@ fn damaged_bytes_are_never_a_panic() {
     let u = open(&p)[0];
     let half = p.wants(c, T, Goal::Unlock(u)).unwrap().iter().map(|(i, n)| (*i, n / 2)).collect();
     p.give(c, T, Goal::Unlock(u), &half).unwrap();
+    let (mended, other) = (ClockId(1), ClockId(2));
+    for goal in [Goal::Clock(mended), Goal::Bonus(mended, Bonus::DeepStrike)] {
+        complete(&mut p, goal);
+    }
+    let (i, _) = p.wants(c, T, Goal::Clock(other)).unwrap()[0];
+    p.give(c, T, Goal::Clock(other), &vec![(i, 2)]).unwrap();
+    p.note(c, T, Work::Hand { recipe: c.find_recipe("plank").unwrap(), runs: 3 }).unwrap();
     let mut good = vec![];
     p.write(&mut good);
     for cut in 0..good.len() {
@@ -333,7 +340,7 @@ fn damaged_bytes_are_never_a_panic() {
         bytes[at] = rng.below(256) as u8;
         // It may still be a possible state. Then using it must work too.
         if let Ok(mut q) = Progress::read(c, 0, &mut Reader::new(&bytes)) {
-            for goal in [Goal::Stage, Goal::Unlock(u)] {
+            for goal in [Goal::Stage, Goal::Unlock(u), Goal::Clock(other), Goal::Bonus(mended, Bonus::LongWatch)] {
                 if let Ok(all) = q.wants(c, T, goal) {
                     q.give(c, T, goal, &all).unwrap();
                 }
@@ -413,12 +420,12 @@ fn market_numbers_at_the_edges() {
     assert_eq!(p, before);
 }
 
-fn bytes(p: &Progress) -> Vec<u8> {
+pub(crate) fn bytes(p: &Progress) -> Vec<u8> {
     let mut out = vec![];
     p.write(&mut out);
     out
 }
-fn reload(c: &Content, p: &Progress) -> Progress {
+pub(crate) fn reload(c: &Content, p: &Progress) -> Progress {
     Progress::read(c, 0, &mut Reader::new(&bytes(p))).unwrap()
 }
 fn stage_of(p: &Progress) -> usize {
