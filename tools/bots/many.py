@@ -10,6 +10,7 @@ Every save adds up, and every log gives the same world again.
 """
 import argparse
 import json
+import os
 import random
 import tempfile
 import time
@@ -22,7 +23,8 @@ from together import hurried, need, of
 
 
 class Worker:
-    def __init__(self, programs, server, k, line, seed):
+    def __init__(self, programs, server, k, line, seed, calm=False):
+        self.calm = calm
         self.chance = random.Random(seed * 1000 + k)
         self.told = Counter()                             # how wishes were answered
         self.laid = Counter()                             # (what, x, z) of floors, answered with yes
@@ -32,9 +34,9 @@ class Worker:
         self.me = RealClient(programs, server, f"player{k}", team=k // 4, address=line.address, patience=4)
 
     def wish(self, what, at=None, **words):
-        """Sends a wish. One time in eight I am gone before the answer can be back. `at` is where a floor is."""
+        """Sends a wish. One time in eight I am gone (unless calm) before the answer can be back. `at` is where a floor is."""
         ticket = self.me.send(what, **words)
-        if self.chance.random() < 1 / 8:
+        if self.chance.random() < 1 / 8 and not self.calm:
             time.sleep(self.chance.choice([0, 0.05, 0.3]))
             self.open[what, at] += 1
             self.crash()
@@ -106,6 +108,12 @@ def check_floors(workers, floors):
     return certain
 
 
+def busy_seconds(server):
+    """Processor time of the server so far. Only Linux tells it this easily."""
+    stat = Path(f"/proc/{server.process.pid}/stat")
+    return sum(map(int, stat.read_text().rsplit(")", 1)[1].split()[11:13])) / os.sysconf("SC_CLK_TCK") if stat.exists() else 0
+
+
 def cheap_start(folder):
     """Planks alone pay for the first unlock, because here nobody goes for iron."""
     for file in (folder / "unlocks").glob("*.json"):
@@ -117,20 +125,24 @@ def cheap_start(folder):
     return folder
 
 
-def play(folder, programs, players=25, connections=("mobile", "awful"), seconds=90, seed=1, say=print):
+def play(folder, programs, players=25, connections=("mobile", "awful"), seconds=90, seed=1, calm=False, say=print):
     server = Server(programs, folder / "world", cheap_start(hurried(folder / "content")))
     lines = [BadLine(server, name, seed + n, homes=1 + n) for n, name in enumerate(connections)]
     workers = []
     # The server lets in only a few from one address, so each player comes from another one.
     try:
         with ThreadPoolExecutor(players) as pool:
+            joined = time.monotonic()
+
             def join(k):
-                workers.append(Worker(programs, server, k, lines[k % len(lines)], seed))
+                workers.append(Worker(programs, server, k, lines[k % len(lines)], seed, calm))
             list(pool.map(join, range(players)))
             say(f"{players} players are in")
-            end = time.monotonic() + seconds
+            begin, busy = time.monotonic(), busy_seconds(server)
+            end = begin + seconds
             list(pool.map(lambda w: w.work(end), workers))
             time.sleep(2)
+            say(f"the server used {(busy_seconds(server) - busy) / (time.monotonic() - begin):.0%} of one core")
             say(json.dumps(sum((w.told for w in workers), Counter()), sort_keys=True))
             views = list(pool.map(lambda w: w.me.look(), workers))
         told = sum((w.told for w in workers), Counter())
@@ -144,10 +156,17 @@ def play(folder, programs, players=25, connections=("mobile", "awful"), seconds=
             sights = {tuple(sorted(of(seen, "plank_floor"))) for w, seen in zip(workers, views) if w.oak == grove}
             need(len(sights) == 1, f"players in one place see different floors: {sights}")
         certain = check_floors(workers, floors)
-        need(crashes > players and told["Place"] > players, f"too little happened: {crashes} drop-outs, {told}")
+        need((calm or crashes > players) and told["Place"] > players, f"too little happened: {crashes} drop-outs, {told}")
         say(f"{crashes} drop-outs, slowest return {slowest:.1f} s; {len(floors)} floors stand; in {certain} places it is certain what must be there")
         for w in workers:
             w.me.crash()
+        took = time.monotonic() - joined
+        for name, line in zip(connections, lines):
+            totals = line.stop()
+            # Everything that goes over the line: 28 bytes of addresses around each packet too.
+            use = {d: sum(t[d]["bytes"] + 28 * t[d]["packets"] for t in totals) * 8 / 1000 / took for d in ("up", "down")}
+            crew = len(workers[connections.index(name)::len(lines)])
+            say(f"{name}: each player {use['down'] / crew:.0f} kbit/s down, {use['up'] / crew:.0f} up")
         server.stop()
         say(server.check())
         return crashes, slowest
@@ -163,6 +182,7 @@ if __name__ == "__main__":
     p.add_argument("--connections", default="mobile,awful", help="names from tools/netsim/profiles.json")
     p.add_argument("--seconds", type=float, default=90)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--calm", action="store_true", help="nobody drops out, to measure what a player costs")
     a = p.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        play(Path(folder), build(), a.players, a.connections.split(","), a.seconds, a.seed)
+        play(Path(folder), build(), a.players, a.connections.split(","), a.seconds, a.seed, a.calm)

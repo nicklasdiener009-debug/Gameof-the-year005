@@ -5,6 +5,7 @@ what works here works through the real messages, encryption and all.
 """
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -87,6 +88,11 @@ class BadLine:
             [sys.executable, "-u", ROOT / "tools/netsim/netsim.py", "--listen", "127.0.0.1:0", "--server", target,
              "--profile", profile, "--seed", str(seed), "--homes", str(homes)], stdout=subprocess.PIPE, text=True)
         self.address = self.process.stdout.readline().split()[2].rstrip(",") + "#" + fingerprint
+
+    def stop(self):
+        """Ends the line, and gives what went over each connection."""
+        self.process.send_signal(signal.SIGINT)
+        return json.loads(self.process.communicate(timeout=10)[0].splitlines()[-1])
 
 
 class RealClient:

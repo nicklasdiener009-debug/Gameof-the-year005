@@ -53,6 +53,8 @@ Every change plays this once on a direct line. It passes only if both players se
 
 On 2026-12-22 (60 s, seed 1) they dropped out 161 times, often right after a wish. Nobody was sent away, no floor was lost or laid twice, nobody could take up another team's floor, and players in one place saw the same. The slowest return took 25 s, on a line that breaks for 10 s now and then. The server lets in 8 connections from one address, so `netsim.py --homes` gives every player one of their own.
 
+With `--calm --connections good` nobody drops out: each player then takes 48 kbit/s down and 49 up, packet addresses and joining included, and the server uses 7% of one core. There are floors in that world, but no factory yet.
+
 It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
 
 ## Limits

@@ -94,12 +94,13 @@ class Line:
         self.rng = dice(seed, connection, direction)
         self.losing = False
         self.free_at = 0.0       # when the line has sent everything before
-        self.stats = {"packets": 0, "lost": 0, "cut": 0, "queue_full": 0, "repeated": 0}
+        self.stats = {"packets": 0, "bytes": 0, "lost": 0, "cut": 0, "queue_full": 0, "repeated": 0}
 
     def send(self, t, size):
         """Packet of `size` bytes handed in at second t: the seconds at which it arrives (0, 1 or 2)."""
         p, s = self.p, self.stats
         s["packets"] += 1
+        s["bytes"] += size
         # Always roll the same number of dice, so that one packet's fate never shifts the next one's.
         chance, again, wobble, wobble2 = (self.rng.random() for _ in range(4))
         if p.loss:
