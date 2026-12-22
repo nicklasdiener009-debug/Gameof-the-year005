@@ -1,16 +1,16 @@
 //! The running game behind the menus: what the client core knows, in the words of the screens,
 //! and the wishes of the screens as commands.
 //!
-//! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
-//! the body, raids. Such a wish is refused, and the server has the last word on all others.
+//! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
+//! is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{Condition, Content, ItemId, Machine, MachineKind};
+use ff_content::{Condition, Content, ItemId, Machine, MachineKind, SlotPart};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
-use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Standing};
+use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Setup, Standing};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -68,7 +68,11 @@ impl Door for Real<'_> {
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
-        screens.ask(question)
+        let mut answer = screens.ask(question);
+        if question["ask"] == "machine" {
+            fit_to_this_world(&mut answer, self.client, entity(question));
+        }
+        answer
     }
 
     fn land(&self) -> Option<Arc<Relief>> {
@@ -100,6 +104,28 @@ impl Door for Real<'_> {
             Err(why) => json!({"refused": why}),
         }
     }
+}
+
+/// The screens know more than the game carries out. The speed lever ends where the machine does,
+/// only parts that work are offered, and a slot with none is left out.
+fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
+    let content = client.content();
+    let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
+    if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
+        speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
+    }
+    let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
+    let Some(slots) = machine["slots"].as_array_mut() else { return };
+    for slot in slots.iter_mut() {
+        if let Some(choices) = slot["choices"].as_array_mut() {
+            choices.retain(known);
+        }
+    }
+    slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
+}
+
+fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
+    content.part(content.find_item(id)?)
 }
 
 /// What a friend needs to come into the own team, as one line. Empty without a server.
@@ -218,6 +244,8 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        // All of the own machines that are in sight.
+        "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
         "stage" | "lesson" => {
             let stores = client.building().all().filter(|(_, b)| {
@@ -271,7 +299,7 @@ fn deeds(client: &Client) -> Deeds {
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
 fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let content = client.content();
-    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+    let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = client.building().get(entity)?.shape else {
         return None;
     };
     let (kind, view) = (content.machine(id)?, client.machine(entity)?);
@@ -326,13 +354,27 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        setup: Setup {
+            speed: f64::from(view.speed),
+            tier: view.tier.into(),
+            parts: view.parts.into_iter().flatten().map(name).collect(),
+        },
+        key_part_gone: view.part_missing,
+        richness_pct: richness(client, kind, pos),
         on: view.on,
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
         holds,
-        ..Standing::default()
     })
+}
+
+/// How rich the vein under a machine is that digs; 100 for every other.
+fn richness(client: &Client, machine: &Machine, pos: ff_base::Pos) -> f64 {
+    let fits = client.land().deposits().filter(|(_, d)| machine.extracts.contains(&d.resource));
+    let flat = ff_base::Pos { y: 0, ..pos };
+    let near = fits.min_by_key(|(id, d)| (ff_base::Pos { y: 0, ..d.pos }.distance2(flat), *id));
+    near.map_or(100.0, |(_, d)| d.purity_pct.into())
 }
 
 /// What an engine that stands waits for: a fuel, or else what it uses besides.
@@ -366,6 +408,25 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             PlayerCommand::SetRecipe { entity: entity()?, recipe }
         }
         "set_switch" => PlayerCommand::SetSwitch { entity: entity()?, on: wish["on"].as_bool().ok_or("invalid")? },
+        "set_speed" => {
+            let speed = wish["speed"].as_f64().ok_or("invalid")?;
+            PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
+        }
+        "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "place_key_part" => {
+            let machine = entity()?;
+            let item = client.machine(machine).and_then(|m| m.key_part).ok_or("not_possible_here")?;
+            PlayerCommand::PlacePart { machine, item }
+        }
+        // No part takes out what is in the slot.
+        "place_part" => {
+            let slot = ["tool", "drive", "mount"].iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let item = match text("part") {
+                "" => None,
+                _ => Some(content.find_item(text("part")).ok_or("invalid")?),
+            };
+            PlayerCommand::SetPart { machine: entity()?, slot: slot as u8, item }
+        }
         "take" => PlayerCommand::Take { entity: entity()?, item: item()?, amount },
         "put" => PlayerCommand::Put { entity: entity()?, item: item()?, amount },
         "craft_by_hand" => {

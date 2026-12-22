@@ -1,0 +1,26 @@
+{
+	"about": "What is seen behind the main menu: make.py menu. A land of its own where the factory of `yard` runs, see ff_prepare in crates/client-lib/include/ff_game.h. `watch`: the eyes go to and fro on a part of a circle and always look at its middle. `east` and `north` of that middle in metres from where the player would stand, `look` its height; `far` and `up` where the eyes are; `from` and `to` in degrees clockwise from north; `seconds` for the way there and back. The other `seconds`: how long a film of it is.",
+	"seconds": 24,
+	"watch": { "east": 5, "north": 8, "look": 2.4, "far": 13, "up": 2.6, "from": 205, "to": 255, "seconds": 110 },
+	"yard": {
+		"ahead": 60,
+		"steps": [
+			{ "build": "chest", "as": "ore", "east": 4, "north": -1 },
+			{ "build": "hearth", "as": "hearth", "east": 4, "north": 8 },
+			{ "build": "chest", "as": "bars", "east": 4, "north": 16 },
+			{ "build": "horse_mill", "as": "mill", "east": 13, "north": 8 },
+			{ "line": "belt_1", "from": "ore.1", "to": "hearth.0" },
+			{ "line": "belt_1", "from": "hearth.1", "to": "bars.0" },
+			{ "line": "shaft_1", "from": "mill.1", "to": "hearth.3" },
+			{ "recipe": "iron_bar", "in": "hearth" },
+			{ "put": "iron_ore", "in": "ore", "amount": 1500 },
+			{ "go": true, "east": 0, "north": -4 },
+			{ "go": true, "east": 11, "north": -4 },
+			{ "go": true, "east": 11, "north": 0 },
+			{ "put": "fodder", "in": "mill", "amount": 100 },
+			{ "go": true, "east": 11, "north": -4 },
+			{ "go": true, "east": 0, "north": -4 },
+			{ "go": true, "east": 0, "north": 0 }
+		]
+	}
+}

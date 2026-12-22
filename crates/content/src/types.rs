@@ -107,12 +107,14 @@ pub struct Leftover {
 
 /// A machine has one slot of each of these: tool, drive and mount.
 pub const PART_SLOTS: usize = 3;
+/// Then slots for speed parts, each of which raises the highest speed that can be set.
+pub const BOOST_SLOTS: usize = 3;
 
 /// A part for a slot. It gives something and takes something.
 #[derive(Clone, Debug)]
 pub struct SlotPart {
     pub item: ItemId,
-    /// Below `PART_SLOTS`.
+    /// Below `PART_SLOTS`, or `PART_SLOTS` itself for a speed part.
     pub slot: u8,
     /// The machines that take it, each from which tier on.
     pub fits: Vec<(MachineId, u8)>,

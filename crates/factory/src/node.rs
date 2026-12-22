@@ -8,17 +8,16 @@ use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, PART_SLOTS};
+use ff_content::{
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
 /// What is in the slots of a machine: tool, drive and mount.
-pub type Slots = [Option<ItemId>; PART_SLOTS];
+pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
 
-/// Speed parts in a machine. There are none yet; when there are, this becomes a number of
-/// each machine.
-pub const PARTS: u32 = 0;
 /// No junction can have more.
 pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
@@ -63,7 +62,15 @@ impl Grade {
 
 /// The part, if it fits this machine at all: from which tier on.
 pub fn fits(part: &SlotPart, slot: usize, machine: MachineId) -> Option<u8> {
-    part.fits.iter().find(|(m, _)| *m == machine && usize::from(part.slot) == slot).map(|(_, tier)| *tier)
+    part.fits
+        .iter()
+        .find(|(m, _)| *m == machine && usize::from(part.slot) == slot.min(PART_SLOTS))
+        .map(|(_, tier)| *tier)
+}
+
+/// How many speed parts are in.
+pub fn boosts(parts: &Slots) -> u32 {
+    parts[PART_SLOTS..].iter().flatten().count() as u32
 }
 
 /// What the grade and the parts make of a machine.
@@ -262,12 +269,12 @@ fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
 }
 
 /// The highest speed that can be set, in percent. `None` when there is nothing to set.
-pub fn fastest(content: &Content, kind: Kind, parts: u32) -> Option<u8> {
+pub fn fastest(content: &Content, kind: Kind, boosts: u32) -> Option<u8> {
     let Kind::Machine(id) = kind else { return None };
     let machine = content.machine(id)?;
     let number = |name, without: u32| balance(content, name).unwrap_or(without);
     let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
-    let with_parts = number("speed_pct_per_part", 0).saturating_mul(parts);
+    let with_parts = number("speed_pct_per_part", 0).saturating_mul(boosts);
     let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
     matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
 }
@@ -428,6 +435,15 @@ impl Node {
                 (e.watts, e.burns) = (percent(m.generates_w, speed), power);
             }
             _ => {}
+        }
+    }
+
+    /// A setting above what its speed parts allow comes down to that.
+    pub fn slow_down(&mut self, content: &Content) {
+        let Kind::Machine(id) = self.kind else { return };
+        let most = fastest(content, self.kind, boosts(&self.parts));
+        if let (What::Works(w), Some(most), Some(m)) = (&mut self.what, most, content.machine(id)) {
+            w.set_speed(&m.speed_curve, w.speed.min(most));
         }
     }
 

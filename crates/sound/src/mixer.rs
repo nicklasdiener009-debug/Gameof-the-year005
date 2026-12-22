@@ -1,7 +1,7 @@
 //! Places the sounds around the head and mixes them to stereo. Runs on the sound card's thread, so
 //! it never waits, and takes no memory once it runs.
 
-use crate::book::{Book, Group, Sound};
+use crate::book::{value, Book, Group, Sound};
 use crate::music::{Band, Mood};
 use crate::{apart, Place, RATE};
 use std::sync::Arc;
@@ -374,9 +374,9 @@ impl Mixer {
 }
 
 /// Squared loudness of the part that comes next; every fourth sample says enough.
-fn power(take: &[f32], at: f64, frames: usize) -> f32 {
+fn power(take: &[i16], at: f64, frames: usize) -> f32 {
     let part = take.iter().skip(at as usize).take(frames).step_by(4);
-    part.map(|x| x * x).sum::<f32>() / (frames as f32 / 4.0)
+    part.map(|&x| value(x) * value(x)).sum::<f32>() / (frames as f32 / 4.0)
 }
 
 /// How far it is heard, and up to where it is as loud as it gets.
@@ -425,7 +425,7 @@ fn places(head: &Head, at: Option<Place>, reach: (f32, f32), gain: f32, (turned,
 /// Plays on from `at`, and moves both sides to where they should be by the end of this part.
 #[allow(clippy::too_many_arguments)]
 fn run(
-    take: &[f32],
+    take: &[i16],
     looped: bool,
     at: &mut f64,
     pitch: f32,
@@ -443,7 +443,7 @@ fn run(
         }
         let i = place as usize;
         let next = if looped && i + 1 >= take.len() { 0 } else { i + 1 };
-        let (a, b) = (take.get(i).copied().unwrap_or(0.0), take.get(next).copied().unwrap_or(0.0));
+        let (a, b) = (take.get(i).map_or(0.0, |&x| value(x)), take.get(next).map_or(0.0, |&x| value(x)));
         a + (b - a) * (place - i as f64) as f32
     };
     let share = 1.0 / frames as f32;

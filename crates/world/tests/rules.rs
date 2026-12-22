@@ -350,7 +350,7 @@ fn a_part_goes_into_a_slot_and_comes_back() {
     g.act(fit(Some(fine)));
     assert_eq!(bag(&g), [before[0], before[1] - 1]);
     g.try_as(friend, fit(None)).unwrap();
-    assert_eq!(g.w.factory().parts(machine), [None; 3]);
+    assert_eq!(g.w.factory().parts(machine), [None; 6]);
     g.assert_balanced();
     g.act(fit(Some(broad)));
     g.act(PlayerCommand::Remove { entity: machine });

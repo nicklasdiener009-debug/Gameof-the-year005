@@ -581,5 +581,103 @@
   ],
   "power_pct": 75,
   "speed_pct": 90
+ },
+ {
+  "id": "speed_spring",
+  "slot": "boost",
+  "fits": [
+   {
+    "machine": "hearth",
+    "from_tier": 0
+   },
+   {
+    "machine": "shaping_bench",
+    "from_tier": 0
+   },
+   {
+    "machine": "mill",
+    "from_tier": 0
+   },
+   {
+    "machine": "kiln",
+    "from_tier": 0
+   },
+   {
+    "machine": "joiner_bench",
+    "from_tier": 0
+   },
+   {
+    "machine": "weaving_shed",
+    "from_tier": 0
+   },
+   {
+    "machine": "mine_head_1",
+    "from_tier": 0
+   },
+   {
+    "machine": "foresters_lodge",
+    "from_tier": 0
+   },
+   {
+    "machine": "farmstead",
+    "from_tier": 0
+   },
+   {
+    "machine": "crucible",
+    "from_tier": 0
+   },
+   {
+    "machine": "boiling_vat",
+    "from_tier": 0
+   },
+   {
+    "machine": "cooperage",
+    "from_tier": 0
+   },
+   {
+    "machine": "grand_workshop",
+    "from_tier": 0
+   },
+   {
+    "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "pasture",
+    "from_tier": 0
+   },
+   {
+    "machine": "water_intake",
+    "from_tier": 0
+   },
+   {
+    "machine": "still",
+    "from_tier": 0
+   },
+   {
+    "machine": "printing_house",
+    "from_tier": 0
+   },
+   {
+    "machine": "oil_well",
+    "from_tier": 0
+   },
+   {
+    "machine": "blast_works",
+    "from_tier": 0
+   },
+   {
+    "machine": "carving_shop",
+    "from_tier": 0
+   },
+   {
+    "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "mine_head_3",
+    "from_tier": 0
+   }
+  ]
  }
 ]

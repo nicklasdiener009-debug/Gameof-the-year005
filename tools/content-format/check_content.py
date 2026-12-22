@@ -251,7 +251,7 @@ FIELDS = {
     "rarities": record(
         {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
     "parts": record(
-        {"id": identifier, "slot": one_of("tool", "drive", "mount"),
+        {"id": identifier, "slot": one_of("tool", "drive", "mount", "boost"),
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000)}),

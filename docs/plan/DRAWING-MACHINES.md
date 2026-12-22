@@ -36,3 +36,8 @@ Measured 2026-12-22 with 441 machines and 47 belts around one player (release bu
 
 ## Very large factories
 `crates/drawing/tests/huge_rest.rs` holds 20,000 pipes, 5,000 tanks, 2,000 lifts and 5,000 doors: 232,000 copies in 1,516 batches, 0.3 ms a tick, about 30,000 copies a second to the engine (release build, cloud machine, 2026-12-22). `tests/huge.rs` does the same for machines and belts, `tests/carts.rs` for carts.
+
+## Ratios, speed and storeys
+- Splitter ratios and a priority merger need nothing new: the picture follows each good out of the opening it took.
+- A machine set slower or faster turns its wheels slower or faster (`Scene::machine_speed`).
+- `crates/drawing/tests/floors.rs`: 40,000 belts in four storeys take 0.9 ms a tick against 0.13 ms side by side, because a square of the engine's batches holds all storeys. The limit is 10 ms.

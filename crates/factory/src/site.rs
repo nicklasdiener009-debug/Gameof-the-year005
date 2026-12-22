@@ -3,8 +3,8 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots, Store,
-    Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE, PARTS,
+    boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
+    Store, Tank, What, Works, MOST_EXITS, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -495,7 +495,7 @@ impl Site {
                 let (What::Works(works), Kind::Machine(id)) = (&node.what, node.kind) else {
                     return Err(Refusal::NotPossibleHere {});
                 };
-                let most = fastest(content, node.kind, PARTS).ok_or(Refusal::NotPossibleHere {})?;
+                let most = fastest(content, node.kind, boosts(&node.parts)).ok_or(Refusal::NotPossibleHere {})?;
                 let m = self.machine_at(content, n)?;
                 let most = most.min(effects(content, id, m, node.grade, &node.parts).most_setting);
                 if !(1..=most).contains(speed) {
@@ -545,6 +545,7 @@ impl Site {
                 let mut new = node.clone();
                 new.parts[slot] = *item;
                 new.fit(content);
+                new.slow_down(content);
                 // The count to a free run begins anew, or parts swapped just before it would
                 // give it without their price.
                 if let What::Works(w) = &mut new.what {
