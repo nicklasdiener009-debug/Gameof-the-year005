@@ -1,11 +1,38 @@
 # Machine and building models
 
+There are two sets of scripts. `fine/` is the new way of making: real proportions, exact joints, scanned surfaces. The Smelting Hearth, the belts, the drive shaft and the building pieces are made with it. `defs/` with `kit/` holds the first, simpler models; the game uses them until each is made again in `fine/`.
+
+## The fine way (`fine/`)
+
+    cd fine
+    export FF_SURFACES=FOLDER                                        the pictures named in surfaces.json
+    python make.py build OUT hearth/furnace parts/belt_1             builds areas, says what they weigh
+    python make.py look OUT picture.jpg hearth/furnace --eye 4 -6 3 --on 0 0 2     a picture
+    python make.py look OUT FOLDER hearth/... --film 0 144 6         pictures of a film: first, last, turns of the shaft
+    python make.py job OUT FOLDER hearth hearth/...                  a job for the picture run in Unreal
+    python far.py OUT hearth/... --name hearth --to FOLDER --surfaces     the file for the game, four levels
+
+| File | Holds |
+|---|---|
+| `kit.py` | timbers, plates, lathe shapes, gears, chains, bolts, all with small even bevels |
+| `parts/` | pieces that many models share: belts, shaft, walls, roof edge, railing, walkway |
+| `hearth/` | the Smelting Hearth, one file per area |
+| `moves.py`, `*/moves.py` | where each moving part is at a given turn of the drive shaft |
+| `far.py`, `*/far_shapes.py` | the four levels: hand-written simple shapes, small parts chosen by how much they show |
+| `surfaces.json` | source and licence of every surface (all CC0 from ambientCG and Poly Haven). The pictures are not in the repository |
+
+- Triangles: the limits are in `docs/plan/DRAWING.md`. A machine near by has 60,000 to 80,000, at most 150,000.
+- The drive shaft turns -1 round its way: a shaft that runs from west to east turns -1 round +x, so its top moves north, the way the goods go. Every new model keeps to this.
+- Pieces that are laid one after the other (`belt_1`, `shaft_1`) reach from -0.5 to 0.5 along y. `belt_end` starts at 0.
+- Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
+- The film and the table come from the same functions, so what you see in the film is what the game gets.
+
+## The first way (`defs/`, `kit/`)
+
 Every model is a short Python file that adds beams, stones, gears and roofs to a `Model`. One command makes all of them again, so a change of style, size or texture reaches every model at once. Nothing comes from outside: shapes and textures are made by these scripts (licence: own).
 
     pip install -r requirements.txt               Python 3.13, Blender comes with it
     python build.py OUT --content ../../../content/data [--only hearth]     models + the texture sheet
-    python look.py picture.jpg hearth --models OUT --godot GODOT             a picture from Godot
-    python look.py clip.mp4 hearth --models OUT --godot GODOT --orbit 360    a turning clip with moving parts
 
 `build.py` fails when a model leaves the size in the game data, does not reach a port or has too many triangles.
 

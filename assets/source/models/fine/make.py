@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE))
 import kit  # noqa: E402
 import levels  # noqa: E402
 
-SURFACES = Path(os.environ.get("FF_SURFACES", "/tmp/mat"))
+SURFACES = Path(os.environ.get("FF_SURFACES", "surfaces"))
 GLOW = {"fire": ((1.0, .30, .05), 14), "hot": ((1.0, .42, .10), 22), "hot_red": ((1.0, .13, .02), 5), "heart": ((1.0, .55, .16), 9)}
 GRID = .09      # flat parts longer than this get points in between, so that shade can fall off along them
 
