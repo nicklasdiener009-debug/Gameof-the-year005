@@ -23,6 +23,23 @@ struct FFFLandLook
 	/// So many cm of it are in the ground at that size, so that no foot hangs over a slope.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	float Sunk = 0.f;
+
+	/// What of its region it takes its colour from: 0 nothing, 1 leaves, 2 needles, 3 rock.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	int32 Follows = 0;
+};
+
+/// The shapes of one plant of FFGrowth.h.
+USTRUCT(BlueprintType)
+struct FFFGrowthLook
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TArray<TObjectPtr<UStaticMesh>> Shapes;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	bool Shadow = true;
 };
 
 /// Everything the land is drawn with. Made by Make/brook.py, never by hand.
@@ -32,7 +49,8 @@ class FFWORLD_API UFFLandLooks : public UDataAsset
 	GENERATED_BODY()
 
 public:
-	/// Shows litter, earth, stones and damp by the colour of the corners.
+	/// Shows litter, earth, stones and damp by the colour of the corners, cliff and snow by their second
+	/// place in a picture, and is tinted by the third and fourth.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TObjectPtr<UMaterialInterface> Ground;
 
@@ -42,4 +60,8 @@ public:
 	/// By the name of the sort in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TMap<FName, FFFLandLook> Things;
+
+	/// By the name of the plant in FFGrowth.h.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<FName, FFFGrowthLook> Growth;
 };
