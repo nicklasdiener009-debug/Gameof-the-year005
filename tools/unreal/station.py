@@ -6,6 +6,7 @@
 Gets the version from git and calls the steps of its unreal/make.py: compile our C++, make levels and materials, run the
 tests, film the fixed walk. Everything lands in WORK/out/: result.json, one log per step, and the pictures in walk/.
 WORK/out/ holds the last run only. Nothing outside WORK is touched. A step that did not run is "not run", never "passed".
+FF_HOME is set to WORK, so make.py keeps its rules for a computer that belongs to somebody.
 """
 import argparse
 import json
@@ -19,7 +20,8 @@ from pathlib import Path
 
 REPOSITORY = "https://github.com/nicklasdiener009-debug/Gameof-the-year005.git"
 # Minutes per step of unreal/make.py, in order. A step that takes longer is stopped and counts as failed.
-STEPS = {"space": 2, "models": 10, "library": 10, "compile": 60, "assets": 40, "test": 20, "walk": 30}
+# The last four may first wait 20 minutes for enough free memory.
+STEPS = {"space": 2, "models": 10, "library": 10, "compile": 80, "assets": 60, "test": 40, "walk": 50}
 NEEDS = {"models": ("space",), "library": ("space",), "compile": ("space", "library"), "assets": ("models", "compile"),
          "test": ("compile", "assets"), "walk": ("compile", "assets")}
 
@@ -27,16 +29,16 @@ NEEDS = {"models": ("space",), "library": ("space",), "compile": ("space", "libr
 def commands(engine, code, out):
     """unreal/make.py knows the engine; the station only calls it."""
     make = [sys.executable, code / "unreal/make.py"]
-    return {name: [*make, name, f"--engine={engine}"] + ([f"--out={out / name}"] if name in ("test", "walk") else [])
+    return {name: [*make, name, f"--engine={engine}"] + ([f"--out={out / name}"] if name == "walk" else [])
             for name in STEPS}
 
 
-def run(command, log, minutes, folder):
+def run(command, log, minutes, folder, home):
     """The step's problem in words, or None."""
     with open(log, "wb") as file:
         try:
             process = subprocess.Popen([str(part) for part in command], cwd=folder, stdout=file, stderr=subprocess.STDOUT,
-                                       start_new_session=os.name != "nt")
+                                       env={**os.environ, "FF_HOME": str(home)}, start_new_session=os.name != "nt")
         except OSError as error:
             return f"cannot start {command[0]}: {error.strerror}"
         try:
@@ -76,7 +78,6 @@ def station(engine, work, repository=REPOSITORY, ref="origin/main", steps=tuple(
     if out.exists():
         shutil.rmtree(out)
     (out / "walk").mkdir(parents=True)
-    (out / "test").mkdir()
     result = {"version": git("rev-parse", "HEAD", folder=code), "machine": f"{platform.system()} {platform.machine()}",
               "engine": engine_version(engine), "start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "steps": {name: {"state": "not run", "why": "not asked for"} for name in STEPS}}
@@ -90,7 +91,7 @@ def station(engine, work, repository=REPOSITORY, ref="origin/main", steps=tuple(
             step["why"] = f"{missing[0]} did not pass"
             continue
         begin = time.monotonic()
-        problem = run(plan[name], out / f"{name}.log", STEPS[name], code)
+        problem = run(plan[name], out / f"{name}.log", STEPS[name], code, work)
         if name == "walk" and not problem and not any((out / "walk").glob("*.*")):
             problem = "no pictures were made"
         step.clear()

@@ -70,3 +70,9 @@ def test_only_the_asked_steps_and_only_the_last_run(place, tmp_path):
 
 def test_every_step_has_a_command(tmp_path):
     assert set(station.commands(tmp_path, tmp_path, tmp_path)) == set(station.STEPS)
+
+
+def test_make_py_knows_the_folder_it_may_use(place, tmp_path):
+    states, _ = place(space="import os; print(os.environ['FF_HOME'])")
+    assert states["space"] == "passed"
+    assert (tmp_path / "work/out/space.log").read_text().strip() == str(tmp_path / "work")
