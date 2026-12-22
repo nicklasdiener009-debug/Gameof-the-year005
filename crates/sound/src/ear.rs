@@ -93,10 +93,10 @@ pub struct Air {
 }
 
 impl Air {
-    fn share(&self, by: &[By]) -> f32 {
+    fn share(&self, by: &[By], rain: f32) -> f32 {
         let one = |b: &By| match b {
             By::Wind => self.wind,
-            By::Calm => 1.0 - 0.8 * self.wind,
+            By::Calm => (1.0 - 0.8 * self.wind) * (1.0 - 0.9 * rain),
             By::Trees => self.trees,
             By::Day => 1.0 - self.night,
             By::Night => self.night,
@@ -126,6 +126,8 @@ struct Own {
     water: usize,
     cave: usize,
     drip: usize,
+    rain: usize,
+    rain_roof: usize,
 }
 
 pub struct Ear {
@@ -142,6 +144,8 @@ pub struct Ear {
     air: Air,
     /// Place in [`Book::lands`].
     land: usize,
+    /// 0 to 1.
+    rain: f32,
     /// The clock of the drawing, never set back.
     now: f64,
     clock: Option<f64>,
@@ -176,6 +180,8 @@ impl Ear {
             water: book.need("water")?,
             cave: book.need("cave")?,
             drip: book.need("drip")?,
+            rain: book.need("rain")?,
+            rain_roof: book.need("rain_roof")?,
         };
         Ok(Self {
             book,
@@ -188,6 +194,7 @@ impl Ear {
             head: Head::default(),
             air: Air::default(),
             land: 0,
+            rain: 0.0,
             now: 0.0,
             clock: None,
             looks: 0,
@@ -284,6 +291,11 @@ impl Ear {
     /// Whose land it is: 0 the wild, then the regions in the order of the content.
     pub fn land(&mut self, land: usize) {
         self.land = land;
+    }
+
+    /// How hard it rains, 0 to 1.
+    pub fn rain(&mut self, rain: f32) {
+        self.rain = if rain.is_finite() { rain.clamp(0.0, 1.0) } else { 0.0 };
     }
 
     /// Something that just happened. `strength`: 0 to 1, but no limit.
@@ -585,11 +597,24 @@ impl Ear {
         if self.air.room == Room::Cave {
             self.beds.push(Bed { sound: self.own.cave, at: None, gain: 1.0, pitch: 1.0 });
         }
+        // On the ground around the player, or on the roof above.
+        let falls = match self.air.room {
+            Room::Open => [1.0, 0.0],
+            Room::Hall => [0.12, 1.0],
+            Room::Cave => [0.0, 0.0],
+        };
+        for (sound, much) in [self.own.rain, self.own.rain_roof].into_iter().zip(falls) {
+            // Twice the drops are half as loud again; hard rain also falls in bigger drops, which sound lower.
+            let gain = much * self.rain.sqrt();
+            if gain > 0.01 {
+                self.beds.push(Bed { sound, at: None, gain, pitch: 1.1 - 0.2 * self.rain });
+            }
+        }
         let breath = 0.75 + 0.25 * (self.now * 0.21).sin() as f32 * (self.now * 0.083).cos() as f32;
         let Some(land) = self.book.lands.get(self.land) else { return };
         for (sound, gain, by) in &land.beds {
             let windy = by.iter().any(|b| matches!(b, By::Wind));
-            let gain = gain * self.air.share(by) * open * if windy { breath } else { 1.0 };
+            let gain = gain * self.air.share(by, self.rain) * open * if windy { breath } else { 1.0 };
             if gain > 0.01 {
                 let pitch = if windy { 0.9 + 0.2 * self.air.wind } else { 1.0 };
                 self.beds.push(Bed { sound: *sound, at: None, gain, pitch });
@@ -607,7 +632,7 @@ impl Ear {
         let book = Arc::clone(&self.book);
         let Some(land) = book.lands.get(self.land).filter(|_| self.air.room == Room::Open) else { return };
         for c in &land.calls {
-            let chance = c.a_minute * self.air.share(&c.by) * (passed / 60.0) as f32;
+            let chance = c.a_minute * self.air.share(&c.by, self.rain) * (passed / 60.0) as f32;
             // Asked with a finer die than `share`, for these chances are tiny.
             if ((self.dice.next() >> 11) as f64 / (1u64 << 53) as f64) < f64::from(chance) {
                 let (away, gain) = (self.dice.between(c.near, c.far), self.dice.between(0.6, 1.0));

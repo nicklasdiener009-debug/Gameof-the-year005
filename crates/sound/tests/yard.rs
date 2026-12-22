@@ -420,6 +420,28 @@ fn every_land_has_its_own_voice() {
     }
 }
 
+/// Rain is heard outside, duller under a roof, and not in a cave.
+#[test]
+fn rain_falls_outside_and_on_the_roof() {
+    // Loudness, and how much of it changes from one sample to the next: the share of the high tones.
+    let hear = |rain: f32, room: Room| {
+        let mut y = Yard::new();
+        y.ear.air(Air { wind: 0.0, trees: 0.0, night: 0.0, room, water: None });
+        y.ear.rain(rain);
+        y.seconds(6.0);
+        let x = &y.mono()[RATE..];
+        let steps: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+        (loudness(x), loudness(&steps) - loudness(x))
+    };
+    let (dry, drizzle, hard) = (hear(0.0, Room::Open), hear(0.2, Room::Open), hear(1.0, Room::Open));
+    let roof = hear(1.0, Room::Hall);
+    assert!(drizzle.0 > dry.0 + 3.0 && hard.0 > drizzle.0 + 4.0, "{dry:?} {drizzle:?} {hard:?}");
+    assert!(hard.0 < -26.0, "{hard:?}");
+    assert!(roof.0 < hard.0 && roof.1 < hard.1 - 3.0, "{roof:?} {hard:?}");
+    let caves = (hear(0.0, Room::Cave), hear(1.0, Room::Cave));
+    assert!((caves.0.0 - caves.1.0).abs() < 0.1, "{caves:?}");
+}
+
 /// Music stays behind the yard, and a blow sends it away.
 #[test]
 fn music_keeps_out_of_the_way() {
