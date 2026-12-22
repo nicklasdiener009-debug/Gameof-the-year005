@@ -24,6 +24,7 @@ public class FFLink : ModuleRules
 		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/client-lib/include")));
 		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/drawing/include")));
 		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/menus/include")));
+		PublicSystemIncludePaths.Add(Path.GetFullPath(Path.Combine(Core, "crates/weather/include")));
 
 		string Name = Target.Platform == UnrealTargetPlatform.Win64 ? "ff_game.dll"
 			: Target.Platform == UnrealTargetPlatform.Mac ? "libff_game.dylib" : "libff_game.so";

@@ -226,7 +226,7 @@ fn without_any_supply_no_pin_breaks() {
     l.put(2, "iron_ore", 30).unwrap();
     l.shaft(3, (1, 1), (2, 2)).unwrap();
     assert_eq!(l.breaks_after(2, 1000), None);
-    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::WaitsForInput));
+    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::NoFuel));
     // It starts again by itself.
     l.put(1, "barley", 1).unwrap();
     l.run(30);
@@ -259,7 +259,7 @@ fn networks_share_a_broken_pin() {
     // Who hangs on no shaft any more has no pin.
     l.change(SiteChange::Remove { entity: EntityId(333) });
     l.run(1);
-    assert_eq!(l.state(216), State::NoPower);
+    assert_eq!(l.state(216), State::NotConnected);
 }
 
 /// The pin that was about to break counts no longer, and the game can still be loaded.
@@ -495,16 +495,12 @@ fn nonsense_is_refused() {
 #[test]
 fn what_cannot_work_yet_is_refused() {
     let mut l = Lab::new();
-    let c = l.c.clone();
     let refused = Err(Refusal::NotPossibleHere {});
-    // Nothing carries away what is left of a fuel yet.
-    let leaves = |m: &Machine| m.fuels.iter().any(|f| !f.leaves.is_empty());
-    let dirty: Vec<u16> = (0..c.machines.len() as u16).filter(|m| leaves(&c.machines[usize::from(*m)])).collect();
-    assert!(!dirty.is_empty());
-    for m in dirty {
-        let add = SiteChange::AddMachine { entity: EntityId(1), kind: MachineId(m), deposit: None, team: TeamId(0) };
-        assert_eq!(l.try_change(add), refused, "{}", c.machines[usize::from(m)].id);
-    }
+    // Belts carry away what a fuel leaves, so a liquid can't be left.
+    let (great, water) = (l.c.find_machine("great_engine").unwrap(), l.item("water"));
+    l.c.machines[usize::from(great.0)].fuels[0].leaves[0].item = water;
+    let add = SiteChange::AddMachine { entity: EntityId(1), kind: great, deposit: None, team: TeamId(0) };
+    assert_eq!(l.try_change(add), refused);
     assert_eq!(l.junction(1, "priority_merger"), refused);
     l.junction(1, "merger").unwrap();
 }
@@ -640,4 +636,334 @@ fn a_speed_changes_only_the_pace() {
     // The speed stays with a new recipe.
     l.recipe(1, "copper_bar").unwrap();
     assert_eq!(l.f.view(&l.c, EntityId(1)).unwrap().speed, 50);
+}
+
+/// Tiers of a hearth at the horse mill: speed, power and the work begun follow at once.
+#[test]
+fn a_better_tier_is_faster_and_draws_more() {
+    let mut l = Lab::new();
+    let hearth = l.c.find_machine("hearth").unwrap();
+    let recipe = l.c.find_recipe("iron_bar").unwrap();
+    let ticks = {
+        let r = &mut l.c.recipes[usize::from(recipe.0)];
+        (r.ticks, r.power_w) = (1300, Some(10_000));
+        r.ticks
+    };
+    let tiers: Vec<(u32, u32)> =
+        l.c.machine(hearth).unwrap().tiers.iter().map(|t| (t.speed_pct, t.power_pct)).collect();
+    let wheel = l.c.find_machine("water_wheel").unwrap();
+    l.c.machines[usize::from(wheel.0)].generates_w = 1_000_000;
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 0), (2, 2)).unwrap();
+    let ore = l.item("iron_ore");
+    let entity = EntityId(2);
+    let run_time = |l: &mut Lab| {
+        l.change(SiteChange::SetRecipe { entity, recipe: None });
+        l.change(SiteChange::SetRecipe { entity, recipe: Some(recipe) });
+        l.change(SiteChange::Put { entity, item: ore, amount: 20 });
+        let bar = l.item("iron_bar");
+        let made = |l: &Lab| l.f.flows().get(&bar).map_or(0, |f| f.made);
+        let before = made(l);
+        (0..=ticks + 25).find(|_| {
+            l.f.tick(&l.c);
+            made(l) > before
+        })
+    };
+    let near = |time: Option<u32>, pct: u32| time.unwrap().abs_diff(ticks * 100 / pct) <= 21;
+    assert!(near(run_time(&mut l), 100));
+    assert_eq!(l.try_change(SiteChange::KeyPart { entity, inside: true }), Err(Refusal::NotPossibleHere {}));
+    let mut before = (100, 100);
+    for now in tiers {
+        l.change(SiteChange::Upgrade { entity });
+        // Until the part is in, it is like the tier before.
+        assert!(l.f.view(&l.c, entity).unwrap().part_missing);
+        assert!(near(run_time(&mut l), before.0));
+        assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 100 * before.1);
+        assert_eq!(l.try_change(SiteChange::Upgrade { entity }), Err(Refusal::NotEnoughItems {}));
+        let without = l.f.built_in(&l.c, entity);
+        l.change(SiteChange::KeyPart { entity, inside: true });
+        assert_eq!(l.f.built_in(&l.c, entity).len(), without.len() + 1);
+        assert!(near(run_time(&mut l), now.0));
+        assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 100 * now.1);
+        // A thief takes it: one tier back, and nothing stands still.
+        l.change(SiteChange::KeyPart { entity, inside: false });
+        assert!(near(run_time(&mut l), before.0));
+        l.change(SiteChange::KeyPart { entity, inside: true });
+        before = now;
+    }
+    assert_eq!(l.try_change(SiteChange::Upgrade { entity }), Err(Refusal::NotPossibleHere {}));
+    // A chest has no tiers.
+    l.machine(9, "chest");
+    assert_eq!(l.try_change(SiteChange::Upgrade { entity: EntityId(9) }), Err(Refusal::NotPossibleHere {}));
+}
+
+/// A better burner gives more and eats more.
+#[test]
+fn a_better_generator_burns_faster() {
+    let mut l = Lab::new();
+    let mill = l.c.find_machine("horse_mill").unwrap();
+    let hearth = &l.c.machines[usize::from(l.c.find_machine("hearth").unwrap().0)];
+    let tiers = hearth.tiers.clone();
+    l.c.machines[usize::from(mill.0)].tiers = tiers;
+    let burnt = |upgraded: bool| {
+        let mut l = Lab { f: Factory::new(&l.c, 1), c: l.c.clone() };
+        l.machine(1, "horse_mill");
+        l.machine(2, "hearth");
+        l.recipe(2, "iron_bar").unwrap();
+        l.shaft(3, (1, 1), (2, 2)).unwrap();
+        l.c.recipes.iter_mut().for_each(|r| r.power_w = Some(26_000));
+        l.change(SiteChange::SetRecipe { entity: EntityId(2), recipe: None });
+        l.recipe(2, "iron_bar").unwrap();
+        if upgraded {
+            l.change(SiteChange::Upgrade { entity: EntityId(1) });
+            l.change(SiteChange::KeyPart { entity: EntityId(1), inside: true });
+        }
+        let (barley, ore) = (l.item("barley"), l.item("iron_ore"));
+        l.change(SiteChange::Put { entity: EntityId(1), item: barley, amount: 50 });
+        l.change(SiteChange::Put { entity: EntityId(2), item: ore, amount: 50 });
+        (0..100).for_each(|_| l.f.tick(&l.c));
+        let pct = l.f.view(&l.c, EntityId(2)).unwrap().power_pct;
+        // The hearth has work for longer.
+        (0..1100).for_each(|_| l.f.tick(&l.c));
+        (pct, l.f.flows()[&barley].burnt)
+    };
+    let (plain, better) = (burnt(false), burnt(true));
+    assert_eq!((plain.0, better.0), (76, 100));
+    // Barley lasts 120 ticks, and then 120 / 1.4.
+    assert_eq!((plain.1, better.1), (10, 14));
+}
+
+#[test]
+fn quick_fuel_burns_to_the_drop() {
+    let mut l = Lab::new();
+    let engine = usize::from(l.c.find_machine("oil_engine").unwrap().0);
+    let oil = l.item("heavy_oil");
+    // So that it can be put in by hand.
+    l.c.items[usize::from(oil.0)].form = Form::Solid;
+    let ticks = l.c.machines[engine].fuels.iter().find(|f| f.item == oil).unwrap().ticks;
+    l.c.machines[engine].fuels.retain(|f| f.item == oil);
+    let tiers = l.c.machines[engine].tiers.clone();
+    l.machine(1, "oil_engine");
+    l.machine(2, "hearth");
+    l.c.recipes.iter_mut().for_each(|r| r.ticks = 1_000_000);
+    l.recipe(2, "iron_bar").unwrap();
+    let shaft = |c: &Content, id: &str| {
+        let m = c.machine(c.find_machine(id).unwrap()).unwrap();
+        m.ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8
+    };
+    l.shaft(3, (1, shaft(&l.c, "oil_engine")), (2, shaft(&l.c, "hearth"))).unwrap();
+    for tier in &tiers {
+        l.change(SiteChange::Upgrade { entity: EntityId(1) });
+        if tier.key_part.is_some() {
+            l.change(SiteChange::KeyPart { entity: EntityId(1), inside: true });
+        }
+    }
+    let ore = l.item("iron_ore");
+    l.change(SiteChange::Put { entity: EntityId(2), item: ore, amount: 50 });
+    let hand = |l: &mut Lab, n: u32| {
+        for _ in 0..n {
+            while l.put(1, "heavy_oil", 1).is_ok() {}
+            l.f.tick(&l.c);
+        }
+        l.f.flows()[&oil].burnt
+    };
+    let before = hand(&mut l, 100);
+    let burnt = hand(&mut l, 2000) - before;
+    let right = 2000 * u64::from(tiers.last().unwrap().power_pct) / (100 * u64::from(ticks));
+    assert!(burnt.abs_diff(right) <= 1, "{burnt} of {right}");
+}
+
+/// Parts in a hearth: slower but every tenth run takes no ore, faster for more force, asleep
+/// without the tier that gives their slot, kept by a save and handed back with the machine.
+#[test]
+fn parts_give_something_and_take_something() {
+    let mut l = Lab::new();
+    let wheel = l.c.find_machine("water_wheel").unwrap();
+    l.c.machines[usize::from(wheel.0)].generates_w = 1_000_000;
+    let recipe = l.c.find_recipe("iron_bar").unwrap();
+    let (ticks, per) = {
+        let r = &mut l.c.recipes[usize::from(recipe.0)];
+        (r.ticks, r.power_w) = (100, Some(10_000));
+        (100, r.inputs[0].1)
+    };
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 0), (2, 2)).unwrap();
+    let entity = EntityId(2);
+    let (lining, gears) = (l.item("thick_lining"), l.item("brisk_gears"));
+    let part = |slot, item| SiteChange::SetPart { entity, slot, item };
+    // Not in the wrong slot, and the drive comes with the first better tier.
+    assert_eq!(l.try_change(part(1, Some(lining))), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(l.try_change(part(1, Some(gears))), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(l.try_change(part(0, None)), Err(Refusal::Invalid {}));
+    l.change(part(0, Some(lining)));
+    assert_eq!(l.try_change(part(0, Some(lining))), Err(Refusal::Invalid {}));
+    l.put(2, "iron_ore", per * 20).unwrap();
+    let bar = l.item("iron_bar");
+    l.run(ticks * 100 / 75 * 9 + ticks);
+    // Halfway through the tenth run, which took nothing: saved and read back it goes on alike.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    assert_eq!(again.parts(entity)[0], Some(lining));
+    l.run(ticks * 100 / 75 * 2);
+    (0..ticks * 100 / 75 * 2).for_each(|_| again.tick(&l.c));
+    // Twelve runs have begun, and the tenth of them left its ore where it was.
+    assert_eq!(l.count(2, "iron_ore"), per * 20 - per * 11);
+    let made = |f: &ff_factory::Factory| f.flows().get(&bar).map_or(0, |f| f.made);
+    assert_eq!(made(&l.f), made(&again));
+    assert!(made(&l.f) > 0);
+    assert_eq!(l.f.built_in(&l.c, entity), vec![(lining, 1)]);
+    // A drive part works from tier 1 with its key part, and sleeps without it.
+    l.change(SiteChange::Upgrade { entity });
+    l.change(SiteChange::KeyPart { entity, inside: true });
+    let plain = l.f.view(&l.c, entity).unwrap().watts;
+    l.change(part(1, Some(gears)));
+    assert!(l.f.view(&l.c, entity).unwrap().watts > plain);
+    l.change(SiteChange::KeyPart { entity, inside: false });
+    assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 10_000);
+    l.change(part(1, None));
+    l.change(part(0, None));
+    assert_eq!(l.f.parts(entity), [None; 6]);
+}
+
+/// Each Winding Spring lets a machine be set faster, and faster costs more force.
+#[test]
+fn speed_parts_raise_the_highest_speed() {
+    let mut l = Lab::new();
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    let entity = EntityId(2);
+    let spring = l.item("speed_spring");
+    let part = |slot, item| SiteChange::SetPart { entity, slot, item };
+    let speed = |speed| SiteChange::SetSpeed { entity, speed };
+    let view = |l: &Lab| l.f.view(&l.c, entity).unwrap();
+    assert_eq!(view(&l).fastest, Some(100));
+    assert_eq!(l.try_change(speed(150)), Err(Refusal::Invalid {}));
+    // Not in the slot of a tool.
+    assert_eq!(l.try_change(part(0, Some(spring))), Err(Refusal::NotPossibleHere {}));
+    let plain = view(&l).watts;
+    for (slot, most) in [(3, 150), (4, 200), (5, 250)] {
+        l.change(part(slot, Some(spring)));
+        assert_eq!(view(&l).fastest, Some(most));
+    }
+    l.change(speed(250));
+    assert!(view(&l).watts > plain * 5 / 2, "faster costs more than its share");
+    assert_eq!(l.f.built_in(&l.c, entity), vec![(spring, 1); 3]);
+    // Saved and read back it is still as fast.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(again.view(&l.c, entity).unwrap().speed, 250);
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    // Content that allows less brings the setting down, and content without the spring
+    // parks it.
+    let mut c = l.c.clone();
+    c.balance.insert("speed_pct_per_part".into(), 20);
+    let mut less = ff_factory::Factory::new(&c, 1);
+    less.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(less.view(&c, entity).unwrap().speed, 160);
+    c.parts.retain(|p| p.item != spring);
+    let mut none = ff_factory::Factory::new(&c, 1);
+    none.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(none.view(&c, entity).unwrap().speed, 100);
+    assert_eq!(none.contents(&c, entity), vec![Stack { item: spring, amount: 3 }]);
+    // Taking a spring out slows the machine down with it.
+    l.change(part(4, None));
+    assert_eq!((view(&l).speed, view(&l).fastest), (200, Some(200)));
+}
+
+/// A save with parts loads into content that no longer has them: they are parked, not lost.
+/// A forged one can't overflow the count.
+#[test]
+fn a_part_the_content_dropped_is_parked() {
+    let mut l = Lab::new();
+    l.machine(1, "hearth");
+    let entity = EntityId(1);
+    let lining = l.item("thick_lining");
+    l.change(SiteChange::SetPart { entity, slot: 0, item: Some(lining) });
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    l.c.parts.retain(|p| p.item != lining);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(again.parts(entity), [None; 6]);
+    assert_eq!(again.contents(&l.c, entity), vec![Stack { item: lining, amount: 1 }]);
+    // Cut short anywhere in the slots, it is refused and not a panic.
+    for short in 1..6 {
+        let cut = &bytes[..bytes.len() - short];
+        let _ = ff_factory::Factory::new(&l.c, 1).read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(cut));
+    }
+}
+
+/// The great engine leaves a clinker for every fourth cake, stops when there is no room for
+/// more, and keeps its count in a save.
+#[test]
+fn an_engine_leaves_something_behind() {
+    let mut l = Lab::new();
+    // Without its water, which would need pipes and a pump here.
+    let great = l.c.find_machine("great_engine").unwrap();
+    l.c.machines[usize::from(great.0)].needs.clear();
+    l.f = ff_factory::Factory::new(&l.c, 1);
+    l.machine(1, "great_engine");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 3), (2, 2)).unwrap();
+    let engine = EntityId(1);
+    let (cake, clinker) = (l.item("blackfire_cake"), l.item("clinker"));
+    l.put(2, "iron_ore", 100).unwrap();
+    l.put(1, "blackfire_cake", 6).unwrap();
+    l.run(65 * 6);
+    let inside = |f: &ff_factory::Factory, c: &Content| f.contents(c, engine);
+    assert_eq!(l.f.flows()[&cake].burnt, 6);
+    assert_eq!(inside(&l.f, &l.c), vec![Stack { item: clinker, amount: 1 }]);
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    // Two more cakes make the eighth, and so the second clinker.
+    let put = SiteChange::Put { entity: engine, item: cake, amount: 2 };
+    l.change(put.clone());
+    again.change(&l.c, SiteId(0), &put).unwrap();
+    l.run(65 * 3);
+    (0..65 * 3).for_each(|_| again.tick(&l.c));
+    let two = vec![Stack { item: clinker, amount: 2 }];
+    assert_eq!((inside(&l.f, &l.c), inside(&again, &l.c)), (two.clone(), two));
+}
+
+/// With no room for another clinker the great engine stops, and its cakes stay.
+#[test]
+fn an_engine_full_of_leftovers_stops() {
+    let mut l = Lab::new();
+    let great = l.c.find_machine("great_engine").unwrap();
+    l.c.machines[usize::from(great.0)].needs.clear();
+    let (cake, clinker) = (l.item("blackfire_cake"), l.item("clinker"));
+    l.c.items[usize::from(clinker.0)].stack = 2;
+    l.f = ff_factory::Factory::new(&l.c, 1);
+    l.machine(1, "great_engine");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    l.shaft(3, (1, 3), (2, 2)).unwrap();
+    l.put(2, "iron_ore", 100).unwrap();
+    l.put(1, "blackfire_cake", 16).unwrap();
+    l.run(65 * 30);
+    assert_eq!(l.f.flows()[&clinker].made, 2);
+    assert_eq!(l.f.flows()[&cake].burnt, 11);
+    l.take(1, "clinker", 2).unwrap();
+    l.run(65 * 10);
+    assert_eq!(l.f.flows()[&clinker].made, 4);
 }

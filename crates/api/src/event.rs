@@ -57,5 +57,19 @@ wire_enum! {
         44 WallStands { structure: EntityId },
         /// Taken from the raided team's stores. `room` is what the sack still holds, in value.
         45 InSack { item: ItemId, amount: u32, room: u64 },
+        /// A blade hurt somebody. `part`: 0 head, 1 chest, 2 stomach, 3 and 4 the left and right
+        /// arm, 5 and 6 the left and right leg. `damage` in hundredths of a point; a whole life
+        /// is 100 points. 0 where nobody can be wounded: then it was only a push.
+        50 Struck { by: PlayerId, who: PlayerId, part: u8, damage: u32, pos: Pos },
+        /// A guard stopped a strike; `parry`: it was beaten away and the striker stands open.
+        51 Blocked { by: PlayerId, who: PlayerId, parry: bool, pos: Pos },
+        /// This blade met another one, or a wall.
+        52 Clashed { by: PlayerId, pos: Pos },
+        /// No life left: they lie there for a while.
+        53 Fell { who: PlayerId, by: PlayerId },
+        /// They stand again.
+        54 GotUp { who: PlayerId },
+        /// Whoever struck somebody down gets back so much life, in hundredths of a point.
+        55 NewBreath { who: PlayerId, life: u32 },
     }
 }

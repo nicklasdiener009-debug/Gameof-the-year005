@@ -2,6 +2,7 @@
 
 use crate::node::{balance, Job, Node, What, NONE};
 use crate::site::Site;
+use crate::Power;
 use ff_api::EntityId;
 use ff_base::TICKS_PER_SECOND;
 use ff_content::Content;
@@ -47,18 +48,38 @@ impl Site {
         }
     }
 
-    /// Gives back whether anything changed for its machines. `seconds` have passed since the
-    /// last time.
-    fn weigh(&mut self, content: &Content, k: u32, seconds: u32) -> bool {
-        let (mut supply, mut demand) = (0u64, 0u64);
-        for &n in &self.nets[k].members {
+    fn sum<'a>(&self, members: impl Iterator<Item = &'a u32>) -> Power {
+        let mut sum = Power::default();
+        for &n in members {
             let node = &self.nodes[n];
             match &node.what {
-                What::Works(w) if node.on && w.job == Job::Working => demand += u64::from(w.draw),
-                What::Engine(e) if node.on && e.fuelled() => supply += u64::from(e.watts),
+                What::Works(w) => {
+                    sum.most += u64::from(w.draw);
+                    if node.on && w.job == Job::Working {
+                        sum.demand += u64::from(w.draw);
+                    }
+                }
+                What::Engine(e) if node.on && e.fuelled() => sum.supply += u64::from(e.watts),
                 _ => {}
             }
         }
+        sum
+    }
+
+    pub(crate) fn power(&self, entity: EntityId) -> Option<Power> {
+        let n = self.node(entity).ok()?;
+        match self.nodes[n].net {
+            NONE => None,
+            // Its list can be out of date.
+            k if self.nets[k].stale => Some(self.sum(self.joined(n).iter())),
+            k => Some(self.sum(self.nets[k].members.iter())),
+        }
+    }
+
+    /// Gives back whether anything changed for its machines. `seconds` have passed since the
+    /// last time.
+    fn weigh(&mut self, content: &Content, k: u32, seconds: u32) -> bool {
+        let Power { supply, demand, .. } = self.sum(self.nets[k].members.iter());
         let mut pin = self.nets[k].pin;
         let mut pct = 0;
         if !pin.broken {
@@ -151,17 +172,18 @@ impl Site {
         match &mut node.what {
             What::Works(w) => {
                 let pct = if w.watts == 0 { 100 } else { u64::from(pct) };
-                let pace = if node.on { pct * u64::from(w.speed) * w.rate } else { 0 };
+                let pace = if node.on { pct * u64::from(w.speed) * u64::from(w.gain) * w.rate } else { 0 };
                 if pace != w.run.pace {
                     let running = w.job == Job::Working;
                     w.run.set_pace(now, pace, running);
                     if running {
                         self.floor.clock.call(n, w.run.done);
                     }
+                    w.note(now);
                 }
             }
             What::Engine(e) => {
-                let pace = u64::from(node.on && drawn && !e.free);
+                let pace = if node.on && drawn && !e.free { u64::from(e.burns) } else { 0 };
                 if pace != e.run.pace {
                     e.run.set_pace(now, pace, e.burning.is_some());
                     self.floor.clock.call(n, now + 1);

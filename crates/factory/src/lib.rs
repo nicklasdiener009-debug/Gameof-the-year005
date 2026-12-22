@@ -37,6 +37,7 @@ mod look;
 mod node;
 mod pipes;
 mod power;
+mod share;
 mod site;
 mod slab;
 mod state;
@@ -47,7 +48,8 @@ pub use site::takes;
 
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
-use ff_content::{Content, ItemId, RecipeId};
+use ff_content::{Amounts, Content, ItemId, Machine, MachineId, RecipeId, Tier};
+use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -68,9 +70,20 @@ pub struct Flows {
 /// What a player sees when looking at a machine.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct View {
+    /// How often it has been improved: the first tier of `Machine::tiers` is 1.
+    pub tier: u8,
+    /// How many tiers there are for this machine.
+    pub tiers: u8,
+    /// What its tier asks for, whether it is in or not.
+    pub key_part: Option<ItemId>,
+    /// The key part of its tier isn't in, so it works like the tier before.
+    pub part_missing: bool,
     pub recipe: Option<RecipeId>,
     pub on: bool,
     pub state: State,
+    /// What it waits for, what there is no room for, or what no exit is for: the first one if
+    /// there are several. Set with `WaitsForInput`, `OutputFull` and `NoExit` only.
+    pub about: Option<ItemId>,
     /// Everything inside, without what is being worked on.
     pub inside: Vec<Stack>,
     /// 0 to 1000; `None` when it isn't working.
@@ -81,6 +94,8 @@ pub struct View {
     pub speed: u8,
     /// The highest speed that can be set; `None` for things that have only one.
     pub fastest: Option<u8>,
+    /// What is in the slots: tool, drive, mount, then three for speed parts.
+    pub parts: Slots,
     /// What it draws while it works, at this speed.
     pub watts: u32,
     /// Of a sorter: each exit, as a port, and what it lets through.
@@ -97,6 +112,19 @@ pub struct BeltView {
     /// From the end to the start: item, ticks travelled so far, and ticks travelled one
     /// tick later if nothing leaves the belt until then.
     pub items: Vec<(ItemId, u32, u32)>,
+}
+
+/// The power network of a machine, in watts.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Power {
+    /// What its generators can give now: those that are switched on and have fuel.
+    pub supply: u64,
+    /// What the machines ask for that are at work now. If it is more than `supply`, all of them
+    /// slow down; behind a broken pin it is what they would ask for.
+    pub demand: u64,
+    /// If all its machines worked at once, each at the speed that is set. Also those that are
+    /// switched off or have no recipe.
+    pub most: u64,
 }
 
 /// What a pipe and all that hangs together with it does, to draw it.
@@ -162,6 +190,12 @@ impl Factory {
         self.sites.iter_mut().for_each(|s| s.tick(content));
     }
 
+    /// How many runs of which recipe the machines of a site have finished in the last tick.
+    pub fn finished(&self, site: SiteId) -> impl Iterator<Item = (MachineId, RecipeId, u32)> + '_ {
+        let site = self.sites.get(usize::from(site.0));
+        site.into_iter().flat_map(|s| &s.finished).map(|((machine, recipe), runs)| (*machine, *recipe, *runs))
+    }
+
     /// The same for one site alone, for clients that mirror it.
     pub fn tick_site(&mut self, content: &Content, site: SiteId) {
         self.totals.take();
@@ -172,6 +206,21 @@ impl Factory {
 
     pub fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         self.site_of(entity)?.view(content, entity)
+    }
+
+    /// How much of the last minute (60 to 70 seconds) a crafter or extractor has worked, in
+    /// percent, at whatever speed. A new recipe and loading start it anew, so it is the same on
+    /// the server and in a mirror only if both have run for that long: it is for showing, and
+    /// nothing may be decided by it. `None` without a recipe, before the first tick, and for
+    /// everything else.
+    pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        self.site_of(entity)?.worked(entity)
+    }
+
+    /// The power network that a machine or gearbox hangs on. `None` without one. Walks through
+    /// the whole network, so it is for one window and not for all machines in sight.
+    pub fn power(&self, entity: EntityId) -> Option<Power> {
+        self.site_of(entity)?.power(entity)
     }
 
     /// Looks at many things of one site at once: `each` gets every machine, junction and belt
@@ -195,6 +244,52 @@ impl Factory {
         let mut all = self.site_of(entity).map_or(vec![], |s| s.stacks(entity, true));
         all.retain(|s| site::is_solid(content, s.item));
         all
+    }
+
+    /// What the tiers of a machine have cost, with the key parts that are in it.
+    pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
+        let Some((m, grade)) = self.graded(content, entity) else { return vec![] };
+        let mut all: Amounts = self.parts(entity).into_iter().flatten().map(|part| (part, 1)).collect();
+        for (i, tier) in m.tiers.iter().take(grade.tier.into()).enumerate() {
+            all.extend(&tier.build_cost);
+            if i + 1 < grade.tier.into() || grade.part {
+                all.extend(tier.key_part.map(|part| (part, 1)));
+            }
+        }
+        all
+    }
+
+    /// What is in the slots of a machine: tool, drive, mount, then three for speed parts.
+    pub fn parts(&self, entity: EntityId) -> Slots {
+        let node = self.site_of(entity).and_then(|site| match site.built.get(&entity)? {
+            Built::Node(n) => Some(&site.nodes[*n]),
+            _ => None,
+        });
+        node.map_or_else(Slots::default, |n| n.parts)
+    }
+
+    /// The key part that the machine's tier asks for, whether it is in or not.
+    pub fn key_part(&self, content: &Content, entity: EntityId) -> Option<ItemId> {
+        let (m, grade) = self.graded(content, entity)?;
+        grade.key_part(m)
+    }
+
+    /// What `Upgrade` would make of the machine; `check` says whether it is possible now.
+    pub fn next_tier<'a>(&self, content: &'a Content, entity: EntityId) -> Option<&'a Tier> {
+        let (m, grade) = self.graded(content, entity)?;
+        m.tiers.get(usize::from(grade.tier))
+    }
+
+    fn graded<'a>(&self, content: &'a Content, entity: EntityId) -> Option<(&'a Machine, Grade)> {
+        let site = self.site_of(entity)?;
+        match site.built.get(&entity)? {
+            Built::Node(n) => {
+                let node = &site.nodes[*n];
+                let Kind::Machine(id) = node.kind else { return None };
+                Some((content.machine(id)?, node.grade))
+            }
+            _ => None,
+        }
     }
 
     /// Items on a belt from its end to its start: item, and ticks travelled so far.

@@ -9,6 +9,7 @@
 		{ "Name": "FFYard", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFLook", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFFactory", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFEffects", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFWorld", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFWorldEditor", "Type": "Editor", "LoadingPhase": "Default" },
 		{ "Name": "FFMenus", "Type": "Runtime", "LoadingPhase": "Default" },

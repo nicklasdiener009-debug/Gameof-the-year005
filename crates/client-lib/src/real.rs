@@ -1,17 +1,18 @@
 //! The running game behind the menus: what the client core knows, in the words of the screens,
 //! and the wishes of the screens as commands.
 //!
-//! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
-//! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
+//! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
+//! is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
-use ff_client_core::{Client, MachineState, Shape, State};
-use ff_content::{Content, ItemId, Machine, MachineKind};
+use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
+use ff_content::{Condition, Content, ItemId, Machine, MachineKind, SlotPart};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
-use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
+use ff_screens::start::{clean, Invitation};
+use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Setup, Standing};
 use serde_json::{json, Value};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -23,17 +24,11 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
-    /// The player was in the world already, so a broken line is one that was lost.
-    before: Cell<bool>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
-        let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
-        let files: Files = data.chain(extra).collect();
-        let screens = Screens::new(Catalogue::from_files(&files, language)?, Game::default());
-        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new(), before: Cell::new(false) })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -60,7 +55,10 @@ pub struct Real<'a> {
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
         if question["ask"] == "link" {
-            return link(self.client.state(), &self.known.before);
+            return link(self.client);
+        }
+        if question["ask"] == "invite" {
+            return invite(self.client);
         }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
@@ -70,7 +68,11 @@ impl Door for Real<'_> {
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
-        screens.ask(question)
+        let mut answer = screens.ask(question);
+        if question["ask"] == "machine" {
+            fit_to_this_world(&mut answer, self.client, entity(question));
+        }
+        answer
     }
 
     fn land(&self) -> Option<Arc<Relief>> {
@@ -104,20 +106,81 @@ impl Door for Real<'_> {
     }
 }
 
-/// How the line to the world is doing. The core doesn't tell yet when it tries again, nor the kind
-/// of an end, only words for a person.
-fn link(state: &State, before: &Cell<bool>) -> Value {
-    let (state, text) = match state {
+/// The screens know more than the game carries out. The speed lever ends where the machine does,
+/// only parts that work are offered, and a slot with none is left out.
+fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
+    let content = client.content();
+    let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
+    if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
+        speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
+    }
+    let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
+    let Some(slots) = machine["slots"].as_array_mut() else { return };
+    for slot in slots.iter_mut() {
+        if let Some(choices) = slot["choices"].as_array_mut() {
+            choices.retain(known);
+        }
+    }
+    slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
+}
+
+fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
+    content.part(content.find_item(id)?)
+}
+
+/// What a friend needs to come into the own team, as one line. Empty without a server.
+fn invite(client: &Client) -> Value {
+    let code = client.join_code().unwrap_or_default().to_owned();
+    let line = Invitation { address: client.address().to_owned(), code }.to_string();
+    // The lobby takes the address away when friends may not come in.
+    let line = if client.address().is_empty() { "" } else { &line };
+    json!({"online": client.join_code().is_some(), "line": line})
+}
+
+/// Of what a server says, in letters.
+const LONGEST_TEXT: usize = 300;
+
+/// How the line to the world is doing.
+pub(crate) fn link(client: &Client) -> Value {
+    let (state, text) = match client.state() {
         State::Connecting => ("connecting", ""),
         State::Playing => ("playing", ""),
         State::Ended(why) => ("ended", why.as_str()),
     };
-    before.set(before.get() || state == "playing");
-    json!({"state": state, "before": before.get(), "text": text})
+    let why = client.end().map_or("", why);
+    let wait = client.next_try_s().unwrap_or(0.0);
+    json!({"state": state, "before": client.came_in(), "why": why, "text": clean(text, LONGEST_TEXT), "wait_s": wait})
+}
+
+/// By the words of `link.why.*` in the menus. "": the server's own words say more.
+fn why(end: End) -> &'static str {
+    match end {
+        End::Other {} | End::NoSuchTeam {} => "",
+        End::Closed {} => "closed",
+        End::SentAway {} => "sent_away",
+        End::Elsewhere {} => "elsewhere",
+        End::WorldFull {} => "world_full",
+        End::NotYou {} => "not_you",
+        End::BadName {} => "bad_name",
+        End::NeedsCode {} => "needs_code",
+        End::WrongCode {} => "code",
+        End::TeamFull {} => "team_full",
+        End::Version {} => "version",
+        End::Map {} => "map",
+        End::Stranger {} => "stranger",
+    }
 }
 
 fn metres(mm: i32) -> f64 {
     f64::from(mm) / 1000.0
+}
+
+/// The screens with the content of this library.
+pub(crate) fn screens(language: &str) -> Result<Screens, String> {
+    let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
+    let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
+    let files: Files = data.chain(extra).collect();
+    Ok(Screens::new(Catalogue::from_files(&files, language)?, Game::default()))
 }
 
 /// What never moves on the map.
@@ -138,10 +201,16 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
-/// The player and what the team built. The core doesn't tell yet who of the others is of the
-/// team, and strangers must never be seen here, so nobody else is shown.
+/// The player, those of the team that are in sight, and what the team built. Strangers must never
+/// be seen here. The core doesn't tell the names of others, nor where they are farther away.
 fn around(client: &Client) -> map::Around {
     let me = client.me();
+    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
+        name: String::new(),
+        x: feet[0] / 1000.0,
+        z: feet[2] / 1000.0,
+        turn: f64::from(turn) / 65536.0,
+    };
     let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
     let mut built = BTreeSet::new();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
@@ -152,13 +221,8 @@ fn around(client: &Client) -> map::Around {
     }
     let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
     map::Around {
-        me: map::Somebody {
-            name: String::new(),
-            x: me.feet[0] / 1000.0,
-            z: me.feet[2] / 1000.0,
-            turn: f64::from(me.turn) / 65536.0,
-        },
-        team: vec![],
+        me: somebody(me.feet, me.turn),
+        team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
     }
 }
@@ -171,11 +235,13 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag_slots = client.slots().len();
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
+    game.join_code = client.join_code().unwrap_or_default().to_owned();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
+    game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // Everything the team has stored within sight.
@@ -188,6 +254,44 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         }
         _ => vec![],
     };
+}
+
+/// What the team has done for its lessons, as the server tells it.
+fn deeds(client: &Client) -> Deeds {
+    let content = client.content();
+    let mut deeds = Deeds::default();
+    let item = |i: &ItemId| content.item(*i).map(|i| i.id.clone()).unwrap_or_default();
+    let machine = |m: &ff_content::MachineId| content.machine(*m).map(|m| m.id.clone()).unwrap_or_default();
+    for lesson in &client.progress().lessons {
+        let Some(unlock) = content.unlock(lesson.unlock) else { continue };
+        let mut have = lesson.have.iter().copied();
+        for (n, task) in unlock.tasks.iter().enumerate() {
+            if lesson.done.checked_shr(n as u32).unwrap_or(0) & 1 == 1 {
+                deeds.ticked.insert(format!("{}.{}", unlock.id, n + 1));
+                continue;
+            }
+            for condition in task {
+                let have = have.next().unwrap_or(0);
+                match condition {
+                    // Each lesson counts from its own beginning. The newest one is shown.
+                    Condition::Make { item: i, .. } => drop(deeds.made.insert(item(i), have)),
+                    Condition::ByHand { item: i, .. } => drop(deeds.by_hand.insert(item(i), have)),
+                    Condition::Run { machine: m, recipe, .. } => {
+                        let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
+                        deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
+                    }
+                    Condition::Join { from, to } if have > 0 => {
+                        deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
+                    }
+                    Condition::Feed { machine: m, item: i } if have > 0 => {
+                        deeds.fed.insert((machine(m), item(i)));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    deeds
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
@@ -225,7 +329,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
-        None if kind.kind == MachineKind::Generator && view.state != MachineState::WaitsForInput => ("working", None),
+        None if kind.kind == MachineKind::Generator
+            && !matches!(view.state, MachineState::WaitsForInput | MachineState::NoFuel) =>
+        {
+            ("working", None)
+        }
         None if kind.kind == MachineKind::Generator => ("waiting", lacks(kind, inside)),
         None => ("waiting", missing()),
     };
@@ -244,6 +352,12 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        setup: Setup {
+            speed: f64::from(view.speed),
+            tier: view.tier.into(),
+            parts: view.parts.into_iter().flatten().map(name).collect(),
+        },
+        key_part_gone: view.part_missing,
         on: view.on,
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
@@ -284,6 +398,25 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             PlayerCommand::SetRecipe { entity: entity()?, recipe }
         }
         "set_switch" => PlayerCommand::SetSwitch { entity: entity()?, on: wish["on"].as_bool().ok_or("invalid")? },
+        "set_speed" => {
+            let speed = wish["speed"].as_f64().ok_or("invalid")?;
+            PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
+        }
+        "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "place_key_part" => {
+            let machine = entity()?;
+            let item = client.machine(machine).and_then(|m| m.key_part).ok_or("not_possible_here")?;
+            PlayerCommand::PlacePart { machine, item }
+        }
+        // No part takes out what is in the slot.
+        "place_part" => {
+            let slot = ["tool", "drive", "mount"].iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let item = match text("part") {
+                "" => None,
+                _ => Some(content.find_item(text("part")).ok_or("invalid")?),
+            };
+            PlayerCommand::SetPart { machine: entity()?, slot: slot as u8, item }
+        }
         "take" => PlayerCommand::Take { entity: entity()?, item: item()?, amount },
         "put" => PlayerCommand::Put { entity: entity()?, item: item()?, amount },
         "craft_by_hand" => {

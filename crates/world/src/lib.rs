@@ -1,26 +1,32 @@
 //! One world: all parts together, driven only by commands. See docs/plan/INTERFACES.md.
 //!
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
-//! those for horses and hand carts, `carts.rs` those for carts on routes, `sites.rs` whose
-//! site is whose, `raids.rs` the raid hours, `raiders.rs` raids
-//! between two teams of this world, `state.rs` how a world is written and read,
-//! and the proof that no item appears or vanishes.
+//! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
+//! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
+//! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! that no item appears or vanishes.
 
 mod carts;
 mod commands;
+mod fights;
+mod lessons;
 mod mounts;
+mod parcels;
 mod raiders;
 mod raids;
 mod sites;
 mod state;
 
+pub use fights::{Fights, Group, Hurt};
+pub use parcels::Parcel;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, Event, PlayerId, SiteChange, SiteId, Stack};
+use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
-use ff_content::{Content, ItemId};
+use ff_content::{Content, ItemId, UnlockId};
 use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
@@ -48,6 +54,8 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     carts: Carts,
+    fights: Fights,
+    parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
     balance: BTreeMap<ItemId, Balance>,
@@ -57,6 +65,8 @@ pub struct World {
     /// Waiting to be taken by the server. Not part of the state.
     events: Vec<(Audience, Event)>,
     changes: Vec<(SiteId, u64, SiteChange)>,
+    /// What was true at the last look at the lessons. Not part of the state.
+    seen_true: BTreeMap<(TeamId, UnlockId), Vec<bool>>,
 }
 
 impl World {
@@ -65,6 +75,7 @@ impl World {
         let animals = Animals::new(ff_animals::Rules::new(&content)?);
         let carts = Carts::new(&content)?;
         let factory = Factory::new(&content, map.sites());
+        let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
         Ok(Self {
@@ -80,18 +91,26 @@ impl World {
             factory,
             animals,
             carts,
+            fights,
+            parcels: BTreeMap::new(),
             sites,
             hours,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
             changes: vec![],
+            seen_true: BTreeMap::new(),
         })
     }
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
-        let carried = self.ride();
+        let mut carried = self.ride();
+        for player in self.fights.held() {
+            if let Some(p) = self.players.get(player) {
+                carried.entry(player).or_insert(p.pos);
+            }
+        }
         // Trees and rocks belong to the land.
         let solids = (&*self.map, &self.building);
         for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
@@ -100,7 +119,8 @@ impl World {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
                     self.tell(player, Event::GotItems { item, amount });
                 }
-                Done::Crafted { player, used, made } => {
+                Done::Crafted { player, recipe, used, made } => {
+                    self.learn_by_hand(player, recipe);
                     used.iter().for_each(|s| self.count(|b| &mut b.used, &[(s.item, s.amount)]));
                     for Stack { item, amount } in made {
                         self.count(|b| &mut b.crafted, &[(item, amount)]);
@@ -109,6 +129,7 @@ impl World {
                 }
             }
         }
+        self.fight();
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
         }
@@ -128,6 +149,7 @@ impl World {
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
             self.watch_sites();
+            self.learn();
             self.tick_raids();
             self.tick_raiders();
         }
@@ -173,6 +195,14 @@ impl World {
     }
     pub fn carts(&self) -> &Carts {
         &self.carts
+    }
+    /// What waits on the ground because it didn't fit into a bag.
+    pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
+        &self.parcels
+    }
+
+    pub fn fights(&self) -> &Fights {
+        &self.fights
     }
     /// The players whose bodies stand in the world: those who are here, and for a while
     /// those who have left. After that a body is put away. Nobody sees it or bumps into

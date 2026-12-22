@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -164,13 +165,14 @@ class Baked(unittest.TestCase):
 
     def test_written_files_can_be_read_again(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder) / "fire.glb"
-            puffs = bake.puffs(5, 0.5, 2.0)
-            bake.write(file, "fire", {"fire": puffs})
+            file = Path(folder) / "part.glb"
+            _, corners = small_glb(file, {"motion": "still"}, (0.0, 0.0, 0.0))
             glb = bake.Glb(file)
             attributes = glb.json["meshes"][0]["primitives"][0]["attributes"]
-            self.assertEqual(len(glb.read(attributes["POSITION"])), 20)
-            self.assertEqual(glb.read(attributes["TEXCOORD_0"])[:4], [(0, 0), (1, 0), (1, 1), (0, 1)])
+            for got, want in zip(glb.read(attributes["POSITION"]), corners, strict=True):
+                for a, b in zip(got, want, strict=True):
+                    self.assertAlmostEqual(a, b, places=6)
+            self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
@@ -277,6 +279,56 @@ class StandIns(unittest.TestCase):
             self.assertGreater(len(marks), 3)
         self.assertEqual(self.same["lift_2"], "lift_1")
 
+    def test_a_door_opens_to_the_north_and_a_grate_goes_up(self):
+        def leaf(name):
+            """Its corners in the engine's axes, and where they are when it is open, as in motion.hlsl."""
+            out = []
+            for m in self.pieces[name][0][0].values():
+                for at, a, b, c, d in zip(m["at"], *(m["uv"][n] for n in (3, 4, 5, 6))):
+                    axis, pivot = (c[0], c[1], d[0]), (a[0], a[1], b[0])
+                    if int(b[1]) == bake.OPEN:
+                        moved = turned([p - o for p, o in zip(imported(at), pivot)], around([v / math.pi * 2 for v in axis], math.pi / 2))
+                        out.append((imported(at), [p + o for p, o in zip(moved, pivot)]))
+                    elif int(b[1]) == bake.RAISE:
+                        out.append((imported(at), [p + o for p, o in zip(imported(at), axis)]))
+            return out
+        shut, opened = zip(*leaf("timber_door"))
+        for (north, east, up), after in zip(shut, opened):
+            self.assertAlmostEqual(after[0], east + 0.6)
+            self.assertAlmostEqual(after[1], -0.6 - north)
+            self.assertAlmostEqual(after[2], up)
+        shut, opened = zip(*leaf("portcullis"))
+        self.assertGreater(min(p[2] for p in opened), 2.6)
+        self.assertLess(min(p[2] for p in shut), 0.1)
+
+    def test_parts_are_seen_in_their_states(self):
+        states = ["ready", "ringing", "cut"]
+        self.assertEqual(bake.seen({}, states), 0)
+        self.assertEqual(bake.seen({"state": "ready cut"}, states), 32 * 0b101)
+        self.assertEqual(bake.seen({"state": "ringing", "runs": "state", "once": True}, states), 64 + bake.BY_STATE + bake.ONCE)
+        with self.assertRaises(ValueError):
+            bake.seen({"state": "flying"}, states)
+        # The largest sum still has room for the phase, as the engine keeps it.
+        most = bake.seen({"state": "a b c d e f g h", "runs": "state", "once": True}, list("abcdefgh")) + bake.CLIMB + 0.99
+        self.assertAlmostEqual(struct.unpack("f", struct.pack("f", most))[0] % 1.0, 0.99, 2)
+        # A table that runs with the state counts its rounds a second, others the turns of the shaft for one.
+        table = {"motion": "table", "row": 0}
+        self.assertEqual([bake.motion({**table, **more}, (0, 0, 0, 1), 0, [4.0])[2] for more in ({}, {"runs": "state"})], [0.25, 4.0])
+
+    def test_new_machines_have_their_states(self):
+        for name in standin.NEW:
+            one = {"id": name, "kind": "crafter", "size_cm": [800, 800, 1000],
+                   "ports": [{"kind": "belt", "flow": "in", "pos_cm": [0, 100, -500], "facing": "south"}]}
+            states = standin.STATED.get(name, "").split()
+            levels = [standin.machine(one, n).out for n in range(4)]
+            counts = [sum(len(m["index"]) for m in level.values()) // 3 for level in levels]
+            self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
+            masks = [int(v[1]) // 32 & 255 for m in levels[0].values() for v in m["uv"][4]]
+            for i, state in enumerate(states):
+                self.assertTrue(not i or any(mask >> i & 1 for mask in masks), (name, state))
+            self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
+            self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]
@@ -370,7 +422,7 @@ class Script(unittest.TestCase):
                       mock.patch.object(factory.common, "models", return_value={"a": part})):
                     plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
                     first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
-                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first)
                     few = given(engine)
                     self.assertEqual(len(few["models"]), marks.count("model "))
                     self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
@@ -388,7 +440,7 @@ class Script(unittest.TestCase):
                     disk.discard("/Game/Made/Factory/Models/mill")
                     self.assertEqual(again(), ["mill"])
                     engine.SystemLibrary.get_engine_version.return_value = "newer"
-                    self.assertEqual(len(again()), len(listed) + 2)
+                    self.assertEqual(len(again()), len(listed))
                     with self.assertRaises(RuntimeError):
                         again(FF_ONLY="heart")
         self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))

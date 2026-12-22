@@ -1972,6 +1972,54 @@
   ]
  },
  {
+  "id": "plan_speed_spring",
+  "name": "Plan: Winding Spring",
+  "stage": "walls",
+  "makes": "speed_spring",
+  "per_min": 7.5,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "speed_spring",
+    "count": 5
+   },
+   {
+    "recipe": "gear_pair",
+    "count": 3
+   },
+   {
+    "recipe": "bronze_bearing",
+    "count": 1
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "cut_gear",
+    "per_min": 60.0
+   },
+   {
+    "item": "steel_shaft",
+    "per_min": 15.0
+   },
+   {
+    "item": "bronze_bar",
+    "per_min": 22.5
+   },
+   {
+    "item": "pig_iron",
+    "per_min": 60.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 30.0
+   }
+  ]
+ },
+ {
   "id": "plan_brisk_gears",
   "name": "Plan: Brisk Gears",
   "stage": "walls",

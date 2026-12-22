@@ -41,6 +41,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (RequestSite { site: SiteId(5) }, Reliable, vec![4, 5]),
         (Ping { id: 200 }, Lossy, vec![5, 200, 1]),
         (Bye {}, Reliable, vec![6]),
+        (Ask {}, Reliable, vec![7]),
     ]
 }
 
@@ -140,7 +141,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
         (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
-        (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
+        (Bye { reason: "ab".into(), again: true, end: End::Closed {} }, Reliable, vec![12, 2, 97, 98, 1, 2]),
         (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
         (
             Team {
@@ -151,12 +152,18 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     delivery: vec![Delivery { item: ItemId(4), all: 200, missing: 5 }],
                     begun: vec![(UnlockId(6), vec![(ItemId(7), 8)])],
                     offers: vec![Offer { item: ItemId(9), price: 10, left: 11 }],
+                    lessons: vec![LessonNews { unlock: UnlockId(3), done: 2, have: vec![5, 0] }],
                 },
             },
             Reliable,
-            vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11],
+            vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
+        (
+            World { name: "ab".into(), teams: vec![TeamCount { members: 2, online: 1, places: 4 }] },
+            Reliable,
+            vec![16, 2, 97, 98, 1, 2, 1, 4],
+        ),
         (
             Mounts { step: 300, list: vec![mount], gone: vec![EntityId(6)] },
             Reliable,
@@ -391,7 +398,7 @@ fn the_largest_values_fit() {
     assert!(ServerMessage::SiteHash { site: SiteId(u16::MAX), tick: u64::MAX, hash }.encode().is_ok());
     let slots = vec![Some(Stack { item: ItemId(u16::MAX), amount: u32::MAX }); MOST_SLOTS];
     assert!(ServerMessage::Bag { slots }.encode().is_ok());
-    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true }.encode().is_ok());
+    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true, end: End::Other {} }.encode().is_ok());
     let list = (0..4096).map(UnlockId).collect();
     assert!(ServerMessage::Unlocks { list }.encode().is_ok());
 }
@@ -603,6 +610,42 @@ fn a_move_is_used_once_and_in_order() {
 }
 
 #[test]
+fn a_held_step_is_told_as_walked() {
+    let mut inbox = MoveInbox::default();
+    assert_eq!((inbox.next_step(), inbox.walked()), (None, 0));
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    // Two steps with nothing new: the body walked on.
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (1, 3));
+    // The late ones arrive together: what still waits is walked already.
+    inbox.receive(&[step(2), step(3), step(4)]);
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (2, 4));
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (4, 4));
+    // Never more than half a second ahead.
+    (0..100).for_each(|_| assert!(inbox.next_step().is_none()));
+    assert_eq!(inbox.walked(), 4 + MoveInbox::MOST_HELD);
+}
+
+/// A game that stood still made no movements for that time, so none are late.
+#[test]
+fn a_stall_is_forgotten_with_the_next_movement() {
+    let mut inbox = MoveInbox::default();
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    (0..60).for_each(|_| assert!(inbox.next_step().is_none()));
+    for n in 2..100 {
+        inbox.receive(&[step(n)]);
+        inbox.next_step();
+        assert_eq!((inbox.done(), inbox.walked()), (n, n));
+    }
+}
+
+#[test]
 fn nobody_saves_up_moves() {
     let mut inbox = MoveInbox::default();
     for n in 1..=100 {
@@ -642,6 +685,10 @@ fn moves_over_a_bad_line() {
 
 #[test]
 fn a_join_code_can_be_read_out() {
+    // Only letters: it goes into the clipboard of the player.
+    let hello = |code: &str| [&[1, 1, 65, 0, 0, 0, code.len() as u8][..], code.as_bytes()].concat();
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("ABC")).is_ok());
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("A\nB")).is_err());
     let mut rng = Rng::new(4, "codes");
     let mut letters = std::collections::BTreeSet::new();
     for _ in 0..1000 {

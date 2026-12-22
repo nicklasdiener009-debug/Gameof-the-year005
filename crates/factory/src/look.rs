@@ -1,7 +1,7 @@
 //! What there is to see of a site: what each machine does, and the goods on the belts.
 
 use crate::belt::Belt;
-use crate::node::{fastest, Job, Kind, Node, Part, What, Works, NONE, PARTS};
+use crate::node::{boosts, effects, fastest, Job, Kind, Node, Part, What, Works, NONE};
 use crate::site::{held, ports_of, to_stacks, Built, Site};
 use crate::{PipeView, View};
 use ff_api::EntityId;
@@ -20,7 +20,7 @@ pub enum State {
     Runs,
     WaitsForInput,
     OutputFull,
-    /// No shaft leads to it, or no generator there has anything to run on.
+    /// It hangs on shafts, but no generator there is switched on and has anything to run on.
     NoPower,
     SwitchedOff,
     NoRecipe,
@@ -32,12 +32,18 @@ pub enum State {
     PinBroken,
     /// Something has arrived at a sorter that none of its exits is for.
     NoExit,
+    /// It needs power and no shaft leads to it.
+    NotConnected,
+    /// A generator without anything to burn.
+    NoFuel,
 }
 
 #[derive(Clone, Copy)]
 pub struct MachineLook<'a> {
     pub recipe: Option<RecipeId>,
     pub state: State,
+    /// See `View::about`.
+    pub about: Option<ItemId>,
     /// 0 to 1000; `None` when it isn't working.
     pub progress: Option<u16>,
     /// 0 to 100; 100 for things that need no power.
@@ -104,6 +110,7 @@ fn state_of(w: &Works, node: &Node, power_pct: u8, broken: bool) -> State {
         _ if w.work == 0 => State::NoRecipe,
         Job::Blocked if !w.has_room() => State::OutputFull,
         _ if broken && w.watts > 0 => State::PinBroken,
+        _ if power_pct == 0 && node.net == NONE => State::NotConnected,
         _ if power_pct == 0 => State::NoPower,
         // Also what starts with the next tick, or nothing would ever run without a pause.
         _ if w.job != Job::Idle || w.supplied() => match power_pct {
@@ -180,7 +187,8 @@ impl Site {
         let power_pct = power(watts(content, node.kind));
         let broken = self.pin(node).broken;
         let state = if broken { State::PinBroken } else { State::Rests };
-        let look = MachineLook { recipe: None, state, progress: None, power_pct, speed: 100, node, content };
+        let look =
+            MachineLook { recipe: None, state, about: None, progress: None, power_pct, speed: 100, node, content };
         match &node.what {
             What::Works(w) => {
                 let power_pct = power(w.watts);
@@ -190,24 +198,30 @@ impl Site {
                     Job::Blocked => Some(1000),
                 };
                 let state = state_of(w, node, power_pct, broken);
-                MachineLook { recipe: w.recipe, state, progress, power_pct, speed: w.speed, ..look }
+                let about = match state {
+                    State::WaitsForInput => w.missing(),
+                    State::OutputFull => w.too_much(),
+                    _ => None,
+                };
+                MachineLook { recipe: w.recipe, state, about, progress, power_pct, speed: w.speed, ..look }
             }
             What::Engine(e) => {
                 let state = match (node.on, e.fuelled()) {
                     (false, _) => State::SwitchedOff,
                     _ if broken => State::PinBroken,
+                    (_, false) if e.fuels.iter().all(|(p, _)| p.have == 0) => State::NoFuel,
                     (_, false) => State::WaitsForInput,
                     _ if e.free || e.run.pace > 0 => State::Runs,
                     _ => State::Rests,
                 };
-                let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1));
+                let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1) * 100);
                 MachineLook { state, progress: all.and_then(|all| share(e.run.left(now), all)), ..look }
             }
             What::Junction(j) if !j.filters.is_empty() => {
                 let belts = node.ins.iter().filter(|b| **b != NONE).map(|b| &self.floor.belts[*b]);
                 let mut arrived = belts.filter(|b| b.ready() <= now).filter_map(Belt::first);
-                let stuck = arrived.any(|item| j.is_lost(item, &node.outs));
-                MachineLook { state: if stuck { State::NoExit } else { State::Rests }, ..look }
+                let about = arrived.find(|item| j.is_lost(*item, &node.outs));
+                MachineLook { state: if about.is_some() { State::NoExit } else { State::Rests }, about, ..look }
             }
             What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
         }
@@ -242,27 +256,50 @@ impl Site {
         }
     }
 
+    pub(crate) fn worked(&self, entity: EntityId) -> Option<u8> {
+        match &self.nodes[self.node(entity).ok()?].what {
+            What::Works(w) if w.work > 0 => w.share.percent(self.floor.clock.now),
+            _ => None,
+        }
+    }
+
     pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         let node = &self.nodes[self.node(entity).ok()?];
-        let MachineLook { recipe, state, progress, power_pct, speed, .. } = self.look_at(content, node);
+        let MachineLook { recipe, state, about, progress, power_pct, speed, .. } = self.look_at(content, node);
         let watts = match &node.what {
             What::Works(w) => w.draw,
             _ => watts(content, node.kind),
         };
-        let fastest = fastest(content, node.kind, PARTS);
+        let mut fastest = fastest(content, node.kind, boosts(&node.parts));
+        if let Kind::Machine(id) = node.kind {
+            if let Some(m) = content.machine(id) {
+                let most = effects(content, id, m, node.grade, &node.parts).most_setting;
+                fastest = fastest.map(|f| f.min(most));
+            }
+        }
         let filters = match &node.what {
             What::Junction(j) => exits_of(content, node.kind).zip(j.filters.iter().cloned()).collect(),
             _ => vec![],
         };
+        let machine = match node.kind {
+            Kind::Machine(id) => content.machine(id),
+            Kind::Junction(_) => None,
+        };
         Some(View {
+            tier: node.grade.tier,
+            tiers: machine.map_or(0, |m| m.tiers.len().min(255) as u8),
+            key_part: machine.and_then(|m| node.grade.key_part(m)),
+            part_missing: machine.is_some_and(|m| node.grade.is_missing(m)),
             recipe,
             on: node.on,
             state,
+            about,
             inside: to_stacks(held(node, false)),
             progress,
             power_pct,
             speed,
             fastest,
+            parts: node.parts,
             watts,
             most_items: rules(content, node.kind),
             filters,

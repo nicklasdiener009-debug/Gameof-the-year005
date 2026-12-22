@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -250,6 +250,11 @@ FIELDS = {
         COMMON_OPT),
     "rarities": record(
         {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
+    "parts": record(
+        {"id": identifier, "slot": one_of("tool", "drive", "mount", "boost"),
+         "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
+        {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
+         "max_setting_pct": integer(1, 1000)}),
     "balance": record(
         {"id": identifier, "value": integer(-2**53 + 1), "unit": text,
          "min": integer(-2**53 + 1), "max": integer(-2**53 + 1)}, COMMON_OPT),

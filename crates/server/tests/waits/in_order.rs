@@ -4,7 +4,8 @@
 use crate::common::*;
 use ff_api::*;
 use ff_client_core::State;
-use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use std::sync::atomic::Ordering;
 
 /// How far hands reach, less what a correction of the own body may still move it.
@@ -16,7 +17,7 @@ fn far(s: &Stage, who: usize, chest: EntityId) -> u64 {
 }
 
 fn two(name: &str, line: Profile) -> (Stage, [Relay; 2], [usize; 2]) {
-    let mut s = Stage::new(name, REAL);
+    let mut s = Stage::clocked(name);
     let relays = [5, 6].map(|seed| Relay::start(s.server().address(), line, seed));
     let direct = s.server().invitation();
     let secret = direct.split_once('#').unwrap().1;
@@ -129,7 +130,7 @@ fn stop_and_gather_at_once() {
         // And then the screen hangs for a moment.
         for _ in 0..15 {
             s.server.as_mut().unwrap().step().unwrap();
-            std::thread::sleep(REAL);
+            s.wait();
         }
         s.until(10, "answers", |s| all.iter().all(|p| s.players[*p].answer(tickets[*p]).is_some()));
         assert_eq!(all.map(|p| s.players[p].answer(tickets[p]).unwrap()), [Ok(()), Ok(())]);

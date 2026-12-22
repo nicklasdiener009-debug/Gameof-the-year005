@@ -270,6 +270,84 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+/// A better machine: paid from the bag, its key part put in by hand, and all of it comes
+/// back when the machine goes.
+#[test]
+fn a_machine_gets_better() {
+    let mut c = easy_content(true);
+    let bench = c.find_machine("shaping_bench").unwrap();
+    let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+    c.machines[usize::from(bench.0)].tiers[0].stage = StageId(first as u16);
+    let part = c.item(tiers_part(&c, bench)).unwrap().id.clone();
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let bag = |g: &Game| ["steel_frame", "iron_strap", "brick_panel", &part].map(|i| g.has(i));
+    let before = bag(&g);
+    let item = g.item(&part);
+    let put = PlayerCommand::PlacePart { machine, item };
+    assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}));
+
+    g.act(PlayerCommand::Upgrade { entity: machine });
+    let paid = |i: usize| before[i] - [2, 20, 10, 0][i];
+    assert_eq!(bag(&g), std::array::from_fn(paid));
+    let view = |g: &Game| g.w.factory().view(g.w.content(), machine).unwrap();
+    assert_eq!((view(&g).tier, view(&g).part_missing), (1, true));
+    // One after the other, and only the right part.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotEnoughItems {}));
+    let wrong = PlayerCommand::PlacePart { machine, item: g.item("plank") };
+    assert_eq!(g.attempt(wrong), Err(Refusal::NotPossibleHere {}));
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, put.clone()).is_err());
+    g.act(put.clone());
+    assert_eq!(bag(&g)[3], before[3] - 1);
+    assert!(!view(&g).part_missing);
+    assert!(g.attempt(put).is_err());
+    // The next tier belongs to a later stage.
+    assert_eq!(g.attempt(PlayerCommand::Upgrade { entity: machine }), Err(Refusal::NotUnlocked {}));
+    g.assert_balanced();
+
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+/// Two players of a team and one part slot: who fits pays, whoever swaps gets the old one.
+#[test]
+fn a_part_goes_into_a_slot_and_comes_back() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "iron_bar", "broad_cutter", "fine_cutter"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let (broad, fine) = (g.item("broad_cutter"), g.item("fine_cutter"));
+    let bag = |g: &Game| ["broad_cutter", "fine_cutter"].map(|i| g.has(i));
+    let before = bag(&g);
+    let fit = |item| PlayerCommand::SetPart { machine, slot: 0, item };
+
+    g.act(fit(Some(broad)));
+    assert_eq!(bag(&g), [before[0] - 1, before[1]]);
+    assert_eq!(g.w.factory().parts(machine)[0], Some(broad));
+    // A stranger can't touch it, and a teammate without the part has nothing to fit.
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, fit(None)).is_err());
+    let friend = g.join("Cy", 0);
+    assert!(g.try_as(friend, fit(Some(fine))).is_err());
+    g.act(fit(Some(fine)));
+    assert_eq!(bag(&g), [before[0], before[1] - 1]);
+    g.try_as(friend, fit(None)).unwrap();
+    assert_eq!(g.w.factory().parts(machine), [None; 6]);
+    g.assert_balanced();
+    g.act(fit(Some(broad)));
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g)[0], before[0]);
+    g.assert_balanced();
+}
+
+fn tiers_part(c: &Content, machine: MachineId) -> ItemId {
+    c.machine(machine).unwrap().tiers[0].key_part.unwrap()
+}
+
 #[test]
 fn the_market_sells_and_buys() {
     // Only later stages may buy, so deliver up to there first.
@@ -490,6 +568,25 @@ fn damaged_saves_never_panic() {
     }
     g.act(PlayerCommand::Put { entity: mounts[1], item: g.item("plank"), amount: 7 });
     g.act(PlayerCommand::Mount { entity: mounts[0] });
+    // Two with swords in their hands, one of them in the middle of a strike.
+    for name in ["Bo", "Cy"] {
+        let player = g.join(name, 0);
+        g.try_as(player, PlayerCommand::Draw {}).unwrap();
+        g.run(20);
+        let (right, forward) = (Axis::default(), Axis::default());
+        let strike = PlayerCommand::Fight {
+            seen: g.w.step(),
+            yaw: 0,
+            pitch: 90_000,
+            turn: 0,
+            reach: 0,
+            buttons: 1,
+            right,
+            forward,
+        };
+        g.try_as(player, strike).unwrap();
+    }
+    g.run(25);
     let good = g.w.sections();
     assert!(loaded(&g.w, &good).unwrap().sections() == good);
 
@@ -497,7 +594,8 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        assert!(loaded(&g.w, &bad).is_err());
+        // worlds from before there were swords have no section 10
+        assert_eq!(loaded(&g.w, &bad).is_err(), one.id != 10);
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
@@ -514,7 +612,7 @@ fn damaged_saves_never_panic() {
     for _ in 0..12_000 {
         let mut bad = good.clone();
         // The names are long and dull: damage them less often.
-        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8][rng.below(20) as usize];
+        let i = [0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 8, 8, 8, 9][rng.below(23) as usize];
         let bytes = &mut bad[i].bytes;
         for _ in 0..=rng.below(3) {
             let at = rng.below(bytes.len().max(1) as u64) as usize;

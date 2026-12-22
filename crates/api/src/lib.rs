@@ -7,7 +7,7 @@ mod site;
 mod space;
 mod trip;
 
-pub use command::{Axis, BuildKind, Command, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -114,6 +114,7 @@ mod tests {
             (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
             (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
             (PlayerCommand::UseHomingStone {}, &[19]),
+            (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -121,6 +122,7 @@ mod tests {
             (PlayerCommand::DropPart {}, &[24]),
             (PlayerCommand::PickUpPart {}, &[25]),
             (PlayerCommand::PlacePart { machine: EntityId(5), item: ItemId(6) }, &[26, 5, 6]),
+            (PlayerCommand::SetPart { machine: EntityId(5), slot: 1, item: Some(ItemId(6)) }, &[40, 5, 1, 1, 6]),
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
@@ -151,9 +153,28 @@ mod tests {
                 &[2, 4, 3, 2, 1, 4, 3],
             ),
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
+            (PlayerCommand::Draw {}, &[36]),
+            (PlayerCommand::Sheathe {}, &[37]),
+            (
+                PlayerCommand::Fight {
+                    seen: 300,
+                    yaw: -70_000,
+                    pitch: 100,
+                    turn: 300,
+                    reach: -1,
+                    buttons: 3,
+                    right: Axis::new(-1),
+                    forward: Axis::new(127),
+                },
+                &[38, 172, 2, 223, 197, 8, 200, 1, 172, 2, 1, 3, 1, 254, 1],
+            ),
+            (
+                PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
+                &[39, 2, 7, 200, 1],
+            ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 34)]);
+        tags_with::<PlayerCommand>(18, &[(19, 40)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -175,6 +196,21 @@ mod tests {
         ]);
         golden(vec![(BuildKind::Vehicle { id: TransportId(200) }, &[4, 200, 1])]);
         tags::<BuildKind>(4);
+    }
+
+    #[test]
+    fn fifty_things_can_be_marked_and_none_twice() {
+        let first = |n: u32| (1..=n).map(EntityId).collect::<Vec<_>>();
+        let marked = Marked::new(&first(50)).unwrap();
+        assert_eq!(Marked::from_bytes(&marked.to_bytes()), Ok(marked));
+        assert_eq!((Marked::new(&first(51)), Marked::new(&[])), (None, None));
+        assert_eq!(Marked::new(&[EntityId(3), EntityId(1), EntityId(3)]), None);
+        let read = |all: &[u32]| Marked::from_bytes(&all.to_vec().to_bytes());
+        assert!(read(&[1, 2]).is_ok());
+        let many: Vec<u32> = (1..=51).collect();
+        for bad in [&[][..], &[1, 1], &[2, 1], &many] {
+            assert_eq!(read(bad), Err(Bad::Value), "{bad:?}");
+        }
     }
 
     #[test]
@@ -228,6 +264,7 @@ mod tests {
     #[test]
     fn golden_events() {
         let (entity, site, by) = (EntityId(300), SiteId(2), PlayerId(4));
+        let (who, pos) = (PlayerId(5), Pos::new(1, -1, 2));
         golden(vec![
             (Event::Joined { player: by, name: "Al".into(), team: TeamId(1) }, &[1, 4, 2, 65, 108, 1]),
             (Event::Left { player: by }, &[2, 4]),
@@ -245,8 +282,14 @@ mod tests {
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
             (Event::WallStands { structure: entity }, &[44, 172, 2]),
             (Event::InSack { item: ItemId(3), amount: 4, room: 300 }, &[45, 3, 4, 172, 2]),
+            (Event::Struck { by, who, part: 6, damage: 300, pos }, &[50, 4, 5, 6, 172, 2, 2, 1, 4]),
+            (Event::Blocked { by, who, parry: true, pos }, &[51, 4, 5, 1, 2, 1, 4]),
+            (Event::Clashed { by, pos }, &[52, 4, 2, 1, 4]),
+            (Event::Fell { who, by }, &[53, 5, 4]),
+            (Event::GotUp { who }, &[54, 5]),
+            (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -307,8 +350,11 @@ mod tests {
                 },
                 &[14, 172, 2, 1, 3, 2, 2, 7],
             ),
+            (SiteChange::Upgrade { entity }, &[15, 172, 2]),
+            (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
+            (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
         ]);
-        tags::<SiteChange>(14);
+        tags::<SiteChange>(17);
         tags::<Filter>(5);
     }
 

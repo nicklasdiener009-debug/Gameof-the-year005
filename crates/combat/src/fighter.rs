@@ -146,7 +146,9 @@ fighter! {
     /// The wish when the strike was committed.
     at_commit 2 [-180_000 180_000];
     /// A thrust, not a cut.
-    stab, braced, power, alive
+    stab, braced, power, alive,
+    /// The sword is put away: there is no blade, and something else moves the body. It can still be struck.
+    bare
 }
 
 /// The phases of a fighter.
@@ -180,6 +182,21 @@ impl Fighter {
             self.kx = self.kx * top / h;
             self.kz = self.kz * top / h;
         }
+    }
+    /// Takes the sword in the hand; see `Fight::draw`.
+    pub(crate) fn draw(&mut self) {
+        if self.bare && self.alive {
+            self.bare = false;
+            self.enter(RECOVER);
+            self.spent = 1;
+        }
+    }
+    /// Puts the sword away. Only for somebody who is doing nothing with it; see `Fight::sheathe`.
+    pub(crate) fn put_away(&mut self) {
+        self.bare = true;
+        (self.guard, self.beat, self.quick, self.dodge) = (0, 0, 0, 0);
+        (self.kx, self.kz, self.sunk, self.fall) = (0, 0, 0, 0);
+        (self.braced, self.power) = (false, false);
     }
     /// The height at which the feet are seen.
     pub fn feet(&self) -> i64 {

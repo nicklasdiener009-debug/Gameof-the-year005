@@ -1,0 +1,6 @@
+# Left out of searches, to keep them short. Git and the checks don't read this file.
+Cargo.lock
+docs/prototypes/
+docs/plan/world-art/**/*.json
+unreal/Data/*.txt
+*.jsonl

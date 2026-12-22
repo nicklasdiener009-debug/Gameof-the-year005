@@ -80,6 +80,45 @@ fn only_members_let_others_in() {
     assert_eq!((code(&s, bob), team(&s, "Bob")), (ours, 0));
 }
 
+/// The menus know the code of a friend, but not the number of the team.
+#[test]
+fn a_code_finds_its_team() {
+    const ANY: u16 = ff_protocol::ANY_TEAM.0;
+    let mut s = closed("doors-any", easy_content());
+    let ada = try_in(&mut s, "Ada", ANY, "").unwrap();
+    let eve = try_in(&mut s, "Eve", ANY, "").unwrap();
+    let team = |s: &Stage, who: usize| s.players[who].client.team().0;
+    assert_eq!((team(&s, ada), team(&s, eve)), (0, 1), "each founds one");
+    let no_place = try_in(&mut s, "Bob", ANY, "").unwrap_err();
+    assert!(no_place.starts_with("Every team here has members"), "{no_place}");
+    let theirs = code(&s, eve);
+    assert_eq!(try_in(&mut s, "Bob", ANY, "ABCDEFGH").unwrap_err(), "This join code is wrong.");
+    assert!(try_in(&mut s, "Bob", ANY, &theirs).unwrap_err().contains("Try again"), "guessing costs time here, too");
+    s.run(70);
+    let bob = try_in(&mut s, "Bob", ANY, &theirs).unwrap();
+    assert_eq!(team(&s, bob), 1);
+    // Who is known comes back without anything, and not into another team.
+    s.players.clear();
+    s.run(5);
+    for code in ["", "ABCDEFGH"] {
+        let bob = try_in(&mut s, "Bob", ANY, code).unwrap();
+        assert_eq!(team(&s, bob), 1);
+    }
+}
+
+#[test]
+fn a_world_for_one_team() {
+    let mut s = closed("doors-one", easy_content());
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { one_team: true, ..Options::default() });
+    let ada = try_in(&mut s, "Ada", ff_protocol::ANY_TEAM.0, "").unwrap();
+    let ours = code(&s, ada);
+    for team in [ff_protocol::ANY_TEAM.0, 1] {
+        assert!(try_in(&mut s, "Eve", team, "").is_err());
+    }
+    assert!(try_in(&mut s, "Bob", ff_protocol::ANY_TEAM.0, &ours).is_ok());
+}
+
 /// The number of players a team can have is in the balance files.
 #[test]
 fn a_team_of_two() {
@@ -99,8 +138,7 @@ fn strangers_leave_no_trace() {
     let ada = try_in(&mut s, "Ada", 0, "").unwrap();
     try_in(&mut s, "Eve", 1, "").unwrap();
     s.run(120); // by then the world has noted that these two play
-    let size = |s: &Stage| ff_save::State::sections(s.server().game()).iter().map(|x| x.bytes.len()).sum::<usize>();
-    let before = size(&s);
+    let before = ff_save::State::sections(s.server().game());
     let mut waits = 0;
     for n in 0..60 {
         let guess = ["ABCDEFGH", "", "CCCC-CCCC"][n % 3];
@@ -109,8 +147,22 @@ fn strangers_leave_no_trace() {
     }
     assert!(waits > 10, "{waits}");
     assert_eq!(s.server().game().world.players().all().count(), 2);
-    // Only counters may have grown by a byte.
-    assert!(size(&s) <= before + 8, "{before} {}", size(&s));
+    // The world is exactly the one that never saw them: the old one, only later.
+    let mut quiet = ff_server::Game::from_sections(s.content.clone(), s.map.clone(), before).unwrap();
+    while quiet.world.step() < s.server().game().world.step() {
+        ff_save::State::advance(&mut quiet);
+    }
+    let (is, never) = (ff_save::State::sections(s.server().game()), ff_save::State::sections(&quiet));
+    assert_eq!(is.len(), never.len());
+    for (is, never) in is.iter().zip(&never) {
+        // Section 9 holds when the next full hour is, which the server tells from its clock. A
+        // team or player more would make it longer.
+        if is.id == 9 {
+            assert_eq!(is.bytes.len(), never.bytes.len(), "raids");
+        } else {
+            assert_eq!(is, never, "section {}/{}", is.id, is.instance);
+        }
+    }
     assert_eq!(s.players[ada].client.state(), &State::Playing);
 }
 
@@ -191,4 +243,37 @@ fn engines_show_and_take_the_code() {
     let bob = open("Bob", Some(&code));
     assert_eq!(play(bob), (1, Some(code)));
     [ada, stranger, bob].into_iter().for_each(|c| unsafe { ff_close(c) });
+}
+
+#[test]
+fn the_owner_founds_the_first_team() {
+    let mut s = closed("doors-owner", easy_content());
+    s.server.take().unwrap().stop().unwrap();
+    let secret = "what only the owner has";
+    s.start(Options { owner: Some(ff_base::hash32(secret.as_bytes())), ..Options::default() });
+    let content = s.content.clone();
+    let land = s.map.clone();
+    let come = |s: &Stage, name: &str, token: &str| {
+        let any = ff_protocol::ANY_TEAM;
+        let address = s.server().invitation();
+        ff_client_core::Client::connect_with_code(content.clone(), land.clone(), &address, name, any, token, "")
+            .unwrap()
+    };
+    let (mut eve, mut ada) = (come(&s, "Eve", "somebody who was faster"), None);
+    for n in 0..2000 {
+        s.frame();
+        eve.update(STEP_US);
+        if n == 200 {
+            assert!(!eve.came_in());
+            ada = Some(come(&s, "Ada", secret));
+        }
+        if let Some(ada) = &mut ada {
+            ada.update(STEP_US);
+            if ada.came_in() && eve.came_in() {
+                assert_eq!((ada.team().0, eve.team().0), (0, 1));
+                return;
+            }
+        }
+    }
+    panic!("Ada {:?}, Eve {:?}", ada.unwrap().state(), eve.state());
 }

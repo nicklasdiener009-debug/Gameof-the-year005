@@ -11,11 +11,11 @@ use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
-    Run, Shape, Sight, State,
+    Run, Shape, Sight, State, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
@@ -27,7 +27,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -218,6 +218,10 @@ c_structs! {
         pub route_count: usize,
         pub doors: *const FfDoor,
         pub door_count: usize,
+        pub end: u32,
+        pub came_in: u32,
+        pub next_try: f32,
+        pub reserved3: u32,
     }
 
     pub struct FfDoor {
@@ -336,8 +340,17 @@ c_structs! {
         pub fastest: u32,
         pub watts: u32,
         pub most_items: u32,
+        pub tier: u32,
+        pub tiers: u32,
+        pub key_part: i32,
+        pub part_missing: u32,
         pub exits: *const FfExit,
         pub exit_count: usize,
+        pub about: i32,
+        pub worked: i32,
+        pub supply: u64,
+        pub demand: u64,
+        pub most: u64,
     }
 
     pub struct FfExit {
@@ -368,6 +381,8 @@ pub struct FfClient {
     pub client: Client,
     /// What the library around this one keeps with the handle. Goes with it.
     pub guest: Option<Box<dyn std::any::Any>>,
+    /// What happened before the engine had the handle: news of its first update.
+    early: Vec<Note>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -645,7 +660,7 @@ pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
 
 /// Reads a struct that begins with its size. A shorter one comes from an engine built with
 /// an older header: what it doesn't have is 0. `least` is its size in the first version.
-unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+pub unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     // SAFETY: the caller passes a struct whose first field says how large it is, or null.
     let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
     if !(least..=size_of::<T>()).contains(&size) {
@@ -660,7 +675,7 @@ unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     }
 }
 
-unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+pub unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
     // SAFETY: the caller passes a text that ends with a zero, or null.
     (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
 }
@@ -767,6 +782,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
+        26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         32 => {
@@ -790,6 +806,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
+        35 => PlayerCommand::Upgrade { entity },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
@@ -811,6 +828,12 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetFilter { entity, port, filter }
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
+        39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let marked: Vec<EntityId> = marked.iter().map(|e| EntityId(*e as u32)).collect();
+            PlayerCommand::RemoveMany { entities: Marked::new(&marked)? }
+        }
         _ => return None,
     })
 }
@@ -851,7 +874,7 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,
@@ -881,10 +904,15 @@ impl FfClient {
             route_count: 0,
             doors: null(),
             door_count: 0,
+            end: 0,
+            came_in: 0,
+            next_try: 0.0,
+            reserved3: 0,
         };
         let mut new = Self {
             client,
             guest: None,
+            early: vec![],
             frame,
             ended: CString::default(),
             bodies: vec![],
@@ -916,6 +944,13 @@ impl FfClient {
         new
     }
 
+    /// For a client that has run already. What came into sight meanwhile isn't lost: it is told
+    /// with the first `ff_update`.
+    pub fn running(mut client: Client) -> Self {
+        let early = client.notes();
+        Self { early, ..Self::new(client) }
+    }
+
     /// Makes the frame anew.
     fn fill(&mut self) {
         self.built.clear();
@@ -924,7 +959,7 @@ impl FfClient {
         self.doors.clear();
         self.notes.clear();
         self.texts.clear();
-        for note in self.client.notes() {
+        for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {
@@ -1009,6 +1044,9 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        f.end = self.client.end().map_or(0, |end| end.number().into());
+        f.came_in = self.client.came_in().into();
+        f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
@@ -1060,6 +1098,13 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // Engines learn about fights together with the fighters.
+                Event::Struck { .. }
+                | Event::Blocked { .. }
+                | Event::Clashed { .. }
+                | Event::Fell { .. }
+                | Event::GotUp { .. }
+                | Event::NewBreath { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }
@@ -1194,7 +1239,10 @@ pub unsafe extern "C" fn ff_can(
             let Some(command) = command(&c.client, wish) else { return code(&Refusal::Invalid {}) };
             let (answer, parts) = match &command {
                 PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => c.client.view.ask(&command),
-                _ => (c.client.can(&command).map(|_| ()), None),
+                _ => match c.client.can(&command) {
+                    Ok(cost) => (Ok(()), Some(cost)),
+                    Err(why) => (Err(why), None),
+                },
             };
             let (answer, parts) = (answer.map_or_else(|why| code(&why), |()| 0), parts.unwrap_or_default());
             let n = write_list(parts.iter().map(amount), cost, room);
@@ -1295,7 +1343,9 @@ pub unsafe extern "C" fn ff_machine(
 pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
     unsafe {
         with(client, null(), |c| {
-            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let entity = EntityId(entity);
+            let Some(view) = c.client.machine(entity) else { return null() };
+            let net = c.client.power(entity).unwrap_or_default();
             let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
             let exits = view.filters.iter().zip(&items);
             let exits: Vec<FfExit> = exits
@@ -1314,8 +1364,17 @@ pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *con
                 fastest: view.fastest.unwrap_or(0).into(),
                 watts: view.watts,
                 most_items: view.most_items,
+                tier: view.tier.into(),
+                tiers: view.tiers.into(),
+                key_part: view.key_part.map_or(-1, |i| i.0.into()),
+                part_missing: view.part_missing.into(),
                 exits: exits.as_ptr(),
                 exit_count: exits.len(),
+                about: view.about.map_or(-1, |i| i.0.into()),
+                worked: c.client.worked(entity).map_or(-1, i32::from),
+                supply: net.supply,
+                demand: net.demand,
+                most: net.most,
             };
             &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
         })
@@ -1541,6 +1600,46 @@ pub unsafe extern "C" fn ff_name(
             let name = usize::try_from(number).ok().and_then(|n| names.get(n)).copied().unwrap_or("");
             write_text(name, text, size);
             name.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_blueprint(client: *mut FfClient, text: *mut c_char, size: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let blueprint = c.client.blueprint().unwrap_or_default();
+            write_text(&blueprint, text, size);
+            blueprint.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_hold_blueprint(client: *mut FfClient, text: *const c_char, line: *mut u32) -> i32 {
+    unsafe {
+        with(client, 0, |c| {
+            if text.is_null() {
+                return 0;
+            }
+            // SAFETY: the caller passes text that ends with 0.
+            let read = std::ffi::CStr::from_ptr(text).to_str().map_err(|_| Unread::NoBlueprint);
+            let (answer, at) = match read.and_then(|t| c.client.hold_blueprint(t)) {
+                Ok(()) => (1, 0),
+                Err(Unread::NoBlueprint) => (0, 0),
+                Err(Unread::Line(n)) => (0, n as u32),
+                Err(Unread::TooNew) => (-1, 0),
+                Err(Unread::TooLarge) => (-2, 0),
+                Err(Unread::Unknown(_)) => (-3, 0),
+            };
+            if let Some(line) = line.as_mut() {
+                *line = at;
+            }
+            answer
         })
     }
 }

@@ -103,6 +103,13 @@ impl Offline {
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
+            PlayerCommand::RemoveMany { entities } => {
+                // All have been looked at above. A line may have gone already with its machine.
+                for entity in entities.iter() {
+                    let _ = self.run(view, PlayerCommand::Remove { entity });
+                }
+                return Ok(());
+            }
             PlayerCommand::SetRecipe { entity, recipe } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetRecipe { entity, recipe })
@@ -122,6 +129,21 @@ impl Offline {
             PlayerCommand::SetFilter { entity, port, filter } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetFilter { entity, port, filter })
+            }
+            PlayerCommand::Upgrade { entity } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::Upgrade { entity })
+            }
+            PlayerCommand::PlacePart { machine, item } => {
+                let (site, entity) = one(view, machine)?;
+                if self.factory.key_part(&view.content, entity) != Some(item) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                (site, SiteChange::KeyPart { entity, inside: true })
+            }
+            PlayerCommand::SetPart { machine, slot, item } => {
+                let (site, entity) = one(view, machine)?;
+                (site, SiteChange::SetPart { entity, slot, item })
             }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
@@ -150,11 +172,14 @@ impl Offline {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::PickUpPart {}
-            | PlayerCommand::PlacePart { .. }
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {}
+            // Nor is there anybody to fight.
+            | PlayerCommand::Draw {}
+            | PlayerCommand::Sheathe {}
+            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}

@@ -463,3 +463,52 @@ fn a_large_area_goes_though_not_all_of_it_is_near() {
     let stands = me.all().len();
     assert!(stands > 0 && stands < 8 && me.c.left().going.len() == stands, "{stands} {:?}", me.felt);
 }
+
+/// Kept as text and read again, a section is the same, and text from strangers does no harm.
+#[test]
+fn a_blueprint_is_kept_as_text() {
+    let mut me = Hands::new();
+    me.little_factory();
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 8000.0, feet[2] + 3000.0];
+    me.press(key::COPY);
+    me.pull(16_000.0, 14_000.0, 0);
+    let copy = me.c.grip().choice().cloned();
+    let text = me.c.blueprint().unwrap();
+    me.c.hold(None);
+    assert_eq!(me.c.blueprint(), None);
+    assert_eq!(me.c.hold_blueprint(&text), Ok(()));
+    assert_eq!(me.c.grip().choice().cloned(), copy);
+    assert_eq!(me.c.hold_blueprint(&text.replace('\n', "\r\n")), Ok(()));
+
+    let head = "factory fighter blueprint 1\n";
+    let chest = "machine chest 0 0 0 0\n";
+    for (bad, why) in [
+        (String::new(), Unread::NoBlueprint),
+        ("hello".into(), Unread::NoBlueprint),
+        (head.into(), Unread::NoBlueprint),
+        ("factory fighter blueprint 2\n".into(), Unread::TooNew),
+        (format!("{head}machine dragon 0 0 0 0"), Unread::Unknown("dragon".into())),
+        (format!("{head}machine chest 0 0 0 0 dragon"), Unread::Unknown("dragon".into())),
+        (format!("{head}machine chest 0 0 0 4"), Unread::Line(2)),
+        (format!("{head}machine chest 0 2000000 0 0"), Unread::Line(2)),
+        (format!("{head}junction belt_1 0 0 0 0"), Unread::Line(2)),
+        (format!("{head}{chest}line splitter 0 1 0 0"), Unread::Line(3)),
+        (format!("{head}{chest}line belt_1 0 1 1 0"), Unread::Line(3)),
+        (format!("{head}{chest}line belt_1 0 1 0 99"), Unread::Line(3)),
+        (format!("{head}{chest}line belt_1 0 1 0 0 5 5"), Unread::Line(3)),
+        (format!("{head}{}", chest.repeat(401)), Unread::TooLarge),
+    ] {
+        assert_eq!(me.c.hold_blueprint(&bad), Err(why), "{bad:.80}");
+    }
+    assert_eq!(me.c.grip().choice().cloned(), copy, "the hands keep what they had");
+
+    // Cut and garbled at every place: an answer, never a crash.
+    for at in 0..text.len() {
+        _ = me.c.hold_blueprint(&text[..at]);
+        for with in ["-", "9", " ", "\n"] {
+            _ = me.c.hold_blueprint(&format!("{}{with}{}", &text[..at], &text[at + 1..]));
+        }
+        me.frame(0);
+    }
+}

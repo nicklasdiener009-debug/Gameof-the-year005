@@ -85,11 +85,16 @@ enum {
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
-    FF_SET_DOOR = 34     /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
+    FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
+    FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
+                          * offer this to players before the server tells clients about parcels. */
 };
 
 /* What an exit of a sorter lets through. */
@@ -128,7 +133,7 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
-    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
 } FfWish;
 
@@ -145,6 +150,15 @@ enum {
 
 /* FF_PLAYING: body, bag and what is near have arrived. */
 enum { FF_CONNECTING = 0, FF_PLAYING = 1, FF_ENDED = 2 };
+/* FfFrame.end */
+enum {
+    FF_END_OTHER = 1, /* only FfFrame.ended says it */
+    FF_END_CLOSED = 2, FF_END_SENT_AWAY = 3, FF_END_ELSEWHERE = 4, /* playing from another place now */
+    FF_END_WORLD_FULL = 5, FF_END_NOT_YOU = 6, /* the name belongs to somebody else there */
+    FF_END_BAD_NAME = 7, FF_END_NO_SUCH_TEAM = 8, FF_END_NEEDS_CODE = 9, FF_END_WRONG_CODE = 10,
+    FF_END_TEAM_FULL = 11, FF_END_VERSION = 20, FF_END_MAP = 21,
+    FF_END_STRANGER = 22 /* another computer answers at this address */
+};
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
 
@@ -318,17 +332,25 @@ typedef struct FfFrame {
     size_t route_count;
     const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
     size_t door_count;
+    uint32_t end;     /* why, once it is FF_ENDED: FF_END_OTHER and so on; else 0 */
+    uint32_t came_in; /* 1: the player was let in at least once, so a broken line is one that was lost */
+    float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
+    uint32_t reserved3;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
 enum {
     FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
-    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3,
+    FF_NO_POWER = 4, /* it hangs on shafts, but no generator there can run */
+    FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
     FF_SLOWED = 7, /* works with `power` percent of what it needs: a warning that the pin will break */
     /* The shaft network was overloaded. All of it stands still until somebody puts its safety
      * pin back: FF_RESET_PIN at any of its generators or gearboxes, which say this too. */
     FF_PIN_BROKEN = 8,
-    FF_NO_EXIT = 9 /* something has arrived at a sorter that none of its exits is for */
+    FF_NO_EXIT = 9, /* something has arrived at a sorter that none of its exits is for */
+    FF_NOT_CONNECTED = 10, /* it needs power and no shaft leads to it */
+    FF_NO_FUEL = 11 /* a generator without anything to burn */
 };
 
 /* A machine, chest, splitter, merger or gearbox. */
@@ -411,7 +433,8 @@ typedef struct FfExit {
     size_t item_count;
 } FfExit;
 
-/* What a player can set at a machine or junction, and has set. Grows only at its end. */
+/* For the window of a machine or junction: what a player can set and has set, how it does, and
+ * its power network. Grows only at its end. */
 typedef struct FfSettings {
     uint32_t size;
     uint32_t on;
@@ -419,8 +442,20 @@ typedef struct FfSettings {
     uint32_t fastest; /* the highest speed for FF_SET_SPEED; the lowest is 1. 0: it has only one speed */
     uint32_t watts;   /* what it draws while it works, at this speed */
     uint32_t most_items; /* that an exit can name with FF_LETS_ITEMS. 0: it is no sorter */
+    uint32_t tier;    /* how often it was improved; 0: the plain machine */
+    uint32_t tiers;   /* how often it can be */
+    int32_t key_part; /* the item its tier asks for, or -1 */
+    uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
     const FfExit *exits; /* of a sorter */
     size_t exit_count;
+    int32_t about;    /* the item it waits for (FF_WAITS_FOR_INPUT), has no room for (FF_OUTPUT_FULL) or
+                       * has no exit for (FF_NO_EXIT): the first if there are several. Else -1 */
+    int32_t worked;   /* percent of the last minute that it was at work, at whatever speed. Counts anew
+                       * after a new recipe and when its site is sent again. -1: nothing to say */
+    /* The shaft network it hangs on, in watts; all 0 without one. */
+    uint64_t supply;  /* what the generators can give now */
+    uint64_t demand;  /* what the machines at work ask for; more than `supply`: all of them slow down */
+    uint64_t most;    /* if all its machines worked at once, each at the speed that is set */
 } FfSettings;
 
 typedef struct FfOnBelt {
@@ -819,6 +854,14 @@ int32_t ff_height(FfClient *client, int32_t x, int32_t z);
 int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */
 size_t ff_name(FfClient *client, uint32_t list, int32_t number, char *text, size_t size);
+
+/* The copy in hand (FF_SECTION) as text, to keep or to share: cut to `size`. Gives its full
+ * length, 0 when no copy is in hand. */
+size_t ff_blueprint(FfClient *client, char *text, size_t size);
+/* Takes in hand what such a text describes. 1 when it worked. Otherwise the hands stay as they
+ * are: 0 for no blueprint (then `line`, if not NULL, is the bad line from 1, or 0), -1 when it comes
+ * from a newer game, -2 when it is too large, -3 when it holds something this game doesn't know. */
+int32_t ff_hold_blueprint(FfClient *client, const char *text, uint32_t *line);
 
 #ifdef __cplusplus
 }

@@ -454,7 +454,7 @@ fn at_the_start(known: bool) -> Player {
     p
 }
 
-const FRIENDS: &str = "friends.example:4020#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const FRIENDS: &str = "friends.example:4020#fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 impl Player {
     fn line(&mut self, state: &str, before: bool, why: &str) {
@@ -480,6 +480,8 @@ fn a_new_player_starts_a_world() {
     // Nobody comes in without a name, and nothing is lost by trying.
     p.click("Such as Copper Valley");
     p.frame(vec![Event::Text("Mill Brook".into())]);
+    assert!(p.menus.place_of("Other teams").is_none(), "nobody comes in yet");
+    p.click("Friends may come in");
     p.click("Other teams may begin here too");
     p.click("Begin");
     assert_eq!(p.door.0.start.book.worlds.len(), 0);
@@ -522,6 +524,23 @@ fn an_invitation_brings_the_player_to_friends() {
 }
 
 #[test]
+fn a_damaged_world_goes_back_only_when_asked() {
+    let mut p = at_the_start(true);
+    let link = json!({"state": "ended", "text": "7.log is damaged.", "world": 1, "mend": true});
+    p.door.0.start.link = serde_json::from_value(link.clone()).unwrap();
+    p.wait(0.3);
+    p.click("Back");
+    assert_eq!(p.door.0.start.link.state, "");
+    p.door.0.start.link = serde_json::from_value(link).unwrap();
+    p.wait(0.3);
+    p.click("Rescue the world");
+    assert_eq!(p.door.0.start.link.name, "Copper Valley");
+    // Nobody else's world offers that.
+    p.line("ended", false, "closed");
+    assert!(p.menus.place_of("Rescue the world").is_none());
+}
+
+#[test]
 fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     let mut p = at_the_start(true);
     p.click("Play on");
@@ -529,6 +548,10 @@ fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     p.click("Stop");
     p.click("My worlds");
     assert!(p.menus.place_of("Forget").is_none(), "our own work");
+    p.click("Friends may come in");
+    assert!(p.door.0.start.book.worlds[0].friends);
+    p.click("Friends may come in");
+    assert!(!p.door.0.start.book.worlds[0].friends);
     p.click("World of friends");
     p.click("Forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");
@@ -721,4 +744,11 @@ fn walls_are_fed_from_the_bag() {
     assert_eq!((brick(&p)["inside"].clone(), brick(&p)["carried"].clone()), (json!(440), json!(0)));
     p.click("Look inside");
     assert!(p.menus.place_of("Take all").is_some(), "the store opens as a chest");
+}
+
+#[test]
+fn without_a_server_nobody_can_be_invited() {
+    let mut p = at_the_start(true);
+    p.open(Screen::Settings);
+    assert!(p.menus.place_of("Copy an invitation for friends").is_none());
 }

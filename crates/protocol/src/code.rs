@@ -27,6 +27,11 @@ impl JoinCode {
         Self(letters.map(|c| c.to_ascii_uppercase()).collect())
     }
 
+    /// Short, and nothing in it but letters and digits: it is shown, and copied into invitations.
+    pub(crate) fn fits(&self) -> bool {
+        self.0.len() <= Self::LONGEST && self.0.bytes().all(|b| b.is_ascii_alphanumeric())
+    }
+
     /// Nothing was typed.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

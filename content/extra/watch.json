@@ -1295,6 +1295,21 @@
     "axle_grease"
    ]
   },
+  "speed_spring": {
+   "machines": [
+    "grand_workshop"
+   ],
+   "motion": "fit",
+   "line": "A thick coil is wound tight inside a toothed drum and pinned before it can fly open.",
+   "in": [
+    "gear_pair",
+    "bronze_bearing",
+    "steel_bar"
+   ],
+   "out": [
+    "speed_spring"
+   ]
+  },
   "brisk_gears": {
    "machines": [
     "joiner_bench"
