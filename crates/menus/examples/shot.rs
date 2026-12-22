@@ -1,21 +1,45 @@
 //! One picture of one screen, without an engine and without a graphics card.
 //!
-//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 behind=yard.png game=file.json link=json new=1]
+//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1]
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
 //! and with `new` the player has never played.
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
+use ff_menus::relief::{Shape, Spot};
 use ff_menus::{Door, Menus, Painted, Screen};
+use ff_terrain::Pack;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
-struct Sample(ff_screens::Screens);
+struct Sample(ff_screens::Screens, Arc<Shape>);
+
+/// The land of a map pack, or without one a made-up hill by the sea.
+fn land(pack: Option<&str>) -> Shape {
+    let Some(pack) = pack else {
+        let at = |x: f32, z: f32| {
+            let height = 90.0 - x.hypot(z) * 0.03 + (x / 210.0).sin() * (z / 260.0).cos() * 24.0;
+            Spot { height, ground: 0, water: height < 5.0 }
+        };
+        return Shape { side: 8192.0, at: Box::new(at) };
+    };
+    let land = Pack::read(&std::fs::read(pack).expect("the map")).expect("a map pack").land;
+    let at = move |x: f32, z: f32| {
+        let (x, z) = ((x * 1000.0) as i32, (z * 1000.0) as i32);
+        let height = land.height(x, z) as f32 / 1000.0;
+        Spot { height, ground: land.ground(x, z) as u8, water: land.water(x, z).is_some() }
+    };
+    Shape { side: 8192.0, at: Box::new(at) }
+}
 
 impl Door for Sample {
     fn ask(&self, q: &Value) -> Value {
         self.0.ask(q)
+    }
+    fn land(&self) -> Option<Arc<Shape>> {
+        Some(self.1.clone())
     }
     fn send(&mut self, w: &Value) -> Value {
         self.0.send(w)
@@ -145,7 +169,11 @@ fn main() {
     let game = option("game=").map_or(root.join("crates/screens/sample/game.json"), Into::into);
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
-    let mut door = Sample(ff_screens::Screens::new(all, game));
+    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))));
+    let drawn = std::fs::read_to_string(root.join("crates/screens/sample/map.json")).expect("what is on the map");
+    let drawn: Value = serde_json::from_str(&drawn).expect("a map");
+    door.0.game.land = serde_json::from_value(drawn["land"].clone()).expect("a land");
+    door.0.game.around = serde_json::from_value(drawn["around"].clone()).expect("a team");
     if option("new=").is_none() {
         let start = std::fs::read_to_string(root.join("crates/screens/sample/start.json")).expect("the worlds");
         door.0.start = serde_json::from_str(&start).expect("worlds");
@@ -174,6 +202,7 @@ fn main() {
         ("build_menu", "B"),
         ("interact", "E"),
         ("build_place", "Left mouse"),
+        ("map", "M"),
         ("menu", "Escape"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
@@ -232,6 +261,10 @@ fn main() {
             "wait" => {
                 for _ in 0..(on.parse::<f32>().expect("seconds") * 30.0) as usize {
                     step(&mut menus, &mut door, vec![]);
+                    // The land is painted in a thread of its own.
+                    if option("map=").is_some() {
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                    }
                 }
             }
             _ => continue,

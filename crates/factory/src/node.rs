@@ -116,9 +116,10 @@ impl Part {
         Self { item, liquid, per, have: 0, taken: 0, limit }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
-    pub fn lasting(mut self, ticks_per_run: u64) -> Self {
+    /// A run takes `work`, and a tick does `pace` of it.
+    pub fn lasting(mut self, work: u64, pace: u64) -> Self {
         if self.liquid {
-            let runs = (2 * TICKS_PER_SECOND).div_ceil(ticks_per_run.max(1)) + 1;
+            let runs = (2 * TICKS_PER_SECOND * pace).div_ceil(work.max(1)) + 1;
             self.limit = self.limit.max(self.per.saturating_mul(u32::try_from(runs).unwrap_or(u32::MAX)));
         }
         self
@@ -472,18 +473,24 @@ impl Engine {
 
     fn act(&mut self, ins: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
+        // What the last piece lacked to the end of its last tick comes from the next ones.
+        let mut lacked = 0;
         if self.burning.is_some() && self.run.done <= now {
+            lacked = self.run.overshoot(now);
             self.burning = None;
         }
-        if self.burning.is_none() && self.run.pace > 0 {
-            if let Some(i) = self.fuels.iter().position(|(p, _)| p.have > 0) {
-                let (p, ticks) = &mut self.fuels[i];
-                p.have -= 1;
-                let f = floor.flow(p.item);
-                f.burnt = f.burnt.saturating_add(1);
-                self.run.start(now, u64::from(*ticks) * 100);
+        while self.burning.is_none() && self.run.pace > 0 {
+            let Some(i) = self.fuels.iter().position(|(p, _)| p.have > 0) else { break };
+            let (p, ticks) = &mut self.fuels[i];
+            p.have -= 1;
+            let f = floor.flow(p.item);
+            f.burnt = f.burnt.saturating_add(1);
+            let heat = u64::from(*ticks) * 100;
+            if heat > lacked {
+                self.run.start(now, heat - lacked);
                 self.burning = Some(i as u8);
             }
+            lacked = lacked.saturating_sub(heat);
         }
         let fuels = &mut self.fuels;
         floor.collect(ins, |item| match fuels.iter_mut().find(|(p, _)| p.item == item) {

@@ -280,6 +280,8 @@ impl Site {
             // The content may have fewer tiers than before.
             let most = m.tiers.len().min(usize::from(u8::MAX)) as u8;
             let grade = if tier > most { Grade { tier: most, part: true } } else { Grade { tier, part } };
+            // A part is only in where the content has a place for one.
+            let grade = Grade { part: grade.part && grade.key_part(m).is_some(), ..grade };
             let deposit = if m.kind == MachineKind::Extractor { Some(Deposit::get(r)?) } else { None };
             let what = match machine(content, m, kind, deposit) {
                 Err(Refusal::NotPossibleHere {}) => idle_machine(m, deposit),

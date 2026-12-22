@@ -1,5 +1,6 @@
 //! What a wall store feeds, how long it lasts, and what else guards the place.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next, Screen};
@@ -87,7 +88,7 @@ impl WallStore {
                 let on = yes(&tool["on"]);
                 let name = kit.words.name(text_of(&tool["text"]), text_of(&tool["id"]));
                 let state = kit.say(if on { "store.tool_on" } else { "store.tool_off" });
-                row(ui, kit, &name, &state, if on { GOOD } else { BAD });
+                row(ui, kit, &name, &state, if on { HEAD } else { BAD });
             }
             if tools.is_empty() {
                 kit.text(ui, kit.say("store.tools_none"), BODY, SOFT, Weight::Regular);
@@ -118,11 +119,18 @@ impl WallStore {
             }
         };
         let picture = Rect::from_center_size(on.left_center() + vec2(34.0, 0.0), Vec2::splat(34.0));
-        kit.draw_icon(p, icon, picture, Color32::WHITE);
+        match left.filter(|h| *h > 0.0) {
+            // A whole turn is two days.
+            Some(h) => {
+                let light = if h < SOON { fine::WAX } else { GOLD };
+                fine::dial(p, picture.center() + vec2(4.0, 0.0), 17.0, 3.5, (h / 48.0) as f32, light);
+            }
+            None => kit.draw_icon(p, icon, picture, Color32::WHITE),
+        }
         let wide =
-            kit.write(p, on.left_center() + vec2(64.0, 0.0), Align2::LEFT_CENTER, &words, BIG, colour, Weight::Bold);
+            kit.write(p, on.left_center() + vec2(78.0, 0.0), Align2::LEFT_CENTER, &words, BIG, colour, Weight::Bold);
         if hungry {
-            let x = on.left() + 64.0 + wide + 22.0;
+            let x = on.left() + 78.0 + wide + 22.0;
             let why = pos2(x, on.center().y - 9.0);
             kit.write_in(p, why, on.right() - x - 14.0, &kit.say("store.hungry_why"), BODY, TEXT, Weight::Regular);
         }

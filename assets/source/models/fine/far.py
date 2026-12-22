@@ -1,7 +1,7 @@
 """Versions of a machine for greater distances: one .glb with four levels, and one set of pictures for levels 1 to 3.
 
     python far.py OUT AREA... --name hearth --to FOLDER             OUT holds the built areas, see make.py
-    python far.py OUT AREA... --name hearth --to FOLDER --surfaces  also copies the pictures level 0 needs, as make.py job does
+    python far.py OUT AREA... --name hearth --to FOLDER --surfaces  also copies the pictures level 0 needs and writes layers.json
 
 FOLDER/hearth.glb    hearth_lod0 .. hearth_lod3, each an empty node with its meshes below it. The still mesh is `body`, moving
                      things keep their name and extras; in levels 1 to 3 their names end in _lod1 .. _lod3.
@@ -909,6 +909,13 @@ def far(out, areas, name, folder, surfaces):
         for surface in used - make.GLOW.keys() - {"liquid"}:
             for end in ("colour", "normal", "orm"):
                 shutil.copyfile(make.SURFACES / f"{surface}_{end}.png", folder / f"{surface}_{end}.png")
+        file = folder / "layers.json"                       # a folder may hold several models
+        layers = json.loads(file.read_text("utf-8")) if file.exists() else {}
+        known = json.loads((HERE / "layers.json").read_text("utf-8"))
+        layers |= {k: v for k, v in known.items() if k in used} | {f"{name}_far": {"Vary": 0, "Wear": 0, "Dirt": 0, "Soot": 0, "Damp": 0, "Glow": GLOW}}
+        file.write_text(json.dumps(layers, indent=1), "utf-8")
+        if used - known.keys() - make.GLOW.keys() - {"liquid"}:
+            told(f"not in layers.json, so without wear and dirt: {sorted(used - known.keys() - make.GLOW.keys() - {'liquid'})}")
     told(f"{folder / name}.glb, surfaces {sorted(used)}")
 
 

@@ -288,9 +288,14 @@ impl Slow {
         self.machine(n).is_some_and(|m| m.kind == MachineKind::Storage && m.slots == 0 && m.tank_l > 0)
     }
 
-    /// All openings of a tank are one.
+    fn is_cross(&self, n: &Node) -> bool {
+        n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::PipeCross)
+    }
+
+    /// All openings of a tank are one, and those of a cross.
     fn spot(&self, p: PortRef) -> PortRef {
-        PortRef { port: if self.is_tank(&self.nodes[&p.entity]) { 0 } else { p.port }, ..p }
+        let n = &self.nodes[&p.entity];
+        PortRef { port: if self.is_tank(n) || self.is_cross(n) { 0 } else { p.port }, ..p }
     }
 
     /// The liquid that comes out of this opening.
@@ -328,7 +333,7 @@ impl Slow {
                 .fuels
                 .iter()
                 .find(|f| f.item == item)
-                .map(|f| self.limit((item, 1), i64::from(f.ticks) * 100 / hungriest)),
+                .map(|f| (1 + (40 * hungriest as u32).div_ceil(f.ticks * 100)).max(self.stack(item))),
             _ => self
                 .job(n)
                 .and_then(|j| j.0.iter().find(|i| i.0 == item).map(|i| self.limit(*i, quickest(m, j.2, j.3)))),
@@ -344,7 +349,8 @@ impl Slow {
             let item = self.comes_out(*p).filter(|i| count(&self.nodes[&p.entity].output, *i) > 0)?;
             let goes = |q: &PortRef| {
                 let n = &self.nodes[&q.entity];
-                let port = self.machine(n).unwrap().ports[usize::from(q.port)];
+                let Some(m) = self.machine(n) else { return false };
+                let port = m.ports[usize::from(q.port)];
                 self.is_tank(n) || (port.flow == Flow::In && self.lacks(q.entity, item) > 0)
             };
             main.iter().any(goes).then_some(item)
@@ -353,7 +359,8 @@ impl Slow {
         let (mut takers, mut waste, mut wells, mut tanks) = (vec![], vec![], vec![], vec![]);
         for p in main {
             let n = &self.nodes[&p.entity];
-            let m = self.machine(n).unwrap();
+            // A cross holds nothing.
+            let Some(m) = self.machine(n) else { continue };
             if self.is_tank(n) {
                 tanks.push((p.entity, m.tank_l));
             } else if m.ports[usize::from(p.port)].flow == Flow::In {
@@ -436,15 +443,15 @@ impl Slow {
                 }
             }
             MachineKind::Generator => {
-                if n.left.is_some_and(|l| l <= 0) {
-                    (n.left, n.burning) = (None, None);
-                }
                 let wanted = n.on && n.net.is_some_and(|x| x.1);
-                if let Some(item) = n.input.keys().next().copied().filter(|_| wanted && n.burning.is_none()) {
+                let mut left = n.left.unwrap_or(0);
+                while left <= 0 {
+                    (n.left, n.burning) = (None, None);
+                    let Some(item) = n.input.keys().next().copied().filter(|_| wanted) else { break };
                     less(&mut n.input, item, 1);
                     self.flow(item).burnt += 1;
-                    n.burning = Some(item);
-                    n.left = m.fuels.iter().find(|f| f.item == item).map(|f| i64::from(f.ticks) * 100);
+                    left += m.fuels.iter().find(|f| f.item == item).map_or(0, |f| i64::from(f.ticks) * 100);
+                    (n.left, n.burning) = (Some(left), Some(item));
                 }
                 for b in ins {
                     if let Some(item) = self.arrived(b) {
@@ -618,7 +625,7 @@ impl Slow {
             None => &self.machine(n).unwrap().ports,
         };
         let right =
-            ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| f == p.flow));
+            ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| p.flow.fits(f)));
         let mut lines = self.shafts.values().chain(self.pipes.values());
         right && self.belt_at(port).is_none() && !lines.any(|(a, b)| *a == port || *b == port)
     }
@@ -643,7 +650,8 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox) && !t.priority;
+                let known =
+                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Gearbox | PipeCross) && !t.priority;
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -666,6 +674,7 @@ impl Slow {
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe)
                     && self.is_open(*from, PortKind::Pipe, Some(Flow::Out))
                     && self.is_open(*to, PortKind::Pipe, Some(Flow::In))
+                    && from != to
                     && self.stored(*from).zip(self.stored(*to)).is_none_or(|(a, b)| a == b)
             }
             SiteChange::Remove { entity } => {
@@ -748,6 +757,7 @@ impl Slow {
             if n.tier > m.tiers.len() {
                 (n.tier, n.part) = (m.tiers.len(), true);
             }
+            n.part &= n.tier > 0 && m.tiers[n.tier - 1].key_part.is_some();
             if m.kind == MachineKind::Generator {
                 let time = |i: ItemId| m.fuels.iter().find(|f| f.item == i).map(|f| i64::from(f.ticks) * 100);
                 n.burning = n.burning.filter(|i| time(*i).is_some());
@@ -874,7 +884,6 @@ impl Slow {
             SiteChange::Upgrade { entity } => {
                 let mut n = self.nodes[&entity].clone();
                 (n.tier, n.part) = (n.tier + 1, false);
-                n.part = self.machine(&n).unwrap().tiers[n.tier - 1].key_part.is_none();
                 self.nodes.insert(entity, n);
             }
             SiteChange::KeyPart { entity, inside } => self.nodes.get_mut(&entity).unwrap().part = inside,

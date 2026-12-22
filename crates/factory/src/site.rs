@@ -121,7 +121,7 @@ fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> 
             None => sums.push((*item, *n)),
         }
     }
-    sums.into_iter().map(|(item, n)| Part::new(content, item, n).lasting(ticks)).collect()
+    sums.into_iter().map(|(item, n)| Part::new(content, item, n).lasting(ticks, 1)).collect()
 }
 
 /// Without anything to do.
@@ -164,7 +164,7 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
                 fuels: fuels
                     .iter()
                     .map(|f| {
-                        (Part::new(content, f.item, 1).lasting(u64::from(f.ticks) * 100 / hungriest), f.ticks.max(1))
+                        (Part::new(content, f.item, 1).lasting(u64::from(f.ticks) * 100, hungriest), f.ticks.max(1))
                     })
                     .collect(),
                 burning: None,
@@ -207,6 +207,8 @@ pub fn junction(t: &Transport) -> Option<What> {
             (exits <= MOST_EXITS).then(|| What::Junction(Junction::new(exits, t.kind == TransportKind::Sorter)))
         }
         TransportKind::Gearbox => Some(What::Nothing),
+        // Like a tank without any room.
+        TransportKind::PipeCross => Some(What::Tank(Tank::default())),
         _ => None,
     }
 }
@@ -252,7 +254,7 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     Ok(Works {
         deposit: Some(deposit),
         outputs: vec![
-            Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (rate * 100 * fastest).max(1))
+            Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (rate * 100 * fastest).max(1), 1)
         ],
         work: per * ITEM_WORK,
         rate,
@@ -301,7 +303,7 @@ impl Site {
         let ports = ports_of(content, self.nodes[node].kind);
         let at = usize::from(port.port);
         let p = ports.get(at).ok_or(Refusal::WrongPort {})?;
-        if p.kind != kind || flow.is_some_and(|f| f != p.flow) {
+        if p.kind != kind || flow.is_some_and(|f| !p.flow.fits(f)) {
             return Err(Refusal::WrongPort {});
         }
         if self.ports.contains_key(&port) {
@@ -388,6 +390,9 @@ impl Site {
                     self.end(content, *from, PortKind::Pipe, Some(Flow::Out))?,
                     self.end(content, *to, PortKind::Pipe, Some(Flow::In))?,
                 ];
+                if from == to {
+                    return Err(Refusal::WrongPort {});
+                }
                 // Two tanks with different liquids never get together.
                 if let (Some(a), Some(b)) = (self.stored(*from), self.stored(*to)) {
                     if a != b {
@@ -447,8 +452,10 @@ impl Site {
                 if node.grade.is_missing(m) {
                     return Err(Refusal::NotEnoughItems {});
                 }
-                let next = m.tiers.get(usize::from(node.grade.tier)).ok_or(Refusal::NotPossibleHere {})?;
-                self.graded(content, n, Grade { tier: node.grade.tier + 1, part: next.key_part.is_none() })
+                if usize::from(node.grade.tier) >= m.tiers.len() {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                self.graded(content, n, Grade { tier: node.grade.tier + 1, part: false })
             }
             SiteChange::KeyPart { entity, inside } => {
                 let n = self.node(*entity)?;

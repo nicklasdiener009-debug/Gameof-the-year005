@@ -55,7 +55,7 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         let items = f.belt_items(e);
         assert_eq!(items, s.belt_items(e), "{e:?} {when}");
         seen.full_belts += u64::from(items.len() > 5);
-        seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).map(|p| p.item));
+        seen.piped.extend(f.pipe_view(e).filter(|p| p.litres > 0).and_then(|p| p.liquid));
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.speeds.insert(v.speed);
@@ -80,9 +80,9 @@ fn equals_the_slow_reference() {
     let mut updates = [rebalanced(&c, &mut rng), rebalanced(&c, &mut rng)];
     // The second one slows down what is too fast now.
     updates[1].balance.insert("speed_pct_without_parts".into(), 120);
-    // In game 1 the few machines are torn down before they have made anything. The last one
+    // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
-    for seed in (0..17).filter(|seed| *seed != 1).chain([102]) {
+    for seed in (1..18).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {

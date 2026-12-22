@@ -323,7 +323,17 @@ def structure(one, level):
 def line(kind, level):
     """One metre of it, along north from 0 to 1."""
     p = Piece()
-    if kind in ("belt", "lift"):
+    if kind == "lift":
+        # A metre of its tower, lying on its back. Chains run up and down in it.
+        for x in (-0.85, 0.85):
+            for y in (-0.85, 0.85):
+                p.box("oak", (x - 0.08, y - 0.08, 0.0), (x + 0.08, y + 0.08, 1.0))
+            if level < 3:
+                p.box("dark_oak", (x - 0.05, -0.85, 0.46), (x + 0.05, 0.85, 0.56))
+        for x in (-0.47, 0.47) if level < 2 else ():
+            for y in (-0.51, 0.51):
+                p.box("iron", (x - 0.015, y - 0.015, 0.0), (x + 0.015, y + 0.015, 1.0))
+    elif kind == "belt":
         p.box("leather", (-0.36, -0.06, 0.0), (0.36, 0.0, 1.0))
         for side in (-1, 1):
             a, b = sorted((side * 0.36, side * 0.48))
@@ -342,6 +352,36 @@ def line(kind, level):
             for low, high in ((-0.075, -0.045), (0.045, 0.075)) if level < 2 else ():
                 p.box("dark_oak", (a, low, 0.17), (b, high, 0.9))
     return p
+
+
+# The way of goods in a lift: onto a tray, up and over the wheel. The finished models have the same.
+FOOT_WAY = ((1.0, -0.9), (1.0, -0.5093), (2.0, -0.5093))
+HEAD_WAY = ((0.0, -0.5093), *((0.99 + 0.5093 * math.sin(math.pi * i / 12), -0.5093 * math.cos(math.pi * i / 12)) for i in range(13)),
+            (1.0, 0.5093), (1.0, 0.9))
+
+
+def lift_end(end, level):
+    """The foot of a lift, 2 m high, or its head, both with an opening at 1 m."""
+    p, high = Piece(), 2.0 if end == "foot" else 2.4
+    for x in (-0.85, 0.85):
+        for z in (-0.85, 0.85):
+            p.box("oak", (x - 0.08, 0.0, z - 0.08), (x + 0.08, high, z + 0.08))
+        p.rod("iron", (x - 0.06, 1.0, 0.0), (x + 0.06, 1.0, 0.0), 0.5, (16, 10, 6, 4)[level])
+    side = -1 if end == "foot" else 1
+    # The comb from which a tray takes goods, or on which it lays them.
+    for x in (-0.3, 0.0, 0.3) if level < 3 else ():
+        a, b = sorted((side * 0.35, side * 0.95))
+        p.box("oak", (x - 0.04, 0.9, a), (x + 0.04, 0.99, b))
+    if end == "foot":
+        p.box("stone", (-0.95, 0.0, -0.95), (0.95, 0.12, 0.95))
+    else:
+        p.box("dark_oak", (-0.95, high, -0.95), (0.95, high + 0.12, 0.95))
+    return p
+
+
+def marks_of_lift(end):
+    way, flow, z = (FOOT_WAY, "in", -1.0) if end == "foot" else (HEAD_WAY, "out", 1.0)
+    return [f"port_belt_{flow}_1 0 1 {z}", *(f"way_{flow}_1_{n} 0 {up:.4f} {north:.4f}" for n, (up, north) in enumerate(way, 1))]
 
 
 def joint(level):
@@ -550,8 +590,10 @@ def all_of(data, finished):
         kind = one["kind"]
         if kind in ("belt", "lift", "shaft", "pipe"):
             # A better belt looks like the first one until it has its own model.
-            drawn = first.setdefault("belt" if kind == "lift" else kind, one["id"])
+            drawn = first.setdefault(kind, one["id"])
             if drawn == one["id"]:
+                for end in ("foot", "head") if kind == "lift" else ():
+                    add(f"{drawn}_{end}", lambda n, e=end: lift_end(e, n), marks_of_lift(end))
                 add(drawn, lambda n, k=kind: line(k, n))
             elif one["id"] not in finished:
                 same[one["id"]] = drawn
