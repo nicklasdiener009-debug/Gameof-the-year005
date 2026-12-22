@@ -94,12 +94,21 @@ void AFFLand::BeginPlay()
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
 	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
+	Settings = FFFSpare::Listen(FConsoleCommandDelegate::CreateWeakLambda(this, [this, Was = FFFSpare::Now()]() mutable
+	{
+		if (const FFFSpare Now = FFFSpare::Now(); Now != Was)
+		{
+			Was = Now;
+			Spare();
+		}
+	}));
 	FFReady::Wait(this, 1);
 }
 
 void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
 {
 	FFReady::Wait(this, 0);
+	IConsoleManager::Get().UnregisterConsoleVariableSink_Handle(Settings);
 	if (Link)
 	{
 		Link->OnFrame.Remove(Listening);
@@ -482,7 +491,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 	for (auto One = Grown.CreateIterator(); One; ++One)
 	{
 		// A little further than they are put up, so that a step back costs nothing.
-		if (Away(One.Key()) > Reach[One.Key().Z] + 8.0)
+		if (Away(One.Key()) > ReachOf(One.Key().Z) + 8.0)
 		{
 			for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : One.Value())
 			{
@@ -499,15 +508,15 @@ bool AFFLand::Grow(const FVector& Eyes)
 	double Best = MAX_dbl;
 	for (int32 Band = 0; Band < Bands; ++Band)
 	{
-		const double Side = Square[Band];
+		const double Side = Square[Band], Reach = ReachOf(Band);
 		const int32 All = FMath::RoundToInt32(double(Tiles) * FF_TILE / Side);
-		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Reach[Band]) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Reach[Band]) / Side)); ++Row)
+		for (int32 Row = FMath::Max(0, FMath::FloorToInt32((North - Reach) / Side)); Row <= FMath::Min(All - 1, FMath::FloorToInt32((North + Reach) / Side)); ++Row)
 		{
-			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Reach[Band]) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Reach[Band]) / Side)); ++Column)
+			for (int32 Column = FMath::Max(0, FMath::FloorToInt32((East - Reach) / Side)); Column <= FMath::Min(All - 1, FMath::FloorToInt32((East + Reach) / Side)); ++Column)
 			{
 				const FIntVector One(Column, Row, Band);
 				const double Far = Away(One);
-				if (Far < Reach[Band] && Far < Best && !Grown.Contains(One))
+				if (Far < Reach && Far < Best && !Grown.Contains(One))
 				{
 					Best = Far;
 					Next = One;
@@ -530,6 +539,8 @@ bool AFFLand::Grow(const FVector& Eyes)
 	std::vector<Sprout> Sprouts;
 	FFGrowth::Grow(Tile->Table, Tile->Cover.data(), Next.Z, Next.Y % Every, Next.X % Every, Sprouts);
 	const FVector Foot(Corner + double(At.Y) * FF_TILE * 100, Corner + double(At.X) * FF_TILE * 100, 0.0);
+	const FFFSpare Less = FFFSpare::Now();
+	uint32 Number = 0;
 	TMap<UStaticMesh*, FFFCopies> Shapes;
 	for (const Sprout& One : Sprouts)
 	{
@@ -540,14 +551,14 @@ bool AFFLand::Grow(const FVector& Eyes)
 			continue;
 		}
 		const FVector Place = Foot + FVector(One.X, One.Y, One.Z);
-		if (IsBuiltOver(Place))
+		if (!Less.Keeps(Number++) || IsBuiltOver(Place))
 		{
 			continue;
 		}
 		FFFCopies& Copies = Shapes.FindOrAdd(Shape);
-		Copies.Reach = Reach[Next.Z] * 100.f;
-		Copies.Shadow = Look->Shadow;
-		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size));
+		Copies.Reach = float(ReachOf(Next.Z) * 100.0);
+		Copies.Shadow = Look->Shadow && Less.Shadows;
+		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size * Less.Size()));
 		Copies.Tints.Emplace(One.Tint[0], One.Tint[1], One.Tint[2]);
 	}
 	for (const auto& [Shape, Copies] : Shapes)
@@ -555,6 +566,41 @@ bool AFFLand::Grow(const FVector& Eyes)
 		Parts.Add(Copies.PutUp(this, Shape));
 	}
 	return true;
+}
+
+double AFFLand::ReachOf(int32 Band) const
+{
+	return FFGrowth::Reach[Band] * FFFSpare::Now().Reach;
+}
+
+UMaterialInterface* AFFLand::WaterLook() const
+{
+	return FFFSpare::Now().PlainWater && Looks->PlainWater ? Looks->PlainWater : Looks->Water;
+}
+
+void AFFLand::Spare()
+{
+	for (const auto& [At, Parts] : Grown)
+	{
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : Parts)
+		{
+			if (Part.IsValid())
+			{
+				Part->DestroyComponent();
+			}
+		}
+	}
+	Grown.Reset();
+	for (const auto& [At, Tile] : Drawn)
+	{
+		if (UStaticMeshComponent* Pool = Tile.Water.Get())
+		{
+			Pool->SetMaterial(0, WaterLook());
+		}
+	}
+	// Whoever measures or films waits until it has grown again.
+	Opening = true;
+	FFReady::Wait(this, 1);
 }
 
 void AFFLand::Draw(FIntPoint At, int32 Step)
@@ -579,7 +625,7 @@ void AFFLand::Draw(FIntPoint At, int32 Step)
 		const FFTileShape::Shape Water = FFTileShape::Water(Levels.GetData(), FF_DRY + 1.f);
 		if (!Water.Triangles.empty())
 		{
-			UStaticMeshComponent* Pool = Build(Water, At, Looks->Water, TEXT("Water"));
+			UStaticMeshComponent* Pool = Build(Water, At, WaterLook(), TEXT("Water"));
 			Pool->SetCastShadow(false);
 			Tile.Water = Pool;
 		}
@@ -707,6 +753,9 @@ void AFFLand::Regrow(const FBox2D&) {}
 bool AFFLand::IsBuiltOver(const FVector&) const { return false; }
 bool AFFLand::Mine() { return false; }
 bool AFFLand::Grow(const FVector&) { return false; }
+double AFFLand::ReachOf(int32) const { return 0.0; }
+UMaterialInterface* AFFLand::WaterLook() const { return nullptr; }
+void AFFLand::Spare() {}
 TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint) { return nullptr; }
 
 #endif

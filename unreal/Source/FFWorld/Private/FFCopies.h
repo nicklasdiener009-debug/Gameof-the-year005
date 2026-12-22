@@ -1,9 +1,32 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "HAL/IConsoleManager.h"
 
 class AActor;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
+
+/// How much of the small growth is put up, and how the water is drawn. A slower computer leaves some away;
+/// make.py costs changes these while the game runs, to see what each costs.
+struct FFFSpare
+{
+	/// The share of the plants, how far they reach, and whether they may throw shadows.
+	float Plants = 1.f, Reach = 1.f;
+	bool Shadows = true;
+	/// Water that nobody looks into, but that costs hardly more than ground.
+	bool PlainWater = false;
+
+	/// By ff.Land.Plants, ff.Land.Reach, ff.Land.PlantShadows and ff.Land.PlainWater.
+	static FFFSpare Now();
+	/// Calls once after any setting changed.
+	static FConsoleVariableSinkHandle Listen(FConsoleCommandDelegate Then);
+	bool operator==(const FFFSpare& Other) const = default;
+
+	/// Whether the plant with this number stays. The same ones every time, and less leaves away only more of them.
+	bool Keeps(uint32 Number) const;
+	/// Fewer plants are a little larger, or the ground shows through.
+	double Size() const;
+};
 
 /// Many copies of one shape in one go.
 struct FFFCopies

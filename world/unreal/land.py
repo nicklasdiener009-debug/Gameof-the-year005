@@ -2,7 +2,7 @@
 
     land = Land()                        after make_files.py
     land.cover(n, e, half)               what lies on the ground around a place, every 2 m
-    land.sprouts(n, e, facing, wide)     what grows there, by the game's own rules
+    land.sprouts(n, e)                   what grows there, by the game's own rules
 
 The rules are unreal/Source/FFWorld/Public/FFCover.h and FFGrowth.h, compiled here as they are.
 """
@@ -149,8 +149,8 @@ class Land:
                 self.lib.ff_lean(ahead - here, aside - here, float(one["yaw"]), lean.ctypes.data)
                 yield (y, x, here), (float(one["yaw"]), *np.degrees(lean)), float(one["size"]), int(one["pick"]), look[:3]
 
-    def sprouts(self, n, e):
-        """Everything that grows around a place, with `at` in metres in the world, and its band."""
+    def sprouts(self, n, e, near=1.0):
+        """Everything that grows around a place, with `at` in metres in the world; `near` is ff.Land.Reach."""
         out, room = [], np.zeros(60000, SPROUT)
         for band, (side, reach) in enumerate(zip(self.square, self.reach)):
             every = int(SIDE // side)
@@ -162,5 +162,5 @@ class Land:
                     a = room[:many].copy()
                     a["at"] = a["at"] / 100 + [t.north, t.east, 0]
                     far = np.hypot(a["at"][:, 0] - n, a["at"][:, 1] - e)
-                    out.append(a[far < reach])
+                    out.append(a[far < reach * near])
         return np.concatenate(out)

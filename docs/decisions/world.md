@@ -45,6 +45,8 @@
 
 **2026-12-22, the extraction map is a second land.** The Sunken Abbey gets its own map pack from its plan, built and read by the same code as the big world, so walking, drawing and checks need nothing new. Cliffs close the valley instead of an invisible wall. The land has one height at a place, so the crypt lies as a hall beside the valley and stairs carry a body over; the raiding code has to do that, and send nobody the crypt's goods while they are above. The test holds the plan's own promises on the finished ground: 52 to 61 s from any start to the church, two ways out within 57 s, nobody stuck, nobody over the rim. How dark, wet and ruined it looks is not decided here.
 
+**2026-12-22, the land can leave things away while the game runs.** `ff.Land.Plants` (share), `ff.Land.Reach`, `ff.Land.PlantShadows` and `ff.Land.PlainWater`, together with Unreal's own settings for lighter trees, make three versions beside the full one: light, lighter and lightest, in `unreal/Data/costs.json` under the brook. `make.py costs --place=brook --compare` measures them and what trees, plants and water cost alone. In test pictures light is hard to tell from the full one, lighter shows bare earth between the tufts beyond some ten metres, and lightest coarser far trees and water without a bed. They become the game's quality steps once the Mac has said what each saves. Trees got a fifth step of 400 to 1,800 triangles from 260 m on.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
