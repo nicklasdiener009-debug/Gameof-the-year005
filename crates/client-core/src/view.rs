@@ -181,7 +181,7 @@ impl View {
         if let Some(built) = self.building.get(entity) {
             self.index.remove(&self.content, entity, &built.shape);
             self.hands.scene.remove(entity);
-            self.hands.tool.forget(entity);
+            self.hands.grip.forget(entity);
         }
         if self.building.remove(&self.content, entity).is_some() {
             self.notes.push(Note::Gone { entity });

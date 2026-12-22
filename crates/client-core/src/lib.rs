@@ -12,6 +12,7 @@
 #[doc(hidden)]
 pub mod c;
 mod catalogue;
+mod grip;
 mod hands;
 mod land;
 mod layout;
@@ -28,7 +29,7 @@ mod walker;
 
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, State as MachineState, View as MachineView};
-pub use ff_hands::{Choice, Ghost, Hit};
+pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
 pub use ff_protocol::{Delivery, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
@@ -50,7 +51,7 @@ include!(concat!(env!("OUT_DIR"), "/files.rs"));
 /// The shape of all structs of the C interface, for tests.
 #[doc(hidden)]
 pub fn layout() -> impl Iterator<Item = &'static layout::Layout> {
-    c::LAYOUT.iter().chain(near::LAYOUT).chain(land::LAYOUT).chain(catalogue::LAYOUT)
+    c::LAYOUT.iter().chain(grip::LAYOUT).chain(near::LAYOUT).chain(land::LAYOUT).chain(catalogue::LAYOUT)
 }
 
 /// The content this library was built with.
