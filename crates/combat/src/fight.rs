@@ -373,11 +373,12 @@ impl Fight {
         let Some(mut body) = landed.get(b.on).copied() else { return true };
         for then in (b.at + 1..=self.step).filter_map(old) {
             let speed = then.get(b.on).map_or((0, 0), |f| (f.vx, f.vz));
+            body.floor = then.get(b.on).map_or(body.floor, |f| f.floor);
             body.x += speed.0 / HZ;
             body.z += speed.1 / HZ;
         }
         // nobody strikes that far, and lengths beyond a few metres are too much for `closest`
-        let there = |s: &&Fighter| (s.x - body.x).abs().max((s.z - body.z).abs()) < NEAR;
+        let there = |s: &&Fighter| [s.x - body.x, s.z - body.z, s.floor - body.floor].iter().all(|d| d.abs() < NEAR);
         (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).filter(there).any(|striker| {
             let blade = striker.pose(rules);
             (0..7).any(|i| {

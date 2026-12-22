@@ -82,6 +82,10 @@ pub(crate) fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {
 fighter! {
     /// Place: at most 200 m from the middle of the fight.
     x z [-20_000_000 20_000_000],
+    /// Height of what they stand on, over the middle of the fight.
+    floor [-20_000_000 20_000_000],
+    /// How fast they fall.
+    fall [0 5_000_000],
     /// Own speed.
     vx vz [-2_000_000 2_000_000],
     /// The speed of being pushed.
@@ -223,7 +227,8 @@ impl Fighter {
         let a = &r.arms;
         let hd =
             dir(self.body + yaw * a.hand_yaw_pct / 100, pitch * a.hand_pitch_pct / 100 + a.hand_pitch_offset * 1000);
-        let hand = v(self.x, a.shoulder_height * MM + self.lift, self.z) + hd.mul(a.hand_distance * MM + self.reach, Q);
+        let hand = v(self.x, self.floor + a.shoulder_height * MM + self.lift, self.z)
+            + hd.mul(a.hand_distance * MM + self.reach, Q);
         Pose { hand, tip: hand + dir(self.body + yaw, pitch).mul(r.weapon.length * MM, Q), hand_dir: hd }
     }
     pub fn pose(&self, r: &Rules) -> Pose {
@@ -244,7 +249,7 @@ impl Fighter {
         let (s, c) = (sin(self.body), cos(self.body));
         v(
             self.x + ((left * MM * c + front * MM * s) >> 20),
-            up * MM,
+            self.floor + up * MM,
             self.z + ((-left * MM * s + front * MM * c) >> 20),
         )
     }
@@ -276,6 +281,7 @@ pub fn mix(a: &Fighter, b: &Fighter, n: i64, d: i64) -> Fighter {
     let l = |p: i64, q: i64| p + (q - p) * n / d;
     let mut f = *b;
     f.x = l(a.x, b.x);
+    f.floor = l(a.floor, b.floor);
     f.z = l(a.z, b.z);
     f.body = a.body + turn(b.body, a.body) * n / d;
     f.yaw = l(a.yaw, b.yaw);

@@ -1537,12 +1537,6 @@ fn a_doorway_leaves_room_for_some_strikes() {
 /// What is built in the world stands in the same place of the fight, with left and right turned round like the players.
 #[test]
 fn walls_of_the_world_lie_right_in_a_fight() {
-    struct Built(Vec<ff_api::Box3>);
-    impl ff_api::Solids for Built {
-        fn solids(&self, area: &ff_api::Box3, each: &mut dyn FnMut(&ff_api::Box3)) {
-            self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
-        }
-    }
     let r = Field::rules(rules());
     let field = Field { middle: Pos::new(500_000, 20_000, 70_000) };
     // a post 2 m east and 1 m north of the middle, and one far away
@@ -1694,4 +1688,130 @@ fn a_wall_is_no_way_out_of_a_strike() {
     let (miss, wall) = (play(&[]), play(&wall));
     assert!(!miss.2 && wall.2 && miss.1.is_some());
     assert_eq!((miss.0, miss.1), (wall.0, wall.1));
+}
+
+struct Built(Vec<ff_api::Box3>);
+impl ff_api::Solids for Built {
+    fn solids(&self, area: &ff_api::Box3, each: &mut dyn FnMut(&ff_api::Box3)) {
+        self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
+    }
+}
+/// Land that rises to the east, by so many mm in every metre, from the middle on.
+struct Land(i32);
+impl ff_api::Ground for Land {
+    fn height(&self, x: i32, _: i32) -> i32 {
+        x.max(0) * self.0 / 1000
+    }
+    fn inside(&self, x: i32, z: i32) -> bool {
+        x.abs() < 50_000 && z.abs() < 50_000
+    }
+}
+fn built(low: (i32, i32, i32), high: (i32, i32, i32)) -> ff_api::Box3 {
+    ff_api::Box3 { low: Pos::new(low.0, low.1, low.2), high: Pos::new(high.0, high.1, high.2) }
+}
+const EAST: u16 = 16_384;
+
+/// One fighter who walks east for so many steps; the heights of the feet in mm.
+fn walks(land: i32, solids: &[ff_api::Box3], from: Pos, steps: usize) -> (Vec<i32>, Pos) {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let mut f = Fighter::new(&r, 0);
+    assert!(field.put(&mut f, from, EAST));
+    let mut fight = Fight::default();
+    fight.join(f);
+    let solids = Built(solids.to_vec());
+    let go = Input { forward: 100, face: Field::angle(EAST) as i32, ..Input::default() };
+    let mut heights = vec![];
+    for _ in 0..steps {
+        field.step(&mut fight, &r, &Land(land), &solids, &[go]);
+        heights.push(field.stands(&fight.fighters[0]).0.y)
+    }
+    (heights, field.stands(&fight.fighters[0]).0)
+}
+
+/// Feet go up stairs and hills, not up walls and cliffs, and fall from an edge.
+#[test]
+fn feet_follow_stairs_land_and_edges() {
+    // twelve stairs of 250 mm, then an upper floor that ends after two metres
+    let mut house: Vec<_> = (0..12).map(|k| built((1000 + k * 300, 0, -1000), (6600, 250 * (k + 1), 1000))).collect();
+    let (up, end) = walks(0, &house, Pos::new(0, 0, 0), 130);
+    assert_eq!(end.y, 3000, "{end:?} {up:?}");
+    assert!(up.windows(2).all(|w| (0..=60).contains(&(w[1] - w[0]))), "{up:?}");
+    let (down, end) = walks(0, &house, Pos::new(5000, 3000, 0), 200);
+    assert_eq!(end.y, 0, "{end:?}");
+    let falling: Vec<_> = down.windows(2).map(|w| w[0] - w[1]).filter(|d| *d > 0).collect();
+    // 3 m take 0.63 s, and it gets faster
+    assert!((37..=39).contains(&falling.len()), "{falling:?}");
+    assert!(falling[..falling.len() - 1].windows(2).all(|w| w[0] <= w[1]));
+    // the same stairs from above
+    let steps: Vec<_> = (0..12).map(|k| built((-9000, 0, -1000), (1000 + k * 300, 3000 - 250 * k, 1000))).collect();
+    let (down, end) = walks(0, &steps, Pos::new(0, 3000, 0), 200);
+    assert_eq!(end.y, 0);
+    assert!(down.windows(2).all(|w| (0..=75).contains(&(w[0] - w[1]))), "{down:?}");
+    // too high for a step
+    house = vec![built((1000, 0, -1000), (3000, 600, 1000))];
+    let (_, end) = walks(0, &house, Pos::new(0, 0, 0), 100);
+    assert_eq!((end.x, end.y), (700, 0));
+    // land: a hill, and one that is too steep
+    let (_, end) = walks(500, &[], Pos::new(-500, 0, 0), 100);
+    assert!(end.x > 2000 && (end.x / 2 - end.y).abs() <= 1, "{end:?}");
+    let (_, end) = walks(1500, &[], Pos::new(-500, 0, 0), 100);
+    assert!(end.x < 100, "{end:?}");
+    // the end of the map
+    let (_, end) = walks(0, &[], Pos::new(49_500, 0, 0), 100);
+    assert!((49_900..50_000).contains(&end.x), "{end:?}");
+}
+
+/// On an upper floor a fight goes exactly as on the open ground, and nobody notices those below.
+#[test]
+fn a_fight_upstairs_is_the_same_fight() {
+    let r = Field::rules(rules());
+    let field = Field { middle: Pos::new(0, 0, 0) };
+    let floor = Built(vec![built((-40_000, 2700, -40_000), (40_000, 3000, 40_000))]);
+    for seed in 0..4 {
+        let mut fights = [Fight::default(), Fight::default(), Fight::default()];
+        for (n, fight) in fights.iter_mut().enumerate() {
+            // in the last one, four stand upstairs and four below them
+            for k in 0..if n == 2 { 8 } else { 4 } {
+                let mut f = stands(&r, k % 2, (k % 4 / 2) * 900 - 450, (k % 2) * 1400 - 700, (k % 2) * 180_000);
+                f.floor = if n == 0 || k >= 4 { 0 } else { 3000 * MM };
+                fight.join(f);
+            }
+        }
+        let mut crowd = Crowd::new(seed);
+        for step in 0..900 {
+            let input = crowd.input(&fights[0].fighters, fights[0].step);
+            let twice: Vec<_> = input.iter().chain(&input).copied().collect();
+            let below = field.step(&mut fights[0], &r, &Land(0), &Built(vec![]), &input);
+            let above = field.step(&mut fights[1], &r, &Land(0), &floor, &input);
+            assert_eq!(above.len(), below.len());
+            for (a, b) in above.iter().zip(&below) {
+                assert_eq!((a.what, a.by, a.damage, a.place.y), (b.what, b.by, b.damage, b.place.y + 3000 * MM));
+            }
+            for (a, b) in fights[1].fighters.iter().zip(&fights[0].fighters) {
+                assert_eq!(Fighter { floor: 0, ..*a }, *b, "{seed} {step}");
+            }
+            field.step(&mut fights[2], &r, &Land(0), &floor, &twice);
+            assert!(fights[2].fighters[..4].iter().all(|f| f.floor == 3000 * MM));
+            for e in &fights[2].fighters[4..] {
+                assert_eq!(e.floor, 0);
+            }
+        }
+    }
+}
+
+/// From a step of the stairs one still reaches the other; from another floor nobody does.
+#[test]
+fn height_changes_who_can_be_reached() {
+    let r = rules();
+    let still = Input { yaw: 10_000, pitch: 55_000, face: 180_000, ..Input::default() };
+    for (up, least) in [(0, 12), (250, 12), (500, 10), (3500, 0)] {
+        for [a, b] in [[0, up], [up, 0]] {
+            let mut two = [stands(&r, 0, 0, -450, 0), stands(&r, 1, 0, 450, 180_000)];
+            (two[0].floor, two[1].floor) = (a * MM, b * MM);
+            let sides = (-165_000..=180_000).step_by(30_000);
+            let hits = sides.filter(|side| strike_past(&r, two, *side, still, &[]) == Some(Kind::Hit)).count();
+            assert!(if least == 0 { hits == 0 } else { hits >= least }, "{a} {b}: {hits}");
+        }
+    }
 }

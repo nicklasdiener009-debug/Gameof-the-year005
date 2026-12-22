@@ -11,7 +11,7 @@ pub struct Wall {
 }
 
 /// Feet step over what is lower, as in walking, and a head passes under what begins higher.
-const STEP: i64 = 500 * MM;
+pub(crate) const STEP: i64 = 500 * MM;
 const HEAD: i64 = 1800 * MM;
 /// No blade reaches higher.
 const TOP: i64 = 3200 * MM;
@@ -59,8 +59,8 @@ impl Wall {
     fn push(&self, r: &Rules, f: &mut Fighter) {
         let half = r.wall.body * MM;
         let inside = |p: i64, low: i64, high: i64| p > low - half && p < high + half;
-        if self.high.y <= STEP
-            || self.low.y >= HEAD
+        if self.high.y <= f.floor + STEP
+            || self.low.y >= f.floor + HEAD
             || self.low.x > self.high.x
             || self.low.z > self.high.z
             || !inside(f.x, self.low.x, self.high.x)
@@ -99,7 +99,12 @@ pub(crate) fn around(walls: &[Wall], f: &Fighter, room: i64) -> Vec<Wall> {
     let near = |p: i64, low: i64, high: i64| p > low - room && p < high + room;
     walls
         .iter()
-        .filter(|w| w.low.y < TOP && near(f.x, w.low.x, w.high.x) && near(f.z, w.low.z, w.high.z))
+        .filter(|w| {
+            w.low.y < f.floor + TOP
+                && w.high.y > f.floor
+                && near(f.x, w.low.x, w.high.x)
+                && near(f.z, w.low.z, w.high.z)
+        })
         .copied()
         .collect()
 }
@@ -110,7 +115,7 @@ pub(crate) fn keep_out(r: &Rules, walls: &[Wall], f: &mut Fighter) {
     }
 }
 pub(crate) fn chest(r: &Rules, f: &Fighter) -> V3 {
-    v(f.x, r.arms.shoulder_height * MM, f.z)
+    v(f.x, f.floor + r.arms.shoulder_height * MM, f.z)
 }
 /// Where the arms or the blade of a fighter meet a wall. The last `end` mm of the blade don't count.
 pub(crate) fn caught(r: &Rules, walls: &[Wall], f: &Fighter, end: i64) -> Option<V3> {
