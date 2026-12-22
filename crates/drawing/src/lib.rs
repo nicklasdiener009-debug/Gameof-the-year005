@@ -7,6 +7,7 @@
 mod belt;
 mod clock;
 mod inside;
+mod lift;
 mod marks;
 mod moving;
 mod scene;

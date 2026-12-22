@@ -10,7 +10,8 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearStore, Note, Offer, Shape, Sight, State,
+    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Shape,
+    Sight, State,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -309,6 +310,8 @@ c_structs! {
         pub goods: *const NearGood,
         pub good_count: usize,
         pub speeds: *const u32,
+        pub pipes: *const NearPipe,
+        pub pipe_count: usize,
     }
 
     pub struct FfSettings {
@@ -794,6 +797,8 @@ fn near_face(near: &Near) -> FfNear {
         goods: near.goods.as_ptr(),
         good_count: near.goods.len(),
         speeds: near.speeds.as_ptr(),
+        pipes: near.pipes.as_ptr(),
+        pipe_count: near.pipes.len(),
     }
 }
 
@@ -1139,7 +1144,10 @@ pub unsafe extern "C" fn ff_can(
             let Some(command) = command(&c.client, wish) else { return code(&Refusal::Invalid {}) };
             let (answer, parts) = match &command {
                 PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => c.client.view.ask(&command),
-                _ => (c.client.can(&command).map(|_| ()), None),
+                _ => match c.client.can(&command) {
+                    Ok(cost) => (Ok(()), Some(cost)),
+                    Err(why) => (Err(why), None),
+                },
             };
             let (answer, parts) = (answer.map_or_else(|why| code(&why), |()| 0), parts.unwrap_or_default());
             let n = write_list(parts.iter().map(amount), cost, room);

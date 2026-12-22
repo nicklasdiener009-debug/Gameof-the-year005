@@ -334,7 +334,8 @@ fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, 
 
 /// A splitter has its entrance south (port 0) and exits west, north, east (1 to 3).
 /// A merger is the same the other way round: exit north (0), entrances west, south,
-/// east (1 to 3). A gearbox joins shafts on all four sides.
+/// east (1 to 3). A gearbox joins shafts on all four sides, and a
+/// pipe cross pipes.
 fn junction_ports(kind: TransportKind) -> Vec<Port> {
     let side = |x: i32, z: i32, kind, flow| Port {
         kind,
@@ -356,6 +357,9 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
+        TransportKind::PipeCross => {
+            [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
+        }
         _ => vec![],
     }
 }
@@ -466,7 +470,7 @@ impl Content {
 
         let mut items = Vec::new();
         for (id, mut e) in each("items") {
-            let item = Item {
+            let mut item = Item {
                 id,
                 name: e.need("name")?,
                 form: match e.need::<String>("form")?.as_str() {
@@ -476,12 +480,25 @@ impl Content {
                     f => return e.wrong(&format!("form {f}")),
                 },
                 stack: e.or("stack")?,
+                color: 0,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
                 value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {
                 return e.wrong("solid items need a stack, others have none");
+            }
+            if e.fields.contains_key("color") != (item.form == Form::Liquid) {
+                return e.wrong("liquids need a color, others have none");
+            }
+            if item.form == Form::Liquid {
+                let text: String = e.need("color")?;
+                let hex =
+                    text.strip_prefix('#').filter(|h| h.len() == 6 && !h.contains(|c| !"0123456789abcdef".contains(c)));
+                match hex.and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(color) => item.color = color,
+                    None => return e.wrong("color must be like #1e90ff"),
+                }
             }
             e.skip(&["category", "description", "tags", "rarity", "disposable"]);
             e.done()?;
@@ -659,6 +676,7 @@ impl Content {
                 "boat" => TransportKind::Boat,
                 "mount" => TransportKind::Mount,
                 "hand_cart" => TransportKind::HandCart,
+                "pipe_cross" => TransportKind::PipeCross,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;

@@ -1,8 +1,8 @@
 //! Pipes: what hangs together is a main, and once a second each main shares out one liquid.
 //!
 //! A pipe itself holds nothing. Liquid is in the machines, which have room for at least two
-//! runs and two seconds of work, and in tanks. The two openings of a tank belong to one main,
-//! those of a machine don't. So everything about a main follows from the pipes and from what
+//! runs and two seconds of work, and in tanks. All openings of a tank belong to one main,
+//! those of a machine don't. A cross is a tank without room. So everything about a main follows from the pipes and from what
 //! is inside machines and tanks, and nothing of it is saved.
 //!
 //! - A main carries what is in its tanks. If they are empty, it carries what the first machine
@@ -16,11 +16,12 @@
 
 use crate::node::{Part, What};
 use crate::site::{ports_of, Built, Site};
+use crate::PipeView;
 use ff_api::{EntityId, PortRef};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{Content, Flow, ItemId, PortKind};
 
-/// Both openings of a tank.
+/// All openings of a tank or a cross.
 const WHOLE: u8 = u8::MAX;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub struct Main {
     pipes: Vec<EntityId>,
     /// Openings of machines, and whole tanks. In rising order unless `stale`.
     spots: Vec<PortRef>,
+    /// The lowest of them, also while `stale`.
+    first: Option<PortRef>,
     /// Node and what it does here, in the order of `spots`.
     members: Vec<(u32, Role)>,
     stale: bool,
@@ -95,6 +98,16 @@ impl Site {
         }
     }
 
+    pub(crate) fn pipe_view(&self, end: PortRef) -> PipeView {
+        let main = self.main_of(end);
+        let moved = main.and_then(|m| m.moved).filter(|m| m.1 > 0);
+        PipeView {
+            network: main.and_then(|m| m.first).map_or(end.entity, |s| s.entity),
+            liquid: moved.map(|m| m.0).or(main.and_then(|m| m.stored)),
+            litres: moved.map_or(0, |m| m.1),
+        }
+    }
+
     pub(crate) fn link_pipe(&mut self, pipe: EntityId, a: PortRef, b: PortRef) {
         let ends = [self.spot(a), self.spot(b)];
         let stored = self.stored(a).or(self.stored(b));
@@ -110,12 +123,14 @@ impl Site {
                 gone.spots.iter().for_each(|s| _ = self.mains_at.insert(*s, large));
                 self.mains[large].spots.extend(gone.spots);
                 self.mains[large].pipes.extend(gone.pipes);
+                self.mains[large].first = self.mains[large].first.into_iter().chain(gone.first).min();
                 large
             }
         };
         for spot in ends {
             if self.mains_at.insert(spot, k).is_none() {
                 self.mains[k].spots.push(spot);
+                self.mains[k].first = Some(self.mains[k].first.map_or(spot, |f| f.min(spot)));
             }
         }
         self.mains[k].pipes.push(pipe);
@@ -168,7 +183,7 @@ impl Site {
                 self.mains[k].members = self.members(content, &spots);
                 (self.mains[k].spots, self.mains[k].stale) = (spots, false);
             }
-            if let Some(first) = self.mains[k].spots.first() {
+            if let Some(first) = &self.mains[k].first {
                 if u64::from(first.entity.0) % TICKS_PER_SECOND == phase {
                     due.push((*first, k));
                 }
@@ -205,15 +220,19 @@ impl Site {
         if let Some(stored) = members.iter().find_map(|m| self.in_tank(m.0)) {
             return Some(stored);
         }
-        let any_tank = members.iter().any(|m| m.1 == Role::Tank);
+        let any_tank = members.iter().any(|m| matches!(&self.nodes[m.0].what, What::Tank(t) if t.litres > 0));
+        // Asked once for each liquid: thousands may make what nobody needs.
+        let mut useless: Vec<ItemId> = vec![];
         for (n, role) in members {
             let Role::Out { slot, of } = role else { continue };
-            let ready: Vec<ItemId> = self.made(*n, *slot, *of).filter(|p| p.have > 0).map(|p| p.item).collect();
+            let ready = self.made(*n, *slot, *of).filter(|p| p.have > 0 && !useless.contains(&p.item));
+            let ready: Vec<ItemId> = ready.map(|p| p.item).collect();
             for item in ready {
                 let mut takers = members.iter().filter(|m| m.1 == Role::In);
                 if any_tank || takers.any(|m| self.used(m.0, item).is_some_and(|p| lacks(p) > 0)) {
                     return Some(item);
                 }
+                useless.push(item);
             }
         }
         None

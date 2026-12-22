@@ -35,7 +35,7 @@ struct Field
 		}
 		Table = {Heights.data(), Ground.data(), Levels.data(), -99999.f, Trees.data(), Trees.size(), Row * double(TileSide), Column * double(TileSide), Where};
 		// One ore place beside the edge of the first two tiles, one in a corner.
-		for (const auto& [North, East] : {std::pair{40.f, 125.f}, std::pair{130.f, 60.f}}) Lodes.push_back({North - Row * TileSide, East - Column * TileSide, {.2f, .05f, .02f}, 1});
+		for (const auto& [North, East] : {std::pair{40.f, 125.f}, std::pair{130.f, 60.f}}) Lodes.push_back({North - Row * TileSide, East - Column * TileSide, {{.2f, .05f, .02f}, 1}});
 		Table.Lodes = Lodes.data();
 		Table.LodeCount = Lodes.size();
 	}
@@ -174,6 +174,49 @@ int main()
 			CHECK(!All.empty() && (Plants[K].Region[G] > 0) == (Many > 0));
 			Seen[K] += int(Many);
 		}
+	}
+	// Rocks as high as a man, which stop nobody, stand only on cliffs that nobody can walk up.
+	for (const float Rise : {.9f, 1.3f})
+	{
+		Field Slope(0, 0, Where);
+		for (size_t I = 0; I < Slope.Heights.size(); ++I) Slope.Heights[I] = 60 + float(I % Wide) * Cell * Rise;
+		std::fill(Slope.Levels.begin(), Slope.Levels.end(), -100000.f);
+		const std::vector<Point> There = Of(Slope.Table);
+		std::vector<Sprout> All;
+		for (int Q = 0; Q < 4; ++Q) Grow(Slope.Table, There.data(), 2, Q / 2, Q % 2, All);
+		int Crags = 0;
+		for (const Sprout& S : All)
+		{
+			const bool bCrag = !std::strcmp(Plants[S.Plant].Name, "crag");
+			Crags += bCrag, Seen[S.Plant] += bCrag;
+		}
+		CHECK((Crags > 0) == (Rise > 1.025f));
+	}
+	// What belongs to a field, a pasture or a spring grows there, and nowhere else.
+	for (const FFOre::Look& Look : FFOre::Looks)
+	{
+		if (Look.Ground.Of == FFOre::Nothing) continue;
+		Field Level(0, 0, Where);
+		std::fill(Level.Heights.begin(), Level.Heights.end(), 70.f);
+		std::fill(Level.Ground.begin(), Level.Ground.end(), uint8_t(Grass));
+		std::fill(Level.Levels.begin(), Level.Levels.end(), -100000.f);
+		const FFOre::Lode Place{60, 64, Look.Ground};
+		Level.Table.Lodes = &Place, Level.Table.LodeCount = 1;
+		const std::vector<Point> There = Of(Level.Table);
+		std::vector<Sprout> All;
+		for (int Band = 0; Band < Bands; ++Band)
+		{
+			const int Side = int(TileSide / Square[Band]);
+			for (int Q = 0; Q < Side * Side; ++Q) Grow(Level.Table, There.data(), Band, Q / Side, Q % Side, All);
+		}
+		int Own = 0;
+		for (const Sprout& S : All)
+		{
+			const int Of_ = Plants[S.Plant].Of;
+			CHECK(Of_ == FFOre::Nothing || (Of_ == Look.Ground.Of && std::hypot(S.X / 100 - Place.North, S.Y / 100 - Place.East) < FFOre::Reach));
+			if (Of_ != FFOre::Nothing) ++Own, ++Seen[S.Plant];
+		}
+		if (Own < 6) return std::printf("only %d grow at %s\n", Own, Look.Name), 1;
 	}
 	for (int K = 0; K < PlantCount; ++K)
 	{

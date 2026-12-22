@@ -555,7 +555,7 @@ impl View {
         Ok(Some(Deposit { item, purity_pct: ore.purity_pct }))
     }
 
-    fn hold(&self, item: ItemId, amount: u32) -> Result<(), Refusal> {
+    pub(crate) fn hold(&self, item: ItemId, amount: u32) -> Result<(), Refusal> {
         (self.count(item) >= amount).then_some(()).ok_or(Refusal::NotEnoughItems {})
     }
 

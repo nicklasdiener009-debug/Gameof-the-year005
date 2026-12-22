@@ -13,6 +13,7 @@ const OURS: &[&str] = &[
     include_str!("../text/kit.json"),
     include_str!("../text/link.json"),
     include_str!("../text/machine.json"),
+    include_str!("../text/map.json"),
     include_str!("../text/planner.json"),
     include_str!("../text/raid.json"),
     include_str!("../text/settings.json"),
@@ -58,7 +59,7 @@ impl Words {
         self.ours.contains_key(key)
     }
 
-    /// The name of a "item", "machine", "recipe", "transport", "structure", "resource",
+    /// The name of a "item", "machine", "recipe", "transport", "structure", "resource", "region",
     /// "stage" or "unlock".
     pub fn name(&self, kind: &str, id: &str) -> String {
         match self.text(kind, id, "name") {

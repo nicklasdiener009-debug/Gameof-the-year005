@@ -368,6 +368,15 @@ typedef struct FfNearGood {
     float along, along_next;
 } FfNearGood;
 
+/* A pipe with what runs through its network: all pipes and tanks that hang together. It is
+ * counted once a second. Right after loading or building nothing is known for a second. */
+typedef struct FfNearPipe {
+    uint32_t entity;
+    uint32_t network; /* the same for all pipes that hang together; changes with building */
+    int32_t liquid;   /* -1 when nothing ran through or waits in a tank */
+    uint32_t litres;  /* in the last second, through the whole network */
+} FfNearPipe;
+
 /* The factories around a place, all at the same tick. The tables change only with `tick`
  * and when a player does something, so it is enough to hand them on once a tick, and to
  * move the goods in between by FfFrame.tick_part. */
@@ -386,6 +395,8 @@ typedef struct FfNear {
     const FfNearGood *goods;
     size_t good_count;
     const uint32_t *speeds; /* one for each of `machines`: the speed that is set, in percent */
+    const FfNearPipe *pipes;
+    size_t pipe_count;
 } FfNear;
 
 typedef struct FfMachine {
@@ -500,7 +511,7 @@ enum { FF_FOR_BELT = 1, FF_FOR_PIPE = 2, FF_FOR_SHAFT = 3 };
 /* An opening, before the thing is turned. Its place in the list is FfPort.port. */
 typedef struct FfOpening {
     uint32_t carries; /* FF_FOR_BELT and so on */
-    uint32_t out;     /* 1: goods come out here */
+    uint32_t out;     /* 1: goods come out here, 2: both ways, on a pipe cross */
     FfPos pos;        /* from the middle of the floor */
     FfPos way;        /* a step of length 1 out of the thing */
 } FfOpening;
@@ -513,6 +524,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
+    FF_PIPE_CROSS = 25,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -550,7 +562,7 @@ typedef struct FfItem {
     int32_t stage;
     uint32_t raw;
     uint32_t value; /* coins that the market pays; 0: it doesn't take this */
-    uint32_t reserved;
+    uint32_t color; /* of a liquid, 0xRRGGBB; 0 for the others */
 } FfItem;
 
 typedef struct FfRecipe {

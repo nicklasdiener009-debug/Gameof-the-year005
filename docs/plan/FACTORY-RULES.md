@@ -120,7 +120,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Height, flow limits, pumps, branches and machines with a second supply are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Height, flow limits, pumps and machines with a second supply are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
