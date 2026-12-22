@@ -161,6 +161,19 @@ impl TeamProgress {
         self.may.structures.contains(&structure)
     }
 
+    /// The big delivery of this stage: product, pieces in all, pieces still missing.
+    pub fn delivery(&self, content: &Content) -> Vec<(ItemId, u32, u32)> {
+        let Some(stage) = content.stage(self.stage).filter(|_| !self.finished) else { return vec![] };
+        let brought = |item| self.delivered.get(&item).copied().unwrap_or(0);
+        self.share(stage).map(|(item, all)| (item, all, all.saturating_sub(brought(item)))).collect()
+    }
+    /// Unlocks for which a part has been brought, with what is still missing.
+    pub fn begun(&self, content: &Content) -> Vec<(UnlockId, Amounts)> {
+        let left =
+            |(u, have): (&UnlockId, &Counts)| Some((*u, missing(content.unlock(*u)?.cost.iter().copied(), Some(have))));
+        self.paid.iter().filter_map(left).collect()
+    }
+
     /// How far the content's stage is behind or ahead: true when the team has reached it.
     fn reached(&self, content: &Content, stage: StageId) -> bool {
         let order = |s| content.stage(s).map(|s| s.order);

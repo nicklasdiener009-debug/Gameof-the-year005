@@ -34,12 +34,14 @@ impl Pos {
     }
 
     /// Turned by quarter turns around the y axis: one turn sends north to east.
+    /// The smallest number has no opposite and becomes the largest.
     pub fn quarter_turns(self, turns: u8) -> Self {
+        let (west, south) = (self.x.saturating_neg(), self.z.saturating_neg());
         match turns % 4 {
             0 => self,
-            1 => Self::new(self.z, self.y, -self.x),
-            2 => Self::new(-self.x, self.y, -self.z),
-            _ => Self::new(-self.z, self.y, self.x),
+            1 => Self::new(self.z, self.y, west),
+            2 => Self::new(west, self.y, south),
+            _ => Self::new(south, self.y, self.x),
         }
     }
 }
@@ -101,6 +103,13 @@ mod tests {
         assert_eq!(sin(5461), 8192); // 30 degrees
     }
 
+    /// Every step of every player depends on these numbers.
+    #[test]
+    fn every_sine_stays_the_same() {
+        let all: Vec<u8> = (0..=u16::MAX).flat_map(|a| sin(a).to_le_bytes()).collect();
+        assert_eq!(crate::StateHash::of(&all).to_string(), "134ea26019d46d069171e25047186fcc");
+    }
+
     #[test]
     fn circle_stays_a_circle() {
         for a in 0..=u16::MAX {
@@ -114,6 +123,14 @@ mod tests {
         let (a, b) = (Pos::new(i32::MIN, i32::MIN, i32::MIN), Pos::new(i32::MAX, i32::MAX, i32::MAX));
         assert_eq!(a.distance(b), 7_439_101_571);
         assert!(!a.within(b, 7_439_101_571) && a.within(b, 7_439_101_572));
+        assert!(a.within(b, u64::MAX));
+        assert_eq!((a.plus(a), b.plus(b)), (a, b));
+        for turns in 1..4 {
+            let turned = a.quarter_turns(turns);
+            assert_eq!(turned.y, i32::MIN);
+            assert!([turned.x, turned.z].iter().all(|n| [i32::MIN, i32::MAX].contains(n)), "{turned:?}");
+        }
+        assert_eq!(a.quarter_turns(2), Pos::new(i32::MAX, i32::MIN, i32::MAX));
     }
 
     #[test]

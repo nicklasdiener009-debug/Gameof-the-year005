@@ -98,6 +98,8 @@ pub struct Machine {
     pub generates_w: u32,
     pub source: Option<Source>,
     pub fuels: Vec<Fuel>,
+    /// A second supply such as water: item and amount per minute.
+    pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
     pub slots: u16,
@@ -134,6 +136,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Prefers one of its sides.
+    pub priority: bool,
     /// Junctions without ports in the data get the usual ones: see `load.rs`.
     pub ports: Vec<Port>,
     /// Millimetres; only junctions have a body of their own.
@@ -145,6 +149,9 @@ pub struct Structure {
     pub id: String,
     pub stage: StageId,
     pub size: Pos,
+    /// Lowest and highest corner of each solid part, from the middle of the floor and
+    /// before turning. Empty: the whole size is one solid box.
+    pub boxes: Vec<(Pos, Pos)>,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
@@ -266,6 +273,8 @@ pub struct Content {
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
+    /// The names for people of each list, by the name of its folder. See `title`.
+    pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
     /// Over all files. Server and client must agree on it.
     pub hash: [u8; 32],
@@ -295,6 +304,11 @@ lookup! {
 }
 
 impl Content {
+    /// The name for people of an entry, for example of `machines`. Empty when unknown.
+    pub fn title(&self, list: &str, number: u16) -> &str {
+        self.titles.get(list).and_then(|l| l.get(usize::from(number))).map_or("", |t| t)
+    }
+
     /// The text ids behind the numbers, for the `names` section of a save.
     pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
         macro_rules! ids {

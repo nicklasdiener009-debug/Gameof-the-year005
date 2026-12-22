@@ -1,5 +1,5 @@
 use crate::{DepositId, EntityId, PlayerId, PortRef, TeamId};
-use ff_base::{wire_enum, Pos};
+use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 
 wire_enum! {
@@ -13,10 +13,10 @@ wire_enum! {
 wire_enum! {
     /// What a player wants. Never what happens.
     pub enum PlayerCommand {
-        /// Direction relative to the view, each -127 to 127. Holds until the next one.
-        1 Move { right: i8, forward: i8, turn: u16, jump: bool, sprint: bool },
-        /// `pos` is the middle of the floor, `turn` counts quarter turns.
-        2 Place { kind: BuildKind, pos: Pos, turn: u8 },
+        /// Direction relative to the view. Holds until the next one.
+        1 Move { right: Axis, forward: Axis, turn: u16, jump: bool, sprint: bool },
+        /// `pos` is the middle of the floor.
+        2 Place { kind: BuildKind, pos: Pos, turn: QuarterTurn },
         /// A belt, lift or shaft between two ports, through the points in `via`.
         3 PlaceLine { kind: TransportId, from: PortRef, to: PortRef, via: Vec<Pos> },
         4 Remove { entity: EntityId },
@@ -26,7 +26,17 @@ wire_enum! {
         8 Put { entity: EntityId, item: ItemId, amount: u32 },
         9 Mine { deposit: DepositId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
-        11 BuyUnlock { unlock: UnlockId },
+        /// Brings a part of what an unlock costs. It is reached with the last missing piece,
+        /// and more than is missing is refused. `amount` 0 only when nothing is missing any
+        /// more, which can be so after the content has changed.
+        11 GiveForUnlock { unlock: UnlockId, item: ItemId, amount: u32 },
+        /// The same for the big delivery that ends the team's stage.
+        12 GiveForStage { item: ItemId, amount: u32 },
+        /// At a Market Hall of the team, within reach. The team gets the coins.
+        13 Sell { market: EntityId, item: ItemId, amount: u32 },
+        14 Buy { market: EntityId, item: ItemId, amount: u32 },
+        /// Empties the queue of `CraftByHand`. What has been begun is still finished.
+        15 StopCrafting {},
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },
@@ -61,7 +71,8 @@ wire_enum! {
     pub enum ServerCommand {
         /// First command after every start. `epoch` rises with each start.
         1 Started { epoch: u32 },
-        /// A new player, or one who comes back. `name` tells them apart.
+        /// A new player, or one who comes back. `name` tells them apart. The world refuses
+        /// one that is empty, longer than `LONGEST_NAME` or holds control characters.
         2 Join { name: String, team: TeamId },
         /// The connection is gone. The body stays where it is.
         3 Leave { player: PlayerId },
@@ -105,5 +116,55 @@ wire_enum! {
         14 Busy {},
         15 NotInGame {},
         16 Invalid {},
+    }
+}
+
+/// How far one way of movement is pressed: -127 to 127, so that both ways are equally fast.
+/// Other bytes are refused.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Axis(i8);
+
+impl Axis {
+    /// -128 counts as -127.
+    pub fn new(part: i8) -> Self {
+        Self(part.max(-i8::MAX))
+    }
+
+    pub fn get(self) -> i8 {
+        self.0
+    }
+}
+
+impl Wire for Axis {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        Some(i8::get(r)?).filter(|n| *n != i8::MIN).map(Self).ok_or(Bad::Value)
+    }
+}
+
+/// How something stands: 0 to 3 quarter turns, see `Pos::quarter_turns`. Other bytes are
+/// refused.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct QuarterTurn(u8);
+
+impl QuarterTurn {
+    /// Four are a whole turn and count as none.
+    pub fn new(turns: u8) -> Self {
+        Self(turns % 4)
+    }
+
+    pub fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl Wire for QuarterTurn {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        Some(u8::get(r)?).filter(|n| *n < 4).map(Self).ok_or(Bad::Value)
     }
 }

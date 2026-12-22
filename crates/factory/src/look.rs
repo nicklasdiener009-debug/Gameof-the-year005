@@ -1,0 +1,194 @@
+//! What there is to see of a site: what each machine does, and the goods on the belts.
+
+use crate::belt::Belt;
+use crate::node::{Job, Kind, Node, Part, What, Works, NONE};
+use crate::site::{held, ports_of, to_stacks, Built, Site};
+use crate::View;
+use ff_api::EntityId;
+use ff_content::{Content, Flow, ItemId, PortKind, RecipeId};
+
+/// The port of a store that no belt can reach.
+pub const NO_PORT: u8 = u8::MAX;
+
+/// What a machine is doing, or the first thing that keeps it from working.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    /// Nothing to do by itself: chests, splitters, gearboxes, and an engine whose power
+    /// nobody needs.
+    Rests,
+    Runs,
+    WaitsForInput,
+    OutputFull,
+    NoPower,
+    SwitchedOff,
+    NoRecipe,
+}
+
+#[derive(Clone, Copy)]
+pub struct MachineLook<'a> {
+    pub recipe: Option<RecipeId>,
+    pub state: State,
+    /// 0 to 1000; `None` when it isn't working.
+    pub progress: Option<u16>,
+    /// 0 to 100; 100 for things that need no power.
+    pub power_pct: u8,
+    node: &'a Node,
+    content: &'a Content,
+}
+
+/// Goods of one kind behind an opening for belts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Store {
+    /// Place in the content's list of ports. Product k leaves through exit k modulo the
+    /// number of exits; ingredients are shared out over the entrances the same way, though
+    /// they may come in anywhere.
+    pub port: u8,
+    pub item: ItemId,
+    pub amount: u32,
+    /// Most that can lie there; 0 when it depends on what else is inside.
+    pub most: u32,
+}
+
+/// The goods on a belt.
+#[derive(Clone, Copy)]
+pub struct Goods<'a> {
+    /// Ticks from one end to the other.
+    pub travel: u32,
+    belt: &'a Belt,
+    now: u64,
+}
+
+pub enum Seen<'a> {
+    Machine(MachineLook<'a>),
+    Belt(Goods<'a>),
+}
+
+impl Goods<'_> {
+    /// From the end to the start: item, ticks travelled so far, and ticks travelled one tick
+    /// later. An item starts at 0 and is gone in the tick in which it gets to `travel`,
+    /// unless there is no room for it behind the end.
+    pub fn each(&self) -> impl Iterator<Item = (ItemId, u32, u32)> + '_ {
+        let next = self.belt.items(self.now + 1);
+        self.belt.items(self.now).zip(next).map(|((item, a), (_, b))| (item, a, b))
+    }
+}
+
+fn share(left: u64, all: u64) -> Option<u16> {
+    Some((all.saturating_sub(left) * 1000 / all.max(1)) as u16)
+}
+
+fn state_of(w: &Works, node: &Node, power_pct: u8) -> State {
+    match w.job {
+        _ if !node.on => State::SwitchedOff,
+        _ if w.work == 0 => State::NoRecipe,
+        Job::Blocked if !w.has_room() => State::OutputFull,
+        _ if power_pct == 0 => State::NoPower,
+        // Also what starts with the next tick, or nothing would ever run without a pause.
+        _ if w.job != Job::Idle || w.supplied() => State::Runs,
+        _ => State::WaitsForInput,
+    }
+}
+
+impl MachineLook<'_> {
+    /// Ingredients, fuels and products, and of a chest what leaves next at each exit.
+    pub fn stores(&self, mut each: impl FnMut(Store)) {
+        let Node { kind, what, .. } = self.node;
+        let mut find = |flow: Flow, parts: &mut dyn Iterator<Item = &Part>| {
+            let ports = || (0u8..).zip(ports_of(self.content, *kind));
+            let mut open = ports().filter(|(_, p)| p.kind == PortKind::Belt && p.flow == flow).map(|p| p.0).cycle();
+            for p in parts {
+                let port = open.next().unwrap_or(NO_PORT);
+                each(Store { port, item: p.item, amount: p.have, most: p.limit });
+            }
+        };
+        match what {
+            What::Works(w) => {
+                find(Flow::In, &mut w.inputs.iter());
+                find(Flow::Out, &mut w.outputs.iter());
+            }
+            What::Engine(e) => find(Flow::In, &mut e.fuels.iter().map(|(p, _)| p)),
+            What::Store(s) => {
+                let Some(&(item, amount)) = s.items.first() else { return };
+                for (port, p) in (0..).zip(ports_of(self.content, *kind)) {
+                    if p.kind == PortKind::Belt && p.flow == Flow::Out {
+                        each(Store { port, item, amount, most: 0 });
+                    }
+                }
+            }
+            What::Nothing | What::Junction(_) => {}
+        }
+    }
+}
+
+impl Site {
+    fn look_at<'a>(&'a self, content: &'a Content, node: &'a Node) -> MachineLook<'a> {
+        let now = self.floor.clock.now;
+        let power = |watts: u32| match node.net {
+            _ if watts == 0 => 100,
+            NONE => 0,
+            k => self.nets[k].pct,
+        };
+        let watts = match node.kind {
+            Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
+            Kind::Junction(_) => 0,
+        };
+        let power_pct = power(watts);
+        let look = MachineLook { recipe: None, state: State::Rests, progress: None, power_pct, node, content };
+        match &node.what {
+            What::Works(w) => {
+                let power_pct = power(w.watts);
+                let progress = match w.job {
+                    Job::Idle => None,
+                    Job::Working => share(w.run.left(now), w.work),
+                    Job::Blocked => Some(1000),
+                };
+                MachineLook { recipe: w.recipe, state: state_of(w, node, power_pct), progress, power_pct, ..look }
+            }
+            What::Engine(e) => {
+                let state = match (node.on, e.fuelled()) {
+                    (false, _) => State::SwitchedOff,
+                    (_, false) => State::WaitsForInput,
+                    _ if e.free || e.run.pace > 0 => State::Runs,
+                    _ => State::Rests,
+                };
+                let all = e.burning.and_then(|i| e.fuels.get(usize::from(i))).map(|f| u64::from(f.1));
+                MachineLook { state, progress: all.and_then(|all| share(e.run.left(now), all)), ..look }
+            }
+            What::Store(_) | What::Junction(_) | What::Nothing => look,
+        }
+    }
+
+    /// Walks once along both lists: with thousands of things that is much faster than to
+    /// look each of them up.
+    pub(crate) fn look<'a>(
+        &'a self,
+        content: &'a Content,
+        wanted: impl Iterator<Item = EntityId>,
+        mut each: impl FnMut(usize, Seen<'a>),
+    ) {
+        let mut wanted = wanted.enumerate().peekable();
+        let Some((_, first)) = wanted.peek().copied() else { return };
+        for (entity, built) in self.built.range(first..) {
+            while wanted.next_if(|(_, w)| w < entity).is_some() {}
+            let Some((_, next)) = wanted.peek() else { return };
+            if next > entity {
+                continue;
+            }
+            let Some((i, _)) = wanted.next() else { return };
+            match built {
+                Built::Node(n) => each(i, Seen::Machine(self.look_at(content, &self.nodes[*n]))),
+                Built::Belt { at, .. } => {
+                    let belt = &self.floor.belts[*at];
+                    each(i, Seen::Belt(Goods { travel: belt.travel, belt, now: self.floor.clock.now }));
+                }
+                Built::Shaft { .. } => {}
+            }
+        }
+    }
+
+    pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
+        let node = &self.nodes[self.node(entity).ok()?];
+        let MachineLook { recipe, state, progress, power_pct, .. } = self.look_at(content, node);
+        Some(View { recipe, on: node.on, state, inside: to_stacks(held(node, false)), progress, power_pct })
+    }
+}

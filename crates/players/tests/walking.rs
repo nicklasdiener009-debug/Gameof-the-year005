@@ -1,0 +1,234 @@
+mod common;
+
+use common::*;
+use ff_api::{Ground, PlayerId, Solids, TeamId};
+use ff_base::{Pos, Reader, Rng};
+use ff_players::{body, Input, Players};
+
+const NORTH: Input = Input { right: 0, forward: 127, turn: 0, jump: false, sprint: false };
+const EAST: Input = Input { turn: 16384, ..NORTH };
+const JUMP: Input = Input { right: 0, forward: 0, turn: 0, jump: true, sprint: false };
+
+struct One {
+    p: Players,
+    id: PlayerId,
+    c: ff_content::Content,
+}
+impl One {
+    fn at(x: i32, y: i32, z: i32) -> Self {
+        let mut p = Players::new();
+        let id = p.join("Al", TeamId(0), Pos::new(x, y, z)).unwrap();
+        Self { p, id, c: content() }
+    }
+    fn go(&mut self, input: Input, steps: u32, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
+        self.p.set_input(self.id, input).unwrap();
+        for _ in 0..steps {
+            self.p.step(&self.c, ground, solids);
+        }
+        self.p.get(self.id).unwrap().pos
+    }
+}
+
+#[test]
+fn all_directions_are_equally_fast() {
+    let mut one = One::at(0, 0, 0);
+    let start = one.p.clone();
+    let mut walked = |input: Input| {
+        one.p = start.clone();
+        one.go(input, 300, &Slope(0), &()).distance(Pos::default()) as i64
+    };
+    let near = |mm: i64, want: i64| (mm - want).abs() * 100 <= want;
+    for i in 0..64u16 {
+        let turn = i * 1000 + 17;
+        for (right, forward) in [(0, 127), (127, 127), (-128, -128), (127, 0), (-128, 3), (90, -90)] {
+            let input = Input { right, forward, turn, jump: false, sprint: false };
+            let mm = walked(input);
+            assert!(near(mm, 20_000), "{input:?}: {mm}");
+            let mm = walked(Input { sprint: true, ..input });
+            assert!(near(mm, 35_000), "{input:?}: {mm}");
+        }
+        assert!(near(walked(Input { right: 0, forward: 64, turn, ..NORTH }), 20_000 * 64 / 127));
+        assert_eq!(walked(Input { turn, ..Input::default() }), 0);
+    }
+    // North is +z, east is +x, right of north is east.
+    let mut one = One::at(0, 0, 0);
+    let p = one.go(NORTH, 60, &Slope(0), &());
+    assert!(p.x == 0 && p.z >= 3999 && p.z <= 4000, "{p:?}");
+    let p = one.go(Input { right: 127, forward: 0, ..NORTH }, 60, &Slope(0), &());
+    assert!(p.x >= 3999 && p.z <= 4000, "{p:?}");
+}
+
+#[test]
+fn jumps_are_1200_mm_high_and_end_below_a_ceiling() {
+    let mut one = One::at(0, 0, 0);
+    let high = |one: &mut One, solids: &dyn Solids| {
+        let mut highest = one.go(JUMP, 1, &Slope(0), solids).y;
+        for _ in 0..70 {
+            highest = highest.max(one.go(Input::default(), 1, &Slope(0), solids).y);
+        }
+        assert_eq!(one.p.get(one.id).unwrap().pos.y, 0);
+        highest
+    };
+    let free = high(&mut one, &());
+    assert!((1190..=1210).contains(&free), "{free}");
+    assert_eq!(high(&mut one, &boxes(&[solid(-2000, 2300, -2000, 4000, 100, 4000)])), 500);
+    // Nobody jumps in the air.
+    let mut top = 0;
+    for _ in 0..200 {
+        top = top.max(one.go(JUMP, 1, &Slope(0), &()).y);
+    }
+    assert_eq!(top, free);
+}
+
+#[test]
+fn slopes_up_to_45_degrees() {
+    let up = |pct: i32, input: Input| {
+        let mut one = One::at(0, 0, 0);
+        one.go(input, 600, &Slope(pct), &())
+    };
+    let (gentle, limit) = (up(30, EAST), up(100, EAST));
+    assert!(gentle.x > 39_900 && limit.x > 39_900, "{gentle:?} {limit:?}");
+    assert_eq!(limit.y, limit.x);
+    assert!(up(110, EAST).x < 200);
+    // Not slanted, not by jumping either, but along the slope and down it is fine.
+    assert!(up(150, Input { turn: 8192, ..NORTH }).x < 200);
+    assert!(up(200, Input { jump: true, sprint: true, ..EAST }).x < 6000);
+    assert!(up(150, NORTH).z > 39_900);
+    let down = up(150, Input { turn: 49152, ..NORTH });
+    assert!(down.x < -39_900 && down.y == Slope(150).height(down.x, 0), "{down:?}");
+}
+
+#[test]
+fn stairs_walls_and_edges() {
+    // Three stairs of 500 mm, up and down again.
+    let stairs: Vec<_> = [500, 1000, 1500, 1000, 500]
+        .iter()
+        .enumerate()
+        .map(|(i, h)| solid(2000 + i as i32 * 1000, 0, -1000, 1000, *h, 2000))
+        .collect();
+    let stairs = boxes(&stairs);
+    let mut one = One::at(0, 0, 0);
+    let mut highest = 0;
+    for _ in 0..200 {
+        highest = highest.max(one.go(EAST, 1, &Slope(0), &stairs).y);
+    }
+    let end = one.p.get(one.id).unwrap().pos;
+    assert!(highest == 1500 && end.y == 0 && end.x > 13_000, "{highest} {end:?}");
+
+    // One millimetre more is a wall. Bodies stop exactly at it and slide along.
+    let wall = boxes(&[solid(2000, 0, -50_000, 100, 501, 100_000)]);
+    let mut one = One::at(0, 0, 0);
+    assert_eq!(one.go(EAST, 100, &Slope(0), &wall), Pos::new(1700, 0, 0));
+    let slid = one.go(Input { turn: 8192, ..NORTH }, 300, &Slope(0), &wall);
+    assert!(slid.x == 1700 && (14_000..14_200).contains(&slid.z), "{slid:?}");
+    // But one can jump over it.
+    let over = one.go(Input { jump: true, ..EAST }, 60, &Slope(0), &wall);
+    assert!(over.x > 3000, "{over:?}");
+
+    // A stair under a low ceiling.
+    let low = boxes(&[solid(2000, 0, -1000, 3000, 400, 2000), solid(2000, 2100, -1000, 3000, 100, 2000)]);
+    assert_eq!(One::at(0, 0, 0).go(EAST, 100, &Slope(0), &low).x, 1700);
+    // The edge of the map.
+    let edge = One::at(499_000, 0, 0).go(Input { sprint: true, ..EAST }, 100, &Slope(0), &());
+    assert!(edge.x > 499_880 && edge.x <= 500_000, "{edge:?}");
+}
+
+#[test]
+fn falling_ends_on_the_thinnest_floor() {
+    let plate = boxes(&[solid(-1000, 5000, -1000, 2000, 1, 2000)]);
+    let p = One::at(0, 200_000, 0).go(Input::default(), 600, &Slope(0), &plate);
+    assert_eq!(p, Pos::new(0, 5001, 0));
+    let p = One::at(5000, 200_000, 0).go(Input::default(), 600, &Slope(0), &plate);
+    assert_eq!(p, Pos::new(5000, 0, 0));
+}
+
+#[test]
+fn what_appears_around_a_body_pushes_it_up() {
+    let mut one = One::at(0, 0, 0);
+    let tower = boxes(&[solid(-500, 0, -500, 1000, 900, 1000), solid(-500, 900, -500, 1000, 4000, 1000)]);
+    assert_eq!(one.go(Input::default(), 1, &Slope(0), &tower).y, 4900);
+    // Below the land as well, also for those who left.
+    let mut one = One::at(1000, -300, 0);
+    one.p.set_input(one.id, EAST).unwrap();
+    one.p.leave(one.id).unwrap();
+    one.p.step(&one.c, &Slope(10), &());
+    assert_eq!(one.p.get(one.id).unwrap().pos, Pos::new(1000, 100, 0));
+}
+
+fn random_input(rng: &mut Rng) -> Input {
+    let axis = |rng: &mut Rng| [0, 127, -128, 90, -40][rng.below(5) as usize];
+    Input {
+        right: axis(rng),
+        forward: axis(rng),
+        turn: rng.next_u64() as u16,
+        jump: rng.below(4) == 0,
+        sprint: rng.below(2) == 0,
+    }
+}
+
+/// 36 players wander through a town on hills. `check` sees them after every step.
+fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hills, &Boxes)) -> Vec<u8> {
+    let c = content();
+    let mut rng = Rng::new(4, "wander");
+    let hills = Hills::new(41, 2600, 4);
+    let mut town = town(&hills, 700, &mut rng);
+    let mut p = Players::new();
+    for i in 0..36 {
+        let mut any = || rng.below(80_000) as i32;
+        p.join(&format!("P{i}"), TeamId(i / 4), Pos::new(any(), 0, any())).unwrap();
+    }
+    for step in 0..steps {
+        for i in 0..36 {
+            if rng.below(40) == 0 {
+                p.set_input(PlayerId(1 + i), random_input(&mut rng)).unwrap();
+            }
+        }
+        if step % 100 == 0 {
+            // Something is built right around somebody.
+            let at = p.get(PlayerId(1 + step / 100 % 36)).unwrap().pos;
+            town.add(solid(at.x - 100, at.y + 200, at.z - 100, 900, 700, 900));
+        }
+        p.step(&c, &hills, &town);
+        check(&p, &hills, &town);
+        if save_at == Some(step) {
+            let mut bytes = vec![];
+            p.write(&mut bytes);
+            p = Players::read(&c, &mut Reader::new(&bytes)).unwrap();
+        }
+    }
+    let mut out = vec![];
+    p.write(&mut out);
+    out
+}
+
+#[test]
+fn random_walks_stay_in_the_map_and_out_of_everything() {
+    let mut last: Vec<Pos> = vec![];
+    let (mut moved, mut highest) = (0u64, 0);
+    wander(8000, None, |p, hills, town| {
+        let now: Vec<Pos> = p.all().map(|(_, x)| x.pos).collect();
+        for (i, pos) in now.iter().enumerate() {
+            assert!(hills.inside(pos.x, pos.z), "{pos:?}");
+            assert!(pos.y >= hills.height(pos.x, pos.z), "sunk: {pos:?}");
+            town.solids(&body(*pos), &mut |b| panic!("{pos:?} is inside {b:?}"));
+            if let Some(old) = last.get(i) {
+                let far = pos.distance(Pos { y: pos.y, ..*old });
+                assert!(far <= 118, "too fast: {far}");
+                moved += far;
+            }
+            highest = highest.max(pos.y);
+        }
+        last = now;
+    });
+    // They really walked, and climbed what stands there.
+    assert!(moved > 36 * 100_000 && highest > 4000, "{moved} {highest}");
+}
+
+#[test]
+fn the_same_inputs_give_the_same_bytes() {
+    let once = wander(1500, None, |_, _, _| ());
+    assert_eq!(once, wander(1500, None, |_, _, _| ()));
+    for at in [0, 700, 1311] {
+        assert_eq!(once, wander(1500, Some(at), |_, _, _| ()));
+    }
+}
