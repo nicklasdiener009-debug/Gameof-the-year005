@@ -108,13 +108,26 @@ FfmMenus *ffm_open(uint32_t version, const FfmDoor *door);
 FfmMenus *ffm_open_sample(uint32_t version, const char *root);
 void ffm_close(FfmMenus *menus);
 
-/* "build_menu", or "machine" about an entity. Gives 0 when there is no such screen. */
+/* "build_menu", "bag", "stage", "health", "notebook", "planner", "settings", or about an entity
+ * "machine" or "chest" (tanks too). Gives 0 when there is no such screen. */
 uint32_t ffm_show(FfmMenus *menus, const char *screen, uint64_t about);
 /* Back to the display during play. */
 void ffm_hide(FfmMenus *menus);
 /* Shows for a moment why something was refused, by its word in crates/api such as "no_room". */
 void ffm_refuse(FfmMenus *menus, const char *why);
 void ffm_play(FfmMenus *menus, const FfmPlay *play);
+/* What the player can set and which key does what, as JSON. Gives 0 when it isn't of this form:
+ *   {"values": {"view": 94, "mouse": 100, "camera": 100, "upside_down": false},
+ *    "keys": {"move_forward": "W", "bag": "I", ...}}
+ * view: degrees from left to right, 70 to 120. mouse: percent, 20 to 400. camera: percent of the
+ * movement while walking. The actions are the settings.key.* of text/settings.json. Leave out what
+ * doesn't work yet: the page shows only what is given. */
+uint32_t ffm_settings(FfmMenus *menus, const char *settings);
+/* What else happened in the last frames, oldest first and each once, as JSON; NULL when that was all:
+ *   {"set": "view", "to": 100}   the player changed a setting; carry it out and keep it
+ *   {"leave": true}              the player leaves the game
+ * Valid until the next call of ffm_news. */
+const char *ffm_news(FfmMenus *menus);
 
 void ffm_mouse(FfmMenus *menus, float x, float y);
 void ffm_mouse_gone(FfmMenus *menus);

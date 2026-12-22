@@ -1,0 +1,219 @@
+//! Turns the bare place of the feet into the way a head moves: over steps and slopes in one
+//! flowing line, down a little when landing, with a small sway of walking.
+//!
+//! Knows nothing of keys or rules. The same at any number of frames a second. Metres, seconds
+//! and radians; only for the eyes of this player, never for the simulation.
+
+use std::f64::consts::TAU;
+
+/// How tightly the head follows the feet, per second. Higher is stiffer.
+const FOLLOW: f64 = 12.0;
+/// The head never hangs further behind than this.
+const SLACK: f64 = 0.8;
+/// Metres walked in one full sway, left foot and right foot.
+const STRIDE: f64 = 3.1;
+
+/// The body in this frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Step {
+    pub feet: f64,
+    /// Speed east, up and north.
+    pub speed: [f64; 3],
+    pub on_ground: bool,
+    /// The speed to the right, as seen by the player.
+    pub aside: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Eyes {
+    /// 0 leaves only what is needed against jolts: no sway, no tilt, no dip, no wider view.
+    pub motion: f64,
+    /// Where the feet seem to be; the eyes are the height of the body above this.
+    pub height: f64,
+    /// To the right and up, on top of `height`.
+    pub sway: [f64; 2],
+    /// The head leans to the left by this.
+    pub tilt: f64,
+    /// 0 when walking or slower, 1 in a full run. For the width of the view.
+    pub haste: f64,
+    /// A heavy thing landed close by: the view dips by this, for a tenth of a second.
+    pub jolt: f64,
+    started: bool,
+    feet: f64,
+    speed: f64,
+    /// How fast the ground under the feet goes up, evened out over the steps of stairs.
+    climb: f64,
+    was_on_ground: bool,
+    fall: f64,
+    stride: f64,
+    pace: f64,
+    push: f64,
+}
+
+impl Default for Eyes {
+    fn default() -> Self {
+        Eyes {
+            motion: 1.0,
+            height: 0.0,
+            sway: [0.0; 2],
+            tilt: 0.0,
+            haste: 0.0,
+            jolt: 0.0,
+            started: false,
+            feet: 0.0,
+            speed: 0.0,
+            climb: 0.0,
+            was_on_ground: true,
+            fall: 0.0,
+            stride: 0.0,
+            pace: 0.0,
+            push: 0.0,
+        }
+    }
+}
+
+/// How much of the way is left out after `delta` seconds when `rate` is gained per second.
+fn soft(rate: f64, delta: f64) -> f64 {
+    1.0 - (-rate * delta).exp()
+}
+
+fn toward(from: f64, to: f64, part: f64) -> f64 {
+    from + (to - from) * part
+}
+
+impl Eyes {
+    /// `strength` from 0 to 1.
+    pub fn knock(&mut self, strength: f64) {
+        self.push = self.push.max(strength * self.motion);
+    }
+
+    pub fn follow(&mut self, step: Step, delta: f64) {
+        if !self.started {
+            self.started = true;
+            self.height = step.feet;
+            self.feet = step.feet;
+        }
+        if delta <= 0.0 {
+            return;
+        }
+        let [east, up, north] = step.speed;
+        let rise = (step.feet - self.feet) / delta;
+        self.feet = step.feet;
+        let soon = soft(9.0, delta);
+        if !step.on_ground {
+            if !self.was_on_ground {
+                // Falling faster and faster is no jolt: the head falls along.
+                self.climb += up - self.fall;
+            } else if up > 3.0 {
+                // The legs push off: the head goes along at once, not a moment later.
+                self.climb = up;
+                self.speed = toward(self.speed, up, 0.6);
+            }
+            self.climb = toward(self.climb, up, soon);
+        } else if !self.was_on_ground {
+            // The fall ends here for the feet; the head still has its speed and dips.
+            self.climb = 0.0;
+            self.speed *= 0.45 * self.motion;
+        } else {
+            self.climb = toward(self.climb, rise, soon);
+        }
+        self.was_on_ground = step.on_ground;
+        self.fall = up;
+
+        // A spring without bounce, solved exactly, so that it does not depend on the frames.
+        let off = self.height + self.climb * delta - step.feet;
+        let apart = self.speed - self.climb;
+        let fade = (-FOLLOW * delta).exp();
+        let pull = apart + FOLLOW * off;
+        self.height = step.feet + ((off + pull * delta) * fade).clamp(-SLACK, SLACK);
+        self.speed = self.climb + (apart - FOLLOW * pull * delta) * fade;
+
+        let pace = east.hypot(north);
+        let eased = soft(8.0, delta);
+        self.pace = toward(self.pace, if step.on_ground { pace } else { 0.0 }, eased);
+        self.stride = (self.stride + pace * delta / STRIDE * TAU) % TAU;
+        let size = (self.pace / 5.0).min(1.35) * self.motion;
+        self.sway = [self.stride.sin() * 0.014 * size, (self.stride * 2.0).sin() * 0.02 * size];
+        self.tilt = toward(self.tilt, -step.aside / 5.0 * 0.7_f64.to_radians() * self.motion, eased);
+        self.haste = toward(self.haste, ((pace - 5.5) / 2.5).clamp(0.0, 1.0) * self.motion, soft(6.0, delta));
+
+        // Down at once and back without swinging over.
+        self.jolt = toward(self.jolt, self.push * 0.55_f64.to_radians(), soft(60.0, delta));
+        self.push *= (-28.0 * delta).exp();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAME: f64 = 1.0 / 60.0;
+
+    fn walk(feet: f64) -> Step {
+        Step { feet, speed: [5.0, 0.0, 0.0], on_ground: true, aside: 0.0 }
+    }
+
+    #[test]
+    fn stairs_become_one_line() {
+        let mut eyes = Eyes::default();
+        eyes.follow(walk(0.0), FRAME);
+        let (mut before, mut most) = (eyes.height, 0.0_f64);
+        // Steps of 20 cm, one every 4 frames.
+        for frame in 1..240 {
+            eyes.follow(walk(f64::from(frame / 4) * 0.2), FRAME);
+            most = most.max(eyes.height - before);
+            assert!(eyes.height > before - 1e-9, "the head goes back down on the way up");
+            before = eyes.height;
+        }
+        assert!(most < 0.08, "a jolt of {most} m in one frame");
+        assert!((eyes.height - 59.0 * 0.2).abs() < 0.25);
+    }
+
+    #[test]
+    fn landing_dips_and_comes_back_without_swinging_over() {
+        let mut eyes = Eyes::default();
+        eyes.follow(walk(1.0), FRAME);
+        let (mut feet, mut up) = (1.0, 0.0);
+        while feet > 0.0 {
+            up -= 20.0 * FRAME;
+            feet = f64::max(feet + up * FRAME, 0.0);
+            eyes.follow(Step { feet, speed: [0.0, up, 0.0], on_ground: false, aside: 0.0 }, FRAME);
+        }
+        let still = Step { on_ground: true, ..Step::default() };
+        let heights: Vec<f64> = (0..90)
+            .map(|_| {
+                eyes.follow(still, FRAME);
+                eyes.height
+            })
+            .collect();
+        let deepest = heights.iter().cloned().fold(0.0, f64::min);
+        assert!((-0.3..-0.03).contains(&deepest), "dips {deepest} m");
+        assert!(heights.iter().skip_while(|h| **h > deepest).all(|h| *h < 0.01), "swings over");
+        assert!(heights[89].abs() < 0.005);
+    }
+
+    #[test]
+    fn the_same_at_any_number_of_frames() {
+        let after = |rate: u32| {
+            let mut eyes = Eyes::default();
+            for frame in 0..=rate {
+                eyes.follow(Step { aside: 5.0, ..walk(f64::from(frame) / f64::from(rate)) }, 1.0 / f64::from(rate));
+            }
+            (eyes.height, eyes.tilt)
+        };
+        let (slow, fast) = (after(30), after(240));
+        assert!((slow.0 - fast.0).abs() < 0.03, "{slow:?} {fast:?}");
+        assert!((slow.1 - fast.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn without_motion_the_head_keeps_still_when_walking() {
+        let mut eyes = Eyes { motion: 0.0, ..Eyes::default() };
+        eyes.knock(1.0);
+        for _ in 0..60 {
+            eyes.follow(Step { speed: [8.0, 0.0, 0.0], aside: 8.0, ..walk(0.0) }, FRAME);
+        }
+        assert_eq!((eyes.sway, eyes.haste, eyes.jolt), ([0.0; 2], 0.0, 0.0));
+        assert!(eyes.tilt.abs() < 1e-12);
+    }
+}

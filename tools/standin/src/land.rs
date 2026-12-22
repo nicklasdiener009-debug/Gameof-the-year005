@@ -9,7 +9,7 @@ pub struct Land {
     pub solids: Vec<Box3>,
 }
 
-/// Low and high corner of every building in the yard. Written by client/yard/make/yard.py.
+/// Low and high corner of every building in the yard. Written by assets/yard/yard.py.
 const YARD: &str = include_str!("../yard/solids.txt");
 /// Heights around the middle of the yard on a net of 2 m, row by row from the north-west.
 /// Made by the world area, for the same land as it draws.

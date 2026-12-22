@@ -1,0 +1,142 @@
+#include "FFMenus.h"
+
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "FFMenusLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "SFFMenus.h"
+
+IMPLEMENT_MODULE(FDefaultModuleImpl, FFMenus)
+
+AFFMenus::AFFMenus()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+AFFMenus* AFFMenus::Of(const UWorld* World)
+{
+	const TActorIterator<AFFMenus> Found(World);
+	return Found ? *Found : nullptr;
+}
+
+void AFFMenus::BeginPlay()
+{
+	Super::BeginPlay();
+	UGameViewportClient* Window = GetWorld()->GetGameViewport();
+	const TCHAR* Options = FCommandLine::Get();
+	FString Root;
+	if (!FParse::Value(Options, TEXT("FFMenusSample="), Root) && FParse::Param(Options, TEXT("FFMenusSample")))
+	{
+		Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
+	}
+	if (!Window || Root.IsEmpty())
+	{
+		return;
+	}
+
+	const TSharedRef<FFFMenusLibrary> Loaded = MakeShared<FFFMenusLibrary>();
+	const FString Wrong = Loaded->Load();
+	if (!Wrong.IsEmpty())
+	{
+		UE_LOG(LogFFMenus, Error, TEXT("%s"), *Wrong);
+		return;
+	}
+	FfmMenus* Menus = Loaded->open_sample(FFM_VERSION, TCHAR_TO_UTF8(*Root));
+	if (!Menus)
+	{
+		UE_LOG(LogFFMenus, Error, TEXT("The menus don't start with the sample game in %s"), *Root);
+		return;
+	}
+	Library = Loaded;
+	Widget = SNew(SFFMenus, Loaded, Menus);
+	Widget->OnOpen = [this](bool bOpen) { OnOpen.Broadcast(bOpen); };
+	Widget->OnHold = [this](const FString& Kind, const FString& Id) { OnHold.Broadcast(Kind, Id); };
+	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
+
+	FString Screen;
+	if (FParse::Value(Options, TEXT("FFMenusShow="), Screen))
+	{
+		FString Name = Screen, About;
+		Screen.Split(TEXT(":"), &Name, &About);
+		if (!Show(Name, FCString::Strtoui64(*About, nullptr, 10)))
+		{
+			UE_LOG(LogFFMenus, Error, TEXT("There is no screen %s"), *Screen);
+		}
+	}
+}
+
+void AFFMenus::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (Widget)
+	{
+		Widget->OnOpen = nullptr;
+		Widget->OnHold = nullptr;
+		if (UGameViewportClient* Window = GetWorld()->GetGameViewport())
+		{
+			Window->RemoveViewportWidgetContent(Widget.ToSharedRef());
+		}
+		Widget.Reset();
+		Library.Reset();
+	}
+	Super::EndPlay(Why);
+}
+
+bool AFFMenus::Show(const FString& Screen, uint64 About)
+{
+	return Widget && Library->show(Widget->Menus(), TCHAR_TO_UTF8(*Screen), About) != 0;
+}
+
+void AFFMenus::Hide()
+{
+	if (Widget)
+	{
+		Library->hide(Widget->Menus());
+	}
+}
+
+bool AFFMenus::IsOpen() const
+{
+	return Widget && Widget->IsOpen();
+}
+
+void AFFMenus::Refuse(const FString& Why)
+{
+	if (Widget)
+	{
+		Library->refuse(Widget->Menus(), TCHAR_TO_UTF8(*Why));
+	}
+}
+
+void AFFMenus::SetPlay(const FFFMenusPlay& Play)
+{
+	if (!Widget)
+	{
+		return;
+	}
+	// The bytes of a text stay where they are when the list around them grows.
+	TArray<TArray<ANSICHAR>> Texts;
+	const auto Text = [&Texts](const FString& From)
+	{
+		const FTCHARToUTF8 Made(*From);
+		return reinterpret_cast<const char*>(Texts.Emplace_GetRef(reinterpret_cast<const ANSICHAR*>(Made.Get()), Made.Length() + 1).GetData());
+	};
+	TArray<FfmHold> Slots;
+	for (const TPair<FString, FString>& Slot : Play.Slots)
+	{
+		const char* Kind = Text(Slot.Key);
+		Slots.Add({Kind, Text(Slot.Value)});
+	}
+	FfmPlay To = {};
+	To.slots = Slots.GetData();
+	To.slot_count = size_t(Slots.Num());
+	To.held.kind = Text(Play.Held.Key);
+	To.held.id = Text(Play.Held.Value);
+	To.hint = Text(Play.Hint);
+	To.hint_is_bad = Play.bHintIsBad;
+	To.taking = Play.TakingAway;
+	Library->play(Widget->Menus(), &To);
+}

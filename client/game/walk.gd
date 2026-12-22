@@ -7,18 +7,20 @@ extends Node
 ##
 ## With `--pictures` it only draws and saves a few fixed moments.
 
-const SECONDS := 12.0
-const PICTURES: Array[float] = [0.0, 2.2, 4.6, 6.4, 8.2, 10.0, 11.9]
-## Seconds, where the feet are, and what the eyes look at.
+const SECONDS := 30.0
+const PICTURES: Array[float] = [0.0, 4.0, 8.0, 13.5, 17.5, 22.0, 26.0, 30.0]
+## Seconds, where the feet are, and what the eyes look at. Along the first line: ore out of
+## the mine, into the hearth, bars to the shaping bench, and back over the whole yard.
 const WAY: Array[Array] = [
 	[0.0, Vector3(-1.6, 0, 13.6), Vector3(-1.0, 2.6, -3.0)],
-	[2.0, Vector3(2.4, 0, 10.0), Vector3(2.0, 2.6, -4.0)],
-	[4.2, Vector3(9.0, 0, 7.9), Vector3(8.5, 2.6, -4.0)],
-	[5.6, Vector3(12.9, 0, 5.6), Vector3(9.4, 2.6, -4.4)],
-	[6.8, Vector3(12.6, 0, 3.4), Vector3(6.5, 2.2, -2.0)],
-	[8.6, Vector3(7.6, 0, 3.2), Vector3(3.0, 1.4, 0.7)],
-	[10.4, Vector3(2.8, 0, 3.4), Vector3(-1.0, 2.0, -1.5)],
-	[12.0, Vector3(-0.6, 0, 2.7), Vector3(-8.2, 1.5, -3.2)],
+	[3.5, Vector3(1.5, 0, 19.5), Vector3(8.0, 2.6, 26.0)],
+	[7.0, Vector3(4.6, 0, 23.2), Vector3(8.6, 1.4, 27.6)],
+	[10.5, Vector3(1.6, 0, 30.5), Vector3(5.0, 2.4, 35.5)],
+	[13.5, Vector3(6.0, 0, 39.6), Vector3(12.8, 1.0, 36.0)],
+	[17.5, Vector3(14.8, 0, 40.6), Vector3(16.9, 1.2, 34.0)],
+	[21.5, Vector3(20.2, 0, 40.8), Vector3(22.4, 1.1, 36.0)],
+	[25.5, Vector3(25.0, 0, 41.2), Vector3(25.4, 1.3, 34.0)],
+	[30.0, Vector3(27.2, 0, 43.0), Vector3(14.0, 3.6, 26.0)],
 ]
 
 var _time := 0.0

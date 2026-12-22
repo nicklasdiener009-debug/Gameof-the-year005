@@ -77,7 +77,7 @@ impl Body {
         }
         self.wish = if input.jump { EARLY } else { self.wish.saturating_sub(1) };
         self.edge = if self.on_ground { LATE } else { self.edge.saturating_sub(1) };
-        if self.wish > 0 && self.edge > 0 {
+        if self.wish > 0 && self.edge > 0 && !self.on_a_cliff(ground) {
             (self.speed.y, self.rest.y) = (JUMP, 0);
             self.on_ground = false;
             (self.wish, self.edge) = (0, 0);
@@ -127,6 +127,15 @@ impl Body {
                 }
             }
         }
+    }
+
+    /// Stands on land that is too steep to walk up. From there nobody jumps any higher.
+    fn on_a_cliff(&self, ground: &dyn Ground) -> bool {
+        const FAR: i32 = 300;
+        let Pos { x, y, z } = self.pos;
+        let across = (ground.height(x + FAR, z) - ground.height(x - FAR, z)).abs();
+        let along = (ground.height(x, z + FAR) - ground.height(x, z - FAR)).abs();
+        ground.height(x, z) >= y && across.max(along) > 2 * FAR * STEEP / 1000
     }
 
     /// Goes as far as there is room. False when something stopped it.

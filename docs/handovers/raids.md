@@ -15,4 +15,8 @@
 - Goods in a sack go into the raided team's parcel when the raider is sent home (`SentHome`: died, gone too long, or the raid is over). Only `leave` takes them out.
 - `disconnected` of the old connection comes before `connected` of the new one.
 
-**Open:** alarms and the other defence tools (only their limit per site is here); the fight curve in the raid model is still a placeholder.
+**Open**
+- Alarms and the other defence tools: only their limit per site is here.
+- The raid model counts on open mines holding little (about a minute of goods for each raider). Measure that in real factories. A smaller sack for stores without a wall is no cure, because it would reward building no wall.
+- Fights: faked steady delay pays (60%), feints don't, and always striking from one side isn't punished.
+- Fights of several people and carried-over wounds are guesses in the raid model.

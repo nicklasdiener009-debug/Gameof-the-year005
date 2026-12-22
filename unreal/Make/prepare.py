@@ -1,0 +1,72 @@
+"""What can be made without Unreal: models and pictures into Content/Made/Source.
+
+Runs with an ordinary Python that has numpy, scipy and Pillow.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import turn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "factory_parts"))
+import bake  # noqa: E402
+
+UNREAL = Path(__file__).resolve().parents[1]
+MADE = UNREAL / "Data/Made"
+MODELS = MADE / "models"
+YARD = UNREAL.parent / "assets/yard"
+
+
+def yard():
+    """The forge yard, from the scripts in assets/yard."""
+    made, pictures = MADE / "yard", MODELS / "yard"
+    subprocess.run([sys.executable, str(YARD / "yard.py"), str(made)], check=True)
+    shutil.rmtree(pictures, ignore_errors=True)
+    subprocess.run([sys.executable, str(YARD / "banners.py"), str(pictures)], check=True)
+    places = turn.turn(made / "yard.glb", MODELS / "yard.glb")
+    plan = json.loads((made / "yard.json").read_text("utf-8"))
+    shutil.rmtree(made)
+    (MADE / "yard.json").write_text(json.dumps(yard_plan(places, plan)), "utf-8")
+
+
+def yard_plan(places, plan):
+    parts = []
+    for name, place in places.items():
+        part = {"name": name, "place": place, **plan["moves"].get(name, {})}
+        if name.startswith("goods_"):
+            part["goods"] = name.split("_")[1]
+        parts.append(part)
+    return {"parts": parts, **{key: plan[key] for key in ("belts", "lights", "fx")}}
+
+
+def factory():
+    """Machines, belts and goods. The finished models are too large for the repository: they are in
+    the pack `models`, or in the folder that FF_MODELS names."""
+    source = Path(os.environ.get("FF_MODELS") or UNREAL.parent / "assets/packs/models")
+    target = MODELS / "factory"
+    shutil.rmtree(target, ignore_errors=True)
+    if not list(source.glob("*.glb")):
+        print(f"no machines, belts and goods: no models in {source}")
+        return
+    bake.make(source, target)
+    for picture in source.glob("kit_*.png"):
+        shutil.copyfile(picture, target / picture.name)
+
+
+def world():
+    """The land: heights, pictures, trees and water, from the map."""
+    script = UNREAL.parent / "world/unreal/make_files.py"
+    if shutil.which("cargo") and (UNREAL.parent / "client/world/maps/world.ffmap").exists():
+        subprocess.run([sys.executable, str(script)], check=True)
+    else:
+        ready = (MADE / "world/land.json").exists()
+        print("no Rust or no map here: " + ("the ready land is used" if ready else "no land is made"))
+
+
+if __name__ == "__main__":
+    yard()
+    factory()
+    world()
