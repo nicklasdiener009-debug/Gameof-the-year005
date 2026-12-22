@@ -175,6 +175,16 @@ class Baked(unittest.TestCase):
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
 
+    def test_every_liquid_has_its_own_colour(self):
+        items = Path(__file__).parents[2] / "content/data/items"
+        known = [one["id"] for file in sorted(items.glob("*.json"))
+                 for one in json.loads(file.read_text("utf-8")) if one["form"] == "liquid"]
+        lines = [line.split() for line in bake.liquids()]
+        self.assertEqual(sorted(known), sorted(line[1] for line in lines))
+        # 0 is an empty pipe, and no two look the same.
+        colours = {int(line[2], 16) for line in lines}
+        self.assertTrue(len(colours) == len(lines) and 0 not in colours and max(colours) < 1 << 24)
+
     def test_eight_far_pieces_are_one(self):
         rust = (Path(__file__).parents[2] / "crates/drawing/src/scene.rs").read_text("utf-8")
         self.assertIn(f"pub const LONG: u32 = {bake.LONG};", rust)

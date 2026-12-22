@@ -10,6 +10,8 @@
 //! fire_1 0 1.12 -0.95
 //! gauge_1 2 0.5 -2.9 high 3
 //! ```
+//!
+//! Before the models stand the colours of the liquids: `liquid coal_tar 17120f`.
 
 use crate::inside::{Stop, Way, Ways};
 use crate::vec3::Vec3;
@@ -67,6 +69,20 @@ impl Marks {
     }
 }
 
+/// Reads the colours of the liquids, 0xrrggbb, by their text ids.
+pub fn liquids(text: &str) -> Result<BTreeMap<String, u32>, String> {
+    let mut out = BTreeMap::new();
+    for (i, line) in text.lines().enumerate().filter(|(_, l)| l.starts_with("liquid ")) {
+        let mut words = line.split_whitespace().skip(1);
+        let colour = |w: &str| u32::from_str_radix(w, 16).ok().filter(|c| (1..1 << 24).contains(c));
+        match (words.next(), words.next().and_then(colour), words.next()) {
+            (Some(name), Some(colour), None) => out.insert(name.into(), colour),
+            _ => return Err(format!("line {}: {line}", i + 1)),
+        };
+    }
+    Ok(out)
+}
+
 /// Reads all models. The number of a model is its place in the list.
 pub fn read(text: &str) -> Result<Vec<Model>, String> {
     let mut models: Vec<Model> = vec![];
@@ -79,7 +95,7 @@ pub fn read(text: &str) -> Result<Vec<Model>, String> {
     for (i, line) in text.lines().enumerate() {
         let wrong = || format!("line {}: {line}", i + 1);
         let mut words = line.split_whitespace();
-        let Some(name) = words.next() else { continue };
+        let Some(name) = words.next().filter(|&n| n != "liquid") else { continue };
         if name == "model" {
             finish(&mut models, &mut marks);
             models.push(Model { name: words.next().ok_or_else(wrong)?.into(), ..Default::default() });
@@ -136,6 +152,16 @@ mod tests {
         assert_eq!(m[0].ways.into[0].end_share(), 0.3);
         assert_eq!(m[0].effects, [(EffectKind::Fire, Vec3::new(0.0, 1.0, 0.0))]);
         assert!(m[1].ways.into.is_empty());
+    }
+
+    #[test]
+    fn liquids_have_colours() {
+        let text = "liquid water 3f6f8f\nliquid ink 0e1016\nmodel a\n";
+        assert_eq!(liquids(text).expect("readable").get("ink"), Some(&0x0e_1016));
+        assert_eq!(read(text).expect("readable").len(), 1);
+        for bad in ["liquid water", "liquid water 0", "liquid water 1000000", "liquid water 3f6f8f x"] {
+            assert!(liquids(bad).expect_err(bad).starts_with("line 1"));
+        }
     }
 
     #[test]

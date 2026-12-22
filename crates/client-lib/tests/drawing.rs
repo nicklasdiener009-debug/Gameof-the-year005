@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const FRAME: u64 = 16_667;
-const MARKS: &str = "model belt_1
+const MARKS: &str = "liquid coal_tar 17120f
+model belt_1
 model chest
 model belt_leg
 model hearth
@@ -26,6 +27,11 @@ model shaft_leg
 model riding_horse
 model cargo_rope
 model timber_door
+model pipe_1
+model kiln
+model cistern
+gauge_1 3 1 0 high 4
+model gauge
 ";
 
 struct Game {
@@ -376,4 +382,40 @@ fn a_hearth_is_heard_while_it_works() {
     let works: f32 = listen(hearth(40), 20)[10..].iter().sum();
     println!("nothing {quiet}, waits {waits}, works {works}");
     assert!(works > waits * 1.5 && waits > quiet * 2.0, "nothing {quiet}, waits {waits}, works {works}");
+}
+
+/// A kiln burns coke, and its tar runs through a pipe into a cistern.
+#[test]
+fn tar_runs_through_a_pipe() {
+    const TAR: f32 = 0x17_120f as f32;
+    let mut g = Game::new();
+    let (kiln, cistern) = (g.machine("kiln", 6000), g.machine("cistern", 14_000));
+    let port = |g: &Game, entity, name, flow| {
+        let c = g.client.content();
+        let ports = &c.machine(c.find_machine(name).unwrap()).unwrap().ports;
+        let port = ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
+        PortRef { entity, port: port as u8 }
+    };
+    let (from, to) = (port(&g, kiln, "kiln", Flow::Out), port(&g, cistern, "cistern", Flow::In));
+    let kind = g.client.content().find_transport("pipe_1").unwrap();
+    g.send(PlayerCommand::PlaceLine { kind, from, to, via: vec![] }).expect("it is built");
+    let recipe = g.client.content().find_recipe("coke");
+    g.send(PlayerCommand::SetRecipe { entity: kiln, recipe });
+    let model = |name: &str| MARKS.lines().filter(|l| l.starts_with("model")).position(|l| l == name).unwrap() as u32;
+    let (pipe, gauge) = (model("model pipe_1"), model("model gauge"));
+    let seen = |g: &Game, kind: Kind, model: u32| -> Vec<[f32; 4]> {
+        g.rows.iter().filter(|(k, _)| (k.0, k.1) == (kind as u32, model)).flat_map(|(_, r)| r).map(|r| r.data).collect()
+    };
+    let empty = seen(&g, Kind::Belt, pipe);
+    assert!(!empty.is_empty() && empty.iter().all(|d| d[1] == 0.0 && d[3] == 0.0), "{empty:?}");
+    let item = g.client.content().find_item("coal").unwrap();
+    g.send(PlayerCommand::Put { entity: kiln, item, amount: 12 });
+    let mut ran = false;
+    for _ in 0..60 * 60 {
+        g.frame();
+        ran |= seen(&g, Kind::Belt, pipe).iter().all(|d| d[1] > 0.0 && d[3] == TAR);
+    }
+    assert!(ran, "nothing ran");
+    let glass = seen(&g, Kind::Leg, gauge);
+    assert!(glass.len() == 1 && glass[0][3] == TAR, "{glass:?}");
 }
