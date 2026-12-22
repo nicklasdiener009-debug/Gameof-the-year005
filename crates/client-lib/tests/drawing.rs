@@ -20,6 +20,9 @@ way_in_1_2 0 1.1 0 at 0.4 hot 1
 port_belt_out_1 0 1 2.5
 fire_1 0 1.12 -0.95
 model timber_wall
+model horse_mill
+model shaft_1
+model shaft_leg
 ";
 
 struct Game {
@@ -34,6 +37,10 @@ impl Game {
         let mut content = content().unwrap();
         // Nobody lays shafts here.
         content.machines.iter_mut().for_each(|m| m.power_w = 0);
+        Self::with(content)
+    }
+
+    fn with(content: ff_content::Content) -> Self {
         let client = Client::offline(Arc::new(content));
         Self { client, drawing: Drawing::new(MARKS).unwrap(), rows: BTreeMap::new() }
     }
@@ -146,6 +153,58 @@ fn goods_ride_through_a_hearth() {
     let belts = g.count(Kind::Belt, 0);
     g.send(PlayerCommand::Remove { entity: hearth });
     assert!(g.count(Kind::Machine, 3) == 0 && g.count(Kind::Belt, 0) < belts);
+}
+
+/// Turns of the first shaft in a second, by its engine: 0 while nothing works.
+#[test]
+fn a_shaft_turns_while_it_carries_power() {
+    let mut g = Game::with(content().unwrap());
+    let me = g.client.me().pos;
+    let mut place = |name: &str, east: i32| {
+        let id = g.client.content().find_machine(name).unwrap();
+        let (x, z) = (me.x + east, me.z + 3000);
+        let kind = BuildKind::Machine { id };
+        let pos = Pos::new(x, g.client.land().height(x, z), z);
+        g.send(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).expect("it is built")
+    };
+    let (hearth, mill) = (place("hearth", -5500), place("horse_mill", 7500));
+    let port = |g: &Game, entity, name: &str, east: bool| {
+        let c = g.client.content();
+        let ports = &c.machine(c.find_machine(name).unwrap()).unwrap().ports;
+        PortRef {
+            entity,
+            port: ports.iter().position(|p| p.kind == PortKind::Shaft && (p.pos.x > 0) == east).unwrap() as u8,
+        }
+    };
+    let (from, to) = (port(&g, hearth, "hearth", true), port(&g, mill, "horse_mill", false));
+    let kind = g.client.content().find_transport("shaft_1").unwrap();
+    let shaft = g.send(PlayerCommand::PlaceLine { kind, from, to, via: vec![] }).expect("it is built");
+    let rate = |g: &Game| {
+        let rows: Vec<_> = g.rows.iter().filter(|(k, _)| k.1 == 6).flat_map(|(_, r)| r.clone()).collect();
+        assert!(rows.len() >= 4 && rows.iter().all(|r| r.data == rows[0].data), "it turns as one");
+        rows[0].data[1] * ff_drawing::TURNS as f32
+    };
+    assert!(g.count(Kind::Leg, 7) >= 1);
+    (0..120).for_each(|_| _ = g.frame());
+    assert_eq!(rate(&g), 0.0);
+
+    let find = |g: &Game, name: &str| g.client.content().find_item(name).unwrap();
+    let (fodder, ore) = (find(&g, "fodder"), find(&g, "iron_ore"));
+    let recipe = g.client.content().find_recipe("iron_bar");
+    g.send(PlayerCommand::SetRecipe { entity: hearth, recipe });
+    g.send(PlayerCommand::Put { entity: mill, item: fodder, amount: 5 });
+    g.send(PlayerCommand::Put { entity: hearth, item: ore, amount: 4 });
+    let mut most = 0.0f32;
+    let mut least = 0.0f32;
+    for _ in 0..60 * 60 {
+        g.frame();
+        (least, most) = (least.min(rate(&g)), most.max(rate(&g)));
+    }
+    // It was laid towards the engine, so it turns the other way round. At the end the ore is gone.
+    assert!((least + 0.5).abs() < 0.01 && most == 0.0 && rate(&g) == 0.0, "{least} {most} {}", rate(&g));
+
+    g.send(PlayerCommand::Remove { entity: shaft });
+    assert_eq!((g.count(Kind::Belt, 6), g.count(Kind::Leg, 7)), (0, 0));
 }
 
 /// What an engine sees doesn't depend on when it began to look.
