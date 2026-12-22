@@ -1,9 +1,13 @@
 # Handover: raiding and defence
 
-**Done:** the rules and their models (`docs/prototypes/combat-raiding/`), and `crates/raids`: signing up, opening and closing a raid, crossing, breaking walls, what walls eat, pulling out a key part, dropping, saving and carrying it out, protection, the bonus for going out, alarms and defence tools. Its commands and events are in `crates/api`, its numbers in `content/data/balance/raids.json`. The crate is tested by itself; the game does not call it yet.
+**Done:** the rules and their models (`docs/prototypes/combat-raiding/`), and `crates/raids`: signing up, opening and closing a raid, crossing, breaking walls, what walls eat, pulling out a key part, dropping, saving and carrying it out, protection, the bonus for going out, alarms and defence tools. Its commands and events are in `crates/api`, its numbers in `content/data/balance/raids.json`. The crate is tested by itself.
+
+**In the game** (`crates/world/src/raids.rs`): signing up and taking it back, `HourAhead`, `RaidOpens`, `NoRaid`, `RaidCloses`, who counts as active and online, how long a team has played, the end of sign-up and of a raid, all with events for the team and in the save (section 9). While a team is raided nobody changes structures on its land, and from the end of sign-up the bodies of its members stay on its land. Tested with two teams in `crates/world/tests/raids.rs`.
 
 **Needed before players can raid**
-- The world: asks this crate, checks reach, carries out every `Outcome`. A key part that comes back to a machine that is gone or full goes into the team's parcel.
+- Somebody gives `HourAhead` every hour and answers for the lobby. Without that nobody can sign up.
+- The factory: machines with tiers and a place for the key part. It knows neither yet, so nothing can be stolen, and the bonus of `speed_pct` reaches no machine.
+- The world: lets raiders in, checks reach, carries out the outcomes that come from them (now passed over in `carry_out`). `People::online` has to count members who are away on a raid. A key part that comes back to a machine that is gone or full goes into the team's parcel.
 - The lobby and the trips between worlds.
 
 **What the world must keep to**

@@ -1,0 +1,244 @@
+//! The raid hours of the teams in this world. `ff-raids` says who may do what and when;
+//! here its questions are answered and its outcomes carried out.
+//!
+//! Teams sign up, are bound, get their raid opened and closed by the server, and earn what
+//! it brings. Nobody goes through a portal yet: that needs the trips between worlds.
+
+use crate::commands::Who;
+use crate::{LoadError, World};
+use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
+use ff_base::{Bad, Reader, Wire, TICKS_PER_SECOND};
+use ff_content::Content;
+use ff_players::Players;
+use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules};
+use std::collections::{BTreeMap, BTreeSet};
+
+const HOUR: u64 = 3600 * TICKS_PER_SECOND;
+const DAY: u64 = 24 * HOUR;
+
+#[derive(Clone)]
+pub(crate) struct RaidHours {
+    rules: Rules,
+    raids: Raids,
+    seen: Seen,
+    /// Ticks in which at least one of the team was here.
+    played: BTreeMap<TeamId, u64>,
+    /// Teams that have played since the day of this world began.
+    today: BTreeSet<TeamId>,
+}
+
+/// The tick at which each player was last seen, looked at every second.
+type Seen = BTreeMap<PlayerId, u64>;
+
+struct Here<'a> {
+    players: &'a Players,
+    seen: &'a Seen,
+    /// Whoever was seen at this tick or later still belongs to the active ones.
+    since: u64,
+}
+
+impl Here<'_> {
+    fn count(&self, team: TeamId, which: impl Fn(PlayerId, bool) -> bool) -> u8 {
+        let all = self.players.all().filter(|(id, p)| p.team == team && which(*id, p.here));
+        all.count().min(255) as u8
+    }
+}
+
+impl People for Here<'_> {
+    fn active(&self, team: TeamId) -> u8 {
+        self.count(team, |id, here| here || self.seen.get(&id).is_some_and(|at| *at >= self.since))
+    }
+    fn online(&self, team: TeamId) -> u8 {
+        self.count(team, |_, here| here)
+    }
+    fn is_online(&self, player: PlayerId, team: TeamId) -> bool {
+        self.players.get(player).is_some_and(|p| p.here && p.team == team)
+    }
+}
+
+impl RaidHours {
+    pub fn new(content: &Content) -> Result<Self, LoadError> {
+        Ok(Self {
+            rules: Rules::read(content).map_err(|id| format!("balance: {id} is missing or makes no sense"))?,
+            raids: Raids::new(),
+            seen: Seen::new(),
+            played: BTreeMap::new(),
+            today: BTreeSet::new(),
+        })
+    }
+
+    pub fn write(&self, out: &mut Vec<u8>) {
+        self.raids.write(out);
+        self.seen.put(out);
+        self.played.put(out);
+        self.today.put(out);
+    }
+
+    /// What `write` gave, with the rules of this new one.
+    pub fn read(self, now: u64, r: &mut Reader) -> Result<Self, Bad> {
+        let raids = Raids::read(now, r)?;
+        let read = Self { raids, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
+        let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
+        possible.then_some(read).ok_or(Bad::Value)
+    }
+
+    /// The rules, the raids and who is here, to ask one thing of them.
+    fn ask<'a>(&'a mut self, players: &'a Players, now: u64) -> (&'a Rules, &'a mut Raids, Here<'a>) {
+        let since = now.saturating_sub(self.rules.active_days.saturating_mul(DAY));
+        (&self.rules, &mut self.raids, Here { players, seen: &self.seen, since })
+    }
+}
+
+impl World {
+    /// The raids of this world, to look at only.
+    pub fn raids(&self) -> &Raids {
+        &self.hours.raids
+    }
+
+    /// One member agrees to a raid.
+    pub(crate) fn sign_up(&mut self, who: Who, hour: u32) -> Result<(), Refusal> {
+        let now = self.tick();
+        let stage = self.raid_stage(who.team)?;
+        let played_hours = (self.hours.played.get(&who.team).copied().unwrap_or(0) / HOUR).min(u32::MAX.into()) as u32;
+        let (rules, raids, here) = self.hours.ask(&self.players, now);
+        let asking = Asking { team: who.team, stage, played_hours, active: here.active(who.team) };
+        let (agreed, needed) = raids.sign_up(rules, now, who.id, hour, asking)?;
+        self.tell_team(who.team, Event::SignedUp { hour, agreed, needed });
+        Ok(())
+    }
+
+    pub(crate) fn cancel_sign_up(&mut self, who: Who) -> Result<(), Refusal> {
+        let now = self.tick();
+        let (rules, raids, here) = self.hours.ask(&self.players, now);
+        let (hour, agreed) = raids.cancel_sign_up(rules, now, who.id, who.team)?;
+        let needed = rules.quorum(here.active(who.team));
+        self.tell_team(who.team, Event::SignedUp { hour, agreed, needed });
+        Ok(())
+    }
+
+    pub(crate) fn hour_ahead(&mut self, hour: u32, in_ticks: u32) -> Result<(), Refusal> {
+        let now = self.tick();
+        let (_, raids, _) = self.hours.ask(&self.players, now);
+        raids.hour_ahead(now, hour, now.saturating_add(in_ticks.into()))
+    }
+
+    pub(crate) fn raid_opens(
+        &mut self,
+        raid: u64,
+        hour: u32,
+        team: TeamId,
+        side: RaidSide,
+        raiders: u8,
+    ) -> Result<(), Refusal> {
+        let now = self.tick();
+        let stage = self.raid_stage(team)?;
+        let (rules, raids, here) = self.hours.ask(&self.players, now);
+        raids.open(rules, now, Opening { raid: RaidId(raid), team, side, hour, raiders, stage }, &here)?;
+        self.tell_team(team, Event::RaidStarted { raid, side });
+        Ok(())
+    }
+
+    /// The lobby found nobody for this team.
+    pub(crate) fn no_raid(&mut self, team: TeamId, hour: u32) -> Result<(), Refusal> {
+        let now = self.tick();
+        let (rules, raids, _) = self.hours.ask(&self.players, now);
+        raids.no_raid(rules, team, hour)?;
+        self.tell_team(team, Event::NoRaid { hour });
+        Ok(())
+    }
+
+    pub(crate) fn raid_closes(&mut self, raid: u64, called_off: bool) -> Result<(), Refusal> {
+        let now = self.tick();
+        let (rules, raids, here) = self.hours.ask(&self.players, now);
+        let outcomes = raids.close(rules, now, RaidId(raid), called_off, &here)?;
+        self.carry_out(outcomes);
+        Ok(())
+    }
+
+    /// Once every tick, after the factories.
+    pub(crate) fn tick_raids(&mut self) {
+        let now = self.tick();
+        if now.is_multiple_of(TICKS_PER_SECOND) {
+            self.note_who_plays(now);
+        }
+        let (rules, raids, here) = self.hours.ask(&self.players, now);
+        let outcomes = raids.tick(rules, now, &here, &|_| None);
+        self.carry_out(outcomes);
+    }
+
+    fn note_who_plays(&mut self, now: u64) {
+        let hours = &mut self.hours;
+        let mut teams = BTreeSet::new();
+        for (id, player) in self.players.all().filter(|(_, p)| p.here) {
+            hours.seen.insert(id, now);
+            teams.insert(player.team);
+        }
+        for team in teams {
+            *hours.played.entry(team).or_default() += TICKS_PER_SECOND;
+            hours.today.insert(team);
+        }
+        if now.is_multiple_of(DAY) {
+            std::mem::take(&mut hours.today).into_iter().for_each(|team| hours.raids.day_played(team));
+        }
+    }
+
+    fn carry_out(&mut self, outcomes: Vec<Outcome>) {
+        for outcome in outcomes {
+            let (team, event) = match outcome {
+                Outcome::SignUpClosed { team, hour, enough } => (team, Event::SignUpClosed { hour, enough }),
+                Outcome::NoRaid { team, hour } => (team, Event::NoRaid { hour }),
+                Outcome::RaidEnded { raid, team, counted } => (team, Event::RaidEnded { raid: raid.0, counted }),
+                // These come only from raiders inside this world, and none can come in yet.
+                Outcome::PartPulled { .. }
+                | Outcome::PartDropped { .. }
+                | Outcome::PartBack { .. }
+                | Outcome::SentHome { .. }
+                | Outcome::Attacked { .. }
+                | Outcome::ToolBeaten { .. }
+                | Outcome::WasFalse { .. }
+                | Outcome::WasReal { .. }
+                | Outcome::WentHome { .. } => continue,
+            };
+            self.tell_team(team, event);
+        }
+    }
+
+    fn tell_team(&mut self, team: TeamId, event: Event) {
+        self.events.push((Audience::Team { team }, event));
+    }
+
+    /// 1 for the first stage.
+    fn raid_stage(&self, team: TeamId) -> Result<u32, Refusal> {
+        let team = self.progress.team(team).ok_or(Refusal::NoSuchThing {})?;
+        self.content.stage(team.stage()).map(|s| s.order).ok_or(Refusal::NoSuchThing {})
+    }
+
+    /// While a team is raided, nobody puts up or takes down walls, floors and the like on its
+    /// land: a wall built anew would be whole at once.
+    pub(crate) fn may_change_walls(&self, team: TeamId, site: SiteId) -> Result<(), Refusal> {
+        let raided = |t: TeamId| self.hours.raids.is_raided(t);
+        if raided(team) || self.owner(site).is_some_and(raided) {
+            return Err(Refusal::Busy {});
+        }
+        Ok(())
+    }
+
+    /// A body whose player is gone stays on the land of its team as long as that is raided,
+    /// or bound to a raid hour. Otherwise everybody could leave when sign-up has closed.
+    pub(crate) fn body_has_to_stay(&self, player: PlayerId) -> bool {
+        let Some(p) = self.players.get(player) else { return false };
+        let raids = &self.hours.raids;
+        (raids.is_bound(p.team) || raids.is_raided(p.team))
+            && self.owner(self.map.site_at(p.pos.x, p.pos.z)) == Some(p.team)
+    }
+
+    /// What the raids of a save expect of the rest of it.
+    pub(crate) fn raids_fit(&self) -> Result<(), LoadError> {
+        let hours = &self.hours;
+        let mut teams = hours.raids.teams().chain(hours.played.keys().copied()).chain(hours.today.iter().copied());
+        if teams.any(|t| self.progress.team(t).is_none()) || hours.seen.keys().any(|p| self.players.get(*p).is_none()) {
+            return Err("raids: a team or player is unknown".into());
+        }
+        Ok(())
+    }
+}

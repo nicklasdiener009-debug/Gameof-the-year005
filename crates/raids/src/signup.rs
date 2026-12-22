@@ -52,7 +52,7 @@ impl Raids {
         self.next = None;
     }
 
-    /// One member agrees. Returns how many have agreed, and how many must. A team that is in
+    /// One member agrees, once. Returns how many have agreed, and how many must. A team that is in
     /// a raid can't sign up for the hour right after it.
     pub fn sign_up(
         &mut self,
@@ -76,6 +76,9 @@ impl Raids {
             if team.banned_until > hour || team.raided.count(hour) >= rules.suffered_per_day {
                 return Err(Refusal::NotPossibleHere {});
             }
+            if team.agreed.contains(&player) {
+                return Err(Refusal::Busy {});
+            }
         }
         let team = self.teams.entry(asking.team).or_default();
         team.agreed.insert(player);
@@ -83,13 +86,38 @@ impl Raids {
     }
 
     /// One member takes their own agreement back, until sign-up closes. The others' stay.
-    pub fn cancel_sign_up(&mut self, rules: &Rules, now: u64, player: PlayerId, team: TeamId) -> Result<(), Refusal> {
+    /// Returns the hour and how many still agree to it.
+    pub fn cancel_sign_up(
+        &mut self,
+        rules: &Rules,
+        now: u64,
+        player: PlayerId,
+        team: TeamId,
+    ) -> Result<(u32, u8), Refusal> {
         let next = self.next.ok_or(Refusal::NoSuchThing {})?;
         if next.closed || now.saturating_add(rules.sign_up_closes) > next.starts {
             return Err(Refusal::NotPossibleHere {});
         }
-        let agreed = self.teams.get_mut(&team).is_some_and(|t| t.agreed.remove(&player));
-        agreed.then_some(()).ok_or(Refusal::NoSuchThing {})
+        let team = self.teams.get_mut(&team).ok_or(Refusal::NoSuchThing {})?;
+        if !team.agreed.remove(&player) {
+            return Err(Refusal::NoSuchThing {});
+        }
+        Ok((next.hour, team.agreed.len().min(255) as u8))
+    }
+
+    /// Enough agreed, sign-up is closed, and the hour in which a raid can open isn't over.
+    pub fn is_bound(&self, team: TeamId) -> bool {
+        self.teams.get(&team).is_some_and(|t| t.bound)
+    }
+
+    /// Raiders may be in this world and against this team right now.
+    pub fn is_raided(&self, team: TeamId) -> bool {
+        self.raids.values().any(|r| r.team == team && r.side == Side::Raided {})
+    }
+
+    /// Every team about which something is remembered.
+    pub fn teams(&self) -> impl Iterator<Item = TeamId> + '_ {
+        self.teams.keys().copied()
     }
 
     /// The end of sign-up. Whoever agreed but left or went offline doesn't count.
