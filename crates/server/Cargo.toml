@@ -11,8 +11,15 @@ workspace = true
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
 ff-api = { path = "../api" }
+ff-animals = { path = "../animals" }
+ff-building = { path = "../building" }
+ff-players = { path = "../players" }
 ff-world = { path = "../world" }
 ff-terrain = { path = "../terrain" }
 ff-save = { path = "../save" }
 ff-protocol = { path = "../protocol" }
 ff-net = { path = "../net" }
+
+[dev-dependencies]
+ff-client-core = { path = "../client-core" }
+ff-net = { path = "../net", features = ["relay"] }

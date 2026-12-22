@@ -6,9 +6,9 @@ None of these is a decision of the person.
 
 **2026-12-21, refused commands are logged and numbered like others.** Then a restart knows every number that was answered, and a wish is done once even if the server is killed between doing and answering.
 
-**2026-12-21, the first use of a name claims it.** The client sends a token, the world keeps only its hash. Whoever has the token is that player. Accounts can replace this without touching the rest. Anybody may join any team with a free place; invitations are still to be made.
+**2026-12-21, the first use of a name claims it.** The client sends a token, the world keeps only its hash. Whoever has the token is that player. Accounts can replace this without touching the rest.
 
-**2026-12-21, a site is mirrored only while one team alone has machines there.** Its state shows what is in every chest. As soon as others build on it, everybody loses the copy until they are gone. This lets a stranger switch off the pictures of a site by building one chest there. The answer is a rule about who may build where, or a state per team; both belong to other areas.
+**2026-12-22, a site is mirrored to the team that has it, and to nobody else.** Its state shows what is in every chest. Before, everybody lost the copy as soon as a second team built there, so one chest of a stranger switched off the pictures of a site. Now nobody else may build there: see [world.md](world.md).
 
 **2026-12-21, the client holds each mirrored site twice.** One is confirmed by the server, the other runs ahead to the moment that is drawn. News that come too late put the second back to the first, so they are never wrong.
 
@@ -27,3 +27,15 @@ None of these is a decision of the person.
 **2026-12-22, the engine asks for the factories around a place, and gets one flat picture of one tick.** It is worked out from the mirror at the moment of asking. Belts and machines keep no list for drawing, so what nobody looks at costs nothing. Other way: news about each good, which every engine would have to put together again.
 
 **2026-12-22, looking and clicking is in the client core, not in an engine.** `crates/hands` decides what is pointed at and what a click means. An engine passes the camera and draws the ghost it gets back.
+
+**2026-12-22, looking around costs by the way somebody went, not by what stands there.** The buildings are also kept in squares of 32 m. A square where nothing can have come into sight or gone out of it since the last look is passed over whole. Each player looks around every 8 ticks, in turns, and four at most look for the first time in one tick. What is built or removed is told in the same tick. A test compares it with looking at every single thing. Measured with 20,000 machines, 12,000 belts and 40 players running about, in release, three times each: a tick took 20 to 24 ms in the middle, 47 to 77 at worst, and now takes 2.3 ms, 99% below 8, at worst 11. That is without the flush of the log. The flush takes 0.3 ms, but waits for the disk now and then, once 0.33 s.
+
+**2026-12-22, the whole state is written once for all who need it in a tick,** by up to four threads, because the world stands still meanwhile. The hash for the log, the save and the hashes of the mirrored sites share it. Other way: hash one site after the other over several ticks, but then the log has no hash of one moment.
+
+**2026-12-22, a command names the last move before it.** Otherwise somebody who walks to a chest and uses it at once is "too far away": moves wait up to 100 ms in the server and may get lost, commands don't. The server waits for that move, at most half a second. The price: a command right after a move takes effect as late as the move. Whoever quits before that has given the command all the same: it is carried out when they leave. On an awful line (200 ms, a twelfth lost) about one wish in fifty that is given while walking is still "too far away", because the server skipped moves that came too late. Other way: the server allows more reach than the client, which lets cheats reach farther, too.
+
+**2026-12-22, two programs of one player don't share answers.** Command numbers belong to the player, not to the program. Who plays on a second computer and then goes on at the first would hear the answers to somebody else's wishes. So the server remembers which run of the program gave the last command. The first computer then says "not known whether done" for what was under way, and doesn't repeat it. Other way: numbers of their own for each run, which the server would have to keep for ever.
+
+**2026-12-22, a team is founded by its first player and opened by a code.** Eight letters out of 20 that nobody mixes up when read out, 25 thousand million in all. An address gets about twelve tries an hour. It is in the saves and logs of the world, because a replay needs it: whoever passes those on passes on the code. The code never changes, so somebody who has it and leaves can still tell it on; a new code on wish is for later. Strangers can still found the empty teams of a server, one for each start on the map. The answer to that is a list of known players or a password for the server.
+
+**2026-12-22, bodies of players who are gone are put away, not removed.** After 5 minutes the world steps over them. The player keeps place, bag and what was being made. If something stands there by then, they come back on top of it. Other way: back to the start, which would be a free journey home.

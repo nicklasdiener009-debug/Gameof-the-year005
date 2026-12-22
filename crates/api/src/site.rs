@@ -1,5 +1,5 @@
 use crate::EntityId;
-use ff_base::{id, wire_enum, wire_struct};
+use ff_base::{id, wire_enum, wire_struct, Pos};
 use ff_content::{ItemId, MachineId, RecipeId, TransportId};
 
 wire_struct! {
@@ -17,6 +17,19 @@ wire_struct! {
     /// What an extractor stands on.
     #[derive(Copy)]
     pub struct Deposit { pub item: ItemId, pub purity_pct: u16 }
+}
+
+wire_struct! {
+    /// One stop of a horse cart's round.
+    pub struct RouteStop {
+        pub yard: EntityId,
+        /// Load here, or unload.
+        pub load: bool,
+        /// Only this item; `None` is everything.
+        pub only: Option<ItemId>,
+        /// The road from here to the next stop goes through these points.
+        pub via: Vec<Pos>,
+    }
 }
 
 wire_enum! {

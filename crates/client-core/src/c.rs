@@ -12,8 +12,10 @@ use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearStore, Note, Offer, Shape, Sight, State,
 };
+use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal, RouteStop,
+    Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -43,6 +45,7 @@ c_structs! {
         pub token: *const c_char,
         pub map: *const u8,
         pub map_size: usize,
+        pub code: *const c_char,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -71,6 +74,49 @@ c_structs! {
         pub amount: u32,
     }
 
+    pub struct FfStop {
+        pub yard: u32,
+        pub load: u32,
+        pub only: i32,
+        pub reserved: u32,
+        pub via: *const FfPos,
+        pub via_count: usize,
+    }
+
+    pub struct FfVehicle {
+        pub entity: u32,
+        pub team: u32,
+        pub id: i32,
+        pub heading: u32,
+        pub speed: f32,
+        pub health: u32,
+        pub down: u32,
+        pub rider_away: u32,
+        pub rider: i64,
+        pub feet: FfPoint,
+        pub pos: FfPos,
+        pub reserved: u32,
+    }
+
+    pub struct FfCart {
+        pub entity: u32,
+        pub team: u32,
+        pub id: i32,
+        pub heading: u32,
+        pub speed: f32,
+        pub waits: u32,
+        pub route: u32,
+        pub stop: u32,
+        pub feet: FfPoint,
+    }
+
+    pub struct FfRoute {
+        pub entity: u32,
+        pub reserved: u32,
+        pub stops: *const FfStop,
+        pub stop_count: usize,
+    }
+
     pub struct FfWish {
         pub size: u32,
         pub what: u32,
@@ -90,6 +136,8 @@ c_structs! {
         pub via: *const FfPos,
         pub via_count: usize,
         pub item: i32,
+        pub stops: *const FfStop,
+        pub stop_count: usize,
     }
 
     #[derive(Default)]
@@ -106,7 +154,7 @@ c_structs! {
         pub player: u32,
         pub turn: u32,
         pub moving: u32,
-        pub reserved: u32,
+        pub team: u32,
         pub feet: FfPoint,
     }
 
@@ -154,6 +202,14 @@ c_structs! {
         pub tick_part: f32,
         pub reserved: u32,
         pub team: *const FfTeam,
+        pub vehicles: *const FfVehicle,
+        pub vehicle_count: usize,
+        pub riding: u32,
+        pub reserved2: u32,
+        pub carts: *const FfCart,
+        pub cart_count: usize,
+        pub routes: *const FfRoute,
+        pub route_count: usize,
     }
 
     pub struct FfDelivery {
@@ -187,6 +243,7 @@ c_structs! {
         pub begun_count: usize,
         pub offers: *const FfOffer,
         pub offer_count: usize,
+        pub join_code: *const c_char,
     }
 
     pub struct FfLook {
@@ -252,6 +309,9 @@ impl FfFrame {
         (self.gone, self.gone_count) = (null(), 0);
         (self.notes, self.note_count) = (null(), 0);
         (self.slots, self.slot_count) = (null(), 0);
+        (self.vehicles, self.vehicle_count) = (null(), 0);
+        (self.carts, self.cart_count) = (null(), 0);
+        (self.routes, self.route_count) = (null(), 0);
     }
 }
 
@@ -280,6 +340,12 @@ pub struct FfClient {
     catalogue: Option<Catalogue>,
     land: Option<Land>,
     tile: Tile,
+    vehicles: Vec<FfVehicle>,
+    carts: Vec<FfCart>,
+    routes: Vec<FfRoute>,
+    /// What `routes` point to.
+    stops: Vec<Vec<FfStop>>,
+    via: Vec<Vec<FfPos>>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -291,6 +357,7 @@ struct Team {
     missing: Lists<FfStack>,
     begun: Vec<FfBegun>,
     offers: Vec<FfOffer>,
+    join_code: CString,
     face: Box<FfTeam>,
 }
 
@@ -316,9 +383,18 @@ impl Default for Team {
             begun_count: 0,
             offers: null(),
             offer_count: 0,
+            join_code: null(),
         };
         let (missing, begun) = (Lists::default(), vec![]);
-        Self { learned: None, delivery: vec![], missing, begun, offers: vec![], face: Box::new(face) }
+        Self {
+            learned: None,
+            delivery: vec![],
+            missing,
+            begun,
+            offers: vec![],
+            join_code: CString::default(),
+            face: Box::new(face),
+        }
     }
 }
 
@@ -340,6 +416,7 @@ impl Team {
         }
         let offer = |o: &Offer| FfOffer { item: o.item.0.into(), left: o.left, price: o.price };
         self.offers = news.offers.iter().map(offer).collect();
+        self.join_code = text(client.join_code().unwrap_or_default());
         *self.face = FfTeam {
             team: client.view.team.0.into(),
             stage: news.stage.0.into(),
@@ -351,6 +428,7 @@ impl Team {
             begun_count: self.begun.len(),
             offers: self.offers.as_ptr(),
             offer_count: self.offers.len(),
+            join_code: client.join_code().map_or(null(), |_| self.join_code.as_ptr()),
             ..*self.face
         };
     }
@@ -521,7 +599,7 @@ fn port(p: &PortRef) -> FfPort {
 pub(crate) fn numbers(kind: &BuildKind) -> (u32, i32) {
     match kind {
         BuildKind::Machine { id } => (3, id.0.into()),
-        BuildKind::Junction { id } => (4, id.0.into()),
+        BuildKind::Junction { id } | BuildKind::Vehicle { id } => (4, id.0.into()),
         BuildKind::Structure { id } => (5, id.0.into()),
     }
 }
@@ -541,7 +619,7 @@ pub(crate) fn code(why: &Refusal) -> i32 {
     why.to_bytes().first().map_or(BAD_CALL, |b| i32::from(*b))
 }
 
-unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
+unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand> {
     // SAFETY: the caller passes a wish whose first field says how large it is, or null.
     let w = unsafe { read_sized(wish, size_of::<FfWish>()) }?;
     let entity = EntityId(w.entity);
@@ -562,6 +640,9 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
             let id = id.ok()?;
             let kind = match w.list {
                 3 => BuildKind::Machine { id: MachineId(id) },
+                4 if ff_animals::is_mount(client.content(), TransportId(id)) => {
+                    BuildKind::Vehicle { id: TransportId(id) }
+                }
                 4 => BuildKind::Junction { id: TransportId(id) },
                 5 => BuildKind::Structure { id: StructureId(id) },
                 _ => return None,
@@ -590,6 +671,29 @@ unsafe fn command(wish: *const FfWish) -> Option<PlayerCommand> {
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
+        30 => PlayerCommand::Mount { entity },
+        31 => PlayerCommand::Dismount {},
+        32 => {
+            if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
+                return None;
+            }
+            let mut stops = Vec::new();
+            for i in 0..w.stop_count {
+                // SAFETY: the caller has `stop_count` stops at `stops`, each with its points.
+                let s = unsafe { &*w.stops.add(i) };
+                if s.via_count > carts::MOST_VIA || (s.via.is_null() && s.via_count > 0) {
+                    return None;
+                }
+                let via = match s.via_count {
+                    0 => vec![],
+                    n => unsafe { std::slice::from_raw_parts(s.via, n) }.iter().map(at).collect(),
+                };
+                let only = if s.only < 0 { None } else { Some(item(s.only)?) };
+                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via });
+            }
+            PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
+        }
+        33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         _ => return None,
@@ -635,6 +739,14 @@ impl FfClient {
             tick_part: 0.0,
             reserved: 0,
             team: null(),
+            vehicles: null(),
+            vehicle_count: 0,
+            riding: 0,
+            reserved2: 0,
+            carts: null(),
+            cart_count: 0,
+            routes: null(),
+            route_count: 0,
         };
         let mut new = Self {
             client,
@@ -657,6 +769,11 @@ impl FfClient {
             catalogue: None,
             land: None,
             tile: Tile::default(),
+            vehicles: vec![],
+            carts: vec![],
+            routes: vec![],
+            stops: vec![],
+            via: vec![],
             broken: false,
         };
         new.fill();
@@ -677,12 +794,60 @@ impl FfClient {
             player: o.player.0,
             turn: o.turn.into(),
             moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
-            reserved: 0,
+            team: o.team.0.into(),
             feet: metres(o.feet),
         };
         self.bodies = self.client.others().iter().map(other).collect();
         let empty = FfStack { item: -1, amount: 0 };
         self.slots = self.client.slots().iter().map(|s| s.as_ref().map_or(empty, stack)).collect();
+
+        let vehicle = |v: &crate::Vehicle| FfVehicle {
+            entity: v.entity.0,
+            team: v.team.0.into(),
+            id: v.kind.0.into(),
+            heading: v.heading.into(),
+            speed: v.speed as f32 / 1000.0,
+            health: v.health_pct.into(),
+            down: v.down.into(),
+            rider_away: v.rider_away.into(),
+            rider: v.rider.map_or(-1, |p| p.0.into()),
+            feet: metres(v.feet),
+            pos: (&v.pos).into(),
+            reserved: 0,
+        };
+        self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
+
+        let cart = |c: &crate::Cart| FfCart {
+            entity: c.entity.0,
+            team: c.team.0.into(),
+            id: c.kind.0.into(),
+            heading: c.heading.into(),
+            speed: c.speed as f32 / 1000.0,
+            waits: c.waits.into(),
+            route: c.trip.as_ref().map_or(0, |t| t.route.0),
+            stop: c.trip.as_ref().map_or(0, |t| t.stop.into()),
+            feet: metres(c.feet),
+        };
+        self.carts = self.client.carts().iter().map(cart).collect();
+        (self.routes, self.stops, self.via) = (vec![], vec![], vec![]);
+        for (entity, stops) in self.client.routes() {
+            let mut list = vec![];
+            for s in stops {
+                // The points stay where they are when the outer list grows.
+                let via: Vec<FfPos> = s.via.iter().map(FfPos::from).collect();
+                list.push(FfStop {
+                    yard: s.yard.0,
+                    load: s.load.into(),
+                    only: s.only.map_or(-1, |i| i.0.into()),
+                    reserved: 0,
+                    via: via.as_ptr(),
+                    via_count: via.len(),
+                });
+                self.via.push(via);
+            }
+            self.routes.push(FfRoute { entity: entity.0, reserved: 0, stops: list.as_ptr(), stop_count: list.len() });
+            self.stops.push(list);
+        }
 
         self.team.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
@@ -714,6 +879,10 @@ impl FfClient {
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
         (f.notes, f.note_count) = (self.notes.as_ptr(), self.notes.len());
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
+        (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
+        (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
+        (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
+        f.riding = me.riding.map_or(0, |e| e.0);
     }
 
     fn note(&mut self, note: Note) {
@@ -732,6 +901,7 @@ impl FfClient {
             }
             Note::Done { number } => (new.what, new.number) = (1, number),
             Note::Refused { number, why } => (new.what, new.number, new.why) = (2, number, code(&why)),
+            Note::NotKnown { number } => (new.what, new.number) = (12, number),
             Note::Event(event) => match event {
                 Event::Joined { player, name, .. } => {
                     self.texts.push(text(&name));
@@ -759,6 +929,13 @@ impl FfClient {
                 | Event::PartBack { .. }
                 | Event::PartLost { .. }
                 | Event::AlarmRang { .. } => return,
+                Event::HorseDown { entity, thrown } => {
+                    (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
+                    new.player = thrown.map_or(0, |p| p.0);
+                }
+                Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
+                Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
+                Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
             },
         }
         self.notes.push(new);
@@ -822,8 +999,10 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         let (Some(address), Some(name), Some(token)) = texts else {
             return Err("address, name or token is missing".into());
         };
+        // SAFETY: the same.
+        let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
-        Client::connect(content, land, address, name, team, token)
+        Client::connect_with_code(content, land, address, name, team, token, code)
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {
@@ -851,7 +1030,7 @@ pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
-    unsafe { with(client, 0, |c| command(wish).map_or(0, |command| c.client.send(command))) }
+    unsafe { with(client, 0, |c| command(&c.client, wish).map_or(0, |command| c.client.send(command))) }
 }
 
 /// # Safety
@@ -866,7 +1045,7 @@ pub unsafe extern "C" fn ff_can(
 ) -> i32 {
     unsafe {
         with(client, BAD_CALL, |c| {
-            let Some(command) = command(wish) else { return code(&Refusal::Invalid {}) };
+            let Some(command) = command(&c.client, wish) else { return code(&Refusal::Invalid {}) };
             let (answer, parts) = match &command {
                 PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => c.client.view.ask(&command),
                 _ => (c.client.can(&command).map(|_| ()), None),
@@ -929,6 +1108,22 @@ pub unsafe extern "C" fn ff_machine(
 ) -> i32 {
     unsafe {
         with(client, BAD_CALL, |c| {
+            let vehicle = c.client.vehicles().iter().find(|v| v.entity.0 == entity).map(|v| v.luggage.clone());
+            let load = |t: &ff_protocol::CartTrip| {
+                t.luggage.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<Stack>>()
+            };
+            let cart = c.client.carts().iter().find(|v| v.entity.0 == entity).map(|v| v.trip.as_ref().map(load));
+            if let Some(luggage) = vehicle.or(cart) {
+                let Some(luggage) = luggage else { return code(&Refusal::NotYours {}) };
+                if !machine.is_null() {
+                    machine.write(FfMachine { recipe: -1, on: 1, progress: -1, power: 0, state: 0 });
+                }
+                let n = write_list(luggage.iter().map(stack), inside, room);
+                if let Some(count) = count.as_mut() {
+                    *count = n;
+                }
+                return 0;
+            }
             let Some(view) = c.client.machine(EntityId(entity)) else { return code(&Refusal::NoSuchThing {}) };
             if !machine.is_null() {
                 machine.write(FfMachine {

@@ -33,9 +33,9 @@ pub use ff_hands::{key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit};
 pub use ff_protocol::{Delivery, Moving, Offer, TeamNews};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearStore};
-pub use view::{Me, Note, Other, State};
+pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, SiteId, Stack, TeamId};
+use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
@@ -104,7 +104,9 @@ impl Client {
     /// Connects to a server, in the background: see `state`. `address` is what the server
     /// prints when it starts, `host:port#fingerprint`. `token` is a secret of at least 16
     /// letters that proves who `name` is: the first one to use a name keeps it. A broken
-    /// line is opened again by itself, and nothing that was wished gets lost or done twice.
+    /// line is opened again by itself, and nothing that was wished gets lost or done twice. Only when
+    /// the same player has played from another place meanwhile, `Note::NotKnown` answers
+    /// what was under way.
     pub fn connect(
         content: Arc<Content>,
         land: Arc<Map>,
@@ -113,14 +115,35 @@ impl Client {
         team: TeamId,
         token: &str,
     ) -> Result<Self, String> {
+        Self::connect_with_code(content, land, address, name, team, token, "")
+    }
+
+    /// The same for a new player in a team that has members already. One of them reads
+    /// out their `join_code`; small letters, spaces and dashes don't matter. It is needed
+    /// only once, and a known player may pass anything.
+    pub fn connect_with_code(
+        content: Arc<Content>,
+        land: Arc<Map>,
+        address: &str,
+        name: &str,
+        team: TeamId,
+        token: &str,
+        code: &str,
+    ) -> Result<Self, String> {
         let view = View::new(content, land);
         let address: Address = address.parse()?;
-        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token)?));
+        let source = Source::Online(Box::new(Online::new(&view, address, name, team, token, code)?));
         Ok(Self { view, source })
     }
 
+    /// Eight letters that let others into the own team. `None` without a server, and until
+    /// it has let us in.
+    pub fn join_code(&self) -> Option<&str> {
+        Some(self.view.join_code.text()).filter(|code| !code.is_empty())
+    }
+
     /// Queues a wish. A `Move` holds until the next one. Gives the number under which
-    /// `Note::Done` or `Note::Refused` answers; 0 for a `Move`, which nobody answers.
+    /// `Note::Done`, `Note::Refused` or `Note::NotKnown` answers; 0 for a `Move`, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
@@ -129,7 +152,7 @@ impl Client {
         }
         match &mut self.source {
             Source::Offline(s) => s.send(command),
-            Source::Online(s) => s.send(command),
+            Source::Online(s) => s.send(&mut self.view, command),
         }
     }
 
@@ -166,6 +189,21 @@ impl Client {
         &self.view.others
     }
 
+    /// Horses and hand carts in sight. The one the player rides is where the player is.
+    pub fn vehicles(&self) -> &[Vehicle] {
+        &self.view.vehicles
+    }
+
+    /// Horse carts on routes: all of the own team, and those of others in sight.
+    pub fn carts(&self) -> &[Cart] {
+        &self.view.carts
+    }
+
+    /// The own team's routes for them.
+    pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
+        &self.view.routes
+    }
+
     /// The own bag, slot by slot.
     pub fn slots(&self) -> &[Option<Stack>] {
         &self.view.slots
@@ -180,6 +218,10 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        let on_routes = matches!(command, PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. });
+        if on_routes && matches!(self.source, Source::Offline(_)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         self.view.can(command)
     }
 
