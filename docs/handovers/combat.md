@@ -13,7 +13,7 @@
 4. Live fighters in `FFCombat` instead of the recording, once the client core hands on the state of a duel.
 5. Axe, fists, colours and armour from the rules area.
 
-**Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, forty in one crowd 7 to 8 ms and at worst 18 (a step lasts 16.7): too much, to be made faster before raids of that size.
+**Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 
 Whoever leaves can't be hurt any more, so the server must not call `leave` at once when a player drops out in the middle of a fight: keep the fighter standing for a while. All places are within `fight_move_arena_radius` of the middle; for a fight in the open world that limit has to go.
 
