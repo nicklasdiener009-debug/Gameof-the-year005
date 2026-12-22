@@ -481,39 +481,6 @@ impl World {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn cut(stages: &[u32]) -> Vec<Vec<u32>> {
-        let teams: Vec<_> = stages.iter().map(|s| (*s, TeamId(0))).collect();
-        rings(&teams).iter().map(|ring| ring.iter().map(|t| t.0).collect()).collect()
-    }
-
-    #[test]
-    fn teams_of_similar_stages_meet() {
-        assert_eq!(cut(&[]), [[0; 0]; 0]);
-        assert_eq!(cut(&[4]), [[4]]);
-        assert_eq!(cut(&[1, 1, 2, 2, 2]), [[1, 1, 2, 2, 2]]);
-        assert_eq!(cut(&[1, 2, 2, 3]), [[1, 2], [2, 3]]);
-        assert_eq!(cut(&[1, 1, 2, 3]), [[1, 1], [2, 3]]);
-        assert_eq!(cut(&[1, 2, 3]), [vec![1, 2], vec![3]]);
-        assert_eq!(cut(&[1, 1, 1, 3]), [vec![1, 1, 1], vec![3]]);
-        assert_eq!(cut(&[1, 2, 4, 5]), [[1, 2], [4, 5]]);
-    }
-
-    #[test]
-    fn only_pairs_raid_each_other() {
-        for len in 2..12 {
-            for hour in 0..50 {
-                let turn = turn(len, hour);
-                assert!(!turn.is_multiple_of(len), "nobody raids themselves");
-                assert!(len == 2 || !(2 * turn).is_multiple_of(len), "{len} teams, hour {hour}");
-            }
-        }
-    }
-}
-
 /// Pulling takes the usual time; fittings that change it don't exist yet.
 const PULL_PCT: u16 = 100;
 
@@ -587,5 +554,38 @@ impl World {
             None => add(self.hours.raiders.returned.entry(m.raided).or_default(), Goods::from([(part.item, 1)])),
         }
         self.tell_team(m.raided, Event::PartBack { machine });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cut(stages: &[u32]) -> Vec<Vec<u32>> {
+        let teams: Vec<_> = stages.iter().map(|s| (*s, TeamId(0))).collect();
+        rings(&teams).iter().map(|ring| ring.iter().map(|t| t.0).collect()).collect()
+    }
+
+    #[test]
+    fn teams_of_similar_stages_meet() {
+        assert_eq!(cut(&[]), [[0; 0]; 0]);
+        assert_eq!(cut(&[4]), [[4]]);
+        assert_eq!(cut(&[1, 1, 2, 2, 2]), [[1, 1, 2, 2, 2]]);
+        assert_eq!(cut(&[1, 2, 2, 3]), [[1, 2], [2, 3]]);
+        assert_eq!(cut(&[1, 1, 2, 3]), [[1, 1], [2, 3]]);
+        assert_eq!(cut(&[1, 2, 3]), [vec![1, 2], vec![3]]);
+        assert_eq!(cut(&[1, 1, 1, 3]), [vec![1, 1, 1], vec![3]]);
+        assert_eq!(cut(&[1, 2, 4, 5]), [[1, 2], [4, 5]]);
+    }
+
+    #[test]
+    fn only_pairs_raid_each_other() {
+        for len in 2..12 {
+            for hour in 0..50 {
+                let turn = turn(len, hour);
+                assert!(!turn.is_multiple_of(len), "nobody raids themselves");
+                assert!(len == 2 || !(2 * turn).is_multiple_of(len), "{len} teams, hour {hour}");
+            }
+        }
     }
 }

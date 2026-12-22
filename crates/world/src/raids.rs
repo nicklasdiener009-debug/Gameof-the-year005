@@ -84,13 +84,11 @@ impl RaidHours {
     }
 
     /// What `write` gave, with the rules of this new one.
-    pub fn read(self, now: u64, version: u16, r: &mut Reader) -> Result<Self, Bad> {
+    pub fn read(self, now: u64, r: &mut Reader) -> Result<Self, Bad> {
         let raids = Raids::read(now, r)?;
         let raiders = Wire::get(r)?;
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
-        // Version 1 had no key parts.
-        let lying = if version >= 2 { Wire::get(r)? } else { BTreeMap::new() };
-        let read = Self { lying, ..read };
+        let read = Self { lying: Wire::get(r)?, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
