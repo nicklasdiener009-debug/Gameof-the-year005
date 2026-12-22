@@ -1,10 +1,10 @@
 //! The server's side of a fight: also fair between two of whom one has a slow connection.
 use crate::contact::{step, Contact, Kind, Pairs, NEAR};
+use crate::feet::Around;
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
 use crate::strike::{blocked, covers, faces, held, wound};
-use crate::walls::Wall;
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -147,14 +147,14 @@ impl Fight {
     }
 
     /// One step of 1/60 s. Whatever the inputs say, they are forced into the allowed range.
-    /// `input` is in the order of the fighters; one that is missing does nothing. `walls` are those near the fighters.
-    pub fn step(&mut self, rules: &Rules, walls: &[Wall], input: &[Input]) -> Vec<Event> {
+    /// `input` is in the order of the fighters; one that is missing does nothing. `place` is what is around them.
+    pub fn step(&mut self, rules: &Rules, place: &Around, input: &[Input]) -> Vec<Event> {
         let input: Vec<Input> =
             (0..self.fighters.len()).map(|i| input.get(i).copied().unwrap_or_default().clean(rules)).collect();
         self.measure(rules, &input);
         let before = self.fighters.clone();
         let mut contacts = vec![];
-        step(rules, &mut self.fighters, &mut self.pairs, &input, None, walls, &mut contacts);
+        step(rules, &mut self.fighters, &mut self.pairs, &input, None, place, &mut contacts);
         self.step += 1;
         self.past.push_back(self.fighters.clone());
         if self.past.len() > KEEP {
@@ -176,7 +176,7 @@ impl Fight {
                     let met = c.kind == Kind::Block;
                     let by = &self.fighters[c.by];
                     // what it would do if the guard turns out to be gone
-                    let on = met.then(|| goes_on(rules, walls, &before, self.pairs.first, &input, &c)).flatten();
+                    let on = met.then(|| goes_on(rules, place, &before, self.pairs.first, &input, &c)).flatten();
                     let (part, damage) =
                         on.map_or((usize::from(c.part).min(6), c.damage), |on| (usize::from(on.part), on.damage));
                     self.blows.push(Blow {
@@ -371,13 +371,17 @@ impl Fight {
         let old = |step: u32| self.past.get(self.past.len().checked_sub(1 + self.step.checked_sub(step)? as usize)?);
         let Some(landed) = old(b.at) else { return true };
         let Some(mut body) = landed.get(b.on).copied() else { return true };
+        // the blade met the body before it fell on in that step
+        if let Some(before) = b.at.checked_sub(1).and_then(old).and_then(|then| then.get(b.on)) {
+            (body.floor, body.sunk) = (before.floor, before.sunk)
+        }
         for then in (b.at + 1..=self.step).filter_map(old) {
             let speed = then.get(b.on).map_or((0, 0), |f| (f.vx, f.vz));
             body.x += speed.0 / HZ;
             body.z += speed.1 / HZ;
         }
         // nobody strikes that far, and lengths beyond a few metres are too much for `closest`
-        let there = |s: &&Fighter| (s.x - body.x).abs().max((s.z - body.z).abs()) < NEAR;
+        let there = |s: &&Fighter| [s.x - body.x, s.z - body.z, s.floor - body.floor].iter().all(|d| d.abs() < NEAR);
         (b.at.saturating_sub(2)..=b.at + 1).filter_map(|step| old(step)?.get(b.by)).filter(there).any(|striker| {
             let blade = striker.pose(rules);
             (0..7).any(|i| {
@@ -392,7 +396,7 @@ impl Fight {
 /// What this strike would have hit if the other one had not held a guard. Lets the two run on without.
 fn goes_on(
     rules: &Rules,
-    walls: &[Wall],
+    place: &Around,
     before: &[Fighter],
     first: usize,
     input: &[Input],
@@ -407,7 +411,7 @@ fn goes_on(
     fighters[on].guard = 0;
     while fighters[by].phase == SWING && fighters[by].spent == 0 {
         let mut contacts = vec![];
-        step(rules, &mut fighters, &mut pairs, &input, None, walls, &mut contacts);
+        step(rules, &mut fighters, &mut pairs, &input, None, place, &mut contacts);
         let hit = contacts.into_iter().find(|c| c.by == by && c.kind == Kind::Hit);
         if hit.is_some() {
             return hit;

@@ -79,6 +79,23 @@ int main() {
     frame(0);
     CHECK(frame(0)->list == FF_NOTHING);
 
+    // The key that opens screens moves a door, and nothing else hears of it.
+    built = 0;
+    CHECK(ff_hold(client, FF_STRUCTURE, ff_find(client, FF_STRUCTURE, "timber_door")) == 1);
+    frame(0);
+    frame(FF_KEY_PLACE);
+    for (int i = 0; i < 30; i++) frame(0);
+    CHECK(built != 0);
+    frame(FF_KEY_BACK);
+    for (uint32_t shut = 1; shut < 2; shut--) {
+        frame(0);
+        hands = frame(FF_KEY_USE);
+        CHECK(!felt(hands, FF_FELT_USES));
+        ff_update(client, 16667);
+        const FfFrame *f = ff_frame(client);
+        CHECK(f->door_count == 1 && f->doors[0].entity == built && f->doors[0].shut == shut);
+    }
+
     CHECK(ff_hands(client, &eye, &down, nullptr) == nullptr && ff_hands(nullptr, &eye, &down, nullptr) == nullptr);
     CHECK(ff_eyes(nullptr, 0, 0, 0) == nullptr && ff_swap(nullptr, 0, 0) == 0);
     ff_close(client);
