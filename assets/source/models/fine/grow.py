@@ -6,9 +6,11 @@
 lift Z BY: everything above the height Z goes up by BY metres, so posts, ropes and rods that cross it get longer.
 swell NODE X Y Z: that moving part grows about its own axle. Areas after --plus are added as they are.
 Only straight members get longer; wheels, weights and curves keep their shape.
-This is for pictures only: the movement and the meshing of teeth are not worked out again.
+This is for pictures and films only. The movement is worked out again for the mine head, the shaping bench
+and the hearth.
 """
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -72,6 +74,51 @@ def taller_mine_head(things, up):
             thing.data.transform(Matrix.Diagonal((1, 1, more * 1.05, 1)))
             thing["length"] *= more * 1.05
             thing["above"] *= more * 1.05
+
+
+def taller_bench(things, up):
+    """The Shaping Bench's movement on the grown frame: the crank goes up and both rods are longer. The wheels that carry
+    the force up to it are part of the level's own area, see shaping_bench/raised.py.
+    """
+    from shaping_bench import laws as L
+    old_feed = L.FEED_ROD
+    L.CRANK += up
+    L.ROD += up
+    L.FEED_ROD = math.sqrt(L.MID ** 2 + (L.CRANK - L.AXLE) ** 2 - L.ARM ** 2)
+    L.LOW = max(L._all, key=L.rocker) - 2 * math.pi
+    L.HIGH = min(L._all, key=L.rocker)
+    L.ENGAGED = L.rocker(L.HIGH) + math.pi / 3
+    longer = {"connecting_rod": (up, -.36), "feed_rod": (L.FEED_ROD - old_feed, -.5)}
+    for thing in things:
+        name = thing.name.split(".")[0]
+        if name in longer:                  # the far end and its eye move down, the middle gets longer
+            by, beyond = longer[name]
+            for v in thing.data.vertices:
+                if v.co.z < beyond:
+                    v.co.z -= by
+        if name in longer or name == "crank":
+            thing.matrix_world = Matrix.Translation((0, 0, up)) @ thing.matrix_world
+
+
+def tall_hearth(things, level):
+    """The Smelting Hearth's lift on the grown frame. Static parts are grown like the rest; the chains, buckets and ore
+    come from the level's own lift area, and the wheels, flap and cam at the top move up with it.
+    """
+    from hearth import raised
+    from hearth import lift as L
+    old = L.LOOP.long
+    up = raised.raise_lift(level)
+    from hearth import moves as M
+    M.TIPS = (M.TIPS * old + up) / L.LOOP.long
+    M.INSIDE = (M.INSIDE * old + up) / L.LOOP.long
+    M.BOOT = 1 - (1 - M.BOOT) * old / L.LOOP.long
+    M.LONG, M.RAISED = L.LOOP.long, up
+    for thing in things:
+        if thing.name.split(".")[0] in ("lift_snub", "lift_head", "flap", "flap_cam", "flap_rod"):
+            thing.matrix_world = Matrix.Translation((0, 0, up)) @ thing.matrix_world
+
+
+CHAINS = ("lift_chain", "drive_chain_2", "bucket_", "ore_")
 
 
 def grown(things, plus, lift, swell, film=False):
@@ -167,8 +214,27 @@ def main():
         split = len(things) - parts
         base, extra = things[:split], things[split:]
         base = painted(base, extra, [(o, n, float(z)) for o, n, z in a.paint])
-        out = grown(base, extra, a.lift, {n: [float(v) for v in f] for n, *f in a.swell}, bool(a.film)) + extra
-        if a.film and a.lift:
+        bench = "shaping_bench/frame" in a.areas
+        level = next((n for n in (2, 3) if f"hearth/lift{n}" in a.plus), None)
+        lift_by = a.lift
+        if level:
+            # keep the chains of the level's lift and drop the built ones
+            last = 0
+            with make.bpy.data.libraries.load(str(a.out / f"hearth-lift{level}.blend")) as (source, _):
+                last = len(source.objects)
+            chain = lambda t: t.name.startswith(CHAINS)
+            old = [t for t in base if chain(t)] + [t for t in extra[-last:] if not chain(t)]
+            base = [t for t in base if t not in old]
+            extra = [t for t in extra if t not in old]
+            for thing in old:
+                make.bpy.data.objects.remove(thing)
+            tall_hearth(base, level)
+            from hearth import moves as M
+            lift_by = [(z, M.RAISED) for z, _ in a.lift]
+        out = grown(base, extra, lift_by, {n: [float(v) for v in f] for n, *f in a.swell}, bool(a.film) or bench or bool(level)) + extra
+        if a.lift and bench:
+            taller_bench(base, a.lift[0][1])
+        elif a.film and a.lift and not level:
             taller_mine_head(out, a.lift[0][1])
         return out
 
