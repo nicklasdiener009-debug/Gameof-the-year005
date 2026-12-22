@@ -36,6 +36,7 @@
 		{ "name": "no clouds", "set": { "r.VolumetricCloud": 0 } },
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
+		{ "name": "no soft far shadows", "set": { "r.DistanceFieldShadowing": 0 } },
 		{ "name": "no contact shadows", "set": { "r.ContactShadows": 0 } },
 		{ "name": "clouds with fewer steps", "set": { "r.VolumetricCloud.ViewRaySampleMaxCount": 96, "r.VolumetricCloud.ReflectionRaySampleMaxCount": 24, "r.VolumetricCloud.Shadow.ViewRaySampleMaxCount": 16 } },
 		{ "name": "bounced light from fewer points", "set": { "r.Lumen.ScreenProbeGather.DownsampleFactor": 32 } },
