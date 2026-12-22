@@ -1,11 +1,12 @@
-//! Finds solid boxes by place.
+//! Finds boxes by place.
 
 use ff_api::{Box3, EntityId};
 use std::collections::BTreeMap;
 
 const CELL_MM: i32 = 8000;
 
-/// Every box stands in each cell it reaches into. Only cells with boxes exist.
+/// Every box stands in each cell it reaches into. Only cells with boxes exist. A thing may
+/// have several boxes.
 #[derive(Clone, Default, Debug)]
 pub struct Grid {
     /// By x, z and y, so that a column is one range.
@@ -41,7 +42,7 @@ impl Grid {
         }
     }
 
-    /// Everything that overlaps `area`, once each, in the order of the ids.
+    /// Everything that overlaps `area`, once each with one of its boxes, in the order of the ids.
     pub fn overlapping(&self, area: &Box3) -> Vec<(EntityId, Box3)> {
         let mut found = Vec::new();
         let mut look = |list: &Vec<(EntityId, Box3)>| found.extend(list.iter().filter(|(_, b)| b.overlaps(area)));

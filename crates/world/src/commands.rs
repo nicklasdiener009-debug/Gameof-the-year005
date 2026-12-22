@@ -258,7 +258,7 @@ impl World {
         let site = self.own(who, entity, BUILD_REACH_MM)?;
         // Lines first: the factory doesn't let go of a machine that has some.
         let going: Vec<EntityId> = self.building.removal(entity).into_iter().rev().collect();
-        let costs: Amounts = going.iter().flat_map(|e| self.cost(*e)).collect();
+        let costs: Amounts = going.iter().filter_map(|e| self.building.cost(&content, *e)).flatten().collect();
         let mut back: Vec<Stack> = going.iter().flat_map(|e| self.factory.contents(&content, *e)).collect();
         back.extend(stacks(&costs));
         let bag = self.bag_with(who, |bag| bag.add(&content, &back))?;
@@ -279,27 +279,6 @@ impl World {
         }
         self.got(who, &back);
         Ok(())
-    }
-
-    /// What `Building::remove` will give back. It says so only when the thing is gone, but
-    /// the world has to know before whether it fits into the bag.
-    pub(crate) fn cost(&self, entity: EntityId) -> Amounts {
-        let c = &self.content;
-        let cost = match self.building.get(entity).map(|b| &b.shape) {
-            Some(Shape::Block { kind, .. }) => match *kind {
-                BuildKind::Machine { id } => c.machine(id).map(|m| m.build_cost.clone()),
-                BuildKind::Junction { id } => c.transport(id).map(|t| t.build_cost.clone()),
-                BuildKind::Structure { id } => c.structure(id).map(|s| s.build_cost.clone()),
-            },
-            Some(Shape::Line { kind, points, .. }) => c.transport(*kind).map(|t| {
-                let length: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
-                let times = if t.cost_per_mm == 0 { 1 } else { length.div_ceil(u64::from(t.cost_per_mm)) };
-                let times = u32::try_from(times).unwrap_or(u32::MAX);
-                t.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
-            }),
-            None => None,
-        };
-        cost.unwrap_or_default()
     }
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {

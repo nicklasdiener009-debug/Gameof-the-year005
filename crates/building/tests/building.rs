@@ -88,6 +88,23 @@ fn boxes(b: &Building, area: &Box3) -> Vec<Box3> {
     found
 }
 
+const EVERYWHERE: Box3 =
+    Box3 { low: Pos::new(i32::MIN, i32::MIN, i32::MIN), high: Pos::new(i32::MAX, i32::MAX, i32::MAX) };
+
+/// Does the very middle of a line go through a box? Looks every few centimetres.
+fn goes_through(points: &[Pos], b: &Box3) -> bool {
+    points.windows(2).any(|p| {
+        let n = (p[0].distance(p[1]) / 50 + 1) as i64;
+        let at = |a: i32, b: i32, i: i64| a + (i64::from(b - a) * i / n) as i32;
+        (0..=n).any(|i| {
+            let (x, y, z) = (at(p[0].x, p[1].x, i), at(p[0].y, p[1].y, i), at(p[0].z, p[1].z, i));
+            (b.low.x + 1..b.high.x).contains(&x)
+                && (b.low.y + 1..b.high.y).contains(&y)
+                && (b.low.z + 1..b.high.z).contains(&z)
+        })
+    })
+}
+
 #[test]
 fn where_blocks_may_stand() {
     let mut s = Site::new();
@@ -229,7 +246,7 @@ fn belts_have_the_right_length_cost_and_ends() {
     assert_eq!(s.line("belt_1", nothing, into, &[]), Err(Refusal::NoSuchThing {}));
     assert_eq!(s.line("belt_1", out(2), out(2), &[]), Err(Refusal::Invalid {}));
     assert_eq!(s.line("belt_1", out(2), into, &[Pos::new(0, 1000, 1000)]), Err(Refusal::Invalid {}));
-    assert_eq!(s.line("belt_1", out(2), into, &[Pos::new(0, 0, 5000); 33]), Err(Refusal::Invalid {}));
+    assert_eq!(s.line("belt_1", out(2), into, &[Pos::new(0, 0, 5000); 61]), Err(Refusal::Invalid {}));
     for v in [i32::MIN, i32::MAX] {
         for p in [Pos::new(v, 0, 0), Pos::new(0, v, 0), Pos::new(0, 0, v)] {
             assert_eq!(s.line("belt_1", out(2), into, &[p]), Err(Refusal::NotPossibleHere {}));
@@ -247,6 +264,185 @@ fn belts_have_the_right_length_cost_and_ends() {
     let near = junction(&s.c, "merger");
     s.put(near, 1499, 0, 8000, 0);
     assert_eq!(s.line("belt_1", out(2), into, &[]), Err(Refusal::Blocked {}));
+}
+
+/// Two splitters 20 m apart, the northern exit of the first towards the second.
+fn two_splitters() -> (Site, PortRef, PortRef) {
+    let mut s = Site::new();
+    let splitter = junction(&s.c, "splitter");
+    let a = s.put(splitter.clone(), 0, 0, 0, 0);
+    let b = s.put(splitter, 0, 0, 20_000, 0);
+    (s, PortRef { entity: a, port: 2 }, PortRef { entity: b, port: 0 })
+}
+
+#[test]
+fn blocks_and_lines_keep_out_of_each_other() {
+    let (mut s, from, to) = two_splitters();
+    let bench = machine(&s.c, "shaping_bench");
+    let belt = s.line("belt_1", from, to, &[]).unwrap();
+    let belt = s.commit(belt);
+    // The bench is 5 m wide, the belt 1 m wide and 0.4 m high around y = 1 m.
+    let at = |s: &Site, x, y| s.plan(&bench, Pos::new(x, y, 10_000), 0).map(|_| ());
+    assert_eq!(at(&s, 2999, 0), Err(Refusal::Blocked {}));
+    assert_eq!(at(&s, 3000, 0), Ok(()), "touching is fine");
+    assert_eq!(at(&s, 0, 1199), Err(Refusal::Blocked {}));
+    assert_eq!(at(&s, 0, 1200), Ok(()), "above it");
+    // The same after loading, and no longer once the belt is gone.
+    s.b = read(&s.c, &s.bytes()).unwrap();
+    assert_eq!(at(&s, 0, 0), Err(Refusal::Blocked {}));
+    s.b.remove(&s.c, belt);
+    assert_eq!(at(&s, 0, 0), Ok(()));
+}
+
+#[test]
+fn no_line_passes_a_thin_wall_or_floor() {
+    let (mut s, from, to) = two_splitters();
+    let wall = structure(&s.c, "timber_wall"); // 4 m wide and high, 20 cm thick
+                                               // At every depth, so that no gap between two looks can hide it; turned walls too.
+    for z in 9_500..10_100 {
+        let wall = s.plan(&wall, Pos::new(0, 0, z), 0).unwrap();
+        let wall = s.commit(wall);
+        assert_eq!(s.line("belt_1", from, to, &[]), Err(Refusal::Blocked {}), "{z}");
+        let aslant = [Pos::new(-1500, 1000, 5000), Pos::new(1500, 1000, 15_000)];
+        assert_eq!(s.line("belt_1", from, to, &aslant), Err(Refusal::Blocked {}), "{z}");
+        s.b.remove(&s.c, wall);
+    }
+    s.put(wall, 5000, 0, 10_000, 1);
+    let through = [Pos::new(3000, 1000, 10_000), Pos::new(7000, 1000, 10_000), Pos::new(7000, 1000, 15_000)];
+    assert_eq!(s.line("belt_1", from, to, &through), Err(Refusal::Blocked {}));
+    // Up through a floor of 20 cm, by belt and by shaft.
+    let floor = structure(&s.c, "plank_floor");
+    s.put(floor, 0, 2500, 10_000, 0);
+    let up = [Pos::new(0, 1000, 7000), Pos::new(0, 4000, 13_000)];
+    assert_eq!(s.line("belt_1", from, to, &up), Err(Refusal::Blocked {}));
+    assert!(s.line("belt_1", from, to, &[]).is_ok(), "below it there is room");
+}
+
+#[test]
+fn belts_go_through_doorways_but_not_through_door_frames() {
+    let (mut s, from, to) = two_splitters();
+    let door = structure(&s.c, "timber_door");
+    s.put(door.clone(), 0, 0, 10_000, 0);
+    let belt = s.line("belt_1", from, to, &[]).unwrap();
+    s.commit(belt);
+    let door = |s: &Site, x, z| s.plan(&door, Pos::new(x, 0, z), 0).map(|_| ());
+    assert_eq!(door(&s, 0, 14_000), Ok(()), "a door around a belt");
+    assert_eq!(door(&s, 101, 14_000), Err(Refusal::Blocked {}), "its frame would be in the belt");
+    // Nothing else fits into a doorway, however small.
+    let post = structure(&s.c, "timber_post");
+    assert_eq!(s.plan(&post, Pos::new(0, 1500, 10_000), 0), Err(Refusal::Blocked {}));
+}
+
+#[test]
+fn lines_do_not_run_back_through_their_own_ends() {
+    let (s, from, to) = two_splitters();
+    let line = |via: &[Pos]| s.line("belt_1", from, to, via).map(|_| ());
+    // Out to the north, back through the splitter and around.
+    let back =
+        [Pos::new(0, 1000, 2000), Pos::new(0, 1000, -3000), Pos::new(4000, 1000, -3000), Pos::new(4000, 1000, 10_000)];
+    assert_eq!(line(&back), Err(Refusal::Blocked {}));
+    let into = [Pos::new(4000, 1000, 5000), Pos::new(4000, 1000, 24_000), Pos::new(0, 1000, 24_000)];
+    assert_eq!(line(&into), Err(Refusal::Blocked {}), "through the back of the other one");
+    let around = [Pos::new(0, 1000, 2000), Pos::new(4000, 1000, 2000), Pos::new(4000, 1000, 18_000)];
+    assert_eq!(line(&around), Ok(()));
+    // Close to the port it may turn and touch its own block.
+    assert_eq!(line(&[Pos::new(1500, 1000, 1200), Pos::new(4000, 1000, 5000)]), Ok(()));
+}
+
+/// The three decisions of docs/decisions/building.md.
+#[test]
+fn things_stay_in_the_air() {
+    let mut s = Site::new();
+    let (bench, floor) = (machine(&s.c, "shaping_bench"), structure(&s.c, "plank_floor"));
+    let low = s.put(bench.clone(), 0, 0, 0, 0);
+    let plate = s.put(floor.clone(), 0, 5000, 0, 0);
+    s.b.remove(&s.c, low).unwrap();
+    assert_eq!(s.b.all().map(|(e, _)| e).collect::<Vec<_>>(), [plate]);
+    // It still carries, also after loading, and gives back its cost.
+    s.b = read(&s.c, &s.bytes()).unwrap();
+    s.put(bench, 0, 5200, 0, 0);
+    assert_eq!(s.b.remove(&s.c, plate), Some(s.plan(&floor, Pos::default(), 0).unwrap().cost));
+}
+
+#[test]
+fn lines_may_cross_each_other() {
+    let (mut s, from, to) = two_splitters();
+    let first = s.line("belt_1", from, to, &[]).unwrap();
+    s.commit(first);
+    let splitter = junction(&s.c, "splitter");
+    let west = s.put(splitter.clone(), -8000, 0, 10_000, 1);
+    let east = s.put(splitter, 8000, 0, 10_000, 1);
+    let across = s.line("belt_1", PortRef { entity: west, port: 2 }, PortRef { entity: east, port: 0 }, &[]);
+    s.commit(across.unwrap());
+    assert_eq!(s.b.all().count(), 6);
+}
+
+#[test]
+fn removing_gives_todays_price() {
+    let (mut s, from, to) = two_splitters();
+    let plan = s.line("belt_1", from, to, &[]).unwrap();
+    let (paid, belt) = (plan.cost.clone(), s.commit(plan));
+    let wall = s.put(structure(&s.c, "timber_wall"), 9000, 0, 0, 0);
+    let old = s.b.cost(&s.c, wall).unwrap();
+    assert_eq!(s.b.cost(&s.c, belt), Some(paid.clone()));
+    // A newer content makes everything dearer.
+    s.c.transports.iter_mut().for_each(|t| t.build_cost.iter_mut().for_each(|(_, n)| *n += 1));
+    s.c.structures.iter_mut().for_each(|t| t.build_cost.iter_mut().for_each(|(_, n)| *n *= 2));
+    let pieces = 9; // 18 m, each started 2 m
+    assert_eq!(s.b.cost(&s.c, belt), Some(paid.iter().map(|(i, n)| (*i, n + pieces)).collect()));
+    for (entity, cost) in [(belt, s.b.cost(&s.c, belt)), (wall, Some(old.iter().map(|(i, n)| (*i, n * 2)).collect()))] {
+        assert_eq!(s.b.remove(&s.c, entity), cost);
+        assert_eq!(s.b.cost(&s.c, entity), None);
+    }
+}
+
+/// Flat but for one place 2 m around.
+struct Bump(i32, i32, i32);
+impl Ground for Bump {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        if (x - self.0).abs() <= 1000 && (z - self.1).abs() <= 1000 {
+            self.2
+        } else {
+            0
+        }
+    }
+    fn inside(&self, _: i32, _: i32) -> bool {
+        true
+    }
+}
+
+#[test]
+fn the_land_under_the_whole_floor_counts() {
+    let s = Site::new();
+    let mill = machine(&s.c, "horse_mill"); // 10 x 10 m
+    let on = |ground: &Bump| s.b.plan_block(&s.c, ground, &[], US, HERE, &mill, Pos::default(), 0).map(|_| ());
+    for x in -4..=4 {
+        for z in -4..=4 {
+            assert_eq!(on(&Bump(x * 1000, z * 1000, 501)), Err(Refusal::TooSteep {}), "a hill at {x} {z}");
+            assert_eq!(on(&Bump(x * 1000, z * 1000, -3001)), Err(Refusal::TooSteep {}), "a hole at {x} {z}");
+        }
+    }
+    assert_eq!(on(&Bump(2500, 2500, 500)), Ok(()));
+    assert_eq!(on(&Bump(6500, 0, 5000)), Ok(()), "beside it");
+}
+
+#[test]
+fn bodies_meet_only_the_solid_parts() {
+    let mut s = Site::new();
+    let door = structure(&s.c, "timber_door");
+    let person = |x, z| Box3::standing(Pos::new(x, 0, z), Pos::new(600, 1800, 600), 0);
+    let plan = |body| s.b.plan_block(&s.c, &FLAT, &[body], US, HERE, &door, Pos::default(), 1).map(|_| ());
+    assert_eq!(plan(person(0, 0)), Ok(()), "somebody in the doorway");
+    assert_eq!(plan(person(0, 1000)), Err(Refusal::Blocked {}));
+    // Stairs rise to the north, and turned once to the east.
+    let stairs = structure(&s.c, "timber_stairs");
+    s.put(stairs, 0, 0, 0, 1);
+    let top =
+        |x| boxes(&s.b, &Box3::standing(Pos::new(x, 0, 0), Pos::new(2, 9000, 2), 0)).iter().map(|b| b.high.y).max();
+    for (i, x) in (-1750..2000).step_by(500).enumerate() {
+        assert_eq!(top(x), Some((i as i32 + 1) * 500), "{x}");
+    }
+    assert_eq!(s.b.solid(EntityId(2)).unwrap().high, Pos::new(2000, 4000, 2000));
 }
 
 #[test]
@@ -271,6 +467,12 @@ fn lines_stay_in_one_site_and_team() {
     let shaft = s.line("shaft_1", port(mine, 3), port(next, 1), &round).unwrap();
     assert_eq!(shaft.length_mm, 96_000 + 2 * 3162);
     assert_eq!(shaft.cost[0].1, 2 * 26, "2 planks for every started 4 m");
+}
+
+/// The points a player would choose: a metre straight out of each port.
+fn way(s: &Site, from: PortRef, to: PortRef) -> Vec<Pos> {
+    let ahead = |p| s.b.port(&s.c, p).map(|p| p.pos.plus(Pos::new(p.out.x * 1000, 0, p.out.z * 1000)));
+    [from, to].into_iter().filter_map(ahead).collect()
 }
 
 fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
@@ -300,11 +502,12 @@ fn random_site(seed: u64, tries: u32) -> Site {
         if let Ok(plan) = s.b.plan_block(&s.c, &ground, &[], US, HERE, &kind, pos, turn) {
             last = s.commit(plan);
         }
-        let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(80) as u32 + 1), port: rng.below(4) as u8 };
-        for _ in 0..40 {
+        let newest = u64::from(s.next);
+        let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(newest) as u32 + 1), port: rng.below(4) as u8 };
+        for _ in 0..100 {
             let kind = ff_content::TransportId(rng.below(s.c.transports.len() as u64) as u16);
             let (from, to) = (any(&mut rng), any(&mut rng));
-            if let Ok(plan) = s.b.plan_line(&s.c, &ground, US, kind, from, to, &[]) {
+            if let Ok(plan) = s.b.plan_line(&s.c, &ground, US, kind, from, to, &way(&s, from, to)) {
                 s.commit(plan);
             }
         }
@@ -326,8 +529,17 @@ fn random_building_never_overlaps_and_the_grid_misses_nothing() {
     for (i, a) in solid.iter().enumerate() {
         assert!(solid[..i].iter().all(|b| !a.overlaps(b)), "{a:?}");
     }
+    // No line goes through a block, whichever of the two came first.
+    for (line, built) in s.b.all() {
+        let Shape::Line { from, to, points, .. } = &built.shape else { continue };
+        let ends = [from, to].map(|p| s.b.solid(p.entity).unwrap());
+        for b in solid.iter().filter(|b| !ends.contains(b)) {
+            assert!(!goes_through(points, b), "{line:?} {b:?}");
+        }
+    }
     let mut rng = Rng::new(6, "areas");
     let again = read(&s.c, &s.bytes()).unwrap();
+    let parts = boxes(&s.b, &EVERYWHERE);
     for _ in 0..3000 {
         let mut p = || (rng.below(100_000) as i32 - 50_000) / [1, 1, 4][rng.below(3) as usize];
         let (a, b) = (Pos::new(p(), p() / 4, p()), Pos::new(p(), p() / 4, p()));
@@ -335,13 +547,12 @@ fn random_building_never_overlaps_and_the_grid_misses_nothing() {
             low: Pos::new(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)),
             high: Pos::new(a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)),
         };
-        // `solid` is in the order of the ids, so this checks order and "once each" too.
-        let slow: Vec<Box3> = solid.iter().filter(|b| b.overlaps(&area)).copied().collect();
+        // `parts` is in the order of the ids, so this checks order and "once each" too.
+        let slow: Vec<Box3> = parts.iter().filter(|b| b.overlaps(&area)).copied().collect();
         assert_eq!(boxes(&s.b, &area), slow);
         assert_eq!(boxes(&again, &area), slow);
     }
-    let all = Box3 { low: Pos::new(i32::MIN, i32::MIN, i32::MIN), high: Pos::new(i32::MAX, i32::MAX, i32::MAX) };
-    assert_eq!(boxes(&s.b, &all), solid);
+    assert!(parts.len() > solid.len(), "stairs and doors have several parts");
 }
 
 #[test]
@@ -362,8 +573,7 @@ fn what_is_paid_comes_back_exactly() {
         assert_eq!(s.b.remove(&s.c, e), Some(cost));
     }
     assert_eq!(s.bytes(), [0]);
-    let all = Box3 { low: Pos::new(i32::MIN, i32::MIN, i32::MIN), high: Pos::new(i32::MAX, i32::MAX, i32::MAX) };
-    assert!(boxes(&s.b, &all).is_empty());
+    assert!(boxes(&s.b, &EVERYWHERE).is_empty());
 }
 
 /// Does everything one can do with buildings from an unknown source.

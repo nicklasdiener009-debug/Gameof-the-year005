@@ -24,9 +24,15 @@ const HIGHEST_MM: i64 = 200_000;
 /// Nothing stands farther from the middle of the world, so that sums always fit.
 const FARTHEST_MM: i32 = 200_000_000;
 /// Most points between the two ports of a line.
-const MOST_VIA: usize = 32;
+const MOST_VIA: usize = 60;
 /// For lines whose content names no longest length (shafts today; starting value).
 const LONGEST_LINE_MM: u64 = 200_000;
+/// No honest line is longer, even when a newer content has moved the ports of its ends.
+const LONGEST_KEPT_MM: u64 = 1_000_000;
+/// The land under a floor is looked at every so far.
+const LAND_MM: usize = 2000;
+/// This close to its port a line may touch the block it hangs on.
+const NEAR_PORT_MM: u64 = 1500;
 
 /// Something built, as others may see it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -59,21 +65,42 @@ pub struct Plan {
     pub built: Built,
     /// Length of a line in millimetres, 0 for blocks.
     pub length_mm: u32,
-    /// The space a block takes. `commit` knows no content, so the plan brings it.
-    solid: Option<Box3>,
+    /// `commit` knows no content, so the plan brings it.
+    solid: Option<Solid>,
+}
+
+/// The space a block takes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Solid {
+    /// All of it. No two blocks share any.
+    whole: Box3,
+    /// What stops bodies and lines, if that is less, as with stairs and doorways.
+    parts: Vec<Box3>,
+}
+
+impl Solid {
+    fn parts(&self) -> &[Box3] {
+        if self.parts.is_empty() {
+            std::slice::from_ref(&self.whole)
+        } else {
+            &self.parts
+        }
+    }
 }
 
 #[derive(Clone)]
 struct Standing {
     built: Built,
-    solid: Option<Box3>,
+    solid: Option<Solid>,
 }
 
 #[derive(Clone)]
 pub struct Building {
     all: BTreeMap<EntityId, Standing>,
-    /// Computed from `all`: where the blocks are, and which lines hang on each.
+    /// Computed from `all`: where the blocks and the lines are, and which lines hang on
+    /// each block.
     grid: Grid,
+    line_grid: Grid,
     lines: BTreeMap<EntityId, BTreeSet<EntityId>>,
 }
 
@@ -96,6 +123,18 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
             }
         }
     }
+}
+
+fn solid(content: &Content, kind: &BuildKind, pos: Pos, size: Pos, turn: u8) -> Solid {
+    let boxes = match kind {
+        BuildKind::Structure { id } => content.structure(*id).map_or([].as_slice(), |s| &s.boxes),
+        _ => &[],
+    };
+    let turned = |&(low, high): &(Pos, Pos)| {
+        let (a, b) = (pos.plus(low.quarter_turns(turn)), pos.plus(high.quarter_turns(turn)));
+        Box3 { low: Pos::new(a.x.min(b.x), a.y, a.z.min(b.z)), high: Pos::new(a.x.max(b.x), b.y, a.z.max(b.z)) }
+    };
+    Solid { whole: Box3::standing(pos, size, turn), parts: boxes.iter().map(turned).collect() }
 }
 
 fn far(pos: Pos) -> bool {
@@ -127,7 +166,7 @@ fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
 
 impl Building {
     pub fn new() -> Self {
-        Self { all: BTreeMap::new(), grid: Grid::default(), lines: BTreeMap::new() }
+        Self { all: BTreeMap::new(), grid: Grid::default(), line_grid: Grid::default(), lines: BTreeMap::new() }
     }
 
     /// `bodies` are the players, who must not be built in.
@@ -149,13 +188,18 @@ impl Building {
         if far(pos) || size.x <= 0 || size.y <= 0 || size.z <= 0 {
             return Err(Refusal::NotPossibleHere {});
         }
-        let solid = Box3::standing(pos, size, turn);
-        let (low, high) = (solid.low, solid.high);
-        let places = [(pos.x, pos.z), (low.x, low.z), (low.x, high.z), (high.x, low.z), (high.x, high.z)];
-        if places.iter().any(|&(x, z)| !ground.inside(x, z)) {
-            return Err(Refusal::NotPossibleHere {});
+        let solid = solid(content, kind, pos, size, turn);
+        let (low, high) = (solid.whole.low, solid.whole.high);
+        // The middle of each floor first, then all of it with its edges.
+        let every = |low: i32, high: i32| (low..high).step_by(LAND_MM).chain([high]);
+        let floor = every(low.x, high.x).flat_map(|x| every(low.z, high.z).map(move |z| (x, z)));
+        let mut above = Vec::new();
+        for (x, z) in std::iter::once((pos.x, pos.z)).chain(floor) {
+            if !ground.inside(x, z) {
+                return Err(Refusal::NotPossibleHere {});
+            }
+            above.push(i64::from(pos.y) - i64::from(ground.height(x, z)));
         }
-        let above = places.map(|(x, z)| i64::from(pos.y) - i64::from(ground.height(x, z)));
         if above[0] > HIGHEST_MM {
             return Err(Refusal::NotPossibleHere {});
         }
@@ -166,19 +210,42 @@ impl Building {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
-        if bodies.iter().any(|b| b.overlaps(&solid)) || !self.grid.overlapping(&solid).is_empty() {
+        let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part);
+        if !self.grid.overlapping(&solid.whole).is_empty() || solid.parts().iter().any(hits) {
             return Err(Refusal::Blocked {});
         }
         let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
         Ok(Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid) })
     }
 
+    /// Everything solid that overlaps `area`: blocks in the order of their ids, and the
+    /// parts of each in the order of the content.
+    fn blocks_in(&self, area: &Box3, mut each: impl FnMut(EntityId, &Box3)) {
+        for (entity, whole) in self.grid.overlapping(area) {
+            let solid = self.all.get(&entity).and_then(|s| s.solid.as_ref());
+            let parts = solid.map_or(std::slice::from_ref(&whole), Solid::parts);
+            parts.iter().filter(|b| b.overlaps(area)).for_each(|b| each(entity, b));
+        }
+    }
+
+    /// Does a belt, lift or shaft go through here?
+    fn line_in(&self, area: &Box3) -> bool {
+        let points = |e: EntityId| match &self.all.get(&e)?.built.shape {
+            Shape::Line { points, .. } => Some(points),
+            Shape::Block { .. } => None,
+        };
+        let near = self.line_grid.overlapping(area).into_iter();
+        near.filter_map(|(e, _)| points(e)).any(|p| line::boxes(p).any(|b| b.overlaps(area)))
+    }
+
     /// True when some block ends exactly where this one begins.
-    fn on_a_block(&self, solid: &Box3) -> bool {
-        let mut under = *solid;
-        under.high.y = solid.low.y;
-        under.low.y = solid.low.y - 1;
-        self.grid.overlapping(&under).iter().any(|(_, b)| b.high.y == solid.low.y)
+    fn on_a_block(&self, solid: &Solid) -> bool {
+        let floor = solid.whole.low.y;
+        let mut under = solid.whole;
+        (under.low.y, under.high.y) = (floor - 1, floor);
+        let mut found = false;
+        self.blocks_in(&under, |_, b| found |= b.high.y == floor);
+        found
     }
 
     /// Ports must fit the kind of line and each other; both ends in one site. Whether a
@@ -247,8 +314,10 @@ impl Building {
                 return Err(Refusal::NotPossibleHere {});
             }
             let under = i64::from(ground.height(place.x, place.z)) - i64::from(place.y);
-            let own = |e: EntityId| e == from.entity || e == to.entity;
-            if under > MOST_UNDER_MM || self.grid.overlapping(&space).iter().any(|(e, _)| !own(*e)) {
+            let near = |end: PortRef, port: &Port, e| e == end.entity && port.pos.within(place, NEAR_PORT_MM);
+            let mut blocked = under > MOST_UNDER_MM;
+            self.blocks_in(&space, |e, _| blocked |= !near(from, &first, e) && !near(to, &last, e));
+            if blocked {
                 return Err(Refusal::Blocked {});
             }
         }
@@ -269,11 +338,12 @@ impl Building {
     pub fn show(&mut self, content: &Content, entity: EntityId, built: Built) -> bool {
         let solid = match &built.shape {
             Shape::Block { kind, pos, turn } => match block(content, kind) {
-                Ok((size, ..)) if !far(*pos) => Some(Box3::standing(*pos, size, *turn)),
+                Ok((size, ..)) if !far(*pos) => Some(solid(content, kind, *pos, size, *turn)),
                 _ => return false,
             },
             Shape::Line { kind, points, .. } => {
-                if content.transport(*kind).is_none() || points.len() < 2 {
+                let far = points.iter().any(|p| far(*p)) || line::length(points) > LONGEST_KEPT_MM;
+                if content.transport(*kind).is_none() || points.len() < 2 || far {
                     return false;
                 }
                 None
@@ -286,10 +356,11 @@ impl Building {
     fn insert(&mut self, entity: EntityId, new: Standing) {
         // The world never gives an id twice. If it did, the old thing goes entirely.
         self.take_out(entity);
-        if let Some(solid) = new.solid {
-            self.grid.add(entity, solid);
+        if let Some(solid) = &new.solid {
+            self.grid.add(entity, solid.whole);
         }
-        if let Shape::Line { from, to, .. } = &new.built.shape {
+        if let Shape::Line { from, to, points, .. } = &new.built.shape {
+            line::stretches(points).into_iter().for_each(|b| self.line_grid.add(entity, b));
             for end in [from, to] {
                 self.lines.entry(end.entity).or_default().insert(entity);
             }
@@ -299,10 +370,11 @@ impl Building {
 
     fn take_out(&mut self, entity: EntityId) -> Option<Standing> {
         let old = self.all.remove(&entity)?;
-        if let Some(solid) = old.solid {
-            self.grid.remove(entity, solid);
+        if let Some(solid) = &old.solid {
+            self.grid.remove(entity, solid.whole);
         }
-        if let Shape::Line { from, to, .. } = &old.built.shape {
+        if let Shape::Line { from, to, points, .. } = &old.built.shape {
+            line::stretches(points).into_iter().for_each(|b| self.line_grid.remove(entity, b));
             for end in [from.entity, to.entity] {
                 if let Some(hanging) = self.lines.get_mut(&end) {
                     hanging.remove(&entity);
@@ -324,15 +396,21 @@ impl Building {
         std::iter::once(entity).chain(self.lines.get(&entity).into_iter().flatten().copied()).collect()
     }
 
-    /// Takes out one thing and says what it once cost.
-    pub fn remove(&mut self, content: &Content, entity: EntityId) -> Option<Amounts> {
-        let old = self.take_out(entity)?;
-        Some(match &old.built.shape {
+    /// What something costs by today's content, which is what its removal gives back.
+    pub fn cost(&self, content: &Content, entity: EntityId) -> Option<Amounts> {
+        Some(match &self.get(entity)?.shape {
             Shape::Block { kind, .. } => block(content, kind).map(|(_, cost, _)| cost.clone()).unwrap_or_default(),
             Shape::Line { kind, points, .. } => {
                 content.transport(*kind).map(|t| line_cost(t, line::length(points))).unwrap_or_default()
             }
         })
+    }
+
+    /// Takes out one thing and gives its `cost`. What stood on it stays where it is.
+    pub fn remove(&mut self, content: &Content, entity: EntityId) -> Option<Amounts> {
+        let cost = self.cost(content, entity)?;
+        self.take_out(entity);
+        Some(cost)
     }
 
     pub fn get(&self, entity: EntityId) -> Option<&Built> {
@@ -343,9 +421,10 @@ impl Building {
         self.all.iter().map(|(e, s)| (*e, &s.built))
     }
 
-    /// The space something takes; `None` for lines, which nobody bumps into.
+    /// The whole space something takes; `None` for lines, which nobody bumps into. Bodies
+    /// may walk through parts of it: see `solids`.
     pub fn solid(&self, entity: EntityId) -> Option<Box3> {
-        self.all.get(&entity)?.solid
+        self.all.get(&entity)?.solid.as_ref().map(|s| s.whole)
     }
 
     /// A port with its place in the world and the direction it looks.
@@ -361,7 +440,7 @@ impl Building {
     pub fn distance(&self, _content: &Content, entity: EntityId, from: Pos) -> Option<u64> {
         let standing = self.all.get(&entity)?;
         match &standing.built.shape {
-            Shape::Block { .. } => standing.solid.map(|b| b.distance(from)),
+            Shape::Block { .. } => standing.solid.as_ref().map(|s| s.whole.distance(from)),
             Shape::Line { points, .. } => line::distance(points, from),
         }
     }
@@ -400,7 +479,7 @@ impl Building {
                 return Err(Bad::Value);
             }
             let shape = Shape::Block { kind: kind.clone(), pos: *pos, turn: *turn };
-            let solid = Some(Box3::standing(*pos, size, *turn));
+            let solid = Some(solid(content, kind, *pos, size, *turn));
             new.insert(*entity, Standing { built: Built { team: *team, site: *site, shape }, solid });
         }
         for (entity, record) in records {
@@ -415,6 +494,9 @@ impl Building {
                 return Err(Bad::Value);
             }
             let points = [vec![first.pos], via, vec![last.pos]].concat();
+            if line::length(&points) > LONGEST_KEPT_MM {
+                return Err(Bad::Value);
+            }
             let shape = Shape::Line { kind, from, to, points };
             new.insert(entity, Standing { built: Built { team, site, shape }, solid: None });
         }
@@ -430,6 +512,6 @@ impl Default for Building {
 
 impl Solids for Building {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
-        self.grid.overlapping(area).iter().for_each(|(_, b)| each(b));
+        self.blocks_in(area, |_, b| each(b));
     }
 }

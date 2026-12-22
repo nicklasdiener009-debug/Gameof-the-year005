@@ -203,7 +203,7 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 ports.filter(fits).collect::<Vec<PortRef>>()
             };
             let (from, to) = (*pick(rng, &free(Flow::Out))?, *pick(rng, &free(Flow::In))?);
-            Some(PlayerCommand::PlaceLine { kind, from, to, via: vec![] })
+            Some(PlayerCommand::PlaceLine { kind, from, to, via: way(w, kind, from, to) })
         }
         15 if rng.below(3) == 0 => Some(PlayerCommand::Remove { entity: *pick(rng, &near(25_000))? }),
         15..=17 => {
