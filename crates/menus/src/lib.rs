@@ -12,8 +12,16 @@ use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
 use kit::Kit;
 use look::{Look, Weight};
 use screens::{
-    bag::Bag, build::Build, health::Health, hud::Hud, machine::Machine, notebook::Notebook, planner::Planner,
+    bag::Bag,
+    build::Build,
+    health::Health,
+    hud::Hud,
+    machine::Machine,
+    notebook::Notebook,
+    planner::Planner,
+    raid::{Raid, Report},
     stage::Stage,
+    wall_store::WallStore,
 };
 use serde_json::{json, Value};
 
@@ -48,6 +56,8 @@ pub enum Next {
     Say(&'static str),
     /// The screen needs another answer at once.
     Ask,
+    /// Another screen in place of this one.
+    Open(Screen),
     /// The reason, by its word in `ff-api`.
     Refused(String),
     Want(Want),
@@ -89,6 +99,9 @@ pub enum Screen {
     Notebook,
     Planner,
     Settings,
+    Raid,
+    RaidReport,
+    WallStore(u64),
 }
 
 impl Screen {
@@ -102,6 +115,9 @@ impl Screen {
             "notebook" => Some(Self::Notebook),
             "planner" => Some(Self::Planner),
             "settings" => Some(Self::Settings),
+            "raid" => Some(Self::Raid),
+            "raid_report" => Some(Self::RaidReport),
+            "wall_store" => Some(Self::WallStore(about)),
             "chest" => Some(Self::Chest(about)),
             _ => None,
         }
@@ -128,6 +144,9 @@ pub struct Menus {
     health: Health,
     notebook: Notebook,
     planner: Planner,
+    raid: Raid,
+    report: Report,
+    wall_store: WallStore,
     hud: Hud,
     asked: f64,
     now: f64,
@@ -154,6 +173,9 @@ impl Menus {
             health: Health::default(),
             notebook: Notebook::default(),
             planner: Planner::default(),
+            raid: Raid::default(),
+            report: Report::default(),
+            wall_store: WallStore::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -173,6 +195,9 @@ impl Menus {
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Planner => self.planner.opened(),
             Screen::Settings => {}
+            Screen::Raid => self.raid = Raid::default(),
+            Screen::RaidReport => self.report = Report::default(),
+            Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
             Screen::Bag => self.bag = Bag::about(None),
             Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
         }
@@ -245,6 +270,9 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Settings) => {}
+            Some(Screen::Raid) => self.raid.refresh(door),
+            Some(Screen::RaidReport) => self.report.refresh(door),
+            Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             None => self.hud.refresh(door, self.now),
         }
     }
@@ -258,6 +286,9 @@ impl Menus {
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
+            Some(Screen::Raid) => self.raid.show(ui, &self.kit),
+            Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
+            Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
             Some(Screen::Settings) => screens::settings::show(ui, &self.kit, &mut self.settings, &self.play),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
@@ -298,6 +329,10 @@ impl Menus {
             Next::Stay => {}
             Next::Ask => self.ask(door),
             Next::Close => self.close(),
+            Next::Open(screen) => {
+                self.open(screen);
+                self.ask(door);
+            }
             Next::Refused(why) => self.refuse(&why),
             Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
             Next::Wishes(wishes) => {
