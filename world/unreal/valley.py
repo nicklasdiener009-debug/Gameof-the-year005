@@ -110,6 +110,7 @@ def soil():
     lies = [*k.split(k.add("VertexColor", layer_name="low").outputs[0])[:3], *k.split(k.add("VertexColor", layer_name="top").outputs[0])[:2]]
     damp = k.split(k.add("VertexColor", layer_name="top").outputs[0])[2]
     colour = north = east = high = rough = None
+    green = 1.0
     for i, name in enumerate(about["soil"]):
         size, tint, turn, dull = looks.SOIL[i]
         # x east and y north here are Unreal's Y and X.
@@ -124,7 +125,10 @@ def soil():
         s = k.held(k.maths("ADD", k.maths("MULTIPLY", k.maths("SUBTRACT", k.maths("ADD", lies[i - 1], k.maths("MULTIPLY", k.maths("SUBTRACT", b[2], high), .45)), .38), 4.5),
                            k.maths("SUBTRACT", lies[i - 1], .5)))
         colour, east, north, high, rough = k.mix("MIX", s, colour, c), k.blend(s, east, b[0]), k.blend(s, north, b[1]), k.blend(s, high, b[2]), k.blend(s, rough, dull)
+        green = k.maths("MULTIPLY", green, k.maths("SUBTRACT", 1.0, s))
     colour = k.mix("MULTIPLY", 1.0, colour, k.add("VertexColor", layer_name="tint").outputs[0])
+    far = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", k.add("CameraData").outputs["View Z Depth"], 30.0), 80.0))
+    colour = k.mix("MULTIPLY", k.maths("MULTIPLY", green, far), colour, (*looks.MEADOW, 1))
     colour = k.mix("MULTIPLY", damp, colour, (*looks.DAMP, 1))
     k.join(colour, k.b.inputs["Base Color"])
     k.join(k.maths("SUBTRACT", rough, k.maths("MULTIPLY", damp, .42)), k.b.inputs["Roughness"])

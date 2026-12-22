@@ -63,6 +63,8 @@ private:
 	void Take(const FfmPatch& Patch);
 	void Mouse(const FGeometry& Geometry, const FPointerEvent& Event);
 	FReply Key(const FKeyEvent& Event, bool bDown);
+	/// A key or mouse button went down. True: the settings waited for it, and it is used up.
+	bool Catch(const FKey& Key);
 
 	/// Kept as long as `Running`, which lives in it.
 	TSharedPtr<FFFMenusLibrary> Library;

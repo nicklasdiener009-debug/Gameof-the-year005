@@ -2,11 +2,13 @@
 //! shows the game: it passes in what it has, and hears of each change at once. What it doesn't
 //! pass in isn't shown, so nothing here can be moved in vain.
 
+use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Next, Play, Want};
-use egui::{vec2, Align2, Key, Rect, Sense, Stroke, Ui, Vec2};
+use crate::{Next, Play, Want, ESCAPE};
+use egui::{vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 /// One thing to set. Without a range it is on or off.
 struct Knob {
@@ -27,7 +29,7 @@ const fn range(name: &'static str, low: f64, high: f64, step: f64, unit: &'stati
 }
 
 /// The headlines on the left with what stands under them.
-const KNOBS: [(&str, &[Knob]); 2] = [
+const KNOBS: [(&str, &[Knob]); 3] = [
     (
         "settings.look",
         &[
@@ -36,8 +38,22 @@ const KNOBS: [(&str, &[Knob]); 2] = [
             Knob { name: "upside_down", range: None },
         ],
     ),
-    ("settings.calm", &[range("camera", 0.0, 100.0, 5.0, "settings.percent")]),
+    (
+        "settings.hear",
+        &[range("sound", 0.0, 100.0, 5.0, "settings.percent"), range("machines", 0.0, 100.0, 5.0, "settings.percent")],
+    ),
+    (
+        "settings.calm",
+        &[
+            range("text", SMALLEST, LARGEST, 5.0, "settings.percent"),
+            range("camera", 0.0, 100.0, 5.0, "settings.percent"),
+        ],
+    ),
 ];
+
+/// Percent of the usual size of text and menus. Every screen is tested at both ends.
+pub const SMALLEST: f64 = 80.0;
+pub const LARGEST: f64 = 115.0;
 
 /// The headlines on the right with the actions under them.
 const KEYS: [(&str, &[&str]); 3] = [
@@ -64,54 +80,97 @@ const KEYS: [(&str, &[&str]); 3] = [
     ("settings.keys_open", &["interact", "bag", "planner", "stage", "health", "help", "menu"]),
 ];
 
-pub fn show(ui: &mut Ui, kit: &Kit, values: &mut Map<String, Value>, play: &Play) -> Next {
-    let w = kit.window(ui, &kit.say("settings.title"), vec2(960.0, 620.0));
+/// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
+pub fn show(
+    ui: &mut Ui,
+    kit: &Kit,
+    values: &mut Map<String, Value>,
+    play: &Play,
+    names: &BTreeMap<String, String>,
+    waiting: &mut Option<String>,
+) -> Next {
+    let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
-    let mut left = cut_left(&mut room, 400.0);
-    left.max.x -= 24.0;
-    let mut foot = cut_bottom(&mut left, 40.0);
+    let mut left = cut_left(&mut room, 430.0);
+    left.max.x -= 14.0;
+    room.min.x += 14.0;
+    let mut foot = cut_bottom(&mut left, 38.0);
     foot.max.x = foot.min.x + 190.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
-    inside(ui, left, "knobs", |ui| {
+    scrolled(ui, left, "knobs", |ui| {
         for (headline, knobs) in KNOBS {
             if !knobs.iter().any(|k| values.contains_key(k.name)) {
                 continue;
             }
             kit.heading(ui, &kit.say(headline));
+            ui.spacing_mut().item_spacing.y = 2.0;
             for knob in knobs {
                 let Some(now) = values.get_mut(knob.name) else { continue };
                 if turn(ui, kit, knob, now) {
                     next = Next::Want(Want::Set { what: knob.name.into(), to: now.clone() });
                 }
             }
-            ui.add_space(12.0);
+            ui.add_space(10.0);
         }
     });
     if kit.button_at(ui, foot, &kit.say("settings.leave"), Kind::Plain, true).clicked() {
         next = Next::Want(Want::Leave);
     }
-    ui.painter().vline(room.left(), room.y_range(), Stroke::new(1.0, SOFT.gamma_multiply(0.3)));
-    room.min.x += 24.0;
+    if !names.is_empty() {
+        let foot = cut_bottom(&mut room, 38.0);
+        let usual = Rect::from_min_size(foot.min, vec2(190.0, 38.0));
+        if kit.button_at(ui, usual, &kit.say("settings.usual_keys"), Kind::Plain, true).clicked() {
+            next = Next::Want(Want::UsualKeys);
+        }
+        let hint = kit.say(if waiting.is_some() { "settings.keep_key" } else { "settings.change_key" });
+        let at = usual.right_center() + vec2(16.0, 0.0);
+        kit.write(ui.painter(), at, Align2::LEFT_CENTER, &hint, SMALL, SOFT, Weight::Regular);
+    }
     scrolled(ui, room, "keys", |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
         for (headline, actions) in KEYS {
             if !actions.iter().any(|a| play.keys.contains_key(*a)) {
                 continue;
             }
             kit.heading(ui, &kit.say(headline));
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing.y = 0.0;
             for action in actions {
                 let Some(key) = play.keys.get(*action) else { continue };
-                let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 27.0), Sense::hover());
-                let words = kit.say(&format!("settings.key.{action}"));
-                let p = ui.painter();
-                kit.write(p, on.left_center(), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Regular);
-                kit.write(p, on.right_center(), Align2::RIGHT_CENTER, key, BODY, HEAD, Weight::Bold);
+                let here = waiting.as_deref() == Some(*action);
+                if key_row(ui, kit, action, key, here, names.get(*action).is_some_and(|key| key != ESCAPE)) {
+                    *waiting = Some((*action).to_owned());
+                }
             }
             ui.add_space(10.0);
         }
     });
     next
+}
+
+/// One action with what is written on its key. Says whether the player wants another key for it.
+fn key_row(ui: &mut Ui, kit: &Kit, action: &str, key: &str, waiting: bool, can_change: bool) -> bool {
+    let words = kit.say(&format!("settings.key.{action}"));
+    let sense = if can_change { Sense::click() } else { Sense::hover() };
+    let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 33.0), sense);
+    let near = can_change && (r.hovered() || r.has_focus());
+    let p = ui.painter();
+    let colour = if near || waiting { fine::OPEN } else { TEXT };
+    kit.write(p, on.left_center(), Align2::LEFT_CENTER, &words, BODY, colour, Weight::Regular);
+    let press = kit.say("settings.press_key");
+    let (label, ink) = if waiting { (press.as_str(), GOLD) } else { (key, HEAD) };
+    let galley = p.layout_no_wrap(label.to_owned(), Weight::Bold.font(BODY), ink);
+    let cap = vec2((galley.size().x + 22.0).max(40.0), 27.0);
+    let cap = Rect::from_center_size(on.right_center() - vec2(cap.x / 2.0, 0.0), cap);
+    let plate = match (waiting, near) {
+        (true, _) => "slot_hot",
+        (_, true) => "button_over",
+        _ => "button",
+    };
+    kit.look.plate(p, plate, cap.expand(if waiting { 4.0 } else { 3.0 }));
+    p.galley(cap.center() - galley.size() / 2.0 + vec2(0.0, 1.5), galley, ink);
+    if can_change {
+        kit.speak(&r, &words, true);
+    }
+    r.clicked() && !waiting
 }
 
 /// Shows one knob, and says whether it was turned.
@@ -150,11 +209,7 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let number = kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))]);
     kit.write(p, on.right_top() + vec2(0.0, 12.0), Align2::RIGHT_CENTER, &number, BODY, HEAD, Weight::Bold);
     let part = (((new - range.low) / (range.high - range.low)) as f32).clamp(0.0, 1.0);
-    let x = rail.left() + part * rail.width();
-    kit.bar(p, track, (x - track.left()) / track.width(), EMBER);
-    let grip = Rect::from_center_size(egui::pos2(x, track.center().y), Vec2::new(10.0, 20.0));
-    p.rect_filled(grip.expand(1.5), 3.0, COAL);
-    p.rect_filled(grip, 2.0, if near { GOLD } else { HEAD });
+    fine::lever(p, rail, part, 1.0, near);
     kit.speak(&r, &words, true);
     if new != old {
         *now = json!(new);

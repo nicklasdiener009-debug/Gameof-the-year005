@@ -17,6 +17,7 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, FFSound)
 DEFINE_LOG_CATEGORY_STATIC(LogFFSound, Log, All);
 
 static TAutoConsoleVariable<float> Volume(TEXT("ff.Volume"), 1.f, TEXT("How loud everything is, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeMachines(TEXT("ff.VolumeMachines"), 1.f, TEXT("How loud the factory is, 0 to 1."));
 
 void FFFSpeaker::Open(FfSpeaker* New)
 {
@@ -182,7 +183,7 @@ void AFFSound::OnFrame(const FfFrame& Frame)
 	// Quiet while the person is in another program.
 	Hears.all = FApp::HasFocus() ? Volume.GetValueOnGameThread() : 0.f;
 	Hears.people = People;
-	Hears.factory = Factory;
+	Hears.factory = Factory * VolumeMachines.GetValueOnGameThread();
 	Hears.around = Around;
 	Hears.menus = Menus;
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();

@@ -17,14 +17,17 @@ use screens::{
     build::Build,
     health::Health,
     hud::Hud,
+    link::Link,
     machine::Machine,
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
     stage::Stage,
+    start::Start,
     wall_store::WallStore,
 };
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// Where everything on the screens comes from: the questions and wishes of
 /// `crates/screens/README.md`.
@@ -45,9 +48,33 @@ pub enum Want {
     Hold { kind: String, id: String },
     /// A setting was changed: its name in `Menus::settings`, and its new value.
     Set { what: String, to: Value },
+    /// These actions got another key: the action, and the name of its key as in `Menus::set`.
+    Keys(BTreeMap<String, String>),
+    /// Every action gets back the key that it had at first.
+    UsualKeys,
     /// Out of the game.
     Leave,
+    /// Out of this world and back to `Screen::Start`.
+    Home,
+    /// What lies in the clipboard goes to `Menus::paste`.
+    Paste,
+    /// This goes into the clipboard.
+    Copy(String),
 }
+
+/// The key of each action. The actions are the `settings.key.*` of `text/settings.json`.
+#[derive(Clone, Debug, Default)]
+pub struct Keys {
+    /// What is written on it, for people.
+    pub labels: BTreeMap<String, String>,
+    /// The engine's own name for it. Only an action that stands here can get another key.
+    pub names: BTreeMap<String, String>,
+    /// Keys that do something fixed and can't be given to an action, by those names.
+    pub taken: Vec<String>,
+}
+
+/// Always closes a screen, or nobody could get back to the settings.
+const ESCAPE: &str = "Escape";
 
 /// What a screen wants after a frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -81,7 +108,7 @@ pub struct Play {
     pub taking: f32,
     /// What is written on the key of each action, such as "bag": "I". `text/settings.json` names
     /// the actions, as `settings.key.<action>`.
-    pub keys: std::collections::BTreeMap<String, String>,
+    pub keys: BTreeMap<String, String>,
 }
 
 /// A frame, ready to be painted in order. Places are in points: multiply by `pixels`.
@@ -107,6 +134,8 @@ pub enum Screen {
     Raid,
     RaidReport,
     WallStore(u64),
+    /// The main menu, before any world.
+    Start,
 }
 
 impl Screen {
@@ -123,6 +152,7 @@ impl Screen {
             "raid" => Some(Self::Raid),
             "raid_report" => Some(Self::RaidReport),
             "wall_store" => Some(Self::WallStore(about)),
+            "start" => Some(Self::Start),
             "chest" => Some(Self::Chest(about)),
             _ => None,
         }
@@ -136,9 +166,16 @@ const NOTICE: f64 = 2.6;
 
 pub struct Menus {
     pub play: Play,
-    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse"
-    /// and "camera" (percent), "upside_down" (true or false). The page shows only what is here.
+    /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
+    /// "camera", "sound", "machines" (percent), "upside_down" (true or false), and "text": the size
+    /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
+    names: BTreeMap<String, String>,
+    taken: Vec<String>,
+    /// The action that gets the next key.
+    waiting: Option<String>,
+    /// The size of everything, once the player lets go of its knob.
+    scale: f32,
     ctx: egui::Context,
     kit: Kit,
     open: Option<Screen>,
@@ -152,11 +189,16 @@ pub struct Menus {
     raid: Raid,
     report: Report,
     wall_store: WallStore,
+    start: Start,
+    /// No world runs: whatever closes, the main menu is there again.
+    before: bool,
+    link: Link,
     hud: Hud,
     asked: f64,
     now: f64,
     notice: (String, f64),
     wants: Vec<Want>,
+    pasted: Vec<egui::Event>,
 }
 
 impl Menus {
@@ -168,6 +210,10 @@ impl Menus {
         Self {
             play: Play::default(),
             settings: Default::default(),
+            names: BTreeMap::new(),
+            taken: vec![],
+            waiting: None,
+            scale: 1.0,
             ctx,
             kit,
             open: None,
@@ -181,18 +227,25 @@ impl Menus {
             raid: Raid::default(),
             report: Report::default(),
             wall_store: WallStore::default(),
+            start: Start::default(),
+            before: false,
+            link: Link::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
             notice: (String::new(), 0.0),
             wants: vec![],
+            pasted: vec![],
         }
     }
 
     pub fn open(&mut self, screen: Screen) {
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
+        self.waiting = None;
+        self.before |= screen == Screen::Start;
         match screen {
+            Screen::Start => {}
             Screen::Build => self.build.opened(),
             Screen::Machine(entity) => self.machine = Machine::about(entity),
             Screen::Stage => self.stage = Stage::default(),
@@ -209,13 +262,20 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
-        self.open = None;
+        self.open = self.before.then_some(Screen::Start);
         self.asked = f64::NEG_INFINITY;
     }
 
     /// The screen has the mouse; the player's body stands still.
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() || self.link.ended()
+    }
+
+    /// What `Want::Paste` asked for, or the player pasted with the keys.
+    pub fn paste(&mut self, text: &str) {
+        if self.open != Some(Screen::Start) || !self.start.paste(text) {
+            self.pasted.push(egui::Event::Paste(text.to_owned()));
+        }
     }
 
     /// Says shortly why something didn't work, by a word of `Refusal`.
@@ -230,13 +290,71 @@ impl Menus {
         self.kit.spoken.borrow().iter().find(|(w, _, on)| *on && w.starts_with(words)).map(|(_, r, _)| *r)
     }
 
+    /// What the player can set and the keys, as they are now.
+    pub fn set(&mut self, settings: serde_json::Map<String, Value>, keys: Keys) {
+        self.settings = settings;
+        self.play.keys = keys.labels;
+        self.names = keys.names;
+        self.taken = keys.taken;
+        self.waiting = None;
+    }
+
+    /// The next key is for this action, as if the player had clicked on it. False when it has none
+    /// that can be changed.
+    pub fn change_key(&mut self, action: &str) -> bool {
+        let can = self.open == Some(Screen::Settings) && self.names.get(action).is_some_and(|key| key != ESCAPE);
+        if can {
+            self.waiting = Some(action.to_owned());
+        }
+        can
+    }
+
+    /// Tells of a key or mouse button that went down, by the engine's name for it. True: it was
+    /// waited for and is used up, so nothing else may happen with it.
+    pub fn pressed(&mut self, key: &str) -> bool {
+        if key == ESCAPE || self.open != Some(Screen::Settings) {
+            return false;
+        }
+        let Some(action) = self.waiting.clone() else { return false };
+        if self.taken.iter().any(|t| t == key) {
+            self.notice = (self.kit.say("settings.taken_key"), self.now + NOTICE);
+            return true;
+        }
+        self.waiting = None;
+        let old = self.names.insert(action.clone(), key.to_owned()).unwrap_or_default();
+        if old == key {
+            return true;
+        }
+        // Two actions never share a key: the other one gets the old key of this one.
+        let mut changed = BTreeMap::from([(action.clone(), key.to_owned())]);
+        for (other, its) in &mut self.names {
+            if *its == key && *other != action {
+                its.clone_from(&old);
+                changed.insert(other.clone(), old.clone());
+            }
+        }
+        self.wants.push(Want::Keys(changed));
+        true
+    }
+
+    /// How large the window is in points.
+    pub fn points(&self) -> egui::Vec2 {
+        self.ctx.content_rect().size()
+    }
+
     pub fn wants(&mut self) -> Vec<Want> {
         std::mem::take(&mut self.wants)
     }
 
     /// `size` in pixels, `now` in seconds since the start.
-    pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, events: Vec<egui::Event>) -> Painted {
-        let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5);
+    pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, mut events: Vec<egui::Event>) -> Painted {
+        events.append(&mut self.pasted);
+        // Not while the mouse holds the knob, or that would run away from under it.
+        if !self.ctx.input(|i| i.pointer.any_down()) {
+            let percent = self.settings.get("text").and_then(Value::as_f64).unwrap_or(100.0);
+            self.scale = percent.clamp(screens::settings::SMALLEST, screens::settings::LARGEST) as f32 / 100.0;
+        }
+        let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5) * self.scale;
         self.now = now;
         if now - self.asked >= PACE {
             self.ask(door);
@@ -256,6 +374,11 @@ impl Menus {
         self.kit.spoken.borrow_mut().clear();
         let mut next = Next::Stay;
         let out = ctx.run_ui(input, |ui| next = self.show(ui));
+        for command in &out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                self.wants.push(Want::Copy(text.clone()));
+            }
+        }
         self.follow(door, next);
         Painted {
             shapes: ctx.tessellate(out.shapes, out.pixels_per_point),
@@ -266,6 +389,9 @@ impl Menus {
 
     fn ask(&mut self, door: &dyn Door) {
         self.asked = self.now;
+        if !self.before {
+            self.link.refresh(door, self.now);
+        }
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),
             Some(Screen::Machine(_)) => self.machine.refresh(door),
@@ -278,17 +404,32 @@ impl Menus {
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
+            Some(Screen::Start) => self.start.refresh(door),
             None => self.hud.refresh(door, self.now),
         }
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
-        let fine = matches!(self.open, Some(Screen::Build | Screen::Planner));
+        let fine = matches!(
+            self.open,
+            Some(
+                Screen::Build
+                    | Screen::Planner
+                    | Screen::Bag
+                    | Screen::Chest(_)
+                    | Screen::Machine(_)
+                    | Screen::Settings
+                    | Screen::Start
+            )
+        );
         self.kit.look.fine.set(fine);
         if fine {
             ui.spacing_mut().scroll.bar_width = 3.0;
         }
-        let next = match self.open {
+        let mut next = match self.open {
+            // Nothing else can be done any more.
+            _ if self.link.ended() => Next::Stay,
+            Some(Screen::Start) => self.start.show(ui, &self.kit),
             Some(Screen::Build) => self.build.show(ui, &self.kit),
             Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
@@ -299,15 +440,25 @@ impl Menus {
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
-            Some(Screen::Settings) => screens::settings::show(ui, &self.kit, &mut self.settings, &self.play),
+            Some(Screen::Settings) => {
+                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &self.names, &mut self.waiting)
+            }
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
             }
         };
+        if !self.before {
+            next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
+        }
         self.show_notice(ui);
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            return Next::Close;
+            // The first one only keeps the old key.
+            if self.open == Some(Screen::Start) {
+                self.start.back();
+                return Next::Stay;
+            }
+            return if self.waiting.take().is_some() { Next::Stay } else { Next::Close };
         }
         next
     }
@@ -347,13 +498,17 @@ impl Menus {
             Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
             Next::Wishes(wishes) => {
                 for wish in wishes {
-                    door.send(&wish);
+                    let answer = door.send(&wish);
+                    // Before the game the last one is what counts; in it some may well not fit.
+                    if let Some(why) = answer["refused"].as_str().filter(|_| self.before) {
+                        self.refuse(why);
+                    }
                 }
                 self.ask(door);
             }
             Next::Want(want) => {
                 // Whoever sets something goes on looking at the settings.
-                if !matches!(want, Want::Set { .. }) {
+                if matches!(want, Want::Hold { .. } | Want::Leave | Want::Home) {
                     self.close();
                 }
                 self.wants.push(want);

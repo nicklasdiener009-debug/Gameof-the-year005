@@ -4,6 +4,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Engine/GameInstance.h"
 #include "FFLinkSubsystem.h"
 #include "FFMenusLibrary.h"
@@ -17,6 +20,35 @@
 #include "SFFMenus.h"
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, FFMenus)
+
+namespace
+{
+	const TCHAR* const Kept = TEXT("FactoryFighter.Menus");
+
+	/// What this module keeps itself, in percent, and the console variable that carries it out.
+	struct FOwn
+	{
+		const TCHAR* Name;
+		double Low;
+		double High;
+		const TCHAR* Variable;
+	};
+	constexpr FOwn Owns[] = {
+		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
+		{TEXT("machines"), 0.0, 100.0, TEXT("ff.VolumeMachines")},
+		// The library draws all menus in this size.
+		{TEXT("text"), 80.0, 115.0, nullptr},
+	};
+
+	void CarryOut(const FOwn& One, double Percent)
+	{
+		if (IConsoleVariable* Variable = One.Variable ? IConsoleManager::Get().FindConsoleVariable(One.Variable) : nullptr)
+		{
+			// What somebody typed on the console or passed on the command line stays.
+			Variable->Set(float(Percent / 100.0), ECVF_SetByGameSetting);
+		}
+	}
+}
 
 AFFMenus::AFFMenus()
 {
@@ -67,6 +99,15 @@ void AFFMenus::BeginPlay()
 	Widget->OnNews = [this](const FString& News) { Hear(News); };
 	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
 
+	for (const FOwn& One : Owns)
+	{
+		double Percent = 100.0;
+		GConfig->GetDouble(Kept, One.Name, Percent, GGameUserSettingsIni);
+		// The file can hold anything.
+		Percent = FMath::Clamp(Percent, One.Low, One.High);
+		Own.Add(One.Name, Percent);
+		CarryOut(One, Percent);
+	}
 	SetSettings(Settings);
 
 	FString Screen;
@@ -146,6 +187,10 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	{
 		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
 	}
+	for (const TPair<FString, double>& One : Own)
+	{
+		Values->SetNumberField(One.Key, One.Value);
+	}
 	const TSharedRef<FJsonObject> Keys = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& Key : Settings.Keys)
 	{
@@ -154,9 +199,26 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	const TSharedRef<FJsonObject> All = MakeShared<FJsonObject>();
 	All->SetObjectField(TEXT("values"), Values);
 	All->SetObjectField(TEXT("keys"), Keys);
+	const TSharedRef<FJsonObject> Names = MakeShared<FJsonObject>();
+	for (const TPair<FString, FKey>& Key : Settings.Changeable)
+	{
+		Names->SetStringField(Key.Key, Key.Value.ToString());
+	}
+	All->SetObjectField(TEXT("names"), Names);
+	TArray<TSharedPtr<FJsonValue>> Taken;
+	for (const FKey& Key : Settings.Taken)
+	{
+		Taken.Add(MakeShared<FJsonValueString>(Key.ToString()));
+	}
+	All->SetArrayField(TEXT("taken"), Taken);
 	FString Text;
 	FJsonSerializer::Serialize(All, TJsonWriterFactory<>::Create(&Text));
 	Library->settings(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+}
+
+bool AFFMenus::ChangeKey(const FString& Action)
+{
+	return Widget && Library->change_key(Widget->Menus(), TCHAR_TO_UTF8(*Action)) != 0;
 }
 
 void AFFMenus::Hear(const FString& News)
@@ -172,6 +234,43 @@ void AFFMenus::Hear(const FString& News)
 		OnLeave.Broadcast();
 		return;
 	}
+	bool bUsual = false;
+	if (Said->TryGetBoolField(TEXT("usual_keys"), bUsual) && bUsual)
+	{
+		OnUsualKeys.Broadcast();
+		return;
+	}
+	bool bHome = false;
+	if (Said->TryGetBoolField(TEXT("home"), bHome) && bHome)
+	{
+		OnHome.Broadcast();
+		return;
+	}
+	bool bPaste = false;
+	if (Said->TryGetBoolField(TEXT("paste"), bPaste) && bPaste)
+	{
+		FString Text;
+		FPlatformApplicationMisc::ClipboardPaste(Text);
+		Library->paste(Widget->Menus(), TCHAR_TO_UTF8(*Text));
+		return;
+	}
+	FString Copied;
+	if (Said->TryGetStringField(TEXT("copy"), Copied))
+	{
+		FPlatformApplicationMisc::ClipboardCopy(*Copied);
+		return;
+	}
+	const TSharedPtr<FJsonObject>* Keys = nullptr;
+	if (Said->TryGetObjectField(TEXT("keys"), Keys))
+	{
+		FFFChangedKeys Changed;
+		for (const auto& Key : (*Keys)->Values)
+		{
+			Changed.Add(FString(*Key.Key), FKey(*Key.Value->AsString()));
+		}
+		OnKeys.Broadcast(Changed);
+		return;
+	}
 	FString What;
 	if (!Said->TryGetStringField(TEXT("set"), What))
 	{
@@ -185,6 +284,17 @@ void AFFMenus::Hear(const FString& News)
 	}
 	else if (Said->TryGetNumberField(TEXT("to"), Number))
 	{
+		for (const FOwn& One : Owns)
+		{
+			if (What == One.Name)
+			{
+				Own.Add(What, Number);
+				CarryOut(One, Number);
+				GConfig->SetDouble(Kept, One.Name, Number, GGameUserSettingsIni);
+				GConfig->Flush(false, GGameUserSettingsIni);
+				return;
+			}
+		}
 		TOptional<double>* Value = What == TEXT("view") ? &Settings.View
 			: What == TEXT("mouse")                     ? &Settings.Mouse
 			: What == TEXT("camera")                    ? &Settings.Camera

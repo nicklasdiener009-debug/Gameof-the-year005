@@ -6,6 +6,7 @@ compiles as HLSL. Unreal puts the code of a Custom node into a function with the
 """
 import json
 import math
+import os
 import random
 import shutil
 import subprocess
@@ -196,6 +197,12 @@ class Baked(unittest.TestCase):
                 self.assertAlmostEqual(b["max"][0], a["max"][0] + bake.LONG - 1, places=5)
                 self.assertEqual((a["min"][1:], a["max"][1:]), (b["min"][1:], b["max"][1:]))
 
+    def test_what_runs_with_a_belt_is_drawn_like_one(self):
+        kinds = {"belt": ("belt_1", "belt_2_x8", "belt_start", "belt_end", "belt_corner_left", "shaft_1"), "good": ("item_plank",),
+                 "machine": ("belt_leg", "shaft_leg", "hearth", "plank_floor_2")}
+        for kind, names in kinds.items():
+            self.assertEqual({bake.what_is(name) for name in names}, {kind})
+
     def test_unknown_movements_are_refused(self):
         with self.assertRaises(ValueError):
             bake.motion({"motion": "wobble"}, (0, 0, 0, 1))
@@ -273,6 +280,12 @@ class StandIns(unittest.TestCase):
             self.assertTrue(counts == sorted(counts, reverse=True) and counts[0] <= 1000 and counts[3] <= 100, (name, counts))
 
 
+def given(engine):
+    """What was written into the list for the game."""
+    made = engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset.return_value
+    return {c.args[0]: c.args[1] for c in made.set_editor_property.call_args_list}
+
+
 class Script(unittest.TestCase):
     """factory.py runs from start to end against a stand-in that says yes to everything. This finds
     slips in our own code; whether Unreal agrees only shows in Unreal."""
@@ -285,6 +298,12 @@ class Script(unittest.TestCase):
         subsystem = engine.get_editor_subsystem.return_value
         subsystem.set_lod_from_static_mesh.side_effect = lambda mesh, level, *_: level
         subsystem.get_num_uv_channels.return_value = 7
+        files, disk = engine.EditorAssetLibrary, set()
+        # What is saved stands on the disk; an import that breaks off leaves nothing half done.
+        files.does_asset_exist.side_effect = lambda path: path in disk
+        files.delete_asset.side_effect = disk.discard
+        files.delete_directory.side_effect = lambda path: disk.clear() if path == "/Game/Made/Factory" else None
+        files.does_directory_exist.return_value = True
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source"
             source.mkdir()
@@ -307,18 +326,54 @@ class Script(unittest.TestCase):
             slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
             part = mock.MagicMock()
             part.get_editor_property.return_value = [slot]
+            pictures = []
             with mock.patch.dict(sys.modules, unreal=engine):
                 import factory
+                get = factory.Assets.get
+
+                def remember(assets, path, *more):
+                    out = get(assets, path, *more)
+                    disk.add(f"{factory.TO}/{path}")
+                    return out
+
+                def again(**more):
+                    """Gives which meshes were made."""
+                    files.duplicate_asset.reset_mock()
+                    pictures.clear()
+                    with mock.patch.dict(os.environ, more):
+                        factory.make()
+                    return [c.args[1].rsplit("/", 1)[1] for c in files.duplicate_asset.call_args_list]
+
                 with (mock.patch.object(factory, "FROM", str(Path(folder) / "models/factory")),
-                      mock.patch.object(factory, "picture"),
+                      mock.patch.object(factory, "MODELS", str(Path(folder) / "models")),
+                      mock.patch.object(factory.Assets, "get", remember),
+                      mock.patch.object(factory, "picture", side_effect=lambda file, *_: pictures.append(file)),
                       mock.patch.object(factory.common, "models", return_value={"a": part})):
-                    factory.make()
-        given = {c.args[0]: c.args[1] for c in engine.AssetToolsHelpers.get_asset_tools.return_value.create_asset
-                 .return_value.set_editor_property.call_args_list}
-        self.assertEqual(len(given["models"]), marks.count("model "))
-        # Every level of every mesh gets its surfaces: a far level may have others than the near one.
-        self.assertGreaterEqual(part.set_material.call_count, levels)
-        self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(given["goods"]))
+                    plank = json.loads((Path(folder) / "models/factory/same.json").read_text("utf-8"))["goods"]["plank"]
+                    first = [n for n in listed if n in ("hearth", plank) or n.startswith("belt_")]
+                    self.assertEqual(again(FF_ONLY="hearth, belt_*,plank"), first + ["fire", "smoke"])
+                    few = given(engine)
+                    self.assertEqual(len(few["models"]), marks.count("model "))
+                    self.assertTrue(None in few["models"] and "plank" in few["goods"] and "iron_ore" not in few["goods"])
+                    # The rest, and what was made before stays.
+                    self.assertEqual(len(again()), len(listed) - len(first))
+                    all_of_it = given(engine)
+                    self.assertGreaterEqual(part.set_material.call_count, levels)
+                    self.assertEqual((again(), pictures), ([], []))
+                    # One model and one picture are new.
+                    (Path(folder) / "models/factory/hearth_level2.glb").write_bytes(b"another")
+                    (Path(folder) / "models/factory/stone_cut_orm.png").write_bytes(b"another")
+                    self.assertEqual(again(), ["hearth"])
+                    self.assertEqual([Path(p).name for p in pictures], ["stone_cut_orm.png"])
+                    # Somebody emptied the folder, or the script is another one.
+                    disk.discard("/Game/Made/Factory/Models/mill")
+                    self.assertEqual(again(), ["mill"])
+                    engine.SystemLibrary.get_engine_version.return_value = "newer"
+                    self.assertEqual(len(again()), len(listed) + 2)
+                    with self.assertRaises(RuntimeError):
+                        again(FF_ONLY="heart")
+        self.assertEqual((len(all_of_it["models"]), None in all_of_it["models"]), (marks.count("model "), False))
+        self.assertLessEqual({"iron_ore", "iron_bar", "plank"}, set(all_of_it["goods"]))
 
 
 @unittest.skipUnless(TOOL, "glslangValidator is not installed")
