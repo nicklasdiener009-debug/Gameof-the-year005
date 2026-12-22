@@ -35,6 +35,15 @@ def big_and_road(big_map):
         centres["extraction"] = {p["name"]: (p["x"], p["y"]) for p in big_map["places"]}
         wanted["extraction"] = BIG
     out = []
+    if big_map:                                                 # what a place is known by stands on its point
+        from bigmap import LANDMARKS
+        for place, (_, solid, (dx, dy)) in LANDMARKS.items():
+            x, y = centres["extraction"][place]
+            x, y = x + dx, y + dy
+            reach = [max([abs(b[i]) for b in solid] + [4]) for i in (0, 1)] if solid else [4, 4]
+            reach = [max([reach[0]] + [abs(b[2]) for b in solid]), max([reach[1]] + [abs(b[3]) for b in solid])]
+            out.append({"map": "extraction", "place": place, "kind": "landmark", "x": x, "y": y, "w": 2 * reach[0], "d": 2 * reach[1], "doors": [],
+                        "solid": [[round(x + a, 2), round(y + b, 2), round(x + c, 2), round(y + d_, 2)] for a, b, c, d_ in solid]})
     for map_, places in wanted.items():
         for place, rows in places.items():
             cx, cy = centres[map_][place]
@@ -74,6 +83,8 @@ def mine_rooms():
 
 def walls(shell):
     """The wall pieces (x0, y0, x1, y1) of one shell, and the ground in front of its doors that stays clear."""
+    if "solid" in shell:
+        return [tuple(b) for b in shell["solid"]], []
     x, y, w, d = shell["x"], shell["y"], shell["w"], shell["d"]
     solid, clear = [], []
     for side in "SNWE":

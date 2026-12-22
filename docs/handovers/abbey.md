@@ -25,3 +25,8 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 **Loot spots.** `loot_spots.json`: a spot for each of the 286 containers and set pieces (map, place, piece, tier, x and y or z in that map's own axes, turn, mine level). Spread round each place without touching one another. `python spotcheck.py` fails on a spot in water, on a road, in the gorge, off the map or in an abbey wall; it states what is unknown per map (no walls on places without a building). `shells.py` gives rough building shells (walls, two door gaps or more) for the places without a plan and a chamber per mine room; `loot.py` writes them to `building_shells.json` and the check counts their walls and doorways. They are placeholders. `python loot.py <places.json of the big map>` rewrites it (also copied to the project files, `world-art/loot/`).
 
 **Rough pictures.** Project files, `world-art/abbey/pictures/`.
+
+## Designed buildings, big map
+- `world/abbey/bigmap.py`: every shell of the big map now has a designed building (walls = `shells.walls`, ornament above heads); landmarks bring their own solid boxes (`LANDMARKS`, also in `building_shells.json` as kind `landmark`). Picture pieces: `scene_<place>`.
+- Loot spots regenerated, `spotcheck.py`: 0 faults. Concepts only: no triangle limits, no far levels, not in Unreal.
+- Next: King's Road and salt mine shells are still plain.

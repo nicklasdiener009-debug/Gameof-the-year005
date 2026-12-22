@@ -10,6 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.modules.setdefault("loot", sys.modules[__name__])
 import stage  # noqa: E402,F401
 from clutter import broken_cart, crate  # noqa: E402
 from kit import beam, box, lathe, mark, pi, placed, turned  # noqa: E402

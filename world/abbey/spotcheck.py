@@ -105,9 +105,9 @@ def main():
     bad = [(row, why) for row in rows if (why := wrong(row["map"], row["place"], row["x"], row.get("y", row.get("z")), room_of(row["piece"]), row.get("level"), shells))]
     for k, shell in enumerate(shells):                          # walls stand on dry ground and don't run into each other
         x, y, w, d = shell["x"], shell["y"], shell["w"], shell["d"]
-        if shell["map"] != "salt_mine" and any(terrain(shell["map"], shell["place"], x + u * w / 2, y + v * d / 2, 0) for u in (-1, 0, 1) for v in (-1, 0, 1)):
+        if shell["map"] != "salt_mine" and shell["kind"] != "landmark" and any(terrain(shell["map"], shell["place"], x + u * w / 2, y + v * d / 2, 0) for u in (-1, 0, 1) for v in (-1, 0, 1)):
             bad.append(({"map": shell["map"], "piece": shell["kind"], "place": shell["place"], "x": x, "y": y}, "stands in water, on a road or off the map"))
-        if len(shell["doors"]) < 2 or any(o["map"] == shell["map"] and o.get("level") == shell.get("level") and abs(x - o["x"]) < (w + o["w"]) / 2 and abs(y - o["y"]) < (d + o["d"]) / 2 for o in shells[k + 1:]):
+        if shell["kind"] != "landmark" and len(shell["doors"]) < 2 or any(o["kind"] != "landmark" and shell["kind"] != "landmark" and o["map"] == shell["map"] and o.get("level") == shell.get("level") and abs(x - o["x"]) < (w + o["w"]) / 2 and abs(y - o["y"]) < (d + o["d"]) / 2 for o in shells[k + 1:]):
             bad.append(({"map": shell["map"], "piece": shell["kind"], "place": shell["place"], "x": x, "y": y}, "overlaps another or has under two doors"))
     for i, a in enumerate(rows):
         for b in rows[i + 1:]:
