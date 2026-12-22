@@ -1,0 +1,150 @@
+// What an engine does with the one library: loads it while running, opens a game, plays a
+// moment, and draws a menu and a chest. Argument: the library.
+#include "ff_game.h"
+#include "ff_menus.h"
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <dlfcn.h>
+#include <thread>
+#include <vector>
+
+#define CHECK(what)                                                     \
+    do {                                                                \
+        if (!(what)) {                                                  \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #what);     \
+            return 1;                                                   \
+        }                                                               \
+    } while (0)
+
+#define FETCH(name)                                                     \
+    auto name = reinterpret_cast<decltype(&::name)>(dlsym(library, #name)); \
+    CHECK(name != nullptr)
+
+int main(int argc, char **argv) {
+    CHECK(argc == 2);
+    void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+    if (library == nullptr) std::fprintf(stderr, "%s\n", dlerror());
+    CHECK(library != nullptr);
+    FETCH(ff_version);
+    FETCH(ff_open);
+    FETCH(ff_update);
+    FETCH(ff_frame);
+    FETCH(ff_find);
+    FETCH(ff_height);
+    FETCH(ff_send);
+    FETCH(ff_draw_models);
+    FETCH(ff_draw);
+    FETCH(ff_draw_raise);
+    FETCH(ff_draw_missing);
+    FETCH(ff_sound_open);
+    FETCH(ff_sound_hear);
+    FETCH(ff_sound_play);
+    FETCH(ff_speaker_fill);
+    FETCH(ff_sound_close);
+    FETCH(ff_speaker_close);
+    FETCH(ff_close);
+    FETCH(ffm_version);
+    FETCH(ffm_open_game);
+    FETCH(ffm_show);
+    FETCH(ffm_frame);
+    FETCH(ffm_close);
+    CHECK(ff_version() == FF_CLIENT_VERSION && ffm_version() == FFM_VERSION);
+
+    char why[200] = "";
+    FfOpen how{};
+    how.size = sizeof how;
+    FfClient *game = ff_open(FF_CLIENT_VERSION, &how, why, sizeof why);
+    if (game == nullptr) std::fprintf(stderr, "%s\n", why);
+    CHECK(game != nullptr);
+    CHECK(ffm_open_game(FFM_VERSION + 1, game) == nullptr && ffm_open_game(FFM_VERSION, nullptr) == nullptr);
+    FfmMenus *menus = ffm_open_game(FFM_VERSION, game);
+    CHECK(menus != nullptr);
+
+    CHECK(ff_draw(game) == nullptr && ff_draw_models(game, "what") == FF_BAD_CALL);
+    CHECK(ff_draw_models(game, "model belt_1\nmodel chest\n") == FF_OK);
+
+    // Both in the same frames, as in the game.
+    FfWish walk{};
+    walk.size = sizeof walk;
+    walk.what = FF_MOVE;
+    walk.forward = 127;
+    CHECK(ffm_show(menus, "build_menu", 0) == 1);
+    double start = 0.0, end = 0.0;
+    std::size_t triangles = 0, textures = 0;
+    for (int i = 0; i < 300; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ff_update(game, 16667);
+        const FfFrame *f = ff_frame(game);
+        CHECK(f != nullptr && f->state != FF_ENDED);
+        if (f->state == FF_PLAYING) {
+            if (start == 0.0) start = f->me.feet.z;
+            end = f->me.feet.z;
+            ff_send(game, &walk);
+        }
+        const FfmPicture *p = ffm_frame(menus, 1280, 720, i / 60.0);
+        CHECK(p != nullptr && p->open == 1);
+        textures += p->patch_count;
+        triangles = 0;
+        for (std::size_t n = 0; n < p->part_count; n++) triangles += p->parts[n].index_count / 3;
+    }
+    const FfDraw *drawn = ff_draw(game);
+    CHECK(drawn != nullptr && drawn->size == sizeof *drawn && drawn->clock > 0.0f && drawn->batch_count == 0);
+    CHECK(ff_draw_raise(game, 1, 0.5f) == FF_NO_SUCH_THING);
+
+    FfWish place{};
+    place.size = sizeof place;
+    place.what = FF_PLACE;
+    place.list = FF_MACHINE;
+    place.id = ff_find(game, FF_MACHINE, "chest");
+    place.pos = ff_frame(game)->me.pos;
+    place.pos.x += 4000;
+    place.pos.y = ff_height(game, place.pos.x, place.pos.z);
+    ff_send(game, &place);
+    ff_update(game, 16667);
+    const FfFrame *f = ff_frame(game);
+    CHECK(f->built_count == 1);
+    drawn = ff_draw(game);
+    CHECK(drawn->batch_count == 1 && drawn->batches[0].model == 1 && drawn->batches[0].count == 1);
+    CHECK(ff_draw_raise(game, f->built[0].entity, 0.5f) == FF_OK);
+    CHECK(ff_draw(game)->batch_count == 1 && ff_draw_missing(game) == nullptr);
+    std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
+    CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
+    // The sound card asks from a thread of its own.
+    FfSpeaker *speaker = nullptr;
+    FfSound *sound = ff_sound_open(&speaker);
+    CHECK(sound != nullptr && speaker != nullptr);
+    std::atomic<bool> on{true};
+    std::atomic<int> loud{0};
+    std::thread card([&] {
+        std::vector<float> samples(960);
+        while (on) {
+            ff_speaker_fill(speaker, samples.data(), 480);
+            for (float s : samples) loud += s > 0.001f || s < -0.001f;
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    FfHears hears{};
+    hears.size = sizeof hears;
+    hears.seconds = 0.016667f;
+    hears.wind = 0.5f;
+    hears.all = hears.people = hears.factory = hears.around = hears.menus = 1.0f;
+    int wrong = ff_sound_play(sound, "menu_press", nullptr, 1.0f) != FF_OK;
+    wrong += ff_sound_play(sound, "nothing", nullptr, 1.0f) != FF_NO_SUCH_THING;
+    for (int i = 0; i < 100; i++) {
+        ff_update(game, 16667);
+        ff_draw(game);
+        hears.eye = ff_frame(game)->me.feet;
+        wrong += ff_sound_hear(sound, game, &hears) != FF_OK;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    on = false;
+    card.join();
+    CHECK(wrong == 0 && loud > 100);
+    ff_sound_close(sound);
+    ff_speaker_close(speaker);
+
+    ffm_close(menus);
+    ff_close(game);
+    return dlclose(library);
+}

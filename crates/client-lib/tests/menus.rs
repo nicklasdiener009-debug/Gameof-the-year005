@@ -1,0 +1,119 @@
+//! The menus on the running game: what they ask and what they send. With two players on a real
+//! server this waits until the server is on the main version.
+
+use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
+use ff_base::Pos;
+use ff_client_core::{content, Client, Note};
+use ff_game::Known;
+use ff_menus::{Door, Menus, Screen};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+struct Game {
+    client: Client,
+    known: Known,
+}
+
+impl Game {
+    fn new() -> Self {
+        let mut content = content().unwrap();
+        // Nobody lays shafts here.
+        content.machines.iter_mut().for_each(|m| m.power_w = 0);
+        let mut client = Client::offline(Arc::new(content));
+        client.update(50_000);
+        Self { client, known: Known::new("en").unwrap() }
+    }
+
+    fn ask(&mut self, question: Value) -> Value {
+        self.known.door(&mut self.client).ask(&question)
+    }
+
+    fn send(&mut self, wish: Value) -> Value {
+        let answer = self.known.door(&mut self.client).send(&wish);
+        self.client.update(100_000);
+        answer
+    }
+
+    fn put_up(&mut self, name: &str, east: i32) -> EntityId {
+        let (me, id) = (self.client.me().pos, self.client.content().find_machine(name).unwrap());
+        let (x, z) = (me.x + east, me.z);
+        let pos = Pos::new(x, self.client.land().height(x, z), z);
+        self.client.notes();
+        self.client.send(PlayerCommand::Place { kind: BuildKind::Machine { id }, pos, turn: QuarterTurn::new(0) });
+        self.client.update(20_000);
+        let new = |n: Note| if let Note::Built { entity, .. } = n { Some(entity) } else { None };
+        self.client.notes().into_iter().find_map(new).expect("it is built")
+    }
+}
+
+#[test]
+fn a_chest_gives_and_takes() {
+    let mut g = Game::new();
+    let chest = g.put_up("chest", 3000);
+    assert_eq!(g.send(json!({"do": "put", "entity": chest.0, "item": "nail", "amount": 40})), json!({"ok": true}));
+    let inside = |g: &Game| g.client.machine(chest).unwrap().inside.iter().map(|s| s.amount).sum::<u32>();
+    assert_eq!(inside(&g), 40);
+    let shown = g.ask(json!({"ask": "chest", "entity": chest.0})).to_string();
+    assert!(shown.contains("nail") && shown.contains("40"), "{shown}");
+    assert_eq!(g.send(json!({"do": "take", "entity": chest.0, "item": "nail", "amount": 15})), json!({"ok": true}));
+    assert_eq!(inside(&g), 25);
+    // Out of reach, said at once and in words that the menus know.
+    let far = g.put_up("chest", 13_000);
+    let answer = g.send(json!({"do": "take", "entity": far.0, "item": "nail", "amount": 1}));
+    assert_eq!(answer, json!({"refused": "too_far"}));
+    assert_eq!(g.send(json!({"do": "take", "entity": 99_999, "item": "nail"})), json!({"refused": "no_such_thing"}));
+}
+
+#[test]
+fn a_machine_says_what_it_waits_for() {
+    let mut g = Game::new();
+    let bench = g.put_up("shaping_bench", 4000);
+    let see = |g: &mut Game| g.ask(json!({"ask": "machine", "entity": bench.0}));
+    assert_eq!(see(&mut g)["state"], "no_recipe");
+    assert_eq!(g.send(json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"})), json!({"ok": true}));
+    let waits = see(&mut g);
+    assert_eq!(
+        (waits["about"].as_str(), waits["work"]["recipe"].as_str().or(waits["work"].as_str())),
+        (Some("plank"), Some("peg")),
+        "{waits}"
+    );
+    assert_eq!(g.send(json!({"do": "set_switch", "entity": bench.0, "on": false})), json!({"ok": true}));
+    assert_eq!(see(&mut g)["state"], "off");
+    let answer = g.send(json!({"do": "set_speed", "entity": bench.0, "speed": 150}));
+    assert_eq!(answer, json!({"refused": "not_possible_here"}));
+}
+
+#[test]
+fn stage_deliveries_and_unlocks_are_those_of_the_team() {
+    let mut g = Game::new();
+    let team = g.client.progress().clone();
+    let content = g.client.content().clone();
+    let stage = content.stage(team.stage).unwrap().id.clone();
+    let shown = g.ask(json!({"ask": "stage"}));
+    assert_eq!(shown["stage"], stage.as_str(), "{shown}");
+    for wrong in [json!({"do": "buy_unlock", "unlock": "nothing"}), json!({"do": "deliver", "item": "nothing"})] {
+        assert_eq!(g.send(wrong), json!({"refused": "invalid"}));
+    }
+}
+
+#[test]
+fn every_screen_draws_with_the_running_game() {
+    let mut g = Game::new();
+    let (bench, chest) = (g.put_up("shaping_bench", 4000), g.put_up("chest", -3000));
+    let mut menus = Menus::new(&g.known.door(&mut g.client));
+    let about = |e: EntityId| u64::from(e.0);
+    let names = ["build_menu", "bag", "stage", "health", "notebook", "planner", "settings", "raid", "raid_report"];
+    let screens = names.map(|n| (n, 0)).into_iter().chain([("machine", about(bench)), ("chest", about(chest))]);
+    let mut now = 0.0;
+    for (name, about) in screens {
+        menus.open(Screen::named(name, about).unwrap());
+        let mut shapes = 0;
+        for _ in 0..5 {
+            now += 1.0 / 60.0;
+            let mut picture = menus.frame(&mut g.known.door(&mut g.client), [1280, 720], now, vec![]);
+            shapes = picture.shapes.len();
+            picture.textures.clear();
+        }
+        assert!(shapes > 0 && menus.is_open(), "{name}");
+    }
+}
