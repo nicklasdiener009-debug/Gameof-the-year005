@@ -18,7 +18,7 @@ import trees
 from trees import unit
 
 # The places in HERBS of unreal/Make/land_numbers.py.
-DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER, PALE, GOLD = range(10)
+DEEP, GREEN, STRAW, BROWN, HEATHER, WELD, WOAD, MADDER, PALE, GOLD, CHAR, STONE = range(12)
 
 # Which tufts, how many, over what radius, and how much smaller they get at the rim.
 TURF = {
@@ -60,7 +60,7 @@ class Herb:
 
     def add(self, p, n, i, colour, light):
         self.p.append(p); self.n.append(unit(n)); self.i.append(np.asarray(i) + self.count)
-        self.c.append(np.stack([np.full(len(p), colour / 9), np.minimum(np.broadcast_to(light, len(p)), 1), np.zeros(len(p)), np.ones(len(p))], 1))
+        self.c.append(np.stack([np.full(len(p), colour / 11), np.minimum(np.broadcast_to(light, len(p)), 1), np.zeros(len(p)), np.ones(len(p))], 1))
         self.count += len(p)
 
     def blade(self, foot, turn, tall, wide, bow, colour, light=1.0, bends=5, twist=.5, tip=.05):
@@ -271,6 +271,93 @@ def silk(seed, twigs=26):
     return h.done()
 
 
+def straw(seed, stalks=38):
+    """Lost from a load: stalks that lie every way."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(stalks):
+        at, turn = np.array([*rng.normal(0, .16, 1), rng.uniform(.004, .03), *rng.normal(0, .16, 1)]), rng.uniform(0, np.pi)
+        way = np.array([np.cos(turn), rng.uniform(-.02, .05), np.sin(turn)]) * rng.uniform(.10, .26)
+        h.tube([at - way / 2, at + way / 2], [.0035, .0025], STRAW if rng.random() < .7 else GOLD, rng.uniform(.6, 1), 3)
+    return h.done()
+
+
+def chips(seed, many=30):
+    """Where somebody has split wood."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(many):
+        at, turn = np.array([rng.normal(0, .18), rng.uniform(.005, .025), rng.normal(0, .18)]), rng.uniform(0, np.pi)
+        way = np.array([np.cos(turn), rng.uniform(-.2, .2), np.sin(turn)]) * rng.uniform(.03, .08)
+        h.tube([at - way / 2, at + way / 2], rng.uniform(.010, .022), PALE if rng.random() < .6 else BROWN, rng.uniform(.55, .9), 4)
+    return h.done()
+
+
+def mushroom(seed, many=6):
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(many):
+        a, d, high = k * 2.39996, .09 * np.sqrt((k + .5) / many), rng.uniform(.035, .09)
+        foot = np.array([d * np.cos(a), 0, d * np.sin(a)])
+        top = foot + [rng.normal(0, .012), high, rng.normal(0, .012)]
+        h.tube([foot, top], [.008, .006], PALE, .8, 5)
+        wide = high * rng.uniform(.40, .62)
+        h.tube([top - [0, .004, 0], top + [0, wide * .25, 0], top + [0, wide * .5, 0]], [wide, wide * .72, .002], MADDER if rng.random() < .35 else BROWN, rng.uniform(.8, 1.1), 8)
+    return h.done()
+
+
+def daisy(seed, many=14):
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for k in range(many):
+        a, d, high = k * 2.39996, .22 * np.sqrt((k + .5) / many), rng.uniform(.07, .17)
+        foot = np.array([d * np.cos(a), 0, d * np.sin(a)])
+        top = foot + [rng.normal(0, .02), high, rng.normal(0, .02)]
+        h.tube([foot, top], [.0022, .0016], GREEN, .8, 3)
+        kind = PALE if rng.random() < .65 else WELD
+        for petal in range(7):
+            h.leaf(top, petal * .898 + k, .15, .022, .012, kind, 1)
+        h.lump(top + [0, .004, 0], .006, GOLD, 1)
+    return h.done()
+
+
+def camp(seed):
+    """A fire that somebody has left: a ring of stones, ash, burnt ends, a log to sit on."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    h.tube([[0, 0, 0], [0, .025, 0], [0, .032, 0]], [.34, .24, .01], CHAR, .9, 12)
+    for k in range(10):
+        a = k * .628 + rng.normal(0, .08)
+        h.lump([.42 * np.cos(a), .05, .42 * np.sin(a)], rng.uniform(.085, .12), STONE, rng.uniform(.6, 1))
+    for k in range(5):
+        a = k * 1.257 + rng.normal(0, .2)
+        h.tube([[.30 * np.cos(a), .05, .30 * np.sin(a)], [.03 * np.cos(a), .11, .03 * np.sin(a)]], [.035, .028], CHAR, rng.uniform(.9, 1), 6)
+    h.tube([[-.75, .16, .95], [.75, .16, .9]], .16, BROWN, .8, 9)
+    for x in (-.753, .753):
+        h.tube([[x, .16, .95 - .033 * (x + .75)], [x * 1.004, .16, .95 - .033 * (x + .75)]], [.155, .002], PALE, .7, 9)
+    return h.done()
+
+
+def millstone(seed):
+    """A worn-out stone that was never carried away."""
+    h = Herb(seed)
+    h.tube([[0, 0, 0], [0, .20, 0], [0, .215, 0]], [.66, .63, .52], STONE, .8, 18)
+    h.tube([[0, .215, 0], [0, .217, 0]], [.52, .11], STONE, 1.0, 18)
+    h.tube([[0, .217, 0], [0, .219, 0]], [.11, .001], CHAR, .7, 18)
+    for k in range(12):
+        a = k * np.pi / 6
+        h.tube([[.14 * np.cos(a), .219, .14 * np.sin(a)], [.50 * np.cos(a + .3), .219, .50 * np.sin(a + .3)]], .007, CHAR, 1, 3)
+    return h.done()
+
+
+def planks(seed):
+    """Sawn boards, stacked knee high on two bearers."""
+    h, rng = Herb(seed), np.random.default_rng(seed + 1)
+    for x in (-.65, .65):
+        h.tube([[x, .05, -.42], [x, .05, .42]], .06, BROWN, .7, 4)
+    for row, many in enumerate((5, 5, 4, 2)):
+        for k in range(many):
+            z, y = (k - (many - 1) / 2) * .17 + rng.normal(0, .012), .14 + row * .085
+            shift = rng.normal(0, .06)
+            h.tube([[-1.0 + shift, y, z], [1.0 + shift, y, z + rng.normal(0, .015)]], .058, PALE, rng.uniform(.55, .85), 4)
+    return h.done()
+
+
 def pool(seed, rings=5, round_=30, of="Tar"):
     """A pool of tar or water about a metre across from its middle: its skin dips under the ground at the rim, which draws the shore."""
     rng = np.random.default_rng(seed)
@@ -299,6 +386,9 @@ OWN = {
     "herbs_1": lambda: crop(37, HEATHER, 16, .42, .20), "herbs_2": lambda: crop(38, WELD, 10, .34, .18), "herbs_3": lambda: crop(39, PALE, 13, .38, .20),
     "antler_1": lambda: antler(41), "antler_2": lambda: antler(42), "wool_1": lambda: wool(43), "wool_2": lambda: wool(44, 48),
     "silk_1": lambda: silk(45), "silk_2": lambda: silk(46, 20),
+    "straw_1": lambda: straw(53), "straw_2": lambda: straw(54, 26),
+    "chips_1": lambda: chips(55), "chips_2": lambda: chips(56, 18), "mushroom_1": lambda: mushroom(57), "mushroom_2": lambda: mushroom(58, 4),
+    "daisy_1": lambda: daisy(59), "daisy_2": lambda: daisy(60, 9), "camp": lambda: camp(61), "millstone": lambda: millstone(62), "planks": lambda: planks(63),
 }
 
 # The old trunk lies on three points of its own shape at this roll and this rise.
@@ -315,6 +405,9 @@ SHAPES = {
     # Only in fields, on pastures and at springs.
     "barley": ["barley_1", "barley_2"], "flax": ["flax_1", "flax_2"], "herbs": ["herbs_1", "herbs_2", "herbs_3"], "poppy": ["poppy_1", "poppy_2"],
     "woad": ["woad"], "madder": ["madder"], "antler": ["antler_1", "antler_2"], "wool": ["wool_1", "wool_2"], "silk": ["silk_1", "silk_2"],
+    "tuft": ["turf_1", "turf_2"], "grit": SMALL_ROCKS, "straw": ["straw_1", "straw_2"], "chips": ["chips_1", "chips_2"],
+    "mushroom": ["mushroom_1", "mushroom_2"], "daisy": ["daisy_1", "daisy_2"],
+    "camp": ["camp"], "millstone": ["millstone"], "planks": ["planks"],
     "spring": ["spring_1", "spring_2"], "spring_reed": ["reed_1", "reed_2"], "seep": ["tar_1", "tar_2"],
 }
 

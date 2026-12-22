@@ -1,12 +1,14 @@
-//! Makes samples from the text of a sound: ringing, noise, grains, creaking. No recordings.
+//! Makes samples from the text of a sound: struck bodies, ringing, noise, grains, creaking, calls. No recordings.
 
 use crate::{Dice, RATE};
 use serde_json::Value;
 use std::f32::consts::TAU;
 
 /// One layer after the other. A loop has no beginning: what goes over its end goes on at its start.
-pub fn make(text: &Value, seed: u64) -> Result<Vec<f32>, String> {
-    let mut dice = Dice(seed);
+/// `take` counts the takes of one sound: the same beam or blade, struck somewhere else each time.
+pub fn make(text: &Value, seed: u64, take: u64) -> Result<Vec<f32>, String> {
+    let mut dice = Dice(seed.wrapping_add(take));
+    let mut same = Dice(seed ^ 0x5eed_b0d7);
     let length = (number(text, "seconds", 0.0) * RATE as f32) as usize;
     if !(100..=RATE * 20).contains(&length) {
         return Err("a sound lasts between a moment and 20 seconds".into());
@@ -16,7 +18,7 @@ pub fn make(text: &Value, seed: u64) -> Result<Vec<f32>, String> {
     for layer in text["layers"].as_array().ok_or("no layers")? {
         let mut one = vec![0.0; length];
         let start = (number(layer, "at", 0.0) * RATE as f32) as usize % length;
-        let made = draw(layer, if looped { length } else { length - start }, looped, &mut dice)?;
+        let made = draw(layer, if looped { length } else { length - start }, looped, &mut dice, &mut same)?;
         for (i, x) in made.into_iter().enumerate() {
             one[(start + i) % length] += x;
         }
@@ -54,10 +56,16 @@ fn pair(from: &Value) -> Option<[f32; 2]> {
     Some([from[0].as_f64()? as f32, from[1].as_f64()? as f32])
 }
 
-fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<Vec<f32>, String> {
+fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice, same: &mut Dice) -> Result<Vec<f32>, String> {
     let time = |i: usize| i as f32 / RATE as f32;
     let decay = number(layer, "decay", 0.05);
     let attack = number(layer, "attack", 0.001);
+    if let Some([low, high]) = pair(&layer["body"]) {
+        return Ok(body(layer, [low, high], length, dice, same));
+    }
+    if let Some(notes) = layer["call"].as_array() {
+        return call(layer, notes, length, dice);
+    }
     if let Some(rings) = layer["ring"].as_array() {
         let mut out = vec![0.0; length];
         let detune = number(layer, "detune", 0.01);
@@ -79,8 +87,14 @@ fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<V
             // Swells a whole number of times.
             let (times, depth) = pair(&layer["swell"]).map_or((0.0, 0.0), |s| (s[0].round(), s[1]));
             let from = dice.between(0.0, TAU);
+            // Three of them together, or it would breathe like a machine.
+            let more = [dice.between(0.0, TAU), dice.between(0.0, TAU)];
             for (i, x) in out.iter_mut().enumerate() {
-                *x *= 1.0 - depth * (0.5 + 0.5 * (TAU * times * i as f32 / length as f32 + from).sin());
+                let turn = TAU * i as f32 / length as f32;
+                let wave = 0.5 * (turn * times + from).sin()
+                    + 0.3 * (turn * (times + 2.0) + more[0]).sin()
+                    + 0.2 * (turn * (times * 2.0 + 1.0) + more[1]).sin();
+                *x *= 1.0 - depth * (0.5 + 0.5 * wave);
             }
         } else {
             out.iter_mut().enumerate().for_each(|(i, x)| *x *= (time(i) / attack).min(1.0) * (-time(i) / decay).exp());
@@ -90,9 +104,15 @@ fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<V
     if let Some(count) = layer["grains"].as_u64() {
         let [low, high] = pair(&layer["pitch"]).ok_or("grains need a pitch")?;
         let (around, spread) = (number(layer, "around", 0.0), number(layer, "spread", 0.05));
-        let mut out = vec![0.0; length];
+        // Bubbles rise in pitch while they sound; a crackling fire comes in bursts.
+        let (rise, burst) = (number(layer, "rise", 0.0), number(layer, "burst", 0.0));
+        let (mut out, mut last) = (vec![0.0; length], 0.0);
         for _ in 0..count {
-            let when = if looped { dice.share() * time(length) } else { (around + spread * dice.bell()).abs() };
+            let mut when = if looped { dice.share() * time(length) } else { (around + spread * dice.bell()).abs() };
+            if dice.share() < burst {
+                when = (last + 0.09 * dice.share().powi(2)) % time(length);
+            }
+            last = when;
             let pitch = low * (high / low).powf(dice.share());
             let (amp, from, first) = (dice.share().powi(3), dice.between(0.0, TAU), (when * RATE as f32) as usize);
             for i in 0..(decay * 8.0 * RATE as f32) as usize {
@@ -101,7 +121,10 @@ fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<V
                     break;
                 }
                 let t = time(i);
-                out[at % length] += amp * (t / 0.0003).min(1.0) * (-t / decay).exp() * (TAU * pitch * t + from).sin();
+                out[at % length] += amp
+                    * (t / 0.0003).min(1.0)
+                    * (-t / decay).exp()
+                    * (TAU * pitch * t * (1.0 + rise * t / decay) + from).sin();
             }
         }
         return Ok(out);
@@ -126,7 +149,10 @@ fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<V
     if let Some([first, last]) = pair(&layer["creak"]) {
         let [low, high] = pair(&layer["band"]).unwrap_or([250.0, 1400.0]);
         let lasts = number(layer, "lasts", 0.7);
-        let (mut out, mut turn) = (vec![0.0; length], 0.0);
+        // A short one is made short, and ends before a loop does.
+        let whole = ((lasts + 0.1) * RATE as f32) as usize;
+        let looped = looped && whole >= length;
+        let (mut out, mut turn) = (vec![0.0; length.min(whole)], 0.0);
         for (i, x) in out.iter_mut().enumerate().take((lasts * RATE as f32) as usize) {
             let share = time(i) / lasts;
             let pitch = (first + (last - first) * share) * (1.0 + 0.2 * (TAU * 3.1 * time(i)).sin());
@@ -140,6 +166,74 @@ fn draw(layer: &Value, length: usize, looped: bool, dice: &mut Dice) -> Result<V
         return Ok(out);
     }
     Err(format!("a layer of no known kind: {layer}"))
+}
+
+/// Something struck: many pitches at once, the high ones gone first. What it is made of lies in
+/// `loss`: how fast it falls silent, per second, and how much faster per 1,000 Hz. Iron hardly
+/// loses, wood does, earth at once. `contact`: milliseconds that the blow touches it; a soft blow is
+/// dull. The pitches belong to the thing and stay, how loud each is changes with every blow.
+fn body(layer: &Value, [low, high]: [f32; 2], length: usize, dice: &mut Dice, same: &mut Dice) -> Vec<f32> {
+    let count = layer["modes"].as_u64().unwrap_or(40).clamp(1, 200) as usize;
+    let [loss, more] = pair(&layer["loss"]).unwrap_or([22.0, 30.0]);
+    let (tilt, contact) = (number(layer, "tilt", 0.7), number(layer, "contact", 0.3) / 1000.0);
+    let contact = contact * dice.between(0.8, 1.25);
+    let mut out = vec![0.0; length];
+    for n in 0..count {
+        let place = (n as f32 + same.share()) / count as f32;
+        let pitch = low * (high / low).powf(place);
+        let soft = (-(pitch * contact * 1.6).powi(2)).exp();
+        let amp = (pitch / low).powf(-tilt) * same.between(0.35, 1.0) * dice.between(0.25, 1.0) * soft;
+        let rate = loss + more * pitch / 1000.0;
+        let turn = f64::from(std::f32::consts::TAU * pitch / RATE as f32);
+        let shrink = (-f64::from(rate) / RATE as f64).exp();
+        // Each one from the two samples before it, which is much quicker than a sine.
+        let (keep, back) = (2.0 * shrink * turn.cos(), shrink * shrink);
+        let sign = if dice.share() < 0.5 { -1.0 } else { 1.0 };
+        let (mut a, mut b) = (0.0, -f64::from(amp) * sign * turn.sin() / shrink);
+        for x in out.iter_mut().take((9.0 / rate * RATE as f32) as usize) {
+            *x += a as f32;
+            (a, b) = (keep * a - back * b, a);
+        }
+    }
+    out
+}
+
+/// A call of an animal, a horn, a whistle in the wind: notes that glide,
+/// `[start, seconds, first pitch, last pitch, loudness]`. `voice`: loudness of the overtones; `skip`
+/// and `wander` make every take another song.
+fn call(layer: &Value, notes: &[Value], length: usize, dice: &mut Dice) -> Result<Vec<f32>, String> {
+    let voice: Vec<f32> =
+        layer["voice"].as_array().into_iter().flatten().filter_map(|v| Some(v.as_f64()? as f32)).collect();
+    let (rough, shake) = (number(layer, "rough", 0.0), pair(&layer["shake"]).unwrap_or([0.0, 0.0]));
+    let detune = number(layer, "detune", 0.03);
+    let (skip, wander) = (number(layer, "skip", 0.0), number(layer, "wander", 0.0));
+    let whole = dice.between(1.0 - detune, 1.0 + detune);
+    let mut out = vec![0.0; length];
+    for note in notes {
+        let part =
+            |n: usize| note[n].as_f64().map(|v| v as f32).ok_or("a note is [start, seconds, pitch, pitch, loudness]");
+        let (start, lasts, first, last, amp) = (part(0)?, part(1)?, part(2)?, part(3)?, part(4)?);
+        let own = whole * dice.between(1.0 - wander, 1.0 + wander);
+        if dice.share() < skip {
+            continue;
+        }
+        let (mut turn, mut breath) = (0.0, 0.0);
+        let from = (start * RATE as f32) as usize;
+        for (i, x) in out.iter_mut().skip(from).enumerate().take((lasts * RATE as f32) as usize) {
+            let t = i as f32 / RATE as f32;
+            let share = t / lasts;
+            breath += (dice.bell() - breath) * 0.02;
+            let wave = 1.0 + shake[1] * (TAU * shake[0] * t).sin() + rough * breath;
+            turn = (turn + first * (last / first).powf(share) * own * wave / RATE as f32).fract();
+            let shape = (share / 0.15).min(1.0) * ((1.0 - share) / 0.35).min(1.0);
+            let mut y = (TAU * turn).sin();
+            for (n, v) in voice.iter().enumerate() {
+                y += v * (TAU * turn * (n + 2) as f32).sin();
+            }
+            *x += amp * shape * shape * y * (1.0 + rough * 4.0 * breath);
+        }
+    }
+    Ok(out)
 }
 
 /// Lets through what lies between two pitches, which may move.
