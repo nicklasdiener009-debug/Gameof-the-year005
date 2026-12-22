@@ -2,8 +2,10 @@
 content/OVERVIEW.md names them). A level keeps what the levels under it added. Places are shares of the plain machine's
 box: x and y from -1 to 1 across it, z from 0 (ground) to 1 (its top); sizes are shares of its greater width.
 MACHINE, TIER and BOX ("x0 y0 x1 y1 top") come from the environment, see power/tiers.py."""
+import json
 import math
 import os
+from pathlib import Path
 
 from kit import *
 
@@ -302,6 +304,8 @@ GROW = {
 
 
 def make():
-    for level in GROW[MACHINE][:TIER - 1]:
-        for part, *how in level:
-            part(*how)
+    fitted = Path(__file__).with_name("fit.json")        # places found by power/fit.py, where it has run
+    fitted = json.loads(fitted.read_text("utf-8")).get(MACHINE) if fitted.exists() else None
+    for level in (fitted or [[[p.__name__, *how] for p, *how in level] for level in GROW[MACHINE]])[:TIER - 1]:
+        for found in filter(None, level):
+            globals()[found[0]](*found[1:])
