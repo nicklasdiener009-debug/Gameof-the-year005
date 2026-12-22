@@ -175,6 +175,19 @@ def tar():
     return k.m
 
 
+def ore(shape):
+    """Grey rock, with the colour of the copy where the corners say so."""
+    k = Nodes("Ore")
+    name = about["scans"][shape]
+    scan, much = k.picture(f"{name}_colour.png").outputs[0], k.paint()[0]
+    rock, vein = k.mix("MULTIPLY", 1.0, scan, (*looks.ORE[0], 1)), k.mix("MULTIPLY", 1.0, k.own(), k.mix("ADD", 1.0, scan, (.45, .45, .45, 1)))
+    k.join(k.mix("MIX", much, rock, vein), k.b.inputs["Base Color"])
+    k.join(k.blend(much, .85, looks.ORE[1]), k.b.inputs["Roughness"])
+    relief = k.add("NormalMap")
+    k.join(k.picture(f"{name}_normal.jpg", True).outputs[0], relief.inputs["Color"]), k.join(relief.outputs[0], k.b.inputs["Normal"])
+    return k.m
+
+
 def tones(name):
     stops, leaf, much = looks.TONES[name]
     k = Nodes(name)
@@ -264,7 +277,7 @@ def look(part, shape):
     name = part.split(".")[0]
     key = name if name != "Scan" else f"scan {about['scans'][shape]}"
     if key not in made:
-        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else tar() if name == "Tar" else tones(name)
+        made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else tar() if name == "Tar" else ore(shape) if name == "Ore" else tones(name)
     return made[key]
 
 
@@ -338,7 +351,13 @@ for one in grown[near]:
 print("grown", near.sum(), "of", len(grown))
 
 n, e, up, cover = land.cover(n0, e0, 1000)
+for at, turn, own, pick, tint in land.ledges(n0, e0, 300):
+    names, size, sunk, _ = looks.LAND["ore"]
+    if seen(np.array([at[0]]), np.array([at[1]]), 4)[0][0]:
+        put(names[pick % len(names)], (*at[:2], at[2] - sunk * size * own / 100), turn, size * own, tint)
 for kind, (names, size, sunk, follows) in looks.LAND.items():
+    if kind == "ore":
+        continue
     a = land.things[kind]
     ok, far = seen(a[:, 0], a[:, 1], 14, 12)
     ok &= far < 900

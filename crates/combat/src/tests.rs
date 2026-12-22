@@ -1,4 +1,4 @@
-use crate::contact::{step, Contact, Kind, Pair};
+use crate::contact::{step, Contact, Kind, Pairs};
 use crate::maths::*;
 use crate::strike::wound;
 use crate::*;
@@ -31,7 +31,7 @@ fn wild(rng: &mut Rng, old: Input) -> Input {
     }
 }
 
-fn facing(f: &[Fighter; 2], i: usize) -> i32 {
+fn facing(f: &[Fighter], i: usize) -> i32 {
     atan2(f[1 - i].x - f[i].x, f[1 - i].z - f[i].z) as i32
 }
 
@@ -52,7 +52,7 @@ fn strike(side: i64, mm: i64, stab: bool, guard: Option<(i64, i64)>, then: impl 
     let r = rules();
     let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
     (f[0].z, f[1].z) = (-mm * MM / 2, mm * MM / 2);
-    let mut pair = Pair::default();
+    let mut pair = Pairs::default();
     let mut commit = None;
     for n in 0..150 {
         let (yaw, pitch) = hand(side);
@@ -169,7 +169,7 @@ fn a_swinging_hand_alone_wounds_nobody() {
     let mut touches = 0;
     for seed in 0..30 {
         let mut rng = Rng::new(seed, "swinging");
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         let mut input = [Input::default(); 2];
         for _ in 0..1500 {
             for (k, i) in input.iter_mut().enumerate() {
@@ -178,7 +178,7 @@ fn a_swinging_hand_alone_wounds_nobody() {
             }
             touches += duel.step(&r, &input).len();
         }
-        assert_eq!(duel.fighters.map(|f| f.life), [r.life * 1000; 2]);
+        assert_eq!(duel.fighters.iter().map(|f| f.life).collect::<Vec<_>>(), [r.life * 1000; 2]);
     }
     assert!(touches > 100, "{touches}");
 }
@@ -194,7 +194,7 @@ fn tapping_the_guard_gains_nothing() {
     let away = Input { face: 180_000, ..Input::default() };
     for on in 1..4 {
         let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
-        let mut pair = Pair::default();
+        let mut pair = Pairs::default();
         for n in 0..120 {
             let buttons = if n % (on + 1) < on { BRACE } else { 0 };
             step(&r, &mut f, &mut pair, &[guard(0, buttons), away], None, &mut vec![]);
@@ -204,7 +204,7 @@ fn tapping_the_guard_gains_nothing() {
     // from the left to the right: held, or let go for one step
     let time = |between: u8| {
         let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
-        let mut pair = Pair::default();
+        let mut pair = Pairs::default();
         for n in 0..200 {
             let place = if n < 40 { 90_000 } else { -90_000 };
             let buttons = if n == 40 { between } else { BRACE };
@@ -245,8 +245,8 @@ fn a_beat_in_time_parries_and_too_early_opens() {
 
 /// The first one strikes from above, the other holds a guard there and presses what `buttons` says: it gets the step
 /// and the step in which the blow lands on that player's own screen. Ends with the first result.
-fn meeting(r: &Rules, mm: i64, late: [u32; 2], buttons: impl Fn(u32, u32) -> u8) -> (Duel, Option<What>) {
-    let mut duel = Duel::new(r);
+fn meeting(r: &Rules, mm: i64, late: [u32; 2], buttons: impl Fn(u32, u32) -> u8) -> (Fight, Option<What>) {
+    let mut duel = Fight::duel(r);
     (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
     // when the blades meet is the same every time, so a first run tells it
     let landing = strike(0, mm, false, Some((0, 0)), |_| ()).unwrap().after as u32 + COMMIT + late[1];
@@ -271,7 +271,7 @@ fn meeting(r: &Rules, mm: i64, late: [u32; 2], buttons: impl Fn(u32, u32) -> u8)
 const COMMIT: u32 = 45;
 
 /// On which side of the second blade the first one lies, if both really cross.
-fn side(r: &Rules, f: &[Fighter; 2]) -> Option<bool> {
+fn side(r: &Rules, f: &[Fighter]) -> Option<bool> {
     let (a, b) = (f[0].pose(r), f[1].pose(r));
     let (s, t, p, q) = closest(a.hand, a.tip, b.hand, b.tip);
     let inside = 2000..63_000;
@@ -293,7 +293,7 @@ fn blades_and_bodies_are_solid() {
     for seed in 0..60 {
         let mut rng = Rng::new(seed, "solid");
         let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
-        let (mut pair, mut input, mut last) = (Pair::default(), [Input::default(); 2], None);
+        let (mut pair, mut input, mut last) = (Pairs::default(), [Input::default(); 2], None);
         for n in 0..1800 {
             for (k, i) in input.iter_mut().enumerate() {
                 *i = Input { face: facing(&f, k), ..wild(&mut rng, *i) };
@@ -334,9 +334,9 @@ fn any_input_is_harmless() {
     let r = rules();
     for seed in 0..12 {
         let mut rng = Rng::new(seed, "hostile");
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         for _ in 0..2000 {
-            let before = duel.fighters;
+            let before = duel.fighters.clone();
             let input = [0, 1].map(|_| {
                 let mut any = || rng.next_u64();
                 Input {
@@ -364,10 +364,10 @@ fn any_input_is_harmless() {
 }
 
 /// Two hands that strike and guard by a plan drawn from `seed`; each sees the other `late` steps late.
-fn exchange(seed: u64, late: [u32; 2]) -> (Duel, Vec<Event>) {
+fn exchange(seed: u64, late: [u32; 2]) -> (Fight, Vec<Event>) {
     let r = rules();
     let mut rng = Rng::new(seed, "exchange");
-    let mut duel = Duel::new(&r);
+    let mut duel = Fight::duel(&r);
     let mut plan = [(0, 0, false); 2];
     let mut events = vec![];
     for n in 0..60 * 40 {
@@ -432,7 +432,7 @@ fn a_late_guard_counts() {
 fn a_frozen_screen_gains_little() {
     let r = rules();
     for freeze in 1..30 {
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
         let (yaw, pitch) = hand(0);
         let contact = strike(0, 1150, false, None, |_| ()).unwrap().after as u32 + COMMIT;
@@ -456,7 +456,7 @@ fn a_frozen_screen_gains_little() {
 fn nobody_walks_away_from_a_blow_that_landed() {
     let r = rules();
     for late in [[0, 0], [14, 0], [0, 14]] {
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
         let (yaw, pitch) = hand(0);
         let landing = strike(0, 1000, false, None, |_| ()).unwrap().after as u32 + COMMIT + late[1];
@@ -481,7 +481,7 @@ fn both_wait_equally() {
     let r = rules();
     let mut found = vec![];
     for late in [[0, 0], [0, 10], [10, 0], [10, 10]] {
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
         duel.fighters.iter_mut().for_each(|f| f.stamina = 11_000);
         let (yaw, pitch) = hand(0);
@@ -506,7 +506,7 @@ fn both_wait_equally() {
 fn both_can_fall() {
     let r = rules();
     for late in [[0, 0], [0, 12], [12, 0]] {
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
         duel.fighters.iter_mut().for_each(|f| f.life = 1000);
         // both from above left as each sees it: the blades pass each other
@@ -519,7 +519,7 @@ fn both_can_fall() {
             });
             duel.step(&r, &input);
         }
-        assert_eq!(duel.fighters.map(|f| f.alive), [false; 2], "{late:?}");
+        assert_eq!(duel.fighters.iter().map(|f| f.alive).collect::<Vec<_>>(), [false; 2], "{late:?}");
     }
 }
 
@@ -529,7 +529,7 @@ fn nobody_can_be_thrown() {
     let r = rules();
     for seed in 0..60 {
         let mut rng = Rng::new(seed, "pushing");
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         let poses = [0, 1].map(|_| wild(&mut rng, Input::default()));
         let every = between(&mut rng, 2, 40) as u32;
         let hold = [0, 1].map(|_| Input {
@@ -539,7 +539,7 @@ fn nobody_can_be_thrown() {
             ..poses[0]
         });
         for n in 0..900u32 {
-            let before = duel.fighters;
+            let before = duel.fighters.clone();
             let i = hold[(n / every % 2) as usize];
             let a = Input { face: facing(&before, 0), forward: 100, seen: n + 1, ..i };
             let b = Input { face: facing(&before, 1), yaw: 30_000, seen: n + 1, ..Input::default() };
@@ -555,7 +555,7 @@ fn nobody_can_be_thrown() {
 #[test]
 fn a_fighter_survives_the_wire() {
     let (duel, _) = exchange(5, [3, 3]);
-    for f in duel.fighters {
+    for f in duel.fighters.clone() {
         let bytes = f.to_bytes();
         assert_eq!(Fighter::from_bytes(&bytes), Ok(f));
         for n in 0..bytes.len() {
@@ -578,7 +578,7 @@ fn no_claim_guards_after_the_blow() {
     let contact = strike(0, 1150, false, None, |_| ()).unwrap().after as u32 + COMMIT;
     for (k, claim) in CLAIMS.iter().enumerate() {
         for after in 1..26 {
-            let mut duel = Duel::new(&r);
+            let mut duel = Fight::duel(&r);
             (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
             let mut found = None;
             for n in 0..160u32 {
@@ -600,7 +600,7 @@ fn the_dead_strike_nobody() {
     let r = rules();
     for (k, claim) in CLAIMS.iter().enumerate() {
         for later in 1..26 {
-            let mut duel = Duel::new(&r);
+            let mut duel = Fight::duel(&r);
             (duel.fighters[0].z, duel.fighters[1].z) = (-500 * MM, 500 * MM);
             duel.fighters.iter_mut().for_each(|f| f.life = 1000);
             let (yaw, pitch) = hand(60_000);
@@ -610,7 +610,11 @@ fn the_dead_strike_nobody() {
                 let b = Input { buttons: press(30 + later), face: 180_000, seen: claim(n + 1), ..a };
                 duel.step(&r, &[a, b]);
             }
-            assert_eq!(duel.fighters.map(|f| f.alive), [true, false], "claim {k}, {later} steps later");
+            assert_eq!(
+                duel.fighters.iter().map(|f| f.alive).collect::<Vec<_>>(),
+                [true, false],
+                "claim {k}, {later} steps later"
+            );
         }
     }
 }
@@ -622,7 +626,7 @@ fn a_stopped_blow_never_vanishes() {
     for side in (-150..=150).step_by(15) {
         for mm in [1000, 1100, 1200] {
             for (slow, late) in [(0u32, 0u32), (6, 0), (15, 0), (0, 2), (0, 6), (0, 15)] {
-                let mut duel = Duel::new(&r);
+                let mut duel = Fight::duel(&r);
                 (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
                 let (mut found, mut lower) = (None, false);
                 for n in 0..170u32 {
@@ -650,7 +654,7 @@ fn a_step_back_in_time_is_a_miss() {
     let r = rules();
     let contact = strike(0, 1150, false, None, |_| ()).unwrap().after as u32 + COMMIT;
     for late in [0u32, 14] {
-        let mut duel = Duel::new(&r);
+        let mut duel = Fight::duel(&r);
         (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
         let (yaw, pitch) = hand(0);
         let mut found = None;
@@ -677,7 +681,7 @@ fn mashing_the_parry_does_not_pay() {
     for every in 4..40 {
         for up in 3..every {
             let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
-            let mut pair = Pair::default();
+            let mut pair = Pairs::default();
             let (yaw, pitch) = hand(0);
             let mut ready = 0;
             for n in 0..600 {
@@ -701,7 +705,7 @@ fn a_new_side_never_shortens_the_wind_up() {
     let r = rules();
     for change in 1..14 {
         let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
-        let mut pair = Pair::default();
+        let mut pair = Pairs::default();
         let mut steps = 0;
         for n in 0..60 {
             let (yaw, pitch) = hand(if n < change { 90_000 } else { -90_000 });
@@ -725,7 +729,7 @@ fn a_close_strike_counts() {
                 all += 1;
                 let mut f = [Fighter::new(&r, 0), Fighter::new(&r, 1)];
                 (f[0].z, f[1].z) = (-mm * MM / 2, mm * MM / 2);
-                let mut pair = Pair::default();
+                let mut pair = Pairs::default();
                 let mut hit = false;
                 for n in 0..120 {
                     let (yaw, pitch) = hand(side * 1000);
@@ -748,7 +752,7 @@ fn a_close_strike_counts() {
 #[test]
 fn small_rules_that_keep_it_fair() {
     let r = rules();
-    let mut duel = Duel::new(&r);
+    let mut duel = Fight::duel(&r);
     let mut first = [false; 2];
     for n in 0..5600u32 {
         // 10 steps late for the first minute, 3 afterwards, 12 at the end
@@ -759,7 +763,7 @@ fn small_rules_that_keep_it_fair() {
         };
         let i = Input { seen: (n + 1).saturating_sub(late), ..Input::default() };
         duel.step(&r, &[i, Input { face: 180_000, ..i }]);
-        first[duel.pair.first] = true;
+        first[duel.pairs.first] = true;
         match n {
             1000 => assert_eq!(duel.delay(&r, 0), 10),
             2000 | 3000 => assert_eq!(duel.delay(&r, 0), 3),
@@ -777,7 +781,7 @@ fn small_rules_that_keep_it_fair() {
 fn play_never_leaves_the_ranges() {
     let r = rules();
     let mut rng = Rng::new(8, "ranges");
-    let mut duel = Duel::new(&r);
+    let mut duel = Fight::duel(&r);
     let mut a = Input::default();
     for n in 0..9000u32 {
         a = wild(&mut rng, a);
@@ -815,8 +819,8 @@ fn a_strange_fighter_does_no_harm() {
             [false, false, false, true].iter().for_each(|flag| flag.put(&mut out));
             Fighter::from_bytes(&out).unwrap()
         };
-        let mut duel = Duel::new(&r);
-        duel.fighters = duel.fighters.map(&mut strange);
+        let mut duel = Fight::duel(&r);
+        duel.fighters = duel.fighters.iter().map(|f| strange(*f)).collect();
         let mut struck = false;
         for n in 0..400u32 {
             let i = Input { buttons: if n > 250 { POWER } else { 0 }, seen: n + 1, ..Input::default() };
@@ -838,7 +842,7 @@ fn a_blade_out_of_reach_wounds_nobody() {
                 continue;
             }
             for late in [2u32, 6, 15] {
-                let mut duel = Duel::new(&r);
+                let mut duel = Fight::duel(&r);
                 (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
                 let mut lower = false;
                 for n in 0..170u32 {
@@ -868,7 +872,7 @@ fn nothing_stays_locked_after_the_result() {
     let r = rules();
     let (yaw, pitch) = hand(0);
     let landing = strike(0, 1150, false, Some((0, 0)), |_| ()).unwrap().after as u32 + COMMIT;
-    let mut duel = Duel::new(&r);
+    let mut duel = Fight::duel(&r);
     (duel.fighters[0].z, duel.fighters[1].z) = (-575 * MM, 575 * MM);
     for n in 0..160u32 {
         let power = if (30..34).contains(&n) { POWER } else { 0 };
@@ -889,7 +893,7 @@ fn nothing_stays_locked_after_the_result() {
 fn latest_guard(r: &Rules, contact: u32, slow: u32, lie: u32, rival: u32) -> i32 {
     let warm = 2 * 1800 + 200u32;
     let holds = |before: i32| {
-        let mut duel = Duel::new(r);
+        let mut duel = Fight::duel(r);
         let mut found = None;
         for n in 0..warm + 160 {
             if n == warm {
@@ -937,4 +941,325 @@ fn a_delay_that_changes_with_the_fight_gains_nothing() {
     }
     // Who claims it all the time does get the time, and gives half of it to the other one.
     assert!(latest(3, 3, 12) <= latest(3, 3, 3) - 4);
+}
+
+/// One who has a team and a place: metres to the left of the middle and in front of it, and where they look.
+fn stands(r: &Rules, team: i64, left_mm: i64, front_mm: i64, face: i64) -> Fighter {
+    Fighter { team, x: left_mm * MM, z: front_mm * MM, body: face, ..Fighter::new(r, 0) }
+}
+
+/// Everybody goes for the nearest enemy with strikes and guards drawn by chance.
+struct Crowd {
+    rng: Rng,
+    plans: Vec<(u32, i64, bool)>,
+}
+impl Crowd {
+    fn new(seed: u64) -> Self {
+        Self { rng: Rng::new(seed, "crowd"), plans: vec![] }
+    }
+    fn input(&mut self, f: &[Fighter], step: u32) -> Vec<Input> {
+        self.plans.resize(f.len(), (0, 0, false));
+        let far = |i: usize, k: usize| hyp(f[k].x - f[i].x, f[k].z - f[i].z);
+        (0..f.len())
+            .map(|i| {
+                let rng = &mut self.rng;
+                if step >= self.plans[i].0 {
+                    let until = step + between(rng, 25, 60) as u32;
+                    self.plans[i] = (until, between(rng, -150, 150) * 1000, rng.below(3) == 0);
+                }
+                let (until, place, guards) = self.plans[i];
+                let (yaw, pitch) = hand(place);
+                let strikes = !guards && until - step > 22;
+                let buttons = if guards { BRACE } else { u8::from(strikes) * POWER };
+                let seen = (step + 1).saturating_sub(i as u32 * 3 % 11);
+                let mut input = Input { yaw, pitch, buttons, seen, ..Input::default() };
+                let enemies = (0..f.len()).filter(|k| f[*k].alive && f[*k].team != f[i].team);
+                if let Some(k) = enemies.min_by_key(|k| (far(i, *k), *k)) {
+                    input.face = atan2(f[k].x - f[i].x, f[k].z - f[i].z) as i32;
+                    input.forward = if far(i, k) > 1200 * MM { 80 } else { 0 };
+                }
+                input
+            })
+            .collect()
+    }
+}
+
+/// Four against four: the fight after so many steps, and all that happened.
+fn melee(r: &Rules, seed: u64, steps: u32) -> (Fight, Vec<Event>) {
+    let mut fight = Fight::default();
+    for k in 0..8 {
+        let team = k % 2;
+        fight.join(stands(r, team, (k / 2) * 1300 - 1950, team * 5000 - 2500, team * 180_000));
+    }
+    let mut crowd = Crowd::new(seed);
+    let mut events = vec![];
+    for _ in 0..steps {
+        let input = crowd.input(&fight.fighters, fight.step);
+        events.extend(fight.step(r, &input));
+    }
+    (fight, events)
+}
+
+/// In a fight of eight nobody is hurt or stopped by a friend, a strike lands on one body only, everybody keeps their
+/// distance, and the same start gives the same end.
+#[test]
+fn many_can_fight_at_once() {
+    let r = rules();
+    let mut deaths = 0;
+    for seed in 0..6 {
+        let (fight, events) = melee(&r, seed, 1800);
+        for e in &events {
+            if let Some(who) = e.who {
+                assert_ne!(e.by % 2, who % 2, "{e:?}");
+            }
+        }
+        let blow = |e: &&Event| matches!(e.what, What::Wound | What::Block | What::Parry | What::Missed);
+        let landed: Vec<_> = events.iter().filter(blow).collect();
+        assert!(landed.len() > 20, "{seed}: {}", landed.len());
+        for (k, one) in landed.iter().enumerate() {
+            let same_strike = |two: &&&Event| two.by == one.by && two.step.abs_diff(one.step) < r.strike.cut as u32;
+            assert_eq!(landed[k + 1..].iter().filter(same_strike).count(), 0, "{seed}: {one:?}");
+        }
+        for (i, a) in fight.fighters.iter().enumerate() {
+            assert_eq!(Fighter::from_bytes(&a.to_bytes()), Ok(*a));
+            let health: i64 = events.iter().filter(|e| e.who == Some(i)).map(|e| e.damage).sum();
+            assert_eq!(a.alive, a.life > 0, "{seed}: {health}");
+            deaths += usize::from(!a.alive);
+        }
+        let again = melee(&r, seed, 1800);
+        assert!(again.0.fighters == fight.fighters && again.1 == events);
+    }
+    assert!(deaths > 6, "{deaths}");
+}
+
+/// Two who fight notice nothing of others further away, also when those have a slow connection.
+#[test]
+fn a_fight_elsewhere_changes_nothing() {
+    let r = rules();
+    let run = |others: bool| {
+        let mut fight = Fight::duel(&r);
+        // each pair at its own side of the square
+        fight.fighters.iter_mut().for_each(|f| f.x -= 7000 * MM);
+        if others {
+            fight.join(stands(&r, 7, 7000, 0, 0));
+            fight.join(stands(&r, 8, 7000, 1200, 180_000));
+        }
+        let (mut one, mut two) = (Crowd::new(1), Crowd::new(2));
+        let mut events = vec![];
+        for _ in 0..1800 {
+            let mut input = one.input(&fight.fighters[..2], fight.step);
+            if others {
+                input.extend(
+                    two.input(&fight.fighters[2..], fight.step)
+                        .into_iter()
+                        .map(|i| Input { seen: i.seen.saturating_sub(12), ..i }),
+                );
+            }
+            events.extend(fight.step(&r, &input).into_iter().filter(|e| e.by < 2));
+        }
+        (fight.fighters[..2].to_vec(), events)
+    };
+    let alone = run(false);
+    assert!(alone.1.len() > 10 && alone == run(true));
+}
+
+/// The right guard helps against a striker in front, and against nobody beside or behind.
+#[test]
+fn a_guard_covers_only_the_front() {
+    let r = rules();
+    for beside in (0..=180).step_by(5) {
+        if (beside - r.guard.front).abs() < 5 {
+            continue;
+        }
+        let mut f = vec![stands(&r, 0, 0, -1000, 0), stands(&r, 1, 0, 0, 180_000 - beside * 1000)];
+        let mut pairs = Pairs::default();
+        let mut first = None;
+        for n in 0..150 {
+            let (yaw, pitch) = hand(0);
+            let buttons = if (30..34).contains(&n) { POWER } else { 0 };
+            let a = Input { yaw, pitch, buttons, ..Input::default() };
+            let b = Input { yaw, pitch, face: (180_000 - beside * 1000) as i32, buttons: BRACE, ..Input::default() };
+            let mut out = vec![];
+            // held in place, or the blades push them aside before the strike comes
+            for (f, z) in f.iter_mut().zip([-1000 * MM, 0]) {
+                *f = Fighter { x: 0, z, kx: 0, kz: 0, vx: 0, vz: 0, ..*f };
+            }
+            step(&r, &mut f, &mut pairs, &[a, b], None, &mut out);
+            first = first.or(out.iter().find(|c| c.by == 0 && c.kind != Kind::Clash).map(|c| c.kind));
+        }
+        let kind = if beside < r.guard.front { Kind::Block } else { Kind::Hit };
+        assert_eq!(first, Some(kind), "{beside} degrees");
+    }
+}
+
+/// Places in the list are used again, but only once nothing remembers who had them, and a blow never finds a stranger.
+#[test]
+fn players_come_and_go() {
+    let r = rules();
+    let mut fight = Fight::default();
+    let mut crowd = Crowd::new(5);
+    let mut rng = Rng::new(5, "doors");
+    let mut left = [0u32; 32];
+    let mut most = 0;
+    for n in 0..12_000u32 {
+        if rng.below(40) == 0 && (0..fight.fighters.len()).filter(|i| fight.is_here(*i)).count() < 8 {
+            let team = rng.below(3) as i64;
+            let place = |rng: &mut Rng| between(rng, -3000, 3000);
+            let who = fight.join(stands(&r, team, place(&mut rng), place(&mut rng), 0));
+            assert!(fight.is_here(who) && (left[who] == 0 || n - left[who] > 60), "{who}");
+        }
+        for (who, left) in left.iter_mut().enumerate().take(fight.fighters.len()) {
+            if fight.is_here(who) && (!fight.fighters[who].alive || rng.below(600) == 0) {
+                fight.leave(who);
+                *left = n;
+            }
+        }
+        let input = crowd.input(&fight.fighters, fight.step);
+        for e in fight.step(&r, &input) {
+            assert!(e.what != What::Wound || fight.is_here(e.who.unwrap()), "{e:?}");
+        }
+        most = most.max(fight.fighters.len());
+    }
+    assert!((8..=16).contains(&most), "{most}");
+}
+
+/// Whoever waits for the answer to two blows is free again after the last one.
+#[test]
+fn two_blows_wait_for_both_answers() {
+    let r = rules();
+    let mut fight = Fight::default();
+    fight.join(stands(&r, 0, 0, -1000, 0));
+    fight.join(stands(&r, 1, 0, 0, 90_000));
+    fight.join(stands(&r, 0, 0, 1000, 180_000));
+    let (mut answers, mut locked) = (vec![], vec![]);
+    for n in 0..140u32 {
+        let (yaw, pitch) = hand(0);
+        let strike = |from: u32| if (from..from + 4).contains(&n) { POWER } else { 0 };
+        let input =
+            |buttons, late: u32| Input { yaw, pitch, buttons, seen: (n + 1).saturating_sub(late), ..Input::default() };
+        // the one behind has a slow connection, so the answer to that blow comes later
+        let all = [
+            input(strike(70), 0),
+            Input { face: 90_000, ..input(0, 0) },
+            Input { face: 180_000, ..input(strike(70), 12) },
+        ];
+        answers.extend(fight.step(&r, &all).into_iter().filter(|e| e.what == What::Wound).map(|e| (e.by, fight.step)));
+        if fight.fighters[1].locked > 0 {
+            locked.push(fight.step);
+        }
+    }
+    let [(0, one), (2, two)] = answers[..] else { panic!("{answers:?}") };
+    assert!(one + 5 < two, "{answers:?}");
+    let expected: Vec<u32> = (locked[0]..two).collect();
+    assert_eq!(locked, expected, "locked all the time until the second answer: {answers:?}");
+}
+
+/// Everybody looks at `faces` and strikes from above in turn, `(from, late)` each: a step to begin, a slow connection.
+/// Nobody is moved, so only the rules decide.
+fn strikes(r: &Rules, fight: &mut Fight, plan: &[(u32, u32)], steps: u32, leaves: Option<(u32, usize)>) -> Vec<Event> {
+    let mut events = vec![];
+    let places: Vec<_> = fight.fighters.iter().map(|f| (f.x, f.z, f.body)).collect();
+    for n in 0..steps {
+        if let Some((at, who)) = leaves {
+            if n == at {
+                fight.leave(who)
+            }
+        }
+        let input: Vec<Input> = (0..plan.len())
+            .map(|i| {
+                let ((from, late), (yaw, pitch)) = (plan[i], hand(0));
+                let buttons = if (from..from + 4).contains(&n) { POWER } else { 0 };
+                let seen = (n + 1).saturating_sub(late);
+                Input { yaw, pitch, buttons, seen, face: places[i].2 as i32, ..Input::default() }
+            })
+            .collect();
+        for (f, (x, z, _)) in fight.fighters.iter_mut().zip(&places) {
+            *f = Fighter { x: *x, z: *z, kx: 0, kz: 0, vx: 0, vz: 0, ..*f };
+        }
+        events.extend(fight.step(r, &input));
+    }
+    events
+}
+
+/// A slow third player decides nothing: who was struck dead before their own blow landed doesn't kill any more.
+#[test]
+fn the_dead_do_not_strike() {
+    let r = rules();
+    for late in [0, 5, 17] {
+        // the one in the middle strikes the first; the third strikes the middle one from behind, a little earlier
+        let mut fight = Fight::default();
+        fight.join(stands(&r, 0, 0, 1000, 90_000));
+        fight.join(stands(&r, 1, 0, 0, 0));
+        fight.join(stands(&r, 0, 0, -1000, 0));
+        fight.fighters[0].life = 1;
+        fight.fighters[1].life = 1;
+        let events = strikes(&r, &mut fight, &[(1000, 0), (74, 0), (62, late)], 160, None);
+        let deaths: Vec<_> = events.iter().filter(|e| e.what == What::Death).map(|e| (e.by, e.who)).collect();
+        assert_eq!(deaths, [(2, Some(1))], "{late} steps late: {events:?}");
+    }
+}
+
+/// Swinging at somebody in front is no guard against somebody behind.
+#[test]
+fn a_swing_away_stops_nobody_behind() {
+    let r = rules();
+    for apart in 0..13 {
+        let mut fight = Fight::default();
+        fight.join(stands(&r, 0, 0, 0, 0));
+        fight.join(stands(&r, 1, 0, -1000, 0));
+        let events = strikes(&r, &mut fight, &[(64 + apart, 0), (70, 0)], 160, None);
+        assert!(events.iter().any(|e| e.what == What::Wound && e.by == 1), "{apart}: {events:?}");
+    }
+}
+
+/// On a client each of two attackers is met by the guard, each once.
+#[test]
+fn a_guard_meets_every_ghost_once() {
+    let r = rules();
+    let mut f = vec![stands(&r, 0, 0, 0, 0), stands(&r, 1, 500, 850, -150_000), stands(&r, 1, -500, 850, 150_000)];
+    let mut others = f.clone();
+    let (mut pairs, mut blocks) = (Pairs::default(), vec![]);
+    let (yaw, pitch) = hand(0);
+    for n in 0..150 {
+        let mut ghosts = vec![];
+        for (k, one) in others.iter_mut().enumerate().skip(1) {
+            let buttons = if (30 + 12 * k..34 + 12 * k).contains(&n) { POWER } else { 0 };
+            let before = *one;
+            // alone in the world, so nothing stops them
+            let input = Input { yaw, pitch, buttons, face: before.body as i32, ..Input::default() };
+            step(&r, std::slice::from_mut(one), &mut Pairs::default(), &[input], None, &mut vec![]);
+            ghosts.push((before, *one));
+        }
+        let guard = Input { yaw, pitch, buttons: BRACE, ..Input::default() };
+        let mut out = vec![];
+        f[0] = Fighter { x: 0, z: 0, kx: 0, kz: 0, vx: 0, vz: 0, ..f[0] };
+        step(&r, &mut f, &mut pairs, &[guard], Some(&ghosts), &mut out);
+        blocks.extend(out.iter().filter(|c| c.kind == Kind::Block).map(|c| (c.by, c.on)));
+    }
+    assert_eq!(blocks, [(1, 0), (2, 0)]);
+}
+
+/// Whoever leaves in the middle of a blow doesn't leave the striker standing there with a caught blade.
+#[test]
+fn a_blade_is_free_when_the_other_one_goes() {
+    let r = rules();
+    let mut fight = Fight::default();
+    fight.join(stands(&r, 0, 0, -1000, 0));
+    fight.join(stands(&r, 1, 0, 0, 180_000));
+    let mut free = None;
+    let mut caught = None;
+    for n in 0..160u32 {
+        if caught.is_some_and(|at| at + 1 == n) {
+            fight.leave(1)
+        }
+        let (yaw, pitch) = hand(0);
+        let a = Input { yaw, pitch, buttons: u8::from((70..74).contains(&n)) * POWER, seen: n + 1, ..Input::default() };
+        fight.step(&r, &[a, Input { face: 180_000, buttons: BRACE, ..a }]);
+        if fight.fighters[0].caught > 0 {
+            caught = caught.or(Some(n));
+        } else if caught.is_some() {
+            free = free.or(Some(n));
+        }
+    }
+    assert!(free.unwrap() - caught.unwrap() <= r.net.jitter_steps as u32 + 1, "{caught:?} {free:?}");
 }
