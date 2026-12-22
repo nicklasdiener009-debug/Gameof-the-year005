@@ -150,7 +150,8 @@ def stone(got, high):
     colour, arm = sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR), sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS)
     look = g.code("""float much = saturate((Paint.r + High * .5 - .62) * 3);
 Rough = lerp(Arm.g, .95, much);
-return lerp(Scan * float3(.42, .42, .40), lerp(float3(.018, .028, .008), float3(.075, .095, .025), High), much) * lerp(1, Arm.r, .8);""",
+float3 grey = lerp(dot(Scan, float3(.3, .6, .1)), Scan, .5);
+return lerp(grey * float3(.38, .39, .39), lerp(float3(.016, .025, .008), float3(.055, .075, .022), High), much) * lerp(1, Arm.r, .8);""",
                   {"Paint": paint(g), "Scan": (colour, "RGB"), "Arm": (arm, "RGB"),
                    "High": (sample(g, "height", high, KINDS.SAMPLERTYPE_MASKS), "R")}, outs=("Rough",), name="guild stone")
     g.end(look, "BASE_COLOR")
@@ -199,7 +200,7 @@ def water():
     inside = g.node("SingleLayerWaterMaterialOutput")
     # Per cm: a clear brook, brown-green from the peat it comes through.
     pins = [str(n) for n in unreal.MaterialEditingLibrary.get_material_expression_input_names(inside)]
-    for want, value in (("scatter", (.0006, .0009, .0005)), ("absor", (.0030, .0019, .0042))):
+    for want, value in (("scatter", (.0011, .0015, .0011)), ("absor", (.0022, .0015, .0034))):
         pin = next((n for n in pins if want in n.lower()), None) or fail(f"water has only {pins}")
         g.link(g.node("Constant3Vector", constant=unreal.LinearColor(*value, 1)), inside, pin)
     return g.done()

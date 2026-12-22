@@ -165,7 +165,8 @@ def main():
 
     # The ground: every ten centimetres in the piece, every metre around it.
     up, shore, layers = data["g_up"][::2, ::2], data["g_shore"][::2, ::2], data["g_layers"][::2, ::2]
-    damp = 1 - patch.smooth(shore, .05, .75)
+    # Wet earth is dark at the edge. Under water the water itself takes the light, so the bed stays lighter.
+    damp = (1 - patch.smooth(shore, .05, .75)) * (.3 + .7 * patch.smooth(shore, -.6, -.05))
     start = (patch.MIDDLE[0] - patch.SIDE / 2, patch.MIDDLE[1] - patch.SIDE / 2)
     colour = np.concatenate([layers[..., 1:], damp[..., None]], -1)
     every = np.ones((up.shape[0] - 1, up.shape[1] - 1), bool)
@@ -187,9 +188,10 @@ def main():
     views = [{"name": name, "eye": see(eye), "on": see(on), "wide": round(2 * np.degrees(np.arctan(18 / lens)), 1)} for name, (eye, on, lens) in VIEWS.items()]
     (OUT / "stage.json").write_text(json.dumps({"things": [], "effects": [], "lamps": [], "views": views}, indent=1), "utf-8")
     light = json.loads((HERE.parents[1] / "unreal/Data/light.json").read_text("utf-8"))
-    light["sun"].update(height=16, colour=[1.0, .72, .46], lux=light["sun"]["lux"] * .8)
-    light["sky"]["light"] *= .75
-    light["fog"].update(colour=[.52, .53, .50], density=light["fog"]["density"] * 2.2, start=12)
+    # From the west-north-west, as in preview.py: from the side, through the wood, and into the haze.
+    light["sun"].update(height=20, colour=[1.0, .72, .46], **{"from": 292})
+    light["sky"]["light"] *= 1.9
+    light["fog"].update(colour=[.60, .56, .48], density=light["fog"]["density"] * 4.5, start=10)
     (OUT / "light.json").write_text(json.dumps(light, indent=1), "utf-8")
     (OUT / "brook.json").write_text(json.dumps(about, indent=1), "utf-8")
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())

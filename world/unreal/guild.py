@@ -18,31 +18,34 @@ def dressed(p, tri, seed, worn=.02):
     face = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
     size = np.linalg.norm(face, axis=1)
     p, tri, face = p, tri[size > 1e-9], face[size > 1e-9]
-    # Hard edges stay hard: every face that turns another way gets corners of its own.
+    # Every face that turns another way takes the picture from another side, with corners of its own.
     side = np.abs(face).argmax(1)
     key = tri * 3 + side[:, None]
     used, index = np.unique(key, return_inverse=True)
     index = index.reshape(-1, 3)
     corner, axis = used // 3, used % 3
-    normal = np.zeros((len(used), 3))
+    # The light runs on over them all the same, or the border between two pictures shows as teeth.
+    normal = np.zeros((len(p), 3))
     for k in range(3):
-        np.add.at(normal, index[:, k], face)
-    q, n = p[corner], unit(normal)
+        np.add.at(normal, tri[:, k], face)
+    q, n = p[corner], unit(normal)[corner]
     flat = np.where(axis[:, None] == 0, q[:, [2, 1]], np.where(axis[:, None] == 1, q[:, [2, 0]], q[:, [0, 1]]))
     moss = np.clip(n[:, 1] * 1.1 + wobble(q * 1.7, seed + 2) * .7 - .05 + .35 * np.exp(-np.maximum(q[:, 1], 0) / .35), 0, 1)
     c = np.stack([moss, np.ones(len(q)), np.zeros(len(q)), np.zeros(len(q))], 1)
     return dict(p=q, n=n, uv=flat / PICTURE * [1, -1], i=index, c=c)
 
 
-def slab(edge, relief, thick, seed, around=720, rings=70):
+def slab(edge, relief, thick, seed, around=1080, rings=240):
     """A standing stone, cut from both sides: `edge(angle)` is its outline seen from the middle,
     `relief(x, y)` how deep the front lies at a place, in metres."""
     a = np.arange(around) / around * 2 * np.pi
     far = edge(a)
-    t = np.linspace(0, 1, rings) ** .8
-    x, y = (far * f(a) * t[:, None] for f in (np.cos, np.sin))
+    t = np.linspace(0, 1, rings) ** .85
+    # Rings stay round and end where the outline cuts them, so that nothing cut into the face is pulled along.
+    r = np.minimum(far, t[:, None] * far.max())
+    x, y = (r * f(a) for f in (np.cos, np.sin))
     # The rim is rounded off where the chisel stopped.
-    rim = np.clip((t[:, None] - .965) / .035, 0, 1) ** 2 * .035
+    rim = np.clip(1 - (far - r) / .05, 0, 1) ** 2 * .035
     front = np.stack([x, y, thick / 2 - relief(x, y) - rim], -1)
     back = np.stack([x, y, -thick / 2 + relief(x, y) * .35 + rim], -1)[::-1]
     steps = np.linspace(0, 1, 7)[1:-1, None, None]
@@ -74,7 +77,7 @@ def gear(radius=1.75, teeth=24, seed=4):
         # A piece has broken off, and some teeth are gone.
         broken = np.exp(-((np.angle(np.exp(1j * (a - .95)))) / .30) ** 4)
         lost = sum(np.exp(-((np.angle(np.exp(1j * (a - at)))) / .11) ** 4) for at in (2.35, 4.9, 5.7))
-        jag = .05 * np.sin(a * 41) + .035 * np.sin(a * 67 + 1)
+        jag = .045 * np.sin(a * 19) + .02 * np.sin(a * 37 + 1)
         return r * (1 - broken * (.34 + jag)) * (1 - np.clip(lost, 0, 1) * (.105 + jag * .3))
 
     def relief(x, y):
@@ -82,10 +85,10 @@ def gear(radius=1.75, teeth=24, seed=4):
         # Six windows shaped as pointed arches between the spokes, a sunk ring with marks, a hub.
         turn = np.angle(np.exp(1j * 6 * a)) / 6
         wide = .40 * np.sqrt(np.clip((.70 - d) / .42, 0, 1)) * step(d, .26, .30)
-        window = step(wide - np.abs(turn), -.015, .02) * step(d, .27, .30) * step(.71 - d, 0, .02)
-        ring = step(d, .745, .755) * step(.855 - d, 0, .01)
-        marks = step(np.cos(a * 60), .55, .75) * step(d, .765, .775) * step(.835 - d, 0, .01) * (1 + .0 * a)
-        hub = step(.10 - d, -.004, .004) * .16
+        window = step(wide - np.abs(turn), -.022, .03) * step(d, .27, .30) * step(.71 - d, 0, .02)
+        ring = step(d, .742, .758) * step(.858 - d, 0, .016)
+        marks = step(np.cos(a * 60), .45, .85) * step(d, .762, .776) * step(.835 - d, 0, .01) * (1 + .0 * a)
+        hub = step(.10 - d, -.009, .009) * .16
         return window * .13 + ring * .028 - marks * ring * .022 + hub - step(.20 - d, -.01, .01) * .03
 
     p, tri = slab(edge, relief, .44, seed)
@@ -113,7 +116,7 @@ def boundary(seed=9):
         bars = sum(step(.016 - np.abs(y + at), -.004, .004) * step(.20 * k - np.abs(x), -.01, .01) for at, k in ((.20, 1.0), (.29, .75), (.38, .9)))
         return frame * .035 - np.clip(sign + bars, 0, 1) * .028 * frame
 
-    p, tri = slab(edge, relief, .30, seed, 640, 60)
+    p, tri = slab(edge, relief, .30, seed, 960, 200)
     p[:, 1] += high / 2 - .25
     return dressed(p[:, [2, 1, 0]], tri[:, ::-1], seed, .02)
 
