@@ -15,6 +15,8 @@ export const fighter = (D, weapon, tier = 'worn') => ({ w: D.weapons[weapon], ti
 const weak = (D, f, part) => 100 - Math.floor((100 - D.wear.worst_pct) * Math.min(f.wear[part], D.wear.full_at * 100) / (D.wear.full_at * 100));
 const go = (f, mode, t, len) => { f.mode = mode; f.since = t; f.until = t + len; };
 const spend = (D, f, n, t) => { f.stam = Math.max(0, f.stam - n * 100); f.effort = t; };
+/** How long after contact each fighter's guard still counts. `share`: how much of the longer time the other one gets too. */
+export const waits = (D, delays) => { if (!D.net.wait) return [0, 0]; const cap = ticks(D.net.wait_cap_ms), w = delays.map(d => Math.min(d, cap)), m = Math.max(...w); return w.map(x => Math.round(x + (m - x) * (D.net.share ?? 0))); };
 /** inputs: {guard, gdir, beat, act: null|'wind'|'redirect'|'cancel'|'release', kind, dir}; delays: measured view delay in ticks per fighter */
 export function step(D, s, inputs, delays) {
   const t = ++s.t; s.ev.length = 0;
@@ -41,7 +43,7 @@ export function step(D, s, inputs, delays) {
   }
   // contacts: the defender's guard is judged at the moment the blow lands on the defender's own screen (measured delay),
   // but what follows from it starts for both at the same time, after the slower one's delay. Otherwise the wait gives free tempo.
-  const cap = ticks(D.net.wait_cap_ms), wait = i => D.net.wait ? Math.min(delays[i], cap) : 0;
+  const w2 = waits(D, delays), wait = i => w2[i];
   for (let i = 0; i < 2; i++) { const a = s.f[i], b = s.f[1 - i]; if (a.mode !== 'strike' || t < a.contact) continue;
     // both moments are fixed when the blow lands: the measured delay changes all the time, and a wait that shrinks would skip its moment
     if (t === a.contact) { a.judge = t + wait(1 - i); a.decide = t + (D.net.same_wait ? Math.max(wait(0), wait(1)) : wait(1 - i)); }

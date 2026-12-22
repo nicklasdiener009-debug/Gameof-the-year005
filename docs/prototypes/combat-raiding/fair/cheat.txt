@@ -1,0 +1,38 @@
+ 0 skill 0.1 fake 0         52.1 ±2.2 25s
+ 1 skill 0.1 fake 100       51.6 ±2.2 29s
+ 2 skill 0.1 fake 200       50.9 ±2.2 31.4s
+ 3 skill 0.3 fake 0         47.6 ±2.2 34.5s
+ 4 skill 0.3 fake 100       51.3 ±2.2 37.7s
+ 5 skill 0.3 fake 200       48.9 ±2.2 39.4s
+ 6 skill 0.7 fake 0         48.8 ±2.2 74.8s
+ 7 skill 0.7 fake 100       48.9 ±2.2 75.9s
+ 8 skill 0.7 fake 200       48.8 ±2.2 84.3s
+ 9 skill 0.9 fake 0         50.2 ±2.2 105.6s
+10 skill 0.9 fake 100       51.5 ±2.2 109.3s
+11 skill 0.9 fake 200       52.2 ±2.2 119.9s
+12 axe fake 0               50.4 ±2.2 56.8s
+13 axe fake 100             49.7 ±2.2 57.3s
+14 axe fake 200             49.6 ±2.2 59.1s
+15 fists fake 0             51.1 ±2.2 29.8s
+16 fists fake 100           46.7 ±2.2 34.9s
+17 fists fake 200           50.5 ±2.2 37.6s
+18 parry fake 0             6.8 ±1.1 43.9s
+19 parry fake 150           7.6 ±1.2 39.5s
+20 early fake 0             23.4 ±1.9 53.3s
+21 early fake 150           25.2 ±1.9 61.1s
+22 thrust fake 0            43.5 ±2.2 39.9s
+23 thrust fake 150          45.4 ±2.2 38.6s
+24 counter fake 0           1.7 ±0.6 9.9s
+25 counter fake 150         2.8 ±0.7 11.1s
+26 nofeint fake 0           54.8 ±2.2 45.7s
+27 nofeint fake 150         54 ±2.2 49.3s
+28 oneside fake 0           58.7 ±2.2 65s
+29 oneside fake 150         54.8 ±2.2 68.2s
+30 axe honest 130           51.2 ±2.2 48s
+31 axe honest 230           53 ±2.2 42.8s
+32 fists honest 130         45 ±2.2 27.8s
+33 fists honest 230         43.5 ±2.2 20.6s
+34 skill 0.1 honest 130     48.4 ±2.2 25.2s
+35 skill 0.1 honest 230     50 ±2.2 26.3s
+36 skill 0.9 honest 130     44.9 ±2.2 79.3s
+37 skill 0.9 honest 230     44.3 ±2.2 64.8s
