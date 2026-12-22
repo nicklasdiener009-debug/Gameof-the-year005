@@ -109,5 +109,22 @@ def test_the_rule_is_asked_before_each_start(tmp_path, monkeypatch):
     assert (tmp_path / "unreal/asked").read_text() == "xx"
 
 
+def test_every_run_starts_with_our_own_settings(tmp_path):
+    """The made-up engine spoils its settings file each time, as the real game does when it ends."""
+    own = tmp_path / "unreal/Config/DefaultGameUserSettings.ini"
+    own.parent.mkdir(parents=True)
+    own.write_text("ours", "utf-8")
+    program = engine(tmp_path / "engine")
+    editor = judge.editor(program)
+    lines = editor.read_text("utf-8").splitlines()
+    lines.insert(1, f"""import pathlib, sys
+used = pathlib.Path(next(a.split("=", 1)[1] for a in sys.argv if a.startswith("-GameUserSettingsINI=")))
+with open({str(tmp_path / 'seen')!r}, "a") as f: f.write(used.read_text() + " ")
+used.write_text("spoiled")""")
+    editor.write_text("\n".join(lines) + "\n", "utf-8")
+    judge.check(tmp_path / "unreal", program, tmp_path / "out", graphics_card=True, minutes=1)
+    assert (tmp_path / "seen").read_text() == "ours ours " and own.read_text() == "ours"
+
+
 def test_the_real_rule_has_the_name_we_call():
     assert "\ndef room():" in (Path(__file__).parents[2] / "unreal/make.py").read_text("utf-8")

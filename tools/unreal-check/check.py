@@ -143,9 +143,19 @@ def no_room(project):
     return None
 
 
+def settings(project, out):
+    """A fresh copy of our own levels for every run. The game writes its settings when it ends, so without this
+    a check would measure whatever the last run, or the player, had set."""
+    own = project / "Config/DefaultGameUserSettings.ini"
+    if not own.exists():
+        return []
+    shutil.copyfile(own, out / "settings.ini")
+    return [f"-GameUserSettingsINI={out / 'settings.ini'}"]
+
+
 def check(project, engine, out, frames=True, graphics_card=platform.system() == "Darwin", minutes=MINUTES):
     if out.exists():
-        for old in ("report", "tests.log", "frames.log", "frames.csv", "checks.json"):
+        for old in ("report", "tests.log", "frames.log", "frames.csv", "settings.ini", "checks.json"):
             shutil.rmtree(out / old) if (out / old).is_dir() else (out / old).unlink(missing_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     result = {"format": 1, "machine": f"{platform.system()} {platform.machine()}",
@@ -156,7 +166,7 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
         result["checks"] = {name: judged("not measured", why) for name in (*TESTS, "nothing broken in the log", "frame time")}
         return written(result, out)
     # The null renderer needs no graphics card and opens no window.
-    ended = run([*start, "-nullrhi", "-ExecCmds=Automation RunTests FactoryFighter;Quit", f"-ReportExportPath={out / 'report'}"],
+    ended = run([*start, *settings(project, out), "-nullrhi", "-ExecCmds=Automation RunTests FactoryFighter;Quit", f"-ReportExportPath={out / 'report'}"],
                 out / "tests.log", minutes)
     result["checks"] = judge_tests(out / "report/index.json", ended)
     result["checks"]["nothing broken in the log"] = judge_log((out / "tests.log").read_text("utf-8", "replace"))
@@ -167,7 +177,7 @@ def check(project, engine, out, frames=True, graphics_card=platform.system() == 
     elif why := no_room(project):
         result["checks"]["frame time"] = judged("not measured", why)
     else:
-        run([*start, "-FFWalk", f"-FFMeasure={out / 'frames.csv'}", "-windowed", "-ResX=1920", "-ResY=1080",
+        run([*start, *settings(project, out), "-FFWalk", f"-FFMeasure={out / 'frames.csv'}", "-windowed", "-ResX=1920", "-ResY=1080",
              "-ExecCmds=r.VSync 0,t.MaxFPS 0"], out / "frames.log", minutes)
         result["checks"]["frame time"] = judge_frames(out / "frames.csv", graphics_card)
     return written(result, out)
