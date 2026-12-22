@@ -346,7 +346,7 @@ for l in (H/"guild_clocks.txt").read_text().splitlines():
     clocks.append({"id":i,"name":name,"region":region,"stage":SID[g["stage"]-1],"at_m":[int(v) for v in at.split()],"reach_m":g["reach_m"],"strength_pct":g["strength_pct"],"goods":[{"item":k,"amount":n} for n,k in goods]})
 balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percent_of_goods","min":0,"max":100,"note":"What a team pays again to give a mended guild clock another bonus."}]
 
-strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","fights","players","raids"}
+strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","expeditions","fights","players","raids"}
 if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no source: this script would delete it. Put it into source/ and name it below.")
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
@@ -365,6 +365,6 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     rarities.append({"id":i,"name":nm,"order":n,"color":col})
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
-for one in ("animals","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
+for one in ("animals","expeditions","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})
