@@ -79,6 +79,9 @@ messages! {
         /// came into sight, also those that came back, and those that changed. `step` is when
         /// it became so. In the order of the players.
         24 Doing { step: u64, list: Vec<BodyNews> } Reliable NEWS_BYTES;
+        /// Parcels of the own team in sight: those that are new, fell or had something
+        /// taken out, and those that are gone.
+        32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
     }
 }
 
@@ -155,6 +158,15 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    pub struct ParcelSeen {
+        pub entity: EntityId,
+        pub pos: Pos,
+        /// Item and amount, in rising order.
+        pub items: Vec<(ItemId, u32)>,
     }
 }
 
@@ -395,6 +407,13 @@ impl ServerMessage {
             .chain(new.map(|list| Self::Routes { list, gone: Vec::new() }))
     }
 
+    pub fn parcels(list: Vec<ParcelSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Parcels { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Parcels { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -437,6 +456,9 @@ impl ServerMessage {
                 let good =
                     |r: &RouteSeen| r.stops.len() <= MOST_STOPS && r.stops.iter().all(|s| s.via.len() <= MOST_WAY);
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
+            }
+            Self::Parcels { list, gone } => {
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|p| p.items.len() <= MOST_ENTRIES)
             }
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {

@@ -121,6 +121,13 @@ c_structs! {
         pub stop_count: usize,
     }
 
+    pub struct FfParcel {
+        pub entity: u32,
+        pub pos: FfPos,
+        pub items: *const FfStack,
+        pub item_count: usize,
+    }
+
     pub struct FfWish {
         pub size: u32,
         pub what: u32,
@@ -233,6 +240,8 @@ c_structs! {
         pub came_in: u32,
         pub next_try: f32,
         pub reserved3: u32,
+        pub parcels: *const FfParcel,
+        pub parcel_count: usize,
     }
 
     pub struct FfDoor {
@@ -384,6 +393,7 @@ impl FfFrame {
         (self.vehicles, self.vehicle_count) = (null(), 0);
         (self.carts, self.cart_count) = (null(), 0);
         (self.routes, self.route_count) = (null(), 0);
+        (self.parcels, self.parcel_count) = (null(), 0);
     }
 }
 
@@ -422,6 +432,9 @@ pub struct FfClient {
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
+    parcels: Vec<FfParcel>,
+    /// What `parcels` point to.
+    contents: Vec<Vec<FfStack>>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -940,6 +953,8 @@ impl FfClient {
             came_in: 0,
             next_try: 0.0,
             reserved3: 0,
+            parcels: null(),
+            parcel_count: 0,
         };
         let mut new = Self {
             client,
@@ -970,6 +985,8 @@ impl FfClient {
             routes: vec![],
             stops: vec![],
             via: vec![],
+            parcels: vec![],
+            contents: vec![],
             broken: false,
         };
         new.fill();
@@ -1059,6 +1076,16 @@ impl FfClient {
             self.stops.push(list);
         }
 
+        (self.parcels, self.contents) = (vec![], vec![]);
+        for (entity, parcel) in self.client.parcels() {
+            let items = parcel.items.iter();
+            let items: Vec<FfStack> = items.map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+            let (entity, pos) = (entity.0, (&parcel.pos).into());
+            self.parcels.push(FfParcel { entity, pos, items: items.as_ptr(), item_count: items.len() });
+            // The stacks stay where they are when the outer list grows.
+            self.contents.push(items);
+        }
+
         self.team.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
             catalogue.refresh(&self.client.view);
@@ -1089,6 +1116,7 @@ impl FfClient {
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
+        (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 

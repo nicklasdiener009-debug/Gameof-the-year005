@@ -4,7 +4,7 @@
 use crate::doings::Doings;
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::view::{Cart, Note, Other, Parcel, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -22,6 +22,8 @@ use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
+/// A team has at most 20 around; more than this is a lie.
+const MOST_PARCELS: usize = 64;
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
 const MOST_UNDER_WAY: u32 = 64;
@@ -459,7 +461,7 @@ impl Online {
                 if step.saturating_sub(self.times.last()) > MOST_JUMP {
                     return self.impossible(view);
                 }
-                list.into_iter().for_each(|news| self.doings.heard(step, news));
+                list.into_iter().for_each(|news| self.doings.heard(step, news, &view.content));
             }
             ServerMessage::Mounts { step, list, gone } => {
                 gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
@@ -484,6 +486,20 @@ impl Online {
             ServerMessage::Routes { list, gone } => {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
+            }
+            ServerMessage::Parcels { list, gone } => {
+                gone.iter().for_each(|e| drop(view.parcels.remove(e)));
+                for mut parcel in list {
+                    // The engine looks these up in its tables.
+                    parcel.items.retain(|&(item, n)| n > 0 && view.content.item(item).is_some());
+                    if !view.in_the_world(parcel.pos) {
+                        return self.impossible(view);
+                    }
+                    view.parcels.insert(parcel.entity, Parcel { pos: parcel.pos, items: parcel.items });
+                }
+                if view.parcels.len() > MOST_PARCELS {
+                    self.impossible(view);
+                }
             }
             ServerMessage::Rides { step, list } => {
                 for place in list {
@@ -554,6 +570,7 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
+        view.parcels.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
