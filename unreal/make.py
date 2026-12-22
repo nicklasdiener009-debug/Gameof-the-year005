@@ -29,7 +29,7 @@ Steps:
 The engine is found by itself; --engine=<folder with Engine in it>, or UE_ROOT, says it outright.
 FF_CORE=<another checkout> takes the Rust library from there.
 FF_HOME=<folder> is where everything of ours lives on a shared computer: `space` measures it
-before each compile and each run of the editor. There we also wait for free memory, and take
+before each compile and each run of the editor (FF_LIMIT_GB, 20 if nothing is said). There we also wait for free memory, and take
 fewer cores while somebody else's editor is open. We never stop a program that we did not start.
 """
 import json
@@ -46,8 +46,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = HERE / "FactoryFighter.uproject"
 SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system()]
-# On a computer that belongs to somebody. First guesses.
-LIMIT_GB = 20
+# On a computer that belongs to somebody. First guesses; FF_LIMIT_GB sets another limit where there is more room.
+LIMIT_GB = int(os.environ.get("FF_LIMIT_GB", 20))
 FREE_GB = 60
 # Our editor and compiler start only with this much memory free, in percent, and wait for it this long.
 FREE_MEMORY = 25
@@ -101,7 +101,9 @@ def size(folder):
     for place, _, files in os.walk(folder):
         for name in files:
             try:
-                total += os.lstat(os.path.join(place, name)).st_blocks * 512
+                about = os.lstat(os.path.join(place, name))
+                # Windows doesn't say how much it takes on the disk.
+                total += about.st_blocks * 512 if hasattr(about, "st_blocks") else about.st_size
             except OSError:
                 pass  # Gone in the meantime.
     return total
