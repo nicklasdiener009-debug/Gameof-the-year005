@@ -28,8 +28,8 @@ const LEDGE_MM: i32 = 250;
 /// Who runs into the end of a wall no deeper than this slides past it, as something round
 /// would. Without it the frame of a door catches everyone who isn't right in the middle.
 const CORNER_MM: i32 = 200;
-/// More than anyone moves sideways in one step.
-const REACH_MM: i32 = 200;
+/// More than anyone moves or looks sideways in one step: a step and past a corner.
+const REACH_MM: i32 = 120 + CORNER_MM;
 const HALF_BODY_MM: i32 = 300;
 const TALL_MM: i32 = 1800;
 /// The slope is measured this far to each side.
@@ -116,7 +116,7 @@ impl Near<'_> {
         let there = Pos { y: to.y.max(land), ..to };
         let Some(top) = self.blocked(there) else { return Some(there) };
         let stair = Pos { y: top, ..to };
-        let good = top.saturating_sub(from.y) <= if standing { STAIR_MM } else { LEDGE_MM }
+        let good = top.saturating_sub(from.y) <= climbs(standing)
             && self.blocked(stair).is_none()
             && self.blocked(Pos { y: top, ..from }).is_none();
         good.then_some(stair)
@@ -152,7 +152,9 @@ impl Near<'_> {
     fn past_corner(&self, from: Pos, way: Pos, most: i32, standing: bool) -> Option<Pos> {
         let (now, then) = (body(from), body(from.plus(way)));
         let (mut less, mut more) = (0, 0);
-        for b in self.solids.iter().filter(|b| b.overlaps(&then)) {
+        // What the body steps onto is no corner.
+        let high = |b: &&Box3| b.overlaps(&then) && b.high.y.saturating_sub(from.y) > climbs(standing);
+        for b in self.solids.iter().filter(high) {
             let (l, m) = if way.x == 0 {
                 (now.high.x.saturating_sub(b.low.x), b.high.x.saturating_sub(now.low.x))
             } else {
@@ -169,6 +171,15 @@ impl Near<'_> {
         self.settle(beside, beside.plus(way), standing)?;
         let step = ((way.x.abs() + way.z.abs() + 1) / 2).min(deep).min(most);
         self.settle(from, from.plus(side(step)), standing)
+    }
+}
+
+/// So high a step a body takes without a jump of its own.
+fn climbs(standing: bool) -> i32 {
+    if standing {
+        STAIR_MM
+    } else {
+        LEDGE_MM
     }
 }
 
@@ -219,10 +230,12 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
     let ((dx, rest_x), (dz, rest_z)) = (whole(motion.x, east), whole(motion.z, north));
     let long = isqrt((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u128) as i32;
     // Past a corner, but not against the player's own clear will, and never faster than walking.
+    // What is clear is measured in parts, so it stays the same from step to step.
+    let (across, along) = (north.abs(), east.abs());
     let corner = |before: Pos, p: Pos, way: Pos, own: i32| {
         let gone = (p.x - before.x).abs() + (p.z - before.z).abs();
         let there = near.past_corner(p, way, long - own.abs() - gone, standing);
-        let mild = own.abs() * 4 <= way.x.abs() + way.z.abs();
+        let mild = if way.x == 0 { along * 4 <= across } else { across * 4 <= along };
         there.filter(|q| mild || (q.x - p.x + q.z - p.z) * own >= 0).unwrap_or(p)
     };
     for (way, own, rest, kept) in
