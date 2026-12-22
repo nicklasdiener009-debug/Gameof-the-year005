@@ -5,7 +5,7 @@
 Anna brings wood, Bert iron. Neither has everything a machine line needs, so it only works
 together. Bert drops out in the middle of building, the server loses its power while both
 play, and after that Anna drops out. In the end the line runs, both see the same, nothing was
-built twice, every save adds up, and every log gives the same world again.
+built twice, two who want a floor in one place get one, every save adds up, and every log gives the same world again.
 
 The content is the real one, but hurried: small costs and quick recipes, so that it takes a
 minute instead of an evening.
@@ -20,7 +20,7 @@ from pathlib import Path
 from real import ROOT, BadLine, Broken, RealClient, Server, build
 
 COSTS = {"mine_head_1": {"plank": 6}, "horse_mill": {"plank": 6}, "chest": {"plank": 4}, "hearth": {"iron_bar": 4},
-         "belt_1": {"plank": 1}, "shaft_1": {"plank": 1}}
+         "belt_1": {"plank": 1}, "shaft_1": {"plank": 1}, "plank_floor": {"plank": 2}}
 
 
 def hurried(folder):
@@ -57,6 +57,7 @@ def hurried(folder):
 
     change("machines", cheap)
     change("transports", cheap)
+    change("structures", cheap)
     change("recipes", quick)
     change("unlocks", early)
     return folder
@@ -187,6 +188,44 @@ def story(server, anna, bert, say):
         kinds = sorted(t["kind"] for t in who.look()["things"].values())
         need(kinds == ["belt_1", "belt_1", "chest", "hearth", "horse_mill", "mine_head_1", "shaft_1", "shaft_1"],
              f"{who.name} sees {kinds}: something is missing or was built twice")
+    floors(anna, bert, [x + 2000, y, z + 11000])
+    say("both see each other's floors, stand on them, and two wishes for one place gave one floor")
+
+
+def floors(anna, bert, at):
+    """Anna lays two floors. Bert takes one up, and then both want to lay it again at the same moment."""
+    beside = [at[0] + 4000, at[1], at[2]]
+
+    def planks():
+        return sum(who.look()["bag"].get("plank", 0) for who in (anna, bert))
+
+    def both_see(n):
+        for who in (anna, bert):
+            who.until(lambda s: len(of(s, "plank_floor")) == n, 20, f"sight of {n} floors")
+
+    for who, aside in ((anna, 0), (bert, 4000)):
+        who.go([at[0] + aside, at[2] - 4000], 1000)
+    had = planks()
+    for place in (at, beside):
+        anna.do("Place", structure="plank_floor", pos=place, turn=0)
+    both_see(2)
+    need(planks() == had - 4, "two floors did not cost their planks")
+
+    second = next(int(e) for e, t in bert.look()["things"].items() if t["kind"] == "plank_floor" and t["pos"] == beside)
+    bert.do("Remove", entity=second)
+    both_see(1)
+    bert.until(lambda s: s["bag"].get("plank", 0) == 2, 10, "planks of the floor that was taken up")
+
+    wishes = [(who, who.send("Place", structure="plank_floor", pos=beside, turn=0)) for who in (anna, bert)]
+    refused = [why for who, wish in wishes if (why := who.answer(wish))]
+    need(len(refused) == 1, f"two wishes for one place were answered with {refused}")
+    both_see(2)
+    need(planks() == had - 4, "planks were lost or came from nowhere")
+
+    bert.go([at[0], at[2]], 500)
+    top = at[1] + 200
+    bert.until(lambda s: s["pos"][1] == top, 10, "floor under the feet")
+    anna.until(lambda s: any(o["pos"][1] == top for o in s["others"]), 10, "sight of bert on the floor")
 
 
 if __name__ == "__main__":

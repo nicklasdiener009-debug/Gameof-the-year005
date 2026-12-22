@@ -43,10 +43,10 @@ Needs only Python, and pytest for the tests.
 
 ## On the real server (2026-12-22)
 
-    python3 together.py                          a minute and a half; needs Rust
+    python3 together.py                          under two minutes; needs Rust
     python3 together.py --connection awful       the same over a bad line
 
-Every change plays this once on a direct line. It passes only if both players see the same factory, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
+Every change plays this once on a direct line. It passes only if both players see the same factory, both see the floor the other one laid and stand on it, two wishes for one place gave one floor, no copy of it differed from the server's, nothing was built twice, every save adds up and every log gives the same world again. With `--slow` it is played over three bad lines too.
 
 It found that on a bad line a wish can overtake the last steps: whoever stops and mines at once may be told `Busy`.
 
