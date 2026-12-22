@@ -1,6 +1,7 @@
+use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
-use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
+use crate::{BodyNews, JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
@@ -74,6 +75,10 @@ messages! {
         22 Carts { list: Vec<CartSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// Routes of the own team: new or changed ones, and those that are gone.
         23 Routes { list: Vec<RouteSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// What the players in `Bodies` do, hold and wear, the own one included: all that
+        /// came into sight, also those that came back, and those that changed. `step` is when
+        /// it became so. In the order of the players.
+        24 Doing { step: u64, list: Vec<BodyNews> } Reliable NEWS_BYTES;
     }
 }
 
@@ -287,7 +292,15 @@ wire_enum! {
 
 wire_struct! {
     #[derive(Copy)]
-    pub struct Body { pub player: PlayerId, pub team: TeamId, pub pos: Pos, pub turn: u16, pub moving: Moving }
+    pub struct Body {
+        pub player: PlayerId,
+        pub team: TeamId,
+        pub pos: Pos,
+        pub turn: u16,
+        pub moving: Moving,
+        /// As in `Move`.
+        pub look_up: i8,
+    }
 }
 
 /// How a body moves, for its animation. A sum of the constants.
@@ -425,7 +438,8 @@ impl ServerMessage {
                     })
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
-            Self::Bodies { list, .. } => list.len() <= MOST_BODIES,
+            Self::Bodies { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|b| good_look(b.look_up)),
+            Self::Doing { step, list } => crate::doing::fits(*step, list),
             Self::Mounts { list, gone, .. } => {
                 list.len() + gone.len() <= MOST_ENTRIES
                     && list.iter().all(|m| {
