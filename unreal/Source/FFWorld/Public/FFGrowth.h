@@ -42,6 +42,8 @@ namespace FFGrowth
 		float Gentlest = 0.f;
 		/// It grows only at places of this kind, whatever the ground there.
 		int Of = FFOre::Nothing;
+		/// One of the small things that only make the land look lived in; ff.Land.Clutter leaves them away.
+		bool Clutter = false;
 	};
 
 	constexpr Plant Plants[] = {
@@ -75,6 +77,17 @@ namespace FFGrowth
 		{"silk",           .16f, {.2f, .3f, .5f}, .80f, 1.20f, .03f, .2f, .05f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Silk},
 		{"spring",         .040f, {0, .3f, .7f}, 1.10f, 2.60f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Spring},
 		{"spring_reed",    .42f, {.4f, .3f, .3f}, .45f, .80f, .05f, .2f, .05f, {}, 5, .30f, .60f, {1, 1, 1, 1, 1}, AsGrass, 1000.f, 0, FFOre::Spring},
+		// What makes the land look lived in: on trodden ground, under the trees, in the meadows.
+		// Likes: meadow under heath bank water swamp bare bloom shore trodden. All of it lower than a step.
+		{"tuft",          1.60f, {.6f, .4f, 0}, .45f, .80f, .02f, .9f, .05f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 6, .42f, .72f, {1, 1, 1, 1, 1}, AsGrass, 1000.f, 0, FFOre::Nothing, true},
+		{"grit",          .60f, {1, 0, 0}, .04f, .11f, .10f, 1, .4f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 5, .30f, .70f, {1, 1, 1, 1, 1}, AsRock, 1000.f, 0, FFOre::Nothing, true},
+		{"straw",         1.00f, {.7f, .3f, 0}, .7f, 1.3f, 0, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 9, .55f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"chips",         .28f, {.7f, .3f, 0}, .7f, 1.3f, 0, 1, .02f, {0, .1f, 0, 0, 0, 0, 0, 0, 0, 1}, 11, .60f, .88f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"mushroom",      .12f, {1, 0, 0}, .7f, 1.4f, .005f, .5f, .08f, {.03f, 1, 0, 0, 0, .1f, 0, 0, 0, 0}, 7, .55f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"daisy",         .90f, {.6f, .4f, 0}, .7f, 1.3f, .005f, .9f, .08f, {1, .03f, 0, .3f, 0, 0, 0, .3f, 0, .03f}, 8, .60f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"camp",          .0012f, {0, .4f, .6f}, .85f, 1.1f, 0, 1, 0, {1, .6f, .5f, .2f, 0, 0, .2f, .3f, .3f, .6f}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"millstone",     .0006f, {0, .4f, .6f}, .8f, 1.1f, .04f, 1, .03f, {.5f, .3f, .3f, .5f, 0, 0, .3f, 0, 0, 1}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"planks",        .0010f, {0, .4f, .6f}, .85f, 1.05f, .02f, 1, .02f, {.4f, .5f, .1f, .2f, 0, 0, 0, 0, 0, 1}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"seep",           .060f, {0, .3f, .7f}, 1.10f, 3.00f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Seep},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));

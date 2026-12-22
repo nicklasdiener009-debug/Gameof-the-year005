@@ -11,6 +11,7 @@ static TAutoConsoleVariable<float> CVarPlants(TEXT("ff.Land.Plants"), 1.f, TEXT(
 static TAutoConsoleVariable<float> CVarReach(TEXT("ff.Land.Reach"), 1.f, TEXT("How far small plants are drawn, 1 as made."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlantShadows(TEXT("ff.Land.PlantShadows"), 1, TEXT("0: ferns, reeds and other small plants throw no shadow."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarSimpleShades(TEXT("ff.Land.SimpleShades"), 0, TEXT("1: trees throw the shadow of a simpler shape."), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarClutter(TEXT("ff.Land.Clutter"), 1, TEXT("0: no straw, mushrooms, daisies, camps and the like."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlainWater(TEXT("ff.Land.PlainWater"), 0, TEXT("1: water that can't be looked into."), ECVF_Scalability);
 
 FFFSpare FFFSpare::Now()
@@ -21,6 +22,7 @@ FFFSpare FFFSpare::Now()
 	Out.Shadows = CVarPlantShadows.GetValueOnGameThread() != 0;
 	Out.SimpleShades = CVarSimpleShades.GetValueOnGameThread() != 0;
 	Out.PlainWater = CVarPlainWater.GetValueOnGameThread() != 0;
+	Out.Clutter = CVarClutter.GetValueOnGameThread() != 0;
 	return Out;
 }
 

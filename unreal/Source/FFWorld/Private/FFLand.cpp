@@ -550,7 +550,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 	{
 		const FFFGrowthLook* Look = Looks->Growth.Find(FName(UTF8_TO_TCHAR(Plants[One.Plant].Name)));
 		UStaticMesh* Shape = Look && Look->Shapes.Num() ? Look->Shapes[One.Pick % Look->Shapes.Num()].Get() : nullptr;
-		if (!Shape)
+		if (!Shape || (Plants[One.Plant].Clutter && !Less.Clutter))
 		{
 			continue;
 		}
