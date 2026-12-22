@@ -3,19 +3,19 @@
 use crate::common::*;
 use ff_api::*;
 use ff_client_core::{Note, State};
-use ff_net::relay::{Profile, Relay, AWFUL, HOME, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 /// Two players of one team build chest, bench and chest with belts between them, each one
 /// a part. One is cut off in the middle and comes back. In the end both know what the
 /// server knows.
-fn build_a_line(name: &str, pace: Duration, line: Option<Profile>) {
-    let mut s = Stage::new(name, pace);
+fn build_a_line(name: &str, line: Option<Profile>) {
+    let mut s = Stage::clocked(name);
     let relays = line.map(|p| [5, 6].map(|seed| Relay::start(s.server().address(), p, seed)));
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let at = |n: usize| relays.as_ref().map(|r| format!("{}#{secret}", r[n].address));
-    let direct = s.server().invitation();
+    let direct = s.invitation();
     let ada = s.join_at(&at(0).unwrap_or(direct.clone()), "Ada", 0);
     let bob = s.join_at(&at(1).unwrap_or(direct.clone()), "Bob", 0);
     for who in [ada, bob] {
@@ -84,20 +84,20 @@ fn build_a_line(name: &str, pace: Duration, line: Option<Profile>) {
 
 #[test]
 fn two_build_a_line_and_one_comes_back() {
-    build_a_line("line", FAST, None);
+    build_a_line("line", None);
 }
 
 #[test]
 fn over_a_home_line() {
-    build_a_line("home", REAL, Some(HOME));
+    build_a_line("home", Some(HOME));
 }
 
 #[test]
 fn over_a_mobile_line() {
-    build_a_line("mobile", REAL, Some(MOBILE));
+    build_a_line("mobile", Some(MOBILE));
 }
 
 #[test]
 fn over_an_awful_line() {
-    build_a_line("awful", REAL, Some(AWFUL));
+    build_a_line("awful", Some(AWFUL));
 }

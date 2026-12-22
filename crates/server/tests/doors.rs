@@ -138,8 +138,7 @@ fn strangers_leave_no_trace() {
     let ada = try_in(&mut s, "Ada", 0, "").unwrap();
     try_in(&mut s, "Eve", 1, "").unwrap();
     s.run(120); // by then the world has noted that these two play
-    let size = |s: &Stage| ff_save::State::sections(s.server().game()).iter().map(|x| x.bytes.len()).sum::<usize>();
-    let before = size(&s);
+    let before = ff_save::State::sections(s.server().game());
     let mut waits = 0;
     for n in 0..60 {
         let guess = ["ABCDEFGH", "", "CCCC-CCCC"][n % 3];
@@ -148,8 +147,22 @@ fn strangers_leave_no_trace() {
     }
     assert!(waits > 10, "{waits}");
     assert_eq!(s.server().game().world.players().all().count(), 2);
-    // Only counters may have grown by a byte.
-    assert!(size(&s) <= before + 8, "{before} {}", size(&s));
+    // The world is exactly the one that never saw them: the old one, only later.
+    let mut quiet = ff_server::Game::from_sections(s.content.clone(), s.map.clone(), before).unwrap();
+    while quiet.world.step() < s.server().game().world.step() {
+        ff_save::State::advance(&mut quiet);
+    }
+    let (is, never) = (ff_save::State::sections(s.server().game()), ff_save::State::sections(&quiet));
+    assert_eq!(is.len(), never.len());
+    for (is, never) in is.iter().zip(&never) {
+        // Section 9 holds when the next full hour is, which the server tells from its clock. A
+        // team or player more would make it longer.
+        if is.id == 9 {
+            assert_eq!(is.bytes.len(), never.bytes.len(), "raids");
+        } else {
+            assert_eq!(is, never, "section {}/{}", is.id, is.instance);
+        }
+    }
     assert_eq!(s.players[ada].client.state(), &State::Playing);
 }
 

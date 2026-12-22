@@ -27,7 +27,9 @@ Early on a team hears only rank 2 and 3, and only when close. Bells, tripwires, 
 ## The factory
 - Each machine kind has one short loop whose beat follows its real speed (see the last column of [SHAPES.md](shapes/SHAPES.md)). Neighbours start at different moments, so many of them become a rhythm and not one loud pulse.
 - **Four states:** running is a steady beat. Waiting for goods is a slow empty tick. Blocked is one heavy clunk, then a creak every few seconds. No power is a falling whirr, then silence.
-- After ten minutes the creak of a blocked machine stops, so an unfinished corner doesn't nag. The signal arm still shows it.
+- What a stopped machine says comes ever more rarely, and ends after ten minutes, so an unfinished corner doesn't nag. The signal arm still shows it. At most six stopped machines speak at once.
+- A power net that fails is one big wheel running down, not a wheel for each machine.
+- However large it grows, the factory as a whole gets denser and not louder.
 - The nearest 24 machines sound by themselves. The others merge into one layer per 128 m tile, mixed from what runs there. At most 48 sounds at once: 24 machines, 16 people and fights, 8 surroundings and music.
 
 ## Places
@@ -35,6 +37,17 @@ Early on a team hears only rank 2 and 3, and only when close. Bells, tripwires, 
 - **Drowned salt mine:** drips, long echo, water that rises. The hoist can be heard on the whole map for 45 seconds.
 - **King's road:** wagon wheels are heard 200 m away, so everyone can follow them without a marker.
 - **Abbey:** wind in the ruins; the crypt swallows sound.
+
+## The land
+Each region stopped in one season, and sounds like it. All of it stays far behind the factory.
+
+| Region | You hear |
+|---|---|
+| Greatwood, late autumn | dry leaves, trunks that creak, a woodpecker, ravens; owls at night |
+| Tar Marsh, a long dusk | frogs, reeds, tar that bubbles, a bittern |
+| Iron Hills, winter | a whistling wind, ice that cracks, stones that fall far away, ravens; wolves at night |
+| Stonevale, spring morning | thrushes, finches, a cuckoo, now and then a stone |
+| Dyers' Meadow, high summer | grasshoppers, larks, bees, cloth in the wind; crickets at night |
 
 ## Fair for everyone
 - Every sound that matters also has a picture: signal arm, dust, an optional ring that shows the direction.
