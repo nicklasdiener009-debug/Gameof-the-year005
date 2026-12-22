@@ -385,11 +385,11 @@ def sprocket(x):
             wedge((.052 * math.cos(a), .052 * math.sin(a), 0), (0, 0, 1), (math.cos(a), math.sin(a), 0), .100, .018, .012)
 
 
-def coupling(side):
-    """Half a claw coupling. Three claws reach through the line x = 3 into the gaps of the neighbour's half, which is the
+def coupling(side, half=3):
+    """Half a claw coupling. Three claws reach through the line x = `half`, where the machine ends, into the gaps of the neighbour's half, which is the
     same piece turned by half a gap: our east end fits the west end of the next machine. Open, so that one sees it."""
     root, reach, wide = .026, .026, pi / 3 - .10                 # floor of the gaps, how far claws go through the line, their width
-    with placed((side * 3, 0, 0), towards((-side, 0, 0))):
+    with placed((side * half, 0, 0), towards((-side, 0, 0))):
         lathe("iron_forged", [(0, root - .012), (.030, root - .012), (.0365, root - .006), (.0365, root), (.052, root), (.101, root), (.105, root + .004), (.105, root + .026), (.101, root + .030), (.074, root + .034),
                               (.068, root + .044), (.068, .108), (.074, .111), (.076, .116), (.076, .130), (.073, .134), (.040, .134)], sides=36)
         for i in range(3):
@@ -448,12 +448,13 @@ def curved_brace(y, z, side, thick=.055):
     plate("oak", [(side * a, b) for a, b in outline][::side], thick, turn=YZ, edge=.005)
 
 
-def stand(x, foot):
-    """Oak post on carved stone, with a carved head; the bronze shells are held by a forged strap, two pins and their wedges."""
+def stand(x, foot, braced=None, sign=None):
+    """Oak post on carved stone, with a carved head; the bronze shells are held by a forged strap, two pins and their wedges.
+    foot: height it stands on. braced: with a sill and two curved braces. sign: with the guild's sign."""
     head, low = SHAFT - .165, foot + (.30 if x == -1.52 else .22)
     wide, deep = .104, .165
     with placed((x, 0, 0)):
-        braced = abs(x) > 2
+        braced = abs(x) > 2 if braced is None else braced
         if braced:                                               # room for a sill with two curved braces
             stack("stone_cut", [(0, 0), (0, .058), (.014, .074), (.014, .10)], .20, .84, edge=.006)
             end = [(-.375, .172), (-.372, .150), (-.352, .138), (-.340, .118), (-.318, .100)]
@@ -464,7 +465,7 @@ def stand(x, foot):
                 for q, z in ((.285, .178), (.050, .80)):         # pegs
                     for t in (-1, 1):
                         rod("oak_dark", (t * (.0645 if z < .3 else .0515), s * q, z), (t * (.071 if z < .3 else .058), s * q, z), .008, 8, 0)
-        elif foot:
+        elif foot or x != -1.52:
             stack("stone_cut", [(0, foot), (0, foot + .075), (.010, foot + .090), (.010, foot + .105), (.020, foot + .125), (.020, low - .015), (.024, low)], .185, .30, edge=.005)
         else:                                                    # shared with the footstep of the upright shaft
             for z0, z1 in ((0, .150), (.153, low)):
@@ -479,7 +480,7 @@ def stand(x, foot):
         for s in (-1, 1):
             for t in (-1, 1):
                 rod("oak_dark", (s * .0585, t * .040, head + .045), (s * .0645, t * .040, head + .045), .009, 8, 0)
-        if x == -END:                                            # the guild's sign: a small gear nailed on the post
+        if x == -END if sign is None else sign:                                            # the guild's sign: a small gear nailed on the post
             with placed((-wide / 2, 0, 1.12), towards((-1, 0, 0))):
                 plate("brass", [(q * math.cos(a), q * math.sin(a)) for i in range(12) for f, q in ((-.3, .026), (-.17, .034), (.17, .034), (.3, .026)) for a in (2 * pi * (i + f) / 12,)], .004, (0, 0, .002), holes=[circle(.0045, 10)], edge=.001)
                 tube("brass", (0, 0, .003), (0, 0, .0055), .021, .017, 24, .0006)

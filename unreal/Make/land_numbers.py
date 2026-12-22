@@ -7,22 +7,26 @@ SOIL = [(2.0, (.62, .74, .34), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3,
 DAMP = (.42, .40, .38)
 # How much lighter a meadow is with its blades than its bare ground, for where they are too far to draw.
 MEADOW = (1.55, 1.38, 1.15)
+# What stands for the bed under water that nobody can look into.
+POOL = (.030, .027, .014)
 BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .74)}
 # Tar in its pools: colour, how rough, how much it mirrors.
 TAR = ((.006, .005, .004), .12, .24)
+# The water of a spring, that nobody can look into.
+WELL = ((.020, .028, .022), .06, .30)
 # The scans were lit by another sun than ours; these bring them together.
 TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), "fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60), "rock_moss_set_01": (.58, .58, .56),
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
 # Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
 # and how much light comes through.
-HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025)]
+HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025), (.560, .520, .420), (.460, .330, .110)]
 TONES = {
     "Leaf": ([(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], True, .45),
     "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
     "Needle": ([(0, (.012, .028, .014)), (1, (.045, .075, .030))], False, .25),
     "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),
     "Dead": ([(0, (.10, .045, .015)), (1, (.34, .17, .05))], True, .20),
-    "Herb": ([(k / 7, colour) for k, colour in enumerate(HERBS)], False, .40),
+    "Herb": ([(k / 9, colour) for k, colour in enumerate(HERBS)], False, .40),
 }
 # How light the shaded corners of a leaf are.
 LOW = {"Herb": .25}
@@ -37,3 +41,7 @@ LAND = {"oak": (["oak_2", "oak_3", "oak_4", "oak_5"], .66, 15, "leaf"), "birch":
 ORE = ((.52, .50, .48), .38)
 # Metres after which two thirds of a thing are lost in the haze.
 HAZE = 420.0
+# The kinds of boxes that stand in for buildings: timber or else stone, and their colour; FFBlocks.cpp has the same.
+BOXES = {"wall": (False, (1, .96, .88)), "stone": (False, (.80, .82, .84)), "pillar": (False, (1.1, 1.06, .98)), "stairs": (False, (.95, .92, .86)),
+         "fence": (False, (.72, .74, .72)), "floor": (True, (.80, .72, .62)), "roof": (True, (.42, .40, .40)), "cover": (True, (1, .90, .76)),
+         "timber": (True, (.86, .72, .58))}

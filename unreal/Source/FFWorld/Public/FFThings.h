@@ -1,8 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "FFThings.generated.h"
 
+class AStaticMeshActor;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
 class UStaticMesh;
 
 /// Trees, rocks and ore places of a piece of land, put up once when the game starts. They stand
@@ -16,6 +20,7 @@ class FFWORLD_API AFFThings : public AActor
 public:
 	AFFThings();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	/// The shape of each kind of thing, by its name in the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
@@ -29,7 +34,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	TArray<FName> Shadowless;
 
+	/// For a shape the simpler one that throws its shadow when ff.Land.SimpleShades is on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> Shades;
+
 	/// The places, in Data/Made.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	FString Places = TEXT("world/things.bin");
+
+	/// The water of this piece, and what it looks like when ff.Land.PlainWater is on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<AStaticMeshActor> Water;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	TObjectPtr<UMaterialInterface> PlainWater;
+
+private:
+	/// Puts up everything, or again what the settings in ff.Land change.
+	void PutUp(bool OnlySmall);
+
+	/// What has a reach: grass and small plants.
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Small;
+	FConsoleVariableSinkHandle Listening;
 };

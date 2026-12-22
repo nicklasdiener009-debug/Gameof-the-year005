@@ -38,14 +38,14 @@ BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
 LAID = re.compile(r"(belt|lift|shaft|pipe)_\d+$")
 # What closes a belt or takes it round a corner runs with it, but stands where it is.
-BELONGS = re.compile(r"(belt|lift)_(start|end|corner_left|corner_right)$")
+BELONGS = re.compile(r"(belt|lift)_(start|end|corner_left|corner_right)$|lift_\d+_(foot|head)$")
 # Far away a belt is drawn in lengths of so many pieces; crates/drawing has the same number.
 LONG = 8
 # `plank_floor_2` is another look of `plank_floor`; crates/drawing chooses one by the place.
 VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
-MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_")
+MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_", "gauge_")
 COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -297,7 +297,7 @@ def marks(name, glb):
         extras = node.get("extras", {})
         if extras.get("wait") is True:
             line += " wait"
-        for key in ("at", "hot"):
+        for key in ("at", "hot", "high"):
             if key in extras:
                 line += f" {key} {float(extras[key]):.4f}"
         lines.append(line)
@@ -308,6 +308,9 @@ def what_is(name):
     """Which numbers the engine gives with each copy: those of a good, a belt or a machine."""
     if name.startswith("item_"):
         return "good"
+    # A pipe stands still, and only what runs in it moves: see "liquid" in nodes.py.
+    if name.startswith("pipe_"):
+        return "machine"
     return "belt" if LAID.match(name.removesuffix(f"_x{LONG}")) or BELONGS.match(name) else "machine"
 
 

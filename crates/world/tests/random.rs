@@ -37,7 +37,7 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
     let amount = small(r);
     let pos = Pos::new(coordinate(r), coordinate(r), coordinate(r));
     let id = small(r) as u16;
-    match r.below(19) {
+    match r.below(26) {
         0 => PlayerCommand::Place {
             kind: BuildKind::Machine { id: MachineId(id) },
             pos,
@@ -67,25 +67,44 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         12 => PlayerCommand::GiveForStage { item, amount },
         13 => PlayerCommand::Sell { market: entity, item, amount },
         14 => PlayerCommand::StopCrafting {},
-        15 => PlayerCommand::Place {
+        15 => PlayerCommand::SetSpeed { entity, speed: id as u8 },
+        16 => PlayerCommand::ResetPin { entity },
+        17 => PlayerCommand::SetFilter { entity, port: small(r) as u8, filter: Filter::Items { items: [item].into() } },
+        18 => PlayerCommand::Place {
             kind: BuildKind::Vehicle { id: TransportId(id) },
             pos,
             turn: QuarterTurn::new(r.below(6) as u8),
         },
-        16 => PlayerCommand::Mount { entity },
-        17 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
-        17 if id % 3 == 1 => {
+        19 => PlayerCommand::Mount { entity },
+        20 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
+        20 if id % 3 == 1 => {
             let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }
-        17 => PlayerCommand::Dismount {},
+        20 if amount.is_multiple_of(2) => PlayerCommand::Upgrade { entity },
+        20 if amount % 4 == 1 => PlayerCommand::PlacePart { machine: entity, item },
+        20 => PlayerCommand::Dismount {},
+        21 => PlayerCommand::SetDoor { entity, shut: id > 100 },
+        22 => PlayerCommand::Fight {
+            seen: [0, 1, u64::MAX, u64::from(amount)][r.below(4) as usize],
+            yaw: coordinate(r),
+            pitch: coordinate(r),
+            turn: r.next_u64() as u16,
+            reach: r.next_u64() as i8,
+            buttons: r.next_u64() as u8,
+            right: Axis::new(r.next_u64() as i8),
+            forward: Axis::new(r.next_u64() as i8),
+        },
+        23 if id > 280 => PlayerCommand::Draw {},
+        23 => PlayerCommand::Sheathe {},
         _ => PlayerCommand::Buy { market: entity, item, amount },
     }
 }
 
 /// Something this player could reasonably want now. `None` when nothing comes to mind.
-fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
+/// `swords`: in this game people fight. A game with fights builds less, so only every second one has them.
+fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<PlayerCommand> {
     let c = w.content();
     let me = w.players().get(id).filter(|p| p.here)?;
     let team = w.progress().team(me.team)?;
@@ -152,6 +171,28 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         Some(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })
     };
 
+    // Now and then somebody takes a sword and goes for the nearest enemy, or only waves it.
+    if w.fights().is_armed(id) {
+        if !swords || rng.below(40) == 0 {
+            return Some(PlayerCommand::Sheathe {});
+        }
+        let others = w.bodies().filter(|(_, p)| p.team != me.team).map(|(_, p)| p.pos);
+        let to = others.min_by_key(|p| p.distance2(me.pos)).map_or((0, 1), |p| (p.x - me.pos.x, p.z - me.pos.z));
+        return Some(PlayerCommand::Fight {
+            seen: w.step().saturating_sub(rng.below(20)),
+            yaw: rng.below(220_000) as i32 - 110_000,
+            pitch: rng.below(180_000) as i32 - 70_000,
+            turn: ff_combat::Field::looks(ff_combat::maths::atan2(i64::from(-to.0), i64::from(to.1))),
+            reach: rng.below(3) as i8 - 1,
+            buttons: [0, 0, 1, 1, 2, 4][rng.below(6) as usize],
+            right: Axis::default(),
+            forward: Axis::new(if to.0.abs().max(to.1.abs()) > 1200 { 127 } else { 0 }),
+        });
+    }
+    if swords && rng.below(300) == 0 {
+        return Some(PlayerCommand::Draw {});
+    }
+
     // A full bag goes into a chest.
     let free = me.bag.slots().iter().filter(|s| s.is_none()).count();
     if free < 8 && rng.below(2) == 0 {
@@ -192,7 +233,18 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         };
     }
 
-    match rng.below(24) {
+    // Rare, so whoever stands beside one mostly sees to it.
+    if rng.below(12) == 0 {
+        let broken = |e: &EntityId| {
+            w.factory().check(c, w.building().get(*e).unwrap().site, &SiteChange::ResetPin { entity: *e }).is_ok()
+        };
+        let all: Vec<EntityId> = near(6000).into_iter().filter(broken).collect();
+        if let Some(entity) = pick(rng, &all) {
+            return Some(PlayerCommand::ResetPin { entity: *entity });
+        }
+    }
+
+    match rng.below(25) {
         0 => {
             let mut axis = || Axis::new(rng.below(256) as u8 as i8);
             let (right, forward) = (axis(), axis());
@@ -239,24 +291,25 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         12..=14 => {
             let lines = (0..c.transports.len() as u16).map(TransportId).filter(|t| {
-                use TransportKind::{Belt, Lift, Shaft};
-                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Shaft)
+                use TransportKind::{Belt, Lift, Pipe, Shaft};
+                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Pipe | Shaft)
             });
-            let (shafts, belts): (Vec<_>, Vec<_>) =
-                lines.partition(|t| c.transport(*t).unwrap().kind == TransportKind::Shaft);
-            let kinds = if rng.below(2) == 0 { shafts } else { belts };
-            let kind = *pick(rng, &kinds)?;
+            let port_kind = |t: &TransportId| match c.transport(*t).unwrap().kind {
+                TransportKind::Shaft => PortKind::Shaft,
+                TransportKind::Pipe => PortKind::Pipe,
+                _ => PortKind::Belt,
+            };
+            let wanted = *pick(rng, &[PortKind::Shaft, PortKind::Belt, PortKind::Pipe])?;
+            let kind = *pick(rng, &lines.filter(|t| port_kind(t) == wanted).collect::<Vec<_>>())?;
             let missing = c.transport(kind)?.build_cost.iter().find(|(i, _)| me.bag.count(*i) < 20);
             if let Some((item, _)) = missing {
                 return conjure(*item);
             }
-            let shaft = c.transport(kind)?.kind == TransportKind::Shaft;
             let blocks = near(25_000);
             let free = |flow: Flow| {
                 let ports = blocks.iter().flat_map(|e| (0..12).map(|p| port(*e, p)));
                 let fits = |p: &PortRef| {
                     let known = w.building().port(c, *p);
-                    let wanted = if shaft { PortKind::Shaft } else { PortKind::Belt };
                     known.is_some_and(|k| k.kind == wanted && k.flow == flow) && !w.factory().port_used(*p)
                 };
                 ports.filter(fits).collect::<Vec<PortRef>>()
@@ -275,6 +328,40 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
                 .map(RecipeId)
                 .filter(|r| team.may_make(*r) && c.recipe(*r).unwrap().machines.contains(&machine));
             Some(PlayerCommand::SetRecipe { entity, recipe: pick(rng, &fits.collect::<Vec<_>>()).copied() })
+        }
+        18 if rng.below(2) == 0 => {
+            let sorts = |e: &EntityId| w.factory().view(c, *e).is_some_and(|v| v.most_items > 0);
+            let entity = *pick(rng, &near(6000).into_iter().filter(sorts).collect::<Vec<_>>())?;
+            let filter = match rng.below(4) {
+                0 => Filter::Unnamed {},
+                1 => Filter::Overflow {},
+                2 => Filter::Anything {},
+                _ => Filter::Items { items: [slot(rng)?.item].into() },
+            };
+            Some(PlayerCommand::SetFilter { entity, port: 1 + rng.below(3) as u8, filter })
+        }
+        23 => {
+            // A better tier, or the key part that one is still waiting for.
+            let views = near(6000).into_iter().filter_map(|e| w.factory().view(c, e).map(|v| (e, v)));
+            let better: Vec<_> = views.filter(|(_, v)| v.part_missing || v.tier < v.tiers).collect();
+            let waiting: Vec<_> = better.iter().filter(|(_, v)| v.part_missing).cloned().collect();
+            let (entity, view) = pick(rng, &waiting).or_else(|| pick(rng, &better)).cloned()?;
+            if let Some(item) = view.key_part.filter(|_| view.part_missing) {
+                let wish = PlayerCommand::PlacePart { machine: entity, item };
+                return if me.bag.count(item) == 0 { conjure(item) } else { Some(wish) };
+            }
+            let cost = &w.factory().next_tier(c, entity)?.build_cost;
+            match cost.iter().find(|(i, n)| me.bag.count(*i) < *n) {
+                Some((item, _)) => conjure(*item),
+                None => Some(PlayerCommand::Upgrade { entity }),
+            }
+        }
+        18 if rng.below(3) == 0 => {
+            Some(PlayerCommand::SetSpeed { entity: *pick(rng, &near(6000))?, speed: 1 + rng.below(100) as u8 })
+        }
+        18 if rng.below(2) == 0 => {
+            let doors = near(6000).into_iter().filter(|e| w.building().shut(*e).is_some());
+            Some(PlayerCommand::SetDoor { entity: *pick(rng, &doors.collect::<Vec<_>>())?, shut: rng.below(2) == 0 })
         }
         18 => Some(PlayerCommand::SetSwitch { entity: *pick(rng, &near(6000))?, on: rng.below(3) > 0 }),
         19 => {
@@ -350,9 +437,17 @@ struct Played {
     end: World,
 }
 
+/// Where every machine can become better from the start.
+fn early_tiers() -> Content {
+    let mut c = easy_content(false);
+    let first = (0..c.stages.len()).min_by_key(|s| c.stages[*s].order).unwrap();
+    c.machines.iter_mut().flat_map(|m| &mut m.tiers).for_each(|t| t.stage = StageId(first as u16));
+    c
+}
+
 fn play(seed: u64, commands: usize) -> Played {
     let mut rng = Rng::new(seed, "players");
-    let mut w = world(easy_content(false));
+    let mut w = world(early_tiers());
     let mut mirror = Mirror::new(&w);
     let mut p = Played {
         log: vec![],
@@ -375,7 +470,8 @@ fn play(seed: u64, commands: usize) -> Played {
                 let player = PlayerId(1 + rng.below(7) as u32);
                 match w.players().get(player) {
                     Some(p) if !p.here => Some(join(&p.name, 0)),
-                    _ => sensible(&w, player, &mut rng).map(|command| Command::Player { player, command }),
+                    _ => sensible(&w, player, &mut rng, seed.is_multiple_of(2))
+                        .map(|command| Command::Player { player, command }),
                 }
             }
         });
@@ -411,7 +507,7 @@ fn play(seed: u64, commands: usize) -> Played {
 
 /// Does the same again. Saves and loads now and then when asked to.
 fn again(p: &Played, saves: Option<u64>) -> World {
-    let mut w = world(easy_content(false));
+    let mut w = world(early_tiers());
     let mut rng = saves.map(|seed| Rng::new(seed, "saves"));
     for (n, (step, command, answer)) in p.log.iter().enumerate() {
         loop {
@@ -463,15 +559,15 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in 34..46 {
+    for seed in 34..58 {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
-        if done.len() == 20 && worked.iter().all(|n| *n > 0) {
+        if done.len() == 29 && worked.iter().all(|n| *n > 0) {
             return;
         }
     }
-    panic!("in 12 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 24 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]

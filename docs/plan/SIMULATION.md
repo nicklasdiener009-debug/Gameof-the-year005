@@ -70,9 +70,9 @@ The worst single tick was 4.8 ms. Pipes and sharing power cost under 0.05 ms of 
 
 ## Pipes and power
 
-- **Pipes**: each connected network exchanges liquid once a second, at a tick set by its id. Amounts are millilitres, shared by need with whole-number division; the remainder goes to the lowest id. Machine tanks hold at least 2 seconds of use.
+- **Pipes**: each connected network exchanges liquid once a second, at a tick set by its id. Amounts are whole litres, as in the recipes, shared by need with whole-number division; the remainder goes to the lowest id. Machine tanks hold at least 2 seconds of use.
 - **By-products go first.** A water intake fills a network only to half. Without this rule the first proof factory jammed: the pipes were full of fresh water, the machines could not get rid of their waste water, and everything stopped.
-- **Power**: each network compares supply and demand once a second. Enough supply changes nothing. Too little slows all machines on that network to a whole percentage, and stops them below 20% (starting value).
+- **Power**: each network compares supply and demand once a second. Enough supply changes nothing. Too little slows all machines on that network to a whole percentage. After 15 seconds of that, or at once below 20%, its safety pin breaks: all of it stands still until a player puts the pin back. While nobody of the team is online, pins hold. The numbers are balance data. Whether a team is online reaches each site as a logged change (`SiteChange::Online`).
 - **Speed settings**: a cycle that is not a whole number of ticks carries its remainder to the next cycle, so the long-run rate is exact.
 
 ## Systems

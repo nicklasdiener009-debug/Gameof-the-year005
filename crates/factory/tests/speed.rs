@@ -41,7 +41,7 @@ impl Builder<'_> {
         let entity = self.id();
         let kind = self.c.find_machine(name).unwrap();
         let deposit = deposit.map(|d| Deposit { item: self.c.find_item(d).unwrap(), purity_pct: 100 });
-        self.change(SiteChange::AddMachine { entity, kind, deposit });
+        self.change(SiteChange::AddMachine { entity, kind, deposit, team: TeamId(0) });
         if let Some(r) = recipe {
             self.change(SiteChange::SetRecipe { entity, recipe: Some(self.c.find_recipe(r).unwrap()) });
         }
@@ -54,7 +54,7 @@ impl Builder<'_> {
     }
     fn junction(&mut self, name: &str) -> u32 {
         let entity = self.id();
-        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() });
+        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team: TeamId(0) });
         entity.0
     }
     fn belt(&mut self, name: &str, from: (u32, u8), to: (u32, u8)) {
@@ -242,13 +242,13 @@ fn many_shafts_in_one_tick() {
     let mut spine = vec![];
     for i in 0..HEARTHS {
         let e = |n| EntityId(3 * i + n);
-        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear });
-        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None });
+        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear, team: TeamId(0) });
+        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None, team: TeamId(0) });
         change(&mut f, &SiteChange::SetRecipe { entity: e(1), recipe });
         change(&mut f, &SiteChange::Put { entity: e(1), item: iron, amount: 50 });
         change(&mut f, &shaft(port(3 * i, 2), port(3 * i + 1, drive)));
         if i % 2 == 0 {
-            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None });
+            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None, team: TeamId(0) });
             change(&mut f, &shaft(port(3 * i, 3), port(3 * i + 2, 0)));
         }
         if i > 0 {
@@ -293,4 +293,154 @@ fn many_shafts_in_one_tick() {
     println!("100 shafts added and 100 removed, {HEARTHS} hearths on one network:");
     println!("  median {median:.2} ms, worst {worst:.2} ms; a tick without changes {quiet:.2} ms");
     assert!(median < 10.0, "over the budget: {median} ms");
+}
+
+/// Many short pipes, and one row of tanks far longer than anybody builds.
+#[test]
+#[ignore = "a measurement, for release mode"]
+fn many_thousands_of_pipes() {
+    const ROWS: u32 = 10_000;
+    const LONG: u32 = 2_000;
+    let c = content();
+    let machine = |name: &str| c.find_machine(name).unwrap();
+    let opening = |name: &str, flow| {
+        let ports = &c.machine(machine(name)).unwrap().ports;
+        ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8
+    };
+    let (out, into) = (opening("cistern", Flow::Out), opening("cistern", Flow::In));
+    let kind = c.find_transport("pipe_1").unwrap();
+    let mut f = Factory::new(&c, 1);
+    let change = |f: &mut Factory, change: &SiteChange| {
+        f.change(&c, SiteId(0), change).unwrap_or_else(|e| panic!("{change:?}: {e:?}"));
+    };
+    let add = |entity, name: &str| SiteChange::AddMachine {
+        entity: EntityId(entity),
+        kind: machine(name),
+        deposit: (name == "water_intake").then(|| Deposit { item: c.find_item("water").unwrap(), purity_pct: 100 }),
+        team: TeamId(0),
+    };
+    let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to };
+    let measure = |f: &mut Factory, what: &str| {
+        let mut times: Vec<f64> = (0..400)
+            .map(|_| {
+                let t = Instant::now();
+                f.tick(&c);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        println!("{what}: median {:.3} ms, 99% {:.3} ms, worst {:.3} ms", times[200], times[396], times[399]);
+        times[200]
+    };
+
+    // Intake, cistern, vat: ten thousand times, each with a wheel.
+    let drives = [("water_intake", 0), ("boiling_vat", 0)].map(|(name, _)| {
+        c.machine(machine(name)).unwrap().ports.iter().position(|p| p.kind == PortKind::Shaft).unwrap() as u8
+    });
+    let shaft = c.find_transport("shaft_1").unwrap();
+    for i in 0..ROWS {
+        let e = 21 * i;
+        for (n, name) in
+            [(0, "water_intake"), (1, "cistern"), (2, "boiling_vat"), (3, "water_wheel"), (4, "water_wheel")]
+        {
+            change(&mut f, &add(e + n, name));
+        }
+        change(&mut f, &SiteChange::SetRecipe { entity: EntityId(e + 2), recipe: c.find_recipe("tannin") });
+        for n in 0..2 {
+            let (a, b) = (port(e + 3 + n, 0), port(e + 2 * n, drives[n as usize]));
+            change(&mut f, &SiteChange::AddShaft { entity: EntityId(e + 5 + n), kind: shaft, a, b });
+        }
+        change(&mut f, &pipe(e + 7, port(e, opening("water_intake", Flow::Out)), port(e + 1, into)));
+        change(&mut f, &pipe(e + 8, port(e + 1, out), port(e + 2, opening("boiling_vat", Flow::In))));
+        // Players don't build everything at the same moment.
+        if i % 50 == 0 {
+            f.tick(&c);
+        }
+    }
+    (0..100).for_each(|_| f.tick(&c));
+    let many = measure(&mut f, "20,000 pipes with 10,000 intakes, cisterns and vats");
+    let t = Instant::now();
+    let saved = bytes(&f, 0);
+    println!("  written in {:.1} ms, {} bytes", t.elapsed().as_secs_f64() * 1e3, saved.len());
+    let t = Instant::now();
+    let mut fresh = Factory::new(&c, 1);
+    fresh.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&saved)).unwrap();
+    println!("  read in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    assert_conserved(&f, "with many pipes");
+
+    let mut f = Factory::new(&c, 1);
+    for i in 0..LONG {
+        change(&mut f, &add(2 * i, "cistern"));
+        if i > 0 {
+            change(&mut f, &pipe(2 * i + 1, port(2 * i - 2, out), port(2 * i, into)));
+        }
+    }
+    // Water in all of them, and only the ticks in which they share it.
+    change(&mut f, &add(2 * LONG, "water_intake"));
+    change(&mut f, &add(2 * LONG + 1, "water_wheel"));
+    change(
+        &mut f,
+        &SiteChange::AddShaft {
+            entity: EntityId(2 * LONG + 2),
+            kind: shaft,
+            a: port(2 * LONG + 1, 0),
+            b: port(2 * LONG, drives[0]),
+        },
+    );
+    change(&mut f, &pipe(2 * LONG + 3, port(2 * LONG, opening("water_intake", Flow::Out)), port(0, into)));
+    (0..6000).for_each(|_| f.tick(&c));
+    assert!(f.view(&c, EntityId(2 * LONG - 2)).unwrap().inside[0].amount > 0);
+    let mut due: Vec<f64> = (0..400)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    due.sort_by(f64::total_cmp);
+    let long = due[390];
+    println!("2,000 cisterns with water in one row: {long:.3} ms, once a second");
+    let saved = bytes(&f, 0);
+    let t = Instant::now();
+    fresh.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&saved)).unwrap();
+    println!("  read in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    let t = Instant::now();
+    for i in 1..=100 {
+        let entity = 2 * (i * (LONG / 101)) + 1;
+        change(&mut f, &SiteChange::Remove { entity: EntityId(entity) });
+        change(&mut f, &pipe(entity, port(entity - 3, out), port(entity - 1, into)));
+    }
+    let each = t.elapsed().as_secs_f64() * 1e3 / 100.0;
+    println!("  cutting it and joining it again: {each:.3} ms");
+
+    // Without any tank: a row of crosses, each with an intake and a vat that has enough.
+    let mut f = Factory::new(&c, 1);
+    let cross = c.find_transport("pipe_cross").unwrap();
+    for i in 0..LONG {
+        let e = 10 * i;
+        for (n, name) in [(1, "water_intake"), (2, "water_wheel"), (3, "boiling_vat")] {
+            change(&mut f, &add(e + n, name));
+        }
+        change(&mut f, &SiteChange::AddJunction { entity: EntityId(e), kind: cross, team: TeamId(0) });
+        change(&mut f, &SiteChange::SetRecipe { entity: EntityId(e + 3), recipe: c.find_recipe("tannin") });
+        let (a, b) = (port(e + 2, 0), port(e + 1, drives[0]));
+        change(&mut f, &SiteChange::AddShaft { entity: EntityId(e + 4), kind: shaft, a, b });
+        change(&mut f, &pipe(e + 5, port(e + 1, opening("water_intake", Flow::Out)), port(e, 1)));
+        change(&mut f, &pipe(e + 6, port(e, 3), port(e + 3, opening("boiling_vat", Flow::In))));
+        if i > 0 {
+            change(&mut f, &pipe(e + 7, port(e - 10, 2), port(e, 0)));
+        }
+    }
+    (0..6000).for_each(|_| f.tick(&c));
+    let mut due: Vec<f64> = (0..400)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    due.sort_by(f64::total_cmp);
+    let crosses = due[390];
+    println!("2,000 crosses with intakes and full vats: {crosses:.3} ms, once a second");
+    assert!(many < 2.0 && long < 2.0 && each < 5.0 && crosses < 2.0, "over the budget: {many} {long} {each} {crosses}");
 }

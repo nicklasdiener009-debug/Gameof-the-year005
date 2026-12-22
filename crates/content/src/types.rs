@@ -18,6 +18,8 @@ pub struct Item {
     pub form: Form,
     /// Pieces in one slot; 0 for liquids and gases.
     pub stack: u32,
+    /// Of a liquid, 0xRRGGBB; otherwise 0.
+    pub color: u32,
     pub stage: StageId,
     pub raw: bool,
     /// What the market pays for one piece; 0 = it doesn't take this.
@@ -48,6 +50,15 @@ pub enum PortKind {
 pub enum Flow {
     In,
     Out,
+    /// Only on what joins pipes.
+    Both,
+}
+
+impl Flow {
+    /// Whether a line from an exit to an entrance can begin or end here.
+    pub fn fits(self, side: Self) -> bool {
+        self == side || self == Self::Both
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -128,7 +139,12 @@ pub struct Machine {
     pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
+    /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
+    /// them. In between it goes in straight lines. Empty: it has only one speed.
+    pub speed_curve: Vec<(u32, u32)>,
     pub slots: u16,
+    /// Room for one liquid, in litres.
+    pub tank_l: u32,
     pub tiers: Vec<Tier>,
 }
 
@@ -150,6 +166,8 @@ pub enum TransportKind {
     Mount,
     /// A cart that a player pushes.
     HandCart,
+    /// Joins pipes.
+    PipeCross,
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +183,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Of a sorter: how many items can be named for one exit.
+    pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.
     pub speed_mm_per_s: u32,
     /// Room for goods, in stacks.
@@ -185,6 +205,8 @@ pub struct Structure {
     /// Lowest and highest corner of each solid part, from the middle of the floor and
     /// before turning. Empty: the whole size is one solid box.
     pub boxes: Vec<(Pos, Pos)>,
+    /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
+    pub leaf: Option<(Pos, Pos)>,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
