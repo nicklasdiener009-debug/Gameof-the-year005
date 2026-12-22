@@ -239,24 +239,25 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng) -> Option<PlayerCommand> {
         }
         12..=14 => {
             let lines = (0..c.transports.len() as u16).map(TransportId).filter(|t| {
-                use TransportKind::{Belt, Lift, Shaft};
-                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Shaft)
+                use TransportKind::{Belt, Lift, Pipe, Shaft};
+                team.may_build_transport(*t) && matches!(c.transport(*t).unwrap().kind, Belt | Lift | Pipe | Shaft)
             });
-            let (shafts, belts): (Vec<_>, Vec<_>) =
-                lines.partition(|t| c.transport(*t).unwrap().kind == TransportKind::Shaft);
-            let kinds = if rng.below(2) == 0 { shafts } else { belts };
-            let kind = *pick(rng, &kinds)?;
+            let port_kind = |t: &TransportId| match c.transport(*t).unwrap().kind {
+                TransportKind::Shaft => PortKind::Shaft,
+                TransportKind::Pipe => PortKind::Pipe,
+                _ => PortKind::Belt,
+            };
+            let wanted = *pick(rng, &[PortKind::Shaft, PortKind::Belt, PortKind::Pipe])?;
+            let kind = *pick(rng, &lines.filter(|t| port_kind(t) == wanted).collect::<Vec<_>>())?;
             let missing = c.transport(kind)?.build_cost.iter().find(|(i, _)| me.bag.count(*i) < 20);
             if let Some((item, _)) = missing {
                 return conjure(*item);
             }
-            let shaft = c.transport(kind)?.kind == TransportKind::Shaft;
             let blocks = near(25_000);
             let free = |flow: Flow| {
                 let ports = blocks.iter().flat_map(|e| (0..12).map(|p| port(*e, p)));
                 let fits = |p: &PortRef| {
                     let known = w.building().port(c, *p);
-                    let wanted = if shaft { PortKind::Shaft } else { PortKind::Belt };
                     known.is_some_and(|k| k.kind == wanted && k.flow == flow) && !w.factory().port_used(*p)
                 };
                 ports.filter(fits).collect::<Vec<PortRef>>()
