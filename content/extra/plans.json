@@ -1420,50 +1420,38 @@
   "name": "Plan: Goods Cart",
   "stage": "walls",
   "makes": "goods_cart",
-  "per_min": 4.0,
-  "slowest_supply_busy_pct": 62,
+  "per_min": 10.0,
+  "slowest_supply_busy_pct": 100,
   "machines": [
    {
     "recipe": "goods_cart",
-    "count": 2
+    "count": 5
    },
    {
     "recipe": "cart_wheel",
-    "count": 2
+    "count": 4
    },
    {
-    "recipe": "iron_axle",
-    "count": 2
-   },
-   {
-    "recipe": "timber_frame",
-    "count": 1
-   },
-   {
-    "recipe": "iron_fitting",
-    "count": 2
+    "recipe": "braced_frame",
+    "count": 5
    }
   ],
   "needs": [
    {
     "item": "plank",
-    "per_min": 48.0
+    "per_min": 120.0
    },
    {
     "item": "iron_strap",
-    "per_min": 48.0
+    "per_min": 40.0
    },
    {
-    "item": "iron_bar",
-    "per_min": 37.33
+    "item": "timber_frame",
+    "per_min": 30.0
    },
    {
-    "item": "timber_beam",
-    "per_min": 16.0
-   },
-   {
-    "item": "peg",
-    "per_min": 48.0
+    "item": "iron_fitting",
+    "per_min": 45.0
    }
   ]
  },
@@ -4856,6 +4844,86 @@
   ]
  },
  {
+  "id": "plan_wire_cutters",
+  "name": "Plan: Wire Cutters",
+  "stage": "windows",
+  "makes": "wire_cutters",
+  "per_min": 25.0,
+  "slowest_supply_busy_pct": 83,
+  "machines": [
+   {
+    "recipe": "wire_cutters",
+    "count": 5
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 3
+   },
+   {
+    "recipe": "steel_spring",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 83.33
+   },
+   {
+    "item": "charcoal",
+    "per_min": 41.67
+   }
+  ]
+ },
+ {
+  "id": "plan_soft_boots",
+  "name": "Plan: Soft Boots",
+  "stage": "windows",
+  "makes": "soft_boots",
+  "per_min": 18.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "soft_boots",
+    "count": 6
+   },
+   {
+    "recipe": "leather",
+    "count": 2
+   },
+   {
+    "recipe": "wool_cloth",
+    "count": 1
+   },
+   {
+    "recipe": "linen_thread",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "hide",
+    "per_min": 27.0
+   },
+   {
+    "item": "tannin",
+    "per_min": 270.0
+   },
+   {
+    "item": "wool_yarn",
+    "per_min": 36.0
+   },
+   {
+    "item": "alum",
+    "per_min": 6.0
+   },
+   {
+    "item": "flax_fibre",
+    "per_min": 24.0
+   }
+  ]
+ },
+ {
   "id": "plan_gold_bar",
   "name": "Plan: Gold Bar",
   "stage": "voices",
@@ -7732,6 +7800,142 @@
   ]
  },
  {
+  "id": "plan_clapper_felt",
+  "name": "Plan: Clapper Felt",
+  "stage": "voices",
+  "makes": "clapper_felt",
+  "per_min": 24.0,
+  "slowest_supply_busy_pct": 96,
+  "machines": [
+   {
+    "recipe": "clapper_felt",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "wool",
+    "per_min": 48.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.6
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 576.0
+   }
+  ]
+ },
+ {
+  "id": "plan_smoke_pot",
+  "name": "Plan: Smoke Pot",
+  "stage": "voices",
+  "makes": "smoke_pot",
+  "per_min": 60.0,
+  "slowest_supply_busy_pct": 62,
+  "machines": [
+   {
+    "recipe": "smoke_pot",
+    "count": 8
+   },
+   {
+    "recipe": "glass_jar",
+    "count": 2
+   },
+   {
+    "recipe": "pitch",
+    "count": 3
+   },
+   {
+    "recipe": "soot",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "glass_batch",
+    "per_min": 37.5
+   },
+   {
+    "item": "charcoal",
+    "per_min": 7.5
+   },
+   {
+    "item": "coal_tar",
+    "per_min": 1031.25
+   }
+  ]
+ },
+ {
+  "id": "plan_drowsy_bait",
+  "name": "Plan: Drowsy Bait",
+  "stage": "voices",
+  "makes": "drowsy_bait",
+  "per_min": 90.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "drowsy_bait",
+    "count": 5
+   },
+   {
+    "recipe": "poppy_brew",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "hide",
+    "per_min": 60.0
+   },
+   {
+    "item": "poppy",
+    "per_min": 75.0
+   },
+   {
+    "item": "strong_wine",
+    "per_min": 30.0
+   }
+  ]
+ },
+ {
+  "id": "plan_iron_wedge",
+  "name": "Plan: Gate Wedge",
+  "stage": "voices",
+  "makes": "iron_wedge",
+  "per_min": 60.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "iron_wedge",
+    "count": 3
+   },
+   {
+    "recipe": "crucible_steel",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "steel_bar",
+    "per_min": 72.0
+   },
+   {
+    "item": "coke",
+    "per_min": 24.0
+   },
+   {
+    "item": "glass_batch",
+    "per_min": 24.0
+   }
+  ]
+ },
+ {
   "id": "plan_damask_steel",
   "name": "Plan: Damask Steel",
   "stage": "heavens",
@@ -10584,6 +10788,62 @@
    {
     "item": "axle_grease",
     "per_min": 21.33
+   }
+  ]
+ },
+ {
+  "id": "plan_winding_key",
+  "name": "Plan: Winding Key",
+  "stage": "heavens",
+  "makes": "winding_key",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 67,
+  "machines": [
+   {
+    "recipe": "winding_key",
+    "count": 8
+   },
+   {
+    "recipe": "damask_pinion",
+    "count": 1
+   },
+   {
+    "recipe": "brass_tube",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "damask_steel",
+    "per_min": 5.0
+   },
+   {
+    "item": "brass_bar",
+    "per_min": 40.0
+   }
+  ]
+ },
+ {
+  "id": "plan_touchstone",
+  "name": "Plan: Touchstone",
+  "stage": "heavens",
+  "makes": "touchstone",
+  "per_min": 168.0,
+  "slowest_supply_busy_pct": 93,
+  "machines": [
+   {
+    "recipe": "touchstone",
+    "count": 7
+   },
+   {
+    "recipe": "marble_slab",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "marble",
+    "per_min": 56.0
    }
   ]
  }

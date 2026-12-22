@@ -117,6 +117,8 @@ pub enum TransportKind {
     Cart,
     Rail,
     Boat,
+    /// An animal that a player rides.
+    Mount,
 }
 
 #[derive(Clone, Debug)]
@@ -145,6 +147,8 @@ pub struct Structure {
     pub size: Pos,
     pub build_cost: Amounts,
     pub health: u32,
+    /// Pieces a day from the wall store, before the raid rules make them more or fewer.
+    pub upkeep: Amounts,
 }
 
 #[derive(Clone, Debug)]

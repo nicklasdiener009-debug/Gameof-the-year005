@@ -21,7 +21,7 @@ for s in S:
     for t, mins in C["crate_minutes"].items():
         worth = mins*pace[s]; opts = []
         for i, e in I.items():
-            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment") or order[e["stage"]] != n: continue
+            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment", "raid_tool") or order[e["stage"]] != n: continue
             a = worth/max(1, e["value"]); a = round(a) if a < 20 else round(a/5)*5
             if 3 <= a <= 3*e["stack"] and abs(a*e["value"]/worth-1) < .15: opts.append((abs(math.log(a/25)), i, a))
         gives = [{"item": i, "amount": a} for _, i, a in sorted(opts)[:6]]

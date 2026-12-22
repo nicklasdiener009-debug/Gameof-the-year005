@@ -74,6 +74,8 @@
   {"id": "hollow_heart", "name": "Hollow Heart", "form": "solid", "stage": "heavens", "category": "assembly", "stack": 50, "value": 32},
   {"id": "star_grinder", "name": "Star Grinder", "form": "solid", "stage": "heavens", "category": "machine_part", "stack": 20, "value": 127},
   {"id": "jewelled_drive", "name": "Jewelled Drive", "form": "solid", "stage": "heavens", "category": "machine_part", "stack": 20, "value": 184},
+  {"id": "winding_key", "name": "Winding Key", "form": "solid", "stage": "heavens", "category": "raid_tool", "stack": 20, "value": 16},
+  {"id": "touchstone", "name": "Touchstone", "form": "solid", "stage": "heavens", "category": "raid_tool", "stack": 20, "value": 1},
   {"id": "barrel_of_kings_water", "name": "Barrel of King's Water", "form": "solid", "stage": "heavens", "category": "barrel", "stack": 50, "value": 19},
   {"id": "barrel_of_amber_oil", "name": "Barrel of Amber Oil", "form": "solid", "stage": "heavens", "category": "barrel", "stack": 50, "value": 15}
 ]
