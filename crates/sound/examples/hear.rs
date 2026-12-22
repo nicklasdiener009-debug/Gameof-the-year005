@@ -13,6 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bytes: usize = book.sounds.iter().flat_map(|s| &s.takes).map(|t| t.len() * 4).sum();
     println!("{} sounds made in {:?}, {} MB", book.sounds.len(), start.elapsed(), bytes / 1_000_000);
     if let Some(out) = std::env::args().nth(1) {
+        std::fs::create_dir_all(format!("{out}/places"))?;
         for (name, all) in scenes(&book)? {
             std::fs::write(format!("{out}/{name}.wav"), wave(&all))?;
         }
@@ -21,6 +22,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 const FPS: u32 = 60;
+
+/// The expedition places, among the lands.
+const PLACES: [&str; 3] = ["abbey", "salt_mine", "kings_road"];
 
 /// A place with a listener, and what they hear.
 struct Scene {
@@ -102,7 +106,8 @@ fn scenes(book: &Arc<Book>) -> Result<Vec<(String, Vec<f32>)>, String> {
         for (when, night) in [("day", 0.0), ("night", 1.0)] {
             let mut s = Scene::new(book, n, Air { night, ..day() })?;
             s.seconds(40);
-            all.push((format!("land_{}_{when}", land.name), s.all));
+            let folder = if PLACES.contains(&land.name.as_str()) { "places/" } else { "land_" };
+            all.push((format!("{folder}{}_{when}", land.name), s.all));
         }
     }
 

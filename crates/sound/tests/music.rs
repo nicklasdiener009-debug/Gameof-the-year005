@@ -56,6 +56,10 @@ fn loud(x: &[f32]) -> f32 {
     10.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32 + 1e-12).log10()
 }
 
+fn peak(x: &[f32]) -> f32 {
+    x.iter().fold(0.0f32, |p, x| p.max(x.abs()))
+}
+
 /// The part from 1 to 4 kHz, where steps are heard.
 fn steps(all: &[f32]) -> f32 {
     let mono = all.chunks_exact(2).map(|p| (p[0] + p[1]) * 0.5);
@@ -182,4 +186,68 @@ fn no_two_evenings_are_the_same() {
     let (a, b) = (level(&first.0), level(&room.all));
     let apart = a.iter().zip(&b).filter(|(a, b)| (*a - *b).abs() > 1.5).count();
     assert!(apart * 3 > a.len().min(b.len()), "{apart} of {}", a.len());
+}
+
+/// The new pieces put no more into the band of footsteps than those of the regions: 12 dB down.
+/// The menu and an expedition have their own pieces, with the clock at their end.
+#[test]
+fn menu_and_expedition_have_their_own_pieces() {
+    for (scene, name) in [(1, "Before the twelfth"), (2, "The drowned nave")] {
+        for stage in [1, 5] {
+            let mut room = Room::new();
+            let mood = Mood { scene, stage, ..Mood::default() };
+            room.band.mood(mood);
+            room.band.hurry();
+            room.tenth(mood);
+            let piece = room.band.heard().piece.unwrap();
+            assert_eq!(room.band.name(piece), name);
+            let lasts = room.piece(mood);
+            let heard = room.band.heard();
+            assert_eq!(room.stroke, if stage == 5 { 12 } else { 11 }, "{name}");
+            assert!((85.0..=200.0).contains(&lasts), "{name}: {lasts}");
+            assert!(heard.missed * 50 <= heard.notes, "{name}: {heard:?}");
+            let (level, peak) = (loud(&room.all), peak(&room.all));
+            assert!((-37.0..=-22.0).contains(&level) && peak < 0.6, "{name}: {level} dB, peak {peak}");
+            assert!(steps(&room.all) < level - 12.0, "{name}: {level} dB, steps {}", steps(&room.all));
+        }
+    }
+}
+
+#[test]
+fn a_change_of_scene_changes_the_piece() {
+    let mut room = Room::new();
+    let world = Mood { region: 1, ..Mood::default() };
+    room.seconds(5, world);
+    let menu = Mood { scene: 1, ..world };
+    room.seconds(6, menu);
+    assert_eq!(room.band.name(room.band.heard().piece.unwrap()), "Before the twelfth");
+    room.seconds(15, Mood { scene: 2, ..world });
+    assert_eq!(room.band.name(room.band.heard().piece.unwrap()), "The drowned nave");
+}
+
+/// Short, once, after a fight has ended, and alone.
+#[test]
+fn cues_play_once() {
+    for cue in 1..=3 {
+        let mut room = Room::new();
+        let mood = Mood { region: 1, ..Mood::default() };
+        room.seconds(10, mood);
+        let asked = Mood { cue, ..mood };
+        // It waits for the end of the fight.
+        room.seconds(5, Mood { silent: true, ..asked });
+        room.all.clear();
+        let mut tenths = 0;
+        while tenths == 0 || room.band.heard().cue != 0 {
+            room.tenth(asked);
+            tenths += 1;
+            assert!(tenths < 200, "cue {cue} goes on");
+        }
+        assert!((50..=150).contains(&tenths), "cue {cue}: {tenths}");
+        let (level, peak) = (loud(&room.all), peak(&room.all));
+        assert!((-37.0..=-22.0).contains(&level) && peak < 0.6, "cue {cue}: {level} dB, peak {peak}");
+        assert!(steps(&room.all) < level - 12.0, "cue {cue}: {level} dB, steps {}", steps(&room.all));
+        assert!(room.stroke == 0 && room.band.heard().piece.is_none());
+        room.seconds(8, asked);
+        assert!(room.seconds(20, asked) < -80.0, "cue {cue} came again");
+    }
 }

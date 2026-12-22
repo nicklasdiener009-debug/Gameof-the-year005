@@ -11,25 +11,27 @@
 
 /* FfBatch.kind */
 enum { FF_DRAW_MACHINE = 0, FF_DRAW_BELT = 1, FF_DRAW_FIRE = 2, FF_DRAW_SMOKE = 3, FF_DRAW_LIGHT = 4,
-    /* under a belt */ FF_DRAW_LEG = 5 };
+    /* under a belt */ FF_DRAW_LEG = 5,
+    FF_DRAW_STEAM = 6, FF_DRAW_SPARKS = 7, FF_DRAW_DUST = 8 };
 /* FfRow.data[2] of everything but belts */
 enum { FF_DRAW_RUNNING = 0, FF_DRAW_WAITING = 1, FF_DRAW_STUCK = 2, FF_DRAW_NO_POWER = 3 };
 
 /* One copy of a model. `data` is made for the material:
  * - a belt: phase, cycles per second, slant of its start, slant of its end;
+ * - sparks: the same as others, but a cycle is one stroke, and it lands when the phase is whole;
  * - all others: phase, cycles per second, state, and when it started or stopped on the
  *   clock of FfDraw (negative: long ago). */
 typedef struct FfRow {
     float at[3];
     float turn, rise;
-    float length; /* stretches it along its way, a leg upwards; 0 hides it */
+    float length; /* stretches it along its way, a leg upwards, an effect to all sides; 0 hides it */
     float data[4];
 } FfRow;
 
 /* All copies of one model in one square of land of 64 m. It comes only when it changed. */
 typedef struct FfBatch {
     uint32_t kind;
-    uint32_t model;      /* place in the text given to ff_draw_models; 0 for fire, smoke, light */
+    uint32_t model;      /* place in the text given to ff_draw_models; 0 for fire, smoke and the other effects */
     int32_t east, north; /* the square */
     uint32_t moved;      /* 0: only `data` changed, and the rows are in the same order */
     uint32_t first, count; /* in FfDraw.rows; count 0: the batch is gone */
