@@ -961,8 +961,8 @@ fn a_blocked_line_fills_every_piece_and_the_posts_hold_nothing() {
     assert_eq!(on_the_line(&l), vec![11; 10]);
     assert_eq!(l.count(1, "plank"), 90);
     // Whatever goes at the end, the line up to the last post keeps its goods.
-    l.change(SiteChange::Remove { entity: EntityId(2) });
     l.change(SiteChange::Remove { entity: EntityId(209) });
+    l.change(SiteChange::Remove { entity: EntityId(2) });
     assert_eq!(on_the_line(&l)[..9], [11; 9]);
     assert_conserved(&l.f, "with an open end");
 }
