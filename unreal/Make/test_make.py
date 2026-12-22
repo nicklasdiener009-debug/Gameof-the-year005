@@ -43,7 +43,7 @@ class Guest(unittest.TestCase):
 
     def test_only_the_editors_of_others_count(self):
         ours = f"  11 /UE/Engine/Binaries/Mac/UnrealEditor-Cmd {make.PROJECT} -unattended"
-        theirs = "  12 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor /home/Other/Other.uproject"
+        theirs = "  12 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor /work/Other.uproject"
         idle = "  13 /UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
         self.assertEqual(make.other_editors("\n".join([ours, theirs, "  14 vim UnrealEditor.txt", idle])), [theirs, idle])
 
