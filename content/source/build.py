@@ -185,11 +185,19 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
+ "shingle_roof": ("Shingle Roof","roof",1,(400,400,400),300,"6 plank, 4 peg, 1 timber_beam",{},"Rises one storey."),
+ "shingle_ridge": ("Shingle Ridge","roof",1,(400,200,400),300,"5 plank, 4 peg, 1 timber_beam",{},"The top of a roof."),
+ "timber_gable": ("Boarded Gable","wall",1,(400,200,20),300,"2 plank, 2 peg",{},"Closes the end of a ridge."),
+ "timber_gable_half": ("Boarded Half Gable","wall",1,(400,400,20),300,"3 plank, 2 peg",{},"Closes the side of a roof."),
  "stone_floor": ("Stone Floor","floor",2,(400,20,400),900,"4 cut_stone, 1 mortar",{},""),
  "stone_stairs": ("Stone Stairs","stairs",2,(400,400,400),900,"8 cut_stone, 2 mortar",{},"Rises one storey."),
  "stone_post": ("Stone Pillar","support",2,(40,400,40),900,"2 cut_stone, 1 mortar",{},""),
  "stone_wall": ("Workshop Wall","wall",2,(400,400,20),700,"8 brick, 2 mortar",{},"For buildings. Defence needs a thicker wall."),
  "stone_door": ("Workshop Door","gate",2,(400,400,60),700,"8 brick, 2 mortar, 2 iron_fitting",{},"A wall with a door in it."),
+ "tile_roof": ("Tiled Roof","roof",2,(400,400,400),600,"8 roof_tile, 3 plank, 2 timber_beam",{},"Rises one storey."),
+ "tile_ridge": ("Tiled Ridge","roof",2,(400,200,400),600,"6 roof_tile, 2 plank, 1 timber_beam",{},"The top of a roof."),
+ "stone_gable": ("Workshop Gable","wall",2,(400,200,20),600,"3 brick, 1 mortar",{},"Closes the end of a ridge."),
+ "stone_gable_half": ("Workshop Half Gable","wall",2,(400,400,20),600,"4 brick, 1 mortar",{},"Closes the side of a roof."),
  "palisade": ("Timber Palisade","wall",1,(400,400,60),1200,"6 timber_beam, 4 iron_strap",{'timber_beam': 2},"One 4 m piece."),
  "brick_wall": ("Mortared Wall","wall",2,(400,500,100),1500,"2 brick_panel, 2 iron_strap",{'brick': 6, 'iron_strap': 2},"One 4 m piece."),
  "bound_wall": ("Iron-Bound Wall","wall",3,(400,600,140),2400,"4 brick_panel, 3 steel_plate, 4 cut_stone",{'brick': 12, 'steel_plate': 3},"One 4 m piece."),
@@ -201,9 +209,15 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
 }
 def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
+def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-d//2), (w//2, t, d*(k+1)//n-d//2)) for k, t in enumerate(tops)]   # a roof: 50 cm thick, hollow below
+def gable(size, n, tops): w, h, d = size; return [((w*k//n-w//2, 0, -d//2), (w*(k+1)//n-w//2, t, d//2)) for k, t in enumerate(tops)]
+UP = [25*(k+1) for k in range(16)]; TENT = UP[:8]+UP[7::-1]   # one storey up to the north or east; up and down again
 def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
-BOXES = {"timber_stairs": steps((400,400,400), 8), "stone_stairs": steps((400,400,400), 8),
+BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,400,400), 16),
  "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
+for made_of, wall in (("shingle", "timber"), ("tile", "stone")):
+    BOXES |= {f"{made_of}_roof": shell((400,400,400), 16, UP), f"{made_of}_ridge": shell((400,200,400), 16, TENT),
+              f"{wall}_gable": gable((400,200,20), 16, TENT), f"{wall}_gable_half": gable((400,400,20), 16, UP)}
 structures=[]
 for i,(nm,k,st,sz,h,c,u,n) in STRUCT.items():
     e={"id":i,"name":nm,"stage":SID[st-1],"kind":k,"size_cm":list(sz),"build_cost":parts(c),"health":h}
@@ -294,6 +308,7 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  *({"id":f"market_special_per_day_stage_{n}","value":v,"unit":"items_per_team","min":v//4,"max":v*5,"note":"For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."} for n,v in ((3,3000),(4,6000),(5,20000))),
  {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
+balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
 
 # when each task of a lesson counts as done
@@ -335,5 +350,6 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 put("balance","raids",json.loads((H/"raids.json").read_text()))
+put("balance","fights",json.loads((H/"fights.json").read_text()))
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

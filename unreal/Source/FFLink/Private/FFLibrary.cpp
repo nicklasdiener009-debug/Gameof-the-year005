@@ -14,11 +14,11 @@ FFFLibrary::~FFFLibrary()
 FString FFFLibrary::Load()
 {
 #if PLATFORM_WINDOWS
-	const TCHAR* File = TEXT("Win64/ff_client_core.dll");
+	const TCHAR* File = TEXT("Win64/ff_game.dll");
 #elif PLATFORM_MAC
-	const TCHAR* File = TEXT("Mac/libff_client_core.dylib");
+	const TCHAR* File = TEXT("Mac/libff_game.dylib");
 #else
-	const TCHAR* File = TEXT("Linux/libff_client_core.so");
+	const TCHAR* File = TEXT("Linux/libff_game.so");
 #endif
 	const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Library") / File);
 	if (!FPaths::FileExists(Path))

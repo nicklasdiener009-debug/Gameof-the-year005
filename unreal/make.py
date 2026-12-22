@@ -171,22 +171,21 @@ def models():
 
 
 def library():
-    """The game's library and the one of the menus."""
+    """The game's library: crates/client-lib, with the menus in it."""
     core = Path(os.environ.get("FF_CORE", ROOT))
-    for crate, name in (("ff-client-core", "ff_client_core"), ("ff-menus", "ff_menus")):
-        file = {"Mac": f"lib{name}.dylib", "Win64": f"{name}.dll", "Linux": f"lib{name}.so"}[SYSTEM]
-        target = HERE / "Library" / SYSTEM / file
-        if not shutil.which("cargo"):
-            if not target.exists():
-                stop(f"no Rust here, and no ready library at {target}")
-            print(f"no Rust here: the ready {file} is used")
-            continue
-        run("cargo", "build", "--release", "-p", crate, cwd=core)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # A new file, not new contents: a library that is in use stays whole.
-        fresh = target.with_suffix(".new")
-        shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
-        fresh.replace(target)
+    file = {"Mac": "libff_game.dylib", "Win64": "ff_game.dll", "Linux": "libff_game.so"}[SYSTEM]
+    target = HERE / "Library" / SYSTEM / file
+    if not shutil.which("cargo"):
+        if not target.exists():
+            stop(f"no Rust here, and no ready library at {target}")
+        print("no Rust here: the ready library is used")
+        return
+    run("cargo", "build", "--release", "-p", "ff-client-lib", cwd=core)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # A new file, not new contents: a library that is in use stays whole.
+    fresh = target.with_suffix(".new")
+    shutil.copyfile(Path(os.environ.get("CARGO_TARGET_DIR", core / "target")) / "release" / file, fresh)
+    fresh.replace(target)
 
 
 def compile_():
@@ -272,7 +271,8 @@ def act():
     """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     script = said("script") if "--script" in given else HERE / "Data/act.json"
-    film(script, f"-FFAct={script}", *([f"-FFMap={said('map')}"] if "--map" in given else []))
+    prepared = [f"-FFPrepare={script}"] if "yard" in json.loads(script.read_text("utf-8")) else []
+    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []))
 
 
 def pictures():
