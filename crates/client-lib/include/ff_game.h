@@ -108,14 +108,17 @@ typedef struct FfHears {
     float seconds; /* since the last call */
     FfPoint eye;   /* metres, as everywhere */
     float turn;    /* where it looks, radians clockwise from north */
-    float wind, night; /* 0 to 1 each */
+    float wind, night; /* 0 to 1 each. Below 0, here and for rain: as the sky of the world has it */
     float all, people, factory, around, menus; /* volumes, 0 to 1 each */
+    float rain;                                /* 0 to 1 */
+    float music;                               /* volume, 0 to 1 */
 } FfHears;
 
 /* NULL when it can't be made. Close both. */
 FfSound *ff_sound_open(FfSpeaker **speaker);
 
-/* Once a picture, after ff_update and ff_draw. FF_OK or FF_BAD_CALL. */
+/* Once a picture, after ff_update and ff_draw. It plays what the frame tells, such as refusals, crafting,
+ * unlocks and doors, so the engine plays no sound for those. FF_OK or FF_BAD_CALL. */
 int32_t ff_sound_hear(FfSound *sound, FfClient *client, const FfHears *now);
 
 /* Something that only the engine knows of, such as "menu_press" or "swing_axe"; the names are in

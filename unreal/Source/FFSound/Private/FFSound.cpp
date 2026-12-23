@@ -18,6 +18,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogFFSound, Log, All);
 
 static TAutoConsoleVariable<float> Volume(TEXT("ff.Volume"), 1.f, TEXT("How loud everything is, 0 to 1."));
 static TAutoConsoleVariable<float> VolumeMachines(TEXT("ff.VolumeMachines"), 1.f, TEXT("How loud the factory is, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeMusic(TEXT("ff.VolumeMusic"), 1.f, TEXT("How loud the music is, 0 to 1."));
 
 void FFFSpeaker::Open(FfSpeaker* New)
 {
@@ -135,7 +136,7 @@ void AFFSound::EndPlay(const EEndPlayReason::Type Why)
 	Super::EndPlay(Why);
 }
 
-void AFFSound::OnFrame(const FfFrame& Frame)
+void AFFSound::OnFrame(const FfFrame&)
 {
 	if (Making.IsValid() && Making.IsReady())
 	{
@@ -157,14 +158,6 @@ void AFFSound::OnFrame(const FfFrame& Frame)
 	{
 		return;
 	}
-	for (size_t i = 0; i < Frame.note_count; ++i)
-	{
-		if (Frame.notes[i].what == FF_REFUSED)
-		{
-			Play("menu_no");
-		}
-	}
-
 	FVector At = FVector::ZeroVector;
 	FRotator Way = FRotator::ZeroRotator;
 	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
@@ -180,6 +173,8 @@ void AFFSound::OnFrame(const FfFrame& Frame)
 	Hears.turn = float(FMath::DegreesToRadians(Way.Yaw));
 	Hears.wind = Wind;
 	Hears.night = Night;
+	Hears.rain = Rain;
+	Hears.music = VolumeMusic.GetValueOnGameThread();
 	// Quiet while the person is in another program.
 	Hears.all = FApp::HasFocus() ? Volume.GetValueOnGameThread() : 0.f;
 	Hears.people = People;

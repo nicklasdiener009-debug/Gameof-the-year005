@@ -24,4 +24,5 @@
 
 **2026-12-22, every game event has a sound or says why not.** The list is `crates/sound/data/events.json`; a test reads the event lists in the other crates and fails when one is missing. Whoever adds an event may add its line there. Nothing plays from the list yet.
 
+**2026-12-22, the game plays what the client knows.** Events are played from what the client is told, by their name in `events.json`. What the client isn't told (fights, raids, expedition places, menu clicks) stays silent until it is.
 **2026-12-22, two pieces for each region.** They alternate, so the same one doesn't come twice in a row and long sessions repeat less.
