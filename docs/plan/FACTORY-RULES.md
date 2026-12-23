@@ -184,7 +184,7 @@ Built: routes between cart yards, rail yards and river docks (`crates/animals/sr
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
 | Most things in one world *(not confirmed)* | The budget is 40,000 machines ([QUALITY.md](QUALITY.md)); no limit for players | open: a limit per team, before others can join | |
 | Lines snap to openings and floors; holding the ghost still and nudging it | `crates/hands` | same | |
-| Build up to ten in a row with one click | Pull: an area of floors, walls or machines, up to ten each way (`crates/hands`) | wider | |
+| Build up to ten in a row with one click | Pull: an area of floors, walls, machines or whole copies, up to ten each way; the wheel sets the room between; belts and shafts that fit join by themselves (`crates/hands`) | wider | |
 | Copy something that stands, with its settings | One machine with its recipe, or an area with its lines, up to 400 pieces; steps back and forth (`crates/client-core/src/work.rs`) | wider | |
 | Save a part of a factory and place it as one, also remove it as one | `PlaceMany` planned; 235 ready-made plans in `content/extra` | missing | 12 |
 | Hovering near power to build high up | Nothing | on purpose no flying: it would pass over every wall in a raid. Instead a building view | 12 |
