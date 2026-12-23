@@ -2,10 +2,19 @@
 
 The twelve-sided hall stands with its middle 2 m north of the middle of the floor, a facet to the south and one to the
 north. Facet k looks towards 30 k degrees, the piers stand between the facets."""
-import make as builder
+from blast_works.thrift import diet, spare
 from parts.machine import *
 
-builder.GRID = .6                           # a building of 38 m: shade needs no points every 9 cm
+FINE = 1.0
+spare(globals(), FINE)
+# near twins drawn as one surface
+SAME = {"oak_dark": "oak", "steel": "iron_forged", "leather": "iron_forged", "iron_cast": "iron_forged", "lead": "iron_forged",
+        "copper": "bronze", "brass": "bronze", "heart": "glass_red", "fire": "glass_red", "liquid": "glass_red"}
+
+
+def light():
+    """Less where it is not seen; a building of 38 m needs no points for shade every 9 cm. Call last in make()."""
+    diet(SAME, small=.6, thin=.01, grid=2.5)
 
 CY = 2.0                                    # middle of the hall, north
 R = 11.0                                    # the piers' circle

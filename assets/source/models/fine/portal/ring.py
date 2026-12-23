@@ -1,5 +1,5 @@
 """The ring of twelve keystones: dark stone, a gilded rib over every joint, mouldings at both edges and a star heart in
-each stone, on both faces."""
+each stone, on both faces. The three lowest stones have a slot, into which the sill leaf sinks."""
 from portal.common import *
 from kit import *
 
@@ -27,7 +27,9 @@ def make():
     for k in range(12):
         mid = k * pi / 6 + pi / 2
         a0, a1 = mid - pi / 12 + .004, mid + pi / 12 - .004
-        plate("slate", wedge_outline(IN, OUT, a0, a1), .84, (0, 0, CZ), X90, edge=.02)
+        stone = plate("slate", wedge_outline(IN, OUT, a0, a1), .84, (0, 0, CZ), X90, edge=.02)
+        if math.sin(mid) < -.8:
+            cut(stone, box("slate", (5.5, .5, 2.2), (0, 0, .68 + 1.1), edge=0))
         for face in (-1, 1):
             # a raised pointed panel: two arcs that meet in the stone's outer middle
             line = []
@@ -45,7 +47,8 @@ def make():
         for face in (-1, 1):
             beam("gold", at_angle(IN - .02, a, face * .44), at_angle(OUT + .02, a, face * .44), .13, .08, edge=.02)
             lathe("gold", [(.12, 0), (.08, .09), (0, .11)], at_angle(IN + .08, a, face * .47), towards((0, face, 0)), 10)
-        beam("gold", at_angle(IN - .03, a, -.48), at_angle(IN - .03, a, .48), .13, .09, edge=.02)
+        if math.sin(a) > -.9:
+            beam("gold", at_angle(IN - .03, a, -.48), at_angle(IN - .03, a, .48), .13, .09, edge=.02)
         beam("gold", at_angle(OUT + .03, a, -.48), at_angle(OUT + .03, a, .48), .13, .09, edge=.02)
         if math.sin(a) > -.7:
             lathe("gold", [(.07, 0), (.12, .12), (.04, .2), (0, .52)], at_angle(OUT + .05, a), turned(0, pi / 2 - a, 0), 8)

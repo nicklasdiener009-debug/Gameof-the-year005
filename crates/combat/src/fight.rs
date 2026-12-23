@@ -151,6 +151,12 @@ impl Fight {
         }
     }
 
+    /// Puts a weapon in the hand and armour on the body, also in the moments that are remembered.
+    pub fn arm(&mut self, who: usize, gear: Gear) {
+        let remembered = self.past.iter_mut().filter_map(|then| then.get_mut(who));
+        self.fighters.get_mut(who).into_iter().chain(remembered).for_each(|f| f.gear = gear);
+    }
+
     /// Takes the sword in the hand. That takes as long as coming back from a strike.
     pub fn draw(&mut self, who: usize) {
         if let Some(f) = self.fighters.get_mut(who).filter(|f| f.alive && f.bare) {

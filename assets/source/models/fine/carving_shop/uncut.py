@@ -28,3 +28,7 @@ def make():
         veined(box("marble", (LONG - .02, .021, HIGH), (0, 0, HIGH / 2), edge=0))
     with moving("crust", (SAW, FACE - .010, BED), stretches="saw"):
         saw.rough("marble", (LONG, .034, HIGH), (0, -.008, HIGH / 2), .016, 9)
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

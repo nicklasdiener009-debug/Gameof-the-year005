@@ -7,6 +7,8 @@ from blast_works.house import INNER
 from kit import *
 from parts import pipe_1
 
+spare(globals())
+
 AIR = .34
 WATER_X = -7.5
 

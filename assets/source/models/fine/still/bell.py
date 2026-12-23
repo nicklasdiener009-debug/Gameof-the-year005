@@ -283,3 +283,7 @@ def make():
         bubbles()
         stirrer()
         level_shaft()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

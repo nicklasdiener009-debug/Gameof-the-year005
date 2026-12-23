@@ -10,7 +10,7 @@ use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
-use ff_raids::{KeyPart, RaidId, Side, WallNow};
+use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
 use std::collections::BTreeMap;
 
 /// Ids that a lobby gives out are below this.
@@ -178,6 +178,8 @@ impl World {
             }
         }
         self.let_in_and_out(now);
+        self.ring_alarms();
+        self.work_gates();
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.hand_out();
@@ -350,7 +352,7 @@ impl World {
         owner.is_some() && self.hours.raids.visitors().any(|(player, _, team)| player == who.id && Some(team) == owner)
     }
 
-    fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+    pub(crate) fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let far = self.building.distance(&self.content, entity, who.pos).ok_or(Refusal::NoSuchThing {})?;
         (far <= HAND_REACH_MM).then_some(()).ok_or(Refusal::TooFar {})
     }
@@ -376,6 +378,9 @@ impl World {
         let blow = hours.raids.strike_wall(&hours.rules, now, who.id, wall, owner, state)?;
         if blow.first {
             self.tell_team(owner, Event::WallAttacked { structure: wall });
+        }
+        if let Some(site) = self.building.get(wall).map(|b| b.site) {
+            self.bells_ring(who.id, owner, site);
         }
         if blow.breaks {
             self.hours.raiders.broken.insert(wall, 0);
@@ -494,6 +499,11 @@ impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
         let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
         self.within_reach(who, machine)?;
+        if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
+            let now = self.tick();
+            let hours = &mut self.hours;
+            return hours.raids.steal_false(&hours.rules, now, who.id, heart.on, PULL_PCT);
+        }
         let part = part_in(&self.content, &self.factory, machine);
         let now = self.tick();
         let hours = &mut self.hours;
@@ -557,6 +567,9 @@ impl World {
                 self.count(|b| &mut b.spent, &[(part.item, 1)]);
             }
             None => add(self.hours.raiders.returned.entry(m.raided).or_default(), Goods::from([(part.item, 1)])),
+        }
+        if let Some(site) = self.building.get(machine).map(|b| b.site) {
+            self.raise_gates(m.raided, site);
         }
         self.tell_team(m.raided, Event::PartBack { machine });
     }
