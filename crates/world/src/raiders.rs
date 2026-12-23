@@ -7,11 +7,12 @@ use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
-use ff_content::{Content, Form, ItemId};
+use ff_content::{Amounts, Content, Form, ItemId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
 use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Ids that a lobby gives out are below this.
 pub(crate) const OWN_RAIDS: u64 = 1 << 63;
@@ -432,6 +433,31 @@ impl World {
             self.tell_team(owner, Event::WallBroken { structure: wall });
             self.tell_team(who.team, Event::WallBroken { structure: wall });
         }
+        Ok(())
+    }
+
+    /// The owner mends the whole wall with one blow and pays the share of its price that the
+    /// damage is of its health, rounded up: never more than building it anew.
+    pub(crate) fn repair(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
+        let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        self.within_reach(who, wall)?;
+        let content = Arc::clone(&self.content);
+        let structure = content.structure(id).ok_or(Refusal::NoSuchThing {})?;
+        let full = (u64::from(structure.health) * 100).max(1);
+        let damage = self.hours.raids.mendable(&self.hours.rules, self.tick(), wall)?.min(full);
+        let share = |n: u32| (u64::from(n) * damage).div_ceil(full) as u32;
+        let cost: Amounts = structure.build_cost.iter().map(|(item, n)| (*item, share(*n))).collect();
+        let bag = self.bag_with(who, |bag| bag.take(&cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &cost);
+        self.hours.raids.mended(wall);
         Ok(())
     }
 

@@ -34,7 +34,7 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
@@ -90,6 +90,9 @@ pub struct MirrorReport {
     /// How often the server's hash was the same.
     pub confirmed: u64,
 }
+
+/// The item that looks like any key part in a machine and is none.
+pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
 pub struct Client {
     view: View,
@@ -384,7 +387,8 @@ impl Client {
             }
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
-                let fits = view.part_missing && view.key_part == Some(item);
+                let heart = self.view.content.find_item(HOLLOW_HEART) == Some(item) && !view.on;
+                let fits = view.part_missing && view.key_part.is_some_and(|k| k == item || heart);
                 fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
             }
             _ => Ok(cost),
@@ -408,6 +412,12 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
+    pub fn crest(&self, team: ff_api::TeamId) -> u8 {
+        let chosen = self.progress().crests.iter().find(|c| c.0 == team);
+        ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }

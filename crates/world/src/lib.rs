@@ -4,16 +4,19 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
 mod carts;
 mod commands;
+mod crests;
 mod defences;
 mod fights;
+mod guards;
 mod guests;
 mod lessons;
+mod market;
 mod mounts;
 mod parcels;
 mod raiders;
@@ -26,6 +29,7 @@ mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use guests::{Guest, Guests};
+pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
@@ -65,6 +69,9 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
+    /// None for a content that the market's tuning doesn't fit.
+    market: Option<ff_economy::Market>,
+    crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
@@ -90,6 +97,7 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let market = market::new(&content, &map);
         Ok(Self {
             content,
             map,
@@ -105,6 +113,8 @@ impl World {
             carts,
             fights,
             parcels: BTreeMap::new(),
+            market,
+            crests: BTreeMap::new(),
             sites,
             hours,
             guests: Default::default(),
@@ -171,6 +181,7 @@ impl World {
         }
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
+            self.tick_market();
             self.watch_sites();
             self.learn();
             self.tick_raids();

@@ -977,11 +977,46 @@ mod here {
     }
 
     #[test]
+    fn drawing_a_sword_drops_the_part() {
+        let (mut g, all, bench, item, _) = with_a_part();
+        let eve = all[1];
+        pull(&mut g, eve, bench);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        assert!(g.w.raids().carries(eve).is_none());
+        assert_eq!(held(&g, eve, item), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
     fn a_part_goes_back_when_the_raid_ends() {
         let (mut g, all, bench, _, _) = with_a_part();
         pull(&mut g, all[1], bench);
         raid_is_over(&mut g);
         assert!(has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_wall_is_mended_by_hand_once_the_raider_has_left_it_alone() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let (ada, eve, a) = (all[0], all[1], home(&g, 0));
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let mend = PlayerCommand::Repair { structure: wall };
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::NotPossibleHere {}), "nothing is damaged");
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 8000);
+        go(&mut g, ada, a.x, a.z + 3500);
+        g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::Busy {}), "the raider is at it");
+        assert_eq!(g.try_as(eve, mend.clone()), Err(Refusal::NotYours {}));
+        seconds(&mut g, 11);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let bag =
+            |g: &Game| g.w.players().get(ada).unwrap().bag.slots().iter().flatten().map(|s| s.amount).sum::<u32>();
+        let before = bag(&g);
+        g.try_as(ada, mend.clone()).unwrap();
+        assert!(bag(&g) < before, "mending costs goods");
         g.assert_balanced();
     }
 
@@ -1051,6 +1086,89 @@ mod here {
         assert_eq!(rang(&g.w.take_events(), wire), 0);
         g.assert_balanced();
         g.w = loaded(&g.w, &g.w.sections()).unwrap();
+    }
+
+    /// How much of a whole life is left, in percent.
+    fn life(g: &Game, player: PlayerId) -> i64 {
+        let whole = g.w.fights().rules().life * 1000;
+        g.w.fights().hurt(player).map_or(100, |h| h.life * 100 / whole)
+    }
+
+    /// Walks north for so many steps, without reading what the world tells meanwhile.
+    fn north(g: &mut Game, player: PlayerId, steps: u32) -> Vec<Event> {
+        let (right, forward) = (Axis::default(), Axis::new(127));
+        g.try_as(player, PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false }).unwrap();
+        (0..steps).for_each(|_| g.w.advance());
+        let events = g.w.take_events();
+        let (right, forward) = (Axis::default(), Axis::default());
+        g.try_as(player, PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false }).unwrap();
+        events
+    }
+
+    #[test]
+    fn a_spike_bed_wounds_a_raider_and_a_plank_makes_it_harmless() {
+        for planked in [false, true] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            g.conjure(&["plank", "nail", "iron_strap"]);
+            let a = home(&g, 0);
+            let (x, z) = (a.x - 6000, a.z + 8000);
+            let bed = g.place("spike_bed", x, z, 0);
+            g.run(1);
+            assert_eq!(life(&g, all[0]), 100, "its owners know the way");
+            begin(&mut g, &all);
+            let eve = all[1];
+            let plank = give(&mut g, eve, "plank");
+            go(&mut g, eve, x, z - 2000);
+            if planked {
+                g.try_as(eve, PlayerCommand::BeatTool { structure: bed, item: plank }).unwrap();
+                seconds(&mut g, 5);
+            }
+            g.w.take_events();
+            let events = north(&mut g, eve, 60);
+            assert_eq!(life(&g, eve), if planked { 100 } else { 80 });
+            assert_eq!(rang(&events, bed), usize::from(!planked));
+            let stung = |e: &Event| matches!(e, Event::Struck { who, damage, .. } if *who == eve && *damage > 0);
+            assert_eq!(events.iter().any(stung), !planked);
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            assert_eq!(life(&g, eve), if planked { 100 } else { 80 });
+        }
+    }
+
+    #[test]
+    fn a_snare_holds_a_raider_for_a_moment() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["rope", "iron_strap"]);
+        let a = home(&g, 0);
+        let (x, z) = (a.x - 6000, a.z + 8000);
+        g.place("snare", x, z, 0);
+        begin(&mut g, &all);
+        let eve = all[1];
+        go(&mut g, eve, x, z - 2000);
+        north(&mut g, eve, 40);
+        let on = |g: &Game| g.w.players().get(eve).unwrap().pos;
+        let (caught, back) = (on(&g), Axis::new(-127));
+        let leave = PlayerCommand::Move { right: Axis::default(), forward: back, turn: 0, jump: true, sprint: true };
+        for _ in 0..4 {
+            g.try_as(eve, leave.clone()).unwrap();
+            seconds(&mut g, 1);
+            assert_eq!(on(&g), caught);
+        }
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 2);
+        g.try_as(eve, leave).unwrap();
+        seconds(&mut g, 2);
+        assert!(on(&g).z < caught.z - 1000, "let go after five seconds");
+    }
+
+    #[test]
+    fn a_site_holds_only_so_many_traps() {
+        let (mut g, _) = at_war(&[("Eve", 1)]);
+        g.conjure(&["rope", "iron_strap", "plank", "nail"]);
+        let a = home(&g, 0);
+        for (i, id) in ["snare", "spike_bed", "snare", "spike_bed"].iter().enumerate() {
+            g.place(id, a.x - 9000 + 3000 * i as i32, a.z + 8000, 0);
+        }
+        assert_eq!(g.try_place("snare", a.x + 6000, a.z + 8000, 0), Err(Refusal::NotPossibleHere {}));
     }
 
     #[test]

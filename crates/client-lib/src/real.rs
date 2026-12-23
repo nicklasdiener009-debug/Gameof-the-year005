@@ -399,6 +399,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
     game.join_code = client.join_code().unwrap_or_default().to_owned();
+    game.mark = client.crest(client.team());
+    let others = client.progress().crests.iter().filter(|c| c.0 != client.team());
+    game.marks_taken = others.map(|c| c.1).collect();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     let brought =
@@ -410,11 +413,24 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
+    let price = |g: &ff_client_core::MarketGood| {
+        let item = content.item(g.item)?.id.clone();
+        Some(ff_screens::MarketGood { item, percent: g.percent.into(), fresh: g.fresh })
+    };
+    game.market_goods = team.market.goods.iter().filter_map(price).collect();
+    game.market_full_left = team.market.full_left;
+    let ticks = team.market.next_bell.saturating_sub(client.moment().0);
+    game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
+    let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
+        let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+        ff_screens::Parcel { entity: entity.0.into(), holds }
+    };
+    game.parcels = client.parcels().iter().map(parcel).collect();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         "chest" => {
@@ -745,6 +761,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
             let unlock = content.find_unlock(text("unlock")).ok_or("invalid")?;
             PlayerCommand::KeepDrawing { clock: ff_content::ClockId(n as u16), unlock }
+        }
+        "mark" => {
+            let crest = wish["mark"].as_u64().and_then(|m| u8::try_from(m).ok()).ok_or("invalid")?;
+            PlayerCommand::SetCrest { crest }
         }
         "raid_agree" => match wish["yes"].as_bool() {
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },

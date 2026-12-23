@@ -84,6 +84,9 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
+        /// Mends an own wall, floor, door or gate during a raid, for the share of its price
+        /// that the damage is of its health. `Busy` while a raider is at it.
+        55 Repair { structure: EntityId },
         /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
         /// takes it out into the bag.
         40 SetPart { machine: EntityId, slot: u8, item: Option<ItemId> },
@@ -112,6 +115,8 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
     }
 }
 
@@ -275,4 +280,12 @@ impl Wire for Marked {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

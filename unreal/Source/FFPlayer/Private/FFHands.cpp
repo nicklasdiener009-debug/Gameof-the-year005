@@ -266,6 +266,11 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 			One.Points.Add(FFPlace::Vector(Place));
 		}
 	}
+	Parcels.Reset();
+	for (const FfParcel& Parcel : MakeArrayView(Frame.parcels, Frame.parcel_count))
+	{
+		Parcels.Add(Parcel.entity);
+	}
 	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
 	{
 		if (Note.what == FF_REFUSED)
@@ -343,7 +348,15 @@ void AFFHands::Feel(const FfHands& Hands)
 		switch (Felt.what)
 		{
 		case FF_FELT_USES:
-			if (const FStanding* One = Standing.Find(Felt.entity))
+			// A parcel is looked into like a chest.
+			if (Parcels.Contains(Felt.entity))
+			{
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
+			}
+			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
 				// A sorting gate is a junction, but has rules to set.
@@ -585,6 +598,8 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_DROP ? TEXT("put the key part down")
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
+			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")
+			: Hands.use_would == FF_USE_DECOY ? TEXT("put in the false key part")
 			: nullptr;
 		if (Use)
 		{

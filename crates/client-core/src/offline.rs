@@ -199,6 +199,14 @@ impl Offline {
             | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
+            // There is no other team, so every mark is free.
+            PlayerCommand::SetCrest { crest } => {
+                if !(1..=ff_api::CRESTS).contains(&crest) {
+                    return Err(Refusal::Invalid {});
+                }
+                view.progress.crests = vec![(view.team, crest)];
+                return Ok(());
+            }
             // Nobody raids on the made-up land.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
@@ -209,6 +217,7 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}

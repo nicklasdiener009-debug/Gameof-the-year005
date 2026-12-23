@@ -146,6 +146,7 @@ impl World {
         // Everybody who ever joined counts, here or not: nobody gains by staying away.
         let members = self.players.all().filter(|(_, p)| p.team == team).count();
         self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
+        self.settle_crest(team);
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
     }
@@ -207,7 +208,7 @@ impl World {
         if self.is_guest(id) && !guests_may(command) {
             return Err(Refusal::NotYours {});
         }
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, Sheathe, SignUp, StopCrafting};
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
@@ -216,13 +217,17 @@ impl World {
                 Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
-                    return self.take_chest(id, who.pos, *entity, Stack { item: *item, amount: *amount })
+                    let stack = Stack { item: *item, amount: *amount };
+                    if self.dropped().any(|(pile, _)| pile == *entity) {
+                        return self.take_pile(id, who.pos, *entity, stack);
+                    }
+                    return self.take_chest(id, who.pos, *entity, stack);
                 }
                 _ => return Err(Refusal::NotPossibleHere {}),
             }
         }
         let needs_hands = match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetCrest { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -232,12 +237,23 @@ impl World {
             return Err(Refusal::Busy {});
         }
         match *command {
+            PlayerCommand::SetCrest { crest } => self.set_crest(who.team, crest),
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
-                self.draw(who)
+                self.draw(who)?;
+                // No hand is left for it: the sword takes both, and a key part falls.
+                if self.hours.raids.carries(id).is_some() {
+                    self.drop_part(who)?;
+                }
+                Ok(())
             }
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
+                let (right, forward) = if self.is_snared(id) {
+                    (ff_api::Axis::default(), ff_api::Axis::default())
+                } else {
+                    (right, forward)
+                };
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
             }
             // `Fight` moves them
@@ -247,6 +263,7 @@ impl World {
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
+                let (right, forward, jump) = if self.is_snared(id) { (0, 0, false) } else { (right, forward, jump) };
                 // Nobody runs with a key part in both arms.
                 let sprint = sprint && self.hours.raids.carries(id).is_none();
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
@@ -306,6 +323,7 @@ impl World {
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Steal { machine } => self.steal(who, machine),
             PlayerCommand::DropPart {} => self.drop_part(who),
+            PlayerCommand::Repair { structure } => self.repair(who, structure),
             PlayerCommand::PickUpPart {} => self.pick_up_part(who),
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
@@ -331,6 +349,9 @@ impl World {
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
+        if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
         let (size, unlocked) = match *kind {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
@@ -1017,7 +1038,7 @@ impl World {
         self.at_market(who, market)?;
         let items = vec![(stack.item, stack.amount)];
         let bag = self.bag_with(who, |bag| bag.take(&items))?;
-        self.progress.sell(&self.content, who.team, &items)?;
+        self.sell_at_market(who.team, &items)?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);

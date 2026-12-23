@@ -23,6 +23,8 @@ const MOUNT_MM: f64 = 4000.0;
 const SADDLE_M: f64 = 0.55;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
+/// Half the width of a parcel when looking at it.
+const PARCEL_MM: i32 = 500;
 
 #[derive(Default)]
 pub struct Hands {
@@ -63,6 +65,10 @@ pub enum Use {
     PickUp,
     /// Use the raid tool in the bag against another team's defence.
     Beat,
+    /// One blow of mending on an own wall while the team is raided.
+    Repair,
+    /// Put the false key part into an own switched-off machine whose key part is out.
+    Decoy,
 }
 
 /// What a click would do.
@@ -137,6 +143,44 @@ impl Client {
         hands.grip.choice().is_some()
     }
 
+    /// What the use key does with empty hands. The false key part comes first: it needs to
+    /// know what is inside the machine, which only the client's copy of the factory says.
+    fn used(
+        &self,
+        look: &Look,
+        eye: [f64; 3],
+        direction: [f64; 3],
+        ore: Option<DepositId>,
+    ) -> (Use, Option<PlayerCommand>) {
+        match look.hit.and_then(|h| h.entity).and_then(|e| self.decoy(e)) {
+            Some(place) => (Use::Decoy, Some(place)),
+            None => used(&self.view, look, eye, direction, ore),
+        }
+    }
+
+    /// Putting the false key part into this machine, when that is what the hands are for:
+    /// an own machine that is off, lacks its key part and is worth a raider's while, with a
+    /// hollow heart in the bag and no real part.
+    fn decoy(&self, entity: EntityId) -> Option<PlayerCommand> {
+        let view = &self.view;
+        // From the first sign-up to the end of the raid the server lets nobody touch key parts.
+        let raid = &view.progress.raid;
+        if raid.raided || raid.raiding || !raid.agreed.is_empty() {
+            return None;
+        }
+        let built = view.building.get(entity).filter(|b| b.team == view.team)?;
+        if !matches!(built.shape, Shape::Block { kind: BuildKind::Machine { .. }, .. }) {
+            return None;
+        }
+        let near = view.building.distance(&view.content, entity, view.walker.pos)?;
+        let item = view.content.find_item(crate::HOLLOW_HEART)?;
+        let inside = self.machine(entity)?;
+        let tier = *view.content.balance.get("raid_steal_tier")?;
+        let wanted = inside.key_part.filter(|part| view.count(*part) == 0)?;
+        let fits = near <= HAND_REACH_MM && inside.part_missing && !inside.on && i64::from(inside.tier) >= tier;
+        (fits && wanted != item && view.count(item) > 0).then_some(PlayerCommand::PlacePart { machine: entity, item })
+    }
+
     /// What is seen from `eye` (in millimetres) in a direction of any length, and what a
     /// click would do there.
     pub fn look(&mut self, eye: [f64; 3], direction: [f64; 3]) -> Sight {
@@ -148,8 +192,12 @@ impl Client {
         let ghost = proposal.as_ref().map(|p| planned(view, p));
         view.hands.proposal = proposal;
         let ore = look.hit.and_then(|h| ore_at(view, &h));
-        let use_would =
-            if view.hands.grip.choice().is_none() { used(view, &look, eye, direction, ore).0 } else { Use::Nothing };
+        let parcel = parcel_at(view, eye, direction, look.hit.map(|h| h.distance));
+        let would = match parcel {
+            Some(_) => Use::Open,
+            None => self.used(&look, eye, direction, ore).0,
+        };
+        let use_would = if self.view.hands.grip.choice().is_none() { would } else { Use::Nothing };
         Sight { hit: look.hit, ore, ghost, use_would }
     }
 
@@ -191,12 +239,24 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
-        let (would, command) = used(&self.view, &look, eye, direction, ore);
+        // A parcel is nothing built, so the grip doesn't know it. Nearer than what it met, it opens.
+        let parcel = parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance));
+        let (would, command) = match parcel {
+            Some(_) => (Use::Open, None),
+            None => self.used(&look, eye, direction, ore),
+        };
+        if let Some(entity) = parcel.filter(|_| empty && fingers.pressed & key::USE != 0) {
+            shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
+            shown.felt.push(Felt::Uses(entity));
+        }
+        // Ore is only asked for, and goods only spent, with empty hands.
+        let spends = |c: &PlayerCommand| {
+            matches!(c, PlayerCommand::Mine { .. } | PlayerCommand::Repair { .. } | PlayerCommand::PlacePart { .. })
+        };
+        let command = command.filter(|c| empty || !spends(c));
         // A click with empty hands on a horse or cart opens what it carries.
         let clicked = empty && fingers.pressed & key::PLACE != 0 && look.hit.and_then(|h| h.entity).is_none();
         let bags = clicked.then(|| bags_at(&self.view, eye, direction)).flatten();
-        // Ore is only asked for with empty hands.
-        let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
         if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
             self.send(command);
         }
@@ -218,6 +278,8 @@ impl Client {
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
+            // The false part goes in instead of the screen opening.
+            Felt::Uses(_) if empty && would == Use::Decoy => false,
             // Another team's things have no screen: the wish went out above.
             Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
@@ -335,6 +397,35 @@ impl Client {
     }
 }
 
+/// Where a line of sight of the unit length `way` enters a box, if that is within `far`.
+fn enters(low: Pos, high: Pos, eye: [f64; 3], way: [f64; 3], far: f64) -> Option<f64> {
+    let (low, high) = ([low.x, low.y, low.z], [high.x, high.y, high.z]);
+    // Where the line of sight enters the box, and where it has left it again.
+    let (mut enters, mut leaves) = (0.0_f64, far);
+    for i in 0..3 {
+        let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
+        (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
+    }
+    (enters <= leaves).then_some(enters)
+}
+
+fn unit(direction: [f64; 3]) -> [f64; 3] {
+    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    direction.map(|d| d / long)
+}
+
+/// The parcel looked at, unless what the look met (`met`, its distance) is well in front of it.
+fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) -> Option<EntityId> {
+    let way = unit(direction);
+    let far = met.map_or(HAND_REACH_MM as f64, |m| (m + PARCEL_MM as f64).min(HAND_REACH_MM as f64));
+    let near = view.parcels.iter().filter_map(|(&entity, p)| {
+        let (low, high) =
+            (p.pos.plus(Pos::new(-PARCEL_MM, 0, -PARCEL_MM)), p.pos.plus(Pos::new(PARCEL_MM, 600, PARCEL_MM)));
+        Some((enters(low, high, eye, way, far)?, entity))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
+}
+
 /// Where a look ends, or `None` when it is no look at all.
 /// What the use key does with empty hands, and the wish it sends for that. Looking at
 /// something built, the grip sees to it. A hint is only given where the server would say yes
@@ -370,6 +461,11 @@ fn used(
             };
             return (if reach { would } else { Use::Nothing }, Some(command));
         }
+        let built = view.building.get(entity);
+        if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
+            let repair = PlayerCommand::Repair { structure: entity };
+            return (if reach { Use::Repair } else { Use::Nothing }, Some(repair));
+        }
         let opens = view.building.get(entity).is_some_and(|b| match b.shape {
             Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {
@@ -393,13 +489,19 @@ fn used(
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
 }
 
+/// What can be mended by hand: walls and floors. A door opens with the same key.
+fn mends(view: &View, shape: &Shape, entity: EntityId) -> bool {
+    matches!(shape, Shape::Block { kind: BuildKind::Structure { .. }, .. }) && !view.building.is_door(entity)
+}
+
 /// The raid tool in the bag that works against this, if it is a defence that one can see.
 /// The false key part is left out on purpose: a hint on it would give it away.
 fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
     let Shape::Block { kind, .. } = shape else { return None };
     let tool = match *kind {
         BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
-            "tripwire" => "wire_cutters",
+            "tripwire" | "snare" => "wire_cutters",
+            "spike_bed" => "plank",
             "alarm_bell" => "clapper_felt",
             "mirror_tower" => "smoke_pot",
             "portcullis" => "iron_wedge",
@@ -420,22 +522,15 @@ fn bags_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> 
 
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
-    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
-    let way = direction.map(|d| d / long);
+    let way = unit(direction);
     let near = view.vehicles.iter().filter_map(|v| {
         let body = ff_animals::body(v.pos);
-        let (low, high) = ([body.low.x, body.low.y, body.low.z], [body.high.x, body.high.y, body.high.z]);
-        // Where the line of sight enters the box, and where it has left it again.
-        let (mut enters, mut leaves) = (0.0_f64, MOUNT_MM);
-        for i in 0..3 {
-            let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
-            (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
-        }
-        (enters <= leaves).then_some((enters, v.entity))
+        Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, v.entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }
 
+/// Where a look ends, or `None` when it is no look at all.
 fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
     let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
     // Written so that it also refuses what is no number.

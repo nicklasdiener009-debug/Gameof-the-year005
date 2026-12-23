@@ -123,7 +123,8 @@ fn everybody_means_the_same_version() {
             !versions.contains_key(&30) && versions.contains_key(&14) == round
         });
         let kept = kept.expect("a kept save of each kind");
-        keep::load(&content, kept.decode().1).unwrap()
+        // With the content of its day: a changed number starts the market anew.
+        keep::load(&Arc::new(kept.content().unwrap()), kept.decode().1).unwrap()
     };
     let written: BTreeMap<u32, u16> = game
         .sections()

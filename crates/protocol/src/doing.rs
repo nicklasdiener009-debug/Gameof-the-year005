@@ -48,6 +48,8 @@ impl Doing {
         use PlayerCommand::*;
         Some(match *command {
             Place { .. } | PlaceLine { .. } => (Self::Building {}, None),
+            // Mending is the hammer blow of building.
+            Repair { structure } => (Self::Building {}, Some(structure)),
             Remove { entity } => (Self::TakingAway {}, Some(entity)),
             RemoveMany { .. } => (Self::TakingAway {}, None),
             SetRecipe { entity, .. }
@@ -70,6 +72,7 @@ impl Doing {
             // Made with a word or on paper, or seen by itself, as walking and riding are.
             Move { .. }
             | StopCrafting {}
+            | SetCrest { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }

@@ -5,12 +5,12 @@
 //! has none in the hand walks as always and only shows the fight where they are.
 
 use crate::commands::Who;
+use crate::guards::is_guard;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::{Field, Fight, Fighter, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::Content;
-use ff_players::Player;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const NEAR_MM: u32 = 12_000;
 /// Everybody looks around for others this often.
 const LOOK_STEPS: u64 = 10;
+/// Where the spikes of a trap go: the left leg.
+const LEG: usize = 5;
 /// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
 const WIDE_MM: u32 = 120_000;
 const FAR_MM: u32 = 130_000;
@@ -77,6 +79,15 @@ pub struct Group {
 
 /// Where a player is in the list of groups, and there in the list of fighters.
 type Place = (usize, usize);
+
+/// Somebody who stands in the world, a player or a guard.
+#[derive(Clone, Copy)]
+pub(crate) struct Body {
+    pub pos: Pos,
+    pub turn: u16,
+    /// Blades of one team don't touch each other.
+    pub team: i64,
+}
 
 #[derive(Clone)]
 pub struct Fights {
@@ -155,7 +166,7 @@ impl Fights {
 
     /// Makes groups of those who are near each other, with at least one drawn sword in each. `bodies` are all who stand
     /// in the world and don't ride. `draws` is about to take a sword in the hand.
-    fn look_around(&mut self, step: u64, bodies: &BTreeMap<PlayerId, &Player>, draws: Option<PlayerId>) {
+    fn look_around(&mut self, step: u64, bodies: &BTreeMap<PlayerId, Body>, draws: Option<PlayerId>) {
         let old = std::mem::take(&mut self.groups);
         if old.is_empty() {
             self.began = step;
@@ -227,7 +238,17 @@ impl Fights {
         self.wishes.retain(|id, _| groups.iter().any(|g| g.who.binary_search(id).is_ok()));
     }
 
-    /// Takes somebody out of their fight. The others go on as before.
+    /// What somebody with a sword in the hand wants from now on.
+    pub(crate) fn wish_for(&mut self, id: PlayerId, wish: Wish) {
+        self.wishes.insert(id, wish);
+    }
+
+    /// A guard that was struck down: nothing of it is left.
+    pub(crate) fn forget(&mut self, id: PlayerId) {
+        self.send_off(id);
+        self.hurt.remove(&id);
+    }
+
     /// Whoever is taken somewhere else is in no fight any more, and wants nothing with a sword.
     pub(crate) fn send_off(&mut self, id: PlayerId) {
         self.wishes.remove(&id);
@@ -254,13 +275,20 @@ impl Fights {
     }
 
     /// Somebody without a sword in the hand, as they stand there.
-    fn newcomer(&self, id: PlayerId, player: &Player, field: &Field) -> Fighter {
+    /// The feet of this player stay where they are; the arms don't.
+    pub(crate) fn stop_walking(&mut self, id: PlayerId) {
+        if let Some(wish) = self.wishes.get_mut(&id) {
+            (wish.right, wish.forward) = (Axis::default(), Axis::default());
+        }
+    }
+
+    fn newcomer(&self, id: PlayerId, body: Body, field: &Field) -> Fighter {
         let mut f = Fighter::new(&self.rules, 0);
-        f.team = i64::from(player.team.0);
+        f.team = body.team;
         f.bare = true;
         f.alive = !self.fallen.contains_key(&id);
         // always within reach of the middle: the groups are made that way
-        let _ = field.put(&mut f, player.pos, player.input.turn);
+        let _ = field.put(&mut f, body.pos, body.turn);
         if let Some(hurt) = self.hurt.get(&id) {
             f.life = hurt.life;
             f.health.copy_from_slice(&hurt.parts);
@@ -374,12 +402,13 @@ impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
         let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
-        let there = |(id, p): &(PlayerId, &Player)| {
+        let players = self.players.all().filter(|(id, p)| {
             !p.put_away
                 && !riders.contains(id)
                 && self.expedition.as_ref().is_none_or(|e| e.round.pocket(*id).is_some())
-        };
-        let bodies: BTreeMap<PlayerId, &Player> = self.players.all().filter(there).collect();
+        });
+        let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id));
+        let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
     }
 
@@ -390,18 +419,33 @@ impl World {
         if self.animals.all().any(|(_, m)| m.rider == Some(who.id)) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.look_around(Some(who.id));
-        let turn = self.players.get(who.id).map_or(0, |p| p.input.turn);
-        if let Some((g, i)) = self.fights.place(who.id) {
+        self.draw_for(who.id)?;
+        self.players.stop_mining(who.id);
+        Ok(())
+    }
+
+    /// Takes the sword of a player or a guard in the hand.
+    pub(crate) fn draw_for(&mut self, id: PlayerId) -> Result<(), Refusal> {
+        self.look_around(Some(id));
+        let body = self.body_of(id).ok_or(Refusal::NoSuchThing {})?;
+        if let Some((g, i)) = self.fights.place(id) {
             let g = &mut self.fights.groups[g];
             // others may have pushed them aside in the fight, also into a wall; true is only where they stand. That is
             // near the middle, because everybody has just looked around.
-            let _ = g.field.put(&mut g.fight.fighters[i], who.pos, turn);
+            let _ = g.field.put(&mut g.fight.fighters[i], body.pos, body.turn);
             g.fight.draw(i);
         }
-        self.fights.wishes.insert(who.id, Wish { turn, pitch: 50_000, ..Wish::default() });
-        self.players.stop_mining(who.id);
+        self.fights.wishes.insert(id, Wish { turn: body.turn, pitch: 50_000, ..Wish::default() });
         Ok(())
+    }
+
+    /// A guard puts its sword away, as soon as the fight lets it.
+    pub(crate) fn guard_rests(&mut self, id: PlayerId) {
+        if let Some((g, i)) = self.fights.place(id) {
+            if self.fights.groups[g].fight.sheathe(i) {
+                self.fights.wishes.remove(&id);
+            }
+        }
     }
 
     /// Whoever leaves wants nothing more, also when they are back.
@@ -443,6 +487,7 @@ impl World {
     /// One step of all fights, after everybody has walked.
     pub(crate) fn fight(&mut self) {
         self.get_up();
+        self.guards_think();
         let fights = &self.fights;
         if fights.groups.is_empty() && fights.hurt.is_empty() {
             return;
@@ -478,7 +523,7 @@ impl World {
         let long = self.step - self.fights.began > LONGEST;
         for g in &mut self.fights.groups {
             for (i, id) in g.who.iter().enumerate() {
-                if long || self.players.get(*id).is_none_or(|p| !p.here) {
+                if long || !is_guard(*id) && self.players.get(*id).is_none_or(|p| !p.here) {
                     g.fight.sheathe(i);
                 }
             }
@@ -490,8 +535,8 @@ impl World {
 
     fn fight_in(&mut self, began: u64, g: &mut Group, fell: &mut Vec<PlayerId>) {
         for (id, f) in g.who.iter().zip(&mut g.fight.fighters).filter(|(_, f)| f.bare) {
-            if let Some(p) = self.players.get(*id) {
-                g.field.follow(f, p.pos, p.input.turn);
+            if let Some(body) = self.body_of(*id) {
+                g.field.follow(f, body.pos, body.turn);
             }
         }
         let wishes = &self.fights.wishes;
@@ -509,6 +554,10 @@ impl World {
         let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
             let (pos, turn) = g.field.stands(f);
+            if is_guard(*id) {
+                self.carry_guard(*id, pos, turn);
+                continue;
+            }
             self.players.carry_to(*id, pos);
             if self.players.get(*id).is_some_and(|p| p.here) {
                 // only who has left can't look around any more
@@ -556,9 +605,37 @@ impl World {
     /// at the factory, except where the content says so.
     fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
-            return by != who && !r.same_group(by, who);
+            return by != who && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
+    }
+
+    /// The spikes of a trap go into a leg. They never take the last of anybody's life.
+    pub(crate) fn spiked(&mut self, who: PlayerId) {
+        let Some(body) = self.body_of(who) else { return };
+        let place = self.fights.place(who);
+        let mut struck = match place {
+            Some((g, i)) => self.fights.groups[g].fight.fighters[i],
+            None => self.fights.newcomer(who, body, &Field { middle: body.pos }),
+        };
+        let pct = self.number("spike_wound_pct", 20) as i64;
+        // a blow takes ten times its damage from a life of a thousand times the number
+        let damage = (self.fights.rules.life * pct).min((struck.life - 1) / 10).max(0);
+        struck.health[LEG] = (struck.health[LEG] - damage).max(0);
+        struck.life -= damage * 10;
+        if let Some((g, i)) = place {
+            self.fights.groups[g].fight.fighters[i] = struck;
+        }
+        self.fights.note(who, &struck, self.step);
+        self.hit_in_raid(who);
+        self.stung(who, u32::try_from(damage).unwrap_or(0));
+    }
+
+    /// Tells those near that a trap has hurt or caught somebody: a blow by nobody.
+    pub(crate) fn stung(&mut self, who: PlayerId, damage: u32) {
+        let Some(pos) = self.players.get(who).map(|p| p.pos) else { return };
+        let event = Event::Struck { by: PlayerId(0), who, part: LEG as u8, damage, pos };
+        self.events.push((Audience::Place { pos }, event));
     }
 
     /// Somebody has no life left. Everything that follows from it begins here.
