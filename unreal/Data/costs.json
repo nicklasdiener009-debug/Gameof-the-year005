@@ -64,7 +64,7 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"steps": {
-		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Nanite.ComputeRasterization": 1, "r.Nanite.MeshShaderRasterization": 1, "r.Nanite.MinPixelsPerEdgeHW": 32},
+		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Nanite.ComputeRasterization": 1, "r.Nanite.MeshShaderRasterization": 1, "r.Nanite.MinPixelsPerEdgeHW": 32, "r.Nanite.AllowMaskedMaterials": 1, "r.Nanite.ProgrammableRaster": 1},
 		"sets": [
 			{"name": "usual", "set": {}},
 			{"name": "no small plants", "set": {"ff.Land.Plants": 0}},
@@ -72,6 +72,8 @@
 			{"name": "Nanite only by the hardware", "set": {"r.Nanite.ComputeRasterization": 0}},
 			{"name": "Nanite without mesh shaders", "set": {"r.Nanite.MeshShaderRasterization": 0}},
 			{"name": "Nanite more by software", "set": {"r.Nanite.MinPixelsPerEdgeHW": 128}},
+			{"name": "leaves without holes", "set": {"r.Nanite.AllowMaskedMaterials": 0}},
+			{"name": "no holes and no wind", "set": {"r.Nanite.ProgrammableRaster": 0}},
 			{"name": "Nanite twice as coarse", "set": {"r.Nanite.MaxPixelsPerEdge": 2}},
 			{"name": "trees flat from nearer", "set": {"foliage.LODDistanceScale": 0.67}},
 			{"name": "plants thinner and less far", "set": {"ff.Land.Plants": 0.7, "ff.Land.Reach": 0.7}},
