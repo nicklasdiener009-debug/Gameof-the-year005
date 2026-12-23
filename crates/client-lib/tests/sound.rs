@@ -90,3 +90,18 @@ fn raid_news_and_blows_are_heard() {
     sound.fought(&client, &[blow(1), blow(3), blow(4)]);
     assert_eq!(sound.events(), ["Event.Struck", "Event.Blocked", "Event.Clashed"]);
 }
+
+#[test]
+fn a_floor_overhead_makes_it_an_inside() {
+    let (mut client, (mut sound, _speaker)) = (client(), Listening::new().unwrap());
+    frame(&mut client, &mut sound);
+    assert_eq!(sound.room(), ff_sound::Room::Open);
+    let id = client.content().find_structure("plank_floor").unwrap();
+    let me = client.me().pos;
+    let pos = Pos::new(me.x, client.land().height(me.x, me.z) + 2800, me.z);
+    client.send(PlayerCommand::Place { kind: BuildKind::Structure { id }, pos, turn: QuarterTurn::new(0) });
+    for _ in 0..20 {
+        frame(&mut client, &mut sound);
+    }
+    assert_eq!(sound.room(), ff_sound::Room::Hall);
+}

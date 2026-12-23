@@ -30,3 +30,5 @@
 **2026-12-23, sounds follow the names, not the notes.** The client core passes on every event and every own wish that was carried out, and `events.json` alone says what is heard. So a new feature is audible as soon as it has its line there.
 
 **2026-12-23, a place is heard over its region.** Standing at a town, village, ruin or another place of the big map, its own surroundings replace the region's. A raid's cue is worked out from what the raided team is told: a key part pulled and not back when the raid ends means lost.
+
+**2026-12-23, inside sounds inside.** A solid thing above the head (roof, upper floor, rock) makes a hall or a cave. The inn, the salt mine and the mine rooms keep their own beds and calls under it; the lands of outside fall quiet.

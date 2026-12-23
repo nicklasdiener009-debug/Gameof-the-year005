@@ -1,7 +1,8 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
 use crate::draw::{state, Drawing, SHAFT};
-use ff_api::{BuildKind, EntityId, Event, PlayerCommand, RaidSide};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, RaidSide, Solids};
+use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
 use ff_content::{ItemId, StructureId};
@@ -32,6 +33,11 @@ const BUILT_AT_ONCE: usize = 3;
 const STRIKES_EVERY: f64 = 0.9;
 /// Seconds for which the music is asked for its cue, so that the sound card's thread sees it.
 const CUE: f64 = 2.0;
+/// A roof is looked for above the head, up to this far above the feet.
+const HEAD_MM: i32 = 2100;
+const ROOF_MM: i32 = 12_000;
+/// The number of the cave of the big map in `lands.json`.
+const CAVE: usize = 19;
 /// Metres a second below which a horse or a cart stands.
 const MOVES: f64 = 0.2;
 /// Metres between two hoof falls, and seconds between two beginnings of rolling wheels.
@@ -95,6 +101,8 @@ pub struct Listening {
     next: f64,
     next_far: f64,
     land: Land,
+    /// Whether walls or a roof close the player in, looked at with the machines.
+    room: Room,
     build: usize,
     remove: usize,
     /// When each player who gathers or crafts strikes next.
@@ -131,6 +139,7 @@ impl Listening {
             next: 0.0,
             next_far: 0.0,
             land: Land::default(),
+            room: Room::Open,
             build,
             remove,
             working: BTreeMap::new(),
@@ -155,6 +164,12 @@ impl Listening {
     /// The game events heard by the last [`Listening::hear`] and [`Listening::told`], for tests.
     pub fn events(&self) -> &[String] {
         &self.events
+    }
+
+    /// What closes the player in, for tests.
+    #[doc(hidden)]
+    pub fn room(&self) -> Room {
+        self.room
     }
 
     fn event(&mut self, name: &str, which: usize, at: Option<Place>) {
@@ -373,6 +388,7 @@ impl Listening {
         if far || self.now >= self.next {
             self.next = self.now + LOOKS;
             let near = client.near(client.me().feet, if far { FAR } else { NEAR } * 1000.0);
+            self.room = room(client);
             near.machines.iter().for_each(|m| self.machine(client, drawing, m));
             if far {
                 self.next_far = self.now + FAR_LOOKS;
@@ -403,7 +419,7 @@ impl Listening {
 
         self.ear.head(now.head);
         let Land { trees, water } = self.land;
-        self.ear.air(Air { wind, trees, night, room: Room::Open, water });
+        self.ear.air(Air { wind, trees, night, room: self.room, water });
         self.ear.rain(rain);
         let map = client.land();
         // The big map has chests of its own now; only an expedition has other spots.
@@ -416,7 +432,7 @@ impl Listening {
         self.ear.land(land);
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
-        self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
+        self.post.hand_over(&mut self.ear, now.head, self.room, now.volumes);
         let raid = &client.progress().raid;
         let tension = match () {
             () if raid.raiding || raid.raided => 1.0,
@@ -686,6 +702,28 @@ fn at_place(places: &[ff_terrain::Place], head: Place) -> Option<usize> {
     })
 }
 
+/// Under a roof or an upper floor it sounds like a hall; under rock, like a cave.
+fn room(client: &Client) -> Room {
+    let feet = client.me().feet;
+    let [x, y, z] = feet.map(|mm| mm as i32);
+    let above = Box3 {
+        low: Pos { x: x - 100, y: y + HEAD_MM, z: z - 100 },
+        high: Pos { x: x + 100, y: y + ROOF_MM, z: z + 100 },
+    };
+    let mut covered = false;
+    let map: &ff_terrain::Map = client.land();
+    (map, client.building()).solids(&above, &mut |_| covered = true);
+    let head = feet.map(|mm| (mm / 1000.0) as f32);
+    let mine =
+        map.blocks().spots.iter().any(|s| s.kind != "cache") && matches!(expedition(map.places(), head), 7 | 14 | 15);
+    let rock = mine || at_place(map.places(), head) == Some(CAVE);
+    match () {
+        () if !covered => Room::Open,
+        () if rock => Room::Cave,
+        () => Room::Hall,
+    }
+}
+
 /// Whose land the player stands on: 0 the wild, then the regions in their order.
 fn region(client: &Client, head: Place) -> u8 {
     let [x, z] = [head[0], head[2]].map(|m| (m * 1000.0) as i32);
@@ -701,7 +739,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         // The core doesn't tell armour yet. Until it does, all wear cloth.
         Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
     };
-    let rides = |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
+    let rides =
+        |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
     let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
@@ -773,8 +812,15 @@ mod tests {
     }
 
     #[test]
+    fn the_cave_keeps_its_number() {
+        let book = ff_sound::Book::new().unwrap();
+        assert_eq!(book.lands[super::CAVE].name, "cave");
+    }
+
+    #[test]
     fn places_of_the_big_map_have_their_sound() {
-        let places = [Place { kind: "village".into(), x: 100_000, z: 0 }, Place { kind: "visitor_gate".into(), x: 0, z: 0 }];
+        let places =
+            [Place { kind: "village".into(), x: 100_000, z: 0 }, Place { kind: "visitor_gate".into(), x: 0, z: 0 }];
         assert_eq!(super::at_place(&places, [130.0, 0.0, 0.0]), Some(17));
         assert_eq!(super::at_place(&places, [0.0; 3]), Some(25));
         assert_eq!(super::at_place(&places, [50.0, 0.0, 50.0]), None);

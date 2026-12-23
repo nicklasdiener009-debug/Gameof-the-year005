@@ -12,7 +12,10 @@
 
 **Volume** on the settings page: all, machines, people and fighting, weather and surroundings, menus and signals, music.
 
+Under a roof or an upper floor it sounds like a hall: rain on the roof, the land outside quieter. In the cave and the deep rooms of the salt mine it echoes like a cave.
+
 **Still missing**
+- Music tension from the danger on an expedition (`Client::danger`, comes with pull request 355).
 - The won and lost cues for the raiding team: it is not told what became of its haul.
 - Fists, bows, sorcery, alchemy and armour: they belong to whoever puts those fights in the game; the sounds are made.
 - What others do without an event (their trades, taking and putting) is not heard.
