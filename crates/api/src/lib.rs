@@ -113,6 +113,10 @@ mod tests {
             (PlayerCommand::SetSpeed { entity: EntityId(1), speed: 200 }, &[16, 1, 200, 1]),
             (PlayerCommand::ResetPin { entity: EntityId(200) }, &[17, 200, 1]),
             (PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Overflow {} }, &[18, 1, 2, 5]),
+            (
+                PlayerCommand::SetFilter { entity: EntityId(1), port: 2, filter: Filter::Share { parts: 3 } },
+                &[18, 1, 2, 6, 3],
+            ),
             (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
@@ -360,7 +364,7 @@ mod tests {
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
         ]);
         tags::<SiteChange>(18);
-        tags::<Filter>(5);
+        tags::<Filter>(6);
     }
 
     /// What the server says about raids, and for what clients hear of them.

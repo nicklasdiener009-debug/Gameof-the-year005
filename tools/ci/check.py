@@ -134,7 +134,7 @@ def check_deps(root=ROOT):
 
 
 def check_files(root=ROOT):
-    """No large files, no secrets by name, no broken links between our pages."""
+    """No large files, no secrets by name, no broken links, nothing left over from a merge."""
     listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root,
                             capture_output=True, text=True)
     if listed.returncode:
@@ -148,6 +148,10 @@ def check_files(root=ROOT):
             problems.append(f"{name}: {file.stat().st_size:,} bytes; large files go into a release pack")
         if file.name == ".env" or file.suffix in (".pem", ".key", ".p12"):
             problems.append(f"{name}: looks like a secret")
+        with file.open("rb") as content:
+            for number, line in enumerate(content, 1):
+                if re.match(rb"(<{7}|>{7}|\|{7})( |\r?$)", line):
+                    problems.append(f"{name}:{number}: a marker left over from a merge")
         if file.suffix == ".md":
             for link in re.findall(r"\]\(([^)\s]+)\)", file.read_text("utf-8")):
                 target = link.split("#")[0]
