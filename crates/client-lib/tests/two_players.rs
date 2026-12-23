@@ -746,6 +746,32 @@ fn the_sword_of_another_is_heard() {
     g.players[ada].client.send(PlayerCommand::Sheathe {});
     listen(&mut g, 80);
     for name in ["PlayerCommand.Draw", "swing_sword", "PlayerCommand.Sheathe"] {
-        assert!(heard.contains(&name), "{name} is missing in {heard:?}");
+        assert!(heard.iter().any(|h| h == name), "{name} is missing in {heard:?}");
     }
+}
+
+/// Ada hears what her own wish did, and Bob nothing of it.
+#[test]
+fn news_and_own_deeds_are_heard() {
+    let mut g = Game::new("sound-news");
+    g.stage.conjure(0, &GOODS);
+    let chest = g.put_up("chest", 0);
+    let mut ears: Vec<_> = (0..2).map(|_| ff_game::Listening::new().unwrap()).collect();
+    let mut heard = [vec![], vec![]];
+    let mut listen = |g: &mut Game, steps: usize, heard: &mut [Vec<String>; 2]| {
+        for _ in 0..steps {
+            g.run(1);
+            for who in 0..2 {
+                let hears = ff_game::Hears { seconds: 0.05, ..Default::default() };
+                ears[who].0.hear(&g.stage.players[who].client, None, &[], &[], &hears);
+                heard[who].extend_from_slice(ears[who].0.events());
+            }
+        }
+    };
+    listen(&mut g, 40, &mut heard);
+    let put = g.stage.players[0].put(chest, "nail", 40);
+    g.stage.players[0].client.send(put);
+    listen(&mut g, 40, &mut heard);
+    let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
+    assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
 }
