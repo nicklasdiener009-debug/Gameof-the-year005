@@ -6,6 +6,7 @@ pub mod blueprints;
 pub mod build;
 pub mod character;
 pub mod clocks;
+pub mod fight;
 mod gate;
 pub mod gear;
 pub mod health;

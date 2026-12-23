@@ -473,6 +473,8 @@ typedef struct FfFights {
     size_t arrow_count;
     const FfSpell *spells; /* all marks that lie */
     size_t spell_count;
+    float breath;          /* of the player: 1 is full */
+    float strike_breath;   /* what the next strike or shot takes of it, 0 without a weapon */
 } FfFights;
 
 /* What there is to draw. Grows only at its end; `size` says how much is there. */

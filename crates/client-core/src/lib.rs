@@ -456,6 +456,12 @@ impl Client {
         &self.view.health
     }
 
+    /// Breath of the player and what the next strike takes, 1 is a full breath. Full and nothing without a weapon.
+    pub(crate) fn breath(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (1.0, 0.0) };
+        s.breath().unwrap_or((1.0, 0.0))
+    }
+
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.
     pub fn gets_up_in(&self) -> f64 {
         let (Some(until), Source::Online(s)) = (self.view.health.lies_until, &self.source) else { return 0.0 };

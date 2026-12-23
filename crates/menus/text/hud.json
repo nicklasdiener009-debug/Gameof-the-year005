@@ -19,6 +19,7 @@
 	"hint.off": "The {machine} is off. Switch it on ({k_interact}).",
 	"hint.runs": "The {machine} is working. Give it a moment.",
 	"hud.health": "{key}: treat wounds",
+	"hud.up_again": "Up again in {n} s",
 	"hud.expedition": "Expedition · {time} left",
 	"hud.expedition.closed": "The ways out open in {time}",
 	"hud.expedition.leaving": "Getting out in {n} s. Stand still.",

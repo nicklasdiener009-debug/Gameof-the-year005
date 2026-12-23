@@ -3,18 +3,19 @@
 //!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1]
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
-//! and with `new` the player has never played.
+//! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
+//! struck from the left, out of breath.
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};
-use ff_menus::{Door, Menus, Painted, Screen};
+use ff_menus::{Blow, Door, Fight, Menus, Painted, Screen};
 use ff_terrain::Pack;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-struct Sample(ff_screens::Screens, Arc<Shape>, Value);
+struct Sample(ff_screens::Screens, Arc<Shape>, Value, Option<Fight>);
 
 /// The land of a map pack, or without one a made-up hill by the sea.
 fn land(pack: Option<&str>) -> Shape {
@@ -35,6 +36,14 @@ fn land(pack: Option<&str>) -> Shape {
 }
 
 impl Door for Sample {
+    fn fight(&mut self) -> Option<Fight> {
+        let now = self.3.clone();
+        // News of blows are told once.
+        if let Some(f) = &mut self.3 {
+            f.blows.clear();
+        }
+        now
+    }
     fn ask(&self, q: &Value) -> Value {
         if q["ask"] == "season" {
             return self.2.clone();
@@ -177,7 +186,22 @@ fn main() {
     let game = option("game=").map_or(root.join("crates/screens/sample/game.json"), Into::into);
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
-    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), Value::Null);
+    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), Value::Null, None);
+    if option("fight=").is_some() {
+        door.3 = Some(Fight {
+            player: 1,
+            armed: true,
+            doing: 1,
+            since: 0.3,
+            length: 0.45,
+            side: 90.0,
+            life: 0.62,
+            breath: 0.07,
+            strike_breath: 0.1,
+            blows: vec![Blow { what: 1, by: 2, who: 1, damage: 0.18, from: [-2.0, 0.0] }],
+            ..Fight::default()
+        });
+    }
     if let Some(season) = option("season=") {
         door.2 = serde_json::from_str(season).expect("a season");
     }
