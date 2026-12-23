@@ -33,6 +33,8 @@ extern "C" {
 
 typedef struct FfClient FfClient;
 
+typedef struct FfRoundMap { const uint8_t *data; size_t size; } FfRoundMap;
+
 /* How to start. Without an address it is played alone: everything is unlocked, and the bag
  * never gets empty. */
 typedef struct FfOpen {
@@ -47,8 +49,10 @@ typedef struct FfOpen {
     const char *code; /* only for a new player in a team that has members already: one of them reads
                        * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
                        * Else NULL */
-    const uint8_t *round_map; /* the pack of the map of the expeditions, or NULL: then one can't set off */
+    const uint8_t *round_map; /* optional first pack, for engines supplying one destination */
     size_t round_map_size;
+    const FfRoundMap *round_maps; /* additional packs, in gate order */
+    size_t round_map_count;
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -485,7 +489,7 @@ typedef struct FfFrame {
     size_t parcel_count;
     uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
                     * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
-    uint32_t reserved4;
+    uint32_t destination; /* 0 home, else one-based pack index, counting round_map first if present */
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

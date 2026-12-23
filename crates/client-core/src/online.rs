@@ -199,7 +199,8 @@ pub struct Online {
     content: [u8; 32],
     /// The home world's land and its hash, and those of the rounds if the game has them.
     home: (Arc<Map>, StateHash),
-    round: Option<(Arc<Map>, StateHash)>,
+    pub rounds: Vec<(Arc<Map>, StateHash)>,
+    pub selected: usize,
     /// Of the last `Welcome`.
     world: Option<u64>,
     /// The server has sent us to another of its worlds.
@@ -265,7 +266,8 @@ impl Online {
             hello,
             content: view.content.hash,
             home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
-            round: None,
+            rounds: vec![],
+            selected: 0,
             world: None,
             crossing: false,
             line: None,
@@ -299,7 +301,7 @@ impl Online {
 
     /// Says whether this player wants to set off. Lost without a line.
     pub fn ready(&mut self, yes: bool) {
-        let map = self.round.as_ref().map_or(StateHash([0; 16]), |r| r.1);
+        let map = self.rounds.get(self.selected).map_or(StateHash([0; 16]), |r| r.1);
         if self.phase == Phase::Playing {
             self.put(&ClientMessage::Ready { yes, map });
         }
@@ -308,11 +310,11 @@ impl Online {
     /// The land of the rounds, which the server may send this player into.
     pub fn set_round_land(&mut self, land: Arc<Map>) {
         let hash = StateHash::of(&land.to_pack());
-        self.round = Some((land, hash));
+        self.rounds.push((land, hash));
     }
 
     pub fn has_round_land(&self) -> bool {
-        self.round.is_some()
+        !self.rounds.is_empty()
     }
 
     /// The number of the world we were let into last.
@@ -474,7 +476,7 @@ impl Online {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
-                let lands = std::iter::once(&self.home).chain(&self.round);
+                let lands = std::iter::once(&self.home).chain(&self.rounds);
                 let Some(land) = lands.into_iter().find(|l| l.1 == map).map(|l| l.0.clone()) else {
                     view.end(End::Map {}, "this server has another map than your game".into());
                     return;

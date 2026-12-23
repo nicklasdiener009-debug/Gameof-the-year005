@@ -39,7 +39,7 @@ impl Trip {
         let mut s = Stage::with(name, FAST, content);
         let round_map = round_map(&s);
         s.server.take().unwrap().stop().unwrap();
-        s.start(Options { round_map: Some(round_map.clone()), ..open() });
+        s.start(Options { round_maps: vec![round_map.clone()], ..open() });
         Self { s, round_map, home: 0 }
     }
 
@@ -48,7 +48,7 @@ impl Trip {
         let listen = self.s.server().address();
         self.s.server.take();
         std::thread::sleep(Duration::from_millis(300));
-        self.s.start(Options { listen, round_map: Some(self.round_map.clone()), ..open() });
+        self.s.start(Options { listen, round_maps: vec![self.round_map.clone()], ..open() });
     }
 
     fn join(&mut self, name: &str) -> usize {
@@ -257,10 +257,10 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
     for file in std::fs::read_dir(&round).unwrap() {
         std::fs::remove_file(file.unwrap().path()).unwrap();
     }
-    let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], ..open() };
     let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
     assert!(why.contains(&round.display().to_string()), "{why}");
-    let options = Options { listen, round_map: Some(t.round_map.clone()), accept_difference: true, ..open() };
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], accept_difference: true, ..open() };
     t.s.start(options);
     t.s.until(10, "broken line", |s| *s.players[ada].client.state() == State::Connecting);
     t.s.until(60, "home", |s| {

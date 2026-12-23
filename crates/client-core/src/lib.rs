@@ -197,7 +197,7 @@ impl Client {
         Ok(Self { view, source, address, remark: None, blueprints: None })
     }
 
-    /// The land of the rounds (the pack that `--round-map` of the server names). Without
+    /// Append a destination in gate order. Each pack must match a server `--round-map`. Without
     /// it a game that is sent into a round ends with `Parting::Map`.
     pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
         if let Source::Online(s) = &mut self.source {
@@ -234,6 +234,34 @@ impl Client {
         if let Source::Online(s) = &mut self.source {
             s.ready(yes);
         }
+    }
+
+    /// In registration order, with the current gate selection.
+    pub fn destinations(&self) -> (Vec<&str>, usize) {
+        let Source::Online(s) = &self.source else { return (vec![], 0) };
+        (
+            s.rounds.iter().map(|(map, _)| map.site(ff_api::SiteId(0)).map_or("", |site| site.id.as_str())).collect(),
+            s.selected,
+        )
+    }
+
+    /// Changing plans withdraws a previous Ready, including one still on the wire.
+    pub fn select_destination(&mut self, index: usize) -> bool {
+        let Source::Online(s) = &mut self.source else { return false };
+        if index >= s.rounds.len() {
+            return false;
+        }
+        if index != s.selected {
+            s.ready(false);
+            s.selected = index;
+        }
+        true
+    }
+
+    /// The pack the server actually welcomed us onto, also on reconnect.
+    fn active_destination(&self) -> u32 {
+        let Source::Online(s) = &self.source else { return 0 };
+        s.rounds.iter().position(|(map, _)| Arc::ptr_eq(map, self.land())).map_or(0, |i| i as u32 + 1)
     }
 
     /// Who of the team wants to set off, at home.

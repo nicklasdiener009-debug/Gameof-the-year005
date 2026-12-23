@@ -10,7 +10,7 @@ use crate::sound::{Hears, Listening};
 use crate::weather::{weather, FfWeather};
 use crate::Lobby;
 use ff_api::EntityId;
-use ff_client_core::c::{ff_frame, read_sized, read_text, with, write_text, FfClient, FfPoint};
+use ff_client_core::c::{ff_frame, read_sized, read_text, round_maps, with, write_text, FfClient, FfPoint, FfRoundMap};
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
 use ff_menus::Door;
@@ -420,6 +420,8 @@ pub struct FfStartHow {
     map_size: usize,
     round_map: *const u8,
     round_map_size: usize,
+    round_maps: *const FfRoundMap,
+    round_map_count: usize,
 }
 
 /// # Safety
@@ -447,13 +449,10 @@ pub unsafe extern "C" fn ff_start_open(
             Map::from_pack(&content, bytes).map_err(|e| format!("the map can't be read: {e}"))?
         };
         let lobby = Lobby::new(folder.into(), content.clone(), Arc::new(land))?;
-        if how.round_map.is_null() {
-            return Ok(lobby);
-        }
-        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
-        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
-        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
-        Ok(lobby.with_round_land(Arc::new(round)))
+        // SAFETY: the caller supplies all listed map buffers for this call.
+        let maps =
+            unsafe { round_maps(&content, how.round_map, how.round_map_size, how.round_maps, how.round_map_count) }?;
+        Ok(maps.into_iter().fold(lobby, Lobby::with_round_land))
     };
     match calm(Err("a mistake inside the library".into()), make) {
         Ok(lobby) => Box::into_raw(Box::new(FfStart(lobby))),

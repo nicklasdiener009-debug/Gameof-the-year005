@@ -510,6 +510,10 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
     let to = |x: f32, y: f32| at + vec2(x, y) * size;
     let stroke = Stroke::new((size * 0.07).max(1.0), if kind == "raid_camp" { BAD } else { HEAD });
     let ways: &[&[(f32, f32)]] = match kind {
+        "stairs" | "stairs_down" => {
+            &[&[(-0.3, 0.24), (-0.1, 0.24), (-0.1, 0.0), (0.1, 0.0), (0.1, -0.24), (0.3, -0.24)]]
+        }
+        "exit" | "deep_exit" => &[&[(-0.32, 0.0), (0.30, 0.0)], &[(0.06, -0.24), (0.3, 0.0), (0.06, 0.24)]],
         // A church between two roofs.
         "town" => &[
             &[(-0.32, 0.22), (-0.32, 0.0), (-0.2, -0.1), (-0.08, 0.0)],

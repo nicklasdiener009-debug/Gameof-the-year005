@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
-              [--round-map FILE] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
+              [--round-map FILE]... [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
@@ -25,8 +25,8 @@ ff-server check SAVE [--content DIR] [--map FILE]
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
 The first player of a team founds it and gets a join code, which others need to come in.
 NAME is how players see this world before they come in.
-With --round-map FILE (a pack of the map of the rounds, which players carry too) teams can
-set off into rounds; the folder then holds the rounds and the ledger of the trips.
+Give --round-map FILE once per destination. Players need the same packs.
+The world folder holds the rounds and the ledger of the trips.
 With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
@@ -49,12 +49,13 @@ fn wrong_use(what: impl std::fmt::Display) -> Failed {
 /// The words after the command: options with a value, options without, and the rest.
 struct Words {
     options: BTreeMap<String, String>,
+    round_maps: Vec<String>,
     rest: Vec<String>,
 }
 
 impl Words {
     fn read(words: &[String], known: &[&str], flags: &[&str], rest: usize) -> Done<Self> {
-        let mut new = Self { options: BTreeMap::new(), rest: vec![] };
+        let mut new = Self { options: BTreeMap::new(), round_maps: vec![], rest: vec![] };
         let mut words = words.iter();
         while let Some(word) = words.next() {
             if let Some(name) = word.strip_prefix("--") {
@@ -65,7 +66,11 @@ impl Words {
                 } else {
                     return Err(wrong_use(format!("--{name} is unknown")));
                 };
-                new.options.insert(name.into(), value);
+                if name == "round-map" {
+                    new.round_maps.push(value);
+                } else {
+                    new.options.insert(name.into(), value);
+                }
             } else {
                 new.rest.push(word.clone());
             }
@@ -148,9 +153,9 @@ fn serve(words: &[String]) -> Done {
     let metrics = words.options.get("metrics").map(File::create).transpose();
     let metrics = metrics.map_err(|e| Failed(3, format!("--metrics: {e}")))?;
     let (content, map) = words.ground()?;
-    if let Some(file) = words.options.get("round-map") {
+    for file in &words.round_maps {
         let round = Map::from_pack(&content, &load(file)?).map_err(|e| Failed(3, format!("{file}: {e}")))?;
-        options.round_map = Some(Arc::new(round));
+        options.round_maps.push(Arc::new(round));
     }
 
     let stop = Stop::default();

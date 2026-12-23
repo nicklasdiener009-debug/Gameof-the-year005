@@ -65,8 +65,8 @@ pub struct Options {
     pub one_team: bool,
     /// Only who has the token with this hash founds the first team. Until then all others wait.
     pub owner: Option<[u8; 32]>,
-    /// The map of the rounds, which clients carry too. With one, teams can set off.
-    pub round_map: Option<Arc<Map>>,
+    /// Destination packs, also carried by the clients.
+    pub round_maps: Vec<Arc<Map>>,
     /// The time since 1970. Tests bring their own.
     pub clock: fn() -> Duration,
     pub limits: Limits,
@@ -88,7 +88,7 @@ impl Default for Options {
             open_teams: false,
             one_team: false,
             owner: None,
-            round_map: None,
+            round_maps: vec![],
             clock: hours::clock,
             limits: Limits::server(),
         }
@@ -671,8 +671,10 @@ impl Server {
     pub(crate) fn welcome(&mut self, id: ConnectionId, at: Option<u64>, who: &Waiting, team: TeamId) {
         let (place, map) = match at {
             None => (&self.home, self.map),
-            Some(round) => match (self.rounds.places.get(&round), &self.rounds.map) {
-                (Some(place), Some((_, map))) => (place, *map),
+            Some(round) => match self.rounds.places.get(&round) {
+                Some(place) => {
+                    (place, place.game.destination.unwrap_or_else(|| StateHash::of(&place.game.world.map().to_pack())))
+                }
                 _ => return,
             },
         };

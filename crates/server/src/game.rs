@@ -3,7 +3,7 @@
 //! the other: a command that was carried out is known by its number ever after.
 
 use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId};
-use ff_base::{hash32, wire_enum, wire_struct, Section, Wire};
+use ff_base::{hash32, wire_enum, wire_struct, Section, StateHash, Wire};
 use ff_content::Content;
 use ff_protocol::{Answer, Answered, End, JoinCode, Token};
 use ff_save::State;
@@ -15,6 +15,9 @@ use std::sync::Arc;
 
 /// Behind all sections of the world.
 const PEOPLE: u32 = 100;
+/// Only new rounds carry this section. Legacy replays must keep their original hashes.
+const DESTINATION: u32 = 31;
+
 /// Of the layout of this section. How to raise it: `tests/saves/README.md`.
 const PEOPLE_VERSION: u16 = 1;
 /// So many answers of each player are kept. A client never has more commands under way.
@@ -98,8 +101,17 @@ impl No {
     }
 }
 
+pub(crate) fn destination(sections: &[Section]) -> Result<Option<StateHash>, String> {
+    let Some(s) = sections.iter().find(|s| s.id == DESTINATION) else { return Ok(None) };
+    if s.version != 1 || s.instance != 0 {
+        return Err("unknown destination section".into());
+    }
+    Ok(Some(StateHash(s.bytes.as_slice().try_into().map_err(|_| "invalid destination hash")?)))
+}
+
 pub struct Game {
     pub world: World,
+    pub(crate) destination: Option<StateHash>,
     /// By name: a name is used once in a world.
     people: BTreeMap<String, Person>,
     /// Of every team that has been founded.
@@ -108,17 +120,30 @@ pub struct Game {
 
 impl Game {
     pub fn new(content: Arc<Content>, map: Arc<Map>, seed: u64) -> Result<Self, String> {
-        Ok(Self { world: World::new(content, map, seed)?, people: BTreeMap::new(), codes: BTreeMap::new() })
+        Ok(Self {
+            destination: None,
+            world: World::new(content, map, seed)?,
+            people: BTreeMap::new(),
+            codes: BTreeMap::new(),
+        })
     }
 
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, mut sections: Vec<Section>) -> Result<Self, String> {
+        let destination = destination(&sections)?;
+        if let Some(hash) = destination {
+            if hash != StateHash::of(&map.to_pack()) {
+                return Err("wrong destination map".into());
+            }
+            let at = sections.iter().position(|s| s.id == DESTINATION).ok_or("missing destination")?;
+            sections.remove(at);
+        }
         let at = sections.iter().position(|s| s.id == PEOPLE).ok_or("the list of people is missing")?;
         let list = sections.remove(at);
         if list.version != PEOPLE_VERSION {
             return Err(format!("the list of people has the unknown version {}", list.version));
         }
         let (people, codes) = Wire::from_bytes(&list.bytes).map_err(|e| format!("people: {e}"))?;
-        Ok(Self { world: World::from_sections(content, map, &sections)?, people, codes })
+        Ok(Self { destination, world: World::from_sections(content, map, &sections)?, people, codes })
     }
 
     /// Does this name belong to somebody with another token?
@@ -193,7 +218,13 @@ impl Game {
     /// The only way to change anything.
     pub fn carry_out(&mut self, entry: &Entry) -> Result<(), Refusal> {
         match entry {
-            Entry::Server { command } => self.world.apply(&Command::Server { command: command.clone() }).map(|_| ()),
+            Entry::Server { command } => {
+                self.world.apply(&Command::Server { command: command.clone() })?;
+                if matches!(command, ServerCommand::OpenRound { .. }) {
+                    self.destination = Some(StateHash::of(&self.world.map().to_pack()));
+                }
+                Ok(())
+            }
             Entry::Join { name, team, token, run, code } => {
                 if self.is_somebody_else(name, token) {
                     return Err(Refusal::NotYours {});
@@ -267,6 +298,9 @@ impl State for Game {
         let mut bytes = Vec::new();
         self.people.put(&mut bytes);
         self.codes.put(&mut bytes);
+        if let Some(hash) = self.destination {
+            all.push(Section { id: DESTINATION, instance: 0, version: 1, bytes: hash.0.to_vec() });
+        }
         all.push(Section { id: PEOPLE, instance: 0, version: PEOPLE_VERSION, bytes });
         all
     }
