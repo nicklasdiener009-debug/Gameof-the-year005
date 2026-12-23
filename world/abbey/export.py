@@ -1,7 +1,7 @@
 """Writes the King's Road and the salt mine as map packs (crates/terrain/PACK.md), the same game data as the abbey:
 walls and cover as blocks, chest, guard and lamp spots, and the places entrance, exit, deep_exit, stairs and
-stairs_down. `python export.py OUTDIR` (needs numpy and bpy). The land is flat: hills, woods and the real river bed
-belong to the world thread's builder. The mine's three levels lie side by side, as the abbey's crypt does."""
+stairs_down. `python export.py OUTDIR` (needs numpy and bpy). The road's land is flat, with a knee-deep river,
+trees and upper floors; hills belong to the world thread's builder. The mine's three levels lie side by side, as the abbey's crypt does."""
 import json
 import math
 import sys
@@ -17,11 +17,13 @@ import abbey_blocks  # noqa: E402
 import pack  # noqa: E402
 import stage  # noqa: E402,F401
 import shells  # noqa: E402
+import spotcheck  # noqa: E402
 import minegalleries  # noqa: E402
 from loot import SIZES as SETS  # noqa: E402
 
 SIZE, CELL = 1536, 2
 GROUND_AT = 40.0
+UP, TALL = 3.0, 6.0                                 # the upper floor, and the walls of a house that has one
 ASIDE = {1: 0, 2: 450, 3: -450}                      # how far east each level of the mine lies
 KINDS = abbey_blocks.KINDS
 TIMBER = {"table", "bench", "bunk", "stairs", "workbench", "trough", "crates", "casks", "counter", "shelves", "stall"}
@@ -88,24 +90,82 @@ def guards(out, best):
                 break
 
 
+def upper_floor(out, r, floors):
+    """The stair, the boards at UP round its hole, and what stands up there."""
+    cx, cz, turn = floors["stair"]
+    ux, uz = round(math.cos(math.radians(turn))), round(math.sin(math.radians(turn)))
+
+    def along(a, b, y0, y1, kind):
+        """The part of the stair's strip from a to b metres along the climb, from its middle."""
+        xs = sorted((cx + ux * a - abs(uz) * .6, cx + ux * b + abs(uz) * .6))
+        zs = sorted((cz + uz * a - abs(ux) * .6, cz + uz * b + abs(ux) * .6))
+        if kind is None:
+            return xs[0], zs[0], xs[1], zs[1]
+        out.box(kind, xs[0], zs[0], xs[1], zs[1], y0, y1)
+    # The foot on a whole half metre, so that no step's edge lies where a walking body's edge does, and at least a
+    # metre clear of the wall behind it (walls are .6 thick), so that a body can get onto the first step.
+    u, at, mid, half = (ux, cx, r["x"], r["w"] / 2) if ux else (uz, cz, r["y"], r["d"] / 2)
+    start = max(round((u * at - 1.3) * 2) / 2, math.ceil((u * mid - half + 1.3) * 2) / 2)
+    cx, cz = (u * (start + 1.3), cz) if ux else (cx, u * (start + 1.3))
+    for k in range(6):                                  # steps of .5 by .5, what a body walks up
+        along(-1.3 + .5 * k, -1.3 + .5 * (k + 1), 0, .5 * (k + 1), "stairs")
+    x0, z0, x1, z1 = along(-1.8, 1.7, 0, 0, None)         # head room for a body on the lowest steps
+    a, b, c, d = r["x"] - r["w"] / 2, r["y"] - r["d"] / 2, r["x"] + r["w"] / 2, r["y"] + r["d"] / 2
+    for p in ((a, b, x0, d), (x1, b, c, d), (x0, b, x1, z0), (x0, z1, x1, d)):
+        out.box("floor", *p, UP - .2, UP)
+    for name, x0, z0, x1, z1, high in floors["upper"]:
+        out.box("timber" if name in TIMBER else "cover", x0, z0, x1, z1, UP, UP + min(high, TALL - UP - .2))
+
+
+def river_line():
+    return [(-150, -224), (-125, -90), (-140, 46 * math.sin(-140 / 190)), (-165, 100), (-140, 224)]
+
+
+def woods(out):
+    """Trees where nothing else is: rows of (kind, x and z in cm from the map's south-west corner, turn, size)."""
+    rng = np.random.default_rng(7)
+    step = 7
+    taken = [(at[0] / 1000 - 5, at[2] / 1000 - 5, at[3] / 1000 + 5, at[5] / 1000 + 5) for _, at in out.blocks]
+    spots = [(s[3][0] / 1000, s[3][2] / 1000, 5) for s in out.spots] + [(x / 1000, z / 1000, 10) for _, x, z in out.places]
+    trees = []
+    for gx in range(-620, 620, step):
+        for gz in range(-214, 214, step):
+            x, z = gx + rng.uniform(1, step - 1), gz + rng.uniform(1, step - 1)
+            # woods in drifts: thick here, open there
+            if rng.random() > .2 + .25 * math.sin(x / 47) * math.cos(z / 31) or abs(z - 46 * math.sin(x / 190)) < 9:
+                continue
+            if spotcheck.near_line((x, z), river_line()) < 9 or any(a < x < c and b < z < d for a, b, c, d in taken):
+                continue
+            if any(math.dist((x, z), (p, q)) < r for p, q, r in spots):
+                continue
+            kind = [p[0] for p in pack.PROPS].index(("oak", "pine", "birch", "oak", "dead_tree")[int(rng.integers(5))])
+            trees.append((kind, round((x + SIZE / 2) * 100), round((z + SIZE / 2) * 100), int(rng.integers(256)), int(rng.integers(120, 190))))
+    return np.array(trees, np.int64)
+
+
 def kings_road():
     plan = json.loads((PLANS / "kings-road.json").read_text("utf-8"))
     out = Out()
+    inside = [r for r in rows("interiors.json") if r["map"] == "kings_road"]
     for r in rows("building_shells.json"):
         if r["map"] != "kings_road":
             continue
+        floors = next((i for i in inside if i["place"] == r["place"] and "upper" in i and abs(i["stair"][0] - r["x"]) < r["w"] / 2
+                       and abs(i["stair"][1] - r["y"]) < r["d"] / 2), None)
+        high = TALL if floors else 3.4
+        if floors:
+            upper_floor(out, r, floors)
         solid, _ = shells.walls(r)
         for x0, z0, x1, z1 in solid:
-            out.box("wall", x0, z0, x1, z1, 0, 3.4)
-        out.box("roof", r["x"] - r["w"] / 2 - .4, r["y"] - r["d"] / 2 - .4, r["x"] + r["w"] / 2 + .4, r["y"] + r["d"] / 2 + .4, 3.4, 3.7)
+            out.box("wall", x0, z0, x1, z1, 0, high)
+        out.box("roof", r["x"] - r["w"] / 2 - .4, r["y"] - r["d"] / 2 - .4, r["x"] + r["w"] / 2 + .4, r["y"] + r["d"] / 2 + .4, high, high + .3)
         for side in r["doors"]:
             dx, dz = minegalleries.STEP[side]
             out.spot("lamp", r["place"], 1, r["x"] + dx * (r["w"] / 2 - .6), r["y"] + dz * (r["d"] / 2 - .6))
-    for r in rows("interiors.json"):
-        if r["map"] == "kings_road":
-            for name, x0, z0, x1, z1, high in r["cover"]:
-                if name != "stairs":                    # there is no upper floor in the game data yet
-                    out.thing(name, x0, z0, x1, z1, high)
+    for r in inside:
+        for name, x0, z0, x1, z1, high in r["cover"]:
+            if name != "stairs":                    # the stair is built by upper_floor
+                out.thing(name, x0, z0, x1, z1, high)
     best = loot(out, "kings_road", lambda place, x, z: (x, z))
     guards(out, best)
     for p in plan["starts"]:
@@ -171,6 +231,7 @@ def salt_mine():
 
 
 def land(name, out, road):
+    props = np.zeros((0, 5), np.int64)
     n = SIZE // CELL
     axis = np.arange(n, dtype=np.float32) * CELL - SIZE / 2
     x, z = axis[None, :], axis[:, None]
@@ -181,12 +242,25 @@ def land(name, out, road):
         over = np.maximum(np.maximum(np.abs(x) - 630, np.abs(z) - 222), 0)
         h = h + np.minimum(over * 2.5, 40)
         ground[over > 2] = pack.GROUNDS.index("rock")
+        far = np.full((n, n), 1e9, np.float32)         # metres from the river's middle
+        for (ax, az), (bx, bz) in zip(river_line(), river_line()[1:]):
+            dx, dz = bx - ax, bz - az
+            t = np.clip(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1)
+            far = np.minimum(far, np.hypot(x - ax - t * dx, z - az - t * dz))
+        bank = np.clip((far - 4) / 6, 0, 1)
+        h = np.where(over == 0, h - .6 * (1 - bank), h)
+        water = np.where((far[::4, ::4] < 16) & (over[::4, ::4] == 0), round((GROUND_AT - .1) * 100), pack.DRY).astype(np.int32)
+        ground[(far < 5) & (over == 0)] = pack.GROUNDS.index("bed")
+        props = woods(out)
+        for tree in props:
+            i, j = int(tree[2] // 100 // CELL), int(tree[1] // 100 // CELL)
+            ground[i - 2:i + 3, j - 2:j + 3] = pack.GROUNDS.index("forest")
         for a, b in road:
             ground[(z - b) ** 2 + (x - a) ** 2 < 16] = pack.GROUNDS.index("road")
     head = {"regions": ["greatwood"], "resources": [], "site_kinds": ["expedition"],
             "sites": [(name, 0, 1, 0, 0, 700)], "starts": [0], "deposits": [], "places": out.places,
             "roads": [[(round(a * 1000), round(b * 1000)) for a, b in road]] if road else []}
-    data = pack.write(head, np.round(h * 100).astype(np.int32), ground, np.ones((n // 8, n // 8), np.uint8), water, np.zeros((0, 5), np.int64))
+    data = pack.write(head, np.round(h * 100).astype(np.int32), ground, np.ones((n // 8, n // 8), np.uint8), water, props)
     return data + out.bytes()
 
 
