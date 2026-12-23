@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 // The world has the last word on these; here they only let the ghost say it early. They
 // must be those of `crates/world/src/commands.rs`.
-const HAND_REACH_MM: u64 = 6000;
+pub(crate) const HAND_REACH_MM: u64 = 6000;
 const BUILD_REACH_MM: u64 = 25_000;
 const DEPOSIT_DEPTH_MM: u32 = 3000;
 /// Nothing real is farther outside the map, higher or longer.

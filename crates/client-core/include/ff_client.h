@@ -851,6 +851,8 @@ typedef struct FfFelt {
     uint32_t on;
 } FfFelt;
 
+enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4 };
+
 typedef struct FfHands {
     uint32_t size;
     uint32_t list; /* what is in hand, as for ff_hold */
@@ -869,7 +871,7 @@ typedef struct FfHands {
     const uint32_t *going;
     size_t going_count;
     int32_t left_why; /* what most of it waits for, or FF_OK */
-    uint32_t reserved;
+    uint32_t use_would; /* with empty hands, what FF_KEY_USE would do: FF_USE_... */
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */
