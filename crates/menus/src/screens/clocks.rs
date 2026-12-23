@@ -34,6 +34,10 @@ impl Clocks {
         if kit.button_at(ui, back, &kit.say("clocks.back"), Kind::Plain, true).clicked() {
             next = Next::Open(Screen::Stage);
         }
+        if list(&self.clocks["clocks"]).is_empty() {
+            kit.write(ui.painter(), room.min, Align2::LEFT_TOP, &kit.say("clocks.none"), BODY, SOFT, Weight::Regular);
+            return next;
+        }
         let left = cut_left(&mut room, 420.0);
         room.min.x += 20.0;
         let mut chosen = None;

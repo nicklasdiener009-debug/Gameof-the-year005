@@ -530,24 +530,27 @@ impl Machine {
         let mut at = pos2(room.left(), track.bottom() + 36.0);
         let at_usual =
             |value: String| kit.words.with("machine.at_usual", &[("value", &value), ("at", &percent(kit, USUAL))]);
+        // Says where it ends, so that long amounts push the next one along.
         let compare = |at: egui::Pos2, icon: &str, value: String, before: String| {
             kit.draw_icon(&p, icon, Rect::from_min_size(at, Vec2::splat(34.0)), Color32::WHITE);
             let wide = kit.write(&p, at + vec2(43.0, 17.0), Align2::LEFT_CENTER, &value, BIG, TEXT, Weight::Bold);
+            let mut end = at.x + 43.0 + wide;
             if room.width() > 480.0 {
                 let beside = at + vec2(53.0 + wide, 18.0);
                 let words = at_usual(before);
-                kit.write(&p, beside, Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
+                end = beside.x + kit.write(&p, beside, Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
             }
+            end
         };
         if let Some(out) = list(&shown["outputs"]).first() {
             let item = text_of(&out["item"]);
-            compare(
+            let end = compare(
                 at,
                 &format!("item.{item}"),
                 kit.words.per_min(item, num(&out["per_min"])),
                 kit.words.per_min(item, num(&usual_now["outputs"][0]["per_min"])),
             );
-            at.x += room.width() / 2.0;
+            at.x = (at.x + room.width() / 2.0).max(end + 16.0);
         }
         compare(at, "ui.power", kit.words.force(num(&shown["power_kw"])), kit.words.force(num(&usual_now["power_kw"])));
         let extra = num(&shown["power_kw"]) - num(&usual_now["power_kw"]);
