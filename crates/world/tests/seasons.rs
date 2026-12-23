@@ -74,3 +74,22 @@ fn two_players_see_the_same_year() {
     g.run(SEASON);
     assert!(back.sections() == g.w.sections(), "a loaded world runs on differently");
 }
+
+#[test]
+fn the_land_changes_little_by_little() {
+    let mut c = easy_content(true);
+    c.balance.insert("season_minutes".into(), 1);
+    // A season is 1200 factory ticks, a change takes its first 300.
+    assert_eq!(c.season_look(0), [0, 0, 0], "a world begins green");
+    assert_eq!(c.season_look(1200 + 150), [500, 0, 0]);
+    assert_eq!(c.season_look(2400), [1000, 0, 0]);
+    assert_eq!(c.season_look(2400 + 300), [0, 1000, 0]);
+    assert_eq!(c.season_look(3600 + 150), [0, 1000, 500]);
+    assert_eq!(c.season_look(4800), [0, 1000, 1000]);
+    assert_eq!(c.season_look(4800 + 300), [0, 0, 0]);
+    // Never a jump, over two years.
+    for tick in 1200..9600 {
+        let (a, b) = (c.season_look(tick), c.season_look(tick + 1));
+        assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 4), "{tick}: {a:?} {b:?}");
+    }
+}

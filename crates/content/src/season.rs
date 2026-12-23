@@ -79,6 +79,24 @@ impl Content {
         self.balance.get(&name).and_then(|n| u32::try_from(*n).ok()).map_or(100, |n| n.clamp(1, 1000))
     }
 
+    /// How the land looks, each from 0 to 1000: grass dried by the summer, leaves turned by the autumn
+    /// (they stay so through the winter) and snow. Each comes and goes over the first quarter of a season,
+    /// so nothing changes at a stroke. A world begins in a green spring.
+    pub fn season_look(&self, tick: u64) -> [u16; 3] {
+        let Some(long) = self.season_ticks().filter(|long| tick >= *long) else {
+            return [0; 3];
+        };
+        let up = ((tick % long).saturating_mul(1000) / (long / 4).max(1)).min(1000) as u16;
+        let down = 1000 - up;
+        let [dry, turned, snow] = match self.season(tick) {
+            Season::Spring => [0, down, down],
+            Season::Summer => [up, 0, 0],
+            Season::Autumn => [down, up, 0],
+            Season::Winter => [0, 1000, up],
+        };
+        [dry, turned, snow]
+    }
+
     /// Does this item grow on a field?
     pub fn grows(&self, item: ItemId) -> bool {
         self.resources.iter().any(|r| r.item == item && r.id.ends_with("_field"))
