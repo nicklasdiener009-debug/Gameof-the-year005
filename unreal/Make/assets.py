@@ -1,6 +1,7 @@
 """Runs the scripts of every area inside Unreal's editor, in this order. Called by unreal/make.py.
 
 An area adds its file here: unreal/Make/<area>.py with a function make().
+Effects come last: nothing is built on them, so a fault in them stops no other area.
 """
 import importlib
 import os

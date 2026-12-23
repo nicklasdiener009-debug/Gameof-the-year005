@@ -285,6 +285,20 @@ class People(unittest.TestCase):
         self.assertEqual(self.ran("read").returncode, 0)
 
 
+class Animals(unittest.TestCase):
+    def test_they_stay_in_their_yards_and_never_jump(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "animals"
+            subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/animals.cpp", "-o", program], check=True)
+            yards = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
+        for got in yards:
+            self.assertLessEqual(got["out"], 0.001, "an animal leaves its yard (metres)")
+            self.assertLess(got["fastest"], 1.01, "faster than it walks, or a jump")
+            self.assertLess(got["turning"], 5, "turns at once (radians a second)")
+            self.assertLess(got["gait"], 1.01)
+            self.assertTrue(0.1 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
+
+
 class Files(unittest.TestCase):
     def test_a_pack_with_other_bones_is_refused(self):
         try:

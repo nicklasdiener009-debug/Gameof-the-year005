@@ -10,6 +10,7 @@
 mod abbey;
 mod carts;
 mod commands;
+mod defences;
 mod fights;
 mod lessons;
 mod mounts;

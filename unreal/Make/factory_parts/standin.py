@@ -17,6 +17,8 @@ WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_t
 ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
+# Open ground with a fence, so that the animals in it are seen.
+YARDS = ("pasture", "goose_pen", "kennel")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
 MOVERS = ("cart", "hand_cart", "mount", "rail", "boat")
 WHEEL = 0.55
@@ -191,19 +193,64 @@ def gate(size, ports, level):
     return p
 
 
+# What a plain workshop gives off while it works. A finished model brings its own marks instead.
+WORKS = {
+    "hearth": "fire smoke", "kiln": "fire smoke", "crucible": "fire smoke sparks", "boiling_vat": "fire steam",
+    "still": "fire steam", "blast_works": "fire smoke sparks", "coal_engine": "fire smoke steam",
+    "oil_engine": "smoke", "great_engine": "smoke steam",
+    "shaping_bench": "sparks", "masters_hall": "sparks",
+    "mill": "dust", "horse_mill": "dust", "joiner_bench": "dust", "cooperage": "dust", "grand_workshop": "dust",
+    "carving_shop": "dust", "mine_head_1": "dust", "mine_head_2": "dust", "mine_head_3": "dust",
+}
+
+
+def spots(one):
+    """(mark, place, more) of what a working machine gives off: flames, sparks and dust in front of the
+    south wall, beside the opening, and smoke and steam at the top of their own chimney."""
+    w, h, d = metres(one["size_cm"])
+    front, aside = -d / 2 + 0.15, w * 0.28
+    where = {
+        "fire": [("fire_1", (aside, 0.45, front), " size 1.5"), ("light_1", (aside, 1.2, front - 0.4), "")],
+        "smoke": [("smoke_1", (w * 0.3, h, -d * 0.25), "")],
+        "steam": [("steam_1", (-w * 0.3, h, -d * 0.25), "")],
+        # One stroke for each turn of the shaft.
+        "sparks": [("sparks_1", (-aside, 1.3, front), " per 24 at 0.5")],
+        "dust": [("dust_1", (-aside, 0.3, front), " size 1.5")],
+    }
+    return [spot for kind in WORKS.get(one["id"], "").split() for spot in where[kind]]
+
+
+def marks_of_work(one):
+    return [f"{name} {x:.4f} {y:.4f} {z:.4f}{more}" for name, (x, y, z), more in spots(one)]
+
+
+def chimneys(p, one, level):
+    """Not on the farthest level, which is only a body with a roof."""
+    if level > 2:
+        return
+    for name, (x, top, z), _ in spots(one):
+        if name.startswith(("smoke_", "steam_")):
+            p.box("stone", (x - 0.3, top * 0.4, z - 0.3), (x + 0.3, top, z + 0.3))
+
+
 def machine(one, level):
     size, ports = metres(one["size_cm"]), one["ports"]
     w, h, d = size
     if one["id"] in GATES:
         return gate(size, ports, level)
+    if one["id"] in YARDS:
+        return yard(size, ports, level)
     if one["id"] in NEW:
         return newcomer(one, level)
     if h <= 4.0:
         return coffer(size, ports, level)
     # A workshop on the ground takes at least 5 m up to the top of its openings.
     if h > 1.4 * max(w, d) and h > 12.0:
-        return tower(size, ports, one["kind"], level)
+        p = tower(size, ports, one["kind"], level)
+        chimneys(p, one, level)
+        return p
     p = workshop(size, ports, one["kind"], level)
+    chimneys(p, one, level)
     if (glass := gauge(one)) and level < 3:
         (x, up, z), high = glass
         # The glass itself comes from the game, as high as the tank is full.
@@ -431,6 +478,40 @@ def coffer(size, ports, level):
             p.box("iron", (at - 0.05, 0.16, -z - 0.03), (at + 0.05, h - 0.15, z + 0.03))
     for port in ports:
         opening(p, port, level, False)
+    return p
+
+
+def yard(size, ports, level):
+    """A fence you can look over, with a gap on the east side and a trough along the side that has no belt."""
+    p, (w, _, d) = Piece(), size
+    x, z = w / 2 - 0.15, d / 2 - 0.15
+    gap = (z * 0.3, z * 0.3 + 1.4)
+    runs = [(0, side * z, -x, x) for side in (-1, 1)] + [(1, -x, -z, z), (1, x, -z, gap[0]), (1, x, gap[1], z)]
+    for way, at, start, end in runs:
+        def box(material, a, b, low, high, thick, shade=1.0):
+            ends = [(a, at - thick), (b, at + thick)] if way == 0 else [(at - thick, a), (at + thick, b)]
+            (e0, n0), (e1, n1) = ends
+            p.box(material, (e0, low, n0), (e1, high, n1), shade)
+        for up in (0.85, 0.45)[:1 if level == 3 else 2]:
+            box("pale_oak", start, end, up, up + 0.14, 0.04)
+        for i, along in enumerate(spread(start, end, 2.0 if level < 2 else 99.0) if level < 3 else ()):
+            along = max(start + 0.08, min(end - 0.08, along))
+            box("oak", along - 0.08, along + 0.08, 0.0, 1.15, 0.08, shade_of(i))
+    north = -1 if any(q["kind"] == "belt" and q["facing"] == "north" for q in ports) else 1
+    if level < 3:
+        a, b = sorted((north * (z - 0.2), north * (z - 0.7)))
+        p.box("dark_oak", (-x * 0.4, 0.15, a), (x * 0.4, 0.55, b))
+    for port in ports:
+        if port["kind"] != "belt":
+            opening(p, port, level)
+            continue
+        # A low chute where the belt comes through the fence.
+        east, up, n = metres(port["pos_cm"])
+        out_e, out_n = FACING[port["facing"]]
+        a, b = (east - abs(out_n) * 0.55, n - abs(out_e) * 0.55), (east - out_e * 0.6, n - out_n * 0.6)
+        c = (east + abs(out_n) * 0.55, n + abs(out_e) * 0.55)
+        es, ns = sorted((a[0], b[0], c[0])), sorted((a[1], b[1], c[1]))
+        p.box("black_wood", (es[0], up - 0.2, ns[0]), (es[-1], up + 0.15, ns[-1]))
     return p
 
 
@@ -819,7 +900,7 @@ def all_of(data, finished):
             pieces[name] = ([make(n).out for n in range(4)], list(marks))
 
     for one in read(data, "machines"):
-        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one))
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one) + marks_of_work(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):

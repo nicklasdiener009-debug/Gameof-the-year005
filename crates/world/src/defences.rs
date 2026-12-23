@@ -1,0 +1,210 @@
+//! The defence tools of a raided team as they stand in the world: which of them notice
+//! raiders, what raiders can do against them, and the portcullis and homing stone.
+//! What a tool does is decided in `ff-raids`; this finds reach, position and items.
+
+use crate::commands::Who;
+use crate::World;
+use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, Refusal, SiteId, TeamId};
+use ff_base::Pos;
+use ff_building::{Built, Shape};
+use ff_content::ItemId;
+use ff_raids::{Beating, Sign, Standing, Tool, Trick};
+use std::collections::BTreeSet;
+
+/// So near to the middle of a tripwire one has walked into it.
+const WIRE_MM: u64 = 2500;
+/// Who wears them gets closer to geese.
+const SOFT_BOOTS: &str = "soft_boots";
+
+pub(crate) struct Placed {
+    pub on: Standing,
+    pos: Pos,
+}
+
+fn trick(item: &str) -> Option<Trick> {
+    Some(match item {
+        "wire_cutters" => Trick::Cutters {},
+        "clapper_felt" => Trick::Felt {},
+        "smoke_pot" => Trick::Smoke {},
+        "drowsy_bait" => Trick::Bait {},
+        "iron_wedge" => Trick::Wedge {},
+        "winding_key" => Trick::Key {},
+        "touchstone" => Trick::Touchstone {},
+        _ => return None,
+    })
+}
+
+impl World {
+    /// What a raider could work on, if this is such a thing. A real machine only counts
+    /// with `real`: asking the factory about every machine would cost too much each tick.
+    fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {
+        let Shape::Block { ref kind, pos, .. } = built.shape else { return None };
+        let tool = match *kind {
+            BuildKind::Structure { id } => match self.content.structure(id)?.id.as_str() {
+                "tripwire" => Tool::Tripwire {},
+                "alarm_bell" => Tool::Bell {},
+                "mirror_tower" => Tool::Mirror {},
+                "portcullis" => Tool::Portcullis {},
+                _ => return None,
+            },
+            BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
+                "goose_pen" => Tool::Geese {},
+                "false_heart" => Tool::FalseHeart {},
+                // To a touchstone a machine with a key part is one too.
+                _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
+    }
+
+    pub(crate) fn placed(&self, id: EntityId) -> Option<Placed> {
+        self.tool(id, self.building.get(id)?, true)
+    }
+
+    fn tools_of(&self, team: TeamId) -> impl Iterator<Item = Placed> + '_ {
+        self.building.all().filter(move |(_, b)| b.team == team).filter_map(|(id, b)| self.tool(id, b, false))
+    }
+
+    /// Wires, geese and watchtowers look out for raiders. Bells hear blows, see `bells_ring`.
+    pub(crate) fn ring_alarms(&mut self) {
+        let raiders: Vec<(PlayerId, TeamId)> = self.hours.raids.visitors().map(|(p, _, team)| (p, team)).collect();
+        let teams: BTreeSet<TeamId> = raiders.iter().map(|(_, team)| *team).collect();
+        let boots = self.content.find_item(SOFT_BOOTS);
+        for team in teams {
+            let alarms: Vec<Placed> = self.tools_of(team).collect();
+            let there: Vec<(PlayerId, Pos, bool)> = raiders
+                .iter()
+                .filter(|(_, t)| *t == team)
+                .filter_map(|(p, _)| {
+                    let player = self.players.get(*p)?;
+                    // Boots count when they are carried: nothing is worn on the feet yet.
+                    Some((*p, player.pos, boots.is_some_and(|b| player.bag.count(b) > 0)))
+                })
+                .collect();
+            for alarm in &alarms {
+                // A mirror tower counts only those it can see.
+                let seen = there.iter().filter(|(_, p, _)| alarm.pos.distance(*p) <= self.hours.rules.mirror_mm);
+                let count = seen.count().min(255) as u8;
+                let bell = alarms.iter().find(|a| a.on.tool == Tool::Bell {} && a.on.site == alarm.on.site);
+                for &(player, pos, soft) in &there {
+                    let sign = match alarm.on.tool {
+                        Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
+                        Tool::Geese {} => Sign::Near { mm: alarm.pos.distance(pos), soft },
+                        Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(pos), raiders: count },
+                        _ => continue,
+                    };
+                    self.ring(player, alarm.on, sign, bell.map(|b| b.on.id));
+                }
+            }
+        }
+    }
+
+    /// A blow against a wall of a site is heard by its bells.
+    pub(crate) fn bells_ring(&mut self, raider: PlayerId, team: TeamId, site: SiteId) {
+        let bells: Vec<Standing> =
+            self.tools_of(team).map(|p| p.on).filter(|on| on.tool == Tool::Bell {} && on.site == site).collect();
+        for bell in bells {
+            self.ring(raider, bell, Sign::Blow, None);
+        }
+    }
+
+    fn ring(&mut self, raider: PlayerId, on: Standing, sign: Sign, bell: Option<EntityId>) {
+        let now = self.tick();
+        let hours = &mut self.hours;
+        if let Some(alarm) = hours.raids.notice(&hours.rules, now, raider, on, sign, bell) {
+            let event = Event::AlarmRang { tool: alarm.tool, site: alarm.site, raiders: alarm.raiders };
+            self.tell_team(on.owner, event);
+        }
+    }
+
+    /// The item is used up as the work starts, whatever comes of it.
+    pub(crate) fn beat_tool(&mut self, who: Who, target: EntityId, item: ItemId) -> Result<(), Refusal> {
+        let placed = self.placed(target).ok_or(Refusal::NotPossibleHere {})?;
+        self.within_reach(who, target)?;
+        let trick = self.content.item(item).and_then(|i| trick(&i.id)).ok_or(Refusal::NotPossibleHere {})?;
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NoSuchThing {})?.bag.clone();
+        bag.take(&vec![(item, 1)])?;
+        let now = self.tick();
+        let hours = &mut self.hours;
+        hours.raids.beat(&hours.rules, now, Beating { player: who.id, trick, on: placed.on })?;
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.used, &[(item, 1)]);
+        Ok(())
+    }
+
+    pub(crate) fn tool_beaten(&mut self, player: PlayerId, tool: EntityId) {
+        if self.placed(tool).is_some_and(|p| p.on.tool == Tool::Portcullis {}) {
+            self.raise(tool);
+        }
+        self.tell(player, Event::ToolBeaten { tool });
+    }
+
+    /// The team needs a homing stone standing on land of its own.
+    pub(crate) fn use_homing_stone(&mut self, who: Who) -> Result<(), Refusal> {
+        let stone = self.content.find_machine("homing_stone");
+        let at_home = self.building.all().any(|(_, b)| {
+            let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = b.shape else { return false };
+            b.team == who.team && Some(id) == stone && self.owner(self.map.site_at(pos.x, pos.z)) == Some(who.team)
+        });
+        if !at_home {
+            return Err(Refusal::NoSuchThing {});
+        }
+        let now = self.tick();
+        let hours = &mut self.hours;
+        hours.raids.go_home(&hours.rules, now, who.id)
+    }
+
+    /// Whether this is a portcullis that is down now.
+    pub(crate) fn is_dropped(&self, gate: EntityId, tick: u64) -> bool {
+        let site_of = |id| self.building.get(id).map_or(SiteId::default(), |b| b.site);
+        self.placed(gate).is_some_and(|p| self.hours.raids.is_shut(tick, p.on, &site_of))
+    }
+
+    /// Once every tick: a portcullis falls when a key part is pulled at its site, as soon as
+    /// nobody stands under it, and rises when its time is over.
+    pub(crate) fn work_gates(&mut self) {
+        let now = self.tick();
+        if !self.hours.raids.any_shut(now) {
+            return;
+        }
+        let raided: BTreeSet<TeamId> = self.hours.raiders.matches.values().map(|m| m.raided).collect();
+        let is_gate = |p: &Placed| p.on.tool == Tool::Portcullis {};
+        let gates: Vec<(EntityId, TeamId)> =
+            raided.iter().flat_map(|t| self.tools_of(*t).filter(is_gate).map(|p| (p.on.id, p.on.owner))).collect();
+        for (gate, team) in gates {
+            if self.is_dropped(gate, now) {
+                let bodies = self.in_the_way(team);
+                if self.building.may_set_door(gate, true, &bodies) == Ok(true) {
+                    self.move_gate(gate, true);
+                }
+            } else if now > 0 && self.is_dropped(gate, now - 1) {
+                self.raise(gate);
+            }
+        }
+    }
+
+    /// The key part is back in its machine, so the gates of that site rise at once.
+    pub(crate) fn raise_gates(&mut self, team: TeamId, site: SiteId) {
+        let here = |p: &Placed| p.on.tool == Tool::Portcullis {} && p.on.site == site;
+        let gates: Vec<EntityId> = self.tools_of(team).filter(here).map(|p| p.on.id).collect();
+        for gate in gates {
+            self.raise(gate);
+        }
+    }
+
+    fn raise(&mut self, gate: EntityId) {
+        if self.building.may_set_door(gate, false, &[]) == Ok(true) {
+            self.move_gate(gate, false);
+        }
+    }
+
+    /// Nobody's hand moves it.
+    fn move_gate(&mut self, gate: EntityId, shut: bool) {
+        self.building.set_door(gate, shut);
+        let Some(Shape::Block { pos, .. }) = self.building.get(gate).map(|b| &b.shape) else { return };
+        let event = Event::DoorMoved { entity: gate, shut, by: PlayerId(0) };
+        self.events.push((Audience::Place { pos: *pos }, event));
+    }
+}

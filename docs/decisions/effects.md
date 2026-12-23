@@ -15,3 +15,5 @@
 **2026-12-22, rain stops at roofs.** `ff_cover` gives the height of land and buildings around the eye, 64 by 64 squares of half a metre, a few times a second while the game runs. Drops and leaves below it are not drawn. A roof counts as the box around it.
 
 **2026-12-22, no flashes.** Flames change over tenths of a second, a fire that starts takes 1.6 s, and there is no lightning. Sparks are small.
+
+**2026-12-23, the hour and the weather turn the game's one sun.** By day it is the sun where `crates/weather` puts it; by night the same light is a weak blue moon, and the two change over at the horizon, where both give nothing. Cloud and rain dim it, mist and rain thicken the fog, and the fog stops glowing at night. Everything starts from what `Data/light.json` says, and films and measurements, which have no weather, keep that light. To look at one hour: `-FFWeather=hour=0`. Not yet seen in Unreal.
