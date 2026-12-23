@@ -21,7 +21,8 @@ fn both_players_are_told_of_the_chest_that_one_of_them_emptied() {
     s.until(60, "Ada has the goods", |s| !s.players[ada].client.empty_chests().is_empty());
     assert!(s.players[bo].client.empty_chests().is_empty());
 
-    // Bo comes into sight of it.
+    // Bo comes into sight of it, stopping well short.
+    go(&mut s, bo, at.x - 30_000);
     s.players[bo].client.send(walk(0, -127));
     s.until(60, "Bo hears of it", |s| !s.players[bo].client.empty_chests().is_empty());
     s.players[bo].client.send(walk(0, 0));
