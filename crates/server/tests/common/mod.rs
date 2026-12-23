@@ -164,8 +164,14 @@ impl Stage {
     }
 
     pub fn with(name: &str, pace: Duration, content: Content) -> Self {
+        let map = Map::test_map(&content);
+        Self::on(name, pace, content, map)
+    }
+
+    /// On a land of its own.
+    pub fn on(name: &str, pace: Duration, content: Content, map: Map) -> Self {
         let content = Arc::new(content);
-        let map = Arc::new(Map::test_map(&content));
+        let map = Arc::new(map);
         let mut new = Self {
             server: None,
             players: vec![],

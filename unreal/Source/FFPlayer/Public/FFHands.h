@@ -49,6 +49,8 @@ public:
 
 	/// Once a frame, after the game's time has passed. `bAway`: a screen has the mouse.
 	void Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector& Way, const FFFFingers& Fingers, double Seconds, bool bAway);
+	/// Asks to be taken home by the team's Homing Stone. The server decides.
+	void GoHome(UFFLinkSubsystem& Game);
 
 	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
 	/// "line" or "remove", and the id. Anything else empties the hands.
@@ -118,6 +120,9 @@ private:
 	FFFHandsShown Now;
 	double Clock = 0.0;
 	double SaidUntil = 0.0;
+	/// The number of the last wish to go home, and when the stone is done; 0 for neither.
+	uint32 HomeWish = 0;
+	double HomeAt = 0.0;
 	/// What was opened, until its screen is closed again.
 	uint32 Opened = 0;
 	/// The item of the ore that the use key last pointed at: gathering goes on when the eyes leave it.
